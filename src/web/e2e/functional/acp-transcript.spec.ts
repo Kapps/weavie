@@ -114,8 +114,9 @@ test("reopened ACP transcript preserves images and clean history and resumes its
   expect(context[0]?.resource?.uri).toBe("weavie://instructions");
   expect(context[1]?.resource?.uri).toContain("#selection");
   expect(context[1]?.resource?.text).toContain("just plain text");
-  expect(blocks.some((block) => block.text?.includes("In your replies to me, I prefer"))).toBe(true);
-  await expect(surface).not.toContainText("In your replies to me, I prefer");
+  const sentence = "In your replies to me, I prefer";
+  expect(blocks.some((block) => block.text?.includes(sentence))).toBe(true);
+  await expect(surface).not.toContainText(sentence);
 
   await pastePng(composer, encodedImage);
   await expect(surface.locator(".agent-attachment")).toHaveAttribute("title", "ready");

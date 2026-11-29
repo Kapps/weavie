@@ -22,6 +22,10 @@ internal sealed partial class WebSocketHostBridge : IWebTransportHub, IWorkspace
 	private const int OutboxCapacity = 512;
 	private const int OutboxByteCapacity = 16 * 1024 * 1024;
 
+	// A page asks whether its connection is alive by sending this frame, and reads the same frame back.
+	private static readonly WebTransportMessage Ping =
+		new(new WebMessageRoute(string.Empty, string.Empty, "ping"), "{\"$weaviePing\":0}");
+
 	private readonly ConcurrentDictionary<Connection, byte> _connections = new();
 	private long _chunkSequence;
 
@@ -99,6 +103,11 @@ internal sealed partial class WebSocketHostBridge : IWebTransportHub, IWorkspace
 
 				string json = utf8.GetString(decompressor.Unwrap(message.GetBuffer().AsSpan(0, (int)message.Length)));
 				message.SetLength(0);
+				if (json == Ping.Json) {
+					Send(connection.Peer, Ping);
+					continue;
+				}
+
 				MessageReceived?.Invoke(connection.Peer, json);
 			}
 		} finally {

@@ -139,6 +139,12 @@ A socket drop:
 - leaves the catalog and owned client state available for rendering as disconnected state;
 - starts transport reconnect with visible status.
 
+The page decides a socket has dropped; it does not wait to be told. Every ten seconds, and whenever the page
+becomes visible or the network returns, it sends a `{"$weaviePing":0}` frame that the worker's bridge sends
+straight back without involving the host. A socket that is no longer open, or that received nothing since the
+last ping, is dropped as above, whether or not the browser ever fires a close event: a connection that died
+while the device slept often fires none.
+
 Arbitrary mutations are never replayed. If a request lost the connection before its response, the caller
 gets a transport failure. Snapshot sync restores durable state after the next hello.
 

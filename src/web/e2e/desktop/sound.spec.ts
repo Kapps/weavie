@@ -33,14 +33,9 @@ for (let run = 0; run < 50; run++)
           }));
         } else {
           const sound = '/sounds/weavie/sounds/turn-complete.wav';
-          const stage = s => {
-            const message = 'sound-stage ' + s + ' vis=' + document.visibilityState + ' focus=' + document.hasFocus();
-            window.__weaviePostMessage(JSON.stringify({scope: 'host', session: null, kind: 'event', requestId: null, feature: 'diagnostics', name: 'log', error: null, payload: {level: 'info', message}}));
-            return fetch(${JSON.stringify(origin)} + '/?stage=' + encodeURIComponent(message)).catch(e => window.__weaviePostMessage(JSON.stringify({scope: 'host', session: null, kind: 'event', requestId: null, feature: 'diagnostics', name: 'log', error: null, payload: {level: 'info', message: 'sound-stage report failed ' + e}})));
-          };
+          const stage = s => window.__weaviePostMessage(JSON.stringify({scope: 'host', session: null, kind: 'event', requestId: null, feature: 'diagnostics', name: 'log', error: null, payload: {level: 'info', message: 'sound-stage +' + Math.round(performance.now()) + 'ms ' + s + ' vis=' + document.visibilityState + ' focus=' + document.hasFocus()}}));
           stage('script ' + location.href);
           let audio;
-          setInterval(() => stage('tick ' + (audio ? 'ready=' + audio.readyState + ' net=' + audio.networkState + ' paused=' + audio.paused + ' t=' + audio.currentTime + ' err=' + (audio.error && audio.error.code) : 'no-audio')), 3000);
           fetch(sound)
             .then(response => {
               stage('fetched ' + response.status);

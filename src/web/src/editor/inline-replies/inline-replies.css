@@ -37,3 +37,7 @@
 p.inline-reply-error {
   padding: 8px 10px;
 }
+
+[data-inline-reply] .anchor-moved {
+  padding: 6px 10px 0;
+}

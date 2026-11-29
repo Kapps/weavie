@@ -3,13 +3,9 @@ import { createSelectionActions, sendToConversation } from "../agent/selection-a
 import { sessions } from "../chrome/session-store";
 import { currentEditorOptions } from "../editor-options";
 import { editorContexts, type TextEditorConnection } from "./editor-context";
-import {
-  addInlineReply,
-  anchorPlace,
-  type FileAnchor,
-} from "./inline-replies/inline-replies-store";
+import { addInlineReply, type FileAnchor } from "./inline-replies/inline-replies-store";
 import { monaco } from "./monaco-setup";
-import { anchorPath, selectionExcerpt, selectionQuote } from "./selection-excerpt";
+import { anchorPath, rangePlace, selectionExcerpt, selectionQuote } from "./selection-excerpt";
 import { watchSelectionGestures } from "./selection-gestures";
 
 /** Positions actions only on completed gestures; typing and scroll frames never measure layout. */
@@ -32,7 +28,7 @@ export function connectSelectionActions(connection: TextEditorConnection): () =>
         path: anchorPath(model),
         conversationId: null,
         blockId: null,
-        place: anchorPlace(quoted.range),
+        place: rangePlace(quoted.range),
         quote: quoted.quote,
       });
       if (sent?.anchor == null) return;

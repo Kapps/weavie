@@ -205,8 +205,8 @@ public static class CoreSettings {
 			Key = AgentSettings.WalkthroughBeforeEditing,
 			Kind = SettingKind.Bool,
 			Owner = SettingOwner.Machine,
-			Description = "Ask native agents to publish a walkthrough of the code they are about to change, once they understand "
-				+ "it and before editing it, then update it after their edits. Applies from the next conversation.",
+			Description = "Have agents publish a walkthrough of the code they are about to change before editing it, and update it "
+				+ $"after. Weavie adds this to each prompt you send: \"{AgentPromptPreferences.WalkthroughAsk}\"",
 			Aliases = ["walkthrough", "code walkthrough", "explain before editing", "walkthrough before editing"],
 			Apply = ApplyMode.Live,
 			Default = false,

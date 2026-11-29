@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expectRevealed } from "../harness/actions";
+import { clickPoint, expectRevealed } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { awaitReviewSet } from "../harness/navigator";
 import { appliedEdit } from "../harness/review";
@@ -41,10 +41,7 @@ test("every collapsed stretch shows a band, and a real click on one reveals its 
     await expect(band).toBeVisible();
   }
   const middle = section.locator(".code-band", { hasText: "Show 63" });
-  await expect(middle).toBeInViewport();
-  // Monaco's text layer covers view zones, so click the point the way a user does.
-  const box = (await middle.boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const box = await clickPoint(page, middle);
   await expect(middle).toHaveCount(0);
   const opened = section.locator(".view-line", { hasText: "line44 = 0" });
   await expect(opened).toBeInViewport();

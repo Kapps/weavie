@@ -2,7 +2,7 @@ import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
-import { openFile } from "../harness/actions";
+import { clickPoint, openFile } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { deferredPhase, describeSample, frames, measureRender } from "../harness/render-budget";
@@ -84,12 +84,6 @@ async function publish(page: Page, weavie: { workspace: string }, branch: string
 
 const tab = (page: Page): Locator => page.locator(".walkthrough-page");
 
-// Monaco's text layer covers view zones, so a band is clicked at its point, the way a user does.
-async function clickPoint(page: Page, target: Locator): Promise<void> {
-  await expect(target).toBeInViewport();
-  const box = (await target.boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-}
 // Monaco splits a marked token across its highlighting spans.
 const marked = async (block: Locator): Promise<string> =>
   (await block.locator(".walkthrough-mark").allTextContents()).join("");

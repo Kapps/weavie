@@ -73,7 +73,7 @@ with Reply and Stop. The working agent is not interrupted.
 - **Quality of the read.** Weavie guarantees the code is real, not that the stops are well chosen or the prose is
   right. This form asks more of the agent than the first did: picking whole functions, folding the right parts, and
   following an example whose values Weavie cannot check. The mockup was hand-written on code I knew. The tool
-  descriptions and the setting's guidance carry this, and they need tuning against real Claude and Codex.
+  descriptions and the setting's ask carry this, and they need tuning against real Claude and Codex.
 - **Cost to the working agent.** Writing a walkthrough takes a long tool call before the first edit and another
   after. That is why the setting is off by default.
 - **Agents misnumber lines.** Refusals name the exact line and text to keep a retry cheap.
@@ -87,7 +87,7 @@ with Reply and Stop. The working agent is not interrupted.
 2. Web: the card, the tab, the reading page and the bottom strip.
 3. Web: code blocks with diff, folds and notes.
 4. Questions: an anchor on `/btw`, Stop, the selection toolbar's target, and cards under the selection.
-5. The setting and its guidance, then a run on real Claude and Codex to tune the wording.
+5. The setting and its ask, then a run on real Claude and Codex to tune the wording.
 6. End-to-end tests and a proof video.
 
 # Reference for the build
@@ -374,8 +374,8 @@ public interface IStructuredAgentWalkthroughs {
   with `Changes.HasPendingAgentLines`.
 - `AgentSettings.WalkthroughBeforeEditing = "agent.walkthrough.beforeEditing"`, registered in `CoreSettings` as
   `SettingKind.Bool`, `SettingOwner.Machine`, `ApplyMode.Live`, default `false`.
-- `EmbeddedAgentGuidance.Compose(HostRuntimeInfo runtime, bool walkthroughBeforeEditing)`; `ClaudeIdeIntegration`
-  passes `false`. `SideConversationInstructions` gains the sentence in "Questions" below.
+- `AgentPromptPreferences.Compose` adds the walkthrough ask below; `SideConversationInstructions` gains the sentence
+  in "Questions" below.
 
 ### `Weavie.AgentClientProtocol`
 
@@ -513,19 +513,22 @@ StopAside(conversationId)                              // new, for every side co
 - **Collapse of the walkthrough's own card**: `SetCardCollapsed` with a `BlockId` finds the block's reference row
   and publishes it as `block-collapsed`, as dashboards do with `dashboard-collapsed`.
 
-### Guidance
+### The ask
 
-When `agent.walkthrough.beforeEditing` is on, `Compose` appends:
+With `agent.walkthrough.beforeEditing` on, each prompt of the primary conversation ends with this, in the user's
+voice beside the [findings](../findings.md) asks:
 
 ```text
-Before you edit code for a task, once you understand the code you are about to change, publish a walkthrough of
-how it works today with mcp__weavie__publishWalkthrough. Do this once per task, before your first edit to that
-code. When your edits are done, call mcp__weavie__updateWalkthrough on the same walkthrough: say what you changed,
-patch every stop the change alters, including stops whose code you did not touch, record their code again
-against the edited files, and add stops for what you found while editing.
+Before your first edit for a task, once you understand the code you are about to change, publish a walkthrough of
+how it works today; if you already published one for this task, don't publish another. When your edits are done,
+update it: say what you changed, change every stop the change alters, including stops whose code you did not touch,
+record their code again against the edited files, and add stops for what you found while editing.
 ```
 
-Guidance is sent once per conversation, so a change applies from the next conversation.
+With pins asked for too, one more sentence splits the work: "Pins are what you conclude; the walkthrough explains
+how the code works and refers to a pin rather than restating it." A sentence sent once at the start of a
+conversation fades as it grows and can be compacted away; one on each prompt is there when the agent starts editing,
+and the setting applies from the next prompt.
 
 ### Web: pane card (`src/web/src/agent/walkthrough/`)
 
@@ -685,7 +688,7 @@ own client (the probe sent no MCP server and did not re-apply controls).
   selection → reply; Stop; a walkthrough tab over a file under review shows no review bar. `pnpm e2e:perf` for the
   `src/web/src/editor` changes, plus a budget case that scrolls a walkthrough of twelve blocks.
 - **Real agents**: with the setting on, one task each on Claude and Codex: publish before editing, edit, update, a
-  question mid-edit. Tool descriptions and guidance are tuned from these runs.
+  question mid-edit. Tool descriptions and the ask are tuned from these runs.
 
 ## Files that change
 
@@ -701,7 +704,7 @@ own client (the probe sent no MCP server and did not re-apply controls).
 | `src/Weavie.Core/Changes/SessionChangeTracker.Corrections.cs` | `HasPendingAgentLines` |
 | `src/Weavie.Core/Mcp/McpServer.WalkthroughTools.cs` (new) | Two tools and schemas |
 | `src/Weavie.Core/Mcp/McpServer.cs`, `McpCapabilities.cs` | Dispatch, capture |
-| `src/Weavie.Core/Mcp/EmbeddedAgentGuidance.cs`, `Agents/Claude/ClaudeIdeIntegration.cs` | Setting guidance, side-conversation sentence |
+| `src/Weavie.Core/Agents/AgentPromptPreferences.cs`, `Mcp/EmbeddedAgentGuidance.cs` | The walkthrough ask, side-conversation sentence |
 | `src/Weavie.Core/Configuration/AgentSettings.cs`, `CoreSettings.cs` | The setting |
 | `src/Weavie.Core/Sessions/AcpSessionStore.cs`, `AcpSessionStore.Blocks.cs` | `block_sources` |
 | `src/Weavie.AgentClientProtocol/AcpAgentSession.Walkthroughs.cs` (new) | `Source` |
@@ -757,9 +760,9 @@ own client (the probe sent no MCP server and did not re-apply controls).
 - [x] `StopAside`, `stopAside`, Stop on walkthrough question cards
 - [x] Selection Send target; walkthrough selection in prose and in code; cards under the selection
 - [x] Hosting and web tests for anchored asks and Stop
-- [x] The setting, guidance, `Compose` callers, the side-conversation sentence
+- [x] The setting, its ask on each prompt, the side-conversation sentence
 - [x] `walkthroughs.spec.ts`
-- [ ] Real Claude and Codex runs: tune the tool description and guidance; confirm a question mid-edit runs on the
+- [ ] Real Claude and Codex runs: tune the tool description and the ask; confirm a question mid-edit runs on the
       session's model and ignores the synthetic interruption
 - [x] Concept entry in `AGENTS.md`
 - [x] `dotnet format`, `biome check --write`; reviewer pass belongs to the review stage

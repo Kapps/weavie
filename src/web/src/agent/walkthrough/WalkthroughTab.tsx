@@ -19,7 +19,7 @@ import {
 } from "./walkthrough-page";
 import { codeLine, placeQuestions } from "./walkthrough-questions";
 import { createWalkthroughSelection } from "./walkthrough-selection";
-import { emptyView, requestedTarget, type WalkthroughViewState } from "./walkthrough-view";
+import { emptyView, takeTarget, type WalkthroughViewState } from "./walkthrough-view";
 import "./walkthrough.css";
 
 /** A walkthrough read in an editor tab: one centred column, its stops listed along the bottom. */
@@ -197,7 +197,7 @@ function Page(props: {
   });
   // A stop or a question picked on the pane's card.
   createEffect(() => {
-    const target = requestedTarget(props.session, props.path, true);
+    const target = takeTarget(props.session, props.path);
     if (target === null) return;
     queueMicrotask(() => {
       if ("stopId" in target) return go(stops().findIndex((stop) => stop.id === target.stopId));
@@ -223,7 +223,6 @@ function Page(props: {
         <h1 class="walkthrough-title">{props.title}</h1>
         <Prose
           session={props.session}
-          class=""
           place="problem"
           content={props.walkthrough.problem}
           after={cardsAt("problem")}
@@ -232,7 +231,6 @@ function Page(props: {
           <div class="ui-section-label">The short version</div>
           <Prose
             session={props.session}
-            class=""
             place="gist"
             content={props.walkthrough.gist}
             after={cardsAt("gist")}
@@ -275,7 +273,6 @@ function Page(props: {
           {(closing) => (
             <Prose
               session={props.session}
-              class=""
               place="closing"
               content={closing()}
               after={cardsAt("closing")}

@@ -23,19 +23,6 @@ public static class EmbeddedAgentGuidance {
 		the user asks you to in this conversation.
 		""";
 
-	/// <summary>What an update to a walkthrough does, as the guidance and the walkthrough tools say it.</summary>
-	public const string WalkthroughUpdate =
-		"say what you changed, change every stop the change alters, including stops whose code you did not touch, "
-		+ "record their code again against the edited files, and add stops for what you found while editing.";
-
-	/// <summary>Asks the agent to explain the code it is about to change before changing it.</summary>
-	public const string WalkthroughBeforeEditing =
-		"""
-		Before you edit code for a task, once you understand the code you are about to change, publish a walkthrough of
-		how it works today with mcp__weavie__publishWalkthrough. Do this once per task, before your first edit to that
-		code. When your edits are done, call mcp__weavie__updateWalkthrough on the same walkthrough:
-		""" + " " + WalkthroughUpdate;
-
 	/// <summary>Frames the one request a consulted agent receives from another agent.</summary>
 	public const string ConsultInstructions =
 		"""
@@ -119,7 +106,7 @@ public static class EmbeddedAgentGuidance {
 		""";
 
 	/// <summary>The static instructions plus a host-runtime block describing what <paramref name="runtime"/> is running.</summary>
-	public static string Compose(HostRuntimeInfo runtime, bool walkthroughBeforeEditing) {
+	public static string Compose(HostRuntimeInfo runtime) {
 		ArgumentNullException.ThrowIfNull(runtime);
 		string transport = runtime.Transport == HostTransport.Remote
 			? "remote (network-exposed worker)"
@@ -127,7 +114,6 @@ public static class EmbeddedAgentGuidance {
 		string build = runtime.Managed
 			? $"{runtime.Build} (runner-managed worker)"
 			: $"{runtime.Build} (local dev build)";
-		string walkthrough = walkthroughBeforeEditing ? $"\n## Walkthroughs\n{WalkthroughBeforeEditing}" : "";
-		return $"{Instructions}\n\n## Host runtime\n- Transport: {transport}\n- Build: {build}\n{walkthrough}";
+		return $"{Instructions}\n\n## Host runtime\n- Transport: {transport}\n- Build: {build}\n";
 	}
 }

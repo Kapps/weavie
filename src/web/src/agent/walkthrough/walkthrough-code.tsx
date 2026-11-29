@@ -1,14 +1,24 @@
 // A walkthrough code block: a read-only editor on the live file, its recorded lines mapped onto the file now and the
 // diff from the first copy painted in. Folds are the code view's bands; notes and questions are cards between lines.
 
-import { type Accessor, createMemo, createRoot, type JSX, Match, Show, Switch } from "solid-js";
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createRoot,
+  createSignal,
+  type JSX,
+  Match,
+  Show,
+  Switch,
+} from "solid-js";
 import type { WalkthroughCode, WalkthroughFile } from "../../bridge";
 import { type CodeBand, createCodeView } from "../../editor/code-view";
 import { settledContentVersion } from "../../editor/content-version";
 import { diffLines, type LineChanges, mapLine } from "../../editor/line-anchor";
 import { monaco } from "../../editor/monaco-setup";
-import { computeTextDiffLines } from "../../editor/review/diff-computation";
-import { computeDiffMarkers } from "../../editor/review/diff-markers";
+import { DiffComputer } from "../../editor/review/diff-computer";
+import { computeDiffMarkers, type DiffMarkers } from "../../editor/review/diff-markers";
 import { createDiffPaint } from "../../editor/review/diff-zones";
 import { selectionExcerpt, selectionQuote } from "../../editor/selection-excerpt";
 import { watchSelectionGestures } from "../../editor/selection-gestures";
@@ -35,7 +45,7 @@ export interface BlockModel {
   deleted: boolean;
 }
 
-export interface WalkthroughCodeOptions {
+interface WalkthroughCodeOptions {
   mount: HTMLElement;
   code: WalkthroughCode;
   file: WalkthroughFile;
@@ -125,9 +135,35 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
         a.every((card, index) => card.key === b[index]!.key && card.line === b[index]!.line),
     });
 
-    // Hidden lines, the diff and the marks: only the text, the folds or the questions change them.
-    createMemo(() => {
-      const changes = map();
+    // The diff from the first copy, from the review's worker; only the result for the text shown now is painted.
+    const diffComputer = new DiffComputer();
+    const sources = { original: before, claudeVersion: undefined, acceptedBaseline: undefined };
+    const [markers, setMarkers] = createSignal<DiffMarkers | "failed" | null>(null);
+    createEffect(() => {
+      live();
+      if (deleted || map() === null) {
+        setMarkers(null);
+        return;
+      }
+      const version = model.getVersionId();
+      void Promise.resolve(diffComputer.compute(model.uri.toString(), sources, model)).then(
+        (calculation) => {
+          if (model.isDisposed() || model.getVersionId() !== version) return;
+          setMarkers(
+            calculation.status === "ready" ? computeDiffMarkers(sources, calculation) : "failed",
+          );
+        },
+      );
+    });
+    createEffect(() => {
+      const painted = markers();
+      if (painted === null || painted === "failed") diffPaint.clear();
+      else diffPaint.paint(painted);
+    });
+
+    // Hidden lines and the marks: only the text, the folds or the questions change them. Returns the notes lost.
+    const lost = createMemo(() => {
+      map();
       const lineCount = model.getLineCount();
       const { first, last, folds } = shown();
       const hidden = folds
@@ -165,23 +201,17 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
         (note) => !mark(note.line, note.token, "walkthrough-mark"),
       );
       for (const question of questions()) mark(question.line, question.quote, "walkthrough-asked");
-      const diff = !deleted && changes !== null ? computeTextDiffLines(before, live()) : null;
-      const markers =
-        diff === null
-          ? null
-          : computeDiffMarkers(
-              { original: before, acceptedBaseline: undefined, claudeVersion: undefined },
-              { changes: [...diff], userChanges: [], fadedChanges: [] },
-            );
       decorations.set(marks);
-      if (markers === null) diffPaint.clear();
-      else diffPaint.paint(markers);
+      return lost.length;
+    });
+    createEffect(() => {
       const notices: (string | false)[] = [
         deleted && "Deleted since this walkthrough recorded it",
-        changes === null && "Too large to compare",
+        map() === null && "Too large to compare",
+        markers() === "failed" && "Diff calculation failed",
         file.late === true && "Recorded after edits to this file began",
         afterText !== null && live() !== afterText && "Changed since this walkthrough was updated",
-        lost.length > 0 && "A noted line changed",
+        lost() > 0 && "A noted line changed",
       ];
       options.onNotices(notices.filter((notice): notice is string => notice !== false));
     });
@@ -231,6 +261,7 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
       unwatch();
       removeCards();
       dispose();
+      diffComputer.dispose();
       view.dispose();
     };
   });

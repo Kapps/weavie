@@ -8,15 +8,27 @@ export function selectionExcerpt(
   range: monaco.IRange,
 ): AgentSelection {
   const path = filePath(model) ?? model.uri.path;
-  const place = `${range.startLineNumber}:${range.startColumn}-${range.endLineNumber}:${range.endColumn}`;
+  const place = rangePlace(range);
   return {
     label: `${path.split(/[\\/]/).at(-1)}:${place}`,
     text: `${path}:${place}\n${model.getValueInRange(range)}`,
   };
 }
 
-/** The last line `range` covers: one ending at a line's start covers the line above it. */
-export const lastLineOf = (range: monaco.IRange): number =>
+/** `range` as `line:column-line:column`. */
+export const rangePlace = (range: monaco.IRange): string =>
+  `${range.startLineNumber}:${range.startColumn}-${range.endLineNumber}:${range.endColumn}`;
+
+/** The range a `line:column-line:column` place names. */
+export const placeRange = (place: string): monaco.IRange => {
+  const [[startLineNumber, startColumn], [endLineNumber, endColumn]] = place
+    .split("-")
+    .map((end) => end.split(":").map(Number)) as [[number, number], [number, number]];
+  return { startLineNumber, startColumn, endLineNumber, endColumn };
+};
+
+// The last line `range` covers: one ending at a line's start covers the line above it.
+const lastLineOf = (range: monaco.IRange): number =>
   range.endColumn === 1 && range.endLineNumber > range.startLineNumber
     ? range.endLineNumber - 1
     : range.endLineNumber;

@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using Weavie.Core.Agents;
-using Weavie.Core.Configuration;
 using Weavie.Core.Mcp;
 
 namespace Weavie.AgentClientProtocol;
@@ -46,7 +45,7 @@ internal sealed partial class AcpConversation {
 			if (includesGuidance) {
 				blocks.Add(AcpContent.AssistantResource(
 					"weavie://instructions",
-					EmbeddedAgentGuidance.Compose(_context.Runtime, _context.Settings.RequireBool(AgentSettings.WalkthroughBeforeEditing))));
+					EmbeddedAgentGuidance.Compose(_context.Runtime)));
 			}
 			if (_context.Editor.Active is { } editor) {
 				string selection = $"Active file: {editor.FilePath}\n"

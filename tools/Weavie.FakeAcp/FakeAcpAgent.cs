@@ -1502,8 +1502,9 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		string.Concat(TextBlocks(prompt, assistant: false).Where(text => !IsPreferences(text)));
 
 	// The setting-driven sentences Weavie adds after the user's text, which no scripted prompt should have to spell out.
-	private static bool IsPreferences(string? text) => text is AgentPromptPreferences.PinAsk or AgentPromptPreferences.AdhdReader
-		or AgentPromptPreferences.PinAsk + " " + AgentPromptPreferences.AdhdReader;
+	private static bool IsPreferences(string? text) => text is { Length: > 0 }
+		&& new[] { AgentPromptPreferences.PinAsk, AgentPromptPreferences.WalkthroughAsk, AgentPromptPreferences.PinsAndWalkthrough, AgentPromptPreferences.AdhdReader }
+			.Aggregate(text, (rest, sentence) => rest.Replace(sentence, "", StringComparison.Ordinal)).Trim().Length == 0;
 
 	private static IEnumerable<string?> AssistantContext(JsonElement prompt) => TextBlocks(prompt, assistant: true);
 

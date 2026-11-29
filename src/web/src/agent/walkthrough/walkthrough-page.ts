@@ -116,15 +116,22 @@ export function highlightQuotes(root: () => HTMLElement, placed: () => readonly 
   });
 }
 
+// `text` within `host`, which may run across inline code, links and emphasis.
 function findText(host: Element, text: string): Range | null {
   const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+  const nodes: { node: Node; from: number }[] = [];
+  let all = "";
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    const at = node.textContent?.indexOf(text) ?? -1;
-    if (at < 0) continue;
-    const range = document.createRange();
-    range.setStart(node, at);
-    range.setEnd(node, at + text.length);
-    return range;
+    nodes.push({ node, from: all.length });
+    all += node.textContent ?? "";
   }
-  return null;
+  const at = all.indexOf(text);
+  if (at < 0 || text.length === 0) return null;
+  const point = (offset: number) => nodes.findLast(({ from }) => from <= offset)!;
+  const start = point(at);
+  const end = point(at + text.length - 1);
+  const range = document.createRange();
+  range.setStart(start.node, at - start.from);
+  range.setEnd(end.node, at + text.length - end.from);
+  return range;
 }

@@ -105,10 +105,10 @@ public sealed partial record AgentAnchor(string? Path, string? ConversationId, s
 	public string? Problem() =>
 		(Path is null) == (BlockId is null) ? "An anchor names a file or a walkthrough."
 		: Path?.Length == 0 ? "An anchor's file needs a path."
-		: !PlaceRule().IsMatch(Place) || !PlaceRule().IsMatch(Card) ? "An anchor's place and card are up to 200 letters, digits, '.', '_', '-', '@' or '/'."
+		: !PlaceRule().IsMatch(Place) || !PlaceRule().IsMatch(Card) ? "An anchor's place and card are up to 200 letters, digits, '.', ':', '_', '-', '@' or '/'."
 		: Quote.Trim().Length == 0 || Quote.Length > QuoteLength || Quote.Contains('\n') ? $"An anchor's quote is one line of up to {QuoteLength} characters."
 		: null;
 
-	[System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z0-9_.@/-]{1,200}$")]
+	[System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z0-9_.:@/-]{1,200}$")]
 	private static partial System.Text.RegularExpressions.Regex PlaceRule();
 }

@@ -46,8 +46,8 @@ export function createDiffPaint(
   };
 }
 
-/** Adds the new-file band and every removed-lines ghost for `markers`, returning the zone ids to hold. */
-export function addDiffZones(
+// Adds the new-file band and every removed-lines ghost for `markers`, returning the zone ids to hold.
+function addDiffZones(
   editor: monaco.editor.ICodeEditor,
   accessor: monaco.editor.IViewZoneChangeAccessor,
   markers: DiffMarkers,

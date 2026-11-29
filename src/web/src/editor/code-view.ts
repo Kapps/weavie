@@ -3,13 +3,27 @@
 
 import { interfaceLine } from "../fonts";
 import { hiddenAreas } from "./hidden-areas";
-import {
-  createEmbeddedEditor,
-  createOverflowWidgets,
-  embeddedEditorChrome,
-  monaco,
-} from "./monaco-setup";
+import { createEmbeddedEditor, monaco } from "./monaco-setup";
 import "./code-view.css";
+
+// The chrome an embedded editor leaves out: rulers, minimap, folding, sticky scroll.
+const embeddedEditorChrome: monaco.editor.IEditorOptions = {
+  scrollBeyondLastLine: false,
+  overviewRulerLanes: 0,
+  overviewRulerBorder: false,
+  hideCursorInOverviewRuler: true,
+  minimap: { enabled: false },
+  folding: false,
+  stickyScroll: { enabled: false },
+};
+
+// A layer under `parent` for the editor's overflow widgets, so fixed widgets escape transformed content.
+function createOverflowWidgets(parent: HTMLElement): HTMLElement {
+  const widgets = document.createElement("div");
+  widgets.className = "monaco-editor embedded-editor-overflow-widgets";
+  parent.append(widgets);
+  return widgets;
+}
 
 // A line of interface text inside the band's borders and padding.
 const bandHeight = (): number => interfaceLine() + 8;

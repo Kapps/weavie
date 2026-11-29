@@ -13,11 +13,13 @@ import { codePlace } from "./walkthrough-questions";
 
 const EFFECTS = { changed: "changed", affected: "plays out differently", added: "new" } as const;
 
-/** What an update did to a stop, as a tag; nothing for a stop no update touched. */
+/** What an update did to a stop, as a tag at a row's end; nothing for a stop no update touched. */
 function EffectTag(props: { effect: Stop["effect"] }): JSX.Element {
   return (
     <Show when={props.effect}>
-      {(effect) => <span class={`walkthrough-tag is-${effect()}`}>{EFFECTS[effect()]}</span>}
+      {(effect) => (
+        <span class={`walkthrough-tag ui-row-end is-${effect()}`}>{EFFECTS[effect()]}</span>
+      )}
     </Show>
   );
 }
@@ -48,14 +50,13 @@ export function Prose(props: {
   session: ClientSession;
   place: string;
   content: string;
-  class: string;
   after: JSX.Element;
 }): JSX.Element {
   // One key for the prose's life; the render cache compares content itself.
   const key = {};
   return (
     <>
-      <div class={`walkthrough-prose ${props.class}`} data-place={props.place}>
+      <div class="walkthrough-prose" data-place={props.place}>
         <AgentMarkdown
           attachable={false}
           cacheKey={key}
@@ -102,12 +103,11 @@ export function WalkthroughStop(props: {
   context: StopContext;
 }): JSX.Element {
   const place = (part: string) => `${props.stop.id}/${part}`;
-  const prose = (part: string, content: string, cls: string) => (
+  const prose = (part: string, content: string) => (
     <Prose
       session={props.context.session}
       place={place(part)}
       content={content}
-      class={cls}
       after={props.context.questionsAt(place(part))}
     />
   );
@@ -123,7 +123,7 @@ export function WalkthroughStop(props: {
           {props.stop.note}
         </p>
       </Show>
-      {prose("lead", props.stop.lead, "walkthrough-lead")}
+      {prose("lead", props.stop.lead)}
       <For each={props.stop.code}>
         {(code, index) => (
           <CodeBlock code={code} index={index()} stopId={props.stop.id} context={props.context} />
@@ -138,7 +138,7 @@ export function WalkthroughStop(props: {
                 <For each={state().cells}>
                   {(cell) => (
                     <div>
-                      <div class="walkthrough-state-label">{cell.label}</div>
+                      <div class="ui-row-note">{cell.label}</div>
                       <div class="walkthrough-state-value">
                         {cell.value === "" ? "nothing" : cell.value}
                       </div>
@@ -146,9 +146,7 @@ export function WalkthroughStop(props: {
                   )}
                 </For>
               </div>
-              <Show when={state().note}>
-                {(note) => <p class="walkthrough-state-note">{note()}</p>}
-              </Show>
+              <Show when={state().note}>{(note) => <p class="ui-row-note">{note()}</p>}</Show>
             </div>
             {props.context.questionsAt(place("state"))}
           </>
@@ -158,8 +156,8 @@ export function WalkthroughStop(props: {
         {(why) => (
           <aside class="ui-card walkthrough-why">
             <div class="walkthrough-why-title">{why().title}</div>
-            {prose("why", why().text, "")}
-            <div class="walkthrough-source">
+            {prose("why", why().text)}
+            <div class="ui-row-note">
               {why().source.kind === "reading"
                 ? "The agent's own reading of the code"
                 : `Source: ${why().source.ref}`}
@@ -265,7 +263,7 @@ function CodeBlock(props: {
           path={`${props.context.root}/${props.code.path}`}
           text={props.code.path}
         />
-        <span class="walkthrough-file-lines">
+        <span class="ui-row-end ui-row-note">
           {props.code.from}–{props.code.to}
         </span>
       </div>

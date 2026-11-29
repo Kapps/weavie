@@ -82,10 +82,6 @@
   font: var(--font-chrome-badge);
 }
 
-.ui-row .walkthrough-tag {
-  margin: 0 0 0 auto;
-}
-
 .walkthrough-tag.is-changed,
 .walkthrough-dot.is-changed {
   color: var(--warn);
@@ -118,12 +114,6 @@
   padding: 3px 10px;
   border-bottom: 1px solid var(--border);
   font: var(--font-chrome-badge);
-}
-
-.walkthrough-file-lines {
-  flex: none;
-  margin-left: auto;
-  color: var(--dim);
 }
 
 .walkthrough-notice {
@@ -175,13 +165,6 @@
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 16px;
   margin-top: 6px;
-}
-
-.walkthrough-state-label,
-.walkthrough-state-note,
-.walkthrough-source {
-  color: var(--dim);
-  font: var(--font-chrome-badge);
 }
 
 .walkthrough-state-value {

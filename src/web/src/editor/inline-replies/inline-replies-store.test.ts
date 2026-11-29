@@ -54,7 +54,8 @@ vi.mock("../../agent/composer-store", () => ({
 }));
 vi.mock("../../notify/notify", () => ({ notify: () => {} }));
 vi.mock("../editor-context", () => ({ editorContexts: { get: () => host.connection } }));
-vi.mock("../selection-excerpt", () => ({
+vi.mock("../selection-excerpt", async (actual) => ({
+  ...(await actual<typeof import("../selection-excerpt")>()),
   anchorPath: (model: { uri: { scheme: string; path: string; toString(): string } }) =>
     model.uri.scheme === "weavie-file" ? model.uri.path : model.uri.toString(),
   selectionExcerpt: () => ({ label: "notes.txt:1:1-1:8", text: "retry()" }),
@@ -65,6 +66,14 @@ vi.mock("../session-uri", () => ({
 }));
 vi.mock("../monaco-setup", () => {
   class Range {
+    static lift(range: monaco.IRange) {
+      return new Range(
+        range.startLineNumber,
+        range.startColumn,
+        range.endLineNumber,
+        range.endColumn,
+      );
+    }
     constructor(
       readonly startLineNumber: number,
       readonly startColumn: number,
@@ -96,9 +105,9 @@ import type { AgentAnchor, ClientSession } from "../../bridge";
 import { evaluateWhen } from "../../commands/context";
 import { CommandIds } from "../../commands/types";
 import type { monaco } from "../monaco-setup";
+import { rangePlace } from "../selection-excerpt";
 import {
   addInlineReply,
-  anchorPlace,
   dismissInlineRepliesOn,
   dismissInlineReply,
   inlineFollowUp,
@@ -118,7 +127,7 @@ const anchorOn = (line: number, card: string, path = "/notes.txt") => ({
   path,
   conversationId: null,
   blockId: null,
-  place: anchorPlace(onLine(line)),
+  place: rangePlace(onLine(line)),
   quote: `line ${line}`,
   card,
 });

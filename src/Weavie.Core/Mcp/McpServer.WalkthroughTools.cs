@@ -89,7 +89,7 @@ public sealed partial class McpServer {
 			+ "(path, lines, tokens), never code: Weavie reads the lines, checks every anchor, and refuses a wrong one with the real text. " + limits,
 			Walkthrough(update: false));
 		var update = Tool(UpdateWalkthroughTool,
-			"Update a walkthrough you published, after your edits change the code it explains: " + EmbeddedAgentGuidance.WalkthroughUpdate
+			"Update a walkthrough you published, after your edits change the code it explains: " + AgentPromptPreferences.WalkthroughUpdate
 			+ " Stops you don't name stay as they are. " + limits,
 			Walkthrough(update: true));
 		return publish.ToJsonString() + "," + update.ToJsonString();
@@ -102,7 +102,7 @@ public sealed partial class McpServer {
 			return publish
 				? (AgentWalkthroughRules.Publish(request, current, reads),
 					$"Walkthrough '{request.Id}' is shown to the user. After you change the code it explains, call {UpdateWalkthroughTool}: "
-					+ EmbeddedAgentGuidance.WalkthroughUpdate)
+					+ AgentPromptPreferences.WalkthroughUpdate)
 				: (AgentWalkthroughRules.Update(request, current, reads),
 					$"Walkthrough '{request.Id}' is updated; the user sees which stops changed.");
 		});

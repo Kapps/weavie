@@ -16,7 +16,7 @@ import { createSessionOwnedResource } from "../../messaging/session-owned-state"
 import { notify } from "../../notify/notify";
 import { editorContexts } from "../editor-context";
 import { monaco } from "../monaco-setup";
-import { anchorPath, selectionExcerpt } from "../selection-excerpt";
+import { anchorPath, placeRange, selectionExcerpt } from "../selection-excerpt";
 import { SESSION_FILE_SCHEME, sessionUriHostPath } from "../session-uri";
 
 /** An anchor in a file, which an inline reply has. */
@@ -42,26 +42,14 @@ export interface ReplyPlace {
   moved: boolean;
 }
 
-/** An anchor's place for `range` of a file: `line.column-line.column`. */
-export const anchorPlace = (range: monaco.IRange): string =>
-  `${range.startLineNumber}.${range.startColumn}-${range.endLineNumber}.${range.endColumn}`;
-
-const anchorRange = (anchor: AgentAnchor): monaco.Range => {
-  const [from, to] = anchor.place.split("-").map((end) => end.split(".").map(Number)) as [
-    [number, number],
-    [number, number],
-  ];
-  return new monaco.Range(from[0], from[1], to[0], to[1]);
-};
+const anchorRange = (anchor: AgentAnchor): monaco.Range =>
+  monaco.Range.lift(placeRange(anchor.place));
 
 /**
  * Where `anchor`'s code is in `model`: its range while the range's last line holds the quote, else the range moved
  * to the nearest line that does; null once none does.
  */
-export function locateAnchor(
-  model: monaco.editor.ITextModel,
-  anchor: AgentAnchor,
-): monaco.IRange | null {
+function locateAnchor(model: monaco.editor.ITextModel, anchor: AgentAnchor): monaco.IRange | null {
   const range = anchorRange(anchor);
   const count = model.getLineCount();
   const holds = (line: number): boolean =>

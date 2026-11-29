@@ -31,14 +31,10 @@ export function requestTarget(
   requested.update(session, (current) => new Map(current).set(path, target));
 }
 
-/** The target asked of the tab, tracked reactively; reading it with `take` removes it. */
-export function requestedTarget(
-  session: ClientSession,
-  path: string,
-  take: boolean,
-): WalkthroughTarget | null {
+/** Takes the target asked of the tab, tracked reactively. */
+export function takeTarget(session: ClientSession, path: string): WalkthroughTarget | null {
   const target = requested.get(session)?.get(path) ?? null;
-  if (target !== null && take) {
+  if (target !== null) {
     requested.update(session, (current) => {
       const next = new Map(current);
       next.delete(path);

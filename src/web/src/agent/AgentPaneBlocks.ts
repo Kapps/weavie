@@ -5,11 +5,11 @@ import { normalizeText } from "./AgentPaneMessageFormat";
 import type { AgentBlockTranscriptEntry, AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 
 const dashboardPrefix = "dashboard:";
-const labels = { chart: "Chart", table: "Table", finding: "Finding" };
+const labels = { chart: "Chart", table: "Table", finding: "Finding", walkthrough: "Walkthrough" };
 
 /** Whether `entry` is a card a user can open and collapse. */
 export const isCard = (entry: AgentTranscriptEntry): boolean =>
-  entry.kind === "aside" || entry.kind === "dashboard";
+  entry.kind === "aside" || entry.kind === "dashboard" || entry.kind === "walkthrough";
 
 /** The transcript entry id of dashboard `dashboardId` in one conversation. */
 export const dashboardEntryId = (conversationId: string | null, dashboardId: string): string =>
@@ -24,23 +24,38 @@ type Card = AgentTranscriptEntry & { asideEntries: AgentTranscriptEntry[] };
 export class AgentPaneBlocks {
   private readonly cards = new Map<string, Card>();
   private readonly waiting = new Map<string, AgentTranscriptEntry[]>();
+  // The cards a row collapses: dashboards by item id, walkthroughs by block id, which can't hold the item id's ':'.
+  private readonly collapsible = new Map<string, AgentTranscriptEntry>();
 
   /** The entries `message` adds at its place, or null when it is not a block or dashboard row. */
   take(message: AgentPaneUpdate, sequence: number): AgentTranscriptEntry[] | null {
+    const collapsed =
+      message.type === "dashboard-collapsed"
+        ? message.itemId
+        : message.type === "block-collapsed"
+          ? message.blockId
+          : undefined;
+    if (collapsed) {
+      const card = this.collapsible.get(collapsed);
+      if (card !== undefined) card.asideCollapsed = message.status === "collapsed";
+      return [];
+    }
     if (message.itemType === "dashboard" && message.itemId) {
-      if (message.type === "dashboard-collapsed") {
-        const card = this.cards.get(message.itemId);
-        if (card !== undefined) card.asideCollapsed = message.status === "collapsed";
-        return [];
-      }
       if (message.type !== "item-completed") return [];
       const card = dashboardCard(message, sequence, this.waiting.get(message.itemId) ?? []);
       this.waiting.delete(message.itemId);
       this.cards.set(message.itemId, card);
+      this.collapsible.set(message.itemId, card);
       return [card];
     }
     if (message.type !== "item-completed" || message.itemType !== "block" || !message.blockId) {
       return null;
+    }
+    if (message.category === "walkthrough") {
+      const card = blockEntry(message, sequence, null);
+      card.asideCollapsed = false;
+      this.collapsible.set(message.blockId, card);
+      return [card];
     }
     const parent = message.parentItemId?.startsWith(dashboardPrefix) ? message.parentItemId : null;
     const block = blockEntry(message, sequence, parent?.slice(dashboardPrefix.length) ?? null);
@@ -59,9 +74,20 @@ function blockEntry(
   dashboardId: string | null,
 ): AgentBlockTranscriptEntry {
   const kind =
-    message.category === "table" || message.category === "finding" ? message.category : "chart";
+    message.category === "table" ||
+    message.category === "finding" ||
+    message.category === "walkthrough"
+      ? message.category
+      : "chart";
   return {
-    ...entry(message, sequence, "block", "assistant", labels[kind], null),
+    ...entry(
+      message,
+      sequence,
+      kind === "walkthrough" ? kind : "block",
+      "assistant",
+      labels[kind],
+      null,
+    ),
     ...inConversation(message),
     ...(dashboardId === null ? {} : { dashboardId }),
     // A member's text is the line its turn shows, never the block's.

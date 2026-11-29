@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { mediaTypeOf } from "../../src/editor/media/media-types";
 import { frames } from "./render-budget";
 import type { WeavieWindow } from "./weavie-window";
@@ -256,4 +256,15 @@ export function pressDocumentStart(page: Page): Promise<void> {
 /** Moves the caret to the end of the focused editor's document. */
 export function pressDocumentEnd(page: Page): Promise<void> {
   return page.keyboard.press(documentNavKeys.end);
+}
+
+/** Clicks the middle of `target` by its point, as a user does a view zone that Monaco's text layer covers. */
+export async function clickPoint(
+  page: Page,
+  target: Locator,
+): Promise<{ x: number; y: number; width: number; height: number }> {
+  await expect(target).toBeInViewport();
+  const box = (await target.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  return box;
 }

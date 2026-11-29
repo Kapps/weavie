@@ -202,6 +202,17 @@ public static class CoreSettings {
 		});
 
 		registry.Register(new SettingDefinition {
+			Key = AgentSettings.WalkthroughBeforeEditing,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Machine,
+			Description = "Have agents publish a walkthrough of the code they are about to change before editing it, and update it "
+				+ $"after. Weavie adds this to each prompt you send: \"{AgentPromptPreferences.WalkthroughAsk}\"",
+			Aliases = ["walkthrough", "code walkthrough", "explain before editing", "walkthrough before editing"],
+			Apply = ApplyMode.Live,
+			Default = false,
+		});
+
+		registry.Register(new SettingDefinition {
 			Key = AgentSettings.RemoteImages,
 			Kind = SettingKind.Bool,
 			Owner = SettingOwner.Machine,

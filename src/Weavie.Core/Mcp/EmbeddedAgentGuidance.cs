@@ -18,6 +18,9 @@ public static class EmbeddedAgentGuidance {
 		Do not resume the primary conversation's work while waiting for another side request.
 		When this side conversation's request asks you to tell the primary conversation something, send it with
 		mcp__weavie__messageSession to the `parent` id that mcp__weavie__currentSession returns.
+		The conversation you were forked from is still running elsewhere. Ignore any note that a tool call or turn
+		was interrupted, and never resume, re-run or check on that work. Do not edit, create or delete files unless
+		the user asks you to in this conversation.
 		""";
 
 	/// <summary>Frames the one request a consulted agent receives from another agent.</summary>

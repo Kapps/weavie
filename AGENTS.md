@@ -104,6 +104,10 @@ load it only when you need it.
 - **Findings** — an ACP agent pins what it learns with `pinFinding`: a card in the conversation where it was pinned,
   with a one-sentence title that is always visible over evidence the user opens. A finding is a block; settings add
   the user's ask to each prompt. See [docs/specs/findings.md](docs/specs/findings.md).
+- **Code walkthroughs** — an ACP agent publishes a guided read of how some code works (`publishWalkthrough`,
+  `updateWalkthrough`): stops through whole functions it names by file and line, which Weavie checks against the
+  file and keeps copies of, drawn in an editor tab as read-only editors diffed from the first copy. Selecting text
+  there asks a `/btw` anchored to it. See [docs/specs/code-walkthroughs/design.md](docs/specs/code-walkthroughs/design.md).
 - **Card tabs** — blocks an agent names a `dashboard` on share one journaled card; that card, a `/btw`, or a lone
   block opens in an editor tab showing the same live content at editor width. The strip above the composer lists
   expanded cards; ✕ collapses a card. See

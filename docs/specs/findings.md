@@ -28,6 +28,10 @@ through a system prompt.
   the words: do the work as thoroughly as you otherwise would, and still tell me the caveats and gaps." The
   second sentence is there because without it agents did less work and dropped caveats.
 
+- **The walkthrough.** With `agent.walkthrough.beforeEditing` on, the primary conversation's prompts also ask for a
+  [walkthrough](code-walkthroughs/design.md#the-ask) before editing, and, with pins on too, say that pins are
+  conclusions and the walkthrough explains the code.
+
 The sentences are one extra text block after the user's text, in the user's voice. The transcript, prompt
 history, Rewind and `readSession` show only what the user typed.
 

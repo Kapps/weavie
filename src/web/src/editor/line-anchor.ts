@@ -24,6 +24,17 @@ export function mapLine(changes: LineChanges, line: number): LineAnchor {
   return { afterLine: line + delta, exact: true };
 }
 
+/** Where a span that starts at `line` starts now: a line inside a changed range starts at that range's replacement. */
+export function mapFirstLine(changes: LineChanges, line: number): number {
+  let delta = 0;
+  for (const change of changes) {
+    if (line < change.original.startLineNumber) break;
+    if (line < change.original.endLineNumberExclusive) return change.modified.startLineNumber;
+    delta = change.modified.endLineNumberExclusive - change.original.endLineNumberExclusive;
+  }
+  return line + delta;
+}
+
 export function diffLines(original: string, modified: string): LineChanges {
   const changes = computeTextDiffLines(original, modified);
   if (changes === null) throw new Error("The file is too large to place inline notes on.");

@@ -99,10 +99,10 @@ public sealed partial class HostCore {
 				return CommandResult.Failure(ex.Message);
 			}
 		});
-		// Restart-now for a pending update: the user's explicit choice to skip the drain gate (kills
-		// running shell jobs); fails cleanly when no update is pending.
-		session.Commands.RegisterHandler(CoreCommands.RestartForUpdate, (_, _) =>
-			Task.FromResult(RestartNowForUpdate()));
+		// Restart-now for a pending update: the user's explicit choice to skip the drain gate; fails cleanly
+		// when no update is pending.
+		session.Commands.RegisterHandler(CoreCommands.RestartForUpdate, (args, _) =>
+			Task.FromResult(RestartNowForUpdate(ArgFlag(args, "interrupt"))));
 		// Session-bound command handlers always act on their owner, even while another client session is selected.
 		session.Commands.RegisterHandler(CoreCommands.SetupWorkspace, (_, _) => {
 			_ui.Post(() => SeedWorkspaceSetup(session));

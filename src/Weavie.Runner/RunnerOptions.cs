@@ -64,6 +64,9 @@ public sealed partial record RunnerOptions {
 	/// <summary>Whether the runner polls for worker updates.</summary>
 	public bool AutoUpdate => UpdateChannel != UpdateChannel.Off;
 
+	/// <summary>Whether a downloaded update waits for the user's Restart Now (<c>--manual-restart</c>).</summary>
+	public bool ManualRestart { get; init; }
+
 	/// <summary>GitHub token for the update poll/download (<c>--github-token</c>); public repos work anonymously.</summary>
 	public string? GitHubToken { get; init; }
 
@@ -137,6 +140,10 @@ public sealed partial record RunnerOptions {
 		if (updateError is not null) {
 			return (null, updateError);
 		}
+		bool manualRestart = args.Contains("--manual-restart");
+		if (manualRestart && updateChannel == UpdateChannel.Off) {
+			return (null, "--manual-restart needs --auto-update: it holds a downloaded update until you restart.");
+		}
 		string? gitHubToken = Arg(args, "--github-token") ?? Environment.GetEnvironmentVariable("WEAVIE_RUNNER_GITHUB_TOKEN");
 		gitHubToken = string.IsNullOrEmpty(gitHubToken) ? null : gitHubToken;
 
@@ -153,6 +160,7 @@ public sealed partial record RunnerOptions {
 			ControlHttpsPort = controlHttps,
 			RunnerToken = runnerToken,
 			UpdateChannel = updateChannel,
+			ManualRestart = manualRestart,
 			GitHubToken = gitHubToken,
 		}, null);
 	}
@@ -161,7 +169,8 @@ public sealed partial record RunnerOptions {
 	// still starts, but the operator sees that e.g. --autoupdate never enabled --auto-update.
 	private static readonly HashSet<string> KnownFlags = new(StringComparer.Ordinal) {
 		"--workspace", "--headless", "--tls", "--bind", "--worker-bind", "--port", "--public-host",
-		"--worker-https-port", "--control-https-port", "--worker-port", "--token", "--auto-update", "--github-token",
+		"--worker-https-port", "--control-https-port", "--worker-port", "--token", "--auto-update", "--manual-restart",
+		"--github-token",
 	};
 
 	/// <summary>The <c>--</c>-prefixed args <see cref="Resolve"/> doesn't recognize, in argv order (for a startup warning).</summary>

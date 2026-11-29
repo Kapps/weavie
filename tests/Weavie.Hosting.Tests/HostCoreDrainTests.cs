@@ -18,7 +18,7 @@ public sealed class HostCoreDrainTests {
 		var shellTerminal = Assert.Single(host.Platform.NoopLauncher.Created);
 
 		bool exited = false;
-		host.Core.BeginDrain(() => exited = true);
+		host.Core.BeginDrain(() => exited = true, manual: false);
 
 		Assert.True(exited);
 		Assert.NotNull(host.Bridge.LastEvent("updates", "restarting"));
@@ -42,7 +42,7 @@ public sealed class HostCoreDrainTests {
 
 		Type();
 		bool exited = false;
-		host.Core.BeginDrain(() => exited = true);
+		host.Core.BeginDrain(() => exited = true, manual: false);
 
 		Assert.False(exited);
 		var hold = Assert.Single(host.Bridge.LastEvent("updates", "pending")!.Value
@@ -69,7 +69,7 @@ public sealed class HostCoreDrainTests {
 		host.SessionEvent(host.WorkspaceSession, "agent", "typing", new { });
 
 		bool exited = false;
-		host.Core.BeginDrain(() => exited = true);
+		host.Core.BeginDrain(() => exited = true, manual: false);
 
 		Assert.False(exited);
 		var hold = Assert.Single(host.Bridge.LastEvent("updates", "pending")!.Value
@@ -94,7 +94,7 @@ public sealed class HostCoreDrainTests {
 			new { dataB64 = "Gw==", userInitiated = false });
 
 		bool exited = false;
-		host.Core.BeginDrain(() => exited = true);
+		host.Core.BeginDrain(() => exited = true, manual: false);
 
 		Assert.True(exited);
 	}
@@ -106,7 +106,7 @@ public sealed class HostCoreDrainTests {
 		session.Status.ObserveHook(Hook(HookEventKind.UserPromptSubmit));
 
 		bool exited = false;
-		host.Core.BeginDrain(() => exited = true);
+		host.Core.BeginDrain(() => exited = true, manual: false);
 
 		Assert.False(exited);
 		var pending = host.Bridge.LastEvent("updates", "pending");
@@ -127,7 +127,7 @@ public sealed class HostCoreDrainTests {
 		session.Status.ObserveHook(Hook(HookEventKind.Notification, message: "Claude needs your permission to use Bash"));
 
 		bool exited = false;
-		host.Core.BeginDrain(() => exited = true);
+		host.Core.BeginDrain(() => exited = true, manual: false);
 
 		Assert.False(exited);
 		var hold = Assert.Single(host.Bridge.LastEvent("updates", "pending")!.Value
@@ -144,7 +144,7 @@ public sealed class HostCoreDrainTests {
 		shellTerminal.HasForegroundJob = true;
 
 		bool exited = false;
-		host.Core.BeginDrain(() => exited = true);
+		host.Core.BeginDrain(() => exited = true, manual: false);
 
 		Assert.False(exited);
 		var hold = Assert.Single(host.Bridge.LastEvent("updates", "pending")!.Value
@@ -166,7 +166,7 @@ public sealed class HostCoreDrainTests {
 		session.Status.ObserveHook(Stop(sessionWillResume: true));
 
 		bool exited = false;
-		host.Core.BeginDrain(() => exited = true);
+		host.Core.BeginDrain(() => exited = true, manual: false);
 
 		Assert.False(exited);
 		var hold = Assert.Single(host.Bridge.LastEvent("updates", "pending")!.Value
@@ -185,7 +185,7 @@ public sealed class HostCoreDrainTests {
 		await using var host = await TestHost.StartAsync();
 		var session = host.SelectedSession;
 		session.Status.ObserveHook(Hook(HookEventKind.UserPromptSubmit));
-		host.Core.BeginDrain(() => { });
+		host.Core.BeginDrain(() => { }, manual: false);
 
 		// A tab (re)connecting mid-drain must learn the pending state it missed.
 		host.Bridge.Clear();
@@ -216,8 +216,8 @@ public sealed class HostCoreDrainTests {
 			new { dataB64 = "aGk=", userInitiated = true });
 
 		bool exited = false;
-		host.Core.BeginDrain(() => exited = true);
-		Assert.True(host.Core.RestartNowForUpdate().Ok);
+		host.Core.BeginDrain(() => exited = true, manual: false);
+		Assert.True(host.Core.RestartNowForUpdate(interrupt: false).Ok);
 
 		Assert.True(exited);
 		host.SessionEvent(
@@ -229,9 +229,45 @@ public sealed class HostCoreDrainTests {
 	}
 
 	[Fact]
+	public async Task ManualDrain_NeverCommitsOnItsOwn_AndRestartNowAppliesIt() {
+		await using var host = await TestHost.StartAsync();
+
+		bool exited = false;
+		host.Core.BeginDrain(() => exited = true, manual: true);
+		host.Core.EvaluateDrainForTest();
+
+		Assert.False(exited);
+		var pending = host.Bridge.LastEvent("updates", "pending")!.Value;
+		Assert.True(pending.GetProperty("manual").GetBoolean());
+		Assert.Empty(pending.GetProperty("holds").EnumerateArray());
+
+		Assert.True(host.Core.RestartNowForUpdate(interrupt: false).Ok);
+		Assert.True(exited);
+	}
+
+	[Fact]
+	public async Task RestartNow_RefusesOverRunningWork_UntilToldToInterrupt() {
+		await using var host = await TestHost.StartAsync();
+		host.SelectedSession.Status.ObserveHook(Hook(HookEventKind.UserPromptSubmit));
+
+		bool exited = false;
+		host.Core.BeginDrain(() => exited = true, manual: true);
+		var refusal = host.Core.RestartNowForUpdate(interrupt: false);
+
+		Assert.False(refusal.Ok);
+		Assert.False(exited);
+		using var data = System.Text.Json.JsonDocument.Parse(refusal.DataJson!);
+		Assert.Equal("working", Assert.Single(data.RootElement.GetProperty("holds").EnumerateArray())
+			.GetProperty("reason").GetString());
+
+		Assert.True(host.Core.RestartNowForUpdate(interrupt: true).Ok);
+		Assert.True(exited);
+	}
+
+	[Fact]
 	public async Task RestartNow_WithoutPendingUpdate_Fails() {
 		await using var host = await TestHost.StartAsync();
-		Assert.False(host.Core.RestartNowForUpdate().Ok);
+		Assert.False(host.Core.RestartNowForUpdate(interrupt: false).Ok);
 	}
 
 	[Fact]
@@ -241,8 +277,8 @@ public sealed class HostCoreDrainTests {
 		session.Status.ObserveHook(Hook(HookEventKind.UserPromptSubmit));
 
 		int exits = 0;
-		host.Core.BeginDrain(() => exits++);
-		host.Core.BeginDrain(() => exits += 100);
+		host.Core.BeginDrain(() => exits++, manual: false);
+		host.Core.BeginDrain(() => exits += 100, manual: false);
 
 		session.Status.ObserveHook(Hook(HookEventKind.Stop));
 

@@ -5,6 +5,7 @@ using static Weavie.AgentClientProtocol.AcpJson;
 namespace Weavie.AgentClientProtocol;
 
 internal sealed partial class AcpBackgroundWork {
+	private const string WakeupId = "weavie-wakeup";
 	private readonly Dictionary<string, BackgroundTask> _tasks = new(StringComparer.Ordinal);
 	// Tasks announced while the root loads history are replays: their later updates are acknowledged, never rendered.
 	private readonly HashSet<string> _replayedTasks = new(StringComparer.Ordinal);
@@ -42,7 +43,48 @@ internal sealed partial class AcpBackgroundWork {
 		root.RaiseBackground();
 	}
 
+	/// <summary>
+	/// Holds the one-shot wake-up Claude scheduled as running work: Claude announces nothing until it fires, and
+	/// a restart loses it. A later call replaces it, and one with <c>stop</c> ends it.
+	/// </summary>
+	public void ScheduleWakeup(JsonElement input) {
+		if (input.TryGetProperty("stop", out var stop) && stop.ValueKind == JsonValueKind.True) {
+			EndWakeup();
+			return;
+		}
+		var task = new BackgroundTask(root, root.TurnId(), new AgentBackgroundItem {
+			Id = "task:" + WakeupId,
+			Kind = AgentBackgroundKind.Task,
+			Name = "Scheduled wake-up",
+			Type = "wake-up",
+			Detail = OptionalString(input, "reason"),
+			LastActivity = null,
+			Summary = null,
+			OutputPath = null,
+			Usage = null,
+			State = AgentBackgroundState.Running,
+			CanStop = false,
+			StartedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+			EndedAtMs = null,
+			TranscriptItemId = null,
+		});
+		lock (_gate) _tasks[WakeupId] = task;
+		root.RaiseBackground();
+	}
+
+	private void EndWakeup() {
+		lock (_gate) {
+			if (!_tasks.TryGetValue(WakeupId, out var task) || !task.Item.Running) return;
+			task.Item = task.Item with { State = AgentBackgroundState.Completed, EndedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+		}
+		root.RaiseBackground();
+	}
+
 	public void ProgressTask(JsonElement update) {
+		// Claude names what started a turn it began on its own; a fired wake-up is no longer pending.
+		if (OptionalString(update, "description")?.Contains("scheduled wakeup fired", StringComparison.OrdinalIgnoreCase) == true) {
+			EndWakeup();
+		}
 		lock (_gate) {
 			if (TaskLocked(update) is not { } task) return;
 			task.Attribute(update);

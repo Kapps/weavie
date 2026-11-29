@@ -37,7 +37,7 @@ const shown = () => store.updateStateOf(viewed);
 
 interface ConnectionHandlers {
   id: string;
-  pending: ((payload: { holds: unknown[] }) => void) | undefined;
+  pending: ((payload: { holds: unknown[]; manual: boolean }) => void) | undefined;
   restarting: (() => void) | undefined;
   hello: ((hello: HostHello) => void) | undefined;
 }
@@ -58,7 +58,7 @@ function installConnection(id: string, isLocal: boolean): ConnectionHandlers {
     isLocal,
     host: {
       feature: () => ({
-        on: (name: string, handler: (payload: { holds: unknown[] }) => void) => {
+        on: (name: string, handler: (payload: { holds: unknown[]; manual: boolean }) => void) => {
           if (name === "pending") {
             handlers.pending = handler;
           } else {
@@ -80,7 +80,7 @@ const local = installConnection("local", true);
 const remote = installConnection("remote:devbox", false);
 
 function deliverPending(connection: ConnectionHandlers, holds: unknown[]): void {
-  connection.pending?.({ holds });
+  connection.pending?.({ holds, manual: false });
 }
 
 function deliverRestarting(connection: ConnectionHandlers): void {
@@ -238,5 +238,34 @@ describe("update-store", () => {
     expect(notifySpy).toHaveBeenCalledWith("info", expect.stringContaining("0.1.101"));
     store.surfacePostUpdateNotice();
     expect(notifySpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks an update that waits for Restart Now", () => {
+    local.pending?.({ holds: [], manual: true });
+
+    expect(shown().manual).toBe(true);
+    expect(notifySpy).toHaveBeenLastCalledWith(
+      "info",
+      "Update ready — restart to apply it.",
+      expect.any(String),
+    );
+  });
+
+  it("asks before a restart that ends running work, and re-runs with consent", async () => {
+    const holds = [{ session: "loop", reason: "waiting-on-task" }];
+    const run = vi.fn(async () => ({ ok: true }));
+    const refused = Promise.resolve({ ok: false, data: { holds, manual: true } });
+
+    const kept = store.guardUpdateRestart(refused, undefined, run);
+    await vi.waitFor(() => expect(store.updateRestartRequest()?.holds).toEqual(holds));
+    store.updateRestartRequest()?.settle(false);
+    expect(await kept).toEqual({ ok: false, cancelled: true });
+    expect(run).not.toHaveBeenCalled();
+
+    const restarted = store.guardUpdateRestart(refused, undefined, run);
+    await vi.waitFor(() => expect(store.updateRestartRequest()).not.toBeNull());
+    store.updateRestartRequest()?.settle(true);
+    expect(await restarted).toEqual({ ok: true });
+    expect(run).toHaveBeenCalledWith({ interrupt: true });
   });
 });

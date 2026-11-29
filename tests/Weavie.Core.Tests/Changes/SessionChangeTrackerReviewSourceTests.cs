@@ -1,3 +1,4 @@
+using Weavie.Core.Agents;
 using Weavie.Core.Changes;
 using Weavie.Core.FileActivity;
 using Weavie.Core.FileSystem;
@@ -200,6 +201,30 @@ public sealed class SessionChangeTrackerReviewSourceTests {
 		Assert.Empty(tracker.UnaccountedFor([File]));
 		_files.DeleteFile(File);
 		Assert.Equal([File], tracker.UnaccountedFor([File]));
+	}
+
+	[Fact]
+	public void UnaccountedFor_LeavesAnInFlightAgentEditToItsReport() {
+		var sink = new CapturingFileActivitySink();
+		_files.WriteAllText(File, "A\nspace\nB\n");
+		var tracker = new SessionChangeTracker(_files, sink, Root, path => Path.GetDirectoryName(path) == Root,
+			SessionChangeTracker.NothingIgnored, _persistence);
+		tracker.StartReview(Review, Seed(File, "a\nspace\nb\n"));
+		var mutation = new AgentMutation.File(File, Cwd: null, ProvidesEditLocation: true);
+		var untouched = new AgentMutation.File(Other, Cwd: null, ProvidesEditLocation: true);
+		_files.WriteAllText(Other, "other\n");
+		tracker.Observe(new AgentToolStarting(mutation));
+		tracker.Observe(new AgentToolStarting(untouched));
+		_files.WriteAllText(File, "agent\n");
+
+		Assert.Empty(tracker.UnaccountedFor([File, Other]));
+		tracker.Observe(new AgentConversationEvent("aside", new AgentPromptSubmitted(null, "aside")));
+		Assert.Empty(sink.Facts);
+		// An interrupted terminal turn sends no Stop; the next prompt ends its tools.
+		tracker.Observe(new AgentPromptSubmitted(null, "next"));
+
+		Assert.Equal([File], sink.Facts.OfType<FileChanged>().Select(changed => changed.Path));
+		Assert.Equal([File, Other], tracker.UnaccountedFor([File, Other]));
 	}
 
 	[Fact]

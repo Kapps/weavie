@@ -176,15 +176,15 @@ public sealed partial class SessionChangeTracker {
 	}
 
 	/// <summary>
-	/// The paths the review doesn't hold or doesn't show as they are on disk; the rest of a watcher batch is an echo.
-	/// Disk is read outside the tracker's lock.
+	/// The paths the review doesn't hold or doesn't show as they are on disk; the rest of a watcher batch is an echo, as
+	/// is a path an agent tool is still editing, which its completion or abandonment reports. Disk is read outside the lock.
 	/// </summary>
 	public IReadOnlyList<string> UnaccountedFor(IEnumerable<string> paths) {
 		ArgumentNullException.ThrowIfNull(paths);
 		string[] candidates;
 		HashSet<string> held;
 		lock (_gate) {
-			candidates = [.. paths.Select(NormalizePath).Where(path => !_unjoinable.Contains(path))];
+			candidates = [.. paths.Select(NormalizePath).Where(path => !_unjoinable.Contains(path) && !_toolCapture.ContainsKey(path))];
 			held = candidates.Where(_current.ContainsKey).ToHashSet(PathIdentity.Comparer);
 		}
 		var disk = held.ToDictionary(path => path, path => {
@@ -202,11 +202,7 @@ public sealed partial class SessionChangeTracker {
 	private bool ShownMatchesDisk(IEnumerable<string> paths) =>
 		_review is null || paths.All(path => !_current.ContainsKey(path) || ShowsDisk(path));
 
-	private bool ShowsDisk(string path) {
-		bool exists = _fileSystem.FileExists(path);
-		return exists != _missingCurrent.Contains(path)
-			&& (!exists || _fileSystem.TryReadAllText(path, out string actual) && actual == _current[path]);
-	}
+	private bool ShowsDisk(string path) => OnDisk(path, (_current[path], !_missingCurrent.Contains(path)));
 
 	private void HoldBefore(string path, string before, bool exists) {
 		SetText(_acceptedAnchor, _missingAcceptedAnchor, path, before, exists);

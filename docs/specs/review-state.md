@@ -80,7 +80,8 @@ A path the review can't hold (ignored, outside the worktree) is remembered until
 don't ask git again. Binary files are left out of the listing, as an agent's binary edit is.
 
 The watcher also echoes Weavie's own saves and agent edits: a path is an echo when the tracker holds it and
-disk equals its current, and an echo does nothing. The base is resolved when the queue is handled, never from
+disk equals its current, or an agent tool is still editing it (its completion, or else its turn's end, reports
+what it wrote), and an echo does nothing. The base is resolved when the queue is handled, never from
 the trigger.
 
 ### Keep and revert

@@ -113,6 +113,8 @@ public sealed class GitOperationBudgetTests(ITestOutputHelper output) {
 		}, lastProcess: "log --format", CommitGit, CommitMessages);
 	}
 
+	// Flaked 2026-11-29 08:28 UTC (https://github.com/Kapps/weavie/actions/runs/46241712071/job/141281203777): the
+	// watcher's batch beat RecordChange, so the agent's own write re-checked the base; an in-flight edit now reports itself.
 	[Fact]
 	public async Task EditingWithAReviewOpen() {
 		await using var host = await StartAsync();

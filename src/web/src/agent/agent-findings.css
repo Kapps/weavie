@@ -4,7 +4,11 @@
   width: auto;
   margin: 6px 8px;
   border-left: 3px solid var(--accent);
-  background: color-mix(in srgb, var(--bar) 38%, var(--bg));
+  /* Lifted off the pane, so a finding does not read as one more paragraph of the agent's prose. */
+  background: light-dark(
+    color-mix(in srgb, var(--bg) 50%, white),
+    color-mix(in srgb, var(--bg) 93%, white)
+  );
   font: var(--font-prose);
 }
 

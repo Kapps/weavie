@@ -62,7 +62,7 @@ export async function addAgent(agent: RemoteAgent): Promise<void> {
   if (!/^https?:\/\//i.test(agent.url)) {
     throw new Error("The runner URL must start with http:// or https://");
   }
-  await resolveWorkerBridge(agent);
+  await resolveWorkerBridge(agent, new AbortController().signal);
   // A same-named agent's live connection still resolves through the runner it was added with.
   disconnectBackend(agentBackendId(agent.name));
   connectAgent(agent);
@@ -120,18 +120,24 @@ function reconcile(list: RemoteAgent[]): void {
 // it connects when the runner is up, retries (with backoff) when it isn't, and follows a restarted runner to its
 // current worker endpoint rather than a URL cached once. Idempotent (connectBackend no-ops if already wired).
 function connectAgent(agent: RemoteAgent): void {
-  connectBackend(agentBackendId(agent.name), agent.name, () => resolveWorkerBridge(agent));
+  connectBackend(agentBackendId(agent.name), agent.name, (signal) =>
+    resolveWorkerBridge(agent, signal),
+  );
 }
 
 // Resolve the agent's CURRENT worker bridge/resource URLs via the runner control plane (GET /backend ensures the worker
 // is up and returns its page URL + token). Throws on any failure so the transport treats it as a drop and
 // retries with backoff, following the runner back up after a restart.
-async function resolveWorkerBridge(agent: RemoteAgent): Promise<BackendEndpoint> {
+async function resolveWorkerBridge(
+  agent: RemoteAgent,
+  signal: AbortSignal,
+): Promise<BackendEndpoint> {
   const base = agent.url.replace(/\/+$/, "");
   let res: Response;
   try {
     res = await fetch(`${base}/backend`, {
       headers: { Authorization: `Bearer ${agent.token}` },
+      signal,
     });
   } catch (err) {
     throw new Error(`runner unreachable at ${base} (${String(err)})`);

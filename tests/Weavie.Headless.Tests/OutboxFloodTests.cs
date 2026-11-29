@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Weavie.Hosting;
@@ -70,6 +71,28 @@ public sealed class OutboxFloodTests {
 		await serve.WaitAsync(TimeSpan.FromSeconds(5));
 	}
 
+	[Fact]
+	public async Task A_ping_is_answered_while_one_message_fills_the_outbox() {
+		const string ping = "{\"$weaviePing\":0}";
+		var bridge = new WebSocketHostBridge();
+		var socket = new StalledSendSocket { DoneJson = ping };
+		var serve = bridge.ServeAsync(socket, CancellationToken.None);
+		try {
+			bridge.Broadcast(Message("review", Convert.ToBase64String(RandomNumberGenerator.GetBytes(20 * 1024 * 1024))));
+			Assert.True(await socket.FirstSendStarted.WaitAsync(TimeSpan.FromSeconds(5)));
+
+			socket.Inbound.SetResult(TestWebSocketCodec.Encode(ping));
+			Assert.True(await socket.InboundHandled.WaitAsync(TimeSpan.FromSeconds(5)));
+			socket.ReleaseSends();
+
+			await socket.Done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+			Assert.Equal(0, socket.Aborted.CurrentCount);
+		} finally {
+			socket.Abort();
+			await serve;
+		}
+	}
+
 	private static WebTransportMessage Message(string feature, string json) =>
 		new(new WebMessageRoute(string.Empty, string.Empty, feature), json);
 
@@ -80,10 +103,14 @@ public sealed class OutboxFloodTests {
 		private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		private readonly CancellationTokenSource _receiveGate = new();
 		private int _sends;
+		private int _receives;
 		public List<string> Messages { get; } = [];
 		public int WireBytes { get; private set; }
 		public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+		public string DoneJson { get; init; } = "done";
+		public TaskCompletionSource<byte[]> Inbound { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		public SemaphoreSlim InboundHandled { get; } = new(0);
 		public SemaphoreSlim FirstSendStarted { get; } = new(0);
 		public SemaphoreSlim Aborted { get; } = new(0);
 		public void ReleaseSends() => _release.TrySetResult();
@@ -102,11 +129,18 @@ public sealed class OutboxFloodTests {
 			string json = Encoding.UTF8.GetString(TestWebSocketCodec.Decode(buffer.AsSpan()));
 			Messages.Add(json);
 			WireBytes += buffer.Count;
-			if (json == "done") Done.TrySetResult();
+			if (json == DoneJson) Done.TrySetResult();
 		}
 
 		public override async Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken) {
 			using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _receiveGate.Token);
+			if (Interlocked.Increment(ref _receives) == 1) {
+				byte[] frame = await Inbound.Task.WaitAsync(linked.Token);
+				frame.CopyTo(buffer.AsSpan());
+				return new WebSocketReceiveResult(frame.Length, WebSocketMessageType.Binary, endOfMessage: true);
+			}
+
+			InboundHandled.Release();
 			await Task.Delay(Timeout.Infinite, linked.Token);
 			throw new OperationCanceledException();
 		}

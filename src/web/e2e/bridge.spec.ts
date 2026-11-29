@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { CommandIds } from "../src/commands/types";
 import type { HostHello } from "../src/messaging/host-connection";
 import { test } from "./harness/network-fixtures";
@@ -37,6 +37,15 @@ const ADD_REMOTE_COMMAND = mockCommand({
   scope: "session",
   keys: [],
 });
+
+// The page reports the lost connection to a remote whose hello is paused, connects again, and clears the report.
+async function expectReconnect(page: Page, remote: MockHost, checkpoint: number): Promise<void> {
+  const notice = page.locator(".toast-msg");
+  await expect(notice).toHaveText("Lost connection to devbox. Reconnecting…", { timeout: 30_000 });
+  await remote.waitUntilConnected(checkpoint);
+  remote.resumeHello();
+  await expect(notice).toHaveCount(0);
+}
 
 test.describe("session-addressed WebSocket transport", () => {
   let host: MockHost;
@@ -1159,6 +1168,26 @@ test.describe("session-addressed WebSocket transport", () => {
     await expect(page.locator(".toast-msg")).toHaveCount(0);
   });
 
+  test("a remote connection that never finishes connecting is retried", async ({ page }) => {
+    const remote = await MockHost.start({ distDir });
+    try {
+      await page.clock.install();
+      await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+      await host.waitUntilConnected();
+      remote.pauseHello();
+      host.publishHost("remoteAgents", "changed", {
+        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
+      });
+      await remote.waitUntilConnected();
+
+      const checkpoint = remote.checkpoint();
+      await page.clock.fastForward(30_000);
+      await expectReconnect(page, remote, checkpoint);
+    } finally {
+      await remote.close();
+    }
+  });
+
   test("a remote backend that stops answering is reconnected", async ({ page }) => {
     test.slow();
     const remote = await MockHost.start({ distDir });
@@ -1171,13 +1200,9 @@ test.describe("session-addressed WebSocket transport", () => {
       await remote.waitUntilConnected();
 
       const checkpoint = remote.checkpoint();
+      remote.pauseHello();
       remote.silenceBridge();
-      await expect(page.locator(".toast-msg")).toHaveText(
-        "Lost connection to devbox. Reconnecting…",
-        { timeout: 30_000 },
-      );
-      await remote.waitUntilConnected(checkpoint);
-      await expect(page.locator(".toast-msg")).toHaveCount(0);
+      await expectReconnect(page, remote, checkpoint);
     } finally {
       await remote.close();
     }
@@ -1221,6 +1246,7 @@ test.describe("session-addressed WebSocket transport", () => {
       await remote.waitUntilConnected();
 
       const checkpoint = remote.checkpoint();
+      remote.pauseHello();
       await page.evaluate(
         (remoteHost) =>
           (window as unknown as { __closeSilently: (host: string) => void }).__closeSilently(
@@ -1228,12 +1254,7 @@ test.describe("session-addressed WebSocket transport", () => {
           ),
         new URL(remote.url).host,
       );
-      await expect(page.locator(".toast-msg")).toHaveText(
-        "Lost connection to devbox. Reconnecting…",
-        { timeout: 30_000 },
-      );
-      await remote.waitUntilConnected(checkpoint);
-      await expect(page.locator(".toast-msg")).toHaveCount(0);
+      await expectReconnect(page, remote, checkpoint);
     } finally {
       await remote.close();
     }

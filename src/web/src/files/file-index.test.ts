@@ -35,7 +35,7 @@ describe("FileIndex", () => {
     const index = indexOf("/repo", ["b.ts", "a.ts", "src/z.ts", "src/deep/k.ts", "docs/d.md"]);
     index.apply({ revision: 2, added: ["src/deep/er/m.ts", "new/n.ts"], removed: ["docs/d.md"] });
     index.apply({ revision: 3, added: [], removed: ["src/deep/er/m.ts", "src/deep/k.ts"] });
-    const files = ["a.ts", "b.ts", "new/n.ts", "src/z.ts"];
+    const files = ["new/n.ts", "src/z.ts", "a.ts", "b.ts"];
     expect(unfolded(index.tree())).toEqual(
       unfolded(buildPathTree(files.map((path) => ({ path, value: `/repo/${path}` })))),
     );

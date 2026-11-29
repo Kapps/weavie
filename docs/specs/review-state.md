@@ -16,7 +16,10 @@ surface, hunks, and actions are in [turn-review.md](turn-review.md); the entry p
 4. **External changes are never diffed in bulk against a stored before.** A pull, rebase, merge or shell
    change makes the review re-resolve its base and ask git again.
 5. **Closing scraps.** It approves nothing and remembers nothing; opening the same diff again starts over.
-6. **Agent line provenance is not review state.** It survives a replace and a close, so corrections over
+6. **Files list in git's diff order**: full paths compared byte by byte with `/` separators, in every mode. The
+   order depends on the paths alone, and every surface (diffs, overview tree, file switcher, file map, item
+   stepping) reads in it.
+7. **Agent line provenance is not review state.** It survives a replace and a close, so corrections over
    agent lines are still captured after either.
 
 ## Modes

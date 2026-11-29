@@ -71,7 +71,8 @@
   color: color-mix(in srgb, var(--fg) 70%, var(--dim));
 }
 
-.agent-markdown a {
+.agent-markdown a,
+.agent-call-file a {
   color: color-mix(in srgb, var(--accent) 88%, white);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);

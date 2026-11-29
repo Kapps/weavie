@@ -19,7 +19,8 @@ interface BlockSignals {
   >;
   views: Map<string, TableView>;
   // What the user did to a finding's row: whether it is open, and the frame picked in its call path.
-  rows: Map<string, unknown>;
+  open: Map<string, Signal<boolean>>;
+  frames: Map<string, Signal<number>>;
   // The transcript generation the held blocks belong to; a newer one voids them all.
   generation: number;
   dispose: () => void;
@@ -31,7 +32,8 @@ const stores = createSessionOwnedResource<BlockSignals>(
     createRoot((dispose) => ({
       blocks: new Map(),
       views: new Map(),
-      rows: new Map(),
+      open: new Map(),
+      frames: new Map(),
       generation: -1,
       dispose,
     })),
@@ -71,7 +73,8 @@ export function putBlocks(session: ClientSession, records: readonly AgentBlockRe
 export function clearBlocks(session: ClientSession): void {
   const store = stores.get(session);
   if (store === undefined) return;
-  store.rows.clear();
+  store.open.clear();
+  store.frames.clear();
   clear(store);
 }
 
@@ -96,11 +99,10 @@ export function tableView(session: ClientSession, entryId: string): TableView | 
   return view;
 }
 
-// View state `key` of a transcript row, held for the session so a row scrolled away and back keeps it.
-function rowState<T>(session: ClientSession, key: string, initial: T): Signal<T> {
-  const rows = stores.get(session)?.rows;
+// View state of a transcript row, held for the session so a row scrolled away and back keeps it.
+function rowState<T>(rows: Map<string, Signal<T>> | undefined, key: string, initial: T): Signal<T> {
   if (rows === undefined) return createSignal(initial);
-  let state = rows.get(key) as Signal<T> | undefined;
+  let state = rows.get(key);
   if (state === undefined) {
     state = createSignal(initial);
     rows.set(key, state);
@@ -110,14 +112,14 @@ function rowState<T>(session: ClientSession, key: string, initial: T): Signal<T>
 
 /** Whether the finding at transcript row `entryId` is open. */
 export const findingOpen = (session: ClientSession, entryId: string): Signal<boolean> =>
-  rowState(session, entryId, false);
+  rowState(stores.get(session)?.open, entryId, false);
 
-/** The frame picked in the call path of the finding at transcript row `entryId`; `initial` until the user picks one. */
+/** The frame picked in call path `pathKey`, which names one pin of one row; `initial` until the user picks one. */
 export const pickedFrame = (
   session: ClientSession,
-  entryId: string,
+  pathKey: string,
   initial: number,
-): Signal<number> => rowState(session, `${entryId}:frame`, initial);
+): Signal<number> => rowState(stores.get(session)?.frames, pathKey, initial);
 
 /** The latest state of the block `key` names, tracked reactively. */
 export function agentBlock(session: ClientSession, key: string): AgentBlockRecord | undefined {

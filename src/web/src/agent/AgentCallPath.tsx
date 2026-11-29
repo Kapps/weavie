@@ -18,16 +18,17 @@ function dedent(code: string): string {
 
 /**
  * A call path: its frames in the order the code runs. The picked frame opens to the lines the host read around it,
- * its own line lit and its token marked, under a link that opens the file there. The pick is held for row `entryId`.
+ * its own line lit and its token marked, under a link that opens the file there. It draws one pin's path, and the
+ * pick is held under `pathKey`; a correction mounts another.
  */
 export function AgentCallPath(props: {
   path: CallPath;
-  entryId: string;
+  pathKey: string;
   session: ClientSession;
 }): JSX.Element {
   // The frame the finding turns on starts picked, when the path names one.
   const flagged = props.path.frames.findIndex((frame) => frame.flag != null);
-  const [picked, setPicked] = pickedFrame(props.session, props.entryId, Math.max(flagged, 0));
+  const [picked, setPicked] = pickedFrame(props.session, props.pathKey, Math.max(flagged, 0));
   let list: HTMLOListElement | undefined;
   const step = (event: KeyboardEvent, index: number): void => {
     const next = index + (event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0);

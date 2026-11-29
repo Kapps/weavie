@@ -118,7 +118,7 @@ div.agent-finding-head {
 
 .agent-call-token {
   font-family: var(--font-content-family);
-  font-weight: var(--font-weight-emphasis);
+  font-weight: var(--font-weight-mono-bold);
 }
 
 .agent-call-flag {

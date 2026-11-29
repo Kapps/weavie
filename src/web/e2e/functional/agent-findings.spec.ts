@@ -142,4 +142,8 @@ test("a finding opens to its call path, chart and table, and a frame's file open
   );
   await card.getByRole("link", { name: "startup.ts:2" }).click();
   await expectRevealed(page, "startup.ts", 2);
+
+  // A correction is another path: its own flagged frame is picked, not the one picked in the path it replaced.
+  await submitAcpDraft(surface, pin(evidence));
+  await expect(frames.nth(1)).toHaveAttribute("data-picked", "");
 });

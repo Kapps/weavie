@@ -35,8 +35,8 @@ internal sealed partial class AcpConversation {
 			blocks.Add(AcpContent.Text($"Attached selection ({selection.Label}):\n{selection.Text}"));
 		}
 		// The user's own words to the agent, so another session's message carries none; only the pane's own conversation is asked to pin.
-		// A slash command stays the last text block, which is how Claude recognizes one it runs itself.
-		if (submission.Sender is null && !submission.Text.StartsWith('/')
+		// A slash command stays the last text block, which is how Claude recognizes one it runs itself; a bundled prompt is sent as its text.
+		if (submission.Sender is null && (submission.Kind == AgentTurnSubmissionKind.McpPrompt || !submission.Text.StartsWith('/'))
 			&& AgentPromptPreferences.Compose(_context.Settings, _spec.Role == AcpConversationRole.Primary) is { } preferences) {
 			blocks.Add(AcpContent.Text(preferences));
 		}

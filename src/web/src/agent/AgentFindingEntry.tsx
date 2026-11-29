@@ -71,19 +71,17 @@ export function AgentFindingEntry(props: {
                 </button>
                 <Show when={open()}>
                   <div class="agent-finding-detail">
-                    <Show when={finding().path}>
+                    <Show when={finding().path} keyed>
                       {(path) => (
                         <AgentCallPath
-                          path={path()}
-                          entryId={props.entry.id}
+                          path={path}
+                          pathKey={`${props.entry.id}:${block().updatedAtMs ?? 0}`}
                           session={props.session}
                         />
                       )}
                     </Show>
                     <Show when={finding().chart}>
-                      <div class="agent-finding-chart" style={{ height: `${chartHeight}px` }}>
-                        {content(block(), "chart")}
-                      </div>
+                      <div style={{ height: `${chartHeight}px` }}>{content(block(), "chart")}</div>
                     </Show>
                     <Show when={finding().table}>{content(block(), "table")}</Show>
                     <Show when={finding().detail}>

@@ -17,47 +17,53 @@ public sealed partial class McpServer {
 
 	private static readonly string BlockToolEntries = BlockSchemas();
 
+	private static JsonObject Value() => new() { ["type"] = new JsonArray("number", "string", "null") };
+
+	private static JsonObject Points() => Described(Array(new JsonObject { ["type"] = "array", ["items"] = Value(), ["minItems"] = 2, ["maxItems"] = 2 }),
+		"[x, y] pairs. A time x is Unix milliseconds or ISO 8601.");
+
+	private static JsonObject Rows() => Described(Array(Array(Value())), "One array per row, one value per column.");
+
+	private static JsonObject Axis() => Object(new JsonObject { ["label"] = Text(), ["unit"] = Text() });
+
+	private static JsonObject Chart() => Object(new JsonObject {
+		["kind"] = Enum(AgentBlockRules.ChartKinds),
+		["x"] = Object(new JsonObject { ["type"] = Enum(AgentBlockRules.XScales), ["label"] = Text(), ["unit"] = Text() }, "type"),
+		["y"] = Axis(),
+		["y2"] = Axis(),
+		["series"] = Array(Object(new JsonObject {
+			["name"] = Text(),
+			["style"] = Described(Enum(AgentBlockRules.SeriesStyles),
+				"comparison draws a dashed, dim line, e.g. the same metric 24 hours ago shifted onto the same x values."),
+			["axis"] = Enum(AgentBlockRules.YAxes),
+			["points"] = Points(),
+		}, "name", "points")),
+		["thresholds"] = Array(Object(new JsonObject {
+			["label"] = Text(),
+			["axis"] = Enum(AgentBlockRules.YAxes),
+			["value"] = new JsonObject { ["type"] = "number" },
+		}, "value")),
+		["bands"] = Described(Array(Object(new JsonObject {
+			["label"] = Text(),
+			["axis"] = Enum(AgentBlockRules.BandAxes),
+			["from"] = Value(),
+			["to"] = Value(),
+		}, "from", "to")), "Shaded ranges, e.g. a deploy window on x."),
+	}, "kind", "x", "series");
+
+	private static JsonObject Table() => Object(new JsonObject {
+		["columns"] = Array(Object(new JsonObject {
+			["name"] = Text(),
+			["type"] = Described(Enum(AgentBlockRules.ColumnTypes), "level colours log levels such as error, warn, info."),
+		}, "name", "type")),
+		["rows"] = Rows(),
+	}, "columns", "rows");
+
 	private static string BlockSchemas() {
 		string limits = string.Create(CultureInfo.InvariantCulture,
 			$"{AgentBlockLimits.Series} series of {AgentBlockLimits.Points:N0} points, {AgentBlockLimits.Rows:N0} rows of {AgentBlockLimits.Columns} columns.");
-		JsonObject Value() => new() { ["type"] = new JsonArray("number", "string", "null") };
-		JsonObject Points() => Described(Array(new JsonObject { ["type"] = "array", ["items"] = Value(), ["minItems"] = 2, ["maxItems"] = 2 }),
-			"[x, y] pairs. A time x is Unix milliseconds or ISO 8601.");
-		JsonObject Rows() => Described(Array(Array(Value())), "One array per row, one value per column.");
-		JsonObject Axis() => Object(new JsonObject { ["label"] = Text(), ["unit"] = Text() });
-		JsonObject Chart() => Object(new JsonObject {
-			["kind"] = Enum(AgentBlockRules.ChartKinds),
-			["x"] = Object(new JsonObject { ["type"] = Enum(AgentBlockRules.XScales), ["label"] = Text(), ["unit"] = Text() }, "type"),
-			["y"] = Axis(),
-			["y2"] = Axis(),
-			["series"] = Array(Object(new JsonObject {
-				["name"] = Text(),
-				["style"] = Described(Enum(AgentBlockRules.SeriesStyles),
-					"comparison draws a dashed, dim line, e.g. the same metric 24 hours ago shifted onto the same x values."),
-				["axis"] = Enum(AgentBlockRules.YAxes),
-				["points"] = Points(),
-			}, "name", "points")),
-			["thresholds"] = Array(Object(new JsonObject {
-				["label"] = Text(),
-				["axis"] = Enum(AgentBlockRules.YAxes),
-				["value"] = new JsonObject { ["type"] = "number" },
-			}, "value")),
-			["bands"] = Described(Array(Object(new JsonObject {
-				["label"] = Text(),
-				["axis"] = Enum(AgentBlockRules.BandAxes),
-				["from"] = Value(),
-				["to"] = Value(),
-			}, "from", "to")), "Shaded ranges, e.g. a deploy window on x."),
-		}, "kind", "x", "series");
-		JsonObject Table() => Object(new JsonObject {
-			["columns"] = Array(Object(new JsonObject {
-				["name"] = Text(),
-				["type"] = Described(Enum(AgentBlockRules.ColumnTypes), "level colours log levels such as error, warn, info."),
-			}, "name", "type")),
-			["rows"] = Rows(),
-		}, "columns", "rows");
 		var show = Tool(ShowBlockTool,
-			"Show the user a chart or a table in Weavie's agent pane, between your reply's text. Use it for data worth seeing as a chart, or for a large or live table; use a markdown table for a small static one. Give it an id to change it later with updateBlock. To keep several blocks together, for example the signals of a rollout, name the same 'dashboard' on each: they share one card the user can open in an editor tab. Weavie draws it in the user's theme; don't repeat its data in your reply. Limits: " + limits,
+			"Show the user a chart or a table in Weavie's agent pane, between your reply's text. Use it for data worth seeing as a chart, or for a large or live table of data. A cell shows one line, so use a markdown table for a small static table or one whose cells hold sentences. Give it an id to change it later with updateBlock. To keep several blocks together, for example the signals of a rollout, name the same 'dashboard' on each: they share one card the user can open in an editor tab. Weavie draws it in the user's theme; don't repeat its data in your reply. Limits: " + limits,
 			Object(new JsonObject {
 				["id"] = Described(Text(), AgentBlockRules.IdRule + "; unique in this conversation."),
 				["title"] = Text(),
@@ -68,6 +74,8 @@ public sealed partial class McpServer {
 					["title"] = Described(Text(), "Set by the first block that names the dashboard."),
 				}, "id", "title"), "The dashboard this block joins, created by the first block that names it."),
 			}, "id", "title"));
+		// Claude Code shows an MCP tool by name only until the agent looks it up; this keeps showBlock's description in context.
+		show["_meta"] = new JsonObject { ["anthropic/alwaysLoad"] = true };
 		var update = Tool(UpdateBlockTool,
 			"Change a block you showed with showBlock, in place, instead of showing or printing the data again. Pass a whole new 'chart' or 'table', or 'append' new points or rows, with append.keep holding a rolling window. Make one update per block at a time. The user watches the block change and sees when it was last updated, so don't announce an update or describe what changed unless it needs their attention. When updating blocks is all a turn did, reply with exactly " + AgentNoReply.Text + " and nothing else; Weavie shows no reply for it.",
 			Object(new JsonObject {

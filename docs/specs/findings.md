@@ -6,8 +6,14 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 ## What the user sees
 
 - **A finding** is a card in the conversation, at the place the agent pinned it, marked like a reply's result: an
-  accent edge and a Finding label. Its title is one sentence and is always visible. A finding with evidence carries a + on its right edge; the card opens to that evidence
-  (markdown) below the title, at the same type size.
+  accent edge and a Finding label. Its title is one sentence and is always visible. A finding with evidence carries
+  a + on its right edge; the card opens to that evidence
+  below the title, at the same type size.
+- **Evidence** is, in this order: a call path, a chart, a table, then the agent's markdown.
+- **A call path** is the code that runs, as numbered frames in the order it runs. A frame shows what runs there
+  (its token), one sentence, its file and line, and a flag on the frame the finding turns on. The picked frame
+  opens to the lines around it, its own line lit and its token marked, under its path, which opens the file at
+  that line. The flagged frame starts picked; the arrow keys step through the frames.
 - **The reply** follows the cards and does not repeat them.
 - **A correction** is the same id pinned again. The card changes in place.
 
@@ -18,29 +24,37 @@ A pin is never drawn as a tool call.
 Weavie describes the tool and adds the user's own ask to their prompt; it never tells an agent how to write
 through a system prompt.
 
-- **The tool.** `pinFinding(id, title, detail?)` is listed with the block tools, to a conversation that can show
+- **The tool.** `pinFinding(id, title, detail?, path?, chart?, table?)` is listed with the block tools, to a
+  conversation that can show
   them. Its result names the finding and tells the agent not to restate it in its reply. Nothing
-  limits a finding's length.
+  limits a finding's length. `chart` and `table` take what `showBlock` takes.
+- **Frames.** The agent sends where each frame is (`path`, `line`, `token`, `text`, `flag?`), never code. Weavie
+  reads the file, refuses a frame whose line does not hold its token with the real line and the nearby lines
+  that do hold it, and keeps the lines around each frame in the finding.
 - **The ask.** With `agent.pinFindings` on (the default), each prompt ends with
-  "Pin what you find as you go. I read the pins, so don't repeat a pin in your reply; refer to it." Without it agents do not call the tool.
+  "Pin what you find as you go. I read the pins, so don't repeat a pin in your reply; refer to it." Without it
+  agents do not call the tool.
+- **Visuals.** With `agent.preferVisuals` on (the default), each prompt also ends with "In your replies to me, I
+  prefer diagrams and tables to paragraphs of text where they fit." It names replies so that a commit message
+  or a PR body stays text. What the pane draws is in [agent guidance](acp-rich-content/design.md#agent-guidance).
 - **The reader.** With `agent.adhdReader` on (off by default), each prompt also ends with "I have ADHD. I lose
   the thread in long paragraphs and dense wording, so keep what you write to me brief and plain. Brief is about
   the words: do the work as thoroughly as you otherwise would, and still tell me the caveats and gaps." The
   second sentence is there because without it agents did less work and dropped caveats.
-
 - **The walkthrough.** With `agent.walkthrough.beforeEditing` on, the primary conversation's prompts also ask for a
   [walkthrough](code-walkthroughs/design.md#the-ask) before editing, and, with pins on too, say that pins are
   conclusions and the walkthrough explains the code.
 
-The sentences are one extra text block after the user's text, in the user's voice. The transcript, prompt
-history, Rewind and `readSession` show only what the user typed.
+The sentences are one extra text block after the user's text, in the user's voice, with a blank line on each
+side because an agent reads a prompt's text blocks as one run. The transcript, prompt history, Rewind and
+`readSession` show only what the user typed.
 
-| Prompt | Pin ask | Reader |
+| Prompt | Pin ask | Visuals, reader |
 |---|---|---|
 | Composer prompt, steer, bundled prompt, review hints, a workflow stage on the main conversation | yes | yes |
 | `/btw` side conversation or a workflow stage on its own conversation | no | yes |
 | A message from another session | no | no |
-| A provider slash command, which must stay an exact block | no | no |
+| A provider slash command, or any typed prompt that begins with `/`: Claude runs a slash command itself only when it is the last text block | no | no |
 | Terminal Claude, consultations, ad-hoc inference | no | no |
 
 ## How it works
@@ -63,27 +77,38 @@ sequenceDiagram
     P->>P: the row draws the card from the block's latest state
 ```
 
-- **Core.** `AgentBlock.Finding` holds the detail and the block's title is the finding. `AgentBlockRules.Pin`
+- **Core.** `AgentBlock.Finding` holds the detail, call path, chart and table, and the block's title is the finding.
+  A frame is checked through the [walkthrough's file reads](code-walkthroughs/design.md) and holds its own
+  excerpt (`From`, `Code`: four lines each side), so the card draws without asking the host for the file.
+  `AgentBlockRules.Pin`
   validates a pin and `Apply` replaces a finding with its next pin, stamping `UpdatedAtMs`. A finding and a chart
   or table never share an id, and `updateBlock` refuses a finding.
 - **Claim.** The first pin of an id turns its tool row into the block row; a later pin retracts its own row, as
   an update does. A `pinFinding` row is never drawn while in flight.
 - **Prompt.** `AgentPromptPreferences.Compose` returns the enabled sentences and `BuildPrompt` adds them.
 - **Web.** A `finding` row is a transcript entry like any block's. `AgentFindingEntry` draws its card from the
-  block's latest state alone, never the row's first title, and the block store holds whether each row's card is open.
+  block's latest state alone, never the row's first title, and the block store holds whether each row's card is open
+  and the frame picked in its call path.
 
 A subagent's pin is discarded with a notice, as its blocks are.
 
-`readSession` gives a finding as the agent's words, its title and detail from the latest state, since a reply that
+`readSession` gives a finding as the agent's words, its title, call path and detail from the latest state, since a
+reply that
 does not repeat its findings says little without them.
 
 ## Limits
 
 - A correction made in a turn that is then refused or rewound stays: only the turn that first pinned a finding
   owns its row, as with `updateBlock`.
-- The tool-argument size cap of the block tools applies to a pin; nothing else limits a finding.
+- The tool-argument size cap of the block tools applies to a pin; nothing else limits a finding's title or detail.
+- A call path has 2 to 20 frames. Its title and each frame's token, text and flag hold at most 2,000 characters, a
+  frame's excerpt at most 8,000, and a cited file at most 2 MiB.
+- A correction's call path and table start from their own picked frame, sort and filters.
+- A frame's excerpt is the file as it stood when pinned. It does not follow later edits; its path opens the file as
+  it is now.
+- `readSession` leaves out a finding's chart and table, as it does a chart or table block.
 
-## Evidence
+## Measurements
 
 Measured with real agent runs on one research task and one fix task (one or two runs per arm, so direction is
 firmer than size). The runs used an earlier design: findings listed on a board above the composer, an ask that
@@ -103,3 +128,20 @@ current wording has not been measured. "Visible words" are what the user must re
   report.
 - Real titles ran 130 to 195 characters, three or four lines in the pane. A shorter title says too little to skim.
 - No run corrected a finding, so replacement is untested with real agents.
+
+### Evidence in a pin
+
+Measured before it was built, with real Claude agents and a stand-in tool carrying these fields and descriptions
+(two runs per prompt). Nothing was added to the prompt.
+
+| Prompt | Pins carrying a block | What they used |
+|---|---|---|
+| Research on two issues, 4 runs | 6 of 12 | a call path in every run (5 to 8 frames), 2 tables |
+| A data question, 2 runs | 5 of 5 | 2 charts, 3 tables |
+| A request for ideas, 2 runs | 0 of 7 | nothing |
+
+- The line check refused 4 frames that pointed one or two lines off; each was right on the next call.
+- Without these fields, agents answering the data question drew charts and tables as separate blocks beside the
+  pins.
+- One run of the shipped tool in the app, on the research and the data prompt: 5 of 5 pins carried a block (a
+  6-frame call path, 1 chart, 4 tables), and no frame was refused.

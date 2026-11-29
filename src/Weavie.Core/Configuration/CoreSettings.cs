@@ -191,6 +191,17 @@ public static class CoreSettings {
 		});
 
 		registry.Register(new SettingDefinition {
+			Key = AgentSettings.PreferVisuals,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Machine,
+			Description = "Ask agents for diagrams and tables over paragraphs. Weavie adds this to each prompt you send: "
+				+ $"\"{AgentPromptPreferences.Visuals}\"",
+			Aliases = ["visual replies", "prefer diagrams", "diagrams and tables", "less text in replies", "wall of text"],
+			Apply = ApplyMode.Live,
+			Default = true,
+		});
+
+		registry.Register(new SettingDefinition {
 			Key = AgentSettings.AdhdReader,
 			Kind = SettingKind.Bool,
 			Owner = SettingOwner.Machine,

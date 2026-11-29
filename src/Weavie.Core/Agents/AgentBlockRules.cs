@@ -18,6 +18,14 @@ public static class AgentBlockLimits {
 	public const int Rows = 2000;
 	/// <summary>Columns per table.</summary>
 	public const int Columns = 24;
+	/// <summary>Frames per call path.</summary>
+	public const int Frames = 20;
+	/// <summary>Lines of code kept on each side of a frame's line.</summary>
+	public const int FrameContext = 4;
+	/// <summary>Lines on each side of a frame's line searched for a token it does not hold.</summary>
+	public const int FrameSearch = 20;
+	/// <summary>Characters of code kept for one frame.</summary>
+	public const int FrameCode = 8000;
 	/// <summary>Characters per text value, title, or name.</summary>
 	public const int Text = 2000;
 }

@@ -29,6 +29,9 @@ public static class AgentSettings {
 	/// <summary>How far down the agent pane a reply read from its start rests, as a fraction of the pane's height.</summary>
 	public const string ReplyStartOffset = "agent.replyStartOffset";
 
+	/// <summary>Tells the agent, in each prompt, that the user prefers diagrams and tables to paragraphs.</summary>
+	public const string PreferVisuals = "agent.preferVisuals";
+
 	/// <summary>Whether thought text is shown inline or in a separate collapsed disclosure.</summary>
 	public const string ThoughtDisplay = "agent.thoughtDisplay";
 

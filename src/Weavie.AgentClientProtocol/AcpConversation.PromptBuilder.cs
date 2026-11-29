@@ -35,7 +35,8 @@ internal sealed partial class AcpConversation {
 			blocks.Add(AcpContent.Text($"Attached selection ({selection.Label}):\n{selection.Text}"));
 		}
 		// The user's own words to the agent, so another session's message carries none; only the pane's own conversation is asked to pin.
-		if (submission.Sender is null
+		// A slash command stays the last text block, which is how Claude recognizes one it runs itself; a bundled prompt is sent as its text.
+		if (submission.Sender is null && (submission.Kind == AgentTurnSubmissionKind.McpPrompt || !submission.Text.StartsWith('/'))
 			&& AgentPromptPreferences.Compose(_context.Settings, _spec.Role == AcpConversationRole.Primary) is { } preferences) {
 			blocks.Add(AcpContent.Text(preferences));
 		}
@@ -45,7 +46,7 @@ internal sealed partial class AcpConversation {
 			if (includesGuidance) {
 				blocks.Add(AcpContent.AssistantResource(
 					"weavie://instructions",
-					EmbeddedAgentGuidance.Compose(_context.Runtime)));
+					EmbeddedAgentGuidance.ComposeForPane(_context.Runtime)));
 			}
 			if (_context.Editor.Active is { } editor) {
 				string selection = $"Active file: {editor.FilePath}\n"

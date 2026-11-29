@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Weavie.Core.Agents;
+using Weavie.Core.FileSystem;
 using Weavie.Core.Mcp;
 using Xunit;
 
@@ -19,10 +20,13 @@ public sealed partial class RegistryMcpTests {
 		Assert.DoesNotContain("\"showBlock\"", await ListAsync(server, other.Credential.Token), StringComparison.Ordinal);
 		Assert.DoesNotContain("\"showBlock\"", await ListAsync(server, Token), StringComparison.Ordinal);
 		using (var tools = JsonDocument.Parse(await ListAsync(server, pane.Credential.Token))) {
-			var update = tools.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
-				.Single(tool => tool.GetProperty("name").GetString() == "updateBlock");
+			JsonElement[] listed = [.. tools.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()];
+			var update = listed.Single(tool => tool.GetProperty("name").GetString() == "updateBlock");
 			var append = update.GetProperty("inputSchema").GetProperty("properties").GetProperty("append");
 			Assert.Equal(["keep"], append.GetProperty("required").EnumerateArray().Select(name => name.GetString()));
+			Assert.Equal(["showBlock"], listed
+				.Where(tool => tool.TryGetProperty("_meta", out var meta) && meta.GetProperty("anthropic/alwaysLoad").GetBoolean())
+				.Select(tool => tool.GetProperty("name").GetString()));
 		}
 
 		using var shown = await CallBlockAsync(server, pane.Credential.Token,
@@ -56,6 +60,35 @@ public sealed partial class RegistryMcpTests {
 		Assert.Contains("Finding 'old' is replaced.", ToolText(again), StringComparison.Ordinal);
 		var pin = Assert.IsType<AgentBlockOperation.Pin>(pane.Blocks.Take(ToolText(first), null));
 		Assert.Equal(("It races.", 5000), (pin.Block.Title, pin.Block.Finding!.Detail!.Length));
+	}
+
+	[Fact]
+	public async Task PinFinding_TakesACallPathChartAndTable_AndRefusesAFrameItsLineDoesNotHold() {
+		using var store = NewStore();
+		File.WriteAllText(Path.Combine(_dir.Path, "A.cs"), "class A {\n\tvoid Run() {\n\t\tStart();\n\t}\n}\n");
+		var files = new WalkthroughCapture(new LocalFileSystem(), _dir.Path, _ => false);
+		await using var server = TestMcp.Server(Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store, walkthroughs: files);
+		server.Start();
+		await using var pane = server.CreateGrant(() => null);
+		pane.Blocks.Bind(_ => null, _ => null);
+		using (var tools = JsonDocument.Parse(await ListAsync(server, pane.Credential.Token))) {
+			var schema = tools.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
+				.Single(tool => tool.GetProperty("name").GetString() == "pinFinding").GetProperty("inputSchema").GetProperty("properties");
+			Assert.Equal(["id", "title", "detail", "path", "chart", "table"], schema.EnumerateObject().Select(property => property.Name));
+			Assert.Equal(["kind", "x", "series"], schema.GetProperty("chart").GetProperty("required").EnumerateArray().Select(name => name.GetString()));
+		}
+
+		const string call = """
+			{"id":"cause","title":"It starts late.","path":{"frames":[
+			 {"path":"A.cs","line":2,"token":"Run","text":"The entry."},{"path":"A.cs","line":3,"token":"Start","text":"It starts here."}]}}
+			""";
+		using var pinned = await CallToolAsync(server, pane.Credential.Token, "pinFinding", call);
+		using var wrong = await CallToolAsync(server, pane.Credential.Token, "pinFinding", call.Replace("\"line\":3", "\"line\":4", StringComparison.Ordinal));
+
+		var frame = Assert.IsType<AgentBlockOperation.Pin>(pane.Blocks.Take(ToolText(pinned), null)).Block.Finding!.Path!.Frames[1];
+		Assert.Equal((1, true), (frame.From, frame.Code!.Contains("\t\tStart();", StringComparison.Ordinal)));
+		Assert.True(wrong.RootElement.GetProperty("result").GetProperty("isError").GetBoolean());
+		Assert.Equal("path.frames[1]: line 4 of 'A.cs' does not contain 'Start'. Line 4 is \"}\". 'Start' is on line 3.", ToolText(wrong));
 	}
 
 	[Fact]

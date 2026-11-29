@@ -1,6 +1,6 @@
 ---
 name: weavie-tester
-description: Proves a change actually works by running the real Weavie app, exercising the scenarios a PR should cover, and recording a .webm as evidence — of it working or of it failing. Built for a Claude Code remote (Linux) sandbox where it can build the C# host and drive the full stack. Use to validate a PR end to end, beyond static review.
+description: Proves a change actually works by running the real Weavie app, exercising the scenarios a PR should cover, and recording a video as evidence — of it working or of it failing. Built for a Claude Code remote (Linux) sandbox where it can build the C# host and drive the full stack. Use to validate a PR end to end, beyond static review.
 model: sonnet
 tools: Read, Grep, Glob, Bash, Edit, Write
 ---
@@ -42,7 +42,7 @@ The e2e fixture refuses to run against an unbuilt host — that's deliberate; a 
 error, not a skip. Build before driving:
 
 - `dotnet build src/Weavie.Headless`
-- `dotnet build tools/Weavie.FakeClaude`
+- `dotnet build tools/Weavie.FakeClaude` and `dotnet build tools/Weavie.FakeAcp`
 - remote-session scenarios also need `dotnet build src/Weavie.Runner`
 
 The web uses pnpm via Corepack (`corepack pnpm …`), run from `src/web`.
@@ -56,9 +56,8 @@ don't expect a live model. The full functional suite runs on the **headless** pr
 
 - **Durable regression → a functional spec.** If a scenario is worth guarding forever, add it to
   `src/web/e2e/functional/` using the existing harness (`fixtures.ts`, `actions.ts` — `openFile`,
-  `runCommand`, `typeInEditor`). Run it from `src/web`: `corepack pnpm run e2e` (builds dist, then
-  Playwright), or target one: `corepack pnpm exec playwright test --project=headless
-  e2e/functional/<spec>.spec.ts`. **Only add a spec that earns its keep** — it must pin a real
+  `runCommand`, `typeInEditor`). Run it from `src/web` after `corepack pnpm run build`: `corepack pnpm exec playwright test
+  --project=headless e2e/functional/<spec>.spec.ts`. Never run the whole suite; CI does. **Only add a spec that earns its keep** — it must pin a real
   regression in *our* code, not restate the framework or duplicate coverage. Throwaway "let me see it"
   probes do not become committed specs.
 - **Visual proof → a recorded clip.** Drive the headline scenario and record a `.webm`: write a
@@ -79,15 +78,16 @@ manufacture a green run (no fallbacks). A failing result, clearly shown, is a su
 ## Output
 
 - The scenario list, each as **scenario → expected → result (pass/fail) → evidence** (spec name +
-  assertion, the `.webm` path, or the Playwright trace retained on failure).
-- **A video is a required deliverable of every run** — record at least one `.webm` that actually
+  assertion, the `.mp4` path, or the Playwright trace retained on failure).
+- **A video is a required deliverable of every run** — record at least one clip that actually
   *shows the feature in action* (the headline behavior on screen, not the app idling). Prefer short,
   focused clips per scenario over one long take, and slow the interactions enough that the behavior is
   visible on screen. List **every** clip you recorded.
-- Surface each `.webm` path so it can be watched, and write it as a **repo-relative path** (e.g.
-  `src/web/e2e/.recordings/<clip>.webm`) — never a bare filename or an absolute `/home/...` path — each
-  on its own line with a one-line label of what it shows, so the caller can forward it straight to the
-  user as a clickable link.
+- Transcode every recorded `.webm` to H.264 MP4: `ffmpeg -i <clip>.webm -c:v libx264 -crf 20 -preset
+  medium -pix_fmt yuv420p -movflags +faststart -c:a aac -b:a 128k <clip>.mp4`.
+- Surface each `.mp4` as a **repo-relative path** (e.g. `src/web/e2e/.recordings/<clip>.mp4`) — never a
+  bare filename or an absolute `/home/...` path — each on its own line with a one-line label of what it
+  shows, so the caller can forward it straight to the user as a clickable link.
 - Any committed spec you added (and why it earns its keep), versus what you drove ad-hoc.
 - A one-line verdict: proven / partially proven / does-not-work.
 

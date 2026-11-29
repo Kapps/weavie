@@ -219,7 +219,7 @@ unlayered `button { font: inherit }` would beat every `.ui-button`.
 - **Exemptions.** `typography.grit` skips `fonts.css` (`@font-face` descriptors) and `*.prose.css`;
   `font-tokens.grit` skips only `styles.css`.
 - **Reviewer.** The lint does not see `font-family`, CSS held in TypeScript (`SOURCE_STYLES`), inline
-  `style`, alignment, heights or UI text. `AGENTS.md` states those rules and `weavie-reviewer` checks them:
+  `style`, alignment, heights or UI text. `src/web/AGENTS.md` states those rules and `weavie-reviewer` checks them:
   hand-styled controls, dialog titles outside `ModalShell`, a `border-radius` on a card or its controls, a
   hand-rolled modal backdrop or shadow, centred mixed-size rows, `em` or literal
   heights, icons sized with `font-size`, non-prose rules in a prose file, and unexplained UI text.
@@ -231,4 +231,4 @@ Prefer an existing role; add one only for a surface none of them serves.
 - **Role** — define its atoms and shorthand in `styles.css` `:root` and add the name to the matching
   alternative in `typography.grit` in the same change, then add its row to the table above.
 - **Primitive** — add it to `primitives.css` inside `@layer ui`, built only from tokens, and list it under
-  [Primitives](#primitives) (and in `AGENTS.md` if it is a new kind of element).
+  [Primitives](#primitives) (and in `src/web/AGENTS.md` if it is a new kind of element).

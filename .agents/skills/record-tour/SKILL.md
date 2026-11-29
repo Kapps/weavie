@@ -1,11 +1,11 @@
 ---
 name: record-tour
-description: Record a .webm video proving the working-tree change set works, by driving the real Weavie app with Playwright via the weavie-tester agent. Use when the user wants visual or end-to-end proof of a change — "record a tour", "make a video of this", "prove it works", "show me it working".
+description: Record a video proving the working-tree change set works, by driving the real Weavie app with Playwright via the weavie-tester agent. Use when the user wants visual or end-to-end proof of a change — "record a tour", "make a video of this", "prove it works", "show me it working".
 ---
 
 # Record Tour
 
-Produce a recorded `.webm` of the current change set working (or failing), plus a per-scenario
+Produce a recorded video of the current change set working (or failing), plus a per-scenario
 pass/fail report. The heavy lifting is delegated to the **weavie-tester** agent; this skill's job is
 to hand it a sharp scenario list and the warm-start notes, then relay its evidence.
 
@@ -18,7 +18,7 @@ to hand it a sharp scenario list and the warm-start notes, then relay its eviden
 2. **Launch the weavie-tester agent** with: a summary of the change (files + intent), the scenario
    list, and the warm-start notes below verbatim. The agent builds the stack, writes the gitignored
    `src/web/e2e/tour.local.mjs`, records via `corepack pnpm run capture`, and reports per scenario.
-3. **Relay the result**: the per-scenario table, the `.webm` path(s) under
+3. **Relay the result**: the per-scenario table, the `.mp4` path(s) it reports under
    `src/web/e2e/.recordings/`, any functional spec the agent committed to `src/web/e2e/functional/`
    (and why it earns its keep), and any usability findings. A failing clip is a valid, reportable
    result — never let it be retried into a green run.
@@ -46,5 +46,5 @@ to hand it a sharp scenario list and the warm-start notes, then relay its eviden
   needs a raster `data:` URI (markdown-it only allows `data:image/(gif|png|jpeg|webp)`). Mermaid
   flowcharts currently render with blank labels (foreignObject stripped by the sanitize pass) —
   use sequence diagrams for legible clips.
-- **Durable regressions** go to `src/web/e2e/functional/` per the agent's own bar; run the suite with
-  `corepack pnpm exec playwright test --project=headless` from `src/web`.
+- **Durable regressions** go to `src/web/e2e/functional/` per the agent's own bar; run one with
+  `corepack pnpm exec playwright test --project=headless e2e/functional/<spec>.spec.ts` from `src/web`.

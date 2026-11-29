@@ -3,6 +3,8 @@ import { createServer } from "node:http";
 import { expect } from "@playwright/test";
 import { test } from "./fixture";
 
+// Flaked 2026-11-29 09:55 UTC on macOS (https://github.com/Kapps/weavie/actions/runs/46248885792/job/141302313293): play()
+// never settled, so no result came back. The test now reads the autoplay verdict, not playback starting.
 test("an attention sound plays before the user has clicked the page", async ({ desktop }) => {
   const played = Promise.withResolvers<string>();
   const server = createServer((req, res) => {
@@ -26,17 +28,19 @@ test("an attention sound plays before the user has clicked the page", async ({ d
         } else {
           const sound = '/sounds/weavie/sounds/turn-complete.wav';
           fetch(sound)
-            .then(response => response.ok ? new Audio(sound).play() : Promise.reject({name: 'missing'}))
-            .then(() => 'played', error => error.name)
+            .then(response => {
+              if (!response.ok) return 'missing';
+              // The autoplay policy rejects play() synchronously; playback itself may never start without audio.
+              let refused = false;
+              new Audio(sound).play().catch(error => { refused = error.name === 'NotAllowedError'; });
+              return new Promise(resolve => setTimeout(() => resolve(refused ? 'NotAllowedError' : 'allowed')));
+            })
             .then(result => fetch(${JSON.stringify(origin)} + '/?result=' + result));
         }
       }
     `,
     );
-    // A machine with no audio device fails differently; only the autoplay refusal is the host's to prevent.
-    expect(["NotAllowedError", "missing"]).not.toContain(
-      await Promise.race([played.promise, app.exited]),
-    );
+    expect(await Promise.race([played.promise, app.exited])).toBe("allowed");
   } finally {
     server.closeAllConnections();
     server.close();

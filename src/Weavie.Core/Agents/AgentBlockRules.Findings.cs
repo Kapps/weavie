@@ -12,7 +12,7 @@ public static partial class AgentBlockRules {
 		if (current is { Finding: null }) Refuse($"'{request.Id}' is a {current.Kind} you showed; pin the finding under another id.");
 		string title = request.Title.Trim();
 		if (title.Length == 0) Refuse($"{PinTool} requires a 'title'.");
-		string? detail = string.IsNullOrWhiteSpace(request.Detail) ? null : request.Detail.Trim();
+		string? detail = string.IsNullOrWhiteSpace(request.Detail) ? null : request.Detail;
 		return new AgentBlockOperation.Pin(new AgentBlock { Id = request.Id, Title = title, Finding = new AgentFinding { Detail = detail } });
 	}
 

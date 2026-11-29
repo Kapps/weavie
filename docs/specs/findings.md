@@ -65,10 +65,13 @@ sequenceDiagram
 - **Claim.** The first pin of an id turns its tool row into the block row; a later pin retracts its own row, as
   an update does. A `pinFinding` row is never drawn while in flight.
 - **Prompt.** `AgentPromptPreferences.Compose` returns the enabled sentences and `BuildPrompt` adds them.
-- **Web.** A `finding` row is a transcript entry like any block's, and `AgentFindingEntry` draws its card from the
-  block store, which also holds whether each card is open.
+- **Web.** A `finding` row is a transcript entry like any block's. `AgentFindingEntry` draws its card from the
+  block's latest state alone, never the row's first title, and the block store holds whether each row's card is open.
 
 A subagent's pin is discarded with a notice, as its blocks are.
+
+`readSession` gives a finding as the agent's words, its title and detail from the latest state, since a reply that
+does not repeat its findings says little without them.
 
 ## Limits
 

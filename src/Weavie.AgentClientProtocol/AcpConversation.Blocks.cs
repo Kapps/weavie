@@ -13,6 +13,11 @@ internal sealed partial class AcpConversation {
 		if (_binding.Tools.Blocks.Take(tool.Text, tool.Content) is not { } operation) return;
 		if (!_ownsBinding) {
 			Notice($"Blocks from subagents are not shown, so {Noun(operation)} '{operation.Id}' was not {Verb(operation)}.");
+			// Its result says the user has the finding, which the notice contradicts, so the row goes.
+			if (operation is AgentBlockOperation.Pin) {
+				tool.Claimed = true;
+				if (tool.Shown) Emit(Retraction(tool.TurnId, ToolItemId(tool.Id)));
+			}
 			return;
 		}
 		tool.Claimed = true;

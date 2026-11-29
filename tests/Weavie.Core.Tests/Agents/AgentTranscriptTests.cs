@@ -18,7 +18,7 @@ public sealed class AgentTranscriptTests {
 			Message("agent-message-delta", "agentMessage:2", "agentMessage") with { Text = "side", ConversationId = "side-1" },
 			Message("error", null, null) with { Text = "Agent crashed" },
 			Message("turn-completed", null, null),
-		]);
+		], []);
 
 		Assert.Equal([
 			new(AgentTranscriptRole.User, "Fix it", null, null),
@@ -35,9 +35,25 @@ public sealed class AgentTranscriptTests {
 		var entries = AgentTranscript.FromPaneJournal([
 			Message("agent-message-delta", "agentMessage:1", "agentMessage") with { Text = "Draf" },
 			Message("item-completed", "agentMessage:1", "agentMessage") with { Text = "Final", Status = "completed" },
-		]);
+		], []);
 
 		Assert.Equal([new AgentTranscriptEntry(AgentTranscriptRole.Agent, "Final", "completed", null)], entries);
+	}
+
+	[Fact]
+	public void AFindingReadsAsTheAgentsWords_FromItsLatestState_AndAChartIsOmitted() {
+		static AgentPaneMessage Block(string id, string kind) =>
+			Message("item-completed", "tool:" + id, "block") with { BlockId = id, Category = kind, Summary = "First title" };
+		var entries = AgentTranscript.FromPaneJournal([Block("cause", "finding"), Block("bare", "finding"), Block("p95", "chart")], [
+			new("codex", null, new() { Id = "cause", Title = "It runs too late.", Finding = new() { Detail = "See `a.cs:3`." } }),
+			new("codex", null, new() { Id = "bare", Title = "No detail.", Finding = new() }),
+			new("codex", null, new() { Id = "p95", Title = "p95", Chart = new() { Kind = "line", X = new() { Type = "number" }, Series = [] } }),
+		]);
+
+		Assert.Equal([
+			new(AgentTranscriptRole.Agent, "It runs too late.\n\nSee `a.cs:3`.", null, null),
+			new AgentTranscriptEntry(AgentTranscriptRole.Agent, "No detail.", null, null),
+		], entries);
 	}
 
 	private static AgentPaneMessage Message(string type, string? itemId, string? itemType) => new() {

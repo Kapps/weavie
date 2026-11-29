@@ -69,11 +69,12 @@ export function putBlocks(session: ClientSession, records: readonly AgentBlockRe
 /** Forgets every block when the transcript is replaced. */
 export function clearBlocks(session: ClientSession): void {
   const store = stores.get(session);
-  if (store !== undefined) clear(store);
+  if (store === undefined) return;
+  store.open.clear();
+  clear(store);
 }
 
 function clear(store: BlockSignals): void {
-  store.open.clear();
   for (const [, write] of store.blocks.values()) write(undefined);
 }
 
@@ -94,14 +95,14 @@ export function tableView(session: ClientSession, entryId: string): TableView | 
   return view;
 }
 
-/** Whether finding `key` is open, held for the session so a row scrolled away and back keeps it. */
-export function findingOpen(session: ClientSession, key: string): Signal<boolean> {
+/** Whether the finding at transcript row `entryId` is open, held for the session so a row scrolled away and back keeps it. */
+export function findingOpen(session: ClientSession, entryId: string): Signal<boolean> {
   const store = stores.get(session);
   if (store === undefined) return createSignal(false);
-  let open = store.open.get(key);
+  let open = store.open.get(entryId);
   if (open === undefined) {
     open = createSignal(false);
-    store.open.set(key, open);
+    store.open.set(entryId, open);
   }
   return open;
 }

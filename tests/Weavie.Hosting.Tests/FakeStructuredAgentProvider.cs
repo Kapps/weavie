@@ -46,7 +46,7 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 	public void ClearConversation(string workspace) => Transcripts.TryRemove(workspace, out _);
 
 	public IReadOnlyList<AgentTranscriptEntry> ReadTranscript(string workspace) =>
-		AgentTranscript.FromPaneJournal([.. Transcripts.GetOrAdd(workspace, static _ => []).Where(message => message.ConversationId is null)]);
+		AgentTranscript.FromPaneJournal([.. Transcripts.GetOrAdd(workspace, static _ => []).Where(message => message.ConversationId is null)], []);
 
 	public Action<AgentSessionContext> CreatingSession { get; set; } = _ => { };
 

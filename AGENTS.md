@@ -101,6 +101,9 @@ load it only when you need it.
   and the conversation that sees it on its own tool row claims that row, so no provider id or ordering is needed.
   Selecting chart ranges, table cells, image regions, or reply text attaches them to the next prompt. See
   [docs/specs/acp-rich-content/design.md](docs/specs/acp-rich-content/design.md).
+- **Findings** — an ACP agent pins what it learns with `pinFinding`: a card in the conversation where it was pinned,
+  with a one-sentence title that is always visible over evidence the user opens. A finding is a block; settings add
+  the user's ask to each prompt. See [docs/specs/findings.md](docs/specs/findings.md).
 - **Code walkthroughs** — an ACP agent publishes a guided read of how some code works (`publishWalkthrough`,
   `updateWalkthrough`): stops through whole functions it names by file and line, which Weavie checks against the
   file and keeps copies of, drawn in an editor tab as read-only editors diffed from the first copy. Selecting text

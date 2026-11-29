@@ -73,12 +73,14 @@ export interface AgentTranscriptEntry {
   asideReplyable?: boolean | undefined;
   conversationId?: string;
   subagent?: AgentSubagentInfo | undefined;
-  block?: { id: string; key: string; kind: "chart" | "table" | "walkthrough" } | undefined;
+  block?:
+    | { id: string; key: string; kind: "chart" | "table" | "finding" | "walkthrough" }
+    | undefined;
   /** The dashboard a dashboard card shows, a block belongs to, or a block-added line points at. */
   dashboardId?: string;
 }
 
-/** A chart or table entry. */
+/** A chart, table or finding entry. */
 export type AgentBlockTranscriptEntry = AgentTranscriptEntry & {
   block: NonNullable<AgentTranscriptEntry["block"]>;
 };

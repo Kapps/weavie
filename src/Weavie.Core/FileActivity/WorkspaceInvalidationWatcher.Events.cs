@@ -53,7 +53,7 @@ public sealed partial class WorkspaceInvalidationWatcher {
 	}
 
 	private bool RecordKnown(string fullPath, FileInvalidationKind kind) {
-		if (_inventory.LastSnapshot?.Files.Contains(WorkspacePaths.CanonicalFsPath(Path.GetFullPath(fullPath))) == true) {
+		if (_inventory.Lists(fullPath)) {
 			Record(fullPath, kind);
 			return true;
 		}

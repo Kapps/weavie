@@ -45,7 +45,7 @@ public static class AgentWalkthroughRules {
 		ArgumentNullException.ThrowIfNull(request);
 		ArgumentNullException.ThrowIfNull(reads);
 		if (current is null) Refuse($"Walkthrough '{request.Id}' does not exist in this conversation. Publish it with {PublishWalkthroughTool}.");
-		var walkthrough = current!.Walkthrough ?? Fail<AgentWalkthrough>($"Block '{request.Id}' is a {current.Kind}; change it with {UpdateTool}.");
+		var walkthrough = current!.Walkthrough ?? Fail<AgentWalkthrough>($"Block '{request.Id}' is a {current.Kind}; change it with {UpdaterOf(current)}.");
 		if (request.Title is not null) Refuse($"'title' is set when publishing; {UpdateWalkthroughTool} keeps it.");
 		var changes = new List<AgentWalkthroughChange> {
 			new AgentWalkthroughChange.SetText(

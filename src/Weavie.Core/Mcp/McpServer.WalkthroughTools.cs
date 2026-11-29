@@ -95,17 +95,15 @@ public sealed partial class McpServer {
 		return publish.ToJsonString() + "," + update.ToJsonString();
 	}
 
-	private Task HandleWalkthroughToolAsync(IMcpResponder responder, JsonElement args, string? idRaw, InflightCall call, bool publish, CancellationToken ct) =>
-		StageBlockAsync(responder, args, idRaw, call, publish ? PublishWalkthroughTool : UpdateWalkthroughTool, json => {
-			var request = JsonSerializer.Deserialize(json, AgentBlockJson.Default.AgentWalkthroughRequest)
-				?? throw new AgentBlockException("The arguments must be an object.");
+	private StagedBlock StageWalkthrough(JsonElement args, InflightCall call, bool publish) =>
+		StageBlock(args, call, publish ? PublishWalkthroughTool : UpdateWalkthroughTool, AgentBlockJson.Default.AgentWalkthroughRequest, request => {
 			var current = call.Blocks.Find(request.Id);
 			var reads = _walkthroughs.Begin();
 			return publish
 				? (AgentWalkthroughRules.Publish(request, current, reads),
-					$" Walkthrough '{request.Id}' is shown to the user. After you change the code it explains, call {UpdateWalkthroughTool}: "
+					$"Walkthrough '{request.Id}' is shown to the user. After you change the code it explains, call {UpdateWalkthroughTool}: "
 					+ EmbeddedAgentGuidance.WalkthroughUpdate)
 				: (AgentWalkthroughRules.Update(request, current, reads),
-					$" Walkthrough '{request.Id}' is updated; the user sees which stops changed.");
-		}, ct);
+					$"Walkthrough '{request.Id}' is updated; the user sees which stops changed.");
+		});
 }

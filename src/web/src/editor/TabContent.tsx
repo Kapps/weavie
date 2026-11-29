@@ -19,6 +19,7 @@ import type { ClientSession } from "../bridge";
 import { setContext } from "../commands/context";
 import type { EditorController } from "./editor-controller";
 import MediaPane, { type EditorPanePresence } from "./media/MediaPane";
+import { mediaRevision } from "./media/media-revision";
 import { mediaTypeOf } from "./media/media-types";
 import { canPreview } from "./preview/preview-registry";
 import { activeTabFor, openTabsFor, tabOwnerFor } from "./session-store";
@@ -178,7 +179,13 @@ function ActiveTabContent(props: {
             <PlanView session={tab.session} path={tab.entry.path} bind={bind} />
           </Match>
           <Match when={media}>
-            <MediaPane session={tab.session} path={tab.entry.path} pane={props.pane} bind={bind} />
+            <MediaPane
+              session={tab.session}
+              path={tab.entry.path}
+              revision={mediaRevision(tab)}
+              pane={props.pane}
+              bind={bind}
+            />
           </Match>
           <Match when={preview()}>
             <PreviewPane

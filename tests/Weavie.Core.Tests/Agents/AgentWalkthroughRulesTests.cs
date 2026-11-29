@@ -163,7 +163,7 @@ public sealed class AgentWalkthroughRulesTests {
 			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Validate(new() { Id = "claims", Append = new() { Keep = 1, Rows = [] } }, block, show: false)).Message);
 		Assert.Equal("Block 'claims' is already shown; change it with updateWalkthrough.",
 			Assert.Throws<AgentBlockException>(() => AgentWalkthroughRules.Publish(Request(Published), block, Reads())).Message);
-		Assert.True(AgentBlockRules.NamesUpdate("mcp__weavie__updateWalkthrough"));
+		Assert.True(AgentBlockRules.NamesUndrawnTool("mcp__weavie__updateWalkthrough"));
 	}
 
 	[Fact]

@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace Weavie.Core.Agents;
 
-/// <summary>A chart, table or walkthrough an agent shows in its pane and updates in place; it holds only its latest state.</summary>
+/// <summary>A chart, table, finding or walkthrough an agent shows in its pane and changes in place; it holds only its latest state.</summary>
 public sealed record AgentBlock {
 	/// <summary>The agent-chosen id, unique within its conversation.</summary>
 	public required string Id { get; init; }
@@ -22,12 +22,21 @@ public sealed record AgentBlock {
 	/// <summary>The table, when the block is one.</summary>
 	public AgentTable? Table { get; init; }
 
+	/// <summary>The finding, when the block is one.</summary>
+	public AgentFinding? Finding { get; init; }
+
 	/// <summary>The walkthrough, when the block is one.</summary>
 	public AgentWalkthrough? Walkthrough { get; init; }
 
-	/// <summary>The block's kind: <c>chart</c>, <c>table</c> or <c>walkthrough</c>.</summary>
+	/// <summary>The block's kind: <c>chart</c>, <c>table</c>, <c>finding</c> or <c>walkthrough</c>.</summary>
 	[JsonIgnore]
-	public string Kind => Chart is not null ? "chart" : Table is not null ? "table" : "walkthrough";
+	public string Kind => Chart is not null ? "chart" : Table is not null ? "table" : Finding is not null ? "finding" : "walkthrough";
+}
+
+/// <summary>One thing the agent learned, pinned in the conversation; the block's title states it.</summary>
+public sealed record AgentFinding {
+	/// <summary>The evidence behind the finding, as markdown; closed until the user opens it.</summary>
+	public string? Detail { get; init; }
 }
 
 /// <summary>A chart description: Weavie owns the format and draws it.</summary>
@@ -181,6 +190,18 @@ public sealed record AgentBlockRequest {
 	public AgentDashboardRequest? Dashboard { get; init; }
 }
 
+/// <summary>What an agent's <c>pinFinding</c> call asks for.</summary>
+public sealed record AgentFindingRequest {
+	/// <summary>The finding's id; pinning it again replaces the finding.</summary>
+	public required string Id { get; init; }
+
+	/// <summary>One sentence that states the finding.</summary>
+	public required string Title { get; init; }
+
+	/// <summary>The evidence behind it, as markdown.</summary>
+	public string? Detail { get; init; }
+}
+
 /// <summary>A dashboard named by the block that joins it; the first block to name it sets its title.</summary>
 public sealed record AgentDashboardRequest {
 	/// <summary>The dashboard id, unique within its conversation.</summary>
@@ -213,7 +234,7 @@ public sealed record AgentChartSeriesPoints {
 
 /// <summary>A validated block tool call, applied when the call's transcript row is claimed.</summary>
 /// <param name="Id">The block's id.</param>
-/// <param name="Sources">The copies of code a walkthrough cites, saved beside its block by hash; empty for a chart or table.</param>
+/// <param name="Sources">The copies of code a walkthrough cites, saved beside its block by hash; empty for any other block.</param>
 public abstract record AgentBlockOperation(string Id, IReadOnlyDictionary<string, string> Sources) {
 	/// <summary>Shows a new block, in <paramref name="Dashboard"/> when it names one.</summary>
 	public sealed record Show(AgentBlock Block, AgentDashboardRequest? Dashboard, IReadOnlyDictionary<string, string> Sources)
@@ -221,6 +242,9 @@ public abstract record AgentBlockOperation(string Id, IReadOnlyDictionary<string
 
 	/// <summary>Changes an existing chart or table.</summary>
 	public sealed record Update(AgentBlockRequest Request) : AgentBlockOperation(Request.Id, FrozenDictionary<string, string>.Empty);
+
+	/// <summary>Pins a finding, replacing the one already pinned under its id.</summary>
+	public sealed record Pin(AgentBlock Block) : AgentBlockOperation(Block.Id, FrozenDictionary<string, string>.Empty);
 
 	/// <summary>Changes an existing walkthrough, one change at a time, with the copies of code it newly cites.</summary>
 	public sealed record Walkthrough(string WalkthroughId, IReadOnlyList<AgentWalkthroughChange> Changes, IReadOnlyDictionary<string, string> Sources)
@@ -242,5 +266,6 @@ public sealed record AgentBlockRecord(long Generation, long Revision, AgentBlock
 	DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(AgentBlockRequest))]
 [JsonSerializable(typeof(AgentWalkthroughRequest))]
+[JsonSerializable(typeof(AgentFindingRequest))]
 [JsonSerializable(typeof(AgentBlock))]
 public sealed partial class AgentBlockJson : JsonSerializerContext;

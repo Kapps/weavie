@@ -5,6 +5,7 @@ import { normalizeText } from "./AgentPaneMessageFormat";
 import type { AgentBlockTranscriptEntry, AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 
 const dashboardPrefix = "dashboard:";
+const labels = { chart: "Chart", table: "Table", finding: "Finding", walkthrough: "Walkthrough" };
 
 /** Whether `entry` is a card a user can open and collapse. */
 export const isCard = (entry: AgentTranscriptEntry): boolean =>
@@ -70,10 +71,20 @@ function blockEntry(
   dashboardId: string | null,
 ): AgentBlockTranscriptEntry {
   const kind =
-    message.category === "table" || message.category === "walkthrough" ? message.category : "chart";
-  const label = { chart: "Chart", table: "Table", walkthrough: "Walkthrough" }[kind];
+    message.category === "table" ||
+    message.category === "finding" ||
+    message.category === "walkthrough"
+      ? message.category
+      : "chart";
   return {
-    ...entry(message, sequence, kind === "walkthrough" ? kind : "block", "assistant", label, null),
+    ...entry(
+      message,
+      sequence,
+      kind === "walkthrough" ? kind : "block",
+      "assistant",
+      labels[kind],
+      null,
+    ),
     ...inConversation(message),
     ...(dashboardId === null ? {} : { dashboardId }),
     // A member's text is the line its turn shows, never the block's.

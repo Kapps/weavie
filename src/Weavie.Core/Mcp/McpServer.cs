@@ -115,7 +115,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 				LayoutToolEntries, CommandToolEntries, ThemeToolEntries,
 			]);
 		_toolsListJson = "{\"tools\":[" + entries + "]}";
-		_paneToolsListJson = registry is null ? _toolsListJson : "{\"tools\":[" + entries + "," + BlockToolEntries + "," + WalkthroughToolEntries + "]}";
+		_paneToolsListJson = registry is null ? _toolsListJson : "{\"tools\":[" + entries + "," + BlockToolEntries + "," + FindingToolEntry + "," + WalkthroughToolEntries + "]}";
 		IdeName = ideName;
 	}
 
@@ -463,10 +463,13 @@ public sealed partial class McpServer : IAsyncDisposable {
 				await HandleAddReviewHintAsync(responder, args, idRaw, ct).ConfigureAwait(false);
 				break;
 			case ShowBlockTool or UpdateBlockTool:
-				await HandleBlockToolAsync(responder, args, idRaw, call, name == ShowBlockTool, ct).ConfigureAwait(false);
+				await SendStagedAsync(responder, idRaw, StageBlockTool(args, call, name == ShowBlockTool), ct).ConfigureAwait(false);
+				break;
+			case PinFindingTool:
+				await SendStagedAsync(responder, idRaw, StagePinFinding(args, call), ct).ConfigureAwait(false);
 				break;
 			case PublishWalkthroughTool or UpdateWalkthroughTool:
-				await HandleWalkthroughToolAsync(responder, args, idRaw, call, name == PublishWalkthroughTool, ct).ConfigureAwait(false);
+				await SendStagedAsync(responder, idRaw, StageWalkthrough(args, call, name == PublishWalkthroughTool), ct).ConfigureAwait(false);
 				break;
 			case OpenDashboardTool:
 				await HandleOpenDashboardAsync(responder, args, idRaw, call, ct).ConfigureAwait(false);

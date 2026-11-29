@@ -51,11 +51,11 @@ public static partial class AgentBlockRules {
 	public const string UpdateWalkthroughTool = "updateWalkthrough";
 
 	/// <summary>
-	/// Whether a tool row's title is <see cref="UpdateTool"/> or <see cref="UpdateWalkthroughTool"/> under whatever prefix its agent gives an MCP tool; a
-	/// command line that mentions the name is not. It decides only whether the in-flight row is drawn; claiming a
-	/// block never reads a title.
+	/// Whether a tool row's title is <see cref="UpdateTool"/>, <see cref="UpdateWalkthroughTool"/> or <see cref="PinTool"/>
+	/// under whatever prefix its agent gives an MCP tool; a command line that mentions the name is not. It decides only
+	/// whether the in-flight row is drawn; claiming a block never reads a title.
 	/// </summary>
-	public static bool NamesUpdate(string? title) => title is not null && UpdateTitle().IsMatch(title);
+	public static bool NamesUndrawnTool(string? title) => title is not null && UndrawnTitle().IsMatch(title);
 
 	/// <summary>Validates and normalizes a request against the conversation's current block with that id.</summary>
 	public static AgentBlockOperation Validate(AgentBlockRequest request, AgentBlock? current, bool show) {
@@ -70,10 +70,10 @@ public static partial class AgentBlockRules {
 			return new AgentBlockOperation.Show(new AgentBlock { Id = request.Id, Title = title, Chart = chart, Table = table }, Dashboard(request.Dashboard), FrozenDictionary<string, string>.Empty);
 		}
 		if (request.Dashboard is not null) Refuse("updateBlock cannot move a block into a dashboard; show it again with showBlock under a new id.");
-		if (current?.Walkthrough is not null) Refuse($"Block '{request.Id}' is a walkthrough; change it with {UpdateWalkthroughTool}.");
 		if (current is null) {
 			Refuse($"Block '{request.Id}' does not exist. If you showed it earlier, this agent did not report the tool result to Weavie; present the data as text.");
 		}
+		if (current!.Chart is null && current.Table is null) Refuse($"Block '{request.Id}' is a {current.Kind}; change it with {UpdaterOf(current)}.");
 		if (parts != 1) Refuse("updateBlock takes exactly one of 'chart', 'table', or 'append'.");
 		if ((request.Chart is not null && current!.Chart is null) || (request.Table is not null && current!.Table is null)) {
 			Refuse($"Block '{request.Id}' is a {current!.Kind}; an update keeps its kind.");
@@ -91,9 +91,10 @@ public static partial class AgentBlockRules {
 	public static AgentBlock? Apply(AgentBlock? current, AgentBlockOperation operation, long nowMs) {
 		ArgumentNullException.ThrowIfNull(operation);
 		if (operation is AgentBlockOperation.Show show) return current is null ? show.Block : null;
+		if (operation is AgentBlockOperation.Pin pin) return Repin(current, pin.Block, nowMs);
 		if (operation is AgentBlockOperation.Walkthrough changes) return AgentWalkthroughRules.Apply(current, changes, nowMs);
 		var request = ((AgentBlockOperation.Update)operation).Request;
-		if (current is null || current.Walkthrough is not null) return null;
+		if (current is null || current.Chart is null && current.Table is null) return null;
 		var next = current with { Title = request.Title ?? current.Title, UpdatedAtMs = nowMs };
 		if (request.Chart is { } chart) return current.Chart is null ? null : next with { Chart = chart };
 		if (request.Table is { } table) return current.Table is null ? null : next with { Table = table };
@@ -119,13 +120,15 @@ public static partial class AgentBlockRules {
 	}
 
 	/// <summary>The tool that changes <paramref name="block"/>.</summary>
-	public static string UpdaterOf(AgentBlock block) => block.Walkthrough is null ? UpdateTool : UpdateWalkthroughTool;
+	public static string UpdaterOf(AgentBlock block) =>
+		block.Walkthrough is not null ? UpdateWalkthroughTool : block.Finding is not null ? PinTool : UpdateTool;
 
 	/// <summary>The tool that made <paramref name="operation"/>.</summary>
 	public static string ToolOf(AgentBlockOperation operation) => operation switch {
 		AgentBlockOperation.Show { Block.Walkthrough: not null } => PublishWalkthroughTool,
 		AgentBlockOperation.Show => ShowTool,
 		AgentBlockOperation.Walkthrough => UpdateWalkthroughTool,
+		AgentBlockOperation.Pin => PinTool,
 		_ => UpdateTool,
 	};
 
@@ -291,8 +294,8 @@ public static partial class AgentBlockRules {
 
 	internal static T Fail<T>(string message) => throw new AgentBlockException(message);
 
-	[GeneratedRegex(@"^(\S*[^A-Za-z0-9\s])?(" + UpdateTool + "|" + UpdateWalkthroughTool + ")$")]
-	private static partial Regex UpdateTitle();
+	[GeneratedRegex(@"^(\S*[^A-Za-z0-9\s])?(" + UpdateTool + "|" + UpdateWalkthroughTool + "|" + PinTool + ")$")]
+	private static partial Regex UndrawnTitle();
 
 	[GeneratedRegex("^[A-Za-z0-9_.-]{1,64}$")]
 	internal static partial Regex BlockId();

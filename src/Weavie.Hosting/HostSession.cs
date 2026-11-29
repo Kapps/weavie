@@ -147,8 +147,8 @@ public sealed partial class HostSession : IAsyncDisposable {
 			FileActivity,
 			ReportObservedPathsFailure,
 			debounceMs: 250);
-		EditorSessionChanged += editorSession =>
-			ObservedPaths.Watch(FilesOutsideWorkspace(workspaceRoot, editorSession));
+		EditorSessionChanged += _ => WatchUnlistedOpenFiles();
+		Inventory.Changed += _ => WatchUnlistedOpenFiles();
 		Browser = new WorkspaceBrowser(fileSystem, workspaceRoot);
 		Shells = new ShellTerminalSet(
 			Bus,
@@ -450,7 +450,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 	/// <summary>Orders this session's completed file activity and owned workspace invalidations.</summary>
 	public SessionFileActivity FileActivity { get; }
 
-	/// <summary>Observes this session's open outside files and cached directory listings.</summary>
+	/// <summary>Observes this session's open files the workspace watcher does not report, and cached directory listings.</summary>
 	public ObservedPathWatcher ObservedPaths { get; }
 
 	/// <summary>Owns this workspace's scratch (untitled-buffer) directory; New File creates a file here.</summary>
@@ -489,18 +489,19 @@ public sealed partial class HostSession : IAsyncDisposable {
 	/// <summary>Tracks the editor's active file + selection so the agent knows what the user is looking at.</summary>
 	public EditorStore Editor { get; }
 
-	/// <summary>
-	/// The open files the workspace watcher does not cover. Scratch buffers are excluded — they are Weavie's own
-	/// temp files, and the editor is the writer whose saves would echo back.
-	/// </summary>
-	private static IReadOnlyList<string> FilesOutsideWorkspace(string workspaceRoot, EditorSession session) => [
-		.. session.Open
-			.Where(entry =>
-				entry.IsFile
-				&& !entry.Scratch
-				&& !PathBoundary.Contains(workspaceRoot, entry.Path))
-			.Select(entry => entry.Path),
-	];
+	// The workspace watcher reports only the files its inventory lists, so every other open file (outside the
+	// workspace, or ignored) is observed here. Scratch buffers are Weavie's own: their saves would echo back.
+	private void WatchUnlistedOpenFiles() {
+		lock (_editorSessionGate) {
+			ObservedPaths.Watch([.. _editorSession.Open
+				.Where(entry => entry.IsFile && !entry.Scratch && !WorkspaceWatcherReports(entry.Path))
+				.Select(entry => entry.Path)]);
+		}
+	}
+
+	// Until the first listing, every workspace file counts as listed: observing them all would cost a native watcher.
+	private bool WorkspaceWatcherReports(string path) =>
+		PathBoundary.Contains(WorkspaceRoot, path) && (Inventory.LastSnapshot is null || Inventory.Lists(path));
 
 	private void ReportObservedPathsFailure(string message) {
 		if (!EndIfWorkspaceRootIsGone(message)) {

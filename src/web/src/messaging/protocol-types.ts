@@ -188,13 +188,15 @@ export interface AgentTable {
   rows: AgentBlockValue[][];
 }
 
-/** A chart, table or walkthrough an agent shows in its pane; only its latest state exists. */
+/** A chart, table, finding or walkthrough an agent shows in its pane; only its latest state exists. */
 export interface AgentBlock {
   id: string;
   title: string;
   updatedAtMs?: number | null;
   chart?: AgentChart | null;
   table?: AgentTable | null;
+  /** A finding's evidence, as markdown; the block's title states the finding. */
+  finding?: { detail?: string | null } | null;
   walkthrough?: AgentWalkthrough | null;
 }
 

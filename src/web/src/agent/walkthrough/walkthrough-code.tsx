@@ -77,8 +77,10 @@ function comparable(copy: string, live: string): boolean {
 const sameSet = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean =>
   a.size === b.size && [...a].every((value) => b.has(value));
 
-/** Builds the block's editor once its texts load; the returned function disposes it. */
-export async function createWalkthroughCode(options: WalkthroughCodeOptions): Promise<() => void> {
+/** Builds the block's editor once its texts load, on the file or, with `deleted`, on the copy it recorded. */
+export async function createWalkthroughCode(
+  options: WalkthroughCodeOptions,
+): Promise<{ deleted: boolean; dispose: () => void }> {
   const { code, file, mount } = options;
   const [copy, before, afterText] = await Promise.all([
     options.source(code.source),
@@ -113,7 +115,7 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
     onClick: () => {},
   });
   const { editor } = view;
-  return createRoot((dispose) => {
+  const dispose = createRoot((dispose) => {
     const settled = settledContentVersion(model);
     const live = createMemo(() => {
       settled.version();
@@ -303,6 +305,7 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
       view.dispose();
     };
   });
+  return { deleted, dispose };
 }
 
 function Card(props: { card: LineCard }): JSX.Element {

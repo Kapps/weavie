@@ -204,14 +204,17 @@ function CodeBlock(props: {
   const [notices, setNotices] = createSignal<readonly string[]>([]);
   const foldKey = (from: number) => `${props.stopId}/${props.index}/${from}`;
   onMount(() => {
-    let release: (() => void) | null = null;
+    let shown: { deleted: boolean; dispose: () => void } | null = null;
+    // Whether the file was last reported deleted, by a notice that came while a build was reading it.
+    let reported: boolean | null = null;
     let builds = 0;
     let disposed = false;
     // Builds the block again from the file as it is now; a build a later one replaced releases itself.
     const build = (): void => {
       const generation = ++builds;
-      release?.();
-      release = null;
+      shown?.dispose();
+      shown = null;
+      reported = null;
       const cited = props.context.files.find((file) => file.path === props.code.path);
       if (cited === undefined) return;
       void createWalkthroughCode({
@@ -240,8 +243,11 @@ function CodeBlock(props: {
         onNotices: setNotices,
       }).then(
         (built) => {
-          if (disposed || generation !== builds) built();
-          else release = built;
+          if (disposed || generation !== builds) built.dispose();
+          else if (reported !== null && reported !== built.deleted) {
+            built.dispose();
+            build();
+          } else shown = built;
         },
         (error: unknown) =>
           setNotices([
@@ -264,18 +270,19 @@ function CodeBlock(props: {
     const unwatch = props.context.session
       .feature("files")
       .on<{ changes: { path: string; kind: string }[] }>("changed", ({ changes }) => {
-        if (
-          builds > 0 &&
-          changes.some((change) => change.path === path && change.kind !== "updated")
-        ) {
-          build();
-        }
+        // A notice of a file the block already shows as it is, such as a late "added", changes nothing.
+        const gone = changes.findLast(
+          (change) => change.path === path && change.kind !== "updated",
+        );
+        if (builds === 0 || gone === undefined) return;
+        if (shown === null) reported = gone.kind === "deleted";
+        else if ((gone.kind === "deleted") !== shown.deleted) build();
       });
     onCleanup(() => {
       disposed = true;
       observer.disconnect();
       unwatch();
-      release?.();
+      shown?.dispose();
     });
   });
   return (

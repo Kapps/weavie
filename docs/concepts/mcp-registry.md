@@ -74,6 +74,8 @@ hand-written MCP tools per capability:
   embedded agent resolve another configured agent or model by name and run one read-only consult turn with it.
 - Session messaging — [implemented](../specs/session-messaging.md). `listSessions`/`readSession`/`messageSession` let
   the embedded agent find, read, and message the other sessions on its host.
+- Findings — [implemented](../specs/findings.md). `pinFinding` pins one thing the agent learned as a card in the
+  conversation; it is listed with the block tools and its result tells the agent not to restate the finding.
 - Agent blocks — [implemented](../specs/acp-rich-content/design.md). `showBlock`/`updateBlock` draw a chart or table
   in the native agent pane; they are listed only to a conversation that can show them. `showBlock`'s `dashboard`
   gathers blocks into one card, and `openDashboard` opens it in an editor tab

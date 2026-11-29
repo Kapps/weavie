@@ -59,8 +59,10 @@ public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, 
 	public void ClearConversation(string workspace) => _sessions.Replace(Info.Id, workspace, [], []);
 
 	/// <inheritdoc/>
-	public IReadOnlyList<AgentTranscriptEntry> ReadTranscript(string workspace) =>
-		AgentTranscript.FromPaneJournal([.. _sessions.ReadMessages(Info.Id, workspace).Where(message => message.ConversationId is null)]);
+	public IReadOnlyList<AgentTranscriptEntry> ReadTranscript(string workspace) {
+		IReadOnlyList<AgentPaneMessage> rows = [.. _sessions.ReadMessages(Info.Id, workspace).Where(message => message.ConversationId is null)];
+		return AgentTranscript.FromPaneJournal(rows, _sessions.ReadBlocks(Info.Id, workspace, rows));
+	}
 
 	/// <inheritdoc/>
 	public IAgentSession CreateSession(AgentSessionContext context) =>

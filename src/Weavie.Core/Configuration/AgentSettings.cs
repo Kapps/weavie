@@ -20,17 +20,17 @@ public static class AgentSettings {
 	/// <summary>Loads the https images an agent's reply shows, fetched from the machine the agent runs on.</summary>
 	public const string RemoteImages = "agent.remoteImages";
 
+	/// <summary>Asks the agent, in each prompt, to pin what it finds.</summary>
+	public const string PinFindings = "agent.pinFindings";
+
+	/// <summary>Tells the agent, in each prompt, that its reader has ADHD and needs brief, plain writing.</summary>
+	public const string AdhdReader = "agent.adhdReader";
+
 	/// <summary>How far down the agent pane a reply read from its start rests, as a fraction of the pane's height.</summary>
 	public const string ReplyStartOffset = "agent.replyStartOffset";
 
-	/// <summary>Adds <see cref="VisualPreference"/> to each prompt an agent in the native pane receives, slash commands and other sessions' messages aside.</summary>
+	/// <summary>Tells the agent, in each prompt, that the user prefers diagrams and tables to paragraphs.</summary>
 	public const string PreferVisuals = "agent.preferVisuals";
-
-	/// <summary>The user's preference, in their voice, that <see cref="PreferVisuals"/> adds to a prompt.</summary>
-	public const string VisualPreference = "In your replies to me, I prefer diagrams and tables to paragraphs of text where they fit.";
-
-	/// <summary><see cref="VisualPreference"/> as its own paragraph: an agent reads a prompt's text blocks as one run.</summary>
-	public const string VisualPreferenceBlock = $"\n\n{VisualPreference}\n\n";
 
 	/// <summary>Whether thought text is shown inline or in a separate collapsed disclosure.</summary>
 	public const string ThoughtDisplay = "agent.thoughtDisplay";

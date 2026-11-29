@@ -562,13 +562,10 @@ Weavie tells an agent what the pane can draw, never how to write a reply; that i
 - **`EmbeddedAgentGuidance.PaneInstructions`** tells agents with embedded context in the native pane that it
   draws a `mermaid` fence as a diagram and a markdown table as a table, and that `showBlock` shows charts and
   tables. Terminal Claude never lists the tools and does not get it.
-- **`agent.preferVisuals`** (machine, on by default) adds `AgentSettings.VisualPreference` to each prompt an
-  agent in the pane receives, whoever wrote it (the user, a workflow stage, Fix Line), as assistant-audience
-  text after the prompt's own, with a blank line on each side because an agent reads a prompt's text blocks as
-  one run. It is the user's preference in the user's voice, in the prompt, because the same
-  preference stated in Weavie's instructions is followed far less often. A prompt that begins with `/` does
-  not carry it, because Claude runs a slash command itself only when it is the last text block; nor does a
-  message from another session.
+- **`agent.preferVisuals`** (machine, on by default) adds the user's preference for diagrams and tables to
+  each prompt, one of the sentences [findings](../findings.md#what-the-agent-is-told) describes. It is in the
+  prompt, in the user's voice, because the same preference stated in Weavie's instructions is followed far
+  less often.
 
 ## Error handling
 

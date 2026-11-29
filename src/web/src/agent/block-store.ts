@@ -1,4 +1,4 @@
-import { type Accessor, createRoot, createSignal, type Setter } from "solid-js";
+import { type Accessor, createRoot, createSignal, type Setter, type Signal } from "solid-js";
 import type { AgentBlockRecord, ClientSession } from "../bridge";
 import { createSessionOwnedResource } from "../messaging/session-owned-state";
 import { blockKey } from "./AgentPaneIdentity";
@@ -18,6 +18,7 @@ interface BlockSignals {
     [Accessor<AgentBlockRecord | undefined>, Setter<AgentBlockRecord | undefined>]
   >;
   views: Map<string, TableView>;
+  open: Map<string, Signal<boolean>>;
   // The transcript generation the held blocks belong to; a newer one voids them all.
   generation: number;
   dispose: () => void;
@@ -25,7 +26,14 @@ interface BlockSignals {
 
 // One signal per block, so a refreshing chart re-renders only itself.
 const stores = createSessionOwnedResource<BlockSignals>(
-  () => createRoot((dispose) => ({ blocks: new Map(), views: new Map(), generation: -1, dispose })),
+  () =>
+    createRoot((dispose) => ({
+      blocks: new Map(),
+      views: new Map(),
+      open: new Map(),
+      generation: -1,
+      dispose,
+    })),
   (_session, store) => store.dispose(),
 );
 
@@ -61,7 +69,9 @@ export function putBlocks(session: ClientSession, records: readonly AgentBlockRe
 /** Forgets every block when the transcript is replaced. */
 export function clearBlocks(session: ClientSession): void {
   const store = stores.get(session);
-  if (store !== undefined) clear(store);
+  if (store === undefined) return;
+  store.open.clear();
+  clear(store);
 }
 
 function clear(store: BlockSignals): void {
@@ -83,6 +93,18 @@ export function tableView(session: ClientSession, entryId: string): TableView | 
     store.views.set(entryId, view);
   }
   return view;
+}
+
+/** Whether the finding at transcript row `entryId` is open, held for the session so a row scrolled away and back keeps it. */
+export function findingOpen(session: ClientSession, entryId: string): Signal<boolean> {
+  const store = stores.get(session);
+  if (store === undefined) return createSignal(false);
+  let open = store.open.get(entryId);
+  if (open === undefined) {
+    open = createSignal(false);
+    store.open.set(entryId, open);
+  }
+  return open;
 }
 
 /** The latest state of the block `key` names, tracked reactively. */

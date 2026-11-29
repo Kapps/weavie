@@ -24,6 +24,7 @@ export function estimateEntrySize(entry: AgentTranscriptEntry | undefined): numb
     (entry.kind === "thought" && entry.thoughtCollapsed && !entry.thoughtOpen)
   )
     return expanderRowHeight;
+  if (entry.block?.kind === "finding") return 30 + wrappedHeight(entry.summary ?? "");
   if (entry.block !== undefined)
     return entry.block.kind === "chart" ? chartHeight : tableHeightEstimate;
   if (entry.conversation !== undefined) return entry.conversation.estimatedHeight;

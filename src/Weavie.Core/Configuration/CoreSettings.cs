@@ -1,3 +1,4 @@
+using Weavie.Core.Agents;
 using Weavie.Core.Workspaces;
 
 namespace Weavie.Core.Configuration;
@@ -179,12 +180,12 @@ public static class CoreSettings {
 		});
 
 		registry.Register(new SettingDefinition {
-			Key = AgentSettings.RemoteImages,
+			Key = AgentSettings.PinFindings,
 			Kind = SettingKind.Bool,
 			Owner = SettingOwner.Machine,
-			Description = "Show the https images an agent's reply references. Weavie fetches them from the machine the "
-				+ "agent runs on; when off, only workspace images show.",
-			Aliases = ["agent images", "remote images", "load images", "web images"],
+			Description = "Have agents pin what they find in the conversation as they work. Weavie adds this "
+				+ $"to each prompt you send: \"{AgentPromptPreferences.PinAsk}\"",
+			Aliases = ["pin findings", "findings", "pins"],
 			Apply = ApplyMode.Live,
 			Default = true,
 		});
@@ -193,9 +194,31 @@ public static class CoreSettings {
 			Key = AgentSettings.PreferVisuals,
 			Kind = SettingKind.Bool,
 			Owner = SettingOwner.Machine,
-			Description = "Tell agents in the agent pane, with each prompt: \"" + AgentSettings.VisualPreference
-				+ "\" Slash commands go without it. On by default.",
+			Description = "Ask agents for diagrams and tables over paragraphs. Weavie adds this to each prompt you send: "
+				+ $"\"{AgentPromptPreferences.Visuals}\"",
 			Aliases = ["visual replies", "prefer diagrams", "diagrams and tables", "less text in replies", "wall of text"],
+			Apply = ApplyMode.Live,
+			Default = true,
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.AdhdReader,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Machine,
+			Description = "Ask agents for brief, plain replies. Weavie adds this to each prompt you send: "
+				+ $"\"{AgentPromptPreferences.AdhdReader}\"",
+			Aliases = ["adhd", "brief replies", "plain replies", "shorter replies", "reading style", "focus"],
+			Apply = ApplyMode.Live,
+			Default = false,
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.RemoteImages,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Machine,
+			Description = "Show the https images an agent's reply references. Weavie fetches them from the machine the "
+				+ "agent runs on; when off, only workspace images show.",
+			Aliases = ["agent images", "remote images", "load images", "web images"],
 			Apply = ApplyMode.Live,
 			Default = true,
 		});

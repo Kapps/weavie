@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using Weavie.Core.Agents;
-using Weavie.Core.Configuration;
 using Weavie.Core.Mcp;
 
 namespace Weavie.AgentClientProtocol;
@@ -35,9 +34,11 @@ internal sealed partial class AcpConversation {
 		foreach (var selection in submission.Attachments.OfType<AgentInputAttachment.Selection>()) {
 			blocks.Add(AcpContent.Text($"Attached selection ({selection.Label}):\n{selection.Text}"));
 		}
+		// The user's own words to the agent, so another session's message carries none; only the pane's own conversation is asked to pin.
 		// A slash command stays the last text block, which is how Claude recognizes one it runs itself.
-		if (submission.Sender is null && !submission.Text.StartsWith('/') && _context.Settings.RequireBool(AgentSettings.PreferVisuals)) {
-			blocks.Add(AcpContent.AssistantText(AgentSettings.VisualPreferenceBlock));
+		if (submission.Sender is null && !submission.Text.StartsWith('/')
+			&& AgentPromptPreferences.Compose(_context.Settings, _spec.Role == AcpConversationRole.Primary) is { } preferences) {
+			blocks.Add(AcpContent.Text(preferences));
 		}
 
 		if (_features.EmbeddedContext) {

@@ -22,6 +22,7 @@ import { toggleActiveAgentMermaid } from "./agent/agent-mermaid";
 import { BackgroundStopPrompt } from "./agent/BackgroundStopPrompt";
 import { confirmStopBackgroundWork } from "./agent/background-guard";
 import { backgroundItemToOpen, backgroundTab } from "./agent/background-tab";
+import { findingOpen } from "./agent/block-store";
 import { liveCard } from "./agent/card-tab";
 import {
   type AgentPaneModel,
@@ -1695,6 +1696,18 @@ export default function App(): JSX.Element {
           cardTabPath(card),
           background ? "background" : "navigation",
         );
+        return true;
+      }),
+      registerCommand(CommandIds.showAgentFinding, (args, context) => {
+        const model = context.session === null ? null : agentPaneModel(context.session);
+        const entry = model?.findings().get(String((args as { id?: unknown } | undefined)?.id));
+        if (context.session === null || model == null || entry === undefined) return false;
+        // The pane first, so the row is revealed where it can be measured.
+        if ((fullscreenPane() ?? AGENT_PANE_KIND) !== AGENT_PANE_KIND || compact()) {
+          focusPane(AGENT_PANE_KIND);
+        }
+        findingOpen(context.session, entry.id)[1](true);
+        model.reveal(entry.id);
         return true;
       }),
       registerCommand(CommandIds.openBackgroundItem, (args, context) => {

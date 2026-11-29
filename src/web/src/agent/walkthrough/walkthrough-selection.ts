@@ -22,10 +22,14 @@ export function createWalkthroughSelection(
   listen: (root: HTMLElement) => () => void;
 } {
   // A question is a /btw, so an agent without one can't take it.
-  const actions = createSelectionActions(document.body, session, () =>
-    agentControlState(session).slash.some((entry) => entry.commandId === CommandIds.askAgentAside)
-      ? null
-      : "This agent can't answer side questions",
+  const actions = createSelectionActions(
+    document.body,
+    session,
+    () =>
+      agentControlState(session).slash.some((entry) => entry.commandId === CommandIds.askAgentAside)
+        ? null
+        : "This agent can't answer side questions",
+    () => {},
   );
   onCleanup(actions.dispose);
   const offer = (

@@ -82,7 +82,7 @@ export function createAgentPaneLayout(
     /** The measured row of the entry with `id`, if the shown transcript has it. */
     rowOf: (id: string): VirtualItem | undefined => rowAt(indexes().get(id) ?? null),
     itemKey,
-    // Pending forms own live command handlers, and a block mid-gesture owns its selection, so they stay mounted.
+    // Pending forms own live command handlers, and a row mid-gesture or with a comment open owns its selection, so they stay mounted.
     rangeExtractor: createMemo(() => {
       const { entries, entryIndexes, pendingRowIndexes } = shown();
       const selecting = entryIndexes.get(selectingBlockEntry() ?? "");

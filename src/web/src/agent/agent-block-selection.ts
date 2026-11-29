@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 import type { AgentBlock, AgentBlockValue, AgentChart } from "../bridge";
 import type { AgentSelection } from "./composer-state";
 
-// The block row a gesture is in progress on stays mounted until the gesture ends.
+// The row a gesture is in progress on, or whose selection actions are open, stays mounted until that ends.
 const [selecting, setSelecting] = createSignal<string | null>(null);
 export const selectingBlockEntry = selecting;
 

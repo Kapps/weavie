@@ -34,12 +34,13 @@ export type SelectionActions = ReturnType<typeof createSelectionActions>;
 
 /**
  * A captured excerpt belongs to its source and exact session, even while a command takes focus. `blocked` says why
- * Send can't go where the surface sends, or null when it can.
+ * Send can't go where the surface sends, or null when it can; `held` hears the toolbar or comment box open and close.
  */
 export function createSelectionActions(
   host: HTMLElement,
   session: ClientSession,
   blocked: () => string | null,
+  held: (open: boolean) => void,
 ) {
   let release: (() => void) | null = null;
   let commentOpen = (): boolean => false;
@@ -48,21 +49,24 @@ export function createSelectionActions(
   const moved = (): void => {
     if (!commentOpen()) clear();
   };
-  /** `deliver` sends the selection and its comment, as Send asks; `writing` starts in the comment box. */
+  /**
+   * `deliver` sends the selection and its comment, as Send asks. `whole` names the comment box of something picked
+   * whole, which opens with no toolbar before it. Returns whether it opened.
+   */
   const open = (
     selection: AgentSelection,
     point: { x: number; y: number },
     deliver: SelectionSend,
-    writing: boolean,
-  ): void => {
+    whole: string | null,
+  ): boolean => {
     releaseCurrent?.();
-    if (session.closed || modalActive()) return;
+    if (session.closed || modalActive()) return false;
     const above = point.y > window.innerHeight / 2;
     const inset = Math.max(8, above ? window.innerHeight - point.y + 24 : point.y + 4);
     const previousFocus = document.activeElement;
     const root = document.createElement("div");
     document.body.append(root);
-    const [commenting, setCommenting] = createSignal(writing);
+    const [commenting, setCommenting] = createSignal(whole !== null);
     commentOpen = commenting;
     const [comment, setComment] = createSignal("");
     const note = (): string => comment().trim();
@@ -136,7 +140,7 @@ export function createSelectionActions(
             class="selection-comment"
             data-comment-box
             role="dialog"
-            aria-label="Comment on Selection"
+            aria-label={whole ?? "Comment on Selection"}
             style={`left:clamp(8px, ${point.x}px, calc(100vw - 368px));${above ? "bottom" : "top"}:${inset}px;max-height:calc(100vh - ${inset + 8}px)`}
           >
             <label class="ui-draft ui-field ui-draft-resize">
@@ -204,6 +208,7 @@ export function createSelectionActions(
     release = () => {
       if (releaseCurrent === release) releaseCurrent = null;
       release = null;
+      held(false);
       commentOpen = () => false;
       for (const off of offCommands) off();
       setContext("agentSelectionAttachable", false);
@@ -220,6 +225,8 @@ export function createSelectionActions(
     document.addEventListener("pointerdown", onPress, true);
     document.addEventListener("scroll", onScroll, true);
     document.addEventListener("keydown", onKey);
+    held(true);
+    return true;
   };
   const offModal = onModalOpened(clear);
   const offSession = registerViewFeature((shown) => (shown === session ? clear : undefined));
@@ -227,10 +234,14 @@ export function createSelectionActions(
   return {
     /** The toolbar for a completed selection. */
     show: (selection: AgentSelection, point: { x: number; y: number }, deliver: SelectionSend) =>
-      open(selection, point, deliver, false),
-    /** The comment box for something picked whole, with no toolbar before it. */
-    comment: (selection: AgentSelection, point: { x: number; y: number }, deliver: SelectionSend) =>
-      open(selection, point, deliver, true),
+      open(selection, point, deliver, null),
+    /** The comment box named `name`, for something picked whole. */
+    comment: (
+      name: string,
+      selection: AgentSelection,
+      point: { x: number; y: number },
+      deliver: SelectionSend,
+    ) => open(selection, point, deliver, name),
     clear,
     moved,
     dispose: () => {

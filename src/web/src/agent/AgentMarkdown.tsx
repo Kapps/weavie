@@ -1,4 +1,4 @@
-import { createEffect, type JSX, onCleanup, onMount } from "solid-js";
+import { createEffect, type JSX, onCleanup, onMount, useContext } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { findContentLinks } from "../content-links";
 import { installContentNavigation } from "../content-navigation";
@@ -10,7 +10,8 @@ import { decorateAgentCodeBlocks, installAgentCodeCopy } from "./agent-code-copy
 import { hydrateAgentImages } from "./agent-images";
 import { installAgentMermaid } from "./agent-mermaid";
 import { installRegionSelect } from "./agent-region-select";
-import { installReplySelection } from "./agent-reply-selection";
+import { installTextSelection, replyExcerpt } from "./agent-reply-selection";
+import { AgentRowContext } from "./agent-row-context";
 import { uploadAgentImage } from "./composer-store";
 import { hydrateGithubMedia } from "./github-media";
 
@@ -52,6 +53,7 @@ export function AgentMarkdown(props: {
   renderMermaid: boolean;
   session: ClientSession | null;
 }): JSX.Element {
+  const row = useContext(AgentRowContext);
   let host: HTMLDivElement | undefined;
   let generation = 0;
   let unsubscribeTheme: (() => void) | undefined;
@@ -111,7 +113,7 @@ export function AgentMarkdown(props: {
       onCleanup(installAgentCodeCopy(host));
       const session = props.session;
       if (props.attachable && session !== null) {
-        onCleanup(installReplySelection(host, session));
+        onCleanup(installTextSelection(host, session, replyExcerpt, row).dispose);
         onCleanup(installRegionSelect(host, (png) => uploadAgentImage(session, png)));
       }
     }

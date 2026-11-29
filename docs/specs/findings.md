@@ -20,7 +20,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   `weavie.agent.commentFinding`, unbound, owned by the card last pressed or focused) opens the
   [comment box](acp-rich-content/design.md) on the whole finding; highlighting words in its evidence offers the
   selection toolbar. Send makes the comment its own prompt and Add to context attaches it to the next one. The
-  agent reads `Finding "<title>" (<id>)`, over the highlighted words when there are any.
+  agent reads `Finding "<title>" (<id>)`, over the highlighted words when there are any. The card stays mounted
+  while its comment is being written.
 
 A pin is never drawn as a tool call.
 

@@ -56,7 +56,7 @@ test("a finding takes a comment whole, or on words highlighted in its detail", a
     pin("The review opens with no merge check.", "ReadOperationAsync has one caller."),
   );
   const comment = page
-    .getByRole("dialog", { name: "Comment on Selection" })
+    .getByRole("dialog", { name: "Comment on Finding" })
     .getByRole("textbox", { name: "Comment", exact: true });
   const chips = surface.locator("[data-agent-composer] .agent-attachment-selection");
 

@@ -37,21 +37,19 @@ div.agent-finding-head {
   min-width: 0;
 }
 
-/* A strip on the card's edge, like the toggle beside it. */
-.agent-finding-comment {
+/* The controls every card carries on its edge. */
+.agent-finding-edge {
   flex: none;
-  width: auto;
-  height: auto;
   padding: 0 10px;
   border-left: 1px solid var(--border);
   background: var(--bar);
-  color: var(--dim);
 }
 
-.agent-finding-comment:hover,
-.agent-finding-comment:focus-visible {
-  background: var(--accent);
-  color: var(--bg);
+.agent-finding-comment {
+  width: auto;
+  min-width: var(--icon-button-size);
+  height: auto;
+  color: var(--dim);
 }
 
 .agent-finding-main {
@@ -65,16 +63,12 @@ div.agent-finding-head {
   color: var(--accent);
 }
 
-/* The control every card carries on its edge, so a finding with more to read looks like one. */
+/* So a finding with more to read looks like one. */
 .agent-finding-toggle {
   display: flex;
-  flex: none;
   align-items: center;
   align-self: stretch;
   margin: calc(-1 * var(--row-pad)) calc(-1 * var(--row-pad-x)) calc(-1 * var(--row-pad)) 0;
-  padding: 0 10px;
-  border-left: 1px solid var(--border);
-  background: var(--bar);
   color: var(--accent);
 }
 
@@ -83,7 +77,9 @@ div.agent-finding-head {
 }
 
 .agent-finding-head:hover > .agent-finding-toggle,
-.agent-finding[data-open] .agent-finding-toggle {
+.agent-finding[data-open] .agent-finding-toggle,
+.agent-finding-comment:hover,
+.agent-finding-comment:focus-visible {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--bg);

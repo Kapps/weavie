@@ -179,10 +179,14 @@ export function AgentFindingUpdatedEntry(props: {
       updated={false}
     />
   );
+  // History loads newest first, so the row can arrive before the card it shows.
+  const shown = () =>
+    !props.entry.conversationId &&
+    agentPaneModel(props.session)?.findings().has(props.entry.findingId!);
   return (
     <article class="agent-entry agent-finding agent-finding-updated ui-card">
-      {/* Show Finding knows the primary conversation's findings, so a side conversation's row is a line. */}
-      <Show when={!props.entry.conversationId} fallback={<div class={HEAD}>{label()}</div>}>
+      {/* Show Finding knows the primary conversation's findings, so any other row is a line. */}
+      <Show when={shown()} fallback={<div class={HEAD}>{label()}</div>}>
         <button
           type="button"
           class={HEAD}

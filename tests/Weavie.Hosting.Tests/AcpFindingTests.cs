@@ -60,7 +60,7 @@ public sealed class AcpFindingTests {
 	public async Task ParallelPinsOfANewId_PinOnce_AndSayTheSecondWasNotApplied() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
 
-		await fixture.TurnAsync($"block-parallel:claude:pinFinding:{Pin}\n{Pin.Replace("opens with no", "has no", StringComparison.Ordinal)}", 1);
+		await fixture.TurnAsync($"block-parallel:claude:pinFinding:{Pin}\n{Repin}", 1);
 
 		Assert.Single(fixture.Rows(), message => message.ItemType == "block");
 		Assert.Null(fixture.Session.Output.Block("fake", null, "cause")!.UpdatedAtMs);

@@ -155,7 +155,7 @@ public sealed class AgentBlockTests {
 	[Fact]
 	public void AFindingIsReplacedByItsNextPin_AndNeverSharesAnIdWithAChart() {
 		var chart = new AgentBlock { Id = "a", Title = "Chart", Chart = Line };
-		var first = AgentBlockRules.Pin(new() { Id = "a", Title = "First", Detail = "why" }, null, NoFiles());
+		var first = AgentBlockRules.Pin(new() { Id = "a", Title = "First", Detail = "why", Change = "Nothing yet." }, null, NoFiles());
 		var finding = AgentBlockRules.Apply(null, first, 1)!;
 		var second = AgentBlockRules.Pin(new() { Id = "a", Title = "Second", Detail = " ", Change = " Now second. " }, finding, NoFiles());
 

@@ -16,7 +16,7 @@ public static partial class AgentBlockRules {
 		if (current is { Finding: null }) Refuse($"'{request.Id}' is a {current.Kind} you showed; pin the finding under another id.");
 		string title = request.Title.Trim();
 		if (title.Length == 0) Refuse($"{PinTool} requires a 'title'.");
-		string? change = Text(request.Change, "change") is { Length: > 0 } given ? given : null;
+		string? change = current is not null && Text(request.Change, "change") is { Length: > 0 } given ? given : null;
 		if (current is not null && change is null) {
 			Refuse($"Finding '{request.Id}' is already pinned, so this pin replaces it. Say what changed in one sentence in 'change'; the user reads it where you pinned again.");
 		}
@@ -65,7 +65,7 @@ public static partial class AgentBlockRules {
 		};
 	}
 
-	// A replacement always says what changed: a pin checked as the first of its id never replaces one that landed since.
+	// Only a pin checked against the finding carries a change, so one checked as the first of its id never replaces it.
 	private static AgentBlock? Repin(AgentBlock? current, AgentBlockOperation.Pin pin, long nowMs) =>
 		current is null ? pin.Block : current.Finding is null || pin.Change is null ? null : pin.Block with { UpdatedAtMs = nowMs };
 }

@@ -34,7 +34,7 @@ export function findingsUpdatedSincePrompt(
   let updated = updatedByTranscript.get(transcript);
   if (updated === undefined) {
     const entries = transcript.entries;
-    const prompt = entries.findLastIndex((entry) => entry.tone === "user");
+    const prompt = entries.findLastIndex((entry) => entry.tone === "user" && !entry.fromPeer);
     updated = new Set(
       entries
         .slice(prompt + 1)

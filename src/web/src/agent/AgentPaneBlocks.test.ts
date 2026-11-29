@@ -271,12 +271,13 @@ describe("findings", () => {
       expect([...model.findings().keys()]).toEqual(["cause"]);
       expect(model.findingUpdated(card(model))).toBe(true);
     });
-    // A turn the agent starts itself leaves the mark; the user's next prompt clears it.
+    // A turn another session's message starts leaves the mark; the user's next prompt clears it.
     const woke = row({
+      type: "user-message",
       turnId: "t3",
-      itemId: "a3",
-      itemType: "agentMessage",
-      text: "Still green.",
+      itemId: "p3",
+      text: "ping",
+      sender: { id: "s2", title: "Other" },
     });
     const next = row({ type: "user-message", turnId: "t4", itemId: "u4", text: "and now?" });
     withBatches([[pin, again, woke]], (model) =>

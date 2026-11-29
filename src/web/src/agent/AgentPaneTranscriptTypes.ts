@@ -58,6 +58,8 @@ export interface AgentTranscriptEntry {
   turnStart?: true;
   turnKey?: string | undefined;
   promptTurnId?: string;
+  /** A prompt another session's agent sent, not the user. */
+  fromPeer?: true;
   /** The submission whose text this row is. */
   submissionId?: string;
   /** Where the submission was asked from, for a prompt a surface places under its selection. */

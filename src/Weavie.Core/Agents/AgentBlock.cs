@@ -297,7 +297,7 @@ public abstract record AgentBlockOperation(string Id, IReadOnlyDictionary<string
 	/// <summary>Changes an existing chart or table.</summary>
 	public sealed record Update(AgentBlockRequest Request) : AgentBlockOperation(Request.Id, FrozenDictionary<string, string>.Empty);
 
-	/// <summary>Pins a finding, replacing the one already pinned under its id; <paramref name="Change"/> says what a replacement changed.</summary>
+	/// <summary>Pins a finding, replacing the one already pinned under its id; <paramref name="Change"/> says what changed, and only a pin checked against that finding has one.</summary>
 	public sealed record Pin(AgentBlock Block, string? Change) : AgentBlockOperation(Block.Id, FrozenDictionary<string, string>.Empty);
 
 	/// <summary>Changes an existing walkthrough, one change at a time, with the copies of code it newly cites.</summary>

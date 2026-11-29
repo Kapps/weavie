@@ -1,4 +1,4 @@
-import { createEffect, type JSX, onCleanup, onMount, useContext } from "solid-js";
+import { createEffect, type JSX, on, onCleanup, onMount, untrack, useContext } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { findContentLinks } from "../content-links";
 import { installContentNavigation } from "../content-navigation";
@@ -13,7 +13,9 @@ import { installRegionSelect } from "./agent-region-select";
 import { installTextSelection, replyExcerpt } from "./agent-reply-selection";
 import { AgentRowContext } from "./agent-row-context";
 import { uploadAgentImage } from "./composer-store";
+import { FindingMentions, installFindingMentions, linkFindingMentions } from "./finding-mentions";
 import { hydrateGithubMedia } from "./github-media";
+import { agentPaneModel } from "./pane-store";
 
 /**
  * `agent` is model output, whose images the host loads; `github` is GitHub-authored prose, with GitHub's allowlisted
@@ -55,6 +57,11 @@ export function AgentMarkdown(props: {
 }): JSX.Element {
   const row = useContext(AgentRowContext);
   let host: HTMLDivElement | undefined;
+  const mentions = useContext(FindingMentions);
+  const findings = () =>
+    mentions && props.session !== null && props.flavor === "agent"
+      ? agentPaneModel(props.session)?.findings()
+      : undefined;
   let generation = 0;
   let unsubscribeTheme: (() => void) | undefined;
   let disposeMedia: (() => void) | undefined;
@@ -79,6 +86,8 @@ export function AgentMarkdown(props: {
       unsubscribeTheme = undefined;
     }
     host?.replaceChildren(...rendered.childNodes);
+    const mentioned = untrack(findings);
+    if (host !== undefined && mentioned !== undefined) linkFindingMentions(host, mentioned);
     disposeMedia =
       host === undefined || props.session === null
         ? undefined
@@ -95,6 +104,16 @@ export function AgentMarkdown(props: {
   };
 
   createEffect(render);
+  // A finding pinned or gone changes only the mentions, never the rendered prose around them.
+  createEffect(
+    on(
+      findings,
+      (now) => {
+        if (host !== undefined && now !== undefined) linkFindingMentions(host, now);
+      },
+      { defer: true },
+    ),
+  );
   onCleanup(() => {
     generation += 1;
     unsubscribeTheme?.();
@@ -112,6 +131,7 @@ export function AgentMarkdown(props: {
       );
       onCleanup(installAgentCodeCopy(host));
       const session = props.session;
+      if (session !== null && mentions) onCleanup(installFindingMentions(host, session));
       if (props.attachable && session !== null) {
         onCleanup(installTextSelection(host, session, replyExcerpt, row).dispose);
         onCleanup(installRegionSelect(host, (png) => uploadAgentImage(session, png)));

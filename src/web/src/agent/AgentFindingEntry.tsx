@@ -13,6 +13,7 @@ import { installTextSelection, selectionLabel } from "./agent-reply-selection";
 import { AgentRowContext } from "./agent-row-context";
 import { agentBlock, findingOpen } from "./block-store";
 import type { AgentSelection } from "./composer-state";
+import { FindingMentions } from "./finding-mentions";
 import "./agent-findings.css";
 
 const HEAD = "ui-row ui-row-stack agent-finding-head";
@@ -124,27 +125,31 @@ function FindingCard(props: {
       </div>
       <Show when={open() ? evidence() : null}>
         {(finding) => (
-          <div class="agent-finding-detail">
-            <Show when={finding().path} keyed>
-              {(path) => <AgentCallPath path={path} pathKey={props.pin} session={props.session} />}
-            </Show>
-            <Show when={finding().chart}>
-              <div style={{ height: `${chartHeight}px` }}>{content("chart")}</div>
-            </Show>
-            <Show when={finding().table}>{content("table")}</Show>
-            <Show when={finding().detail}>
-              {(detail) => (
-                <AgentMarkdown
-                  attachable={false}
-                  cacheKey={finding()}
-                  content={detail()}
-                  flavor="agent"
-                  renderMermaid={true}
-                  session={props.session}
-                />
-              )}
-            </Show>
-          </div>
+          <FindingMentions.Provider value={false}>
+            <div class="agent-finding-detail">
+              <Show when={finding().path} keyed>
+                {(path) => (
+                  <AgentCallPath path={path} pathKey={props.pin} session={props.session} />
+                )}
+              </Show>
+              <Show when={finding().chart}>
+                <div style={{ height: `${chartHeight}px` }}>{content("chart")}</div>
+              </Show>
+              <Show when={finding().table}>{content("table")}</Show>
+              <Show when={finding().detail}>
+                {(detail) => (
+                  <AgentMarkdown
+                    attachable={false}
+                    cacheKey={finding()}
+                    content={detail()}
+                    flavor="agent"
+                    renderMermaid={true}
+                    session={props.session}
+                  />
+                )}
+              </Show>
+            </div>
+          </FindingMentions.Provider>
         )}
       </Show>
     </article>

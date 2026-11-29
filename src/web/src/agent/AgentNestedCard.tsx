@@ -5,6 +5,7 @@ import { hasPendingRequest } from "./AgentPendingRequests";
 import { TranscriptEntry } from "./AgentTranscriptEntry";
 import { CollapsibleCardContent } from "./CollapsibleCardContent";
 import { ForEachId } from "./ForEachId";
+import { FindingMentions } from "./finding-mentions";
 import { transcriptRowClasses } from "./transcript-row";
 
 /** A nested conversation's transcript inside a BTW or subagent card. */
@@ -35,17 +36,19 @@ export function NestedTranscript(props: {
               class="agent-row"
               classList={transcriptRowClasses(entry(), previous().get(entry().id))}
             >
-              <TranscriptEntry
-                expandedDetails={props.expandedDetails}
-                entry={entry()}
-                keyboardRequestKey={props.keyboardRequestKey}
-                latestPromptTurn={null}
-                rewindable={false}
-                onDetailsToggle={props.onDetailsToggle}
-                onUpdatesToggle={props.onUpdatesToggle}
-                sectionLabel={null}
-                session={props.session}
-              />
+              <FindingMentions.Provider value={false}>
+                <TranscriptEntry
+                  expandedDetails={props.expandedDetails}
+                  entry={entry()}
+                  keyboardRequestKey={props.keyboardRequestKey}
+                  latestPromptTurn={null}
+                  rewindable={false}
+                  onDetailsToggle={props.onDetailsToggle}
+                  onUpdatesToggle={props.onUpdatesToggle}
+                  sectionLabel={null}
+                  session={props.session}
+                />
+              </FindingMentions.Provider>
             </div>
           </CollapsibleCardContent>
         )}

@@ -41,10 +41,13 @@ public sealed class AgentTranscriptTests {
 	}
 
 	[Fact]
-	public void AFindingReadsAsTheAgentsWords_WithItsCallPath_FromItsLatestState_AndAChartIsOmitted() {
+	public void AFindingReadsAsTheAgentsWords_WithItsCallPath_FromItsLatestState_ThenWhatChanged_AndAChartIsOmitted() {
 		static AgentPaneMessage Block(string id, string kind) =>
 			Message("item-completed", "tool:" + id, "block") with { BlockId = id, Category = kind, Summary = "First title" };
-		var entries = AgentTranscript.FromPaneJournal([Block("cause", "finding"), Block("bare", "finding"), Block("p95", "chart")], [
+		var entries = AgentTranscript.FromPaneJournal([
+			Block("cause", "finding"), Block("bare", "finding"), Block("p95", "chart"),
+			Message("item-completed", "tool:again", AgentBlockReferences.FindingUpdate) with { BlockId = "cause", Text = "It was early before." },
+		], [
 			new("codex", null, new() {
 				Id = "cause",
 				Title = "It runs too late.",
@@ -67,6 +70,7 @@ public sealed class AgentTranscriptTests {
 			new(AgentTranscriptRole.Agent,
 				"It runs too late.\n\nStartup\n1. a.cs:3 Start: It starts.\n2. b.cs:9 Wait: It waits. (waits here)\n\nSee `a.cs:3`.", null, null),
 			new AgentTranscriptEntry(AgentTranscriptRole.Agent, "No detail.", null, null),
+			new AgentTranscriptEntry(AgentTranscriptRole.Agent, "Finding 'cause' updated: It was early before.", null, null),
 		], entries);
 	}
 

@@ -49,6 +49,8 @@ public static class AgentTranscript {
 		return message switch {
 			{ Type: "user-message" or "user-command" or "user-steer", Text: { Length: > 0 } text } =>
 				new(AgentTranscriptRole.User, text, null, message.Sender?.Id),
+			{ ItemType: AgentBlockReferences.FindingUpdate, Text: { } change } =>
+				new(AgentTranscriptRole.Agent, $"Finding '{message.BlockId}' updated: {change}", null, null),
 			{ ItemType: "agentMessage", Text: { Length: > 0 } text } => new(AgentTranscriptRole.Agent, text, message.Status, null),
 			{ ItemType: "tool", Summary: { } summary } => new(AgentTranscriptRole.Tool, summary, message.Status, null),
 			{ Type: "error", Text: { } text } => new(AgentTranscriptRole.Error, text, null, null),

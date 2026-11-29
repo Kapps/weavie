@@ -153,3 +153,22 @@ describe("dashboards", () => {
     );
   });
 });
+
+describe("findings", () => {
+  it("shows a finding where it was pinned", () => {
+    const pin = row({
+      itemId: "tool:a",
+      itemType: "block",
+      category: "finding",
+      summary: "It races.",
+      blockId: "cause",
+    });
+    withModel([row({ type: "user-message", itemId: "u1", text: "why" }), pin], (model) => {
+      expect(model.transcript().entries[1]).toMatchObject({
+        kind: "block",
+        summary: "It races.",
+        block: { id: "cause", kind: "finding" },
+      });
+    });
+  });
+});

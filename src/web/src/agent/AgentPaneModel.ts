@@ -326,7 +326,7 @@ export function createAgentPaneModel(
     block(conversationId, blockId) {
       for (const entry of transcriptOf(conversationId)?.entries ?? []) {
         for (const block of entry.kind === "dashboard" ? entry.asideEntries! : [entry]) {
-          if (block.block?.id === blockId) return block;
+          if (block.block?.id === blockId && block.block.kind !== "finding") return block;
         }
       }
       return undefined;

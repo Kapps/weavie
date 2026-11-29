@@ -24,17 +24,28 @@ public sealed record AgentTranscriptEntry(AgentTranscriptRole Role, string Text,
 
 /// <summary>Projects conversation rows onto prompts, replies, tools, and errors.</summary>
 public static class AgentTranscript {
-	/// <summary>Folds the already-scoped <paramref name="journal"/> and omits thoughts and UI metadata.</summary>
-	public static IReadOnlyList<AgentTranscriptEntry> FromPaneJournal(IReadOnlyList<AgentPaneMessage> journal) {
+	/// <summary>
+	/// Folds the already-scoped <paramref name="journal"/> and omits thoughts and UI metadata. A finding reads as the
+	/// agent's words, from its latest state in <paramref name="blocks"/>.
+	/// </summary>
+	public static IReadOnlyList<AgentTranscriptEntry> FromPaneJournal(IReadOnlyList<AgentPaneMessage> journal, IReadOnlyList<AgentBlockState> blocks) {
+		ArgumentNullException.ThrowIfNull(blocks);
 		var ledger = AgentPaneLedger.Of(journal);
+		var findings = blocks.Where(state => state.Block.Finding is not null).ToDictionary(AgentBlockReferences.Key, state => state.Block);
 		var entries = new List<AgentTranscriptEntry>();
 		for (int index = 0; index < ledger.Count; index++) {
-			if (Project(ledger.EntryAt(index).Message) is { } entry) entries.Add(entry);
+			if (Project(ledger.EntryAt(index).Message, findings) is { } entry) entries.Add(entry);
 		}
 		return entries;
 	}
 
-	private static AgentTranscriptEntry? Project(AgentPaneMessage message) {
+	private static AgentTranscriptEntry? Project(
+		AgentPaneMessage message, Dictionary<(string ProviderId, string? ConversationId, string BlockId), AgentBlock> findings) {
+		if (AgentBlockReferences.IsBlockRow(message)) {
+			return findings.TryGetValue((message.ProviderId, message.ConversationId, message.BlockId!), out var finding)
+				? new(AgentTranscriptRole.Agent, finding.Finding!.Detail is { } detail ? $"{finding.Title}\n\n{detail}" : finding.Title, null, null)
+				: null;
+		}
 		return message switch {
 			{ Type: "user-message" or "user-command" or "user-steer", Text: { Length: > 0 } text } =>
 				new(AgentTranscriptRole.User, text, null, message.Sender?.Id),

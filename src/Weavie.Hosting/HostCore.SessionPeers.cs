@@ -37,12 +37,15 @@ public sealed partial class HostCore {
 		string title = SessionName.Title(slot.Label);
 		IReadOnlyList<AgentTranscriptEntry> entries;
 		if (side is not null) {
-			var rows = await _ui.InvokeAsync(() => {
+			entries = await _ui.InvokeAsync(() => {
 				var session = RequireLoaded(slot);
 				RequireSide(session, side, sessionId);
-				return Task.FromResult(session.Agent.Output.View(slot.AgentProviderId, side).Rows);
+				var view = session.Agent.Output.View(slot.AgentProviderId, side);
+				var rows = view.Rows;
+				return Task.FromResult(AgentTranscript.FromPaneJournal(rows, [.. rows.Where(AgentBlockReferences.IsBlockRow)
+					.Select(row => view.Block(row.BlockId!)).OfType<AgentBlock>()
+					.Select(block => new AgentBlockState(slot.AgentProviderId, side, block))]));
 			}, ct).ConfigureAwait(false);
-			entries = AgentTranscript.FromPaneJournal(rows);
 			return new(sessionId, SideTitle(title), entries.Count, [.. entries.TakeLast(count)]);
 		}
 		try {

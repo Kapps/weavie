@@ -38,7 +38,32 @@ internal static partial class WebKit {
 		string source, int injectedFrames, int injectionTime, IntPtr allowList, IntPtr blockList);
 
 	[LibraryImport(Lib)]
-	internal static partial IntPtr webkit_web_view_new();
+	private static partial nuint webkit_web_view_get_type();
+
+	[LibraryImport(Lib)]
+	private static partial nuint webkit_website_policies_get_type();
+
+	[LibraryImport(Lib)]
+	private static partial nuint webkit_autoplay_policy_get_type();
+
+	/// <summary><c>WEBKIT_AUTOPLAY_ALLOW</c> — media with sound may start without a user gesture.</summary>
+	private const int AutoplayAllow = 0;
+
+	/// <summary>A web view whose pages may play sound unprompted; WebKit's default refuses it until the user clicks the page.</summary>
+	internal static IntPtr NewWebView() {
+		var autoplay = default(GLib.GValue);
+		_ = GLib.g_value_init(ref autoplay, webkit_autoplay_policy_get_type());
+		GLib.g_value_set_enum(ref autoplay, AutoplayAllow);
+		IntPtr policies = GLib.NewObject(webkit_website_policies_get_type(), "autoplay", ref autoplay);
+		try {
+			var websitePolicies = default(GLib.GValue);
+			_ = GLib.g_value_init(ref websitePolicies, GLib.TypeObject);
+			GLib.g_value_set_object(ref websitePolicies, policies);
+			return GLib.NewObject(webkit_web_view_get_type(), "website-policies", ref websitePolicies);
+		} finally {
+			GLib.g_object_unref(policies);
+		}
+	}
 
 	/// <summary>The view's own user-content manager — the one script messages and injected scripts go through.</summary>
 	[LibraryImport(Lib)]

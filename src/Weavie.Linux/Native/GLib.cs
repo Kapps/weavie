@@ -53,6 +53,27 @@ internal static partial class GLib {
 		}
 	}
 
+	/// <summary><c>G_TYPE_OBJECT</c> (fundamental type 20, shifted by <c>G_TYPE_FUNDAMENTAL_SHIFT</c>).</summary>
+	internal const nuint TypeObject = 20 << 2;
+
+	[LibraryImport(GObject)]
+	internal static partial void g_value_set_enum(ref GValue value, int enumValue);
+
+	[LibraryImport(GObject)]
+	internal static partial void g_value_set_object(ref GValue value, IntPtr obj);
+
+	[LibraryImport(GObject, StringMarshalling = StringMarshalling.Utf8)]
+	private static partial IntPtr g_object_new_with_properties(nuint type, uint count, string[] names, ref GValue values);
+
+	/// <summary>Constructs an object with one construct-time property, then releases the value.</summary>
+	internal static IntPtr NewObject(nuint type, string propertyName, ref GValue value) {
+		try {
+			return g_object_new_with_properties(type, 1, [propertyName], ref value);
+		} finally {
+			g_value_unset(ref value);
+		}
+	}
+
 	[LibraryImport(GObject)]
 	internal static partial IntPtr g_type_name_from_instance(IntPtr instance);
 

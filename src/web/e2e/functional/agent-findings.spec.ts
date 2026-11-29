@@ -44,7 +44,7 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and i
   );
 
   await expect(card).toHaveCount(1);
-  await expect(mark).toHaveText("Updated this turn");
+  await expect(mark).toHaveText("Updated since your prompt");
   await expect(updated.locator(".agent-finding-id")).toHaveText("cause");
   await expect(updated.locator(".agent-finding-title")).toHaveText(
     "It does check, after the read.",
@@ -63,7 +63,7 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and i
     "The review checks for a merge, but too late.",
   );
   await expect(updated).toHaveCount(1);
-  // The mark is for the turn being read: the next one clears it.
+  // The mark lasts until the user speaks again.
   await expect(mark).toHaveCount(1);
   await submitAcpDraft(surface, "and now?");
   await expect(mark).toHaveCount(0);

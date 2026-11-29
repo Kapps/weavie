@@ -216,7 +216,7 @@ div.agent-finding-head {
   align-items: baseline;
 }
 
-/* A card the agent changed in the turn being read. */
+/* A card the agent changed since the user last spoke. */
 .agent-finding-updated-mark {
   color: var(--warn);
   font: var(--font-chrome-badge);

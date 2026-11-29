@@ -17,8 +17,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   that line. The flagged frame starts picked; the arrow keys step through the frames.
 - **The reply** follows the cards and does not repeat them.
 - **A correction** is the same id pinned again, with one sentence on what changed. The card changes in place and
-  reads "Updated this turn" until the next turn starts. Where the agent pinned again, a row shows the id and that
-  sentence; pressing it shows the card (`weavie.agent.showFinding`).
+  reads "Updated since your prompt" until the user's next prompt. Where the agent pinned again, a row shows the
+  id and that sentence; pressing it shows the card (`weavie.agent.showFinding`).
 - **A comment** steers from a finding. The button on the card's edge (*Comment on Finding*,
   `weavie.agent.commentFinding`, unbound, owned by the card last pressed or focused) opens the
   [comment box](acp-rich-content/design.md) on the whole finding; highlighting words in its evidence offers the
@@ -106,8 +106,8 @@ sequenceDiagram
   shows the pane, opens the card and asks for its row once (`AgentPaneModel.reveal`, `takeReveal`).
 - **Web.** A `finding` row is a transcript entry like any block's. `AgentFindingEntry` draws its card from the
   block's latest state alone, never the row's first title. Its mark comes from the `findingUpdate` rows of
-  its conversation's latest turn (`AgentPaneModel.findingUpdated`), so no block records a turn. The block store holds whether each row's card is open
-  and the frame picked in its call path.
+  its conversation since the user last spoke (`AgentPaneModel.findingUpdated`), so no block records a turn. The
+  block store holds whether each row's card is open and the frame picked in its call path.
 
 A subagent's pin is discarded with a notice, as its blocks are.
 
@@ -124,7 +124,6 @@ its turn.
   with a notice, though its result told the agent it was pinned.
 - A side conversation's correction row is a line, not a control: `weavie.agent.showFinding` knows the primary
   conversation's findings.
-- The mark follows turns, not reading: a turn the agent starts itself, such as a wake-up, clears it too.
 - The tool-argument size cap of the block tools applies to a pin; nothing else limits a finding's title or detail.
 - A call path has 2 to 20 frames. Its title and each frame's token, text and flag hold at most 2,000 characters, a
   frame's excerpt at most 8,000, and a cited file at most 2 MiB.

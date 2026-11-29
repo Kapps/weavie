@@ -27,14 +27,18 @@ export const isDurableRow = (message: AgentPaneUpdate): boolean =>
 
 const updatedByTranscript = new WeakMap<AgentTranscriptSnapshot, ReadonlySet<string>>();
 
-/** The ids of the findings pinned again in the latest turn of `transcript`: the cards changed in the turn being read. */
-export function findingsUpdatedThisTurn(transcript: AgentTranscriptSnapshot): ReadonlySet<string> {
+/** The ids of the findings pinned again since the user last spoke in `transcript`: the cards they have yet to read. */
+export function findingsUpdatedSincePrompt(
+  transcript: AgentTranscriptSnapshot,
+): ReadonlySet<string> {
   let updated = updatedByTranscript.get(transcript);
   if (updated === undefined) {
-    const turn = transcript.entries.findLast((entry) => entry.turnKey !== undefined)?.turnKey;
+    const entries = transcript.entries;
+    const prompt = entries.findLastIndex((entry) => entry.tone === "user");
     updated = new Set(
-      transcript.entries
-        .filter((entry) => entry.kind === "finding-updated" && entry.turnKey === turn)
+      entries
+        .slice(prompt + 1)
+        .filter((entry) => entry.kind === "finding-updated")
         .map((entry) => entry.findingId!),
     );
     updatedByTranscript.set(transcript, updated);

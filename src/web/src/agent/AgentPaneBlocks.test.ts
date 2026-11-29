@@ -242,7 +242,7 @@ describe("findings", () => {
     });
   });
 
-  it("leaves a row where a finding was pinned again, and marks the finding until the next turn", () => {
+  it("leaves a row where a finding was pinned again, and marks the finding until the next prompt", () => {
     const pin = row({
       turnId: "t1",
       itemId: "tool:a",
@@ -271,8 +271,18 @@ describe("findings", () => {
       expect([...model.findings().keys()]).toEqual(["cause"]);
       expect(model.findingUpdated(card(model))).toBe(true);
     });
-    const next = row({ type: "user-message", turnId: "t3", itemId: "u3", text: "and now?" });
-    withBatches([[pin, again, next]], (model) =>
+    // A turn the agent starts itself leaves the mark; the user's next prompt clears it.
+    const woke = row({
+      turnId: "t3",
+      itemId: "a3",
+      itemType: "agentMessage",
+      text: "Still green.",
+    });
+    const next = row({ type: "user-message", turnId: "t4", itemId: "u4", text: "and now?" });
+    withBatches([[pin, again, woke]], (model) =>
+      expect(model.findingUpdated(card(model))).toBe(true),
+    );
+    withBatches([[pin, again, woke, next]], (model) =>
       expect(model.findingUpdated(card(model))).toBe(false),
     );
   });

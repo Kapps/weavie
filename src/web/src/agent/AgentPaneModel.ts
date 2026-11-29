@@ -10,7 +10,7 @@ import {
 import type { AgentAnchor, AgentPaneUpdate, ClientSession } from "../bridge";
 import { AgentConversationProjection } from "./AgentConversationProjection";
 import { clearAgentInputDrafts } from "./AgentInputDrafts";
-import { dashboardEntryId, findingsUpdatedThisTurn } from "./AgentPaneBlocks";
+import { dashboardEntryId, findingsUpdatedSincePrompt } from "./AgentPaneBlocks";
 import {
   AgentPaneConversationRows,
   type ConversationRows,
@@ -65,7 +65,7 @@ export interface AgentPaneModel {
   readonly questions: Accessor<readonly WalkthroughQuestion[]>;
   /** The primary conversation's findings by block id, changing only when one is pinned or leaves. */
   readonly findings: Accessor<ReadonlyMap<string, AgentTranscriptEntry>>;
-  /** Whether the latest turn of the conversation holding finding `entry` pinned it again. */
+  /** Whether finding `entry` was pinned again since the user last spoke in its conversation. */
   findingUpdated(entry: AgentBlockTranscriptEntry): boolean;
   /** Takes the entry asked to be shown in the pane, tracked reactively; an ask is shown once. */
   takeReveal(): string | null;
@@ -343,7 +343,7 @@ export function createAgentPaneModel(
     findings,
     findingUpdated(entry) {
       const transcript = transcriptOf(entry.conversationId ?? null);
-      return transcript !== undefined && findingsUpdatedThisTurn(transcript).has(entry.block.id);
+      return transcript !== undefined && findingsUpdatedSincePrompt(transcript).has(entry.block.id);
     },
     takeReveal() {
       const entryId = revealed();

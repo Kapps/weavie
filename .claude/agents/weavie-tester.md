@@ -42,7 +42,7 @@ The e2e fixture refuses to run against an unbuilt host — that's deliberate; a 
 error, not a skip. Build before driving:
 
 - `dotnet build src/Weavie.Headless`
-- `dotnet build tools/Weavie.FakeClaude`
+- `dotnet build tools/Weavie.FakeClaude` and `dotnet build tools/Weavie.FakeAcp`
 - remote-session scenarios also need `dotnet build src/Weavie.Runner`
 
 The web uses pnpm via Corepack (`corepack pnpm …`), run from `src/web`.
@@ -56,9 +56,8 @@ don't expect a live model. The full functional suite runs on the **headless** pr
 
 - **Durable regression → a functional spec.** If a scenario is worth guarding forever, add it to
   `src/web/e2e/functional/` using the existing harness (`fixtures.ts`, `actions.ts` — `openFile`,
-  `runCommand`, `typeInEditor`). Run it from `src/web`: `corepack pnpm run e2e` (builds dist, then
-  Playwright), or target one: `corepack pnpm exec playwright test --project=headless
-  e2e/functional/<spec>.spec.ts`. **Only add a spec that earns its keep** — it must pin a real
+  `runCommand`, `typeInEditor`). Run it from `src/web` after `corepack pnpm run build`: `corepack pnpm exec playwright test
+  --project=headless e2e/functional/<spec>.spec.ts`. Never run the whole suite; CI does. **Only add a spec that earns its keep** — it must pin a real
   regression in *our* code, not restate the framework or duplicate coverage. Throwaway "let me see it"
   probes do not become committed specs.
 - **Visual proof → a recorded clip.** Drive the headline scenario and record a `.webm`: write a

@@ -25,7 +25,8 @@ adapters, fallback branches, or tests whose only purpose is supporting an older 
 | One e2e spec | `corepack pnpm exec playwright test --project=headless e2e/functional/<spec>.spec.ts` |
 
 - **End-to-end tests are slow: run only the specs that cover your change.** The suite is 160+ specs on one
-  worker. CI runs all of it, sharded, on every platform; never run the full suite locally.
+  worker. CI runs all of it, sharded, on Linux for every PR, and on the other platforms for a stable
+  release; never run the full suite locally.
 - **e2e serves built output.** After any web change run `corepack pnpm run build` and then
   `dotnet build src/Weavie.Headless`, or the spec runs against the old page. A fresh worktree also needs
   `dotnet build tools/Weavie.FakeClaude` and `dotnet build tools/Weavie.FakeAcp`.
@@ -40,8 +41,8 @@ One sentence per concept. Read the linked doc before working in that area.
   registered once in Core. [docs/concepts/mcp-registry.md](docs/concepts/mcp-registry.md)
 - **Settings ownership** — a setting belongs to whoever reads it: the device showing the page, the machine
   running the session, or a repo. [docs/specs/settings-ownership.md](docs/specs/settings-ownership.md)
-- **Hook bridge** — the spawned `claude` runs a relay binary as its hooks, so Weavie observes and gates every
-  tool call without skipping permissions. [docs/concepts/hook-bridge.md](docs/concepts/hook-bridge.md)
+- **Hook bridge** — the spawned `claude` runs a relay binary as its hooks, so Weavie observes every
+  tool call and gates the ones that would prompt, without skipping permissions. [docs/concepts/hook-bridge.md](docs/concepts/hook-bridge.md)
 - **Host core** — every platform host is a thin shell over one shared `HostCore`; **add host-facing features
   to the core, not per OS**. [docs/specs/host-core-unification.md](docs/specs/host-core-unification.md)
 - **Session-owned message bus** — every loaded session owns an exact endpoint on both sides of the bridge;
@@ -71,8 +72,8 @@ One sentence per concept. Read the linked doc before working in that area.
 - **ACP conversations** — each ACP session is an owned `AcpConversation`; replacing one retires the object, so
   no conversation code takes a generation or session id.
   [docs/concepts/acp-conversations.md](docs/concepts/acp-conversations.md)
-- **Background work** — subagents and async tasks run as owned read-only conversations shown in a roster with
-  Stop. [docs/specs/background-work.md](docs/specs/background-work.md)
+- **Background work** — subagents run as owned read-only conversations and async tasks join their root
+  conversation's background work, both shown in a roster with Stop. [docs/specs/background-work.md](docs/specs/background-work.md)
 - **Agent blocks** — an agent shows charts and tables in its pane through `showBlock`/`updateBlock`.
   [docs/specs/acp-rich-content/design.md](docs/specs/acp-rich-content/design.md)
 - **Findings** — an agent pins what it learns as a titled card with evidence, through `pinFinding`.
@@ -165,6 +166,7 @@ run the full functional suite on `headless`, only the transport-sensitive delta 
 [docs/specs/integration-testing-strategy.md](docs/specs/integration-testing-strategy.md).
 
 ## Code standards
+
 Web UI has its own rules: read [src/web/AGENTS.md](src/web/AGENTS.md) before editing under `src/web`.
 
 - **Do the proper fix, not the smallest fix — and never stage a hack first.** Optimize for the simplest

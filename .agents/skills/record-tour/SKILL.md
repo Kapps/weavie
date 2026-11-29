@@ -46,5 +46,5 @@ to hand it a sharp scenario list and the warm-start notes, then relay its eviden
   needs a raster `data:` URI (markdown-it only allows `data:image/(gif|png|jpeg|webp)`). Mermaid
   flowcharts currently render with blank labels (foreignObject stripped by the sanitize pass) —
   use sequence diagrams for legible clips.
-- **Durable regressions** go to `src/web/e2e/functional/` per the agent's own bar; run the suite with
-  `corepack pnpm exec playwright test --project=headless` from `src/web`.
+- **Durable regressions** go to `src/web/e2e/functional/` per the agent's own bar; run one with
+  `corepack pnpm exec playwright test --project=headless e2e/functional/<spec>.spec.ts` from `src/web`.

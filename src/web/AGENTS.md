@@ -31,7 +31,7 @@ Rules for `src/web`, on top of the root [AGENTS.md](../../AGENTS.md).
   limitation, a keyboard hint. No description by default — rename the options instead (data-supplied
   descriptions are exempt). No heading that restates its container. A tooltip is the command name plus its
   shortcut. No "you can", no "please", no trailing period on labels.
-- **Per-frame and per-keystroke code runs `pnpm e2e:perf` before pushing.** A change under `src/web/src/editor`,
+- **Per-frame and per-keystroke code runs `corepack pnpm run e2e:perf` before pushing.** A change under `src/web/src/editor`,
   or to anything running per scroll frame or keystroke, must pass the render budgets
   (`e2e/functional/editor-render-budget.spec.ts`): forced-layout reads, content-widget churn and stylesheet
   changes, counted per keystroke and per file scrolled into view.

@@ -1,7 +1,9 @@
 import { expect, it, vi } from "vitest";
 
 // The bridge reads the page's globals as it loads; this page has no host of its own.
-vi.stubGlobal("window", { location: new URL("http://page.test/") });
+const events = { addEventListener: () => {}, removeEventListener: () => {} };
+vi.stubGlobal("window", { location: new URL("http://page.test/"), ...events });
+vi.stubGlobal("document", events);
 const { connectBackend, disconnectBackend, registerHomeFeature, registerHostFeature } =
   await import("./bridge");
 

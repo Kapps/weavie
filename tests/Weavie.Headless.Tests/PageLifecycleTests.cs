@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using System.Text;
 using Weavie.Hosting;
 using Xunit;
 using ZstdSharp;
@@ -15,6 +16,20 @@ public sealed class PageLifecycleTests {
 		await bridge.ServeAsync(new MessageThenCloseSocket(TestWebSocketCodec.Encode("{}"), WebSocketMessageType.Binary), CancellationToken.None);
 
 		Assert.NotNull(disconnected);
+	}
+
+	[Fact]
+	public async Task APingIsAnsweredOnItsOwnConnectionAndNeverReachesTheHost() {
+		var bridge = new WebSocketHostBridge();
+		var received = new List<string>();
+		bridge.MessageReceived += (_, json) => received.Add(json);
+		const string ping = "{\"$weaviePing\":0}";
+		var socket = new MessageThenCloseSocket(TestWebSocketCodec.Encode(ping), WebSocketMessageType.Binary);
+
+		await bridge.ServeAsync(socket, CancellationToken.None);
+
+		Assert.Empty(received);
+		Assert.Equal([ping], socket.Sent.Select(frame => Encoding.UTF8.GetString(TestWebSocketCodec.Decode(frame))));
 	}
 
 	[Fact]
@@ -40,6 +55,8 @@ public sealed class PageLifecycleTests {
 	private sealed class MessageThenCloseSocket(byte[] message, WebSocketMessageType type) : WebSocket {
 		private int _receiveCount;
 
+		public List<byte[]> Sent { get; } = [];
+
 		public override WebSocketState State { get; } = WebSocketState.Open;
 		public override WebSocketCloseStatus? CloseStatus => null;
 		public override string? CloseStatusDescription => null;
@@ -62,7 +79,10 @@ public sealed class PageLifecycleTests {
 			ArraySegment<byte> buffer,
 			WebSocketMessageType messageType,
 			bool endOfMessage,
-			CancellationToken cancellationToken) => Task.CompletedTask;
+			CancellationToken cancellationToken) {
+			Sent.Add([.. buffer]);
+			return Task.CompletedTask;
+		}
 
 		public override void Abort() {
 		}

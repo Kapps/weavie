@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { CommandIds } from "../src/commands/types";
 import type { HostHello } from "../src/messaging/host-connection";
 import { test } from "./harness/network-fixtures";
@@ -37,6 +37,15 @@ const ADD_REMOTE_COMMAND = mockCommand({
   scope: "session",
   keys: [],
 });
+
+// The page reports the lost connection to a remote whose hello is paused, connects again, and clears the report.
+async function expectReconnect(page: Page, remote: MockHost, checkpoint: number): Promise<void> {
+  const notice = page.locator(".toast-msg");
+  await expect(notice).toHaveText("Lost connection to devbox. Reconnecting…", { timeout: 30_000 });
+  await remote.waitUntilConnected(checkpoint);
+  remote.resumeHello();
+  await expect(notice).toHaveCount(0);
+}
 
 test.describe("session-addressed WebSocket transport", () => {
   let host: MockHost;
@@ -1157,6 +1166,98 @@ test.describe("session-addressed WebSocket transport", () => {
     host.resumeHello();
     await expect(page.locator(".footer-network-problem")).toHaveCount(0);
     await expect(page.locator(".toast-msg")).toHaveCount(0);
+  });
+
+  test("a remote connection that never finishes connecting is retried", async ({ page }) => {
+    const remote = await MockHost.start({ distDir });
+    try {
+      await page.clock.install();
+      await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+      await host.waitUntilConnected();
+      remote.pauseHello();
+      host.publishHost("remoteAgents", "changed", {
+        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
+      });
+      await remote.waitUntilConnected();
+
+      const checkpoint = remote.checkpoint();
+      await page.clock.fastForward(30_000);
+      await expectReconnect(page, remote, checkpoint);
+    } finally {
+      await remote.close();
+    }
+  });
+
+  test("a remote backend that stops answering is reconnected", async ({ page }) => {
+    test.slow();
+    const remote = await MockHost.start({ distDir });
+    try {
+      await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+      await host.waitUntilConnected();
+      host.publishHost("remoteAgents", "changed", {
+        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
+      });
+      await remote.waitUntilConnected();
+
+      const checkpoint = remote.checkpoint();
+      remote.pauseHello();
+      remote.silenceBridge();
+      await expectReconnect(page, remote, checkpoint);
+    } finally {
+      await remote.close();
+    }
+  });
+
+  test("a remote socket that closes without a close event is reconnected", async ({ page }) => {
+    test.slow();
+    // A page's sockets close silently once `__closeSilently` names their host: no close or error event arrives.
+    await page.addInitScript(() => {
+      const sockets: WebSocket[] = [];
+      const silenced = new WeakSet<WebSocket>();
+      window.WebSocket = class extends WebSocket {
+        constructor(url: string | URL, protocols?: string | string[]) {
+          super(url, protocols);
+          sockets.push(this);
+          for (const type of ["close", "error"]) {
+            this.addEventListener(type, (event) => {
+              if (silenced.has(this)) event.stopImmediatePropagation();
+            });
+          }
+        }
+      };
+      Object.assign(window, {
+        __closeSilently: (host: string) => {
+          for (const socket of sockets.filter(
+            (candidate) => new URL(candidate.url).host === host,
+          )) {
+            silenced.add(socket);
+            socket.close();
+          }
+        },
+      });
+    });
+    const remote = await MockHost.start({ distDir });
+    try {
+      await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+      await host.waitUntilConnected();
+      host.publishHost("remoteAgents", "changed", {
+        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
+      });
+      await remote.waitUntilConnected();
+
+      const checkpoint = remote.checkpoint();
+      remote.pauseHello();
+      await page.evaluate(
+        (remoteHost) =>
+          (window as unknown as { __closeSilently: (host: string) => void }).__closeSilently(
+            remoteHost,
+          ),
+        new URL(remote.url).host,
+      );
+      await expectReconnect(page, remote, checkpoint);
+    } finally {
+      await remote.close();
+    }
   });
 
   test("mobile history streaming cannot block commands and reconnect catches up", async ({

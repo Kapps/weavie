@@ -22,7 +22,7 @@ export interface PathTreeRow<T> {
   depth: number;
 }
 
-/** Builds a directory-first tree while keeping each leaf's authoritative value untouched. */
+/** Builds a folder tree whose rows, read top to bottom, keep the order of `entries`. */
 export function buildPathTree<T>(entries: readonly PathTreeEntry<T>[]): PathTreeNode<T>[] {
   const root: PathTreeNode<T> = { kind: "directory", name: "", key: "", children: [] };
   const directories = new Map<string, Extract<PathTreeNode<T>, { kind: "directory" }>>([
@@ -49,22 +49,7 @@ export function buildPathTree<T>(entries: readonly PathTreeEntry<T>[]): PathTree
       prefix = key;
     }
   }
-  sortPathTree(root);
   return root.children;
-}
-
-function sortPathTree<T>(node: Extract<PathTreeNode<T>, { kind: "directory" }>): void {
-  node.children.sort((left, right) => {
-    if (left.kind !== right.kind) {
-      return left.kind === "directory" ? -1 : 1;
-    }
-    return left.name.localeCompare(right.name);
-  });
-  for (const child of node.children) {
-    if (child.kind === "directory") {
-      sortPathTree(child);
-    }
-  }
 }
 
 /** Returns the directory keys above a path, nearest to the root first. */

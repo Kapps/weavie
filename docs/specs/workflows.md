@@ -8,7 +8,7 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
 
 - **Definitions** — YAML from all three scopes (parsed with YamlDotNet's low-level parser, AOT-safe), one field table
   that drives both the JSON Schema and positioned diagnostics, `listWorkflows` / `getWorkflowSchema` /
-  `validateWorkflow` / `forkWorkflow`, and the `author-workflow` prompt. Built-ins: `quick-fix`, `spec-driven`. A workflow's `id`
+  `validateWorkflow` / `forkWorkflow`, and the `author-workflow` prompt. Built-ins: `basic-task`, `spec-driven`. A workflow's `id`
   equals its file name.
 - **Fields** — `inputs`, `agents` (`provider`, `model`, `options`), and stages with `if`, `foreach`, `agent` or
   `role`, `context`, `outputs`, exactly one of `run` (`prompt` or `skill`, `args`) or `stages`, and `then` (a sibling,
@@ -36,8 +36,8 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
   reply or decision, or a paused run, sits under *Needs you*. The agent pane header shows `● <workflow> · <stage>`.
   Inside nested stages the stage is a path with each repeat's entry: `group 2/5 › review`.
 
-- **Starting from the composer** — the new-session composer's workflow field, suggested once from the prompt by the
-  decision provider and started with the prompt and its images. See
+- **Starting from the composer** — the new-session composer's workflow field, suggested from the prompt by the
+  decision provider, at Start if not before, and started with the prompt and its images. See
   [new-session-workflow-picker/design.md](new-session-workflow-picker/design.md).
 
 Not built yet: `check`, another provider's steps, child runs (`workflow`, `in`, `wait`, milestones), a stage that runs
@@ -113,7 +113,7 @@ flowchart LR
 
 | Scope | Path | Notes |
 | --- | --- | --- |
-| Built-in | shipped with Weavie | examples; never edited in place |
+| Built-in | shipped with Weavie | the processes most work runs through; never edited in place |
 | Personal | `~/.weavie/workflows/*.yaml` | |
 | Repository | `<repo>/.weavie/workflows/*.yaml` | |
 
@@ -284,7 +284,7 @@ An agent's `options` are passed through untouched and validated when the stage s
 (ACP config options; Claude's own switches). An unknown option or value fails the stage loudly, naming what the
 provider supports. A model that only answers typed choices (e.g. Jev, OpenAI Decisions) is valid only on decisions;
 this is checked at load. Provider-native ids are never inferred. Built-in workflows name no model: `spec-driven` runs
-on the `planner` and `builder` roles, which the user fills per provider, and `quick-fix` on the session's own model.
+on the `planner` and `builder` roles, which the user fills per provider, and `basic-task` on the session's own model with its review on `reviewer`.
 Which model and provider run each step,
 and how a stage switches the model on the session's conversation, is designed in
 [workflow-agent-selection.md](workflow-agent-selection.md).
@@ -299,9 +299,14 @@ A workflow that reads the prompt refuses to start without one.
 - The new-session composer has a **workflow field** after the branch field, listing the workflows a prompt alone can
   start: each valid one that declares no `inputs`, and each broken one as unavailable with its error.
   `workflow.default` sets the initial value. Once the prompt is worth judging, the decision provider suggests one
-  workflow (or none), applied only at `workflow.decisionConfidence` and never over the user's own pick; a failed
-  suggestion leaves the field as it was and shows the reason. Start runs the workflow shown, with the composer's
-  prompt and images as the run's prompt.
+  workflow (or none), never over the user's own pick. The choices are the startable workflows and no workflow,
+  which is for a question, exploration or discussion that delivers nothing. Workflows that both fit a prompt share
+  its probability, so the suggestion applies the likeliest workflow when the workflows together reach
+  `workflow.decisionConfidence`, and no workflow when that alone does; the host log records every label's
+  probability and what was applied. Start settles the workflow as it settles the branch: it asks about the
+  submitted draft, of any length, if no suggestion has, waits for the answer, and runs the workflow then shown
+  with the composer's prompt and images as the run's prompt. A failed suggestion, or a workflow with a role that
+  still needs a model, refuses the start and shows why in the field.
 - `weavie.session.new` takes `workflow`, with `prompt` and `attachments` as the run's prompt and `inputs` for a
   workflow that declares them, so an agent can start a session running any workflow.
 - **Run Workflow** starts a workflow in the current session, with `prompt` and `inputs`.
@@ -554,21 +559,10 @@ through `runPrompt`; "workflow" means only this feature.
 
 ## Built-in examples
 
-### quick-fix
+### basic-task
 
-```yaml
-id: quick-fix
-description: A small, well-understood change. Implement, verify, open a PR.
-stages:
-  - id: implement
-    run: { prompt: "{{run.prompt}}" }
-    check:
-      prompt: Run the tests and the linter. Pass only if both are green and the work is committed.
-  - id: pr
-    run:
-      prompt: Push and open a draft PR describing the change.
-    outputs: { pr: pr }
-```
+The shipped text is [`src/Weavie.Workflows/BuiltIn/basic-task.yaml`](../../src/Weavie.Workflows/BuiltIn/basic-task.yaml): change, review unless
+trivial, address and recheck, draft PR, a video when the change is one a user would notice, then watch the checks.
 
 ### ship-task
 
@@ -655,7 +649,7 @@ stages:
 
   - id: implement
     foreach: tasks.tasks
-    workflow: quick-fix
+    workflow: basic-task
     args: { task: "{{item}} (per {{requirements.dir}}/design.md)" }
     in: here
     wait: done
@@ -667,7 +661,7 @@ The shipped `spec-driven` repeats one `implement` stage over the approved task l
 
 ```yaml
 id: diagnose
-description: Investigate a reported problem, then route it to quick-fix or spec-driven by complexity.
+description: Investigate a reported problem, then route it to basic-task or spec-driven by complexity.
 inputs: { report: text }
 stages:
   - id: research
@@ -681,7 +675,7 @@ stages:
       choices: { simple: quick, complex: spec }
 
   - id: quick
-    workflow: quick-fix
+    workflow: basic-task
     args: { task: "{{research.findings}}" }
     in: here
     wait: done
@@ -735,7 +729,7 @@ stages:
 Full-stack on `headless` ([integration-testing-strategy.md](integration-testing-strategy.md)): the fake agent calls
 `completeStage`, a fake inference provider answers model decisions, and the static PR fake supplies PR state.
 
-1. **quick-fix** — a check fails, the reason reaches the agent, the retry passes, the `pr` output is recorded.
+1. **basic-task** — a trivial change skips the review, the `pr` output is recorded, and the video stage runs only for a visible change.
 2. **spec-driven** — each `by: user` decision waits for the answer; `revise` with feedback reopens the stage;
    `foreach … in: here` walks three tasks with per-item progress in the strip.
 3. **ship-task** — the model sends `review → fix` three times in a row, then the fourth asks the user (`limit: 3`);

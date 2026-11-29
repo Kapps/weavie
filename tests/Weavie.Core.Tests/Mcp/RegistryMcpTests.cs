@@ -355,10 +355,10 @@ public sealed partial class RegistryMcpTests : IDisposable {
 				saved.GetProperty("agent").GetProperty("options").GetProperty("reasoning_effort").GetString()));
 		Assert.Equal(personal, folders.GetProperty("personal").GetString());
 		Assert.Equal(WeaviePaths.RepositoryWorkflowsDir(_dir.Path), folders.GetProperty("repository").GetString());
-		var quickFix = workflows.RootElement.GetProperty("workflows").EnumerateArray().Single(w => w.GetProperty("id").GetString() == "quick-fix");
-		Assert.Equal("built-in", quickFix.GetProperty("scope").GetString());
-		Assert.True(quickFix.GetProperty("valid").GetBoolean());
-		Assert.Empty(quickFix.GetProperty("inputs").EnumerateObject());
+		var basicTask = workflows.RootElement.GetProperty("workflows").EnumerateArray().Single(w => w.GetProperty("id").GetString() == "basic-task");
+		Assert.Equal("built-in", basicTask.GetProperty("scope").GetString());
+		Assert.True(basicTask.GetProperty("valid").GetBoolean());
+		Assert.Empty(basicTask.GetProperty("inputs").EnumerateObject());
 
 		await SendAsync(ws, Request(3, "tools/call", """{"name":"getWorkflowSchema","arguments":{}}"""));
 		using var schema = await ReceiveAsync(ws);
@@ -381,7 +381,7 @@ public sealed partial class RegistryMcpTests : IDisposable {
 		await SendAsync(ws, Request(5, "tools/call", """{"name":"validateWorkflow","arguments":{"id":"missing"}}"""));
 		using var missing = await ReceiveAsync(ws);
 		Assert.True(missing.RootElement.GetProperty("result").GetProperty("isError").GetBoolean());
-		Assert.Contains("quick-fix", ToolText(missing), StringComparison.Ordinal);
+		Assert.Contains("basic-task", ToolText(missing), StringComparison.Ordinal);
 
 		await SendAsync(ws, Request(6, "tools/call", """{"name":"validateWorkflow","arguments":{"text":"id: draft\ndescription: d\nstages: []\n"}}"""));
 		using var badProposal = await ReceiveAsync(ws);
@@ -414,26 +414,26 @@ public sealed partial class RegistryMcpTests : IDisposable {
 			.Single(t => t.GetProperty("name").GetString() == "forkWorkflow");
 		Assert.False(fork.TryGetProperty("annotations", out _));
 
-		await SendAsync(ws, Request(2, "tools/call", """{"name":"forkWorkflow","arguments":{"id":"quick-fix","scope":"personal"}}"""));
+		await SendAsync(ws, Request(2, "tools/call", """{"name":"forkWorkflow","arguments":{"id":"basic-task","scope":"personal"}}"""));
 		using var forked = await ReceiveAsync(ws);
-		string path = Path.Combine(personal, "quick-fix.yaml");
-		Assert.Equal($"Forked quick-fix to {path}.", ToolText(forked));
+		string path = Path.Combine(personal, "basic-task.yaml");
+		Assert.Equal($"Forked basic-task to {path}.", ToolText(forked));
 		Assert.True(File.Exists(path));
 
 		await SendAsync(ws, Request(9, "tools/call", """{"name":"listWorkflows","arguments":{}}"""));
 		using var listed = await ReceiveAsync(ws);
 		using var workflows = JsonDocument.Parse(ToolText(listed));
 		var copies = workflows.RootElement.GetProperty("workflows").EnumerateArray()
-			.Where(w => w.GetProperty("id").GetString() == "quick-fix").ToList();
+			.Where(w => w.GetProperty("id").GetString() == "basic-task").ToList();
 		Assert.False(copies.Single(w => w.GetProperty("scope").GetString() == "personal").TryGetProperty("shadowedBy", out _));
 		Assert.Equal("personal", copies.Single(w => w.GetProperty("scope").GetString() == "built-in").GetProperty("shadowedBy").GetString());
 
 		foreach (var (id, arguments, message) in new[] {
-			(3, """{"id":"quick-fix","scope":"personal"}""", "would not override it"),
+			(3, """{"id":"basic-task","scope":"personal"}""", "would not override it"),
 			(4, """{"id":"missing","scope":"personal"}""", "No workflow"),
-			(5, """{"id":"quick-fix"}""", "requires 'id' and a 'scope'"),
+			(5, """{"id":"basic-task"}""", "requires 'id' and a 'scope'"),
 			(6, """{"scope":"personal"}""", "requires 'id' and a 'scope'"),
-			(7, """{"id":"quick-fix","scope":"built-in"}""", "requires 'id' and a 'scope'"),
+			(7, """{"id":"basic-task","scope":"built-in"}""", "requires 'id' and a 'scope'"),
 		}) {
 			await SendAsync(ws, Request(id, "tools/call", $$"""{"name":"forkWorkflow","arguments":{{arguments}}}"""));
 			using var refused = await ReceiveAsync(ws);

@@ -267,7 +267,7 @@ describe("session run", () => {
   it("patches the owning chip, survives a catalog re-push, and clears when the run ends", () => {
     const run: SessionRun = {
       id: "r-1",
-      workflow: "quick-fix",
+      workflow: "basic-task",
       stage: "pr",
       state: "needsAnswer",
       reason: "",
@@ -283,7 +283,7 @@ describe("session run", () => {
   it("answers sessionInfo only for the session that owns it", () => {
     const run: SessionRun = {
       id: "r-1",
-      workflow: "quick-fix",
+      workflow: "basic-task",
       stage: "pr",
       state: "working",
       reason: "",

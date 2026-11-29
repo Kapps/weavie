@@ -19,7 +19,7 @@ const REMOTE: WorkflowTarget = { ...LOCAL, backendId: "remote" };
 const catalog = (overrides: Partial<WorkflowStartCatalog>): WorkflowStartCatalog => ({
   workflows: [
     { id: "broken", description: "", error: "run needs exactly one of prompt or skill", roles: [] },
-    { id: "quick-fix", description: "A small change.", error: null, roles: [] },
+    { id: "basic-task", description: "A small change.", error: null, roles: [] },
     { id: "spec-driven", description: "Requirements first.", error: null, roles: [] },
   ],
   default: null,
@@ -93,11 +93,11 @@ afterEach(() => {
 describe("NewSessionWorkflowChoice", () => {
   it("starts on the configured default and reports why a default can't be used", async () => {
     const { choice, state, catalogs } = harness();
-    catalogs.set("local", catalog({ default: "quick-fix" }));
+    catalogs.set("local", catalog({ default: "basic-task" }));
     choice.retarget(LOCAL);
     expect(state().status).toBe("loading");
     await vi.advanceTimersByTimeAsync(0);
-    expect(state()).toMatchObject({ workflow: "quick-fix", problem: null, status: "ready" });
+    expect(state()).toMatchObject({ workflow: "basic-task", problem: null, status: "ready" });
 
     catalogs.set("remote", catalog({ defaultProblem: 'The default workflow "x" is invalid.' }));
     choice.retarget(REMOTE);
@@ -139,8 +139,8 @@ describe("NewSessionWorkflowChoice", () => {
     expect(suggestions).toMatchObject([{ target: LOCAL, prompt: DRAFT, userInitiated: false }]);
     expect(state().status).toBe("suggesting");
 
-    await answer(applies("quick-fix"));
-    expect(state()).toMatchObject({ workflow: "quick-fix", status: "ready" });
+    await answer(applies("basic-task"));
+    expect(state()).toMatchObject({ workflow: "basic-task", status: "ready" });
 
     choice.draft(`${DRAFT} after a reconnect`);
     await settle();
@@ -154,7 +154,7 @@ describe("NewSessionWorkflowChoice", () => {
     await vi.advanceTimersByTimeAsync(0);
     choice.draft(DRAFT);
     choice.flush();
-    await answer(applies("quick-fix"));
+    await answer(applies("basic-task"));
     choice.pick("spec-driven");
     choice.draft(SHORT);
     choice.claim();
@@ -167,15 +167,15 @@ describe("NewSessionWorkflowChoice", () => {
     expect(choice.canRefresh).toBe(false);
     choice.refresh();
     expect(suggestions).toHaveLength(2);
-    await answer(applies("quick-fix"));
-    expect(state()).toMatchObject({ workflow: "quick-fix", status: "ready" });
+    await answer(applies("basic-task"));
+    expect(state()).toMatchObject({ workflow: "basic-task", status: "ready" });
     choice.release();
     choice.flush();
     await settle();
     expect(suggestions).toHaveLength(2);
   });
 
-  it("retries a failed suggestion but never overwrites a later pick or captured start", async () => {
+  it("retries a failed suggestion but never overwrites a later pick", async () => {
     const { choice, state, suggestions, answer } = harness();
     choice.retarget(LOCAL);
     await vi.advanceTimersByTimeAsync(0);
@@ -188,14 +188,11 @@ describe("NewSessionWorkflowChoice", () => {
     expect(state().problem).toBeNull();
     choice.pick("spec-driven");
     expect(suggestions[1]?.signal.aborted).toBe(true);
-    await answer(applies("quick-fix"));
+    await answer(applies("basic-task"));
     expect(state().workflow).toBe("spec-driven");
 
-    choice.refresh();
-    expect(choice.capture()).toBe("spec-driven");
-    expect(suggestions[2]?.signal.aborted).toBe(true);
-    await answer(applies(null));
-    expect(state().workflow).toBe("spec-driven");
+    await expect(choice.resolve()).resolves.toEqual({ workflow: "spec-driven" });
+    expect(suggestions).toHaveLength(2);
   });
 
   it("cannot refresh without a prompt, an online host, or a loaded startable catalog", async () => {
@@ -272,7 +269,7 @@ describe("NewSessionWorkflowChoice", () => {
 
     choice.pick("spec-driven");
     expect(suggestions[0]?.signal.aborted).toBe(true);
-    await answer(applies("quick-fix"));
+    await answer(applies("basic-task"));
     expect(state()).toMatchObject({ workflow: "spec-driven", status: "ready" });
 
     choice.pick(null);
@@ -295,21 +292,69 @@ describe("NewSessionWorkflowChoice", () => {
     await settle();
     expect(suggestions).toHaveLength(1);
     choice.claim();
-    await answer(applies("quick-fix"));
+    await answer(applies("basic-task"));
     expect(state()).toMatchObject({ workflow: null, status: "ready" });
   });
 
-  it("starts with the value shown and discards a suggestion still on its way", async () => {
-    const { choice, state, answer } = harness();
+  it("a start waits for the suggestion on its way and runs what it applies", async () => {
+    const { choice, suggestions, answer } = harness();
     choice.retarget(LOCAL);
     await vi.advanceTimersByTimeAsync(0);
     choice.draft(DRAFT);
     choice.flush();
 
-    expect(choice.capture()).toBeNull();
-    await answer(applies("quick-fix"));
+    const start = choice.resolve();
+    await answer(applies("basic-task"));
 
-    expect(state()).toMatchObject({ workflow: null, status: "ready" });
+    await expect(start).resolves.toEqual({ workflow: "basic-task" });
+    expect(suggestions).toHaveLength(1);
+  });
+
+  it("a start asks about a draft of any length that no suggestion has judged", async () => {
+    const { choice, suggestions, answer } = harness();
+    choice.retarget(LOCAL);
+    await vi.advanceTimersByTimeAsync(0);
+    choice.draft(SHORT);
+
+    const first = choice.resolve();
+    expect(suggestions.map(({ prompt, userInitiated }) => [prompt, userInitiated])).toEqual([
+      [SHORT, false],
+    ]);
+    await answer({ applies: false, workflow: null, error: null });
+    await expect(first).resolves.toEqual({ workflow: null });
+
+    // The same draft is not asked about twice; an edited one is, and the older answer no longer counts.
+    await expect(choice.resolve()).resolves.toEqual({ workflow: null });
+    choice.draft(DRAFT);
+    const second = choice.resolve();
+    expect(suggestions).toHaveLength(2);
+    await answer(applies("spec-driven"));
+    await expect(second).resolves.toEqual({ workflow: "spec-driven" });
+  });
+
+  it("a start is refused when its suggestion fails, and asks nothing with no prompt", async () => {
+    const { choice, state, suggestions, answer } = harness();
+    choice.retarget(LOCAL);
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(choice.resolve()).resolves.toEqual({ workflow: null });
+    expect(suggestions).toHaveLength(0);
+
+    choice.draft(SHORT);
+    const start = choice.resolve();
+    await answer({ applies: false, workflow: null, error: "Unavailable" });
+
+    await expect(start).resolves.toBeNull();
+    expect(state().problem).toContain("Unavailable");
+
+    // Pressing Start again asks again, and an earlier draft's failure never refuses a start that asks nothing.
+    const again = choice.resolve();
+    expect(suggestions).toHaveLength(2);
+    expect(state().problem).toBeNull();
+    await answer({ applies: false, workflow: null, error: "Unavailable" });
+    await expect(again).resolves.toBeNull();
+    choice.draft("");
+    await expect(choice.resolve()).resolves.toEqual({ workflow: null });
+    expect(suggestions).toHaveLength(2);
   });
 
   it("re-reads a moved target without asking again, keeping only a value it still offers", async () => {
@@ -318,7 +363,7 @@ describe("NewSessionWorkflowChoice", () => {
     await vi.advanceTimersByTimeAsync(0);
     choice.draft(DRAFT);
     choice.flush();
-    await answer(applies("quick-fix"));
+    await answer(applies("basic-task"));
 
     choice.retarget(REMOTE);
     await vi.advanceTimersByTimeAsync(0);
@@ -342,14 +387,14 @@ describe("NewSessionWorkflowChoice", () => {
     await vi.advanceTimersByTimeAsync(0);
     choice.draft(DRAFT);
     choice.flush();
-    await answer(applies("quick-fix"));
+    await answer(applies("basic-task"));
 
     choice.retarget(null);
     choice.retarget(LOCAL);
     await vi.advanceTimersByTimeAsync(0);
 
     expect(suggestions).toHaveLength(1);
-    expect(state()).toMatchObject({ workflow: "quick-fix", status: "ready" });
+    expect(state()).toMatchObject({ workflow: "basic-task", status: "ready" });
   });
 
   it("asks about a draft edited after it settled only once it settles again", async () => {
@@ -388,14 +433,14 @@ describe("NewSessionWorkflowChoice", () => {
     const { choice, state, catalogs } = harness();
     choice.retarget(LOCAL);
     await vi.advanceTimersByTimeAsync(0);
-    choice.pick("quick-fix");
+    choice.pick("basic-task");
 
     catalogs.delete("local");
     choice.retarget(LOCAL);
     await vi.advanceTimersByTimeAsync(0);
 
     expect(state()).toMatchObject({
-      workflow: "quick-fix",
+      workflow: "basic-task",
       problem: "Couldn't list workflows: offline",
       status: "ready",
     });
@@ -409,7 +454,7 @@ describe("NewSessionWorkflowChoice", () => {
     await vi.advanceTimersByTimeAsync(0);
     choice.draft(DRAFT);
     choice.flush();
-    await answer(applies("quick-fix"));
+    await answer(applies("basic-task"));
 
     choice.reset();
     expect(state().workflow).toBe("spec-driven");

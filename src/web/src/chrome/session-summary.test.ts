@@ -60,7 +60,7 @@ describe("sessionGroup", () => {
   it("groups workflow attention consistently with its status icon", () => {
     const run = (state: SessionRun["state"]): SessionRun => ({
       id: "r",
-      workflow: "quick-fix",
+      workflow: "basic-task",
       stage: "implement",
       state,
       reason: "",
@@ -146,7 +146,7 @@ describe("sessionSubtitle", () => {
   it("leads with the run's stage, then live activity or the run's state", () => {
     const run: SessionRun = {
       id: "r",
-      workflow: "quick-fix",
+      workflow: "basic-task",
       stage: "implement",
       state: "working",
       reason: "",
@@ -178,7 +178,7 @@ describe("sessionSubtitle", () => {
   it("keeps the line short and puts why a run paused, or why it couldn't load, in the detail", () => {
     const run: SessionRun = {
       id: "r",
-      workflow: "quick-fix",
+      workflow: "basic-task",
       stage: "pr",
       state: "paused",
       reason: 'The agent couldn\'t finish stage "pr": no remote',

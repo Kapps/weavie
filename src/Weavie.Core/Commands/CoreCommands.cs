@@ -205,6 +205,9 @@ public static partial class CoreCommands {
 	/// <summary>Attaches all of the focused agent chart or table to that session's next prompt.</summary>
 	public const string AttachAgentBlock = "weavie.agent.attachBlock";
 
+	/// <summary>Opens a comment on the focused finding, to send or add to that session's next prompt.</summary>
+	public const string CommentAgentFinding = "weavie.agent.commentFinding";
+
 	/// <summary>Stops the turn the focused or named side conversation is working on.</summary>
 	public const string StopAgentAside = "weavie.agent.stopAside";
 
@@ -1370,6 +1373,16 @@ public static partial class CoreCommands {
 			Description = "Attach all of the focused agent chart or table to the next prompt.",
 			Aliases = ["attach chart", "attach table", "attach block"],
 			When = "agentBlockFocused",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = CommentAgentFinding,
+			Title = "Comment on Finding",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Comment on the focused finding, then send it or add it to the next prompt.",
+			Aliases = ["comment finding", "reply to finding", "steer from finding"],
+			When = "agentFindingFocused",
 		});
 
 		registry.Register(new CommandDefinition {

@@ -10,7 +10,8 @@ import { decorateAgentCodeBlocks, installAgentCodeCopy } from "./agent-code-copy
 import { hydrateAgentImages } from "./agent-images";
 import { installAgentMermaid } from "./agent-mermaid";
 import { installRegionSelect } from "./agent-region-select";
-import { installReplySelection } from "./agent-reply-selection";
+import { installTextSelection, replyExcerpt } from "./agent-reply-selection";
+import { AgentRowContext } from "./agent-row-context";
 import { uploadAgentImage } from "./composer-store";
 import { FindingMentions, installFindingMentions, linkFindingMentions } from "./finding-mentions";
 import { hydrateGithubMedia } from "./github-media";
@@ -54,6 +55,7 @@ export function AgentMarkdown(props: {
   renderMermaid: boolean;
   session: ClientSession | null;
 }): JSX.Element {
+  const row = useContext(AgentRowContext);
   let host: HTMLDivElement | undefined;
   const mentions = useContext(FindingMentions);
   const findings = () =>
@@ -131,7 +133,7 @@ export function AgentMarkdown(props: {
       const session = props.session;
       if (session !== null && mentions) onCleanup(installFindingMentions(host, session));
       if (props.attachable && session !== null) {
-        onCleanup(installReplySelection(host, session));
+        onCleanup(installTextSelection(host, session, replyExcerpt, row).dispose);
         onCleanup(installRegionSelect(host, (png) => uploadAgentImage(session, png)));
       }
     }

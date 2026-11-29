@@ -1,5 +1,5 @@
 import { Paperclip } from "lucide-solid";
-import { type JSX, onCleanup, Show, useContext } from "solid-js";
+import { type JSX, Show, useContext } from "solid-js";
 import "./agent-blocks.css";
 import type { ClientSession } from "../bridge";
 import { keyHint } from "../commands/key-hint";
@@ -10,7 +10,7 @@ import type { AgentBlockTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { chartHeight } from "./agent-block-layout";
 import { wholeBlockSelection } from "./agent-block-selection";
 import { blockUpdatedAt, cardOf, ownCardOnFocus } from "./agent-cards";
-import { ownCommand, ownsCommand } from "./agent-command-owner";
+import { ownCommandOnFocus } from "./agent-command-owner";
 import { AgentCardToggleContext, AgentRowContext } from "./agent-row-context";
 import { agentBlock } from "./block-store";
 import { attachAgentSelection } from "./composer-store";
@@ -38,18 +38,7 @@ export function AgentBlockEntry(props: {
     return true;
   };
   // The block last pressed or focused owns Attach Block to Prompt, until the user moves on; the omnibar keeps it.
-  let release: (() => void) | null = null;
-  const own = (event: Event): void => {
-    if (ownsCommand(CommandIds.attachAgentBlock, release)) return;
-    release = ownCommand(
-      CommandIds.attachAgentBlock,
-      "agentBlockFocused",
-      event.currentTarget as Element,
-      attachAll,
-      false,
-    );
-  };
-  onCleanup(() => release?.());
+  const own = ownCommandOnFocus(CommandIds.attachAgentBlock, "agentBlockFocused", attachAll);
   // A lone block has no collapsed state; Alt+B over it acts on the card around it, a BTW's.
   const enclosing = useContext(AgentCardToggleContext);
   const ownCard = ownCardOnFocus(() =>

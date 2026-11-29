@@ -2,7 +2,7 @@ import { type JSX, Show, useContext } from "solid-js";
 import type { AgentChart as ChartData, ClientSession, AgentTable as TableData } from "../bridge";
 import { AgentChart } from "./AgentChart";
 import { AgentTable } from "./AgentTable";
-import { noteBlockSelecting } from "./agent-block-selection";
+import { holdRow } from "./agent-block-selection";
 import { AgentRowContext } from "./agent-row-context";
 import { tableView } from "./block-store";
 import type { AgentSelection } from "./composer-state";
@@ -25,7 +25,7 @@ export function AgentBlockContent(props: {
     attachAgentSelection(props.session, selection);
   // The row holding the block stays mounted mid-gesture; in a tab nothing unmounts it.
   const selecting = (active: boolean): void => {
-    if (row !== undefined) noteBlockSelecting(row.rowId, active);
+    if (row !== undefined) holdRow("gesture", row.rowId, active);
   };
   return (
     <>

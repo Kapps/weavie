@@ -273,8 +273,10 @@ test("review chords pressed in a card's reply box leave the pending change alone
   await expect(reply).toBeFocused();
   await page.keyboard.type("keep typing");
   await page.keyboard.press("ControlOrMeta+Backspace");
+  await expect(reply).toHaveValue("keep ");
+  // Sending closes the box, so the reply it sent is what shows the chord reached it.
   await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(reply).not.toHaveValue("keep typing");
+  await expect(card.locator(".agent-markdown").last()).toContainText("echo: keep");
   await expect(pending).toHaveCount(1);
   await expect(page.locator(".weavie-inline-accepted")).toHaveCount(0);
   expect(await readFile(file, "utf8")).toBe("written through ACP");

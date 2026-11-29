@@ -16,6 +16,12 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   that line. The flagged frame starts picked; the arrow keys step through the frames.
 - **The reply** follows the cards and does not repeat them.
 - **A correction** is the same id pinned again. The card changes in place.
+- **A comment** steers from a finding. The button on the card's edge (*Comment on Finding*,
+  `weavie.agent.commentFinding`, unbound, owned by the card last pressed or focused) opens the
+  [comment box](acp-rich-content/design.md) on the whole finding; highlighting words in its evidence offers the
+  selection toolbar. Send makes the comment its own prompt and Add to context attaches it to the next one. The
+  agent reads `Finding "<title>" (<id>)`, over the highlighted words when there are any. The card stays mounted
+  while its comment is being written.
 - **A mention** is a finding's id written in emphasis or as code, in the primary conversation's replies or its
   walkthrough. It reads as a link: hovering or focusing it says what the finding found, and pressing it shows the
   finding's card in the pane, opened, bringing the pane forward when another is fullscreen.

@@ -72,6 +72,13 @@ test("a finding takes a comment whole, or on words highlighted in its detail", a
   await card.getByRole("button", { expanded: false }).click();
   await runCommand(page, "Comment on Finding");
   await expect(comment).toBeFocused();
+  // Asked again, the comment being written keeps its draft.
+  await page.keyboard.type("a draft");
+  await page.keyboard.press("ControlOrMeta+Shift+p");
+  await page.locator(".tb-omnibar-input").fill(">Comment on Finding");
+  await page.locator(".tb-omnibar-row", { hasText: "Comment on Finding" }).click();
+  await expect(comment).toBeFocused();
+  await expect(comment).toHaveValue("a draft");
   await page.keyboard.press("Escape");
 
   await expect(page.locator(".agent-working")).toHaveCount(0);

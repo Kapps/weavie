@@ -8,7 +8,7 @@ import { type Accessor, createEffect, createMemo, on } from "solid-js";
 import { estimateEntrySize } from "./AgentPaneEstimate";
 import type { AgentTranscriptEntry, AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { entryMeasurementSource } from "./AgentTranscriptSnapshot";
-import { selectingBlockEntry } from "./agent-block-selection";
+import { heldRows } from "./agent-block-selection";
 
 /** Maps the shown transcript onto the virtualizer, which measures from the bottom: index 0 is the newest row. */
 export function createAgentPaneLayout(
@@ -85,9 +85,9 @@ export function createAgentPaneLayout(
     // Pending forms own live command handlers, and a row mid-gesture or with a comment open owns its selection, so they stay mounted.
     rangeExtractor: createMemo(() => {
       const { entries, entryIndexes, pendingRowIndexes } = shown();
-      const selecting = entryIndexes.get(selectingBlockEntry() ?? "");
-      const pending = [...pendingRowIndexes, ...(selecting === undefined ? [] : [selecting])].map(
-        (index) => reverse(entries.length, index),
+      const held = heldRows().flatMap((id) => entryIndexes.get(id) ?? []);
+      const pending = [...pendingRowIndexes, ...held].map((index) =>
+        reverse(entries.length, index),
       );
       return (range: Range) =>
         [...new Set([...defaultRangeExtractor(range), ...pending])].sort(

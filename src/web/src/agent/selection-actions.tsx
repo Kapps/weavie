@@ -44,6 +44,7 @@ export function createSelectionActions(
 ) {
   let release: (() => void) | null = null;
   let commentOpen = (): boolean => false;
+  let draft: HTMLTextAreaElement | null = null;
   const clear = (): void => release?.();
   /** The selection moved on screen: a toolbar would sit off it, while a comment being written stays. */
   const moved = (): void => {
@@ -59,6 +60,11 @@ export function createSelectionActions(
     deliver: SelectionSend,
     whole: string | null,
   ): boolean => {
+    // Asked again for the comment being written: its draft stays.
+    if (whole !== null && draft !== null) {
+      draft.focus();
+      return true;
+    }
     releaseCurrent?.();
     if (session.closed || modalActive()) return false;
     const above = point.y > window.innerHeight / 2;
@@ -149,7 +155,10 @@ export function createSelectionActions(
                 aria-label="Comment"
                 placeholder="Comment"
                 rows={3}
-                ref={(element) => queueMicrotask(() => element.focus())}
+                ref={(element) => {
+                  draft = element;
+                  queueMicrotask(() => element.focus());
+                }}
                 value={comment()}
                 onInput={(event) => setComment(event.currentTarget.value)}
               />
@@ -208,6 +217,7 @@ export function createSelectionActions(
     release = () => {
       if (releaseCurrent === release) releaseCurrent = null;
       release = null;
+      draft = null;
       held(false);
       commentOpen = () => false;
       for (const off of offCommands) off();

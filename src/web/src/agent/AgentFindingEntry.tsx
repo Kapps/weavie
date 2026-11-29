@@ -79,8 +79,13 @@ function FindingCard(props: {
   const row = useContext(AgentRowContext);
   let selection: ReturnType<typeof installTextSelection> | undefined;
   onMount(() => {
-    selection = installTextSelection(card!, props.session, about, row);
-    onCleanup(selection.dispose);
+    const installed = installTextSelection(card!, props.session, about, row);
+    selection = installed;
+    // A palette opened over the card keeps this handler past the card.
+    onCleanup(() => {
+      selection = undefined;
+      installed.dispose();
+    });
   });
   const comment = (): boolean => selection?.comment(COMMENT, about(null), commentButton!) ?? false;
   // The finding last pressed or focused owns Comment on Finding, until the user moves on; the omnibar keeps it.

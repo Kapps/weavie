@@ -1,6 +1,6 @@
 import type { ClientSession } from "../bridge";
 import { watchDomSelectionGestures } from "../editor/selection-gestures";
-import { noteBlockSelecting } from "./agent-block-selection";
+import { holdRow } from "./agent-block-selection";
 import type { AgentRow } from "./agent-row-context";
 import type { AgentSelection } from "./composer-state";
 import { createSelectionActions, sendToConversation } from "./selection-actions";
@@ -29,7 +29,7 @@ export function installTextSelection(
     host,
     session,
     () => null,
-    (open) => row && noteBlockSelecting(row.rowId, open),
+    (open) => row && holdRow("comment", row.rowId, open),
   );
   const under = (rect: DOMRect): { x: number; y: number } => ({ x: rect.left, y: rect.bottom });
   const unwatch = watchDomSelectionGestures(

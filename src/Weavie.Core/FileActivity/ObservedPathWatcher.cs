@@ -4,7 +4,7 @@ using Weavie.Core.FileSystem;
 namespace Weavie.Core.FileActivity;
 
 /// <summary>
-/// Watches explicitly opened outside files and cached directory listings without walking the workspace.
+/// Watches the open files the workspace watcher does not report and cached directory listings, without walking the workspace.
 /// Platform-owned directory watches feed the session's ordinary changed/deleted facts.
 /// </summary>
 public sealed class ObservedPathWatcher : IDisposable {
@@ -148,7 +148,7 @@ public sealed class ObservedPathWatcher : IDisposable {
 			.Concat(_listedDirectories.Keys)
 			.Distinct(PathIdentity.Comparer)];
 		// Reconciling an empty set to an empty set still starts the platform watcher, and a session with no
-		// outside files open is the common case — so it would cost every session a native instance for nothing.
+		// such files open is the common case — so it would cost every session a native instance for nothing.
 		if (directories.Length == 0 && _directories.Count == 0) {
 			return;
 		}

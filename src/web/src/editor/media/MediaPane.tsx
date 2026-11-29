@@ -35,6 +35,7 @@ export interface EditorPanePresence {
 export default function MediaPane(props: {
   session: ClientSession;
   path: string;
+  revision: number;
   pane: EditorPanePresence;
   bind(element: HTMLElement): () => void;
 }): JSX.Element {
@@ -96,10 +97,9 @@ export default function MediaPane(props: {
   const [autoplay, setAutoplay] = createSignal(currentEditorOptions().videoAutoplay);
   onCleanup(onEditorOptionsChanged((options) => setAutoplay(options.videoAutoplay)));
 
-  const [revision, setRevision] = createSignal(0);
   const [status, setStatus] = createSignal<"loading" | "ready" | "error">("loading");
   const [error, setError] = createSignal<string | null>(null);
-  const url = createMemo(() => mediaResourceUrl(props.session, props.path, revision()));
+  const url = createMemo(() => mediaResourceUrl(props.session, props.path, props.revision));
   createEffect(() => {
     if (url() === null) {
       setStatus("error");
@@ -114,12 +114,11 @@ export default function MediaPane(props: {
     const off = session.feature("files").on<{
       changes: { path: string; kind: "updated" | "added" | "deleted" }[];
     }>("changed", ({ changes }) => {
-      const change = changes.find((candidate) => samePath(candidate.path, props.path));
-      if (change?.kind === "deleted") {
+      if (
+        changes.some((change) => change.kind === "deleted" && samePath(change.path, props.path))
+      ) {
         setStatus("error");
         setError(`${basename(props.path)} was deleted.`);
-      } else if (change !== undefined) {
-        setRevision((value) => value + 1);
       }
     });
     onCleanup(off);

@@ -263,6 +263,9 @@ export class MockHost {
     return `${this.url}${path}?weavie-bridge=${encodeURIComponent(this.bridgeUrl)}`;
   }
 
+  /** Heartbeat pings received; a page sends its first once it has the answer to its hello. */
+  pings = 0;
+
   checkpoint(): number {
     return this.received.length;
   }
@@ -556,8 +559,10 @@ export class MockHost {
     socket.binaryType = "arraybuffer";
     socket.on("message", (data) => {
       const raw = decodeWebSocketMessage(new Uint8Array(data as ArrayBuffer));
-      if (raw === WEBSOCKET_PING) socket.send(encodeWebSocketMessage(raw));
-      else this.onMessage(raw);
+      if (raw === WEBSOCKET_PING) {
+        socket.send(encodeWebSocketMessage(raw));
+        this.pings += 1;
+      } else this.onMessage(raw);
     });
   }
 

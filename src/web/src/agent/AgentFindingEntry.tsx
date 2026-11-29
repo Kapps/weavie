@@ -6,6 +6,8 @@ import type { AgentBlockTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { agentBlock, findingOpen } from "./block-store";
 import "./agent-findings.css";
 
+const HEAD = "ui-row ui-row-stack agent-finding-head";
+
 /** A pinned finding where the agent pinned it: its title, always shown, over the detail the user opens. */
 export function AgentFindingEntry(props: {
   entry: AgentBlockTranscriptEntry;
@@ -19,22 +21,22 @@ export function AgentFindingEntry(props: {
   const toggle = (): void => {
     if (setOpen(!open())) requestAnimationFrame(() => head?.scrollIntoView({ block: "nearest" }));
   };
+  const label = (): JSX.Element => (
+    <span class="agent-finding-main">
+      <span class="agent-entry-label">Finding</span>
+      <span class="agent-finding-title">{title()}</span>
+    </span>
+  );
   return (
-    <article class="agent-entry agent-finding ui-card" data-open={open() ? "" : undefined}>
-      <Show
-        when={block()?.finding?.detail}
-        fallback={<div class="agent-finding-head agent-finding-title">{title()}</div>}
-      >
+    <article
+      class="agent-entry agent-finding ui-card"
+      data-open={open() && block()?.finding?.detail ? "" : undefined}
+    >
+      <Show when={block()?.finding?.detail} fallback={<div class={HEAD}>{label()}</div>}>
         {(detail) => (
           <>
-            <button
-              type="button"
-              class="agent-finding-head"
-              aria-expanded={open()}
-              ref={head}
-              onClick={toggle}
-            >
-              <span class="agent-finding-title">{title()}</span>
+            <button type="button" class={HEAD} aria-expanded={open()} ref={head} onClick={toggle}>
+              {label()}
               <span class="agent-finding-toggle">
                 <span class="ui-icon">{open() ? <Minus /> : <Plus />}</span>
               </span>

@@ -133,6 +133,8 @@ public sealed class AgentBlockTests {
 			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = " " }, null)).Message);
 		Assert.Equal("Block 'a' is a finding; change it with pinFinding.",
 			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Validate(new() { Id = "a", Title = "x" }, finding, show: false)).Message);
+		Assert.Equal("Block 'a' is already shown; change it with pinFinding.",
+			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Validate(new() { Id = "a", Title = "x" }, finding, show: true)).Message);
 	}
 
 	[Theory]

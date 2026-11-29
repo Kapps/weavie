@@ -56,7 +56,7 @@ public static partial class AgentBlockRules {
 		if (!BlockId().IsMatch(request.Id)) Refuse($"id must be {IdRule}.");
 		int parts = (request.Chart is null ? 0 : 1) + (request.Table is null ? 0 : 1) + (request.Append is null ? 0 : 1);
 		if (show) {
-			if (current is not null) Refuse($"Block '{request.Id}' is already shown; change it with updateBlock.");
+			if (current is not null) Refuse($"Block '{request.Id}' is already shown; change it with {(current.Finding is null ? "updateBlock" : PinTool)}.");
 			if (request.Append is not null || parts != 1) Refuse("showBlock takes exactly one of 'chart' or 'table'.");
 			string title = Text(request.Title, "title") is { Length: > 0 } given ? given : Fail<string>("showBlock requires a 'title'.");
 			var (chart, table) = Content(request);

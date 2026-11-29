@@ -3,34 +3,34 @@
   --row-line: calc(var(--font-prose-size) * var(--font-prose-line));
   width: auto;
   margin: 6px 8px;
+  border-left: 3px solid var(--accent);
   background: color-mix(in srgb, var(--bar) 38%, var(--bg));
   font: var(--font-prose);
 }
 
-.agent-finding[data-open] {
-  border-color: var(--accent);
-}
-
 .agent-finding-head {
-  display: flex;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
+  --row-pad: 8px;
+  --row-pad-x: 12px;
+  gap: 12px;
   color: var(--fg);
   font: inherit;
   text-align: start;
-}
-
-button.agent-finding-head {
-  cursor: pointer;
-}
-
-.agent-finding-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 8px 12px;
   overflow-wrap: anywhere;
+}
+
+div.agent-finding-head {
+  cursor: default;
+}
+
+.agent-finding-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.agent-finding .agent-entry-label {
+  color: var(--accent);
 }
 
 /* The control every card carries on its edge, so a finding with more to read looks like one. */
@@ -38,6 +38,8 @@ button.agent-finding-head {
   display: flex;
   flex: none;
   align-items: center;
+  align-self: stretch;
+  margin: calc(-1 * var(--row-pad)) calc(-1 * var(--row-pad-x)) calc(-1 * var(--row-pad)) 0;
   padding: 0 10px;
   border-left: 1px solid var(--border);
   background: var(--bar);

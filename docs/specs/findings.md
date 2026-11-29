@@ -5,8 +5,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 
 ## What the user sees
 
-- **A finding** is a card in the conversation, at the place the agent pinned it. Its title is one sentence and is
-  always visible. A finding with evidence carries a + on its right edge; the card opens to that evidence
+- **A finding** is a card in the conversation, at the place the agent pinned it, marked like a reply's result: an
+  accent edge and a Finding label. Its title is one sentence and is always visible. A finding with evidence carries a + on its right edge; the card opens to that evidence
   (markdown) below the title, at the same type size.
 - **The reply** follows the cards and does not repeat them.
 - **A correction** is the same id pinned again. The card changes in place.

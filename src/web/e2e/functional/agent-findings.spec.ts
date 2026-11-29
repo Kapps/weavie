@@ -34,6 +34,7 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and i
   );
   // The replacement carries no detail, so the card has nothing to open.
   await expect(card.getByRole("button")).toHaveCount(0);
+  await expect(card).not.toHaveAttribute("data-open");
 
   await page.reload();
   await expect(page.locator('[data-surface="structured-agent"] .agent-finding-title')).toHaveText(

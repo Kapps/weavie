@@ -14,7 +14,7 @@ public sealed partial class McpServer {
 			+ "A finding pinned when you learn it is read while you work and not at the end. "
 			+ "A finding is one thing you now know. Its title states it in one sentence and is all the user sees until they open it; the detail holds the evidence behind it. "
 			+ "Pinning the same id again replaces that finding, which is how you correct one that turned out wrong. "
-			+ "A pinned finding stays on screen above your reply, so don't repeat its content in your reply.",
+			+ "A pinned finding sits above your reply in the conversation, so don't repeat its content in your reply.",
 		["inputSchema"] = new JsonObject {
 			["type"] = "object",
 			["properties"] = new JsonObject {

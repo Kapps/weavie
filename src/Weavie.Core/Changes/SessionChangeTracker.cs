@@ -680,10 +680,12 @@ public sealed partial class SessionChangeTracker {
 		}
 	}
 
-	// The turn change set in git's diff order (path bytes, '/' separated). Caller holds _gate.
+	// The turn change set in git's diff order ('/'-separated ordinal paths), files outside the worktree last. Caller holds _gate.
 	private List<FileChange> TurnChangesLocked() {
 		var changes = new List<FileChange>();
-		foreach (var (path, accepted) in _acceptedAnchor.OrderBy(file => file.Key.Replace(Path.DirectorySeparatorChar, '/'), StringComparer.Ordinal)) {
+		foreach (var (path, accepted) in _acceptedAnchor
+			.OrderBy(file => !PathBoundary.Contains(_workspaceRoot, file.Key))
+			.ThenBy(file => file.Key.Replace(Path.DirectorySeparatorChar, '/'), StringComparer.Ordinal)) {
 			if (_nonText.ContainsKey(path)) continue;
 			if (_current.TryGetValue(path, out string? current)
 				&& (!string.Equals(accepted, current, StringComparison.Ordinal)

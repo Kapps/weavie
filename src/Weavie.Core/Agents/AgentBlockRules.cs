@@ -17,6 +17,8 @@ public static class AgentBlockLimits {
 	public const int Rows = 2000;
 	/// <summary>Columns per table.</summary>
 	public const int Columns = 24;
+	/// <summary>Frames per call path.</summary>
+	public const int Frames = 20;
 	/// <summary>Characters per text value, title, or name.</summary>
 	public const int Text = 2000;
 }

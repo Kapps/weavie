@@ -33,6 +33,42 @@ public sealed record AgentBlock {
 public sealed record AgentFinding {
 	/// <summary>The evidence behind the finding, as markdown; closed until the user opens it.</summary>
 	public string? Detail { get; init; }
+
+	/// <summary>The call path the finding rests on.</summary>
+	public AgentCallPath? Path { get; init; }
+
+	/// <summary>The chart the finding rests on.</summary>
+	public AgentChart? Chart { get; init; }
+
+	/// <summary>The table the finding rests on.</summary>
+	public AgentTable? Table { get; init; }
+}
+
+/// <summary>The code that runs, frame by frame, in the order it runs.</summary>
+public sealed record AgentCallPath {
+	/// <summary>What the path shows.</summary>
+	public string? Title { get; init; }
+
+	/// <summary>The places the code runs through.</summary>
+	public required IReadOnlyList<AgentCallFrame> Frames { get; init; }
+}
+
+/// <summary>One place a call path runs through.</summary>
+public sealed record AgentCallFrame {
+	/// <summary>The file, as the agent named it.</summary>
+	public required string Path { get; init; }
+
+	/// <summary>The 1-based line that runs.</summary>
+	public required int Line { get; init; }
+
+	/// <summary>Text on that line that names what runs there.</summary>
+	public required string Token { get; init; }
+
+	/// <summary>What happens at this frame.</summary>
+	public required string Text { get; init; }
+
+	/// <summary>A word or two marking the frame the finding turns on.</summary>
+	public string? Flag { get; init; }
 }
 
 /// <summary>A chart description: Weavie owns the format and draws it.</summary>
@@ -196,6 +232,15 @@ public sealed record AgentFindingRequest {
 
 	/// <summary>The evidence behind it, as markdown.</summary>
 	public string? Detail { get; init; }
+
+	/// <summary>A call path as evidence.</summary>
+	public AgentCallPath? Path { get; init; }
+
+	/// <summary>A chart as evidence.</summary>
+	public AgentChart? Chart { get; init; }
+
+	/// <summary>A table as evidence.</summary>
+	public AgentTable? Table { get; init; }
 }
 
 /// <summary>A dashboard named by the block that joins it; the first block to name it sets its title.</summary>

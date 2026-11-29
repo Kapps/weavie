@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Weavie.Core.Agents;
+using static Weavie.Core.Mcp.McpSchema;
 
 namespace Weavie.Core.Mcp;
 
@@ -16,59 +17,51 @@ public sealed partial class McpServer {
 
 	private static readonly string BlockToolEntries = BlockSchemas();
 
+	private static JsonObject Value() => new() { ["type"] = new JsonArray("number", "string", "null") };
+
+	private static JsonObject Points() => Described(Array(new JsonObject { ["type"] = "array", ["items"] = Value(), ["minItems"] = 2, ["maxItems"] = 2 }),
+		"[x, y] pairs. A time x is Unix milliseconds or ISO 8601.");
+
+	private static JsonObject Rows() => Described(Array(Array(Value())), "One array per row, one value per column.");
+
+	private static JsonObject Axis() => Object(new JsonObject { ["label"] = Text(), ["unit"] = Text() });
+
+	private static JsonObject Chart() => Object(new JsonObject {
+		["kind"] = Enum(AgentBlockRules.ChartKinds),
+		["x"] = Object(new JsonObject { ["type"] = Enum(AgentBlockRules.XScales), ["label"] = Text(), ["unit"] = Text() }, "type"),
+		["y"] = Axis(),
+		["y2"] = Axis(),
+		["series"] = Array(Object(new JsonObject {
+			["name"] = Text(),
+			["style"] = Described(Enum(AgentBlockRules.SeriesStyles),
+				"comparison draws a dashed, dim line, e.g. the same metric 24 hours ago shifted onto the same x values."),
+			["axis"] = Enum(AgentBlockRules.YAxes),
+			["points"] = Points(),
+		}, "name", "points")),
+		["thresholds"] = Array(Object(new JsonObject {
+			["label"] = Text(),
+			["axis"] = Enum(AgentBlockRules.YAxes),
+			["value"] = new JsonObject { ["type"] = "number" },
+		}, "value")),
+		["bands"] = Described(Array(Object(new JsonObject {
+			["label"] = Text(),
+			["axis"] = Enum(AgentBlockRules.BandAxes),
+			["from"] = Value(),
+			["to"] = Value(),
+		}, "from", "to")), "Shaded ranges, e.g. a deploy window on x."),
+	}, "kind", "x", "series");
+
+	private static JsonObject Table() => Object(new JsonObject {
+		["columns"] = Array(Object(new JsonObject {
+			["name"] = Text(),
+			["type"] = Described(Enum(AgentBlockRules.ColumnTypes), "level colours log levels such as error, warn, info."),
+		}, "name", "type")),
+		["rows"] = Rows(),
+	}, "columns", "rows");
+
 	private static string BlockSchemas() {
 		string limits = string.Create(CultureInfo.InvariantCulture,
 			$"{AgentBlockLimits.Series} series of {AgentBlockLimits.Points:N0} points, {AgentBlockLimits.Rows:N0} rows of {AgentBlockLimits.Columns} columns.");
-		JsonObject Value() => new() { ["type"] = new JsonArray("number", "string", "null") };
-		JsonObject Text() => new() { ["type"] = "string" };
-		JsonObject Enum(IReadOnlyList<string> values) => new() { ["type"] = "string", ["enum"] = new JsonArray([.. values.Select(value => (JsonNode)value)]) };
-		JsonObject Described(JsonObject schema, string description) {
-			schema["description"] = description;
-			return schema;
-		}
-		JsonObject Array(JsonNode items) => new() { ["type"] = "array", ["items"] = items };
-		JsonObject Object(JsonObject properties, params string[] required) => new() {
-			["type"] = "object",
-			["properties"] = properties,
-			["required"] = new JsonArray([.. required.Select(name => (JsonNode)name)]),
-		};
-		JsonObject Points() => Described(Array(new JsonObject { ["type"] = "array", ["items"] = Value(), ["minItems"] = 2, ["maxItems"] = 2 }),
-			"[x, y] pairs. A time x is Unix milliseconds or ISO 8601.");
-		JsonObject Rows() => Described(Array(Array(Value())), "One array per row, one value per column.");
-		JsonObject Axis() => Object(new JsonObject { ["label"] = Text(), ["unit"] = Text() });
-		JsonObject Chart() => Object(new JsonObject {
-			["kind"] = Enum(AgentBlockRules.ChartKinds),
-			["x"] = Object(new JsonObject { ["type"] = Enum(AgentBlockRules.XScales), ["label"] = Text(), ["unit"] = Text() }, "type"),
-			["y"] = Axis(),
-			["y2"] = Axis(),
-			["series"] = Array(Object(new JsonObject {
-				["name"] = Text(),
-				["style"] = Described(Enum(AgentBlockRules.SeriesStyles),
-					"comparison draws a dashed, dim line, e.g. the same metric 24 hours ago shifted onto the same x values."),
-				["axis"] = Enum(AgentBlockRules.YAxes),
-				["points"] = Points(),
-			}, "name", "points")),
-			["thresholds"] = Array(Object(new JsonObject {
-				["label"] = Text(),
-				["axis"] = Enum(AgentBlockRules.YAxes),
-				["value"] = new JsonObject { ["type"] = "number" },
-			}, "value")),
-			["bands"] = Described(Array(Object(new JsonObject {
-				["label"] = Text(),
-				["axis"] = Enum(AgentBlockRules.BandAxes),
-				["from"] = Value(),
-				["to"] = Value(),
-			}, "from", "to")), "Shaded ranges, e.g. a deploy window on x."),
-		}, "kind", "x", "series");
-		JsonObject Table() => Object(new JsonObject {
-			["columns"] = Array(Object(new JsonObject {
-				["name"] = Text(),
-				["type"] = Described(Enum(AgentBlockRules.ColumnTypes), "level colours log levels such as error, warn, info."),
-			}, "name", "type")),
-			["rows"] = Rows(),
-		}, "columns", "rows");
-		JsonObject Tool(string name, string description, JsonObject schema) =>
-			new() { ["name"] = name, ["description"] = description, ["inputSchema"] = schema };
 		var show = Tool(ShowBlockTool,
 			"Show the user a chart or a table in Weavie's agent pane, between your reply's text. Use it for data worth seeing as a chart, or for a large or live table of data. A cell shows one line, so use a markdown table for a small static table or one whose cells hold sentences. Give it an id to change it later with updateBlock. To keep several blocks together, for example the signals of a rollout, name the same 'dashboard' on each: they share one card the user can open in an editor tab. Weavie draws it in the user's theme; don't repeat its data in your reply. Limits: " + limits,
 			Object(new JsonObject {

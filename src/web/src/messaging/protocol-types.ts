@@ -193,8 +193,22 @@ export interface AgentBlock {
   updatedAtMs?: number | null;
   chart?: AgentChart | null;
   table?: AgentTable | null;
-  /** A finding's evidence, as markdown; the block's title states the finding. */
-  finding?: { detail?: string | null } | null;
+  /** A finding's evidence; the block's title states the finding. */
+  finding?: AgentFinding | null;
+}
+
+/** What a finding rests on: markdown, and the call path, chart and table drawn above it. */
+export interface AgentFinding {
+  detail?: string | null;
+  path?: AgentCallPath | null;
+  chart?: AgentChart | null;
+  table?: AgentTable | null;
+}
+
+/** The code that runs, frame by frame, in the order it runs. */
+export interface AgentCallPath {
+  title?: string | null;
+  frames: { path: string; line: number; token: string; text: string; flag?: string | null }[];
 }
 
 /** A block's latest state at the output generation and revision that last changed it. */

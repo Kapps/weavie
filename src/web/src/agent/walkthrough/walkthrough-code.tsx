@@ -77,8 +77,14 @@ function comparable(copy: string, live: string): boolean {
 const sameSet = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean =>
   a.size === b.size && [...a].every((value) => b.has(value));
 
-/** Builds the block's editor once its texts load; the returned function disposes it. */
-export async function createWalkthroughCode(options: WalkthroughCodeOptions): Promise<() => void> {
+/** A built block: whether it shows the recorded copy of a deleted file, and how to dispose it. */
+export interface BuiltBlock {
+  deleted: boolean;
+  dispose: () => void;
+}
+
+/** Builds the block's editor once its texts load. */
+export async function createWalkthroughCode(options: WalkthroughCodeOptions): Promise<BuiltBlock> {
   const { code, file, mount } = options;
   const [copy, before, afterText] = await Promise.all([
     options.source(code.source),
@@ -294,13 +300,16 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
       options.onSelect(selectionExcerpt(model, selection).text, quoted.quote, line, point);
     });
 
-    return () => {
-      settled.dispose();
-      unwatch();
-      removeCards();
-      dispose();
-      diffComputer.dispose();
-      view.dispose();
+    return {
+      deleted,
+      dispose: () => {
+        settled.dispose();
+        unwatch();
+        removeCards();
+        dispose();
+        diffComputer.dispose();
+        view.dispose();
+      },
     };
   });
 }

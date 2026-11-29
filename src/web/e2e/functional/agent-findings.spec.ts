@@ -143,7 +143,10 @@ test("a finding opens to its call path, chart and table, and a frame's file open
   await card.getByRole("link", { name: "startup.ts:2" }).click();
   await expectRevealed(page, "startup.ts", 2);
 
-  // A correction is another path: its own flagged frame is picked, not the one picked in the path it replaced.
+  // A correction is another path: its own flagged frame is picked and its table is unsorted, whatever the user did to the one it replaced.
+  await card.locator(".agent-table-sort").first().dblclick();
+  await expect(card.locator(".agent-table-row").first()).toContainText("b");
   await submitAcpDraft(surface, pin(evidence));
   await expect(frames.nth(1)).toHaveAttribute("data-picked", "");
+  await expect(card.locator(".agent-table-row").first()).toContainText("a");
 });

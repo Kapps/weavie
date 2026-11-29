@@ -42,11 +42,11 @@ export function AgentBlockContent(props: {
       </Show>
       <Show when={props.table}>
         {(table) => (
-          <Show when={tableView(props.session, props.entryId)}>
+          <Show when={tableView(props.session, props.entryId)} keyed>
             {(view) => (
               <AgentTable
                 table={table()}
-                view={view()}
+                view={view}
                 id={props.id}
                 title={props.title}
                 onSelect={select}

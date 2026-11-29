@@ -37,10 +37,13 @@ export function AgentFindingEntry(props: {
     const finding = block.finding;
     return finding?.path || finding?.chart || finding?.table || finding?.detail ? finding : null;
   };
+  const record = () => agentBlock(props.session, props.entry.block.key);
+  // One pin of this row: a correction's path and table start from their own pick, sort and filters.
+  const pin = (): string => `${props.entry.id}:${record()?.revision}`;
   const content = (block: AgentBlock, part: "chart" | "table"): JSX.Element => (
     <AgentBlockContent
       session={props.session}
-      entryId={props.entry.id}
+      entryId={pin()}
       id={block.id}
       title={block.title}
       chart={part === "chart" ? block.finding?.chart : null}
@@ -48,7 +51,7 @@ export function AgentFindingEntry(props: {
     />
   );
   return (
-    <Show when={agentBlock(props.session, props.entry.block.key)?.block}>
+    <Show when={record()?.block}>
       {(block) => (
         <article
           class="agent-entry agent-finding ui-card"
@@ -73,11 +76,7 @@ export function AgentFindingEntry(props: {
                   <div class="agent-finding-detail">
                     <Show when={finding().path} keyed>
                       {(path) => (
-                        <AgentCallPath
-                          path={path}
-                          pathKey={`${props.entry.id}:${block().updatedAtMs ?? 0}`}
-                          session={props.session}
-                        />
+                        <AgentCallPath path={path} pathKey={pin()} session={props.session} />
                       )}
                     </Show>
                     <Show when={finding().chart}>

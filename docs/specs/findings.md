@@ -100,8 +100,10 @@ does not repeat its findings says little without them.
 
 - A correction made in a turn that is then refused or rewound stays: only the turn that first pinned a finding
   owns its row, as with `updateBlock`.
-- The tool-argument size cap of the block tools applies to a pin; nothing else limits a finding's text.
-- A call path has 2 to 20 frames, and a frame's excerpt at most 8,000 characters.
+- The tool-argument size cap of the block tools applies to a pin; nothing else limits a finding's title or detail.
+- A call path has 2 to 20 frames. Its title and each frame's token, text and flag hold at most 2,000 characters, a
+  frame's excerpt at most 8,000, and a cited file at most 2 MiB.
+- A correction's call path and table start from their own picked frame, sort and filters.
 - A frame's excerpt is the file as it stood when pinned. It does not follow later edits; its path opens the file as
   it is now.
 - `readSession` leaves out a finding's chart and table, as it does a chart or table block.

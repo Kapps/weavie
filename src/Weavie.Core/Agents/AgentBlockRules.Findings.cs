@@ -42,12 +42,13 @@ public static partial class AgentBlockRules {
 				string token = Name(frame.Token, at + ".token");
 				int Above(int reach) => Math.Max(1, line - reach);
 				int Below(int reach) => Math.Min(file.Lines.Length, line + reach);
-				if (file.TokenProblem(line, token, Above(AgentBlockLimits.FrameSearch), Below(AgentBlockLimits.FrameSearch)) is { } wrong) Refuse($"{at}: {wrong}");
 				int from = Above(AgentBlockLimits.FrameContext);
 				string code = string.Join('\n', file.Lines[(from - 1)..Below(AgentBlockLimits.FrameContext)]);
 				if (code.Length > AgentBlockLimits.FrameCode) {
 					Refuse($"{at}: the lines around line {line} of '{file.Path}' hold {code.Length:N0} characters; a frame shows at most {AgentBlockLimits.FrameCode:N0}.");
 				}
+				// After the size check, since the refusal quotes the line.
+				if (file.TokenProblem(line, token, Above(AgentBlockLimits.FrameSearch), Below(AgentBlockLimits.FrameSearch)) is { } wrong) Refuse($"{at}: {wrong}");
 				return frame with {
 					Path = file.Path,
 					Token = token,

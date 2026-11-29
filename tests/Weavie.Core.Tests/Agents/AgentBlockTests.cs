@@ -147,6 +147,9 @@ public sealed class AgentBlockTests {
 		Assert.Equal("path.frames[0]: Line 13 is outside 'src/A.cs', which has 12 line(s).", Refused(Frame("src/A.cs", 13, "Start"), Frame("src/A.cs", 9, "Restore")));
 		Assert.Equal("path.frames[0].path: 'src/B.cs' doesn't exist.", Refused(Frame("src/B.cs", 1, "Start"), Frame("src/A.cs", 9, "Restore")));
 		Assert.Equal("path.frames needs at least two frames; one place is a link in 'detail'.", Refused(Frame("src/A.cs", 6, "Start")));
+		files.WriteAllText("/repo/min.js", new string('x', 9000));
+		Assert.Equal("path.frames[0]: the lines around line 1 of 'min.js' hold 9,000 characters; a frame shows at most 8,000.",
+			Refused(Frame("min.js", 1, "missing"), Frame("src/A.cs", 9, "Restore")));
 	}
 
 	[Fact]

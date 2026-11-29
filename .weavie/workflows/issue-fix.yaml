@@ -1,0 +1,190 @@
+id: issue-fix
+description: Investigate a bug, approve the proposed fix, build and review it, show working videos, and maintain the PR until it is merged.
+stages:
+  - id: investigate
+    role: planner
+    outputs:
+      proposal: files
+    run:
+      prompt: >
+        Investigate this issue: {{run.prompt}}
+
+        Read the repository instructions and check GitHub authentication early. Find the related open
+        issue and read its comments. Reuse any investigation already in this conversation, verifying
+        its evidence rather than repeating it. Trace the behavior through the actual code and available
+        logs or saved transcripts; reproduce it where practical. Separate confirmed facts from
+        hypotheses, and distinguish defects in this repository from upstream behavior.
+
+        Tell me concisely what is wrong, why it happens, and your proposed approach. Include the
+        user-visible result, scope, material risks or alternatives, and the regression scenarios and
+        videos that will demonstrate the fix. Use the repository's architect agent if the approach
+        has an unresolved ownership, lifecycle, or protocol decision. Consult it once for that
+        decision and preserve the advice in the proposal; revisit only a materially new decision,
+        never routine implementation review. Ask only questions needed to settle the
+        approach. Do not implement before approval.
+
+        Write a concise proposal in a uniquely named issue folder under {{run.documents}}, including
+        the issue link, evidence, proposed changes, and acceptance scenarios. Report the absolute
+        proposal path as proposal. Keep this document current when revising after my feedback.
+    then:
+      ask: Approve the diagnosis and proposed fix in {{investigate.proposal}}?
+      by: user
+      choices:
+        approve: build
+        revise: investigate
+        stop: done
+
+  - id: build
+    role: builder
+    outputs:
+      pr: pr
+      verification: files
+    run:
+      prompt: >
+        Implement the approved proposal in {{investigate.proposal}}. Fix the cause, preserve the
+        repository's ownership boundaries, and add regression coverage that earns its keep.
+        Follow the repository's formatting, testing, and performance requirements. Run relevant
+        tests while batching related fixes; never hide a defect by skipping, retrying, or weakening a
+        test. Review and final recorded proof belong to their designated stages; do not duplicate them.
+
+        Keep verification.md beside the proposal with the tested commit or tree, commands, results
+        and covered inputs, reviewed baseline and findings, recording paths and uploaded URLs, and outstanding work.
+        Before repeating validation, name the changed input or unresolved finding. Stage transitions,
+        commits of the same tree, PR edits, and compaction do not invalidate evidence. Repeat only
+        affected checks; a new full review requires a material design or scope change. Later stages
+        update this record. Report its absolute path as verification.
+        If new evidence requires a material change to the approved approach, present the revised
+        proposal and obtain my approval before implementing that change.
+
+        Commit and push the change on its feature branch. Open a draft PR, or update the existing PR
+        for this branch. Describe the concrete problem, resulting behavior, validation, and remaining
+        limitations; link the issue and use a closing reference only if the PR resolves it.
+        Report the PR URL as pr. Do not merge or enable auto-merge.
+
+  - id: review
+    role: reviewer
+    context: fresh
+    outputs:
+      report: files
+    run:
+      prompt: >
+        Read {{build.verification}}. Independently review {{build.pr}} against {{investigate.proposal}}
+        and the repository instructions, using one reviewer agent if available. Give it the proposal,
+        relevant diff, and verification record, not the full conversation. Inspect the diff and surrounding
+        code for correctness, ownership, duplication, and sufficient regression coverage. Verify
+        findings against the code; report concrete findings through the available inline review tool.
+        Do not change implementation here.
+
+        Write review.md beside the proposal. For each finding give severity, location, evidence,
+        and status: open, fixed, or rejected with a reason. Record the reviewed baseline and findings
+        in the verification record. Perform full review only on the first visit; on return reuse this
+        conversation to check previous findings, the intervening diff, and its impact. Restart full
+        review only if the approved design or scope materially changed. Do not consult the architect. Report the absolute report path as report.
+    then:
+      ask: Does {{review.report}} contain any unresolved actionable finding?
+      choices:
+        fix:
+          then: fix-review
+          description: At least one verified finding remains open.
+        clean:
+          then: prove
+          description: No actionable finding remains; previous findings are verified fixed or rejected with evidence.
+      limit: 2
+
+  - id: fix-review
+    role: builder
+    run:
+      prompt: >
+        Address the open findings in {{review.report}} within the approved scope of
+        {{investigate.proposal}}. Fix bugs at their cause and cover the regression where appropriate.
+        Reject a finding only with concrete evidence explaining why it is invalid.
+        Format, run the affected checks, commit, and push to {{build.pr}}. Update the report with
+        the changes and evidence so the independent review can verify them. Update
+        {{build.verification}} with affected checks and results, preserving unaffected evidence.
+        The review stage owns the focused recheck; do not add another review here.
+    then: review
+
+  - id: prove
+    role: builder
+    context: fresh
+    outputs:
+      report: files
+      videos: files
+    run:
+      skill: record-tour
+      args: >
+        Read {{build.verification}} and {{review.report}}. Prove {{build.pr}} against the acceptance
+        scenarios in {{investigate.proposal}} after implementation and review are stable. Give one
+        tester the relevant diff, scenarios, and verification record. Reuse valid checks and recordings;
+        capture only missing or affected scenarios. Drive the real app through the user path and show the original failure scenario now working,
+        plus the important edge cases. Use deterministic test providers; never run the real model in
+        integration tests. Every claimed visual scenario must actually appear in the recording.
+
+        Convert every recorded WebM to Linux-friendly H.264 MP4. Report each MP4 as a repository-relative
+        path on its own line, with a one-line description of what it demonstrates. Write evidence.md
+        beside the proposal with the tested commit, each scenario's expected and actual result,
+        checks run, all recording paths, and material limitations. Update {{build.verification}} with
+        these results and the evidence path. Return evidence.md as report and the MP4 paths as videos.
+
+        Fix any discovered defect, run affected checks and the formatter, have only those fixes and
+        their impact reviewed against the existing report,
+        commit and push them to the same PR, and record the affected scenarios again. Preserve failing
+        evidence and explain the cause; do not retry an unexplained failure into a pass.
+        Complete this stage only with evidence of the final change working. If the environment prevents
+        proof, report the precise blocker rather than claiming success.
+
+  - id: present
+    role: builder
+    run:
+      prompt: >
+        Read {{build.verification}} and {{prove.report}}, and verify that {{prove.videos}} remain valid
+        for the current changes in {{build.pr}}. Use one CI monitor, polling checks and mergeability
+        every two minutes; do not also run a watcher or delegate another monitor. Act on each failure
+        as it concludes, fix it, format and run affected checks, obtain a focused review of changed
+        code against the existing report, and push. Refresh only videos whose demonstrated behavior
+        changed or whose evidence is invalid. Update both evidence records; never restart full
+        validation just because this stage began.
+
+        Upload the current MP4s with gh pr edit <pr-url> --attach <mp4-path>. Preserve the PR description,
+        label each uploaded video with what it shows, and confirm the uploads succeeded. Reuse recorded
+        URLs for unchanged attachments instead of uploading them again. Mark the PR
+        ready only after review, proof, and all applicable CI checks are green.
+
+        Show me the PR link and the videos in the main conversation now, before beginning the watch.
+        Give each MP4 a one-line label and its repository-relative path on its own line, along with
+        the hosted links. Summarize what was proven and any remaining limitation. Do not merely say
+        videos were generated. Write the current commit, video paths and URLs, and check results back
+        into the evidence report. Do not merge or enable auto-merge.
+
+  - id: watch
+    role: builder
+    outputs:
+      mergeCommit: text
+    run:
+      prompt: >
+        Maintain {{build.pr}} until GitHub confirms it is merged. Read {{investigate.proposal}},
+        {{review.report}}, {{build.verification}}, and {{prove.report}} for the approved scope and
+        current evidence. Take over the single monitor from present; never run duplicate watchers.
+
+        Keep checking the PR state, current head, CI, merge conflicts, reviews, and inline comments
+        every two minutes while this stage is active, using short interruptible waits between polls. Green CI or an
+        approval is not completion. Do not end the turn or call completeStage while the PR is open.
+        Report meaningful changes and blockers without repeating unchanged status.
+
+        Address actionable review feedback and reproducible CI failures, including failures outside
+        the original diff. Resolve routine conflicts, format and run affected checks, obtain a focused
+        review of changed code against the existing report, and push. Preserve unaffected validation;
+        name the changed input or finding before repeating any check, review, or recording. Ask me
+        before a material change of approach. Refresh recordings affected by later
+        changes with record-tour, update the evidence report and PR attachments, and show me the new
+        videos. Check CI and review status for every new head.
+
+        Persist the last inspected head, addressed feedback, evidence, and outstanding work in
+        watch.md beside the proposal. On resume, reconcile this record with live GitHub state.
+        Do not merge, enable auto-merge, or delete the session. If the PR is closed without merging,
+        report that outcome and fail the stage rather than claiming completion. If an external blocker
+        prevents continued work, record it and report the blocker.
+
+        Complete only after verifying merged state, mergedAt, and the merge commit on GitHub.
+        Tell me the merged PR link and commit, and report that commit as mergeCommit.
+    then: done

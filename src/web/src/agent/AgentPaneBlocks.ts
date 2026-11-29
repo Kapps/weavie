@@ -2,7 +2,11 @@ import type { AgentPaneUpdate } from "../bridge";
 import { entry, inConversation } from "./AgentPaneEntry";
 import { blockKey } from "./AgentPaneIdentity";
 import { normalizeText } from "./AgentPaneMessageFormat";
-import type { AgentBlockTranscriptEntry, AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import type {
+  AgentBlockTranscriptEntry,
+  AgentTranscriptEntry,
+  AgentTranscriptSnapshot,
+} from "./AgentPaneTranscriptTypes";
 
 const dashboardPrefix = "dashboard:";
 const labels = { chart: "Chart", table: "Table", finding: "Finding", walkthrough: "Walkthrough" };
@@ -14,6 +18,29 @@ export const isCard = (entry: AgentTranscriptEntry): boolean =>
 /** The transcript entry id of dashboard `dashboardId` in one conversation. */
 export const dashboardEntryId = (conversationId: string | null, dashboardId: string): string =>
   `dashboard-${dashboardId}@${conversationId ?? ""}`;
+
+const durable = new Set(["block", "dashboard", "findingUpdate"]);
+
+/** Whether `message` is a row this projection draws as an entry of its own, never a step of the work around it. */
+export const isDurableRow = (message: AgentPaneUpdate): boolean =>
+  durable.has(message.itemType ?? "");
+
+const updatedByTranscript = new WeakMap<AgentTranscriptSnapshot, ReadonlySet<string>>();
+
+/** The ids of the findings pinned again in the latest turn of `transcript`: the cards changed in the turn being read. */
+export function findingsUpdatedThisTurn(transcript: AgentTranscriptSnapshot): ReadonlySet<string> {
+  let updated = updatedByTranscript.get(transcript);
+  if (updated === undefined) {
+    const turn = transcript.entries.findLast((entry) => entry.turnKey !== undefined)?.turnKey;
+    updated = new Set(
+      transcript.entries
+        .filter((entry) => entry.kind === "finding-updated" && entry.turnKey === turn)
+        .map((entry) => entry.findingId!),
+    );
+    updatedByTranscript.set(transcript, updated);
+  }
+  return updated;
+}
 
 type Card = AgentTranscriptEntry & { asideEntries: AgentTranscriptEntry[] };
 

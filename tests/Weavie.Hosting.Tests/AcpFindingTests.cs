@@ -57,14 +57,15 @@ public sealed class AcpFindingTests {
 	}
 
 	[Fact]
-	public async Task ParallelPinsOfOneId_PinThenReplace() {
+	public async Task ParallelPinsOfANewId_PinOnce_AndSayTheSecondWasNotApplied() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
 
-		await fixture.TurnAsync($"block-parallel:claude:pinFinding:{Pin}\n{Repin}", 1);
+		await fixture.TurnAsync($"block-parallel:claude:pinFinding:{Pin}\n{Pin.Replace("opens with no", "has no", StringComparison.Ordinal)}", 1);
 
 		Assert.Single(fixture.Rows(), message => message.ItemType == "block");
-		Assert.NotNull(fixture.Session.Output.Block("fake", null, "cause")!.UpdatedAtMs);
-		Assert.DoesNotContain(fixture.Rows(), message => message.Type == "notice");
+		Assert.Null(fixture.Session.Output.Block("fake", null, "cause")!.UpdatedAtMs);
+		Assert.Single(fixture.Rows(), message => message.Type == "notice"
+			&& message.Text == "Finding 'cause' was pinned twice at once, so the second pin was not applied.");
 	}
 
 	[Fact]

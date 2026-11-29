@@ -8,6 +8,7 @@ import type { AgentPaneUpdate, ClientSession } from "../bridge";
 import { AgentPaneAccumulator } from "./AgentPaneAccumulator";
 import { estimateEntrySize } from "./AgentPaneEstimate";
 import { type AgentPaneModel, createAgentPaneModel } from "./AgentPaneModel";
+import type { AgentBlockTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import type { ProgressDisplay } from "./AgentUpdatePresentation";
 import { chartHeight } from "./agent-block-layout";
 
@@ -35,8 +36,14 @@ const member = (id: string, turnId: string, text?: string): AgentPaneUpdate =>
     ...(text === undefined ? {} : { text }),
   });
 
-function withModel(
+const withModel = (
   messages: readonly AgentPaneUpdate[],
+  check: (model: AgentPaneModel) => void,
+  progress: ProgressDisplay = "all",
+) => withBatches([messages], check, progress);
+
+function withBatches(
+  batches: readonly (readonly AgentPaneUpdate[])[],
   check: (model: AgentPaneModel) => void,
   progress: ProgressDisplay = "all",
 ) {
@@ -47,10 +54,13 @@ function withModel(
       () => progress,
     );
     let flush = () => {};
-    new AgentPaneAccumulator((callback) => {
+    const accumulator = new AgentPaneAccumulator((callback) => {
       flush = callback;
-    }).ingestBatch("test", messages, model.publish);
-    flush();
+    });
+    for (const messages of batches) {
+      accumulator.ingestBatch("test", messages, model.publish);
+      flush();
+    }
     check(model);
     dispose();
   });
@@ -248,16 +258,22 @@ describe("findings", () => {
       blockId: "cause",
       text: "A lock was there all along.",
     });
-    withModel([pin, again], (model) => {
-      expect(model.transcript().entries[1]).toMatchObject({
+    const tool = row({ type: "item-started", turnId: "t2", itemId: "tool:run", itemType: "tool" });
+    const card = (model: AgentPaneModel) =>
+      model.transcript().entries[0] as AgentBlockTranscriptEntry;
+    // Live, after a step of the turn's work: the row is its own entry, never one more step.
+    withBatches([[pin, tool], [again]], (model) => {
+      expect(model.transcript().entries.at(-1)).toMatchObject({
         kind: "finding-updated",
         findingId: "cause",
         text: "A lock was there all along.",
       });
       expect([...model.findings().keys()]).toEqual(["cause"]);
-      expect(model.updatedFindings().has("cause")).toBe(true);
+      expect(model.findingUpdated(card(model))).toBe(true);
     });
     const next = row({ type: "user-message", turnId: "t3", itemId: "u3", text: "and now?" });
-    withModel([pin, again, next], (model) => expect(model.updatedFindings().size).toBe(0));
+    withBatches([[pin, again, next]], (model) =>
+      expect(model.findingUpdated(card(model))).toBe(false),
+    );
   });
 });

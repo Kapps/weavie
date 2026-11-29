@@ -65,6 +65,7 @@ public static partial class AgentBlockRules {
 		};
 	}
 
-	private static AgentBlock? Repin(AgentBlock? current, AgentBlock pinned, long nowMs) =>
-		current is null ? pinned : current.Finding is null ? null : pinned with { UpdatedAtMs = nowMs };
+	// A replacement always says what changed: a pin checked as the first of its id never replaces one that landed since.
+	private static AgentBlock? Repin(AgentBlock? current, AgentBlockOperation.Pin pin, long nowMs) =>
+		current is null ? pin.Block : current.Finding is null || pin.Change is null ? null : pin.Block with { UpdatedAtMs = nowMs };
 }

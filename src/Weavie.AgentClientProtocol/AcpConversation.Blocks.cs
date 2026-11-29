@@ -3,7 +3,7 @@ using Weavie.Core.Agents;
 namespace Weavie.AgentClientProtocol;
 
 // A block tool's result carries a token Weavie wrote; the conversation that sees it on its own tool row turns that
-// row into the block (show, first pin), into what a re-pin changed, or removes it (update). See docs/specs/acp-rich-content/design.md.
+// row into the block (show, first pin) or a re-pin's change, or removes it (update). See docs/specs/acp-rich-content/design.md.
 internal sealed partial class AcpConversation {
 	private void BindBlocks() {
 		if (_ownsBinding) _binding.Tools.Blocks.Bind(_port.Block, _port.Dashboard);
@@ -46,6 +46,8 @@ internal sealed partial class AcpConversation {
 		Emit(retraction);
 		Notice(operation switch {
 			AgentBlockOperation.Show => $"Block '{operation.Id}' was already shown, so this call changed nothing.",
+			AgentBlockOperation.Pin when _port.Block(operation.Id) is { Finding: not null } =>
+				$"Finding '{operation.Id}' was pinned twice at once, so the second pin was not applied.",
 			AgentBlockOperation.Pin => $"'{operation.Id}' became a chart or table before this pin landed, so the finding was not pinned.",
 			_ => $"Block '{operation.Id}' changed or was removed before this update landed, so it was not applied.",
 		});

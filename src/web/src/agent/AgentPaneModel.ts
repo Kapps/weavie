@@ -10,7 +10,7 @@ import {
 import type { AgentAnchor, AgentPaneUpdate, ClientSession } from "../bridge";
 import { AgentConversationProjection } from "./AgentConversationProjection";
 import { clearAgentInputDrafts } from "./AgentInputDrafts";
-import { dashboardEntryId } from "./AgentPaneBlocks";
+import { dashboardEntryId, findingsUpdatedThisTurn } from "./AgentPaneBlocks";
 import {
   AgentPaneConversationRows,
   type ConversationRows,
@@ -18,6 +18,7 @@ import {
 } from "./AgentPaneConversationRows";
 import type {
   AgentActivityStep,
+  AgentBlockTranscriptEntry,
   AgentTranscriptEntry,
   AgentTranscriptSnapshot,
 } from "./AgentPaneTranscriptTypes";
@@ -64,8 +65,8 @@ export interface AgentPaneModel {
   readonly questions: Accessor<readonly WalkthroughQuestion[]>;
   /** The primary conversation's findings by block id, changing only when one is pinned or leaves. */
   readonly findings: Accessor<ReadonlyMap<string, AgentTranscriptEntry>>;
-  /** The ids of the findings the latest turn pinned again: what marks a card as changed this turn. */
-  readonly updatedFindings: Accessor<ReadonlySet<string>>;
+  /** Whether the latest turn of the conversation holding finding `entry` pinned it again. */
+  findingUpdated(entry: AgentBlockTranscriptEntry): boolean;
   /** Takes the entry asked to be shown in the pane, tracked reactively; an ask is shown once. */
   takeReveal(): string | null;
   reveal(entryId: string): void;
@@ -340,15 +341,10 @@ export function createAgentPaneModel(
 
   const model: MutableAgentPaneModel = {
     findings,
-    updatedFindings: createMemo(() => {
-      const entries = main.transcript().entries;
-      const turn = entries.findLast((entry) => entry.turnKey !== undefined)?.turnKey;
-      return new Set(
-        entries
-          .filter((entry) => entry.kind === "finding-updated" && entry.turnKey === turn)
-          .map((entry) => entry.findingId!),
-      );
-    }),
+    findingUpdated(entry) {
+      const transcript = transcriptOf(entry.conversationId ?? null);
+      return transcript !== undefined && findingsUpdatedThisTurn(transcript).has(entry.block.id);
+    },
     takeReveal() {
       const entryId = revealed();
       if (entryId !== null) setRevealed(null);

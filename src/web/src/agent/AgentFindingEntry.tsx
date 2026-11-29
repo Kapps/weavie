@@ -38,7 +38,7 @@ export function AgentFindingEntry(props: {
           block={pinned().block}
           // One pin of this row: a correction's path and table start from their own pick, sort and filters.
           pin={`${props.entry.id}:${pinned().revision}`}
-          rowId={props.entry.id}
+          entry={props.entry}
           session={props.session}
         />
       )}
@@ -49,11 +49,11 @@ export function AgentFindingEntry(props: {
 function FindingCard(props: {
   block: AgentBlock;
   pin: string;
-  rowId: string;
+  entry: AgentBlockTranscriptEntry;
   session: ClientSession;
 }): JSX.Element {
   // Held by row, so a finding pinned under the id of one a refused turn took away starts closed.
-  const [open, setOpen] = findingOpen(props.session, props.rowId);
+  const [open, setOpen] = findingOpen(props.session, props.entry.id);
   let card: HTMLElement | undefined;
   let head: HTMLButtonElement | undefined;
   let commentButton: HTMLButtonElement | undefined;
@@ -61,18 +61,13 @@ function FindingCard(props: {
   const toggle = (): void => {
     if (setOpen(!open())) requestAnimationFrame(() => head?.scrollIntoView({ block: "nearest" }));
   };
-  const updated = () => agentPaneModel(props.session)?.updatedFindings().has(props.block.id);
   const label = (): JSX.Element => (
-    <span class="agent-finding-main">
-      <span class="agent-finding-labels">
-        <span class="agent-entry-label">Finding</span>
-        <span class="agent-finding-id">{props.block.id}</span>
-        <Show when={updated()}>
-          <span class="agent-finding-updated-mark">Updated this turn</span>
-        </Show>
-      </span>
-      <span class="agent-finding-title">{props.block.title}</span>
-    </span>
+    <FindingLabel
+      label="Finding"
+      id={props.block.id}
+      text={props.block.title}
+      updated={agentPaneModel(props.session)?.findingUpdated(props.entry) ?? false}
+    />
   );
   // What the card opens to: the call path, chart and table Weavie draws, over the agent's markdown.
   const evidence = () => {
@@ -176,31 +171,57 @@ export function AgentFindingUpdatedEntry(props: {
   entry: AgentTranscriptEntry;
   session: ClientSession;
 }): JSX.Element {
+  const label = (): JSX.Element => (
+    <FindingLabel
+      label={props.entry.label}
+      id={props.entry.findingId!}
+      text={props.entry.text}
+      updated={false}
+    />
+  );
   return (
     <article class="agent-entry agent-finding agent-finding-updated ui-card">
-      <button
-        type="button"
-        class={HEAD}
-        title={SHOW + keyHint(CommandIds.showAgentFinding)}
-        onClick={() =>
-          void runCommandInSessionWithFeedback(props.session, CommandIds.showAgentFinding, {
-            id: props.entry.findingId,
-          })
-        }
-      >
-        <span class="agent-finding-main">
-          <span class="agent-finding-labels">
-            <span class="agent-entry-label">{props.entry.label}</span>
-            <span class="agent-finding-id">{props.entry.findingId}</span>
+      {/* Show Finding knows the primary conversation's findings, so a side conversation's row is a line. */}
+      <Show when={!props.entry.conversationId} fallback={<div class={HEAD}>{label()}</div>}>
+        <button
+          type="button"
+          class={HEAD}
+          title={SHOW + keyHint(CommandIds.showAgentFinding)}
+          onClick={() =>
+            void runCommandInSessionWithFeedback(props.session, CommandIds.showAgentFinding, {
+              id: props.entry.findingId,
+            })
+          }
+        >
+          {label()}
+          <span class="agent-finding-edge agent-finding-toggle">
+            <span class="ui-icon">
+              <ArrowUp />
+            </span>
           </span>
-          <span class="agent-finding-title">{props.entry.text}</span>
-        </span>
-        <span class="agent-finding-edge agent-finding-toggle">
-          <span class="ui-icon">
-            <ArrowUp />
-          </span>
-        </span>
-      </button>
+        </button>
+      </Show>
     </article>
+  );
+}
+
+// What a finding's card and the row of its correction both read as: the label and id over one sentence.
+function FindingLabel(props: {
+  label: string;
+  id: string;
+  text: string | null;
+  updated: boolean;
+}): JSX.Element {
+  return (
+    <span class="agent-finding-main">
+      <span class="agent-finding-labels">
+        <span class="agent-entry-label">{props.label}</span>
+        <span class="agent-finding-id">{props.id}</span>
+        <Show when={props.updated}>
+          <span class="agent-finding-updated-mark">Updated this turn</span>
+        </Show>
+      </span>
+      <span class="agent-finding-title">{props.text}</span>
+    </span>
   );
 }

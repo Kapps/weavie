@@ -105,8 +105,8 @@ sequenceDiagram
   back when the finding leaves, without rendering the prose again. Pressing it runs `weavie.agent.showFinding`, which
   shows the pane, opens the card and asks for its row once (`AgentPaneModel.reveal`, `takeReveal`).
 - **Web.** A `finding` row is a transcript entry like any block's. `AgentFindingEntry` draws its card from the
-  block's latest state alone, never the row's first title. Its mark comes from the latest turn's `findingUpdate`
-  rows (`AgentPaneModel.updatedFindings`), so no block records a turn. The block store holds whether each row's card is open
+  block's latest state alone, never the row's first title. Its mark comes from the `findingUpdate` rows of
+  its conversation's latest turn (`AgentPaneModel.findingUpdated`), so no block records a turn. The block store holds whether each row's card is open
   and the frame picked in its call path.
 
 A subagent's pin is discarded with a notice, as its blocks are.
@@ -120,8 +120,11 @@ its turn.
 
 - A correction made in a turn that is then refused or rewound stays, as with `updateBlock`: that turn's row and
   the card's mark go, and the finding keeps what the correction pinned.
-- Two pins of a new id sent in one batch are both checked as first pins, so the one that lands second replaces the
-  first with no `change` and leaves no row.
+- Two pins of a new id sent in one batch are both checked as first pins. The one that lands second is not applied,
+  with a notice, though its result told the agent it was pinned.
+- A side conversation's correction row is a line, not a control: `weavie.agent.showFinding` knows the primary
+  conversation's findings.
+- The mark follows turns, not reading: a turn the agent starts itself, such as a wake-up, clears it too.
 - The tool-argument size cap of the block tools applies to a pin; nothing else limits a finding's title or detail.
 - A call path has 2 to 20 frames. Its title and each frame's token, text and flag hold at most 2,000 characters, a
   frame's excerpt at most 8,000, and a cited file at most 2 MiB.

@@ -164,6 +164,7 @@ public sealed class AgentBlockTests {
 		Assert.Equal((null, "Now second."), (((AgentBlockOperation.Pin)first).Change, ((AgentBlockOperation.Pin)second).Change));
 		Assert.StartsWith("Finding 'a' is already pinned, so this pin replaces it. Say what changed in one sentence in 'change'",
 			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = "Third", Change = " " }, finding, NoFiles())).Message, StringComparison.Ordinal);
+		Assert.Null(AgentBlockRules.Apply(finding, first, 3));
 		Assert.Null(AgentBlockRules.Apply(chart, first, 3));
 		Assert.Equal("'a' is a chart you showed; pin the finding under another id.",
 			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = "x" }, chart, NoFiles())).Message);

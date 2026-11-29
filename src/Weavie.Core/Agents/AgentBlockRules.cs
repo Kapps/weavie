@@ -99,7 +99,7 @@ public static partial class AgentBlockRules {
 	public static AgentBlock? Apply(AgentBlock? current, AgentBlockOperation operation, long nowMs) {
 		ArgumentNullException.ThrowIfNull(operation);
 		if (operation is AgentBlockOperation.Show show) return current is null ? show.Block : null;
-		if (operation is AgentBlockOperation.Pin pin) return Repin(current, pin.Block, nowMs);
+		if (operation is AgentBlockOperation.Pin pin) return Repin(current, pin, nowMs);
 		if (operation is AgentBlockOperation.Walkthrough changes) return AgentWalkthroughRules.Apply(current, changes, nowMs);
 		var request = ((AgentBlockOperation.Update)operation).Request;
 		if (current is null || current.Chart is null && current.Table is null) return null;

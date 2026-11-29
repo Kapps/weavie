@@ -267,12 +267,14 @@ test("a question about code sits under the line it was asked about", async ({ pa
   expect(await top(question)).toBeLessThan(await top(next));
 });
 
+// Flaked 2026-11-29 10:19 UTC (https://github.com/Kapps/weavie/actions/runs/46250860133/job/141309985624): Stop landed
+// while the side session was still opening, which by design fails the card; the test now stops a running turn.
 test("a BTW card's Stop ends its turn and leaves the main conversation alone", async ({ page }) => {
   const surface = await createAcpSession(page, "walkthrough-stop-btw");
   await submitAcpDraft(surface, "/btw hold");
   const aside = surface.locator("[data-agent-aside]");
   const stop = aside.getByRole("button", { name: "Stop", exact: true });
-  await expect(stop).toBeVisible();
+  await expect(aside).toContainText("Waiting for steering");
   // Playwright clicks a transparent button, so its opacity is what proves a reader can see it.
   await expect(stop).toHaveCSS("opacity", "1");
   await stop.click();

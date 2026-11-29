@@ -22,7 +22,7 @@ public sealed class HostCoreStructuredAttachmentTests {
 			kind = "prompt",
 			commandName = "",
 			attachmentIds = Array.Empty<string>(),
-			anchor = new { path = "/w/a.cs", place = "1.1-1.4", quote = "two\nlines", card = "ask" },
+			anchor = new { path = "/w/a.cs", place = "1:1-1:4", quote = "two\nlines", card = "ask" },
 		});
 
 		var refused = host.Bridge.LastEvent(session.Address, "agent", "submissionState")!.Value;

@@ -22,6 +22,7 @@ import { SESSION_FILE_SCHEME, sessionUriHostPath } from "../session-uri";
 /** An anchor in a file, which an inline reply has. */
 export type FileAnchor = AgentAnchor & { path: string };
 type CardState = "expanded" | "collapsed" | "dismissed";
+type SavedReply = InlineReply & { dismissed: boolean };
 
 /** A prompt sent from a selection in a file, answered under the code it was asked about. */
 export interface InlineReply {
@@ -54,8 +55,10 @@ function locateAnchor(model: monaco.editor.ITextModel, anchor: AgentAnchor): mon
   const count = model.getLineCount();
   const holds = (line: number): boolean =>
     line >= 1 && line <= count && model.getLineContent(line).includes(anchor.quote);
+  // From where the range was, inside the file as it is now.
+  const origin = Math.min(range.endLineNumber, count);
   for (let away = 0; away < count; away++) {
-    const line = [range.endLineNumber - away, range.endLineNumber + away].find(holds);
+    const line = [origin - away, origin + away].find(holds);
     if (line !== undefined) return model.validateRange(range.delta(line - range.endLineNumber));
   }
   return null;
@@ -99,15 +102,13 @@ const owned = createSessionOwnedResource(
       const [intents, setIntents] = createSignal<
         ReadonlyMap<string, { state: CardState; from: CardState }>
       >(new Map());
-      // The cards whose prompts the transcript holds; a transcript reloading keeps the last it had.
-      const saved = createMemo<readonly InlineReply[]>(
+      // The cards whose prompts the transcript holds, dismissed ones too, so a prompt that lands already dismissed
+      // still counts as landed; a transcript reloading keeps the last it had.
+      const saved = createMemo<readonly SavedReply[]>(
         (previous) => {
           const pane = agentPaneModel(session);
           if (pane === null || !pane.historyComplete()) return previous;
-          const cards = new Map<
-            string,
-            InlineReply & { followUps: string[]; dismissed: boolean }
-          >();
+          const cards = new Map<string, SavedReply & { followUps: string[] }>();
           for (const entry of pane.transcript().entries) {
             const { anchor, submissionId } = entry;
             if (anchor?.path == null || submissionId === undefined) continue;
@@ -123,29 +124,31 @@ const owned = createSessionOwnedResource(
               });
             else cards.get(anchor.card)?.followUps.push(submissionId);
           }
-          return [...cards.values()].filter((card) => !card.dismissed);
+          return [...cards.values()];
         },
-        EMPTY,
-        { equals: sameReplies },
+        [],
+        {
+          equals: (a, b) =>
+            sameReplies(a, b) && a.every((reply, index) => reply.dismissed === b[index]!.dismissed),
+        },
       );
       const list = createMemo(
         (): readonly InlineReply[] => {
           const waiting = asked();
           const known = new Set(saved().map((reply) => reply.id));
-          return [...saved(), ...sent().filter((reply) => !known.has(reply.id))].flatMap(
-            (reply) => {
-              const state = intents().get(reply.id)?.state;
-              return state === "dismissed"
-                ? []
-                : [
-                    {
-                      ...reply,
-                      followUps: [...reply.followUps, ...(waiting.get(reply.id) ?? [])],
-                      collapsed: state === undefined ? reply.collapsed : state === "collapsed",
-                    },
-                  ];
-            },
-          );
+          const shown = saved().filter((reply) => !reply.dismissed);
+          return [...shown, ...sent().filter((reply) => !known.has(reply.id))].flatMap((reply) => {
+            const state = intents().get(reply.id)?.state;
+            return state === "dismissed"
+              ? []
+              : [
+                  {
+                    ...reply,
+                    followUps: [...reply.followUps, ...(waiting.get(reply.id) ?? [])],
+                    collapsed: state === undefined ? reply.collapsed : state === "collapsed",
+                  },
+                ];
+          });
         },
         EMPTY,
         { equals: sameReplies },
@@ -293,9 +296,13 @@ const owned = createSessionOwnedResource(
 );
 
 // A card's state as the transcript has it; one it doesn't hold reads as dismissed.
-function savedState(saved: readonly InlineReply[], id: string): CardState {
+function savedState(saved: readonly SavedReply[], id: string): CardState {
   const card = saved.find((reply) => reply.id === id);
-  return card === undefined ? "dismissed" : card.collapsed ? "collapsed" : "expanded";
+  return card === undefined || card.dismissed
+    ? "dismissed"
+    : card.collapsed
+      ? "collapsed"
+      : "expanded";
 }
 
 function withoutFollowUps(
@@ -376,10 +383,11 @@ export function dismissInlineRepliesOn(session: ClientSession, uri: monaco.Uri):
   owned.get(session)?.dismiss((reply) => reply.anchor.path === path);
 }
 
-// The code `reply` is about where it is shown, or null while it isn't shown or once it has been deleted.
+// The code `reply` is about where it is shown, or null while it isn't shown, once it has been deleted, or when the
+// card only stands where its code was.
 function codeOf(session: ClientSession, reply: InlineReply) {
   const held = owned.get(session)?.marks.get(reply.id);
-  const range = held === undefined ? null : held.model.getDecorationRange(held.mark);
+  const range = held === undefined || held.moved ? null : held.model.getDecorationRange(held.mark);
   return range === null || range.isEmpty() ? null : { model: held!.model, range };
 }
 

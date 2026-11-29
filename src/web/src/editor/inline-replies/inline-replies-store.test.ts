@@ -48,9 +48,9 @@ vi.mock("../../agent/composer-store", () => ({
     _session: unknown,
     _key: string,
     anchor: unknown,
-    _selection: unknown,
+    selection: unknown,
     sent: (id: string) => void,
-  ) => ({ setOpen: () => {}, sent, anchor }),
+  ) => ({ setOpen: () => {}, sent, anchor, selection }),
 }));
 vi.mock("../../notify/notify", () => ({ notify: () => {} }));
 vi.mock("../editor-context", () => ({ editorContexts: { get: () => host.connection } }));
@@ -387,6 +387,26 @@ describe("inline replies", () => {
 
     shifted.replaceText("nothing\nlike it\nnow");
     expect(placeReply(session, reply, shifted.model)).toEqual({ line: 2, moved: true });
+    // A card standing where its code was sends no code with a follow-up.
+    const box = inlineFollowUp(session, reply) as unknown as { selection: () => unknown };
+    expect(box.selection()).toBeNull();
+  });
+
+  it("finds its code in a file now shorter than the line it was on", () => {
+    const { session, load, prompt } = openSession();
+    load(prompt("ask", anchorOn(200, "ask"), undefined));
+    const short = openModel("weavie-file", "a\nline 200\nb");
+    expect(placeReply(session, inlineReplies(session)[0]!, short.model)).toEqual({
+      line: 2,
+      moved: false,
+    });
+  });
+
+  it("stays dismissed when its prompt lands already dismissed, as after a reconnect", () => {
+    const { session, load, prompt } = openSession();
+    add(session, openModel().model, 3, "ask");
+    load(prompt("ask", anchorOn(3, "ask"), "dismissed"));
+    expect(ids(session)).toEqual([]);
   });
 
   it("is collapsed and dismissed by command: the one named, else the one in view nearest the cursor", () => {

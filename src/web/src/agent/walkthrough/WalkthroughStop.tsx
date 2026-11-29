@@ -77,7 +77,7 @@ export interface StopContext {
   root: string;
   files: readonly WalkthroughFile[];
   source: (hash: string) => Promise<string>;
-  open: (code: WalkthroughCode, copy: string) => Promise<BlockModel>;
+  open: (code: WalkthroughCode, copy: string, asCopy: boolean) => Promise<BlockModel>;
   /** The questions asked at `place`, as cards. */
   questionsAt: (place: string) => JSX.Element;
   /** The question cards for code block `index` of stop `stopId`, by the copy's line. */
@@ -187,6 +187,7 @@ export function WalkthroughStop(props: {
           </div>
         )}
       </Show>
+      {props.context.questionsAt(place("predict"))}
     </section>
   );
 }
@@ -203,56 +204,78 @@ function CodeBlock(props: {
   const [notices, setNotices] = createSignal<readonly string[]>([]);
   const foldKey = (from: number) => `${props.stopId}/${props.index}/${from}`;
   onMount(() => {
-    let dispose: (() => void) | null = null;
+    let release: (() => void) | null = null;
+    let builds = 0;
     let disposed = false;
+    // Builds the block again from the file as it is now; a build a later one replaced releases itself.
+    const build = (): void => {
+      const generation = ++builds;
+      release?.();
+      release = null;
+      const cited = props.context.files.find((file) => file.path === props.code.path);
+      if (cited === undefined) return;
+      void createWalkthroughCode({
+        mount,
+        code: props.code,
+        file: cited,
+        source: props.context.source,
+        open: props.context.open,
+        remount: () => queueMicrotask(build),
+        openFolds: () =>
+          new Set(
+            (props.code.folds ?? [])
+              .filter((fold) => props.context.openFolds().has(foldKey(fold.from)))
+              .map((fold) => fold.from),
+          ),
+        toggleFold: (from) => props.context.toggleFold(foldKey(from)),
+        questions: () => props.context.codeQuestions(props.stopId, props.index, props.code),
+        actions: props.context.actions,
+        onSelect: (text, quote, line, point) =>
+          props.context.onCodeSelect(
+            codePlace(props.stopId, props.index, props.code, line),
+            text,
+            quote,
+            point,
+          ),
+        onNotices: setNotices,
+      }).then(
+        (built) => {
+          if (disposed || generation !== builds) built();
+          else release = built;
+        },
+        (error: unknown) =>
+          setNotices([
+            error instanceof Error ? error.message : `Couldn't show this code: ${String(error)}`,
+          ]),
+      );
+    };
     const observer = new IntersectionObserver(
       (records) => {
-        if (!records.some((record) => record.isIntersecting) || dispose !== null) return;
+        if (!records.some((record) => record.isIntersecting) || builds > 0) return;
         observer.disconnect();
-        const cited = props.context.files.find((file) => file.path === props.code.path);
-        if (cited === undefined) return;
-        void createWalkthroughCode({
-          mount,
-          code: props.code,
-          file: cited,
-          source: props.context.source,
-          open: props.context.open,
-          openFolds: () =>
-            new Set(
-              (props.code.folds ?? [])
-                .filter((fold) => props.context.openFolds().has(foldKey(fold.from)))
-                .map((fold) => fold.from),
-            ),
-          toggleFold: (from) => props.context.toggleFold(foldKey(from)),
-          questions: () => props.context.codeQuestions(props.stopId, props.index, props.code),
-          actions: props.context.actions,
-          onSelect: (text, quote, line, point) =>
-            props.context.onCodeSelect(
-              codePlace(props.stopId, props.index, props.code, line),
-              text,
-              quote,
-              point,
-            ),
-          onNotices: setNotices,
-        }).then(
-          (release) => {
-            if (disposed) release();
-            else dispose = release;
-          },
-          (error: unknown) =>
-            setNotices([
-              error instanceof Error ? error.message : `Couldn't show this code: ${String(error)}`,
-            ]),
-        );
+        build();
       },
       // The tab scrolls, not the window, so a block out of its view is clipped from the window's.
       { root: frame.closest(".editor-agent-view"), rootMargin: "100% 0px" },
     );
     observer.observe(frame);
+    // A file deleted or restored while the block is built switches it between the file and the recorded copy.
+    const path = `${props.context.root}/${props.code.path}`;
+    const unwatch = props.context.session
+      .feature("files")
+      .on<{ changes: { path: string; kind: string }[] }>("changed", ({ changes }) => {
+        if (
+          builds > 0 &&
+          changes.some((change) => change.path === path && change.kind !== "updated")
+        ) {
+          build();
+        }
+      });
     onCleanup(() => {
       disposed = true;
       observer.disconnect();
-      dispose?.();
+      unwatch();
+      release?.();
     });
   });
   return (

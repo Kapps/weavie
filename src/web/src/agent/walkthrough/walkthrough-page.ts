@@ -40,18 +40,21 @@ export const walkthroughQuestions = (
       anchor.blockId === blockId && (anchor.conversationId ?? null) === conversationId,
   );
 
-/** A block's model: the live file while it exists; once it is gone, a copy of the text it recorded. */
+/** A block's model: the live file while it exists; once it is gone, or with `asCopy`, a copy of the text it recorded. */
 export function createBlockModels(
   session: ClientSession,
   scope: FileModelScope,
   root: () => string,
 ) {
-  return async (code: WalkthroughCode, copy: string): Promise<BlockModel> => {
+  return async (code: WalkthroughCode, copy: string, asCopy: boolean): Promise<BlockModel> => {
     const path = `${root()}/${code.path}`;
     const { exists } = await session
       .feature("files")
       .request<{ exists: boolean }, { path: string }>("stat", { path });
-    return { model: (await scope.open(path, exists ? null : copy)).model, deleted: !exists };
+    return {
+      model: (await scope.open(path, exists && !asCopy ? null : copy)).model,
+      deleted: !exists,
+    };
   };
 }
 
@@ -63,7 +66,7 @@ export function createBlockModels(
 export function trackCurrentStop(
   scroller: () => HTMLElement,
   sections: () => HTMLElement[],
-  count: () => number,
+  stops: () => unknown,
   onChange: (index: number) => void,
 ) {
   const [current, setCurrent] = createSignal(0);
@@ -73,7 +76,7 @@ export function trackCurrentStop(
     observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          passed.set(entry.target, entry.isIntersecting);
+          if (passed.has(entry.target)) passed.set(entry.target, entry.isIntersecting);
         }
         let at = 0;
         sections().forEach((section, index) => {
@@ -87,11 +90,21 @@ export function trackCurrentStop(
     );
     onCleanup(() => observer?.disconnect());
   });
-  // Stops an update adds are observed too.
+  // An update renders its stops afresh: their sections are observed, and the ones they replaced let go.
   createEffect(() => {
-    count();
+    stops();
     queueMicrotask(() => {
-      for (const section of sections()) observer?.observe(section);
+      const now = new Set<Element>(sections());
+      for (const section of passed.keys()) {
+        if (now.has(section)) continue;
+        observer?.unobserve(section);
+        passed.delete(section);
+      }
+      for (const section of now) {
+        if (passed.has(section)) continue;
+        passed.set(section, false);
+        observer?.observe(section);
+      }
     });
   });
   return current;

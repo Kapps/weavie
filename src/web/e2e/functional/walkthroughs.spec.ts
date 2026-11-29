@@ -190,21 +190,7 @@ test("selecting text in a walkthrough asks a side question answered under it", a
   const gist = page_.locator('[data-place="gist"]');
   await expect(gist).toContainText("random ticket");
 
-  await gist.evaluate((element) => {
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    let node = walker.nextNode();
-    while (node !== null && !node.textContent!.includes("random ticket")) node = walker.nextNode();
-    const start = node!.textContent!.indexOf("random ticket");
-    const range = document.createRange();
-    range.setStart(node!, start);
-    range.setEnd(node!, start + "random ticket".length);
-    getSelection()!.removeAllRanges();
-    getSelection()!.addRange(range);
-    element.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
-  });
-  await page.getByRole("button", { name: "Comment on Selection" }).click();
-  await page.getByRole("textbox", { name: "Comment" }).fill("Why random?");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await askAbout(page, gist, "random ticket", "Why random?");
 
   const question = page_.locator("[data-walkthrough-question]");
   await expect(question.locator(".agent-aside-head")).toContainText("Why random?");
@@ -216,7 +202,33 @@ test("selecting text in a walkthrough asks a side question answered under it", a
   await question.getByRole("button", { name: "Collapse Why random?" }).click();
   await expect(question.locator(".walkthrough-quote")).toBeHidden();
   await expect(question.locator(".agent-aside-head")).toContainText("Why random?");
+
+  // A question about the prediction is answered under it too.
+  const predict = page_.locator('[data-place="stage/predict"]');
+  await askAbout(page, predict, "parallel charts", "Why ask?");
+  const asked = page_.locator("[data-walkthrough-question]", { hasText: "Why ask?" });
+  await expect(asked).toContainText("echo: Why ask?");
+  expect((await asked.boundingBox())!.y).toBeGreaterThan((await predict.boundingBox())!.y);
 });
+
+// Selects `text` in `within` as a reader's drag does, and asks `question` about it.
+async function askAbout(page: Page, within: Locator, text: string, question: string) {
+  await within.evaluate((element, wanted) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node !== null && !node.textContent!.includes(wanted)) node = walker.nextNode();
+    const start = node!.textContent!.indexOf(wanted);
+    const range = document.createRange();
+    range.setStart(node!, start);
+    range.setEnd(node!, start + wanted.length);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+    element.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+  }, text);
+  await page.getByRole("button", { name: "Comment on Selection" }).click();
+  await page.getByRole("textbox", { name: "Comment" }).fill(question);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
 
 test("a question about code sits under the line it was asked about", async ({ page, weavie }) => {
   const { card } = await publish(page, weavie, "walkthrough-ask-code");
@@ -280,6 +292,14 @@ test("a deleted file shows the code the walkthrough recorded", async ({ page, we
   await blocks.nth(1).scrollIntoViewIfNeeded();
   await expect(blocks.nth(1).locator(".view-lines")).toContainText("stage(operation");
   await expect(blocks.nth(1).locator(".walkthrough-notice")).toHaveText(
+    "Deleted since this walkthrough recorded it",
+  );
+
+  // Restored and deleted again with the tab open, the block follows the file.
+  await writeFile(join(worktree, "claims.ts"), claims);
+  await expect(blocks.first().locator(".walkthrough-notice")).toHaveCount(0);
+  await rm(join(worktree, "claims.ts"));
+  await expect(blocks.first().locator(".walkthrough-notice")).toHaveText(
     "Deleted since this walkthrough recorded it",
   );
 });

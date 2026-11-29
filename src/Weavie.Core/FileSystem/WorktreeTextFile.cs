@@ -8,7 +8,10 @@ public sealed record WorktreeTextFile(string Path, string Text) {
 	public string[] Lines { get; } = LineDiff.SplitLines(Text);
 
 	/// <summary>The content hash that names this text wherever a copy of it is kept.</summary>
-	public string Hash => TextRevision.Of(Text);
+	public string Hash => HashOf(Text);
+
+	/// <summary>The hash a copy of <paramref name="text"/> is kept under: lowercase hex, as saved review hints have it.</summary>
+	public static string HashOf(string text) => TextRevision.Of(text).ToLowerInvariant();
 
 	/// <summary>Why lines <paramref name="from"/> to <paramref name="to"/> can't be cited, or null when the file has them.</summary>
 	public string? LinesProblem(int from, int to) => from >= 1 && to >= from && to <= Lines.Length
@@ -34,7 +37,8 @@ public sealed record WorktreeTextFile(string Path, string Text) {
 			return $"'{path}' is not a valid path.";
 		}
 		string relative = System.IO.Path.GetRelativePath(root, absolute).Replace('\\', '/');
-		if (!PathBoundary.Contains(root, absolute) || relative == ".") return $"'{path}' isn't a file inside {root}.";
+		// Physically inside: a symlinked directory or a case-only sibling can't lead the read out of the worktree.
+		if (!PhysicalPath.IsSameOrDescendant(absolute, root) || relative == ".") return $"'{path}' isn't a file inside {root}.";
 		if (!fileSystem.FileExists(absolute)) return $"'{relative}' doesn't exist.";
 		if (fileSystem.TryGetStat(absolute, out var stat) && stat.Size > maxBytes) {
 			return $"'{relative}' is {stat.Size:N0} bytes; a cited file is at most {maxBytes:N0}.";

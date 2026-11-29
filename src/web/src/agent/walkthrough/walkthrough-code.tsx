@@ -15,7 +15,7 @@ import {
 import type { WalkthroughCode, WalkthroughFile } from "../../bridge";
 import { type CodeBand, createCodeView } from "../../editor/code-view";
 import { settledContentVersion } from "../../editor/content-version";
-import { diffLines, type LineChanges, mapLine } from "../../editor/line-anchor";
+import { diffLines, type LineChanges, mapFirstLine, mapLine } from "../../editor/line-anchor";
 import { monaco } from "../../editor/monaco-setup";
 import { DiffComputer } from "../../editor/review/diff-computer";
 import { computeDiffMarkers, type DiffMarkers } from "../../editor/review/diff-markers";
@@ -50,7 +50,10 @@ interface WalkthroughCodeOptions {
   code: WalkthroughCode;
   file: WalkthroughFile;
   source: (hash: string) => Promise<string>;
-  open: (code: WalkthroughCode, copy: string) => Promise<BlockModel>;
+  /** The live file's model, or with `asCopy` (or once the file is gone) a copy holding the recorded text. */
+  open: (code: WalkthroughCode, copy: string, asCopy: boolean) => Promise<BlockModel>;
+  /** The block must be built again: the file grew too large to compare with its copy. */
+  remount: () => void;
   /** The folds the reader opened, by first line. */
   openFolds: Accessor<ReadonlySet<number>>;
   toggleFold: (from: number) => void;
@@ -59,6 +62,16 @@ interface WalkthroughCodeOptions {
   /** The reader selected `text`, ending on `line` of the recorded copy. */
   onSelect: (text: string, quote: string, line: number, point: { x: number; y: number }) => void;
   onNotices: (notices: readonly string[]) => void;
+}
+
+// Whether `live` can be compared with the recorded copy.
+function comparable(copy: string, live: string): boolean {
+  try {
+    diffLines(copy, live);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 const sameSet = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean =>
@@ -72,7 +85,12 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
     options.source(file.before),
     file.after ? options.source(file.after) : null,
   ]);
-  const { model, deleted } = await options.open(code, copy);
+  const opened = await options.open(code, copy, false);
+  const deleted = opened.deleted;
+  // A file too large to compare shows the copy it recorded, as a deleted one does.
+  const tooLarge = !deleted && !comparable(copy, opened.model.getValue());
+  const { model } = tooLarge ? await options.open(code, copy, true) : opened;
+  const copied = deleted || tooLarge;
   const view = createCodeView({
     mount,
     widgetsParent: document.body,
@@ -104,29 +122,48 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
     const openFolds = createMemo(() => options.openFolds(), new Set<number>(), {
       equals: sameSet,
     });
-    // The recorded copy mapped onto the file now; null when the file is too large to compare.
+    // The recorded copy mapped onto the file now; null once an edit makes it too large to compare.
     const map = createMemo((): LineChanges | null => {
-      if (deleted) return [];
+      if (copied) return [];
       try {
         return diffLines(copy, live());
       } catch {
         return null;
       }
     });
+    createEffect(() => {
+      if (map() === null) options.remount();
+    });
     const at = (line: number) => mapLine(map() ?? [], line);
+    // A span of the copy where it is now: from the start of its first line's replacement to its last line's end.
+    const span = (from: number, to: number) => {
+      const first = mapFirstLine(map() ?? [], from);
+      return { first, last: Math.max(first, at(to).afterLine) };
+    };
     // The live lines shown: the block, less its closed folds.
     const shown = createMemo(() => {
-      const first = at(code.from).afterLine;
-      const last = Math.max(first, at(code.to).afterLine);
+      const { first, last } = span(code.from, code.to);
       const folds = (code.folds ?? []).map((fold) => ({
         fold,
         open: openFolds().has(fold.from),
-        from: at(fold.from).afterLine,
-        to: at(fold.to).afterLine,
+        from: span(fold.from, fold.to).first,
+        to: span(fold.from, fold.to).last,
       }));
       return { first, last, folds };
     });
     const copyLines = copy.split(/\r?\n/);
+    // A question names the copy's line at or above it; its quote finds a line added or rewritten below that since,
+    // up to the next line the copy still has.
+    const questionLine = (question: QuestionCard): number => {
+      const from = at(question.line).afterLine;
+      let next = question.line + 1;
+      while (next <= copyLines.length && !at(next).exact) next++;
+      const before = next <= copyLines.length ? at(next).afterLine - 1 : model.getLineCount();
+      for (let line = from; line <= before; line++) {
+        if (model.getLineContent(line).includes(question.quote)) return line;
+      }
+      return from;
+    };
     const decorations = editor.createDecorationsCollection();
     const diffPaint = createDiffPaint(editor, (change) => editor.changeViewZones(change));
     const questions = createMemo(() => options.questions(), [], {
@@ -141,7 +178,7 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
     const [markers, setMarkers] = createSignal<DiffMarkers | "failed" | null>(null);
     createEffect(() => {
       live();
-      if (deleted || map() === null) {
+      if (copied || map() === null) {
         setMarkers(null);
         return;
       }
@@ -181,33 +218,31 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
       );
       view.setHidden(hidden, bands);
       const marks: monaco.editor.IModelDeltaDecoration[] = [];
-      const mark = (line: number, token: string, className: string): boolean => {
-        const anchor = at(line);
-        const column = anchor.exact ? model.getLineContent(anchor.afterLine).indexOf(token) : -1;
-        if (column >= 0) {
+      // Marks `token` on live line `line`, when it holds it.
+      const mark = (line: number | null, token: string, className: string): boolean => {
+        const column = line === null ? -1 : model.getLineContent(line).indexOf(token);
+        if (line !== null && column >= 0) {
           marks.push({
-            range: new monaco.Range(
-              anchor.afterLine,
-              column + 1,
-              anchor.afterLine,
-              column + 1 + token.length,
-            ),
+            range: new monaco.Range(line, column + 1, line, column + 1 + token.length),
             options: { inlineClassName: className },
           });
         }
         return column >= 0;
       };
-      const lost = (code.notes ?? []).filter(
-        (note) => !mark(note.line, note.token, "walkthrough-mark"),
-      );
-      for (const question of questions()) mark(question.line, question.quote, "walkthrough-asked");
+      const lost = (code.notes ?? []).filter((note) => {
+        const anchor = at(note.line);
+        return !mark(anchor.exact ? anchor.afterLine : null, note.token, "walkthrough-mark");
+      });
+      for (const question of questions()) {
+        mark(questionLine(question), question.quote, "walkthrough-asked");
+      }
       decorations.set(marks);
       return lost.length;
     });
     createEffect(() => {
       const notices: (string | false)[] = [
         deleted && "Deleted since this walkthrough recorded it",
-        map() === null && "Too large to compare",
+        tooLarge && "Too large to compare",
         markers() === "failed" && "Diff calculation failed",
         file.late === true && "Recorded after edits to this file began",
         afterText !== null && live() !== afterText && "Changed since this walkthrough was updated",
@@ -238,7 +273,7 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
       ];
       return list.map((card) => ({
         key: card.key,
-        afterLine: at(card.line).afterLine,
+        afterLine: card.kind === "question" ? questionLine(card) : at(card.line).afterLine,
         data: card,
       }));
     });
@@ -251,8 +286,11 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
         options.actions.clear();
         return;
       }
-      const last = quoted.range.endLineNumber;
-      const line = deleted ? last : mapLine(diffLines(live(), copy), last).afterLine;
+      // The copy's line at or above the selection's last: a line added since names the recorded line above it.
+      const toCopy = copied ? [] : diffLines(live(), copy);
+      let last = quoted.range.endLineNumber;
+      while (last > 1 && !mapLine(toCopy, last).exact) last--;
+      const line = mapLine(toCopy, last).afterLine;
       options.onSelect(selectionExcerpt(model, selection).text, quoted.quote, line, point);
     });
 

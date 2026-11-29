@@ -176,17 +176,12 @@ function Page(props: {
   });
   const sections = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>("[data-stop]")];
   const go = (index: number): void => reveal(sections()[index]);
-  const current = trackCurrentStop(
-    scroller,
-    sections,
-    () => stops().length,
-    (index) => {
-      const id = stops()[index]?.id;
-      if (id !== undefined && id !== props.view().stopId) {
-        props.setView({ stopId: id, read: [...new Set([...props.view().read, id])] });
-      }
-    },
-  );
+  const current = trackCurrentStop(scroller, sections, stops, (index) => {
+    const id = stops()[index]?.id;
+    if (id !== undefined && id !== props.view().stopId) {
+      props.setView({ stopId: id, read: [...new Set([...props.view().read, id])] });
+    }
+  });
   const own = ownOnFocus(walkthroughFocusContext, () => (delta: number) => go(current() + delta));
   highlightQuotes(() => root, placed);
 

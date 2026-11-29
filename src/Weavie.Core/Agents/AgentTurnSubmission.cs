@@ -105,10 +105,21 @@ public sealed partial record AgentAnchor(string? Path, string? ConversationId, s
 	public string? Problem() =>
 		(Path is null) == (BlockId is null) ? "An anchor names a file or a walkthrough."
 		: Path?.Length == 0 ? "An anchor's file needs a path."
+		: Path is not null && !IsLineRange(Place) ? "A file anchor's place is 'line:column-line:column', start before end."
 		: !PlaceRule().IsMatch(Place) || !PlaceRule().IsMatch(Card) ? "An anchor's place and card are up to 200 letters, digits, '.', ':', '_', '-', '@' or '/'."
 		: Quote.Trim().Length == 0 || Quote.Length > QuoteLength || Quote.Contains('\n') ? $"An anchor's quote is one line of up to {QuoteLength} characters."
 		: null;
 
 	[System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z0-9_.:@/-]{1,200}$")]
 	private static partial System.Text.RegularExpressions.Regex PlaceRule();
+
+	private static bool IsLineRange(string place) {
+		var match = LineRange().Match(place);
+		if (!match.Success) return false;
+		int[] at = [.. match.Groups.Cast<System.Text.RegularExpressions.Group>().Skip(1).Select(group => int.Parse(group.Value, System.Globalization.CultureInfo.InvariantCulture))];
+		return at.All(value => value >= 1) && (at[0], at[1]).CompareTo((at[2], at[3])) <= 0;
+	}
+
+	[System.Text.RegularExpressions.GeneratedRegex("^([0-9]{1,9}):([0-9]{1,9})-([0-9]{1,9}):([0-9]{1,9})$")]
+	private static partial System.Text.RegularExpressions.Regex LineRange();
 }

@@ -58,6 +58,8 @@ public sealed class AcpWalkthroughTests {
 		Assert.Contains(fixture.Sessions.ReadMessages("fake", fixture.Workspace), message => message.Type == "side-conversation-started" && message.Anchor == anchor);
 		Assert.Equal("That walkthrough is no longer shown.", Assert.Throws<InvalidOperationException>(() =>
 			fixture.Session.AskAside(AgentTurnSubmission.Prompt("Why?") with { Anchor = new(null, null, "gone", "problem", "x", "ask-2") })).Message);
+		Assert.Throws<ArgumentException>(() =>
+			fixture.Session.AskAside(AgentTurnSubmission.Prompt("Why?") with { Anchor = new("A.cs", null, null, "1:1-1:5", "x", "ask-3") }));
 	}
 
 	[Fact]

@@ -92,7 +92,7 @@ public interface IStructuredAgentSideConversations {
 	/// <summary>Continues one exact side conversation without adding either message to the primary transcript.</summary>
 	void ReplyAside(string conversationId, AgentTurnSubmission submission);
 
-	/// <summary>Stops the turn side conversation <paramref name="conversationId"/> is working on; one not working is left alone.</summary>
+	/// <summary>Stops the turn nested conversation <paramref name="conversationId"/>, a side question or one a workflow owns, is working on; one not working is left alone.</summary>
 	void StopAside(string conversationId);
 }
 

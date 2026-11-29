@@ -1,5 +1,4 @@
 using Weavie.Core.Agents;
-using Weavie.Core.Changes;
 using Weavie.Core.FileSystem;
 using Xunit;
 
@@ -25,6 +24,19 @@ public sealed class WalkthroughCaptureTests : IDisposable {
 	}
 
 	[Fact]
+	public void RefusesAFileReachedThroughALinkOutOfTheWorktree() {
+		string outside = Directory.CreateTempSubdirectory("weavie-outside-").FullName;
+		try {
+			File.WriteAllText(Path.Combine(outside, "secret.txt"), "secret\n");
+			Directory.CreateSymbolicLink(Path.Combine(_root, "linked"), outside);
+
+			Assert.Equal($"'linked/secret.txt' isn't a file inside {_root}.", Error("linked/secret.txt", _ => false));
+		} finally {
+			Directory.Delete(outside, recursive: true);
+		}
+	}
+
+	[Fact]
 	public void AFileWithUnkeptAgentEditsIsLate() {
 		File.WriteAllText(Path.Combine(_root, "a.cs"), "class A {}\n");
 		string? asked = null;
@@ -34,7 +46,7 @@ public sealed class WalkthroughCaptureTests : IDisposable {
 
 		Assert.True(Assert.Single(reads.Files).Late);
 		Assert.Equal(Path.Combine(_root, "a.cs"), asked);
-		Assert.Equal(("a.cs", TextRevision.Of("class A {}\n")), (cited.Path, cited.Hash));
+		Assert.Equal(("a.cs", WorktreeTextFile.HashOf("class A {}\n")), (cited.Path, cited.Hash));
 		Assert.Same(cited, reads.Cite("a.cs", "again"));
 		Assert.Equal("class A {}\n", reads.Sources[cited.Hash]);
 	}

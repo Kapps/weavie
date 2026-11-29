@@ -25,7 +25,9 @@ public sealed partial class AcpAgentSession {
 			EnsureConversationAdmission();
 			var primary = _primary;
 			EnsureSideConversationSupport(primary);
-			if (submission.Anchor is { BlockId: { } blockId } anchor) {
+			if (submission.Anchor is { } anchor) {
+				// A side question is anchored only in a walkthrough; a file's lines are asked of the conversation itself.
+				if (anchor.BlockId is not { } blockId) throw new ArgumentException("A side question's anchor names a walkthrough.", nameof(submission));
 				if (Output.View(_definition.Id, anchor.ConversationId).Block(blockId)?.Walkthrough is null) {
 					throw new InvalidOperationException("That walkthrough is no longer shown.");
 				}
@@ -62,7 +64,8 @@ public sealed partial class AcpAgentSession {
 	public void StopAside(string conversationId) {
 		ArgumentException.ThrowIfNullOrEmpty(conversationId);
 		lock (_turnTransitionGate) {
-			if (_sides.GetValueOrDefault(conversationId) is { Conversation: { Live: true, HasWork: true } conversation }) conversation.Interrupt();
+			// Any nested card's conversation: a side question, or one a workflow owns.
+			if (NestedConversation(conversationId) is { Live: true, HasWork: true } conversation) conversation.Interrupt();
 		}
 	}
 

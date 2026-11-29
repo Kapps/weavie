@@ -97,7 +97,8 @@ public static class AgentWalkthroughRules {
 					break;
 				case AgentWalkthroughChange.AddStop add:
 					int at = add.After is null ? stops.Count : stops.FindIndex(stop => stop.Id == add.After) + 1;
-					if (at == 0 || stops.Any(stop => stop.Id == add.Stop.Id)) return null;
+					// Another update may have added stops since this one was checked.
+					if (at == 0 || stops.Count >= AgentWalkthroughLimits.Stops || stops.Any(stop => stop.Id == add.Stop.Id)) return null;
 					stops.Insert(at, add.Stop);
 					walkthrough = walkthrough with { Stops = stops };
 					break;

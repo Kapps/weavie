@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Weavie.Core.Agents;
-using Weavie.Core.Changes;
 using Weavie.Core.FileSystem;
 using Xunit;
 
@@ -37,7 +36,7 @@ public sealed class AgentWalkthroughRulesTests {
 	public void PublishChecksEveryAnchorAndKeepsTheCopy() {
 		_edited.Add("/repo/Claims.cs");
 		var show = AgentWalkthroughRules.Publish(Request(Published), null, Reads());
-		string hash = TextRevision.Of(Claims);
+		string hash = WorktreeTextFile.HashOf(Claims);
 
 		var walkthrough = show.Block.Walkthrough!;
 		Assert.Equal("walkthrough", show.Block.Kind);
@@ -99,7 +98,7 @@ public sealed class AgentWalkthroughRulesTests {
 		Assert.Equal(("changed", "added"), (walkthrough.Stops[0].Effect, walkthrough.Stops[1].Effect));
 		Assert.Equal("Holding", walkthrough.Stops[0].Title);
 		var file = Assert.Single(walkthrough.Files);
-		Assert.Equal((TextRevision.Of(Claims), TextRevision.Of(edited)), (file.Before, file.After));
+		Assert.Equal((WorktreeTextFile.HashOf(Claims), WorktreeTextFile.HashOf(edited)), (file.Before, file.After));
 		Assert.Equal(edited, update.Sources[file.After!]);
 		Assert.Null(Assert.Single(walkthrough.Stops[0].Code[0].Notes!).Was);
 	}
@@ -153,6 +152,24 @@ public sealed class AgentWalkthroughRulesTests {
 
 		Assert.Null(AgentWalkthroughRules.Apply(without, update, 1));
 		Assert.Null(AgentWalkthroughRules.Apply(null, update, 1));
+	}
+
+	[Fact]
+	public void AnAddedStopPastTheLimitDropsTheUpdate() {
+		var block = Publish();
+		var update = AgentWalkthroughRules.Update(Request("""
+			{"id":"claims","change":"c","stops":[{"id":"late","name":"Late","title":"Late","lead":"Read it.",
+			 "code":[{"path":"Claims.cs","from":1,"to":2}]}]}
+			"""), block, Reads());
+		var stop = block.Walkthrough!.Stops[0];
+		// Other updates filled the walkthrough after this one was checked.
+		var full = block with {
+			Walkthrough = block.Walkthrough with {
+				Stops = [.. Enumerable.Range(0, AgentWalkthroughLimits.Stops).Select(index => stop with { Id = $"s{index}" })],
+			}
+		};
+
+		Assert.Null(AgentWalkthroughRules.Apply(full, update, 1));
 	}
 
 	[Fact]

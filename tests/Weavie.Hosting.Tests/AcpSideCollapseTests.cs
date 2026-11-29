@@ -47,7 +47,7 @@ public sealed class AcpSideCollapseTests {
 	[Fact]
 	public async Task APromptKeepsItsAnchorAndItsReplyCardsStateIsJournalled() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
-		var anchor = new AgentAnchor("/w/a.cs", null, null, "3.1-4.9", "int b;", "ask-1");
+		var anchor = new AgentAnchor("/w/a.cs", null, null, "3:1-4:9", "int b;", "ask-1");
 		fixture.Session.Submit(AgentTurnSubmission.Prompt("Why?") with { Id = "ask-1", Anchor = anchor });
 		await fixture.WaitForMessageAsync(message => message.Type == "turn-completed");
 

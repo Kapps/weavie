@@ -17,7 +17,7 @@ function toAgentTranscript(messages: readonly AgentPaneUpdate[]) {
 
 describe("toAgentTranscript", () => {
   it("gives a prompt its anchor and its card's last state, wherever that state's row sits", () => {
-    const anchor = { path: "/w/a.ts", place: "1.1-1.4", quote: "a()", card: "u1" };
+    const anchor = { path: "/w/a.ts", place: "1:1-1:4", quote: "a()", card: "u1" };
     const state = (status: string) => ({
       type: "reply-card",
       providerId: "acp",

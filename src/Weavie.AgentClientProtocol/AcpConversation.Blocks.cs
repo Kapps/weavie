@@ -3,7 +3,7 @@ using Weavie.Core.Agents;
 namespace Weavie.AgentClientProtocol;
 
 // A block tool's result carries a token Weavie wrote; the conversation that sees it on its own tool row turns that
-// row into the block (show, first pin) or removes it (update, re-pin). See docs/specs/acp-rich-content/design.md.
+// row into the block (show, first pin), into what a re-pin changed, or removes it (update). See docs/specs/acp-rich-content/design.md.
 internal sealed partial class AcpConversation {
 	private void BindBlocks() {
 		if (_ownsBinding) _binding.Tools.Blocks.Bind(_port.Block, _port.Dashboard);
@@ -31,17 +31,11 @@ internal sealed partial class AcpConversation {
 			AgentBlockOperation.Pin pin when _port.Block(pin.Id) is null => pin.Block,
 			_ => null,
 		};
-		var row = created is null
-			? retraction
-			: ToolMessage(tool) with {
-				Type = "item-completed",
-				ItemType = "block",
-				Category = created.Kind,
-				Summary = created.Title,
-				BlockId = created.Id,
-				Text = null,
-				Content = null,
-			};
+		var shown = ToolMessage(tool) with { Type = "item-completed", BlockId = operation.Id, Summary = null, Text = null, Content = null };
+		// A replaced finding keeps its row above; its pin's row says what changed, at the turn that changed it.
+		var row = created is not null ? shown with { ItemType = "block", Category = created.Kind, Summary = created.Title }
+			: operation is AgentBlockOperation.Pin { Change: { } change } ? shown with { ItemType = AgentBlockReferences.FindingUpdate, Category = null, Text = change }
+			: retraction;
 		var rows = operation is AgentBlockOperation.Show { Dashboard: { } dashboard }
 			? AgentDashboards.Rows(_port.Dashboard(dashboard.Id), dashboard, row)
 			: AgentDashboards.Loose(row);

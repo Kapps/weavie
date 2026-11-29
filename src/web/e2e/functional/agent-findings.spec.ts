@@ -5,19 +5,23 @@ import { expectRevealed, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
-const pin = (title: string, detail?: string): string =>
-  `block:claude:pinFinding:${JSON.stringify({ id: "cause", title, ...(detail ? { detail } : {}) })}`;
+const pin = (title: string, detail?: string, change?: string): string =>
+  `block:claude:pinFinding:${JSON.stringify({ id: "cause", title, ...(detail ? { detail } : {}), ...(change ? { change } : {}) })}`;
 
-test("a pinned finding is a card where it was pinned, opens to its detail, and is replaced in place", async ({
+test("a pinned finding is a card where it was pinned, opens to its detail, and is replaced in place with a row that says what changed", async ({
   page,
 }) => {
   const surface = await createAcpSession(page, "agent-findings");
-  const card = surface.locator(".agent-finding");
+  const card = surface.locator(".agent-finding:not(.agent-finding-updated)");
+  const updated = surface.locator(".agent-finding-updated");
+  const mark = card.locator(".agent-finding-updated-mark");
 
   await submitAcpDraft(
     surface,
     pin("The review opens with no merge check.", "`ReadOperationAsync` has **one** caller."),
   );
+  await expect(card.locator(".agent-finding-id")).toHaveText("cause");
+  await expect(mark).toHaveCount(0);
 
   await expect(card.locator(".agent-finding-title")).toHaveText(
     "The review opens with no merge check.",
@@ -30,9 +34,23 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and i
   await card.getByRole("button", { expanded: false }).click();
   await expect(card.locator(".agent-finding-detail strong")).toHaveText("one");
 
-  await submitAcpDraft(surface, pin("The review checks for a merge, but too late."));
+  await submitAcpDraft(
+    surface,
+    pin(
+      "The review checks for a merge, but too late.",
+      undefined,
+      "It does check, after the read.",
+    ),
+  );
 
   await expect(card).toHaveCount(1);
+  await expect(mark).toHaveText("Updated this turn");
+  await expect(updated.locator(".agent-finding-id")).toHaveText("cause");
+  await expect(updated.locator(".agent-finding-title")).toHaveText(
+    "It does check, after the read.",
+  );
+  await updated.getByRole("button").click();
+  await expect(card).toBeInViewport();
   await expect(card.locator(".agent-finding-title")).toHaveText(
     "The review checks for a merge, but too late.",
   );
@@ -41,9 +59,15 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and i
   await expect(card).not.toHaveAttribute("data-open");
 
   await page.reload();
-  await expect(page.locator('[data-surface="structured-agent"] .agent-finding-title')).toHaveText(
+  await expect(card.locator(".agent-finding-title")).toHaveText(
     "The review checks for a merge, but too late.",
   );
+  await expect(updated).toHaveCount(1);
+  // The mark is for the turn being read: the next one clears it.
+  await expect(mark).toHaveCount(1);
+  await submitAcpDraft(surface, "and now?");
+  await expect(mark).toHaveCount(0);
+  await expect(updated).toHaveCount(1);
 });
 
 test("a finding takes a comment whole, or on words highlighted in its detail", async ({ page }) => {
@@ -195,7 +219,7 @@ test("a finding opens to its call path, chart and table, and a frame's file open
 }) => {
   const surface = await createAcpSession(page, "finding-evidence");
   await writeFile(join(sessionWorktrees(weavie.workspace)[0]!, "startup.ts"), startup);
-  const card = surface.locator(".agent-finding");
+  const card = surface.locator(".agent-finding:not(.agent-finding-updated)");
   const frames = card.locator(".agent-call-frame");
   const pin = (finding: object): string => `block:claude:pinFinding:${JSON.stringify(finding)}`;
 
@@ -236,7 +260,7 @@ test("a finding opens to its call path, chart and table, and a frame's file open
   // A correction is another path: its own flagged frame is picked and its table is unsorted, whatever the user did to the one it replaced.
   await card.locator(".agent-table-sort").first().dblclick();
   await expect(card.locator(".agent-table-row").first()).toContainText("b");
-  await submitAcpDraft(surface, pin(evidence));
+  await submitAcpDraft(surface, pin({ ...evidence, change: "Pinned again." }));
   await expect(frames.nth(1)).toHaveAttribute("data-picked", "");
   await expect(card.locator(".agent-table-row").first()).toContainText("a");
 });

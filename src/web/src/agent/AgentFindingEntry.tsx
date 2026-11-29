@@ -1,12 +1,13 @@
-import { MessageSquare, Minus, Plus } from "lucide-solid";
+import { ArrowUp, MessageSquare, Minus, Plus } from "lucide-solid";
 import { type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
 import type { AgentBlock, ClientSession } from "../bridge";
 import { keyHint } from "../commands/key-hint";
+import { runCommandInSessionWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { AgentBlockContent } from "./AgentBlockContent";
 import { AgentCallPath } from "./AgentCallPath";
 import { AgentMarkdown } from "./AgentMarkdown";
-import type { AgentBlockTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import type { AgentBlockTranscriptEntry, AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { chartHeight } from "./agent-block-layout";
 import { ownCommandOnFocus } from "./agent-command-owner";
 import { installTextSelection, selectionLabel } from "./agent-reply-selection";
@@ -14,10 +15,12 @@ import { AgentRowContext } from "./agent-row-context";
 import { agentBlock, findingOpen } from "./block-store";
 import type { AgentSelection } from "./composer-state";
 import { FindingMentions } from "./finding-mentions";
+import { agentPaneModel } from "./pane-store";
 import "./agent-findings.css";
 
 const HEAD = "ui-row ui-row-stack agent-finding-head";
 const COMMENT = "Comment on Finding";
+const SHOW = "Show Finding";
 
 /**
  * A pinned finding where the agent pinned it: its title, always shown, over the evidence the user opens. It draws
@@ -58,9 +61,16 @@ function FindingCard(props: {
   const toggle = (): void => {
     if (setOpen(!open())) requestAnimationFrame(() => head?.scrollIntoView({ block: "nearest" }));
   };
+  const updated = () => agentPaneModel(props.session)?.updatedFindings().has(props.block.id);
   const label = (): JSX.Element => (
     <span class="agent-finding-main">
-      <span class="agent-entry-label">Finding</span>
+      <span class="agent-finding-labels">
+        <span class="agent-entry-label">Finding</span>
+        <span class="agent-finding-id">{props.block.id}</span>
+        <Show when={updated()}>
+          <span class="agent-finding-updated-mark">Updated this turn</span>
+        </Show>
+      </span>
       <span class="agent-finding-title">{props.block.title}</span>
     </span>
   );
@@ -157,6 +167,40 @@ function FindingCard(props: {
           </FindingMentions.Provider>
         )}
       </Show>
+    </article>
+  );
+}
+
+/** The row a finding pinned again leaves at its turn: what changed, and the way to its card. */
+export function AgentFindingUpdatedEntry(props: {
+  entry: AgentTranscriptEntry;
+  session: ClientSession;
+}): JSX.Element {
+  return (
+    <article class="agent-entry agent-finding agent-finding-updated ui-card">
+      <button
+        type="button"
+        class={HEAD}
+        title={SHOW + keyHint(CommandIds.showAgentFinding)}
+        onClick={() =>
+          void runCommandInSessionWithFeedback(props.session, CommandIds.showAgentFinding, {
+            id: props.entry.findingId,
+          })
+        }
+      >
+        <span class="agent-finding-main">
+          <span class="agent-finding-labels">
+            <span class="agent-entry-label">{props.entry.label}</span>
+            <span class="agent-finding-id">{props.entry.findingId}</span>
+          </span>
+          <span class="agent-finding-title">{props.entry.text}</span>
+        </span>
+        <span class="agent-finding-edge agent-finding-toggle">
+          <span class="ui-icon">
+            <ArrowUp />
+          </span>
+        </span>
+      </button>
     </article>
   );
 }

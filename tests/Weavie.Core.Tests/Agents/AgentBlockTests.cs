@@ -157,10 +157,13 @@ public sealed class AgentBlockTests {
 		var chart = new AgentBlock { Id = "a", Title = "Chart", Chart = Line };
 		var first = AgentBlockRules.Pin(new() { Id = "a", Title = "First", Detail = "why" }, null, NoFiles());
 		var finding = AgentBlockRules.Apply(null, first, 1)!;
-		var second = AgentBlockRules.Pin(new() { Id = "a", Title = "Second", Detail = " " }, finding, NoFiles());
+		var second = AgentBlockRules.Pin(new() { Id = "a", Title = "Second", Detail = " ", Change = " Now second. " }, finding, NoFiles());
 
 		Assert.Equal(("finding", "why", null), (finding.Kind, finding.Finding!.Detail, finding.UpdatedAtMs));
 		Assert.Equal(("Second", null, 2), AgentBlockRules.Apply(finding, second, 2) is { } replaced ? (replaced.Title, replaced.Finding!.Detail, replaced.UpdatedAtMs) : default);
+		Assert.Equal((null, "Now second."), (((AgentBlockOperation.Pin)first).Change, ((AgentBlockOperation.Pin)second).Change));
+		Assert.StartsWith("Finding 'a' is already pinned, so this pin replaces it. Say what changed in one sentence in 'change'",
+			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = "Third", Change = " " }, finding, NoFiles())).Message, StringComparison.Ordinal);
 		Assert.Null(AgentBlockRules.Apply(chart, first, 3));
 		Assert.Equal("'a' is a chart you showed; pin the finding under another id.",
 			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = "x" }, chart, NoFiles())).Message);

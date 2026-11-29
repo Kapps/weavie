@@ -231,4 +231,33 @@ describe("findings", () => {
       });
     });
   });
+
+  it("leaves a row where a finding was pinned again, and marks the finding until the next turn", () => {
+    const pin = row({
+      turnId: "t1",
+      itemId: "tool:a",
+      itemType: "block",
+      category: "finding",
+      summary: "It races.",
+      blockId: "cause",
+    });
+    const again = row({
+      turnId: "t2",
+      itemId: "tool:b",
+      itemType: "findingUpdate",
+      blockId: "cause",
+      text: "A lock was there all along.",
+    });
+    withModel([pin, again], (model) => {
+      expect(model.transcript().entries[1]).toMatchObject({
+        kind: "finding-updated",
+        findingId: "cause",
+        text: "A lock was there all along.",
+      });
+      expect([...model.findings().keys()]).toEqual(["cause"]);
+      expect(model.updatedFindings().has("cause")).toBe(true);
+    });
+    const next = row({ type: "user-message", turnId: "t3", itemId: "u3", text: "and now?" });
+    withModel([pin, again, next], (model) => expect(model.updatedFindings().size).toBe(0));
+  });
 });

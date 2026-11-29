@@ -19,7 +19,8 @@ type Card = AgentTranscriptEntry & { asideEntries: AgentTranscriptEntry[] };
 
 /**
  * Projects a conversation's block rows: a loose block is its own entry; a dashboard's row is its card, which holds
- * every block row that names it, wherever that row sits. A block added in a later turn also leaves a line there.
+ * every block row that names it, wherever that row sits. A block added in a later turn also leaves a line there,
+ * and a finding pinned again leaves a row that says what changed.
  */
 export class AgentPaneBlocks {
   private readonly cards = new Map<string, Card>();
@@ -48,9 +49,17 @@ export class AgentPaneBlocks {
       this.collapsible.set(message.itemId, card);
       return [card];
     }
-    if (message.type !== "item-completed" || message.itemType !== "block" || !message.blockId) {
-      return null;
+    if (message.type !== "item-completed" || !message.blockId) return null;
+    if (message.itemType === "findingUpdate") {
+      return [
+        {
+          ...entry(message, sequence, "finding-updated", "assistant", "Finding updated", null),
+          ...inConversation(message),
+          findingId: message.blockId,
+        },
+      ];
     }
+    if (message.itemType !== "block") return null;
     if (message.category === "walkthrough") {
       const card = blockEntry(message, sequence, null);
       card.asideCollapsed = false;

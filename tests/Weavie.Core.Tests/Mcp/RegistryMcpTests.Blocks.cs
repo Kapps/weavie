@@ -54,10 +54,10 @@ public sealed partial class RegistryMcpTests {
 		Assert.DoesNotContain("\"pinFinding\"", await ListAsync(server, Token), StringComparison.Ordinal);
 
 		using var first = await CallToolAsync(server, pane.Credential.Token, "pinFinding", $$"""{"id":"new","title":" It races. ","detail":"{{new string('x', 5000)}}"}""");
-		using var again = await CallToolAsync(server, pane.Credential.Token, "pinFinding", """{"id":"old","title":"It does not race."}""");
+		using var again = await CallToolAsync(server, pane.Credential.Token, "pinFinding", """{"id":"old","title":"It does not race.","change":"A lock was there all along."}""");
 
 		Assert.EndsWith(" Finding 'new' is pinned. The user has it in front of them now, so don't restate what it says in your reply.", ToolText(first), StringComparison.Ordinal);
-		Assert.Contains("Finding 'old' is replaced.", ToolText(again), StringComparison.Ordinal);
+		Assert.Contains("Finding 'old' is replaced, and the user is shown what changed.", ToolText(again), StringComparison.Ordinal);
 		var pin = Assert.IsType<AgentBlockOperation.Pin>(pane.Blocks.Take(ToolText(first), null));
 		Assert.Equal(("It races.", 5000), (pin.Block.Title, pin.Block.Finding!.Detail!.Length));
 	}
@@ -74,7 +74,7 @@ public sealed partial class RegistryMcpTests {
 		using (var tools = JsonDocument.Parse(await ListAsync(server, pane.Credential.Token))) {
 			var schema = tools.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
 				.Single(tool => tool.GetProperty("name").GetString() == "pinFinding").GetProperty("inputSchema").GetProperty("properties");
-			Assert.Equal(["id", "title", "detail", "path", "chart", "table"], schema.EnumerateObject().Select(property => property.Name));
+			Assert.Equal(["id", "title", "detail", "change", "path", "chart", "table"], schema.EnumerateObject().Select(property => property.Name));
 			Assert.Equal(["kind", "x", "series"], schema.GetProperty("chart").GetProperty("required").EnumerateArray().Select(name => name.GetString()));
 		}
 

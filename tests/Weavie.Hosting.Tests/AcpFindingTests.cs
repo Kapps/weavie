@@ -8,7 +8,7 @@ namespace Weavie.Hosting.Tests;
 /// <summary>A pinned finding is a block shown where it was pinned, and the settings' sentences ride on the user's prompt.</summary>
 public sealed class AcpFindingTests {
 	private const string Pin = """{"id":"cause","title":"The review opens with no merge check.","detail":"`ReadOperationAsync` has one caller."}""";
-	private const string Repin = """{"id":"cause","title":"The review checks for a merge, but too late."}""";
+	private const string Repin = """{"id":"cause","title":"The review checks for a merge, but too late.","change":"It does check; the check runs after the read."}""";
 
 	[Theory]
 	[InlineData("claude")]
@@ -28,7 +28,7 @@ public sealed class AcpFindingTests {
 	}
 
 	[Fact]
-	public async Task PinningAnIdAgain_ReplacesTheFinding_AndLeavesNoRow() {
+	public async Task PinningAnIdAgain_ReplacesTheFinding_AndItsRowSaysWhatChanged() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
 		await fixture.TurnAsync($"block:claude:pinFinding:{Pin}", 1);
 
@@ -37,8 +37,23 @@ public sealed class AcpFindingTests {
 		var block = fixture.Session.Output.Block("fake", null, "cause")!;
 		Assert.Equal(("The review checks for a merge, but too late.", null), (block.Title, block.Finding!.Detail));
 		Assert.NotNull(block.UpdatedAtMs);
-		Assert.Equal("item-retracted", Assert.Single(fixture.Rows(), message => message.ItemId == "tool:block-call-2").Type);
+		var row = Assert.Single(fixture.Rows(), message => message.ItemId == "tool:block-call-2");
+		Assert.Equal(("item-completed", AgentBlockReferences.FindingUpdate, "cause", "It does check; the check runs after the read."),
+			(row.Type, row.ItemType, row.BlockId, row.Text));
 		Assert.Single(fixture.Rows(), message => message.ItemType == "block");
+	}
+
+	[Fact]
+	public async Task PinningAnIdAgainWithoutSayingWhatChanged_IsRefused() {
+		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
+		await fixture.TurnAsync($"block:claude:pinFinding:{Pin}", 1);
+
+		await fixture.TurnAsync("""block:claude:pinFinding:{"id":"cause","title":"Something else."}""", 2);
+
+		var refused = Assert.Single(fixture.Rows(), message => message.ItemId == "tool:block-call-2");
+		Assert.Equal("failed", refused.Status);
+		Assert.Contains("Say what changed in one sentence", refused.Text, StringComparison.Ordinal);
+		Assert.Equal("The review opens with no merge check.", fixture.Session.Output.Block("fake", null, "cause")!.Title);
 	}
 
 	[Fact]

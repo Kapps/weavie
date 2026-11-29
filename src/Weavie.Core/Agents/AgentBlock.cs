@@ -243,6 +243,9 @@ public sealed record AgentFindingRequest {
 	/// <summary>The evidence behind it, as markdown.</summary>
 	public string? Detail { get; init; }
 
+	/// <summary>One sentence on what a pin of an existing id changed.</summary>
+	public string? Change { get; init; }
+
 	/// <summary>A call path as evidence.</summary>
 	public AgentCallPath? Path { get; init; }
 
@@ -294,8 +297,8 @@ public abstract record AgentBlockOperation(string Id, IReadOnlyDictionary<string
 	/// <summary>Changes an existing chart or table.</summary>
 	public sealed record Update(AgentBlockRequest Request) : AgentBlockOperation(Request.Id, FrozenDictionary<string, string>.Empty);
 
-	/// <summary>Pins a finding, replacing the one already pinned under its id.</summary>
-	public sealed record Pin(AgentBlock Block) : AgentBlockOperation(Block.Id, FrozenDictionary<string, string>.Empty);
+	/// <summary>Pins a finding, replacing the one already pinned under its id; <paramref name="Change"/> says what a replacement changed.</summary>
+	public sealed record Pin(AgentBlock Block, string? Change) : AgentBlockOperation(Block.Id, FrozenDictionary<string, string>.Empty);
 
 	/// <summary>Changes an existing walkthrough, one change at a time, with the copies of code it newly cites.</summary>
 	public sealed record Walkthrough(string WalkthroughId, IReadOnlyList<AgentWalkthroughChange> Changes, IReadOnlyDictionary<string, string> Sources)

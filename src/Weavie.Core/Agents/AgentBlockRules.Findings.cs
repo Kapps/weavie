@@ -16,6 +16,10 @@ public static partial class AgentBlockRules {
 		if (current is { Finding: null }) Refuse($"'{request.Id}' is a {current.Kind} you showed; pin the finding under another id.");
 		string title = request.Title.Trim();
 		if (title.Length == 0) Refuse($"{PinTool} requires a 'title'.");
+		string? change = Text(request.Change, "change") is { Length: > 0 } given ? given : null;
+		if (current is not null && change is null) {
+			Refuse($"Finding '{request.Id}' is already pinned, so this pin replaces it. Say what changed in one sentence in 'change'; the user reads it where you pinned again.");
+		}
 		return new AgentBlockOperation.Pin(new AgentBlock {
 			Id = request.Id,
 			Title = title,
@@ -25,7 +29,7 @@ public static partial class AgentBlockRules {
 				Chart = request.Chart is { } chart ? Chart(chart) : null,
 				Table = request.Table is { } table ? Table(table) : null,
 			},
-		});
+		}, change);
 	}
 
 	// Each frame is checked against its line, and keeps the lines around it as the file holds them now.

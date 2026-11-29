@@ -6,7 +6,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 ## What the user sees
 
 - **A finding** is a card in the conversation, at the place the agent pinned it, marked like a reply's result: an
-  accent edge and a Finding label. Its title is one sentence and is always visible. A finding with evidence carries
+  accent edge and a Finding label beside its id, the name a reply calls it by. Its title is one sentence and is
+  always visible. A finding with evidence carries
   a + on its right edge; the card opens to that evidence
   below the title, at the same type size.
 - **Evidence** is, in this order: a call path, a chart, a table, then the agent's markdown.
@@ -15,7 +16,9 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   opens to the lines around it, its own line lit and its token marked, under its path, which opens the file at
   that line. The flagged frame starts picked; the arrow keys step through the frames.
 - **The reply** follows the cards and does not repeat them.
-- **A correction** is the same id pinned again. The card changes in place.
+- **A correction** is the same id pinned again, with one sentence on what changed. The card changes in place and
+  reads "Updated this turn" until the next turn starts. Where the agent pinned again, a row shows the id and that
+  sentence; pressing it shows the card (`weavie.agent.showFinding`).
 - **A comment** steers from a finding. The button on the card's edge (*Comment on Finding*,
   `weavie.agent.commentFinding`, unbound, owned by the card last pressed or focused) opens the
   [comment box](acp-rich-content/design.md) on the whole finding; highlighting words in its evidence offers the
@@ -33,10 +36,11 @@ A pin is never drawn as a tool call.
 Weavie describes the tool and adds the user's own ask to their prompt; it never tells an agent how to write
 through a system prompt.
 
-- **The tool.** `pinFinding(id, title, detail?, path?, chart?, table?)` is listed with the block tools, to a
+- **The tool.** `pinFinding(id, title, detail?, change?, path?, chart?, table?)` is listed with the block tools, to a
   conversation that can show
   them. Its result names the finding and tells the agent not to restate it in its reply. Nothing
-  limits a finding's length. `chart` and `table` take what `showBlock` takes.
+  limits a finding's length. `chart` and `table` take what `showBlock` takes. A pin of an id already pinned is
+  refused without `change`.
 - **Frames.** The agent sends where each frame is (`path`, `line`, `token`, `text`, `flag?`), never code. Weavie
   reads the file, refuses a frame whose line does not hold its token with the real line and the nearby lines
   that do hold it, and keeps the lines around each frame in the finding.
@@ -82,7 +86,7 @@ sequenceDiagram
     A-->>C: tool row carrying the result
     C->>C: claim the token: first pin or re-pin?
     C-->>P: first pin: a block row of category "finding", and the block
-    C-->>P: re-pin: the tool row retracted, and the block's new state
+    C-->>P: re-pin: a row of type "findingUpdate" holding the change, and the block's new state
     P->>P: the row draws the card from the block's latest state
 ```
 
@@ -92,27 +96,32 @@ sequenceDiagram
   `AgentBlockRules.Pin`
   validates a pin and `Apply` replaces a finding with its next pin, stamping `UpdatedAtMs`. A finding and a chart
   or table never share an id, and `updateBlock` refuses a finding.
-- **Claim.** The first pin of an id turns its tool row into the block row; a later pin retracts its own row, as
-  an update does. A `pinFinding` row is never drawn while in flight.
+- **Claim.** The first pin of an id turns its tool row into the block row. A later pin turns its row into a
+  `findingUpdate` row, which names the finding and holds the change but is not a block row: the turn that pinned
+  again owns it, and the finding lives while its first row does. A `pinFinding` row is never drawn while in flight.
 - **Prompt.** `AgentPromptPreferences.Compose` returns the enabled sentences and `BuildPrompt` adds them.
 - **Mentions.** Under a `FindingMentions` provider, which only the primary conversation's prose has,
   `AgentMarkdown` turns an `em` or `code` whose text is a finding id (`AgentPaneModel.findings`) into a button, and
   back when the finding leaves, without rendering the prose again. Pressing it runs `weavie.agent.showFinding`, which
   shows the pane, opens the card and asks for its row once (`AgentPaneModel.reveal`, `takeReveal`).
 - **Web.** A `finding` row is a transcript entry like any block's. `AgentFindingEntry` draws its card from the
-  block's latest state alone, never the row's first title, and the block store holds whether each row's card is open
+  block's latest state alone, never the row's first title. Its mark comes from the latest turn's `findingUpdate`
+  rows (`AgentPaneModel.updatedFindings`), so no block records a turn. The block store holds whether each row's card is open
   and the frame picked in its call path.
 
 A subagent's pin is discarded with a notice, as its blocks are.
 
 `readSession` gives a finding as the agent's words, its title, call path and detail from the latest state, since a
 reply that
-does not repeat its findings says little without them.
+does not repeat its findings says little without them. A correction reads as `Finding '<id>' updated: <change>` at
+its turn.
 
 ## Limits
 
-- A correction made in a turn that is then refused or rewound stays: only the turn that first pinned a finding
-  owns its row, as with `updateBlock`.
+- A correction made in a turn that is then refused or rewound stays, as with `updateBlock`: that turn's row and
+  the card's mark go, and the finding keeps what the correction pinned.
+- Two pins of a new id sent in one batch are both checked as first pins, so the one that lands second replaces the
+  first with no `change` and leaves no row.
 - The tool-argument size cap of the block tools applies to a pin; nothing else limits a finding's title or detail.
 - A call path has 2 to 20 frames. Its title and each frame's token, text and flag hold at most 2,000 characters, a
   frame's excerpt at most 8,000, and a cited file at most 2 MiB.
@@ -140,7 +149,7 @@ current wording has not been measured. "Visible words" are what the user must re
 - The reader sentence without its second sentence cut the commands run to 26 and dropped the gaps from a fix
   report.
 - Real titles ran 130 to 195 characters, three or four lines in the pane. A shorter title says too little to skim.
-- No run corrected a finding, so replacement is untested with real agents.
+- No run corrected a finding, so replacement and its `change` sentence are untested with real agents.
 
 ### Evidence in a pin
 

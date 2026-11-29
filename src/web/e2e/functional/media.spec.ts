@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import WebSocket from "ws";
 import { canonicalFsPath } from "../../src/editor/fs-path";
 import {
@@ -16,7 +16,7 @@ import {
 import { expect, test } from "../harness/fixtures";
 import { PIXEL_BLUE, PIXEL_RED } from "../harness/git-workspace";
 import { LANDSCAPE_PNG } from "../harness/media-fixtures";
-import { persistedSessions } from "../harness/persisted-sessions";
+import { persistedOpenTabs, persistedSessions } from "../harness/persisted-sessions";
 
 interface SessionAddress {
   slot: string;
@@ -347,17 +347,21 @@ for (const name of ["pixel.png", "ignored/shot.png"]) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, PIXEL_RED);
     const image = page.locator(".editor-media img");
+    // The host watches an open file from when it holds the tab until it holds its close.
+    const held = () => persistedOpenTabs(weavie.home).includes(canonicalFsPath(path));
     await openPath(page, weavie, path, false);
     await expect(image).toHaveJSProperty("naturalWidth", 8);
+    const first = await image.getAttribute("src");
+    await expect.poll(held).toBe(true);
 
     await page.locator(".editor-tab.active .editor-tab-close").click();
-    await expect(image).toHaveCount(0);
+    await expect.poll(held).toBe(false);
     writeFileSync(path, LANDSCAPE_PNG);
     await openPath(page, weavie, path, false);
     await expect(image).toHaveJSProperty("naturalWidth", 1600);
+    expect(await image.getAttribute("src")).not.toBe(first);
 
-    // The host watches an open file once it holds the tab.
-    await expect.poll(() => persistedSessions(weavie.home)).toContain(basename(name));
+    await expect.poll(held).toBe(true);
     writeFileSync(path, PIXEL_BLUE);
     await expect(image).toHaveJSProperty("naturalWidth", 8);
   });

@@ -129,8 +129,8 @@ export function highlightQuotes(root: () => HTMLElement, placed: () => readonly 
   });
 }
 
-// `text` within `host`, which may run across inline code, links and emphasis.
-function findText(host: Element, text: string): Range | null {
+/** `text` within `host`, which may run across inline code, links and emphasis. */
+export function findText(host: Element, text: string): Range | null {
   const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
   const nodes: { node: Node; from: number }[] = [];
   let all = "";

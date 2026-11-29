@@ -10,6 +10,7 @@ import {
   decodeWebSocketMessage,
   encodeWebSocketMessage,
   initWebSocketCodec,
+  WEBSOCKET_PING,
 } from "../src/messaging/websocket-codec";
 
 export interface SessionAddress {
@@ -534,6 +535,11 @@ export class MockHost {
     this.socket?.terminate();
   }
 
+  /** Leaves the page's connection open but reads and answers nothing more on it, as a dead network path does. */
+  silenceBridge(): void {
+    this.socket?.removeAllListeners("message");
+  }
+
   async close(): Promise<void> {
     this.socket?.terminate();
     this.wss.close();
@@ -548,9 +554,11 @@ export class MockHost {
   private onConnection(socket: WebSocket): void {
     this.socket = socket;
     socket.binaryType = "arraybuffer";
-    socket.on("message", (data) =>
-      this.onMessage(decodeWebSocketMessage(new Uint8Array(data as ArrayBuffer))),
-    );
+    socket.on("message", (data) => {
+      const raw = decodeWebSocketMessage(new Uint8Array(data as ArrayBuffer));
+      if (raw === WEBSOCKET_PING) socket.send(encodeWebSocketMessage(raw));
+      else this.onMessage(raw);
+    });
   }
 
   private onMessage(raw: string): void {

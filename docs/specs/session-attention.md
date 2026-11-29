@@ -100,7 +100,8 @@ manifest format:
 - `task.error`.
 
 The player reads current preferences for every event, picks an entry in the mapped category, and applies the
-configured volume. A failed pack load or browser autoplay rejection is surfaced as a keyed toast.
+configured volume. A failed pack load or browser autoplay rejection is surfaced as a keyed toast. The native
+hosts allow their web view to play sound with no click on the page first, so only a browser tab can reject it.
 
 OS notifications are silent; the pack player is the one audio source.
 

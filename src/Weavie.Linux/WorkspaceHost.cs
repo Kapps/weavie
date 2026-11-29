@@ -61,7 +61,7 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 
 		_scheme = new AppSchemeHandler(wwwroot);
 		_scheme.Register(WebKit.webkit_web_context_get_default());
-		_webView = WebKit.webkit_web_view_new();
+		_webView = WebKit.NewWebView();
 		_contentManager = WebKit.webkit_web_view_get_user_content_manager(_webView);
 		_bridge.RegisterOn(_contentManager);
 		_bridge.Attach(_webView);

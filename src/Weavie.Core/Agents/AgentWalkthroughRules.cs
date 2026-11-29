@@ -207,12 +207,7 @@ public static class AgentWalkthroughRules {
 				Refuse($"{path}: line {note.Line} is inside the fold at lines {folded.From}-{folded.To}. A note sits on a line that is shown.");
 			}
 			if (note.Token.Length == 0) Refuse($"{path}.token must not be empty.");
-			string line = file.Lines[note.Line - 1];
-			if (!line.Contains(note.Token, StringComparison.Ordinal)) {
-				var holding = Enumerable.Range(from, to - from + 1).Where(n => file.Lines[n - 1].Contains(note.Token, StringComparison.Ordinal)).ToList();
-				Refuse($"{path}: line {note.Line} of '{file.Path}' does not contain '{note.Token}'. Line {note.Line} is \"{line.Trim()}\". "
-					+ (holding.Count == 0 ? $"'{note.Token}' is not in lines {from}-{to}." : $"'{note.Token}' is on line {string.Join(", ", holding)}."));
-			}
+			if (file.TokenProblem(note.Line, note.Token, from, to) is { } wrong) Refuse($"{path}: {wrong}");
 			return note with { Text = Name(note.Text, path + ".text", AgentWalkthroughLimits.Title), Was = null };
 		}).ToList();
 		return block with { Path = file.Path, Source = file.Hash, Folds = folds, Notes = notes };

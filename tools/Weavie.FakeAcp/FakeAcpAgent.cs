@@ -563,7 +563,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 			File.WriteAllText(text["persist-probe:".Length..], "provider mutation");
 			Message("persistence failure did not stop the provider");
 		} else if (text is "context" or "context-after-reset") ContextResult(prompt, text);
-		else if (text == "preferences") Message("preferences:" + TextBlocks(prompt, assistant: false).FirstOrDefault(IsPreferences));
+		else if (text == "preferences") Message("preferences:" + TextBlocks(prompt, assistant: false).FirstOrDefault(IsPreferences)?.Trim());
 		else if (text == "identify-session") Message($"session: {_sessionId}");
 		else if (text == "finish-replayed-task") TaskState(_sessionId!, "replayed-task", "completed");
 		else if (text == "notices") {
@@ -1502,9 +1502,8 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		string.Concat(TextBlocks(prompt, assistant: false).Where(text => !IsPreferences(text)));
 
 	// The setting-driven sentences Weavie adds after the user's text, which no scripted prompt should have to spell out.
-	private static bool IsPreferences(string? text) => text is { Length: > 0 }
-		&& new[] { AgentPromptPreferences.PinAsk, AgentPromptPreferences.WalkthroughAsk, AgentPromptPreferences.PinsAndWalkthrough, AgentPromptPreferences.AdhdReader }
-			.Aggregate(text, (rest, sentence) => rest.Replace(sentence, "", StringComparison.Ordinal)).Trim().Length == 0;
+	private static bool IsPreferences(string? text) => text is { Length: > 0 } && string.IsNullOrWhiteSpace(
+		AgentPromptPreferences.Sentences.Aggregate(text, (rest, sentence) => rest.Replace(sentence, "", StringComparison.Ordinal)));
 
 	private static IEnumerable<string?> AssistantContext(JsonElement prompt) => TextBlocks(prompt, assistant: true);
 

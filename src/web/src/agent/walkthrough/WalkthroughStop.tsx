@@ -8,7 +8,12 @@ import type {
 import { AgentMarkdown } from "../AgentMarkdown";
 import { AgentPathLink } from "../AgentPaneLinks";
 import type { SelectionActions } from "../selection-actions";
-import { type BlockModel, createWalkthroughCode, type QuestionCard } from "./walkthrough-code";
+import {
+  type BlockModel,
+  type BuiltBlock,
+  createWalkthroughCode,
+  type QuestionCard,
+} from "./walkthrough-code";
 import { codePlace } from "./walkthrough-questions";
 
 const EFFECTS = { changed: "changed", affected: "plays out differently", added: "new" } as const;
@@ -204,17 +209,14 @@ function CodeBlock(props: {
   const [notices, setNotices] = createSignal<readonly string[]>([]);
   const foldKey = (from: number) => `${props.stopId}/${props.index}/${from}`;
   onMount(() => {
-    let shown: { deleted: boolean; dispose: () => void } | null = null;
-    // Whether the file was last reported deleted, by a notice that came while a build was reading it.
-    let reported: boolean | null = null;
+    let built: BuiltBlock | null = null;
     let builds = 0;
     let disposed = false;
     // Builds the block again from the file as it is now; a build a later one replaced releases itself.
     const build = (): void => {
       const generation = ++builds;
-      shown?.dispose();
-      shown = null;
-      reported = null;
+      built?.dispose();
+      built = null;
       const cited = props.context.files.find((file) => file.path === props.code.path);
       if (cited === undefined) return;
       void createWalkthroughCode({
@@ -242,12 +244,9 @@ function CodeBlock(props: {
           ),
         onNotices: setNotices,
       }).then(
-        (built) => {
-          if (disposed || generation !== builds) built.dispose();
-          else if (reported !== null && reported !== built.deleted) {
-            built.dispose();
-            build();
-          } else shown = built;
+        (block) => {
+          if (disposed || generation !== builds) block.dispose();
+          else built = block;
         },
         (error: unknown) =>
           setNotices([
@@ -265,24 +264,23 @@ function CodeBlock(props: {
       { root: frame.closest(".editor-agent-view"), rootMargin: "100% 0px" },
     );
     observer.observe(frame);
-    // A file deleted or restored while the block is built switches it between the file and the recorded copy.
+    // A file deleted or restored switches the block between the file and the recorded copy; a build in flight may
+    // have read either, so it starts again.
     const path = `${props.context.root}/${props.code.path}`;
     const unwatch = props.context.session
       .feature("files")
       .on<{ changes: { path: string; kind: string }[] }>("changed", ({ changes }) => {
-        // A notice of a file the block already shows as it is, such as a late "added", changes nothing.
-        const gone = changes.findLast(
-          (change) => change.path === path && change.kind !== "updated",
-        );
-        if (builds === 0 || gone === undefined) return;
-        if (shown === null) reported = gone.kind === "deleted";
-        else if ((gone.kind === "deleted") !== shown.deleted) build();
+        const switches = (kind: string): boolean =>
+          kind !== "updated" && (built === null || (kind === "deleted") !== built.deleted);
+        if (builds > 0 && changes.some((change) => change.path === path && switches(change.kind))) {
+          build();
+        }
       });
     onCleanup(() => {
       disposed = true;
       observer.disconnect();
       unwatch();
-      shown?.dispose();
+      built?.dispose();
     });
   });
   return (
@@ -291,6 +289,7 @@ function CodeBlock(props: {
         <AgentPathLink
           session={props.context.session}
           path={`${props.context.root}/${props.code.path}`}
+          line={undefined}
           text={props.code.path}
         />
         <span class="ui-row-end ui-row-note">

@@ -1,20 +1,18 @@
 import { Paperclip } from "lucide-solid";
-import { type JSX, Match, onCleanup, Show, Switch, useContext } from "solid-js";
+import { type JSX, onCleanup, Show, useContext } from "solid-js";
 import "./agent-blocks.css";
 import type { ClientSession } from "../bridge";
 import { keyHint } from "../commands/key-hint";
 import { CommandIds } from "../commands/types";
+import { AgentBlockContent } from "./AgentBlockContent";
 import { AgentCardOpenButton } from "./AgentCardOpenButton";
-import { AgentChart } from "./AgentChart";
 import type { AgentBlockTranscriptEntry } from "./AgentPaneTranscriptTypes";
-import { AgentTable } from "./AgentTable";
 import { chartHeight } from "./agent-block-layout";
-import { noteBlockSelecting, wholeBlockSelection } from "./agent-block-selection";
+import { wholeBlockSelection } from "./agent-block-selection";
 import { blockUpdatedAt, cardOf, ownCardOnFocus } from "./agent-cards";
 import { ownCommand, ownsCommand } from "./agent-command-owner";
 import { AgentCardToggleContext, AgentRowContext } from "./agent-row-context";
-import { agentBlock, tableView } from "./block-store";
-import type { AgentSelection } from "./composer-state";
+import { agentBlock } from "./block-store";
 import { attachAgentSelection } from "./composer-store";
 
 /**
@@ -32,19 +30,11 @@ export function AgentBlockEntry(props: {
   const card =
     props.entry.dashboardId === undefined && row !== undefined ? cardOf(props.entry) : null;
   const record = () => agentBlock(props.session, props.entry.block.key);
-  const view =
-    props.entry.block.kind === "table" ? tableView(props.session, props.entry.id) : undefined;
   const title = () => record()?.block.title ?? props.entry.summary ?? "";
-  const select = (selection: AgentSelection): void =>
-    attachAgentSelection(props.session, selection);
-  // The row holding the block stays mounted mid-gesture; in a tab nothing unmounts it.
-  const selecting = (active: boolean): void => {
-    if (row !== undefined) noteBlockSelecting(row.rowId, active);
-  };
   const attachAll = (): boolean => {
     const block = record()?.block;
     if (block === undefined) return false;
-    select(wholeBlockSelection(block));
+    attachAgentSelection(props.session, wholeBlockSelection(block));
     return true;
   };
   // The block last pressed or focused owns Attach Block to Prompt, until the user moves on; the omnibar keeps it.
@@ -104,31 +94,14 @@ export function AgentBlockEntry(props: {
         </Show>
       </div>
       <div class="agent-block-body">
-        <Switch>
-          <Match when={record()?.block.chart}>
-            {(chart) => (
-              <AgentChart
-                chart={chart()}
-                id={record()!.block.id}
-                title={title()}
-                onSelect={select}
-                onSelecting={selecting}
-              />
-            )}
-          </Match>
-          <Match when={view !== undefined && record()?.block.table}>
-            {(table) => (
-              <AgentTable
-                table={table()}
-                view={view!}
-                id={record()!.block.id}
-                title={title()}
-                onSelect={select}
-                onSelecting={selecting}
-              />
-            )}
-          </Match>
-        </Switch>
+        <AgentBlockContent
+          session={props.session}
+          entryId={props.entry.id}
+          id={props.entry.block.id}
+          title={title()}
+          chart={record()?.block.chart}
+          table={record()?.block.table}
+        />
       </div>
     </div>
   );

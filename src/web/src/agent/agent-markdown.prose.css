@@ -81,6 +81,7 @@
 }
 
 .agent-markdown a,
+.agent-call-file a,
 .agent-finding-ref {
   color: color-mix(in srgb, var(--accent) 88%, white);
   text-decoration: underline;

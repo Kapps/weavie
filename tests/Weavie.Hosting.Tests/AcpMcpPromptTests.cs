@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Weavie.Core.Agents;
+using Weavie.Core.Configuration;
 using Weavie.Core.Mcp;
 using Xunit;
 
@@ -55,6 +57,19 @@ public sealed class AcpMcpPromptTests {
 			request.GetProperty("method").GetString() == "_session/steering"
 			&& AcpPromptAssertions.Blocks(request).Any(block => block.TryGetProperty("text", out var text)
 				&& text.GetString() == IssueReportingPrompts.ReportBug.Text));
+	}
+
+	[Fact]
+	public async Task ABundledPrompt_CarriesTheUsersSentences() {
+		await using var fixture = AcpAgentSessionFixture.CreateWithEmbeddedContext(false);
+		fixture.Settings.Set(AgentSettings.PreferVisuals, JsonSerializer.SerializeToElement(true));
+		await fixture.StartAsync();
+
+		fixture.Session.Submit(Submission("report-weavie-bug", "/report-weavie-bug"));
+		await fixture.WaitForMessageAsync(message => message.Text == Acknowledgment("report-weavie-bug"));
+
+		Assert.Equal($"\n\n{AgentPromptPreferences.Visuals}\n\n",
+			AcpPromptAssertions.Blocks(Assert.Single(AcpPromptAssertions.Read(fixture))).Last().GetProperty("text").GetString());
 	}
 
 	private static string Acknowledgment(string name) =>

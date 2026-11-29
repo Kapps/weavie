@@ -12,6 +12,7 @@ import { AgentBlockAddedEntry } from "./AgentBlockAddedEntry";
 import { AgentBlockEntry } from "./AgentBlockEntry";
 import { AgentDashboardEntry } from "./AgentDashboardEntry";
 import { DISCLOSURE_ROW, Disclosure, DisclosureIcon } from "./AgentDisclosure";
+import { AgentFindingEntry } from "./AgentFindingEntry";
 import { InputRequestActions } from "./AgentInputActions";
 import { ResolvedInputSummary } from "./AgentInputSummary";
 import { AgentMarkdown } from "./AgentMarkdown";
@@ -71,6 +72,9 @@ export function TranscriptEntry(props: {
     );
   }
   const block = props.entry.block;
+  if (block?.kind === "finding") {
+    return <AgentFindingEntry entry={{ ...props.entry, block }} session={props.session} />;
+  }
   if (block !== undefined) {
     return (
       <AgentBlockEntry entry={{ ...props.entry, block }} session={props.session} height={null} />
@@ -163,11 +167,11 @@ export function TranscriptEntry(props: {
               }
             >
               <AgentMarkdown
+                attachable={props.entry.kind === "message" && props.entry.tone === "assistant"}
                 cacheKey={props.entry}
                 content={props.entry.text ?? ""}
                 flavor="agent"
                 renderMermaid={!props.entry.streaming}
-                reply={{ entryId: props.entry.id, scope: props.entry.blockScope! }}
                 session={props.session}
               />
             </Show>

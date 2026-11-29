@@ -20,8 +20,8 @@ public static class AgentSettings {
 	/// <summary>Loads the https images an agent's reply shows, fetched from the machine the agent runs on.</summary>
 	public const string RemoteImages = "agent.remoteImages";
 
-	/// <summary>Asks the agent, in each prompt, to pin what it finds to the findings board.</summary>
-	public const string FindingsBoard = "agent.findingsBoard";
+	/// <summary>Asks the agent, in each prompt, to pin what it finds.</summary>
+	public const string PinFindings = "agent.pinFindings";
 
 	/// <summary>Tells the agent, in each prompt, that its reader has ADHD and needs brief, plain writing.</summary>
 	public const string AdhdReader = "agent.adhdReader";

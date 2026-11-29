@@ -52,7 +52,7 @@ public sealed partial class HostCoreWorkflowConversationTests {
 	}
 
 	[Fact]
-	public async Task AStageOnItsOwnConversation_IsNotAskedToPinToTheBoardItLacks() {
+	public async Task AStageOnItsOwnConversation_IsNotAskedToPin() {
 		await using var fixture = await ConversationFixture.StartAsync(ImageFlow("fresh"));
 		string child = await fixture.StartReviewAsync(ImagePrompt);
 		string thread = Thread(fixture.Messages.First(message => Conversation(message) == child && Type(message) == "item-completed"));

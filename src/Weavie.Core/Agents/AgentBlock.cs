@@ -29,7 +29,7 @@ public sealed record AgentBlock {
 	public string Kind => Chart is not null ? "chart" : Table is not null ? "table" : "finding";
 }
 
-/// <summary>One thing the agent learned, pinned to the findings board; the block's title states it.</summary>
+/// <summary>One thing the agent learned, pinned in the conversation; the block's title states it.</summary>
 public sealed record AgentFinding {
 	/// <summary>The evidence behind the finding, as markdown; closed until the user opens it.</summary>
 	public string? Detail { get; init; }

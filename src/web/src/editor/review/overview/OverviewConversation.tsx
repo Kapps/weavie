@@ -43,7 +43,7 @@ function Item(props: { session: ClientSession; item: PrConversationItem }): JSX.
         <Show when={props.item.body !== ""}>
           <div class="session-overview-comment-body">
             <AgentMarkdown
-              reply={null}
+              attachable={false}
               cacheKey={props.item}
               content={props.item.body}
               flavor="github"

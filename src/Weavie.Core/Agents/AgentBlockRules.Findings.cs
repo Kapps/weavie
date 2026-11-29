@@ -1,6 +1,6 @@
 namespace Weavie.Core.Agents;
 
-// Findings: a block whose title states one thing the agent learned. See docs/specs/findings-board.md.
+// Findings: a block whose title states one thing the agent learned. See docs/specs/findings.md.
 public static partial class AgentBlockRules {
 	/// <summary>The MCP tool that pins a finding.</summary>
 	public const string PinTool = "pinFinding";

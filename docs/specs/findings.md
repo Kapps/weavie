@@ -1,22 +1,17 @@
-# Findings board
+# Findings
 
-An agent's long turn ends in one long reply: everything it learned arrives at once, as a wall, after a wait with
-nothing to read. The findings board gives the agent a place to put each thing it learns when it learns it, in a
-form that costs one sentence to read.
+An agent's long turn ends in one long reply: everything it learned arrives at once, as a wall. `pinFinding` gives
+the agent a place to put each thing it learns when it learns it, in a form that costs one sentence to read.
 
 ## What the user sees
 
-- **A finding** is a one-sentence title that is always visible, over evidence (markdown) that stays closed until
-  the user opens it.
-- **The board** lists the conversation's findings above the composer, in the order they were pinned. It appears
-  with the first finding, stays through the reply, and rests at its newest row. `Expand or Collapse Findings`
-  (`weavie.agent.toggleFindings`, unbound) folds it to its header and count.
-- **In the reply**, a line that is only `[[id]]` shows that finding at that place, as the same row. The board's
-  row and the reply's open independently. A line naming no finding stays as the text the agent wrote.
-- **A correction** is the same id pinned again. The finding changes in place, on the board and in every reply
-  that placed it, and shows when it was updated.
+- **A finding** is a card in the conversation, at the place the agent pinned it. Its title is one sentence and is
+  always visible. A finding with evidence carries a + on its right edge; the card opens to that evidence
+  (markdown) below the title, at the same type size.
+- **The reply** follows the cards and does not repeat them.
+- **A correction** is the same id pinned again. The card changes in place.
 
-A finding is never a transcript row of its own: not as a tool call, and not as a block.
+A pin is never drawn as a tool call.
 
 ## What the agent is told
 
@@ -24,11 +19,10 @@ Weavie describes the tool and adds the user's own ask to their prompt; it never 
 through a system prompt.
 
 - **The tool.** `pinFinding(id, title, detail?)` is listed with the block tools, to a conversation that can show
-  them. Its result names the finding and tells the agent to place it as `[[id]]` and not restate it. Nothing
+  them. Its result names the finding and tells the agent not to restate it in its reply. Nothing
   limits a finding's length.
-- **The ask.** With `agent.findingsBoard` on (the default), each prompt ends with
-  "Pin what you find to the board as you go. I read it while I wait, so don't repeat a pin in your reply; refer
-  to it." Without it agents do not call the tool.
+- **The ask.** With `agent.pinFindings` on (the default), each prompt ends with
+  "Pin what you find as you go. I read the pins, so don't repeat a pin in your reply; refer to it." Without it agents do not call the tool.
 - **The reader.** With `agent.adhdReader` on (off by default), each prompt also ends with "I have ADHD. I lose
   the thread in long paragraphs and dense wording, so keep what you write to me brief and plain. Brief is about
   the words: do the work as thoroughly as you otherwise would, and still tell me the caveats and gaps." The
@@ -40,7 +34,7 @@ history, Rewind and `readSession` show only what the user typed.
 | Prompt | Pin ask | Reader |
 |---|---|---|
 | Composer prompt, steer, bundled prompt, review hints, a workflow stage on the main conversation | yes | yes |
-| `/btw` side conversation or a workflow stage on its own conversation, which have no board | no | yes |
+| `/btw` side conversation or a workflow stage on its own conversation | no | yes |
 | A message from another session | no | no |
 | A provider slash command, which must stay an exact block | no | no |
 | Terminal Claude, consultations, ad-hoc inference | no | no |
@@ -57,14 +51,12 @@ sequenceDiagram
     participant C as AcpConversation
     participant P as Web pane
     A->>M: pinFinding(id, title, detail)
-    M-->>A: token + "Finding 'id' is pinned… write [[id]]…"
+    M-->>A: token + "Finding 'id' is pinned… don't restate…"
     A-->>C: tool row carrying the result
     C->>C: claim the token: first pin or re-pin?
     C-->>P: first pin: a block row of category "finding", and the block
     C-->>P: re-pin: the tool row retracted, and the block's new state
-    P->>P: the row joins the board; nothing is drawn at its place
-    A-->>C: reply text with a line "[[id]]"
-    P->>P: the line becomes a slot, shown as the finding's row
+    P->>P: the row draws the card from the block's latest state
 ```
 
 - **Core.** `AgentBlock.Finding` holds the detail and the block's title is the finding. `AgentBlockRules.Pin`
@@ -73,38 +65,34 @@ sequenceDiagram
 - **Claim.** The first pin of an id turns its tool row into the block row; a later pin retracts its own row, as
   an update does. A `pinFinding` row is never drawn while in flight.
 - **Prompt.** `AgentPromptPreferences.Compose` returns the enabled sentences and `BuildPrompt` adds them.
-- **Web.** The projection collects `finding` rows into the snapshot's `findings` and adds nothing to the
-  transcript. `AgentFindings` renders the board from them and `AgentFindingRow` renders one finding from the
-  block store. A markdown-it rule turns `[[id]]` lines into slots before inline parsing, and `AgentMarkdown`
-  mounts a row in each slot of a reply.
+- **Web.** A `finding` row is a transcript entry like any block's, and `AgentFindingEntry` draws its card from the
+  block store, which also holds whether each card is open.
 
-A subagent's pin is discarded with a notice, as its blocks are. A side conversation's findings are its own and
-show only where its replies place them.
+A subagent's pin is discarded with a notice, as its blocks are.
 
 ## Limits
 
 - A correction made in a turn that is then refused or rewound stays: only the turn that first pinned a finding
   owns its row, as with `updateBlock`.
-- While a reply streams, each chunk re-renders it, so a finding opened inside it loses keyboard focus until the
-  reply ends. Its open state and rendered detail are kept.
 - The tool-argument size cap of the block tools applies to a pin; nothing else limits a finding.
 
 ## Evidence
 
 Measured with real agent runs on one research task and one fix task (one or two runs per arm, so direction is
-firmer than size). "Visible words" are what the user must read: titles plus reply.
+firmer than size). The runs used an earlier design: findings listed on a board above the composer, an ask that
+named the board, and a tool result that asked the agent to place each finding in its reply as `[[id]]`. The
+current wording has not been measured. "Visible words" are what the user must read: titles plus reply.
 
 | Arm, Opus | Visible words | Commands run |
 |---|---|---|
-| No board | 853, 1,038 | 47, 39 |
-| Board | 643 | 34 |
-| Board, result reminds the agent to place and not restate | 561 | 33 |
-| Board and reader sentence | 541 | 40 |
+| No pins | 853, 1,038 | 47, 39 |
+| Pins | 643 | 34 |
+| Pins, result reminds the agent not to restate | 561 | 33 |
+| Pins and reader sentence | 541 | 40 |
 
 - The tool description alone produced no pins in six runs; the ask produced them in every run.
 - A 60-word limit on a finding caused refusals at 61 to 64 words, so there is none.
 - The reader sentence without its second sentence cut the commands run to 26 and dropped the gaps from a fix
   report.
-- Three or four of ten findings land in the last quarter of a turn, so reading during the wait is a smaller gain
-  than the shorter reply.
+- Real titles ran 130 to 195 characters, three or four lines in the pane. A shorter title says too little to skim.
 - No run corrected a finding, so replacement is untested with real agents.

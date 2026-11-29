@@ -20,7 +20,7 @@ function QuestionProse(props: {
     <Show when={props.content !== ""}>
       <div class={props.class}>
         <AgentMarkdown
-          reply={null}
+          attachable={false}
           cacheKey={props.cacheKey}
           content={props.content}
           flavor="agent"

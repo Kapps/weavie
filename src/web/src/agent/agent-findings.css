@@ -1,44 +1,61 @@
-.agent-findings {
-  display: flex;
-  flex-direction: column;
-  max-height: 40%;
-}
-
-/* Reversed, so the list rests at its end and the newest finding stays in view as the board grows. */
-.agent-findings-scroll {
-  display: flex;
-  flex-direction: column-reverse;
-  min-height: 0;
-  overflow: auto;
-}
-
-.agent-findings-list {
-  padding: 0 8px 8px;
-}
-
-/* A finding reads as the agent's prose, in the reply and on the board alike. */
-.agent-finding-row {
+/* A finding reads as the agent's prose at one size: its title, and the detail it opens to. */
+.agent-finding {
   --row-line: calc(var(--font-prose-size) * var(--font-prose-line));
-  color: var(--fg);
+  width: auto;
+  margin: 6px 8px;
+  background: color-mix(in srgb, var(--bar) 38%, var(--bg));
   font: var(--font-prose);
-  cursor: default;
 }
 
-summary.agent-finding-row {
+.agent-finding[data-open] {
+  border-color: var(--accent);
+}
+
+.agent-finding-head {
+  display: flex;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: start;
+}
+
+button.agent-finding-head {
   cursor: pointer;
 }
 
 .agent-finding-title {
   flex: 1 1 auto;
   min-width: 0;
+  padding: 8px 12px;
   overflow-wrap: anywhere;
 }
 
-.agent-finding .agent-disclosure-body {
-  color: var(--fg);
+/* The control every card carries on its edge, so a finding with more to read looks like one. */
+.agent-finding-toggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 10px;
+  border-left: 1px solid var(--border);
+  background: var(--bar);
+  color: var(--accent);
 }
 
-/* A finding placed in a reply sits between its paragraphs as a block of its own. */
-.agent-finding-slot {
-  margin: 0.5em 0;
+.agent-finding-toggle > .ui-icon {
+  align-self: center;
+}
+
+.agent-finding-head:hover > .agent-finding-toggle,
+.agent-finding[data-open] .agent-finding-toggle {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.agent-finding-detail {
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
 }

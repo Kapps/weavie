@@ -180,12 +180,12 @@ public static class CoreSettings {
 		});
 
 		registry.Register(new SettingDefinition {
-			Key = AgentSettings.FindingsBoard,
+			Key = AgentSettings.PinFindings,
 			Kind = SettingKind.Bool,
 			Owner = SettingOwner.Machine,
-			Description = "Have agents pin what they find to a board above the composer as they work. Weavie adds this "
+			Description = "Have agents pin what they find in the conversation as they work. Weavie adds this "
 				+ $"to each prompt you send: \"{AgentPromptPreferences.PinAsk}\"",
-			Aliases = ["findings board", "pin findings", "findings", "board"],
+			Aliases = ["pin findings", "findings", "pins"],
 			Apply = ApplyMode.Live,
 			Default = true,
 		});

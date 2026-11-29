@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-/// <summary>A pinned finding is a block the board lists, and the settings' sentences ride on the user's prompt.</summary>
+/// <summary>A pinned finding is a block shown where it was pinned, and the settings' sentences ride on the user's prompt.</summary>
 public sealed class AcpFindingTests {
 	private const string Pin = """{"id":"cause","title":"The review opens with no merge check.","detail":"`ReadOperationAsync` has one caller."}""";
 	private const string Repin = """{"id":"cause","title":"The review checks for a merge, but too late."}""";
@@ -81,9 +81,9 @@ public sealed class AcpFindingTests {
 	[InlineData(false, true, AgentPromptPreferences.AdhdReader)]
 	[InlineData(true, true, AgentPromptPreferences.PinAsk + " " + AgentPromptPreferences.AdhdReader)]
 	[InlineData(false, false, "")]
-	public async Task APrompt_CarriesTheEnabledSentences_AndTheTranscriptOnlyWhatWasTyped(bool board, bool reader, string expected) {
+	public async Task APrompt_CarriesTheEnabledSentences_AndTheTranscriptOnlyWhatWasTyped(bool pins, bool reader, string expected) {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
-		Set(fixture, board, reader);
+		Set(fixture, pins, reader);
 
 		fixture.Submit("preferences");
 
@@ -94,7 +94,7 @@ public sealed class AcpFindingTests {
 	[Fact]
 	public async Task ASideConversation_IsNotAskedToPin() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
-		Set(fixture, board: true, reader: true);
+		Set(fixture, pins: true, reader: true);
 
 		fixture.AskAside("preferences");
 
@@ -105,7 +105,7 @@ public sealed class AcpFindingTests {
 	[Fact]
 	public async Task ASlashCommandAndAnotherSessionsMessage_CarryNoSentences() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
-		Set(fixture, board: true, reader: true);
+		Set(fixture, pins: true, reader: true);
 
 		fixture.SubmitCommand("review", "/review focus on tests");
 		await fixture.WaitForMessageAsync(message => message.Text == "review command: focus on tests");
@@ -118,8 +118,8 @@ public sealed class AcpFindingTests {
 			block.GetProperty("type").GetString() == "text" && block.GetProperty("text").GetString()!.Contains("ADHD", StringComparison.Ordinal));
 	}
 
-	private static void Set(AcpAgentSessionFixture fixture, bool board, bool reader) {
-		fixture.Settings.Set(AgentSettings.FindingsBoard, JsonSerializer.SerializeToElement(board));
+	private static void Set(AcpAgentSessionFixture fixture, bool pins, bool reader) {
+		fixture.Settings.Set(AgentSettings.PinFindings, JsonSerializer.SerializeToElement(pins));
 		fixture.Settings.Set(AgentSettings.AdhdReader, JsonSerializer.SerializeToElement(reader));
 	}
 }

@@ -20,10 +20,8 @@ type Card = AgentTranscriptEntry & { asideEntries: AgentTranscriptEntry[] };
 /**
  * Projects a conversation's block rows: a loose block is its own entry; a dashboard's row is its card, which holds
  * every block row that names it, wherever that row sits. A block added in a later turn also leaves a line there.
- * A finding's row is collected for the board and adds nothing at its place.
  */
 export class AgentPaneBlocks {
-  readonly findings: AgentBlockTranscriptEntry[] = [];
   private readonly cards = new Map<string, Card>();
   private readonly waiting = new Map<string, AgentTranscriptEntry[]>();
 
@@ -46,10 +44,6 @@ export class AgentPaneBlocks {
     }
     const parent = message.parentItemId?.startsWith(dashboardPrefix) ? message.parentItemId : null;
     const block = blockEntry(message, sequence, parent?.slice(dashboardPrefix.length) ?? null);
-    if (block.block.kind === "finding") {
-      this.findings.push(block);
-      return [];
-    }
     if (parent === null) return [block];
     const card = this.cards.get(parent);
     if (card !== undefined) card.asideEntries.push(block);

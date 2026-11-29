@@ -94,14 +94,14 @@ export function tableView(session: ClientSession, entryId: string): TableView | 
   return view;
 }
 
-/** Whether the finding shown at `placement` is open, held for the session so a re-rendered reply keeps it. */
-export function findingOpen(session: ClientSession, placement: string): Signal<boolean> {
+/** Whether finding `key` is open, held for the session so a row scrolled away and back keeps it. */
+export function findingOpen(session: ClientSession, key: string): Signal<boolean> {
   const store = stores.get(session);
   if (store === undefined) return createSignal(false);
-  let open = store.open.get(placement);
+  let open = store.open.get(key);
   if (open === undefined) {
     open = createSignal(false);
-    store.open.set(placement, open);
+    store.open.set(key, open);
   }
   return open;
 }

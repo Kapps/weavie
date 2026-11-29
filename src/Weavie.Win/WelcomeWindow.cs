@@ -109,10 +109,7 @@ internal sealed class WelcomeWindow : Form, IWebSurface {
 		// without web assets still opens (navigation 404s) instead of crashing.
 		Directory.CreateDirectory(wwwroot);
 
-		string userDataFolder = WeaviePaths.Internal("webview2");
-		Directory.CreateDirectory(userDataFolder);
-
-		var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);
+		var environment = await WebViewEnvironment.CreateAsync();
 		if (_closing) {
 			return;
 		}

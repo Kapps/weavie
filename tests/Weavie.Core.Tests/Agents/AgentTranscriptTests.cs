@@ -41,17 +41,31 @@ public sealed class AgentTranscriptTests {
 	}
 
 	[Fact]
-	public void AFindingReadsAsTheAgentsWords_FromItsLatestState_AndAChartIsOmitted() {
+	public void AFindingReadsAsTheAgentsWords_WithItsCallPath_FromItsLatestState_AndAChartIsOmitted() {
 		static AgentPaneMessage Block(string id, string kind) =>
 			Message("item-completed", "tool:" + id, "block") with { BlockId = id, Category = kind, Summary = "First title" };
 		var entries = AgentTranscript.FromPaneJournal([Block("cause", "finding"), Block("bare", "finding"), Block("p95", "chart")], [
-			new("codex", null, new() { Id = "cause", Title = "It runs too late.", Finding = new() { Detail = "See `a.cs:3`." } }),
+			new("codex", null, new() {
+				Id = "cause",
+				Title = "It runs too late.",
+				Finding = new() {
+					Detail = "See `a.cs:3`.",
+					Path = new() {
+						Title = "Startup",
+						Frames = [
+							new() { Path = "a.cs", Line = 3, Token = "Start", Text = "It starts." },
+							new() { Path = "b.cs", Line = 9, Token = "Wait", Text = "It waits.", Flag = "waits here" },
+						],
+					},
+				},
+			}),
 			new("codex", null, new() { Id = "bare", Title = "No detail.", Finding = new() }),
 			new("codex", null, new() { Id = "p95", Title = "p95", Chart = new() { Kind = "line", X = new() { Type = "number" }, Series = [] } }),
 		]);
 
 		Assert.Equal([
-			new(AgentTranscriptRole.Agent, "It runs too late.\n\nSee `a.cs:3`.", null, null),
+			new(AgentTranscriptRole.Agent,
+				"It runs too late.\n\nStartup\n1. a.cs:3 Start: It starts.\n2. b.cs:9 Wait: It waits. (waits here)\n\nSee `a.cs:3`.", null, null),
 			new AgentTranscriptEntry(AgentTranscriptRole.Agent, "No detail.", null, null),
 		], entries);
 	}

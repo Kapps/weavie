@@ -26,7 +26,7 @@ public sealed record AgentTranscriptEntry(AgentTranscriptRole Role, string Text,
 public static class AgentTranscript {
 	/// <summary>
 	/// Folds the already-scoped <paramref name="journal"/> and omits thoughts and UI metadata. A finding reads as the
-	/// agent's words, from its latest state in <paramref name="blocks"/>.
+	/// agent's words, its call path included, from its latest state in <paramref name="blocks"/>.
 	/// </summary>
 	public static IReadOnlyList<AgentTranscriptEntry> FromPaneJournal(IReadOnlyList<AgentPaneMessage> journal, IReadOnlyList<AgentBlockState> blocks) {
 		ArgumentNullException.ThrowIfNull(blocks);
@@ -43,7 +43,7 @@ public static class AgentTranscript {
 		AgentPaneMessage message, Dictionary<(string ProviderId, string? ConversationId, string BlockId), AgentBlock> findings) {
 		if (AgentBlockReferences.IsBlockRow(message)) {
 			return findings.TryGetValue((message.ProviderId, message.ConversationId, message.BlockId!), out var finding)
-				? new(AgentTranscriptRole.Agent, finding.Finding!.Detail is { } detail ? $"{finding.Title}\n\n{detail}" : finding.Title, null, null)
+				? new(AgentTranscriptRole.Agent, string.Join("\n\n", new[] { finding.Title, Frames(finding.Finding!.Path), finding.Finding.Detail }.OfType<string>()), null, null)
 				: null;
 		}
 		return message switch {
@@ -55,4 +55,10 @@ public static class AgentTranscript {
 			_ => null,
 		};
 	}
+
+	private static string? Frames(AgentCallPath? path) => path is null ? null : string.Join("\n", [
+		.. new[] { path.Title }.OfType<string>(),
+		.. path.Frames.Select((frame, index) =>
+			$"{index + 1}. {frame.Path}:{frame.Line} {frame.Token}: {frame.Text}{(frame.Flag is { } flag ? $" ({flag})" : "")}"),
+	]);
 }

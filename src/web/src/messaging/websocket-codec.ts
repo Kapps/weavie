@@ -5,6 +5,9 @@ let codec: Zstd | undefined;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
+/** The frame a page sends to ask whether its connection is alive; the host sends it straight back. */
+export const WEBSOCKET_PING = '{"$weaviePing":0}';
+
 export function initWebSocketCodec(): Promise<void> {
   initialized ??= import("@hpcc-js/wasm-zstd")
     .then(({ Zstd }) => Zstd.load())

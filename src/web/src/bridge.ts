@@ -22,6 +22,7 @@ import {
   decodeWebSocketMessage,
   encodeWebSocketMessage,
   initWebSocketCodec,
+  WEBSOCKET_PING,
 } from "./messaging/websocket-codec";
 import { clearNotification, notify } from "./notify/notify";
 
@@ -872,11 +873,26 @@ class NativeTransport implements BridgeTransport {
 
 const connectionNotificationKey = (backendId: string): string => `connection:${backendId}`;
 
+const ESTABLISH_MS = 30_000;
+const HEARTBEAT_MS = 10_000;
+const HEARTBEAT_GRACE_MS = 1_000;
+
+// One try at a connection, from resolving its endpoint until it is lost.
+interface Attempt {
+  readonly abort: AbortController;
+  socket: WebSocket | null;
+  established: boolean;
+  /** Heartbeat checks the outstanding ping has failed: 0 when none is outstanding. */
+  missed: number;
+  buffered: number;
+}
+
 class WebSocketTransport implements BridgeTransport {
-  private socket: WebSocket | null = null;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private current: Attempt | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   private reconnectDelayMs = 500;
-  private disposed = false;
+  // The current attempt's deadline: to answer hello, then to answer each ping.
+  private watchdog: ReturnType<typeof setTimeout> | undefined;
   private opened = false;
   private attempt = 0;
   private attemptStartedMs = 0;
@@ -885,29 +901,38 @@ class WebSocketTransport implements BridgeTransport {
   constructor(
     private readonly backendId: string,
     private readonly label: string,
-    private readonly resolveEndpoint: () => Promise<BackendEndpoint>,
+    private readonly resolveEndpoint: (signal: AbortSignal) => Promise<BackendEndpoint>,
   ) {
     setBackendPhase(backendId, "connecting");
   }
 
   start(): void {
+    // A page that slept or sat hidden has throttled timers, so it asks again the moment it is back.
+    document.addEventListener("visibilitychange", this.recheck);
+    window.addEventListener("online", this.recheck);
     this.connect();
   }
 
   send(json: string): void {
-    if (this.socket?.readyState !== WebSocket.OPEN) {
+    const attempt = this.current;
+    const socket = attempt?.socket ?? null;
+    if (socket?.readyState !== WebSocket.OPEN) {
+      if (attempt !== null && socket !== null && socket.readyState !== WebSocket.CONNECTING) {
+        // Deferred so the caller's own failure lands before its other requests are rejected.
+        queueMicrotask(() => this.lose(attempt, "found closed"));
+      }
       throw new Error(`${this.label} is not connected.`);
     }
-    this.socket.send(encodeWebSocketMessage(json));
+    socket.send(encodeWebSocketMessage(json));
   }
 
   dispose(): void {
-    this.disposed = true;
-    if (this.reconnectTimer !== null) {
-      clearTimeout(this.reconnectTimer);
+    document.removeEventListener("visibilitychange", this.recheck);
+    window.removeEventListener("online", this.recheck);
+    clearTimeout(this.reconnectTimer);
+    if (this.current !== null) {
+      this.end(this.current);
     }
-    this.socket?.close();
-    this.socket = null;
     clearNotification(connectionNotificationKey(this.backendId));
     clearBackendPhase(this.backendId);
   }
@@ -924,79 +949,142 @@ class WebSocketTransport implements BridgeTransport {
   private connect(): void {
     this.attempt += 1;
     this.attemptStartedMs = performance.now();
-    void Promise.all([this.resolveEndpoint(), initWebSocketCodec()]).then(
-      ([endpoint]) => {
-        setResourceBase(this.backendId, endpoint.resourceBase);
-        this.open(endpoint.bridgeUrl);
-      },
-      (error) => {
-        this.trace(`couldn't start: ${error instanceof Error ? error.message : String(error)}`);
-        reportError(this.backendId, error);
-        this.dropped();
-      },
-    );
+    const attempt: Attempt = {
+      abort: new AbortController(),
+      socket: null,
+      established: false,
+      missed: 0,
+      buffered: 0,
+    };
+    this.current = attempt;
+    this.watch(ESTABLISH_MS, () => this.lose(attempt, "didn't connect in time"));
+    void Promise.all([this.resolveEndpoint(attempt.abort.signal), initWebSocketCodec()])
+      .then(([endpoint]) => {
+        if (this.current === attempt) {
+          setResourceBase(this.backendId, endpoint.resourceBase);
+          this.open(attempt, endpoint.bridgeUrl);
+        }
+      })
+      .catch((error: unknown) => {
+        if (this.current === attempt) {
+          reportError(this.backendId, error);
+          this.lose(attempt, `couldn't start: ${errorText(error)}`);
+        }
+      });
   }
 
-  private open(url: string): void {
-    if (this.disposed) {
-      return;
-    }
+  private open(attempt: Attempt, url: string): void {
     const socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
-    this.socket = socket;
+    attempt.socket = socket;
     socket.onopen = (): void => {
+      if (this.current !== attempt) {
+        return;
+      }
       this.trace("opened");
       this.reconnectDelayMs = 500;
       this.opened = true;
       void hostConnection(this.backendId)
         ?.connect()
         .then(() => {
-          this.trace("hello answered");
-          if (this.socket === socket) {
+          if (this.current === attempt) {
+            this.trace("hello answered");
             setBackendPhase(this.backendId, "online");
             clearNotification(connectionNotificationKey(this.backendId));
+            attempt.established = true;
+            this.beat(attempt);
           }
         })
-        .catch((error: unknown) => {
-          this.trace(`hello failed: ${error instanceof Error ? error.message : String(error)}`);
-          socket.close();
-        });
+        .catch((error: unknown) => this.lose(attempt, `hello failed: ${errorText(error)}`));
     };
     socket.onmessage = (event: MessageEvent): void => {
-      if (this.socket === socket) {
+      if (this.current === attempt) {
         try {
           if (!(event.data instanceof ArrayBuffer)) {
             throw new Error("The WebSocket transport requires zstd binary messages.");
           }
-          const complete = this.messages.ingest(decodeWebSocketMessage(new Uint8Array(event.data)));
+          const raw = decodeWebSocketMessage(new Uint8Array(event.data));
+          if (raw === WEBSOCKET_PING) {
+            attempt.missed = 0;
+            return;
+          }
+          const complete = this.messages.ingest(raw);
           if (complete !== null) {
             receiveRaw(this.backendId, complete);
           }
         } catch (error) {
           reportError(this.backendId, error);
-          socket.close();
+          this.lose(attempt, "sent an unreadable message");
         }
       }
     };
-    socket.onclose = (event: CloseEvent): void => {
-      if (this.socket !== socket) {
-        return;
-      }
-      this.trace(`closed (code ${event.code}${event.reason === "" ? "" : ` ${event.reason}`})`);
-      this.socket = null;
-      this.messages.reset();
-      hostConnection(this.backendId)?.transportDropped();
-      if (!this.disposed) {
-        this.dropped();
-      }
-    };
+    socket.onclose = (event: CloseEvent): void =>
+      this.lose(
+        attempt,
+        `closed (code ${event.code}${event.reason === "" ? "" : ` ${event.reason}`})`,
+      );
     socket.onerror = (): void => socket.close();
   }
 
-  private dropped(): void {
-    if (this.disposed) {
+  // Pings the host, then checks the ping was answered. A socket that is no longer open, or left a ping
+  // unanswered through two checks without uploading anything, is dead whatever events it did or didn't fire.
+  private beat(attempt: Attempt): void {
+    const socket = attempt.socket;
+    if (this.current !== attempt || socket === null) {
       return;
     }
+    // A ping queued behind a large upload can't have been answered yet.
+    const uploading = socket.bufferedAmount > 0 && socket.bufferedAmount < attempt.buffered;
+    attempt.buffered = socket.bufferedAmount;
+    if (socket.readyState !== WebSocket.OPEN) {
+      this.lose(attempt, "found closed");
+    } else if (attempt.missed === 0) {
+      attempt.missed = 1;
+      socket.send(encodeWebSocketMessage(WEBSOCKET_PING));
+      attempt.buffered = socket.bufferedAmount;
+      this.watch(HEARTBEAT_MS, () => this.beat(attempt));
+    } else if (uploading) {
+      this.watch(HEARTBEAT_MS, () => this.beat(attempt));
+    } else if (attempt.missed === 1) {
+      // A check that ran late, after a sleep or a stalled page, can beat an answer that is already queued.
+      attempt.missed = 2;
+      this.watch(HEARTBEAT_GRACE_MS, () => this.beat(attempt));
+    } else {
+      this.lose(attempt, "stopped answering");
+    }
+  }
+
+  private readonly recheck = (): void => {
+    const attempt = this.current;
+    if (attempt === null) {
+      clearTimeout(this.reconnectTimer);
+      this.connect();
+    } else if (attempt.established && attempt.missed === 0) {
+      this.beat(attempt);
+    }
+  };
+
+  private watch(delayMs: number, expired: () => void): void {
+    clearTimeout(this.watchdog);
+    this.watchdog = setTimeout(expired, delayMs);
+  }
+
+  private end(attempt: Attempt): void {
+    this.current = null;
+    clearTimeout(this.watchdog);
+    attempt.abort.abort();
+    attempt.socket?.close();
+  }
+
+  // The one way a connection ends: it never waits for the browser's close event, which may not come.
+  private lose(attempt: Attempt, event: string): void {
+    if (this.current !== attempt) {
+      return;
+    }
+    this.trace(event);
+    this.end(attempt);
+    this.messages.reset();
+    hostConnection(this.backendId)?.transportDropped();
     setBackendPhase(this.backendId, "reconnecting");
     notify(
       this.opened ? "error" : "warn",
@@ -1040,7 +1128,7 @@ function resolveBridgeEndpoint(): BackendEndpoint | null {
 export function connectBackend(
   id: string,
   name: string,
-  resolveEndpoint: () => Promise<BackendEndpoint>,
+  resolveEndpoint: (signal: AbortSignal) => Promise<BackendEndpoint>,
 ): void {
   if (backends.has(id)) {
     return;
@@ -1087,9 +1175,11 @@ function runSafely(backendId: string, action: () => void): void {
   }
 }
 
+const errorText = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 function reportError(backendId: string, error: unknown): void {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`[bridge:${backendId}] ${message}`);
+  console.error(`[bridge:${backendId}] ${errorText(error)}`);
 }
 
 (() => {

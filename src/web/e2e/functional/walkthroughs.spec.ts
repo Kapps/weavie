@@ -369,6 +369,9 @@ test.describe("render budget", () => {
   });
 });
 
+// Flaked 2026-11-29 07:08 UTC (https://github.com/Kapps/weavie/actions/runs/46235964261): the watcher's late "added"
+// for fields.ts rebuilt the built block, detaching the fold band between toBeInViewport and its click. Fixed by
+// rebuilding a block only when a change switches it between the live file and its recorded copy.
 test("an empty line still has a fold's row under it and can end a question's selection", async ({
   page,
   weavie,

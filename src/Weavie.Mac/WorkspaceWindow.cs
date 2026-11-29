@@ -51,6 +51,8 @@ internal sealed partial class WorkspaceWindow : IWebSurface, IShellMenuActions {
 		// Allow the Web Inspector for local debugging (Debug builds only).
 		config.Preferences.SetValueForKey(NSNumber.FromBoolean(true), new NSString("developerExtrasEnabled"));
 #endif
+		// An attention sound plays with no click on the page first.
+		config.MediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypes.None;
 		// Render at the display's full refresh (120Hz) instead of WKWebView's default 60fps pacing.
 		WebKitFeatureFlags.DisablePrefer60Fps(config.Preferences);
 

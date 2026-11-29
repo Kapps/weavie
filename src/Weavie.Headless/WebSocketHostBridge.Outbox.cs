@@ -53,6 +53,8 @@ internal sealed partial class WebSocketHostBridge {
 		})];
 	}
 
+	private static readonly OutboundTurn PongTurn = new(default, EncodeFrames(Ping, string.Empty)[0], false);
+
 	private sealed class FairOutbox(int capacity, int byteCapacity) {
 		private readonly object _gate = new();
 		private readonly Dictionary<WebMessageRoute, Queue<PendingMessage>> _pending = [];
@@ -62,6 +64,7 @@ internal sealed partial class WebSocketHostBridge {
 		private int _bytes;
 		private bool _closed;
 		private int _messages;
+		private bool _pong;
 
 		public bool TryWrite(OutboundMessage message) {
 			lock (_gate) {
@@ -87,10 +90,23 @@ internal sealed partial class WebSocketHostBridge {
 			}
 		}
 
+		/// <summary>Answers a ping ahead of every message and outside their bounds: a full outbox is not a dead page.</summary>
+		public void Pong() {
+			lock (_gate) {
+				_pong = true;
+				PulseLocked();
+			}
+		}
+
 		public async ValueTask<OutboundTurn?> NextAsync() {
 			while (true) {
 				Task changed;
 				lock (_gate) {
+					if (_pong) {
+						_pong = false;
+						return PongTurn;
+					}
+
 					int candidates = _routes.Count;
 					while (candidates-- > 0 && _routes.TryDequeue(out var route)) {
 						var message = _pending[route].Peek();
@@ -114,6 +130,10 @@ internal sealed partial class WebSocketHostBridge {
 		}
 
 		public void CompleteTurn(OutboundTurn turn) {
+			if (ReferenceEquals(turn, PongTurn)) {
+				return;
+			}
+
 			lock (_gate) {
 				var queue = _pending[turn.Route];
 				if (turn.CompletesMessage) {

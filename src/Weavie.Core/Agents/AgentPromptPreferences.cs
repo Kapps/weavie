@@ -24,9 +24,15 @@ public static class AgentPromptPreferences {
 	/// <summary>Splits the work between pins and the walkthrough when both are asked for.</summary>
 	public const string PinsAndWalkthrough = "Pins are what you conclude; the walkthrough explains how the code works and refers to a pin rather than restating it.";
 
+	/// <summary>Prefers what the pane draws to prose, in replies only, so a commit message or a PR body stays text.</summary>
+	public const string Visuals = "In your replies to me, I prefer diagrams and tables to paragraphs of text where they fit.";
+
+	/// <summary>Every sentence <see cref="Compose"/> can return.</summary>
+	public static readonly IReadOnlyList<string> Sentences = [PinAsk, WalkthroughAsk, PinsAndWalkthrough, Visuals, AdhdReader];
+
 	/// <summary>
-	/// The enabled sentences for one prompt, or null; <paramref name="primary"/> is false for a conversation that shows no
-	/// blocks, which is asked for neither pins nor a walkthrough.
+	/// The enabled sentences for one prompt as their own paragraph, since an agent reads a prompt's text blocks as one run, or null;
+	/// <paramref name="primary"/> is false for a conversation that shows no blocks, which is asked for neither pins nor a walkthrough.
 	/// </summary>
 	public static string? Compose(SettingsStore settings, bool primary) {
 		ArgumentNullException.ThrowIfNull(settings);
@@ -36,8 +42,9 @@ public static class AgentPromptPreferences {
 			pins ? PinAsk : null,
 			walkthrough ? WalkthroughAsk : null,
 			pins && walkthrough ? PinsAndWalkthrough : null,
+			settings.RequireBool(AgentSettings.PreferVisuals) ? Visuals : null,
 			settings.RequireBool(AgentSettings.AdhdReader) ? AdhdReader : null,
 		];
-		return asks.OfType<string>().ToArray() is { Length: > 0 } enabled ? string.Join(" ", enabled) : null;
+		return asks.OfType<string>().ToArray() is { Length: > 0 } enabled ? $"\n\n{string.Join(" ", enabled)}\n\n" : null;
 	}
 }

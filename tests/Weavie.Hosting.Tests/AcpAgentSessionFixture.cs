@@ -416,8 +416,9 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 		settings.Set(
 			AgentSettings.AllowAllPermissions,
 			JsonSerializer.SerializeToElement(allowAllPermissions));
-		// Off, so a test reading the prompt on the wire sees what it submitted; AcpFindingTests turns it on.
+		// Off, so a test reading the prompt on the wire sees what it submitted; AcpFindingTests turns them on.
 		settings.Set(AgentSettings.PinFindings, JsonSerializer.SerializeToElement(false));
+		settings.Set(AgentSettings.PreferVisuals, JsonSerializer.SerializeToElement(false));
 		var commandRegistry = CoreCommands.CreateRegistry();
 		var keybindings = new KeybindingStore(
 			commandRegistry,

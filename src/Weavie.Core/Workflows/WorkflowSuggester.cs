@@ -23,12 +23,14 @@ public abstract record WorkflowSuggestion {
 /// Suggests the workflow a prompt should start, as one decision over the startable workflows, and the model a role
 /// should take, as one decision over the provider's models.
 /// </summary>
-public sealed partial class WorkflowSuggester(IDecisionService decisions, WorkflowDecisionHistory history) {
+/// <param name="decisions">Answers each question.</param>
+/// <param name="history">Keeps the agent-answered decisions' durations.</param>
+/// <param name="log">Receives one line per workflow suggestion: every label's probability and what was applied.</param>
+public sealed partial class WorkflowSuggester(IDecisionService decisions, WorkflowDecisionHistory history, Action<string> log) {
 	/// <summary>The label for starting no workflow; its underscore keeps it from ever being a workflow id.</summary>
 	public const string NoWorkflow = "no_workflow";
 
-	private const string Instructions = "Which workflow should run the request in the prompt? Choose "
-		+ NoWorkflow + " unless one workflow's description clearly fits the request.";
+	private const string Instructions = "Which workflow should run the request in the prompt?";
 
 	private const string RoleInstructions = "Which model should fill the role in the evidence, judging by the work of the stages it runs?";
 
@@ -45,13 +47,27 @@ public sealed partial class WorkflowSuggester(IDecisionService decisions, Workfl
 			return new WorkflowSuggestion.Unchanged();
 		}
 
-		var suggestion = await AskAsync(decisions, history, Request(worktree, origin,
+		var request = Request(worktree, origin,
 			JsonSerializer.SerializeToElement(new SuggestionEvidence(prompt), SuggestionJson.Default.SuggestionEvidence),
 			new(Instructions, [
-				new(NoWorkflow, "No listed workflow clearly fits; the session starts with the prompt alone."),
+				new(NoWorkflow, "A question, an exploration, or a discussion: nothing is delivered, so the session starts with the prompt alone."),
 				.. startable.Select(workflow => new DecisionChoice(workflow.Id, workflow.Description)),
-			])), minimumConfidence, ct).ConfigureAwait(false);
+			]));
+		var suggestion = await AskAsync(decisions, history, request, answer => Workflow(answer, minimumConfidence), ct).ConfigureAwait(false);
 		return suggestion is WorkflowSuggestion.Chosen { Choice: NoWorkflow } ? new WorkflowSuggestion.Chosen(null) : suggestion;
+	}
+
+	// Similar workflows split one prompt's probability, so the bar is met by the share on any workflow (or on none),
+	// and the likeliest workflow is the one applied.
+	private WorkflowSuggestion Workflow(DecisionAnswer answer, double minimumConfidence) {
+		double none = answer.Probabilities[NoWorkflow], total = answer.Probabilities.Values.Sum();
+		string workflow = answer.Probabilities.Where(entry => entry.Key != NoWorkflow).MaxBy(entry => entry.Value).Key;
+		WorkflowSuggestion suggestion = none / total >= minimumConfidence ? new WorkflowSuggestion.Chosen(NoWorkflow)
+			: (total - none) / total >= minimumConfidence ? new WorkflowSuggestion.Chosen(workflow)
+			: new WorkflowSuggestion.Unchanged();
+		string applied = suggestion is WorkflowSuggestion.Chosen chosen ? $"applied {chosen.Choice}" : "applied nothing";
+		log($"workflow suggestion: {string.Join(", ", answer.Probabilities.Select(entry => FormattableString.Invariant($"{entry.Key} {entry.Value:0.00}")))}; {applied} at {minimumConfidence.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}");
+		return suggestion;
 	}
 
 	/// <summary>
@@ -73,7 +89,8 @@ public sealed partial class WorkflowSuggester(IDecisionService decisions, Workfl
 			JsonSerializer.SerializeToElement(new RoleEvidence(role, prompts), SuggestionJson.Default.RoleEvidence),
 			new(RoleInstructions, [.. offered.Select(model => new DecisionChoice(
 				model.Id, model.Description is { } description ? $"{model.Label}: {description}" : model.Label))])),
-			minimumConfidence, ct).ConfigureAwait(false);
+			answer => answer.Probability < minimumConfidence ? new WorkflowSuggestion.Unchanged() : new WorkflowSuggestion.Chosen(answer.Choice),
+			ct).ConfigureAwait(false);
 	}
 
 	/// <summary>A composer decision for the session that would start from <paramref name="worktree"/>.</summary>
@@ -85,13 +102,13 @@ public sealed partial class WorkflowSuggester(IDecisionService decisions, Workfl
 		TimeBudget = TimeBudget,
 	};
 
-	/// <summary>Asks <paramref name="request"/>; an answer below <paramref name="minimumConfidence"/> changes nothing.</summary>
+	/// <summary>Asks <paramref name="request"/> and has <paramref name="suggest"/> turn the answer into a suggestion.</summary>
 	internal static async Task<WorkflowSuggestion> AskAsync(
-		IDecisionService decisions, WorkflowDecisionHistory history, DecisionRequest request, double minimumConfidence, CancellationToken ct) {
+		IDecisionService decisions, WorkflowDecisionHistory history, DecisionRequest request, Func<DecisionAnswer, WorkflowSuggestion> suggest, CancellationToken ct) {
 		switch (await decisions.DecideAsync(request, ct).ConfigureAwait(false)) {
 			case InferenceSuccess<DecisionAnswer> { Value: var answer, Receipt: var receipt }:
 				history.Record(receipt);
-				return answer.Probability < minimumConfidence ? new WorkflowSuggestion.Unchanged() : new WorkflowSuggestion.Chosen(answer.Choice);
+				return suggest(answer);
 			// The user turned suggestions off; that is not a failed one.
 			case InferenceFailure<DecisionAnswer> { Kind: InferenceFailureKind.Disabled or InferenceFailureKind.PolicyDenied }
 				when request.Origin == InferenceInvocationOrigin.Automatic:

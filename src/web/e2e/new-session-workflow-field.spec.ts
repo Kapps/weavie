@@ -12,7 +12,7 @@ const DRAFT =
 const CATALOG = {
   workflows: [
     { id: "broken", description: "", error: "run needs exactly one of prompt or skill", roles: [] },
-    { id: "quick-fix", description: "A small, well-understood change.", error: null, roles: [] },
+    { id: "basic-task", description: "A small, well-understood change.", error: null, roles: [] },
     {
       id: "spec-driven",
       description: "Requirements, design, and a task list.",
@@ -132,8 +132,8 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
       userInitiated: false,
     });
     await expect(workflow).toContainText("Suggesting…");
-    host.respond(asked, { applies: true, workflow: "quick-fix", error: null });
-    await expect(workflow).toHaveText("quick-fix");
+    host.respond(asked, { applies: true, workflow: "basic-task", error: null });
+    await expect(workflow).toHaveText("basic-task");
 
     // Reached by Tab from the branch row; the menu takes the keys while it is open, the dialog after.
     await inbox.getByRole("button", { name: "Suggest a branch name again" }).focus();
@@ -143,12 +143,12 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
     const menu = page.getByRole("listbox", { name: "Workflow" });
     await expect(menu.getByRole("option")).toHaveText([
       /^No workflow.*ask it to create a workflow around it\.$/,
-      /^quick-fix.*A small, well-understood change\.$/,
+      /^basic-task.*A small, well-understood change\.$/,
       /^spec-driven/,
       /^broken.*run needs exactly one of prompt or skill$/,
     ]);
     await expect(menu.locator(".control-menu-option-group")).toHaveText("Unavailable");
-    await expect(menu.getByRole("option", { name: /quick-fix/ })).toHaveAttribute(
+    await expect(menu.getByRole("option", { name: /basic-task/ })).toHaveAttribute(
       "aria-selected",
       "true",
     );

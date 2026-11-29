@@ -1,0 +1,82 @@
+id: basic-task
+description: A change to deliver that needs no design first, such as a fix, a small feature, a chore, or docs. Makes it, has a second model review it unless it is trivial, and opens a draft PR with green checks.
+stages:
+  - id: change
+    outputs:
+      kind: text
+      visible: text
+    run:
+      prompt: >
+        Do this task. Investigate first, change it at the cause, run the tests that cover it, and commit.
+        If the task is ambiguous, or the code shows it can't be done as asked, stop and ask before
+        changing anything. Report kind as one of typo, comment, formatting, docs, CI configuration,
+        test, refactor, bug fix, or feature, and visible as what a user now sees or does differently,
+        or "none".
+
+        {{run.prompt}}
+
+  - id: reviewed
+    if: >
+      The change is of kind "{{change.kind}}". Is it anything other than a typo, comment, formatting,
+      docs, or CI configuration change?
+    stages:
+      - id: review
+        role: reviewer
+        context: fresh
+        outputs:
+          report: files
+        run:
+          prompt: >
+            Review the branch's changes against its base and the repository's own instructions. Write
+            each finding to review.md under {{run.documents}} with its severity (bug, warn, or nit),
+            location, and status, and report that file as report. Change no code.
+        then:
+          ask: Does {{review.report}} list a bug or warn finding that is still open?
+          choices:
+            clean: done
+            fix: address
+
+      - id: address
+        run:
+          prompt: >
+            Fix the open findings in {{review.report}}, or reject one with evidence, and commit. Set
+            each finding's status in the report.
+
+      - id: recheck
+        context: { reuse: review }
+        outputs:
+          report: files
+        run:
+          prompt: >
+            Read only the commits since your review. Confirm each fix, reopen any that did not hold, and
+            add a finding only where one of those commits caused it. Update the report and report it
+            again as report.
+        then:
+          ask: Does {{recheck.report}} list a bug or warn finding that is still open?
+          choices:
+            clean: done
+            fix: address
+          limit: 2
+
+  - id: draft-pr
+    outputs:
+      pr: pr
+    run:
+      prompt: Push the branch and open a draft pull request describing the change. Report it as pr.
+
+  - id: video
+    if: >
+      A user now sees or does this differently: "{{change.visible}}". The change is of kind
+      "{{change.kind}}". Is it a new feature, or a change that meaningfully alters what a user sees or
+      does?
+    run:
+      prompt: >
+        Show the change working in the running app with the repository's test or capture skill or
+        agent, and attach the recording to {{draft-pr.pr}}. If the repository has none, say so in one
+        line.
+
+  - id: watch
+    run:
+      prompt: >
+        Watch the checks on {{draft-pr.pr}} and fix each failure at its cause until all are green. Leave
+        it a draft and do not merge it.

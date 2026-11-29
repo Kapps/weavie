@@ -16,6 +16,7 @@ public sealed class WorkflowStartTests : IDisposable {
 	private readonly SettingsStore _settings;
 	private readonly WorkflowDecisionHistory _history;
 	private readonly Weavie.Core.Tests.Workflows.TestRoles _roles = new();
+	private readonly List<string> _log = [];
 
 	public WorkflowStartTests() {
 		_settings = CoreSettings.CreateStore(_dir.Combine("settings.toml"), enableWatcher: false);
@@ -40,20 +41,22 @@ public sealed class WorkflowStartTests : IDisposable {
 	private WorkflowCatalog Catalog => new(_dir.Combine("worktree"), _dir.Combine("personal"), WeaviePaths.RepositoryWorkflowsDir(_dir.Combine("worktree")));
 
 	private Task<WorkflowSuggestion> Suggest(FakeDecisionProvider provider, IReadOnlyList<WorkflowDefinition> startable) =>
-		new WorkflowSuggester(new DecisionService(_settings, [provider]), _history)
+		new WorkflowSuggester(new DecisionService(_settings, [provider]), _history, _log.Add)
 			.SuggestAsync(startable, "fix the typo in the header", _dir.Path, 0.8, InferenceInvocationOrigin.Automatic, CancellationToken.None);
 
-	private static FakeDecisionProvider Answering(double none, double small) => new(DecisionProviderIds.Agent,
-		new Dictionary<string, double> { [WorkflowSuggester.NoWorkflow] = none, ["small"] = small, ["quick-fix"] = 0, ["spec-driven"] = 0 });
+	private static FakeDecisionProvider Answering(double none, double small) => Answering(none, small, 0);
+
+	private static FakeDecisionProvider Answering(double none, double small, double basicTask) => new(DecisionProviderIds.Agent,
+		new Dictionary<string, double> { [WorkflowSuggester.NoWorkflow] = none, ["small"] = small, ["basic-task"] = basicTask, ["spec-driven"] = 0 });
 
 	[Fact]
 	public void APromptOffersWinnersThatDeclareNoInputsAndBrokenOnesWithTheirError() {
 		var options = WorkflowStartOptions.From(Catalog, "", _roles.Resolver());
 
-		Assert.Equal(["broken", "quick-fix", "small", "spec-driven"], options.Offered.Select(option => option.Entry.Id));
+		Assert.Equal(["basic-task", "broken", "small", "spec-driven"], options.Offered.Select(option => option.Entry.Id));
 		Assert.Equal(WorkflowScope.Repository, options.Offered.Single(option => option.Entry.Id == "small").Entry.Scope);
-		Assert.Contains("run needs exactly one of prompt or skill", options.Offered[0].Problem, StringComparison.Ordinal);
-		Assert.Equal(["quick-fix", "small", "spec-driven"], options.Startable.Select(workflow => workflow.Id));
+		Assert.Contains("run needs exactly one of prompt or skill", options.Offered.Single(option => option.Entry.Id == "broken").Problem, StringComparison.Ordinal);
+		Assert.Equal(["basic-task", "small", "spec-driven"], options.Startable.Select(workflow => workflow.Id));
 		Assert.Equal(["planner", "builder"], options.Offered.Single(option => option.Entry.Id == "spec-driven").Roles!.Unfilled.Select(gap => gap.Role));
 		Assert.Equal((null, null), (options.Default, options.DefaultProblem));
 	}
@@ -81,8 +84,9 @@ public sealed class WorkflowStartTests : IDisposable {
 		var request = provider.LastRequest!;
 		Assert.Equal((_dir.Path, InferenceInvocationOrigin.Automatic), (request.Owner.Workspace, request.Origin));
 		Assert.Equal("fix the typo in the header", request.Evidence.GetProperty("prompt").GetString());
-		Assert.Equal([WorkflowSuggester.NoWorkflow, "quick-fix", "small", "spec-driven"], request.Question.Choices.Select(choice => choice.Label));
+		Assert.Equal([WorkflowSuggester.NoWorkflow, "basic-task", "small", "spec-driven"], request.Question.Choices.Select(choice => choice.Label));
 		Assert.Equal("A small fix.", request.Question.Choices[2].Description);
+		Assert.Equal("workflow suggestion: no_workflow 0.10, small 0.90, basic-task 0.00, spec-driven 0.00; applied small at 0.80", Assert.Single(_log));
 		Assert.Equal(1, _history.Summary().AgentAnswered);
 	}
 
@@ -90,7 +94,7 @@ public sealed class WorkflowStartTests : IDisposable {
 	public async Task ExplicitSuggestionWorksWithoutAutomaticInferenceAndReportsDisabledInference() {
 		_settings.Set(InferenceSettings.AllowAutomatic, JsonSerializer.SerializeToElement(false));
 		var provider = Answering(none: 0.1, small: 0.9);
-		var suggester = new WorkflowSuggester(new DecisionService(_settings, [provider]), _history);
+		var suggester = new WorkflowSuggester(new DecisionService(_settings, [provider]), _history, _log.Add);
 		var startable = WorkflowStartOptions.From(Catalog, "", _roles.Resolver()).Startable;
 
 		var result = await suggester.SuggestAsync(startable, "fix the typo", _dir.Path, 0.8,
@@ -105,11 +109,16 @@ public sealed class WorkflowStartTests : IDisposable {
 	}
 
 	[Theory]
-	[InlineData(0.8, 0.2, true, null)]
-	[InlineData(0.2, 0.8, true, "small")]
-	[InlineData(0.21, 0.79, false, null)]
-	public async Task AnAnswerAppliesOnlyAtTheConfidenceItWasAskedFor(double none, double small, bool applies, string? workflow) {
-		var suggestion = await Suggest(Answering(none, small), WorkflowStartOptions.From(Catalog, "", _roles.Resolver()).Startable);
+	[InlineData(0.8, 0.2, 0, true, null)]
+	[InlineData(0.2, 0.8, 0, true, "small")]
+	[InlineData(0.21, 0.79, 0, false, null)]
+	// Two workflows that both fit share the probability: together they meet the bar, and the likelier one applies.
+	[InlineData(0.1, 0.5, 0.4, true, "small")]
+	// Uncalibrated numbers that don't sum to one are judged by their share.
+	[InlineData(0.3, 0.9, 0.8, true, "small")]
+	[InlineData(0.9, 0.8, 0.5, false, null)]
+	public async Task AnAnswerAppliesWhenWorkflowsTogetherOrNoneReachTheConfidence(double none, double small, double basicTask, bool applies, string? workflow) {
+		var suggestion = await Suggest(Answering(none, small, basicTask), WorkflowStartOptions.From(Catalog, "", _roles.Resolver()).Startable);
 
 		Assert.Equal(applies ? new WorkflowSuggestion.Chosen(workflow) : (WorkflowSuggestion)new WorkflowSuggestion.Unchanged(), suggestion);
 	}
@@ -150,7 +159,7 @@ public sealed class WorkflowStartTests : IDisposable {
 	public async Task ARoleSuggestionIsOneDecisionOverTheProvidersModelsWithItsStagesAsEvidence() {
 		var definition = Catalog.List().Single(entry => entry.Id == "spec-driven").Definition!;
 		var provider = new FakeDecisionProvider(DecisionProviderIds.Agent, new Dictionary<string, double> { ["alpha"] = 0.9, ["beta"] = 0.1 });
-		var suggester = new WorkflowSuggester(new DecisionService(_settings, [provider]), _history);
+		var suggester = new WorkflowSuggester(new DecisionService(_settings, [provider]), _history, _log.Add);
 		IReadOnlyList<Weavie.Core.Agents.AgentControlOption> models = [
 			new() { Id = "alpha", Label = "Alpha", Description = "For hard work" }, new() { Id = "beta", Label = "Beta" }];
 

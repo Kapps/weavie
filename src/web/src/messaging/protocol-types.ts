@@ -211,7 +211,18 @@ export interface AgentFinding {
 /** The code that runs, frame by frame, in the order it runs. */
 export interface AgentCallPath {
   title?: string | null;
-  frames: { path: string; line: number; token: string; text: string; flag?: string | null }[];
+  frames: AgentCallFrame[];
+}
+
+/** One place a call path runs through: `token` on `line` of `path`, and the lines the host read around it from `from`. */
+export interface AgentCallFrame {
+  path: string;
+  line: number;
+  token: string;
+  text: string;
+  flag?: string | null;
+  from: number;
+  code: string;
 }
 
 /**

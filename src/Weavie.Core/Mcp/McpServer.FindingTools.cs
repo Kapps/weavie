@@ -26,20 +26,21 @@ public sealed partial class McpServer {
 				["frames"] = Described(Array(Object(new JsonObject {
 					["path"] = Described(Text(), "The file, relative to the worktree."),
 					["line"] = Described(Integer(), "The line that runs: the call that leads to the next frame, or the statement the finding is about."),
-					["token"] = Described(Text(), "Text on that line that names what runs there, e.g. the method called."),
+					["token"] = Described(Text(), "Text on that line that names what runs there, e.g. the method called; Weavie marks it. It must appear on the line exactly."),
 					["text"] = Described(Text(), "One plain sentence: what happens at this frame."),
 					["flag"] = Described(Text(), "A word or two on the frame the finding turns on, e.g. 'waits here'."),
 				}, "path", "line", "token", "text")), $"The places the code runs through, in the order it runs; 2 to {AgentBlockLimits.Frames}."),
 			}, "frames"), "A call path, for a finding about how control gets from one place to another. "
-				+ "You send where each frame is; Weavie shows the frames as a stack and opens a frame's file at its line when the user picks it."),
+				+ "You send where each frame is, never code: Weavie reads the lines, checks every frame, refuses a wrong one with the real text, "
+				+ "and shows the frames as a stack with the code at each one."),
 			["chart"] = Described(Chart(), "Evidence that is numbers over time or across categories, drawn in the finding."),
 			["table"] = Described(Table(), "Evidence that is rows of data, drawn in the finding."),
 		}, "id", "title")).ToJsonString();
 
-	private static StagedBlock StagePinFinding(JsonElement args, InflightCall call) =>
+	private StagedBlock StagePinFinding(JsonElement args, InflightCall call) =>
 		StageBlock(args, call, PinFindingTool, AgentBlockJson.Default.AgentFindingRequest, request => {
 			var current = call.Blocks.Find(request.Id);
-			return (AgentBlockRules.Pin(request, current),
+			return (AgentBlockRules.Pin(request, current, _walkthroughs.Begin()),
 				$"Finding '{request.Id}' is {(current is null ? "pinned" : "replaced")}. The user has it in front of them now, so don't restate what it says in your reply.");
 		});
 }

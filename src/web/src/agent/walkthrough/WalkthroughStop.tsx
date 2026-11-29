@@ -284,6 +284,7 @@ function CodeBlock(props: {
         <AgentPathLink
           session={props.context.session}
           path={`${props.context.root}/${props.code.path}`}
+          line={undefined}
           text={props.code.path}
         />
         <span class="ui-row-end ui-row-note">

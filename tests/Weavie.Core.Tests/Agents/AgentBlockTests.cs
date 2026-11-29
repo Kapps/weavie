@@ -1,4 +1,5 @@
 using Weavie.Core.Agents;
+using Weavie.Core.FileSystem;
 using Weavie.Core.Mcp;
 using Xunit;
 
@@ -117,20 +118,51 @@ public sealed class AgentBlockTests {
 		Assert.Single(AgentBlockRules.Apply(shown, append, 1)!.Table!.Rows);
 	}
 
+	private static WalkthroughReads NoFiles() => WalkthroughCapture.None.Begin();
+
+	[Fact]
+	public void AFindingsEvidenceIsChecked_AndEachFrameKeepsTheLinesAroundIt() {
+		var files = new InMemoryFileSystem();
+		files.WriteAllText("/repo/src/A.cs", string.Join('\n', Enumerable.Range(1, 12).Select(n => n == 6 ? "\tStart();" : n == 9 ? "\tRestore();" : $"\t// {n}")));
+		WalkthroughReads Reads() => new WalkthroughCapture(files, "/repo", _ => false).Begin();
+		static AgentCallFrame Frame(string path, int line, string token) => new() { Path = path, Line = line, Token = token, Text = " It runs. ", Flag = " " };
+		string Refused(params AgentCallFrame[] frames) => Assert.Throws<AgentBlockException>(
+			() => AgentBlockRules.Pin(new() { Id = "a", Title = "T", Path = new() { Frames = frames } }, null, Reads())).Message;
+		var table = new AgentTable { Columns = [new() { Name = "ms", Type = "number" }], Rows = [[new(null, "12")]] };
+
+		var pin = Assert.IsType<AgentBlockOperation.Pin>(AgentBlockRules.Pin(new() {
+			Id = "a",
+			Title = "T",
+			Path = new() { Title = " Startup ", Frames = [Frame("/repo/src/A.cs", 6, " Start"), Frame("src/A.cs", 9, "Restore") with { Flag = "waits here", Code = "from the agent" }] },
+			Chart = Line,
+			Table = table,
+		}, null, Reads()));
+
+		var finding = pin.Block.Finding!;
+		Assert.Equal(("Startup", 318, 12), (finding.Path!.Title, finding.Chart!.Series[0].Points[0][1].Number, finding.Table!.Rows[0][0].Number));
+		Assert.Equal(new AgentCallFrame { Path = "src/A.cs", Line = 6, Token = "Start", Text = "It runs.", From = 2, Code = "\t// 2\n\t// 3\n\t// 4\n\t// 5\n\tStart();\n\t// 7\n\t// 8\n\tRestore();\n\t// 10" }, finding.Path.Frames[0]);
+		Assert.Equal(("waits here", 5, "\t// 5\n\tStart();\n\t// 7\n\t// 8\n\tRestore();\n\t// 10\n\t// 11\n\t// 12"), (finding.Path.Frames[1].Flag, finding.Path.Frames[1].From, finding.Path.Frames[1].Code));
+		Assert.Equal("path.frames[1]: line 8 of 'src/A.cs' does not contain 'Restore'. Line 8 is \"// 8\". 'Restore' is on line 9.",
+			Refused(Frame("src/A.cs", 6, "Start"), Frame("src/A.cs", 8, "Restore")));
+		Assert.Equal("path.frames[0]: Line 13 is outside 'src/A.cs', which has 12 line(s).", Refused(Frame("src/A.cs", 13, "Start"), Frame("src/A.cs", 9, "Restore")));
+		Assert.Equal("path.frames[0].path: 'src/B.cs' doesn't exist.", Refused(Frame("src/B.cs", 1, "Start"), Frame("src/A.cs", 9, "Restore")));
+		Assert.Equal("path.frames needs at least two frames; one place is a link in 'detail'.", Refused(Frame("src/A.cs", 6, "Start")));
+	}
+
 	[Fact]
 	public void AFindingIsReplacedByItsNextPin_AndNeverSharesAnIdWithAChart() {
 		var chart = new AgentBlock { Id = "a", Title = "Chart", Chart = Line };
-		var first = AgentBlockRules.Pin(new() { Id = "a", Title = "First", Detail = "why" }, null);
+		var first = AgentBlockRules.Pin(new() { Id = "a", Title = "First", Detail = "why" }, null, NoFiles());
 		var finding = AgentBlockRules.Apply(null, first, 1)!;
-		var second = AgentBlockRules.Pin(new() { Id = "a", Title = "Second", Detail = " " }, finding);
+		var second = AgentBlockRules.Pin(new() { Id = "a", Title = "Second", Detail = " " }, finding, NoFiles());
 
 		Assert.Equal(("finding", "why", null), (finding.Kind, finding.Finding!.Detail, finding.UpdatedAtMs));
 		Assert.Equal(("Second", null, 2), AgentBlockRules.Apply(finding, second, 2) is { } replaced ? (replaced.Title, replaced.Finding!.Detail, replaced.UpdatedAtMs) : default);
 		Assert.Null(AgentBlockRules.Apply(chart, first, 3));
 		Assert.Equal("'a' is a chart you showed; pin the finding under another id.",
-			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = "x" }, chart)).Message);
+			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = "x" }, chart, NoFiles())).Message);
 		Assert.Equal("pinFinding requires a 'title'.",
-			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = " " }, null)).Message);
+			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = " " }, null, NoFiles())).Message);
 		Assert.Equal("Block 'a' is a finding; change it with pinFinding.",
 			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Validate(new() { Id = "a", Title = "x" }, finding, show: false)).Message);
 		Assert.Equal("Block 'a' is already shown; change it with pinFinding.",

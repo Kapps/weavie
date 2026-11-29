@@ -1,15 +1,18 @@
 import { Minus, Plus } from "lucide-solid";
 import { type JSX, Show } from "solid-js";
 import type { AgentBlock, ClientSession } from "../bridge";
+import { AgentBlockContent } from "./AgentBlockContent";
+import { AgentCallPath } from "./AgentCallPath";
 import { AgentMarkdown } from "./AgentMarkdown";
 import type { AgentBlockTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import { chartHeight } from "./agent-block-layout";
 import { agentBlock, findingOpen } from "./block-store";
 import "./agent-findings.css";
 
 const HEAD = "ui-row ui-row-stack agent-finding-head";
 
 /**
- * A pinned finding where the agent pinned it: its title, always shown, over the detail the user opens. It draws
+ * A pinned finding where the agent pinned it: its title, always shown, over the evidence the user opens. It draws
  * from the block's latest state alone, since its row still names the title a correction replaced.
  */
 export function AgentFindingEntry(props: {
@@ -29,15 +32,30 @@ export function AgentFindingEntry(props: {
       <span class="agent-finding-title">{block.title}</span>
     </span>
   );
+  // What the card opens to: the call path, chart and table Weavie draws, over the agent's markdown.
+  const evidence = (block: AgentBlock) => {
+    const finding = block.finding;
+    return finding?.path || finding?.chart || finding?.table || finding?.detail ? finding : null;
+  };
+  const content = (block: AgentBlock, part: "chart" | "table"): JSX.Element => (
+    <AgentBlockContent
+      session={props.session}
+      entryId={props.entry.id}
+      id={block.id}
+      title={block.title}
+      chart={part === "chart" ? block.finding?.chart : null}
+      table={part === "table" ? block.finding?.table : null}
+    />
+  );
   return (
     <Show when={agentBlock(props.session, props.entry.block.key)?.block}>
       {(block) => (
         <article
           class="agent-entry agent-finding ui-card"
-          data-open={open() && block().finding?.detail ? "" : undefined}
+          data-open={open() && evidence(block()) ? "" : undefined}
         >
-          <Show when={block().finding?.detail} fallback={<div class={HEAD}>{label(block())}</div>}>
-            {(detail) => (
+          <Show when={evidence(block())} fallback={<div class={HEAD}>{label(block())}</div>}>
+            {(finding) => (
               <>
                 <button
                   type="button"
@@ -53,14 +71,33 @@ export function AgentFindingEntry(props: {
                 </button>
                 <Show when={open()}>
                   <div class="agent-finding-detail">
-                    <AgentMarkdown
-                      attachable={false}
-                      cacheKey={block().finding!}
-                      content={detail()}
-                      flavor="agent"
-                      renderMermaid={true}
-                      session={props.session}
-                    />
+                    <Show when={finding().path}>
+                      {(path) => (
+                        <AgentCallPath
+                          path={path()}
+                          entryId={props.entry.id}
+                          session={props.session}
+                        />
+                      )}
+                    </Show>
+                    <Show when={finding().chart}>
+                      <div class="agent-finding-chart" style={{ height: `${chartHeight}px` }}>
+                        {content(block(), "chart")}
+                      </div>
+                    </Show>
+                    <Show when={finding().table}>{content(block(), "table")}</Show>
+                    <Show when={finding().detail}>
+                      {(detail) => (
+                        <AgentMarkdown
+                          attachable={false}
+                          cacheKey={finding()}
+                          content={detail()}
+                          flavor="agent"
+                          renderMermaid={true}
+                          session={props.session}
+                        />
+                      )}
+                    </Show>
                   </div>
                 </Show>
               </>

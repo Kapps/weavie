@@ -3,7 +3,8 @@
   flex-direction: column;
   padding: 7px 9px 8px;
   border-left: 3px solid var(--accent);
-  background: color-mix(in srgb, var(--bar) 38%, var(--bg));
+  --agent-block-bg: color-mix(in srgb, var(--bar) 38%, var(--bg));
+  background: var(--agent-block-bg);
   overflow: hidden;
 }
 
@@ -64,7 +65,7 @@
   box-sizing: border-box;
   height: var(--agent-table-head-h);
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bar) 38%, var(--bg));
+  background: var(--agent-block-bg);
 }
 
 .agent-table-column {

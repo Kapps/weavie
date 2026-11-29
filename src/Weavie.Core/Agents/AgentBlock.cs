@@ -59,7 +59,7 @@ public sealed record AgentCallPath {
 
 /// <summary>One place a call path runs through.</summary>
 public sealed record AgentCallFrame {
-	/// <summary>The file, as the agent named it.</summary>
+	/// <summary>The file, relative to the worktree.</summary>
 	public required string Path { get; init; }
 
 	/// <summary>The 1-based line that runs.</summary>
@@ -73,6 +73,12 @@ public sealed record AgentCallFrame {
 
 	/// <summary>A word or two marking the frame the finding turns on.</summary>
 	public string? Flag { get; init; }
+
+	/// <summary>The line <see cref="Code"/> starts at; Weavie sets it.</summary>
+	public int? From { get; init; }
+
+	/// <summary>The lines around the frame as the file held them when it was pinned; Weavie sets it.</summary>
+	public string? Code { get; init; }
 }
 
 /// <summary>A chart description: Weavie owns the format and draws it.</summary>

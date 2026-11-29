@@ -19,6 +19,18 @@ public sealed record WorktreeTextFile(string Path, string Text) {
 		: $"{(from == to ? $"Line {from} is" : $"Lines {from}-{to} are")} outside '{Path}', which has {Lines.Length} line(s).";
 
 	/// <summary>
+	/// Why <paramref name="token"/> can't be marked on <paramref name="line"/>, with the lines from <paramref name="from"/>
+	/// to <paramref name="to"/> that do hold it, or null when the line holds it.
+	/// </summary>
+	public string? TokenProblem(int line, string token, int from, int to) {
+		string text = Lines[line - 1];
+		if (text.Contains(token, StringComparison.Ordinal)) return null;
+		var holding = Enumerable.Range(from, to - from + 1).Where(n => Lines[n - 1].Contains(token, StringComparison.Ordinal)).ToList();
+		return $"line {line} of '{Path}' does not contain '{token}'. Line {line} is \"{text.Trim()}\". "
+			+ (holding.Count == 0 ? $"'{token}' is not in lines {from}-{to}." : $"'{token}' is on line {string.Join(", ", holding)}.");
+	}
+
+	/// <summary>
 	/// Reads <paramref name="path"/>, resolved against <paramref name="cwd"/> or <paramref name="root"/>; returns why it
 	/// can't be cited (not a valid path, outside the worktree, missing, not text), or null with <paramref name="file"/> set.
 	/// </summary>

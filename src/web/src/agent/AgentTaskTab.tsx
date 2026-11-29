@@ -83,7 +83,12 @@ export default function AgentTaskTab(props: {
                     <>
                       <dt>Output file</dt>
                       <dd>
-                        <AgentPathLink session={props.session} path={path()} text={path()} />
+                        <AgentPathLink
+                          session={props.session}
+                          path={path()}
+                          line={undefined}
+                          text={path()}
+                        />
                       </dd>
                     </>
                   )}

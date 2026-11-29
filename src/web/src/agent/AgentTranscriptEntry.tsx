@@ -164,7 +164,12 @@ export function TranscriptEntry(props: {
                     fallback={<AgentLinkedText session={props.session} text={text().text} />}
                   >
                     {(path) => (
-                      <AgentPathLink session={props.session} path={path()} text={text().text} />
+                      <AgentPathLink
+                        session={props.session}
+                        path={path()}
+                        line={undefined}
+                        text={text().text}
+                      />
                     )}
                   </Show>
                 </pre>

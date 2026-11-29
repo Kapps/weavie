@@ -5,10 +5,11 @@
   margin: 6px 8px;
   border-left: 3px solid var(--accent);
   /* Lifted off the pane, so a finding does not read as one more paragraph of the agent's prose. */
-  background: light-dark(
+  --agent-block-bg: light-dark(
     color-mix(in srgb, var(--bg) 65%, white),
     color-mix(in srgb, var(--bg) 93%, white)
   );
+  background: var(--agent-block-bg);
   font: var(--font-prose);
 }
 
@@ -62,6 +63,126 @@ div.agent-finding-head {
 }
 
 .agent-finding-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   padding: 8px 12px;
   border-top: 1px solid var(--border);
+}
+
+.agent-call-title {
+  margin-bottom: 4px;
+  font-weight: var(--font-weight-emphasis);
+}
+
+.agent-call-frames {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-call-frame {
+  border-left: 2px solid var(--border);
+}
+
+.agent-call-frame[data-picked] {
+  border-left-color: var(--accent);
+}
+
+.agent-call-frame-head {
+  --row-pad: 4px;
+  --row-pad-x: 8px;
+  gap: 8px;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.agent-call-frame-head:hover,
+.agent-call-frame[data-picked] > .agent-call-frame-head {
+  background: var(--list-hover-bg);
+}
+
+.agent-call-number {
+  flex: none;
+  min-width: 2ch;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.agent-call-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.agent-call-token {
+  font-family: var(--font-content-family);
+  font-weight: var(--font-weight-emphasis);
+}
+
+.agent-call-flag {
+  flex: none;
+  padding: 0 6px;
+  background: color-mix(in srgb, var(--warn) 22%, transparent);
+  color: var(--warn);
+  font: var(--font-chrome-badge);
+  white-space: nowrap;
+}
+
+.agent-call-name > .ui-row-note {
+  white-space: nowrap;
+}
+
+.agent-call-code {
+  margin: 0 0 6px 8px;
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--fg) 5%, var(--bg));
+}
+
+.agent-call-file {
+  display: flex;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--hairline);
+  font: var(--font-chrome-mono);
+}
+
+.agent-call-code > pre {
+  margin: 0;
+  padding: 4px 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  font: var(--font-content);
+  tab-size: 2;
+}
+
+/* As wide as its longest line, so the lit line's band reaches the end of the scroll. */
+.agent-call-code code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+
+.agent-call-line {
+  display: block;
+  padding-right: 12px;
+}
+
+.agent-call-line[data-at] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.agent-call-line-number {
+  display: inline-block;
+  width: 5ch;
+  margin-right: 2ch;
+  color: var(--dim);
+  text-align: right;
+  user-select: none;
+}
+
+.agent-call-line mark {
+  border-bottom: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: inherit;
 }

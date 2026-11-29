@@ -124,7 +124,8 @@ its turn.
   lands second is not applied, with a notice, though its result told the agent it was pinned.
 - A side conversation's correction row is a line, not a control: `weavie.agent.showFinding` knows the primary
   conversation's findings. So is a row whose card has not loaded yet.
-- A message from another session does not clear the mark; the user's own prompt or steer does.
+- A message from another session does not clear the mark; the user's own prompt or steer does, and so does a
+  prompt Weavie sends as theirs, such as a workflow's next stage.
 - The tool-argument size cap of the block tools applies to a pin; nothing else limits a finding's title or detail.
 - A call path has 2 to 20 frames. Its title and each frame's token, text and flag hold at most 2,000 characters, a
   frame's excerpt at most 8,000, and a cited file at most 2 MiB.

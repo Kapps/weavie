@@ -179,10 +179,11 @@ export function AgentFindingUpdatedEntry(props: {
       updated={false}
     />
   );
-  // History loads newest first, so the row can arrive before the card it shows.
-  const shown = () =>
-    !props.entry.conversationId &&
-    agentPaneModel(props.session)?.findings().has(props.entry.findingId!);
+  // History loads newest first: the row can arrive before its card's row, and that before the card's block.
+  const shown = () => {
+    const card = agentPaneModel(props.session)?.findings().get(props.entry.findingId!)?.block;
+    return !props.entry.conversationId && card && agentBlock(props.session, card.key);
+  };
   return (
     <article class="agent-entry agent-finding agent-finding-updated ui-card">
       {/* Show Finding knows the primary conversation's findings, so any other row is a line. */}

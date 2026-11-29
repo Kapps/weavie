@@ -163,6 +163,9 @@ public static partial class CoreCommands {
 	/// <summary>Opens one background item of the focused agent in its own editor tab.</summary>
 	public const string OpenBackgroundItem = "weavie.agent.openBackgroundItem";
 
+	/// <summary>Shows a pinned finding's card in the agent pane, opened.</summary>
+	public const string ShowAgentFinding = "weavie.agent.showFinding";
+
 	/// <summary>Expand or collapse the subagent roster.</summary>
 	public const string ToggleSubagents = "weavie.agent.toggleSubagents";
 
@@ -1228,6 +1231,16 @@ public static partial class CoreCommands {
 			Description = "Open a subagent's transcript or a background task's state and result in an editor tab.",
 			ShowInPalette = false,
 			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"Background item id\"}}",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = ShowAgentFinding,
+			Title = "Show Finding",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Show a finding the agent pinned in the agent pane, opened to its evidence.",
+			ShowInPalette = false,
+			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"The finding's id\"}}",
 		});
 
 		registry.Register(new CommandDefinition {

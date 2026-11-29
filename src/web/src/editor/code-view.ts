@@ -149,16 +149,24 @@ export function createCodeView(options: CodeViewOptions): CodeView {
     widgets,
     setHidden: (hidden, next) => {
       hiddenAreas(editor).setHiddenAreas([...hidden], options.hiddenSource);
-      editor.changeViewZones((accessor) => {
-        for (const id of bands.keys()) accessor.removeZone(id);
-        hover(undefined);
-        bands = new Map(
-          next.map((band) => {
-            const zone = zoneOf(band);
-            return [accessor.addZone(zone), { band, zone }];
-          }),
-        );
-      });
+      // A band that reads the same keeps its zone, so a press on it survives the lines around it changing.
+      const same = (a: CodeBand, b: CodeBand): boolean =>
+        a.beforeLine === b.beforeLine && a.label === b.label && a.title === b.title;
+      const kept = [...bands].filter(([, held]) => next.some((band) => same(band, held.band)));
+      if (kept.length === bands.size && kept.length === next.length) {
+        for (const [, held] of kept) held.band = next.find((band) => same(band, held.band))!;
+      } else {
+        editor.changeViewZones((accessor) => {
+          for (const id of bands.keys()) accessor.removeZone(id);
+          hover(undefined);
+          bands = new Map(
+            next.map((band) => {
+              const zone = zoneOf(band);
+              return [accessor.addZone(zone), { band, zone }];
+            }),
+          );
+        });
+      }
       measure();
     },
     dispose: () => {

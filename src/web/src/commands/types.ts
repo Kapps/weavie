@@ -111,6 +111,7 @@ export const CommandIds = {
   focusAgentStrip: "weavie.agent.focusStrip",
   openAgentCard: "weavie.agent.openCard",
   openBackgroundItem: "weavie.agent.openBackgroundItem",
+  showAgentFinding: "weavie.agent.showFinding",
   toggleAgentToolOutput: "weavie.agent.toggleToolOutput",
   toggleAgentMermaidPreview: "weavie.agent.toggleMermaidPreview",
   commentAgentSelection: "weavie.agent.commentSelection",

@@ -7,6 +7,7 @@ import { AgentSubagents } from "./AgentSubagents";
 import { AgentTranscriptViewport } from "./AgentTranscriptViewport";
 import { agentBackground, backgroundRunning } from "./agent-background-store";
 import { agentControlState } from "./agent-controls-store";
+import { FindingMentions } from "./finding-mentions";
 import type { AgentPaneModel } from "./pane-store";
 
 export function AgentPaneBody(props: {
@@ -32,14 +33,16 @@ export function AgentPaneBody(props: {
   // Each transcript generation gets its own viewport, so /clear and Rewind carry no reading state across.
   const viewport = createMemo(
     on(props.model.generation, () => (
-      <AgentTranscriptViewport
-        compact={props.compact}
-        model={props.model}
-        onJumpToLatest={(jump) => {
-          jumpToLatest = jump;
-        }}
-        providerName={props.providerName}
-      />
+      <FindingMentions.Provider value={true}>
+        <AgentTranscriptViewport
+          compact={props.compact}
+          model={props.model}
+          onJumpToLatest={(jump) => {
+            jumpToLatest = jump;
+          }}
+          providerName={props.providerName}
+        />
+      </FindingMentions.Provider>
     )),
   );
   return (

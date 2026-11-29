@@ -62,6 +62,11 @@ export interface AgentPaneModel {
   readonly subagents: Accessor<readonly AgentTranscriptEntry[]>;
   /** The side conversations asked from walkthroughs, which their walkthrough draws in place of the transcript. */
   readonly questions: Accessor<readonly WalkthroughQuestion[]>;
+  /** The primary conversation's findings by block id, changing only when one is pinned or leaves. */
+  readonly findings: Accessor<ReadonlyMap<string, AgentTranscriptEntry>>;
+  /** Takes the entry asked to be shown in the pane, tracked reactively; an ask is shown once. */
+  takeReveal(): string | null;
+  reveal(entryId: string): void;
   setActivityExpanded(id: string, expanded: boolean): void;
   /** The live activity step with transcript item id `itemId`, in the transcript or a nested one. */
   activityStep(itemId: string): AgentActivityStep | undefined;
@@ -315,7 +320,30 @@ export function createAgentPaneModel(
       return [card, ...(nested === undefined ? [] : expandedCards(nested))];
     });
 
+  const findings = createMemo(
+    () =>
+      new Map(
+        main
+          .transcript()
+          .entries.filter((entry) => entry.block?.kind === "finding")
+          .map((entry) => [entry.block!.id, entry]),
+      ),
+    new Map<string, AgentTranscriptEntry>(),
+    {
+      equals: (a, b) =>
+        a.size === b.size && [...a].every(([id, entry]) => b.get(id)?.id === entry.id),
+    },
+  );
+  const [revealed, setRevealed] = createSignal<string | null>(null);
+
   const model: MutableAgentPaneModel = {
+    findings,
+    takeReveal() {
+      const entryId = revealed();
+      if (entryId !== null) setRevealed(null);
+      return entryId;
+    },
+    reveal: setRevealed,
     cardChanges,
     subagents,
     questions,
@@ -363,6 +391,7 @@ export function createAgentPaneModel(
     noteLive: () => setLive(true),
     reset() {
       expanded.clear();
+      setRevealed(null);
       apply(new AgentPaneConversationRows([]), [], false);
       clearAgentInputDrafts(session);
       setGeneration((value) => value + 1);

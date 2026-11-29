@@ -7,6 +7,7 @@ import { AgentMarkdown } from "./AgentMarkdown";
 import type { AgentBlockTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { chartHeight } from "./agent-block-layout";
 import { agentBlock, findingOpen } from "./block-store";
+import { FindingMentions } from "./finding-mentions";
 import "./agent-findings.css";
 
 const HEAD = "ui-row ui-row-stack agent-finding-head";
@@ -73,29 +74,33 @@ export function AgentFindingEntry(props: {
                   </span>
                 </button>
                 <Show when={open()}>
-                  <div class="agent-finding-detail">
-                    <Show when={finding().path} keyed>
-                      {(path) => (
-                        <AgentCallPath path={path} pathKey={pin()} session={props.session} />
-                      )}
-                    </Show>
-                    <Show when={finding().chart}>
-                      <div style={{ height: `${chartHeight}px` }}>{content(block(), "chart")}</div>
-                    </Show>
-                    <Show when={finding().table}>{content(block(), "table")}</Show>
-                    <Show when={finding().detail}>
-                      {(detail) => (
-                        <AgentMarkdown
-                          attachable={false}
-                          cacheKey={finding()}
-                          content={detail()}
-                          flavor="agent"
-                          renderMermaid={true}
-                          session={props.session}
-                        />
-                      )}
-                    </Show>
-                  </div>
+                  <FindingMentions.Provider value={false}>
+                    <div class="agent-finding-detail">
+                      <Show when={finding().path} keyed>
+                        {(path) => (
+                          <AgentCallPath path={path} pathKey={pin()} session={props.session} />
+                        )}
+                      </Show>
+                      <Show when={finding().chart}>
+                        <div style={{ height: `${chartHeight}px` }}>
+                          {content(block(), "chart")}
+                        </div>
+                      </Show>
+                      <Show when={finding().table}>{content(block(), "table")}</Show>
+                      <Show when={finding().detail}>
+                        {(detail) => (
+                          <AgentMarkdown
+                            attachable={false}
+                            cacheKey={finding()}
+                            content={detail()}
+                            flavor="agent"
+                            renderMermaid={true}
+                            session={props.session}
+                          />
+                        )}
+                      </Show>
+                    </div>
+                  </FindingMentions.Provider>
                 </Show>
               </>
             )}

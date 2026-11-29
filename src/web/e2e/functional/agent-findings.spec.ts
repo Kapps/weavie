@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
-import { expectRevealed } from "../harness/actions";
+import { expectRevealed, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
@@ -37,12 +37,54 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and i
     "The review checks for a merge, but too late.",
   );
   // The replacement carries no detail, so the card has nothing to open.
-  await expect(card.getByRole("button")).toHaveCount(0);
+  await expect(card.locator(".agent-finding-toggle")).toHaveCount(0);
   await expect(card).not.toHaveAttribute("data-open");
 
   await page.reload();
   await expect(page.locator('[data-surface="structured-agent"] .agent-finding-title')).toHaveText(
     "The review checks for a merge, but too late.",
+  );
+});
+
+test("a finding takes a comment whole, or on words highlighted in its detail", async ({ page }) => {
+  const surface = await createAcpSession(page, "agent-finding-comments");
+  const card = surface.locator(".agent-finding");
+  // As the echoed prompt's markdown draws the straight quotes around the title.
+  const named = "Finding “The review opens with no merge check.” (cause)";
+  await submitAcpDraft(
+    surface,
+    pin("The review opens with no merge check.", "ReadOperationAsync has one caller."),
+  );
+  const comment = page
+    .getByRole("dialog", { name: "Comment on Selection" })
+    .getByRole("textbox", { name: "Comment", exact: true });
+  const chips = surface.locator("[data-agent-composer] .agent-attachment-selection");
+
+  await card.getByRole("button", { name: "Comment on Finding" }).click();
+  await expect(comment).toBeFocused();
+  await page.keyboard.type("check the merge first");
+  await page.keyboard.press("Enter");
+  await expect(
+    surface.locator(".agent-markdown", { hasText: "echo: check the merge first" }),
+  ).toContainText(named);
+
+  // The card last pressed owns the command, so the palette comments on it.
+  await card.getByRole("button", { expanded: false }).click();
+  await runCommand(page, "Comment on Finding");
+  await expect(comment).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  await expect(page.locator(".agent-working")).toHaveCount(0);
+  const detail = (await card.locator(".agent-finding-detail p").boundingBox())!;
+  await page.mouse.move(detail.x + 1, detail.y + detail.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(detail.x + detail.width - 1, detail.y + detail.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Attach Selection to Prompt", exact: true }).click();
+  await expect(chips).toContainText("ReadOperationAsync has one caller.");
+  await submitAcpDraft(surface, "why only one");
+  await expect(surface.locator(".agent-markdown", { hasText: "echo: why only one" })).toContainText(
+    `${named}\n\nReadOperationAsync has one caller.`,
   );
 });
 

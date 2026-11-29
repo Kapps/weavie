@@ -45,6 +45,20 @@ export function ownOnFocus<T>(context: string, target: () => T): (event: Event) 
   };
 }
 
+/** A press and focus handler that gives its element command `commandId`, released with the reactive owner. */
+export function ownCommandOnFocus(
+  commandId: string,
+  context: string,
+  run: () => boolean | undefined,
+): (event: Event) => void {
+  let release: (() => void) | null = null;
+  onCleanup(() => release?.());
+  return (event) => {
+    if (!ownsCommand(commandId, release))
+      release = ownCommand(commandId, context, event.currentTarget as Element, run, false);
+  };
+}
+
 /** The target that owns context `context`, if one does. */
 export function ownedTarget<T>(context: string): T | undefined {
   return targets.get(context) as T | undefined;

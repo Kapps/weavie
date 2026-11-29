@@ -48,11 +48,12 @@ export function createSelectionActions(
   const moved = (): void => {
     if (!commentOpen()) clear();
   };
-  /** `deliver` sends the selection and its comment, as Send asks. */
-  const show = (
+  /** `deliver` sends the selection and its comment, as Send asks; `writing` starts in the comment box. */
+  const open = (
     selection: AgentSelection,
     point: { x: number; y: number },
     deliver: SelectionSend,
+    writing: boolean,
   ): void => {
     releaseCurrent?.();
     if (session.closed || modalActive()) return;
@@ -61,7 +62,7 @@ export function createSelectionActions(
     const previousFocus = document.activeElement;
     const root = document.createElement("div");
     document.body.append(root);
-    const [commenting, setCommenting] = createSignal(false);
+    const [commenting, setCommenting] = createSignal(writing);
     commentOpen = commenting;
     const [comment, setComment] = createSignal("");
     const note = (): string => comment().trim();
@@ -224,7 +225,12 @@ export function createSelectionActions(
   const offSession = registerViewFeature((shown) => (shown === session ? clear : undefined));
   session.signal.addEventListener("abort", clear);
   return {
-    show,
+    /** The toolbar for a completed selection. */
+    show: (selection: AgentSelection, point: { x: number; y: number }, deliver: SelectionSend) =>
+      open(selection, point, deliver, false),
+    /** The comment box for something picked whole, with no toolbar before it. */
+    comment: (selection: AgentSelection, point: { x: number; y: number }, deliver: SelectionSend) =>
+      open(selection, point, deliver, true),
     clear,
     moved,
     dispose: () => {

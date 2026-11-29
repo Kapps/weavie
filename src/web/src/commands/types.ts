@@ -122,6 +122,7 @@ export const CommandIds = {
   toggleInlineReply: "weavie.agent.toggleInlineReply",
   replyToInlineReply: "weavie.agent.replyToInlineReply",
   attachAgentBlock: "weavie.agent.attachBlock",
+  commentAgentFinding: "weavie.agent.commentFinding",
   copyAgentCodeBlock: "weavie.agent.copyCodeBlock",
   openAgentPlan: "weavie.agent.openPlan",
   togglePlanMode: "weavie.agent.togglePlanMode",

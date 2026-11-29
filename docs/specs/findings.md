@@ -16,6 +16,11 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   that line. The flagged frame starts picked; the arrow keys step through the frames.
 - **The reply** follows the cards and does not repeat them.
 - **A correction** is the same id pinned again. The card changes in place.
+- **A comment** steers from a finding. The button on the card's edge (*Comment on Finding*,
+  `weavie.agent.commentFinding`, unbound, owned by the card last pressed or focused) opens the
+  [comment box](acp-rich-content/design.md) on the whole finding; highlighting words in its evidence offers the
+  selection toolbar. Send makes the comment its own prompt and Add to context attaches it to the next one. The
+  agent reads `Finding "<title>" (<id>)`, over the highlighted words when there are any.
 
 A pin is never drawn as a tool call.
 

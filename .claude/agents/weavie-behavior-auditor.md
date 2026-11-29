@@ -25,11 +25,9 @@ debounce, an event callback) can have a session **switch**, or a background sess
 interleave before it resumes. If it then acts on whoever is active *now* instead of the session it was
 *for*, it writes one worktree's edits into another, resolves the wrong diff, or runs a command in the
 wrong backend. Each such send looks correct in its own diff; the corruption only surfaces under the
-switch — so per-PR review and CI miss it exactly as they miss a cost pathology. The invariants a change
-must not break are enumerated in
-[`docs/specs/session-isolation-invariants.md`](../../docs/specs/session-isolation-invariants.md)
-(output isolation + input attribution, the switch-race surface inventory, the F1–F5 bugs) — read it to
-calibrate: a change that reintroduces one of those rows is a finding.
+switch — so per-PR review and CI miss it exactly as they miss a cost pathology. The ownership contract a change
+must not break is in [`docs/concepts/session-message-bus.md`](../../docs/concepts/session-message-bus.md) —
+read it to calibrate: a change that routes by selection instead of by owner is a finding.
 
 ## Scope
 
@@ -71,9 +69,7 @@ calibrate: a change that reintroduces one of those rows is a finding.
 
 **Cross-session / backend misroute (session corruption)** — a distinct axis: a session-scoped action
 that, across a timing gap plus a session switch (or a background session acting while another is
-focused), lands on the wrong session/backend. The full invariant set and the routing helpers that
-enforce it are in [`docs/specs/session-isolation-invariants.md`](../../docs/specs/session-isolation-invariants.md).
-Flag:
+focused), lands on the wrong session/backend. Flag:
 
 - **Deferred action that reads "active" after an async gap.** A continuation past an `await` /
   `Task.Delay` / `_ui.Post` / timer / debounce / `Task.Run` / event that acts on `_session` /

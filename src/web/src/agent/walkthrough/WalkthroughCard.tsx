@@ -55,16 +55,19 @@ export function WalkthroughCard(props: {
     >
       <Show when={walkthrough()}>
         {(read) => (
-          <div class="walkthrough-card">
+          // Laid out as a BTW card's transcript: the gist as a reply, the stops as rows beside it.
+          <div class="walkthrough-card agent-aside-transcript">
             <Show when={!collapsed()}>
-              <AgentMarkdown
-                attachable={false}
-                cacheKey={read()}
-                content={read().gist}
-                flavor="agent"
-                renderMermaid={false}
-                session={props.session}
-              />
+              <div class="agent-entry agent-entry-message agent-tone-assistant">
+                <AgentMarkdown
+                  attachable={false}
+                  cacheKey={read()}
+                  content={read().gist}
+                  flavor="agent"
+                  renderMermaid={false}
+                  session={props.session}
+                />
+              </div>
               <For each={read().stops}>
                 {(stop, index) => (
                   <StopRow

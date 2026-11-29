@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using Weavie.Core.Lsp;
 using Weavie.Hosting.Messaging;
@@ -212,10 +213,11 @@ public sealed class LspControllerTests {
 
 	[Fact]
 	public void Start_logs_the_command_it_launches() {
-		var log = new List<string>();
+		// The server's supervisor logs from its own thread while the test reads.
+		var log = new ConcurrentQueue<string>();
 		var bus = NewBus(new FakeHostBridge());
 		var controller = new LspController(
-			Path.GetTempPath(), new FakeLauncher(), _ => FakeRecipe with { Candidates = [new("dotnet", ["--stdio"])] }, log.Add);
+			Path.GetTempPath(), new FakeLauncher(), _ => FakeRecipe with { Candidates = [new("dotnet", ["--stdio"])] }, log.Enqueue);
 
 		Assert.True(controller.Start(bus.Peer(WebPeer.Native), "fake", "ch1", out _));
 

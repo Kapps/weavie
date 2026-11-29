@@ -18,6 +18,7 @@ public sealed partial record RunnerOptions {
 		  --worker-https-port <port>     Public worker HTTPS port (default: 8443)
 		  --token <token>               Control-plane bearer token (default: generated)
 		  --auto-update [stable|latest]  Enable worker updates (default channel: stable)
+		  --manual-restart               Download updates, but apply one only when you press Restart Now
 		  --github-token <token>        GitHub token for update downloads
 		  --help                        Show this help
 		""";

@@ -110,6 +110,7 @@ import {
 import { panelOrder } from "./chrome/session-summary";
 import { TitleBar } from "./chrome/TitleBar";
 import { UpdateOverlay } from "./chrome/UpdateOverlay";
+import { UpdateRestartPrompt } from "./chrome/UpdateRestartPrompt";
 import { UrlPrompt } from "./chrome/UrlPrompt";
 import {
   backendBuildMismatch,
@@ -2366,6 +2367,7 @@ export default function App(): JSX.Element {
       <FixPrompt />
       <RecreateSessionPrompt />
       <BackgroundStopPrompt />
+      <UpdateRestartPrompt />
       <Show when={deleteReq()}>
         {(req) => (
           <DeleteSessionDialog

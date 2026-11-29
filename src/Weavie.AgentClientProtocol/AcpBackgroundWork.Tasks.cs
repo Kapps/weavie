@@ -5,6 +5,7 @@ using static Weavie.AgentClientProtocol.AcpJson;
 namespace Weavie.AgentClientProtocol;
 
 internal sealed partial class AcpBackgroundWork {
+	private const string WakeupId = "weavie-wakeup";
 	private readonly Dictionary<string, BackgroundTask> _tasks = new(StringComparer.Ordinal);
 	// Tasks announced while the root loads history are replays: their later updates are acknowledged, never rendered.
 	private readonly HashSet<string> _replayedTasks = new(StringComparer.Ordinal);
@@ -42,9 +43,52 @@ internal sealed partial class AcpBackgroundWork {
 		root.RaiseBackground();
 	}
 
+	/// <summary>
+	/// Holds the one-shot wake-up Claude scheduled as running work: Claude announces nothing until it fires, and
+	/// a restart loses it. A later call replaces it, and one with <c>stop</c> ends it.
+	/// </summary>
+	public void ScheduleWakeup(JsonElement input) {
+		if (input.TryGetProperty("stop", out var stop) && stop.ValueKind == JsonValueKind.True) {
+			EndWakeup();
+			return;
+		}
+		var task = new BackgroundTask(root, root.TurnId(), new AgentBackgroundItem {
+			Id = "task:" + WakeupId,
+			Kind = AgentBackgroundKind.Task,
+			Name = "Scheduled wake-up",
+			Type = "wake-up",
+			Detail = OptionalString(input, "reason"),
+			LastActivity = null,
+			Summary = null,
+			OutputPath = null,
+			Usage = null,
+			State = AgentBackgroundState.Running,
+			CanStop = false,
+			StartedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+			EndedAtMs = null,
+			TranscriptItemId = null,
+		});
+		lock (_gate) _tasks[WakeupId] = task;
+		root.RaiseBackground();
+	}
+
+	private void EndWakeup() {
+		lock (_gate) {
+			if (!_tasks.TryGetValue(WakeupId, out var task) || !task.Item.Running) return;
+			task.Item = task.Item with { State = AgentBackgroundState.Completed, EndedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+		}
+		root.RaiseBackground();
+	}
+
 	public void ProgressTask(JsonElement update) {
+		bool wakeupFired;
 		lock (_gate) {
 			if (TaskLocked(update) is not { } task) return;
+			// Claude names what started a turn it began on its own. Only the first naming ends the wake-up,
+			// since the turn it started may schedule the next one.
+			wakeupFired = task.Item.Kind == AgentBackgroundKind.Turn && !task.WakeupFired
+				&& OptionalString(update, "description")?.Contains("scheduled wakeup fired", StringComparison.OrdinalIgnoreCase) == true;
+			task.WakeupFired |= wakeupFired;
 			task.Attribute(update);
 			task.Item = task.Item with {
 				LastActivity = OptionalString(update, "description") ?? OptionalString(update, "summary")
@@ -52,6 +96,7 @@ internal sealed partial class AcpBackgroundWork {
 				Usage = ReadUsage(update) ?? task.Item.Usage,
 			};
 		}
+		if (wakeupFired) EndWakeup();
 		root.RaiseBackground();
 	}
 
@@ -135,6 +180,7 @@ internal sealed partial class AcpBackgroundWork {
 	private sealed class BackgroundTask(AcpConversation owner, string turnId, AgentBackgroundItem item) {
 		public AgentBackgroundItem Item { get; set; } = item;
 		public string? ToolCallId { get; private set; }
+		public bool WakeupFired { get; set; }
 
 		// Claude may attribute a task's tool call and output file only after announcing it.
 		public void Attribute(JsonElement update) {

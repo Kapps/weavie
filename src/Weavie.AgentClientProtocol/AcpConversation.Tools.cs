@@ -38,6 +38,10 @@ internal sealed partial class AcpConversation {
 			EnsureObservedMutation(tool);
 		}
 		if (completed) CompleteToolMutations(tool);
+		if (tool is { Status: "completed", Wakeup: { } wakeup }) {
+			tool.Wakeup = null;
+			Background.ScheduleWakeup(wakeup);
+		}
 
 		bool settled = false;
 		bool dispatchPending = false;
@@ -114,8 +118,11 @@ internal sealed partial class AcpConversation {
 					: rawOutput.GetRawText();
 			}
 			tool.Input = ToolRequestText(update) ?? tool.Input;
-			if (tool.Kind == "switch_mode" && update.TryGetProperty("rawInput", out var rawInput)
-				&& rawInput.ValueKind == JsonValueKind.Object) ReadPlanInput(rawInput, tool);
+			tool.Name ??= OptionalString(update, "name");
+			if (update.TryGetProperty("rawInput", out var rawInput) && rawInput.ValueKind == JsonValueKind.Object) {
+				if (tool.Kind == "switch_mode") ReadPlanInput(rawInput, tool);
+				if (tool.Name == "ScheduleWakeup") tool.Wakeup = rawInput.Clone();
+			}
 			// AIR markers are sticky: adapters send them once and drop repeats.
 			tool.Backgrounded |= Air(update, "asyncTasks") is { ValueKind: JsonValueKind.Object } tasks
 				&& tasks.TryGetProperty("backgrounded", out var backgrounded) && backgrounded.ValueKind == JsonValueKind.True;
@@ -193,6 +200,9 @@ internal sealed partial class AcpConversation {
 		public required string Id { get; init; }
 		public required string TurnId { get; init; }
 		public string? Title { get; set; }
+		public string? Name { get; set; }
+		/// <summary>The input of Claude's ScheduleWakeup call, which arms or stops the conversation's wake-up.</summary>
+		public JsonElement? Wakeup { get; set; }
 		public string? Kind { get; set; }
 		public string? Status { get; set; }
 		public string? Text { get; set; }

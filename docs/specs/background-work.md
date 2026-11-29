@@ -51,6 +51,10 @@ flowchart LR
   item's `Summary`; `toolCallId` and `outputFilePath`, which Claude may send only late, make the started tool call the
   item's transcript item and its output file the item's `OutputPath`. Stopping a task sends `_session/async_task/stop` on
   the root conversation's endpoint even when a subagent started it.
+- Claude's `ScheduleWakeup` is announced by nothing until the turn it starts, and a restart loses it. Its
+  completed tool call makes Weavie's own task (`wake-up`, not stoppable): a later call replaces it, one with
+  `stop` ends it, and so does the progress line of the turn it starts ("A scheduled wakeup fired"). A replayed
+  call arms nothing.
 - A conversation loading history treats announcements as replays: a replayed id gets a retired sink owner whose
   traffic drops, an id already owned keeps its owner, and their later states are ignored. A retired endpoint that
   receives an announcement sinks the child the same way.

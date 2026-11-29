@@ -5,19 +5,22 @@ using Weavie.Hosting.Messaging;
 
 namespace Weavie.Hosting;
 
-// The update drain waits for safe sessions, quiet shells, and recent input, then freezes input and exits.
-// It has no timeout; only the user's explicit restart-now overrides. See docs/specs/runner-auto-update.md.
+// The update drain waits for safe sessions, quiet shells, and recent input, then freezes input and exits; a
+// manual drain waits for the user's restart-now alone. It has no timeout. See docs/specs/runner-auto-update.md.
 public sealed partial class HostCore {
 	// Shell foreground jobs and elapsed input grace emit no event, so a pending drain re-samples them
 	// on this cadence; session status changes re-evaluate immediately via WireSession.
 	private static readonly TimeSpan DrainTickInterval = TimeSpan.FromSeconds(2);
 	internal static readonly TimeSpan RecentInputGrace = TimeSpan.FromMinutes(2);
 
+	private const string RecentInput = "recent-input";
+
 	private readonly object _drainGate = new();
 	private readonly Dictionary<string, long> _lastInputTimestamps = new(StringComparer.Ordinal);
 	private Action? _drainExit; // non-null while a drain is in progress
 	private CancellationTokenSource? _drainTick;
 	private bool _drainCommitted;
+	private bool _drainManual;
 	private string? _lastDrainPendingJson;
 	// The authoritative input stop the page's "Updating…" overlay surfaces.
 	private volatile bool _drainInputFrozen;
@@ -33,12 +36,14 @@ public sealed partial class HostCore {
 
 	/// <summary>
 	/// Begins draining for an update restart: the core keeps serving normally, pushes the holds to the
-	/// page, and calls <paramref name="exit"/> (once) at the first safe, input-quiet moment. Idempotent —
-	/// a second call while draining is the same drain (the staged build only got newer).
+	/// page, and calls <paramref name="exit"/> (once) at the first safe, input-quiet moment, or when
+	/// <paramref name="manual"/>, only on the user's restart-now. A second call while draining is the same
+	/// drain (the staged build only got newer) and changes only whether it is manual.
 	/// </summary>
-	public void BeginDrain(Action exit) {
+	public void BeginDrain(Action exit, bool manual) {
 		ArgumentNullException.ThrowIfNull(exit);
 		lock (_drainGate) {
+			_drainManual = manual;
 			if (_drainExit is not null) {
 				return;
 			}
@@ -54,10 +59,11 @@ public sealed partial class HostCore {
 	}
 
 	/// <summary>
-	/// The user's explicit restart-now: skips the gate and restarts immediately, killing any running
-	/// shell jobs — never taken automatically. Fails when no update restart is pending.
+	/// The user's explicit restart-now: skips the gate and restarts immediately — never taken automatically.
+	/// Refuses, naming the work a restart would end, until <paramref name="interrupt"/> consents to ending it.
+	/// Fails when no update restart is pending.
 	/// </summary>
-	public CommandResult RestartNowForUpdate() {
+	public CommandResult RestartNowForUpdate(bool interrupt) {
 		Action exit;
 		lock (_drainGate) {
 			if (_drainExit is not { } pendingExit) {
@@ -66,6 +72,13 @@ public sealed partial class HostCore {
 
 			if (_drainCommitted) {
 				return CommandResult.Success("Already restarting for the update.");
+			}
+
+			var interrupted = DrainHolds(_time.GetTimestamp()).Where(hold => hold.Reason != RecentInput).ToList();
+			if (!interrupt && interrupted.Count > 0) {
+				return CommandResult.Failure(
+					$"Restarting now ends work in {string.Join(", ", interrupted.Select(hold => hold.Session).Distinct())}. Pass interrupt: true to restart anyway.",
+					JsonSerializer.Serialize(Pending(interrupted), WireJson.Default.DrainPending));
 			}
 
 			_drainInputFrozen = true;
@@ -111,7 +124,7 @@ public sealed partial class HostCore {
 
 			long now = _time.GetTimestamp();
 			var holds = DrainHolds(now);
-			if (holds.Count == 0) {
+			if (holds.Count == 0 && !_drainManual) {
 				_drainInputFrozen = true;
 				holds = DrainHolds(now);
 				if (holds.Count == 0) {
@@ -157,7 +170,7 @@ public sealed partial class HostCore {
 
 			if (_lastInputTimestamps.TryGetValue(session.SlotId, out long lastInput)
 				&& _time.GetElapsedTime(lastInput, now) < RecentInputGrace) {
-				holds.Add((label, "recent-input"));
+				holds.Add((label, RecentInput));
 			}
 		}
 
@@ -169,9 +182,7 @@ public sealed partial class HostCore {
 
 	// Pushes the pending holds, deduped: status churn re-evaluates often and identical pushes are noise.
 	private void PushDrainPendingLocked(List<(string Session, string Reason)> holds) {
-		string json = JsonSerializer.Serialize(
-			new DrainPending([.. holds.Select(h => new DrainHold(h.Session, h.Reason))]),
-			WireJson.Default.DrainPending);
+		string json = JsonSerializer.Serialize(Pending(holds), WireJson.Default.DrainPending);
 		if (json == _lastDrainPendingJson) {
 			return;
 		}
@@ -179,6 +190,9 @@ public sealed partial class HostCore {
 		_lastDrainPendingJson = json;
 		_messages.Host.Feature("updates").PublishJson("pending", json);
 	}
+
+	private DrainPending Pending(List<(string Session, string Reason)> holds) =>
+		new([.. holds.Select(h => new DrainHold(h.Session, h.Reason))], _drainManual);
 
 	// Only the admit-or-reject decision (and the timestamp bookkeeping it depends on) needs to run under
 	// _drainGate: that's the only state EvaluateDrain's freeze/commit race cares about. accept() reaches a
@@ -229,6 +243,6 @@ public sealed partial class HostCore {
 	internal void EvaluateDrainForTest() => EvaluateDrain();
 }
 
-internal sealed record DrainPending(IReadOnlyList<DrainHold> Holds);
+internal sealed record DrainPending(IReadOnlyList<DrainHold> Holds, bool Manual);
 
 internal sealed record DrainHold(string Session, string Reason);

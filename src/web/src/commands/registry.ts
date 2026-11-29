@@ -19,6 +19,7 @@ import {
   waitForClientSession,
 } from "../bridge";
 import { trackSessionCommand } from "../chrome/session-store";
+import { guardUpdateRestart } from "../chrome/update-store";
 import { requireSessionAddress, type SessionAddress } from "../messaging/message-envelope";
 import { notify, sessionRestoreKey } from "../notify/notify";
 import { invokeHostSessionCommand } from "./session-recovery";
@@ -500,13 +501,10 @@ function dispatchFromCatalog(
     return Promise.resolve({ ok: false, error: `Unknown command '${id}'.` });
   }
   if (command.runsIn === "core") {
-    return guardBackgroundWork(
-      id,
-      backendId,
-      routeCoreCommand(command, args, backendId, scope.session),
-      args,
-      (consented) => routeCoreCommand(command, consented, backendId, scope.session),
-    );
+    const route = (routed: unknown) => routeCoreCommand(command, routed, backendId, scope.session);
+    if (id === CommandIds.restartForUpdate)
+      return guardUpdateRestart(backendId, route(args), args, route);
+    return guardBackgroundWork(id, backendId, route(args), args, route);
   }
   const handler = scope.handlers.get(id);
   if (handler === undefined) {

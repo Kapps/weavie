@@ -127,7 +127,7 @@ public static partial class CoreCommands {
 	/// <summary>Reloads installed and custom ACP agent definitions while the registry manager is open.</summary>
 	public const string ReloadAcpAgents = "weavie.agent.reloadAcp";
 
-	/// <summary>Applies a pending update now instead of waiting for the drain gate (kills running shell jobs).</summary>
+	/// <summary>Applies a pending update now instead of waiting for the drain gate; ending running work needs consent.</summary>
 	public const string RestartForUpdate = "weavie.update.restartNow";
 
 	/// <summary>Copies the focused terminal's selection to the OS clipboard; bound to <c>Ctrl+Shift+C</c> / <c>⌘C</c>.</summary>
@@ -1045,7 +1045,9 @@ public static partial class CoreCommands {
 			RunsIn = CommandLocation.Core,
 			OnTimeout = OperationSeverity.ActionFailed,
 			Category = "Update",
-			Description = "Apply the pending update immediately instead of waiting for sessions to go idle — running shell jobs are killed.",
+			Description = "Apply the pending update immediately instead of waiting for sessions to go idle. Refuses, naming "
+				+ "the sessions whose work the restart would end, unless interrupt is true.",
+			ArgsSchemaJson = "{\"interrupt\":{\"type\":\"boolean\",\"description\":\"Restart even though it ends running turns, scheduled wake-ups, background tasks and shell jobs\"}}",
 			Aliases = ["restart for update", "apply update", "update now", "restart now"],
 		});
 

@@ -76,6 +76,51 @@ public sealed class AcpBackgroundTaskTests {
 	}
 
 	[Fact]
+	public async Task AScheduledWakeupIsRunningWorkUntilItFires() {
+		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
+		var wakeup = await StartTaskAsync(fixture, "task-wakeup", "1");
+
+		Assert.Equal(("wake-up", "check CI", true, true, false), (wakeup.Type, wakeup.Detail, wakeup.Running, wakeup.Orphanable, wakeup.CanStop));
+		Assert.Equal(SessionStatus.Waiting, fixture.Events.Status.Status);
+		fixture.Submit("hello");
+		await fixture.WaitForMessageAsync(message => message.Type == "item-completed" && message.Text == "echo: hello");
+		Assert.True(fixture.Session.BackgroundWork.Single().Running);
+
+		Signal(fixture, "fire-wakeup");
+
+		await Wait.UntilAsync(() => fixture.Session.BackgroundWork.Single().State == AgentBackgroundState.Completed);
+		await fixture.Events.WaitForAsync(value => value is AgentBackgroundChanged { Running: false });
+		Assert.Equal(SessionStatus.Idle, fixture.Events.Status.Status);
+	}
+
+	[Fact]
+	public async Task TheWakeupAFiredTurnSchedulesOutlivesThatTurnsLaterUpdates() {
+		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
+		Signal(fixture, "rearm-wakeup");
+		await StartTaskAsync(fixture, "task-wakeup", "1");
+
+		Signal(fixture, "fire-wakeup");
+
+		await Wait.UntilAsync(() => fixture.Session.BackgroundWork.Any(item => item.Detail == "check CI again"));
+		await Wait.UntilAsync(() => fixture.Session.BackgroundWork.All(item => item.Kind != AgentBackgroundKind.Turn));
+		var wakeup = fixture.Session.BackgroundWork.Single();
+		Assert.Equal(("check CI again", true), (wakeup.Detail, wakeup.Running));
+		Assert.Equal(SessionStatus.Waiting, fixture.Events.Status.Status);
+	}
+
+	[Fact]
+	public async Task StoppingTheLoopEndsItsScheduledWakeup() {
+		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
+		await StartTaskAsync(fixture, "task-wakeup", "1");
+
+		fixture.Submit("task-wakeup-stop");
+
+		await Wait.UntilAsync(() => fixture.Session.BackgroundWork.All(item => !item.Running));
+		await fixture.Events.WaitForAsync(value => value is AgentTurnStopped);
+		await Wait.UntilAsync(() => fixture.Events.Status.Status == SessionStatus.Idle);
+	}
+
+	[Fact]
 	public async Task AFailedTaskCarriesItsErrorOutputFileAndLateAttributedToolCall() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
 		var item = await StartTaskAsync(fixture, "task-failed", "1");

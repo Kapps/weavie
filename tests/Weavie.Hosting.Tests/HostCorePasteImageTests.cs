@@ -119,7 +119,7 @@ public sealed class HostCorePasteImageTests {
 		await using var host = await TestHost.StartAsync();
 		var claudeTerminal = StartClaude(host);
 
-		host.Core.BeginDrain(() => { }); // a quiet host commits immediately → terminal input frozen
+		host.Core.BeginDrain(() => { }, manual: false); // a quiet host commits immediately → terminal input frozen
 		PasteImage(host, host.SelectedSession, "terminal.agent", "image/png", PngBytes);
 
 		Assert.Equal(0, claudeTerminal.WriteCount);

@@ -14,7 +14,8 @@ const holdReasonText: Record<UpdateHold["reason"], string> = {
   "waiting-on-task": "waiting on a scheduled task",
   "recent-input": "recent keyboard input",
 };
-const holdText = (hold: UpdateHold): string => `${hold.session}: ${holdReasonText[hold.reason]}`;
+export const holdText = (hold: UpdateHold): string =>
+  `${hold.session}: ${holdReasonText[hold.reason]}`;
 
 /**
  * The pending-update indicator, at home in the status footer beside the branch: a compact
@@ -51,7 +52,11 @@ export function UpdateIndicator(props: { backendId: string }): JSX.Element {
         type="button"
         class="footer-seg update-chip"
         classList={{ "update-chip-open": open() }}
-        title="Update ready — applies when your workspace is quiet. Click for details."
+        title={
+          state().manual
+            ? "Update ready — applies when you restart. Click for details."
+            : "Update ready — applies when your workspace is quiet. Click for details."
+        }
         onClick={toggle}
       >
         <span class="update-chip-glyph" aria-hidden="true">
@@ -82,8 +87,10 @@ export function UpdateIndicator(props: { backendId: string }): JSX.Element {
                 </button>
               </div>
               <span class="update-card-body">
-                Applies automatically once the workspace is quiet and you haven't typed for two
-                minutes. Pending composer text is restored after the reload.
+                {state().manual
+                  ? "Applies when you restart."
+                  : "Applies automatically once the workspace is quiet and you haven't typed for two minutes."}{" "}
+                Pending composer text is restored after the reload.
               </span>
               <ul class="update-card-holds">
                 <For each={state().holds ?? []}>{(hold) => <li>{holdText(hold)}</li>}</For>

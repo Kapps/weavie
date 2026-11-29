@@ -37,8 +37,8 @@ public sealed partial class HostCore {
 	/// <summary>
 	/// Begins draining for an update restart: the core keeps serving normally, pushes the holds to the
 	/// page, and calls <paramref name="exit"/> (once) at the first safe, input-quiet moment, or when
-	/// <paramref name="manual"/>, only on the user's restart-now. Idempotent — a second call while draining is
-	/// the same drain (the staged build only got newer).
+	/// <paramref name="manual"/>, only on the user's restart-now. A second call while draining is the same
+	/// drain (the staged build only got newer) and changes only whether it is manual.
 	/// </summary>
 	public void BeginDrain(Action exit, bool manual) {
 		ArgumentNullException.ThrowIfNull(exit);

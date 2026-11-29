@@ -94,6 +94,21 @@ public sealed class AcpBackgroundTaskTests {
 	}
 
 	[Fact]
+	public async Task TheWakeupAFiredTurnSchedulesOutlivesThatTurnsLaterUpdates() {
+		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
+		Signal(fixture, "rearm-wakeup");
+		await StartTaskAsync(fixture, "task-wakeup", "1");
+
+		Signal(fixture, "fire-wakeup");
+
+		await Wait.UntilAsync(() => fixture.Session.BackgroundWork.Any(item => item.Detail == "check CI again"));
+		await Wait.UntilAsync(() => fixture.Session.BackgroundWork.All(item => item.Kind != AgentBackgroundKind.Turn));
+		var wakeup = fixture.Session.BackgroundWork.Single();
+		Assert.Equal(("check CI again", true), (wakeup.Detail, wakeup.Running));
+		Assert.Equal(SessionStatus.Waiting, fixture.Events.Status.Status);
+	}
+
+	[Fact]
 	public async Task StoppingTheLoopEndsItsScheduledWakeup() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
 		await StartTaskAsync(fixture, "task-wakeup", "1");

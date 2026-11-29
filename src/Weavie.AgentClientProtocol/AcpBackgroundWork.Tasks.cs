@@ -81,12 +81,14 @@ internal sealed partial class AcpBackgroundWork {
 	}
 
 	public void ProgressTask(JsonElement update) {
-		// Claude names what started a turn it began on its own; a fired wake-up is no longer pending.
-		if (OptionalString(update, "description")?.Contains("scheduled wakeup fired", StringComparison.OrdinalIgnoreCase) == true) {
-			EndWakeup();
-		}
+		bool wakeupFired;
 		lock (_gate) {
 			if (TaskLocked(update) is not { } task) return;
+			// Claude names what started a turn it began on its own. Only the first naming ends the wake-up,
+			// since the turn it started may schedule the next one.
+			wakeupFired = task.Item.Kind == AgentBackgroundKind.Turn && !task.WakeupFired
+				&& OptionalString(update, "description")?.Contains("scheduled wakeup fired", StringComparison.OrdinalIgnoreCase) == true;
+			task.WakeupFired |= wakeupFired;
 			task.Attribute(update);
 			task.Item = task.Item with {
 				LastActivity = OptionalString(update, "description") ?? OptionalString(update, "summary")
@@ -94,6 +96,7 @@ internal sealed partial class AcpBackgroundWork {
 				Usage = ReadUsage(update) ?? task.Item.Usage,
 			};
 		}
+		if (wakeupFired) EndWakeup();
 		root.RaiseBackground();
 	}
 
@@ -177,6 +180,7 @@ internal sealed partial class AcpBackgroundWork {
 	private sealed class BackgroundTask(AcpConversation owner, string turnId, AgentBackgroundItem item) {
 		public AgentBackgroundItem Item { get; set; } = item;
 		public string? ToolCallId { get; private set; }
+		public bool WakeupFired { get; set; }
 
 		// Claude may attribute a task's tool call and output file only after announcing it.
 		public void Attribute(JsonElement update) {

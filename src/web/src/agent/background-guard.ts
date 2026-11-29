@@ -1,4 +1,5 @@
-import { type Accessor, createSignal } from "solid-js";
+import type { Accessor } from "solid-js";
+import { createConfirmRequest } from "../chrome/confirm-request";
 import { CommandIds, type CommandResult } from "../commands/types";
 import type { SessionAddress } from "../messaging/message-envelope";
 import { type AgentBackgroundItem, runningBackgroundOf } from "./agent-background-store";
@@ -20,10 +21,9 @@ interface StopRequest {
   refused: BackgroundWorkSummary[];
   /** The work still running now; null once its session is gone. */
   running: Accessor<AgentBackgroundItem[] | null>;
-  settle: (choice: StopChoice) => void;
 }
 
-const [request, setRequest] = createSignal<StopRequest | null>(null);
+const [request, ask] = createConfirmRequest<StopRequest, StopChoice>("keep");
 
 /** The pending "Stop background work?" question, if any. */
 export const backgroundStopRequest = request;
@@ -48,18 +48,7 @@ export function confirmStopBackgroundWork(
 ): Promise<StopChoice> {
   const confirmLabel = confirmLabels.get(commandId);
   if (confirmLabel === undefined) throw new Error(`${commandId} does not stop background work.`);
-  request()?.settle("keep");
-  return new Promise((resolve) =>
-    setRequest({
-      confirmLabel,
-      refused,
-      running,
-      settle: (choice) => {
-        setRequest(null);
-        resolve(choice);
-      },
-    }),
-  );
+  return ask({ confirmLabel, refused, running });
 }
 
 /** Whether the confirm has nothing left to ask: its session is gone, or the live list caught up and emptied. */

@@ -55,16 +55,7 @@ internal sealed partial class FakeAcpAgent {
 			// Claude announces nothing between scheduling a wake-up and the turn it starts when the wake-up fires.
 			case "task-wakeup":
 			case "task-wakeup-stop":
-				string wakeup = "toolu-" + Guid.NewGuid().ToString("N")[..8];
-				var scheduled = Tool(wakeup, "ScheduleWakeup", "pending");
-				scheduled["name"] = "ScheduleWakeup";
-				Update(scheduled);
-				Update(new JsonObject {
-					["sessionUpdate"] = "tool_call_update",
-					["toolCallId"] = wakeup,
-					["rawInput"] = text == "task-wakeup" ? new JsonObject { ["delaySeconds"] = 60, ["reason"] = "check CI" } : new JsonObject { ["stop"] = true },
-				});
-				Update(new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = wakeup, ["status"] = "completed" });
+				ScheduleWakeupTool(text == "task-wakeup" ? new JsonObject { ["delaySeconds"] = 60, ["reason"] = "check CI" } : new JsonObject { ["stop"] = true });
 				if (text == "task-wakeup") _ = FireWakeupAsync(_sessionId!, ct);
 				break;
 			case "task-in-subagent":
@@ -120,7 +111,27 @@ internal sealed partial class FakeAcpAgent {
 			["asyncTaskId"] = turn,
 			["description"] = "A scheduled wakeup fired (set for 2026-11-29T07:32:00.000Z).",
 		});
+		// The fired turn schedules the next wake-up, then reports progress and a late tool update again.
+		if (File.Exists(Path.Combine(Environment.CurrentDirectory, "rearm-wakeup"))) {
+			string next = ScheduleWakeupTool(new JsonObject { ["delaySeconds"] = 60, ["reason"] = "check CI again" });
+			UpdateOn(sessionId, new JsonObject {
+				["sessionUpdate"] = "async_task_progress",
+				["asyncTaskId"] = turn,
+				["description"] = "A scheduled wakeup fired (set for 2026-11-29T07:32:00.000Z).",
+			});
+			Update(new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = next, ["title"] = "ScheduleWakeup" });
+		}
 		TaskState(sessionId, turn, "completed");
+	}
+
+	private string ScheduleWakeupTool(JsonObject input) {
+		string id = "toolu-" + Guid.NewGuid().ToString("N")[..8];
+		var scheduled = Tool(id, "ScheduleWakeup", "pending");
+		scheduled["name"] = "ScheduleWakeup";
+		Update(scheduled);
+		Update(new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = id, ["rawInput"] = input });
+		Update(new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = id, ["status"] = "completed" });
+		return id;
 	}
 
 	// Claude acknowledges a stop with a notice; a test may then have it correct the task to completed.

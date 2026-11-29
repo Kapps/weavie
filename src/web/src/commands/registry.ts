@@ -502,7 +502,8 @@ function dispatchFromCatalog(
   }
   if (command.runsIn === "core") {
     const route = (routed: unknown) => routeCoreCommand(command, routed, backendId, scope.session);
-    if (id === CommandIds.restartForUpdate) return guardUpdateRestart(route(args), args, route);
+    if (id === CommandIds.restartForUpdate)
+      return guardUpdateRestart(backendId, route(args), args, route);
     return guardBackgroundWork(id, backendId, route(args), args, route);
   }
   const handler = scope.handlers.get(id);

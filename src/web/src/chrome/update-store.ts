@@ -1,7 +1,8 @@
-import { createSignal } from "solid-js";
+import { type Accessor, createSignal } from "solid-js";
 import { LOCAL_BACKEND_ID, registerHostFeature } from "../bridge";
 import type { CommandResult } from "../commands/types";
 import { notify } from "../notify/notify";
+import { createConfirmRequest } from "./confirm-request";
 
 /** What a pending update waits on, and what Restart Now refuses over until told to interrupt it. */
 interface UpdateRefusal {
@@ -9,35 +10,28 @@ interface UpdateRefusal {
   manual: boolean;
 }
 
-interface RestartRequest {
-  holds: UpdateHold[];
-  settle: (interrupt: boolean) => void;
-}
+const [restartRequest, askRestart] = createConfirmRequest<
+  { ending: Accessor<UpdateHold[]> },
+  boolean
+>(false);
 
-const [restartRequest, setRestartRequest] = createSignal<RestartRequest | null>(null);
-
-/** The pending "Restart and end this work?" question, if any. */
+/** The pending "Restart and end this work?" question, if any; `ending` follows the work live. */
 export const updateRestartRequest = restartRequest;
 
 /** Turns the host's refusal to restart over running work into the confirm; consent re-runs with `interrupt`. */
 export async function guardUpdateRestart(
+  backendId: string,
   result: Promise<CommandResult>,
   args: unknown,
   run: (args: unknown) => Promise<CommandResult>,
 ): Promise<CommandResult> {
   const first = await result;
-  const holds = (first.data as Partial<UpdateRefusal> | undefined)?.holds;
-  if (first.ok || !Array.isArray(holds)) return first;
-  restartRequest()?.settle(false);
-  const interrupt = await new Promise<boolean>((resolve) =>
-    setRestartRequest({
-      holds,
-      settle: (choice) => {
-        setRestartRequest(null);
-        resolve(choice);
-      },
-    }),
-  );
+  const refused = (first.data as Partial<UpdateRefusal> | undefined)?.holds;
+  if (first.ok || !Array.isArray(refused)) return first;
+  const interrupt = await askRestart({
+    ending: () =>
+      (updateStateOf(backendId).holds ?? refused).filter((hold) => hold.reason !== "recent-input"),
+  });
   return interrupt
     ? run({ ...(args as object | undefined), interrupt: true })
     : { ok: false, cancelled: true };

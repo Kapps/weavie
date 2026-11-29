@@ -38,7 +38,10 @@ internal sealed partial class AcpConversation {
 			EnsureObservedMutation(tool);
 		}
 		if (completed) CompleteToolMutations(tool);
-		if (tool is { Status: "completed", Wakeup: { } wakeup }) Background.ScheduleWakeup(wakeup);
+		if (tool is { Status: "completed", Wakeup: { } wakeup }) {
+			tool.Wakeup = null;
+			Background.ScheduleWakeup(wakeup);
+		}
 
 		bool settled = false;
 		bool dispatchPending = false;

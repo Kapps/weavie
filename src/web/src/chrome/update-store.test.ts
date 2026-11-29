@@ -256,14 +256,16 @@ describe("update-store", () => {
     const run = vi.fn(async () => ({ ok: true }));
     const refused = Promise.resolve({ ok: false, data: { holds, manual: true } });
 
-    const kept = store.guardUpdateRestart(refused, undefined, run);
-    await vi.waitFor(() => expect(store.updateRestartRequest()?.holds).toEqual(holds));
+    const kept = store.guardUpdateRestart(viewed, refused, undefined, run);
+    await vi.waitFor(() => expect(store.updateRestartRequest()?.ending()).toEqual(holds));
     store.updateRestartRequest()?.settle(false);
     expect(await kept).toEqual({ ok: false, cancelled: true });
     expect(run).not.toHaveBeenCalled();
 
-    const restarted = store.guardUpdateRestart(refused, undefined, run);
+    const restarted = store.guardUpdateRestart(viewed, refused, undefined, run);
     await vi.waitFor(() => expect(store.updateRestartRequest()).not.toBeNull());
+    deliverPending(local, [{ session: "main", reason: "recent-input" }]);
+    expect(store.updateRestartRequest()?.ending()).toEqual([]);
     store.updateRestartRequest()?.settle(true);
     expect(await restarted).toEqual({ ok: true });
     expect(run).toHaveBeenCalledWith({ interrupt: true });

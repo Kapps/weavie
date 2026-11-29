@@ -96,6 +96,7 @@ test.describe("durable applied review", () => {
       "console.warn(message);",
     );
     const notes = section(page, "notes.txt");
+    await jumpToReviewFile(page, "notes.txt");
     await expect(notes.locator(".weavie-inline-added")).toBeVisible();
     await notes.locator(".unified-review-file-toggle").click();
     await expect(notes.locator(".unified-review-file-toggle")).toHaveAttribute(

@@ -1208,6 +1208,8 @@ test.describe("session-addressed WebSocket transport", () => {
     }
   });
 
+  // Flaked 2026-11-29 09:51 UTC (https://github.com/Kapps/weavie/actions/runs/46248885792/job/141303667587): the socket
+  // was silenced before the page had its hello answered, so no heartbeat ran; the test now waits for the first ping.
   test("a remote socket that closes without a close event is reconnected", async ({ page }) => {
     test.slow();
     // A page's sockets close silently once `__closeSilently` names their host: no close or error event arrives.
@@ -1243,7 +1245,8 @@ test.describe("session-addressed WebSocket transport", () => {
       host.publishHost("remoteAgents", "changed", {
         agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
       });
-      await remote.waitUntilConnected();
+      // Only an answered hello starts the heartbeat that finds the dead socket; its first ping shows it began.
+      await expect.poll(() => remote.pings).toBeGreaterThan(0);
 
       const checkpoint = remote.checkpoint();
       remote.pauseHello();

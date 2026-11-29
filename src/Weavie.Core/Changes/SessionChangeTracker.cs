@@ -108,6 +108,12 @@ public sealed partial class SessionChangeTracker {
 			return;
 		}
 
+		// An interrupted terminal turn sends no Stop, so the next prompt, session or process ends its tools too.
+		if (value is AgentTurnStopped or AgentSessionStarted or AgentProcessChanged or AgentRuntimeFailed
+			|| value is AgentPromptSubmitted && conversationId.Length == 0) {
+			EndToolCaptures();
+		}
+
 		if (value is AgentPromptSubmitted submitted) {
 			lock (_gate) {
 				_conversationPrompts[conversationId] = submitted.Prompt;
@@ -116,11 +122,7 @@ public sealed partial class SessionChangeTracker {
 			return;
 		}
 
-		if (value is AgentTurnStopped) {
-			// A tool that never completed leaves no capture for a later edit to mistake for its before.
-			lock (_gate) _toolCapture.Clear();
-			return;
-		}
+		if (value is AgentTurnStopped) return;
 
 		// Workspace-wide tools can delete an already-tracked path without reporting it; a git review re-lists instead.
 		if (value is AgentToolCompleted && Review is null) {
@@ -771,6 +773,21 @@ public sealed partial class SessionChangeTracker {
 
 		contents = string.Empty;
 		return true;
+	}
+
+	// A tool that never completed reports what it left, and leaves no capture for a later edit to mistake for its before.
+	private void EndToolCaptures() {
+		string[] abandoned;
+		lock (_gate) {
+			abandoned = [.. _toolCapture.Where(capture => !OnDisk(capture.Key, capture.Value)).Select(capture => capture.Key)];
+			_toolCapture.Clear();
+		}
+		foreach (string path in abandoned) ReportCurrentState(path);
+	}
+
+	private bool OnDisk(string path, (string Text, bool Exists) state) {
+		bool exists = _fileSystem.FileExists(path);
+		return exists == state.Exists && (!exists || _fileSystem.TryReadAllText(path, out string text) && text == state.Text);
 	}
 
 	private void ReportCurrentState(string path) {

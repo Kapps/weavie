@@ -85,6 +85,10 @@ public sealed class WorkspaceInventory {
 	/// </summary>
 	public WorkspaceInventorySnapshot? LastSnapshot => Volatile.Read(ref _lastSnapshot);
 
+	/// <summary>Whether the last snapshot lists <paramref name="path"/> as a file; the workspace watcher reports only those.</summary>
+	public bool Lists(string path) =>
+		LastSnapshot?.Files.Contains(WorkspacePaths.CanonicalFsPath(Path.GetFullPath(path))) == true;
+
 	/// <summary>Reloads the whole inventory. A listing failure throws rather than yielding a partial snapshot.</summary>
 	public async Task<WorkspaceInventoryChange> RefreshAsync(CancellationToken ct = default) {
 		await _refreshGate.WaitAsync(ct).ConfigureAwait(false);

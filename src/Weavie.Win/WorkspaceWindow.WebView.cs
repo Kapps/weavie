@@ -3,6 +3,7 @@ using Weavie.Core;
 using Weavie.Core.Configuration;
 using Weavie.Hosting;
 using Weavie.Hosting.Web;
+using Weavie.Win.Hosting;
 
 namespace Weavie.Win;
 
@@ -33,15 +34,10 @@ internal sealed partial class WorkspaceWindow : IWebSurface {
 		// assets still opens (navigation 404s) instead of crashing.
 		Directory.CreateDirectory(wwwroot);
 
-		// WebView2 needs a writable user-data folder (the exe may live under Program Files), kept under the Weavie
-		// root (~/.weavie/internals/webview2).
-		string userDataFolder = WeaviePaths.Internal("webview2");
-		Directory.CreateDirectory(userDataFolder);
-
 		// Start the WebView2 runtime (its browser process spins up out-of-process) and overlap the backend
 		// bring-up (sessions + git) with it rather than waiting — the two largest serial startup costs are
 		// independent. StartAsync is idempotent, so the web launcher below joins this same run.
-		var environmentTask = CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);
+		var environmentTask = WebViewEnvironment.CreateAsync();
 		_ = _core.StartAsync();
 		var environment = await environmentTask;
 		if (_closing) {

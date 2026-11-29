@@ -71,7 +71,17 @@
   color: color-mix(in srgb, var(--fg) 70%, var(--dim));
 }
 
-.agent-markdown a {
+/* A finding's mention is a button that reads as a link in the text it sits in. */
+.agent-finding-ref {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  user-select: text;
+}
+
+.agent-markdown a,
+.agent-finding-ref {
   color: color-mix(in srgb, var(--accent) 88%, white);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);

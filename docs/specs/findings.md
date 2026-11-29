@@ -10,6 +10,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   (markdown) below the title, at the same type size.
 - **The reply** follows the cards and does not repeat them.
 - **A correction** is the same id pinned again. The card changes in place.
+- **A mention** is a finding's id written in emphasis or as code, in a reply or a walkthrough. It reads as a link:
+  hovering it says what the finding found, and clicking it shows the finding's card in the pane, opened.
 
 A pin is never drawn as a tool call.
 
@@ -69,6 +71,9 @@ sequenceDiagram
 - **Claim.** The first pin of an id turns its tool row into the block row; a later pin retracts its own row, as
   an update does. A `pinFinding` row is never drawn while in flight.
 - **Prompt.** `AgentPromptPreferences.Compose` returns the enabled sentences and `BuildPrompt` adds them.
+- **Mentions.** `AgentMarkdown` turns an `em` or `code` whose text is a finding id of the primary conversation
+  (`AgentPaneModel.findings`) into a button; its click opens the card and asks the pane to reveal its row
+  (`AgentPaneModel.reveal`).
 - **Web.** A `finding` row is a transcript entry like any block's. `AgentFindingEntry` draws its card from the
   block's latest state alone, never the row's first title, and the block store holds whether each row's card is open.
 

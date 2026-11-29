@@ -133,6 +133,10 @@ export function AgentTranscriptViewport(props: {
   // The pane keeps the reader still from these measurements; the virtualizer never corrects the position.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
   createEffect(() => setContext("agentTurnNavigable", scroll.turnNavigable()));
+  createEffect(() => {
+    const asked = props.model.revealed();
+    if (asked !== null) scroll.revealEntry(asked.entryId);
+  });
   onCleanup(() => setContext("agentTurnNavigable", false));
   onMount(() => {
     const element = body!;

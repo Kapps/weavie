@@ -41,3 +41,22 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and i
     "The review checks for a merge, but too late.",
   );
 });
+
+test("a finding's id in a reply shows what it found on hover and opens its card on click", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "agent-finding-mention");
+  const card = surface.locator(".agent-finding");
+  await submitAcpDraft(surface, pin("The review opens with no merge check.", "One caller."));
+  await expect(card.locator(".agent-finding-title")).toBeVisible();
+
+  await submitAcpDraft(surface, "see *cause* and *other*");
+
+  const mention = surface.locator(".agent-markdown .agent-finding-ref");
+  await expect(mention).toHaveText(["cause"]);
+  await mention.hover();
+  await expect(mention).toHaveAttribute("title", "The review opens with no merge check.");
+  await mention.click();
+  await expect(card.locator(".agent-finding-detail")).toHaveText("One caller.");
+  await expect(card).toBeInViewport();
+});

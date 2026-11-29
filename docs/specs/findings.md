@@ -17,7 +17,7 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   that line. The flagged frame starts picked; the arrow keys step through the frames.
 - **The reply** follows the cards and does not repeat them.
 - **A correction** is the same id pinned again, with one sentence on what changed. The card changes in place and
-  reads "Updated since your prompt" until the user's next prompt. Where the agent pinned again, a row shows the
+  reads "Updated" until the user's next prompt. Where the agent pinned again, a row shows the
   id and that sentence; pressing it shows the card (`weavie.agent.showFinding`).
 - **A comment** steers from a finding. The button on the card's edge (*Comment on Finding*,
   `weavie.agent.commentFinding`, unbound, owned by the card last pressed or focused) opens the

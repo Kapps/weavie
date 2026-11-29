@@ -44,7 +44,7 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and i
   );
 
   await expect(card).toHaveCount(1);
-  await expect(mark).toHaveText("Updated since your prompt");
+  await expect(mark).toHaveText("Updated");
   await expect(updated.locator(".agent-finding-id")).toHaveText("cause");
   await expect(updated.locator(".agent-finding-title")).toHaveText(
     "It does check, after the read.",

@@ -218,7 +218,7 @@ function FindingLabel(props: {
         <span class="agent-entry-label">{props.label}</span>
         <span class="agent-finding-id">{props.id}</span>
         <Show when={props.updated}>
-          <span class="agent-finding-updated-mark">Updated since your prompt</span>
+          <span class="agent-finding-updated-mark">Updated</span>
         </Show>
       </span>
       <span class="agent-finding-title">{props.text}</span>

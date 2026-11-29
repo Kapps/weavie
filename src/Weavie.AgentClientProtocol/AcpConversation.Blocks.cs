@@ -61,12 +61,8 @@ internal sealed partial class AcpConversation {
 	private void NoticeUnclaimedBlocks() {
 		if (!_ownsBinding) return;
 		foreach (var operation in _binding.Tools.Blocks.Drain()) {
-			string tool = operation switch {
-				AgentBlockOperation.Show => "showBlock",
-				AgentBlockOperation.Pin => AgentBlockRules.PinTool,
-				_ => AgentBlockRules.UpdateTool,
-			};
-			Notice($"{Definition.Name} did not report the result of {tool}, so {Noun(operation)} '{operation.Id}' was not {Verb(operation)}.");
+			Notice($"{Definition.Name} did not report the result of {AgentBlockRules.ToolOf(operation)}, "
+				+ $"so {Noun(operation)} '{operation.Id}' was not {Verb(operation)}.");
 		}
 	}
 

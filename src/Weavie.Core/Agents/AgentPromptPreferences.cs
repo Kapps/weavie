@@ -11,20 +11,37 @@ public static class AgentPromptPreferences {
 	public const string AdhdReader = "I have ADHD. I lose the thread in long paragraphs and dense wording, so keep what you write to me brief and plain. "
 		+ "Brief is about the words: do the work as thoroughly as you otherwise would, and still tell me the caveats and gaps.";
 
+	/// <summary>Asks for a walkthrough of the code an agent is about to change, published once per task and updated after its edits.</summary>
+	public const string WalkthroughAsk = "Before your first edit for a task, once you understand the code you are about to change, publish a walkthrough "
+		+ "of how it works today; if you already published one for this task, don't publish another. When your edits are done, update it: "
+		+ WalkthroughUpdate;
+
+	/// <summary>What an update to a walkthrough does, as the ask and the walkthrough tools say it.</summary>
+	public const string WalkthroughUpdate =
+		"say what you changed, change every stop the change alters, including stops whose code you did not touch, "
+		+ "record their code again against the edited files, and add stops for what you found while editing.";
+
+	/// <summary>Splits the work between pins and the walkthrough when both are asked for.</summary>
+	public const string PinsAndWalkthrough = "Pins are what you conclude; the walkthrough explains how the code works and refers to a pin rather than restating it.";
+
 	/// <summary>Prefers what the pane draws to prose, in replies only, so a commit message or a PR body stays text.</summary>
 	public const string Visuals = "In your replies to me, I prefer diagrams and tables to paragraphs of text where they fit.";
 
 	/// <summary>Every sentence <see cref="Compose"/> can return.</summary>
-	public static readonly IReadOnlyList<string> Sentences = [PinAsk, Visuals, AdhdReader];
+	public static readonly IReadOnlyList<string> Sentences = [PinAsk, WalkthroughAsk, PinsAndWalkthrough, Visuals, AdhdReader];
 
 	/// <summary>
 	/// The enabled sentences for one prompt as their own paragraph, since an agent reads a prompt's text blocks as one run, or null;
-	/// <paramref name="pins"/> is false where the conversation shows no findings.
+	/// <paramref name="primary"/> is false for a conversation that shows no blocks, which is asked for neither pins nor a walkthrough.
 	/// </summary>
-	public static string? Compose(SettingsStore settings, bool pins) {
+	public static string? Compose(SettingsStore settings, bool primary) {
 		ArgumentNullException.ThrowIfNull(settings);
+		bool pins = primary && settings.RequireBool(AgentSettings.PinFindings);
+		bool walkthrough = primary && settings.RequireBool(AgentSettings.WalkthroughBeforeEditing);
 		string?[] asks = [
-			pins && settings.RequireBool(AgentSettings.PinFindings) ? PinAsk : null,
+			pins ? PinAsk : null,
+			walkthrough ? WalkthroughAsk : null,
+			pins && walkthrough ? PinsAndWalkthrough : null,
 			settings.RequireBool(AgentSettings.PreferVisuals) ? Visuals : null,
 			settings.RequireBool(AgentSettings.AdhdReader) ? AdhdReader : null,
 		];

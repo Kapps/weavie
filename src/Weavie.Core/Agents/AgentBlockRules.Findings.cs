@@ -8,7 +8,7 @@ public static partial class AgentBlockRules {
 	/// <summary>Validates a pin against the conversation's current block with that id; a finding has no length limit.</summary>
 	public static AgentBlockOperation Pin(AgentFindingRequest request, AgentBlock? current) {
 		ArgumentNullException.ThrowIfNull(request);
-		if (!BlockId().IsMatch(request.Id)) Refuse($"id must be {IdRule}.");
+		Id(request.Id, "id");
 		if (current is { Finding: null }) Refuse($"'{request.Id}' is a {current.Kind} you showed; pin the finding under another id.");
 		string title = request.Title.Trim();
 		if (title.Length == 0) Refuse($"{PinTool} requires a 'title'.");

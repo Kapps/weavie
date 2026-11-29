@@ -77,14 +77,16 @@ public sealed class AcpFindingTests {
 	}
 
 	[Theory]
-	[InlineData(true, false, false, AgentPromptPreferences.PinAsk)]
-	[InlineData(false, true, false, AgentPromptPreferences.Visuals)]
-	[InlineData(false, false, true, AgentPromptPreferences.AdhdReader)]
-	[InlineData(true, true, true, AgentPromptPreferences.PinAsk + " " + AgentPromptPreferences.Visuals + " " + AgentPromptPreferences.AdhdReader)]
-	[InlineData(false, false, false, "")]
-	public async Task APrompt_CarriesTheEnabledSentences_AndTheTranscriptOnlyWhatWasTyped(bool pins, bool visuals, bool reader, string expected) {
+	[InlineData(true, false, false, false, AgentPromptPreferences.PinAsk)]
+	[InlineData(false, true, false, false, AgentPromptPreferences.Visuals)]
+	[InlineData(false, false, true, false, AgentPromptPreferences.AdhdReader)]
+	[InlineData(false, false, false, true, AgentPromptPreferences.WalkthroughAsk)]
+	[InlineData(true, true, true, true, AgentPromptPreferences.PinAsk + " " + AgentPromptPreferences.WalkthroughAsk + " "
+		+ AgentPromptPreferences.PinsAndWalkthrough + " " + AgentPromptPreferences.Visuals + " " + AgentPromptPreferences.AdhdReader)]
+	[InlineData(false, false, false, false, "")]
+	public async Task APrompt_CarriesTheEnabledSentences_AndTheTranscriptOnlyWhatWasTyped(bool pins, bool visuals, bool reader, bool walkthrough, string expected) {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
-		Set(fixture, pins, visuals, reader);
+		Set(fixture, pins, visuals, reader, walkthrough);
 
 		fixture.Submit("preferences");
 
@@ -95,7 +97,7 @@ public sealed class AcpFindingTests {
 	[Fact]
 	public async Task TheSentences_AreTheirOwnParagraphAfterTheUsersText() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
-		Set(fixture, pins: false, visuals: true, reader: false);
+		Set(fixture, pins: false, visuals: true, reader: false, walkthrough: false);
 
 		await fixture.TurnAsync("compare the options", 1);
 
@@ -105,9 +107,9 @@ public sealed class AcpFindingTests {
 	}
 
 	[Fact]
-	public async Task ASideConversation_IsNotAskedToPin() {
+	public async Task ASideConversation_IsNotAskedToPinOrForAWalkthrough() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
-		Set(fixture, pins: true, visuals: true, reader: true);
+		Set(fixture, pins: true, visuals: true, reader: true, walkthrough: true);
 
 		fixture.AskAside("preferences");
 
@@ -118,7 +120,7 @@ public sealed class AcpFindingTests {
 	[Fact]
 	public async Task SlashCommandsAndAnotherSessionsMessage_CarryNoSentences() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
-		Set(fixture, pins: true, visuals: true, reader: true);
+		Set(fixture, pins: true, visuals: true, reader: true, walkthrough: true);
 
 		fixture.SubmitCommand("review", "/review focus on tests");
 		await fixture.WaitForMessageAsync(message => message.Text == "review command: focus on tests");
@@ -132,9 +134,10 @@ public sealed class AcpFindingTests {
 			block.GetProperty("type").GetString() == "text" && block.GetProperty("text").GetString()!.Contains("ADHD", StringComparison.Ordinal));
 	}
 
-	private static void Set(AcpAgentSessionFixture fixture, bool pins, bool visuals, bool reader) {
+	private static void Set(AcpAgentSessionFixture fixture, bool pins, bool visuals, bool reader, bool walkthrough) {
 		fixture.Settings.Set(AgentSettings.PinFindings, JsonSerializer.SerializeToElement(pins));
 		fixture.Settings.Set(AgentSettings.PreferVisuals, JsonSerializer.SerializeToElement(visuals));
 		fixture.Settings.Set(AgentSettings.AdhdReader, JsonSerializer.SerializeToElement(reader));
+		fixture.Settings.Set(AgentSettings.WalkthroughBeforeEditing, JsonSerializer.SerializeToElement(walkthrough));
 	}
 }

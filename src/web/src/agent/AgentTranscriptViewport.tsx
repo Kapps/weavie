@@ -1,6 +1,15 @@
 import { createVirtualizer, type VirtualItem } from "@tanstack/solid-virtual";
 import { ArrowDown, ArrowUp } from "lucide-solid";
-import { batch, createEffect, createSignal, type JSX, onCleanup, onMount, Show } from "solid-js";
+import {
+  batch,
+  createEffect,
+  createSignal,
+  type JSX,
+  onCleanup,
+  onMount,
+  Show,
+  untrack,
+} from "solid-js";
 import { setContext } from "../commands/context";
 import { liveKeyLabel } from "../commands/keys-live";
 import { CommandIds } from "../commands/types";
@@ -134,8 +143,8 @@ export function AgentTranscriptViewport(props: {
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
   createEffect(() => setContext("agentTurnNavigable", scroll.turnNavigable()));
   createEffect(() => {
-    const asked = props.model.revealed();
-    if (asked !== null) scroll.revealEntry(asked.entryId);
+    const asked = props.model.takeReveal();
+    if (asked !== null) untrack(() => scroll.revealEntry(asked));
   });
   onCleanup(() => setContext("agentTurnNavigable", false));
   onMount(() => {

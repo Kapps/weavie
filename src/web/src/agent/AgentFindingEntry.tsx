@@ -4,6 +4,7 @@ import type { AgentBlock, ClientSession } from "../bridge";
 import { AgentMarkdown } from "./AgentMarkdown";
 import type { AgentBlockTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { agentBlock, findingOpen } from "./block-store";
+import { FindingMentions } from "./finding-mentions";
 import "./agent-findings.css";
 
 const HEAD = "ui-row ui-row-stack agent-finding-head";
@@ -52,16 +53,18 @@ export function AgentFindingEntry(props: {
                   </span>
                 </button>
                 <Show when={open()}>
-                  <div class="agent-finding-detail">
-                    <AgentMarkdown
-                      attachable={false}
-                      cacheKey={block().finding!}
-                      content={detail()}
-                      flavor="agent"
-                      renderMermaid={true}
-                      session={props.session}
-                    />
-                  </div>
+                  <FindingMentions.Provider value={false}>
+                    <div class="agent-finding-detail">
+                      <AgentMarkdown
+                        attachable={false}
+                        cacheKey={block().finding!}
+                        content={detail()}
+                        flavor="agent"
+                        renderMermaid={true}
+                        session={props.session}
+                      />
+                    </div>
+                  </FindingMentions.Provider>
                 </Show>
               </>
             )}

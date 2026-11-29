@@ -5,6 +5,7 @@ import { AgentCardTabFrame } from "../AgentCardTabFrame";
 import type { AgentBlockTranscriptEntry } from "../AgentPaneTranscriptTypes";
 import { ownOnFocus } from "../agent-command-owner";
 import { agentBlock } from "../block-store";
+import { FindingMentions } from "../finding-mentions";
 import { WalkthroughQuestion } from "./WalkthroughQuestion";
 import { Prose, type StopContext, StopRow, WalkthroughStop } from "./WalkthroughStop";
 import { WalkthroughStrip } from "./WalkthroughStrip";
@@ -49,19 +50,21 @@ export default function WalkthroughTab(props: {
           {(block) => (
             <Show when={block().walkthrough}>
               {(walkthrough) => (
-                <Page
-                  session={props.session}
-                  path={props.path}
-                  scope={scope}
-                  blockId={block().id}
-                  conversationId={entry().conversationId ?? null}
-                  title={block().title}
-                  walkthrough={walkthrough()}
-                  view={() => props.viewState() ?? emptyView()}
-                  setView={(patch) =>
-                    props.setViewState({ ...(props.viewState() ?? emptyView()), ...patch })
-                  }
-                />
+                <FindingMentions.Provider value={entry().conversationId == null}>
+                  <Page
+                    session={props.session}
+                    path={props.path}
+                    scope={scope}
+                    blockId={block().id}
+                    conversationId={entry().conversationId ?? null}
+                    title={block().title}
+                    walkthrough={walkthrough()}
+                    view={() => props.viewState() ?? emptyView()}
+                    setView={(patch) =>
+                      props.setViewState({ ...(props.viewState() ?? emptyView()), ...patch })
+                    }
+                  />
+                </FindingMentions.Provider>
               )}
             </Show>
           )}

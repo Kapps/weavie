@@ -64,8 +64,8 @@ export interface AgentPaneModel {
   readonly questions: Accessor<readonly WalkthroughQuestion[]>;
   /** The primary conversation's findings by block id, changing only when one is pinned or leaves. */
   readonly findings: Accessor<ReadonlyMap<string, AgentTranscriptEntry>>;
-  /** The entry last asked to be shown in the pane; each ask is a new object. */
-  readonly revealed: Accessor<{ entryId: string } | null>;
+  /** Takes the entry asked to be shown in the pane, tracked reactively; an ask is shown once. */
+  takeReveal(): string | null;
   reveal(entryId: string): void;
   setActivityExpanded(id: string, expanded: boolean): void;
   /** The live activity step with transcript item id `itemId`, in the transcript or a nested one. */
@@ -334,12 +334,16 @@ export function createAgentPaneModel(
         a.size === b.size && [...a].every(([id, entry]) => b.get(id)?.id === entry.id),
     },
   );
-  const [revealed, setRevealed] = createSignal<{ entryId: string } | null>(null);
+  const [revealed, setRevealed] = createSignal<string | null>(null);
 
   const model: MutableAgentPaneModel = {
     findings,
-    revealed,
-    reveal: (entryId) => setRevealed({ entryId }),
+    takeReveal() {
+      const entryId = revealed();
+      if (entryId !== null) setRevealed(null);
+      return entryId;
+    },
+    reveal: setRevealed,
     cardChanges,
     subagents,
     questions,
@@ -387,6 +391,7 @@ export function createAgentPaneModel(
     noteLive: () => setLive(true),
     reset() {
       expanded.clear();
+      setRevealed(null);
       apply(new AgentPaneConversationRows([]), [], false);
       clearAgentInputDrafts(session);
       setGeneration((value) => value + 1);

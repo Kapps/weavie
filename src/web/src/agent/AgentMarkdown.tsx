@@ -1,4 +1,4 @@
-import { createEffect, type JSX, onCleanup, onMount, untrack } from "solid-js";
+import { createEffect, type JSX, on, onCleanup, onMount, untrack, useContext } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { findContentLinks } from "../content-links";
 import { installContentNavigation } from "../content-navigation";
@@ -11,8 +11,8 @@ import { hydrateAgentImages } from "./agent-images";
 import { installAgentMermaid } from "./agent-mermaid";
 import { installRegionSelect } from "./agent-region-select";
 import { installReplySelection } from "./agent-reply-selection";
-import { agentBlock, findingOpen } from "./block-store";
 import { uploadAgentImage } from "./composer-store";
+import { FindingMentions, installFindingMentions, linkFindingMentions } from "./finding-mentions";
 import { hydrateGithubMedia } from "./github-media";
 import { agentPaneModel } from "./pane-store";
 
@@ -55,6 +55,11 @@ export function AgentMarkdown(props: {
   session: ClientSession | null;
 }): JSX.Element {
   let host: HTMLDivElement | undefined;
+  const mentions = useContext(FindingMentions);
+  const findings = () =>
+    mentions && props.session !== null && props.flavor === "agent"
+      ? agentPaneModel(props.session)?.findings()
+      : undefined;
   let generation = 0;
   let unsubscribeTheme: (() => void) | undefined;
   let disposeMedia: (() => void) | undefined;
@@ -79,13 +84,8 @@ export function AgentMarkdown(props: {
       unsubscribeTheme = undefined;
     }
     host?.replaceChildren(...rendered.childNodes);
-    const findings =
-      props.session === null || props.flavor !== "agent"
-        ? undefined
-        : agentPaneModel(props.session)?.findings();
-    if (host !== undefined && findings !== undefined && findings.size > 0) {
-      linkFindings(host, findings);
-    }
+    const mentioned = untrack(findings);
+    if (host !== undefined && mentioned !== undefined) linkFindingMentions(host, mentioned);
     disposeMedia =
       host === undefined || props.session === null
         ? undefined
@@ -102,6 +102,16 @@ export function AgentMarkdown(props: {
   };
 
   createEffect(render);
+  // A finding pinned or gone changes only the mentions, never the rendered prose around them.
+  createEffect(
+    on(
+      findings,
+      (now) => {
+        if (host !== undefined && now !== undefined) linkFindingMentions(host, now);
+      },
+      { defer: true },
+    ),
+  );
   onCleanup(() => {
     generation += 1;
     unsubscribeTheme?.();
@@ -119,7 +129,7 @@ export function AgentMarkdown(props: {
       );
       onCleanup(installAgentCodeCopy(host));
       const session = props.session;
-      if (session !== null) onCleanup(installFindingLinks(host, session));
+      if (session !== null && mentions) onCleanup(installFindingMentions(host, session));
       if (props.attachable && session !== null) {
         onCleanup(installReplySelection(host, session));
         onCleanup(installRegionSelect(host, (png) => uploadAgentImage(session, png)));
@@ -179,46 +189,4 @@ function linkifyText(root: HTMLElement, includeRefs: boolean): void {
     fragment.append(node.data.slice(cursor));
     node.replaceWith(fragment);
   }
-}
-
-// A finding's id written in emphasis or as code refers to that finding: it becomes a control that shows it.
-function linkFindings(root: HTMLElement, findings: ReadonlyMap<string, unknown>): void {
-  for (const mention of root.querySelectorAll("em, code")) {
-    const id = mention.textContent ?? "";
-    if (!findings.has(id) || mention.closest("a, pre, button") !== null) continue;
-    const link = document.createElement("button");
-    link.type = "button";
-    link.className = "agent-finding-ref";
-    link.dataset.finding = id;
-    link.textContent = id;
-    mention.replaceChildren(link);
-  }
-}
-
-// Hovering a finding's mention says what it found; clicking shows its card in the pane, opened.
-function installFindingLinks(host: HTMLElement, session: ClientSession): () => void {
-  const mentioned = (event: Event) => {
-    const link = (event.target as Element).closest<HTMLElement>("[data-finding]");
-    const entry =
-      link === null ? undefined : agentPaneModel(session)?.findings().get(link.dataset.finding!);
-    return link === null || entry === undefined ? null : { link, entry };
-  };
-  const describe = (event: Event): void => {
-    const mention = untrack(() => mentioned(event));
-    if (mention === null) return;
-    mention.link.title =
-      untrack(() => agentBlock(session, mention.entry.block!.key))?.block.title ?? "";
-  };
-  const show = (event: Event): void => {
-    const mention = untrack(() => mentioned(event));
-    if (mention === null) return;
-    findingOpen(session, mention.entry.id)[1](true);
-    agentPaneModel(session)?.reveal(mention.entry.id);
-  };
-  host.addEventListener("pointerover", describe);
-  host.addEventListener("click", show);
-  return () => {
-    host.removeEventListener("pointerover", describe);
-    host.removeEventListener("click", show);
-  };
 }

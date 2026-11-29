@@ -42,7 +42,7 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and i
   );
 });
 
-test("a finding's id in a reply shows what it found on hover and opens its card on click", async ({
+test("a finding's id in a reply says what it found and shows its card, and only the primary conversation's", async ({
   page,
 }) => {
   const surface = await createAcpSession(page, "agent-finding-mention");
@@ -50,13 +50,35 @@ test("a finding's id in a reply shows what it found on hover and opens its card 
   await submitAcpDraft(surface, pin("The review opens with no merge check.", "One caller."));
   await expect(card.locator(".agent-finding-title")).toBeVisible();
 
-  await submitAcpDraft(surface, "see *cause* and *other*");
-
+  // A long reply pushes the card out of view; an authored link in emphasis keeps its destination.
+  await submitAcpDraft(
+    surface,
+    `${"filler ".repeat(900)} see *cause*, *other* and *[cause](https://example.com)*`,
+  );
   const mention = surface.locator(".agent-markdown .agent-finding-ref");
   await expect(mention).toHaveText(["cause"]);
-  await mention.hover();
+  await expect(surface.locator('.agent-markdown a[href="https://example.com"]')).toHaveText(
+    "cause",
+  );
+  await expect(card).not.toBeInViewport();
+
+  await mention.focus();
   await expect(mention).toHaveAttribute("title", "The review opens with no merge check.");
-  await mention.click();
+  await page.keyboard.press("Enter");
   await expect(card.locator(".agent-finding-detail")).toHaveText("One caller.");
   await expect(card).toBeInViewport();
+
+  // Shown once: the reader can leave it again.
+  await surface.locator(".agent-transcript").hover();
+  await page.mouse.wheel(0, 100_000);
+  await expect(card).not.toBeInViewport();
+  await submitAcpDraft(surface, "next");
+  await expect(surface).toContainText("echo: next");
+  await expect(card).not.toBeInViewport();
+
+  // A side conversation's reply names no finding of the primary's.
+  await submitAcpDraft(surface, "/btw about *cause*");
+  const aside = surface.locator("[data-agent-aside]");
+  await expect(aside).toContainText("echo: about cause");
+  await expect(aside.locator(".agent-finding-ref")).toHaveCount(0);
 });

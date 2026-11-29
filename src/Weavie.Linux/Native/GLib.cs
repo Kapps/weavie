@@ -53,9 +53,6 @@ internal static partial class GLib {
 		}
 	}
 
-	/// <summary><c>G_TYPE_OBJECT</c> (fundamental type 20, shifted by <c>G_TYPE_FUNDAMENTAL_SHIFT</c>).</summary>
-	internal const nuint TypeObject = 20 << 2;
-
 	[LibraryImport(GObject)]
 	internal static partial void g_value_set_enum(ref GValue value, int enumValue);
 

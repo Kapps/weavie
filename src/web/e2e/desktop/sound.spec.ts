@@ -24,7 +24,9 @@ test("an attention sound plays before the user has clicked the page", async ({ d
             payload: {action: 'open-recent', path: ${JSON.stringify(workspace)}}
           }));
         } else {
-          new Audio('/sounds/weavie/sounds/turn-complete.wav').play()
+          const sound = '/sounds/weavie/sounds/turn-complete.wav';
+          fetch(sound)
+            .then(response => response.ok ? new Audio(sound).play() : Promise.reject({name: 'missing'}))
             .then(() => 'played', error => error.name)
             .then(result => fetch(${JSON.stringify(origin)} + '/?result=' + result));
         }
@@ -32,7 +34,9 @@ test("an attention sound plays before the user has clicked the page", async ({ d
     `,
     );
     // A machine with no audio device fails differently; only the autoplay refusal is the host's to prevent.
-    expect(await Promise.race([played.promise, app.exited])).not.toBe("NotAllowedError");
+    expect(["NotAllowedError", "missing"]).not.toContain(
+      await Promise.race([played.promise, app.exited]),
+    );
   } finally {
     server.closeAllConnections();
     server.close();

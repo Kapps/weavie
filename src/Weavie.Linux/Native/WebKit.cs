@@ -54,10 +54,11 @@ internal static partial class WebKit {
 		var autoplay = default(GLib.GValue);
 		_ = GLib.g_value_init(ref autoplay, webkit_autoplay_policy_get_type());
 		GLib.g_value_set_enum(ref autoplay, AutoplayAllow);
-		IntPtr policies = GLib.NewObject(webkit_website_policies_get_type(), "autoplay", ref autoplay);
+		nuint policiesType = webkit_website_policies_get_type();
+		IntPtr policies = GLib.NewObject(policiesType, "autoplay", ref autoplay);
 		try {
 			var websitePolicies = default(GLib.GValue);
-			_ = GLib.g_value_init(ref websitePolicies, GLib.TypeObject);
+			_ = GLib.g_value_init(ref websitePolicies, policiesType);
 			GLib.g_value_set_object(ref websitePolicies, policies);
 			return GLib.NewObject(webkit_web_view_get_type(), "website-policies", ref websitePolicies);
 		} finally {

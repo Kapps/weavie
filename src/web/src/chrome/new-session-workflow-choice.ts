@@ -180,9 +180,12 @@ export class NewSessionWorkflowChoice {
   /** Settles on the workflow a start runs, asking about the submitted draft if nothing has; null when that failed. */
   async resolve(): Promise<{ workflow: string | null } | null> {
     this.settle.clear();
-    if (this.judged !== this.prompt) {
+    // A draft nothing has judged, or one whose suggestion failed, is asked about now; an older failure is not this start's.
+    if (this.judged !== this.prompt || this.suggestionError !== null) {
       this.asked = false;
     }
+    this.suggestionError = null;
+    this.publish({});
     this.due = this.prompt.length > 0;
     this.ask(false);
     await this.pending;

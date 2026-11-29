@@ -1,9 +1,9 @@
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createAcpSession } from "../harness/acp-session";
 import { expect, test } from "../harness/fixtures";
 import { PNG_B64, pastePng } from "../harness/pasted-image";
-import { workflowReceipt, workflowTool } from "../harness/workflows";
+import { offerTinyWorkflow, workflowReceipt, workflowTool } from "../harness/workflows";
 
 // The new-session composer picks a workflow: suggested once from the prompt by the decision provider, the user's
 // to change, and started with the prompt and its images. See docs/specs/new-session-workflow-picker/design.md.
@@ -12,13 +12,9 @@ const DRAFT =
   "the WebM video in the review pane fails to load whenever the diff is reopened twice in a row";
 test.use({ inference: "workflow", automaticInference: true });
 
-// A workflow of this repository that needs no role, so a start runs it as soon as it is chosen.
+// The role-free workflow, with the decision's answer over it and the built-ins.
 const offerTiny = async (workspace: string, answer: Record<string, number>): Promise<void> => {
-  await mkdir(join(workspace, ".weavie", "workflows"), { recursive: true });
-  await writeFile(
-    join(workspace, ".weavie", "workflows", "tiny.yaml"),
-    'id: tiny\ndescription: A tiny change.\nstages:\n  - id: implement\n    run: { prompt: "Implement the task below. {{run.prompt}}" }\n',
-  );
+  await offerTinyWorkflow(workspace);
   await writeFile(
     join(workspace, "inference-answer.json"),
     JSON.stringify({ "basic-task": 0, "spec-driven": 0, ...answer }),

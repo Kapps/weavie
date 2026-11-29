@@ -62,9 +62,8 @@ public sealed partial class WorkflowSuggester(IDecisionService decisions, Workfl
 	private WorkflowSuggestion Workflow(DecisionAnswer answer, double minimumConfidence) {
 		double none = answer.Probabilities[NoWorkflow], total = answer.Probabilities.Values.Sum();
 		string workflow = answer.Probabilities.Where(entry => entry.Key != NoWorkflow).MaxBy(entry => entry.Value).Key;
-		WorkflowSuggestion suggestion = none / total >= minimumConfidence ? new WorkflowSuggestion.Chosen(NoWorkflow)
-			: (total - none) / total >= minimumConfidence ? new WorkflowSuggestion.Chosen(workflow)
-			: new WorkflowSuggestion.Unchanged();
+		WorkflowSuggestion suggestion = Math.Max(none, total - none) / total < minimumConfidence ? new WorkflowSuggestion.Unchanged()
+			: new WorkflowSuggestion.Chosen(none > total - none ? NoWorkflow : workflow);
 		string applied = suggestion is WorkflowSuggestion.Chosen chosen ? $"applied {chosen.Choice}" : "applied nothing";
 		log($"workflow suggestion: {string.Join(", ", answer.Probabilities.Select(entry => FormattableString.Invariant($"{entry.Key} {entry.Value:0.00}")))}; {applied} at {minimumConfidence.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}");
 		return suggestion;

@@ -345,6 +345,16 @@ describe("NewSessionWorkflowChoice", () => {
 
     await expect(start).resolves.toBeNull();
     expect(state().problem).toContain("Unavailable");
+
+    // Pressing Start again asks again, and an earlier draft's failure never refuses a start that asks nothing.
+    const again = choice.resolve();
+    expect(suggestions).toHaveLength(2);
+    expect(state().problem).toBeNull();
+    await answer({ applies: false, workflow: null, error: "Unavailable" });
+    await expect(again).resolves.toBeNull();
+    choice.draft("");
+    await expect(choice.resolve()).resolves.toEqual({ workflow: null });
+    expect(suggestions).toHaveLength(2);
   });
 
   it("re-reads a moved target without asking again, keeping only a value it still offers", async () => {

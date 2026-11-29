@@ -27,9 +27,11 @@ stages:
           report: files
         run:
           prompt: >
-            Review the branch's changes against its base and the repository's own instructions. Write
-            each finding to review.md under {{run.documents}} with its severity (bug, warn, or nit),
-            location, and status, and report that file as report. Change no code.
+            Review the branch's changes against its base, the repository's own instructions, and the
+            task below. Write each finding to review.md under {{run.documents}} with its severity (bug,
+            warn, or nit), location, and status, and report that file as report. Change no code.
+
+            {{run.prompt}}
         then:
           ask: Does {{review.report}} list a bug or warn finding that is still open?
           choices:
@@ -48,7 +50,7 @@ stages:
           report: files
         run:
           prompt: >
-            Read only the commits since your review. Confirm each fix, reopen any that did not hold, and
+            Read only the commits since you last looked. Confirm each fix, reopen any that did not hold, and
             add a finding only where one of those commits caused it. Update the report and report it
             again as report.
         then:

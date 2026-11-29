@@ -117,6 +117,7 @@ public sealed class WorkflowStartTests : IDisposable {
 	// Uncalibrated numbers that don't sum to one are judged by their share.
 	[InlineData(0.3, 0.9, 0.8, true, "small")]
 	[InlineData(0.9, 0.8, 0.5, false, null)]
+	[InlineData(0.45, 0.55, 0, false, null)]
 	public async Task AnAnswerAppliesWhenWorkflowsTogetherOrNoneReachTheConfidence(double none, double small, double basicTask, bool applies, string? workflow) {
 		var suggestion = await Suggest(Answering(none, small, basicTask), WorkflowStartOptions.From(Catalog, "", _roles.Resolver()).Startable);
 

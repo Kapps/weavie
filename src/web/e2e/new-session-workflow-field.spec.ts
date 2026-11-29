@@ -245,3 +245,34 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
     await host.close();
   }
 });
+
+test("a start that picks a workflow whose roles need a model is refused and shows the roles", async ({
+  page,
+}) => {
+  const host = await MockHost.start({ distDir });
+  try {
+    host.onHost("request", "sessionCreation", "previewBranch", (request) =>
+      host.respond(request, { branch: "feature/picker", error: null, needsMoreDetail: false }),
+    );
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await openSessions(page, host);
+    await page.locator(".session-rail-add").click();
+    const inbox = page.locator(".session-inbox");
+    const workflow = inbox.getByRole("button", { name: /^Workflow / });
+    await expect(workflow).toBeEnabled();
+
+    // A prompt too short to be judged while typing is judged by the start itself.
+    const suggestion = host.waitForHost("request", "sessionCreation", "suggestWorkflow");
+    await inbox.getByRole("textbox", { name: "Prompt for a new session" }).fill("add a picker");
+    await inbox.getByRole("button", { name: "Start", exact: true }).click();
+    const asked = await suggestion;
+    expect(asked.payload).toMatchObject({ prompt: "add a picker", userInitiated: false });
+    host.respond(asked, { applies: true, workflow: "spec-driven", error: null });
+
+    await expect(inbox.getByText("Roles for spec-driven")).toBeVisible();
+    await expect(inbox.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
+    expect(host.received.filter((message) => message.name === "invoke")).toHaveLength(0);
+  } finally {
+    await host.close();
+  }
+});

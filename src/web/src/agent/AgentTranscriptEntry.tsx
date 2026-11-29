@@ -12,7 +12,7 @@ import { AgentBlockAddedEntry } from "./AgentBlockAddedEntry";
 import { AgentBlockEntry } from "./AgentBlockEntry";
 import { AgentDashboardEntry } from "./AgentDashboardEntry";
 import { DISCLOSURE_ROW, Disclosure, DisclosureIcon } from "./AgentDisclosure";
-import { AgentFindingEntry } from "./AgentFindingEntry";
+import { AgentFindingEntry, AgentFindingUpdatedEntry } from "./AgentFindingEntry";
 import { InputRequestActions } from "./AgentInputActions";
 import { ResolvedInputSummary } from "./AgentInputSummary";
 import { AgentMarkdown } from "./AgentMarkdown";
@@ -86,6 +86,9 @@ export function TranscriptEntry(props: {
   }
   if (props.entry.kind === "dashboard") {
     return <AgentDashboardEntry entry={props.entry} session={props.session} />;
+  }
+  if (props.entry.kind === "finding-updated") {
+    return <AgentFindingUpdatedEntry entry={props.entry} session={props.session} />;
   }
   if (props.entry.kind === "block-added") {
     return <AgentBlockAddedEntry entry={props.entry} />;

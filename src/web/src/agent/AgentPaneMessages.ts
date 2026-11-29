@@ -262,7 +262,8 @@ function submitted(
   label: string,
   sequence: number,
 ): AgentTranscriptEntry {
-  const prompt = entry(message, sequence, "message", "user", label, null);
+  const typed = entry(message, sequence, "message", "user", label, null);
+  const prompt: AgentTranscriptEntry = message.sender ? { ...typed, fromPeer: true } : typed;
   if (!message.itemId) return prompt;
   return message.anchor
     ? { ...prompt, submissionId: message.itemId, anchor: message.anchor }

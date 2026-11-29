@@ -34,6 +34,7 @@ export interface AgentTranscriptEntry {
     | "aside"
     | "block"
     | "block-added"
+    | "finding-updated"
     | "dashboard"
     | "walkthrough"
     | "message"
@@ -57,6 +58,8 @@ export interface AgentTranscriptEntry {
   turnStart?: true;
   turnKey?: string | undefined;
   promptTurnId?: string;
+  /** A prompt another session's agent sent, not the user. */
+  fromPeer?: true;
   /** The submission whose text this row is. */
   submissionId?: string;
   /** Where the submission was asked from, for a prompt a surface places under its selection. */
@@ -76,6 +79,8 @@ export interface AgentTranscriptEntry {
   block?:
     | { id: string; key: string; kind: "chart" | "table" | "finding" | "walkthrough" }
     | undefined;
+  /** The finding a finding-updated row says changed. */
+  findingId?: string;
   /** The dashboard a dashboard card shows, a block belongs to, or a block-added line points at. */
   dashboardId?: string;
 }

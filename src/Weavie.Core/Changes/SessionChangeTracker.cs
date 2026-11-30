@@ -495,19 +495,22 @@ public sealed partial class SessionChangeTracker {
 	}
 
 	/// <summary>
-	/// Keeps a whole file: advances its kept text to current content so the file leaves the pending diff, without
-	/// touching disk. No-op for a path the review doesn't hold.
+	/// Keeps whole files as one undoable step: each one's kept text advances to its current content, so it leaves the
+	/// pending diff without touching disk. A path the review doesn't hold is skipped.
 	/// </summary>
-	/// <param name="path">Absolute file path.</param>
-	public void KeepFile(string path) {
-		if (!TryScope(path, out path)) {
-			return;
+	/// <param name="paths">Absolute file paths.</param>
+	public void KeepFiles(IReadOnlyList<string> paths) {
+		ArgumentNullException.ThrowIfNull(paths);
+		var scoped = new List<string>();
+		foreach (string path in paths) {
+			if (TryScope(path, out string inScope)) scoped.Add(inScope);
 		}
 
 		lock (_gate) {
 			// A git review keeps what it shows; a change it hasn't listed yet stays pending.
-			if (_review is null) ReconcilePath(path);
-			if (!_nonText.ContainsKey(path) && _current.ContainsKey(path)) KeepLocked([path]);
+			if (_review is null) scoped.ForEach(ReconcilePath);
+			string[] held = [.. scoped.Where(path => !_nonText.ContainsKey(path) && _current.ContainsKey(path))];
+			if (held.Length > 0) KeepLocked(held);
 			// A keep retried after its save failed finds the review already scrapped in memory; this saves that.
 			else Checkpoint();
 		}

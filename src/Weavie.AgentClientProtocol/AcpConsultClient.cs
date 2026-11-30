@@ -144,10 +144,10 @@ internal sealed class AcpConsultClient {
 	}
 
 	private static string Model(IReadOnlyList<AgentControlAxis> controls, string requested) =>
-		controls.FirstOrDefault(control => control.Category == "model")?.Value ?? requested;
+		InferenceControlAxes.Model(controls)?.Value ?? requested;
 
 	private static string AdvertisedModels(IReadOnlyList<AgentControlAxis> controls) =>
-		controls.FirstOrDefault(control => control.Category == "model") is { } model
+		InferenceControlAxes.Model(controls) is { } model
 			? "Advertised models: " + string.Join(", ", model.Options.Select(option => $"{option.Id} ({option.Label})")) + "."
 			: "It advertises no model selector.";
 

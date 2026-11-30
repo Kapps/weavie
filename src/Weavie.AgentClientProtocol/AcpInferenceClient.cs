@@ -136,7 +136,7 @@ internal sealed class AcpInferenceClient {
 
 	// The final configuration is authoritative: later control mutations may change the selected model.
 	private static string? CurrentModel(IReadOnlyList<AgentControlAxis> controls) =>
-		controls.FirstOrDefault(control => control.Category == "model")?.Value;
+		InferenceControlAxes.Model(controls)?.Value;
 
 	private static InferenceProviderFailure Failure(
 		string model,

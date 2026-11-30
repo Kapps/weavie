@@ -125,6 +125,7 @@ public sealed partial class HostCore {
 		SessionCommands.RegisterHandlers(session.Commands, new BoundSessionHost(this, session));
 		WireCoreSessionMessages(session);
 		WireReviewHints(session);
+		WireReviewChapters(session);
 		WireWorkflow(session);
 		WireSpelling(session);
 

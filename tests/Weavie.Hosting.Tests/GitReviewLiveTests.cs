@@ -68,7 +68,7 @@ public sealed class GitReviewLiveTests {
 		await using var host = await OpenAsync();
 		var session = host.SelectedSession;
 		string path = Path.Combine(host.RepoRoot, "readme.txt");
-		session.Changes.KeepFile(path);
+		session.Changes.KeepFiles([path]);
 
 		await DiffAgainstHeadAsync(host);
 		Assert.Equal("hello\nworld\n", session.Changes.GetTurn(path)!.BaselineText);

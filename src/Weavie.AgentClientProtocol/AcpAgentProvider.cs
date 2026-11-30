@@ -46,7 +46,7 @@ public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, 
 			UnavailableReason = null,
 		};
 		InferenceInfo = new() {
-			Categories = [InferenceModelCategory.Utility, InferenceModelCategory.Reasoning],
+			Categories = [InferenceModelCategory.Utility, InferenceModelCategory.Reasoning, InferenceModelCategory.Session],
 			UtilityModel = $"{definition.Name}'s default model",
 			UtilityEffort = "",
 		};

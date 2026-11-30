@@ -43,6 +43,25 @@ public static class InferenceControlAxes {
 		return controls.FirstOrDefault(control => control.Category == "thought_level");
 	}
 
+	/// <summary>The model control among <paramref name="controls"/>, or <see langword="null"/> when the agent has none.</summary>
+	public static AgentControlAxis? Model(IReadOnlyList<AgentControlAxis> controls) {
+		ArgumentNullException.ThrowIfNull(controls);
+		return controls.FirstOrDefault(control => control.Category == "model");
+	}
+
+	/// <summary>
+	/// The profile a session running under <paramref name="controls"/> is on: its model and effort as they stand, blank
+	/// where it has no such control. Fast Mode is left as the provider has it.
+	/// </summary>
+	public static InferenceProviderProfile SessionProfile(IReadOnlyList<AgentControlAxis> controls) {
+		ArgumentNullException.ThrowIfNull(controls);
+		return new() {
+			Model = Model(controls)?.Value ?? "",
+			Effort = Effort(controls)?.Value ?? "",
+			FastMode = InferenceFastMode.Inherit,
+		};
+	}
+
 	/// <summary>The Fast Mode switch among <paramref name="controls"/>, or <see langword="null"/> when the agent has none.</summary>
 	public static AgentControlAxis? FastMode(IReadOnlyList<AgentControlAxis> controls) {
 		ArgumentNullException.ThrowIfNull(controls);
@@ -76,7 +95,7 @@ public static class InferenceControlAxes {
 		var available = providers.Providers.OfType<IAgentInferenceProvider>().Where(p => p.Info.Available).ToArray();
 		string providerId = settings.RequireString(InferenceSettings.DefaultProvider);
 		string offeredBy = $"isn't offered by {available.FirstOrDefault(p => p.Info.Id == providerId)?.Info.Name ?? providerId}";
-		var model = controls.Defaults.FirstOrDefault(c => c.Category == "model");
+		var model = InferenceControlAxes.Model(controls.Defaults);
 		var effort = Effort(controls.Selected);
 		var fast = FastMode(controls.Selected);
 		AgentControlAxis?[] axes = [

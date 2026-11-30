@@ -22,7 +22,7 @@ public sealed class TurnKeepTests {
 		await session.FileActivity.DrainAsync(CancellationToken.None);
 
 		host.Bridge.Clear();
-		host.SessionEvent(session, "review", "keepFile", new { path });
+		host.SessionEvent(session, "review", "keepFiles", new { paths = new[] { path } });
 
 		Assert.Equal("hello\nworld\n", File.ReadAllText(path)); // disk untouched — keep is not a revert
 		Assert.Null(session.Changes.GetTurn(path)); // keeping the turn's last change completes its review
@@ -158,7 +158,7 @@ public sealed class TurnKeepTests {
 		File.WriteAllText(path, "hello\nworld\n");
 		session.Changes.RecordChange(path);
 		await session.FileActivity.DrainAsync(CancellationToken.None);
-		host.SessionEvent(session, "review", "keepFile", new { path });
+		host.SessionEvent(session, "review", "keepFiles", new { paths = new[] { path } });
 		Assert.Equal(2, session.Changes.TurnChanges().Count);
 
 		host.Bridge.Clear();

@@ -117,7 +117,7 @@ public sealed class DecisionServiceTests : IDisposable {
 	}
 
 	internal static DecisionRequest Request(string workspace) => new() {
-		Owner = new InferenceOwner { Workspace = workspace },
+		Owner = InferenceOwner.Configured(workspace),
 		Evidence = JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["review"] = "clean" }),
 		Question = Question,
 		Origin = InferenceInvocationOrigin.UserInitiated,

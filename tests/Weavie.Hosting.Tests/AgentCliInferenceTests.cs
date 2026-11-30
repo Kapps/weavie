@@ -15,6 +15,28 @@ public sealed class AgentCliInferenceTests : IDisposable {
 		_settings = CoreSettings.CreateStore(_dir.Combine("settings.toml"), enableWatcher: false);
 	}
 
+	[Fact]
+	public async Task Claude_NamesNoModelOrEffortForASessionThatSetNone_AndPassesTheOnesItSet() {
+		SetPath("claude.path", _dir.Combine("claude"));
+		var runner = new RecordingRunner((_, _) => Task.FromResult(new AgentCliProcessResult(
+			0, "{\"is_error\":false,\"structured_output\":{\"branch\":\"bug/webm\"}}")));
+		var provider = Provider(runner);
+
+		var blank = Assert.IsType<InferenceProviderSuccess>(
+			await provider.QueryInferenceAsync(Request(InferenceModelCategory.Session), CancellationToken.None));
+
+		Assert.Equal(string.Empty, blank.ModelId);
+		Assert.DoesNotContain("--model", runner.Request!.Arguments);
+		Assert.DoesNotContain("--effort", runner.Request.Arguments);
+
+		await provider.QueryInferenceAsync(
+			Request(InferenceModelCategory.Session) with { Profile = Profile("opus", "high", InferenceFastMode.Inherit) },
+			CancellationToken.None);
+
+		Assert.Equal("opus", ValueAfter(runner.Request!.Arguments, "--model"));
+		Assert.Equal("high", ValueAfter(runner.Request.Arguments, "--effort"));
+	}
+
 	[Theory]
 	[InlineData(InferenceModelCategory.Utility, "haiku", "low")]
 	[InlineData(InferenceModelCategory.Reasoning, "sonnet", "medium")]

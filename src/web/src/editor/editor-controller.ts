@@ -54,6 +54,7 @@ export type { TabActions } from "./tab-actions";
 
 import { removeAgentPlan, setAgentPlan } from "./plan/plan-store";
 import { REVEAL_SCROLL } from "./reveal-scroll";
+import type { ReviewChaptersState, ReviewOrder } from "./review/review-chapters";
 import {
   canCloseReview,
   createReviewStore,
@@ -244,6 +245,14 @@ export interface EditorController {
     revealFileContext(session: ClientSession, path: string, span: LineSpan): void;
     revert(session: ClientSession): boolean;
     keepFile(session: ClientSession, path: string | undefined): boolean;
+    /** Asks the host for `order`, showing a plan that was waiting for the reader. */
+    setOrder(session: ClientSession, order: ReviewOrder): boolean;
+    /** Keeps every pending file of chapter `id`; false when it has none. */
+    keepChapter(session: ClientSession, id: number): boolean;
+    /** Puts a chapter on screen in One Chapter order: the one with this id, or the one holding this path. */
+    showChapter(session: ClientSession, target: { id: number } | { path: string }): void;
+    /** The reader scrolled; a plan still being made waits for them. */
+    noteScroll(session: ClientSession): void;
     revertFile(session: ClientSession, path: string | undefined): boolean;
     close(session: ClientSession): boolean;
     keepAll(session: ClientSession): boolean;
@@ -1039,11 +1048,18 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
 
   // Keep every change in one file: the host advances its review baseline to current, so the file leaves the
   // review set for good. No confirm — keeping is non-destructive.
-  const keepFile = (session: ClientSession, path: string): void => {
-    afterFlush(session, path, "keeping it", () =>
-      session.feature("review").publish("keepFile", { path }),
-    );
+  const keepFiles = (session: ClientSession, paths: string[]): void => {
+    const send = (): void => session.feature("review").publish("keepFiles", { paths });
+    const flushes = paths.flatMap((path) => host?.flush(session, path) ?? []);
+    if (flushes.length === 0) send();
+    else
+      Promise.all(flushes).then(send, (error: unknown) =>
+        deps.onSaveError(
+          `Couldn't save ${paths.length === 1 ? basename(paths[0]!) : "the chapter's files"} before keeping: ${String(error)}`,
+        ),
+      );
   };
+  const keepFile = (session: ClientSession, path: string): void => keepFiles(session, [path]);
 
   const pendingReviewFile = (
     session: ClientSession,
@@ -1453,6 +1469,11 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         setReviewFilesFor(session, files, label),
       ),
       review.on<ReviewFileDiff>("diff", (message) => setTurnDiffFor(session, message)),
+      review.on<ReviewChaptersState>("chapters", (chapters) => {
+        reviews.setChapters(session, chapters);
+        // The file navigator walks the new order; the diffs themselves are unchanged, so nothing is re-rendered.
+        if (isSelected(session)) updateParkedReview(session);
+      }),
       review.on("reset", () => resetReviewFor(session)),
       revise.on<{ regions: ReviseRegion[] }>("state", ({ regions }) =>
         reviseMarks?.set(session, regions),
@@ -1718,6 +1739,24 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         keepFile(session, file.path);
         return true;
       },
+      setOrder: (session, order) => {
+        if (order !== "files") reviews.showReadyChapters(session);
+        session.feature("review").publish("setOrder", { order });
+        return true;
+      },
+      keepChapter: (session, id) => {
+        const paths =
+          reviews
+            .board(session)
+            .chapters.find((group) => group.id === id)
+            ?.files.filter((file) => file.pending())
+            .map((file) => file.summary().path) ?? [];
+        if (paths.length === 0) return false;
+        keepFiles(session, paths);
+        return true;
+      },
+      showChapter: reviews.showChapter,
+      noteScroll: reviews.noteScroll,
       revertFile: (session, path) => {
         const file = pendingReviewFile(session, path);
         if (file === null) {

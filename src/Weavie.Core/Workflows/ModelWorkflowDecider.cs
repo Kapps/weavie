@@ -18,7 +18,7 @@ public sealed partial class ModelWorkflowDecider : IWorkflowDecider {
 		ArgumentException.ThrowIfNullOrWhiteSpace(worktree);
 		ArgumentNullException.ThrowIfNull(history);
 		_decisions = decisions;
-		_owner = new InferenceOwner { Workspace = worktree };
+		_owner = InferenceOwner.Configured(worktree);
 		_history = history;
 	}
 

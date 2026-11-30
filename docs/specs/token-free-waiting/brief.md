@@ -57,7 +57,7 @@ flowchart LR
 | Overlap | The agent is woken once, not on every skipped tick |
 | What ends a script | Pauses on unload; ends on `/clear` and on a Rewind past the turn that armed it |
 | Script language | Whatever the agent picks, run through the shell Weavie uses for setup commands |
-| Connector helper | The session's own agent, on a model the user saved for that agent. With no pick the command fails and says so |
+| Connector helper | The agent and model already set for ad-hoc inference (`inference.defaultProvider`, `inference.model`, `inference.effort`). Its connectors are that agent's. An empty `inference.model` means the agent's default model, which may not be cheap. The terminal `claude` provider cannot fork, so the command fails and says so |
 
 ## What exists today
 
@@ -202,9 +202,8 @@ Left out: a native PR source, webhooks, streaming scripts, Weavie connecting to 
 
 ## Open
 
-1. Finding the cheap model. Agents describe a model with a name and a blurb, never a price. Options: one shared
-   "small model" pick per agent for every cheap job; or Weavie measures each model once with a tiny prompt and
-   ranks them by the cost the agent reports.
+1. Finding the cheap model is a wider question than this feature. Agents describe a model with a name and a
+   blurb, never a price; the Claude adapter does report each turn's cost, so Weavie could measure it.
 2. Codex as the connector helper: untested.
 3. Reversing the deferral in workflows.md ("Weavie-owned event triggers are deferred"): a script stage is a
    different mechanism, but the same intent.

@@ -20,6 +20,24 @@ namespace Weavie.Hosting;
 
 // HostCore's worktree/slot orchestration: one SessionSlot per checkout, each loaded or dormant.
 public sealed partial class HostCore {
+	private CommandResult AskAside(HostSession session, string? argsJson, bool fork) {
+		try {
+			if (session.Agent.SideConversations is not { } sideConversations) {
+				return CommandResult.Failure("This agent does not support side conversations.");
+			}
+			if (_drainInputFrozen) throw new InvalidOperationException("Agent input is paused while Weavie restarts.");
+			var args = JsonSerializer.Deserialize(argsJson ?? "{}", WireJson.Default.AgentAsideCommand)
+				?? throw new ArgumentException("Ask Agent Aside requires a question or image.");
+			session.AcceptAgentSubmission(new HostSession.AgentSubmitMessage(
+				args.SubmissionId ?? Guid.NewGuid().ToString("N"), args.Question ?? string.Empty,
+				args.Kind ?? "prompt", args.CommandName ?? string.Empty, args.AttachmentIds, args.Selections, args.Anchor),
+				submission => sideConversations.AskAside(fork, submission));
+			return CommandResult.Success();
+		} catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException) {
+			return CommandResult.Failure(ex.Message);
+		}
+	}
+
 	/// <summary>Wires behavior to the owning session bus. No callback observes client selection.</summary>
 	private void WireSession(HostSession session) {
 		// Off the raising thread (any observer's, including the UI's): closing a session is lifecycle work.
@@ -69,24 +87,8 @@ public sealed partial class HostCore {
 				return Task.FromResult(CommandResult.Failure(ex.Message));
 			}
 		});
-		session.Commands.RegisterHandler(CoreCommands.AskAgentAside, (argsJson, _) => {
-			try {
-				if (session.Agent.SideConversations is not { } sideConversations) {
-					return Task.FromResult(CommandResult.Failure(
-						"This agent does not support context-preserving side conversations."));
-				}
-				if (_drainInputFrozen) throw new InvalidOperationException("Agent input is paused while Weavie restarts.");
-				var args = JsonSerializer.Deserialize(argsJson ?? "{}", WireJson.Default.AgentAsideCommand)
-					?? throw new ArgumentException("Ask Agent Aside requires a question or image.");
-				session.AcceptAgentSubmission(new HostSession.AgentSubmitMessage(
-					args.SubmissionId ?? Guid.NewGuid().ToString("N"), args.Question ?? string.Empty,
-					args.Kind ?? "prompt", args.CommandName ?? string.Empty, args.AttachmentIds, args.Selections, args.Anchor),
-					sideConversations.AskAside);
-				return Task.FromResult(CommandResult.Success());
-			} catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException) {
-				return Task.FromResult(CommandResult.Failure(ex.Message));
-			}
-		});
+		session.Commands.RegisterHandler(CoreCommands.AskAgentAside, (args, _) => Task.FromResult(AskAside(session, args, fork: true)));
+		session.Commands.RegisterHandler(CoreCommands.AskAgentFreshAside, (args, _) => Task.FromResult(AskAside(session, args, fork: false)));
 		session.Commands.RegisterHandler(CoreCommands.RewindAgentConversation, async (argsJson, _) => {
 			try {
 				if (session.Agent.Rewind is not { } rewind) return CommandResult.Failure("This agent cannot rewind its conversation.");

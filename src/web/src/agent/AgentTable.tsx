@@ -1,6 +1,7 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
 import { createMemo, createSignal, For, type JSX } from "solid-js";
 import type { AgentBlockValue, AgentTable as AgentTableData } from "../bridge";
+import { observedRowHeight } from "./AgentPaneLayout";
 import { AgentTableHead } from "./AgentTableHead";
 import { blockSelection, rawValue } from "./agent-block-selection";
 import { cellText, describeFilters, filterActive, passesFilter } from "./agent-table-model";
@@ -81,6 +82,18 @@ export function AgentTable(props: {
     // For rows not yet measured; a mounted row reports its own height.
     estimateSize: () => 25,
     getScrollElement: () => scroller ?? null,
+    // A table can mount mid-scroll. Its viewport and rows take their sizes after layout.
+    observeElementRect: (instance, notify) => {
+      const viewport = instance.scrollElement;
+      if (viewport === null) return;
+      const observer = new ResizeObserver(([entry]) => {
+        const { inlineSize: width, blockSize: height } = entry!.borderBoxSize[0]!;
+        notify({ width, height });
+      });
+      observer.observe(viewport, { box: "border-box" });
+      return () => observer.disconnect();
+    },
+    measureElement: observedRowHeight,
     overscan: 8,
   });
 

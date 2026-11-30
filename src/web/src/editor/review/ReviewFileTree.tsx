@@ -175,11 +175,11 @@ export function ReviewFileTree(props: {
                       </Show>
                     </span>
                     <span class="review-chapter-number">
-                      {group().number > 0 ? group().number : ""}
+                      {group.number > 0 ? group.number : ""}
                     </span>
-                    <span class="tb-row-leaf file-tree-name">{group().title}</span>
+                    <span class="tb-row-leaf file-tree-name">{group.title}</span>
                     <span class="review-chapter-count">
-                      {chapterReviewed(group())}/{group().files.length}
+                      {chapterReviewed(group)}/{group.files.length}
                     </span>
                   </>
                 )}

@@ -1,9 +1,9 @@
-import type { ClientSession } from "../bridge";
 import { watchDomSelectionGestures } from "../editor/selection-gestures";
 import { holdRow } from "./agent-block-selection";
 import type { AgentRow } from "./agent-row-context";
 import type { AgentSelection } from "./composer-state";
-import { createSelectionActions, sendToConversation } from "./selection-actions";
+import type { ConversationSelections } from "./composer-store";
+import { createSelectionActions } from "./selection-actions";
 
 /** Words selected text as a reply's excerpt. */
 export const replyExcerpt = (text: string): AgentSelection => ({
@@ -18,7 +18,7 @@ export const replyExcerpt = (text: string): AgentSelection => ({
  */
 export function installTextSelection(
   host: HTMLElement,
-  session: ClientSession,
+  target: ConversationSelections,
   select: (text: string) => AgentSelection,
   row: AgentRow | undefined,
 ): {
@@ -27,7 +27,7 @@ export function installTextSelection(
 } {
   const actions = createSelectionActions(
     host,
-    session,
+    target,
     () => null,
     (open) => row && holdRow("comment", row.rowId, open),
   );
@@ -35,12 +35,12 @@ export function installTextSelection(
   const unwatch = watchDomSelectionGestures(
     host,
     (range, text) =>
-      void actions.show(select(text), under(range.getBoundingClientRect()), sendToConversation),
+      void actions.show(select(text), under(range.getBoundingClientRect()), target.sendSelection),
     actions.clear,
   );
   return {
     comment: (name, selection, anchor) =>
-      actions.comment(name, selection, under(anchor.getBoundingClientRect()), sendToConversation),
+      actions.comment(name, selection, under(anchor.getBoundingClientRect()), target.sendSelection),
     dispose: () => {
       unwatch();
       actions.dispose();

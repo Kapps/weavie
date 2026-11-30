@@ -4,20 +4,20 @@ using Weavie.Core.Mcp;
 namespace Weavie.Core.Sessions;
 
 /// <summary>
-/// The sessions on this host, as seen from one session or one of its <c>/btw</c> side sessions. Bound to its caller
+/// The sessions on this host, as seen from one session or one of its side sessions. Bound to its caller
 /// at construction, so every call comes from that caller by definition. See docs/specs/session-messaging.md.
 /// </summary>
 public interface ISessionPeers {
 	/// <summary>The caller's own id.</summary>
 	string SelfId { get; }
 
-	/// <summary>The session a <c>/btw</c> caller belongs to; null when the caller is a session itself.</summary>
+	/// <summary>The parent of a side session, or null for a top-level caller.</summary>
 	string? ParentId { get; }
 
-	/// <summary>The view bound to this session's <c>/btw</c> side session <paramref name="conversationId"/>.</summary>
+	/// <summary>The view bound to this session's side session <paramref name="conversationId"/>.</summary>
 	ISessionPeers Side(string conversationId);
 
-	/// <summary>Every session on this host, including the caller's own, and with <paramref name="includeSides"/> the loaded ones' <c>/btw</c> side sessions.</summary>
+	/// <summary>Every session on this host, including the caller's own, and with <paramref name="includeSides"/> the loaded ones' side sessions.</summary>
 	Task<IReadOnlyList<SessionPeer>> ListAsync(bool includeSides, CancellationToken ct);
 
 	/// <summary>The last <paramref name="count"/> entries of <paramref name="sessionId"/>'s conversation.</summary>
@@ -43,7 +43,7 @@ public enum SessionPeerReceive {
 
 /// <summary>
 /// One session as listed to a peer: its <paramref name="Repo"/> root and the <paramref name="Worktree"/> its files
-/// are in. A <c>/btw</c> side session names its <paramref name="Parent"/> session and the
+/// are in. A side session names its <paramref name="Parent"/> session and the
 /// <paramref name="Prompt"/> that started it.
 /// </summary>
 public sealed record SessionPeer(

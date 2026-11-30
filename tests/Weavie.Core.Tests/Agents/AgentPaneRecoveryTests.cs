@@ -32,13 +32,15 @@ public sealed class AgentPaneRecoveryTests {
 		Assert.Empty(AgentPaneRecovery.Interrupt([.. messages, .. recovery]));
 	}
 
-	[Fact]
-	public void AnInterruptedForkOpeningDoesNotLeaveAResumedCardPermanentlyBusy() {
+	[Theory]
+	[InlineData("opening")]
+	[InlineData("forking")]
+	public void AnInterruptedSideOpeningDoesNotLeaveAResumedCardPermanentlyBusy(string status) {
 		var opening = new AgentPaneMessage {
 			Type = "side-conversation-started",
 			ProviderId = "provider",
 			ConversationId = "btw",
-			Status = "forking",
+			Status = status,
 			Text = "why?",
 		};
 		var recovery = Assert.Single(AgentPaneRecovery.Interrupt([opening]));

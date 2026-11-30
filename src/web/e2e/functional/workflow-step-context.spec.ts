@@ -47,7 +47,7 @@ stages:
   await expect(mainRows.filter({ hasText: "echo: main remains usable" })).toHaveCount(1);
 
   const complete = async () => {
-    const reply = child.getByRole("textbox", { name: "Reply to BTW" });
+    const reply = child.getByRole("textbox", { name: "Reply to review" });
     if (!(await reply.isVisible())) {
       await child.getByRole("button", { name: "Reply", exact: true }).click();
     }
@@ -91,7 +91,7 @@ stages:
 
   // Between visits the card stays open and answers a reply.
   await scrollToChild();
-  const reply = child.getByRole("textbox", { name: "Reply to BTW" });
+  const reply = child.getByRole("textbox", { name: "Reply to review" });
   if (!(await reply.isVisible()))
     await child.getByRole("button", { name: "Reply", exact: true }).click();
   await reply.fill("between visits");

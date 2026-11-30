@@ -265,7 +265,7 @@ describe("findings", () => {
     withBatches([[pin, tool], [again]], (model) => {
       expect(model.transcript().entries.at(-1)).toMatchObject({
         kind: "finding-updated",
-        findingId: "cause",
+        findingUpdate: { id: "cause", key: card(model).block.key },
         text: "A lock was there all along.",
       });
       expect([...model.findings().keys()]).toEqual(["cause"]);

@@ -12,7 +12,7 @@ import { AgentBlockAddedEntry } from "./AgentBlockAddedEntry";
 import { AgentBlockEntry } from "./AgentBlockEntry";
 import { AgentDashboardEntry } from "./AgentDashboardEntry";
 import { DISCLOSURE_ROW, Disclosure, DisclosureIcon } from "./AgentDisclosure";
-import { AgentFindingEntry, AgentFindingUpdatedEntry } from "./AgentFindingEntry";
+import { AgentFindingEntry } from "./AgentFindingEntry";
 import { InputRequestActions } from "./AgentInputActions";
 import { ResolvedInputSummary } from "./AgentInputSummary";
 import { AgentMarkdown } from "./AgentMarkdown";
@@ -76,8 +76,9 @@ export function TranscriptEntry(props: {
   if (block !== undefined && props.entry.kind === "walkthrough") {
     return <WalkthroughCard entry={{ ...props.entry, block }} session={props.session} />;
   }
-  if (block?.kind === "finding") {
-    return <AgentFindingEntry entry={{ ...props.entry, block }} session={props.session} />;
+  const finding = props.entry.findingUpdate ?? (block?.kind === "finding" ? block : undefined);
+  if (finding) {
+    return <AgentFindingEntry blockKey={finding.key} entry={props.entry} session={props.session} />;
   }
   if (block !== undefined) {
     return (
@@ -86,9 +87,6 @@ export function TranscriptEntry(props: {
   }
   if (props.entry.kind === "dashboard") {
     return <AgentDashboardEntry entry={props.entry} session={props.session} />;
-  }
-  if (props.entry.kind === "finding-updated") {
-    return <AgentFindingUpdatedEntry entry={props.entry} session={props.session} />;
   }
   if (props.entry.kind === "block-added") {
     return <AgentBlockAddedEntry entry={props.entry} />;

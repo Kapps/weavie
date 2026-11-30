@@ -48,7 +48,7 @@ interface TabView {
 // A card tab's name before its transcript has loaded.
 const cardKindNames = new Map<TabKind, string>([
   ["subagent", "Subagent"],
-  ["aside", "BTW"],
+  ["aside", "Side conversation"],
   ["dashboard", "Dashboard"],
   ["block", "Chart"],
   ["walkthrough", "Walkthrough"],

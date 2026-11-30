@@ -493,12 +493,18 @@ protected override void OnCommitBlock(AcpConversationState state, AgentBlockOper
 ### Table views
 
 - Reading wraps labels and values in the configured prose font. Sheet uses compact single-line cells.
-  Both share column tracks sized from the data. The header reserves space for its sort and filter controls.
+  Sheet fits complete numbers and local timestamps, scrolling horizontally as needed. The header
+  reserves space for its sort and filter controls.
 - The disclosure beside each row number opens the complete record under that row. Inspector shows the
-  sorted, filtered record list beside its fields. Both lists use measured, virtualized rows.
+  sorted, filtered record list beside its fields, names active filters, and offers to clear them.
+  Selecting another record starts at its first field. Both lists use measured, virtualized rows.
 - The device setting `agent.tableView` selects the initial view and defaults to Reading.
 - The session stores the view, open record, sort, and filters by transcript entry. Scrolling away and back
   restores those choices, and opening the same entry in a tab shares them.
+- The host assigns consecutive record IDs. Appending preserves the IDs of retained rows, including
+  duplicates. Replacing the table starts a new range.
+- The transcript and tab each remember their first visible grid record and unfiltered frame size.
+  Switching between Reading and Sheet keeps that record in sight even when row heights differ.
 - Each column filters from the button beside its name (`AgentTableFilter.tsx`): a phrase the cell must
   contain, and the column's eight most common values to pick from. A selection's text names the filters.
 - `level` cells take `--warn`, `--bad`, `--dim`. `time` cells render in local time.

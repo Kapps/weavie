@@ -66,18 +66,46 @@ export function describeFilters(
     .join(", ");
 }
 
+/** Stable record ids in display order after applying the table's filters and sort. */
+export function visibleRowIds(
+  table: AgentTable,
+  filters: ReadonlyMap<string, ColumnFilter>,
+  sort: TableSort,
+): number[] {
+  const active = table.columns.flatMap((column, index) => {
+    const filter = filters.get(column.name);
+    return filterActive(filter) ? [{ index, filter: filter! }] : [];
+  });
+  const ids = table.rows.flatMap((row, offset) =>
+    active.every(({ index, filter }) =>
+      passesFilter(filter, cellText(table, index, row[index] ?? null)),
+    )
+      ? [table.firstRowId + offset]
+      : [],
+  );
+  if (sort)
+    ids.sort(
+      (a, b) =>
+        compareCells(
+          table.rows[a - table.firstRowId]![sort.column],
+          table.rows[b - table.firstRowId]![sort.column],
+        ) * (sort.descending ? -1 : 1),
+    );
+  return ids;
+}
+
 /** Prose gets a larger share of available width, with a readable minimum for sideways scrolling in wide tables. */
-export function tableColumns(table: AgentTable) {
+export function tableColumns(table: AgentTable, sheet: boolean) {
   const gutter = `calc(var(--icon-button-size) + ${String(table.rows.length).length + 1}ch)`;
   const tracks = table.columns.map((column, index) => {
-    // Locale-formatted times share a format and do not need to be formatted en masse to size the track.
-    const values = column.type === "time" ? table.rows.slice(0, 1) : table.rows;
+    const scalar = column.type === "time" || column.type === "number";
+    const values = column.type === "time" && !sheet ? table.rows.slice(0, 1) : table.rows;
     const length = values.reduce(
       (longest, row) => Math.max(longest, cellText(table, index, row[index] ?? null).length),
-      column.name.length,
+      0,
     );
-    const weight = Math.max(8, Math.min(length, 48));
-    const minimum = Math.min(weight, 11);
+    const weight = Math.max(8, Math.min(Math.max(length, column.name.length), 48));
+    const minimum = sheet && scalar ? Math.max(8, length + 2) : Math.min(weight, 11);
     return { minimum: `calc(${minimum}ch + 12px)`, weight };
   });
   return {

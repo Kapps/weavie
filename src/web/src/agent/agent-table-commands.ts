@@ -14,6 +14,7 @@ export interface FocusedTable {
   session: ClientSession;
   setMode(mode: AgentDisplay["tableView"]): void;
   showRow(): boolean;
+  clearFilters(): boolean;
 }
 
 export function registerTableCommands(): (() => void)[] {
@@ -29,6 +30,7 @@ export function registerTableCommands(): (() => void)[] {
         return true;
       }),
     ),
+    bind(CommandIds.clearAgentTableFilters, (table) => table.clearFilters()),
     bind(CommandIds.showAgentTableRow, (table) => table.showRow()),
   ];
 }

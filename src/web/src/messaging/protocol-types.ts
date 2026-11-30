@@ -185,6 +185,7 @@ export interface AgentChart {
 }
 
 export interface AgentTable {
+  firstRowId: number;
   columns: { name: string; type: "time" | "number" | "text" | "level" }[];
   rows: AgentBlockValue[][];
 }

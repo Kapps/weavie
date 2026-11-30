@@ -132,7 +132,9 @@ test("a closed BTW keeps an open finding comment and recovers a send refused aft
     block: {
       id,
       title: "Two callers",
-      finding: { table: { columns: [{ name: "Caller", type: "text" }], rows: [["Lookup"]] } },
+      finding: {
+        table: { firstRowId: 0, columns: [{ name: "Caller", type: "text" }], rows: [["Lookup"]] },
+      },
     },
   });
 

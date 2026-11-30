@@ -44,6 +44,7 @@ export function AgentBlockContent(props: {
           <Show when={tableView(props.session, props.entryId)} keyed>
             {(view) => (
               <AgentTable
+                layout={row === undefined ? view.layouts.tab : view.layouts.transcript}
                 heading={props.tableHeading}
                 session={props.session}
                 table={table()}

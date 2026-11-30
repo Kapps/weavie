@@ -1,11 +1,22 @@
 .agent-table {
   --agent-table-viewport: 270px;
+  --agent-table-row-padding: 3px;
+  --agent-table-single-line: calc(
+    max(1lh, var(--icon-button-size)) +
+    2 *
+    var(--agent-table-row-padding) +
+    1px
+  );
   display: flex;
   flex-direction: column;
   min-width: 0;
   font: var(--font-prose);
   font-variant-numeric: tabular-nums;
   color: var(--fg);
+}
+
+.agent-table[data-mode="sheet"] {
+  --agent-table-row-padding: 2px;
 }
 
 .agent-table-tools {
@@ -152,7 +163,7 @@
 }
 .agent-table-cell {
   min-width: 0;
-  padding: 3px 5px;
+  padding: var(--agent-table-row-padding) 5px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -160,7 +171,7 @@
   display: flex;
   align-items: start;
   justify-content: space-between;
-  padding-block: 3px;
+  padding-block: var(--agent-table-row-padding);
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
@@ -172,9 +183,6 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   border-left: 1px solid var(--border);
-}
-.agent-table[data-mode="sheet"] :is(.agent-table-cell, .agent-table-gutter) {
-  padding-block: 2px;
 }
 .agent-table-details {
   display: grid;
@@ -246,4 +254,19 @@
 
 .agent-table-cell[data-level="dim"] {
   color: var(--dim);
+}
+
+.agent-table-filter-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font: var(--font-chrome-body);
+}
+
+.agent-table-filter-summary span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

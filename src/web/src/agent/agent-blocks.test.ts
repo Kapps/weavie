@@ -217,6 +217,7 @@ describe("block selections", () => {
       id: "errors",
       title: "Errors",
       table: {
+        firstRowId: 0,
         columns: [
           { name: "time", type: "time" },
           { name: "message", type: "text" },

@@ -1,18 +1,27 @@
 import { type Accessor, createRoot, createSignal, type Setter, type Signal } from "solid-js";
-import type { AgentBlockRecord, AgentDisplay, AgentTable, ClientSession } from "../bridge";
+import type { AgentBlockRecord, AgentDisplay, ClientSession } from "../bridge";
 import { createSessionOwnedResource } from "../messaging/session-owned-state";
 import { blockKey } from "./AgentPaneIdentity";
 import type { ColumnFilter, TableSort } from "./agent-table-model";
 
 /** Presentation and record selections shared by every surface showing this transcript table. */
 export interface TableView {
+  layouts: { transcript: TableLayout; tab: TableLayout };
   mode: Signal<AgentDisplay["tableView"] | null>;
-  expanded: Signal<AgentTable["rows"][number] | null>;
-  inspected: Signal<AgentTable["rows"][number] | null>;
+  expanded: Signal<number | null>;
+  inspected: Signal<number | null>;
   sort: Accessor<TableSort>;
   setSort: Setter<TableSort>;
   filters: Accessor<ReadonlyMap<string, ColumnFilter>>;
   setFilters: Setter<ReadonlyMap<string, ColumnFilter>>;
+}
+
+/** Each surface has its own reading position and measured frame at its last unfiltered width. */
+export interface TableLayout {
+  anchor?: number;
+  heights: Partial<
+    Record<AgentDisplay["tableView"], { width: number; height: number; count: number }>
+  >;
 }
 
 interface BlockSignals {
@@ -102,9 +111,10 @@ export function tableView(session: ClientSession, entryId: string): TableView | 
       setSort,
       filters,
       setFilters,
+      layouts: { transcript: { heights: {} }, tab: { heights: {} } },
       mode: createSignal<AgentDisplay["tableView"] | null>(null),
-      expanded: createSignal<AgentTable["rows"][number] | null>(null),
-      inspected: createSignal<AgentTable["rows"][number] | null>(null),
+      expanded: createSignal<number | null>(null),
+      inspected: createSignal<number | null>(null),
     };
     store.views.set(entryId, view);
   }

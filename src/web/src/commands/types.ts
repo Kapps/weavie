@@ -126,6 +126,7 @@ export const CommandIds = {
   readAgentTable: "weavie.agent.readTable",
   showAgentTableSheet: "weavie.agent.showTableSheet",
   inspectAgentTable: "weavie.agent.inspectTable",
+  clearAgentTableFilters: "weavie.agent.clearTableFilters",
   showAgentTableRow: "weavie.agent.showTableRow",
   attachAgentBlock: "weavie.agent.attachBlock",
   commentAgentFinding: "weavie.agent.commentFinding",

@@ -1,28 +1,25 @@
 import { ChevronDown, ChevronRight } from "lucide-solid";
-import { createMemo, createSignal, For, type JSX, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from "solid-js";
 import type { AgentTable as AgentTableData, ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
 import { CommandIds } from "../commands/types";
 import { AgentTableDetails } from "./AgentTableDetails";
 import { AgentTableHead } from "./AgentTableHead";
-import { AgentTableViewport } from "./AgentTableViewport";
+import { AgentTableViewport, type TableNavigation } from "./AgentTableViewport";
 import { ownOnFocus } from "./agent-command-owner";
 import { agentDisplay } from "./agent-display";
 import { type FocusedTable, tableFocusContext, tableModes } from "./agent-table-commands";
 import {
   cellText,
-  compareCells,
-  filterActive,
-  passesFilter,
+  describeFilters,
   tableColumns,
   tableLevel,
+  visibleRowIds,
 } from "./agent-table-model";
 import { tableSelection } from "./agent-table-selection";
-import type { TableView } from "./block-store";
+import type { TableLayout, TableView } from "./block-store";
 import type { AgentSelection } from "./composer-state";
 import "./agent-table.css";
-
-type Row = AgentTableData["rows"][number];
 
 export function AgentTable(props: {
   session: ClientSession;
@@ -31,6 +28,7 @@ export function AgentTable(props: {
   table: AgentTableData;
   title: string;
   view: TableView;
+  layout: TableLayout;
   onSelect: (selection: AgentSelection) => void;
   onSelecting: (active: boolean) => void;
 }): JSX.Element {
@@ -44,45 +42,52 @@ export function AgentTable(props: {
     inspected: [inspected, setInspected],
   } = props.view;
   const mode = () => override() ?? agentDisplay().tableView;
-  const rows = createMemo(() => {
-    const active = props.table.columns.flatMap((column, index) => {
-      const filter = filters().get(column.name);
-      return filterActive(filter) ? [{ index, filter: filter! }] : [];
-    });
-    const shown = props.table.rows.filter((row) =>
-      active.every(({ index, filter }) =>
-        passesFilter(filter, cellText(props.table, index, row[index] ?? null)),
-      ),
-    );
-    const order = sort();
-    if (order !== null) {
-      shown.sort(
-        (left, right) =>
-          compareCells(left[order.column], right[order.column]) * (order.descending ? -1 : 1),
-      );
-    }
-    return shown;
-  });
-
-  const tracks = createMemo(() => tableColumns(props.table));
+  const ids = createMemo(() => visibleRowIds(props.table, filters(), sort()));
+  const record = (id: number) => props.table.rows[id - props.table.firstRowId]!;
+  const rows = createMemo(() => ids().map(record));
+  const filterSummary = createMemo(() =>
+    describeFilters(
+      props.table.columns.map((column) => column.name),
+      filters(),
+    ),
+  );
+  const tracks = createMemo(() => tableColumns(props.table, mode() === "sheet"));
   const selection = tableSelection(props, rows, filters);
-  const [focused, setFocused] = createSignal<Row | null>(null);
-  const activeRecord = createMemo(() => {
+  const [focused, setFocused] = createSignal<number | null>(null);
+  const activeId = createMemo(() => {
     const picked = inspected();
-    return picked && rows().includes(picked) ? picked : rows()[0];
+    return picked !== null && ids().includes(picked) ? picked : ids()[0];
   });
-  const showRow = (row: Row): void => {
-    if (mode() === "inspector") setInspected(row);
-    else setExpanded(expanded() === row ? null : row);
+  const activeRecord = () => (activeId() === undefined ? undefined : record(activeId()!));
+  let navigation!: TableNavigation;
+  let details: HTMLDivElement | undefined;
+  let modes!: HTMLFieldSetElement;
+  createEffect(
+    on(activeId, () => {
+      if (details) details.scrollTop = 0;
+    }),
+  );
+  const showRow = (id: number): void => {
+    if (mode() === "inspector") setInspected(id);
+    else setExpanded(expanded() === id ? null : id);
+  };
+  const clearFilters = (): boolean => {
+    if (!filterSummary()) return false;
+    setFilters(new Map());
+    return true;
   };
   const owner = ownOnFocus<FocusedTable>(tableFocusContext, () => ({
     session: props.session,
     setMode,
+    clearFilters,
     showRow: () => {
       const current = focused();
-      const row = current && rows().includes(current) ? current : rows()[0];
-      if (!row) return false;
-      showRow(row);
+      const index = current === null ? -1 : ids().indexOf(current);
+      const target = index < 0 ? navigation.firstVisible() : index;
+      const id = ids()[target];
+      if (id === undefined) return false;
+      showRow(id);
+      navigation.reveal(target);
       return true;
     },
   }));
@@ -90,7 +95,7 @@ export function AgentTable(props: {
     owner(event);
     const item = (event.target as Element).closest<HTMLElement>("[data-index]");
     if (item && event.currentTarget instanceof Element && event.currentTarget.contains(item))
-      setFocused(rows()[Number(item.dataset.index)] ?? null);
+      setFocused(ids()[Number(item.dataset.index)] ?? null);
   };
   const head = () => (
     <AgentTableHead
@@ -104,7 +109,7 @@ export function AgentTable(props: {
   const rowHint = createMemo(() => liveKeyHint(CommandIds.showAgentTableRow));
   const gridRow = (index: number): JSX.Element => {
     const row = () => rows()[index];
-    const open = () => row() !== undefined && expanded() === row();
+    const open = () => row() !== undefined && expanded() === ids()[index];
     return (
       <Show when={row()}>
         {(record) => (
@@ -117,7 +122,7 @@ export function AgentTable(props: {
                   aria-expanded={open()}
                   aria-label={`${open() ? "Collapse" : "Expand"} row ${index + 1}`}
                   title={`${open() ? "Collapse" : "Expand"} row ${index + 1}${rowHint()}`}
-                  onClick={() => showRow(record())}
+                  onClick={() => showRow(ids()[index]!)}
                 >
                   {open() ? <ChevronDown /> : <ChevronRight />}
                 </button>
@@ -160,9 +165,9 @@ export function AgentTable(props: {
         <button
           type="button"
           class="ui-row agent-table-record"
-          aria-pressed={row() === activeRecord()}
+          aria-pressed={ids()[index] === activeId()}
           title={`Inspect row ${index + 1}${rowHint()}`}
-          onClick={() => showRow(row())}
+          onClick={() => showRow(ids()[index]!)}
         >
           <span class="agent-table-index">{index + 1}</span>
           <span>{cellText(props.table, 0, row()[0] ?? null)}</span>
@@ -190,7 +195,7 @@ export function AgentTable(props: {
     >
       <div class="agent-table-tools">
         {props.heading?.()}
-        <Show when={!props.heading}>
+        <Show when={!props.heading && !(mode() === "inspector" && filterSummary())}>
           <span>
             {rows().length === props.table.rows.length
               ? rows().length
@@ -198,7 +203,7 @@ export function AgentTable(props: {
             {props.table.rows.length === 1 ? "row" : "rows"}
           </span>
         </Show>
-        <fieldset class="ui-button-group" aria-label="Table view">
+        <fieldset ref={modes} class="ui-button-group" aria-label="Table view">
           <For each={tableModes}>
             {(option) => (
               <button
@@ -217,20 +222,56 @@ export function AgentTable(props: {
       <Show when={mode()} keyed>
         {(current) =>
           current === "inspector" ? (
-            <div class="agent-table-inspector">
-              <AgentTableViewport count={rows().length} filtered={false}>
-                {recordButton}
-              </AgentTableViewport>
-              <div class="agent-table-inspected">
-                <Show when={activeRecord()} fallback={<span>No rows</span>}>
-                  {(row) => <AgentTableDetails table={props.table} row={row()} />}
-                </Show>
+            <>
+              <Show when={filterSummary()}>
+                {(summary) => (
+                  <div class="agent-table-filter-summary">
+                    <span title={summary()}>
+                      {ids().length} of {props.table.rows.length} rows · {summary()}
+                    </span>
+                    <button
+                      type="button"
+                      class="ui-button"
+                      title={`Clear Table Filters${liveKeyHint(CommandIds.clearAgentTableFilters)}`}
+                      onClick={() => {
+                        modes.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+                        clearFilters();
+                      }}
+                    >
+                      Clear filters
+                    </button>
+                  </div>
+                )}
+              </Show>
+              <div class="agent-table-inspector">
+                <AgentTableViewport
+                  rows={ids()}
+                  total={props.table.rows.length}
+                  layout={props.layout}
+                  mode={current}
+                  filtered={false}
+                  bind={(nav) => (navigation = nav)}
+                >
+                  {recordButton}
+                </AgentTableViewport>
+                <div class="agent-table-inspected" ref={details}>
+                  <Show
+                    when={activeRecord()}
+                    fallback={<span>{filterSummary() ? "No matching rows" : "No rows"}</span>}
+                  >
+                    {(row) => <AgentTableDetails table={props.table} row={row()} />}
+                  </Show>
+                </div>
               </div>
-            </div>
+            </>
           ) : (
             <AgentTableViewport
-              count={rows().length}
-              filtered={rows().length !== props.table.rows.length}
+              rows={ids()}
+              total={props.table.rows.length}
+              layout={props.layout}
+              mode={current}
+              bind={(nav) => (navigation = nav)}
+              filtered={!!filterSummary()}
               header={head()}
             >
               {gridRow}

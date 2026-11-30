@@ -108,6 +108,19 @@ public sealed class AgentBlockTests {
 	}
 
 	[Fact]
+	public void RetainedTableRowsKeepTheirIdsAcrossAppendsAndReplacementsStartANewRange() {
+		var table = new AgentTable { Columns = [new() { Name = "n", Type = "number" }], Rows = [[new(1, null)], [new(1, null)], [new(1, null)]] };
+		var shown = new AgentBlock { Id = "t", Title = "t", Table = table };
+		static AgentBlock Update(AgentBlock block, AgentBlockRequest request) =>
+			AgentBlockRules.Apply(block, AgentBlockRules.Validate(request, block, show: false), 1)!;
+		var append = new AgentBlockRequest { Id = "t", Append = new() { Keep = 3, Rows = [[new(1, null)]] } };
+		var updated = Update(Update(shown, append), append);
+		Assert.Equal(2, updated.Table!.FirstRowId);
+		var replaced = Update(updated, new() { Id = "t", Table = table });
+		Assert.Equal(5, replaced.Table!.FirstRowId);
+	}
+
+	[Fact]
 	public void AnAppendValidatedAgainstAnOlderTableNoLongerApplies() {
 		var columns = new AgentTable { Columns = [new() { Name = "a", Type = "text" }], Rows = [] };
 		var shown = new AgentBlock { Id = "t", Title = "t", Table = columns };

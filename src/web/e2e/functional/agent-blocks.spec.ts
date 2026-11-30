@@ -218,6 +218,8 @@ test("a table scrolled out of the transcript and back keeps its sort and filters
   await expect(messages).toHaveText(["retrying", "upstream timed out"]);
   await page.keyboard.press("Escape");
 
+  const filteredHeight = (await block.boundingBox())!.height;
+
   // Enough replies to push the table's row out of the mounted part of the transcript.
   const filler = Array.from({ length: 60 }, (_, line) => `filler line ${line}`).join("\n");
   for (let reply = 0; reply < 4; reply++) {
@@ -231,6 +233,7 @@ test("a table scrolled out of the transcript and back keeps its sort and filters
     await page.mouse.wheel(0, -2000);
     await expect(block).toBeVisible({ timeout: 500 });
   }).toPass();
+  await expect.poll(async () => (await block.boundingBox())!.height).toBe(filteredHeight);
   await expect(messages).toHaveText(["retrying", "upstream timed out"]);
   await expect(block.getByRole("button", { name: "Filter level" })).toHaveAttribute(
     "aria-pressed",

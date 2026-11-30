@@ -1,24 +1,41 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
-import { createSignal, For, type JSX } from "solid-js";
+import { createSignal, For, type JSX, onCleanup } from "solid-js";
+import type { AgentDisplay } from "../bridge";
 import { observedRowHeight } from "./AgentPaneLayout";
+import type { TableLayout } from "./block-store";
+
+export interface TableNavigation {
+  firstVisible(): number;
+  reveal(index: number): void;
+}
 
 /** A bounded table viewport. One measured item includes the row and any open details. */
 export function AgentTableViewport(props: {
-  count: number;
+  rows: readonly number[];
+  total: number;
   filtered: boolean;
   header?: JSX.Element;
+  mode: AgentDisplay["tableView"];
+  layout: TableLayout;
+  bind(navigation: TableNavigation): void;
   children: (index: number) => JSX.Element;
 }): JSX.Element {
   let scroller!: HTMLDivElement;
   const header = props.header;
+  const grid = props.mode !== "inspector";
+  let restore = grid ? props.layout.anchor : undefined;
   const [headerHeight, setHeaderHeight] = createSignal(0);
-  const [unfilteredHeight, setUnfilteredHeight] = createSignal(0);
+  const [rect, setRect] = createSignal({ width: 0, height: 0 });
+  const cover = () => Math.min(headerHeight(), rect().height / 2);
   const virtualizer = createVirtualizer<HTMLDivElement, HTMLDivElement>({
     get count() {
-      return props.count;
+      return props.rows.length;
     },
     get scrollMargin() {
       return headerHeight();
+    },
+    get scrollPaddingStart(): number {
+      return cover();
     },
     estimateSize: () => 30,
     getScrollElement: () => scroller,
@@ -27,11 +44,23 @@ export function AgentTableViewport(props: {
       if (viewport === null) return;
       const observer = new ResizeObserver((entries) => {
         for (const entry of entries) {
-          const { inlineSize: width, blockSize: height } = entry.borderBoxSize[0]!;
+          const { inlineSize, blockSize } = entry.borderBoxSize[0]!;
           if (entry.target === viewport) {
-            if (!props.filtered) setUnfilteredHeight(height);
-            notify({ width, height });
-          } else setHeaderHeight(height);
+            if (grid && !props.filtered && blockSize > 0)
+              props.layout.heights[props.mode] = {
+                width: inlineSize,
+                height: blockSize,
+                count: props.total,
+              };
+            const size = { width: inlineSize, height: blockSize };
+            setRect(size);
+            notify(size);
+          } else setHeaderHeight(blockSize);
+        }
+        if (restore !== undefined && rect().width > 0 && headerHeight() > 0) {
+          const index = props.rows.indexOf(restore);
+          restore = undefined;
+          if (index > 0) navigation.reveal(index);
         }
       });
       observer.observe(viewport, { box: "border-box" });
@@ -41,13 +70,34 @@ export function AgentTableViewport(props: {
     measureElement: observedRowHeight,
     overscan: 8,
   });
+  const firstAt = (offset: number) =>
+    virtualizer.getVirtualItemForOffset(offset + cover())?.index ?? 0;
+  onCleanup(() => {
+    if (!grid || restore !== undefined) return;
+    const id = props.rows[firstAt(virtualizer.scrollOffset ?? 0)];
+    if (id === undefined) delete props.layout.anchor;
+    else props.layout.anchor = id;
+  });
+  const navigation: TableNavigation = {
+    firstVisible: () => firstAt(scroller.scrollTop),
+    reveal: (index) => virtualizer.scrollToIndex(index, { align: "start", behavior: "instant" }),
+  };
+  props.bind(navigation);
+  const reserve = () => {
+    if (!props.filtered) return undefined;
+    const sample = props.layout.heights[props.mode];
+    if (sample && sample.count === props.total && (!rect().width || sample.width === rect().width))
+      return `${sample.height}px`;
+    // A mode first opened with filters has no measurement yet. Reserve a line per source row up to the frame height.
+    return `min(var(--agent-table-viewport), calc(var(--agent-table-header-height) + ${props.total} * var(--agent-table-single-line)))`;
+  };
   return (
     <div
       class="agent-table-body"
       ref={scroller}
       style={{
         "--agent-table-header-height": `${headerHeight()}px`,
-        "--agent-table-unfiltered-height": props.filtered ? `${unfilteredHeight()}px` : undefined,
+        "--agent-table-unfiltered-height": reserve(),
       }}
     >
       {header}

@@ -47,7 +47,7 @@ describe("block store", () => {
     expect(tableView(session, "row-2")!.sort()).toBeNull();
     const view = tableView(session, "row-1")!;
     view.mode[1]("sheet");
-    view.expanded[1](["old record"]);
+    view.expanded[1](7);
     clearBlocks(session);
     const replacement = tableView(session, "row-1")!;
     expect(replacement.mode[0]()).toBeNull();

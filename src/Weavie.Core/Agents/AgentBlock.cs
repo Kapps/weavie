@@ -161,6 +161,9 @@ public sealed record AgentChartBand {
 
 /// <summary>A table description.</summary>
 public sealed record AgentTable {
+	/// <summary>The identity of the first row. Subsequent rows have consecutive identities within this block.</summary>
+	public long FirstRowId { get; init; }
+
 	/// <summary>The columns, in order.</summary>
 	public required IReadOnlyList<AgentTableColumn> Columns { get; init; }
 

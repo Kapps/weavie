@@ -132,6 +132,7 @@ test("scrolling an open finding back into view takes its chart and table sizes f
           series: [{ name: "Calls", points: [["read", 12]] }],
         },
         table: {
+          firstRowId: 0,
           columns: [{ name: "Sample", type: "number" }],
           rows: Array.from({ length: 30 }, (_, n) => [n]),
         },

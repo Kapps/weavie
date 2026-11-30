@@ -217,6 +217,9 @@ public static partial class CoreCommands {
 	/// <summary>Shows the focused table one record at a time.</summary>
 	public const string InspectAgentTable = "weavie.agent.inspectTable";
 
+	/// <summary>Clears the filters of the focused agent table.</summary>
+	public const string ClearAgentTableFilters = "weavie.agent.clearTableFilters";
+
 	/// <summary>Opens the focused table row's fields, or collapses its inline details.</summary>
 	public const string ShowAgentTableRow = "weavie.agent.showTableRow";
 
@@ -1401,6 +1404,7 @@ public static partial class CoreCommands {
 			(ReadAgentTable, "Table: Reading View", "Read the focused table with wrapped cells."),
 			(ShowAgentTableSheet, "Table: Sheet View", "Scan the focused table in a compact grid."),
 			(InspectAgentTable, "Table: Inspector View", "Browse the focused table one record at a time."),
+			(ClearAgentTableFilters, "Clear Table Filters", "Show all rows in the focused agent table."),
 			(ShowAgentTableRow, "Show Table Row Details", "Show the fields of the last focused row, or the first visible result. In a grid, repeat to collapse the row."),
 		}) {
 			registry.Register(new CommandDefinition {

@@ -498,8 +498,8 @@ export function UnifiedReview(props: {
     setSelectedPath(null);
     // Through the virtualizer, so the jump replaces any scroll it is still settling toward a file.
     virtualizer.scrollToOffset(0);
-    scroller!.focus({ preventScroll: true });
   };
+  // A request only scrolls: the tab's activation owns focus, and leaves it with a palette opened meanwhile.
   createEffect(() => {
     if (scroll() === undefined || !overviewRequested(props.session)) return;
     settleOverviewRequest(props.session);
@@ -527,7 +527,10 @@ export function UnifiedReview(props: {
         overview={props.overview}
         session={props.session}
         showIdentity={pastTitle}
-        onOverview={showOverview}
+        onOverview={() => {
+          showOverview();
+          scroller!.focus({ preventScroll: true });
+        }}
       />
       <Show when={pickerAnchor()}>
         {(anchor) => (

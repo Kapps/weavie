@@ -72,6 +72,15 @@ test("the order switch makes chapters on demand, shows them, and Keep Chapter mo
   await writeFile(join(weavie.workspace, "inference-hold"), "");
   await openReview(page, weavie.workspace);
   const order = page.locator(".review-order-switch");
+  // The switch is one of the header's controls, centred on the title's line.
+  const header = page.locator(".unified-review-header");
+  const box = async (selector: string) => (await header.locator(selector).first().boundingBox())!;
+  const centre = (b: { y: number; height: number }) => b.y + b.height / 2;
+  const control = await box(".review-order-switch");
+  expect(
+    Math.abs(centre(control) - centre(await box(".unified-review-heading strong"))),
+  ).toBeLessThanOrEqual(0.5);
+  expect(control.height).toBe((await box(".unified-review-header-actions .ui-icon-button")).height);
   await expect(order.getByRole("button", { name: "Show Files by Path" })).toHaveAttribute(
     "aria-pressed",
     "true",

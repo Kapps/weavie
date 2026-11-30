@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { runCommand } from "../harness/actions";
+import { openCommandPalette, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { walkToChangedFile } from "../harness/navigator";
 import { decodeTestWebSocketMessage } from "../harness/websocket-codec";
@@ -189,5 +189,34 @@ test.describe("delayed diff refs", () => {
     await expect(
       page.locator(".toast", { hasText: "No changes against 'origin/main'" }),
     ).toBeVisible();
+  });
+});
+
+test.describe("a review tab that mounts late", () => {
+  let mount: PromiseWithResolvers<void>;
+  let held = false;
+  test.use({
+    preNavigate: {
+      async run(page) {
+        mount = Promise.withResolvers<void>();
+        await page.route(/\/ReviewTab-[^/]*\.js$/, async (route) => {
+          held = true;
+          await mount.promise;
+          await route.continue();
+        });
+      },
+    },
+  });
+  test("leaves the keyboard with a palette opened while it loaded", async ({ page, weavie }) => {
+    await writeFile(join(weavie.workspace, "notes.txt"), "just plain text\nplus a line\n");
+    await runCommand(page, "Diff Against HEAD");
+    await expect(page.locator(".editor-tab", { hasText: "Review Changes" })).toBeVisible();
+    await openCommandPalette(page);
+    expect(held).toBe(true);
+    mount.resolve();
+    await expect(page.locator(".unified-review-diffs")).toBeVisible();
+    await expect(page.locator(".session-overview")).toBeInViewport();
+    await expect(page.locator(".tb-omnibar-box")).toHaveClass(/\bopen\b/);
+    await expect(page.locator(".tb-omnibar-input")).toBeFocused();
   });
 });

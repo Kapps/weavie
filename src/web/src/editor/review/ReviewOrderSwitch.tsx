@@ -51,7 +51,10 @@ export function ReviewOrderSwitch(props: { overview: () => ReviewOverview }): JS
   return (
     <span class="review-order">
       {/* Icon segments, as the tab strip's review switch: the header has no room for three labels. */}
-      <fieldset class="review-order-switch editor-review-switch" aria-label="Review order">
+      <fieldset
+        class="review-order-switch editor-review-action editor-review-switch"
+        aria-label="Review order"
+      >
         <For each={POSITIONS}>
           {(position) => (
             <button

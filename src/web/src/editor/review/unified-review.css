@@ -543,7 +543,9 @@
   padding-block: 0;
 }
 
-.unified-review-identity > .session-overview-pill::before {
+/* A zero-width character in the row's font gives a box beside the title the line's baseline. */
+.unified-review-identity > .session-overview-pill::before,
+.review-order-switch::before {
   content: "\200b";
   font: var(--font-chrome-body);
 }

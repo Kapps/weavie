@@ -14,16 +14,6 @@
   color: var(--accent);
 }
 
-.review-order-spinner {
-  display: inline-block;
-  width: var(--icon-size-sm);
-  height: var(--icon-size-sm);
-  border: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: weavie-spin 0.7s linear infinite;
-}
-
 .review-order-status {
   overflow: hidden;
   color: var(--dim);
@@ -60,7 +50,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .review-order-spinner,
   .unified-review-header:has(.review-order-switch [aria-busy="true"])::after {
     animation: none;
   }

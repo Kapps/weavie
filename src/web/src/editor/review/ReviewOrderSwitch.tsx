@@ -65,7 +65,7 @@ export function ReviewOrderSwitch(props: { overview: () => ReviewOverview }): JS
               onClick={() => void runCommandWithFeedback(position.command)}
             >
               <Show when={making() && plan().asked === position.order} fallback={position.icon()}>
-                <span class="review-order-spinner" aria-hidden="true" />
+                <span class="ui-spinner" aria-hidden="true" />
               </Show>
             </button>
           )}

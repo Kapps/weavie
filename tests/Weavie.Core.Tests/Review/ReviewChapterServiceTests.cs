@@ -4,6 +4,7 @@ using Weavie.Core.FileSystem;
 using Weavie.Core.Inference;
 using Weavie.Core.Review;
 using Weavie.Core.Review.Chapters;
+using Weavie.TestSupport;
 using Xunit;
 
 namespace Weavie.Core.Tests.Review;
@@ -106,7 +107,7 @@ public sealed class ReviewChapterServiceTests {
 	public async Task Stop_EndsTheRunWithNoPlanAndNoFailure() {
 		_inference.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		var run = _service.EnsureAsync(Request(), CancellationToken.None);
-		Assert.Equal(ChapterRun.Making, _service.Status.Run);
+		await Wait.UntilAsync(() => _service.Status.Run == ChapterRun.Making);
 
 		_service.Stop();
 		await run;
@@ -120,6 +121,7 @@ public sealed class ReviewChapterServiceTests {
 		_inference.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		_inference.Answers.Enqueue(Plan([2], [1]));
 		var run = _service.EnsureAsync(Request(), CancellationToken.None);
+		await Wait.UntilAsync(() => _inference.Queries.Count == 1);
 
 		_changes.CloseReview();
 		_inference.Hold.SetResult();
@@ -127,6 +129,58 @@ public sealed class ReviewChapterServiceTests {
 
 		_changes.StartReview(Review, ReviewTestChanges.Seed(_files, A, "old a\n"));
 		Assert.Null(_changes.Chapters!.Plan);
+	}
+
+	[Fact]
+	public async Task AFailedPlacement_IsNotAskedForAgainByTheNextListChange_OnlyByTheUserOrNewFiles() {
+		_inference.Answers.Enqueue(Plan([1, 2]));
+		await _service.EnsureAsync(Request(), CancellationToken.None);
+		_files.WriteAllText(C, "new c\n");
+		_changes.JoinReview(Review, [new(C, "old c\n", true)]);
+		var automatic = Request() with { Origin = InferenceInvocationOrigin.Automatic };
+
+		_inference.Answers.Enqueue("Inference is disabled.");
+		await _service.EnsureAsync(automatic, CancellationToken.None);
+		Assert.Equal("Inference is disabled.", _service.Status.Failure);
+		await _service.EnsureAsync(automatic, CancellationToken.None);
+		await _service.EnsureAsync(automatic, CancellationToken.None);
+		Assert.Equal(2, _inference.Queries.Count);
+
+		_inference.Answers.Enqueue(new ChapterPlacementAnswer { Placed = [new PlacedFileAnswer { File = 1, Chapter = 1 }], NewChapters = [] });
+		await _service.EnsureAsync(Request(), CancellationToken.None);
+		Assert.Equal([[A, B, C]], _changes.Chapters!.Plan!.Chapters.Select(chapter => chapter.Files));
+	}
+
+	[Fact]
+	public async Task ARequestThatArrivesWhileAStoppedRunUnwinds_ReplacesIt() {
+		_inference.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		var stopped = _service.EnsureAsync(Request(), CancellationToken.None);
+		await Wait.UntilAsync(() => _inference.Queries.Count == 1);
+		_service.Stop();
+
+		_inference.Hold = null;
+		_inference.Answers.Enqueue(Plan([1, 2]));
+		_changes.SetReviewOrder(Review, ReviewOrder.Chapters);
+		await _service.EnsureAsync(Request(), CancellationToken.None);
+		await stopped;
+
+		Assert.Equal(new ReviewChapters(Review, ReviewOrder.Chapters, _changes.Chapters!.Plan), _changes.Chapters);
+		Assert.NotNull(_changes.Chapters.Plan);
+	}
+
+	[Fact]
+	public async Task Dismiss_ForgetsAFailure_AndAClosedReviewShowsNone() {
+		_inference.Answers.Enqueue("Inference is disabled.");
+		await _service.EnsureAsync(Request(), CancellationToken.None);
+
+		_service.Dismiss();
+		Assert.Equal("", _service.Status.Failure);
+
+		_service.Refuse(Review, "The agent is still starting.");
+		Assert.Equal("The agent is still starting.", _service.Status.Failure);
+		_changes.CloseReview();
+		_service.ReviewChanged();
+		Assert.Equal("", _service.Status.Failure);
 	}
 
 	private sealed class Surface : IReviewChapterSurface {

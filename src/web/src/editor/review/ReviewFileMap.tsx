@@ -10,7 +10,7 @@ export function ReviewFileMap(props: {
 }): JSX.Element {
   return (
     <nav class="unified-review-map" aria-label="Review files">
-      <For each={props.overview().files}>
+      <For each={props.overview().shown}>
         {(file, index) => {
           const progress = () => reviewProgress(file);
           const percent = () => Math.round(progress().fraction * 100);

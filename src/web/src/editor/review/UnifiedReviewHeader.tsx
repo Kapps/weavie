@@ -88,13 +88,13 @@ export function UnifiedReviewHeader(props: {
         {/* The PR's name takes the counts' room; the overview and each file header still carry them. */}
         <Show when={!props.showIdentity() || detail() === null}>
           <strong>
-            {props.overview().total} changed file
-            {props.overview().total === 1 ? "" : "s"}
+            {props.overview().files.length} changed file
+            {props.overview().files.length === 1 ? "" : "s"}
           </strong>
           <DiffStats added={props.overview().added} removed={props.overview().removed} />
         </Show>
         {/* A git review has a label; an agent's own edits have no chapters. */}
-        <Show when={props.overview().label !== "" && props.overview().total > 0}>
+        <Show when={props.overview().label !== "" && props.overview().files.length > 0}>
           <ReviewOrderSwitch overview={props.overview} />
         </Show>
       </div>

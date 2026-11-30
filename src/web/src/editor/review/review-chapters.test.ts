@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyChapters,
+  arrangeReview,
   type ChapterPlan,
   chaptersReady,
   groupReview,
@@ -97,6 +98,30 @@ describe("chapter board", () => {
     expect(board.applied!.chapters).toHaveLength(4);
   });
 
+  it("holds nothing when a run after scrolling ends with the plan it started from", () => {
+    const board = newChapterBoard();
+    receiveChapters(board, state({ order: "chapters", plan }));
+    receiveChapters(board, state({ order: "chapters", run: "making", startedAtMs: 3, plan }));
+    board.scrolled = true;
+
+    receiveChapters(board, state({ order: "chapters", failure: "Stopped.", plan }));
+
+    expect(chaptersReady(board)).toBe(false);
+  });
+
+  it("drops a waiting plan when the review loses it, so the next review starts clean", () => {
+    const board = newChapterBoard();
+    receiveChapters(board, state({ order: "chapters", run: "making", startedAtMs: 1 }));
+    board.scrolled = true;
+    receiveChapters(board, state({ order: "chapters", plan }));
+    expect(chaptersReady(board)).toBe(true);
+
+    receiveChapters(board, state({}));
+    expect(chaptersReady(board)).toBe(false);
+    receiveChapters(board, state({ order: "chapters", plan }));
+    expect(shownOrder(board)).toBe("chapters");
+  });
+
   it("goes back to files when the plan is gone", () => {
     const board = newChapterBoard();
     receiveChapters(board, state({ order: "chapters", plan }));
@@ -104,5 +129,39 @@ describe("chapter board", () => {
     receiveChapters(board, state({}));
 
     expect([shownOrder(board), board.applied]).toEqual(["files", null]);
+  });
+});
+
+describe("arrangeReview", () => {
+  const paths = ["/w/a.ts", "/w/b.ts", "/w/c.ts"];
+  const arranged = (order: "files" | "chapters" | "chapter", unsettled: string[]) => {
+    const board = newChapterBoard();
+    receiveChapters(board, state({ order, plan }));
+    return {
+      board,
+      result: arrangeReview(board, paths, paths, (path) => unsettled.includes(path)),
+    };
+  };
+
+  it("lists every file by path with no chapters in Files order", () => {
+    expect(arranged("files", []).result).toEqual({ files: paths, chapters: [], shown: paths });
+  });
+
+  it("keeps every file in the review's list and shows only one chapter's in One Chapter order", () => {
+    const { board, result } = arranged("chapter", ["/w/a.ts"]);
+
+    expect(result.files).toEqual(["/w/b.ts", "/w/c.ts", "/w/a.ts"]);
+    // The first chapter with something left to review is the one on screen.
+    expect(result.shown).toEqual(["/w/c.ts", "/w/a.ts"]);
+    expect(board.shown).toBe(3);
+  });
+
+  it("reuses its chapters while the plan and the listed files stand", () => {
+    const { board, result } = arranged("chapters", []);
+
+    expect(arrangeReview(board, paths, paths, () => false).chapters).toBe(result.chapters);
+    expect(
+      arrangeReview(board, paths.slice(0, 2), paths.slice(0, 2), () => false).chapters,
+    ).not.toBe(result.chapters);
   });
 });

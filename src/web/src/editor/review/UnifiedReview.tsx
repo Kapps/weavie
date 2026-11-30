@@ -28,6 +28,7 @@ import { ReviewChapterHeading } from "./ReviewChapterHeading";
 import { ReviewFileMap } from "./ReviewFileMap";
 import { ReviewFileSection } from "./ReviewFileSection";
 import { ReviewFileSwitcher } from "./ReviewFileSwitcher";
+import { createChapterNavigation } from "./review-chapter-navigation";
 import { estimatedEditorHeight } from "./review-context";
 import { keepFold } from "./review-fold";
 import { reviewHistoryHandlers } from "./review-history-handlers";
@@ -91,7 +92,7 @@ export function UnifiedReview(props: {
   const visibleFile = createMemo((): number | undefined => {
     const path = selectedPath();
     if (path !== null) {
-      const index = props.overview().files.findIndex((file) => samePath(file.summary().path, path));
+      const index = files().findIndex((file) => samePath(file.summary().path, path));
       if (index >= 0) return index;
     }
     const owner = scroll();
@@ -101,7 +102,7 @@ export function UnifiedReview(props: {
     return rows().find((item) => item.start < bottom && item.end > top)?.index;
   });
   const setVisibleFile = (index: number): void => {
-    setSelectedPath(props.overview().files[index]?.summary().path ?? null);
+    setSelectedPath(files()[index]?.summary().path ?? null);
   };
 
   const copies = props.createCopyScope();
@@ -111,7 +112,8 @@ export function UnifiedReview(props: {
     const workspace = props.session.state.lsp.current?.workspace;
     return workspace === undefined ? path : repoRelativePath(workspace, path);
   };
-  const files = (): ReviewFileView[] => props.overview().files;
+  // The files on screen, which every index here counts.
+  const files = (): ReviewFileView[] => props.overview().shown;
   const sessionKey = (): string =>
     `${props.session.address.slot}\0${props.session.address.incarnation}`;
   const editorHeights = new WeakMap<ReviewFileView, number>();
@@ -300,7 +302,7 @@ export function UnifiedReview(props: {
     files,
     currentIndex: visibleFile,
     select: (index) => {
-      setAnchorPath(props.overview().files[index]?.summary().path);
+      setAnchorPath(files()[index]?.summary().path);
       setVisibleFile(index);
       props.changed();
     },
@@ -327,40 +329,20 @@ export function UnifiedReview(props: {
         undefined,
     );
   };
-  // The chapter being read: the one holding the file on screen.
-  const currentChapter = createMemo(() => {
-    const file = files()[visibleFile() ?? 0];
-    return file === undefined
-      ? undefined
-      : chapters().find((chapter) => chapter.files.includes(file));
-  });
-  const revealChapter = (id: number): boolean => {
-    const chapter = chapters().find((candidate) => candidate.id === id);
-    if (chapter === undefined) return false;
-    props.onShowChapter(props.session, { id });
-    const index = files().indexOf(chapter.files[0]!);
-    if (index < 0) return false;
+  const chapterNav = createChapterNavigation({
+    chapters,
+    files,
+    visibleFile,
+    show: (id) => props.onShowChapter(props.session, { id }),
+    keep: (id) => props.onKeepChapter(props.session, id),
     // To the row's top, where the heading is, not to the file's first change.
-    surface.takeControl();
-    setAnchorPath(files()[index]!.summary().path);
-    setVisibleFile(index);
-    virtualizer.scrollToIndex(index, { align: "start" });
-    return true;
-  };
-  const stepChapter = (delta: 1 | -1): boolean => {
-    const at = chapters().indexOf(currentChapter()!);
-    const to = chapters()[at + delta];
-    return at >= 0 && to !== undefined && revealChapter(to.id);
-  };
-  const keepChapter = (id: number | undefined): boolean => {
-    const chapter =
-      id === undefined ? currentChapter() : chapters().find((candidate) => candidate.id === id);
-    if (chapter === undefined) return false;
-    const next = chapters()[chapters().indexOf(chapter) + 1];
-    const kept = props.onKeepChapter(props.session, chapter.id);
-    if (kept && next !== undefined) revealChapter(next.id);
-    return kept;
-  };
+    revealTop: (index) => {
+      surface.takeControl();
+      setAnchorPath(files()[index]!.summary().path);
+      setVisibleFile(index);
+      virtualizer.scrollToIndex(index, { align: "start" });
+    },
+  });
   const goToFile = (path: string | undefined): boolean => {
     if (path === undefined) {
       pickFile(undefined);
@@ -426,7 +408,15 @@ export function UnifiedReview(props: {
         ...surface,
         actions: () => {
           const actions = surface.actions() ?? parkedActions();
-          return actions && { ...actions, goToFile, revealLine, keepChapter, stepChapter };
+          return (
+            actions && {
+              ...actions,
+              goToFile,
+              revealLine,
+              keepChapter: chapterNav.keep,
+              stepChapter: chapterNav.step,
+            }
+          );
         },
       }),
     ),
@@ -565,7 +555,7 @@ export function UnifiedReview(props: {
         onReveal={revealFile}
       />
       <ReviewChapterBar
-        chapter={() => (pastTitle() ? currentChapter() : undefined)}
+        chapter={() => (pastTitle() ? chapterNav.current() : undefined)}
         count={() => chapters().filter((chapter) => chapter.number > 0).length}
       />
 
@@ -584,7 +574,7 @@ export function UnifiedReview(props: {
             current={visibleFile}
             displayPath={displayPath}
             onChoose={(path) => void goToFile(path)}
-            onChapter={(id) => void revealChapter(id)}
+            onChapter={(id) => void chapterNav.reveal(id)}
             setForSession={props.onSectionCollapsed}
             submit={() => !pastTitle()}
             ref={(element) => {
@@ -661,12 +651,7 @@ export function UnifiedReview(props: {
                                 <ReviewChapterHeading
                                   chapter={chapter()}
                                   walkRefusal={() => asideRefusal(props.session) ?? ""}
-                                  onChapter={(number) =>
-                                    void revealChapter(
-                                      chapters().find((candidate) => candidate.number === number)
-                                        ?.id ?? -1,
-                                    )
-                                  }
+                                  onChapter={(number) => void chapterNav.revealNumber(number)}
                                 />
                               )}
                             </Show>

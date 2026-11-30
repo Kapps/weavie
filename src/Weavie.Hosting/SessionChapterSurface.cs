@@ -31,7 +31,10 @@ internal sealed class SessionChapterSurface : IReviewChapterSurface {
 	}
 
 	/// <summary>Tells one joining page the session's chapters, whatever it held before.</summary>
-	public void Replay(MessageTarget target) => Send(target, State());
+	public void Replay(MessageTarget target) {
+		// Behind the broadcasts' gate, so the page never ends on a state a broadcast has since replaced.
+		lock (_gate) Send(target, State());
+	}
 
 	private static void Send(MessageTarget target, ReviewChaptersState state) =>
 		target.Feature("review").Publish("chapters", WireJson.Default.ReviewChaptersState, state);

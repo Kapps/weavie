@@ -171,7 +171,7 @@ public static class ChapterPlanning {
 	public static ChapterPlan? Accept(ChapterPlanAnswer answer, IReadOnlyList<string> paths, out string refusal) {
 		ArgumentNullException.ThrowIfNull(answer);
 		ArgumentNullException.ThrowIfNull(paths);
-		if (Problem(answer.Chapters.SelectMany(chapter => chapter.Files), paths.Count) is { } problem) {
+		if ((Hole(answer.Chapters) ?? Problem(answer.Chapters.SelectMany(chapter => chapter.Files), paths.Count)) is { } problem) {
 			refusal = problem;
 			return null;
 		}
@@ -190,7 +190,9 @@ public static class ChapterPlanning {
 		ArgumentNullException.ThrowIfNull(answer);
 		ArgumentNullException.ThrowIfNull(paths);
 		int existing = plan.Chapters.Count;
-		refusal = Problem(answer.Placed.Select(placed => placed.File).Concat(answer.NewChapters.SelectMany(added => added.Chapter.Files)), paths.Count)
+		refusal = (answer.Placed.Contains(null!) || answer.NewChapters.Contains(null!) ? Empty : null)
+			?? Hole(answer.NewChapters.Select(added => added.Chapter))
+			?? Problem(answer.Placed.Select(placed => placed.File).Concat(answer.NewChapters.SelectMany(added => added.Chapter.Files)), paths.Count)
 			?? (answer.Placed.Any(placed => placed.Chapter < 1 || placed.Chapter > existing)
 				|| answer.NewChapters.Any(added => added.After < 0 || added.After > existing)
 				? "The answer names a chapter the plan does not have." : "");
@@ -227,6 +229,12 @@ public static class ChapterPlanning {
 		[.. chapter.Concepts.Select(concept => new ChapterConcept(concept.Name, concept.What, source(concept.From)))],
 		[.. chapter.Files.Select(file => paths[file - 1])]);
 
+	private const string Empty = "The answer has an empty entry where a chapter, file or concept belongs.";
+
+	// A list's own elements are not held to the schema's types by the decoder, so a null among them is caught here.
+	private static string? Hole(IEnumerable<ChapterAnswer> chapters) =>
+		chapters.Any(chapter => chapter is null || chapter.Concepts.Contains(null!)) ? Empty : null;
+
 	private static string? Problem(IEnumerable<int> files, int count) {
 		var seen = new HashSet<int>();
 		foreach (int file in files) {
@@ -240,7 +248,8 @@ public static class ChapterPlanning {
 [JsonSourceGenerationOptions(
 	PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
 	UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-	RespectRequiredConstructorParameters = true)]
+	RespectRequiredConstructorParameters = true,
+	RespectNullableAnnotations = true)]
 [JsonSerializable(typeof(ChapterPlanAnswer))]
 [JsonSerializable(typeof(ChapterPlacementAnswer))]
 internal sealed partial class ChapterPlanJsonContext : JsonSerializerContext;

@@ -1469,10 +1469,10 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         setReviewFilesFor(session, files, label),
       ),
       review.on<ReviewFileDiff>("diff", (message) => setTurnDiffFor(session, message)),
-      review.on<ReviewChaptersState>(
-        "chapters",
-        (chapters) => void reviews.setChapters(session, chapters),
-      ),
+      review.on<ReviewChaptersState>("chapters", (chapters) => {
+        reviews.setChapters(session, chapters);
+        renderReviewState(session);
+      }),
       review.on("reset", () => resetReviewFor(session)),
       revise.on<{ regions: ReviseRegion[] }>("state", ({ regions }) =>
         reviseMarks?.set(session, regions),

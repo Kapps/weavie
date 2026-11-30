@@ -20,7 +20,10 @@ export function ChapterKeep(props: { chapter: ChapterGroup<ReviewFileView> }): J
       <button
         type="button"
         class="ui-button"
-        disabled={reviewed() === props.chapter.files.length}
+        disabled={
+          reviewed() === props.chapter.files.length ||
+          props.chapter.files.some((file) => !file.loaded())
+        }
         title={`Keep Chapter${keyHint(CommandIds.reviewKeepChapter)}`}
         onClick={() =>
           void runCommandWithFeedback(CommandIds.reviewKeepChapter, { chapter: props.chapter.id })

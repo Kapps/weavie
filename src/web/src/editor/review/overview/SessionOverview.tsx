@@ -3,12 +3,7 @@ import { AgentMarkdown } from "../../../agent/AgentMarkdown";
 import type { ClientSession } from "../../../bridge";
 import { DiffStats } from "../DiffStats";
 import { ReviewFileTree } from "../ReviewFileTree";
-import {
-  canCloseReview,
-  type ReviewFileView,
-  type ReviewOverview,
-  reviewFiles,
-} from "../review-store";
+import { canCloseReview, type ReviewFileView, type ReviewOverview } from "../review-store";
 import { isReviewed } from "../review-tree";
 import { OverviewConversation } from "./OverviewConversation";
 import { checksSummary, OverviewChecks, OverviewCommits, OverviewReviewers } from "./OverviewLists";
@@ -78,7 +73,7 @@ export function SessionOverview(props: {
         </>
       ),
     );
-  const all = () => reviewFiles(props.overview());
+  const all = () => props.overview().files;
   const reviewed = () => all().filter(isReviewed).length;
   return (
     <div class="session-overview" ref={props.ref}>

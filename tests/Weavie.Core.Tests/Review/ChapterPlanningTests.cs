@@ -88,6 +88,26 @@ public sealed class ChapterPlanningTests {
 		Assert.Contains("does not have", unknown, StringComparison.Ordinal);
 	}
 
+	[Theory]
+	[InlineData("{\"chapters\":[{\"title\":null,\"files\":[1],\"brief\":\"\",\"concepts\":[]}]}")]
+	[InlineData("{\"chapters\":[{\"title\":\"t\",\"files\":null,\"brief\":\"\",\"concepts\":[]}]}")]
+	[InlineData("{\"chapters\":[{\"title\":\"t\",\"files\":[1],\"brief\":\"\",\"concepts\":[{\"name\":null,\"what\":\"w\",\"from\":0}]}]}")]
+	[InlineData("{\"chapters\":[{\"title\":\"t\",\"files\":[1],\"brief\":\"\",\"concepts\":[],\"extra\":1}]}")]
+	public void AnAnswerWithANullOrAnUnknownMember_DoesNotDecode(string answer) {
+		Assert.Throws<System.Text.Json.JsonException>(() =>
+			System.Text.Json.JsonSerializer.Deserialize(answer, ChapterPlanning.PlanType.TypeInfo));
+	}
+
+	[Theory]
+	[InlineData("{\"chapters\":[null]}")]
+	[InlineData("{\"chapters\":[{\"title\":\"t\",\"files\":[1,2,3],\"brief\":\"\",\"concepts\":[null]}]}")]
+	public void Accept_RefusesAnAnswerWithAnEmptyChapterOrConcept(string answer) {
+		var decoded = System.Text.Json.JsonSerializer.Deserialize(answer, ChapterPlanning.PlanType.TypeInfo)!;
+
+		Assert.Null(ChapterPlanning.Accept(decoded, Paths, out string refusal));
+		Assert.Contains("empty entry", refusal, StringComparison.Ordinal);
+	}
+
 	[Fact]
 	public void Unplaced_IsWhatThePlanDoesNotHold_InTheListedOrder() {
 		var plan = ChapterPlanning.Accept(Answer(Chapter("All", [1, 2, 3])), Paths, out _)!;

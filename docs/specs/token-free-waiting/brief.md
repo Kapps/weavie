@@ -159,6 +159,8 @@ Measured against claude-agent-acp 0.109.0 on Haiku 5.5, effort low, in an empty 
 - **The folder matters.** Setup was 22k tokens in an empty folder and 42k in this repository. The helper runs
   outside the repository.
 - **A fork starts on the default model.** The model is set on every fork.
+- **A short replacement system prompt is not worth it.** It saved about 5k of 25k setup tokens; the tool list is
+  most of the setup. Measured on claude-agent-acp 0.113.0, where the fork numbers also held.
 - **The helper's first call** in a base spends an extra request finding the tool. The base is warmed once.
 
 | Connector state | Command result | Tokens |
@@ -204,16 +206,19 @@ Left out: a native PR source, webhooks, streaming scripts, Weavie connecting to 
 
 1. Finding the cheap model is a wider question than this feature. Agents describe a model with a name and a
    blurb, never a price; the Claude adapter does report each turn's cost, so Weavie could measure it.
-2. Codex as the connector helper: untested.
+2. Codex as the connector helper: a kept session stayed warmer than a fork in one run (112 uncached input tokens
+   against 3,457). Fork per call may be Claude's best shape and not Codex's.
 3. Reversing the deferral in workflows.md ("Weavie-owned event triggers are deferred"): a script stage is a
    different mechanism, but the same intent.
 
 ## Not verified
 
-- Codex and other agents: fork, connectors, a no-model status request, cost and cache fields in usage.
+- Codex (codex-acp 2.12.1) has fork, the same no-model `/mcp` status, and cached-token counts, but reports no
+  cost. A connector call through a Codex helper was not tested. Other agents were not looked at.
 - The agent's default time limits for connecting and for a tool call, and what a link dropping mid-call looks like.
 - How the page draws a block that arrives after a turn's last reply, or in the middle of a running turn.
-- That a Weavie-authored turn reaches a running terminal Claude; only the workflow call site was read.
+- A wake to terminal Claude is typed into the terminal (`HostSession.cs:621`), as workflow turns are. It joins
+  anything the user has half-typed; not tested.
 - The memory cost of an idle helper process.
 - A small model copying arguments exactly; it did in every test, over a handful of calls.
 - The cost of waking the main agent; the figures used are list prices, not measurements.

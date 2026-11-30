@@ -119,7 +119,8 @@ export function createReviewEditor(options: {
     if (!disposed) options.onPainted();
   };
   function measure(): void {
-    if (!geometryReady) return;
+    // Teardown removes zones and shrinks the content; a disposed editor reports nothing to the section it left.
+    if (!geometryReady || disposed) return;
     const next = editor.getContentHeight();
     if (height === next) return;
     height = next;

@@ -460,6 +460,9 @@ test.describe("Review Changes tab — large file set", () => {
     },
   });
 
+  // Flaked 2026-11-30 on macos (release run https://github.com/Kapps/weavie/actions/runs/46328363370): leaving the
+  // review threw Monaco's BugIndicatingError (a disposed view still attached) in a section's teardown and aborted the
+  // tab switch; teardown's "Stale read from <Show>" is fixed, the disposed view did not reproduce on Linux.
   test("restores the exact review file across tab switches without mounting every editor", async ({
     page,
     weavie,

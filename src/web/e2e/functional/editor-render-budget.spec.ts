@@ -214,6 +214,9 @@ test.describe("a decorated multi-file review", () => {
   test.describe("with no files mounted ahead", () => {
     test.use({ reviewScreensAhead: 0 });
 
+    // Flaked 2026-11-30 on macos (release run https://github.com/Kapps/weavie/actions/runs/46328363370): scrolling
+    // back up built 2 editors, not 3, beside teardown's "Stale read from <Show>" (now fixed); the missing mount did
+    // not reproduce on Linux and is not root-caused.
     test("scrolling reads layout only to mount each file, down and back up @perf", async ({
       page,
     }) => {

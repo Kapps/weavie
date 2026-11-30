@@ -49,12 +49,17 @@ async function openReview(page: Page): Promise<Locator> {
   await page.locator(".editor-empty-review").click();
   const section = largeSection(page);
   await expect(section.locator(".weavie-inline-pending-keep")).toHaveCount(3);
+  // Files list in git's diff order, so the large file comes last; the tree brings its hunks on screen.
+  await page.locator(".unified-review-tree-row", { hasText: largeName }).click();
+  await expect(section.locator(".weavie-inline-pending-keep").first()).toBeVisible();
   return section;
 }
 
 const timeouts = (log: string): string[] =>
   log.split("\n").filter((line) => line.includes("[message] timed out"));
 
+// Flaked 2026-11-30 on macos (release run https://github.com/Kapps/weavie/actions/runs/46328363370): diff order put
+// the file below the fold, where Monaco hides its keep buttons; openReview reveals it from the tree first.
 test("keep, revert, keep file and close complete on a 300k-line file", async ({ page, weavie }) => {
   test.slow();
   const section = await openReview(page);
@@ -82,6 +87,8 @@ test("keep, revert, keep file and close complete on a 300k-line file", async ({ 
   expect(timeouts(weavie.log())).toEqual([]);
 });
 
+// Flaked 2026-11-30 on macos (release run https://github.com/Kapps/weavie/actions/runs/46328363370): diff order put
+// the file below the fold, where Monaco hides its keep buttons; openReview reveals it from the tree first.
 test("a pending review on a 300k-line file restores after restart", async ({ page, weavie }) => {
   test.slow();
   const section = await openReview(page);

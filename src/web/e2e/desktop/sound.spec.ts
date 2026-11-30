@@ -4,6 +4,8 @@ import { expect } from "@playwright/test";
 import { test } from "./fixture";
 
 test("an attention sound plays before the user has clicked the page", async ({ desktop }) => {
+  // When a macOS CI machine's audio service is unhealthy, WebKit's play() never settles, allowed or not.
+  test.skip(process.platform === "darwin", "macOS CI audio can leave play() pending forever");
   const played = Promise.withResolvers<string>();
   const server = createServer((req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "*");

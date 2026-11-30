@@ -180,6 +180,7 @@ jobs:
             "$app/Contents/MacOS/weavie-pty-launcher"
             "$app/Contents/MacOS/weavie-hook-relay"
             "$app/Contents/MacOS/weavie-mcp-proxy"
+            "$app/Contents/MacOS/script-bin/weavie"
           )
           missing=0
           for f in "${required[@]}"; do

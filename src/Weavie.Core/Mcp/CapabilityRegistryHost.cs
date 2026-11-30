@@ -42,6 +42,9 @@ public sealed class CapabilityRegistryHost : IAsyncDisposable {
 	/// <inheritdoc cref="McpServer.CreateSideGrant"/>
 	public CapabilityRegistryGrant CreateSideGrant(string conversationId) => Server.CreateSideGrant(conversationId);
 
+	/// <inheritdoc cref="McpServer.CreateScriptGrant"/>
+	public ScriptRegistryGrant CreateScriptGrant(ScriptCaller caller) => Server.CreateScriptGrant(caller);
+
 	/// <inheritdoc/>
 	public ValueTask DisposeAsync() => Server.DisposeAsync();
 }

@@ -359,6 +359,7 @@ public static class CoreSettings {
 		NotificationSettings.Register(registry);
 		CorrectionsSettings.Register(registry);
 		WorkflowSettings.Register(registry);
+		ScriptSettings.Register(registry);
 		MessageSettings.Register(registry);
 		DeveloperSettings.Register(registry);
 

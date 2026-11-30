@@ -17,7 +17,24 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Weavie.Core\Weavie.Core.csproj" />
+    <ProjectReference Include="..\..\src\Weavie.ScriptCli\Weavie.ScriptCli.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <!-- Armed scripts find the CLI in script-bin beside the running assembly, as a host's do. -->
+  <Target Name="CopyScriptCliForTests" AfterTargets="Build">
+    <PropertyGroup>
+      <_ScriptCliExe Condition="$([MSBuild]::IsOSPlatform('Windows'))">weavie.exe</_ScriptCliExe>
+      <_ScriptCliExe Condition="'$(_ScriptCliExe)' == ''">weavie</_ScriptCliExe>
+      <_ScriptCliDir>$(MSBuildProjectDirectory)\..\..\src\Weavie.ScriptCli\bin\$(Configuration)\net10.0\</_ScriptCliDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_ScriptCliOutput Include="$(_ScriptCliDir)$(_ScriptCliExe)" />
+      <_ScriptCliOutput Include="$(_ScriptCliDir)weavie.dll" />
+      <_ScriptCliOutput Include="$(_ScriptCliDir)weavie.deps.json" />
+      <_ScriptCliOutput Include="$(_ScriptCliDir)weavie.runtimeconfig.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ScriptCliOutput)" DestinationFolder="$(OutDir)script-bin" SkipUnchangedFiles="true" />
+  </Target>
 
   <Import Project="../../src/MacPty.targets" />
 

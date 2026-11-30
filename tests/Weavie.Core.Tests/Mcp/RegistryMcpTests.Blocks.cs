@@ -139,12 +139,12 @@ public sealed partial class RegistryMcpTests {
 	}
 
 	[Fact]
-	public async Task ADirectCredentialsBlockCalls_ApplyAtOnce_WithNoToken_AndAreRefusedWhileTheConversationRestarts() {
+	public async Task AScriptCredentialsBlockCalls_ApplyAtOnce_WithNoToken_AndAreRefusedWhileTheConversationRestarts() {
 		using var store = NewStore();
 		await using var server = TestMcp.Server(Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store);
 		server.Start();
 		var blocks = new AppliedBlocks();
-		await using var direct = server.CreateDirectGrant(blocks);
+		await using var direct = server.CreateScriptGrant(new ScriptCaller(ConversationCallLog.Instance, blocks));
 		const string table = """ "table":{"columns":[{"name":"n","type":"number"}],"rows":[["7"]]}""";
 
 		using var shown = await CallBlockAsync(server, direct.Credential.Token, $$"""{"id":"p95","title":"p95",{{table}}}""");
@@ -158,7 +158,6 @@ public sealed partial class RegistryMcpTests {
 		Assert.Equal(7, Assert.IsType<AgentBlockOperation.Show>(blocks.Applied[0]).Block.Table!.Rows[0][0].Number);
 		Assert.True(refused.RootElement.GetProperty("result").GetProperty("isError").GetBoolean());
 		Assert.Equal("The conversation is restarting; nothing changed", ToolText(refused));
-		Assert.Empty(direct.Blocks.Drain());
 	}
 
 	private sealed class AppliedBlocks : IStructuredAgentBlocks {

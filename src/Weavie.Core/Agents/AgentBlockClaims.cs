@@ -14,8 +14,8 @@ public sealed partial class AgentBlockClaims : AgentBlockChannel {
 	private Func<string, AgentBlock?>? _find;
 	private Func<string, AgentPaneMessage?>? _findDashboard;
 
-	/// <summary>Whether a conversation that can show blocks owns this grant.</summary>
-	public bool Bound {
+	/// <inheritdoc/>
+	public override bool Bound {
 		get { lock (_gate) return _find is not null; }
 	}
 
@@ -86,7 +86,7 @@ public sealed partial class AgentBlockClaims : AgentBlockChannel {
 		}
 	}
 
-	private static ToolUnavailableException Unbound() => new("Blocks are shown only in Weavie's agent pane.");
+	internal static ToolUnavailableException Unbound() => new("Blocks are shown only in Weavie's agent pane.");
 
 	[GeneratedRegex("weavie-block:[0-9a-f]{32}")]
 	private static partial Regex Token();

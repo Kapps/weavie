@@ -4,6 +4,7 @@ using Weavie.Core.Configuration;
 using Weavie.Core.Editor;
 using Weavie.Core.Layout;
 using Weavie.Core.Review.Hints;
+using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Workflows;
 
@@ -52,4 +53,7 @@ public sealed record McpCapabilities {
 
 	/// <summary>The session's workflows and run.</summary>
 	public required IWorkflowRegistry Workflows { get; init; }
+
+	/// <summary>The session's armed scripts.</summary>
+	public required IScriptRegistry Scripts { get; init; }
 }

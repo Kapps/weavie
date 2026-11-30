@@ -17,6 +17,7 @@ using Weavie.Core.Mcp;
 using Weavie.Core.Review;
 using Weavie.Core.Review.Hints;
 using Weavie.Core.Revise;
+using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
@@ -229,6 +230,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 				ReviewHints = ReviewHints,
 				Walkthroughs = new WalkthroughCapture(fileSystem, workspaceRoot, Changes.HasPendingAgentLines),
 				Workflows = new SessionWorkflowRegistry(WorkflowCatalog, Workflow, services.Workflow.Roles),
+				Scripts = ScriptRegistry.None,
 			});
 
 		Agent = new AgentSessionHost(

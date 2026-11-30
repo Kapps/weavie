@@ -7,6 +7,7 @@ using Weavie.Core.FileSystem;
 using Weavie.Core.Layout;
 using Weavie.Core.Mcp;
 using Weavie.Core.Review.Hints;
+using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
@@ -44,7 +45,8 @@ internal static class TestMcp {
 		IReviewHintSink? reviewHints = null,
 		IWorkflowRegistry? workflows = null,
 		IDevice? device = null,
-		WalkthroughCapture? walkthroughs = null) {
+		WalkthroughCapture? walkthroughs = null,
+		IScriptRegistry? scripts = null) {
 		var defaults = Defaults(settings, settingsWorkspaceRoot ?? workspaceFolders[0]);
 		return new McpServer(authToken, presenter, workspaceFolders, "weavie", defaults with {
 			ExposeIdeTools = exposeIdeTools,
@@ -58,6 +60,7 @@ internal static class TestMcp {
 			Workflows = workflows ?? defaults.Workflows,
 			Device = device ?? defaults.Device,
 			Walkthroughs = walkthroughs ?? defaults.Walkthroughs,
+			Scripts = scripts ?? defaults.Scripts,
 		});
 	}
 
@@ -66,8 +69,11 @@ internal static class TestMcp {
 		string authToken,
 		IDiffPresenter presenter,
 		IReadOnlyList<string> workspaceFolders,
-		SettingsStore settings) =>
-		new(new AgentSessionCredential { Token = authToken }, presenter, workspaceFolders, "weavie", Defaults(settings, workspaceFolders[0]));
+		SettingsStore settings,
+		IScriptRegistry? scripts = null) {
+		var defaults = Defaults(settings, workspaceFolders[0]);
+		return new(new AgentSessionCredential { Token = authToken }, presenter, workspaceFolders, "weavie", defaults with { Scripts = scripts ?? defaults.Scripts });
+	}
 
 	// A registry over isolated stores and refusing sinks, without the IDE tools.
 	private static McpCapabilities Defaults(SettingsStore settings, string settingsWorkspaceRoot) {
@@ -87,6 +93,7 @@ internal static class TestMcp {
 			ReviewHints = ReviewHintSink.None,
 			Walkthroughs = new WalkthroughCapture(fileSystem, settingsWorkspaceRoot, _ => false),
 			Workflows = WorkflowRegistry.None,
+			Scripts = ScriptRegistry.None,
 		};
 	}
 

@@ -11,3 +11,21 @@ public interface IStructuredAgentBlocks {
 	/// <summary>Applies <paramref name="operation"/> now; false when the conversation is restarting or the operation no longer applies.</summary>
 	bool Apply(AgentBlockOperation operation);
 }
+
+/// <summary>The blocks of a session whose agent has no pane to show them: every call is refused.</summary>
+public sealed class NoStructuredAgentBlocks : IStructuredAgentBlocks {
+	/// <summary>The one instance.</summary>
+	public static NoStructuredAgentBlocks Instance { get; } = new();
+
+	private NoStructuredAgentBlocks() {
+	}
+
+	/// <inheritdoc/>
+	public AgentBlock? Find(string id) => throw AgentBlockClaims.Unbound();
+
+	/// <inheritdoc/>
+	public AgentPaneMessage? Dashboard(string id) => throw AgentBlockClaims.Unbound();
+
+	/// <inheritdoc/>
+	public bool Apply(AgentBlockOperation operation) => throw AgentBlockClaims.Unbound();
+}

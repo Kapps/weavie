@@ -1,4 +1,3 @@
-using Weavie.Core.Agents;
 using Weavie.Core.Sessions;
 using Weavie.Workflows;
 
@@ -6,29 +5,32 @@ namespace Weavie.Core.Mcp;
 
 public sealed partial class McpServer {
 	private readonly Lock _grantsGate = new();
-	private readonly HashSet<CapabilityRegistryGrant> _grants = [];
+	private readonly HashSet<RegistryGrant> _grants = [];
 
 	/// <summary>Registers a distinct credential whose stage tools are captured at call admission.</summary>
-	public CapabilityRegistryGrant CreateGrant(Func<WorkflowStageCall?> stageCall) => AddGrant(AgentSessionCredential.Create(), stageCall, _sessions, new AgentBlockClaims());
+	public CapabilityRegistryGrant CreateGrant(Func<WorkflowStageCall?> stageCall) =>
+		AddGrant(() => new CapabilityRegistryGrant(this, AgentSessionCredential.Create(), stageCall, _sessions));
 
 	/// <summary>Registers a distinct credential that calls as the session's side session <paramref name="conversationId"/>.</summary>
 	public CapabilityRegistryGrant CreateSideGrant(string conversationId) =>
-		AddGrant(AgentSessionCredential.Create(), () => null, _sessions.Side(conversationId), new AgentBlockClaims());
+		AddGrant(() => new CapabilityRegistryGrant(this, AgentSessionCredential.Create(), () => null, _sessions.Side(conversationId)));
 
-	/// <summary>Registers a distinct credential whose block tool calls apply at once through <paramref name="blocks"/>.</summary>
-	internal CapabilityRegistryGrant CreateDirectGrant(IStructuredAgentBlocks blocks) =>
-		AddGrant(AgentSessionCredential.Create(), () => null, _sessions, new DirectAgentBlocks(blocks));
+	/// <summary>Registers one script run's credential, which calls as the main conversation; dispose it when the run ends.</summary>
+	public ScriptRegistryGrant CreateScriptGrant(ScriptCaller caller) {
+		ArgumentNullException.ThrowIfNull(caller);
+		return AddGrant(() => new ScriptRegistryGrant(this, _workflows.CaptureStageCall, _sessions, caller));
+	}
 
-	private CapabilityRegistryGrant AddGrant(AgentSessionCredential credential, Func<WorkflowStageCall?> stageCall, ISessionPeers sessions, AgentBlockChannel blocks) {
+	private T AddGrant<T>(Func<T> create) where T : RegistryGrant {
 		lock (_grantsGate) {
 			ObjectDisposedException.ThrowIf(_disposed != 0, this);
-			var grant = new CapabilityRegistryGrant(this, credential, stageCall, sessions, blocks);
+			var grant = create();
 			_grants.Add(grant);
 			return grant;
 		}
 	}
 
-	internal void RemoveGrant(CapabilityRegistryGrant grant) {
+	internal void RemoveGrant(RegistryGrant grant) {
 		lock (_grantsGate) _grants.Remove(grant);
 	}
 }

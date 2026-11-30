@@ -2,6 +2,9 @@ namespace Weavie.Core.Agents;
 
 /// <summary>Where one caller's block tool calls go: the blocks it can read, and how an operation reaches the pane.</summary>
 public abstract class AgentBlockChannel {
+	/// <summary>Whether a conversation that can show blocks receives this caller's block calls.</summary>
+	public abstract bool Bound { get; }
+
 	/// <summary>The caller's conversation's current block <paramref name="id"/>.</summary>
 	public abstract AgentBlock? Find(string id);
 
@@ -20,6 +23,9 @@ public abstract class AgentBlockChannel {
 
 /// <summary>Applies each block operation at once to a structured agent session's primary conversation.</summary>
 public sealed class DirectAgentBlocks(IStructuredAgentBlocks blocks) : AgentBlockChannel {
+	/// <inheritdoc/>
+	public override bool Bound => true;
+
 	/// <inheritdoc/>
 	public override AgentBlock? Find(string id) => blocks.Find(id);
 

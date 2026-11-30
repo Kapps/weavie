@@ -33,7 +33,7 @@ stages:
 
             {{run.prompt}}
         then:
-          ask: Does {{review.report}} list a bug or warn finding that is still open?
+          ask: Does {{review.report}} list any finding that is still open?
           choices:
             clean: done
             fix: address
@@ -41,8 +41,9 @@ stages:
       - id: address
         run:
           prompt: >
-            Fix the open findings in {{review.report}}, or reject one with evidence, and commit. Set
-            each finding's status in the report.
+            Work through the open findings in {{review.report}}: fix the bugs and warns, fix the nits
+            you judge worth it, and reject any finding you disagree with, giving the evidence. Commit,
+            and set each finding's status in the report.
 
       - id: recheck
         context: { reuse: review }
@@ -50,21 +51,23 @@ stages:
           report: files
         run:
           prompt: >
-            Read only the commits since you last looked. Confirm each fix, reopen any that did not hold, and
-            add a finding only where one of those commits caused it. Update the report and report it
-            again as report.
+            Read only the commits since you last looked. Confirm each fix, weigh each rejection,
+            reopen what did not hold, and add a finding only where one of those commits caused it.
+            Update the report and report it again as report.
         then:
           ask: Does {{recheck.report}} list a bug or warn finding that is still open?
           choices:
             clean: done
             fix: address
-          limit: 2
+          limit: 1
 
   - id: draft-pr
     outputs:
       pr: pr
     run:
-      prompt: Push the branch and open a draft pull request describing the change. Report it as pr.
+      prompt: >
+        Push the branch and open a draft pull request describing the change. List any review finding
+        left open or rejected, with the reason. Report it as pr.
 
   - id: video
     if: >

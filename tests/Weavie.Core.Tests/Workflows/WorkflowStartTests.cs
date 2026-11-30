@@ -57,7 +57,7 @@ public sealed class WorkflowStartTests : IDisposable {
 		Assert.Equal(WorkflowScope.Repository, options.Offered.Single(option => option.Entry.Id == "small").Entry.Scope);
 		Assert.Contains("run needs exactly one of prompt or skill", options.Offered.Single(option => option.Entry.Id == "broken").Problem, StringComparison.Ordinal);
 		Assert.Equal(["basic-task", "small", "spec-driven"], options.Startable.Select(workflow => workflow.Id));
-		Assert.Equal(["planner", "builder"], options.Offered.Single(option => option.Entry.Id == "spec-driven").Roles!.Unfilled.Select(gap => gap.Role));
+		Assert.Equal(["planner", "builder", "reviewer"], options.Offered.Single(option => option.Entry.Id == "spec-driven").Roles!.Unfilled.Select(gap => gap.Role));
 		Assert.Equal((null, null), (options.Default, options.DefaultProblem));
 	}
 
@@ -149,11 +149,11 @@ public sealed class WorkflowStartTests : IDisposable {
 		var spec = WorkflowStartOptions.From(Catalog, "spec-driven", _roles.Resolver()).Offered.Single(option => option.Entry.Id == "spec-driven");
 
 		Assert.Null(spec.Problem);
-		Assert.Equal([new WorkflowRoleGap("builder", "gone")], spec.Roles!.Unfilled);
+		Assert.Equal([new WorkflowRoleGap("builder", "gone"), new WorkflowRoleGap("reviewer", null)], spec.Roles!.Unfilled);
 		var terminal = _roles.Provider.Info with { Name = "Claude Code", Capabilities = Weavie.Core.Agents.AgentProviderCapabilities.Terminal };
 		var options = WorkflowStartOptions.From(Catalog, "spec-driven", _roles.Resolver(terminal));
 		Assert.Null(options.Default);
-		Assert.StartsWith("The default workflow \"spec-driven\" can't run here: Stage \"requirements\" runs on role \"planner\", but Claude Code runs in a terminal", options.DefaultProblem, StringComparison.Ordinal);
+		Assert.StartsWith("The default workflow \"spec-driven\" can't run here: Stage \"interview\" runs on role \"planner\", but Claude Code runs in a terminal", options.DefaultProblem, StringComparison.Ordinal);
 	}
 
 	[Fact]
@@ -168,7 +168,7 @@ public sealed class WorkflowStartTests : IDisposable {
 
 		Assert.Equal(new WorkflowSuggestion.Chosen("alpha"), suggestion);
 		var request = provider.LastRequest!;
-		Assert.Equal(("builder", 1), (request.Evidence.GetProperty("role").GetString(), request.Evidence.GetProperty("prompts").GetArrayLength()));
+		Assert.Equal(("builder", 5), (request.Evidence.GetProperty("role").GetString(), request.Evidence.GetProperty("prompts").GetArrayLength()));
 		Assert.Equal(["Alpha: For hard work", "Beta"], request.Question.Choices.Select(choice => choice.Description));
 		Assert.Equal(new WorkflowSuggestion.Unchanged(), await suggester.SuggestRoleAsync(definition, "builder", [models[0]], _dir.Path, 0.8, CancellationToken.None));
 		Assert.Equal(new WorkflowSuggestion.Unchanged(), await suggester.SuggestRoleAsync(definition, "builder", null, _dir.Path, 0.8, CancellationToken.None));

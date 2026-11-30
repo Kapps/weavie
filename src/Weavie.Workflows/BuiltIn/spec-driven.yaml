@@ -1,58 +1,120 @@
 id: spec-driven
-description: Requirements, design, and a task list, each approved by you, then each task implemented in turn on this branch.
+description: A feature or change whose approach has to be settled first. Interviews you, writes a design you approve once, builds it task by task, has a second model review it, and opens a draft PR with green checks.
 stages:
-  - id: requirements
+  - id: interview
+    role: planner
     run:
       prompt: >
-        Interview me as needed about the feature described below, then choose a short kebab-case slug for
-        it and write EARS-style user stories with acceptance criteria to docs/specs/<slug>/requirements.md.
-        Report the directory you wrote to as the dir output.
+        I want to build what is described below. Read enough of the code to ask informed questions, then
+        talk it through with me a few questions at a time: the goal, what a user sees, the scope, edge
+        cases, what is out of scope, and the approach. Keep going until nothing material is ambiguous.
+        Write no documents yet.
 
         {{run.prompt}}
+
+  - id: plan
     role: planner
     outputs:
-      dir: text
-    then:
-      ask: Approve the requirements in {{requirements.dir}}/requirements.md?
-      by: user
-      choices:
-        approve: design
-        revise: requirements
-
-  - id: design
-    run:
-      prompt: Write {{requirements.dir}}/design.md from the approved requirements.
-    role: planner
-    then:
-      ask: Approve the design in {{requirements.dir}}/design.md?
-      by: user
-      choices:
-        approve: tasks
-        revise: design
-
-  - id: tasks
+      design: files
+      requirements: files
+      tasks: list
+      visible: text
     run:
       prompt: >
-        Break the approved design into small, independently testable tasks, written as a checklist in
-        {{requirements.dir}}/tasks.md. Report them in order as the tasks output.
-    role: planner
-    outputs:
-      tasks: list
+        Write three documents, in the repository's specs folder if it keeps one and under
+        {{run.documents}} if not. design.md is one plain-language page for me: the goal, why this
+        approach and not the alternatives, each decision that is mine with your recommendation, and the
+        risks. It says why, not what; the code will say what. requirements.md holds the behaviors and
+        acceptance criteria in the detail the build needs. tasks.md is a checklist of small,
+        independently testable tasks.
+
+        Link me to all three. Report design.md as design, requirements.md as requirements, the tasks
+        in order as tasks, and visible as what a user will see or do differently, or "none".
     then:
-      ask: Approve the task list in {{requirements.dir}}/tasks.md?
+      ask: Approve {{plan.design}}, with its requirements and tasks?
       by: user
       choices:
         approve: implement
-        revise: tasks
+        revise: plan
+        rethink: interview
 
   - id: implement
-    foreach: "{{tasks.tasks}}"
+    foreach: "{{plan.tasks}}"
     role: builder
     run:
       prompt: >
-        Implement task {{implement.index}} of {{requirements.dir}}/tasks.md, following
-        {{requirements.dir}}/design.md:
+        Implement task {{implement.index}}, following {{plan.design}} and {{plan.requirements}}. Run
+        the tests that cover it, commit, and tick it off in tasks.md.
 
         {{implement.item}}
 
-        Run the tests and the linter, fix what fails, commit, and tick the task off in tasks.md.
+  - id: reviewed
+    stages:
+      - id: review
+        role: reviewer
+        context: fresh
+        outputs:
+          report: files
+        run:
+          prompt: >
+            Review the branch's changes against its base, the repository's own instructions,
+            {{plan.design}} and {{plan.requirements}}. Write each finding to review.md under
+            {{run.documents}} with its severity (bug, warn, or nit), location, and status, and report
+            that file as report. Change no code.
+        then:
+          ask: Does {{review.report}} list any finding that is still open?
+          choices:
+            clean: done
+            fix: address
+
+      - id: address
+        role: builder
+        run:
+          prompt: >
+            Work through the open findings in {{review.report}}: fix the bugs and warns, fix the nits
+            you judge worth it, and reject any finding you disagree with, giving the evidence. Commit,
+            and set each finding's status in the report.
+
+      - id: recheck
+        context: { reuse: review }
+        outputs:
+          report: files
+        run:
+          prompt: >
+            Read only the commits since you last looked. Confirm each fix, weigh each rejection,
+            reopen what did not hold, and add a finding only where one of those commits caused it.
+            Update the report and report it again as report.
+        then:
+          ask: Does {{recheck.report}} list a bug or warn finding that is still open?
+          choices:
+            clean: done
+            fix: address
+          limit: 1
+
+  - id: draft-pr
+    role: builder
+    outputs:
+      pr: pr
+    run:
+      prompt: >
+        Push the branch and open a draft pull request. Describe the change from {{plan.design}}: the
+        goal and why it was done this way. List any review finding left open or rejected, with the
+        reason. Report it as pr.
+
+  - id: video
+    role: builder
+    if: >
+      A user will see or do this differently: "{{plan.visible}}". Is that a new feature, or a change
+      that meaningfully alters what a user sees or does?
+    run:
+      prompt: >
+        Show the change working in the running app with the repository's test or capture skill or
+        agent, and attach the recording to {{draft-pr.pr}}. If the repository has none, say so in one
+        line.
+
+  - id: watch
+    role: builder
+    run:
+      prompt: >
+        Watch the checks on {{draft-pr.pr}} and fix each failure at its cause until all are green. Leave
+        it a draft and do not merge it.

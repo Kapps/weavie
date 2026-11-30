@@ -284,7 +284,7 @@ An agent's `options` are passed through untouched and validated when the stage s
 (ACP config options; Claude's own switches). An unknown option or value fails the stage loudly, naming what the
 provider supports. A model that only answers typed choices (e.g. Jev, OpenAI Decisions) is valid only on decisions;
 this is checked at load. Provider-native ids are never inferred. Built-in workflows name no model: `spec-driven` runs
-on the `planner` and `builder` roles, which the user fills per provider, and `basic-task` on the session's own model with its review on `reviewer`.
+on the `planner`, `builder` and `reviewer` roles, which the user fills per provider, and `basic-task` on the session's own model with its review on `reviewer`.
 Which model and provider run each step,
 and how a stage switches the model on the session's conversation, is designed in
 [workflow-agent-selection.md](workflow-agent-selection.md).
@@ -614,46 +614,10 @@ stages:
 
 ### spec-driven
 
-```yaml
-id: spec-driven
-description: Requirements, design, and tasks — each approved — then implement the tasks one by one on this branch.
-stages:
-  - id: requirements
-    run:
-      prompt: >
-        Interview me as needed about the feature described below, then choose a short kebab-case slug and
-        write EARS-style user stories with acceptance criteria to docs/specs/<slug>/requirements.md.
-
-        {{run.prompt}}
-    outputs: { dir: text }
-    then:
-      ask: Approve the requirements in {{requirements.dir}}/requirements.md?
-      by: user
-      choices: { approve: design, revise: requirements }
-
-  - id: design
-    run: { prompt: "Write {{requirements.dir}}/design.md from the approved requirements." }
-    then:
-      ask: Approve the design in {{requirements.dir}}/design.md?
-      by: user
-      choices: { approve: tasks, revise: design }
-
-  - id: tasks
-    run:
-      prompt: Break the design into small, independently testable tasks in {{requirements.dir}}/tasks.md.
-    outputs: { tasks: list }
-    then:
-      ask: Approve the task list?
-      by: user
-      choices: { approve: implement, revise: tasks }
-
-  - id: implement
-    foreach: tasks.tasks
-    workflow: basic-task
-    args: { task: "{{item}} (per {{requirements.dir}}/design.md)" }
-    in: here
-    wait: done
-```
+The shipped text is [`src/Weavie.Workflows/BuiltIn/spec-driven.yaml`](../../src/Weavie.Workflows/BuiltIn/spec-driven.yaml): an interview, then a
+design, requirements and task list approved together in one question, then the same review, draft PR, video and
+watch stages as `basic-task`. The design is one plain-language page that says why; it goes in the repository's specs
+folder if it keeps one and in the run's documents otherwise.
 
 The shipped `spec-driven` repeats one `implement` stage over the approved task list with `foreach`, on this branch.
 

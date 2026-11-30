@@ -4,19 +4,22 @@ using Xunit;
 
 namespace Weavie.Workflows.Tests;
 
-// The shipped basic-task workflow, walked through its three routes with the decisions a model would give.
-public sealed class BasicTaskWorkflowTests : IDisposable {
+// The shipped workflows, walked through their routes with the decisions a model or the user would give.
+public sealed class BuiltInWorkflowTests : IDisposable {
 	private const string Pr = "https://github.com/acme/app/pull/7";
 
-	private readonly TempDirectory _dir = new("weavie-basic-task");
-	private readonly WorkflowTransitions _machine;
+	private readonly TempDirectory _dir = new("weavie-built-in-workflows");
 	private readonly string _report;
+	private WorkflowTransitions _machine;
 
-	public BasicTaskWorkflowTests() {
-		var definition = TestWorkflows.Catalog(_dir.Combine("worktree"), _dir.Combine("personal")).List().Single(entry => entry.Id == "basic-task").Definition!;
-		_machine = new WorkflowTransitions(definition, TestWorkflows.Environment(_dir.Combine("worktree"), _dir.Combine("documents")));
+	public BuiltInWorkflowTests() {
+		_machine = Machine("basic-task");
 		_report = _dir.WriteFile("documents/review.md", "- bug: open");
 	}
+
+	private WorkflowTransitions Machine(string id) => new(
+		TestWorkflows.Catalog(_dir.Combine("worktree"), _dir.Combine("personal")).List().Single(entry => entry.Id == id).Definition!,
+		TestWorkflows.Environment(_dir.Combine("worktree"), _dir.Combine("documents")));
 
 	public void Dispose() => _dir.Dispose();
 
@@ -31,8 +34,9 @@ public sealed class BasicTaskWorkflowTests : IDisposable {
 
 	private const string Task = "make the tab strip scroll";
 
-	private WorkflowRun Changed(string kind, string visible) => Complete(
-		_machine.Start(TestWorkflows.Start with { Prompt = new WorkflowPrompt { Text = Task, Images = [] } }).Run, new { kind, visible });
+	private WorkflowRun Started() => _machine.Start(TestWorkflows.Start with { Prompt = new WorkflowPrompt { Text = Task, Images = [] } }).Run;
+
+	private WorkflowRun Changed(string kind, string visible) => Complete(Started(), new { kind, visible });
 
 	[Fact]
 	public void ATrivialChangeSkipsTheReviewAndTheVideoAndEndsOnTheChecks() {
@@ -61,15 +65,33 @@ public sealed class BasicTaskWorkflowTests : IDisposable {
 		var run = Decide(Complete(Decide(Changed("bug fix", "none"), "yes"), new { report = new[] { _report } }), "fix");
 		Assert.Equal("address", run.Stage);
 
-		for (int pass = 0; pass < 2; pass++) {
-			run = Complete(run, new { });
-			Assert.Equal("recheck", run.Stage);
-			run = Decide(Complete(run, new { report = new[] { _report } }), "fix");
-			Assert.Equal("address", run.Stage);
-		}
+		run = Complete(run, new { });
+		Assert.Equal("recheck", run.Stage);
+		run = Decide(Complete(run, new { report = new[] { _report } }), "fix");
+		Assert.Equal("address", run.Stage);
 
 		run = Decide(Complete(Complete(run, new { }), new { report = new[] { _report } }), "fix");
 		Assert.NotNull(run.Asked);
 		Assert.Equal("draft-pr", _machine.Answer(run, "clean", "").Run.Stage);
+	}
+
+	[Fact]
+	public void SpecDrivenAsksOnceForTheDesignThenBuildsEachTaskAndReviewsWithoutAnotherQuestion() {
+		_machine = Machine("spec-driven");
+		string design = _dir.WriteFile("documents/design.md", "why"), requirements = _dir.WriteFile("documents/requirements.md", "what");
+		var run = Complete(Started(), new { });
+		Assert.Equal("plan", run.Stage);
+
+		run = Complete(run, new { design = new[] { design }, requirements = new[] { requirements }, tasks = new[] { "model", "view" }, visible = "none" });
+		Assert.Equal(["approve", "revise", "rethink"], run.Asked!.Choices);
+		run = _machine.Answer(run, "approve", "").Run;
+		Assert.Equal("implement 1/2", run.Path());
+
+		run = Complete(Complete(run, new { }), new { });
+		Assert.Equal("review", run.Stage);
+		run = Decide(Complete(run, new { report = new[] { _report } }), "clean");
+		Assert.Null(run.Asked);
+		Assert.Equal("draft-pr", run.Stage);
+		Assert.Equal("watch", Decide(Complete(run, new { pr = Pr }), "no").Stage);
 	}
 }

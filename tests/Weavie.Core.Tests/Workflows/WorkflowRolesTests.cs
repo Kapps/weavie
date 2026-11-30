@@ -56,9 +56,24 @@ public sealed class WorkflowRolesTests : IDisposable {
 
 	private readonly TempDirectory _dir = new("weavie-workflow-roles");
 
-	// The built-in spec-driven asks for planner, then builder.
-	private WorkflowDefinition Definition => new WorkflowCatalog(_dir.Path, _dir.Combine("personal"), _dir.Combine("repository"))
-		.List().Single(entry => entry.Id == "spec-driven").Definition!;
+	// A repository workflow that asks for planner, then builder.
+	private WorkflowDefinition Definition {
+		get {
+			_dir.WriteFile("repository/spec-driven.yaml", """
+				id: spec-driven
+				description: Plan it, then build it.
+				stages:
+				  - id: interview
+				    role: planner
+				    run: { prompt: "Plan {{run.prompt}}" }
+				  - id: implement
+				    role: builder
+				    run: { prompt: Build it. }
+				""");
+			return new WorkflowCatalog(_dir.Path, _dir.Combine("personal"), _dir.Combine("repository"))
+				.List().Single(entry => entry.Id == "spec-driven" && entry.ShadowedBy is null).Definition!;
+		}
+	}
 
 	public void Dispose() {
 		_roles.Dispose();
@@ -115,10 +130,10 @@ public sealed class WorkflowRolesTests : IDisposable {
 			Assert.Throws<WorkflowException>(() => _roles.Resolver().Resolve(Definition)).Message, StringComparison.Ordinal);
 
 		_roles.Models.Observe("fake-acp", [], AgentModelSource.Session);
-		Assert.Equal("Stage \"requirements\" runs on role \"planner\", but Fake fake-acp offers no model to choose.", _roles.Resolver().Read(Definition).Refusal);
+		Assert.Equal("Stage \"interview\" runs on role \"planner\", but Fake fake-acp offers no model to choose.", _roles.Resolver().Read(Definition).Refusal);
 
 		var terminal = _roles.Provider.Info with { Id = "claude", Name = "Claude Code", Capabilities = AgentProviderCapabilities.Terminal };
-		Assert.StartsWith("Stage \"requirements\" runs on role \"planner\", but Claude Code runs in a terminal", _roles.Resolver(terminal).Read(Definition).Refusal, StringComparison.Ordinal);
+		Assert.StartsWith("Stage \"interview\" runs on role \"planner\", but Claude Code runs in a terminal", _roles.Resolver(terminal).Read(Definition).Refusal, StringComparison.Ordinal);
 	}
 
 	private IReadOnlyList<WorkflowAgent> Pick(params (string Role, string Model)[] picks) => Pick(_roles.Resolver(), picks);
@@ -225,11 +240,11 @@ public sealed class WorkflowRolesTests : IDisposable {
 		_roles.Offer("alpha", "beta");
 		var terminal = _roles.Provider.Info with { Id = "claude", Name = "Claude Code", Capabilities = AgentProviderCapabilities.Terminal };
 		Assert.StartsWith(
-			"Stage \"requirements\" runs on role \"planner\", but Claude Code runs in a terminal",
+			"Stage \"interview\" runs on role \"planner\", but Claude Code runs in a terminal",
 			Assert.Throws<WorkflowException>(() => Pick(_roles.Resolver(terminal), ("planner", "beta"))).Message, StringComparison.Ordinal);
 		_roles.Models.Observe("fake-acp", [], AgentModelSource.Session);
 		Assert.Equal(
-			"Stage \"requirements\" runs on role \"planner\", but Fake fake-acp offers no model to choose.",
+			"Stage \"interview\" runs on role \"planner\", but Fake fake-acp offers no model to choose.",
 			Assert.Throws<WorkflowException>(() => Pick(("planner", "beta"))).Message);
 	}
 

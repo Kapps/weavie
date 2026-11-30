@@ -1,4 +1,4 @@
-import { type Accessor, createMemo, createSignal } from "solid-js";
+import { type Accessor, batch, createMemo, createSignal } from "solid-js";
 import type { AgentBlock, ClientSession } from "../bridge";
 import { latestFindingPrompt } from "./AgentPaneBlocks";
 import type { AgentTranscriptEntry, AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
@@ -64,7 +64,12 @@ export function createFindingNavigation(
       const index = all.findIndex((entry) => entry.id === selected());
       const from = index < 0 && direction < 0 ? 0 : index;
       const entry = all[(from + direction + all.length) % all.length]!;
-      show(entry.id);
+      batch(() => {
+        const previous = all[index];
+        if (previous && previous !== entry) findingOpen(session, previous.id)[1](false);
+        findingOpen(session, entry.id)[1](true);
+        show(entry.id);
+      });
       return true;
     },
     toggle(): boolean {

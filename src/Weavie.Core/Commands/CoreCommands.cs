@@ -1268,8 +1268,8 @@ public static partial class CoreCommands {
 		});
 
 		foreach (var (id, title, description, key, available) in new[] {
-			(PreviousAgentFinding, "Previous Finding", "Select and show the previous finding in the main transcript.", "alt+shift+up", "agentFindingsAvailable"),
-			(NextAgentFinding, "Next Finding", "Select and show the next finding in the main transcript.", "alt+shift+down", "agentFindingsAvailable"),
+			(PreviousAgentFinding, "Previous Finding", "Close the current finding and open the previous one in the main transcript.", "alt+shift+up", "agentFindingsAvailable"),
+			(NextAgentFinding, "Next Finding", "Close the current finding and open the next one in the main transcript.", "alt+shift+down", "agentFindingsAvailable"),
 			(ToggleAgentFinding, "Toggle Finding Evidence", "Expand or collapse the selected finding in the main transcript.", "alt+shift+enter", "agentFindingExpandable"),
 		}) {
 			registry.Register(new CommandDefinition {

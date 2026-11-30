@@ -102,22 +102,27 @@ test("each prompt selects its first finding and reading shortcuts keep the draft
   await first.getByRole("button", { expanded: false }).click();
   await draft.press("Alt+Shift+ArrowDown");
   await expect(second).toHaveAttribute("aria-current", "true");
-  await expect(second.getByRole("button", { expanded: false })).toHaveAttribute(
+  await expect(first.getByRole("button", { expanded: false })).toBeVisible();
+  await expect(second.getByRole("button", { expanded: true })).toHaveAttribute(
     "title",
     "Toggle Finding Evidence (Alt+Shift+Enter)",
   );
   await draft.press("Alt+Shift+Enter");
-  await expect(second.getByRole("button", { expanded: true })).toBeVisible();
+  await expect(second.getByRole("button", { expanded: false })).toBeVisible();
   await expect(draft).toBeFocused();
   await expect(draft).toHaveValue("unfinished draft");
   await draft.press("Alt+Shift+Enter");
-  await expect(second.getByRole("button", { expanded: false })).toBeVisible();
+  await expect(second.getByRole("button", { expanded: true })).toBeVisible();
   await draft.press("Alt+Shift+ArrowUp");
   await expect(first).toHaveAttribute("aria-current", "true");
+  await expect(first.getByRole("button", { expanded: true })).toBeVisible();
+  await expect(second.getByRole("button", { expanded: false })).toBeVisible();
   await prev.click();
   await expect(second).toHaveAttribute("aria-current", "true");
+  await expect(second.getByRole("button", { expanded: true })).toBeVisible();
   await next.click();
   await expect(first).toHaveAttribute("aria-current", "true");
+  await expect(second.getByRole("button", { expanded: false })).toBeVisible();
 
   await writeFile(
     join(weavie.home, ".weavie", "keybindings.json"),
@@ -151,6 +156,12 @@ test("each prompt selects its first finding and reading shortcuts keep the draft
   await expect(newest.locator(".agent-finding-toggle")).toHaveCount(0);
   await expect(draft).toHaveValue("typing while the first finding arrives");
   await expect(draft).toBeFocused();
+  await draft.press("Alt+Shift+ArrowUp");
+  const selected = surface.locator('.agent-finding[aria-current="true"]');
+  await expect(selected.getByRole("button", { expanded: true })).toBeVisible();
+  await draft.press("Alt+j");
+  await expect(newest).toHaveAttribute("aria-current", "true");
+  await expect(newest).not.toHaveAttribute("data-open");
 });
 
 test("a finding takes a comment whole, or on words highlighted in its detail", async ({ page }) => {

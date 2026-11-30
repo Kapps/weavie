@@ -14,8 +14,9 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   While following the agent, the pane holds that finding in view as output arrives. A pending request
   brings the pane back to the latest output. A reader who scrolls elsewhere keeps their place.
   The composer keeps keyboard focus. In the agent pane, Alt+Shift+Down and Alt+Shift+Up move through
-  the main transcript's findings in order, wrapping at either end. Alt+Shift+Enter opens or closes the
-  selected row's evidence. The pane header's arrows and the card's evidence button show the effective
+  the main transcript's findings in order, wrapping at either end. Each move closes the finding you leave
+  and opens the selected finding's evidence. Alt+Shift+Enter toggles that evidence.
+  The pane header's arrows and the card's evidence button show the effective
   shortcuts on hover. Pressing or focusing a card selects it, as does following a finding mention.
 - **Evidence** is, in this order: a call path, a chart, a table, then the agent's markdown.
 - **A call path** is the code that runs, as numbered frames in the order it runs. A frame shows what runs there

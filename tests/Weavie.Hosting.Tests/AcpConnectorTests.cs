@@ -172,7 +172,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 
 	[Fact]
 	public async Task ListsTheConnectorsWithNoTurn() {
-		var servers = await Helper.ListAsync(CancellationToken.None);
+		var servers = await Helper.ListAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
 
 		Assert.Equal([
 			new ConnectorServer("fake", ConnectorState.Connected, "1 tool", "mcp__fake__"),
@@ -238,7 +238,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 
 		Assert.Equal("The connector call passed its 2 s limit.", stalled.Detail);
 		Assert.Contains("fork held", Log());
-		await Helper.ListAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+		await Helper.ListAsync(TimeSpan.FromSeconds(30), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
 	}
 
 	[Fact]
@@ -282,7 +282,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 	}
 
 	[Fact]
-	public void TheDeadline_ClosesAdmissionBeforeTheTurnResumes() {
+	public void TheDeadline_ClosesAdmissionBeforeAnyOfItsCallbacksRun() {
 		using var limit = new CancellationTokenSource();
 		using var arguments = JsonDocument.Parse("{}");
 		// The session is reached only by a running prompt, and this turn never runs one.
@@ -294,9 +294,13 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 			 "options":[{"optionId":"allow","kind":"allow_once"},{"optionId":"reject","kind":"reject_once"}]}
 			""");
 
+		// Callbacks run newest first, so this one answers the request before any the turn could have registered.
+		string? answer = null;
+		limit.Token.Register(() => answer = turn.OnPermission(request.RootElement)["outcome"]?["optionId"]?.GetValue<string>());
+
 		limit.Cancel();
 
-		Assert.Equal("reject", turn.OnPermission(request.RootElement)["outcome"]?["optionId"]?.GetValue<string>());
+		Assert.Equal("reject", answer);
 	}
 
 	[Fact]
@@ -358,6 +362,30 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 	}
 
 	[Fact]
+	public async Task ListingTheConnectors_FailsAtItsDeadlineWhileTheBaseIsHeld() {
+		State("""{"mode":"hang"}""");
+		var held = Call(Echo, "{}", TimeSpan.FromSeconds(30));
+		await Wait.UntilAsync(() => Log().Contains("prompt s1 model=haiku effort=low mode=default"), TimeSpan.FromSeconds(10));
+
+		var refused = await Assert.ThrowsAsync<ConnectorException>(() => Helper.ListAsync(TimeSpan.FromSeconds(1), CancellationToken.None))
+			.WaitAsync(TimeSpan.FromSeconds(10));
+
+		Assert.Equal("Listing the connectors passed its 1 s limit.", refused.Message);
+		Assert.False(held.IsCompleted);
+	}
+
+	[Fact]
+	public async Task ABaseTurnTheAgentNeverEnds_RetiresTheHelperWhenItsCallGivesUp() {
+		State("""{"mode":"deaf-cancel"}""");
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}", TimeSpan.FromSeconds(1)));
+
+		Assert.Equal("The connector call passed its 1 s limit.", failure.Detail);
+		await LoggedAsync("cancel s1");
+		Assert.True(Helper.Failed);
+	}
+
+	[Fact]
 	public async Task AClosedForkLeavesNoEndpointBehind() {
 		await Call(Echo, "{}");
 
@@ -381,7 +409,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 			new AcpControlStore(new LocalFileSystem(), Path.Combine(_root.Path, "missing.json")),
 			_ => { }).OpenConnectorHelper(new InferenceProviderProfile { Model = "haiku", Effort = "low", FastMode = InferenceFastMode.Inherit }, Path.Combine(_root.Path, "missing"));
 
-		var refused = await Assert.ThrowsAsync<ConnectorException>(() => helper.ListAsync(CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(10));
+		var refused = await Assert.ThrowsAsync<ConnectorException>(() => helper.ListAsync(TimeSpan.FromSeconds(30), CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(10));
 
 		Assert.StartsWith("Missing ACP could not start the connector helper", refused.Message, StringComparison.Ordinal);
 		Assert.True(helper.Failed);

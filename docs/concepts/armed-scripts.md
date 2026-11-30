@@ -34,11 +34,13 @@ HTTP only, and revoking it waits for the calls it made to finish.
 - **Wakes.** `weavie call wake` gives the agent one turn headed **Script: name**. A non-zero exit or a run past its
   time limit stops the script and wakes the agent with the output tail; a run still going at the next tick wakes it
   once. Wakes wait while the agent works and arrive together in one turn; they stay saved until the agent has accepted
-  that turn. A wake is kept only while its script is live, and ending or replacing a script drops the wakes it left.
+  that turn. A wake is kept only while its script is live, and ending or replacing a script drops the wakes it left;
+  once a Stop returns, none of that script's wakes is sent.
 - **Re-arming.** Arming a name replaces that script without waiting; the new script's first run starts once the old
   run has ended, so a script can re-arm itself. It drops every pending wake of that name.
 - **Connector calls.** `callConnector` runs one connector (MCP) tool through a small-model helper agent named by the
   `inference.*` settings and returns its result with tokens and cost, which the script's tab shows per call.
+  `listConnectors` lists the connectors it reaches with no model. Both take a required `timeLimitSeconds`.
 
 ## Lifecycle
 
@@ -55,6 +57,10 @@ The Subagents roster lists each script with its schedule and a Stop icon; a row 
 description, text and kept runs (output, calls, wakes). Weavie keeps every live script and the `scripts.keptRuns` most
 recent ended ones. Stop Script from the palette asks which live script to stop; Show Scripts lists ended ones too.
 Scripts never make the session Waiting or hold an update.
+
+## Known limits
+
+- On Windows, a process the script starts in the moment before the run joins its job object can outlive Stop.
 
 See the [armed scripts design](../specs/token-free-waiting/design.md) and the
 [connector command design](../specs/token-free-waiting/connector.md).

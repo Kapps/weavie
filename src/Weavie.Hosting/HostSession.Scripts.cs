@@ -20,23 +20,13 @@ public sealed partial class HostSession {
 	/// <summary>The session's armed scripts.</summary>
 	internal ArmedScripts Scripts { get; }
 
-	// Wakes go only through admitted input, so a drain's freeze leaves them saved for after the restart. A delivery
-	// claims its batch, so another never sends it twice; they stay saved until the agent has accepted their turn, and a
-	// turn that could not be sent is tried again at the next status change.
+	// Wakes go only through admitted input, so a drain's freeze leaves them saved for after the restart. They stay saved
+	// until the agent has accepted their turn, and a turn that could not be sent is tried again at the next status change.
 	private IdleTurnDelivery<ScriptWakesDue> CreateScriptWakes(Action<bool, Action> acceptInput) => new(
 		Status,
 		new HashSet<SessionStatus> { SessionStatus.Idle, SessionStatus.Waiting },
 		_ => {
-			acceptInput(false, () => {
-				if (Scripts.ClaimWakes() is not { Count: > 0 } wakes) return;
-				try {
-					SendAgentInput(ScriptWakeTurn(wakes));
-				} catch {
-					Scripts.Unclaim(wakes);
-					throw;
-				}
-				Scripts.Delivered(wakes);
-			});
+			acceptInput(false, () => Scripts.Deliver(wakes => SendAgentInput(ScriptWakeTurn(wakes))));
 			return Task.CompletedTask;
 		},
 		(due, ex) => {

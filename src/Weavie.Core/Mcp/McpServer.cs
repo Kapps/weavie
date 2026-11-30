@@ -466,7 +466,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 				await HandleCallConnectorAsync(responder, args, idRaw, call, ct).ConfigureAwait(false);
 				break;
 			case ListConnectorsTool:
-				await HandleListConnectorsAsync(responder, idRaw, ct).ConfigureAwait(false);
+				await HandleListConnectorsAsync(responder, args, idRaw, ct).ConfigureAwait(false);
 				break;
 			case "addReviewHint":
 				await HandleAddReviewHintAsync(responder, args, idRaw, ct).ConfigureAwait(false);

@@ -155,11 +155,13 @@ root, CLI directory, kept-run count) and an `IScriptHost`. Tests build it throug
   the pane and queue protocols, session peers, the embedded guidance, and `protocol-types.ts`.
 - **Pane.** The row is headed **Script: name**. The prompt carries a guidance block as session messages do: this
   came from your armed script, not from the user.
-- **Delivery.** `IdleTurnDelivery` over Idle and Waiting (`HostSession.Workflow.cs:31`). The send reads the saved
-  `pendingWakes` no other delivery has claimed, submits them as one turn with a section per script, and removes
-  them by id only once the agent has accepted the turn. A send that fails (a terminal whose child is not running or
-  did not take every byte) returns them unclaimed and is tried again at the next status change, or at once when the
-  status changed while it ran.
+- **Delivery.** `IdleTurnDelivery` over Idle and Waiting (`HostSession.Workflow.cs:31`). `ArmedScripts.Deliver`
+  reads the saved `pendingWakes`, submits them as one turn with a section per script, and removes them only once the
+  agent has accepted the turn. A send that fails (a terminal whose child is not running or did not take every byte)
+  leaves them saved, and is tried again at the next status change, or at once when the status changed while it ran.
+  Deliveries and every change that drops wakes take turns on one semaphore, so a Stop, `/clear`, Rewind or re-arm
+  returns only after a delivery in progress has sent, and none of the wakes it dropped is ever sent. A drop waits for
+  it asynchronously, since a Rewind drops wakes under the agent's lock that the send needs.
 - **Ownership.** A wake carries its script's id and arming turn. It is saved only while that script is live, and
   ending a script (Stop, `/clear`, replacement) drops its pending wakes; a Rewind drops every wake whose arming turn
   it cuts, so a row pruned since leaves none behind. An arm reads its turn before it commits; one whose turn a Rewind

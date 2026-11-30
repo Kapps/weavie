@@ -78,6 +78,10 @@ An error after a turn ends with its usage, and usage is recorded on the call eit
 Scripts and agents may both call it. An agent calling it once before arming a script is the cheap way to check the
 arguments and see the result's shape.
 
+`listConnectors` takes one required argument, `timeLimitSeconds`, the deadline for starting the helper and reading its
+status; past it the call fails with "Listing the connectors passed its {n} s limit.", so no listing keeps a helper in
+use past its deadline.
+
 ## Ownership and lifecycle
 
 - **Owner.** `ConnectorCalls` in Core, host-wide, held in `HostServices` beside `AgentConsultation`
@@ -156,8 +160,9 @@ arguments and see the result's shape.
 - The connection opens one session at a time, so a fork the agent has not answered when the call gives up, at its
   deadline or its caller's cancellation, retires the helper and the next call builds a new one; the fork is closed once it settles. An open that fails leaves no
   endpoint behind.
-- A base turn the caller gave up on keeps the base, and its traffic, until the agent answers its prompt, so none of
-  it reaches the next turn.
+- A base prompt the caller gave up on keeps the base, and its traffic, until the agent answers it, so none of it
+  reaches the next turn. One the agent has not answered when its caller gives up retires the helper: the next call
+  builds a new one, and the old one is killed once its last call, each bounded by its deadline, returns.
 - A turn stops admitting permission requests once it is cancelled, refuses one, or has its result, and the instant its
   deadline fires, before anything awaiting it resumes. Every later request is rejected and is a refusal, and a
   refusal fails the call even when the allowed call succeeded.
@@ -268,7 +273,7 @@ These follow step 10 of the [armed scripts design](design.md).
 | Topic | Decision |
 |---|---|
 | `inference.enabled` | Does not gate `callConnector`; the call is explicit and returns its cost |
-| Finding tool names | A `listConnectors` tool returns each connector's state and tool names from the helper's status, with no model |
+| Finding tool names | A `listConnectors` tool, with a required `timeLimitSeconds`, returns each connector's state and tool prefix from the helper's status, with no model |
 | The first call's result stays in the base | Accepted; every later fork reads it from cache |
 
 ## Not verified

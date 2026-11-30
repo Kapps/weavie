@@ -173,7 +173,7 @@ public sealed class ConnectorCallsTests : IDisposable {
 			return next;
 		}
 
-		public Task<IReadOnlyList<ConnectorServer>> ListAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<ConnectorServer>>([]);
+		public Task<IReadOnlyList<ConnectorServer>> ListAsync(TimeSpan timeLimit, CancellationToken ct) => Task.FromResult<IReadOnlyList<ConnectorServer>>([]);
 
 		public ValueTask DisposeAsync() {
 			Disposed = true;

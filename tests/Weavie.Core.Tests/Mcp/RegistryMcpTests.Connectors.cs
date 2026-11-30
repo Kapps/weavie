@@ -88,11 +88,25 @@ public sealed partial class RegistryMcpTests {
 		await using var server = TestMcp.Server(Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store, connectors: connectors);
 		server.Start();
 
-		using var result = await CallToolAsync(server, Token, "listConnectors", "{}");
+		using var result = await CallToolAsync(server, Token, "listConnectors", """{"timeLimitSeconds":10}""");
 
 		Assert.Equal(
 			"""{"connectors":[{"name":"claude.ai Gmail","state":"needsAuthentication","detail":"","toolPrefix":"mcp__claude_ai_Gmail__"}]}""",
 			ToolText(result));
+		Assert.Equal([TimeSpan.FromSeconds(10)], connectors.Listings);
+	}
+
+	[Fact]
+	public async Task ListConnectors_RequiresATimeLimit() {
+		using var store = NewStore();
+		var connectors = new ScriptedConnectors(new ConnectorCallFailure { Detail = "unused", Usage = null, Cold = false });
+		await using var server = TestMcp.Server(Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store, connectors: connectors);
+		server.Start();
+
+		using var result = await CallToolAsync(server, Token, "listConnectors", "{}");
+
+		Assert.Equal("listConnectors requires 'timeLimitSeconds' (whole seconds, from 1 to 4294967).", ToolText(result));
+		Assert.Empty(connectors.Listings);
 	}
 
 	private sealed class ScriptedConnectors(ConnectorCallOutcome outcome) : IConnectorCalls {
@@ -103,8 +117,13 @@ public sealed partial class RegistryMcpTests {
 			return Task.FromResult(outcome);
 		}
 
-		public Task<IReadOnlyList<ConnectorServer>> ListAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<ConnectorServer>>([
-			new ConnectorServer("claude.ai Gmail", ConnectorState.NeedsAuthentication, "", "mcp__claude_ai_Gmail__"),
-		]);
+		public List<TimeSpan> Listings { get; } = [];
+
+		public Task<IReadOnlyList<ConnectorServer>> ListAsync(TimeSpan timeLimit, CancellationToken ct) {
+			Listings.Add(timeLimit);
+			return Task.FromResult<IReadOnlyList<ConnectorServer>>([
+				new ConnectorServer("claude.ai Gmail", ConnectorState.NeedsAuthentication, "", "mcp__claude_ai_Gmail__"),
+			]);
+		}
 	}
 }

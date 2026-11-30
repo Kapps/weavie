@@ -20,6 +20,9 @@ public interface IConnectorHelper : IAsyncDisposable {
 	/// <summary>Runs one call to the caller's deadline; throws only when <paramref name="ct"/> is cancelled.</summary>
 	Task<ConnectorCallOutcome> CallAsync(ConnectorCallRequest request, CancellationToken ct);
 
-	/// <summary>The connectors the agent reports, read with no model; throws <see cref="ConnectorException"/> when it can't.</summary>
-	Task<IReadOnlyList<ConnectorServer>> ListAsync(CancellationToken ct);
+	/// <summary>
+	/// The connectors the agent reports, read with no model by <paramref name="timeLimit"/>; throws
+	/// <see cref="ConnectorException"/> when it can't.
+	/// </summary>
+	Task<IReadOnlyList<ConnectorServer>> ListAsync(TimeSpan timeLimit, CancellationToken ct);
 }

@@ -9,8 +9,9 @@ namespace Weavie.AgentClientProtocol;
 /// <summary>
 /// The warm helper agent behind connector calls: one supervised process in an empty folder and its base session.
 /// A tool's first call runs in the base, alone, so the agent finds the tool there; later calls fork the base, run in
-/// parallel, and close their fork. Every wait a call makes ends at its deadline; the base stays held until the agent has
-/// answered the base's last prompt. See docs/specs/token-free-waiting/connector.md.
+/// parallel, and close their fork. Every wait a call or listing makes ends at its deadline; the base stays held until the
+/// agent has answered the base's last prompt, and one left unanswered when its caller gave up retires the helper.
+/// See docs/specs/token-free-waiting/connector.md.
 /// </summary>
 internal sealed class AcpConnectorHelper : IConnectorHelper {
 	private const int StderrTailLines = 12;
@@ -74,6 +75,9 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 			try {
 				if (!inBase) await AcpConnectorTurn.ReadyAsync(profile, request, token => profile.Dialect.StatusAsync(session, token), limit.Token, ct).ConfigureAwait(false);
 				return await turn.RunAsync(cold || inBase).ConfigureAwait(false);
+			} catch (OperationCanceledException) when (inBase) {
+				RetireIfUnanswered(root);
+				throw;
 			} finally {
 				if (turn.Found) lock (_gate) _found.Add(request.Tool);
 				if (inBase) _ = ReleaseBaseAsync(root);
@@ -82,7 +86,7 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 		} catch (ConnectorException ex) {
 			return Failure(ex.Message, cold);
 		} catch (OperationCanceledException) when (!ct.IsCancellationRequested) {
-			return Failure($"The connector call passed its {AcpConnectorTurn.Seconds(request)} s limit.", cold);
+			return Failure($"The connector call passed its {AcpConnectorTurn.Seconds(request.TimeLimit)} s limit.", cold);
 		} catch (AcpInferenceProfileException ex) {
 			return Failure(ex.Message, cold);
 		} catch (AcpRequestException ex) {
@@ -93,15 +97,14 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 		}
 	}
 
-	public async Task<IReadOnlyList<ConnectorServer>> ListAsync(CancellationToken ct) {
+	public async Task<IReadOnlyList<ConnectorServer>> ListAsync(TimeSpan timeLimit, CancellationToken ct) {
+		using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+		limit.CancelAfter(timeLimit);
 		try {
-			var (root, profile, _) = await StartedAsync(ct).ConfigureAwait(false);
-			await _base.WaitAsync(ct).ConfigureAwait(false);
-			try {
-				return await profile.Dialect.StatusAsync(root, ct).ConfigureAwait(false);
-			} finally {
-				_ = ReleaseBaseAsync(root);
-			}
+			var (root, profile, _) = await StartedAsync(limit.Token).ConfigureAwait(false);
+			return await BaseStatusAsync(root, profile, limit.Token).ConfigureAwait(false);
+		} catch (OperationCanceledException) when (!ct.IsCancellationRequested) {
+			throw new ConnectorException($"Listing the connectors passed its {AcpConnectorTurn.Seconds(timeLimit)} s limit.");
 		} catch (Exception ex) when (ex is (IOException or InvalidOperationException) and not AcpRequestException) {
 			Fail(ex);
 			throw new ConnectorException(Exited());
@@ -116,6 +119,9 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 		await _base.WaitAsync(ct).ConfigureAwait(false);
 		try {
 			return await profile.Dialect.StatusAsync(root, ct).ConfigureAwait(false);
+		} catch (OperationCanceledException) {
+			RetireIfUnanswered(root);
+			throw;
 		} finally {
 			_ = ReleaseBaseAsync(root);
 		}
@@ -148,6 +154,12 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 	private async Task ReleaseBaseAsync(AcpConnectorSession root) {
 		await root.Settled.ConfigureAwait(false);
 		_base.Release();
+	}
+
+	// A base prompt its caller gave up on may never be answered, and would hold the base for good, so the helper is
+	// retired: the next call builds a new one, and the agent is killed once this one's last call returns.
+	private void RetireIfUnanswered(AcpConnectorSession root) {
+		if (!root.Settled.IsCompleted) Fail(new TimeoutException($"{_definition.Name} had not answered a prompt when its caller gave up."));
 	}
 
 	private static ConnectorCallFailure Failure(string detail, bool cold) => new() { Detail = detail, Usage = null, Cold = cold };

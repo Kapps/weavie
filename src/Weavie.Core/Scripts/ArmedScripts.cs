@@ -21,8 +21,10 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	private readonly Lock _gate = new();
 	// The latest runner of each name, kept until its loop is over, so a successor of that name starts only after it.
 	private readonly Dictionary<string, ScriptRunner> _runners = new(StringComparer.Ordinal);
-	// Wakes a delivery has taken and not yet settled, so a second delivery never sends them again.
-	private readonly HashSet<string> _claimed = new(StringComparer.Ordinal);
+	// Held by a delivery from its read of the saved wakes until they are sent and dropped, and by each change that drops
+	// wakes, so a wake is either sent before its drop or never. A drop waits for it asynchronously: it may run under a
+	// lock the send needs.
+	private readonly SemaphoreSlim _delivery = new(1, 1);
 	// The first turn each rewind or clear cut, in order: an arm refuses to commit when a cut since it read its turn took it.
 	private readonly List<long> _cuts = [];
 	private ArmedScriptsDocument _document;
@@ -62,21 +64,21 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	}
 
 	/// <summary>
-	/// Takes the saved wakes no other delivery holds, oldest first. Each must be settled with <see cref="Delivered"/>
-	/// or, when its turn could not be sent, <see cref="Unclaim"/>.
+	/// Hands the saved wakes, oldest first, to <paramref name="send"/> and drops them once it returns; when it throws they
+	/// stay saved for the next delivery. Stopping, ending or replacing a script waits for a delivery in progress, so once
+	/// that returns none of its wakes is ever sent.
 	/// </summary>
-	public IReadOnlyList<ScriptWake> ClaimWakes() {
-		lock (_gate) {
-			List<ScriptWake> wakes = [.. _document.PendingWakes.Where(wake => !_claimed.Contains(wake.Id))];
-			foreach (var wake in wakes) _claimed.Add(wake.Id);
-			return wakes;
+	public void Deliver(Action<IReadOnlyList<ScriptWake>> send) {
+		ArgumentNullException.ThrowIfNull(send);
+		_delivery.Wait();
+		try {
+			var wakes = PendingWakes();
+			if (wakes.Count == 0) return;
+			send(wakes);
+			Commit(document => document with { PendingWakes = [.. document.PendingWakes.Except(wakes)] });
+		} finally {
+			_delivery.Release();
 		}
-	}
-
-	/// <summary>Returns <paramref name="wakes"/> to the next delivery after their turn could not be sent.</summary>
-	public void Unclaim(IReadOnlyList<ScriptWake> wakes) {
-		ArgumentNullException.ThrowIfNull(wakes);
-		lock (_gate) foreach (var wake in wakes) _claimed.Remove(wake.Id);
 	}
 
 	/// <summary>Starts each live script at its saved next run, or at once when that has passed, and re-queues saved wakes.</summary>
@@ -96,7 +98,7 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	/// Arms a script, replacing any of the same name and dropping every wake of that name. The replaced run is killed
 	/// without waiting: the new script's first run waits for it, so a script can re-arm itself.
 	/// </summary>
-	public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) {
+	public async Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(arming);
 		Validate(arming);
 		ct.ThrowIfCancellationRequested();
@@ -119,7 +121,7 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 			NextRun = now,
 			Runs = [],
 		};
-		Commit(document => {
+		await DropWakesAsync(document => {
 			ThrowIfClosedLocked();
 			if (_cuts.Skip(cuts).Any(cut => turn >= cut)) throw new ScriptException("The conversation was rewound; nothing was armed.");
 			replaced = _runners.GetValueOrDefault(name);
@@ -128,9 +130,9 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 				Scripts = [.. document.Scripts.Where(row => row.Name != name), script],
 				PendingWakes = [.. document.PendingWakes.Where(wake => wake.ScriptName != name)],
 			};
-		});
+		}, ct).ConfigureAwait(false);
 		if (replaced is not null) _ = replaced.EndAsync(stop: true);
-		return Task.FromResult(script);
+		return script;
 	}
 
 	/// <summary>
@@ -157,24 +159,14 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	public async Task EndAllAsync(string reason, CancellationToken ct) {
 		List<ScriptRunner> ended = [];
 		List<string> names = [];
-		Commit(document => {
+		await DropWakesAsync(document => {
 			_cuts.Add(long.MinValue);
 			names.AddRange(document.Scripts.Where(script => script.Live).Select(script => script.Name));
 			ended.AddRange(_runners.Values);
 			return ArmedScriptsDocument.Empty;
-		});
+		}, ct).ConfigureAwait(false);
 		await EndRunnersAsync(ended, stop: true).WaitAsync(ct).ConfigureAwait(false);
 		if (names.Count > 0) _host.Notify($"Ended scripts {string.Join(", ", names.Select(name => $"'{name}'"))}: {reason}.");
-	}
-
-	/// <summary>Drops <paramref name="wakes"/> from the saved queue once the agent has accepted them.</summary>
-	public void Delivered(IReadOnlyList<ScriptWake> wakes) {
-		ArgumentNullException.ThrowIfNull(wakes);
-		var ids = wakes.Select(wake => wake.Id).ToHashSet(StringComparer.Ordinal);
-		Commit(document => {
-			_claimed.ExceptWith(ids);
-			return document with { PendingWakes = [.. document.PendingWakes.Where(wake => !ids.Contains(wake.Id))] };
-		});
 	}
 
 	/// <summary>
@@ -255,7 +247,7 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	private async Task<(int Ended, string? Failure)> EndAsync(Func<ArmedScript, bool> ends, Func<ScriptWake, bool> forgets, CancellationToken ct) {
 		List<ScriptRunner> ended = [];
 		int live = 0;
-		string? failure = TryCommit(document => {
+		string? failure = await TryDropWakesAsync(document => {
 			HashSet<string> dropped = new(StringComparer.Ordinal);
 			var scripts = document.Scripts.Select(script => {
 				if (!script.Live || !ends(script)) return script;
@@ -265,7 +257,7 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 				return script with { State = ScriptState.Stopped, NextRun = null };
 			}).ToList();
 			return document with { Scripts = scripts, PendingWakes = [.. document.PendingWakes.Where(wake => !dropped.Contains(wake.ScriptId) && !forgets(wake))] };
-		});
+		}, ct).ConfigureAwait(false);
 		await EndRunnersAsync(ended, stop: true).WaitAsync(ct).ConfigureAwait(false);
 		return (live, failure);
 	}
@@ -274,6 +266,19 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 
 	private void Update(string id, Func<ArmedScript, ArmedScript> change) =>
 		Commit(document => document with { Scripts = [.. document.Scripts.Select(script => script.Id == id ? change(script) : script)] });
+
+	private async Task DropWakesAsync(Func<ArmedScriptsDocument, ArmedScriptsDocument> change, CancellationToken ct) {
+		if (await TryDropWakesAsync(change, ct).ConfigureAwait(false) is { } failure) _host.Notify(failure);
+	}
+
+	private async Task<string?> TryDropWakesAsync(Func<ArmedScriptsDocument, ArmedScriptsDocument> change, CancellationToken ct) {
+		await _delivery.WaitAsync(ct).ConfigureAwait(false);
+		try {
+			return TryCommit(change);
+		} finally {
+			_delivery.Release();
+		}
+	}
 
 	// Applies a change under the gate and saves it; a failed save is shown to the user, never thrown into a run.
 	private void Commit(Func<ArmedScriptsDocument, ArmedScriptsDocument> change) {

@@ -10,8 +10,8 @@ public interface IConnectorCalls {
 	/// <summary>Runs one call; throws only when <paramref name="ct"/> is cancelled.</summary>
 	Task<ConnectorCallOutcome> CallAsync(ConnectorCallRequest request, CancellationToken ct);
 
-	/// <summary>The connectors the helper agent reports; throws <see cref="ConnectorException"/> when it can't.</summary>
-	Task<IReadOnlyList<ConnectorServer>> ListAsync(CancellationToken ct);
+	/// <summary>The connectors the helper agent reports by <paramref name="timeLimit"/>; throws <see cref="ConnectorException"/> when it can't.</summary>
+	Task<IReadOnlyList<ConnectorServer>> ListAsync(TimeSpan timeLimit, CancellationToken ct);
 }
 
 /// <summary>
@@ -61,10 +61,10 @@ public sealed class ConnectorCalls : IConnectorCalls, IAsyncDisposable {
 	}
 
 	/// <inheritdoc/>
-	public async Task<IReadOnlyList<ConnectorServer>> ListAsync(CancellationToken ct) {
+	public async Task<IReadOnlyList<ConnectorServer>> ListAsync(TimeSpan timeLimit, CancellationToken ct) {
 		var lease = Acquire(_settings.RequireString(InferenceSettings.DefaultProvider));
 		try {
-			return await lease.Helper.ListAsync(ct).ConfigureAwait(false);
+			return await lease.Helper.ListAsync(timeLimit, ct).ConfigureAwait(false);
 		} finally {
 			Release(lease);
 		}
@@ -157,6 +157,6 @@ public sealed class ConnectorCalls : IConnectorCalls, IAsyncDisposable {
 		public Task<ConnectorCallOutcome> CallAsync(ConnectorCallRequest request, CancellationToken ct) =>
 			Task.FromResult<ConnectorCallOutcome>(new ConnectorCallFailure { Detail = Refusal, Usage = null, Cold = false });
 
-		public Task<IReadOnlyList<ConnectorServer>> ListAsync(CancellationToken ct) => throw new ConnectorException(Refusal);
+		public Task<IReadOnlyList<ConnectorServer>> ListAsync(TimeSpan timeLimit, CancellationToken ct) => throw new ConnectorException(Refusal);
 	}
 }

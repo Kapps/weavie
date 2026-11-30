@@ -9,7 +9,7 @@ namespace Weavie.FakeAcp;
 /// the JSON state file it names (re-read on every request) and reads what it did from <c>connector.log</c> beside it.
 /// State: <c>connectingPolls</c> (status reads per session that still say connecting), <c>server</c> (connected,
 /// needs-auth, failed, disabled), <c>mode</c> (ok, wrong-arguments, wrong-tool, no-tool, tool-error, hang, crash, lookup,
-/// lookup-no-id, unasked-tool, preallowed, no-call-id, slow-cancel, late-permission, extra-request, after-result), <c>agentName</c>, and
+/// lookup-no-id, unasked-tool, preallowed, no-call-id, slow-cancel, deaf-cancel, late-permission, extra-request, after-result), <c>agentName</c>, and
 /// the flags <c>stickyMode</c> (setting the mode changes nothing), <c>hangFork</c> (a fork is never answered),
 /// <c>reuseForkId</c> (a fork answers with the id <c>s2</c>) and <c>slowInitialize</c> (initialize takes 3 s).
 /// </summary>
@@ -74,7 +74,7 @@ internal static class ConnectorFake {
 				case "session/cancel": {
 						var session = Sessions[parameters.GetProperty("sessionId").GetString()!];
 						Log($"cancel {session.Id}");
-						if (session.Pending is not { } pending) break;
+						if (session.Pending is not { } pending || Text(state, "mode", "ok") == "deaf-cancel") break;
 						if (Text(state, "mode", "ok") == "late-permission") {
 							RequestPermission(session, "mcp__fake__echo", "fake: echo", JsonNode.Parse(session.Input)!, removeId: false);
 							break;
@@ -133,7 +133,7 @@ internal static class ConnectorFake {
 		}
 		var input = JsonNode.Parse(text[(text.IndexOf("\n\n", StringComparison.Ordinal) + 2)..])!;
 		session.Input = input.ToJsonString();
-		if (mode is "hang" or "slow-cancel" or "late-permission") return;
+		if (mode is "hang" or "slow-cancel" or "deaf-cancel" or "late-permission") return;
 		if (mode is "lookup" or "lookup-no-id") {
 			var lookup = ToolCall("lookup-1", "ToolSearch", "Search tools", "pending", new JsonObject());
 			var done = new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "lookup-1", ["status"] = "completed" };

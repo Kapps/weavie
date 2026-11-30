@@ -81,7 +81,7 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 		var wake = Assert.Single(_fixture.Host.Wakes);
 		Assert.Equal((wake, script.Id), (Assert.Single(_fixture.Scripts.PendingWakes()), wake.ScriptId));
 		Assert.StartsWith("Script 'build' failed: exit 2 after 3 s; it is stopped.\n\nLast 64 KB of 68.4 KB:\n", wake.Text, StringComparison.Ordinal);
-		_fixture.Scripts.Delivered([wake]);
+		_fixture.Scripts.Deliver(sent => Assert.Equal([wake], sent));
 		Assert.Empty(new ArmedScriptStore(new LocalFileSystem(), _fixture.StorePath).Document.PendingWakes);
 	}
 
@@ -320,17 +320,54 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 	}
 
 	[Fact]
-	public async Task AWakeDelivery_ClaimsItsBatch_SoASecondDeliveryNeverResendsIt_UntilItIsUnclaimed() {
+	public async Task AStopDuringADelivery_WaitsForItsSend_SoNoWakeIsSentAfterTheStopReturns() {
+		var script = await _fixture.ArmAsync("poll", 60, 30);
+		await _fixture.Process.NextAsync();
+		Assert.True(_fixture.Scripts.Wake(script, "one"));
+		var sending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		using var release = new ManualResetEventSlim();
+		List<string> sent = [];
+		var delivery = Task.Run(() => _fixture.Scripts.Deliver(wakes => {
+			sending.SetResult();
+			release.Wait();
+			sent.AddRange(wakes.Select(wake => wake.Text));
+		}));
+		await sending.Task;
+
+		var stop = _fixture.Scripts.StopAsync(script.Id, CancellationToken.None);
+
+		Assert.False(stop.IsCompleted);
+		Assert.True(_fixture.Script("poll").Live);
+		release.Set();
+		Assert.True(await stop);
+		await delivery;
+		Assert.Equal(["one"], sent);
+		Assert.Empty(_fixture.Scripts.PendingWakes());
+		_fixture.Scripts.Deliver(_ => Assert.Fail("A stopped script's wake was sent."));
+	}
+
+	[Fact]
+	public async Task AWakeStoppedBeforeItsDelivery_IsNeverSent() {
 		var script = await _fixture.ArmAsync("poll", 60, 30);
 		await _fixture.Process.NextAsync();
 		Assert.True(_fixture.Scripts.Wake(script, "one"));
 
-		var claimed = _fixture.Scripts.ClaimWakes();
-		Assert.True(_fixture.Scripts.Wake(script, "two"));
+		Assert.True(await _fixture.Scripts.StopAsync(script.Id, CancellationToken.None));
 
-		Assert.Equal(["two"], _fixture.Scripts.ClaimWakes().Select(wake => wake.Text));
-		_fixture.Scripts.Unclaim(claimed);
-		Assert.Equal(["one"], _fixture.Scripts.ClaimWakes().Select(wake => wake.Text));
+		_fixture.Scripts.Deliver(_ => Assert.Fail("A stopped script's wake was sent."));
+	}
+
+	[Fact]
+	public async Task ADeliveryWhoseSendFails_LeavesItsWakesSavedForTheNext() {
+		var script = await _fixture.ArmAsync("poll", 60, 30);
+		await _fixture.Process.NextAsync();
+		Assert.True(_fixture.Scripts.Wake(script, "one"));
+
+		Assert.Throws<InvalidOperationException>(() => _fixture.Scripts.Deliver(_ => throw new InvalidOperationException("no agent")));
+
+		List<string> sent = [];
+		_fixture.Scripts.Deliver(wakes => sent.AddRange(wakes.Select(wake => wake.Text)));
+		Assert.Equal(["one"], sent);
 	}
 
 	[Theory]
@@ -434,10 +471,8 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 		var script = await _fixture.ArmAsync("poll", 60, 30);
 		await _fixture.Process.NextAsync();
 		Assert.True(_fixture.Scripts.Wake(script, "one"));
-		var read = _fixture.Scripts.PendingWakes();
-		Assert.True(_fixture.Scripts.Wake(script, "two"));
 
-		_fixture.Scripts.Delivered(read);
+		_fixture.Scripts.Deliver(_ => Assert.True(_fixture.Scripts.Wake(script, "two")));
 
 		Assert.Equal(["two"], new ArmedScriptStore(new LocalFileSystem(), _fixture.StorePath).Document.PendingWakes.Select(wake => wake.Text));
 	}

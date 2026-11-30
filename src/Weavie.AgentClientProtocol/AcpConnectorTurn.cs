@@ -34,7 +34,7 @@ internal sealed class AcpConnectorTurn {
 
 	/// <summary>
 	/// A fork's turn is cancelled at the result; the base's runs to its end, so the conversation every fork copies is
-	/// whole. Admission closes the instant <paramref name="limit"/> fires, before anything awaiting it resumes.
+	/// whole. Admission closes the instant <paramref name="limit"/> is cancelled, before any of its callbacks run.
 	/// </summary>
 	public AcpConnectorTurn(AcpConnectorSession session, AcpConnectorProfile profile, ConnectorCallRequest request, bool inBase, CancellationToken limit) {
 		_session = session;
@@ -42,9 +42,6 @@ internal sealed class AcpConnectorTurn {
 		_request = request;
 		_cancelAtResult = !inBase;
 		_limit = limit;
-		limit.Register(() => {
-			lock (_gate) _admissionClosed = true;
-		});
 	}
 
 	/// <summary>Whether the model asked for the tool itself, so the agent has found it.</summary>
@@ -83,8 +80,8 @@ internal sealed class AcpConnectorTurn {
 	private static ConnectorCallFailure Failure(string detail, ConnectorUsage? usage, bool cold) =>
 		new() { Detail = detail, Usage = usage, Cold = cold };
 
-	/// <summary>The call's time limit in seconds, as its errors name it.</summary>
-	public static string Seconds(ConnectorCallRequest request) => request.TimeLimit.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture);
+	/// <summary>A time limit in seconds, as errors name it.</summary>
+	public static string Seconds(TimeSpan limit) => limit.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture);
 
 	/// <summary>
 	/// Waits until <paramref name="status"/> reports the tool's connector connected, polling to <paramref name="limit"/>.
@@ -109,9 +106,9 @@ internal sealed class AcpConnectorTurn {
 			} catch (OperationCanceledException) {
 				caller.ThrowIfCancellationRequested();
 				throw new ConnectorException(server is null
-					? $"No connector serves '{request.Tool}' after {Seconds(request)} s. Connected: "
+					? $"No connector serves '{request.Tool}' after {Seconds(request.TimeLimit)} s. Connected: "
 						+ string.Join(", ", servers.Where(candidate => candidate.State == ConnectorState.Connected).Select(candidate => candidate.Name)) + "."
-					: $"Connector '{server.Name}' was still connecting after {Seconds(request)} s.");
+					: $"Connector '{server.Name}' was still connecting after {Seconds(request.TimeLimit)} s.");
 			}
 		}
 	}
@@ -134,7 +131,7 @@ internal sealed class AcpConnectorTurn {
 		lock (_gate) {
 			Found |= target;
 			// Closed admission means the turn was cancelled or has its result, so it is already ending.
-			if (_admissionClosed) {
+			if (_admissionClosed || _limit.IsCancellationRequested) {
 				_refused ??= $"{_profile.AgentName} asked to run {title} once the call was over; Weavie refused it.";
 				return AcpPermissionOptions.Reject(parameters);
 			}

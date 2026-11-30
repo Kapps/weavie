@@ -9,8 +9,8 @@ The file order chapters replace is in [review-state.md](review-state.md). The re
 
 ## What the user sees
 
-- **A switch in the Changes heading chooses the order**: Files, Chapters, One Chapter. It belongs to the review it
-  is in and is remembered with it.
+- **A switch in the review's top bar chooses the order**: Files, Chapters, One Chapter. The bar stays in view while
+  the review scrolls, so the switch is always reachable. It belongs to the review it is in and is remembered with it.
 - **A setting chooses where the switch starts.** `review.order` is `files` (the default), `chapters`, or `chapter`.
   With `files`, no plan is made until the switch is moved.
 - **`files`** is the review as it is: the folder tree, then every file's diff in path order.
@@ -26,8 +26,12 @@ The file order chapters replace is in [review-state.md](review-state.md). The re
   is written until it is pressed.
 - **Keep Chapter** keeps every file in the chapter, collapses them, and scrolls to the next chapter's heading.
 - **The file map** is drawn in reading order, with a gap between chapters.
-- **While the plan is being made** the review shows files by path. A plan that fails says why in the Changes section
-  and the review stays in path order.
+- **While the plan is being made** the review stays on Files and fully usable. Beside the switch: a spinner on the
+  chosen position, "Making chapters" with the time so far, and Stop. A line runs along the bar's lower edge.
+- **When the plan is ready** the review switches to it if the user has not scrolled since asking. If they have, it
+  stays where they are reading, the bar says "Chapters ready", and the switch's chapter positions are marked; pressing
+  one shows the chapters at once.
+- **A plan that fails** says why beside the switch, and the review stays on Files.
 
 Chapters apply to a review of a pull request and to Diff Against. A review of an agent's own edits has no chapters.
 
@@ -95,6 +99,7 @@ All unbound. Each owns the review it was run from.
 | `weavie.review.keepChapter` | Keep Chapter, for the chapter under the review position |
 | `weavie.review.nextChapter`, `weavie.review.prevChapter` | Move to the next or previous chapter's heading |
 | `weavie.review.rebuildChapters` | Rebuild Chapters |
+| `weavie.review.stopChapters` | Stop Making Chapters |
 | `weavie.review.walkThroughConcept` | Walk Through, for a concept row |
 
 Walk Through starts a side conversation in the review's session with the concept's name, its sentence, and the

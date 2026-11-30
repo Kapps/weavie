@@ -60,6 +60,30 @@ test("a long reply yields to the first finding and the finding yields to an appr
   await expect(draft).toHaveValue("keep typing here");
 });
 
+test("scrolling back from a pinned finding preserves the unread output indicator", async ({
+  page,
+  openPanes,
+}) => {
+  const pane = await openPanes({ unread: agentTurns(30) });
+  await expect(pane.body.getByText("Answer 29", { exact: true })).toBeInViewport();
+  pin(pane, "first");
+  await expect(pane.body.locator('.agent-finding[aria-current="true"]')).toBeInViewport();
+  longReply(pane, "unread");
+  const latest = page.getByRole("button", { name: "Jump to latest" });
+  const end = pane.body.getByText("Paragraph 79 in unread.", { exact: true });
+  await expect(latest).toContainText("New output");
+  await expect(end).not.toBeInViewport();
+
+  const pinnedOffset = await pane.body.evaluate((element) => -element.scrollTop);
+  await wheelUp(pane, 360, pinnedOffset);
+  await expect(end).not.toBeInViewport();
+  await expect(latest).toContainText("New output");
+
+  await latest.click();
+  await expect(end).toBeInViewport();
+  await expect(latest).toHaveCount(0);
+});
+
 test("a finding stays visible as a fresh transcript grows and a steer starts a new selection", async ({
   page,
   openPanes,

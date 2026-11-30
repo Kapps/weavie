@@ -133,8 +133,8 @@ export function createAgentPaneScroll(
     }
     if (next === "reading") pickAnchor();
     batch(() => {
+      if (following()) setSeen(untrack(model.latestOutput));
       writeMode(next);
-      if (next !== "following") setSeen(untrack(model.latestOutput));
       syncHold();
     });
   };

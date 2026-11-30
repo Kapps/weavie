@@ -280,9 +280,12 @@ describe("toAgentTranscript", () => {
       { ...conversation, type: "error", text: "One operation failed" },
     ]);
 
-    expect(background[1]).toMatchObject({ kind: "aside", asideActive: true });
-    expect(input[1]).toMatchObject({ kind: "aside", asideActive: true });
-    expect(nonterminalError[1]).toMatchObject({ kind: "aside", asideActive: true });
+    for (const transcript of [background, input, nonterminalError])
+      expect(transcript[1]).toMatchObject({
+        kind: "aside",
+        asideActive: true,
+        asideReplyable: true,
+      });
   });
 
   it("uses the latest side turn for recoverable failure and reply state", () => {

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
@@ -170,6 +171,37 @@ test("a BTW finding update wraps its title and keeps comments and evidence in it
   await expect(reply).toHaveValue("unfinished side reply");
   await expect(chips).toHaveCount(2);
   await expect(surface.locator("[data-agent-composer] .agent-attachment-selection")).toHaveCount(0);
+});
+
+test("a finding comment steers its running BTW and leaves staged context in that reply", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "btw-finding-steering");
+  await submitAcpDraft(surface, `/btw ${pin("Two callers")}`);
+  const aside = surface.locator("[data-agent-aside]");
+  await expect(aside.locator(".agent-finding-title")).toHaveText("Two callers");
+  await aside.getByRole("button", { name: "Reply", exact: true }).click();
+  const reply = aside.getByRole("textbox", { name: "Reply to BTW" });
+  await reply.fill("hold");
+  await reply.press("Enter");
+  const held = join(sessionWorktrees(weavie.workspace)[0]!, "hold-started");
+  await expect.poll(() => existsSync(held)).toBe(true);
+
+  const comment = aside.getByRole("button", { name: "Comment on Finding" });
+  const dialog = page.getByRole("dialog", { name: "Comment on Finding" });
+  await comment.click();
+  await dialog.getByRole("textbox").fill("Keep for later");
+  await dialog.getByRole("button", { name: "Add to context" }).click();
+  const chip = aside.locator(".agent-attachment-selection");
+  await expect(chip).toContainText("Keep for later");
+  await comment.click();
+  await dialog.getByRole("textbox").fill("Check both callers");
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(
+    aside.locator(".agent-markdown", { hasText: "steered: Check both callers" }),
+  ).toContainText("Finding “Two callers” (cause)");
+  await expect(chip).toContainText("Keep for later");
 });
 
 test("a finding's id in a reply says what it found and shows its card, and only the primary conversation's", async ({

@@ -23,9 +23,7 @@ export function AgentAsideReply(props: {
     <Show
       when={asideReplyBlocked(props.entry) === null}
       fallback={
-        <Show
-          when={(!props.entry.asideActive || composer().state().error !== null) && unsentText()}
-        >
+        <Show when={unsentText()}>
           {(text) => (
             <div class="agent-aside-reply">
               <div role="status">{composer().state().error ?? asideReplyBlocked(props.entry)}</div>
@@ -37,13 +35,16 @@ export function AgentAsideReply(props: {
         </Show>
       }
     >
-      <AgentCardReplyBox
-        session={props.session}
-        composer={composer()}
-        label="Reply to BTW"
-        replyTitle="Reply"
-        hint={`Paste text or images${keyHint(CommandIds.agentPaste)}`}
-      />
+      {/* The idle card offers Reply. During a turn, attached context opens the same draft. */}
+      <Show when={!props.entry.asideActive || composer().state().replyOpen}>
+        <AgentCardReplyBox
+          session={props.session}
+          composer={composer()}
+          label="Reply to BTW"
+          replyTitle="Reply"
+          hint={`Paste text or images${keyHint(CommandIds.agentPaste)}`}
+        />
+      </Show>
     </Show>
   );
 }

@@ -120,6 +120,7 @@ test("a closed BTW keeps an open finding comment and recovers a send refused aft
   const row = { ...turn, type: "item-completed", blockId: id };
   host.publishAgentPaneBatch(session.address, [
     { ...turn, type: "side-conversation-started", status: "ready", text: "Side question" },
+    { ...turn, type: "turn-started" },
     { ...row, itemType: "block", itemId: "pin", category: "finding" },
     { ...row, itemType: "findingUpdate", itemId: "correction", text: "Another caller" },
   ]);
@@ -142,6 +143,8 @@ test("a closed BTW keeps an open finding comment and recovers a send refused aft
   const dialog = page.getByRole("dialog", { name: "Comment on Finding" });
   const draft = dialog.getByRole("textbox");
   const send = dialog.getByRole("button", { name: "Send", exact: true });
+  await expect(aside.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  await expect(comment).toBeEnabled();
   await comment.click();
   await draft.fill("First question");
   await draft.press("Enter");
@@ -150,9 +153,6 @@ test("a closed BTW keeps an open finding comment and recovers a send refused aft
 
   await comment.click();
   await draft.fill("Second question");
-  host.publishAgentPane(session.address, { ...turn, type: "turn-started" });
-  await expect(dialog.getByRole("status")).toContainText("This BTW is busy");
-  host.publishAgentPane(session.address, { ...turn, type: "turn-completed", status: "completed" });
   await expect(send).toBeEnabled();
   host.publishAgentPane(session.address, {
     ...turn,

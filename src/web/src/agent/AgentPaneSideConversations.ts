@@ -59,14 +59,13 @@ export function sideConversationState(messages: readonly AgentPaneUpdate[]): Sid
   return {
     active,
     failed: terminalFailed || (!active && latestTurnFailed),
-    replyable: !terminal && !active,
+    replyable: !terminal,
   };
 }
 
 /** Why this BTW cannot take a reply or a finding selection right now. */
 export function asideReplyBlocked(entry: AgentTranscriptEntry | undefined): string | null {
-  if (entry?.asideReplyable === true) return null;
-  return entry?.asideActive ? "This BTW is busy" : "This BTW is closed";
+  return entry?.asideReplyable === true ? null : "This BTW is closed";
 }
 
 export function sideConversationEntry(

@@ -128,17 +128,17 @@ their own equivalent (`PR_SET_PDEATHSIG` / a process group) — not yet wired.
 ## Short runs
 
 `ProcessCapture` (one short run whose exit code and output are the answer) starts each child with
-`OwnedProcess.StartGroup`, as the leader of a process group of its own: a Unix session (`posix_spawn` with
-`POSIX_SPAWN_SETSID` on Linux, the native spawn on macOS) or a Windows job. Cancelling a run kills every process
-in the group, including descendants that outlived their parent. Only a request with `GroupEndsOnExit` (an armed
-script's run) kills the group when the child exits; any other run leaves what the child started running, so a setup
-command can start a service. A process that starts a session of its own leaves the group. The Windows job exists
-before the child and the child is assigned as soon as it exists, or killed; `Process.Start` can't start it
-suspended, so a descendant it starts in that gap is outside the job.
+`OwnedProcess.Start`. Cancelling a run kills the child's process tree; the run reads its output until every holder
+closes it, so a setup command can leave a service running.
 
-A run waits for its output to end, except after its group was killed (on exit for a script, or on cancellation):
-then it hands over what is still buffered in the pipes and stops reading, so a process outside the group that holds
-a pipe never holds the run. Stdin is fed under the same cancellation, and a failure to read the output is thrown.
+A request with `GroupEndsOnExit` (an armed script's run) starts with `OwnedProcess.StartGroup` instead: the child
+leads a process group of its own (a Unix process group, set at spawn; a Windows job) with stdin closed. The shell's
+exit kills the group, and so do cancellation and a failed read or sink. Every writer left in the group is then dead,
+so the run waits for its pipes to end, bounded by its cancellation: a process that started a session of its own,
+and so left the group, holds the run only until it is cancelled, when the run disposes the pipes and finishes. The
+Windows job exists before the child, which is assigned as soon as it exists; a child that already exited keeps its
+exit code, and one that can't be assigned is killed. `Process.Start` can't start it suspended, so a descendant it
+starts in that gap of microseconds is outside the job.
 
 ## Follow-ups
 

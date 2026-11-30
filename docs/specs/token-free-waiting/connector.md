@@ -122,7 +122,8 @@ arguments and see the result's shape.
   match is allowed once; anything else is rejected. The tool has not run yet.
 - **Stream guard.** Every tool call on the turn's stream is checked. The asked-for tool may announce itself before
   its permission request, and the agent's own tool lookup (Claude: `ToolSearch`, which needs no approval) may run
-  under the non-empty id it was announced with.
+  under the non-empty id it was announced with: every update under an id the agent announced as its lookup is that
+  lookup.
   Any other tool call, or the asked-for tool running under an id Weavie did not allow, fails the call and cancels
   the turn at once.
 - **Result.** The completed tool update's content. A failed status is the tool-error case.
@@ -152,13 +153,14 @@ arguments and see the result's shape.
   copies a half-written conversation. A tool's first call waits for its connector holding the gate only for each
   status read, so a connector that never comes holds no other call. Every wait on it, and every open, profile and
   fork request, ends at the caller's deadline.
-- The connection opens one session at a time, so a fork the agent has not answered by the call's deadline retires
-  the helper and the next call builds a new one; the fork is closed once it settles. An open that fails leaves no
+- The connection opens one session at a time, so a fork the agent has not answered when the call gives up, at its
+  deadline or its caller's cancellation, retires the helper and the next call builds a new one; the fork is closed once it settles. An open that fails leaves no
   endpoint behind.
 - A base turn the caller gave up on keeps the base, and its traffic, until the agent answers its prompt, so none of
   it reaches the next turn.
-- A turn stops admitting permission requests once it is cancelled, passes its deadline, refuses one, or has its
-  result: every later request is rejected, and a refusal fails the call even when the allowed call succeeded.
+- A turn stops admitting permission requests once it is cancelled, refuses one, or has its result, and the instant its
+  deadline fires, before anything awaiting it resumes. Every later request is rejected and is a refusal, and a
+  refusal fails the call even when the allowed call succeeded.
 - The cancel at the deadline is sent without waiting for it, so an agent that stopped reading never holds the caller.
 - Cancelling the registry call (Stop, the script's time limit, a disconnect) cancels and closes that fork.
 - A closed session leaves only its id on the connection, so late traffic for it is dropped, and the agent may never

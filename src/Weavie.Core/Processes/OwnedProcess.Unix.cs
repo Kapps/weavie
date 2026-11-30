@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -8,18 +9,18 @@ using static Weavie.Core.Terminal.NativeMethods;
 namespace Weavie.Core.Processes;
 
 public sealed partial class OwnedProcess {
-	private static OwnedProcess StartUnix(ProcessStartInfo info, bool group, bool endsWithLeader) {
+	private static OwnedProcess StartUnix(ProcessStartInfo info, bool group) {
 		string command = info.FileName;
 		string directory = Path.Combine(System.Environment.CurrentDirectory, info.WorkingDirectory);
 		if (command.Contains('/', StringComparison.Ordinal)) {
-			return StartUnixCommand(info, Path.Combine(directory, command), group, endsWithLeader);
+			return StartUnixCommand(info, Path.Combine(directory, command), group);
 		}
 		Win32Exception? denied = null;
 		if (command.Length != 0 && info.Environment.TryGetValue("PATH", out string? path) && path is not null) {
 			foreach (string entry in path.Split(':')) {
 				string candidate = Path.Combine(directory, entry, command);
 				try {
-					return StartUnixCommand(info, candidate, group, endsWithLeader);
+					return StartUnixCommand(info, candidate, group);
 				} catch (Win32Exception ex) when (ex.NativeErrorCode is 2 or 13 or 20) {
 					if (ex.NativeErrorCode == 13) denied = ex;
 				}
@@ -29,27 +30,28 @@ public sealed partial class OwnedProcess {
 	}
 
 	// Both .NET and posix_spawnp otherwise search the parent PATH instead of the supplied child environment.
-	private static OwnedProcess StartUnixCommand(ProcessStartInfo info, string command, bool group, bool endsWithLeader) {
+	private static OwnedProcess StartUnixCommand(ProcessStartInfo info, string command, bool group) {
 		string original = info.FileName;
 		try {
 			info.FileName = command;
-			return OperatingSystem.IsMacOS() ? StartMac(info, group, endsWithLeader)
-				: group ? StartLinuxGroup(info, endsWithLeader)
+			return OperatingSystem.IsMacOS()
+				? StartMac(info, group)
+				: group ? StartLinuxGroup(info)
 				: new OwnedProcess(Process.Start(info) ?? throw new IOException($"Could not start '{command}'."));
 		} finally {
 			info.FileName = original;
 		}
 	}
 
-	// A child Weavie spawned natively in a session of its own; its exit is observed without reaping, so the group it
-	// leads can be ended while its id is still reserved.
-	private OwnedProcess(int pid, int input, int output, int error, ProcessStartInfo info, bool group, bool endsWithLeader) {
+	// A natively spawned child: every macOS child, and a Linux group leader. Its exit is observed before it is reaped,
+	// so the group it leads is ended while its id still names that group. A group's output is a pipe stream, whose
+	// pending read its disposal ends.
+	private OwnedProcess(int pid, int input, int output, int error, ProcessStartInfo info, bool group) {
 		Id = pid;
 		_group = group;
-		_endsWithLeader = endsWithLeader;
 		StandardInput = new StreamWriter(OpenPipe(input, FileAccess.Write), info.StandardInputEncoding ?? new UTF8Encoding(false)) { AutoFlush = true };
-		StandardOutput = new StreamReader(OpenPipe(output, FileAccess.Read), info.StandardOutputEncoding ?? Encoding.UTF8);
-		StandardError = new StreamReader(OpenPipe(error, FileAccess.Read), info.StandardErrorEncoding ?? Encoding.UTF8);
+		StandardOutput = new StreamReader(group ? OpenReadPipe(output) : OpenPipe(output, FileAccess.Read), info.StandardOutputEncoding ?? Encoding.UTF8);
+		StandardError = new StreamReader(group ? OpenReadPipe(error) : OpenPipe(error, FileAccess.Read), info.StandardErrorEncoding ?? Encoding.UTF8);
 		if (!info.RedirectStandardInput) StandardInput.Close();
 		new Thread(WaitNative) { IsBackground = true, Name = $"weavie-process-{pid}" }.Start();
 	}
@@ -57,26 +59,24 @@ public sealed partial class OwnedProcess {
 	private static FileStream OpenPipe(int fd, FileAccess access) =>
 		new(new SafeFileHandle(fd, ownsHandle: true), access);
 
-	private static IEnumerable<string> EnvironmentBlock(ProcessStartInfo info) =>
-		info.Environment.Where(pair => pair.Value is not null).Select(pair => $"{pair.Key}={pair.Value}");
+	private static AnonymousPipeClientStream OpenReadPipe(int fd) =>
+		new(PipeDirection.In, new SafePipeHandle(fd, ownsHandle: true));
 
 	private void WaitNative() {
-		int rc = OperatingSystem.IsMacOS() ? WaitMac(Id) : WaitLinux(Id);
+		int rc = OperatingSystem.IsMacOS() ? weavie_process_wait(Id) : WaitLinux(Id);
 		lock (_gate) {
 			int code = 0;
 			if (rc == 0) {
-				if (_endsWithLeader) EndGroupLocked();
-				rc = OperatingSystem.IsMacOS() ? ReapMac(Id, out code) : ReapLinux(Id, out code);
+				if (_group) EndGroupLocked();
+				rc = OperatingSystem.IsMacOS() ? weavie_process_reap(Id, out code) : ReapLinux(Id, out code);
 			}
 			if (rc == 0) _exit.TrySetResult(code);
 			else _exit.TrySetException(new Win32Exception(-rc, $"Could not reap child {Id}."));
 		}
 	}
 
-	// The leader is unreaped while this runs, so its id still names only its own group.
-	private void EndUnixGroupLocked() => kill(-Id, SIGKILL);
-
-	private static unsafe OwnedProcess StartLinuxGroup(ProcessStartInfo info, bool endsWithLeader) {
+	// A new process group, not a session, so the child keeps the host's controlling terminal as any other child does.
+	private static unsafe OwnedProcess StartLinuxGroup(ProcessStartInfo info) {
 		if (info.Arguments.Length != 0) {
 			throw new ArgumentException("Owned children use ArgumentList, not an unparsed argument string.", nameof(info));
 		}
@@ -102,13 +102,13 @@ public sealed partial class OwnedProcess {
 				// .NET ignores SIGPIPE, and an ignored signal survives exec; the child gets every default back.
 				sigfillset(out var all);
 				posix_spawnattr_setsigdefault(attr, ref all);
-				posix_spawnattr_setflags(attr, (short)(POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF));
+				posix_spawnattr_setflags(attr, (short)(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF));
 				using var argv = new NativeUtf8Array([info.FileName, .. info.ArgumentList]);
 				using var envp = new NativeUtf8Array(EnvironmentBlock(info));
 				int rc = posix_spawn(out int pid, info.FileName, actions, attr, argv.Pointer, envp.Pointer);
 				if (rc != 0) throw new Win32Exception(rc, $"Could not start '{info.FileName}' (errno {rc}).");
 				started = true;
-				return new OwnedProcess(pid, pipes[1], pipes[2], pipes[4], info, group: true, endsWithLeader);
+				return new OwnedProcess(pid, pipes[1], pipes[2], pipes[4], info, group: true);
 			} finally {
 				posix_spawn_file_actions_destroy(actions);
 				posix_spawnattr_destroy(attr);
@@ -122,6 +122,9 @@ public sealed partial class OwnedProcess {
 			}
 		}
 	}
+
+	private static IEnumerable<string> EnvironmentBlock(ProcessStartInfo info) =>
+		info.Environment.Where(pair => pair.Value is not null).Select(pair => $"{pair.Key}={pair.Value}");
 
 	private static unsafe int WaitLinux(int pid) {
 		byte* info = stackalloc byte[128];

@@ -272,6 +272,48 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 	}
 
 	[Fact]
+	public async Task ARequestAfterTheResult_IsRefusedAndFailsTheCall() {
+		State("""{"mode":"after-result"}""");
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}"));
+
+		Assert.Equal("Fake ACP asked to run fake: echo once the call was over; Weavie refused it.", failure.Detail);
+		Assert.Equal(["permission s1 allow", "permission s1 reject"], Log().Where(line => line.StartsWith("permission", StringComparison.Ordinal)));
+	}
+
+	[Fact]
+	public void TheDeadline_ClosesAdmissionBeforeTheTurnResumes() {
+		using var limit = new CancellationTokenSource();
+		using var arguments = JsonDocument.Parse("{}");
+		// The session is reached only by a running prompt, and this turn never runs one.
+		var turn = new AcpConnectorTurn(null!,
+			new AcpConnectorProfile("Fake ACP", new InferenceProviderProfile { Model = "haiku", Effort = "low", FastMode = InferenceFastMode.Inherit }, ClaudeConnectorDialect.Instance),
+			new ConnectorCallRequest(Echo, arguments.RootElement.Clone(), TimeSpan.FromSeconds(30)), inBase: false, limit.Token);
+		using var request = JsonDocument.Parse("""
+			{"toolCall":{"toolCallId":"call-1","rawInput":{},"_meta":{"claudeCode":{"toolName":"mcp__fake__echo"}}},
+			 "options":[{"optionId":"allow","kind":"allow_once"},{"optionId":"reject","kind":"reject_once"}]}
+			""");
+
+		limit.Cancel();
+
+		Assert.Equal("reject", turn.OnPermission(request.RootElement)["outcome"]?["optionId"]?.GetValue<string>());
+	}
+
+	[Fact]
+	public async Task CancellingTheCallerDuringAnUnansweredForkOpen_RetiresTheHelper() {
+		await Call(Echo, "{}");
+		State("""{"hangFork":true}""");
+		using var stop = new CancellationTokenSource();
+		var call = Call(Echo, "{}", TimeSpan.FromSeconds(30), stop.Token);
+		await LoggedAsync("fork held");
+
+		await stop.CancelAsync();
+
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call).WaitAsync(TimeSpan.FromSeconds(10));
+		Assert.True(Helper.Failed);
+	}
+
+	[Fact]
 	public async Task AToolLookupWithNoToolCallId_IsNotExempt() {
 		State("""{"mode":"lookup-no-id"}""");
 

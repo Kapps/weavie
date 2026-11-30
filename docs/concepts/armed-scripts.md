@@ -4,9 +4,9 @@ An armed script is a shell script an agent hands to Weavie with `armScript`, to 
 model. Waiting, polling and refreshing a block cost no tokens; the agent spends a turn only when the script wakes it.
 A session owns its scripts (`HostSession.Scripts`, saved in the workspace's `armed-scripts.json`); each run is one
 short shell child in the session's worktree, leading a process group of its own. The run ends when the shell exits,
-and anything it left running is killed then, as on Stop or the time limit; the run keeps what the group wrote and
-never waits on a process that left the group. An interval or time limit is at most
-4,294,967 s (about 49 days).
+and anything it left running is killed then, as on Stop or the time limit; the run reads the group's output to its
+end, and a process that left the group holds it only until the run is stopped or passes its limit. An interval or
+time limit is at most 4,294,967 s (about 49 days).
 
 ```mermaid
 flowchart LR
@@ -36,7 +36,7 @@ HTTP only, and revoking it waits for the calls it made to finish.
   once. Wakes wait while the agent works and arrive together in one turn; they stay saved until the agent has accepted
   that turn. A wake is kept only while its script is live, and ending or replacing a script drops the wakes it left.
 - **Re-arming.** Arming a name replaces that script without waiting; the new script's first run starts once the old
-  run has ended, so a script can re-arm itself.
+  run has ended, so a script can re-arm itself. It drops every pending wake of that name.
 - **Connector calls.** `callConnector` runs one connector (MCP) tool through a small-model helper agent named by the
   `inference.*` settings and returns its result with tokens and cost, which the script's tab shows per call.
 
@@ -48,7 +48,7 @@ HTTP only, and revoking it waits for the calls it made to finish.
 | Worker restart, auto-update | Re-armed from disk; an overdue script runs once at load |
 | Unload | Asks "Pause scripts?"; from that check nothing can be armed until the unload ends; paused scripts resume on load |
 | `/clear` | All end, with their pending wakes |
-| Rewind | Those armed in the dropped turns end, and their pending wakes are dropped |
+| Rewind | Those armed in the dropped turns end, and their pending wakes are dropped; an arm from a dropped turn still in flight is refused |
 | Delete | Their saved file is deleted |
 
 The Subagents roster lists each script with its schedule and a Stop icon; a row opens the script's tab with its

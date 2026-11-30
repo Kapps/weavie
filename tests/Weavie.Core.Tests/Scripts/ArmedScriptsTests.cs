@@ -286,6 +286,40 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 	}
 
 	[Fact]
+	public async Task AnArmThatReadItsTurnBeforeARewindCutIt_IsRefused_ButALaterArmInThatTurnIsNot() {
+		_fixture.Host.Turn = 3;
+		using var held = new SemaphoreSlim(0);
+		_fixture.Host.HeldTurnRead = held;
+		var arming = Task.Run(() => _fixture.ArmAsync("late", 60, 30));
+		Assert.True(await _fixture.Host.TurnRead.WaitAsync(TimeSpan.FromSeconds(5)));
+
+		await _fixture.Scripts.EndArmedFromAsync(2, CancellationToken.None);
+		held.Release();
+
+		var refused = await Assert.ThrowsAsync<ScriptException>(() => arming);
+		Assert.Equal("The conversation was rewound; nothing was armed.", refused.Message);
+		Assert.Empty(_fixture.Scripts.Snapshot());
+		_fixture.Host.HeldTurnRead = null;
+		await _fixture.ArmAsync("late", 60, 30);
+		await Wait.UntilAsync(() => _fixture.Scripts.Snapshot() is [{ Name: "late", State: ScriptState.Running }]);
+	}
+
+	[Fact]
+	public async Task ReArmingAName_DropsTheWakesOfItsPrunedEarlierRows() {
+		using (var one = JsonDocument.Parse("1")) _fixture.Settings.Set(ScriptSettings.KeptRuns, one.RootElement);
+		await _fixture.ArmAsync("build", null, 30);
+		(await _fixture.Process.NextAsync()).End(2);
+		await Wait.UntilAsync(() => _fixture.Scripts.PendingWakes().Count == 1);
+		await _fixture.ArmAsync("other", null, 30);
+		(await _fixture.Process.NextAsync()).End(0);
+		await Wait.UntilAsync(() => _fixture.Scripts.Snapshot() is [{ Name: "other", State: ScriptState.Done }]);
+
+		await _fixture.ArmAsync("build", null, 30);
+
+		Assert.Empty(_fixture.Scripts.PendingWakes());
+	}
+
+	[Fact]
 	public async Task AWakeDelivery_ClaimsItsBatch_SoASecondDeliveryNeverResendsIt_UntilItIsUnclaimed() {
 		var script = await _fixture.ArmAsync("poll", 60, 30);
 		await _fixture.Process.NextAsync();

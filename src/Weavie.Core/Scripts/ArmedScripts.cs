@@ -23,6 +23,8 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	private readonly Dictionary<string, ScriptRunner> _runners = new(StringComparer.Ordinal);
 	// Wakes a delivery has taken and not yet settled, so a second delivery never sends them again.
 	private readonly HashSet<string> _claimed = new(StringComparer.Ordinal);
+	// The first turn each rewind or clear cut, in order: an arm refuses to commit when a cut since it read its turn took it.
+	private readonly List<long> _cuts = [];
 	private ArmedScriptsDocument _document;
 	private bool _disposed;
 	private bool _closed;
@@ -91,8 +93,8 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	}
 
 	/// <summary>
-	/// Arms a script, replacing any of the same name and dropping its wakes. The replaced run is killed without waiting:
-	/// the new script's first run waits for it, so a script can re-arm itself.
+	/// Arms a script, replacing any of the same name and dropping every wake of that name. The replaced run is killed
+	/// without waiting: the new script's first run waits for it, so a script can re-arm itself.
 	/// </summary>
 	public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(arming);
@@ -100,6 +102,9 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 		ct.ThrowIfCancellationRequested();
 		string name = arming.Name.Trim();
 		var now = _environment.Time.GetUtcNow();
+		int cuts;
+		lock (_gate) cuts = _cuts.Count;
+		long turn = _host.CurrentTurnId();
 		ScriptRunner? replaced = null;
 		var script = new ArmedScript {
 			Id = NewId(),
@@ -108,7 +113,7 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 			Script = arming.Script,
 			IntervalSeconds = arming.IntervalSeconds,
 			TimeLimitSeconds = arming.TimeLimitSeconds,
-			ArmedTurn = _host.CurrentTurnId(),
+			ArmedTurn = turn,
 			State = ScriptState.Armed,
 			Failure = null,
 			NextRun = now,
@@ -116,12 +121,12 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 		};
 		Commit(document => {
 			ThrowIfClosedLocked();
-			var old = document.Scripts.Where(row => row.Name == name).Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
+			if (_cuts.Skip(cuts).Any(cut => turn >= cut)) throw new ScriptException("The conversation was rewound; nothing was armed.");
 			replaced = _runners.GetValueOrDefault(name);
 			StartLocked(script, now);
 			return document with {
 				Scripts = [.. document.Scripts.Where(row => row.Name != name), script],
-				PendingWakes = [.. document.PendingWakes.Where(wake => !old.Contains(wake.ScriptId))],
+				PendingWakes = [.. document.PendingWakes.Where(wake => wake.ScriptName != name)],
 			};
 		});
 		if (replaced is not null) _ = replaced.EndAsync(stop: true);
@@ -142,6 +147,7 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 
 	/// <summary>Stops every live script armed in <paramref name="turn"/> or later, as a Rewind before that turn requires, and drops their wakes.</summary>
 	public async Task EndArmedFromAsync(long turn, CancellationToken ct) {
+		lock (_gate) _cuts.Add(turn);
 		if ((await EndAsync(script => script.ArmedTurn >= turn, wake => wake.ArmedTurn >= turn, ct).ConfigureAwait(false)).Failure is { } failure) {
 			_host.Notify(failure);
 		}
@@ -152,6 +158,7 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 		List<ScriptRunner> ended = [];
 		List<string> names = [];
 		Commit(document => {
+			_cuts.Add(long.MinValue);
 			names.AddRange(document.Scripts.Where(script => script.Live).Select(script => script.Name));
 			ended.AddRange(_runners.Values);
 			return ArmedScriptsDocument.Empty;

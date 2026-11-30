@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace Weavie.Core.Processes;
 
 public sealed partial class OwnedProcess {
-	private static OwnedProcess StartMac(ProcessStartInfo info, bool group, bool endsWithLeader) {
+	private static OwnedProcess StartMac(ProcessStartInfo info, bool group) {
 		if (info.Arguments.Length != 0) {
 			throw new ArgumentException("Owned children use ArgumentList, not an unparsed argument string.", nameof(info));
 		}
@@ -14,12 +14,8 @@ public sealed partial class OwnedProcess {
 		int rc = weavie_process_spawn(info.FileName, argv.Pointer, envp.Pointer, info.WorkingDirectory,
 			out int input, out int output, out int error, out int pid);
 		if (rc != 0) throw new Win32Exception(-rc, $"Could not start '{info.FileName}' (errno {-rc}).");
-		return new OwnedProcess(pid, input, output, error, info, group, endsWithLeader);
+		return new OwnedProcess(pid, input, output, error, info, group);
 	}
-
-	private static int WaitMac(int pid) => weavie_process_wait(pid);
-
-	private static int ReapMac(int pid, out int code) => weavie_process_reap(pid, out code);
 
 	[LibraryImport("libweavie_pty", StringMarshalling = StringMarshalling.Utf8)]
 	private static partial int weavie_process_spawn(string path, nint argv, nint envp, string cwd,

@@ -23,7 +23,7 @@ internal static class ChildProcessJob {
 
 		WindowsJob? job = null;
 		try {
-			job = WindowsJob.Create(killOnClose: true);
+			job = WindowsJob.Create();
 			// Nested jobs (Windows 8+) let this succeed even under a debugger's job: we nest, and our kill-on-close
 			// still governs our children.
 			job.AssignCurrentProcess();

@@ -26,7 +26,7 @@ public static class ProcessCapture {
 	public static ActivitySource Activities { get; } = new("Weavie.Processes");
 
 	/// <summary>
-	/// Runs <paramref name="request"/> to completion. If <paramref name="ct"/> fires first the child's process group
+	/// Runs <paramref name="request"/> to completion. If <paramref name="ct"/> fires first the child's process tree
 	/// is killed and a <see cref="ProcessCanceledException"/> carries out what it had printed.
 	/// </summary>
 	public static async Task<ProcessCaptureResult> RunAsync(ProcessCaptureRequest request, CancellationToken ct) {
@@ -41,14 +41,16 @@ public static class ProcessCapture {
 
 	/// <summary>
 	/// Runs <paramref name="request"/> to completion, handing <paramref name="sink"/> each chunk of output as it
-	/// arrives. The child leads a process group of its own. The run ends once the child has exited and its output is
-	/// read: to its end, or, when <see cref="ProcessCaptureRequest.GroupEndsOnExit"/> kills what the child left running,
-	/// up to what the group wrote. If <paramref name="ct"/> fires first the whole group is killed, what it wrote is
-	/// handed over, and an <see cref="OperationCanceledException"/> is thrown. A failure to read the output is thrown.
+	/// arrives. If <paramref name="ct"/> fires first the child's process tree is killed and, once the sink holds all
+	/// the child printed, an <see cref="OperationCanceledException"/> is thrown. A
+	/// <see cref="ProcessCaptureRequest.GroupEndsOnExit"/> run ends as that property describes.
 	/// </summary>
 	public static async Task<ProcessExit> RunAsync(ProcessCaptureRequest request, IProcessOutputSink sink, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(request);
 		ArgumentNullException.ThrowIfNull(sink);
+		if (request.GroupEndsOnExit && request.StandardInput.Length != 0) {
+			throw new ArgumentException("A run whose group ends on exit closes stdin; it takes no input.", nameof(request));
+		}
 		// Tags go in at creation so a listener sees them when the run starts, not only when it stops.
 		using var activity = Activities.HasListeners()
 			? Activities.StartActivity(request.FileName, ActivityKind.Internal, default(ActivityContext), [
@@ -58,38 +60,73 @@ public static class ProcessCapture {
 			: null;
 		OwnedProcess process;
 		try {
-			process = OwnedProcess.StartGroup(StartInfo(request), request.GroupEndsOnExit);
+			process = request.GroupEndsOnExit ? OwnedProcess.StartGroup(StartInfo(request)) : OwnedProcess.Start(StartInfo(request));
 		} catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException) {
 			return new ProcessExit(-1, ex);
 		}
 
 		using (process) {
-			// A pipe read is not interruptible, so the pumps take no token. Draining stdout and stderr together is the
-			// point of this type — reading one at a time, or only after the child exits, deadlocks as soon as the other's
-			// buffer fills. A process outside the group can hold a pipe open, so no wait counts on the pipe's end alone.
+			if (request.GroupEndsOnExit) return await RunGroupAsync(process, new Delivery(sink), ct).ConfigureAwait(false);
+			// None of the three pipes takes the caller's token: a pipe read is not interruptible, so killing the child
+			// is what closes them and ends the reads. Draining stdout and stderr together is the point of this type —
+			// reading one at a time, or only after the child exits, deadlocks as soon as the other's buffer fills.
 			var stdin = FeedAsync(process.StandardInput, request.StandardInput);
 			var delivery = new Delivery(sink);
-			Pump[] pumps = [
-				new(process.StandardOutput.BaseStream, ProcessOutputStream.Out, delivery),
-				new(process.StandardError.BaseStream, ProcessOutputStream.Error, delivery),
-			];
+			var output = Task.WhenAll(
+				PumpAsync(process.StandardOutput.BaseStream, ProcessOutputStream.Out, delivery),
+				PumpAsync(process.StandardError.BaseStream, ProcessOutputStream.Error, delivery));
 			try {
 				await process.WaitForExitAsync(ct).ConfigureAwait(false);
-				await (request.GroupEndsOnExit ? SettleAsync(pumps) : Task.WhenAll(pumps.Select(pump => pump.Completion))).WaitAsync(ct).ConfigureAwait(false);
-				await stdin.WaitAsync(ct).ConfigureAwait(false);
 			} catch (OperationCanceledException) {
-				KillGroup(process);
+				KillTree(process);
 				await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-				await SettleAsync(pumps).ConfigureAwait(false);
+				await stdin.ConfigureAwait(false);
+				await output.ConfigureAwait(false);
 				throw;
-			} finally {
-				delivery.Seal();
 			}
+
+			await stdin.ConfigureAwait(false);
+			await output.ConfigureAwait(false);
 			return new ProcessExit(process.ExitCode, null);
 		}
 	}
 
-	private static Task SettleAsync(Pump[] pumps) => Task.WhenAll(pumps.Select(pump => pump.SettleAsync()));
+	// The shell's exit kills its group, so every writer the pipes have left is one that left the group; the caller's token
+	// bounds the wait for one, and disposing the process ends the reads it holds open.
+	private static async Task<ProcessExit> RunGroupAsync(OwnedProcess process, Delivery delivery, CancellationToken ct) {
+		process.StandardInput.Close();
+		List<Task> pumps = [
+			PumpGroupAsync(process, process.StandardOutput.BaseStream, ProcessOutputStream.Out, delivery),
+			PumpGroupAsync(process, process.StandardError.BaseStream, ProcessOutputStream.Error, delivery),
+		];
+		try {
+			await process.WaitForExitAsync(ct).ConfigureAwait(false);
+			while (pumps.Count > 0) {
+				var done = await Task.WhenAny(pumps).WaitAsync(ct).ConfigureAwait(false);
+				pumps.Remove(done);
+				await done.ConfigureAwait(false);
+			}
+			return new ProcessExit(process.ExitCode, null);
+		} catch (OperationCanceledException) when (ct.IsCancellationRequested) {
+			process.KillGroup();
+			await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+			throw;
+		} finally {
+			delivery.End();
+		}
+	}
+
+	// A failed read or sink kills the group, so the run fails without waiting for the shell to exit on its own.
+	private static async Task PumpGroupAsync(OwnedProcess process, Stream pipe, ProcessOutputStream stream, Delivery delivery) {
+		try {
+			await PumpAsync(pipe, stream, delivery).ConfigureAwait(false);
+		} catch (Exception) when (delivery.Ended) {
+			// The run is over and disposed a pipe that a process outside the group still held.
+		} catch {
+			process.KillGroup();
+			throw;
+		}
+	}
 
 	/// <summary>Blocking <see cref="RunAsync(ProcessCaptureRequest, CancellationToken)"/>, for the synchronous call sites that own a child end to end.</summary>
 	public static ProcessCaptureResult Run(ProcessCaptureRequest request, CancellationToken ct) =>
@@ -119,77 +156,42 @@ public static class ProcessCapture {
 	}
 
 	// A child that exits before its input lands leaves a broken pipe, and it is already gone: its exit code and
-	// output are the answer, not the failed write. A run that stops waiting abandons the write; it bypasses the
-	// writer, so disposing the writer never meets a write in progress.
+	// output are the answer, not the failed write.
 	private static async Task FeedAsync(StreamWriter stdin, string content) {
 		try {
-			await stdin.BaseStream.WriteAsync(Utf8.GetBytes(content)).ConfigureAwait(false);
+			await stdin.WriteAsync(content).ConfigureAwait(false);
 			stdin.Close();
-		} catch (Exception ex) when (ex is IOException or ObjectDisposedException) {
+		} catch (IOException) {
 		}
 	}
 
-	// Reads one output pipe into the delivery. Settling ends it once the pipe holds nothing unread while it waits
-	// in a read, so what the group wrote is handed over and a holder outside the group is not waited for.
-	private sealed class Pump {
-		private readonly Lock _gate = new();
-		private readonly Stream _pipe;
-		private readonly TaskCompletionSource _settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
-		private bool _reading;
-		private bool _settling;
-
-		public Pump(Stream pipe, ProcessOutputStream stream, Delivery delivery) {
-			_pipe = pipe;
-			Completion = RunAsync(stream, delivery);
-		}
-
-		// Once the pipe's last writer closed it and every byte was handed over.
-		public Task Completion { get; }
-
-		public Task SettleAsync() {
-			lock (_gate) {
-				_settling = true;
-				if (_reading && !PipeProbe.HasUnread(_pipe)) _settled.TrySetResult();
-			}
-			return _settled.Task;
-		}
-
-		private async Task RunAsync(ProcessOutputStream stream, Delivery delivery) {
-			byte[] buffer = new byte[81920];
-			try {
-				while (true) {
-					lock (_gate) {
-						if (_settling && !PipeProbe.HasUnread(_pipe)) break;
-						_reading = true;
-					}
-					int read = await _pipe.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false);
-					lock (_gate) _reading = false;
-					if (read == 0) break;
-					delivery.Write(stream, buffer.AsSpan(0, read));
-				}
-			} catch (Exception ex) when (ex is ObjectDisposedException or IOException && delivery.Sealed) {
-				// The run gave up on this pipe and disposed it.
-			} catch (Exception ex) {
-				_settled.TrySetException(ex);
-				throw;
-			} finally {
-				_settled.TrySetResult();
-			}
+	private static async Task PumpAsync(Stream pipe, ProcessOutputStream stream, Delivery delivery) {
+		byte[] buffer = new byte[81920];
+		int read;
+		while ((read = await pipe.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false)) > 0) {
+			delivery.Write(stream, buffer.AsSpan(0, read));
 		}
 	}
 
-	// Serializes the two pumps' chunks into the sink until the run is over.
-	private sealed class Delivery(IProcessOutputSink sink) {
+	// Hands the two pumps' chunks to the sink one at a time, until the run ends.
+	private sealed class Delivery(IProcessOutputSink sink) : IProcessOutputSink {
 		private readonly Lock _gate = new();
+		private bool _ended;
 
-		public bool Sealed { get; private set; }
+		public bool Ended {
+			get {
+				lock (_gate) return _ended;
+			}
+		}
 
 		public void Write(ProcessOutputStream stream, ReadOnlySpan<byte> chunk) {
-			lock (_gate) if (!Sealed) sink.Write(stream, chunk);
+			lock (_gate) {
+				if (!_ended) sink.Write(stream, chunk);
+			}
 		}
 
-		public void Seal() {
-			lock (_gate) Sealed = true;
+		public void End() {
+			lock (_gate) _ended = true;
 		}
 	}
 
@@ -202,10 +204,12 @@ public static class ProcessCapture {
 	}
 
 	// The child can exit between the check and the kill — that race produced the outcome we wanted anyway.
-	private static void KillGroup(OwnedProcess process) {
+	private static void KillTree(OwnedProcess process) {
 		try {
-			process.KillGroup();
-		} catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException or ArgumentException) {
+			if (!process.HasExited) {
+				process.Kill(entireProcessTree: true);
+			}
+		} catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException) {
 		}
 	}
 }

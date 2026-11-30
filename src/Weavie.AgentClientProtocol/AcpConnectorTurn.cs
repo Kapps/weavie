@@ -10,8 +10,9 @@ namespace Weavie.AgentClientProtocol;
 /// <summary>
 /// One connector call on one helper session: prompts, allows exactly the asked-for call once and takes the result from
 /// the stream. Any tool the stream shows running that Weavie did not allow, other than the agent's own tool lookup,
-/// fails the call and cancels the turn at once. Once the turn is cancelled, timed out, has refused a request or has its
-/// result, it rejects every later permission request, and a refusal fails the call even after a result.
+/// fails the call and cancels the turn at once. Once the turn is cancelled, past its deadline, has refused a request or
+/// has its result, it rejects every later permission request; a request after the result is a refusal, and a refusal
+/// fails the call even after a result.
 /// </summary>
 internal sealed class AcpConnectorTurn {
 	private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(100);
@@ -28,25 +29,33 @@ internal sealed class AcpConnectorTurn {
 	private string? _refused;
 	private string? _unapproved;
 	private readonly bool _cancelAtResult;
+	private readonly CancellationToken _limit;
 	private (string Text, int Other, bool Failed)? _result;
 
-	// A fork's turn is cancelled at the result; the base's runs to its end, so the conversation every fork copies is whole.
-	public AcpConnectorTurn(AcpConnectorSession session, AcpConnectorProfile profile, ConnectorCallRequest request, bool inBase) {
+	/// <summary>
+	/// A fork's turn is cancelled at the result; the base's runs to its end, so the conversation every fork copies is
+	/// whole. Admission closes the instant <paramref name="limit"/> fires, before anything awaiting it resumes.
+	/// </summary>
+	public AcpConnectorTurn(AcpConnectorSession session, AcpConnectorProfile profile, ConnectorCallRequest request, bool inBase, CancellationToken limit) {
 		_session = session;
 		_profile = profile;
 		_request = request;
 		_cancelAtResult = !inBase;
+		_limit = limit;
+		limit.Register(() => {
+			lock (_gate) _admissionClosed = true;
+		});
 	}
 
 	/// <summary>Whether the model asked for the tool itself, so the agent has found it.</summary>
 	public bool Found { get; private set; }
 
-	/// <summary>Runs the call to <paramref name="limit"/>; a cancelled <paramref name="limit"/> cancels the turn and throws.</summary>
-	public async Task<ConnectorCallOutcome> RunAsync(bool cold, CancellationToken limit) {
+	/// <summary>Runs the call to the turn's limit; a cancelled limit cancels the turn and throws.</summary>
+	public async Task<ConnectorCallOutcome> RunAsync(bool cold) {
 		var before = _session.Cost;
 		JsonElement prompt;
 		try {
-			prompt = await _session.PromptAsync(this, Prompt(), limit).ConfigureAwait(false);
+			prompt = await _session.PromptAsync(this, Prompt(), _limit).ConfigureAwait(false);
 		} catch (OperationCanceledException) {
 			// The cancel is not awaited: an agent that stopped reading must not hold the caller past its deadline.
 			CloseAndCancel();
@@ -112,8 +121,8 @@ internal sealed class AcpConnectorTurn {
 		+ "Call no other tool. When it returns, reply DONE.\n\n" + _request.Arguments.GetRawText();
 
 	/// <summary>
-	/// Answers a permission request: allow once, and only once, for the exact tool and input under a tool call id;
-	/// otherwise reject and cancel.
+	/// Answers a permission request: allow once, and only once, for the exact tool and input under a tool call id while
+	/// admission is open; otherwise reject, record the refusal, and cancel a turn not already ending.
 	/// </summary>
 	public JsonObject OnPermission(JsonElement parameters) {
 		var toolCall = parameters.TryGetProperty("toolCall", out var call) ? call : default;
@@ -121,15 +130,19 @@ internal sealed class AcpConnectorTurn {
 		bool same = target && toolCall.TryGetProperty("rawInput", out var input) && JsonElement.DeepEquals(input, _request.Arguments);
 		string id = toolCall.ValueKind == JsonValueKind.Object ? toolCall.GetStringOrEmpty("toolCallId") : "";
 		var allow = same && id.Length > 0 ? AcpPermissionOptions.AllowOnce(parameters) : null;
+		string title = Title(toolCall);
 		lock (_gate) {
 			Found |= target;
-			if (_admissionClosed) return AcpPermissionOptions.Reject(parameters);
+			// Closed admission means the turn was cancelled or has its result, so it is already ending.
+			if (_admissionClosed) {
+				_refused ??= $"{_profile.AgentName} asked to run {title} once the call was over; Weavie refused it.";
+				return AcpPermissionOptions.Reject(parameters);
+			}
 			if (allow is not null && !_approved) {
 				_approved = true;
 				_allowed = id;
 				return allow;
 			}
-			string title = Title(toolCall);
 			_refused ??= !same ? $"The helper model tried {title} with different {(target ? "arguments" : "tool")}; Weavie refused it."
 				: id.Length == 0 ? $"{_profile.AgentName} asked to run {title} with no tool call id; Weavie refused it."
 				: _approved ? $"The helper model tried {title} a second time; Weavie refused it."
@@ -164,8 +177,8 @@ internal sealed class AcpConnectorTurn {
 					}
 				case "tool_call" when _profile.Dialect.ToolName(update) == _request.Tool && update.GetStringOrNull("status") is null or "pending":
 					return;
-				case "tool_call_update" when (_lookups.Contains(id) && (_profile.Dialect.ToolName(update) is null || IsLookup(update)))
-					|| update.GetStringOrNull("status") is not ("in_progress" or "completed" or "failed"):
+				// An update under an id the agent announced as its lookup is that lookup, whatever else it names.
+				case "tool_call_update" when _lookups.Contains(id) || update.GetStringOrNull("status") is not ("in_progress" or "completed" or "failed"):
 					return;
 				case "tool_call" or "tool_call_update":
 					_unapproved ??= $"The helper agent started {_titles.GetValueOrDefault(id) ?? Title(update)}, which Weavie did not allow; Weavie cancelled the call.";

@@ -154,7 +154,16 @@ internal sealed class FakeScriptHost : IScriptHost {
 
 	public ConcurrentQueue<string> Notices { get; } = new();
 
-	public long CurrentTurnId() => Turn;
+	// While set, a turn read signals TurnRead and waits for this, so a test can cut history between an arm's read and commit.
+	public SemaphoreSlim? HeldTurnRead { get; set; }
+
+	public SemaphoreSlim TurnRead { get; } = new(0);
+
+	public long CurrentTurnId() {
+		TurnRead.Release();
+		HeldTurnRead?.Wait(TimeSpan.FromSeconds(10));
+		return Turn;
+	}
 
 	public void QueueWake(ScriptWake wake) => Wakes.Enqueue(wake);
 

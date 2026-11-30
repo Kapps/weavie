@@ -115,11 +115,11 @@ root, CLI directory, kept-run count) and an `IScriptHost`. Tests build it throug
 - **Schedule.** Ticks are measured from the start of a run: first run at arm, then every interval. Measuring from
   the end could never overlap, which would make the overlap rule meaningless.
 - **Overlap.** A tick during a live run is skipped. The first skip in a run queues one wake.
-- **Process group.** Each run leads a process group of its own: a Unix session (`posix_spawn` with `SETSID` on
-  Linux, the native spawn on macOS) or a Windows job. The run ends when the shell exits, and the group is killed then,
-  so nothing it started outlives the run; Stop, the time limit, `/clear`, unload and delete kill the group too. Once
-  the group is killed the run takes what is buffered in its pipes and stops reading, so a process that started a
-  session of its own, and left the group, never holds the run.
+- **Process group.** Each run leads a process group of its own: a Unix process group set at spawn (`posix_spawn`
+  with `SETPGROUP` on Linux; the native spawn on macOS starts a session) or a Windows job. The run ends when the
+  shell exits, and the group is killed then, so nothing it started outlives the run; Stop, the time limit, `/clear`,
+  unload and delete kill the group too. The run reads its pipes to their end, bounded by its cancellation, so a
+  process that started a session of its own, and left the group, holds the run only until it is stopped.
 - **Time limit.** Passing it kills the process group; the script ends Failed with "passed its N s limit".
 - **Limits.** An interval or time limit is at most 4,294,967 s (about 49 days), the longest a timer takes; more is
   refused at arm with that limit.
@@ -140,7 +140,7 @@ root, CLI directory, kept-run count) and an `IScriptHost`. Tests build it throug
 - **Saved state.** `armed-scripts.json`: each script's id, name, description, text, interval, time limit, arming
   turn, state, failure, next run time and kept runs (times, exit code, outcome, output, dropped bytes, calls,
   wakes), plus `pendingWakes`. Written on arm, stop, run end and wake; a failure and its wake are one write.
-- **Replacing.** Arming a name stops the old script and drops its wakes. The arm does not wait for the old run:
+- **Replacing.** Arming a name stops the old script and drops every pending wake of that name. The arm does not wait for the old run:
   the new script's first run waits for the last runner of that name to end, so two runs of one name never overlap,
   a caller that stops waiting changes nothing, and a script can re-arm itself.
 - **Re-arm.** On load an Armed script runs at its saved next time, or at once if that has passed (one catch-up
@@ -158,10 +158,12 @@ root, CLI directory, kept-run count) and an `IScriptHost`. Tests build it throug
 - **Delivery.** `IdleTurnDelivery` over Idle and Waiting (`HostSession.Workflow.cs:31`). The send reads the saved
   `pendingWakes` no other delivery has claimed, submits them as one turn with a section per script, and removes
   them by id only once the agent has accepted the turn. A send that fails (a terminal whose child is not running or
-  did not take every byte) returns them unclaimed and is tried again at the next status change.
+  did not take every byte) returns them unclaimed and is tried again at the next status change, or at once when the
+  status changed while it ran.
 - **Ownership.** A wake carries its script's id and arming turn. It is saved only while that script is live, and
   ending a script (Stop, `/clear`, replacement) drops its pending wakes; a Rewind drops every wake whose arming turn
-  it cuts, so a row pruned since leaves none behind.
+  it cuts, so a row pruned since leaves none behind. An arm reads its turn before it commits; one whose turn a Rewind
+  cut in between is refused: "The conversation was rewound; nothing was armed."
   `IdleTurnDelivery` keeps only the newest item (`IdleTurnDelivery.cs:24`), so its item carries no data.
 - **Weavie's own wakes.** Failure and overlap use the same queue: "Script 'x' failed: exit 2 after 3 s; it is
   stopped", then the output tail.

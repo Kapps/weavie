@@ -64,16 +64,16 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 			bool inBase = !Found(request.Tool);
 			AcpConnectorSession session;
 			try {
-				session = inBase ? root : await OpenForkAsync(root, profile, process, limit.Token, ct).ConfigureAwait(false);
+				session = inBase ? root : await OpenForkAsync(root, profile, process, limit.Token).ConfigureAwait(false);
 			} catch {
 				_base.Release();
 				throw;
 			}
 			if (!inBase) _base.Release();
-			var turn = new AcpConnectorTurn(session, profile, request, inBase);
+			var turn = new AcpConnectorTurn(session, profile, request, inBase, limit.Token);
 			try {
 				if (!inBase) await AcpConnectorTurn.ReadyAsync(profile, request, token => profile.Dialect.StatusAsync(session, token), limit.Token, ct).ConfigureAwait(false);
-				return await turn.RunAsync(cold || inBase, limit.Token).ConfigureAwait(false);
+				return await turn.RunAsync(cold || inBase).ConfigureAwait(false);
 			} finally {
 				if (turn.Found) lock (_gate) _found.Add(request.Tool);
 				if (inBase) _ = ReleaseBaseAsync(root);
@@ -121,16 +121,16 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 		}
 	}
 
-	// The connection opens one session at a time, so a fork the agent leaves unanswered past the call's deadline blocks
-	// every later open: the helper is retired, and the next call builds a new one.
+	// The connection opens one session at a time, so a fork the agent leaves unanswered when the call gives up, at its
+	// deadline or its caller's cancellation, blocks every later open: the helper is retired, and the next call builds a new one.
 	private async Task<AcpConnectorSession> OpenForkAsync(
-		AcpConnectorSession root, AcpConnectorProfile profile, AcpProcess process, CancellationToken limit, CancellationToken caller) {
+		AcpConnectorSession root, AcpConnectorProfile profile, AcpProcess process, CancellationToken limit) {
 		Task<System.Text.Json.JsonElement>? forking = null;
 		try {
 			return await AcpConnectorSession.OpenAsync(process, endpoint => forking = endpoint.ForkFromAsync(root.Endpoint, SessionParameters(profile.Dialect)),
 				profile, limit).ConfigureAwait(false);
-		} catch (OperationCanceledException) when (!caller.IsCancellationRequested && forking is { IsCompleted: false }) {
-			Fail(new TimeoutException($"{_definition.Name} did not open a session within the call's limit."));
+		} catch (OperationCanceledException) when (forking is { IsCompleted: false }) {
+			Fail(new TimeoutException($"{_definition.Name} did not open a session before the call gave up."));
 			throw;
 		}
 	}

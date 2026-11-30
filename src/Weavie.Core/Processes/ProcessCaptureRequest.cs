@@ -17,8 +17,9 @@ public sealed record ProcessCaptureRequest {
 	public IReadOnlyDictionary<string, string> Environment { get; init; } = ImmutableDictionary<string, string>.Empty;
 
 	/// <summary>
-	/// Whether the run ends what the child left running when it exits, as an armed script's run does. Otherwise only a
-	/// cancelled run kills the child's process group, and the run reads its output until every holder closes it.
+	/// Whether the child leads a process group of its own (a Unix process group, a Windows job) that ends with it, as an
+	/// armed script does. Its stdin is closed at once. When it exits the group is killed and the run waits for the output
+	/// pipes to end; cancellation kills the group and stops waiting, also for a writer that left the group.
 	/// </summary>
 	public bool GroupEndsOnExit { get; init; }
 

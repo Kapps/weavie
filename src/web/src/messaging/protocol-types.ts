@@ -1,5 +1,6 @@
 import type { OverrideOp } from "../theme/overrides";
 import type { VsCodeColorTheme } from "../theme/vscode-theme";
+import type { SessionAddress } from "./message-envelope";
 
 export type ThemeMode = "system" | "light" | "dark";
 
@@ -547,4 +548,77 @@ export interface PullRequestInfo {
   headRef: string;
   url: string;
   draft: boolean;
+}
+
+export type ScriptState = "armed" | "running" | "failed" | "stopped" | "done";
+
+/** One armed script's row on the session feature `scripts`, message `list`. Times are Unix ms. */
+export interface ScriptListItem {
+  id: string;
+  name: string;
+  description: string;
+  /** Seconds between run starts, or null for a script that runs once. */
+  everySeconds: number | null;
+  timeLimitSeconds: number;
+  state: ScriptState;
+  lastRunAtMs: number | null;
+  nextRunAtMs: number | null;
+  failure: string | null;
+  /** Changes whenever anything about this script does; ask for `scripts/detail` again when it moves. */
+  revision: number;
+}
+
+/** Every script of a session, live or ended, in arming order. */
+export interface ScriptListMessage {
+  items: ScriptListItem[];
+}
+
+export type ScriptRunOutcome = "succeeded" | "failed" | "timedOut" | "stopped" | "interrupted";
+
+/** One registry call a script run made. */
+export interface ScriptCall {
+  tool: string;
+  commandId: string | null;
+  ok: boolean;
+  durationMs: number;
+}
+
+/** One kept run; `outcome` is null while it runs. */
+export interface ScriptRun {
+  startedAtMs: number;
+  endedAtMs: number | null;
+  exitCode: number | null;
+  outcome: ScriptRunOutcome | null;
+  /** The last 64 KiB of merged output. */
+  output: string;
+  /** How many earlier bytes of output were dropped. */
+  droppedBytes: number;
+  calls: ScriptCall[];
+  wakes: string[];
+}
+
+/** The `scripts/detail {id}` response: one script's full record, runs oldest first. */
+export interface ScriptDetail {
+  id: string;
+  name: string;
+  description: string;
+  script: string;
+  everySeconds: number | null;
+  timeLimitSeconds: number;
+  state: ScriptState;
+  nextRunAtMs: number | null;
+  failure: string | null;
+  runs: ScriptRun[];
+}
+
+/** A live script an unload would pause. */
+export interface ScriptSummary {
+  name: string;
+  everySeconds: number | null;
+}
+
+/** The data of an unload refused over live scripts; re-run with `pauseScripts: true` to pause them. */
+export interface ScriptRefusal {
+  session: SessionAddress;
+  scripts: ScriptSummary[];
 }

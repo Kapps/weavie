@@ -85,6 +85,10 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 
 		public IReadOnlyList<AgentBackgroundItem> BackgroundWork { get; private set; } = [];
 
+		public long CurrentTurn => _turns;
+
+		public event Action<long?>? HistoryCut;
+
 		public event Action<IReadOnlyList<AgentBackgroundItem>>? BackgroundWorkChanged;
 
 		public Task<bool> StopBackgroundTaskAsync(string id) {
@@ -251,6 +255,7 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 			transcript.Clear();
 			_turns = 0;
 			output.Write(new AgentPaneMessage { Type = "transcript-reset", ProviderId = "structured" }, static () => { });
+			HistoryCut?.Invoke(null);
 		}
 
 		public void PrefillPrompt(string prompt) {

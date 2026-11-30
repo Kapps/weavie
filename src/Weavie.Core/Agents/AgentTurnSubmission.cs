@@ -78,12 +78,13 @@ public sealed record AgentTurnSubmission {
 	public bool CarriesTurnContext { get; init; }
 
 	/// <summary>
-	/// The turn as a terminal agent takes it: the text and each image's path, which the agent attaches. A command's
-	/// text leads so its slash opens the input; otherwise the images lead the text.
+	/// The turn as a terminal agent takes it: the text, led by who sent it when the user didn't, and each image's path,
+	/// which the agent attaches. A command's text leads so its slash opens the input; otherwise the images lead the text.
 	/// </summary>
 	public IReadOnlyList<string> TerminalParts() {
 		var paths = Attachments.OfType<AgentInputAttachment.Image>().Select(attachment => attachment.Path);
-		return Kind == AgentTurnSubmissionKind.ProviderCommand ? [Text, .. paths] : [.. paths, Text];
+		string text = Mcp.EmbeddedAgentGuidance.TurnOrigin(Origin) is { } origin ? $"{origin}\n\n{Text}" : Text;
+		return Kind == AgentTurnSubmissionKind.ProviderCommand ? [text, .. paths] : [.. paths, text];
 	}
 }
 

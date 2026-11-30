@@ -711,6 +711,7 @@ internal sealed class TestHost : IAsyncDisposable {
 			LastCrashFile = Path.Combine(tempRoot, "logs", "last-crash.log"),
 			PreviousCrashFile = Path.Combine(tempRoot, "logs", "previous-crash.log"),
 			ExitJournalFile = Path.Combine(tempRoot, "logs", "last-exit.log"),
+			ScriptProcess = _ => ExitingScriptProcess.Instance,
 		};
 	}
 

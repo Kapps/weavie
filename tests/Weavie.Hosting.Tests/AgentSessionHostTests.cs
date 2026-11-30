@@ -605,6 +605,10 @@ public sealed partial class AgentSessionHostTests {
 	}
 
 	private sealed class FakeStructuredSession : IStructuredAgentSession, IStructuredAgentUsage {
+		public long CurrentTurn => 0;
+
+		public event Action<long?>? HistoryCut { add { } remove { } }
+
 		public ConversationOutput Output { get; set; } = null!;
 		public event Action<AgentUsageSnapshot>? UsageChanged;
 

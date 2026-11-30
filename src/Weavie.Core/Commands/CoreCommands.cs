@@ -2663,6 +2663,7 @@ public static partial class CoreCommands {
 
 		RegisterReviewHints(registry);
 		RegisterWorkflows(registry);
+		RegisterScripts(registry);
 		registry.Register(new CommandDefinition {
 			Id = ResetCommandLearning,
 			Scope = CommandScope.Host,

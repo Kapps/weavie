@@ -9,6 +9,7 @@ using Weavie.Core.Editor;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Git;
 using Weavie.Core.Inference;
+using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Workflows;
 using Weavie.Core.Workspaces;
@@ -122,6 +123,7 @@ public sealed partial class HostCore {
 		session.Commands.RegisterHandler(CoreCommands.ViewLogs, (_, _) => Task.FromResult(ShowLogs(session)));
 		RegisterTestRunHandlers(session);
 		RegisterAgentBackgroundHandlers(session);
+		WireScripts(session);
 		SessionCommands.RegisterHandlers(session.Commands, new BoundSessionHost(this, session));
 		WireCoreSessionMessages(session);
 		WireReviewHints(session);
@@ -533,7 +535,7 @@ public sealed partial class HostCore {
 
 	private readonly SessionServices _sessionServices;
 
-	private SessionServices CreateSessionServices() => new() {
+	private SessionServices CreateSessionServices(Func<string, IScriptProcess> scriptProcess) => new() {
 		Settings = _settings,
 		Layout = _layout,
 		CommandRegistry = _commandRegistry,
@@ -549,6 +551,8 @@ public sealed partial class HostCore {
 			Decider = worktree => new ModelWorkflowDecider(_decisions, worktree, _decisionHistory),
 			RoleResolver = RoleResolver,
 		},
+		Time = _time,
+		ScriptProcess = scriptProcess,
 	};
 
 	/// <summary>Builds + wires a new <see cref="HostSession"/>: the live backend for <paramref name="slot"/>.</summary>
@@ -678,7 +682,7 @@ public sealed partial class HostCore {
 			PushSessionList();
 			PersistSessionState();
 			if (removeSlot) {
-				ForgetWorkflowRun(slot.WorktreePath);
+				ForgetSessionRuns(slot.WorktreePath);
 				_workflowDocuments.Bind(slot.WorktreePath, null);
 			}
 		} catch (Exception catalogError) {
@@ -822,12 +826,13 @@ public sealed partial class HostCore {
 		HostSession? source,
 		string? sessionId,
 		bool stopBackgroundWork,
+		bool pauseScripts,
 		CommandInvocationContext context,
 		CancellationToken ct) =>
 		await RunSlotLifecycleAsync(
 			sessionId,
 			NoSuchSession(sessionId),
-			target => BackgroundWorkRefusal(target.Session, stopBackgroundWork) is { } refusal
+			target => (BackgroundWorkRefusal(target.Session, stopBackgroundWork) ?? ArmedScriptsRefusal(target.Session, pauseScripts)) is { } refusal
 				? Task.FromResult(refusal)
 				: UnloadSessionCoreAsync(source, target, context, ct),
 			ct).ConfigureAwait(false);
@@ -1095,7 +1100,7 @@ public sealed partial class HostCore {
 	/// interleave with a concurrent switch reading the slot set.
 	/// </summary>
 	private async Task RetireSlotAsync(SessionSlot slot) {
-		ForgetWorkflowRun(slot.WorktreePath);
+		ForgetSessionRuns(slot.WorktreePath);
 		_acpSessions.ClearWorkspace(slot.WorktreePath);
 		await _ui.InvokeAsync(() => {
 			RemoveSlot(slot);

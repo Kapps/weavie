@@ -296,9 +296,10 @@ public sealed partial class HostCore {
 		public Task<CommandResult> UnloadSessionAsync(
 			string? sessionId,
 			bool stopBackgroundWork,
+			bool pauseScripts,
 			CommandInvocationContext context,
 			CancellationToken ct) =>
-			_core.UnloadSessionAsync(_source, TargetOrSource(sessionId), stopBackgroundWork, context, ct);
+			_core.UnloadSessionAsync(_source, TargetOrSource(sessionId), stopBackgroundWork, pauseScripts, context, ct);
 
 		public Task<CommandResult> DeleteSessionAsync(
 			string? sessionId,

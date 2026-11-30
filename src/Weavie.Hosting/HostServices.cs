@@ -10,6 +10,7 @@ using Weavie.Core.Inference;
 using Weavie.Core.Inference.Decisions;
 using Weavie.Core.Remote;
 using Weavie.Core.Review;
+using Weavie.Core.Scripts;
 using Weavie.Core.Search;
 using Weavie.Core.Sessions;
 using Weavie.Core.Sources;
@@ -124,6 +125,9 @@ public sealed record HostServices : IDisposable {
 	/// <summary>Where this run stamps how it ended, so a run that vanishes is still explained (see <see cref="ExitJournal"/>).</summary>
 	public required string ExitJournalFile { get; init; }
 
+	/// <summary>Runs a session's armed scripts, from the session's Weavie folder.</summary>
+	public required Func<string, IScriptProcess> ScriptProcess { get; init; }
+
 	/// <summary>
 	/// Builds the standard app-global store set — settings + keybindings watched live, console logging wired —
 	/// that every host shares across its windows and its welcome screen, holding secrets in <paramref name="credentials"/>.
@@ -186,6 +190,7 @@ public sealed record HostServices : IDisposable {
 			LastCrashFile = WeaviePaths.LastCrashFile,
 			PreviousCrashFile = WeaviePaths.PreviousCrashFile,
 			ExitJournalFile = WeaviePaths.ExitJournalFile,
+			ScriptProcess = folder => new ShellScriptProcess(folder, AppContext.BaseDirectory),
 		};
 	}
 

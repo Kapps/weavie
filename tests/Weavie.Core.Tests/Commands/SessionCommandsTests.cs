@@ -314,6 +314,7 @@ public sealed class SessionCommandsTests {
 		public Task<CommandResult> UnloadSessionAsync(
 			string? sessionId,
 			bool stopBackgroundWork,
+			bool pauseScripts,
 			CommandInvocationContext context,
 			CancellationToken ct = default) {
 			UnloadCalled = true;

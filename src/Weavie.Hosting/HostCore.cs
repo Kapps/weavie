@@ -231,7 +231,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_decisionHistory = new WorkflowDecisionHistory(new LocalFileSystem(), WeaviePaths.WorkspaceDecisionHistoryFile(Id));
 		_decisionHistory.Log += Log;
 		_decisionHistory.Changed += EvaluateSuggestions;
-		_sessionServices = CreateSessionServices();
+		_sessionServices = CreateSessionServices(services.ScriptProcess);
 		_http = new WorkspaceHttpServer(this, httpOptions, httpBridge, _fileRoutes);
 		_windowFeature = new WindowFeature(_messages.Host, _platform.Window);
 		WireHostMessages();

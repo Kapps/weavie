@@ -234,6 +234,7 @@ public sealed partial class HostCore {
 				null,
 				id,
 				SessionCommands.Flag(args, "stopBackgroundWork"),
+				SessionCommands.Flag(args, "pauseScripts"),
 				new CommandInvocationContext(),
 				ct).ConfigureAwait(false),
 			SessionCommands.DeleteSession when SessionCommands.Flag(args, "classify") =>

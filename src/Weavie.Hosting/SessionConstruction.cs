@@ -5,6 +5,7 @@ using Weavie.Core.Configuration;
 using Weavie.Core.Inference;
 using Weavie.Core.Layout;
 using Weavie.Core.Mcp;
+using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
@@ -35,6 +36,12 @@ internal sealed record SessionServices {
 	public required SettingsTools SettingsTools { get; init; }
 
 	public required SessionWorkflowServices Workflow { get; init; }
+
+	/// <summary>The clock armed scripts tick on.</summary>
+	public required TimeProvider Time { get; init; }
+
+	/// <summary>Runs a session's armed scripts, from the session's Weavie folder.</summary>
+	public required Func<string, IScriptProcess> ScriptProcess { get; init; }
 }
 
 /// <summary>What a session's workflow runner and registry are built from.</summary>

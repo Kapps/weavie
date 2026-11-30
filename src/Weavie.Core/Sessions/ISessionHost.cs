@@ -98,11 +98,13 @@ public interface ISessionHost {
 
 	/// <summary>
 	/// Unloads the invoking session, or the given <paramref name="sessionId"/>, into a dormant chip while keeping its
-	/// worktree. Running background work refuses it, listing that work, unless <paramref name="stopBackgroundWork"/>.
+	/// worktree. Running background work refuses it, listing that work, unless <paramref name="stopBackgroundWork"/>;
+	/// live armed scripts refuse it, listing them, unless <paramref name="pauseScripts"/>.
 	/// </summary>
 	Task<CommandResult> UnloadSessionAsync(
 		string? sessionId,
 		bool stopBackgroundWork,
+		bool pauseScripts,
 		CommandInvocationContext context,
 		CancellationToken ct = default);
 

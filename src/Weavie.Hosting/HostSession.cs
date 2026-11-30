@@ -209,6 +209,8 @@ public sealed partial class HostSession : IAsyncDisposable {
 			: UnavailableAgentAuthenticationTerminal.Instance;
 		WorkflowCatalog = WeavieWorkflows.Catalog(workspaceRoot);
 		_workflowTurns = CreateWorkflowTurns();
+		_scriptWakes = CreateScriptWakes(owner.AcceptTerminalInput);
+		var scriptPort = new ScriptPort(this);
 		_workflowRelease = CreateWorkflowRelease();
 		Workflow = CreateWorkflowRunner(fileSystem, settings, services.Workflow, agentProvider.Info, workspaceRoot);
 		var registry = _registry = new CapabilityRegistryHost(
@@ -230,7 +232,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 				ReviewHints = ReviewHints,
 				Walkthroughs = new WalkthroughCapture(fileSystem, workspaceRoot, Changes.HasPendingAgentLines),
 				Workflows = new SessionWorkflowRegistry(WorkflowCatalog, Workflow, services.Workflow.Roles),
-				Scripts = ScriptRegistry.None,
+				Scripts = scriptPort,
 			});
 
 		Agent = new AgentSessionHost(
@@ -253,6 +255,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 				Bus.Feature("terminal.agent"),
 				settings,
 			services.PtyLauncher);
+		Scripts = CreateScripts(scriptPort, services, registry, workspaceRoot);
 		Agent.PlansChanged += plans => UpdateAgentPlans(plans, settings.RequireBool(AgentSettings.PlanReviewAutoOpen));
 		Claude = Agent.Terminal;
 		// When the agent flips into an auto-apply mode (e.g. Shift+Tab to acceptEdits, clearing a pending openDiff in
@@ -308,6 +311,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 		_endpoint.Activate();
 		_ = Background.Run(RunWorkspaceObservationAsync);
 		Agent.StartStructured();
+		Scripts.Resume();
 	}
 
 	private async Task RunWorkspaceObservationAsync(CancellationToken ct) {

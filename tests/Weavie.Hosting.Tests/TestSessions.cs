@@ -51,6 +51,8 @@ internal static class TestSessions {
 					Decider = _ => new UnusedWorkflowDecider(),
 					RoleResolver = _ => NoWorkflowRoles.Instance,
 				},
+				Time = TimeProvider.System,
+				ScriptProcess = _ => ExitingScriptProcess.Instance,
 			},
 			new SessionOwner {
 				Peers = NoSessionPeers.Instance,

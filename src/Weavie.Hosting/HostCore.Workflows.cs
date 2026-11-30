@@ -65,16 +65,6 @@ public sealed partial class HostCore {
 		}
 	}
 
-	// A deleted session's run must not resurface in a later session on the same branch (and so the same path).
-	private static void ForgetWorkflowRun(string worktreePath) {
-		string run = WeaviePaths.WorkspaceWorkflowRunFile(WorkspaceId.ForPath(worktreePath));
-		try {
-			File.Delete(run);
-		} catch (DirectoryNotFoundException) {
-			// This session never saved a workflow run.
-		}
-	}
-
 	private static SessionRunChanged SessionRunLine(HostSession session) =>
 		new(
 			WorkflowRunSummary.From(session.Workflow.Current, session.Status.Status) is { } summary

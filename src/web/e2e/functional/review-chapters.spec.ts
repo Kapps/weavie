@@ -98,6 +98,8 @@ test("the order switch makes chapters on demand, shows them, and Keep Chapter mo
     /1\s*The base everything uses\s*0\/1/,
     /2\s*What builds on it\s*0\/2/,
   ]);
+  // Flaked 2026-11-30T08:14Z, https://github.com/Kapps/weavie/actions/runs/46378926049: the review jumped to the
+  // chapters' files as the plan landed. Unresolved: no local repro, even with CPU load and no TS server as in CI.
   // The reader was at the top: the chapter list is where the file tree was, still on screen.
   await expect(rows.first()).toBeInViewport();
   await expect.poll(() => fileNames(page)).toEqual(["gamma.ts", "beta.ts", "alpha.ts"]);

@@ -208,12 +208,13 @@ These follow step 10 of the [armed scripts design](design.md).
 16. Docs: [ad-hoc-inference.md](../../concepts/ad-hoc-inference.md), [agent-consultation.md](../agent-consultation.md),
     [process-supervisor.md](../process-supervisor.md).
 
-## Open
+## Decided
 
-1. Does `inference.enabled` gate this tool? Recommended: no. The call is explicit and its cost is returned.
-2. Finding tool names. An agent on another provider does not know the helper's tools, and the "no connector
-   serves" error lists servers only. A no-model `listConnectors` tool would close the gap.
-3. The first call's result stays in the base, so every later fork pays to read it and carries its text.
+| Topic | Decision |
+|---|---|
+| `inference.enabled` | Does not gate `callConnector`; the call is explicit and returns its cost |
+| Finding tool names | A `listConnectors` tool returns each connector's state and tool names from the helper's status, with no model |
+| The first call's result stays in the base | Accepted; every later fork reads it from cache |
 
 ## Not verified
 

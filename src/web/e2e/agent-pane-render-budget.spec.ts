@@ -48,14 +48,14 @@ async function stream(pane: AgentPane, count: number, itemId: string): Promise<v
 }
 
 // Scrolls the way touch, momentum, and the scrollbar do: the engine moves, the pane only listens.
-function scrollBy(pane: Pane, delta: number): Promise<void> {
+function scrollBy(pane: AgentPane, delta: number): Promise<void> {
   return pane.body.evaluate((element, by) => {
     element.scrollTop += by;
   }, delta);
 }
 
 // Counts scroll events on the pane, each of which the virtualizer's listener reads one position for.
-async function countScrollEvents(pane: Pane): Promise<() => Promise<number>> {
+async function countScrollEvents(pane: AgentPane): Promise<() => Promise<number>> {
   const counter = await pane.body.evaluateHandle((element) => {
     const state = { count: 0 };
     element.addEventListener("scroll", () => state.count++, { passive: true });
@@ -149,8 +149,8 @@ test("scrolling an open finding back into view takes its chart and table sizes f
     await expect(pane.body.locator(".agent-table-row").first()).toBeAttached();
     await frames(page, 2);
   });
-  const sizeReads = sample.sites.filter(([site]) =>
-    /(?:offset|client)(?:Width|Height)/.test(site.split("  ")[0]!),
+  const sizeReads = Object.entries(sample.apiReads).filter(([api]) =>
+    /^(?:offset|client)(?:Width|Height)$/.test(api),
   );
   expect(sizeReads, describeSample(sample)).toEqual([]);
 });

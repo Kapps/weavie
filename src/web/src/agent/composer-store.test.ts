@@ -465,6 +465,30 @@ describe("agent composer attachments", () => {
 });
 
 describe("BTW reply composers", () => {
+  it("returns a refused standalone comment to its BTW and opens the reply box", () => {
+    const session = owner("side-comment", "slot");
+    const target = store.conversationSelections(session, "side");
+    const reply = store.replyComposer(session, "side");
+    target.sendSelection({ label: "Caller", text: "Lookup" }, "which one?");
+    const message = bridge.posted.find(({ name }) => name === "replyAside")!;
+    expect(message.payload).toMatchObject({
+      conversationId: "side",
+      submission: { prompt: "which one?", selections: [{ text: "Lookup" }] },
+    });
+    deliver("side-comment", "slot", "submissionState", {
+      id: (message.payload.submission as { id: string }).id,
+      attachmentIds: [],
+      status: "rejected",
+      error: "The agent is busy.",
+    });
+    expect(reply.state()).toMatchObject({
+      replyOpen: true,
+      attachments: [{ label: "Caller — which one?", text: "Lookup\n\nComment:\nwhich one?" }],
+      error: "The agent is busy.",
+    });
+    expect(store.composerState(session).attachments).toHaveLength(0);
+  });
+
   it("owns images and receipts independently from the main draft and other replies", async () => {
     const session = owner("reply-owners", "slot");
     store.setComposerDraft(session, "main stays");

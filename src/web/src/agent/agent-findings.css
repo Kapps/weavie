@@ -20,6 +20,10 @@
   color: var(--fg);
   font: inherit;
   text-align: start;
+}
+
+.agent-finding-head,
+.agent-finding-title {
   overflow-wrap: anywhere;
 }
 

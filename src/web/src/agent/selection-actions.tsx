@@ -1,7 +1,7 @@
 import { MessageSquare, Plus } from "lucide-solid";
 import { createSignal, Show } from "solid-js";
 import { render } from "solid-js/web";
-import { type ClientSession, registerViewFeature } from "../bridge";
+import { registerViewFeature } from "../bridge";
 import { modalActive, onModalOpened } from "../chrome/modal-state";
 import { insideOmnibar } from "../chrome/omnibar-controller";
 import { evaluateWhen, setContext } from "../commands/context";
@@ -10,24 +10,15 @@ import { type CommandHandler, dispatchCommand, registerCommand } from "../comman
 import { CommandIds } from "../commands/types";
 import {
   type AgentSelection,
-  attachAgentSelection,
+  type ConversationSelections,
   commentedSelection,
-  sendAgentSelection,
 } from "./composer-store";
 import "./selection-actions.css";
 
 let releaseCurrent: (() => void) | null = null;
 
 /** Where Send takes a selection and its comment. */
-export type SelectionSend = (
-  session: ClientSession,
-  selection: AgentSelection,
-  comment: string,
-) => void;
-
-/** Send to the session's main conversation, as a prompt of its own. */
-export const sendToConversation: SelectionSend = (session, selection, comment) =>
-  void sendAgentSelection(session, selection, comment, null);
+export type SelectionSend = (selection: AgentSelection, comment: string) => void;
 
 /** The selection toolbar of one surface. */
 export type SelectionActions = ReturnType<typeof createSelectionActions>;
@@ -38,7 +29,7 @@ export type SelectionActions = ReturnType<typeof createSelectionActions>;
  */
 export function createSelectionActions(
   host: HTMLElement,
-  session: ClientSession,
+  { session, attachSelection }: ConversationSelections,
   blocked: () => string | null,
   held: (open: boolean) => void,
 ) {
@@ -77,16 +68,13 @@ export function createSelectionActions(
     const [comment, setComment] = createSignal("");
     const note = (): string => comment().trim();
     const attach = (): boolean => {
-      attachAgentSelection(
-        session,
-        note() === "" ? selection : commentedSelection(selection, note()),
-      );
+      attachSelection(note() === "" ? selection : commentedSelection(selection, note()));
       clear();
       return true;
     };
     const send = (): boolean => {
       if (blocked() !== null) return true;
-      deliver(session, selection, note());
+      deliver(selection, note());
       clear();
       return true;
     };

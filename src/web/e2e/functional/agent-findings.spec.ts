@@ -126,6 +126,52 @@ test("a finding takes a comment whole, or on words highlighted in its detail", a
   );
 });
 
+test("a BTW finding update wraps its title and keeps comments and evidence in its reply", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "btw-finding-comments");
+  await submitAcpDraft(surface, `/btw ${pin("The lookup has one caller.")}`);
+  const aside = surface.locator("[data-agent-aside]");
+  await expect(aside.locator(".agent-finding")).toBeVisible();
+  await aside.getByRole("button", { name: "Reply", exact: true }).click();
+  const reply = aside.getByRole("textbox", { name: "Reply to BTW" });
+  const title = "LookupResult".repeat(10);
+  const finding = {
+    id: "cause",
+    title,
+    change: "The lookup result has a longer name.",
+    table: { columns: [{ name: "Caller", type: "text" }], rows: [["Lookup"]] },
+  };
+  await reply.fill(`block:claude:pinFinding:${JSON.stringify(finding)}`);
+  await reply.press("Enter");
+  const update = aside.locator(".agent-finding-updated");
+  await update.getByRole("button", { expanded: false }).click();
+  const inlineTitle = update.getByText(title, { exact: true });
+  await expect(inlineTitle).toBeVisible();
+  expect(await inlineTitle.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+  await update.locator(".agent-table-cell").click();
+  const chips = aside.locator(".agent-attachment-selection");
+  await expect(chips).toHaveCount(1);
+  await expect(reply).toBeVisible();
+  await reply.fill("unfinished side reply");
+  const comment = update.getByRole("button", { name: "Comment on Finding" });
+  const dialog = page.getByRole("dialog", { name: "Comment on Finding" });
+  await comment.click();
+  await dialog.getByRole("textbox").fill("keep this question");
+  await dialog.getByRole("button", { name: "Add to context" }).click();
+  await expect(chips).toHaveCount(2);
+  await comment.click();
+  await dialog.getByRole("textbox").fill("which lookup?");
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(aside.locator(".agent-markdown", { hasText: "echo: which lookup?" })).toContainText(
+    `Finding “${title}” (cause)`,
+  );
+  await expect(reply).toHaveValue("unfinished side reply");
+  await expect(chips).toHaveCount(2);
+  await expect(surface.locator("[data-agent-composer] .agent-attachment-selection")).toHaveCount(0);
+});
+
 test("a finding's id in a reply says what it found and shows its card, and only the primary conversation's", async ({
   page,
 }) => {

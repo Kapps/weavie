@@ -13,6 +13,7 @@ import { installTextSelection, selectionLabel } from "./agent-reply-selection";
 import { AgentRowContext } from "./agent-row-context";
 import { agentBlock, findingOpen } from "./block-store";
 import type { AgentSelection } from "./composer-state";
+import { conversationSelections } from "./composer-store";
 import { FindingMentions } from "./finding-mentions";
 import { agentPaneModel } from "./pane-store";
 import "./agent-findings.css";
@@ -101,10 +102,11 @@ function FindingCard(props: {
       ? { label: selectionLabel(props.block.title), text: name }
       : { label: selectionLabel(excerpt), text: `${name}\n\n${excerpt}` };
   };
+  const target = conversationSelections(props.session, props.entry.conversationId);
   const row = useContext(AgentRowContext);
   let selection: ReturnType<typeof installTextSelection> | undefined;
   onMount(() => {
-    const installed = installTextSelection(card!, props.session, about, row);
+    const installed = installTextSelection(card!, target, about, row);
     selection = installed;
     // A palette opened over the card keeps this handler past the card.
     onCleanup(() => {
@@ -118,6 +120,7 @@ function FindingCard(props: {
   const content = (part: "chart" | "table"): JSX.Element => (
     <AgentBlockContent
       session={props.session}
+      onSelect={target.attachSelection}
       entryId={props.pin}
       id={props.block.id}
       title={props.block.title}
@@ -159,7 +162,7 @@ function FindingCard(props: {
           <FindingMentions.Provider value={false}>
             <div class="agent-finding-detail">
               <Show when={props.entry.findingUpdate}>
-                <div>{props.block.title}</div>
+                <div class="agent-finding-title">{props.block.title}</div>
               </Show>
               <Show when={finding().path} keyed>
                 {(path) => (

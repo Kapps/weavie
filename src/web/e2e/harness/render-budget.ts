@@ -12,6 +12,8 @@ export interface RenderSample {
   reads: number;
   /** The same reads from timer, idle and resize-observer callbacks (see `deferredPhase`). */
   deferred: number;
+  /** All attributed reads by API, across render and deferred callbacks. */
+  apiReads: Record<string, number>;
   /** Nodes attached to and detached from Monaco's content-widget containers and the zone-card layer. */
   added: number;
   removed: number;
@@ -126,6 +128,7 @@ export async function measureRender(
     type Sites = Map<string, { count: number; apis: Set<string> }>;
     const sites: Sites = new Map();
     const deferredSites: Sites = new Map();
+    const apiReads: Record<string, number> = {};
     const widgets = new Map<string, number>();
     const styles = new Map<string, number>();
     const state = {
@@ -153,6 +156,7 @@ export async function measureRender(
       const stack = (new Error().stack ?? "").split("\n").slice(3);
       const site = stack.map((frame) => appFrame.exec(frame)).find((match) => match !== null);
       if (!site) return;
+      apiReads[api] = (apiReads[api] ?? 0) + 1;
       const deferred = phase.__deferredDepth! > 0;
       state[deferred ? "deferred" : "reads"] += 1;
       const into = deferred ? deferredSites : sites;
@@ -275,6 +279,7 @@ export async function measureRender(
               }),
           );
         return {
+          apiReads,
           frames: state.frames,
           reads: state.reads,
           deferred: state.deferred,

@@ -3,6 +3,7 @@ import type { ClientSession } from "../../bridge";
 import { CommandIds } from "../../commands/types";
 import { watchDomSelectionGestures } from "../../editor/selection-gestures";
 import { agentControlState } from "../agent-controls-store";
+import { conversationSelections } from "../composer-store";
 import { createSelectionActions, type SelectionActions } from "../selection-actions";
 import { type AskPlace, askFrom } from "./walkthrough-ask";
 
@@ -24,7 +25,7 @@ export function createWalkthroughSelection(
   // A question is a /btw, so an agent without one can't take it.
   const actions = createSelectionActions(
     document.body,
-    session,
+    conversationSelections(session, undefined),
     () =>
       agentControlState(session).slash.some((entry) => entry.commandId === CommandIds.askAgentAside)
         ? null
@@ -39,7 +40,7 @@ export function createWalkthroughSelection(
     point: { x: number; y: number },
   ): void => {
     const at = placed(place, quote);
-    actions.show({ label: at.label, text }, point, askFrom(at));
+    actions.show({ label: at.label, text }, point, askFrom(session, at));
   };
   // Prose selections are offered here; code blocks, whose editors keep their own selection, offer theirs.
   const listen = (root: HTMLElement): (() => void) =>

@@ -85,6 +85,7 @@ export function AgentBlockEntry(props: {
       <div class="agent-block-body">
         <AgentBlockContent
           session={props.session}
+          onSelect={(selection) => attachAgentSelection(props.session, selection)}
           entryId={props.entry.id}
           id={props.entry.block.id}
           title={title()}

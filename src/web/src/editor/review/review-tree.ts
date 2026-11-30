@@ -17,14 +17,17 @@ export interface FoldableTree<T> {
   expandAll: () => void;
 }
 
-/** A path tree whose folders start open and fold individually. */
+/** A path tree whose folders all start open, or all closed, and fold individually. */
 export function createFoldableTree<T>(
   tree: Accessor<PathTreeNode<T>[]>,
   choose: (value: T) => void,
+  startOpen: Accessor<boolean>,
 ): FoldableTree<T> {
+  // The folders the user flipped from how they start.
   const [collapsed, setCollapsed] = createSignal<ReadonlySet<string>>(new Set());
   const expanded = createMemo(
-    () => new Set(pathTreeDirectoryKeys(tree()).filter((key) => !collapsed().has(key))),
+    () =>
+      new Set(pathTreeDirectoryKeys(tree()).filter((key) => collapsed().has(key) !== startOpen())),
   );
   const rows = createMemo(() => visiblePathTreeRows(tree(), expanded(), Number.POSITIVE_INFINITY));
   const toggle = (key: string): void => {
@@ -46,7 +49,7 @@ export function createFoldableTree<T>(
     rows,
     activate: (node) => (node.kind === "directory" ? toggle(node.key) : choose(node.value)),
     fold,
-    expandAll: () => void setCollapsed(new Set<string>()),
+    expandAll: () => void setCollapsed(new Set(startOpen() ? [] : pathTreeDirectoryKeys(tree()))),
   };
 }
 

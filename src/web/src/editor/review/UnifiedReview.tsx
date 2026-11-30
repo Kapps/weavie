@@ -11,6 +11,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { asideRefusal } from "../../agent/agent-controls-store";
 import type { ClientSession } from "../../bridge";
 import { isSelected } from "../../bridge";
 import { setContext } from "../../commands/context";
@@ -22,9 +23,12 @@ import { activeTabFor } from "../session-store";
 import type { TabOwner } from "../tab-owner";
 import { overviewRequested, settleOverviewRequest } from "./overview/overview-request";
 import { SessionOverview } from "./overview/SessionOverview";
+import { ReviewChapterBar } from "./ReviewChapterBar";
+import { ReviewChapterHeading } from "./ReviewChapterHeading";
 import { ReviewFileMap } from "./ReviewFileMap";
 import { ReviewFileSection } from "./ReviewFileSection";
 import { ReviewFileSwitcher } from "./ReviewFileSwitcher";
+import { createChapterNavigation } from "./review-chapter-navigation";
 import { estimatedEditorHeight } from "./review-context";
 import { keepFold } from "./review-fold";
 import { reviewHistoryHandlers } from "./review-history-handlers";
@@ -54,6 +58,12 @@ export function UnifiedReview(props: {
   onFileCollapsed: (session: ClientSession, path: string, collapsed: boolean) => void;
   onSectionCollapsed: (session: ClientSession, section: string, collapsed: boolean) => void;
   onRevealContext: (session: ClientSession, path: string, span: LineSpan) => void;
+  /** The reader scrolled. */
+  onScrolled: (session: ClientSession) => void;
+  /** Puts a chapter on screen in One Chapter order. */
+  onShowChapter: (session: ClientSession, target: { id: number } | { path: string }) => void;
+  /** Keeps a chapter's pending files; false when it has none. */
+  onKeepChapter: (session: ClientSession, id: number) => boolean;
   bindSurface: (surface: UnifiedReviewSurface) => () => void;
   clear: () => void;
   configureDiff: (
@@ -82,7 +92,7 @@ export function UnifiedReview(props: {
   const visibleFile = createMemo((): number | undefined => {
     const path = selectedPath();
     if (path !== null) {
-      const index = props.overview().files.findIndex((file) => samePath(file.summary().path, path));
+      const index = files().findIndex((file) => samePath(file.summary().path, path));
       if (index >= 0) return index;
     }
     const owner = scroll();
@@ -92,7 +102,7 @@ export function UnifiedReview(props: {
     return rows().find((item) => item.start < bottom && item.end > top)?.index;
   });
   const setVisibleFile = (index: number): void => {
-    setSelectedPath(props.overview().files[index]?.summary().path ?? null);
+    setSelectedPath(files()[index]?.summary().path ?? null);
   };
 
   const copies = props.createCopyScope();
@@ -102,17 +112,23 @@ export function UnifiedReview(props: {
     const workspace = props.session.state.lsp.current?.workspace;
     return workspace === undefined ? path : repoRelativePath(workspace, path);
   };
-  const files = (): ReviewFileView[] => props.overview().files;
+  // The files on screen, which every index here counts.
+  const files = (): ReviewFileView[] => props.overview().shown;
   const sessionKey = (): string =>
     `${props.session.address.slot}\0${props.session.address.incarnation}`;
   const editorHeights = new WeakMap<ReviewFileView, number>();
   const editorHeight = (file: ReviewFileView): number =>
     editorHeights.get(file) ?? estimatedEditorHeight(file.summary().added, file.summary().removed);
+  const chapters = () => props.overview().chapters;
+  // The chapter a file opens, whose heading rides above that file's header.
+  const chapterOpenedBy = (file: ReviewFileView) =>
+    chapters().find((chapter) => chapter.files[0] === file);
   const estimatedFileSize = (file: ReviewFileView): number => {
+    const heading = chapterOpenedBy(file) === undefined ? 0 : 6 * interfaceLine();
     if (file.collapsed()) {
-      return sectionHeaderHeight();
+      return heading + sectionHeaderHeight();
     }
-    return sectionHeaderHeight() + editorHeight(file);
+    return heading + sectionHeaderHeight() + editorHeight(file);
   };
   // The session overview sits above the diffs; the list starts below it, so row indices stay file indices.
   let overviewElement: HTMLElement | undefined;
@@ -286,7 +302,7 @@ export function UnifiedReview(props: {
     files,
     currentIndex: visibleFile,
     select: (index) => {
-      setAnchorPath(props.overview().files[index]?.summary().path);
+      setAnchorPath(files()[index]?.summary().path);
       setVisibleFile(index);
       props.changed();
     },
@@ -313,11 +329,26 @@ export function UnifiedReview(props: {
         undefined,
     );
   };
+  const chapterNav = createChapterNavigation({
+    chapters,
+    files,
+    visibleFile,
+    show: (id) => props.onShowChapter(props.session, { id }),
+    keep: (id) => props.onKeepChapter(props.session, id),
+    // To the row's top, where the heading is, not to the file's first change.
+    revealTop: (index) => {
+      surface.takeControl();
+      setAnchorPath(files()[index]!.summary().path);
+      setVisibleFile(index);
+      virtualizer.scrollToIndex(index, { align: "start" });
+    },
+  });
   const goToFile = (path: string | undefined): boolean => {
     if (path === undefined) {
       pickFile(undefined);
       return true;
     }
+    props.onShowChapter(props.session, { path });
     const index = files().findIndex(
       (file) => samePath(file.summary().path, path) || displayPath(file.summary().path) === path,
     );
@@ -326,6 +357,7 @@ export function UnifiedReview(props: {
     return true;
   };
   const revealLine = (path: string, line: number): boolean => {
+    props.onShowChapter(props.session, { path });
     if (!files().some((file) => samePath(file.summary().path, path))) return false;
     surface.reveal(path, line);
     return true;
@@ -376,7 +408,15 @@ export function UnifiedReview(props: {
         ...surface,
         actions: () => {
           const actions = surface.actions() ?? parkedActions();
-          return actions && { ...actions, goToFile, revealLine };
+          return (
+            actions && {
+              ...actions,
+              goToFile,
+              revealLine,
+              keepChapter: chapterNav.keep,
+              stepChapter: chapterNav.step,
+            }
+          );
         },
       }),
     ),
@@ -446,6 +486,11 @@ export function UnifiedReview(props: {
       element.addEventListener(event, followViewport, true);
       onCleanup(() => element.removeEventListener(event, followViewport, true));
     }
+    const scrolled = (): void => props.onScrolled(props.session);
+    for (const event of ["keydown", "touchmove", "wheel"]) {
+      element.addEventListener(event, scrolled, { capture: true, passive: true });
+      onCleanup(() => element.removeEventListener(event, scrolled, true));
+    }
   });
   const showOverview = (): void => {
     surface.takeControl();
@@ -509,6 +554,12 @@ export function UnifiedReview(props: {
         displayPath={displayPath}
         onReveal={revealFile}
       />
+      <ReviewChapterBar
+        // Always there in chapter order: showing it only once the overview scrolls away would resize the scroller
+        // mid-scroll, which cancels the scroll.
+        chapter={chapterNav.current}
+        count={() => chapters().filter((chapter) => chapter.number > 0).length}
+      />
 
       <main class="unified-review-diffs" ref={scroller} tabIndex={-1}>
         <div
@@ -524,7 +575,8 @@ export function UnifiedReview(props: {
             files={files}
             current={visibleFile}
             displayPath={displayPath}
-            onChoose={revealFile}
+            onChoose={(path) => void goToFile(path)}
+            onChapter={(id) => void chapterNav.reveal(id)}
             setForSession={props.onSectionCollapsed}
             submit={() => !pastTitle()}
             ref={(element) => {
@@ -537,6 +589,7 @@ export function UnifiedReview(props: {
           <For each={rowKeys()}>
             {(key) => {
               const row = () => rows().find((candidate) => String(candidate.key) === key);
+              // By its key, not its index: while a reorder settles, the index can briefly name another file.
               const file = () => {
                 const index = row()?.index;
                 return index === undefined ? undefined : files()[index];
@@ -595,6 +648,17 @@ export function UnifiedReview(props: {
                             props.changed();
                           }}
                           top={item().start}
+                          lead={() => (
+                            <Show when={chapterOpenedBy(view())} keyed>
+                              {(chapter) => (
+                                <ReviewChapterHeading
+                                  chapter={chapter}
+                                  walkRefusal={() => asideRefusal(props.session) ?? ""}
+                                  onChapter={(number) => void chapterNav.revealNumber(number)}
+                                />
+                              )}
+                            </Show>
+                          )}
                         />
                       )}
                     </Show>

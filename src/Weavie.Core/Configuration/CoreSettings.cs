@@ -35,6 +35,9 @@ public static class CoreSettings {
 	/// <summary>The pull-request review prompt setting.</summary>
 	public const string PullRequestAutoReviewPrompt = "pr.autoReviewPrompt";
 
+	/// <summary>The order a review of a pull request or a diff starts in.</summary>
+	public const string ReviewOrder = "review.order";
+
 	/// <summary>The worktree setup command setting.</summary>
 	public const string WorktreeSetupCommand = "worktree.setupCommand";
 
@@ -332,6 +335,20 @@ public static class CoreSettings {
 				"prompt claude to review", "ask claude to review pr"],
 			Apply = ApplyMode.Live,
 			Default = true,
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = ReviewOrder,
+			Kind = SettingKind.String,
+			Owner = SettingOwner.Machine,
+			Description = "The order a review of a pull request or a diff starts in: 'files' lists them by path; 'chapters' "
+				+ "groups them into named steps to read bottom-up; 'chapter' shows one of those steps at a time. Chapters are "
+				+ "made by a model call on the session's own agent the first time a review shows them; with 'files' that "
+				+ "happens only when you switch the review's order yourself. Takes effect the next time a review opens.",
+			Aliases = ["review order", "review chapters", "chapter view", "reading order", "pr review order"],
+			Apply = ApplyMode.Live,
+			Default = "files",
+			AllowedValues = ["files", "chapters", "chapter"],
 		});
 
 		registry.Register(new SettingDefinition {

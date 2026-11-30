@@ -227,6 +227,7 @@ public sealed partial class SessionChangeTracker {
 
 	private void SetReview(ReviewContext? review) {
 		bool changed = _review != review;
+		ChaptersFollow(review);
 		_review = review;
 		if (changed) ReviewChanged?.Invoke();
 	}

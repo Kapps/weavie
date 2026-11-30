@@ -15,7 +15,8 @@ surface, hunks, and actions are in [turn-review.md](turn-review.md); the entry p
    or closed.
 4. **External changes are never diffed in bulk against a stored before.** A pull, rebase, merge or shell
    change makes the review re-resolve its base and ask git again.
-5. **Closing scraps.** It approves nothing and remembers nothing; opening the same diff again starts over.
+5. **Closing scraps.** It approves nothing and remembers nothing; opening the same diff again starts over. The
+   one thing that outlives it is the [chapter plan](review-chapters.md), which is a reading order and not a decision.
 6. **Files list in git's diff order**: ordinal comparison of full paths with `/` separators, in every mode, with
    files outside the worktree after it. The order depends on the paths alone, and every surface (diffs, overview
    tree, file switcher, file map, item stepping) reads in it.

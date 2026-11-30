@@ -35,7 +35,7 @@ internal sealed class ClaudeCliInference : IInferenceProvider {
 	];
 
 	public InferenceProviderInfo InferenceInfo { get; } = new() {
-		Categories = [InferenceModelCategory.Utility, InferenceModelCategory.Reasoning],
+		Categories = [InferenceModelCategory.Utility, InferenceModelCategory.Reasoning, InferenceModelCategory.Session],
 		UtilityModel = $"Claude's '{UtilityProfile.Model}' model",
 		UtilityEffort = UtilityProfile.Effort,
 	};
@@ -154,9 +154,10 @@ internal sealed class ClaudeCliInference : IInferenceProvider {
 		var arguments = new List<string>(IsolationArguments) {
 			"--output-format", "json",
 			"--json-schema", request.OutputSchemaJson,
-			"--model", profile.Model,
-			"--effort", profile.Effort,
 		};
+		// A blank value names nothing, so Claude runs its own configured default.
+		if (profile.Model.Length > 0) arguments.AddRange(["--model", profile.Model]);
+		if (profile.Effort.Length > 0) arguments.AddRange(["--effort", profile.Effort]);
 		if (request.Profile.FastMode != InferenceFastMode.Inherit) {
 			arguments.Add("--settings");
 			arguments.Add(JsonSerializer.Serialize(
@@ -172,6 +173,7 @@ internal sealed class ClaudeCliInference : IInferenceProvider {
 		var categoryProfile = category switch {
 			InferenceModelCategory.Utility => UtilityProfile,
 			InferenceModelCategory.Reasoning => new ClaudeProfile("sonnet", "medium"),
+			InferenceModelCategory.Session => new ClaudeProfile("", ""),
 			_ => throw new ArgumentOutOfRangeException(nameof(category), category, "Unknown inference model category."),
 		};
 		return new ClaudeProfile(

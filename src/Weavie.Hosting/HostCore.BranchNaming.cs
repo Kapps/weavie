@@ -46,7 +46,7 @@ public sealed partial class HostCore {
 		}
 
 		// The branch is named before its session exists, so the request is owned by the workspace it forks from.
-		var owner = new InferenceOwner { Workspace = sourceRoot };
+		var owner = InferenceOwner.Configured(sourceRoot);
 		var result = await _inference.QueryAsync(
 			owner,
 			InferenceModelCategory.Utility,

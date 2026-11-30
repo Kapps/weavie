@@ -119,7 +119,7 @@ public sealed class SessionChangeTrackerHistoryTests {
 		var fileSystem = new InMemoryFileSystem();
 		var tracker = Changed(fileSystem, "/w/a.txt", "a\nb\n", "a\nB\n");
 		ReviewTestChanges.AddPendingFile(tracker, fileSystem, "/w/pending.txt");
-		tracker.KeepFile("/w/a.txt");
+		tracker.KeepFiles(["/w/a.txt"]);
 
 		Assert.Null(tracker.UndoLastKeep().Line);
 
@@ -249,7 +249,7 @@ public sealed class SessionChangeTrackerHistoryTests {
 		Assert.IsType<FileChanged>(Assert.Single(activity.Facts));
 		activity.Clear();
 
-		tracker.KeepFile("/w/a.txt");
+		tracker.KeepFiles(["/w/a.txt"]);
 		Assert.Empty(activity.Facts);
 	}
 }

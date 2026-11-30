@@ -2694,6 +2694,7 @@ public static partial class CoreCommands {
 		});
 
 		RegisterReviewHints(registry);
+		RegisterReviewChapters(registry);
 		RegisterWorkflows(registry);
 		registry.Register(new CommandDefinition {
 			Id = ResetCommandLearning,

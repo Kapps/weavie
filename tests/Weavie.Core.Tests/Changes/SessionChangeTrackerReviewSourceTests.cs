@@ -50,7 +50,7 @@ public sealed class SessionChangeTrackerReviewSourceTests {
 		var tracker = Reviewing();
 		_files.WriteAllText(Other, "other\n");
 		tracker.StartReview(Review, Seed(File, "a\nspace\nb\n"), Seed(Other, "old other\n"));
-		tracker.KeepFile(Other);
+		tracker.KeepFiles([Other]);
 
 		tracker.StartReview(Review, Seed(File, "a\nspace\nb\n"));
 
@@ -109,7 +109,7 @@ public sealed class SessionChangeTrackerReviewSourceTests {
 		_files.WriteAllText(File, "new\n");
 		var tracker = Tracker();
 		tracker.StartReview(Review, ReviewTestChanges.Seed(_files, File, before, beforeExists));
-		tracker.KeepFile(File);
+		tracker.KeepFiles([File]);
 
 		tracker.StartReview(Review, ReviewTestChanges.Seed(_files, File, newBefore, newBeforeExists));
 
@@ -205,7 +205,7 @@ public sealed class SessionChangeTrackerReviewSourceTests {
 	[Fact]
 	public void Close_ScrapsAndReopeningShowsEverythingPendingAgain() {
 		var tracker = Reviewing();
-		tracker.KeepFile(File);
+		tracker.KeepFiles([File]);
 
 		tracker.CloseReview();
 		Assert.Null(tracker.Review);

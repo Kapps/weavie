@@ -9,6 +9,10 @@ export type TabActions = Partial<InlineDiffActions> & {
   goToFile?(path: string | undefined): boolean;
   /** Reveals a line of a file in this review; false when the file isn't part of it. */
   revealLine?(path: string, line: number): boolean;
+  /** Keeps chapter `id`, or the one on screen, then moves to the next. */
+  keepChapter?(id: number | undefined): boolean;
+  /** Moves to the next or previous chapter's heading. */
+  stepChapter?(delta: 1 | -1): boolean;
 };
 
 export interface TabPresenter {

@@ -24,7 +24,7 @@ public sealed partial class HostCore {
 
 		// A revision runs as long as the provider takes, so it never occupies the bus request lane.
 		_ = session.Background.Run(ct => session.Revise.RunAsync(
-			new InferenceOwner { Workspace = session.WorkspaceRoot },
+			InferenceOwner.Configured(session.WorkspaceRoot),
 			[
 				new ReviseTarget {
 					Path = message.Path,

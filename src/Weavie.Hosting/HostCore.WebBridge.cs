@@ -144,8 +144,11 @@ public sealed partial class HostCore {
 	/// review surface in default mode too. The page surfaces the review itself (parked, editor untouched) — the
 	/// host no longer decides an auto-open.
 	/// </summary>
-	private void PushTurnChangesToWeb(HostSession session) =>
+	private void PushTurnChangesToWeb(HostSession session) {
 		PushTurnChangesToWeb(session, session.Bus.BroadcastTarget);
+		session.ChapterSurface.Broadcast();
+		PlaceNewReviewFiles(session);
+	}
 
 	private void PushTurnChangesToWeb(HostSession session, MessageTarget target) =>
 		target.Feature("review").PublishJson(
@@ -161,6 +164,7 @@ public sealed partial class HostCore {
 	private void PushReviewStateToWeb(HostSession session, MessageTarget target) {
 		var changes = session.Changes.TurnChanges();
 		PushTurnChangesToWeb(session, target);
+		session.ChapterSurface.Replay(target);
 		foreach (var change in changes) {
 			PushTurnDiffToWeb(session, change.Path, target);
 		}
@@ -422,18 +426,19 @@ public sealed partial class HostCore {
 	}
 
 	/// <summary>
-	/// Keeps a whole file: advances its review baseline to current (no disk write) so it leaves the review set for
-	/// good — the file-scoped analogue of keep-all, sharing <see cref="SessionChangeTracker.KeepFile"/>.
+	/// Keeps whole files as one undo step: each one's review baseline advances to current (no disk write), so it
+	/// leaves the pending set. A file, a chapter and keep-all share <see cref="SessionChangeTracker.KeepFiles"/>.
 	/// </summary>
-	private void KeepFile(HostSession session, JsonElement root) {
-		string path = root.GetStringOrEmpty("path");
-		if (string.IsNullOrEmpty(path)) {
+	private void KeepFiles(HostSession session, KeepFilesMessage message) {
+		if (message.Paths.Length == 0) {
 			return;
 		}
 
-		session.Changes.KeepFile(path);
-		PushReviewActionToWeb(session, [path]);
+		session.Changes.KeepFiles(message.Paths);
+		PushReviewActionToWeb(session, message.Paths);
 	}
+
+	internal sealed record KeepFilesMessage(string[] Paths);
 
 	/// <summary>
 	/// Un-keeps a single faded (accepted) hunk: Core splices its accepted-anchor lines back into the review

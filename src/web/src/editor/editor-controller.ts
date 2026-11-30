@@ -1471,7 +1471,8 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       review.on<ReviewFileDiff>("diff", (message) => setTurnDiffFor(session, message)),
       review.on<ReviewChaptersState>("chapters", (chapters) => {
         reviews.setChapters(session, chapters);
-        renderReviewState(session);
+        // The file navigator walks the new order; the diffs themselves are unchanged, so nothing is re-rendered.
+        if (isSelected(session)) updateParkedReview(session);
       }),
       review.on("reset", () => resetReviewFor(session)),
       revise.on<{ regions: ReviseRegion[] }>("state", ({ regions }) =>

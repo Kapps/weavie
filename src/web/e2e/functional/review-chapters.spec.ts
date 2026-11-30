@@ -98,6 +98,8 @@ test("the order switch makes chapters on demand, shows them, and Keep Chapter mo
     /1\s*The base everything uses\s*0\/1/,
     /2\s*What builds on it\s*0\/2/,
   ]);
+  // The reader was at the top: the chapter list is where the file tree was, still on screen.
+  await expect(rows.first()).toBeInViewport();
   await expect.poll(() => fileNames(page)).toEqual(["gamma.ts", "beta.ts", "alpha.ts"]);
   const heading = page.locator(".review-chapter-heading").first();
   await expect(heading).toContainText("Gamma is read by both others.");
@@ -206,4 +208,35 @@ test("a long review scrolls in chapter order, pins the chapter being read, and r
   await wheel();
   await expect.poll(top).toBeLessThan(filesTop - 150);
   expect(errors).toEqual([]);
+});
+
+test("a plan that waited for the reader is shown where they are, without moving the review", async ({
+  page,
+  weavie,
+}) => {
+  test.setTimeout(90_000);
+  await writeFile(join(weavie.workspace, "inference-hold"), "");
+  await openReview(page, weavie.workspace);
+  const order = page.locator(".review-order-switch");
+  const top = (): Promise<number> =>
+    page.locator(".session-overview").evaluate((element) => element.getBoundingClientRect().top);
+
+  await order.getByRole("button", { name: "Show Chapters" }).click();
+  await expect(page.locator(".review-order-status")).toContainText("Making chapters");
+  await page.locator(".unified-review-diffs").hover();
+  await page.mouse.wheel(0, 300);
+  await rm(join(weavie.workspace, "inference-hold"));
+  await expect(page.locator(".review-order-status")).toHaveText("Chapters ready");
+  await expect(order.getByRole("button", { name: "Show Files by Path" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.mouse.wheel(0, -2000);
+  await expect.poll(top).toBeGreaterThan(0);
+
+  // Asking shows the chapters; the review keeps the reader at the overview, with the chapter list on screen.
+  await order.getByRole("button", { name: "Show Chapters" }).click();
+  const rows = page.locator(".unified-review-tree-row.chapter");
+  await expect(rows.first()).toBeInViewport();
+  await expect(page.locator(".session-overview")).toBeInViewport();
 });

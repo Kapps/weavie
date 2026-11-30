@@ -589,6 +589,7 @@ export function UnifiedReview(props: {
           <For each={rowKeys()}>
             {(key) => {
               const row = () => rows().find((candidate) => String(candidate.key) === key);
+              // By its key, not its index: while a reorder settles, the index can briefly name another file.
               const file = () => {
                 const index = row()?.index;
                 return index === undefined ? undefined : files()[index];

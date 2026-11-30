@@ -91,10 +91,12 @@ export function ReviewFileSection(props: {
     );
     header.style.transform = `translateY(${offset}px)`;
   };
-  // The header pins from where it sits in the section, below the border and any lead.
+  // The header pins from where it sits in the section: below the border, and below a lead when there is one. Only a
+  // led file pays for the extra read; with nothing before it the header is at the article's padding edge.
   const measureHeader = (): void => {
-    headerTop = article!.clientTop + header.offsetTop;
-    headerLimit = article!.clientHeight - header.offsetTop - header.offsetHeight;
+    const lead = header.previousElementSibling === null ? 0 : header.offsetTop;
+    headerTop = article!.clientTop + lead;
+    headerLimit = article!.clientHeight - lead - header.offsetHeight;
   };
   const [editor, setEditor] = createSignal<ReviewEditor>();
   let appliedTop = 0;

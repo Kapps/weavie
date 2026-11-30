@@ -78,6 +78,70 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and o
   await expect(updated).toHaveCount(1);
 });
 
+test("each prompt selects its first finding and reading shortcuts keep the draft focused", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "read-findings");
+  const draft = surface.locator("[data-agent-composer] textarea");
+  const cards = surface.locator(".agent-finding");
+  const first = cards.nth(0);
+  const second = cards.nth(1);
+  const find = (id: string) =>
+    JSON.stringify({ id, title: `Finding ${id}`, detail: `Evidence for ${id}` });
+  await submitAcpDraft(surface, `block-parallel:claude:pinFinding:${find("one")}\n${find("two")}`);
+  await expect(cards).toHaveCount(2);
+  await expect(first).toHaveAttribute("aria-current", "true");
+  await expect(draft).toBeFocused();
+  await draft.fill("unfinished draft");
+
+  const next = surface.getByRole("button", { name: "Next Finding", exact: true });
+  const prev = surface.getByRole("button", { name: "Previous Finding", exact: true });
+  await expect(next).toHaveAttribute("title", "Next Finding (Alt+Shift+Down)");
+  await expect(prev).toHaveAttribute("title", "Previous Finding (Alt+Shift+Up)");
+  await draft.press("Alt+Shift+ArrowDown");
+  await expect(second).toHaveAttribute("aria-current", "true");
+  await expect(second.getByRole("button", { expanded: false })).toHaveAttribute(
+    "title",
+    "Toggle Finding Evidence (Alt+Shift+Enter)",
+  );
+  await draft.press("Alt+Shift+Enter");
+  await expect(second.getByRole("button", { expanded: true })).toBeVisible();
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("unfinished draft");
+  await draft.press("Alt+Shift+Enter");
+  await expect(second.getByRole("button", { expanded: false })).toBeVisible();
+  await draft.press("Alt+Shift+ArrowUp");
+  await expect(first).toHaveAttribute("aria-current", "true");
+  await prev.click();
+  await expect(second).toHaveAttribute("aria-current", "true");
+  await next.click();
+  await expect(first).toHaveAttribute("aria-current", "true");
+
+  await writeFile(
+    join(weavie.home, ".weavie", "keybindings.json"),
+    JSON.stringify([
+      { key: "alt+shift+down", command: "-weavie.agent.nextFinding" },
+      { key: "alt+j", command: "weavie.agent.nextFinding" },
+    ]),
+  );
+  await expect(next).toHaveAttribute("title", "Next Finding (Alt+J)");
+  await draft.press("Alt+j");
+  await expect(second).toHaveAttribute("aria-current", "true");
+
+  const worktree = sessionWorktrees(weavie.workspace)[0]!;
+  await writeFile(join(worktree, "hold-block"), "");
+  await submitAcpDraft(surface, pin("A new prompt has a finding with no evidence."));
+  await expect(surface.locator(".agent-working")).toBeVisible();
+  await draft.fill("typing while the first finding arrives");
+  await writeFile(join(worktree, "release-block"), "");
+  await expect(cards.nth(2)).toHaveAttribute("aria-current", "true");
+  await expect(surface.locator('.agent-finding[aria-current="true"]')).toHaveCount(1);
+  await expect(cards.nth(2).locator(".agent-finding-toggle")).toHaveCount(0);
+  await expect(draft).toHaveValue("typing while the first finding arrives");
+  await expect(draft).toBeFocused();
+});
+
 test("a finding takes a comment whole, or on words highlighted in its detail", async ({ page }) => {
   const surface = await createAcpSession(page, "agent-finding-comments");
   const card = surface.locator(".agent-finding");

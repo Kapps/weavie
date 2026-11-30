@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { CommandIds } from "../src/commands/types";
 import {
   type AgentPane,
   agentTurns,
@@ -14,6 +15,7 @@ import {
   measureRender,
   type RenderSample,
 } from "./harness/render-budget";
+import { mockCommand } from "./mock-host";
 
 // Render budgets for the agent pane, asserted as counts of layout-forcing reads, never as time. A scroll frame
 // may read only the scroll position its listener is handed; output costs a constant per update. Run: pnpm e2e:perf.
@@ -118,6 +120,20 @@ test("scrolling an open finding back into view takes its chart and table sizes f
     ],
   });
   await expect(page.getByText("Answer 59", { exact: true })).toBeVisible();
+  pane.host.publishHost("commands", "catalog", {
+    commands: [
+      mockCommand({
+        id: CommandIds.toggleAgentFinding,
+        title: "Toggle Finding Evidence",
+        runsIn: "web",
+        owner: "backend",
+        executionLane: CommandIds.toggleAgentFinding,
+        scope: "session",
+        keys: [],
+      }),
+    ],
+    keybindings: [],
+  });
   pane.host.publishSession(pane.session.address, "agent", "block", {
     providerId: "acp",
     generation: 1,

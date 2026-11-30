@@ -169,6 +169,15 @@ public static partial class CoreCommands {
 	/// <summary>Shows a pinned finding's card in the agent pane, opened.</summary>
 	public const string ShowAgentFinding = "weavie.agent.showFinding";
 
+	/// <summary>Selects the next finding in transcript order.</summary>
+	public const string NextAgentFinding = "weavie.agent.nextFinding";
+
+	/// <summary>Selects the previous finding in transcript order.</summary>
+	public const string PreviousAgentFinding = "weavie.agent.previousFinding";
+
+	/// <summary>Opens or closes the selected finding's evidence.</summary>
+	public const string ToggleAgentFinding = "weavie.agent.toggleFinding";
+
 	/// <summary>Expand or collapse the subagent roster.</summary>
 	public const string ToggleSubagents = "weavie.agent.toggleSubagents";
 
@@ -1257,6 +1266,22 @@ public static partial class CoreCommands {
 			ShowInPalette = false,
 			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"The finding's id\"}}",
 		});
+
+		foreach (var (id, title, description, key, available) in new[] {
+			(PreviousAgentFinding, "Previous Finding", "Select and show the previous finding in the main transcript.", "alt+shift+up", "agentFindingsAvailable"),
+			(NextAgentFinding, "Next Finding", "Select and show the next finding in the main transcript.", "alt+shift+down", "agentFindingsAvailable"),
+			(ToggleAgentFinding, "Toggle Finding Evidence", "Expand or collapse the selected finding in the main transcript.", "alt+shift+enter", "agentFindingExpandable"),
+		}) {
+			registry.Register(new CommandDefinition {
+				Id = id,
+				Title = title,
+				Description = description,
+				RunsIn = CommandLocation.Web,
+				Category = "Agent",
+				DefaultKeybindings = [new CommandKeybinding { Key = key }],
+				When = $"agentFocused && !agentAsideFocused && {available}",
+			});
+		}
 
 		registry.Register(new CommandDefinition {
 			Id = ToggleSubagents,

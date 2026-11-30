@@ -1,7 +1,8 @@
 import { MessageSquare, Minus, Plus } from "lucide-solid";
 import { type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
 import type { AgentBlock, ClientSession } from "../bridge";
-import { keyHint } from "../commands/key-hint";
+import { liveKeyHint } from "../commands/keys-live";
+import { runCommandInSessionWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { AgentBlockContent } from "./AgentBlockContent";
 import { AgentCallPath } from "./AgentCallPath";
@@ -16,6 +17,7 @@ import { agentBlock, findingOpen } from "./block-store";
 import type { AgentSelection } from "./composer-state";
 import { conversationSelections } from "./composer-store";
 import { FindingMentions } from "./finding-mentions";
+import { findingEvidence } from "./finding-navigation";
 import { agentPaneModel } from "./pane-store";
 import "./agent-findings.css";
 
@@ -73,8 +75,17 @@ function FindingCard(props: {
   let card: HTMLElement | undefined;
   let head: HTMLButtonElement | undefined;
   let commentButton: HTMLButtonElement | undefined;
+  const navigation =
+    props.entry.conversationId === undefined
+      ? agentPaneModel(props.session)?.findingNavigation
+      : undefined;
   // The pane rests at its end, so a card opened there would push its own title out of view.
   const toggle = (): void => {
+    if (navigation) {
+      navigation.select(props.entry.id);
+      void runCommandInSessionWithFeedback(props.session, CommandIds.toggleAgentFinding);
+      return;
+    }
     if (setOpen(!open())) requestAnimationFrame(() => head?.scrollIntoView({ block: "nearest" }));
   };
   const label = (): JSX.Element => (
@@ -86,16 +97,7 @@ function FindingCard(props: {
     />
   );
   // What the card opens to: the call path, chart and table Weavie draws, over the agent's markdown.
-  const evidence = () => {
-    const finding = props.block.finding;
-    return props.entry.findingUpdate ||
-      finding?.path ||
-      finding?.chart ||
-      finding?.table ||
-      finding?.detail
-      ? finding
-      : null;
-  };
+  const evidence = () => findingEvidence(props.entry, props.block);
   // What a comment is about: the finding by name, over the words highlighted in it, if any.
   const about = (excerpt: string | null): AgentSelection => {
     const name = `Finding "${props.block.title}" (${props.block.id})`;
@@ -127,6 +129,10 @@ function FindingCard(props: {
   const comment = (): boolean => selection?.comment(COMMENT, about(null), commentButton!) ?? false;
   // The finding last pressed or focused owns Comment on Finding, until the user moves on; the omnibar keeps it.
   const own = ownCommandOnFocus(CommandIds.commentAgentFinding, "agentFindingFocused", comment);
+  const select = (event: Event): void => {
+    own(event);
+    navigation?.select(props.entry.id);
+  };
   const content = (part: "chart" | "table"): JSX.Element => (
     <AgentBlockContent
       session={props.session}
@@ -144,12 +150,22 @@ function FindingCard(props: {
       classList={{ "agent-finding-updated": !!props.entry.findingUpdate }}
       data-open={open() && evidence() ? "" : undefined}
       ref={card}
-      onFocusIn={own}
-      onPointerDown={own}
+      aria-current={navigation?.current()?.id === props.entry.id ? "true" : undefined}
+      onFocusIn={select}
+      onPointerDown={select}
     >
       <div class="agent-finding-top">
         <Show when={evidence()} fallback={<div class={HEAD}>{label()}</div>}>
-          <button type="button" class={HEAD} aria-expanded={open()} ref={head} onClick={toggle}>
+          <button
+            type="button"
+            class={HEAD}
+            aria-expanded={open()}
+            title={
+              navigation && `Toggle Finding Evidence${liveKeyHint(CommandIds.toggleAgentFinding)}`
+            }
+            ref={head}
+            onClick={toggle}
+          >
             {label()}
             <span class="agent-finding-edge agent-finding-toggle">
               <span class="ui-icon">{open() ? <Minus /> : <Plus />}</span>
@@ -160,7 +176,7 @@ function FindingCard(props: {
           type="button"
           class="ui-icon-button agent-finding-edge agent-finding-comment"
           disabled={target.unavailable() !== null}
-          title={target.unavailable() ?? COMMENT + keyHint(CommandIds.commentAgentFinding)}
+          title={target.unavailable() ?? COMMENT + liveKeyHint(CommandIds.commentAgentFinding)}
           aria-label={COMMENT}
           ref={commentButton}
           onClick={comment}

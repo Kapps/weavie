@@ -10,6 +10,11 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   always visible. A finding with evidence carries
   a + on its right edge; the card opens to that evidence
   below the title, at the same type size.
+- **Reading findings.** The first finding or correction of each main prompt is highlighted as it arrives.
+  The composer keeps keyboard focus. In the agent pane, Alt+Shift+Down and Alt+Shift+Up move through
+  the main transcript's findings in order, wrapping at either end. Alt+Shift+Enter opens or closes the
+  selected row's evidence. The pane header's arrows and the card's evidence button show the effective
+  shortcuts on hover. Pressing or focusing a card selects it, as does following a finding mention.
 - **Evidence** is, in this order: a call path, a chart, a table, then the agent's markdown.
 - **A call path** is the code that runs, as numbered frames in the order it runs. A frame shows what runs there
   (its token), one sentence, its file and line, and a flag on the frame the finding turns on. The picked frame
@@ -106,7 +111,7 @@ sequenceDiagram
 - **Mentions.** Under a `FindingMentions` provider, which only the primary conversation's prose has,
   `AgentMarkdown` turns an `em` or `code` whose text is a finding id (`AgentPaneModel.findings`) into a button, and
   back when the finding leaves, without rendering the prose again. Pressing it runs `weavie.agent.showFinding`, which
-  shows the pane, opens the card and asks for its row once (`AgentPaneModel.reveal`, `takeReveal`).
+  shows the pane, opens the card and asks for its row once through the session’s finding navigation.
 - **Web.** A `finding` row is a transcript entry like any block's. `AgentFindingEntry` draws its card from the
   block's latest state alone, never the row's first title. Its mark comes from the `findingUpdate` rows of
   its conversation since the user last spoke (`AgentPaneModel.findingUpdated`), so no block records a turn. The

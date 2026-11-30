@@ -141,8 +141,13 @@ export function AgentTranscriptViewport(props: {
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
   createEffect(() => setContext("agentTurnNavigable", scroll.turnNavigable()));
   createEffect(() => {
-    const asked = props.model.takeReveal();
-    if (asked !== null) untrack(() => scroll.revealEntry(asked));
+    const asked = props.model.findingNavigation.takeReveal();
+    if (asked === null) return;
+    untrack(() => {
+      if (asked.automatic && (!scroll.following() || body?.contains(document.activeElement)))
+        return;
+      scroll.revealEntry(asked.id);
+    });
   });
   onCleanup(() => setContext("agentTurnNavigable", false));
   onMount(() => {

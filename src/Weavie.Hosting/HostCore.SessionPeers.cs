@@ -4,7 +4,7 @@ using Weavie.Hosting.Messaging;
 
 namespace Weavie.Hosting;
 
-// One session's view of the sessions on this host, /btw side sessions included. See docs/specs/session-messaging.md.
+// One session's view of the sessions on this host, side sessions included. See docs/specs/session-messaging.md.
 public sealed partial class HostCore {
 	private Task<IReadOnlyList<SessionPeer>> ListSessionPeersAsync(bool includeSides, CancellationToken ct) =>
 		_ui.InvokeAsync(() => Task.FromResult<IReadOnlyList<SessionPeer>>([.. BuildSessionCatalog().SelectMany(entry => {
@@ -96,7 +96,7 @@ public sealed partial class HostCore {
 		}, ct), ct).ConfigureAwait(false);
 	}
 
-	// A /btw side session's id is its session's id, '#', and its conversation id; a session's own id wins.
+	// A side session uses its parent id, '#', and its conversation id. A session's own id takes precedence.
 	private (SessionSlot Slot, string? Side) RequirePeer(string id) {
 		if (_sessions?.Find(id) is { } slot) return (slot, null);
 		int at = id.LastIndexOf('#');
@@ -117,7 +117,7 @@ public sealed partial class HostCore {
 
 	private static SessionPeerException UnknownPeer(string sessionId) => new(NoSuchSession(sessionId));
 
-	/// <summary>The peer view owned by the session at <paramref name="self"/>, or by its /btw side session <paramref name="side"/>.</summary>
+	/// <summary>The peer view owned by the session at <paramref name="self"/>, or by its side session <paramref name="side"/>.</summary>
 	private sealed class BoundSessionPeers(HostCore core, SessionAddress self, string? side) : ISessionPeers {
 		public string SelfId => side is null ? self.Slot : SideId(self.Slot, side);
 

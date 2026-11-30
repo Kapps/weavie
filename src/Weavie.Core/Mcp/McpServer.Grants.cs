@@ -10,7 +10,7 @@ public sealed partial class McpServer {
 	/// <summary>Registers a distinct credential whose stage tools are captured at call admission.</summary>
 	public CapabilityRegistryGrant CreateGrant(Func<WorkflowStageCall?> stageCall) => AddGrant(AgentSessionCredential.Create(), stageCall, _sessions);
 
-	/// <summary>Registers a distinct credential that calls as the session's <c>/btw</c> side session <paramref name="conversationId"/>.</summary>
+	/// <summary>Registers a distinct credential that calls as the session's side session <paramref name="conversationId"/>.</summary>
 	public CapabilityRegistryGrant CreateSideGrant(string conversationId) =>
 		AddGrant(AgentSessionCredential.Create(), () => null, _sessions.Side(conversationId));
 

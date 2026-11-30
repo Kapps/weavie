@@ -54,7 +54,10 @@ const edited = base.flatMap((line, index) =>
       ? []
       : [line],
 );
-const names = Array.from({ length: FILES }, (_, index) => `budget${index}.ts`);
+const names = Array.from(
+  { length: FILES },
+  (_, index) => `budget${String(index).padStart(2, "0")}.ts`,
+);
 const addedLines = edited.flatMap((line, index) => (line.includes("added") ? [index + 1] : []));
 const blameEveryLine: FakeStep = {
   op: "mcp",

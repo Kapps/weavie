@@ -50,6 +50,25 @@ public sealed class SessionChangeTrackerTests {
 	}
 
 	[Fact]
+	public void TurnChanges_ListInGitDiffOrder_WhateverOrderFilesWereTouchedOrKept() {
+		var fileSystem = new InMemoryFileSystem();
+		var tracker = new SessionChangeTracker(fileSystem, NoopFileActivitySink.Instance, "/w", _ => true);
+		void Touch(string path) {
+			tracker.Observe(Edit(HookEventKind.PreToolUse, path));
+			fileSystem.WriteAllText(path, "new\n");
+			tracker.Observe(Edit(HookEventKind.PostToolUse, path));
+		}
+
+		foreach (string path in new[] { "/w/src/b.cs", "/a/plan.md", "/w/kept.cs", "/w/src/a/x.cs", "/w/src/B.cs" }) Touch(path);
+		tracker.KeepFile("/w/kept.cs");
+		foreach (string path in new[] { "/w/src/a.b/x.cs", "/w/src/a.cs" }) Touch(path);
+
+		Assert.Equal(
+			["/w/kept.cs", "/w/src/B.cs", "/w/src/a.b/x.cs", "/w/src/a.cs", "/w/src/a/x.cs", "/w/src/b.cs", "/a/plan.md"],
+			tracker.TurnChanges().Select(change => change.Path));
+	}
+
+	[Fact]
 	public void Observe_IgnoredPath_IsNeverTrackedAndTrackedPathsSkipTheQuery() {
 		var fileSystem = new InMemoryFileSystem();
 		var queries = new List<string[]>();

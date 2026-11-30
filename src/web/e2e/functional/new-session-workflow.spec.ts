@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { createAcpSession } from "../harness/acp-session";
 import { expect, test } from "../harness/fixtures";
 import { PNG_B64, pastePng } from "../harness/pasted-image";
-import { workflowReceipt, workflowTool } from "../harness/workflows";
+import { offerTinyWorkflow, workflowReceipt, workflowTool } from "../harness/workflows";
 
 // The new-session composer picks a workflow: suggested once from the prompt by the decision provider, the user's
 // to change, and started with the prompt and its images. See docs/specs/new-session-workflow-picker/design.md.
@@ -12,14 +12,20 @@ const DRAFT =
   "the WebM video in the review pane fails to load whenever the diff is reopened twice in a row";
 test.use({ inference: "workflow", automaticInference: true });
 
+// The role-free workflow, with the decision's answer over it and the built-ins.
+const offerTiny = async (workspace: string, answer: Record<string, number>): Promise<void> => {
+  await offerTinyWorkflow(workspace);
+  await writeFile(
+    join(workspace, "inference-answer.json"),
+    JSON.stringify({ "basic-task": 0, "spec-driven": 0, ...answer }),
+  );
+};
+
 test("the composer suggests a workflow from the prompt and starts the session in it with the prompt's image", async ({
   page,
   weavie,
 }) => {
-  await writeFile(
-    join(weavie.workspace, "inference-answer.json"),
-    JSON.stringify({ no_workflow: 0.05, "quick-fix": 0.9, "spec-driven": 0.05 }),
-  );
+  await offerTiny(weavie.workspace, { no_workflow: 0.05, tiny: 0.95 });
   await page.locator(".session-rail-add").click();
   const inbox = page.locator(".session-inbox");
   await inbox.getByRole("combobox", { name: "Agent provider" }).selectOption("fake-acp");
@@ -29,7 +35,7 @@ test("the composer suggests a workflow from the prompt and starts the session in
   const prompt = inbox.getByRole("textbox", { name: "Prompt for a new session" });
   await pastePng(prompt, PNG_B64);
   await prompt.fill(DRAFT);
-  await expect(workflow).toHaveText("quick-fix");
+  await expect(workflow).toHaveText("tiny");
   await expect(inbox.getByRole("textbox", { name: "Branch for the new session" })).toHaveValue(
     "fix/mobile-branch-inference",
   );
@@ -37,14 +43,15 @@ test("the composer suggests a workflow from the prompt and starts the session in
   expect(asked.evidence).toEqual({ prompt: DRAFT });
   expect(asked.choices.map((choice: { label: string }) => choice.label)).toEqual([
     "no_workflow",
-    "quick-fix",
+    "basic-task",
     "spec-driven",
+    "tiny",
   ]);
 
   await inbox.getByRole("button", { name: "Start", exact: true }).click();
   await expect(inbox).toBeHidden();
   const surface = page.locator('[data-surface="structured-agent"]');
-  await expect(surface.locator(".pane-head .pane-run")).toHaveText("quick-fix · implement");
+  await expect(surface.locator(".pane-head .pane-run")).toHaveText("tiny · implement");
   const turn = surface
     .locator(".agent-entry-message.agent-tone-user")
     .filter({ hasText: "Implement the task below." });
@@ -61,15 +68,36 @@ test("the composer suggests a workflow from the prompt and starts the session in
   expect(saved).toHaveLength(1);
 });
 
+test("a short prompt started at once runs the workflow the start itself asks for", async ({
+  page,
+  weavie,
+}) => {
+  await offerTiny(weavie.workspace, { no_workflow: 0.05, tiny: 0.95 });
+  await page.locator(".session-rail-add").click();
+  const inbox = page.locator(".session-inbox");
+  await inbox.getByRole("combobox", { name: "Agent provider" }).selectOption("fake-acp");
+  const prompt = inbox.getByRole("textbox", { name: "Prompt for a new session" });
+  await prompt.fill("fix the header typo");
+  await inbox.getByRole("button", { name: "Start", exact: true }).click();
+
+  await expect(inbox).toBeHidden();
+  await expect(page.locator('[data-surface="structured-agent"] .pane-head .pane-run')).toHaveText(
+    "tiny · implement",
+  );
+  expect((await workflowReceipt(weavie.workspace)).evidence).toEqual({
+    prompt: "fix the header typo",
+  });
+});
+
 test("a default an agent sets from its own session is the one the composer preselects", async ({
   page,
 }) => {
   const surface = await createAcpSession(page, "sets-default");
-  await workflowTool(surface, "setSetting", { key: "workflow.default", value: "quick-fix" });
+  await workflowTool(surface, "setSetting", { key: "workflow.default", value: "basic-task" });
 
   await page.locator(".session-rail-add").click();
   const workflow = page.locator(".session-inbox").getByRole("button", { name: /^Workflow / });
-  await expect(workflow).toHaveText("quick-fix");
+  await expect(workflow).toHaveText("basic-task");
 });
 
 test("the composer asks for each role a workflow needs, suggests a model, and saves it at Start", async ({
@@ -139,11 +167,7 @@ test("workflow refresh reconsiders the current prompt after a suggestion or manu
   page,
   weavie,
 }) => {
-  const answerPath = join(weavie.workspace, "inference-answer.json");
-  await writeFile(
-    answerPath,
-    JSON.stringify({ no_workflow: 0.05, "quick-fix": 0.9, "spec-driven": 0.05 }),
-  );
+  await offerTiny(weavie.workspace, { no_workflow: 0.05, tiny: 0.95 });
   await page.locator(".session-rail-add").click();
   const inbox = page.locator(".session-inbox");
   await inbox.getByRole("combobox", { name: "Agent provider" }).selectOption("fake-acp");
@@ -152,7 +176,7 @@ test("workflow refresh reconsiders the current prompt after a suggestion or manu
   const prompt = inbox.getByRole("textbox", { name: "Prompt for a new session" });
   await expect(refresh).toBeDisabled();
   await prompt.fill(DRAFT);
-  await expect(workflow).toHaveText("quick-fix");
+  await expect(workflow).toHaveText("tiny");
 
   await workflow.click();
   await page
@@ -162,15 +186,12 @@ test("workflow refresh reconsiders the current prompt after a suggestion or manu
   await prompt.fill("Fix video playback");
   await expect(workflow).toHaveText("No workflow");
   await refresh.click();
-  await expect(workflow).toHaveText("quick-fix");
+  await expect(workflow).toHaveText("tiny");
   expect((await workflowReceipt(weavie.workspace)).evidence).toEqual({
     prompt: "Fix video playback",
   });
 
-  await writeFile(
-    answerPath,
-    JSON.stringify({ no_workflow: 0.95, "quick-fix": 0.025, "spec-driven": 0.025 }),
-  );
+  await offerTiny(weavie.workspace, { no_workflow: 0.95, tiny: 0.05 });
   await refresh.click();
   await expect(workflow).toHaveText("No workflow");
   await prompt.fill("");
@@ -310,10 +331,7 @@ test.describe("manual workflow suggestions", () => {
     page,
     weavie,
   }) => {
-    await writeFile(
-      join(weavie.workspace, "inference-answer.json"),
-      JSON.stringify({ no_workflow: 0.05, "quick-fix": 0.9, "spec-driven": 0.05 }),
-    );
+    await offerTiny(weavie.workspace, { no_workflow: 0.05, tiny: 0.95 });
     const surface = await createAcpSession(page, "manual-inference");
     await workflowTool(surface, "setSetting", { key: "inference.enabled", value: true });
     await page.locator(".session-rail-add").click();
@@ -329,7 +347,7 @@ test.describe("manual workflow suggestions", () => {
     await expect(refresh).toBeDisabled();
     await prompt.fill("Fix video playback");
     await refresh.click();
-    await expect(workflow).toHaveText("quick-fix");
+    await expect(workflow).toHaveText("tiny");
     expect((await workflowReceipt(weavie.workspace)).evidence).toEqual({
       prompt: "Fix video playback",
     });

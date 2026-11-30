@@ -13,7 +13,7 @@ internal sealed record WorkflowReadResult {
 
 /// <summary>Reads workflow file text: YAML, then the schema's shape, then the meaning across fields.</summary>
 internal static class WorkflowReader {
-	/// <summary>Reads <paramref name="text"/> from a file named <paramref name="fileId"/> (<c>quick-fix.yaml</c> → <c>quick-fix</c>).</summary>
+	/// <summary>Reads <paramref name="text"/> from a file named <paramref name="fileId"/> (<c>basic-task.yaml</c> → <c>basic-task</c>).</summary>
 	public static WorkflowReadResult Read(string text, string fileId) => Read(text, _ => fileId);
 
 	/// <summary>Reads proposed <paramref name="text"/> that has no file yet, so its own id stands in for the file name.</summary>

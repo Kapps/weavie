@@ -12,7 +12,7 @@ const DRAFT =
 const CATALOG = {
   workflows: [
     { id: "broken", description: "", error: "run needs exactly one of prompt or skill", roles: [] },
-    { id: "quick-fix", description: "A small, well-understood change.", error: null, roles: [] },
+    { id: "basic-task", description: "A small, well-understood change.", error: null, roles: [] },
     {
       id: "spec-driven",
       description: "Requirements, design, and a task list.",
@@ -132,8 +132,8 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
       userInitiated: false,
     });
     await expect(workflow).toContainText("Suggesting…");
-    host.respond(asked, { applies: true, workflow: "quick-fix", error: null });
-    await expect(workflow).toHaveText("quick-fix");
+    host.respond(asked, { applies: true, workflow: "basic-task", error: null });
+    await expect(workflow).toHaveText("basic-task");
 
     // Reached by Tab from the branch row; the menu takes the keys while it is open, the dialog after.
     await inbox.getByRole("button", { name: "Suggest a branch name again" }).focus();
@@ -143,12 +143,12 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
     const menu = page.getByRole("listbox", { name: "Workflow" });
     await expect(menu.getByRole("option")).toHaveText([
       /^No workflow.*ask it to create a workflow around it\.$/,
-      /^quick-fix.*A small, well-understood change\.$/,
+      /^basic-task.*A small, well-understood change\.$/,
       /^spec-driven/,
       /^broken.*run needs exactly one of prompt or skill$/,
     ]);
     await expect(menu.locator(".control-menu-option-group")).toHaveText("Unavailable");
-    await expect(menu.getByRole("option", { name: /quick-fix/ })).toHaveAttribute(
+    await expect(menu.getByRole("option", { name: /basic-task/ })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -241,6 +241,37 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
         },
       },
     });
+  } finally {
+    await host.close();
+  }
+});
+
+test("a start that picks a workflow whose roles need a model is refused and shows the roles", async ({
+  page,
+}) => {
+  const host = await MockHost.start({ distDir });
+  try {
+    host.onHost("request", "sessionCreation", "previewBranch", (request) =>
+      host.respond(request, { branch: "feature/picker", error: null, needsMoreDetail: false }),
+    );
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await openSessions(page, host);
+    await page.locator(".session-rail-add").click();
+    const inbox = page.locator(".session-inbox");
+    const workflow = inbox.getByRole("button", { name: /^Workflow / });
+    await expect(workflow).toBeEnabled();
+
+    // A prompt too short to be judged while typing is judged by the start itself.
+    const suggestion = host.waitForHost("request", "sessionCreation", "suggestWorkflow");
+    await inbox.getByRole("textbox", { name: "Prompt for a new session" }).fill("add a picker");
+    await inbox.getByRole("button", { name: "Start", exact: true }).click();
+    const asked = await suggestion;
+    expect(asked.payload).toMatchObject({ prompt: "add a picker", userInitiated: false });
+    host.respond(asked, { applies: true, workflow: "spec-driven", error: null });
+
+    await expect(inbox.getByText("Roles for spec-driven")).toBeVisible();
+    await expect(inbox.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
+    expect(host.received.filter((message) => message.name === "invoke")).toHaveLength(0);
   } finally {
     await host.close();
   }

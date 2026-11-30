@@ -43,8 +43,8 @@ export interface NewSessionWorkflowStart {
 }
 
 export interface NewSessionWorkflowActions {
-  /** The workflow and role models to start with, as shown now. */
-  capture: () => NewSessionWorkflowStart;
+  /** Settles on the workflow and role models to start with; null when the suggestion failed or a role needs a model. */
+  resolve: () => Promise<NewSessionWorkflowStart | null>;
   flush: () => void;
   reset: () => void;
 }
@@ -101,7 +101,12 @@ export function NewSessionWorkflowField(props: {
     setRoles,
   );
   props.register({
-    capture: () => ({ workflow: choice.capture(), roles: roleChoice.capture() }),
+    resolve: async () => {
+      const settled = await choice.resolve();
+      return settled === null || !rolesReady(roles())
+        ? null
+        : { workflow: settled.workflow, roles: roleChoice.capture() };
+    },
     flush: () => choice.flush(),
     reset: () => choice.reset(),
   });

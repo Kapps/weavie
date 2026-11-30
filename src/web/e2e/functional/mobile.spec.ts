@@ -11,6 +11,7 @@ import {
   zoomMatrix,
 } from "../harness/media-fixtures";
 import { PNG_B64 } from "../harness/pasted-image";
+import { offerTinyWorkflow } from "../harness/workflows";
 
 const sgrPayload = (data: string): string => (data.startsWith("\u001b[") ? data.slice(2) : data);
 
@@ -381,8 +382,10 @@ test.describe("re-suggesting a branch", () => {
 test.describe("failed branch inference", () => {
   test.use({ inference: "failure", automaticInference: true });
 
-  test("leaves the branch blank and requires manual input", async ({ page }) => {
+  test("leaves the branch blank and requires manual input", async ({ page, weavie }) => {
     const inbox = page.locator(".session-inbox");
+    // Terminal Claude can start no built-in workflow, so the suggestion has this one to fail over.
+    await offerTinyWorkflow(weavie.workspace);
     await inbox.getByRole("combobox", { name: "Agent provider" }).selectOption("claude");
     await inbox.getByRole("textbox", { name: "Prompt for a new session" }).fill(NAMEABLE_DRAFT);
 

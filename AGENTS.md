@@ -82,6 +82,9 @@ One sentence per concept. Read the linked doc before working in that area.
   [docs/specs/code-walkthroughs/design.md](docs/specs/code-walkthroughs/design.md)
 - **Card tabs** — blocks sharing a `dashboard` form one card that opens in an editor tab.
   [docs/specs/card-tabs/design.md](docs/specs/card-tabs/design.md)
+- **Review chapters** — a review of a pull request or a diff can be read as named chapters, bottom-up: one model
+  call on the session's own agent makes the plan, which is saved and never reshuffled.
+  [docs/specs/review-chapters.md](docs/specs/review-chapters.md)
 - **Learn from corrections** — each user edit over agent output is captured when the user acts, gated to the
   lines the agent wrote, and offered to the agent to propose rules.
   [docs/specs/learn-from-corrections.md](docs/specs/learn-from-corrections.md)

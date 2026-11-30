@@ -115,7 +115,7 @@ public sealed partial class HostCore {
 		}
 	}
 
-	private static string WalkThroughAsk(ReviewContext review, ChapterPlan plan, int index, ChapterConcept concept) {
+	internal static string WalkThroughAsk(ReviewContext review, ChapterPlan plan, int index, ChapterConcept concept) {
 		var chapter = plan.Chapters[index];
 		var ask = new StringBuilder($"Publish a walkthrough of \"{concept.Name}\", for someone reviewing {review.Label}.\n")
 			.Append(concept.What).Append('\n');

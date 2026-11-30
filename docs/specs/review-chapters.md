@@ -9,8 +9,10 @@ The file order chapters replace is in [review-state.md](review-state.md). The re
 
 ## What the user sees
 
-- **A switch in the review's top bar chooses the order**: Files, Chapters, One Chapter. The bar stays in view while
-  the review scrolls, so the switch is always reachable. It belongs to the review it is in and is remembered with it.
+- **A switch in the review's top bar chooses the order**: Files, Chapters, One Chapter, as three icon segments like
+  the tab strip's review switch, since the bar has no room for three labels beside a pull request's title. The bar
+  stays in view while the review scrolls, so the switch is always reachable. It belongs to the review it is in and is
+  remembered with it.
 - **A setting chooses where the switch starts.** `review.order` is `files` (the default), `chapters`, or `chapter`,
   set per machine. With `files`, no plan is made until the switch is moved.
 - **`files`** is the review as it is: the folder tree, then every file's diff in path order.
@@ -18,15 +20,16 @@ The file order chapters replace is in [review-state.md](review-state.md). The re
   title, how many of its files are reviewed, and its line counts, and opens to its files in reading order. The diffs
   follow the same order, with a heading before each chapter's first file.
 - **`chapter`** is the same list with one chapter's diffs on screen at a time. Choosing a chapter row shows it.
-- **A chapter heading** sits above the chapter's first file: its title, a pre-read of two or three sentences (what
-  the chapter changes and what to check), and the concepts it builds on. While the chapter's files scroll, a bar
-  under the file map keeps its number, title, reviewed count and Keep Chapter in view.
+- **A chapter heading** sits above the chapter's first file: its title, reviewed count and Keep Chapter, a pre-read
+  of two or three sentences (what the chapter changes and what to check), and the concepts it builds on. Once the
+  overview has scrolled away, a bar under the file map keeps the chapter's number, title, reviewed count and Keep
+  Chapter in view.
 - **A concept** is a name, one sentence, and where it comes from: an earlier chapter, which the row links to, or the
   code as it was before the change. A concept whose source chapter the plan got wrong shows with no link. Concepts
   show under their chapter and nowhere else.
 - **Walk Through** on a concept row asks for a [code walkthrough](code-walkthroughs/design.md) of that concept. Nothing
-  is written until it is pressed. The row then reads Working, and Open when the walkthrough is published; Open shows
-  it in an editor tab.
+  is written until it is pressed. The walkthrough arrives as a card in the agent pane, in the side conversation that
+  wrote it.
 - **Files the plan has not placed** show after the last chapter under New Files, in path order, until they are
   placed.
 - **Keep Chapter** keeps every file in the chapter, collapses them, and scrolls to the next chapter's heading.
@@ -153,6 +156,12 @@ Known weak points:
 - **A plan swells.** Placing only new files grew one chapter from 9 files to 13 where a fresh plan split it.
   Rebuild Chapters is the answer.
 - **Every measurement is from this repository**, which is TypeScript and C#.
+
+## Not built yet
+
+- **Walk Through's row does not follow its walkthrough.** It should read Working, then Open, and Open should show
+  the walkthrough in an editor tab. Nothing today ties an ask to the side conversation it starts, which is forked
+  after the command returns; the row needs that link before it can follow anything.
 
 ## Not part of this
 

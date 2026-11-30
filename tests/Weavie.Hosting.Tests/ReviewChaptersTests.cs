@@ -86,6 +86,45 @@ public sealed class ReviewChaptersTests {
 		Assert.Equal(InferenceInvocationOrigin.Automatic, Assert.Single(inference.Queries).Origin);
 	}
 
+	[Fact]
+	public async Task WalkThroughConcept_NeedsAnAgentThatTakesSideQuestions_AndAConceptThePlanLists() {
+		var inference = new ChapterStub();
+		inference.Answers.Enqueue(new ChapterPlanAnswer {
+			Chapters = [new ChapterAnswer {
+				Title = "All", Files = [1, 2], Brief = "", Concepts = [new ConceptAnswer { Name = "Idea", What = "An idea.", From = 0 }],
+			}],
+		});
+		await using var host = await OpenAsync(inference);
+		await SetOrderAsync(host, "chapters");
+		await Wait.UntilAsync(() => host.SelectedSession.Changes.Chapters?.Plan is not null);
+		Task<CommandResult> WalkAsync(string concept) => host.SelectedSession.Commands.InvokeAsync(
+			CoreCommands.ReviewWalkThroughConcept, JsonSerializer.Serialize(new { chapter = 1, concept }), CancellationToken.None);
+
+		Assert.Equal("That chapter does not list that concept.", (await WalkAsync("Other")).Error);
+		// The test host's agent is terminal Claude, which has no side conversations.
+		Assert.Equal("Walk Through needs an ACP agent.", (await WalkAsync("Idea")).Error);
+	}
+
+	[Fact]
+	public void TheWalkThroughAsk_NamesTheConcept_ItsChapter_AndWhereItComesFrom() {
+		string root = Path.GetFullPath("/w");
+		var review = new Weavie.Core.Review.ReviewContext(7, "#7", "base", null, root, "main", "topic");
+		var plan = new ChapterPlan([
+			new(1, "Consent", "", [], [Path.Combine(root, "src", "Consent.cs")]),
+			new(2, "Host", "", [new("Delete consent", "What a delete may cost.", 1), new("Slot", "A session's entry.", 0)], [Path.Combine(root, "src", "Host.cs")]),
+		]);
+
+		Assert.Equal(
+			"Publish a walkthrough of \"Delete consent\", for someone reviewing #7.\nWhat a delete may cost.\n"
+				+ "Chapter 2, \"Host\", builds on it. Its files:\n- src/Host.cs\n"
+				+ "It is introduced in chapter 1, \"Consent\":\n- src/Consent.cs\nDo not edit files.",
+			HostCore.WalkThroughAsk(review, plan, 1, plan.Chapters[1].Concepts[0]));
+		Assert.Contains(
+			"It comes from the code as it was before this change.",
+			HostCore.WalkThroughAsk(review, plan, 1, plan.Chapters[1].Concepts[1]),
+			StringComparison.Ordinal);
+	}
+
 	private static Task<TestHost> OpenAsync(ChapterStub inference) => OpenAsync(inference, _ => { });
 
 	private static async Task<TestHost> OpenAsync(ChapterStub inference, Action<SettingsStore> configure) {

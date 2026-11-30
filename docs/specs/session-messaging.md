@@ -6,8 +6,8 @@ Status: built
 
 An agent in one session can find the other sessions on its host, read what they have been doing, and send them a
 message. The user says *"ask the auth-refactor session how it handled token refresh"* or *"tell the docs session
-the API changed"*, and their agent does it. A `/btw` side conversation is a session here too: it reports to the
-session it forked from, and can be answered, the same way.
+the API changed"*, and their agent does it. A `/btw` or `/aside` side conversation can send a message to its
+parent session and receive a reply the same way.
 
 ## Tools
 
@@ -31,9 +31,9 @@ since unloaded is refused.
 
 ## Side sessions
 
-A `/btw` side conversation that can still be continued is a session whose id is its session's id, `#`, and its
+A `/btw` or `/aside` side conversation that can still be continued is a session whose id is its session's id, `#`, and its
 conversation id. It exists while its parent session is loaded. `listSessions` lists it on request with its
-`parent` and the `prompt` that started it, titled **&lt;session&gt; BTW**; `readSession` returns its own
+`parent` and the `prompt` that started it, titled **&lt;session&gt; BTW** or **&lt;session&gt; Aside**; `readSession` returns its own
 conversation; `messageSession` delivers into it through the path a reply typed in its card takes
 (`IStructuredAgentSideConversations.ReplyAside`), reopening a finished one.
 

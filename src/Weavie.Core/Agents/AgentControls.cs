@@ -118,6 +118,14 @@ public static class AgentControlCommands {
 		InputName = "question",
 	};
 
+	/// <summary>Asks an unrelated question in a fresh provider session.</summary>
+	public static AgentSlashEntry FreshAside { get; } = AskAside with {
+		Id = "weavie:aside",
+		Name = "aside",
+		Description = "Ask an unrelated question in a fresh context",
+		CommandId = Commands.CoreCommands.AskAgentFreshAside,
+	};
+
 	/// <summary>Rewinds the conversation to just before the latest prompt.</summary>
 	public static AgentSlashEntry Rewind { get; } = new() {
 		Id = "weavie:rewind",
@@ -130,12 +138,14 @@ public static class AgentControlCommands {
 	/// <summary>Adds built-ins to one provider snapshot, with Weavie semantics winning name collisions.</summary>
 	public static IReadOnlyList<AgentSlashEntry> ComposeSlash(
 		IReadOnlyList<AgentSlashEntry> providerCommands,
-		bool supportsSideConversations,
+		bool ready,
+		bool forkable,
 		bool rewindable) {
 		ArgumentNullException.ThrowIfNull(providerCommands);
 		AgentSlashEntry[] local = [
 			ClearConversation,
-			.. supportsSideConversations ? [AskAside] : Array.Empty<AgentSlashEntry>(),
+			.. ready ? [FreshAside] : Array.Empty<AgentSlashEntry>(),
+			.. forkable ? [AskAside] : Array.Empty<AgentSlashEntry>(),
 			.. rewindable ? [Rewind] : Array.Empty<AgentSlashEntry>(),
 			.. McpPromptCatalog.All.Select(prompt => new AgentSlashEntry {
 				Id = "mcp:weavie:" + prompt.Name,

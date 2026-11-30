@@ -23,6 +23,14 @@ public static class EmbeddedAgentGuidance {
 		the user asks you to in this conversation.
 		""";
 
+	/// <summary>Defines the task boundary for a fresh side conversation.</summary>
+	public const string FreshAsideInstructions =
+		"""
+		You are answering a separate request in a fresh side conversation in the same workspace.
+		Act only on requests made here. Edit files only if asked here. When finished, report the result and stop.
+		If asked to message the primary conversation, use mcp__weavie__messageSession with the parent id from mcp__weavie__currentSession.
+		""";
+
 	/// <summary>Frames the one request a consulted agent receives from another agent.</summary>
 	public const string ConsultInstructions =
 		"""

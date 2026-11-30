@@ -9,14 +9,15 @@ public sealed partial class AcpAgentSession {
 	public IReadOnlyList<AgentAside> Asides {
 		get {
 			lock (_turnTransitionGate) {
-				return [.. _sideConversations.Values.Where(side => side.Owner is null && (Continuable(side) || _sides.ContainsKey(side.ConversationId)))
-					.Select(side => new AgentAside(side.ConversationId, side.InitialPrompt, _sides.GetValueOrDefault(side.ConversationId) is { Settled: false }))];
+				bool canRestore = _primary.Ready && Restorable;
+				return [.. _sideConversations.Values.Where(side => side.Owner is null && (_sides.ContainsKey(side.ConversationId) || (canRestore && Continuable(side))))
+					.Select(side => new AgentAside(side.ConversationId, side.InitialPrompt, _sides.GetValueOrDefault(side.ConversationId) is { Settled: false }, AsideLabel(side)))];
 			}
 		}
 	}
 
 	/// <inheritdoc/>
-	public void AskAside(AgentTurnSubmission submission) {
+	public void AskAside(bool fork, AgentTurnSubmission submission) {
 		ArgumentNullException.ThrowIfNull(submission);
 		if (submission.Text.Trim().Length == 0 && submission.Attachments.Count == 0) {
 			throw new ArgumentException("Write a side question or attach an image.", nameof(submission));
@@ -24,7 +25,8 @@ public sealed partial class AcpAgentSession {
 		lock (_turnTransitionGate) {
 			EnsureConversationAdmission();
 			var primary = _primary;
-			EnsureSideConversationSupport(primary);
+			if (!primary.Ready) throw new InvalidOperationException("Wait for the agent to be ready.");
+			if (fork) EnsureForkSupport();
 			if (submission.Anchor is { } anchor) {
 				// A side question is anchored only in a walkthrough; a file's lines are asked of the conversation itself.
 				if (anchor.BlockId is not { } blockId) throw new ArgumentException("A side question's anchor names a walkthrough.", nameof(submission));
@@ -32,7 +34,7 @@ public sealed partial class AcpAgentSession {
 					throw new InvalidOperationException("That walkthrough is no longer shown.");
 				}
 			}
-			var spec = ChildSpec(primary, primary, fork: true, submission.Text, AcpConversationRole.Side);
+			var spec = ChildSpec(primary, primary, fork, submission.Text, AcpConversationRole.Side);
 			StartOwned(spec with { Seed = spec.Seed with { Pending = [primary.Normalize(submission)!] } }, _context.Bindings.Side(spec.Seed.Continuation.ConversationId));
 		}
 	}
@@ -54,7 +56,8 @@ public sealed partial class AcpAgentSession {
 			if (_sideConversations.GetValueOrDefault(conversationId) is not { Owner: null } state || !Continuable(state)) {
 				throw new InvalidOperationException("That side conversation is no longer available.");
 			}
-			EnsureSideConversationSupport(_primary);
+			if (!_primary.Ready) throw new InvalidOperationException("Wait for the agent to be ready.");
+			if (!Restorable) throw new InvalidOperationException($"{_definition.Name} cannot restore this side conversation.");
 			var seed = AcpConversationHandoff.Fresh(state) with { Pending = [submission] };
 			StartOwned(new(seed, AcpConversationOpening.Continue, AcpConversationRole.Side), _context.Bindings.Side(conversationId));
 		}
@@ -108,12 +111,18 @@ public sealed partial class AcpAgentSession {
 		}
 	}
 
-	private void EnsureSideConversationSupport(AcpConversation primary) {
-		if (!primary.Ready || !Forkable) {
+	private void EnsureForkSupport() {
+		if (!Forkable) {
 			throw new InvalidOperationException(
 				$"{_definition.Name} does not support context-preserving side conversations.");
 		}
-		if (primary.Rewinding) throw new InvalidOperationException("Wait for the rewind to finish.");
+	}
+
+	private void CloseUnrestorableAsides() {
+		if (Restorable) return;
+		foreach (var state in _sideConversations.Values.Where(side => side.Owner is null && Continuable(side) && !_sides.ContainsKey(side.ConversationId)).ToArray()) {
+			ForgetKept(state);
+		}
 	}
 
 	private void CompleteSideTurn(string conversationId) {
@@ -169,6 +178,8 @@ public sealed partial class AcpAgentSession {
 		IsPrimaryThread = false,
 		Status = status,
 	};
+
+	private static string AsideLabel(AcpConversationState state) => state.FreshAside ? "Aside" : "BTW";
 
 	private static bool Continuable(AcpConversationState side) => side is { Failed: false, SessionId: not null };
 

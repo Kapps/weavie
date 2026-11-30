@@ -138,16 +138,12 @@ internal sealed partial class AcpConversation {
 
 	internal AcpConversationState Continuation {
 		get {
-			lock (_gate) return new() {
-				ConversationId = _spec.Seed.Continuation.ConversationId,
+			lock (_gate) return _spec.Seed.Continuation with {
 				SessionId = SessionId(),
-				AnchorTurnNumber = _spec.Seed.Continuation.AnchorTurnNumber,
-				InitialPrompt = _spec.Seed.Continuation.InitialPrompt,
 				TurnNumber = _turnNumber,
 				GuidanceSent = _guidanceSent,
 				PlanTurns = new Dictionary<string, string>(_planTurns),
 				Failed = _runtimeFailed,
-				Owner = _spec.Seed.Continuation.Owner,
 			};
 		}
 	}

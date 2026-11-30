@@ -45,6 +45,7 @@ public sealed partial class AcpAgentSession :
 		_sessions = sessions;
 		_runtime = new AcpRuntime(context, definition, controlDefaults, log, QueueBackground);
 		_primary = CreatePrimary(AcpConversationHandoff.Fresh(NewContinuation(string.Empty, 0, string.Empty, guidanceSent: false)));
+		_runtime.Initialized += CloseUnrestorableAsides;
 		_runtime.Select(_primary);
 	}
 
@@ -76,7 +77,7 @@ public sealed partial class AcpAgentSession :
 				Ready = snapshot.Ready,
 				Rewindable = rewindable,
 				Axes = snapshot.Axes,
-				Slash = AgentControlCommands.ComposeSlash(snapshot.Commands, forkable, rewindable),
+				Slash = AgentControlCommands.ComposeSlash(snapshot.Commands, snapshot.Ready, forkable, rewindable),
 			};
 		}
 	}

@@ -44,12 +44,24 @@ const btw: AgentSlashEntry = {
 
 describe("side command completion", () => {
   const prompt: AgentSlashEntry = { ...entry("report-weavie-bug"), kind: "mcpPrompt" };
-  const entries = [clear, btw, entry("review"), prompt];
+  const aside = {
+    ...btw,
+    id: "weavie:aside",
+    name: "aside",
+    commandId: "weavie.agent.askFreshAside",
+  };
+  const review = entry("review");
+  const entries = [clear, btw, aside, review, prompt];
 
-  it.each(["/btw /", "  /BTW   /", "/btw\n  /"])("completes the inner command in %s", (draft) => {
+  it.each([
+    "/btw /",
+    "  /BTW   /",
+    "/btw\n  /",
+    "/aside /",
+  ])("completes the inner command in %s", (draft) => {
     const scope = slashCompletionScope(entries, draft);
     expect(slashQuery(scope.draft)).toBe("");
-    expect(scope.entries).toEqual([entries[2], prompt]);
+    expect(scope.entries).toEqual([review, prompt]);
     expect(`${scope.prefix}/report-weavie-bug`).toBe(`${draft}report-weavie-bug`);
   });
 

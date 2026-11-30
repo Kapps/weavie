@@ -18,7 +18,7 @@ export function sideConversationState(messages: readonly AgentPaneUpdate[]): Sid
   const pendingRequests = new Set<string>();
   for (const message of messages) {
     if (message.type === "side-conversation-started") {
-      markerActive = message.status === "forking";
+      markerActive = message.status === "forking" || message.status === "opening";
     } else if (
       message.type === "side-conversation-failed" ||
       message.type === "side-conversation-closed"
@@ -63,9 +63,9 @@ export function sideConversationState(messages: readonly AgentPaneUpdate[]): Sid
   };
 }
 
-/** Why this BTW cannot take a reply or a finding selection right now. */
+/** Why this side conversation cannot take a reply or a finding selection right now. */
 export function asideReplyBlocked(entry: AgentTranscriptEntry | undefined): string | null {
-  return entry?.asideReplyable === true ? null : "This BTW is closed";
+  return entry?.asideReplyable === true ? null : `This ${entry?.label ?? "conversation"} is closed`;
 }
 
 export function sideConversationEntry(

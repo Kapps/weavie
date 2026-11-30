@@ -7,7 +7,7 @@ import { asideReplyBlocked } from "./AgentPaneSideConversations";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { replyComposer } from "./composer-store";
 
-/** The BTW reply surface shared by its transcript card and editor tab. */
+/** The side conversation's reply surface shared by its transcript card and editor tab. */
 export function AgentAsideReply(props: {
   session: ClientSession;
   entry: AgentTranscriptEntry;
@@ -28,7 +28,12 @@ export function AgentAsideReply(props: {
             <div class="agent-aside-reply">
               <div role="status">{composer().state().error ?? asideReplyBlocked(props.entry)}</div>
               <label class="ui-draft ui-field ui-field-content">
-                <textarea aria-label="Unsent BTW text" readOnly rows={3} value={text()} />
+                <textarea
+                  aria-label={`Unsent ${props.entry.label} text`}
+                  readOnly
+                  rows={3}
+                  value={text()}
+                />
               </label>
             </div>
           )}
@@ -40,7 +45,7 @@ export function AgentAsideReply(props: {
         <AgentCardReplyBox
           session={props.session}
           composer={composer()}
-          label="Reply to BTW"
+          label={`Reply to ${props.entry.label}`}
           replyTitle="Reply"
           hint={`Paste text or images${keyHint(CommandIds.agentPaste)}`}
         />

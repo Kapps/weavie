@@ -42,6 +42,7 @@ flowchart LR
 | Topic | Decision |
 |---|---|
 | How a script acts | It calls any Weavie tool or command. No tool is off limits for now |
+| How a script reaches Weavie | A small command-line tool. stdin/stdout was rejected: replies are awkward in shell, and the script's own output and child programs share the stream |
 | Wake-up | Free text from the script |
 | State between runs | The script's own business |
 | Schedule | Run once, or on an interval. No long-running streams |
@@ -71,8 +72,9 @@ restart, holds the update, and cannot update a block.
 
 ## Layer 1: scripts call Weavie
 
-- **Client.** A small binary, sibling of `Weavie.McpProxy`, that reads the registry address and a credential from
-  its environment: `weavie call <tool> <json>` and `weavie run <command>`.
+- **Client.** A small binary that reads the registry address and a credential from its environment:
+  `weavie call <tool> <json>` and `weavie run <command>`. `Weavie.McpProxy` already does the connection and
+  session handshake, so this may be a second mode of that binary. The script's stdout stays free for the tab.
 - **Credential.** Each script gets its own grant on the session's registry, as each conversation does today
   ([conversation-layer.md](../conversation-layer.md), "Workflow and tool ownership"). Weavie knows which script
   made a call and revokes that grant on Stop. Weavie hands a fresh one to every run.

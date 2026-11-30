@@ -2,13 +2,11 @@ import { createEffect, type JSX, on, onCleanup, onMount, untrack, useContext } f
 import type { ClientSession } from "../bridge";
 import { findContentLinks } from "../content-links";
 import { installContentNavigation } from "../content-navigation";
-import { hydrateMermaid } from "../editor/preview/diagrams";
 import { createMarkdownRenderer } from "../editor/preview/markdown-renderer";
 import { refLinkPrefixFor } from "../terminal/ref-link-store";
-import { onPreviewThemeChanged } from "../theme/controller";
 import { decorateAgentCodeBlocks, installAgentCodeCopy } from "./agent-code-copy";
 import { hydrateAgentImages } from "./agent-images";
-import { installAgentMermaid } from "./agent-mermaid";
+import { mountAgentMermaid } from "./agent-mermaid";
 import { installRegionSelect } from "./agent-region-select";
 import { installTextSelection, replyExcerpt } from "./agent-reply-selection";
 import { AgentRowContext } from "./agent-row-context";
@@ -62,48 +60,28 @@ export function AgentMarkdown(props: {
     mentions && props.session !== null && props.flavor === "agent"
       ? agentPaneModel(props.session)?.findings()
       : undefined;
-  let generation = 0;
-  let unsubscribeTheme: (() => void) | undefined;
-  let disposeMedia: (() => void) | undefined;
-
-  const render = (): void => {
-    disposeMedia?.();
-    generation += 1;
-    const currentGeneration = generation;
+  createEffect(() => {
     const shouldHydrate = props.renderMermaid;
     const includeRefs = props.session !== null && refLinkPrefixFor(props.session) !== null;
-    const rendered = renderCached(
+    const template = renderCached(
       props.cacheKey,
       renderers[props.flavor],
       props.content,
       includeRefs,
     );
-    const hasMermaid = rendered.querySelector("pre.mermaid-pending") !== null;
-    if (hasMermaid && shouldHydrate && unsubscribeTheme === undefined) {
-      unsubscribeTheme = onPreviewThemeChanged(render);
-    } else if ((!hasMermaid || !shouldHydrate) && unsubscribeTheme !== undefined) {
-      unsubscribeTheme();
-      unsubscribeTheme = undefined;
-    }
+    const rendered = template.cloneNode(true) as HTMLElement;
     host?.replaceChildren(...rendered.childNodes);
     const mentioned = untrack(findings);
     if (host !== undefined && mentioned !== undefined) linkFindingMentions(host, mentioned);
-    disposeMedia =
+    const disposeMedia =
       host === undefined || props.session === null
         ? undefined
         : props.flavor === "github"
           ? hydrateGithubMedia(host, props.session)
           : hydrateAgentImages(host, props.session);
-    if (host !== undefined && hasMermaid && shouldHydrate) {
-      void hydrateMermaid(host, () => currentGeneration === generation).then((blocks) => {
-        if (currentGeneration === generation) {
-          installAgentMermaid(blocks);
-        }
-      });
-    }
-  };
-
-  createEffect(render);
+    if (disposeMedia !== undefined) onCleanup(disposeMedia);
+    if (host !== undefined && shouldHydrate) mountAgentMermaid(host, template, row);
+  });
   // A finding pinned or gone changes only the mentions, never the rendered prose around them.
   createEffect(
     on(
@@ -114,12 +92,6 @@ export function AgentMarkdown(props: {
       { defer: true },
     ),
   );
-  onCleanup(() => {
-    generation += 1;
-    unsubscribeTheme?.();
-    disposeMedia?.();
-  });
-
   onMount(() => {
     if (host !== undefined) {
       onCleanup(
@@ -159,7 +131,7 @@ function renderCached(
     cached = { content, includeRefs, template };
     renderedMarkdown.set(cacheKey, cached);
   }
-  return cached.template.cloneNode(true) as HTMLElement;
+  return cached.template;
 }
 
 function linkifyText(root: HTMLElement, includeRefs: boolean): void {

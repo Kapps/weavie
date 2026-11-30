@@ -45,7 +45,7 @@
     "linguist-languages": "9.4.0",
     "lucide-solid": "^1.23.0",
     "markdown-it": "^14.3.0",
-    "mermaid": "^11.16.1",
+    "mermaid": "11.16.1",
     "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@36.2.7",
     "solid-js": "1.9.14",
     "tm-grammars": "1.31.15",

@@ -48,6 +48,7 @@ export function createAgentPaneScroll(
   layout: () => ReturnType<typeof createAgentPaneLayout>,
 ) {
   const [following, setFollowingSignal] = createSignal(saved?.following ?? true);
+  const [scrolling, setScrolling] = createSignal(false);
   const [seen, setSeen] = createSignal(saved?.seen ?? model.latestOutput());
   // The transcript a touch gesture is reading, held still until the gesture ends.
   const [held, setHeld] = createSignal<AgentTranscriptSnapshot | null>(
@@ -303,6 +304,7 @@ export function createAgentPaneScroll(
 
   return {
     following,
+    scrolling,
     /** Opening earlier updates is a reading action; keep its header where the reader clicked it. */
     readFromRow(id: string): void {
       const row = layout().rowOf(id);
@@ -328,6 +330,7 @@ export function createAgentPaneScroll(
     observeOffset(instance: PaneVirtualizer, notify: (offset: number, scrolling: boolean) => void) {
       notifyOffset = () => notify(position, instance.isScrolling);
       return observeElementOffset(instance, (offset, scrolling) => {
+        setScrolling(scrolling);
         observed(-offset);
         notify(Math.max(0, -offset), scrolling);
       });

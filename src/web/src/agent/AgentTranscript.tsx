@@ -17,6 +17,7 @@ export function AgentTranscript(props: {
   onDetailsToggle: (entryId: string, open: boolean) => void;
   onUpdatesToggle: (ownerId: string, entryId: string, open: boolean) => void;
   onLayout: () => void;
+  scrolling: () => boolean;
   providerName: string;
   /** Scrolls the transcript to entry `id`. */
   revealEntry: (id: string) => void;
@@ -98,6 +99,7 @@ export function AgentTranscript(props: {
                 >
                   <AgentRowContext.Provider
                     value={{
+                      scrolling: props.scrolling,
                       get rowId() {
                         return entry().id;
                       },

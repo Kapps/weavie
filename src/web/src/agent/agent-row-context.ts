@@ -3,6 +3,7 @@ import { createContext } from "solid-js";
 /** The transcript row an entry renders in: what stays mounted for it, and how to scroll to another entry. */
 export interface AgentRow {
   readonly rowId: string;
+  scrolling(): boolean;
   reveal(entryId: string): void;
 }
 

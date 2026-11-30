@@ -72,8 +72,14 @@ public sealed class LinuxWaylandIdentityTests {
 			// CI load, not that the app is stuck. Widened to 30s, mirroring the same calibration already
 			// applied to the compositor wait above — recalibrating a real signal's budget against measured
 			// need, not a safety net hiding a failure.
-			var completed = await Task.WhenAny(appIdPublished.Task, app.WaitForExitAsync())
-				.WaitAsync(TimeSpan.FromSeconds(30));
+			Task completed;
+			try {
+				completed = await Task.WhenAny(appIdPublished.Task, app.WaitForExitAsync())
+					.WaitAsync(TimeSpan.FromSeconds(30));
+			} catch (TimeoutException) {
+				throw new TimeoutException(
+					$"The Linux host published no Wayland app ID within 30s.\n{await ProcessesAsync()}\n{string.Join('\n', output)}");
+			}
 			Assert.True(
 				ReferenceEquals(completed, appIdPublished.Task),
 				$"The Linux host exited before publishing its Wayland app ID.\n{string.Join('\n', output)}");
@@ -153,6 +159,18 @@ public sealed class LinuxWaylandIdentityTests {
 			throw new InvalidOperationException(
 				$"Wayland compositor handshake failed.\n{string.Join('\n', output)}");
 		}
+	}
+
+	// What every process is doing, to show where a stalled boot waits.
+	private static async Task<string> ProcessesAsync() {
+		var info = new ProcessStartInfo("ps", "-eo pid,ppid,stat,wchan:32,etime,args --forest") {
+			RedirectStandardOutput = true,
+			UseShellExecute = false,
+		};
+		using var ps = Process.Start(info)!;
+		string listing = await ps.StandardOutput.ReadToEndAsync();
+		await ps.WaitForExitAsync();
+		return listing;
 	}
 
 	private static async Task StopAsync(Process? process) {

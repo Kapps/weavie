@@ -467,7 +467,7 @@ describe("agent composer attachments", () => {
 describe("BTW reply composers", () => {
   it("returns a refused standalone comment to its BTW and opens the reply box", () => {
     const session = owner("side-comment", "slot");
-    const target = store.conversationSelections(session, "side");
+    const target = store.conversationSelections(session, { id: "side", unavailable: () => null });
     const reply = store.replyComposer(session, "side");
     target.sendSelection({ label: "Caller", text: "Lookup" }, "which one?");
     const message = bridge.posted.find(({ name }) => name === "replyAside")!;

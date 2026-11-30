@@ -1,12 +1,9 @@
 import { type JSX, Show } from "solid-js";
 import type { ClientSession } from "../bridge";
-import { keyHint } from "../commands/key-hint";
-import { CommandIds } from "../commands/types";
-import { AgentCardReplyBox } from "./AgentCardReplyBox";
+import { AgentAsideReply } from "./AgentAsideReply";
 import { AgentCardTabFrame } from "./AgentCardTabFrame";
 import { NestedTranscript } from "./AgentNestedCard";
 import type { AgentSubagentInfo, AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
-import { replyComposer } from "./composer-store";
 import { liveNow } from "./live-clock";
 import { createNestedExpansion } from "./nested-expansion";
 import { SubagentStatus } from "./SubagentStatus";
@@ -42,15 +39,8 @@ export default function AgentConversationTab(props: {
             onDetailsToggle={expansion.onDetailsToggle}
             session={props.session}
           />
-          <Show when={props.kind === "aside" && card().asideReplyable !== false}>
-            <AgentCardReplyBox
-              session={props.session}
-              composer={replyComposer(props.session, card().conversationId!)}
-              label="Reply to BTW"
-              replyTitle="Reply"
-              hint={`Paste text or images${keyHint(CommandIds.agentPaste)}`}
-              disabled={card().asideActive === true}
-            />
+          <Show when={props.kind === "aside"}>
+            <AgentAsideReply session={props.session} entry={card()} />
           </Show>
         </>
       )}

@@ -1,6 +1,7 @@
 import { type AgentAnchor, type ClientSession, invokeCommandInSession } from "../bridge";
 import { CommandIds } from "../commands/types";
 import { captureCommandUsage } from "../commands/usage-store";
+import { notify } from "../notify/notify";
 import * as state from "./composer-state";
 
 export type {
@@ -100,13 +101,31 @@ export const replyComposer = (session: ClientSession, conversationId: string): R
   );
 
 /** Where a transcript selection is attached or sent as a standalone comment. */
-export function conversationSelections(session: ClientSession, conversationId: string | undefined) {
-  if (conversationId !== undefined) {
-    const { attachSelection, sendSelection } = replyComposer(session, conversationId);
-    return { session, attachSelection, sendSelection };
+export function conversationSelections(
+  session: ClientSession,
+  aside: { id: string; unavailable: () => string | null } | undefined,
+) {
+  if (aside !== undefined) {
+    const composer = replyComposer(session, aside.id);
+    const available = (): boolean => {
+      const reason = aside.unavailable();
+      if (reason !== null) notify("warn", reason);
+      return reason === null;
+    };
+    return {
+      session,
+      unavailable: aside.unavailable,
+      attachSelection: (selection: AgentSelection) => {
+        if (available()) composer.attachSelection(selection);
+      },
+      sendSelection: (selection: AgentSelection, comment: string) => {
+        if (available()) composer.sendSelection(selection, comment);
+      },
+    };
   }
   return {
     session,
+    unavailable: () => null,
     attachSelection: (selection: AgentSelection) => attachAgentSelection(session, selection),
     sendSelection: (selection: AgentSelection, comment: string) =>
       sendAgentSelection(session, selection, comment, null),

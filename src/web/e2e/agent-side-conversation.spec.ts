@@ -1,5 +1,16 @@
 import { expect } from "@playwright/test";
+import { CommandIds } from "../src/commands/types";
+import { cardTabPath } from "../src/editor/tab-entry";
 import { agentTurns, test } from "./harness/agent-pane";
+import { mockCommand } from "./mock-host";
+
+const side = {
+  providerId: "acp",
+  conversationId: "side",
+  anchorTurnId: "h0",
+  threadId: "side-thread",
+  isPrimaryThread: false,
+};
 
 test("a side conversation spaces its turns like the pane and keeps its reply box clear of them", async ({
   openPanes,
@@ -8,13 +19,6 @@ test("a side conversation spaces its turns like the pane and keeps its reply box
   const compact = page.getByRole("button", { name: "Agent", exact: true });
   if (await compact.isVisible()) await compact.click();
   await expect(page.getByText("Answer 0", { exact: true })).toBeVisible();
-  const side = {
-    providerId: "acp",
-    conversationId: "side",
-    anchorTurnId: "h0",
-    threadId: "side-thread",
-    isPrimaryThread: false,
-  };
   const turn = (turnId: string, prompt: string, reply: string): void => {
     host.publishAgentPane(session.address, { ...side, turnId, type: "turn-started" });
     host.publishAgentPane(session.address, {
@@ -86,4 +90,109 @@ test("a side conversation spaces its turns like the pane and keeps its reply box
   await page.mouse.move(x + width - 3, y + height + 57);
   await page.mouse.up();
   expect((await box.boundingBox())!.height).toBeGreaterThan(height + 40);
+});
+
+test("a closed BTW keeps an open finding comment and recovers a send refused after closure", async ({
+  openPanes,
+}) => {
+  const { body, host, page, session } = await openPanes({ "closed-finding": agentTurns(1) });
+  await expect(page.getByText("Answer 0", { exact: true })).toBeVisible();
+  const bindings = [
+    { command: CommandIds.sendAgentSelectionComment, key: "Enter" },
+    { command: CommandIds.addAgentSelectionComment, key: "$mod+Enter" },
+  ];
+  host.publishHost("commands", "catalog", {
+    commands: bindings.map(({ command, key }) =>
+      mockCommand({
+        id: command,
+        title: command,
+        keys: [key],
+        runsIn: "web",
+        owner: "client",
+        executionLane: "weavie.session.input",
+        scope: "session",
+      }),
+    ),
+    keybindings: bindings.map((binding) => ({ ...binding, when: "agentSelectionCommentFocused" })),
+  });
+  const id = "cause";
+  const turn = { ...side, turnId: "1" };
+  const row = { ...turn, type: "item-completed", blockId: id };
+  host.publishAgentPaneBatch(session.address, [
+    { ...turn, type: "side-conversation-started", status: "ready", text: "Side question" },
+    { ...row, itemType: "block", itemId: "pin", category: "finding" },
+    { ...row, itemType: "findingUpdate", itemId: "correction", text: "Another caller" },
+  ]);
+  host.publishSession(session.address, "agent", "block", {
+    providerId: side.providerId,
+    conversationId: side.conversationId,
+    generation: 1,
+    revision: 1,
+    block: {
+      id,
+      title: "Two callers",
+      finding: { table: { columns: [{ name: "Caller", type: "text" }], rows: [["Lookup"]] } },
+    },
+  });
+
+  const aside = body.locator("[data-agent-aside]");
+  const update = aside.locator(".agent-finding-updated");
+  await update.getByRole("button", { expanded: false }).click();
+  const comment = update.getByRole("button", { name: "Comment on Finding" });
+  const dialog = page.getByRole("dialog", { name: "Comment on Finding" });
+  const draft = dialog.getByRole("textbox");
+  const send = dialog.getByRole("button", { name: "Send", exact: true });
+  await comment.click();
+  await draft.fill("First question");
+  await draft.press("Enter");
+  const sent = await host.waitForSession(session.address, "event", "agent", "replyAside");
+  const { submission } = sent.payload as { submission: { id: string } };
+
+  await comment.click();
+  await draft.fill("Second question");
+  host.publishAgentPane(session.address, { ...turn, type: "turn-started" });
+  await expect(dialog.getByRole("status")).toContainText("This BTW is busy");
+  host.publishAgentPane(session.address, { ...turn, type: "turn-completed", status: "completed" });
+  await expect(send).toBeEnabled();
+  host.publishAgentPane(session.address, {
+    ...turn,
+    type: "side-conversation-closed",
+    status: "closed",
+  });
+  await expect(comment).toBeDisabled();
+  await expect(dialog.getByRole("status")).toContainText("This BTW is closed");
+  await expect(send).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Add to context" })).toBeDisabled();
+  await draft.press("ControlOrMeta+Enter");
+  await draft.press("Enter");
+  await expect(draft).toHaveValue("Second question");
+
+  host.publishSession(session.address, "agent", "submissionState", {
+    id: submission.id,
+    attachmentIds: [],
+    status: "rejected",
+    error: "The side conversation has ended.",
+  });
+  await expect(aside.getByRole("status")).toHaveText("The side conversation has ended.");
+  const recovered = 'Finding "Two callers" (cause)\n\nComment:\nFirst question';
+  const unsent = aside.getByRole("textbox", { name: "Unsent BTW text" });
+  await expect(unsent).toHaveValue(recovered);
+  await expect(draft).toHaveValue("Second question");
+  await draft.press("Escape");
+  await update.locator(".agent-table-cell").click();
+  await expect(unsent).toHaveValue(recovered);
+  await expect(aside.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
+  host.publishSession(session.address, "editor", "openOverlay", {
+    path: cardTabPath({ kind: "aside", conversationId: side.conversationId }),
+    kind: "aside",
+    intent: "navigation",
+  });
+  const tab = page.locator(".editor-agent-view");
+  await expect(tab.getByRole("textbox", { name: "Unsent BTW text" })).toHaveValue(recovered);
+  await expect(tab.locator(".agent-finding-updated .agent-finding-comment")).toBeDisabled();
+  expect(
+    host.received.filter(
+      (message) => message.feature === "agent" && ["replyAside", "submit"].includes(message.name),
+    ),
+  ).toEqual([sent]);
 });

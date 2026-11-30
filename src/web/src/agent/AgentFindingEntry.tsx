@@ -6,6 +6,7 @@ import { CommandIds } from "../commands/types";
 import { AgentBlockContent } from "./AgentBlockContent";
 import { AgentCallPath } from "./AgentCallPath";
 import { AgentMarkdown } from "./AgentMarkdown";
+import { asideReplyBlocked } from "./AgentPaneSideConversations";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { chartHeight } from "./agent-block-layout";
 import { ownCommandOnFocus } from "./agent-command-owner";
@@ -102,7 +103,16 @@ function FindingCard(props: {
       ? { label: selectionLabel(props.block.title), text: name }
       : { label: selectionLabel(excerpt), text: `${name}\n\n${excerpt}` };
   };
-  const target = conversationSelections(props.session, props.entry.conversationId);
+  const id = props.entry.conversationId;
+  const target = conversationSelections(
+    props.session,
+    id === undefined
+      ? undefined
+      : {
+          id,
+          unavailable: () => asideReplyBlocked(agentPaneModel(props.session)?.conversation(id)),
+        },
+  );
   const row = useContext(AgentRowContext);
   let selection: ReturnType<typeof installTextSelection> | undefined;
   onMount(() => {
@@ -149,7 +159,8 @@ function FindingCard(props: {
         <button
           type="button"
           class="ui-icon-button agent-finding-edge agent-finding-comment"
-          title={COMMENT + keyHint(CommandIds.commentAgentFinding)}
+          disabled={target.unavailable() !== null}
+          title={target.unavailable() ?? COMMENT + keyHint(CommandIds.commentAgentFinding)}
           aria-label={COMMENT}
           ref={commentButton}
           onClick={comment}

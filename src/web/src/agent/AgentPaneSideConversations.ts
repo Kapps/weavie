@@ -63,6 +63,12 @@ export function sideConversationState(messages: readonly AgentPaneUpdate[]): Sid
   };
 }
 
+/** Why this BTW cannot take a reply or a finding selection right now. */
+export function asideReplyBlocked(entry: AgentTranscriptEntry | undefined): string | null {
+  if (entry?.asideReplyable === true) return null;
+  return entry?.asideActive ? "This BTW is busy" : "This BTW is closed";
+}
+
 export function sideConversationEntry(
   origin: AgentPaneUpdate,
   messages: readonly AgentPaneUpdate[],

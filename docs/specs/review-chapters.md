@@ -9,7 +9,10 @@ The file order chapters replace is in [review-state.md](review-state.md). The re
 
 ## What the user sees
 
-- **A setting chooses the order.** `review.order` is `files` (the default), `chapters`, or `chapter`.
+- **A switch in the Changes heading chooses the order**: Files, Chapters, One Chapter. It belongs to the review it
+  is in and is remembered with it.
+- **A setting chooses where the switch starts.** `review.order` is `files` (the default), `chapters`, or `chapter`.
+  With `files`, no plan is made until the switch is moved.
 - **`files`** is the review as it is: the folder tree, then every file's diff in path order.
 - **`chapters`** replaces the tree in the overview's Changes section with numbered chapters. A chapter row shows its
   title, how many of its files are reviewed, and its line counts, and opens to its files in reading order. The diffs
@@ -43,12 +46,13 @@ per file (tree, map, stepping, Keep File, reviewed) keeps it.
 
 ## Making the plan
 
-One [ad-hoc inference](../concepts/ad-hoc-inference.md) call, category `Reasoning`, when a review opens with
-`review.order` set to `chapters` or `chapter` and no plan is saved for it.
+One [ad-hoc inference](../concepts/ad-hoc-inference.md) call, category `Reasoning`, the first time a review shows
+chapters: when the switch is moved to Chapters or One Chapter, or when the review opens with `review.order` already
+set to one of them. A review left on Files makes no call.
 
 ```mermaid
 flowchart TD
-  O[Review opens] --> S{Plan saved?}
+  O[Review shows chapters] --> S{Plan saved?}
   S -- yes --> H{Files it has not placed?}
   H -- no --> V[Show chapters]
   H -- yes --> P[Place the new files]
@@ -87,6 +91,7 @@ All unbound. Each owns the review it was run from.
 
 | Command | Does |
 |---|---|
+| `weavie.review.showFiles`, `weavie.review.showChapters`, `weavie.review.showChapter` | The switch's three positions: Show Files by Path, Show Chapters, Show One Chapter |
 | `weavie.review.keepChapter` | Keep Chapter, for the chapter under the review position |
 | `weavie.review.nextChapter`, `weavie.review.prevChapter` | Move to the next or previous chapter's heading |
 | `weavie.review.rebuildChapters` | Rebuild Chapters |

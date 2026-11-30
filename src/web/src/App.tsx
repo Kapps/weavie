@@ -24,6 +24,7 @@ import { confirmStopBackgroundWork } from "./agent/background-guard";
 import { backgroundItemToOpen, backgroundTab } from "./agent/background-tab";
 import { findingOpen } from "./agent/block-store";
 import { liveCard } from "./agent/card-tab";
+import { findingComment } from "./agent/finding-comment";
 import {
   type AgentPaneModel,
   agentAuthenticationTerminalActive,
@@ -1698,6 +1699,10 @@ export default function App(): JSX.Element {
         );
         return true;
       }),
+      registerCapturedCommand(
+        CommandIds.commentAgentFinding,
+        ({ session }) => findingComment(session) ?? (() => false),
+      ),
       registerCommand(
         CommandIds.previousAgentFinding,
         (_args, { session }) => agentPaneModel(session)?.findingNavigation.step(-1) ?? false,

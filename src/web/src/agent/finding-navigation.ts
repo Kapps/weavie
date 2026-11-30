@@ -1,5 +1,6 @@
 import { type Accessor, createMemo, createSignal } from "solid-js";
 import type { AgentBlock, ClientSession } from "../bridge";
+import { latestFindingPrompt } from "./AgentPaneBlocks";
 import type { AgentTranscriptEntry, AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { agentBlock, findingOpen } from "./block-store";
 
@@ -29,7 +30,7 @@ export function createFindingNavigation(
   });
   const firstAfterPrompt = createMemo(() => {
     const { entries, entryIndexes } = transcript();
-    const prompt = entries.findLastIndex((entry) => entry.turnStart);
+    const prompt = latestFindingPrompt(entries);
     return rows().find((entry) => entryIndexes.get(entry.id)! > prompt)?.id ?? null;
   });
   let first: string | null = null;

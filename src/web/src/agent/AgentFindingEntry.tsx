@@ -10,12 +10,12 @@ import { AgentMarkdown } from "./AgentMarkdown";
 import { asideReplyBlocked } from "./AgentPaneSideConversations";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { chartHeight } from "./agent-block-layout";
-import { ownCommandOnFocus } from "./agent-command-owner";
 import { installTextSelection, selectionLabel } from "./agent-reply-selection";
 import { AgentRowContext } from "./agent-row-context";
 import { agentBlock, findingOpen } from "./block-store";
 import type { AgentSelection } from "./composer-state";
 import { conversationSelections } from "./composer-store";
+import { bindFindingComment } from "./finding-comment";
 import { FindingMentions } from "./finding-mentions";
 import { findingEvidence } from "./finding-navigation";
 import { agentPaneModel } from "./pane-store";
@@ -127,12 +127,7 @@ function FindingCard(props: {
     });
   });
   const comment = (): boolean => selection?.comment(COMMENT, about(null), commentButton!) ?? false;
-  // The finding last pressed or focused owns Comment on Finding, until the user moves on; the omnibar keeps it.
-  const own = ownCommandOnFocus(CommandIds.commentAgentFinding, "agentFindingFocused", comment);
-  const select = (event: Event): void => {
-    own(event);
-    navigation?.select(props.entry.id);
-  };
+  const select = bindFindingComment(props.session, props.entry.id, navigation, comment);
   const content = (part: "chart" | "table"): JSX.Element => (
     <AgentBlockContent
       session={props.session}

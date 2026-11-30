@@ -10,7 +10,9 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   always visible. A finding with evidence carries
   a + on its right edge; the card opens to that evidence
   below the title, at the same type size.
-- **Reading findings.** The first finding or correction of each main prompt is highlighted as it arrives.
+- **Reading findings.** The first finding or correction after a main prompt or steer is highlighted as it arrives.
+  While following the agent, the pane holds that finding in view as output arrives. A pending request
+  brings the pane back to the latest output. A reader who scrolls elsewhere keeps their place.
   The composer keeps keyboard focus. In the agent pane, Alt+Shift+Down and Alt+Shift+Up move through
   the main transcript's findings in order, wrapping at either end. Alt+Shift+Enter opens or closes the
   selected row's evidence. The pane header's arrows and the card's evidence button show the effective
@@ -26,7 +28,7 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   id and that sentence. Pressing it expands the latest title and evidence in that row. Each row opens and
   closes independently.
 - **A comment** steers from a finding. The button on the card's edge (*Comment on Finding*,
-  `weavie.agent.commentFinding`, unbound, owned by the card last pressed or focused) opens the
+  `weavie.agent.commentFinding`, unbound, targeting the highlighted main finding or the BTW finding last pressed or focused) opens the
   [comment box](acp-rich-content/design.md) on the whole finding; highlighting words in its evidence offers the
   selection toolbar. Send makes the comment its own prompt and Add to context attaches it to the next one. The
   agent reads `Finding "<title>" (<id>)`, over the highlighted words when there are any. The card stays mounted

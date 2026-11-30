@@ -99,6 +99,7 @@ test("each prompt selects its first finding and reading shortcuts keep the draft
   const prev = surface.getByRole("button", { name: "Previous Finding", exact: true });
   await expect(next).toHaveAttribute("title", "Next Finding (Alt+Shift+Down)");
   await expect(prev).toHaveAttribute("title", "Previous Finding (Alt+Shift+Up)");
+  await first.getByRole("button", { expanded: false }).click();
   await draft.press("Alt+Shift+ArrowDown");
   await expect(second).toHaveAttribute("aria-current", "true");
   await expect(second.getByRole("button", { expanded: false })).toHaveAttribute(
@@ -129,15 +130,25 @@ test("each prompt selects its first finding and reading shortcuts keep the draft
   await draft.press("Alt+j");
   await expect(second).toHaveAttribute("aria-current", "true");
 
+  const id = await second.locator(".agent-finding-id").innerText();
+  await runCommand(page, "Comment on Finding");
+  const comment = page.getByRole("dialog", { name: "Comment on Finding" });
+  await comment.getByRole("textbox").fill("verify this");
+  await comment.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(surface.locator(".agent-markdown", { hasText: "echo: verify this" })).toContainText(
+    `Finding “Finding ${id}” (${id})`,
+  );
+
   const worktree = sessionWorktrees(weavie.workspace)[0]!;
   await writeFile(join(worktree, "hold-block"), "");
   await submitAcpDraft(surface, pin("A new prompt has a finding with no evidence."));
   await expect(surface.locator(".agent-working")).toBeVisible();
   await draft.fill("typing while the first finding arrives");
   await writeFile(join(worktree, "release-block"), "");
-  await expect(cards.nth(2)).toHaveAttribute("aria-current", "true");
+  const newest = cards.filter({ has: page.getByText("cause", { exact: true }) });
+  await expect(newest).toHaveAttribute("aria-current", "true");
   await expect(surface.locator('.agent-finding[aria-current="true"]')).toHaveCount(1);
-  await expect(cards.nth(2).locator(".agent-finding-toggle")).toHaveCount(0);
+  await expect(newest.locator(".agent-finding-toggle")).toHaveCount(0);
   await expect(draft).toHaveValue("typing while the first finding arrives");
   await expect(draft).toBeFocused();
 });
@@ -226,7 +237,8 @@ test("a BTW finding update wraps its title and keeps comments and evidence in it
   await dialog.getByRole("textbox").fill("keep this question");
   await dialog.getByRole("button", { name: "Add to context" }).click();
   await expect(chips).toHaveCount(2);
-  await comment.click();
+  await comment.focus();
+  await runCommand(page, "Comment on Finding");
   await dialog.getByRole("textbox").fill("which lookup?");
   await dialog.getByRole("button", { name: "Send", exact: true }).click();
   await expect(aside.locator(".agent-markdown", { hasText: "echo: which lookup?" })).toContainText(

@@ -25,6 +25,10 @@ const durable = new Set(["block", "dashboard", "findingUpdate"]);
 export const isDurableRow = (message: AgentPaneUpdate): boolean =>
   durable.has(message.itemType ?? "");
 
+/** The last row of the user's prompt or steer, including its attachments. */
+export const latestFindingPrompt = (entries: readonly AgentTranscriptEntry[]): number =>
+  entries.findLastIndex((entry) => entry.tone === "user" && !entry.fromPeer);
+
 const updatedByTranscript = new WeakMap<AgentTranscriptSnapshot, ReadonlySet<string>>();
 
 /** The ids of the findings pinned again since the user last spoke in `transcript`: the cards they have yet to read. */
@@ -34,7 +38,7 @@ export function findingsUpdatedSincePrompt(
   let updated = updatedByTranscript.get(transcript);
   if (updated === undefined) {
     const entries = transcript.entries;
-    const prompt = entries.findLastIndex((entry) => entry.tone === "user" && !entry.fromPeer);
+    const prompt = latestFindingPrompt(entries);
     updated = new Set(
       entries
         .slice(prompt + 1)

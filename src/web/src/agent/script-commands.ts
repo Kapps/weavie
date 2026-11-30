@@ -1,16 +1,9 @@
 import type { ClientSession } from "../bridge";
-import { createConfirmRequest } from "../chrome/confirm-request";
-import type { ChoicePickerRequest } from "../chrome/host-asks";
 import { registerCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { notify } from "../notify/notify";
 import { agentScript, agentScripts, scriptTabPath } from "./agent-scripts-store";
-import { scheduleText } from "./script-format";
-
-const [request, ask] = createConfirmRequest<ChoicePickerRequest, string | null>(null);
-
-/** The open Show Scripts picker, if any; settle it with the picked id or null. */
-export const scriptPicker = request;
+import { pickScript } from "./script-picker";
 
 /** Show Scripts, a picker over the command's session's scripts, and Open Script, which the roster rows run. */
 export function registerScriptCommands(
@@ -29,17 +22,7 @@ export function registerScriptCommands(
     registerCommand(CommandIds.showScripts, (_args, { session }) => {
       if (session === null || agentScripts(session).length === 0)
         throw new Error("This session has no scripts.");
-      void ask({
-        session,
-        title: "Show Scripts",
-        value: "",
-        options: agentScripts(session).map((script) => ({
-          id: script.id,
-          label: script.name,
-          description: `${scheduleText(script.everySeconds)} · ${script.state}`,
-          group: null,
-        })),
-      }).then((id) => {
+      void pickScript(session, "Show Scripts", agentScripts(session)).then((id) => {
         try {
           if (id !== null) openScript(session, id);
         } catch (error) {

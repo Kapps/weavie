@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using Weavie.Core.Processes;
 using Xunit;
 
@@ -129,6 +131,47 @@ public sealed class ProcessCaptureTests : IDisposable {
 		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run).WaitAsync(TimeSpan.FromSeconds(60));
 	}
 
+	[Fact]
+	public async Task TheRunEndsWhenTheShellExits_AndWhatItLeftInTheBackgroundIsKilled() {
+		if (OperatingSystem.IsWindows()) return;
+
+		var result = await Run(CancellationToken.None, "sleep 600 & echo $!", "(tail -f /dev/null & echo $!)").WaitAsync(TimeSpan.FromSeconds(30));
+
+		Assert.Equal(0, result.ExitCode);
+		foreach (string pid in result.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries)) await GoneAsync(int.Parse(pid, CultureInfo.InvariantCulture));
+	}
+
+	[Fact]
+	public async Task CancellingKillsTheWholeGroup_EvenAChildThatOutlivedItsParent() {
+		if (OperatingSystem.IsWindows()) return;
+		using var cancellation = new CancellationTokenSource();
+		var sink = new RecordingSink();
+		var run = ProcessCapture.RunAsync(Shell("(tail -f /dev/null & echo $!)", "sleep 600"), sink, cancellation.Token);
+		await sink.SeenAsync("\n", "");
+
+		await cancellation.CancelAsync();
+
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run).WaitAsync(TimeSpan.FromSeconds(30));
+		await GoneAsync(int.Parse(sink.Text(ProcessOutputStream.Out).Trim(), CultureInfo.InvariantCulture));
+	}
+
+	private static async Task GoneAsync(int pid) {
+		var deadline = DateTime.UtcNow.AddSeconds(30);
+		while (Alive(pid)) {
+			Assert.True(DateTime.UtcNow < deadline, $"Process {pid} outlived its run.");
+			await Task.Delay(20);
+		}
+	}
+
+	private static bool Alive(int pid) {
+		try {
+			using var process = Process.GetProcessById(pid);
+			return !process.HasExited;
+		} catch (ArgumentException) {
+			return false;
+		}
+	}
+
 	private static async Task WaitForFileAsync(string path) {
 		var deadline = DateTime.UtcNow.AddSeconds(60);
 		while (!File.Exists(path)) {
@@ -155,6 +198,10 @@ public sealed class ProcessCaptureTests : IDisposable {
 				Assert.True(DateTime.UtcNow < deadline, $"The sink never received '{output}' and '{error}'.");
 				await Task.Delay(20);
 			}
+		}
+
+		public string Text(ProcessOutputStream stream) {
+			lock (_text) return _text[stream];
 		}
 
 		private bool Seen(ProcessOutputStream stream, string text) {

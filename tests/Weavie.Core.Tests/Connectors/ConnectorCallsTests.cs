@@ -95,6 +95,18 @@ public sealed class ConnectorCallsTests : IDisposable {
 		Assert.Equal(2, _helpers.Opened.Count);
 	}
 
+	[Fact]
+	public async Task AHelperThatHadNotStartedWhenItsLastCallGaveUpIsRetired() {
+		_helpers.Unstarted = true;
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call());
+
+		Assert.Equal("The connector call passed its 5 s limit.", failure.Detail);
+		Assert.True(_helpers.Opened[0].Disposed);
+		await Call();
+		Assert.Equal(2, _helpers.Opened.Count);
+	}
+
 	private Task<ConnectorCallOutcome> Call() =>
 		_calls.CallAsync(new ConnectorCallRequest("mcp__x__y", JsonSerializer.SerializeToElement(new { }), TimeSpan.FromSeconds(5)), CancellationToken.None);
 
@@ -107,6 +119,9 @@ public sealed class ConnectorCallsTests : IDisposable {
 
 		public Task<ConnectorCallOutcome>? Next { get; set; }
 
+		// The next helper opened is still starting when its call gives up at the deadline.
+		public bool Unstarted { get; set; }
+
 		public AgentProviderInfo Info { get; } = new() {
 			Id = "helper",
 			Name = "Helper",
@@ -118,6 +133,11 @@ public sealed class ConnectorCallsTests : IDisposable {
 
 		public IConnectorHelper OpenConnectorHelper(InferenceProviderProfile profile, string folder) {
 			var helper = new Helper(this, profile, folder);
+			if (Unstarted) {
+				helper.CacheLifetime = null;
+				Next = Task.FromResult<ConnectorCallOutcome>(new ConnectorCallFailure { Detail = "The connector call passed its 5 s limit.", Usage = null, Cold = true });
+				Unstarted = false;
+			}
 			Opened.Add(helper);
 			return helper;
 		}
@@ -144,7 +164,7 @@ public sealed class ConnectorCallsTests : IDisposable {
 
 		public bool Failed { get; set; }
 
-		public TimeSpan CacheLifetime => TimeSpan.FromHours(1);
+		public TimeSpan? CacheLifetime { get; set; } = TimeSpan.FromHours(1);
 
 		public Task<ConnectorCallOutcome> CallAsync(ConnectorCallRequest request, CancellationToken ct) {
 			Calls++;

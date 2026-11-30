@@ -18,7 +18,7 @@ public static partial class CoreCommands {
 			RunsIn = CommandLocation.Core,
 			OnTimeout = OperationSeverity.ActionFailed,
 			Category = "Agent",
-			Description = "Stop one of the session's armed scripts, by its 'id' from listScripts; a running run is killed.",
+			Description = "Stop one of the session's live scripts, by its 'id' from listScripts; a running run is killed. From the palette it asks which.",
 			Aliases = ["stop script", "disarm script", "kill script"],
 			When = "scriptsArmed",
 			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"The script's id; required\"}}",
@@ -29,9 +29,9 @@ public static partial class CoreCommands {
 			Title = "Show Scripts",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Pick one of the session's armed scripts and open its description, script text and runs in an editor tab.",
+			Description = "Pick one of the session's scripts, live or ended, and open its description, script text and runs in an editor tab.",
 			Aliases = ["armed scripts", "script runs", "script output"],
-			When = "scriptsArmed",
+			When = "scriptsListed",
 		});
 
 		registry.Register(new CommandDefinition {

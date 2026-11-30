@@ -31,7 +31,7 @@ public sealed record ScriptEnvironment {
 /// <summary>The armed-script capability the registry offers: arm a script, and list them.</summary>
 public interface IScriptRegistry {
 	/// <summary>Arms <paramref name="arming"/>, replacing a script of the same name; throws <see cref="ScriptException"/> when refused.</summary>
-	Task<ArmedScript> ArmAsync(ScriptArming arming);
+	Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct);
 
 	/// <summary>Every script, live or ended, in arming order.</summary>
 	IReadOnlyList<ArmedScript> Snapshot();
@@ -43,7 +43,7 @@ public static class ScriptRegistry {
 	public static IScriptRegistry None { get; } = new Unavailable();
 
 	private sealed class Unavailable : IScriptRegistry {
-		public Task<ArmedScript> ArmAsync(ScriptArming arming) => throw Error();
+		public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) => throw Error();
 
 		public IReadOnlyList<ArmedScript> Snapshot() => throw Error();
 

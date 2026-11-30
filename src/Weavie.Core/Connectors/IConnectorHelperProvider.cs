@@ -14,8 +14,8 @@ public interface IConnectorHelper : IAsyncDisposable {
 	/// <summary>Whether the helper can take no more calls: it failed to start, or its process exited.</summary>
 	bool Failed { get; }
 
-	/// <summary>How long the agent keeps its prompt cache; read once a call returned without the helper failing.</summary>
-	TimeSpan CacheLifetime { get; }
+	/// <summary>How long the agent keeps its prompt cache; null until the helper has started.</summary>
+	TimeSpan? CacheLifetime { get; }
 
 	/// <summary>Runs one call to the caller's deadline; throws only when <paramref name="ct"/> is cancelled.</summary>
 	Task<ConnectorCallOutcome> CallAsync(ConnectorCallRequest request, CancellationToken ct);

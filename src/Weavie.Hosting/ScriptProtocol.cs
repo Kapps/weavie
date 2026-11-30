@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Weavie.Core.Connectors;
 using Weavie.Core.Scripts;
 using Weavie.Hosting.Messaging;
@@ -16,7 +17,7 @@ internal static class ScriptProtocol {
 		script.NextRun?.ToUnixTimeMilliseconds(), script.Failure,
 		[.. script.Runs.Select(run => new ScriptRunWire(
 			run.Started.ToUnixTimeMilliseconds(), run.Ended?.ToUnixTimeMilliseconds(), run.ExitCode,
-			run.Outcome is { } outcome ? Camel(outcome.ToString()) : null, run.Output, run.DroppedBytes,
+			run.Outcome is { } outcome ? JsonNamingPolicy.CamelCase.ConvertName(outcome.ToString()) : null, run.Output, run.DroppedBytes,
 			[.. run.Calls.Select(Call)], run.Wakes))],
 		keptRuns);
 
@@ -27,9 +28,8 @@ internal static class ScriptProtocol {
 
 	public static ScriptSummary Summary(ArmedScript script) => new(script.Name, script.IntervalSeconds);
 
-	private static string State(ScriptState state) => Camel(state.ToString());
+	private static string State(ScriptState state) => JsonNamingPolicy.CamelCase.ConvertName(state.ToString());
 
-	private static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];
 }
 
 /// <summary>Every script of a session, live or ended, in arming order.</summary>

@@ -189,6 +189,12 @@ public sealed partial class McpServer : IAsyncDisposable {
 					return;
 				}
 
+				if (!grant.Connects) {
+					Emit("rejected connection: the credential is for HTTP calls only");
+					await WebSocketHandshake.WriteStatusAsync(stream, "403 Forbidden", ct).ConfigureAwait(false);
+					return;
+				}
+
 				string? subProtocol = WebSocketHandshake.SelectSubProtocol(headers, McpSubProtocol);
 				await WebSocketHandshake.WriteUpgradeAsync(stream, wsKey, subProtocol, ct).ConfigureAwait(false);
 
@@ -643,7 +649,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 	}
 
 	private static Task SendToolErrorAsync(IMcpResponder responder, string? idRaw, string text, CancellationToken ct) =>
-		responder.SendResultAsync(idRaw, $"{{\"content\":[{{\"type\":\"text\",\"text\":{JsonString(text)}}}]{ToolErrorTail}", ct);
+		responder.SendToolErrorResultAsync(idRaw, $"{{\"content\":[{{\"type\":\"text\",\"text\":{JsonString(text)}}}],\"isError\":true}}", ct);
 
 	private async Task HandleOpenDiffAsync(IMcpResponder responder, JsonElement args, string? idRaw, CancellationToken ct) {
 		string? GetArg(string key) => args.ValueKind == JsonValueKind.Object && args.TryGetProperty(key, out var v) ? v.GetString() : null;

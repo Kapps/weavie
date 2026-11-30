@@ -3,6 +3,7 @@
 // commands.invoke request. See docs/specs/commands.md.
 
 import { guardBackgroundWork } from "../agent/background-guard";
+import { pickScriptToStop } from "../agent/script-picker";
 import {
   activeBackendId,
   beginClientSelectionCandidate,
@@ -504,6 +505,7 @@ function dispatchFromCatalog(
     const route = (routed: unknown) => routeCoreCommand(command, routed, backendId, scope.session);
     if (id === CommandIds.restartForUpdate)
       return guardUpdateRestart(backendId, route(args), args, route);
+    if (id === CommandIds.stopScript) return pickScriptToStop(scope.session, args, route);
     return guardBackgroundWork(id, backendId, route(args), args, route);
   }
   const handler = scope.handlers.get(id);

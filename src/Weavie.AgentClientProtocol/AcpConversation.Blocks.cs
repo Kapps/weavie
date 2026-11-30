@@ -49,8 +49,9 @@ internal sealed partial class AcpConversation {
 	/// <summary>Applies a block operation that no tool row of the agent's carries; false when it can't land now.</summary>
 	internal bool ApplyDirect(AgentBlockOperation operation) {
 		lock (_turnTransitionGate) {
-			// A rewind keeps only the history before its cut, so a block landing while one is staged would vanish.
-			if (Rewinding) return false;
+			// A rewind keeps only the history before its cut, so a block landing while one is staged would vanish; a
+			// conversation not yet ready is a restart's successor, whose history is still being replayed.
+			if (Rewinding || !Ready) return false;
 			var rows = BlockRows(operation, new() {
 				Type = "item-completed",
 				ProviderId = Definition.Id,

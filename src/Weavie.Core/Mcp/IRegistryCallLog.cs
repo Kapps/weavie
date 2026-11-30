@@ -8,8 +8,8 @@ public interface IRegistryCallLog {
 	/// <summary>Records a finished call; its arguments are never kept.</summary>
 	void Record(ScriptCall call);
 
-	/// <summary>Queues one agent turn carrying <paramref name="text"/>.</summary>
-	void Wake(string text);
+	/// <summary>Queues one agent turn carrying <paramref name="text"/>; false when the caller's script is no longer live.</summary>
+	bool Wake(string text);
 }
 
 /// <summary>A conversation's calls: nothing is logged, and a conversation cannot wake itself.</summary>
@@ -25,7 +25,7 @@ public sealed class ConversationCallLog : IRegistryCallLog {
 	}
 
 	/// <inheritdoc/>
-	public void Wake(string text) => throw new ToolUnavailableException("Only an armed script can wake the agent.");
+	public bool Wake(string text) => throw new ToolUnavailableException("Only an armed script can wake the agent.");
 }
 
 /// <summary>An armed script run calling the registry: where its calls and wakes go, and the blocks it changes.</summary>

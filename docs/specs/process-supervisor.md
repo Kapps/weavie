@@ -125,6 +125,14 @@ everything still inside. This covers *every* child (Vite, ConPTY shells, languag
 supervised ones — so it's the backstop behind the supervisor, not a replacement for it. Mac/Linux hosts need
 their own equivalent (`PR_SET_PDEATHSIG` / a process group) — not yet wired.
 
+## Short runs
+
+`ProcessCapture` (one short run whose exit code and output are the answer) starts each child with
+`OwnedProcess.StartGroup`, as the leader of a process group of its own: a Unix session (`posix_spawn` with
+`POSIX_SPAWN_SETSID` on Linux, the native spawn on macOS) or a kill-on-close Windows job. When the child exits, or
+its run is cancelled, every process left in the group is killed, including descendants that outlived their parent.
+A process that starts a session of its own leaves the group.
+
 ## Follow-ups
 
 - File logging to `~/.weavie/logs/<name>.log`, with a verbosity **setting**.

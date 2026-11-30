@@ -19,7 +19,7 @@ import { cardFocusContext, namedCard, type OwnedCard, setCardCollapsed } from ".
 import { copyActiveAgentCodeBlock } from "./agent/agent-code-copy";
 import { ownedTarget } from "./agent/agent-command-owner";
 import { toggleActiveAgentMermaid } from "./agent/agent-mermaid";
-import { scriptsArmed } from "./agent/agent-scripts-store";
+import { agentScripts, scriptsArmed } from "./agent/agent-scripts-store";
 import { BackgroundStopPrompt } from "./agent/BackgroundStopPrompt";
 import { confirmStopBackgroundWork } from "./agent/background-guard";
 import { backgroundItemToOpen, backgroundTab } from "./agent/background-tab";
@@ -30,7 +30,8 @@ import {
   agentAuthenticationTerminalActive,
   agentPaneModel,
 } from "./agent/pane-store";
-import { registerScriptCommands, scriptPicker } from "./agent/script-commands";
+import { registerScriptCommands } from "./agent/script-commands";
+import { scriptPicker } from "./agent/script-picker";
 import { WorkflowRunStatus } from "./agent/WorkflowRunStatus";
 import { walkthroughFocusContext } from "./agent/walkthrough/walkthrough-page";
 import {
@@ -743,6 +744,7 @@ export default function App(): JSX.Element {
     setContext("navigationForwardAvailable", session !== null && editor.nav.canForward(session));
     setContext("reviewAvailable", editor.parkedReviewCount() > 0);
     setContext("scriptsArmed", scriptsArmed(session));
+    setContext("scriptsListed", agentScripts(session).length > 0);
   });
   // Find-in-files results open through the editor controller (preview tab, cursor on the match's column).
   setSearchOpener((session, match, focus) =>

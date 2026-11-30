@@ -147,7 +147,19 @@ public sealed class HostCoreScriptTests {
 		Assert.True((await host.InvokeCommandAsync(session.SlotId, CoreCommands.StopScript, new { id = script.Id }, CancellationToken.None)).Ok);
 
 		Assert.Equal(ScriptState.Stopped, Script(session, script.Id).State);
-		Assert.False((await host.InvokeCommandAsync(session.SlotId, CoreCommands.StopScript, new { id = script.Id }, CancellationToken.None)).Ok);
+		var refused = await host.InvokeCommandAsync(session.SlotId, CoreCommands.StopScript, new { id = script.Id }, CancellationToken.None);
+		Assert.Equal((false, $"No live script has id '{script.Id}'."), (refused.Ok, refused.Error));
+	}
+
+	[Fact]
+	public async Task ARefusedUnloadLeavesArmingOpen_AndAnUnloadThatDoesNotHappenReopensIt() {
+		await using var host = await TestHost.StartAsync();
+		var session = await StartAsync(host, "reopened");
+		await ArmAsync(session, "poll", "exit 0", 60);
+
+		Assert.False((await host.InvokeCommandAsync(session.SlotId, SessionCommands.UnloadSession, new { id = session.SlotId }, CancellationToken.None)).Ok);
+
+		await ArmAsync(session, "more", "exit 0", 60);
 	}
 
 	[Fact]
@@ -180,7 +192,7 @@ public sealed class HostCoreScriptTests {
 	}
 
 	private static Task<ArmedScript> ArmAsync(HostSession session, string name, string text, long? every) =>
-		session.Scripts.ArmAsync(new ScriptArming(name, $"{name} for a test", text, every, 60));
+		session.Scripts.ArmAsync(new ScriptArming(name, $"{name} for a test", text, every, 60), CancellationToken.None);
 
 	private static async Task TurnAsync(TestHost host, HostSession session, string prompt, string turn) {
 		session.SendAgentPrompt(prompt);

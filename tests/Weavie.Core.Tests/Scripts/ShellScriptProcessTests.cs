@@ -16,7 +16,7 @@ public sealed class ShellScriptProcessTests : IAsyncLifetime {
 	[Fact]
 	public async Task AScriptCallsWeavieThroughTheCli_AndItsCallsAreLoggedAgainstTheRun() {
 		if (OperatingSystem.IsWindows()) return;
-		await _fixture.Scripts.ArmAsync(new ScriptArming("list", "lists scripts", "weavie call listScripts", null, 30));
+		await _fixture.Scripts.ArmAsync(new ScriptArming("list", "lists scripts", "weavie call listScripts", null, 30), CancellationToken.None);
 
 		await Wait.UntilAsync(() => _fixture.Script("list").State != ScriptState.Running && _fixture.Script("list").Runs.Count > 0, TimeSpan.FromSeconds(30));
 
@@ -28,9 +28,35 @@ public sealed class ShellScriptProcessTests : IAsyncLifetime {
 	}
 
 	[Fact]
+	public async Task ARunEndsWhenItsShellExits_AndWhatItLeftInTheBackgroundIsKilled() {
+		if (OperatingSystem.IsWindows()) return;
+		await _fixture.Scripts.ArmAsync(new ScriptArming("bg", "leaves children", "sleep 600 & (tail -f /dev/null &); echo started", null, 30), CancellationToken.None);
+
+		await Wait.UntilAsync(() => _fixture.Script("bg").State == ScriptState.Done, TimeSpan.FromSeconds(15));
+
+		Assert.Equal("started\n", _fixture.Script("bg").Runs[0].Output);
+	}
+
+	[Fact]
+	public async Task StoppingARun_EndsItEvenWithAChildThatOutlivedItsParent() {
+		if (OperatingSystem.IsWindows()) return;
+		var script = await _fixture.Scripts.ArmAsync(
+			new ScriptArming("hold", "holds its pipes", "(tail -f /dev/null &); echo started; sleep 600", 60, 600), CancellationToken.None);
+		await Wait.UntilAsync(() => _fixture.Script("hold").Runs is [{ Outcome: null }] && _fixture.Script("hold").State == ScriptState.Running, TimeSpan.FromSeconds(15));
+
+		Assert.True(await _fixture.Scripts.StopAsync(script.Id, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15)));
+
+		Assert.Equal(ScriptRunOutcome.Stopped, _fixture.Script("hold").Runs[0].Outcome);
+	}
+
+	[Fact]
+	public void OnWindows_TheScriptFileChangesToTheWorktree_WithItsPathQuotedAndItsPercentSignsDoubled() =>
+		Assert.Equal("@cd /d \"C:\\a&b\\100%%\" || exit /b 1\r\necho hi", ShellScriptProcess.CmdFile("echo hi", @"C:\a&b\100%"));
+
+	[Fact]
 	public async Task AScriptThatWakesAndExitsNonZero_FailsWithItsExitCode() {
 		if (OperatingSystem.IsWindows()) return;
-		await _fixture.Scripts.ArmAsync(new ScriptArming("fail", "fails", """weavie call wake '{"text":"look"}' && echo done && exit 3""", 60, 30));
+		await _fixture.Scripts.ArmAsync(new ScriptArming("fail", "fails", """weavie call wake '{"text":"look"}' && echo done && exit 3""", 60, 30), CancellationToken.None);
 
 		await Wait.UntilAsync(() => _fixture.Script("fail").State == ScriptState.Failed, TimeSpan.FromSeconds(30));
 

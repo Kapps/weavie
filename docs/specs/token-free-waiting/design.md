@@ -81,9 +81,12 @@ root, CLI directory, kept-run count) and an `IScriptHost`. Tests build it throug
 
 ## Script credential and blocks
 
-- **Mint and revoke.** `ScriptRunner` calls `CreateScriptGrant(new ScriptCaller(scriptId, run, blocks))` before
-  starting the child and disposes it in `finally`. Disposal cancels calls still in flight
-  (`CapabilityRegistryGrant.cs:55`). Stop cancels the run: kill the process tree, then dispose.
+- **Mint and revoke.** `ScriptRunner` calls `CreateScriptGrant(new ScriptCaller(run, blocks))` before starting the
+  child and disposes it in `finally`. Admission is atomic with revocation; disposal cancels calls still in flight and
+  returns once each has finished, so a call either lands in the run's log or was never admitted. Stop cancels the
+  run: kill the process group, then dispose.
+- **HTTP only.** A script credential is refused a WebSocket (403), which would also receive the editor's
+  notifications.
 - **Who called.** The grant gains a call log (a no-op for conversations). `HandleToolCallAsync` (`McpServer.cs:356`)
   records tool, command id, outcome and duration against the run. Arguments are not stored.
 - **Direct blocks.** `StageBlock` ends in `call.Blocks.Stage(operation)` (`McpServer.BlockTools.cs:145`); it becomes
@@ -92,13 +95,15 @@ root, CLI directory, kept-run count) and an `IScriptHost`. Tests build it throug
 - **Rows.** `AcpConversation.ApplyDirect` builds the rows `ClaimBlock` builds (`AcpConversation.Blocks.cs:29-47`,
   one shared helper) with no tool row: item id `script-block:<blockId>`, turn id `TurnId()`
   (`AcpConversation.cs:241`). An update carries no rows.
-- **Safety.** `CommitBlock` takes the transition gate and rechecks `Publishing` and the block rules
-  (`AcpConversationPort.cs:27-33`).
+- **Safety.** A script's channel refuses once its credential is revoked. `ApplyDirect` refuses unless the
+  conversation is ready and no rewind is staged; `CommitBlock` takes the transition gate and rechecks `Publishing`
+  and the block rules (`AcpConversationPort.cs:27-33`).
 
 | Situation | A script's block call |
 |---|---|
 | Mid-turn | Applies; the row lands at the current place in the history, so Rewind's positional cut holds |
-| Restarting, replaced, or a rewind is staged | Refused: "The conversation is restarting; nothing changed" |
+| Restarting, not yet ready, replaced, or a rewind is staged | Refused: "The conversation is restarting; nothing changed" |
+| The run is over | Refused: "The script's run is over; nothing changed" |
 | The block was removed | Refused by the block rules |
 | Terminal Claude | Refused as today: blocks are shown only in the agent pane (`AgentBlockClaims.cs:86`) |
 
@@ -109,19 +114,32 @@ root, CLI directory, kept-run count) and an `IScriptHost`. Tests build it throug
 - **Schedule.** Ticks are measured from the start of a run: first run at arm, then every interval. Measuring from
   the end could never overlap, which would make the overlap rule meaningless.
 - **Overlap.** A tick during a live run is skipped. The first skip in a run queues one wake.
-- **Time limit.** Passing it kills the process tree (`ProcessCapture.cs:116-123`); the script ends Failed with
-  "passed its N s limit".
+- **Process group.** Each run leads a process group of its own: a Unix session (`posix_spawn` with `SETSID` on
+  Linux, the native spawn on macOS) or a Windows job. The run ends when the shell exits, and the group is killed then,
+  so nothing it started outlives the run; Stop, the time limit, `/clear`, unload and delete kill the group too. A
+  process that starts a session of its own leaves the group; one holding the output pipes keeps the run going until
+  its time limit or a Stop, which stop waiting for the pipes.
+- **Time limit.** Passing it kills the process group; the script ends Failed with "passed its N s limit".
+- **Limits.** An interval or time limit is at most 4,294,967 s (about 49 days), the longest a timer takes; more is
+  refused at arm with that limit.
+- **Failures.** A run that fails for a reason of Weavie's own ends Failed with "Weavie could not run it: …" and a
+  wake, as any failure does; a loop never faults, and ending scripts ends every runner together.
 - **Output.** Each run keeps the last 64 KiB of merged output and counts what it dropped. The tab row and any
   failure wake say so: "Last 64 KB of 3.1 MB".
-- **Kept runs.** Setting `scripts.keptRuns`, default 10. The tab header says "Keeps the last N runs".
+- **Kept runs.** Setting `scripts.keptRuns`, default 10. The tab header says "Keeps the last N runs". The same
+  number bounds ended scripts: every live script and the most recent `scripts.keptRuns` ended ones are kept.
 - **Shell.** `/bin/sh -c <text>` on Unix. `cmd /c` takes one line, so on Windows the text is written to
-  `scripts/<id>.cmd` under the workspace folder before each run. The stored text stays the source of truth.
+  `scripts/<id>.cmd` under the workspace folder before each run, after a first line `@cd /d "<worktree>"` with `%`
+  doubled. cmd runs from that folder and is given only the file's bare name, so it never parses the user's path as
+  command text. The stored text stays the source of truth.
 - **Script size.** At most 64 KiB, refused in the `armScript` result.
 - **Folder and environment.** The session's worktree; the host's environment plus the two variables and the PATH
   entry. Stdin is closed.
 - **Saved state.** `armed-scripts.json`: each script's id, name, description, text, interval, time limit, arming
   turn, state, failure, next run time and kept runs (times, exit code, outcome, output, dropped bytes, calls,
-  wakes), plus `pendingWakes`. Written on arm, stop, run end and wake.
+  wakes), plus `pendingWakes`. Written on arm, stop, run end and wake; a failure and its wake are one write.
+- **Replacing.** Arming a live name stops the old script and waits for its run to end before the new one starts.
+  Arming and ending run one at a time.
 - **Re-arm.** On load an Armed script runs at its saved next time, or at once if that has passed (one catch-up
   run). A run with no end time is marked "interrupted by restart" and is not a failure.
 - **States.** Armed, Running, Failed, Stopped, Done (a `once` script that exited 0). Arming a name already live
@@ -135,7 +153,10 @@ root, CLI directory, kept-run count) and an `IScriptHost`. Tests build it throug
 - **Pane.** The row is headed **Script: name**. The prompt carries a guidance block as session messages do: this
   came from your armed script, not from the user.
 - **Delivery.** `IdleTurnDelivery` over Idle and Waiting (`HostSession.Workflow.cs:31`). The send reads the saved
-  `pendingWakes`, submits all of them as one turn with a section per script, then clears them.
+  `pendingWakes`, submits all of them as one turn with a section per script, and removes those wakes by id only once
+  the agent has accepted the turn; a terminal whose child is not running fails the send and the wakes stay saved.
+- **Ownership.** A wake carries its script's id. It is saved only while that script is live, and ending a script
+  (Stop, Rewind, `/clear`, replacement) drops its pending wakes.
   `IdleTurnDelivery` keeps only the newest item (`IdleTurnDelivery.cs:24`), so its item carries no data.
 - **Weavie's own wakes.** Failure and overlap use the same queue: "Script 'x' failed: exit 2 after 3 s; it is
   stopped", then the output tail.
@@ -154,7 +175,7 @@ root, CLI directory, kept-run count) and an `IScriptHost`. Tests build it throug
 | Page reload | none | Untouched |
 | Agent restart, session reload | none | Survives; block calls are refused while restarting |
 | Worker restart, auto-update | `DrainHolds` reads status only (`HostCore.Drain.cs:148-165`) | No hold; re-armed from disk |
-| Unload | `UnloadSessionAsync` refuses with the script list unless `pauseScripts: true`; the page asks "Pause scripts?" | Timers stop; the file stays Armed |
+| Unload | `UnloadSessionAsync` refuses with the script list unless `pauseScripts: true`; the page asks "Pause scripts?". Passing the check closes the scripts to new arms until the unload ends | Timers stop; the file stays Armed |
 | `/clear` | `HistoryCut(null)`; terminal Claude's `SessionStart` with source `clear` (`ClaudeTerminalLifecycle.cs:101`) | `EndAll`, with a pane notice naming the scripts |
 | Rewind | `HistoryCut(plan.Turn)` from `CommitRewind` (`AcpAgentSession.Rewind.cs:54`) | `EndArmedFrom(turn)`, the test `plan.Keeps` uses |
 | Delete | the delete path (`HostCore.Sessions.cs:880`) | The saved file is deleted |
@@ -230,7 +251,7 @@ Script runs appear in `ProcessCapture.Activities`, so the operation budget tests
 |---|---|
 | Terminal Claude | Not a target. `weavie.script.show` is its only surface |
 | Tools a script may call | All of them, stage tools included; no special cases |
-| Ended rows | Stay until `/clear` or the name is armed again; no Remove |
+| Ended rows | The most recent `scripts.keptRuns` stay, until `/clear` or the name is armed again; no Remove |
 | Old saved pane rows holding `sender` | Dropped; they lose their heading |
 | Scripts arming scripts, a wake on every tick | Allowed; coalescing is the only limit |
 
@@ -249,7 +270,7 @@ until the run ends. Each call is listed against the run in the script's tab.
 - A Rewind in terminal Claude cannot be observed, so scripts survive it there.
 - `WriteBlock` with no rows, beyond reading it (`ConversationOutput.cs:42-49`), and how the page draws a block
   row that arrives after a turn's last reply.
-- Windows: the `.cmd` file and tree kill are designed, not tested.
+- Windows: the `.cmd` file and the run's job object are designed, not tested.
 - That the host's environment has `gh` and the user's PATH, as a login shell would.
 - A child can outlive a hard kill of the worker; its credential dies, its side effects do not.
 - Arming from a side chat or a stage conversation: the arming turn is the primary's.

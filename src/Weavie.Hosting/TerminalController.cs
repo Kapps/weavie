@@ -439,11 +439,14 @@ public sealed class TerminalController : IDisposable {
 	/// Submits one agent turn: every part in <paramref name="parts"/> bracketed-paste framed, then the submit key,
 	/// in a single write. A TUI classifies a burst of raw input as a paste, so a submit key sharing that burst is
 	/// absorbed as pasted text and the turn is never sent — the framing is what tells the two apart, and one write
-	/// keeps the boundary from depending on how the child's reads happen to split.
+	/// keeps the boundary from depending on how the child's reads happen to split. Throws when no child is running to
+	/// take it.
 	/// </summary>
 	public void WriteAgentTurn(IReadOnlyList<string> parts) {
 		ArgumentNullException.ThrowIfNull(parts);
-		Write(Encoding.UTF8.GetBytes(string.Concat(parts.Select(Bracketed)) + "\r"));
+		if (!TryWrite(Encoding.UTF8.GetBytes(string.Concat(parts.Select(Bracketed)) + "\r"))) {
+			throw new InvalidOperationException("The agent's terminal is not running, so the turn was not sent.");
+		}
 	}
 
 	private static string Bracketed(string text) => $"\x1b[200~{text}\x1b[201~";

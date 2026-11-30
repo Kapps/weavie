@@ -13,13 +13,18 @@ public sealed partial class McpServer {
 	private readonly Lock _callsGate = new();
 
 	private InflightCall BeginCall(RegistryGrant grant, object client, string? idRaw, CancellationToken ct) {
-		if (!grant.Live) throw new ToolUnavailableException("This conversation has ended.");
-		var stage = grant.CaptureStage();
-		var source = CancellationTokenSource.CreateLinkedTokenSource(ct, grant.Lifetime);
-		if (idRaw is not null) {
-			lock (_callsGate) _calls[(grant, client, idRaw)] = source;
+		var admission = grant.Admit();
+		try {
+			var stage = grant.CaptureStage();
+			var source = CancellationTokenSource.CreateLinkedTokenSource(ct, grant.Lifetime);
+			if (idRaw is not null) {
+				lock (_callsGate) _calls[(grant, client, idRaw)] = source;
+			}
+			return new InflightCall(this, (grant, client, idRaw ?? string.Empty), source, stage, admission);
+		} catch {
+			admission.Dispose();
+			throw;
 		}
-		return new InflightCall(this, (grant, client, idRaw ?? string.Empty), source, stage);
 	}
 
 	private void CancelCall(RegistryGrant grant, object client, JsonElement notification) {
@@ -43,7 +48,8 @@ public sealed partial class McpServer {
 		await connection.CancelAsync().ConfigureAwait(false);
 	}
 
-	private sealed class InflightCall(McpServer server, (RegistryGrant, object, string) key, CancellationTokenSource source, WorkflowStageCall? stage) : IDisposable {
+	private sealed class InflightCall(
+		McpServer server, (RegistryGrant, object, string) key, CancellationTokenSource source, WorkflowStageCall? stage, IDisposable admission) : IDisposable {
 		private TaskCompletionSource? _response;
 		public CancellationToken Token => source.Token;
 		public WorkflowStageCall? Stage => stage;
@@ -59,6 +65,7 @@ public sealed partial class McpServer {
 				if (server._calls.TryGetValue(key, out var current) && current == source) server._calls.Remove(key);
 				source.Dispose();
 			}
+			admission.Dispose();
 		}
 	}
 }

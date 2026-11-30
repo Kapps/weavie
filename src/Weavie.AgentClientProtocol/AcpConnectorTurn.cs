@@ -9,7 +9,8 @@ namespace Weavie.AgentClientProtocol;
 
 /// <summary>
 /// One connector call on one helper session: waits for the tool's connector, prompts, allows exactly the asked-for
-/// call once and takes the result from the stream.
+/// call once and takes the result from the stream. Any tool the stream shows running that Weavie did not allow, other
+/// than the agent's own tool lookup, fails the call and cancels the turn at once.
 /// </summary>
 internal sealed class AcpConnectorTurn {
 	private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(100);
@@ -18,8 +19,12 @@ internal sealed class AcpConnectorTurn {
 	private readonly ConnectorCallRequest _request;
 	private readonly Lock _gate = new();
 	private readonly StringBuilder _reply = new();
-	private string? _allowed;
+	private readonly HashSet<string> _lookups = new(StringComparer.Ordinal);
+	private readonly Dictionary<string, string> _titles = new(StringComparer.Ordinal);
+	private bool _approved;
+	private string _allowed = "";
 	private string? _refused;
+	private string? _unapproved;
 	private readonly bool _cancelAtResult;
 	private (string Text, int Other, bool Failed)? _result;
 
@@ -48,6 +53,7 @@ internal sealed class AcpConnectorTurn {
 		var usage = AcpUsage.Read(prompt) is { } tokens ? new ConnectorUsage(tokens, Spent(before), _session.Model) : null;
 		lock (_gate) {
 			return _result switch {
+				_ when _unapproved is { } unapproved => Failure(unapproved, usage, cold),
 				{ Failed: false } result => new ConnectorCallSuccess { Result = result.Text, OtherContent = result.Other, Usage = usage, Cold = cold },
 				{ } failed => Failure(failed.Text, usage, cold),
 				null when _refused is { } refused => Failure(refused, usage, cold),
@@ -62,15 +68,15 @@ internal sealed class AcpConnectorTurn {
 	/// <summary>The call's time limit in seconds, as its errors name it.</summary>
 	public static string Seconds(ConnectorCallRequest request) => request.TimeLimit.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture);
 
+	// A claude.ai connector is listed only once the agent has fetched it, so a tool no listed connector serves is waited
+	// for to the deadline like one still connecting.
 	private async Task ReadyAsync(CancellationToken limit, CancellationToken caller) {
 		string name = _profile.AgentName;
 		while (true) {
 			var servers = await _profile.Dialect.StatusAsync(_session, limit).ConfigureAwait(false);
 			var server = servers.Where(candidate => _request.Tool.StartsWith(candidate.ToolPrefix, StringComparison.Ordinal))
-				.MaxBy(candidate => candidate.ToolPrefix.Length)
-				?? throw new ConnectorException($"No connector serves '{_request.Tool}'. Connected: "
-					+ string.Join(", ", servers.Where(candidate => candidate.State == ConnectorState.Connected).Select(candidate => candidate.Name)) + ".");
-			switch (server.State) {
+				.MaxBy(candidate => candidate.ToolPrefix.Length);
+			switch (server?.State) {
 				case ConnectorState.Connected: return;
 				case ConnectorState.NeedsAuthentication: throw new ConnectorException($"Connector '{server.Name}' needs sign-in in {name}.");
 				case ConnectorState.Failed: throw new ConnectorException($"Connector '{server.Name}' failed: {server.Detail} in {name}.");
@@ -80,7 +86,10 @@ internal sealed class AcpConnectorTurn {
 				await Task.Delay(Poll, limit).ConfigureAwait(false);
 			} catch (OperationCanceledException) {
 				caller.ThrowIfCancellationRequested();
-				throw new ConnectorException($"Connector '{server.Name}' was still connecting after {Seconds(_request)} s.");
+				throw new ConnectorException(server is null
+					? $"No connector serves '{_request.Tool}' after {Seconds(_request)} s. Connected: "
+						+ string.Join(", ", servers.Where(candidate => candidate.State == ConnectorState.Connected).Select(candidate => candidate.Name)) + "."
+					: $"Connector '{server.Name}' was still connecting after {Seconds(_request)} s.");
 			}
 		}
 	}
@@ -89,45 +98,71 @@ internal sealed class AcpConnectorTurn {
 		$"Call the tool `{_request.Tool}` exactly once with exactly the JSON input below, copied verbatim. "
 		+ "Call no other tool. When it returns, reply DONE.\n\n" + _request.Arguments.GetRawText();
 
-	/// <summary>Answers a permission request: allow once only for the exact tool and input, otherwise reject and cancel.</summary>
+	/// <summary>
+	/// Answers a permission request: allow once, and only once, for the exact tool and input under a tool call id;
+	/// otherwise reject and cancel.
+	/// </summary>
 	public JsonObject OnPermission(JsonElement parameters) {
 		var toolCall = parameters.TryGetProperty("toolCall", out var call) ? call : default;
-		bool target = toolCall.ValueKind == JsonValueKind.Object && _profile.Dialect.IsTarget(toolCall, _request.Tool);
+		bool target = _profile.Dialect.ToolName(toolCall) == _request.Tool;
 		bool same = target && toolCall.TryGetProperty("rawInput", out var input) && JsonElement.DeepEquals(input, _request.Arguments);
-		var allow = same ? AcpPermissionOptions.AllowOnce(parameters) : null;
+		string id = toolCall.ValueKind == JsonValueKind.Object ? toolCall.GetStringOrEmpty("toolCallId") : "";
+		var allow = same && id.Length > 0 ? AcpPermissionOptions.AllowOnce(parameters) : null;
 		lock (_gate) {
 			Found |= target;
-			if (allow is not null && _allowed is null) {
-				_allowed = toolCall.GetStringOrNull("toolCallId");
+			if (allow is not null && !_approved) {
+				_approved = true;
+				_allowed = id;
 				return allow;
 			}
-			string title = toolCall.GetStringOrNull("title") ?? "an unnamed tool";
-			_refused ??= same
-				? $"{_profile.AgentName} offered no one-time approval for {title}; Weavie refused it."
-				: $"The helper model tried {title} with different {(target ? "arguments" : "tool")}; Weavie refused it.";
+			string title = Title(toolCall);
+			_refused ??= !same ? $"The helper model tried {title} with different {(target ? "arguments" : "tool")}; Weavie refused it."
+				: id.Length == 0 ? $"{_profile.AgentName} asked to run {title} with no tool call id; Weavie refused it."
+				: _approved ? $"The helper model tried {title} a second time; Weavie refused it."
+				: $"{_profile.AgentName} offered no one-time approval for {title}; Weavie refused it.";
 		}
 		_ = _session.Endpoint.CancelAsync();
 		return same ? AcpContent.Cancelled() : AcpPermissionOptions.Reject(parameters);
 	}
 
-	/// <summary>Collects the reply and takes the allowed call's result, cancelling the turn once it arrives.</summary>
+	/// <summary>
+	/// Collects the reply and takes the allowed call's result, cancelling the turn once it arrives or as soon as a tool
+	/// Weavie did not allow is seen. The asked-for tool may announce itself before its permission request.
+	/// </summary>
 	public void OnUpdate(JsonElement update) {
 		lock (_gate) {
+			string id = update.GetStringOrEmpty("toolCallId");
+			if (update.GetStringOrNull("sessionUpdate") == "tool_call") _titles[id] = Title(update);
 			switch (update.GetStringOrNull("sessionUpdate")) {
 				case "agent_message_chunk" when update.TryGetProperty("content", out var content):
 					_reply.Append(content.GetStringOrEmpty("text"));
 					return;
-				case "tool_call_update" when _allowed is not null && _result is null
-					&& update.GetStringOrNull("toolCallId") == _allowed
-					&& update.GetStringOrNull("status") is ("completed" or "failed") and var status:
-					_result = Content(update, status == "failed");
+				case "tool_call" when _profile.Dialect.ToolName(update) is { } tool && _profile.Dialect.IsToolLookup(tool):
+					_lookups.Add(id);
+					return;
+				case "tool_call" or "tool_call_update" when _approved && id == _allowed: {
+						string? status = update.GetStringOrNull("status");
+						if (_result is not null || status is not ("completed" or "failed")) return;
+						_result = Content(update, status == "failed");
+						if (!_cancelAtResult) return;
+						break;
+					}
+				case "tool_call" when _profile.Dialect.ToolName(update) == _request.Tool && update.GetStringOrNull("status") is null or "pending":
+					return;
+				case "tool_call_update" when _lookups.Contains(id) || update.GetStringOrNull("status") is not ("in_progress" or "completed" or "failed"):
+					return;
+				case "tool_call" or "tool_call_update":
+					_unapproved ??= $"The helper agent started {_titles.GetValueOrDefault(id) ?? Title(update)}, which Weavie did not allow; Weavie cancelled the call.";
 					break;
 				default:
 					return;
 			}
 		}
-		if (_cancelAtResult) _ = _session.Endpoint.CancelAsync();
+		_ = _session.Endpoint.CancelAsync();
 	}
+
+	private string Title(JsonElement toolCall) =>
+		(toolCall.ValueKind == JsonValueKind.Object ? toolCall.GetStringOrNull("title") : null) ?? _profile.Dialect.ToolName(toolCall) ?? "an unnamed tool";
 
 	private static (string, int, bool) Content(JsonElement update, bool failed) {
 		var text = new StringBuilder();

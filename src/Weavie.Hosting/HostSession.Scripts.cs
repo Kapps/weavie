@@ -20,13 +20,16 @@ public sealed partial class HostSession {
 	/// <summary>The session's armed scripts.</summary>
 	internal ArmedScripts Scripts { get; }
 
-	// Wakes go only through admitted input, so a drain's freeze leaves them saved for after the restart.
+	// Wakes go only through admitted input, so a drain's freeze leaves them saved for after the restart. They stay saved
+	// until the agent has accepted their turn.
 	private IdleTurnDelivery<ScriptWakesDue> CreateScriptWakes(Action<bool, Action> acceptInput) => new(
 		Status,
 		new HashSet<SessionStatus> { SessionStatus.Idle, SessionStatus.Waiting },
 		_ => {
 			acceptInput(false, () => {
-				if (Scripts.TakeWakes() is { Count: > 0 } wakes) SendAgentInput(ScriptWakeTurn(wakes));
+				if (Scripts.PendingWakes() is not { Count: > 0 } wakes) return;
+				SendAgentInput(ScriptWakeTurn(wakes));
+				Scripts.Delivered(wakes);
 			});
 			return Task.CompletedTask;
 		},
@@ -44,9 +47,9 @@ public sealed partial class HostSession {
 			Blocks = Agent.Session as IStructuredAgentBlocks ?? NoStructuredAgentBlocks.Instance,
 		}, port);
 		scripts.Changed += PublishScriptsSoon;
-		Agent.Session.HistoryCut += keepsBeforeTurn => _ = Background.Run(_ => keepsBeforeTurn is { } turn
-			? scripts.EndArmedFromAsync(turn)
-			: scripts.EndAllAsync("the conversation was cleared"));
+		Agent.Session.HistoryCut += keepsBeforeTurn => _ = Background.Run(ct => keepsBeforeTurn is { } turn
+			? scripts.EndArmedFromAsync(turn, ct)
+			: scripts.EndAllAsync("the conversation was cleared", ct));
 		return scripts;
 	}
 
@@ -107,7 +110,7 @@ public sealed partial class HostSession {
 
 		public void Notify(string text) => session.NotifyScripts(text);
 
-		public Task<ArmedScript> ArmAsync(ScriptArming arming) => session.Scripts.ArmAsync(arming);
+		public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) => session.Scripts.ArmAsync(arming, ct);
 
 		public IReadOnlyList<ArmedScript> Snapshot() => session.Scripts.Snapshot();
 	}

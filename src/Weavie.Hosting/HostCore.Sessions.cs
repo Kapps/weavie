@@ -838,30 +838,37 @@ public sealed partial class HostCore {
 				: UnloadSessionCoreAsync(source, target, context, ct),
 			ct).ConfigureAwait(false);
 
+	// The scripts refuse arms from the consent check on, so an unload that does not happen opens them again.
 	private async Task<CommandResult> UnloadSessionCoreAsync(
 		HostSession? source,
 		SessionSlot target,
 		CommandInvocationContext context,
 		CancellationToken ct) {
 		ct.ThrowIfCancellationRequested();
-		if (!target.Loaded) {
+		if (target.Session is not { } session) {
 			return CommandResult.Success("That session is already unloaded.");
 		}
 
-		if (await FlushSessionViewAsync(target.Session!, ct).ConfigureAwait(false) is { } flushFailure) {
-			return flushFailure;
-		}
+		bool deferred = false;
+		try {
+			if (await FlushSessionViewAsync(session, ct).ConfigureAwait(false) is { } flushFailure) {
+				return flushFailure;
+			}
 
-		if (ReferenceEquals(target.Session, source)) {
-			context.AfterReply(ct => UnloadAfterReplyAsync(target, ct));
+			if (ReferenceEquals(session, source)) {
+				deferred = true;
+				context.AfterReply(ct => UnloadAfterReplyAsync(target, session, ct));
+				return CommandResult.Success();
+			}
+
+			await UnloadSlotAndNotifyAsync(target, ct).ConfigureAwait(false);
 			return CommandResult.Success();
+		} finally {
+			if (!deferred) session.Scripts.Reopen();
 		}
-
-		await UnloadSlotAndNotifyAsync(target, ct).ConfigureAwait(false);
-		return CommandResult.Success();
 	}
 
-	private async Task UnloadAfterReplyAsync(SessionSlot target, CancellationToken ct) {
+	private async Task UnloadAfterReplyAsync(SessionSlot target, HostSession session, CancellationToken ct) {
 		try {
 			await GatedAsync(
 				target.Lifecycle,
@@ -872,6 +879,8 @@ public sealed partial class HostCore {
 		} catch (Exception ex) {
 			Notify("error", $"Couldn't unload session '{NameOf(target)}': {ex.Message}");
 			throw;
+		} finally {
+			session.Scripts.Reopen();
 		}
 	}
 

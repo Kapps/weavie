@@ -12,15 +12,17 @@ public sealed class ShellScriptProcess(string workspaceDirectory, string helperD
 	/// <inheritdoc/>
 	public Task<ProcessExit> RunAsync(ScriptLaunch launch, IProcessOutputSink output, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(launch);
-		string command = launch.Script;
+		var shell = SetupShell.Request(launch.Script, launch.WorkingDirectory);
 		if (OperatingSystem.IsWindows()) {
-			// cmd /c takes one line, so the text runs from a file written fresh from Weavie's copy.
-			command = Path.Combine(workspaceDirectory, "scripts", launch.ScriptId + ".cmd");
-			Directory.CreateDirectory(Path.GetDirectoryName(command)!);
-			File.WriteAllText(command, launch.Script);
+			// cmd /c takes one line, so the text runs from a file. cmd parses its command line, so it is given only
+			// the file's bare name, from the file's folder, and the file moves to the worktree itself.
+			string folder = Path.Combine(workspaceDirectory, "scripts");
+			Directory.CreateDirectory(folder);
+			File.WriteAllText(Path.Combine(folder, launch.ScriptId + ".cmd"), CmdFile(launch.Script, launch.WorkingDirectory));
+			shell = SetupShell.Request(launch.ScriptId + ".cmd", folder);
 		}
 
-		var request = SetupShell.Request(command, launch.WorkingDirectory) with {
+		var request = shell with {
 			Environment = new Dictionary<string, string>(StringComparer.Ordinal) {
 				["WEAVIE_MCP_URL"] = launch.RegistryUrl,
 				["WEAVIE_MCP_TOKEN"] = launch.Token,
@@ -29,4 +31,12 @@ public sealed class ShellScriptProcess(string workspaceDirectory, string helperD
 		};
 		return ProcessCapture.RunAsync(request, output, ct);
 	}
+
+	/// <summary>
+	/// The <c>.cmd</c> text that runs <paramref name="script"/> in <paramref name="workingDirectory"/>. A Windows path
+	/// can't hold a quote, so quoting covers <c>&amp;</c>, <c>^</c> and the like; a batch file expands <c>%</c> even in
+	/// quotes, so it is doubled.
+	/// </summary>
+	internal static string CmdFile(string script, string workingDirectory) =>
+		$"@cd /d \"{workingDirectory.Replace("%", "%%", StringComparison.Ordinal)}\" || exit /b 1\r\n{script}";
 }

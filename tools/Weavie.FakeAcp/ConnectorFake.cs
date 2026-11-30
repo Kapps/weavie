@@ -8,8 +8,9 @@ namespace Weavie.FakeAcp;
 /// connector tool <c>mcp__fake__echo</c> gated by a permission request in mode <c>default</c>. A test steers it through
 /// the JSON state file it names (re-read on every request) and reads what it did from <c>connector.log</c> beside it.
 /// State: <c>connectingPolls</c> (status reads per session that still say connecting), <c>server</c> (connected,
-/// needs-auth, failed, disabled), <c>mode</c> (ok, wrong-arguments, wrong-tool, no-tool, tool-error, hang, crash) and
-/// <c>agentName</c>.
+/// needs-auth, failed, disabled), <c>mode</c> (ok, wrong-arguments, wrong-tool, no-tool, tool-error, hang, crash, lookup,
+/// unasked-tool, preallowed, no-call-id, slow-cancel), <c>agentName</c>, and the flags <c>stickyMode</c> (setting the
+/// mode changes nothing), <c>hangFork</c> (a fork is never answered) and <c>slowInitialize</c> (initialize takes 3 s).
 /// </summary>
 internal static class ConnectorFake {
 	private const string ClaudeAdapter = "@agentclientprotocol/claude-agent-acp";
@@ -36,25 +37,32 @@ internal static class ConnectorFake {
 			}
 			var state = State();
 			switch (methodElement.GetString()) {
-				case "initialize":
-					Respond(id, new JsonObject {
-						["protocolVersion"] = 1,
-						["agentCapabilities"] = new JsonObject {
-							["sessionCapabilities"] = new JsonObject { ["fork"] = new JsonObject(), ["close"] = new JsonObject() },
-						},
-						["agentInfo"] = new JsonObject { ["name"] = Text(state, "agentName", ClaudeAdapter), ["version"] = "1" },
-					});
-					break;
+				case "initialize": {
+						var initialized = new JsonObject {
+							["protocolVersion"] = 1,
+							["agentCapabilities"] = new JsonObject {
+								["sessionCapabilities"] = new JsonObject { ["fork"] = new JsonObject(), ["close"] = new JsonObject() },
+							},
+							["agentInfo"] = new JsonObject { ["name"] = Text(state, "agentName", ClaudeAdapter), ["version"] = "1" },
+						};
+						if (Flag(state, "slowInitialize")) _ = Task.Delay(3000).ContinueWith(_ => Respond(id, initialized), TaskScheduler.Default);
+						else Respond(id, initialized);
+						break;
+					}
 				case "session/new":
-					Respond(id, Open($"cwd={parameters.GetProperty("cwd").GetString()}"));
+					Respond(id, Open($"cwd={parameters.GetProperty("cwd").GetString()}", parameters));
 					break;
 				case "session/fork":
-					Respond(id, Open($"from={parameters.GetProperty("sessionId").GetString()}"));
+					if (Flag(state, "hangFork")) {
+						Log("fork held");
+						break;
+					}
+					Respond(id, Open($"from={parameters.GetProperty("sessionId").GetString()}", parameters));
 					break;
 				case "session/set_config_option": {
 						var session = Sessions[parameters.GetProperty("sessionId").GetString()!];
 						string configId = parameters.GetProperty("configId").GetString()!;
-						session.Config[configId] = parameters.GetProperty("value").GetString()!;
+						if (configId != "mode" || !Flag(state, "stickyMode")) session.Config[configId] = parameters.GetProperty("value").GetString()!;
 						Log($"set {session.Id} {configId}={session.Config[configId]}");
 						Respond(id, new JsonObject { ["configOptions"] = session.Options() });
 						break;
@@ -65,7 +73,15 @@ internal static class ConnectorFake {
 				case "session/cancel": {
 						var session = Sessions[parameters.GetProperty("sessionId").GetString()!];
 						Log($"cancel {session.Id}");
-						if (session.Pending is { } pending) End(session, pending, "cancelled");
+						if (session.Pending is not { } pending) break;
+						if (Text(state, "mode", "ok") != "slow-cancel") {
+							End(session, pending, "cancelled");
+							break;
+						}
+						_ = Task.Delay(1000).ContinueWith(_ => {
+							Chunk(session, "LATE");
+							End(session, pending, "cancelled");
+						}, TaskScheduler.Default);
 						break;
 					}
 				case "session/close":
@@ -80,10 +96,14 @@ internal static class ConnectorFake {
 		}
 	}
 
-	private static JsonObject Open(string origin) {
+	private static JsonObject Open(string origin, JsonElement parameters) {
 		var session = new Session($"s{++_nextSession}");
 		Sessions[session.Id] = session;
 		Log($"open {session.Id} {origin}");
+		if (parameters.TryGetProperty("_meta", out var meta) && meta.TryGetProperty("claudeCode", out var claude)
+			&& claude.TryGetProperty("options", out var options) && options.TryGetProperty("settingSources", out var sources)) {
+			Log($"meta {session.Id} settingSources={sources.GetRawText()}");
+		}
 		return new JsonObject { ["sessionId"] = session.Id, ["configOptions"] = session.Options() };
 	}
 
@@ -106,14 +126,31 @@ internal static class ConnectorFake {
 			Console.Error.WriteLine("fake connector helper crashed");
 			Environment.Exit(3);
 		}
-		if (mode == "hang") return;
+		if (mode is "hang" or "slow-cancel") return;
 		var input = JsonNode.Parse(text[(text.IndexOf("\n\n", StringComparison.Ordinal) + 2)..])!;
 		session.Input = input.ToJsonString();
-		if (session.Config["mode"] != "default") {
-			Complete(session);
+		if (mode == "lookup") {
+			Update(session, ToolCall("lookup-1", "ToolSearch", "Search tools", "pending", new JsonObject()));
+			Update(session, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "lookup-1", ["status"] = "completed" });
+		}
+		if (mode == "unasked-tool") {
+			Update(session, ToolCall("bash-1", "Bash", "ls", "pending", new JsonObject()));
+			Update(session, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "bash-1", ["status"] = "in_progress" });
 			return;
 		}
 		bool wrongTool = mode == "wrong-tool";
+		string tool = wrongTool ? "mcp__fake__other" : "mcp__fake__echo";
+		string title = wrongTool ? "fake: other" : "fake: echo";
+		var rawInput = mode == "wrong-arguments" ? new JsonObject { ["wrong"] = true } : input;
+		Update(session, ToolCall($"call-{session.Id}", tool, title, "pending", rawInput.DeepClone()));
+		if (session.Config["mode"] != "default" || mode == "preallowed") {
+			Complete(session);
+			return;
+		}
+		var toolCall = ToolCall($"call-{session.Id}", tool, title, "pending", rawInput);
+		toolCall.Remove("sessionUpdate");
+		toolCall.Remove("status");
+		if (mode == "no-call-id") toolCall.Remove("toolCallId");
 		long request = Interlocked.Increment(ref _nextRequest);
 		Permissions[request] = session.Id;
 		Write(new JsonObject {
@@ -122,16 +159,20 @@ internal static class ConnectorFake {
 			["method"] = "session/request_permission",
 			["params"] = new JsonObject {
 				["sessionId"] = session.Id,
-				["toolCall"] = new JsonObject {
-					["toolCallId"] = $"call-{session.Id}",
-					["title"] = wrongTool ? "fake: other" : "fake: echo",
-					["rawInput"] = mode == "wrong-arguments" ? new JsonObject { ["wrong"] = true } : input,
-					["_meta"] = new JsonObject { ["claudeCode"] = new JsonObject { ["toolName"] = wrongTool ? "mcp__fake__other" : "mcp__fake__echo" } },
-				},
+				["toolCall"] = toolCall,
 				["options"] = new JsonArray(Option("allow", "allow_once"), Option("always", "allow_always"), Option("reject", "reject_once")),
 			},
 		});
 	}
+
+	private static JsonObject ToolCall(string id, string tool, string title, string status, JsonNode rawInput) => new() {
+		["sessionUpdate"] = "tool_call",
+		["toolCallId"] = id,
+		["title"] = title,
+		["status"] = status,
+		["rawInput"] = rawInput,
+		["_meta"] = new JsonObject { ["claudeCode"] = new JsonObject { ["toolName"] = tool } },
+	};
 
 	private static void Answered(Session session, JsonElement outcome) {
 		string answer = outcome.TryGetProperty("optionId", out var option) ? option.GetString()! : outcome.GetProperty("outcome").GetString()!;
@@ -160,6 +201,7 @@ internal static class ConnectorFake {
 	// Ends the pending prompt the way the adapter does: a cost-bearing usage update, then the result with usage.
 	private static void End(Session session, JsonNode? id, string stopReason) {
 		session.Pending = null;
+		Log($"end {session.Id} {stopReason}");
 		session.Cost += 0.0003m;
 		Update(session, new JsonObject {
 			["sessionUpdate"] = "usage_update",
@@ -202,6 +244,8 @@ internal static class ConnectorFake {
 		state.TryGetProperty(name, out var value) ? value.GetString()! : fallback;
 
 	private static int Number(JsonElement state, string name) => state.TryGetProperty(name, out var value) ? value.GetInt32() : 0;
+
+	private static bool Flag(JsonElement state, string name) => state.TryGetProperty(name, out var value) && value.GetBoolean();
 
 	private static void Log(string line) {
 		lock (WriteGate) File.AppendAllText(Path.Combine(Path.GetDirectoryName(_stateFile)!, "connector.log"), line + "\n");

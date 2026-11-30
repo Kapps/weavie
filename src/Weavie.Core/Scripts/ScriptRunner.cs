@@ -4,7 +4,8 @@ using Weavie.Core.Mcp;
 namespace Weavie.Core.Scripts;
 
 // One armed script's tick loop. Ticks are measured from each run's start; a tick during a live run is skipped, and the
-// first skip in a run wakes the agent once. A failure ends the loop and wakes the agent with the output tail.
+// first skip in a run wakes the agent once. A failure, Weavie's own included, ends the loop and wakes the agent with the
+// output tail; the loop itself never faults.
 internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environment, ArmedScript script) {
 	private readonly CancellationTokenSource _cancel = new();
 	private Task _loop = Task.CompletedTask;
@@ -31,7 +32,7 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 	// One run and the ticks that pass during it; the next tick, or null when the script is over.
 	private async Task<DateTimeOffset?> RunAsync(CancellationToken ct) {
 		var started = environment.Time.GetUtcNow();
-		var log = new RunLog(owner, script.Name);
+		var log = new RunLog(owner, script);
 		DateTimeOffset? next = script.IntervalSeconds is { } seconds ? started.AddSeconds(seconds) : null;
 		if (!owner.RunStarted(script.Id, started, next)) return null;
 		using var during = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -40,8 +41,7 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 		var (run, state, failure) = await LaunchAsync(started, log, ct).ConfigureAwait(false);
 		await during.CancelAsync().ConfigureAwait(false);
 		var tick = state == ScriptState.Armed ? await ticks.ConfigureAwait(false) : null;
-		owner.RunEnded(script.Id, run, state, failure, tick);
-		if (failure is not null) owner.Wake(new ScriptWake(script.Name, run.Wakes[^1]));
+		owner.RunEnded(script, run, state, failure, tick);
 		return tick;
 	}
 
@@ -56,7 +56,7 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 				delay = DelayUntilAsync(tick, ct);
 				if (woken) continue;
 				woken = true;
-				log.Wake($"Script '{script.Name}' was still running at its next tick, so that tick was skipped. It runs again at the first tick after this run ends.");
+				_ = log.Wake($"Script '{script.Name}' was still running at its next tick, so that tick was skipped. It runs again at the first tick after this run ends.");
 			}
 		} catch (OperationCanceledException) when (ct.IsCancellationRequested) {
 			return tick;
@@ -84,10 +84,14 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 			}
 		} catch (OperationCanceledException) when (!ct.IsCancellationRequested) {
 			(outcome, failure) = (ScriptRunOutcome.TimedOut, $"passed its {script.TimeLimitSeconds} s limit");
-		} catch (OperationCanceledException) when (_stopping) {
+		} catch (Exception) when (ct.IsCancellationRequested) {
+			// A pause leaves the run open, so a reload marks it interrupted.
+			if (!_stopping) throw new OperationCanceledException(ct);
 			outcome = ScriptRunOutcome.Stopped;
 		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
 			(outcome, failure) = (ScriptRunOutcome.Failed, $"could not start: {ex.Message}");
+		} catch (Exception ex) {
+			(outcome, failure) = (ScriptRunOutcome.Failed, $"Weavie could not run it: {ex.Message}");
 		}
 
 		string text = output.Text();
@@ -128,7 +132,7 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 		: string.Create(CultureInfo.InvariantCulture, $"{bytes / 1024.0:0.#} KB");
 
 	// One run's registry calls and wakes, folded into its record when it ends.
-	private sealed class RunLog(ArmedScripts owner, string name) : IRegistryCallLog {
+	private sealed class RunLog(ArmedScripts owner, ArmedScript script) : IRegistryCallLog {
 		private readonly Lock _gate = new();
 		private readonly List<ScriptCall> _calls = [];
 		private readonly List<string> _wakes = [];
@@ -137,9 +141,10 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 			lock (_gate) _calls.Add(call);
 		}
 
-		public void Wake(string text) {
+		public bool Wake(string text) {
+			if (!owner.Wake(script, text)) return false;
 			Note(text);
-			owner.Wake(new ScriptWake(name, text));
+			return true;
 		}
 
 		public void Note(string text) {

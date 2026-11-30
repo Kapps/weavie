@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Weavie.Core.Connectors;
 using Weavie.Core.Json;
@@ -7,8 +8,10 @@ namespace Weavie.AgentClientProtocol;
 
 /// <summary>
 /// The Claude adapter: <c>/mcp</c> answers the connectors' status as Markdown with no model turn, a connector's tools
-/// are named <c>mcp__{server}__{tool}</c> with the server's non-word characters as <c>_</c>, and its permission
-/// requests carry the full tool name in <c>_meta.claudeCode.toolName</c>.
+/// are named <c>mcp__{server}__{tool}</c> with the server's non-word characters as <c>_</c>, its tool calls and
+/// permission requests carry the full tool name in <c>_meta.claudeCode.toolName</c>, and <c>ToolSearch</c> loads a
+/// deferred connector tool. A session's <c>_meta.claudeCode.options</c> reach the Claude Code SDK; empty
+/// <c>settingSources</c> leave out every settings file and its permission rules, while claude.ai connectors still load.
 /// </summary>
 internal sealed partial class ClaudeConnectorDialect : IConnectorDialect {
 	public const string AgentName = "@agentclientprotocol/claude-agent-acp";
@@ -18,14 +21,21 @@ internal sealed partial class ClaudeConnectorDialect : IConnectorDialect {
 
 	public string GateModeId => "default";
 
+	public JsonObject SessionMeta() => new() {
+		["claudeCode"] = new JsonObject { ["options"] = new JsonObject { ["settingSources"] = new JsonArray() } },
+	};
+
 	public TimeSpan CacheLifetime => TimeSpan.FromHours(1);
 
 	public async Task<IReadOnlyList<ConnectorServer>> StatusAsync(AcpConnectorSession session, CancellationToken ct) =>
 		Parse(await session.CommandAsync("/mcp", ct).ConfigureAwait(false));
 
-	public bool IsTarget(JsonElement toolCall, string tool) =>
-		toolCall.TryGetProperty("_meta", out var meta) && meta.TryGetProperty("claudeCode", out var claude)
-			&& claude.GetStringOrNull("toolName") == tool;
+	public string? ToolName(JsonElement toolCall) =>
+		toolCall.ValueKind == JsonValueKind.Object && toolCall.TryGetProperty("_meta", out var meta) && meta.TryGetProperty("claudeCode", out var claude)
+			? claude.GetStringOrNull("toolName")
+			: null;
+
+	public bool IsToolLookup(string tool) => tool == "ToolSearch";
 
 	/// <summary>Reads the adapter's <c>/mcp</c> list: one group per state, and the disabled servers on one line.</summary>
 	internal static IReadOnlyList<ConnectorServer> Parse(string status) {

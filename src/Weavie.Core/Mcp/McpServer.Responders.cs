@@ -9,6 +9,9 @@ public sealed partial class McpServer {
 
 		Task SendResultAsync(string? idRaw, string resultJson, CancellationToken ct);
 
+		// A tool's error is a result on the wire; only the call log tells it apart.
+		Task SendToolErrorResultAsync(string? idRaw, string resultJson, CancellationToken ct) => SendResultAsync(idRaw, resultJson, ct);
+
 		Task SendErrorAsync(string? idRaw, int code, string messageText, CancellationToken ct);
 	}
 

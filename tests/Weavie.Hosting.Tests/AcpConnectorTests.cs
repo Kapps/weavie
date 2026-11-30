@@ -39,6 +39,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		Assert.Equal("echo {\"q\":1}", first.Result);
 		Assert.Equal("echo {\"q\":2}", second.Result);
 		Assert.Equal(0, second.OtherContent);
+		await LoggedAsync("close s2");
 		Assert.Equal(new ConnectorUsage(
 			new InferenceUsage { InputTokens = 2, OutputTokens = 73, CachedInputTokens = 27532, CachedWriteTokens = 0 },
 			new ConnectorCost(0.0003m, "USD"), "haiku"), second.Usage);
@@ -72,7 +73,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 
 	[Theory]
 	[InlineData("wrong-arguments", "The helper model tried fake: echo with different arguments; Weavie refused it.")]
-	[InlineData("wrong-tool", "The helper model tried fake: other with different tool; Weavie refused it.")]
+	[InlineData("wrong-tool", "The helper agent started fake: other, which Weavie did not allow; Weavie cancelled the call.")]
 	[InlineData("no-tool", "The helper model did not call the tool: I have no such tool.")]
 	[InlineData("tool-error", "echo failed")]
 	public async Task AllowsOnlyTheExactCallAndReportsWhatHappenedWithItsUsage(string mode, string detail) {
@@ -100,9 +101,9 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 
 	[Fact]
 	public async Task NamesTheConnectedConnectorsWhenNoneServesTheTool() {
-		var failure = Assert.IsType<ConnectorCallFailure>(await Call("mcp__nope__x", "{}"));
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call("mcp__nope__x", "{}", TimeSpan.FromSeconds(1)));
 
-		Assert.Equal("No connector serves 'mcp__nope__x'. Connected: fake, other srv.", failure.Detail);
+		Assert.Equal("No connector serves 'mcp__nope__x' after 1 s. Connected: fake, other srv.", failure.Detail);
 	}
 
 	[Fact]
@@ -112,7 +113,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		var calls = await Task.WhenAll(Enumerable.Range(0, 3).Select(index => Call(Echo, $$"""{"n":{{index}}}""")));
 
 		Assert.All(calls, call => Assert.IsType<ConnectorCallSuccess>(call));
-		Assert.Equal(3, Log().Count(line => line.StartsWith("close s", StringComparison.Ordinal)));
+		await Wait.UntilAsync(() => Log().Count(line => line.StartsWith("close s", StringComparison.Ordinal)) == 3, TimeSpan.FromSeconds(10));
 	}
 
 	[Fact]
@@ -142,6 +143,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		await stop.CancelAsync();
 
 		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+		await LoggedAsync("close s2");
 		string[] log = Log();
 		Assert.InRange(Array.IndexOf(log, "cancel s2"), 0, Array.IndexOf(log, "close s2") - 1);
 		Assert.False(Helper.Failed);
@@ -179,6 +181,121 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		Assert.DoesNotContain(Log(), line => line.StartsWith("prompt", StringComparison.Ordinal));
 	}
 
+	[Fact]
+	public async Task EverySessionOpensWithoutTheUsersSettingsRules() {
+		await Call(Echo, "{}");
+		await Call(Echo, "{}");
+
+		Assert.Equal(["meta s1 settingSources=[]", "meta s2 settingSources=[]"], Log().Where(line => line.StartsWith("meta", StringComparison.Ordinal)));
+	}
+
+	[Fact]
+	public async Task AModeThatDoesNotTake_FailsBeforeAnyTurn() {
+		State("""{"stickyMode":true}""");
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}"));
+
+		Assert.StartsWith("Fake ACP reports mode 'bypassPermissions' after Weavie set 'default'", failure.Detail, StringComparison.Ordinal);
+		Assert.DoesNotContain(Log(), line => line.StartsWith("prompt", StringComparison.Ordinal));
+	}
+
+	[Theory]
+	[InlineData("unasked-tool", "ls")]
+	[InlineData("preallowed", "fake: echo")]
+	public async Task AToolWeavieDidNotAllow_FailsTheCallAndCancelsTheTurn(string mode, string title) {
+		await Call(Echo, "{}");
+		State($$"""{"mode":"{{mode}}"}""");
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, """{"q":1}"""));
+
+		Assert.Equal($"The helper agent started {title}, which Weavie did not allow; Weavie cancelled the call.", failure.Detail);
+		await LoggedAsync("cancel s2");
+	}
+
+	[Fact]
+	public async Task TheAgentsToolLookup_NeedsNoApproval() {
+		State("""{"mode":"lookup"}""");
+
+		Assert.IsType<ConnectorCallSuccess>(await Call(Echo, "{}"));
+	}
+
+	[Fact]
+	public async Task APermissionRequestWithNoToolCallId_IsRefused() {
+		State("""{"mode":"no-call-id"}""");
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}"));
+
+		Assert.Equal("Fake ACP asked to run fake: echo with no tool call id; Weavie refused it.", failure.Detail);
+		Assert.DoesNotContain("permission s1 allow", Log());
+	}
+
+	[Fact]
+	public async Task AStalledFork_FailsAtItsDeadline_AndFreesTheBase() {
+		await Call(Echo, "{}");
+		State("""{"hangFork":true}""");
+
+		var stalled = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}", TimeSpan.FromSeconds(2)).WaitAsync(TimeSpan.FromSeconds(10)));
+
+		Assert.Equal("The connector call passed its 2 s limit.", stalled.Detail);
+		Assert.Contains("fork held", Log());
+		await Helper.ListAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+	}
+
+	[Fact]
+	public async Task ACancelledBaseTurn_HoldsTheBaseUntilTheAgentHasEndedIt() {
+		State("""{"mode":"slow-cancel"}""");
+		var cancelled = Call(Echo, "{}", TimeSpan.FromSeconds(1));
+		await Wait.UntilAsync(() => Log().Contains("cancel s1"), TimeSpan.FromSeconds(10));
+		State("""{"mode":"no-tool"}""");
+
+		var next = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}"));
+
+		Assert.Equal("The helper model did not call the tool: I have no such tool.", next.Detail);
+		Assert.Equal("The connector call passed its 1 s limit.", Assert.IsType<ConnectorCallFailure>(await cancelled).Detail);
+		string[] log = Log();
+		Assert.InRange(Array.IndexOf(log, "end s1 cancelled"), 0, Array.LastIndexOf(log, "prompt s1 model=haiku effort=low mode=default") - 1);
+	}
+
+	[Fact]
+	public async Task AClosedForkLeavesNoEndpointBehind() {
+		await Call(Echo, "{}");
+
+		await Task.WhenAll(Enumerable.Range(0, 3).Select(index => Call(Echo, $$"""{"n":{{index}}}""")));
+
+		var helper = (AcpConnectorHelper)Helper;
+		await Wait.UntilAsync(() => helper.EndpointCount == 1, TimeSpan.FromSeconds(10));
+	}
+
+	[Fact]
+	public async Task AHelperThatCannotLaunch_FailsInsteadOfHanging() {
+		await using var helper = new AcpAgentProvider(
+			new AcpAgentDefinition {
+				Id = "fake",
+				Name = "Missing ACP",
+				Command = Path.Combine(_root.Path, "no-such-agent"),
+				Arguments = [],
+				Environment = new Dictionary<string, string>(StringComparer.Ordinal),
+			},
+			new AcpSessionStore(Path.Combine(_root.Path, "missing.db")),
+			new AcpControlStore(new LocalFileSystem(), Path.Combine(_root.Path, "missing.json")),
+			_ => { }).OpenConnectorHelper(new InferenceProviderProfile { Model = "haiku", Effort = "low", FastMode = InferenceFastMode.Inherit }, Path.Combine(_root.Path, "missing"));
+
+		var refused = await Assert.ThrowsAsync<ConnectorException>(() => helper.ListAsync(CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(10));
+
+		Assert.StartsWith("Missing ACP could not start the connector helper", refused.Message, StringComparison.Ordinal);
+		Assert.True(helper.Failed);
+	}
+
+	[Fact]
+	public async Task ACallThatTimesOutWhileTheHelperStarts_LeavesItWithNoCacheLifetime() {
+		State("""{"slowInitialize":true}""");
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}", TimeSpan.FromSeconds(1)));
+
+		Assert.Equal("The connector call passed its 1 s limit.", failure.Detail);
+		Assert.Null(Helper.CacheLifetime);
+	}
+
 	private Task<ConnectorCallOutcome> Call(string tool, string arguments) => Call(tool, arguments, TimeSpan.FromSeconds(30));
 
 	private Task<ConnectorCallOutcome> Call(string tool, string arguments, TimeSpan limit) =>
@@ -190,6 +307,9 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 	}
 
 	private void State(string json) => File.WriteAllText(StateFile, json);
+
+	// A fork's cancel and close go out as its call returns, without the call waiting for them.
+	private Task LoggedAsync(string line) => Wait.UntilAsync(() => Log().Contains(line), TimeSpan.FromSeconds(10));
 
 	private string[] Log() {
 		string path = Path.Combine(_root.Path, "connector.log");

@@ -64,7 +64,9 @@ first call in it.
 | Agent lacks fork, close or a status check | "Connector calls through {Name} are not supported: it has no {…}." | none |
 | Agent needs sign-in; profile refused | the existing texts | none |
 | Connector needs sign-in, failed or is disabled | "Connector '{server}' {needs sign-in / failed: {error} / is disabled} in {Name}." | none |
-| No connector serves the tool | "No connector serves '{tool}'. Connected: a, b." | none |
+| No listed connector serves the tool at the limit | "No connector serves '{tool}' after {n} s. Connected: a, b." | none |
+| The mode did not take | "{Name} reports mode '{mode}' after Weavie set '{gate}', so it would not ask before each tool; nothing was called." | none |
+| The helper started a tool Weavie did not allow | "The helper agent started {title}, which Weavie did not allow; Weavie cancelled the call." | one turn |
 | Still connecting at the limit | "Connector '{server}' was still connecting after {n} s." | none |
 | The model called no tool | "The helper model did not call the tool: {reply}" | one turn |
 | The model tried another tool or other input | "The helper model tried {title} with different {tool / arguments}; Weavie refused it." | one turn |
@@ -92,6 +94,8 @@ arguments and see the result's shape.
 | First call | Built: start, initialize, `session/new`, apply the profile |
 | The settings differ on a call | A new helper; the old one is disposed when its last call returns |
 | Idle past the agent's cache lifetime (one hour for Claude) | Retired; the next call is cold |
+| Its last call gave up before the helper started | Retired; the next call starts a new one |
+| The adapter cannot launch | Waiting calls fail with its error output; the next call rebuilds it |
 | The adapter crashes | Calls in flight fail; the helper is dropped; the next call rebuilds it |
 | Session unload, Stop, a script's time limit | Only that caller's calls are cancelled |
 | Drain or host dispose | The process tree is killed |
@@ -108,14 +112,22 @@ arguments and see the result's shape.
   There is no made-up warm-up call, because a call with invented arguments could have side effects.
 - **Readiness.** `IConnectorDialect.StatusAsync(session, ct)` lists the connectors with no model; shared code picks
   the one whose tool prefix the tool starts with.
-  Shared code polls it every 100 ms until connected, a final state, or the caller's deadline.
+  Shared code polls it every 100 ms until connected, a final state, or the caller's deadline. A claude.ai connector
+  is listed only once the agent has fetched it, so a tool no listed connector serves is also waited for until the
+  deadline.
 - **Prompt.** Weavie serializes the arguments: "Call the tool `{tool}` exactly once with exactly the JSON input
   below, copied verbatim. Call no other tool. When it returns, reply DONE." followed by the input.
-- **Check.** At the permission request, `dialect.IsTarget(toolCall, tool)` (Claude: `_meta.claudeCode.toolName`) and structural equality of `rawInput`
-  with the asked-for arguments. A match is allowed once; anything else is rejected. The tool has not run yet.
+- **Check.** At the permission request, `dialect.ToolName(toolCall)` (Claude: `_meta.claudeCode.toolName`) equal to
+  the tool, structural equality of `rawInput` with the asked-for arguments, and a non-empty `toolCallId`. The first
+  match is allowed once; anything else is rejected. The tool has not run yet.
+- **Stream guard.** Every tool call on the turn's stream is checked. The asked-for tool may announce itself before
+  its permission request, and the agent's own tool lookup (Claude: `ToolSearch`, which needs no approval) may run.
+  Any other tool call, or the asked-for tool running under an id Weavie did not allow, fails the call and cancels
+  the turn at once.
 - **Result.** The completed tool update's content. A failed status is the tool-error case.
-- **Cancel.** A fork's turn gets `session/cancel` as soon as the result is captured, then `session/close`. The base's
-  turn runs to its end: forks of a base ending in a cancelled turn read only the system prompt from cache.
+- **Cancel.** A fork's turn gets `session/cancel` as soon as the result is captured, then `session/close`, which the
+  call does not wait for. The base's turn runs to its end (see Measured); with the settings and the stream guard,
+  nothing it could go on to run is allowed.
 
 ## Permissions
 
@@ -124,15 +136,24 @@ arguments and see the result's shape.
 - `allow_always` is never chosen: it could save a rule in the user's agent settings. With no `allow_once` on
   offer the request is answered cancelled and the call fails.
 - Filesystem, terminal and question requests are refused, as in a consult.
-- **Gate mode.** `IConnectorDialect.GateModeId` (Claude: `default`) is set on the base and on every fork. In a
-  bypass mode no request arrives and a wrong call would already have run.
+- **No user rules.** Every session, the base and each fork, opens with `IConnectorDialect.SessionMeta()`. Claude's is
+  `_meta.claudeCode.options.settingSources: []`, so no allow rule in the user's settings files approves a tool
+  without asking; claude.ai connectors come from the account and still load. The adapter reads a fork's `_meta`
+  from the fork request.
+- **Gate mode.** `IConnectorDialect.GateModeId` (Claude: `default`) is set on the base and on every fork, and the mode
+  the response reports is checked before any prompt. In any other mode no request arrives and a wrong call would
+  already have run.
 
 ## Concurrency
 
 - Forks run in parallel, with no queue.
-- The base has a reader-writer gate: a turn in the base is exclusive, and a fork takes it shared, so no fork copies
-  a half-written conversation.
+- The base has one gate: a turn in the base holds it, and a fork holds it while the agent copies the base, so no fork
+  copies a half-written conversation. Every wait on it, and every open, profile and fork request, ends at the
+  caller's deadline; a fork the agent never answers is closed once it settles.
+- A base turn the caller gave up on keeps the base, and its traffic, until the agent answers its prompt, so none of
+  it reaches the next turn.
 - Cancelling the registry call (Stop, the script's time limit, a disconnect) cancels and closes that fork.
+- A closed session leaves only its id on the connection, so late traffic for it is dropped.
 
 ## Components
 
@@ -179,7 +200,19 @@ claude-agent-acp 0.113.0, Haiku 5.5, effort low, helper mode `default`, empty fo
 | Fork, turn left to finish | finished | 54,044 | 1,307 | 0.00085 | 2.1 |
 | Fork, cancelled at the result | cancelled | 27,532 | 0 | 0.00031 | 1.5 |
 
-Through `ConnectorCalls`' helper, same adapter and profile:
+Through `ConnectorCalls`' helper with no user settings sources and the stream guard, same adapter and profile,
+`mcp__claude_ai_Claude_Docs__guide {"items":["refusal.unknown"]}`; each call raised a permission request:
+
+| Call | Ended | Read from cache | Written | Cost (USD) | Seconds |
+|---|---|---|---|---|---|
+| Base, first call | finished | 47,411 | 18,869 | 0.0045 | 4.0 |
+| Fork | cancelled | 33,251 | 1,118 | 0.00059 | 1.9 |
+| Fork | cancelled | 33,251 | 930 | 0.00056 | 2.3 |
+
+With the base also cancelled at its result, the first fork wrote 19,831 tokens ($0.0041) and the second read them
+($0.0006), so the base runs to its end.
+
+Before, with the user's settings:
 
 | Call | Ended | Read from cache | Written | Cost (USD) | Seconds |
 |---|---|---|---|---|---|
@@ -234,3 +267,5 @@ These follow step 10 of the [armed scripts design](design.md).
 - How an endpoint is opened on a new connection, the provider-catalog change hook, and how a grant exposes its
   caller kind were not read.
 - The base's own agent process count fell after forks closed; whether the base stays resident was not checked.
+- The stream guard against the real adapter: an unasked or pre-allowed tool is covered by the fake only. A built-in
+  tool Claude Code runs with no request in `default` mode (a read-only one) could finish before the cancel lands.

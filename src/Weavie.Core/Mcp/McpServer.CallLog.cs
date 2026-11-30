@@ -8,8 +8,6 @@ namespace Weavie.Core.Mcp;
 // Every tool call is recorded against its grant's call log: tool, command id, outcome, duration and a connector call's
 // usage, never arguments.
 public sealed partial class McpServer {
-	private const string ToolErrorTail = ",\"isError\":true}";
-
 	private async Task HandleToolCallAsync(IMcpResponder responder, JsonElement root, string? idRaw, InflightCall call, CancellationToken ct) {
 		long started = Stopwatch.GetTimestamp();
 		var outcome = new OutcomeResponder(responder);
@@ -34,8 +32,13 @@ public sealed partial class McpServer {
 		public object Client => inner.Client;
 
 		public Task SendResultAsync(string? idRaw, string resultJson, CancellationToken ct) {
-			Ok = !resultJson.EndsWith(ToolErrorTail, StringComparison.Ordinal);
+			Ok = true;
 			return inner.SendResultAsync(idRaw, resultJson, ct);
+		}
+
+		public Task SendToolErrorResultAsync(string? idRaw, string resultJson, CancellationToken ct) {
+			Ok = false;
+			return inner.SendToolErrorResultAsync(idRaw, resultJson, ct);
 		}
 
 		public Task SendErrorAsync(string? idRaw, int code, string messageText, CancellationToken ct) {

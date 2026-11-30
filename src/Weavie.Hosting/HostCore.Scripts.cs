@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Weavie.Core;
 using Weavie.Core.Commands;
+using Weavie.Core.Scripts;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting.Messaging;
 
@@ -9,14 +10,14 @@ namespace Weavie.Hosting;
 // A session's armed scripts as the user acts on them: Stop, a script's full record, and the unload that would pause them.
 public sealed partial class HostCore {
 	private static void WireScripts(HostSession session) {
-		session.Commands.RegisterHandler(CoreCommands.StopScript, async (argsJson, _) => {
+		session.Commands.RegisterHandler(CoreCommands.StopScript, async (argsJson, ct) => {
 			try {
 				string? id = JsonSerializer.Deserialize(argsJson ?? "{}", WireJson.Default.ScriptIdMessage)?.Id;
 				if (string.IsNullOrEmpty(id)) return CommandResult.Failure("Stop Script needs the script's 'id'.");
-				return await session.Scripts.StopAsync(id).ConfigureAwait(false)
+				return await session.Scripts.StopAsync(id, ct).ConfigureAwait(false)
 					? CommandResult.Success("Stopped the script.")
-					: CommandResult.Failure($"No running script has id '{id}'.");
-			} catch (JsonException ex) {
+					: CommandResult.Failure($"No live script has id '{id}'.");
+			} catch (Exception ex) when (ex is JsonException or ScriptException) {
 				return CommandResult.Failure(ex.Message);
 			}
 		});
@@ -29,10 +30,10 @@ public sealed partial class HostCore {
 	}
 
 	// Unloading pauses a session's live scripts until it is loaded again, so it refuses until the caller says to pause them.
+	// Passing closes the scripts to new arms, so none armed after the check is paused unasked.
 	private static CommandResult? ArmedScriptsRefusal(HostSession? session, bool pauseScripts) {
-		if (pauseScripts || session is null) return null;
-		var live = session.Scripts.Snapshot().Where(script => script.Live).ToList();
-		return live.Count == 0
+		if (session is null) return null;
+		return session.Scripts.TryCloseForUnload(pauseScripts, out var live)
 			? null
 			: CommandResult.Failure(
 				$"This session has armed scripts: {string.Join(", ", live.Select(script => $"'{script.Name}'"))}. "

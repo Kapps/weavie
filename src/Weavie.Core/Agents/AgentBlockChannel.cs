@@ -21,8 +21,11 @@ public abstract class AgentBlockChannel {
 	public abstract string Submit(AgentBlockOperation operation, string told);
 }
 
-/// <summary>Applies each block operation at once to a structured agent session's primary conversation.</summary>
-public sealed class DirectAgentBlocks(IStructuredAgentBlocks blocks) : AgentBlockChannel {
+/// <summary>
+/// Applies each block operation at once to a structured agent session's primary conversation, while
+/// <paramref name="live"/> says the caller's credential still stands.
+/// </summary>
+public sealed class DirectAgentBlocks(IStructuredAgentBlocks blocks, Func<bool> live) : AgentBlockChannel {
 	/// <inheritdoc/>
 	public override bool Bound => true;
 
@@ -38,6 +41,7 @@ public sealed class DirectAgentBlocks(IStructuredAgentBlocks blocks) : AgentBloc
 	/// <inheritdoc/>
 	public override string Submit(AgentBlockOperation operation, string told) {
 		ArgumentNullException.ThrowIfNull(operation);
+		if (!live()) throw new AgentBlockException("The script's run is over; nothing changed");
 		if (!blocks.Apply(operation)) throw new AgentBlockException("The conversation is restarting; nothing changed");
 		return operation switch {
 			AgentBlockOperation.Show => $"Block '{operation.Id}' is shown.",

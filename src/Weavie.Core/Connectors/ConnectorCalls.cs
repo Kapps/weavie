@@ -16,8 +16,9 @@ public interface IConnectorCalls {
 
 /// <summary>
 /// Owns the host's one connector helper, for the agent and profile the inference settings name, read on every call.
-/// A helper whose settings changed, whose process exited, or that sat idle past its agent's cache lifetime is retired
-/// once its last call returns; the next call builds a new one. See docs/specs/token-free-waiting/connector.md.
+/// A helper whose settings changed, whose process exited, that had not started when its last call gave up, or that sat
+/// idle past its agent's cache lifetime is retired once its last call returns; the next call builds a new one.
+/// See docs/specs/token-free-waiting/connector.md.
 /// </summary>
 public sealed class ConnectorCalls : IConnectorCalls, IAsyncDisposable {
 	private readonly SettingsStore _settings;
@@ -98,10 +99,10 @@ public sealed class ConnectorCalls : IConnectorCalls, IAsyncDisposable {
 		var retired = ValueTask.CompletedTask;
 		lock (_gate) {
 			if (--lease.Active > 0) return;
-			if (lease != _current || lease.Helper.Failed) {
+			if (lease != _current || lease.Helper.Failed || lease.Helper.CacheLifetime is not { } lifetime) {
 				retired = RetireLocked(lease);
 			} else {
-				lease.Idle = _time.CreateTimer(_ => RetireIdle(lease), null, lease.Helper.CacheLifetime, Timeout.InfiniteTimeSpan);
+				lease.Idle = _time.CreateTimer(_ => RetireIdle(lease), null, lifetime, Timeout.InfiniteTimeSpan);
 			}
 		}
 		_ = Observe(retired);

@@ -166,11 +166,9 @@ public sealed partial class AcpSessionStore(string path) {
 						CREATE INDEX IF NOT EXISTS pane_owner ON pane_events(owner, sequence);
 						CREATE TABLE IF NOT EXISTS blocks (owner TEXT NOT NULL, conversation TEXT NOT NULL, id TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(owner, conversation, id));
 						CREATE TABLE IF NOT EXISTS block_sources (owner TEXT NOT NULL, conversation TEXT NOT NULL, block TEXT NOT NULL, hash TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(owner, conversation, block, hash));
-						UPDATE pane_events SET message = json_remove(message, '$.Sender')
-							WHERE (SELECT user_version FROM pragma_user_version) < 1 AND message LIKE '%"Sender":%';
-						PRAGMA user_version = 1;
 						""";
 					schema.ExecuteNonQuery();
+					Migrate(connection);
 					_schemaReady = true;
 				}
 				return operation(connection);
@@ -178,6 +176,22 @@ public sealed partial class AcpSessionStore(string path) {
 				throw new AcpSessionStoreException($"Could not read or save the ACP conversation in '{FilePath}': {error.Message}", error);
 			}
 		}
+	}
+
+	// Version 1 drops the turn sender that turn origins replaced; a store already at it is not scanned again.
+	private static void Migrate(SqliteConnection connection) {
+		using var version = connection.CreateCommand();
+		version.CommandText = "PRAGMA user_version";
+		if ((long)version.ExecuteScalar()! >= 1) return;
+		using var transaction = connection.BeginTransaction();
+		using var migrate = connection.CreateCommand();
+		migrate.Transaction = transaction;
+		migrate.CommandText = """
+			UPDATE pane_events SET message = json_remove(message, '$.Sender') WHERE message LIKE '%"Sender":%';
+			PRAGMA user_version = 1;
+			""";
+		migrate.ExecuteNonQuery();
+		transaction.Commit();
 	}
 
 	private static string Owner(string providerId, string workspace) {

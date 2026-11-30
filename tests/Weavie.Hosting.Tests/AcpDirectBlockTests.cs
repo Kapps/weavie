@@ -79,6 +79,16 @@ public sealed class AcpDirectBlockTests {
 	}
 
 	[Fact]
+	public async Task BeforeTheConversationIsReady_NothingChanges() {
+		await using var fixture = AcpAgentSessionFixture.CreateHeldAuthenticationAdapter();
+		fixture.Start();
+		await fixture.WaitForMessageAsync(message => message.Type == "authentication-requested");
+
+		Assert.False(Apply(fixture, Chart, show: true));
+		Assert.Null(fixture.Session.Output.Block("fake", null, "p95"));
+	}
+
+	[Fact]
 	public async Task ShowsIntoADashboard_CreateItOnce_AndPointAtItsRow() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
 		await fixture.TurnAsync("alpha", 1);

@@ -48,9 +48,17 @@ public enum ScriptRunOutcome {
 public sealed record ScriptCall(string Tool, string? CommandId, bool Ok, long DurationMs, ConnectorUsage? Usage);
 
 /// <summary>One agent turn a script asked for, or Weavie asked for on its behalf.</summary>
+/// <param name="Id">The wake's own id, by which it leaves the saved queue once delivered.</param>
+/// <param name="ScriptId">The id of the script it came from.</param>
 /// <param name="ScriptName">The script's name, which heads the turn.</param>
 /// <param name="Text">What the agent is told.</param>
-public sealed record ScriptWake(string ScriptName, string Text);
+public sealed record ScriptWake(string Id, string ScriptId, string ScriptName, string Text) {
+	/// <summary>A new wake from <paramref name="script"/>.</summary>
+	public static ScriptWake For(ArmedScript script, string text) {
+		ArgumentNullException.ThrowIfNull(script);
+		return new(ArmedScripts.NewId(), script.Id, script.Name, text);
+	}
+}
 
 /// <summary>One run of an armed script.</summary>
 public sealed record ScriptRun {

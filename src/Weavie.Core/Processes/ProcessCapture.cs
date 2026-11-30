@@ -26,7 +26,7 @@ public static class ProcessCapture {
 	public static ActivitySource Activities { get; } = new("Weavie.Processes");
 
 	/// <summary>
-	/// Runs <paramref name="request"/> to completion. If <paramref name="ct"/> fires first the child's process tree
+	/// Runs <paramref name="request"/> to completion. If <paramref name="ct"/> fires first the child's process group
 	/// is killed and a <see cref="ProcessCanceledException"/> carries out what it had printed.
 	/// </summary>
 	public static async Task<ProcessCaptureResult> RunAsync(ProcessCaptureRequest request, CancellationToken ct) {
@@ -41,8 +41,9 @@ public static class ProcessCapture {
 
 	/// <summary>
 	/// Runs <paramref name="request"/> to completion, handing <paramref name="sink"/> each chunk of output as it
-	/// arrives. If <paramref name="ct"/> fires first the child's process tree is killed and, once the sink holds all
-	/// the child printed, an <see cref="OperationCanceledException"/> is thrown.
+	/// arrives. The child leads a process group of its own: the run ends when the child exits, and everything it left
+	/// running then is killed. If <paramref name="ct"/> fires first the whole group is killed, the sink is handed nothing
+	/// more, and an <see cref="OperationCanceledException"/> is thrown.
 	/// </summary>
 	public static async Task<ProcessExit> RunAsync(ProcessCaptureRequest request, IProcessOutputSink sink, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(request);
@@ -56,32 +57,32 @@ public static class ProcessCapture {
 			: null;
 		OwnedProcess process;
 		try {
-			process = OwnedProcess.Start(StartInfo(request));
+			process = OwnedProcess.StartGroup(StartInfo(request));
 		} catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException) {
 			return new ProcessExit(-1, ex);
 		}
 
 		using (process) {
-			// None of the three pipes takes the caller's token: a pipe read is not interruptible, so killing the child
-			// is what closes them and ends the reads. Draining stdout and stderr together is the point of this type —
-			// reading one at a time, or only after the child exits, deadlocks as soon as the other's buffer fills.
+			// A pipe read is not interruptible, so the pumps take no token: killing the group closes the pipes. Draining
+			// stdout and stderr together is the point of this type — reading one at a time, or only after the child
+			// exits, deadlocks as soon as the other's buffer fills. A process that left the group can hold a pipe open,
+			// so the wait for the pumps observes the token and an abandoned pump delivers nothing more.
 			var stdin = FeedAsync(process.StandardInput, request.StandardInput);
-			var delivery = new Lock();
+			var delivery = new Delivery(sink);
 			var output = Task.WhenAll(
-				PumpAsync(process.StandardOutput.BaseStream, ProcessOutputStream.Out, sink, delivery),
-				PumpAsync(process.StandardError.BaseStream, ProcessOutputStream.Error, sink, delivery));
+				PumpAsync(process.StandardOutput.BaseStream, ProcessOutputStream.Out, delivery),
+				PumpAsync(process.StandardError.BaseStream, ProcessOutputStream.Error, delivery));
 			try {
 				await process.WaitForExitAsync(ct).ConfigureAwait(false);
+				await output.WaitAsync(ct).ConfigureAwait(false);
 			} catch (OperationCanceledException) {
-				KillTree(process);
+				KillGroup(process);
 				await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-				await stdin.ConfigureAwait(false);
-				await output.ConfigureAwait(false);
+				delivery.Seal();
 				throw;
 			}
 
 			await stdin.ConfigureAwait(false);
-			await output.ConfigureAwait(false);
 			return new ProcessExit(process.ExitCode, null);
 		}
 	}
@@ -123,11 +124,29 @@ public static class ProcessCapture {
 		}
 	}
 
-	private static async Task PumpAsync(Stream pipe, ProcessOutputStream stream, IProcessOutputSink sink, Lock delivery) {
+	// An abandoned pump ends when the last holder of its pipe closes it, or reads from a pipe already disposed.
+	private static async Task PumpAsync(Stream pipe, ProcessOutputStream stream, Delivery delivery) {
 		byte[] buffer = new byte[81920];
 		int read;
-		while ((read = await pipe.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false)) > 0) {
-			lock (delivery) sink.Write(stream, buffer.AsSpan(0, read));
+		try {
+			while ((read = await pipe.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false)) > 0) {
+				delivery.Write(stream, buffer.AsSpan(0, read));
+			}
+		} catch (Exception ex) when (ex is ObjectDisposedException or IOException) {
+		}
+	}
+
+	// Serializes the two pumps' chunks into the sink until the run gives up on them.
+	private sealed class Delivery(IProcessOutputSink sink) {
+		private readonly Lock _gate = new();
+		private bool _sealed;
+
+		public void Write(ProcessOutputStream stream, ReadOnlySpan<byte> chunk) {
+			lock (_gate) if (!_sealed) sink.Write(stream, chunk);
+		}
+
+		public void Seal() {
+			lock (_gate) _sealed = true;
 		}
 	}
 
@@ -140,12 +159,10 @@ public static class ProcessCapture {
 	}
 
 	// The child can exit between the check and the kill — that race produced the outcome we wanted anyway.
-	private static void KillTree(OwnedProcess process) {
+	private static void KillGroup(OwnedProcess process) {
 		try {
-			if (!process.HasExited) {
-				process.Kill(entireProcessTree: true);
-			}
-		} catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException) {
+			process.KillGroup();
+		} catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException or ArgumentException) {
 		}
 	}
 }

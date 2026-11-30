@@ -9,10 +9,20 @@ public sealed partial class AcpJsonRpcConnection {
 	private (long Generation, AcpSessionEndpoint Endpoint)? _openingOwner;
 	private readonly List<(long Generation, AcpSessionEndpoint Endpoint)> _endpoints = [];
 	private readonly Dictionary<(long Generation, string Id), AcpSessionEndpoint> _incomingOwners = [];
+	// A closed session keeps only its id, so its late traffic is dropped and it is never bound again.
+	private readonly HashSet<(long Generation, string Id)> _closed = [];
 
 	/// <summary>Whether an endpoint of <paramref name="generation"/> has held <paramref name="sessionId"/>; a process binds each session once.</summary>
 	internal bool Bound(long generation, string sessionId) {
-		lock (_endpointGate) return _endpoints.Any(entry => entry.Generation == generation && entry.Endpoint.SessionId == sessionId);
+		lock (_endpointGate) {
+			return _closed.Contains((generation, sessionId))
+				|| _endpoints.Any(entry => entry.Generation == generation && entry.Endpoint.SessionId == sessionId);
+		}
+	}
+
+	/// <summary>How many endpoints the connection routes to, closed sessions excluded.</summary>
+	internal int EndpointCount {
+		get { lock (_endpointGate) return _endpoints.Count; }
 	}
 
 	private bool HasEndpoints(long generation) {
@@ -25,6 +35,7 @@ public sealed partial class AcpJsonRpcConnection {
 			endpoints = [.. _endpoints.Select(entry => entry.Endpoint)];
 			_endpoints.Clear();
 			_incomingOwners.Clear();
+			_closed.Clear();
 		}
 		foreach (var endpoint in endpoints) endpoint.Retire();
 	}
@@ -85,6 +96,9 @@ public sealed partial class AcpJsonRpcConnection {
 		try {
 			await RequestForEndpointAsync("session/close", new JsonObject { ["sessionId"] = sessionId },
 				endpoint, generation, null, CancellationToken.None).ConfigureAwait(false);
+			lock (_endpointGate) {
+				if (_endpoints.RemoveAll(entry => entry.Endpoint == endpoint) > 0) _closed.Add((generation, sessionId));
+			}
 		} catch (AcpRequestException error) {
 			// Only closing stops a session on a process that keeps running, so a refusal stops the process.
 			TerminateGeneration(generation, $"{_providerName} could not close a replaced conversation: {error.Message}");
@@ -108,6 +122,11 @@ public sealed partial class AcpJsonRpcConnection {
 		lock (_endpointGate) {
 			var endpoint = _endpoints.Find(entry => entry.Generation == generation && entry.Endpoint.SessionId == sessionId).Endpoint;
 			if (endpoint is not null) return endpoint;
+			if (_closed.Contains((generation, sessionId))) {
+				var sink = new AcpSessionEndpoint(this, generation, static _ => { }, static _ => { }, static _ => { });
+				sink.Retire();
+				return sink;
+			}
 			if (_openingOwner is not { } opening || opening.Generation != generation || opening.Endpoint.SessionId is not null) {
 				throw new AcpProtocolException($"ACP addressed an unknown conversation '{sessionId}'.");
 			}

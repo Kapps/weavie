@@ -70,7 +70,7 @@ internal sealed class ScriptFixture : IAsyncDisposable {
 	public ArmedScript Script(string name) => Assert.Single(Scripts.Snapshot(), script => script.Name == name);
 
 	public Task<ArmedScript> ArmAsync(string name, long? interval, long limit) =>
-		Scripts.ArmAsync(new ScriptArming(name, $"{name} for a test", "echo hi", interval, limit));
+		Scripts.ArmAsync(new ScriptArming(name, $"{name} for a test", "echo hi", interval, limit), CancellationToken.None);
 
 	// One tools/call over the registry's Streamable HTTP endpoint with <paramref name="token"/>.
 	public async Task<JsonDocument> CallAsync(string token, string tool, string arguments) {
@@ -100,7 +100,7 @@ internal sealed class ScriptFixture : IAsyncDisposable {
 	private sealed class ScriptsSlot : IScriptRegistry {
 		public IScriptRegistry Target { get; set; } = ScriptRegistry.None;
 
-		public Task<ArmedScript> ArmAsync(ScriptArming arming) => Target.ArmAsync(arming);
+		public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) => Target.ArmAsync(arming, ct);
 
 		public IReadOnlyList<ArmedScript> Snapshot() => Target.Snapshot();
 	}
@@ -110,9 +110,22 @@ internal sealed class ScriptFixture : IAsyncDisposable {
 internal sealed class FakeScriptProcess : IScriptProcess {
 	private readonly Channel<FakeScriptRun> _runs = Channel.CreateUnbounded<FakeScriptRun>();
 
+	// While set, a cancelled run only records the kill; the test ends it, as a child slow to die.
+	public bool HoldKills { get; set; }
+
+	// Thrown by the next run in place of starting it, as a fault of Weavie's own.
+	public Exception? Fault { get; set; }
+
 	public async Task<ProcessExit> RunAsync(ScriptLaunch launch, IProcessOutputSink output, CancellationToken ct) {
+		if (Fault is { } fault) {
+			Fault = null;
+			throw fault;
+		}
 		var run = new FakeScriptRun(launch, output);
-		using var killed = ct.Register(() => run.Exit.TrySetCanceled(ct));
+		using var killed = ct.Register(() => {
+			run.Killed.TrySetResult();
+			if (!HoldKills) run.Exit.TrySetCanceled(ct);
+		});
 		_runs.Writer.TryWrite(run);
 		return await run.Exit.Task;
 	}
@@ -126,6 +139,8 @@ internal sealed class FakeScriptRun(ScriptLaunch launch, IProcessOutputSink outp
 	public ScriptLaunch Launch => launch;
 
 	public TaskCompletionSource<ProcessExit> Exit { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+	public TaskCompletionSource Killed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 	public void Print(string text) => output.Write(ProcessOutputStream.Out, Encoding.UTF8.GetBytes(text));
 

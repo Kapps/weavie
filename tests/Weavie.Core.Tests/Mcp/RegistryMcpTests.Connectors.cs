@@ -74,8 +74,10 @@ public sealed partial class RegistryMcpTests {
 		server.Start();
 
 		using var result = await CallToolAsync(server, Token, "callConnector", """{"tool":"mcp__x__guide","arguments":{}}""");
+		using var tooLong = await CallToolAsync(server, Token, "callConnector", """{"tool":"mcp__x__guide","arguments":{},"timeLimitSeconds":4294968}""");
 
-		Assert.Equal("callConnector requires 'tool', an 'arguments' object and 'timeLimitSeconds' (whole seconds, at least 1).", ToolText(result));
+		Assert.All(new[] { result, tooLong }, refused => Assert.Equal(
+			"callConnector requires 'tool', an 'arguments' object and 'timeLimitSeconds' (whole seconds, from 1 to 4294967).", ToolText(refused)));
 		Assert.Empty(connectors.Requests);
 	}
 

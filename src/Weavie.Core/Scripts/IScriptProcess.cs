@@ -13,8 +13,8 @@ public sealed record ScriptLaunch(string ScriptId, string Script, string Working
 /// <summary>Runs one script run to its end, handing its output to a sink as it arrives.</summary>
 public interface IScriptProcess {
 	/// <summary>
-	/// Runs <paramref name="launch"/>; when <paramref name="ct"/> fires the child's process tree is killed and an
-	/// <see cref="OperationCanceledException"/> is thrown once its output is in <paramref name="output"/>.
+	/// Runs <paramref name="launch"/> in a process group of its own, which is killed when the shell exits; when
+	/// <paramref name="ct"/> fires the group is killed and an <see cref="OperationCanceledException"/> is thrown.
 	/// </summary>
 	Task<ProcessExit> RunAsync(ScriptLaunch launch, IProcessOutputSink output, CancellationToken ct);
 }

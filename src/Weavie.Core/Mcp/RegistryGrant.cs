@@ -11,6 +11,7 @@ public abstract class RegistryGrant : IAsyncDisposable {
 	private readonly CancellationTokenSource _lifetime = new();
 	private readonly Lock _gate = new();
 	private readonly HashSet<TaskCompletionSource> _responses = [];
+	private readonly HashSet<TaskCompletionSource> _calls = [];
 	private int _disposed;
 
 	private protected RegistryGrant(McpServer server, AgentSessionCredential credential, Func<WorkflowStageCall?> stage, ISessionPeers sessions) {
@@ -30,6 +31,22 @@ public abstract class RegistryGrant : IAsyncDisposable {
 	internal CancellationToken Lifetime { get; }
 	internal bool Live => Volatile.Read(ref _disposed) == 0;
 	internal WorkflowStageCall? CaptureStage() => _stage();
+
+	/// <summary>Whether this caller may hold a WebSocket open, which also receives the editor's notifications.</summary>
+	internal abstract bool Connects { get; }
+
+	/// <summary>Whether revoking this credential waits for the calls it admitted to finish.</summary>
+	private protected abstract bool DrainsOnRevoke { get; }
+
+	/// <summary>Admits one call, atomically with revocation; dispose the result when the call is answered.</summary>
+	internal IDisposable Admit() {
+		lock (_gate) {
+			if (!Live) throw new ToolUnavailableException("This conversation has ended.");
+			var call = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			_calls.Add(call);
+			return new Admission(this, call);
+		}
+	}
 
 	/// <summary>Outstanding completion replies; read after revocation to drain before closing the caller.</summary>
 	public Task CompletionResponses {
@@ -61,8 +78,20 @@ public abstract class RegistryGrant : IAsyncDisposable {
 		_server.RemoveGrant(this);
 		Revoked();
 		await _lifetime.CancelAsync().ConfigureAwait(false);
+		if (DrainsOnRevoke) {
+			Task admitted;
+			lock (_gate) admitted = Task.WhenAll(_calls.Select(call => call.Task));
+			await admitted.ConfigureAwait(false);
+		}
 		_lifetime.Dispose();
 		GC.SuppressFinalize(this);
+	}
+
+	private sealed class Admission(RegistryGrant grant, TaskCompletionSource call) : IDisposable {
+		public void Dispose() {
+			lock (grant._gate) grant._calls.Remove(call);
+			call.TrySetResult();
+		}
 	}
 
 	/// <summary>Releases what the caller left pending once no call can be admitted.</summary>

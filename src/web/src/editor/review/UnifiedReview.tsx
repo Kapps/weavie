@@ -14,14 +14,13 @@ import {
 import { asideRefusal } from "../../agent/agent-controls-store";
 import type { ClientSession } from "../../bridge";
 import { isSelected } from "../../bridge";
-import { evaluateWhen, setContext } from "../../commands/context";
+import { setContext } from "../../commands/context";
 import { interfaceLine } from "../../fonts";
 import type { FileModelScope } from "../editor-host";
 import { normalizePath, repoRelativePath, samePath } from "../fs-path";
 import type { InlineDiff, ReviewScopeState } from "../inline-diff";
 import { activeTabFor } from "../session-store";
 import type { TabOwner } from "../tab-owner";
-import { overviewRequested, settleOverviewRequest } from "./overview/overview-request";
 import { SessionOverview } from "./overview/SessionOverview";
 import { ReviewChapterBar } from "./ReviewChapterBar";
 import { ReviewChapterHeading } from "./ReviewChapterHeading";
@@ -308,6 +307,8 @@ export function UnifiedReview(props: {
     },
     expand: (file) => setFileCollapsed(file, false),
     scrollToIndex: (index) => virtualizer.scrollToIndex(index, { align: "start" }),
+    showOverview: () => showOverview(),
+    atOverview: () => scroll()!.getScrollTop() < overviewHeight() + FILE_GAP,
   });
   onCleanup(() => surface.dispose());
   createEffect(() => {
@@ -498,14 +499,7 @@ export function UnifiedReview(props: {
     setSelectedPath(null);
     // Through the virtualizer, so the jump replaces any scroll it is still settling toward a file.
     virtualizer.scrollToOffset(0);
-    // A request can settle after the tab mounts, long after it was made; the keyboard stays with a palette or dialog opened meanwhile.
-    if (evaluateWhen("!omnibarOpen && !modalOpen")) scroller!.focus({ preventScroll: true });
   };
-  createEffect(() => {
-    if (scroll() === undefined || !overviewRequested(props.session)) return;
-    settleOverviewRequest(props.session);
-    showOverview();
-  });
 
   const observe = (element: HTMLElement): void => {
     const commit = (): void => {
@@ -528,7 +522,10 @@ export function UnifiedReview(props: {
         overview={props.overview}
         session={props.session}
         showIdentity={pastTitle}
-        onOverview={showOverview}
+        onOverview={() => {
+          showOverview();
+          surface.focus();
+        }}
       />
       <Show when={pickerAnchor()}>
         {(anchor) => (

@@ -6,7 +6,13 @@ import { createReviewSurface } from "./review-surface";
 vi.mock("../../notify/notify", () => ({ notify: vi.fn() }));
 
 function fixture() {
-  const state = { index: 0, active: true, pending: [true, true, true], collapsed: false };
+  const state = {
+    index: 0,
+    active: true,
+    pending: [true, true, true],
+    collapsed: false,
+    atOverview: false,
+  };
   const files: ReviewFileView[] = state.pending.map((_, index) => ({
     summary: () => ({
       path: `/work/${index}.ts`,
@@ -34,21 +40,27 @@ function fixture() {
   const select = vi.fn((index: number) => {
     state.index = index;
   });
+  const showOverview = vi.fn();
+  const setScrollTop = vi.fn();
+  const scrollToIndex = vi.fn();
+  const focus = vi.fn();
   const surface = createReviewSurface({
     signal: new AbortController().signal,
     active: () => state.active,
     changed: vi.fn(),
+    showOverview,
+    atOverview: () => state.atOverview,
     clear: vi.fn(),
     getScrollTop: () => 0,
-    setScrollTop: vi.fn(),
+    setScrollTop,
     files: () => files,
     currentIndex: () => state.index,
     select,
     expand: vi.fn(),
-    scrollToIndex: vi.fn(),
-    focus: vi.fn(),
+    scrollToIndex,
+    focus,
   });
-  return { surface, state, select };
+  return { surface, state, select, showOverview, setScrollTop, scrollToIndex, focus };
 }
 
 describe("unified review completion navigation", () => {
@@ -195,6 +207,31 @@ describe("pending review navigation ownership", () => {
     surface.sections.set("/work/0.ts", section);
     await rejected;
     expect(section.restore).not.toHaveBeenCalled();
+    surface.dispose();
+  });
+});
+
+describe("the session overview", () => {
+  it("is a placement: restoring it shows the overview and moves to no file", async () => {
+    const { surface, showOverview, setScrollTop, scrollToIndex } = fixture();
+    await surface.restore({ overview: true }, new AbortController().signal);
+    expect(showOverview).toHaveBeenCalledOnce();
+    expect(setScrollTop).not.toHaveBeenCalled();
+    expect(scrollToIndex).not.toHaveBeenCalled();
+    surface.dispose();
+  });
+
+  it("keeps the keyboard on the review while on screen, not on a file below it", () => {
+    const { surface, state, focus } = fixture();
+    const section = { focus: vi.fn() } as unknown as ReviewEditor;
+    surface.sections.set("/work/0.ts", section);
+    state.atOverview = true;
+    surface.focus();
+    expect(focus).toHaveBeenCalledOnce();
+    expect(section.focus).not.toHaveBeenCalled();
+    state.atOverview = false;
+    surface.focus();
+    expect(section.focus).toHaveBeenCalledOnce();
     surface.dispose();
   });
 });

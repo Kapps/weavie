@@ -75,12 +75,7 @@ export default function AgentScriptTab(props: {
                       <dl class="agent-task-facts">
                         <WorkFact term="Output" value={run().truncated} />
                         <For each={run().calls}>
-                          {(call) => (
-                            <WorkFact
-                              term={call.tool}
-                              value={`${call.ok ? "ok" : "error"} · ${call.durationMs} ms`}
-                            />
-                          )}
+                          {(call) => <WorkFact term={call.tool} value={call.text} />}
                         </For>
                         <For each={run().wakes}>
                           {(wake) => <WorkFact term="Wake" value={wake} />}

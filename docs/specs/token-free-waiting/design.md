@@ -1,7 +1,7 @@
 # Armed scripts: build design
 
-Status: design, nothing built. Covers layers 1 and 2 of the [brief](brief.md): scripts call Weavie, and Weavie runs
-scripts. The connector command (layer 3) has its own design, [connector.md](connector.md), built with this one. Written from reading the code; nothing here was run.
+Status: built. Covers layers 1 and 2 of the [brief](brief.md): scripts call Weavie, and Weavie runs
+scripts. The connector command (layer 3) has its own design, [connector.md](connector.md), built with this one.
 Items marked **Open** are the user's to decide.
 
 ## Shape

@@ -1,0 +1,51 @@
+# Armed scripts
+
+An armed script is a shell script an agent hands to Weavie with `armScript`, to run once or on an interval with no
+model. Waiting, polling and refreshing a block cost no tokens; the agent spends a turn only when the script wakes it.
+A session owns its scripts (`HostSession.Scripts`, saved in the workspace's `armed-scripts.json`); each run is one
+short shell child in the session's worktree.
+
+```mermaid
+flowchart LR
+  A["Agent"] -->|"armScript"| S["ArmedScripts"]
+  S -->|"each tick: grant + /bin/sh -c"| P["Script run"]
+  P -->|"weavie call / weavie run"| M["Session MCP registry"]
+  M -->|"updateBlock"| B["Block changes, no turn"]
+  M -->|"callConnector"| C["Connector helper agent"]
+  M -->|"wake"| W["One turn: Script: name"]
+  W --> A
+```
+
+## The weavie CLI
+
+A run finds `weavie` on its PATH: the only folder added is `script-bin` beside the host binary. `weavie call <tool>
+[<json> | -]` calls any registry tool and prints its text result; `weavie run <command-id> [<json>]` runs a command.
+Exit codes: 0 ok, 1 tool error, 2 usage, 3 Weavie unreachable or the run is over, 4 protocol error. Each run holds
+its own credential (`WEAVIE_MCP_URL`, `WEAVIE_MCP_TOKEN`), minted at its start and revoked at its end.
+
+## What a script can do
+
+- **Direct blocks.** A block call from a script applies at once, with no turn and no tool row, and is refused while
+  the conversation restarts or a rewind is staged.
+- **Wakes.** `weavie call wake` gives the agent one turn headed **Script: name**. A non-zero exit or a run past its
+  time limit stops the script and wakes the agent with the output tail; a run still going at the next tick wakes it
+  once. Wakes wait while the agent works and arrive together in one turn.
+- **Connector calls.** `callConnector` runs one connector (MCP) tool through a small-model helper agent named by the
+  `inference.*` settings and returns its result with tokens and cost, which the script's tab shows per call.
+
+## Lifecycle
+
+| Event | Scripts |
+|---|---|
+| Page reload, agent restart, session reload | Keep running |
+| Worker restart, auto-update | Re-armed from disk; an overdue script runs once at load |
+| Unload | Asks "Pause scripts?"; paused scripts resume on load |
+| `/clear` | All end |
+| Rewind | Those armed in the dropped turns end |
+| Delete | Their saved file is deleted |
+
+The Subagents roster lists each script with its schedule and a Stop icon; a row opens the script's tab with its
+description, text and kept runs (output, calls, wakes). Scripts never make the session Waiting or hold an update.
+
+See the [armed scripts design](../specs/token-free-waiting/design.md) and the
+[connector command design](../specs/token-free-waiting/connector.md).

@@ -1,6 +1,6 @@
 # Connector command: build design
 
-Status: steps 11–14 built on the host; the script tab row and the e2e spec remain. Layer 3 of the [brief](brief.md), built with the [armed scripts design](design.md).
+Status: built. Layer 3 of the [brief](brief.md), built with the [armed scripts design](design.md).
 Written from reading the code, plus measurements against the real Claude adapter. Items marked **Open** are the
 user's to decide.
 

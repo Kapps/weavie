@@ -100,6 +100,11 @@ failure stops the supervisor so the error page's Retry gets a clean start. This 
 5173 that a second instance silently *reused*) is what lets multiple worktrees / Debug instances run side by
 side without cross-talk.
 
+**Implemented — connector helper** (`AcpConnectorHelper`): the host's one helper agent behind `callConnector` runs on
+`AcpJsonRpcConnection`, so it is supervised with policy `Never`. A crash fails the calls in flight and drops the
+helper; only the next call builds a new one, so a crash-looping adapter spends nothing with no caller. See
+[connector.md](token-free-waiting/connector.md).
+
 **Planned:**
 
 - **Language servers** (`LspConnection` / `LspBridgeServer`): policy `OnFailure` (or `Always`). Caveat: a

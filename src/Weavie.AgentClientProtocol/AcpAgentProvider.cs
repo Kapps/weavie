@@ -1,11 +1,12 @@
 using Weavie.Core.Agents;
+using Weavie.Core.Connectors;
 using Weavie.Core.Inference;
 using Weavie.Core.Sessions;
 
 namespace Weavie.AgentClientProtocol;
 
 /// <summary>Creates native structured sessions for one installed ACP agent.</summary>
-public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, IAgentConsultProvider {
+public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, IAgentConsultProvider, IConnectorHelperProvider {
 	private readonly Func<AcpAgentDefinition> _currentDefinition;
 	private readonly AcpSessionStore _sessions;
 	private readonly AcpControlStore _controls;
@@ -95,5 +96,12 @@ public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, 
 	public Task<AgentConsultOutcome> ConsultAsync(AgentConsultRequest request, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(request);
 		return AcpConsultClient.ConsultAsync(_currentDefinition(), request, ct);
+	}
+
+	/// <inheritdoc/>
+	public IConnectorHelper OpenConnectorHelper(InferenceProviderProfile profile, string folder) {
+		ArgumentNullException.ThrowIfNull(profile);
+		ArgumentException.ThrowIfNullOrEmpty(folder);
+		return new AcpConnectorHelper(_currentDefinition(), profile, folder, _log);
 	}
 }

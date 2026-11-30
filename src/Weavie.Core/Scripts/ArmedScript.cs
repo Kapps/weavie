@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Weavie.Core.Connectors;
 
 namespace Weavie.Core.Scripts;
 
@@ -43,7 +44,8 @@ public enum ScriptRunOutcome {
 /// <param name="CommandId">The command a <c>runCommand</c> call ran; otherwise null.</param>
 /// <param name="Ok">Whether the tool succeeded.</param>
 /// <param name="DurationMs">How long the call took, in milliseconds.</param>
-public sealed record ScriptCall(string Tool, string? CommandId, bool Ok, long DurationMs);
+/// <param name="Usage">What a <c>callConnector</c> call's turn spent; otherwise null.</param>
+public sealed record ScriptCall(string Tool, string? CommandId, bool Ok, long DurationMs, ConnectorUsage? Usage);
 
 /// <summary>One agent turn a script asked for, or Weavie asked for on its behalf.</summary>
 /// <param name="ScriptName">The script's name, which heads the turn.</param>

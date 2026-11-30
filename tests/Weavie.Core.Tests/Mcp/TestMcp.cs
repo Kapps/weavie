@@ -46,7 +46,8 @@ internal static class TestMcp {
 		IWorkflowRegistry? workflows = null,
 		IDevice? device = null,
 		WalkthroughCapture? walkthroughs = null,
-		IScriptRegistry? scripts = null) {
+		IScriptRegistry? scripts = null,
+		Weavie.Core.Connectors.IConnectorCalls? connectors = null) {
 		var defaults = Defaults(settings, settingsWorkspaceRoot ?? workspaceFolders[0]);
 		return new McpServer(authToken, presenter, workspaceFolders, "weavie", defaults with {
 			ExposeIdeTools = exposeIdeTools,
@@ -61,6 +62,7 @@ internal static class TestMcp {
 			Device = device ?? defaults.Device,
 			Walkthroughs = walkthroughs ?? defaults.Walkthroughs,
 			Scripts = scripts ?? defaults.Scripts,
+			Connectors = connectors ?? defaults.Connectors,
 		});
 	}
 
@@ -90,6 +92,7 @@ internal static class TestMcp {
 			Keybindings = new KeybindingStore(commands, Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json"), enableWatcher: false),
 			Sessions = NoSessionPeers.Instance,
 			Agents = AgentConsultation.None,
+			Connectors = Weavie.Core.Connectors.ConnectorCalls.None,
 			ReviewHints = ReviewHintSink.None,
 			Walkthroughs = new WalkthroughCapture(fileSystem, settingsWorkspaceRoot, _ => false),
 			Workflows = WorkflowRegistry.None,

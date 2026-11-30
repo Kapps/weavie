@@ -63,7 +63,8 @@ The consulted agent is read-only by construction as far as the protocol allows:
 
 - Weavie advertises no filesystem or terminal capability and passes **no MCP servers**, so the consulted agent has
   no Weavie registry and cannot consult further. Recursion is impossible rather than checked.
-- Every permission request is answered with the agent's own reject option and listed in the reply's footer.
+- Every permission request is answered with the agent's own reject option (`AcpPermissionOptions.Reject`, shared
+  with the [connector helper](token-free-waiting/connector.md)) and listed in the reply's footer.
 - Every other agent request is refused.
 
 The consulted agent still reads and searches with its own tools. A provider configured to act without asking can

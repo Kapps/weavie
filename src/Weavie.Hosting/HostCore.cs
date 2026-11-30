@@ -6,6 +6,7 @@ using Weavie.Core;
 using Weavie.Core.Agents;
 using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
+using Weavie.Core.Connectors;
 using Weavie.Core.Corrections;
 using Weavie.Core.Diagnostics;
 using Weavie.Core.Editor;
@@ -64,6 +65,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 	private readonly AgentModelCatalog _agentModels;
 	private readonly WorkflowRoleStore _workflowRoles;
 	private readonly AgentConsultation _agentConsultation;
+	private readonly IConnectorCalls _connectors;
 	// App-global remote-agent registry; included in hello and re-pushed on change (the web owns the
 	// connections, this owns persistence — see remote-agents.ts).
 	private readonly RemoteAgentStore _remoteAgents;
@@ -205,6 +207,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_agentModels = services.AgentModels;
 		_workflowRoles = services.WorkflowRoles;
 		_agentConsultation = services.AgentConsultation;
+		_connectors = services.Connectors;
 		_remoteAgents = services.RemoteAgents;
 		_railState = services.RailState;
 		_searchState = services.SearchState;

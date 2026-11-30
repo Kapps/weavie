@@ -1,0 +1,210 @@
+using System.Text.Json;
+using Weavie.AgentClientProtocol;
+using Weavie.Core.Connectors;
+using Weavie.Core.FileSystem;
+using Weavie.Core.Inference;
+using Weavie.Core.Sessions;
+using Xunit;
+
+namespace Weavie.Hosting.Tests;
+
+public sealed class AcpConnectorTests : IAsyncLifetime {
+	private const string Echo = "mcp__fake__echo";
+	private readonly TempDirectory _root = new("weavie-acp-connector-tests");
+	private IConnectorHelper? _helper;
+
+	private string StateFile => Path.Combine(_root.Path, "state.json");
+
+	private IConnectorHelper Helper => _helper ??= Provider("Fake ACP").OpenConnectorHelper(
+		new InferenceProviderProfile { Model = "haiku", Effort = "low", FastMode = InferenceFastMode.Inherit },
+		Path.Combine(_root.Path, "helper"));
+
+	public Task InitializeAsync() {
+		State("""{"connectingPolls":0}""");
+		return Task.CompletedTask;
+	}
+
+	public async Task DisposeAsync() {
+		if (_helper is not null) await _helper.DisposeAsync();
+		_root.Dispose();
+	}
+
+	[Fact]
+	public async Task FirstCallRunsToItsEndInTheBaseAndLaterCallsForkWithTheProfileAndCancelAtTheResult() {
+		var first = Assert.IsType<ConnectorCallSuccess>(await Call(Echo, """{"q":1}"""));
+		var second = Assert.IsType<ConnectorCallSuccess>(await Call(Echo, """{"q":2}"""));
+
+		Assert.True(first.Cold);
+		Assert.False(second.Cold);
+		Assert.Equal("echo {\"q\":1}", first.Result);
+		Assert.Equal("echo {\"q\":2}", second.Result);
+		Assert.Equal(0, second.OtherContent);
+		Assert.Equal(new ConnectorUsage(
+			new InferenceUsage { InputTokens = 2, OutputTokens = 73, CachedInputTokens = 27532, CachedWriteTokens = 0 },
+			new ConnectorCost(0.0003m, "USD"), "haiku"), second.Usage);
+		string[] log = Log();
+		Assert.Contains("open s2 from=s1", log);
+		Assert.Contains("prompt s1 model=haiku effort=low mode=default", log);
+		Assert.Contains("prompt s2 model=haiku effort=low mode=default", log);
+		Assert.Contains("permission s2 allow", log);
+		Assert.InRange(Array.IndexOf(log, "cancel s2"), 0, Array.IndexOf(log, "close s2") - 1);
+		Assert.DoesNotContain("close s1", log);
+		Assert.DoesNotContain("cancel s1", log);
+	}
+
+	[Fact]
+	public async Task WaitsWhileTheConnectorConnects() {
+		State("""{"connectingPolls":3}""");
+
+		Assert.IsType<ConnectorCallSuccess>(await Call(Echo, "{}"));
+	}
+
+	[Fact]
+	public async Task FailsAtTheDeadlineWhileStillConnecting() {
+		State("""{"connectingPolls":100000}""");
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}", TimeSpan.FromSeconds(1)));
+
+		Assert.Equal("Connector 'fake' was still connecting after 1 s.", failure.Detail);
+		Assert.Null(failure.Usage);
+		Assert.DoesNotContain(Log(), line => line.StartsWith("prompt", StringComparison.Ordinal));
+	}
+
+	[Theory]
+	[InlineData("wrong-arguments", "The helper model tried fake: echo with different arguments; Weavie refused it.")]
+	[InlineData("wrong-tool", "The helper model tried fake: other with different tool; Weavie refused it.")]
+	[InlineData("no-tool", "The helper model did not call the tool: I have no such tool.")]
+	[InlineData("tool-error", "echo failed")]
+	public async Task AllowsOnlyTheExactCallAndReportsWhatHappenedWithItsUsage(string mode, string detail) {
+		State($$"""{"mode":"{{mode}}"}""");
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, """{"q":1}"""));
+
+		Assert.Equal(detail, failure.Detail);
+		Assert.NotNull(failure.Usage);
+		Assert.Equal(mode == "tool-error", Log().Contains("permission s1 allow"));
+	}
+
+	[Theory]
+	[InlineData("needs-auth", "Connector 'fake' needs sign-in in Fake ACP.")]
+	[InlineData("failed", "Connector 'fake' failed: token _expired in Fake ACP.")]
+	[InlineData("disabled", "Connector 'fake' is disabled in Fake ACP.")]
+	public async Task ReportsAConnectorThatCannotServeWithNoTurn(string server, string detail) {
+		State($$"""{"server":"{{server}}"}""");
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}"));
+
+		Assert.Equal(detail, failure.Detail);
+		Assert.Null(failure.Usage);
+	}
+
+	[Fact]
+	public async Task NamesTheConnectedConnectorsWhenNoneServesTheTool() {
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call("mcp__nope__x", "{}"));
+
+		Assert.Equal("No connector serves 'mcp__nope__x'. Connected: fake, other srv.", failure.Detail);
+	}
+
+	[Fact]
+	public async Task ForksRunInParallelAndEachClosesItsOwn() {
+		await Call(Echo, "{}");
+
+		var calls = await Task.WhenAll(Enumerable.Range(0, 3).Select(index => Call(Echo, $$"""{"n":{{index}}}""")));
+
+		Assert.All(calls, call => Assert.IsType<ConnectorCallSuccess>(call));
+		Assert.Equal(3, Log().Count(line => line.StartsWith("close s", StringComparison.Ordinal)));
+	}
+
+	[Fact]
+	public async Task ABaseTurnHoldsTheBaseAlone() {
+		State("""{"mode":"hang"}""");
+		var hung = Call(Echo, "{}", TimeSpan.FromSeconds(2));
+		await Wait.UntilAsync(() => Log().Contains("prompt s1 model=haiku effort=low mode=default"), TimeSpan.FromSeconds(10));
+		State("""{"mode":"ok"}""");
+
+		var next = Assert.IsType<ConnectorCallSuccess>(await Call(Echo, "{}"));
+
+		Assert.Equal("The connector call passed its 2 s limit.", Assert.IsType<ConnectorCallFailure>(await hung).Detail);
+		Assert.True(next.Cold);
+		string[] log = Log();
+		Assert.InRange(Array.IndexOf(log, "cancel s1"), 0, Array.LastIndexOf(log, "prompt s1 model=haiku effort=low mode=default") - 1);
+		Assert.DoesNotContain(log, line => line.StartsWith("open s2", StringComparison.Ordinal));
+	}
+
+	[Fact]
+	public async Task CancellingTheCallerCancelsAndClosesItsFork() {
+		await Call(Echo, "{}");
+		State("""{"mode":"hang"}""");
+		using var stop = new CancellationTokenSource();
+		var call = Call(Echo, "{}", TimeSpan.FromSeconds(30), stop.Token);
+		await Wait.UntilAsync(() => Log().Any(line => line.StartsWith("prompt s2", StringComparison.Ordinal)), TimeSpan.FromSeconds(10));
+
+		await stop.CancelAsync();
+
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+		string[] log = Log();
+		Assert.InRange(Array.IndexOf(log, "cancel s2"), 0, Array.IndexOf(log, "close s2") - 1);
+		Assert.False(Helper.Failed);
+	}
+
+	[Fact]
+	public async Task AnAgentWithNoDialectIsNotSupported() {
+		State("""{"agentName":"someone-else"}""");
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}"));
+
+		Assert.Equal("Connector calls through Fake ACP are not supported: it has no connector status check.", failure.Detail);
+		Assert.True(Helper.Failed);
+	}
+
+	[Fact]
+	public async Task AnExitDuringTheCallFailsTheHelperWithItsErrorOutput() {
+		State("""{"mode":"crash"}""");
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}"));
+
+		Assert.StartsWith("Fake ACP exited during the call.", failure.Detail, StringComparison.Ordinal);
+		Assert.Contains("fake connector helper crashed", failure.Detail, StringComparison.Ordinal);
+		Assert.True(Helper.Failed);
+	}
+
+	[Fact]
+	public async Task ListsTheConnectorsWithNoTurn() {
+		var servers = await Helper.ListAsync(CancellationToken.None);
+
+		Assert.Equal([
+			new ConnectorServer("fake", ConnectorState.Connected, "1 tool", "mcp__fake__"),
+			new ConnectorServer("other srv", ConnectorState.Connected, "2 tools", "mcp__other_srv__"),
+		], servers);
+		Assert.DoesNotContain(Log(), line => line.StartsWith("prompt", StringComparison.Ordinal));
+	}
+
+	private Task<ConnectorCallOutcome> Call(string tool, string arguments) => Call(tool, arguments, TimeSpan.FromSeconds(30));
+
+	private Task<ConnectorCallOutcome> Call(string tool, string arguments, TimeSpan limit) =>
+		Call(tool, arguments, limit, CancellationToken.None);
+
+	private Task<ConnectorCallOutcome> Call(string tool, string arguments, TimeSpan limit, CancellationToken ct) {
+		using var document = JsonDocument.Parse(arguments);
+		return Helper.CallAsync(new ConnectorCallRequest(tool, document.RootElement.Clone(), limit), ct);
+	}
+
+	private void State(string json) => File.WriteAllText(StateFile, json);
+
+	private string[] Log() {
+		string path = Path.Combine(_root.Path, "connector.log");
+		return File.Exists(path) ? File.ReadAllLines(path) : [];
+	}
+
+	private AcpAgentProvider Provider(string name) => new(
+		new AcpAgentDefinition {
+			Id = "fake",
+			Name = name,
+			Command = AcpAgentSessionFixture.ExecutablePath("tools", "Weavie.FakeAcp", "weavie-fake-acp"),
+			Arguments = ["connector", StateFile],
+			Environment = new Dictionary<string, string>(StringComparer.Ordinal),
+		},
+		new AcpSessionStore(Path.Combine(_root.Path, "sessions.db")),
+		new AcpControlStore(new LocalFileSystem(), Path.Combine(_root.Path, "controls.json")),
+		_ => { });
+}

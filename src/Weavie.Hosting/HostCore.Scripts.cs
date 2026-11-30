@@ -24,7 +24,8 @@ public sealed partial class HostCore {
 			"detail", MessageActivity.Droppable("Loading a script"), WireJson.Default.ScriptIdMessage, WireJson.Default.ScriptDetail,
 			(message, _) => Task.FromResult(ScriptProtocol.Detail(
 				session.Scripts.Snapshot().FirstOrDefault(script => script.Id == message.Id)
-					?? throw new InvalidOperationException($"This session has no script '{message.Id}'."))));
+					?? throw new InvalidOperationException($"This session has no script '{message.Id}'."),
+				session.Scripts.KeptRuns)));
 	}
 
 	// Unloading pauses a session's live scripts until it is loaded again, so it refuses until the caller says to pause them.

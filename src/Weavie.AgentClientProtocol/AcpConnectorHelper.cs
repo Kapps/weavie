@@ -1,0 +1,164 @@
+using System.Text.Json;
+using Weavie.Core.Connectors;
+using Weavie.Core.Inference;
+
+namespace Weavie.AgentClientProtocol;
+
+/// <summary>
+/// The warm helper agent behind connector calls: one supervised process in an empty folder and its base session.
+/// A tool's first call runs in the base, alone, so the agent finds the tool there; later calls fork the base, run in
+/// parallel, and close their fork. See docs/specs/token-free-waiting/connector.md.
+/// </summary>
+internal sealed class AcpConnectorHelper : IConnectorHelper {
+	private const int StderrTailLines = 12;
+	private readonly AcpAgentDefinition _definition;
+	private readonly InferenceProviderProfile _profile;
+	private readonly string _folder;
+	private readonly Action<string> _log;
+	private readonly AcpJsonRpcConnection _connection;
+	private readonly Lock _gate = new();
+	private readonly Queue<string> _stderr = new();
+	private readonly HashSet<string> _found = new(StringComparer.Ordinal);
+	// A turn in the base holds it alone; a fork holds it only while the agent copies the base.
+	private readonly SemaphoreSlim _base = new(1, 1);
+	private readonly TaskCompletionSource<long> _process = new(TaskCreationOptions.RunContinuationsAsynchronously);
+	private Task<Started>? _started;
+	private volatile bool _failed;
+	private IConnectorDialect? _dialect;
+
+	public AcpConnectorHelper(AcpAgentDefinition definition, InferenceProviderProfile profile, string folder, Action<string> log) {
+		_definition = definition;
+		_profile = profile;
+		_folder = folder;
+		_log = log;
+		_connection = new AcpJsonRpcConnection(definition, folder, Log);
+		_connection.ProcessStarted += started => _process.TrySetResult(started.Generation);
+		_connection.ProtocolFaulted += (_, error) => Fail(error);
+		_connection.RequestReceived += request => _ = _connection.RespondErrorAsync(request, -32601, AcpJsonRpcWire.NotServed(request.Method), null);
+	}
+
+	public bool Failed => _failed;
+
+	public TimeSpan CacheLifetime => (_dialect ?? throw new InvalidOperationException("The connector helper has not started.")).CacheLifetime;
+
+	public async Task<ConnectorCallOutcome> CallAsync(ConnectorCallRequest request, CancellationToken ct) {
+		using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+		limit.CancelAfter(request.TimeLimit);
+		bool cold = Volatile.Read(ref _started) is null;
+		try {
+			var (root, profile, process) = await StartedAsync(limit.Token).ConfigureAwait(false);
+			await _base.WaitAsync(limit.Token).ConfigureAwait(false);
+			bool inBase;
+			AcpConnectorSession session;
+			try {
+				lock (_gate) inBase = !_found.Contains(request.Tool);
+				session = inBase ? root : await AcpConnectorSession.OpenAsync(
+					process, endpoint => endpoint.ForkFromAsync(root.Endpoint, AcpContent.Session(_folder, [])), profile, limit.Token).ConfigureAwait(false);
+			} catch {
+				_base.Release();
+				throw;
+			}
+			if (!inBase) _base.Release();
+			var turn = new AcpConnectorTurn(session, profile, request, inBase);
+			try {
+				return await turn.RunAsync(cold || inBase, limit.Token, ct).ConfigureAwait(false);
+			} finally {
+				if (turn.Found) lock (_gate) _found.Add(request.Tool);
+				if (inBase) _base.Release();
+				else await session.Endpoint.CloseAsync().ConfigureAwait(false);
+			}
+		} catch (ConnectorException ex) {
+			return Failure(ex.Message, cold);
+		} catch (OperationCanceledException) when (!ct.IsCancellationRequested) {
+			return Failure($"The connector call passed its {AcpConnectorTurn.Seconds(request)} s limit.", cold);
+		} catch (AcpInferenceProfileException ex) {
+			return Failure(ex.Message, cold);
+		} catch (AcpRequestException ex) {
+			return Failure($"{_definition.Name} rejected the call: {ex.Message}", cold);
+		} catch (Exception ex) when (ex is IOException or InvalidOperationException) {
+			Fail(ex);
+			return Failure(Exited(), cold);
+		}
+	}
+
+	public async Task<IReadOnlyList<ConnectorServer>> ListAsync(CancellationToken ct) {
+		try {
+			var (root, profile, _) = await StartedAsync(ct).ConfigureAwait(false);
+			await _base.WaitAsync(ct).ConfigureAwait(false);
+			try {
+				return await profile.Dialect.StatusAsync(root, ct).ConfigureAwait(false);
+			} finally {
+				_base.Release();
+			}
+		} catch (Exception ex) when (ex is (IOException or InvalidOperationException) and not AcpRequestException) {
+			Fail(ex);
+			throw new ConnectorException(Exited());
+		}
+	}
+
+	private static ConnectorCallFailure Failure(string detail, bool cold) => new() { Detail = detail, Usage = null, Cold = cold };
+
+	private Task<Started> StartedAsync(CancellationToken ct) {
+		Task<Started> started;
+		lock (_gate) started = _started ??= StartAsync();
+		return started.WaitAsync(ct);
+	}
+
+	// Starting belongs to the helper, not to the call that asked first, so that call's cancellation can't break it.
+	private async Task<Started> StartAsync() {
+		try {
+			Directory.CreateDirectory(_folder);
+			_connection.Start();
+			long generation = await _process.Task.ConfigureAwait(false);
+			var initialized = await _connection.RequestAsync(
+				"initialize", AcpTransientConnection.InitializeParameters(), generation, CancellationToken.None).ConfigureAwait(false);
+			var features = AcpAgentFeatures.Read(initialized);
+			string missing = !features.Fork ? "session fork" : !features.Close ? "session close" : "connector status check";
+			var dialect = (features.Fork && features.Close ? ConnectorDialects.For(initialized) : null)
+				?? throw new ConnectorException($"Connector calls through {_definition.Name} are not supported: it has no {missing}.");
+			var profile = new AcpConnectorProfile(_definition.Name, _profile, dialect);
+			var process = new AcpProcess(_connection, generation);
+			var root = await AcpConnectorSession.OpenAsync(
+				process, endpoint => endpoint.CreateAsync(AcpContent.Session(_folder, [])), profile, CancellationToken.None).ConfigureAwait(false);
+			root.Endpoint.ReportHealthy();
+			_dialect = dialect;
+			return new Started(root, profile, process);
+		} catch (Exception ex) {
+			_failed = true;
+			throw ex switch {
+				ConnectorException => ex,
+				AcpRequestException { Code: -32000 } =>
+					new ConnectorException($"{_definition.Name} requires authentication. Open a session with it to sign in."),
+				AcpInferenceProfileException => new ConnectorException(ex.Message),
+				_ => new ConnectorException($"{_definition.Name} could not start the connector helper: {ex.Message}{Tail()}"),
+			};
+		}
+	}
+
+	private void Fail(Exception error) {
+		_failed = true;
+		Log($"connector helper failed: {error.Message}");
+	}
+
+	private string Exited() => $"{_definition.Name} exited during the call.{Tail()}";
+
+	private string Tail() {
+		lock (_stderr) return _stderr.Count == 0 ? "" : "\n" + string.Join('\n', _stderr);
+	}
+
+	private void Log(string line) {
+		lock (_stderr) {
+			_stderr.Enqueue(line);
+			if (_stderr.Count > StderrTailLines) _stderr.Dequeue();
+		}
+		_log(line);
+	}
+
+	public async ValueTask DisposeAsync() {
+		_failed = true;
+		await _connection.DisposeAsync().ConfigureAwait(false);
+		_process.TrySetCanceled();
+	}
+
+	private sealed record Started(AcpConnectorSession Base, AcpConnectorProfile Profile, AcpProcess Process);
+}

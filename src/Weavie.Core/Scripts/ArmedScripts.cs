@@ -136,7 +136,7 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 		Update(id, script => {
 			if (script.State != ScriptState.Armed) return script;
 			armed = true;
-			return script with { State = ScriptState.Running, NextRun = next, Runs = [.. script.Runs.TakeLast(KeptRuns() - 1), run] };
+			return script with { State = ScriptState.Running, NextRun = next, Runs = [.. script.Runs.TakeLast(KeptRuns - 1), run] };
 		});
 		return armed;
 	}
@@ -190,7 +190,8 @@ public sealed class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 		runner.Start(due);
 	}
 
-	private int KeptRuns() => (int)Math.Max(1, _environment.Settings.RequireInt(ScriptSettings.KeptRuns));
+	/// <summary>How many of each script's most recent runs are kept.</summary>
+	public int KeptRuns => (int)Math.Max(1, _environment.Settings.RequireInt(ScriptSettings.KeptRuns));
 
 	private static void Validate(ScriptArming arming) {
 		if (arming.Name.Trim().Length == 0) throw new ScriptException("armScript needs a 'name'.");

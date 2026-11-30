@@ -542,6 +542,7 @@ public sealed partial class HostCore {
 		Keybindings = _keybindings,
 		Inference = _inference,
 		AgentConsultation = _agentConsultation,
+		Connectors = _connectors,
 		PtyLauncher = _platform.PtyLauncher,
 		Runtime = _runtime,
 		SettingsTools = _settingsTools,

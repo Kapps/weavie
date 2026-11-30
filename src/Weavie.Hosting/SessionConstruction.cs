@@ -2,6 +2,7 @@ using Weavie.Core;
 using Weavie.Core.Agents;
 using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
+using Weavie.Core.Connectors;
 using Weavie.Core.Inference;
 using Weavie.Core.Layout;
 using Weavie.Core.Mcp;
@@ -27,6 +28,8 @@ internal sealed record SessionServices {
 	public required IInferenceService Inference { get; init; }
 
 	public required AgentConsultation AgentConsultation { get; init; }
+
+	public required IConnectorCalls Connectors { get; init; }
 
 	public required IPtyLauncher PtyLauncher { get; init; }
 

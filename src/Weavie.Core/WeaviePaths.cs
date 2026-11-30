@@ -72,6 +72,9 @@ public static class WeaviePaths {
 	/// <summary>Downloaded ACP binary packages: <c>~/.weavie/acp/packages</c>.</summary>
 	public static string AcpPackages { get; } = Path.Combine(AcpRoot, "packages");
 
+	/// <summary>The empty folder, outside every repository, where the connector helper for <paramref name="providerId"/> runs.</summary>
+	public static string ConnectorHelperFolder(string providerId) => Path.Combine(AcpRoot, "connector-helpers", providerId);
+
 	/// <summary>
 	/// The registered remote agents: <c>~/.weavie/remote-agents.json</c>. Its own file, never settings.toml — it
 	/// holds bearer tokens, so it stays off the Claude-facing settings surface. See <see cref="Remote.RemoteAgentStore"/>.

@@ -7,6 +7,7 @@ using System.Text.Json;
 using Weavie.Core.Agents;
 using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
+using Weavie.Core.Connectors;
 using Weavie.Core.Diffs;
 using Weavie.Core.Editor;
 using Weavie.Core.Json;
@@ -40,6 +41,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 	private readonly KeybindingStore? _keybindings;
 	private readonly ISessionPeers _sessions;
 	private readonly AgentConsultation _agents;
+	private readonly IConnectorCalls _connectors;
 	private readonly IReviewHintSink _reviewHints;
 	private readonly WalkthroughCapture _walkthroughs;
 	private readonly IWorkflowRegistry _workflows;
@@ -96,6 +98,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 		_keybindings = registry?.Keybindings;
 		_sessions = registry?.Sessions ?? NoSessionPeers.Instance;
 		_agents = registry?.Agents ?? AgentConsultation.None;
+		_connectors = registry?.Connectors ?? ConnectorCalls.None;
 		_reviewHints = registry?.ReviewHints ?? ReviewHintSink.None;
 		_walkthroughs = registry?.Walkthroughs ?? WalkthroughCapture.None;
 		_workflows = registry?.Workflows ?? WorkflowRegistry.None;
@@ -113,7 +116,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 		string entries = registry is null
 			? OpenFileToolEntry + "," + IdeToolEntries
 			: string.Join(",", [
-				OpenFileToolEntry, SettingsToolEntries, SessionToolEntries, AgentToolEntries, ReviewHintToolEntries, WorkflowToolEntries, ScriptToolEntries,
+				OpenFileToolEntry, SettingsToolEntries, SessionToolEntries, AgentToolEntries, ConnectorToolEntries, ReviewHintToolEntries, WorkflowToolEntries, ScriptToolEntries,
 				BuildPromptToolEntry(), .. registry.ExposeIdeTools ? [IdeToolEntries] : Array.Empty<string>(),
 				LayoutToolEntries, CommandToolEntries, ThemeToolEntries,
 			]);
@@ -452,6 +455,12 @@ public sealed partial class McpServer : IAsyncDisposable {
 				break;
 			case "consultAgent":
 				await HandleConsultAgentAsync(responder, args, idRaw, ct).ConfigureAwait(false);
+				break;
+			case CallConnectorTool:
+				await HandleCallConnectorAsync(responder, args, idRaw, call, ct).ConfigureAwait(false);
+				break;
+			case ListConnectorsTool:
+				await HandleListConnectorsAsync(responder, idRaw, ct).ConfigureAwait(false);
 				break;
 			case "addReviewHint":
 				await HandleAddReviewHintAsync(responder, args, idRaw, ct).ConfigureAwait(false);

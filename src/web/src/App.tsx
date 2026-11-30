@@ -19,6 +19,7 @@ import { cardFocusContext, namedCard, type OwnedCard, setCardCollapsed } from ".
 import { copyActiveAgentCodeBlock } from "./agent/agent-code-copy";
 import { ownedTarget } from "./agent/agent-command-owner";
 import { toggleActiveAgentMermaid } from "./agent/agent-mermaid";
+import { scriptsArmed } from "./agent/agent-scripts-store";
 import { BackgroundStopPrompt } from "./agent/BackgroundStopPrompt";
 import { confirmStopBackgroundWork } from "./agent/background-guard";
 import { backgroundItemToOpen, backgroundTab } from "./agent/background-tab";
@@ -29,6 +30,7 @@ import {
   agentAuthenticationTerminalActive,
   agentPaneModel,
 } from "./agent/pane-store";
+import { registerScriptCommands, scriptPicker } from "./agent/script-commands";
 import { WorkflowRunStatus } from "./agent/WorkflowRunStatus";
 import { walkthroughFocusContext } from "./agent/walkthrough/walkthrough-page";
 import {
@@ -740,6 +742,7 @@ export default function App(): JSX.Element {
     setContext("navigationBackAvailable", session !== null && editor.nav.canBack(session));
     setContext("navigationForwardAvailable", session !== null && editor.nav.canForward(session));
     setContext("reviewAvailable", editor.parkedReviewCount() > 0);
+    setContext("scriptsArmed", scriptsArmed(session));
   });
   // Find-in-files results open through the editor controller (preview tab, cursor on the match's column).
   setSearchOpener((session, match, focus) =>
@@ -1719,6 +1722,9 @@ export default function App(): JSX.Element {
         );
         editor.openAgentTab(context.session, kind, path, "navigation");
       }),
+      registerScriptCommands((session, path) =>
+        editor.openAgentTab(session, "script", path, "navigation"),
+      ),
       registerCommand(CommandIds.toggleAgentToolOutput, toggleAgentToolOutput),
       registerCommand(CommandIds.toggleAgentMermaidPreview, () => toggleActiveAgentMermaid()),
       registerCommand(CommandIds.copyAgentCodeBlock, () => copyActiveAgentCodeBlock()),
@@ -2262,6 +2268,15 @@ export default function App(): JSX.Element {
           <CredentialPrompt
             prompt={prompt()}
             onClose={() => dismissCredentialPrompt(prompt().session)}
+          />
+        )}
+      </Show>
+      <Show when={scriptPicker()}>
+        {(picker) => (
+          <ChoicePicker
+            picker={picker()}
+            onPick={(id) => picker().settle(id)}
+            onClose={() => picker().settle(null)}
           />
         )}
       </Show>

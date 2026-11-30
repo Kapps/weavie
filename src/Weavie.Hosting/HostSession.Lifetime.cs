@@ -24,7 +24,7 @@ public sealed partial class HostSession {
 		// process still rooted there). Keep it off the calling UI thread.
 		await DisposeStepAsync(failures, "shell processes", () => Task.Run(() => Shells.Dispose())).ConfigureAwait(false);
 		await DisposeStepAsync(failures, "agent", () => Agent.DisposeAsync().AsTask()).ConfigureAwait(false);
-		await DisposeStepAsync(failures, "capability registry", () => _registry.DisposeAsync().AsTask()).ConfigureAwait(false);
+		await DisposeStepAsync(failures, "capability registry", () => Registry.DisposeAsync().AsTask()).ConfigureAwait(false);
 		await DisposeStepAsync(
 			failures, "file activity drain",
 			() => FileActivity.DrainAsync(CancellationToken.None)).ConfigureAwait(false);

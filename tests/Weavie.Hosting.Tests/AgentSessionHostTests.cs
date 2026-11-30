@@ -525,6 +525,7 @@ public sealed partial class AgentSessionHostTests {
 				Keybindings = new KeybindingStore(commandRegistry, dir.Combine("keybindings.json"), enableWatcher: false),
 				Sessions = NoSessionPeers.Instance,
 				Agents = AgentConsultation.None,
+				Connectors = Weavie.Core.Connectors.ConnectorCalls.None,
 				ReviewHints = ReviewHintSink.None,
 				Walkthroughs = new WalkthroughCapture(fileSystem, dir.Path, _ => false),
 				Workflows = WorkflowRegistry.None,

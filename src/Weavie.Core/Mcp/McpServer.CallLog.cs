@@ -5,7 +5,8 @@ using Weavie.Core.Scripts;
 
 namespace Weavie.Core.Mcp;
 
-// Every tool call is recorded against its grant's call log: tool, command id, outcome and duration, never arguments.
+// Every tool call is recorded against its grant's call log: tool, command id, outcome, duration and a connector call's
+// usage, never arguments.
 public sealed partial class McpServer {
 	private const string ToolErrorTail = ",\"isError\":true}";
 
@@ -22,7 +23,7 @@ public sealed partial class McpServer {
 			string? command = tool == RunCommandTool && parameters.ValueKind == JsonValueKind.Object && parameters.TryGetProperty("arguments", out var args)
 				? args.GetStringOrNull("id")
 				: null;
-			call.Calls.Record(new ScriptCall(tool, command, outcome.Ok, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds));
+			call.Calls.Record(new ScriptCall(tool, command, outcome.Ok, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, call.Usage));
 		}
 	}
 

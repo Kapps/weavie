@@ -3,6 +3,7 @@ using Weavie.Core;
 using Weavie.Core.Agents;
 using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
+using Weavie.Core.Connectors;
 using Weavie.Core.Credentials;
 using Weavie.Core.Diagnostics;
 using Weavie.Core.FileSystem;
@@ -58,6 +59,9 @@ public sealed record HostServices : IDisposable {
 
 	/// <summary>Resolves embedded agents' requests to consult another configured agent.</summary>
 	public required AgentConsultation AgentConsultation { get; init; }
+
+	/// <summary>Runs connector calls through the host's one helper agent.</summary>
+	public required ConnectorCalls Connectors { get; init; }
 
 	/// <summary>The installed ACP catalog and official registry operations.</summary>
 	public required IAcpAgentCatalog AcpAgents { get; init; }
@@ -173,6 +177,7 @@ public sealed record HostServices : IDisposable {
 			AgentModels = agentModels,
 			WorkflowRoles = new WorkflowRoleStore(new LocalFileSystem(), WeaviePaths.WorkflowRolesFile),
 			AgentConsultation = new AgentConsultation(agentProviders, agentModels),
+			Connectors = new ConnectorCalls(settings, agentProviders, TimeProvider.System),
 			AcpAgents = acpAgents,
 			AcpSessions = acpSessions,
 			Inference = inference,
@@ -194,8 +199,9 @@ public sealed record HostServices : IDisposable {
 		};
 	}
 
-	/// <summary>Stops model probes and the settings/keybinding watchers; called once the hosts are torn down.</summary>
+	/// <summary>Stops the connector helper, model probes and the settings/keybinding watchers; called once the hosts are torn down.</summary>
 	public void Dispose() {
+		Connectors.DisposeAsync().AsTask().GetAwaiter().GetResult();
 		AgentModels.Dispose();
 		Keybindings.Dispose();
 		Settings.Dispose();

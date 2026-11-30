@@ -110,7 +110,7 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 			Outcome = ScriptRunOutcome.Succeeded,
 			Output = "ok",
 			DroppedBytes = 7,
-			Calls = [new ScriptCall("runCommand", "weavie.tab.close", true, 12)],
+			Calls = [new ScriptCall("runCommand", "weavie.tab.close", true, 12, null)],
 			Wakes = ["look"],
 		};
 		var script = new ArmedScript {

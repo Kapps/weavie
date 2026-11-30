@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using System.Text.Json;
 using Weavie.Core.Agents;
+using Weavie.Core.Connectors;
 using Weavie.Core.Sessions;
 using Weavie.Workflows;
 
@@ -49,6 +50,7 @@ public sealed partial class McpServer {
 		public ISessionPeers Sessions => key.Item1.Sessions;
 		public AgentBlockChannel Blocks => key.Item1.Channel;
 		public IRegistryCallLog Calls => key.Item1.Calls;
+		public ConnectorUsage? Usage { get; set; }
 		public void BeginCompletionResponse() => _response = key.Item1.BeginCompletionResponse();
 
 		public void Dispose() {

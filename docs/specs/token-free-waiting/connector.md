@@ -1,6 +1,6 @@
 # Connector command: build design
 
-Status: design, nothing built. Layer 3 of the [brief](brief.md), built with the [armed scripts design](design.md).
+Status: steps 11–14 built on the host; the script tab row and the e2e spec remain. Layer 3 of the [brief](brief.md), built with the [armed scripts design](design.md).
 Written from reading the code, plus measurements against the real Claude adapter. Items marked **Open** are the
 user's to decide.
 
@@ -106,14 +106,16 @@ arguments and see the result's shape.
 
 - **First call for a tool** runs in the base session itself, alone, and returns `cold: true`. Later calls fork.
   There is no made-up warm-up call, because a call with invented arguments could have side effects.
-- **Readiness.** `IConnectorDialect.ReadinessAsync(session, tool, ct)` returns the connector's state and server.
+- **Readiness.** `IConnectorDialect.StatusAsync(session, ct)` lists the connectors with no model; shared code picks
+  the one whose tool prefix the tool starts with.
   Shared code polls it every 100 ms until connected, a final state, or the caller's deadline.
 - **Prompt.** Weavie serializes the arguments: "Call the tool `{tool}` exactly once with exactly the JSON input
   below, copied verbatim. Call no other tool. When it returns, reply DONE." followed by the input.
-- **Check.** At the permission request, `dialect.IsTarget(toolCall, tool)` and structural equality of `rawInput`
+- **Check.** At the permission request, `dialect.IsTarget(toolCall, tool)` (Claude: `_meta.claudeCode.toolName`) and structural equality of `rawInput`
   with the asked-for arguments. A match is allowed once; anything else is rejected. The tool has not run yet.
 - **Result.** The completed tool update's content. A failed status is the tool-error case.
-- **Cancel.** `session/cancel` as soon as the result is captured, then `session/close`.
+- **Cancel.** A fork's turn gets `session/cancel` as soon as the result is captured, then `session/close`. The base's
+  turn runs to its end: forks of a base ending in a cancelled turn read only the system prompt from cache.
 
 ## Permissions
 
@@ -176,6 +178,15 @@ claude-agent-acp 0.113.0, Haiku 5.5, effort low, helper mode `default`, empty fo
 | Base, first call | finished | 49,987 | 26,512 | 0.0061 | 4.1 |
 | Fork, turn left to finish | finished | 54,044 | 1,307 | 0.00085 | 2.1 |
 | Fork, cancelled at the result | cancelled | 27,532 | 0 | 0.00031 | 1.5 |
+
+Through `ConnectorCalls`' helper, same adapter and profile:
+
+| Call | Ended | Read from cache | Written | Cost (USD) | Seconds |
+|---|---|---|---|---|---|
+| Base, first call | finished | 58,941 | 30,419 | 0.0069 | 3.4 |
+| Fork | cancelled | 44,810 | 968 | 0.00068 | 2.0 |
+| Fork | cancelled | 44,810 | 1,145 | 0.00071 | 2.4 |
+| Fork of a base cancelled at its result | cancelled | 14,391 | 31,412 | 0.0065 | 2.0 |
 
 - In `default` mode every connector call raised a permission request with the tool's exact input and the options
   `allow_once`, `allow_always`, `reject_once`.

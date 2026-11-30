@@ -170,12 +170,12 @@ export interface EditorController {
   /** Reveals a file in `session`'s preview tab (a review surfacing its first file). */
   revealFile(session: ClientSession, path: string, line: number | undefined): void;
   /**
-   * Opens one of `session`'s agent cards or background tasks as a read-only, live tab; a background open never
+   * Opens one of `session`'s agent cards, background tasks or scripts as a read-only, live tab; a background open never
    * takes the editor from what the user is doing in it.
    */
   openAgentTab(
     session: ClientSession,
-    kind: AgentCardKind | "task",
+    kind: AgentCardKind | "task" | "script",
     path: string,
     intent: "navigation" | "background",
   ): void;

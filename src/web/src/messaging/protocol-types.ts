@@ -581,6 +581,18 @@ export interface ScriptCall {
   commandId: string | null;
   ok: boolean;
   durationMs: number;
+  /** What a `callConnector` call's turn spent; null for every other call. */
+  usage: ScriptCallUsage | null;
+}
+
+/** A connector call's tokens, cost (null when the agent reports none) and model. */
+export interface ScriptCallUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cachedReadTokens: number;
+  cachedWriteTokens: number;
+  cost: { amount: number; currency: string } | null;
+  model: string;
 }
 
 /** One kept run; `outcome` is null while it runs. */
@@ -597,7 +609,7 @@ export interface ScriptRun {
   wakes: string[];
 }
 
-/** The `scripts/detail {id}` response: one script's full record, runs oldest first. */
+/** The `scripts/detail {id}` response: one script's full record, runs oldest first, and how many runs are kept. */
 export interface ScriptDetail {
   id: string;
   name: string;
@@ -609,6 +621,7 @@ export interface ScriptDetail {
   nextRunAtMs: number | null;
   failure: string | null;
   runs: ScriptRun[];
+  keptRuns: number;
 }
 
 /** A live script an unload would pause. */

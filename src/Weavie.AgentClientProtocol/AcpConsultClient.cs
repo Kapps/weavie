@@ -106,7 +106,7 @@ internal sealed class AcpConsultClient {
 
 			var (stopReason, _) = await _connection.PromptAsync(
 				new JsonArray(AcpContent.Text(EmbeddedAgentGuidance.ConsultInstructions + "\n\n" + request.Prompt)), ct).ConfigureAwait(false);
-			return Complete(stopReason, Model(controls, request.Model), controls);
+			return Complete(stopReason, AcpConfigurationOptions.Model(controls) ?? request.Model, controls);
 		} catch (OperationCanceledException) {
 			throw;
 		} catch (AcpAuthenticationRequiredException) {
@@ -134,17 +134,8 @@ internal sealed class AcpConsultClient {
 
 		string title = parameters.TryGetProperty("toolCall", out var tool) ? tool.GetStringOrEmpty("title") : string.Empty;
 		lock (_gate) _denied.Add(title.Length > 0 ? title : "an unnamed action");
-		string? reject = parameters.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Array
-			? options.EnumerateArray()
-				.OrderBy(option => option.GetStringOrNull("kind") == "reject_once" ? 0 : 1)
-				.FirstOrDefault(option => option.GetStringOrNull("kind") is "reject_once" or "reject_always")
-				.GetStringOrNull("optionId")
-			: null;
-		_ = _connection.RespondAsync(id, reject is null ? AcpContent.Cancelled() : AcpContent.Selected(reject));
+		_ = _connection.RespondAsync(id, AcpPermissionOptions.Reject(parameters));
 	}
-
-	private static string Model(IReadOnlyList<AgentControlAxis> controls, string requested) =>
-		controls.FirstOrDefault(control => control.Category == "model")?.Value ?? requested;
 
 	private static string AdvertisedModels(IReadOnlyList<AgentControlAxis> controls) =>
 		controls.FirstOrDefault(control => control.Category == "model") is { } model

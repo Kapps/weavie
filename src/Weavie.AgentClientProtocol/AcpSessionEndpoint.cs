@@ -6,7 +6,7 @@ namespace Weavie.AgentClientProtocol;
 // The process generation stays private to the endpoint and the connection, so a conversation cannot compare one.
 internal sealed class AcpSessionEndpoint(
 	AcpJsonRpcConnection connection, long generation,
-	Action<JsonElement> notification, Action<AcpClientRequest> request, Action<Exception> fault) {
+	Action<JsonElement> notification, Action<AcpClientRequest> request, Action<Exception> fault) : IAcpSessionRequests {
 	private readonly Lock _gate = new();
 	private Task<bool> _opening = Task.FromResult(false);
 	private volatile bool _retired;
@@ -39,6 +39,8 @@ internal sealed class AcpSessionEndpoint(
 
 	internal Task<JsonElement> RequestAsync(string method, JsonObject parameters, CancellationToken ct) =>
 		connection.RequestForEndpointAsync(method, Address(parameters), this, generation, null, ct);
+	Task<JsonElement> IAcpSessionRequests.RequestAsync(string method, JsonObject parameters, CancellationToken ct) =>
+		RequestAsync(method, parameters, ct);
 	internal Task NotifyAsync(string method, JsonObject parameters) =>
 		connection.NotifyAsync(method, Address(parameters), generation);
 	/// <summary>Cancels the session's running turn; a retired endpoint's process already ended it.</summary>

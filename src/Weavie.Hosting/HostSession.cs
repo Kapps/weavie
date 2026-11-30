@@ -36,10 +36,12 @@ namespace Weavie.Hosting;
 /// injected <see cref="IPtyLauncher"/>; a <c>HostCore</c> owns a set of exact-addressed session buses.
 /// </summary>
 public sealed partial class HostSession : IAsyncDisposable {
-	private readonly CapabilityRegistryHost _registry;
 
 	/// <summary>Test seam for the device this session belongs to.</summary>
 	internal IDevice DeviceForTest { get; }
+
+	/// <summary>The session's capability registry.</summary>
+	internal CapabilityRegistryHost Registry { get; }
 
 	private readonly SessionEndpoint _endpoint;
 	private readonly MessageFeatureChannel _editorMessages;
@@ -213,7 +215,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 		var scriptPort = new ScriptPort(this);
 		_workflowRelease = CreateWorkflowRelease();
 		Workflow = CreateWorkflowRunner(fileSystem, settings, services.Workflow, agentProvider.Info, workspaceRoot);
-		var registry = _registry = new CapabilityRegistryHost(
+		var registry = Registry = new CapabilityRegistryHost(
 			AgentSessionCredential.Create(),
 			agentDiffPresenter,
 			[workspaceRoot],
@@ -229,6 +231,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 				Keybindings = services.Keybindings,
 				Sessions = owner.Peers,
 				Agents = services.AgentConsultation,
+				Connectors = services.Connectors,
 				ReviewHints = ReviewHints,
 				Walkthroughs = new WalkthroughCapture(fileSystem, workspaceRoot, Changes.HasPendingAgentLines),
 				Workflows = new SessionWorkflowRegistry(WorkflowCatalog, Workflow, services.Workflow.Roles),

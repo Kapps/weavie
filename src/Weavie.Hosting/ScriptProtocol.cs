@@ -1,3 +1,4 @@
+using Weavie.Core.Connectors;
 using Weavie.Core.Scripts;
 using Weavie.Hosting.Messaging;
 
@@ -10,13 +11,19 @@ internal static class ScriptProtocol {
 		script.Runs.Count == 0 ? null : script.Runs[^1].Started.ToUnixTimeMilliseconds(), script.NextRun?.ToUnixTimeMilliseconds(),
 		script.Failure, revision);
 
-	public static ScriptDetail Detail(ArmedScript script) => new(
+	public static ScriptDetail Detail(ArmedScript script, int keptRuns) => new(
 		script.Id, script.Name, script.Description, script.Script, script.IntervalSeconds, script.TimeLimitSeconds, State(script.State),
 		script.NextRun?.ToUnixTimeMilliseconds(), script.Failure,
 		[.. script.Runs.Select(run => new ScriptRunWire(
 			run.Started.ToUnixTimeMilliseconds(), run.Ended?.ToUnixTimeMilliseconds(), run.ExitCode,
 			run.Outcome is { } outcome ? Camel(outcome.ToString()) : null, run.Output, run.DroppedBytes,
-			[.. run.Calls.Select(call => new ScriptCallWire(call.Tool, call.CommandId, call.Ok, call.DurationMs))], run.Wakes))]);
+			[.. run.Calls.Select(Call)], run.Wakes))],
+		keptRuns);
+
+	private static ScriptCallWire Call(ScriptCall call) => new(call.Tool, call.CommandId, call.Ok, call.DurationMs,
+		call.Usage is { Tokens: var tokens } usage
+			? new ScriptUsageWire(tokens.InputTokens, tokens.OutputTokens, tokens.CachedInputTokens, tokens.CachedWriteTokens, usage.Cost, usage.Model)
+			: null);
 
 	public static ScriptSummary Summary(ArmedScript script) => new(script.Name, script.IntervalSeconds);
 
@@ -44,7 +51,7 @@ internal sealed record ScriptListItem(
 /// <summary>Asks for one script's full record.</summary>
 internal sealed record ScriptIdMessage(string Id);
 
-/// <summary>One script's full record: its text and its kept runs, oldest first.</summary>
+/// <summary>One script's full record: its text and its kept runs, oldest first, and how many runs are kept.</summary>
 internal sealed record ScriptDetail(
 	string Id,
 	string Name,
@@ -55,7 +62,8 @@ internal sealed record ScriptDetail(
 	string State,
 	long? NextRunAtMs,
 	string? Failure,
-	IReadOnlyList<ScriptRunWire> Runs);
+	IReadOnlyList<ScriptRunWire> Runs,
+	int KeptRuns);
 
 /// <summary>One kept run; <c>Outcome</c> is null while it runs.</summary>
 internal sealed record ScriptRunWire(
@@ -68,8 +76,12 @@ internal sealed record ScriptRunWire(
 	IReadOnlyList<ScriptCallWire> Calls,
 	IReadOnlyList<string> Wakes);
 
-/// <summary>One registry call a run made.</summary>
-internal sealed record ScriptCallWire(string Tool, string? CommandId, bool Ok, long DurationMs);
+/// <summary>One registry call a run made; <c>Usage</c> is a connector call's spend.</summary>
+internal sealed record ScriptCallWire(string Tool, string? CommandId, bool Ok, long DurationMs, ScriptUsageWire? Usage);
+
+/// <summary>What a connector call's turn spent; <c>Cost</c> is null for an agent that reports none.</summary>
+internal sealed record ScriptUsageWire(
+	long InputTokens, long OutputTokens, long CachedReadTokens, long CachedWriteTokens, ConnectorCost? Cost, string Model);
 
 /// <summary>A live script an action that would pause it names.</summary>
 internal sealed record ScriptSummary(string Name, long? EverySeconds);

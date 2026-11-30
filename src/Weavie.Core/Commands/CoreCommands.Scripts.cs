@@ -5,15 +5,43 @@ public static partial class CoreCommands {
 	/// <summary>Stops one of the session's armed scripts by id.</summary>
 	public const string StopScript = "weavie.script.stop";
 
-	private static void RegisterScripts(CommandRegistry registry) => registry.Register(new CommandDefinition {
-		Id = StopScript,
-		Title = "Stop Script",
-		RunsIn = CommandLocation.Core,
-		OnTimeout = OperationSeverity.ActionFailed,
-		Category = "Agent",
-		Description = "Stop one of the session's armed scripts, by its 'id' from listScripts; a running run is killed.",
-		Aliases = ["stop script", "disarm script", "kill script"],
-		When = "scriptsArmed",
-		ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"The script's id; required\"}}",
-	});
+	/// <summary>Picks one of the session's scripts and opens its tab.</summary>
+	public const string ShowScripts = "weavie.script.show";
+
+	/// <summary>Opens one of the session's scripts in its tab, by id.</summary>
+	public const string OpenScript = "weavie.script.open";
+
+	private static void RegisterScripts(CommandRegistry registry) {
+		registry.Register(new CommandDefinition {
+			Id = StopScript,
+			Title = "Stop Script",
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
+			Category = "Agent",
+			Description = "Stop one of the session's armed scripts, by its 'id' from listScripts; a running run is killed.",
+			Aliases = ["stop script", "disarm script", "kill script"],
+			When = "scriptsArmed",
+			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"The script's id; required\"}}",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = ShowScripts,
+			Title = "Show Scripts",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Pick one of the session's armed scripts and open its description, script text and runs in an editor tab.",
+			Aliases = ["armed scripts", "script runs", "script output"],
+			When = "scriptsArmed",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = OpenScript,
+			Title = "Open Script",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Open one of the session's scripts, by id, in an editor tab.",
+			ShowInPalette = false,
+			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"The script's id; required\"}}",
+		});
+	}
 }

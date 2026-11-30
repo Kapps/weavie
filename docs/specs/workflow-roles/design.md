@@ -366,7 +366,7 @@ edge.
 | When | Where it surfaces | Wording |
 | --- | --- | --- |
 | `agent` and `role` on one step | `validateWorkflow`; the *Unavailable* row | `a step takes agent or role, not both` |
-| a role or pinned agent on a terminal provider | composer *Unavailable*; command failure | `Stage "requirements" runs on role "planner", but Claude Code runs in a terminal, where a stage can't choose its model; run the workflow in a native agent session.` |
+| a role or pinned agent on a terminal provider | composer *Unavailable*; command failure | `Stage "interview" runs on role "planner", but Claude Code runs in a terminal, where a stage can't choose its model; run the workflow in a native agent session.` |
 | a pinned agent, or a role saved with another provider's agent | same | `Stage "x" runs on role "planner" of provider codex-acp, so workflow w runs only in codex-acp sessions; this session runs claude-acp.` |
 | a role needs a model and the provider offers none | same | `Stage "requirements" runs on role "planner", but <Name> offers no model to choose.` |
 | a role has nothing saved (command start) | command failure; no run, no worktree | `Workflow spec-driven can't start: role "planner" has no agent for claude-acp sessions. Ask the user which model and options each of these roles should use; never choose for them. Claude Agent offers fable, opus. Then save each with weavie.workflow.setRole (role, provider "claude-acp", agent) and start the workflow again.` The agent reads this, so it tells it to ask, not to pick. |

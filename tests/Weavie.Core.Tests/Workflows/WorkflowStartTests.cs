@@ -168,7 +168,7 @@ public sealed class WorkflowStartTests : IDisposable {
 
 		Assert.Equal(new WorkflowSuggestion.Chosen("alpha"), suggestion);
 		var request = provider.LastRequest!;
-		Assert.Equal(("builder", 5), (request.Evidence.GetProperty("role").GetString(), request.Evidence.GetProperty("prompts").GetArrayLength()));
+		Assert.Equal(("builder", 6), (request.Evidence.GetProperty("role").GetString(), request.Evidence.GetProperty("prompts").GetArrayLength()));
 		Assert.Equal(["Alpha: For hard work", "Beta"], request.Question.Choices.Select(choice => choice.Description));
 		Assert.Equal(new WorkflowSuggestion.Unchanged(), await suggester.SuggestRoleAsync(definition, "builder", [models[0]], _dir.Path, 0.8, CancellationToken.None));
 		Assert.Equal(new WorkflowSuggestion.Unchanged(), await suggester.SuggestRoleAsync(definition, "builder", null, _dir.Path, 0.8, CancellationToken.None));

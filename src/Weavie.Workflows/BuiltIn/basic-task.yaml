@@ -29,7 +29,8 @@ stages:
           prompt: >
             Review the branch's changes against its base, the repository's own instructions, and the
             task below. Write each finding to review.md under {{run.documents}} with its severity (bug,
-            warn, or nit), location, and status, and report that file as report. Change no code.
+            warn, or nit), location, and status, or that there are none, and report that file as
+            report. Change no code.
 
             {{run.prompt}}
         then:
@@ -58,8 +59,19 @@ stages:
           ask: Does {{recheck.report}} list a bug or warn finding that is still open?
           choices:
             clean: done
+            open: escalate
+
+      - id: escalate
+        run:
+          prompt: >
+            {{recheck.report}} still lists an open bug or warn after your fix. Tell me which, and why
+            the fix did not hold.
+        then:
+          ask: Fix them again, or open the pull request with them listed?
+          by: user
+          choices:
             fix: address
-          limit: 1
+            proceed: done
 
   - id: draft-pr
     outputs:

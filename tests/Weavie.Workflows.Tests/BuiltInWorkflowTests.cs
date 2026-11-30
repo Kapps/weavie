@@ -61,22 +61,24 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 	}
 
 	[Fact]
-	public void OpenFindingsLoopThroughAddressAndRecheckUntilTheLimitAsksTheUser() {
+	public void OnlyABugOrWarnStillOpenAfterTheFixAsksTheUser() {
 		var run = Decide(Complete(Decide(Changed("bug fix", "none"), "yes"), new { report = new[] { _report } }), "fix");
 		Assert.Equal("address", run.Stage);
 
-		run = Complete(run, new { });
-		Assert.Equal("recheck", run.Stage);
-		run = Decide(Complete(run, new { report = new[] { _report } }), "fix");
-		Assert.Equal("address", run.Stage);
+		var rechecked = Complete(Complete(run, new { }), new { report = new[] { _report } });
+		Assert.Equal("recheck", rechecked.Stage);
+		var clean = Decide(rechecked, "clean");
+		Assert.Equal(("draft-pr", null), (clean.Stage, clean.Asked));
 
-		run = Decide(Complete(Complete(run, new { }), new { report = new[] { _report } }), "fix");
-		Assert.NotNull(run.Asked);
-		Assert.Equal("draft-pr", _machine.Answer(run, "clean", "").Run.Stage);
+		run = Complete(Decide(rechecked, "open"), new { });
+		Assert.Equal("escalate", run.Stage);
+		Assert.Equal(["fix", "proceed"], run.Asked!.Choices);
+		Assert.Equal("address", _machine.Answer(run, "fix", "").Run.Stage);
+		Assert.Equal("draft-pr", _machine.Answer(run, "proceed", "").Run.Stage);
 	}
 
 	[Fact]
-	public void SpecDrivenAsksOnceForTheDesignThenBuildsEachTaskAndReviewsWithoutAnotherQuestion() {
+	public void SpecDrivenAsksOnceForTheDesignThenBuildsEachTaskAndFixesFindingsBeforeTheDraft() {
 		_machine = Machine("spec-driven");
 		string design = _dir.WriteFile("documents/design.md", "why"), requirements = _dir.WriteFile("documents/requirements.md", "what");
 		var run = Complete(Started(), new { });
@@ -89,9 +91,12 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 
 		run = Complete(Complete(run, new { }), new { });
 		Assert.Equal("review", run.Stage);
+		run = Decide(Complete(run, new { report = new[] { _report } }), "fix");
+		Assert.Equal("address", run.Stage);
+		run = Complete(run, new { });
+		Assert.Equal("recheck", run.Stage);
 		run = Decide(Complete(run, new { report = new[] { _report } }), "clean");
-		Assert.Null(run.Asked);
-		Assert.Equal("draft-pr", run.Stage);
+		Assert.Equal(("draft-pr", null), (run.Stage, run.Asked));
 		Assert.Equal("watch", Decide(Complete(run, new { pr = Pr }), "no").Stage);
 	}
 }

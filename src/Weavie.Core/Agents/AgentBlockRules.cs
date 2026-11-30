@@ -105,8 +105,15 @@ public static partial class AgentBlockRules {
 		if (current is null || current.Chart is null && current.Table is null) return null;
 		var next = current with { Title = request.Title ?? current.Title, UpdatedAtMs = nowMs };
 		if (request.Chart is { } chart) return current.Chart is null ? null : next with { Chart = chart };
-		if (request.Table is { } table) return current.Table is not { } previous ? null
-			: next with { Table = table with { FirstRowId = previous.FirstRowId + previous.Rows.Count } };
+		if (request.Table is { } table) {
+			if (current.Table is not { } previous) return null;
+			return next with {
+				Table = table with {
+					FirstRowId = previous.FirstRowId + previous.Rows.Count,
+					ReplacementCount = previous.ReplacementCount + 1,
+				}
+			};
+		}
 		var append = request.Append!;
 		int keep = append.Keep;
 		// Validation saw the block as it was then; an update applied since may have changed its shape.

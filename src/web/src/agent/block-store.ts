@@ -22,7 +22,7 @@ export interface TableView {
 export interface TableLayout {
   anchor?: number;
   heights: Partial<
-    Record<AgentDisplay["tableView"], { width: number; height: number; endRowId: number }>
+    Record<AgentDisplay["tableView"], { width: number; height: number; replacementCount: number }>
   >;
 }
 

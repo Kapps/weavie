@@ -140,45 +140,67 @@ test("Inspector shows active filters, clears empty results and preserves the gri
   await expect(block.locator(".agent-table-inspected")).toContainText("Record 1");
 });
 
-test("a wrapped grid keeps its filtered frame when rows arrive in Inspector", async ({ page }) => {
+test("a filtered grid keeps its frame through rolling turnover and releases it on replacement", async ({
+  page,
+}) => {
+  const tall = Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join("\n");
   const { surface } = await showTable(page, "live-filter-frame", [
     ["Short", "A single line"],
-    ["Tall", Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join("\n")],
+    ["Tall", tall],
   ]);
   const block = await openTableTab(surface);
-  const body = block.locator(".agent-table-body");
-  const height = () => body.evaluate((el) => el.getBoundingClientRect().height);
-  await expect.poll(height).toBe(270);
-  await filterName(block, "Short");
-  await expect(block.locator(".agent-table-row")).toHaveCount(1);
-  await expect.poll(height).toBe(270);
-  await block.getByRole("button", { name: "Inspector", exact: true }).click();
-  await submitAcpDraft(
-    surface,
-    'block:codex:updateBlock:{"id":"records","append":{"rows":[["New","New row"]],"keep":3}}',
-  );
-  await expect(block.locator(".agent-table-filter-summary")).toContainText("1 of 3 rows");
-  await block.getByRole("button", { name: "Reading", exact: true }).click();
-  await expect(block.locator(".agent-table-row")).toHaveCount(1);
-  await expect.poll(height).toBe(270);
-
-  const replace = (rows: string[][]) =>
+  const height = () =>
+    block.locator(".agent-table-body").evaluate((el) => el.getBoundingClientRect().height);
+  const mode = (name: string) => block.getByRole("button", { name, exact: true }).click();
+  const update = (change: object) =>
     submitAcpDraft(
       surface,
-      `block:codex:updateBlock:${JSON.stringify({ id: "records", table: { columns, rows } })}`,
+      `block:codex:updateBlock:${JSON.stringify({ id: "records", ...change })}`,
     );
-  await filterName(block, "");
-  await replace([
-    ["Short", "Replaced"],
-    ["Tall", longNotes],
-  ]);
-  await expect(block.locator(".agent-table-row").first()).toContainText("Replaced");
+  const append = (row: string[], keep: number) => update({ append: { rows: [row], keep } });
+  const replace = (rows: string[][]) => update({ table: { columns, rows } });
+  const matches = block.locator(".agent-table-filter-summary");
+  const row = block.locator(".agent-table-row");
   await expect.poll(height).toBe(270);
   await filterName(block, "Short");
-  await expect(block.locator(".agent-table-row")).toHaveCount(1);
+  await expect(row).toHaveCount(1);
   await expect.poll(height).toBe(270);
-  await replace([["Short", "Only record"]]);
-  await expect(block.locator(".agent-table-row")).toHaveText(/Only record/);
+  await mode("Inspector");
+  await append(["New", "New row"], 3);
+  await expect(matches).toContainText("1 of 3 rows");
+  await mode("Reading");
+  await expect(row).toHaveCount(1);
+  await expect.poll(height).toBe(270);
+
+  await filterName(block, "");
+  await replace([
+    ["Tall", tall],
+    ["Short", "Replaced"],
+  ]);
+  await expect(row.last()).toContainText("Replaced");
+  await expect.poll(height).toBe(270);
+  await filterName(block, "Short");
+  await expect(row).toHaveCount(1);
+  await expect.poll(height).toBe(270);
+  await mode("Inspector");
+  await append(["Short 2", "A single line"], 2);
+  await expect(matches).toContainText("2 of 2 rows");
+  await append(["Tall 2", tall], 2);
+  await expect(matches).toContainText("1 of 2 rows");
+  await mode("Reading");
+  await expect(row).toHaveText(/Short 2/);
+  await expect.poll(height).toBe(270);
+
+  await mode("Inspector");
+  await replace([
+    ["Short replacement", "First"],
+    ["Tiny", "Second"],
+  ]);
+  await expect(block.locator(".agent-table-inspected")).toContainText("Short replacement");
+  await append(["Short final", "Last"], 2);
+  await expect(block.locator(".agent-table-inspected")).toContainText("Short final");
+  await mode("Reading");
+  await expect(row).toHaveText(/Short final/);
   await expect.poll(height).toBeLessThan(270);
 });
 

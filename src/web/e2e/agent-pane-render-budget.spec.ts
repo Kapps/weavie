@@ -132,6 +132,7 @@ test("scrolling an open finding back into view takes its chart and table sizes f
           series: [{ name: "Calls", points: [["read", 12]] }],
         },
         table: {
+          replacementCount: 0,
           firstRowId: 0,
           columns: [{ name: "Sample", type: "number" }],
           rows: Array.from({ length: 30 }, (_, n) => [n]),
@@ -246,6 +247,7 @@ test("a rolling Sheet sizes incoming timestamps without reformatting retained of
         id,
         title: "Timings",
         table: {
+          replacementCount: 0,
           firstRowId,
           columns,
           rows: Array.from({ length: 2000 }, (_, i) =>

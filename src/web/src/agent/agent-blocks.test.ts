@@ -164,6 +164,7 @@ describe("live table column widths", () => {
     const minimum = (firstRowId: number, ...values: number[]) =>
       widths.tracks(
         {
+          replacementCount: 0,
           firstRowId,
           columns: [{ name: "Count", type: "number" }],
           rows: values.map((n) => [n]),
@@ -237,6 +238,7 @@ describe("block selections", () => {
       id: "errors",
       title: "Errors",
       table: {
+        replacementCount: 0,
         firstRowId: 0,
         columns: [
           { name: "time", type: "time" },

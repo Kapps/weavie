@@ -504,7 +504,9 @@ protected override void OnCommitBlock(AcpConversationState state, AgentBlockOper
 - The host assigns consecutive record IDs. Appending preserves the IDs of retained rows, including
   duplicates. Replacing the table starts a new range.
 - The transcript and tab each remember their first visible grid record and unfiltered frame size.
-  Switching between Reading and Sheet keeps that record in sight even when row heights differ.
+  A filtered grid keeps its measured height through rolling appends, even after every original row
+  has aged out. A full replacement increments the table’s replacement count and retires that measurement.
+  Switching between Reading and Sheet keeps the first visible record in sight even when row heights differ.
 - Each column filters from the button beside its name (`AgentTableFilter.tsx`): a phrase the cell must
   contain, and the column's eight most common values to pick from. A selection's text names the filters.
 - `level` cells take `--warn`, `--bad`, `--dim`. `time` cells render in local time.

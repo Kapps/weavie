@@ -118,6 +118,14 @@ public sealed class AgentBlockTests {
 		Assert.Equal(2, updated.Table!.FirstRowId);
 		var replaced = Update(updated, new() { Id = "t", Table = table });
 		Assert.Equal(5, replaced.Table!.FirstRowId);
+
+		var turnover = Update(updated, append).Table!;
+		var replacement = Update(shown, new() { Id = "t", Table = table });
+		Assert.Equal(replacement.Table!.FirstRowId, turnover.FirstRowId);
+		Assert.Equal(0, turnover.ReplacementCount);
+		Assert.Equal(1, replacement.Table.ReplacementCount);
+		Assert.Equal(1, Update(replacement, append).Table!.ReplacementCount);
+		Assert.Equal(2, Update(replacement, new() { Id = "t", Table = table }).Table!.ReplacementCount);
 	}
 
 	[Fact]

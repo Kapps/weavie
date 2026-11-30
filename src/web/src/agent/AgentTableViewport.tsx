@@ -30,7 +30,7 @@ export function AgentTableViewport(props: {
     if (!grid || props.filtered || !rect().height) return;
     props.layout.heights[props.mode] = {
       ...rect(),
-      endRowId: props.table.firstRowId + props.table.rows.length,
+      replacementCount: props.table.replacementCount,
     };
   });
   const cover = () => Math.min(headerHeight(), rect().height / 2);
@@ -89,11 +89,11 @@ export function AgentTableViewport(props: {
     const sample = props.layout.heights[props.mode];
     const measured =
       sample &&
-      props.table.firstRowId < sample.endRowId &&
+      props.table.replacementCount === sample.replacementCount &&
       (!rect().width || sample.width === rect().width)
         ? sample.height
         : 0;
-    // Retained wrapped rows keep their measured frame. New rows can raise its single-line minimum.
+    // Appends keep the measured frame and can raise its single-line minimum.
     return `clamp(${measured}px, calc(var(--agent-table-header-height) + ${props.table.rows.length} * var(--agent-table-single-line)), var(--agent-table-viewport))`;
   };
   return (

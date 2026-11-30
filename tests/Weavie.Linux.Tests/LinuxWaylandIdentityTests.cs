@@ -60,18 +60,8 @@ public sealed class LinuxWaylandIdentityTests {
 				}
 			});
 
-			// 2026-08-21 04:35 and 04:41 UTC, runs
-			// https://github.com/Kapps/weavie/actions/runs/32447336985/job/96669255485 and
-			// https://github.com/Kapps/weavie/actions/runs/32447666278/job/96670244185 (PR #615, unrelated
-			// diff) — timed out here twice in a row, distinct from the compositor-handshake case
-			// WaitForCompositorAsync above already fixed (that gate passed cleanly both times): the app
-			// itself (dbus-run-session + the full GTK4/WebKitGTK boot) didn't publish its Wayland app id
-			// within 15s. This isn't a blind wait papering over a hang — `appIdPublished` is a real,
-			// specific signal (a stdout line the app itself emits), and two back-to-back misses on the
-			// same budget is evidence the budget is simply too tight for a cold GTK4/WebKitGTK boot under
-			// CI load, not that the app is stuck. Widened to 30s, mirroring the same calibration already
-			// applied to the compositor wait above — recalibrating a real signal's budget against measured
-			// need, not a safety net hiding a failure.
+			// On CI the app publishes its id in about a quarter of a second (441 boots, 2026-11-30), so 30s means
+			// it hung; the failure lists every process and the app's output to show where.
 			Task completed;
 			try {
 				completed = await Task.WhenAny(appIdPublished.Task, app.WaitForExitAsync())

@@ -73,9 +73,9 @@ public sealed class ReviewChapterService {
 		Run? run;
 		lock (_gate) run = _running;
 		if (run is null) return;
-		run.Cancel();
-		// Back to files now, while the reader acts: the run unwinds later, after whatever they chose next.
+		// Back to files now, while the reader acts, and before the run unwinds and reports it.
 		ShowFiles(run.Review);
+		run.Cancel();
 	}
 
 	/// <summary>Shows why a plan can't be asked for, as a failed run does.</summary>

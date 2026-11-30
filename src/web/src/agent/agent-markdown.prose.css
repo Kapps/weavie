@@ -118,6 +118,10 @@
   background: transparent;
 }
 
+.agent-markdown pre:is(.mermaid-pending, .mermaid-source) {
+  overflow-y: hidden;
+}
+
 .agent-markdown pre.mermaid-pending {
   color: var(--dim);
 }

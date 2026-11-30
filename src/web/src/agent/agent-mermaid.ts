@@ -40,35 +40,36 @@ export function mountAgentMermaid(
   const pending = root.querySelectorAll<HTMLElement>("pre.mermaid-pending");
   if (pending.length === 0) return;
   const cache = detachedDiagrams();
-  let blocks = cache.get(template);
+  const blocks = cache.get(template) ?? [];
+  cache.delete(template);
+  for (const [index, block] of blocks.entries()) pending[index]!.replaceWith(block);
+
   let current = true;
   onCleanup(() => {
     current = false;
-    if (blocks === undefined) return;
-    for (const block of blocks) block.remove();
-    cache.set(template, blocks);
-  });
-
-  if (blocks !== undefined) {
-    cache.delete(template);
-    for (const [index, block] of blocks.entries()) pending[index]!.replaceWith(block);
-    return;
-  }
-
-  let started = false;
-  const hydrate = (): void => {
-    started = true;
-    void hydrateMermaid(root, () => current).then((result) => {
-      if (!current) return;
-      blocks = result.map(installAgentMermaid);
+    if (blocks.length === 0) return;
+    // The row hands focus to its scroller during cleanup, while its controls are still attached.
+    queueMicrotask(() => {
+      for (const block of blocks) block.remove();
+      cache.set(template, blocks);
     });
+  });
+  if (blocks.length === pending.length) return;
+
+  const [hydrating, setHydrating] = createSignal(false);
+  const hydrate = async (): Promise<void> => {
+    setHydrating(true);
+    const result = await hydrateMermaid(root, () => current && !row?.scrolling());
+    if (!current) return;
+    for (const block of result) blocks.push(installAgentMermaid(block));
+    setHydrating(false);
   };
-  if (row === undefined) hydrate();
+  if (row === undefined) void hydrate();
   else
     createEffect(() => {
-      if (started || row.scrolling()) return;
+      if (blocks.length === pending.length || hydrating() || row.scrolling()) return;
       // A wheel step can mount this row one frame before the browser delivers its scroll event.
-      const frame = requestAnimationFrame(hydrate);
+      const frame = requestAnimationFrame(() => void hydrate());
       onCleanup(() => cancelAnimationFrame(frame));
     });
 }

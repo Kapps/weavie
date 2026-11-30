@@ -21,6 +21,20 @@ async function showTable(page: Page, title: string, rows: string[][]) {
   return { surface, block };
 }
 
+async function openTableTab(surface: Locator) {
+  await surface
+    .locator(".agent-entry-block")
+    .getByRole("button", { name: "Open", exact: true })
+    .click();
+  return surface.page().locator(".agent-blocks-tab .agent-table");
+}
+
+async function filterName(block: Locator, phrase: string) {
+  await block.getByRole("button", { name: "Filter Name", exact: true }).click();
+  await block.page().getByRole("searchbox", { name: "Name contains" }).fill(phrase);
+  await block.page().keyboard.press("Escape");
+}
+
 function firstVisible(block: Locator): Promise<number> {
   return block.locator(".agent-table-body").evaluate((body) => {
     const top = body.querySelector(".agent-table-head")!.getBoundingClientRect().bottom;
@@ -42,11 +56,7 @@ test("live appends retain the same duplicate record and replacements retire it",
   ];
   const { surface } = await showTable(page, "table-live-record", rows);
   // New prompts scroll the original card offscreen. Keep reading the live table in its editor tab.
-  await surface
-    .locator(".agent-entry-block")
-    .getByRole("button", { name: "Open", exact: true })
-    .click();
-  const block = page.locator(".agent-blocks-tab .agent-table");
+  const block = await openTableTab(surface);
   await block.getByRole("button", { name: "Expand row 3", exact: true }).click();
   await block.getByRole("button", { name: "Inspector", exact: true }).click();
   await block.locator(".agent-table-record").nth(2).click();
@@ -106,12 +116,7 @@ test("Inspector shows active filters, clears empty results and preserves the gri
   const height = () =>
     block.locator(".agent-table-body").evaluate((el) => el.getBoundingClientRect().height);
   const unfiltered = await height();
-  const filter = async (phrase: string) => {
-    await block.getByRole("button", { name: "Filter Name", exact: true }).click();
-    await page.getByRole("searchbox", { name: "Name contains" }).fill(phrase);
-    await page.keyboard.press("Escape");
-  };
-  await filter("Record 102");
+  await filterName(block, "Record 102");
   await expect(block.locator(".agent-table-row")).toHaveCount(1);
   await mode("Inspector");
   await expect(block.locator(".agent-table-filter-summary")).toContainText(
@@ -119,7 +124,7 @@ test("Inspector shows active filters, clears empty results and preserves the gri
   );
   await mode("Sheet");
   expect(await height()).toBe(unfiltered);
-  await filter("absent");
+  await filterName(block, "absent");
   await mode("Inspector");
   await expect(block.locator(".agent-table-inspected")).toHaveText("No matching rows");
   await expect(block.locator(".agent-table-filter-summary")).toContainText("0 of 102 rows");
@@ -128,11 +133,53 @@ test("Inspector shows active filters, clears empty results and preserves the gri
   await expect(block.locator(".agent-table-inspected")).toContainText("Record 1");
   await expect(block.getByRole("button", { name: "Inspector", exact: true })).toBeFocused();
   await mode("Reading");
-  await filter("Record 50");
+  await filterName(block, "Record 50");
   await mode("Inspector");
   await runCommand(page, "Clear Table Filters");
   await expect(block.locator(".agent-table-filter-summary")).toHaveCount(0);
   await expect(block.locator(".agent-table-inspected")).toContainText("Record 1");
+});
+
+test("a wrapped grid keeps its filtered frame when rows arrive in Inspector", async ({ page }) => {
+  const { surface } = await showTable(page, "live-filter-frame", [
+    ["Short", "A single line"],
+    ["Tall", Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join("\n")],
+  ]);
+  const block = await openTableTab(surface);
+  const body = block.locator(".agent-table-body");
+  const height = () => body.evaluate((el) => el.getBoundingClientRect().height);
+  await expect.poll(height).toBe(270);
+  await filterName(block, "Short");
+  await expect(block.locator(".agent-table-row")).toHaveCount(1);
+  await expect.poll(height).toBe(270);
+  await block.getByRole("button", { name: "Inspector", exact: true }).click();
+  await submitAcpDraft(
+    surface,
+    'block:codex:updateBlock:{"id":"records","append":{"rows":[["New","New row"]],"keep":3}}',
+  );
+  await expect(block.locator(".agent-table-filter-summary")).toContainText("1 of 3 rows");
+  await block.getByRole("button", { name: "Reading", exact: true }).click();
+  await expect(block.locator(".agent-table-row")).toHaveCount(1);
+  await expect.poll(height).toBe(270);
+
+  const replace = (rows: string[][]) =>
+    submitAcpDraft(
+      surface,
+      `block:codex:updateBlock:${JSON.stringify({ id: "records", table: { columns, rows } })}`,
+    );
+  await filterName(block, "");
+  await replace([
+    ["Short", "Replaced"],
+    ["Tall", longNotes],
+  ]);
+  await expect(block.locator(".agent-table-row").first()).toContainText("Replaced");
+  await expect.poll(height).toBe(270);
+  await filterName(block, "Short");
+  await expect(block.locator(".agent-table-row")).toHaveCount(1);
+  await expect.poll(height).toBe(270);
+  await replace([["Short", "Only record"]]);
+  await expect(block.locator(".agent-table-row")).toHaveText(/Only record/);
+  await expect.poll(height).toBeLessThan(270);
 });
 
 test("choosing another record starts at its first field", async ({ page }) => {

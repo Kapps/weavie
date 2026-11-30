@@ -94,28 +94,6 @@ export function visibleRowIds(
   return ids;
 }
 
-/** Prose gets a larger share of available width, with a readable minimum for sideways scrolling in wide tables. */
-export function tableColumns(table: AgentTable, sheet: boolean) {
-  const gutter = `calc(var(--icon-button-size) + ${String(table.rows.length).length + 1}ch)`;
-  const tracks = table.columns.map((column, index) => {
-    const scalar = column.type === "time" || column.type === "number";
-    const values = column.type === "time" && !sheet ? table.rows.slice(0, 1) : table.rows;
-    const length = values.reduce(
-      (longest, row) => Math.max(longest, cellText(table, index, row[index] ?? null).length),
-      0,
-    );
-    const weight = Math.max(8, Math.min(Math.max(length, column.name.length), 48));
-    const minimum = sheet && scalar ? Math.max(8, length + 2) : Math.min(weight, 11);
-    return { minimum: `calc(${minimum}ch + 12px)`, weight };
-  });
-  return {
-    template: [
-      gutter,
-      ...tracks.map(({ minimum, weight }) => `minmax(${minimum}, ${weight}fr)`),
-    ].join(" "),
-    minimum: `calc(${[gutter, ...tracks.map((track) => track.minimum)].join(" + ")})`,
-  };
-}
 export function compareCells(
   left: AgentBlockValue | undefined,
   right: AgentBlockValue | undefined,

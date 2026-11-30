@@ -7,6 +7,7 @@ import { tableHeightEstimate } from "./agent-block-layout";
 import { chartRangeSelection, wholeBlockSelection } from "./agent-block-selection";
 import { chartOption } from "./agent-charts";
 import { sourceRect } from "./agent-crop";
+import { TableColumnWidths } from "./agent-table-columns";
 import { commonValues, describeFilters, noFilter, passesFilter } from "./agent-table-model";
 
 const chart: AgentChart = {
@@ -154,6 +155,25 @@ describe("agent blocks", () => {
       block: { key: blockKey("fake", null, "errors"), kind: "table" },
     });
     expect(estimateEntrySize(entry)).toBe(tableHeightEstimate);
+  });
+});
+
+describe("live table column widths", () => {
+  it("fits the widest surviving number after trims, skipped updates and replacement", () => {
+    const widths = new TableColumnWidths();
+    const minimum = (firstRowId: number, ...values: number[]) =>
+      widths.tracks(
+        {
+          firstRowId,
+          columns: [{ name: "Count", type: "number" }],
+          rows: values.map((n) => [n]),
+        },
+        true,
+      ).minimum;
+    expect(minimum(0, 1_234_567_890_123, -12_345_678_901, 7)).toContain("15ch + 12px");
+    expect(minimum(1, -12_345_678_901, 7, 6)).toContain("14ch + 12px");
+    expect(minimum(3, 6, 1, 2)).toContain("8ch + 12px");
+    expect(minimum(6, 123_456_789)).toContain("11ch + 12px");
   });
 });
 

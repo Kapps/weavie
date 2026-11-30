@@ -2,10 +2,12 @@ import { type Accessor, createRoot, createSignal, type Setter, type Signal } fro
 import type { AgentBlockRecord, AgentDisplay, ClientSession } from "../bridge";
 import { createSessionOwnedResource } from "../messaging/session-owned-state";
 import { blockKey } from "./AgentPaneIdentity";
+import { TableColumnWidths } from "./agent-table-columns";
 import type { ColumnFilter, TableSort } from "./agent-table-model";
 
 /** Presentation and record selections shared by every surface showing this transcript table. */
 export interface TableView {
+  columns: TableColumnWidths;
   layouts: { transcript: TableLayout; tab: TableLayout };
   mode: Signal<AgentDisplay["tableView"] | null>;
   expanded: Signal<number | null>;
@@ -20,7 +22,7 @@ export interface TableView {
 export interface TableLayout {
   anchor?: number;
   heights: Partial<
-    Record<AgentDisplay["tableView"], { width: number; height: number; count: number }>
+    Record<AgentDisplay["tableView"], { width: number; height: number; endRowId: number }>
   >;
 }
 
@@ -111,6 +113,7 @@ export function tableView(session: ClientSession, entryId: string): TableView | 
       setSort,
       filters,
       setFilters,
+      columns: new TableColumnWidths(),
       layouts: { transcript: { heights: {} }, tab: { heights: {} } },
       mode: createSignal<AgentDisplay["tableView"] | null>(null),
       expanded: createSignal<number | null>(null),

@@ -1,6 +1,6 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
-import { createSignal, For, type JSX, onCleanup } from "solid-js";
-import type { AgentDisplay } from "../bridge";
+import { createEffect, createSignal, For, type JSX, onCleanup } from "solid-js";
+import type { AgentDisplay, AgentTable } from "../bridge";
 import { observedRowHeight } from "./AgentPaneLayout";
 import type { TableLayout } from "./block-store";
 
@@ -12,7 +12,7 @@ export interface TableNavigation {
 /** A bounded table viewport. One measured item includes the row and any open details. */
 export function AgentTableViewport(props: {
   rows: readonly number[];
-  total: number;
+  table: AgentTable;
   filtered: boolean;
   header?: JSX.Element;
   mode: AgentDisplay["tableView"];
@@ -26,6 +26,13 @@ export function AgentTableViewport(props: {
   let restore = grid ? props.layout.anchor : undefined;
   const [headerHeight, setHeaderHeight] = createSignal(0);
   const [rect, setRect] = createSignal({ width: 0, height: 0 });
+  createEffect(() => {
+    if (!grid || props.filtered || !rect().height) return;
+    props.layout.heights[props.mode] = {
+      ...rect(),
+      endRowId: props.table.firstRowId + props.table.rows.length,
+    };
+  });
   const cover = () => Math.min(headerHeight(), rect().height / 2);
   const virtualizer = createVirtualizer<HTMLDivElement, HTMLDivElement>({
     get count() {
@@ -46,12 +53,6 @@ export function AgentTableViewport(props: {
         for (const entry of entries) {
           const { inlineSize, blockSize } = entry.borderBoxSize[0]!;
           if (entry.target === viewport) {
-            if (grid && !props.filtered && blockSize > 0)
-              props.layout.heights[props.mode] = {
-                width: inlineSize,
-                height: blockSize,
-                count: props.total,
-              };
             const size = { width: inlineSize, height: blockSize };
             setRect(size);
             notify(size);
@@ -86,10 +87,14 @@ export function AgentTableViewport(props: {
   const reserve = () => {
     if (!props.filtered) return undefined;
     const sample = props.layout.heights[props.mode];
-    if (sample && sample.count === props.total && (!rect().width || sample.width === rect().width))
-      return `${sample.height}px`;
-    // A mode first opened with filters has no measurement yet. Reserve a line per source row up to the frame height.
-    return `min(var(--agent-table-viewport), calc(var(--agent-table-header-height) + ${props.total} * var(--agent-table-single-line)))`;
+    const measured =
+      sample &&
+      props.table.firstRowId < sample.endRowId &&
+      (!rect().width || sample.width === rect().width)
+        ? sample.height
+        : 0;
+    // Retained wrapped rows keep their measured frame. New rows can raise its single-line minimum.
+    return `clamp(${measured}px, calc(var(--agent-table-header-height) + ${props.table.rows.length} * var(--agent-table-single-line)), var(--agent-table-viewport))`;
   };
   return (
     <div

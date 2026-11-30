@@ -9,13 +9,7 @@ import { AgentTableViewport, type TableNavigation } from "./AgentTableViewport";
 import { ownOnFocus } from "./agent-command-owner";
 import { agentDisplay } from "./agent-display";
 import { type FocusedTable, tableFocusContext, tableModes } from "./agent-table-commands";
-import {
-  cellText,
-  describeFilters,
-  tableColumns,
-  tableLevel,
-  visibleRowIds,
-} from "./agent-table-model";
+import { cellText, describeFilters, tableLevel, visibleRowIds } from "./agent-table-model";
 import { tableSelection } from "./agent-table-selection";
 import type { TableLayout, TableView } from "./block-store";
 import type { AgentSelection } from "./composer-state";
@@ -51,7 +45,9 @@ export function AgentTable(props: {
       filters(),
     ),
   );
-  const tracks = createMemo(() => tableColumns(props.table, mode() === "sheet"));
+  const tracks = createMemo(() =>
+    mode() === "inspector" ? undefined : props.view.columns.tracks(props.table, mode() === "sheet"),
+  );
   const selection = tableSelection(props, rows, filters);
   const [focused, setFocused] = createSignal<number | null>(null);
   const activeId = createMemo(() => {
@@ -180,8 +176,8 @@ export function AgentTable(props: {
       class="agent-table"
       data-mode={mode()}
       style={{
-        "--agent-table-columns": tracks().template,
-        "--agent-table-min-width": tracks().minimum,
+        "--agent-table-columns": tracks()?.template,
+        "--agent-table-min-width": tracks()?.minimum,
       }}
       ref={selection.bind}
       onFocusIn={takeFocus}
@@ -246,7 +242,7 @@ export function AgentTable(props: {
               <div class="agent-table-inspector">
                 <AgentTableViewport
                   rows={ids()}
-                  total={props.table.rows.length}
+                  table={props.table}
                   layout={props.layout}
                   mode={current}
                   filtered={false}
@@ -267,7 +263,7 @@ export function AgentTable(props: {
           ) : (
             <AgentTableViewport
               rows={ids()}
-              total={props.table.rows.length}
+              table={props.table}
               layout={props.layout}
               mode={current}
               bind={(nav) => (navigation = nav)}

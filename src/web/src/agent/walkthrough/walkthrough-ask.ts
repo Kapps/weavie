@@ -1,3 +1,4 @@
+import type { ClientSession } from "../../bridge";
 import { runCommandInSessionWithFeedback } from "../../commands/registry";
 import { CommandIds } from "../../commands/types";
 import { quoteOf } from "../../editor/selection-excerpt";
@@ -17,8 +18,8 @@ export interface AskPlace {
 
 /** Send for a selection in a walkthrough: a side conversation forked from the working agent, anchored there. */
 export const askFrom =
-  (at: AskPlace): SelectionSend =>
-  (session, selection, comment) => {
+  (session: ClientSession, at: AskPlace): SelectionSend =>
+  (selection, comment) => {
     const id = nextId("walkthrough");
     void runCommandInSessionWithFeedback(session, CommandIds.askAgentAside, {
       question: comment,

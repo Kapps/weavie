@@ -80,7 +80,7 @@ export interface AgentTranscriptEntry {
     | { id: string; key: string; kind: "chart" | "table" | "finding" | "walkthrough" }
     | undefined;
   /** The finding a finding-updated row says changed. */
-  findingId?: string;
+  findingUpdate?: { id: string; key: string };
   /** The dashboard a dashboard card shows, a block belongs to, or a block-added line points at. */
   dashboardId?: string;
 }

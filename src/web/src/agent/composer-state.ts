@@ -1,4 +1,4 @@
-import { type AgentAnchor, type ClientSession, registerSessionFeature } from "../bridge";
+import { type ClientSession, registerSessionFeature } from "../bridge";
 import { captureCommandUsage, slashUsageId } from "../commands/usage-store";
 import { persistSessionDraft, sessionDraft } from "../messaging/session-drafts";
 import {
@@ -189,29 +189,15 @@ const sentSelections = createSessionOwnedMap<
   { owner: ComposerOwner; selection: AgentSelection }
 >();
 
-/**
- * Sends `selection` under `comment` as its own prompt, placed by `anchor` when given, as the first prompt of its
- * card. Returns its submission id and the anchor it was sent with, or null when the session is gone; a refusal
- * attaches both to `owner` beside the reason.
- */
-export function sendSelection(
-  owner: ComposerOwner,
-  selection: AgentSelection,
-  comment: string,
-  place: Omit<AgentAnchor, "card"> | null,
-): { id: string; anchor: AgentAnchor | null } | null {
+/** Prepares a standalone comment and remembers which composer recovers it on refusal. */
+export function prepareSelection(owner: ComposerOwner, selection: AgentSelection, comment: string) {
   if (!isLive(owner)) return null;
   const id = nextId("submission");
   sentSelections.set(owner.session, id, {
     owner,
     selection: commentedSelection(selection, comment),
   });
-  const anchor = place === null ? null : { ...place, card: id };
-  publishAgent(owner, "submit", {
-    ...submission(id, comment, null, [selectionAttachment(selection)]),
-    anchor,
-  });
-  return { id, anchor };
+  return submission(id, comment, null, [selectionAttachment(selection)]);
 }
 
 export interface AgentInvocation {
@@ -424,6 +410,7 @@ function addAttachment(owner: ComposerOwner, attachment: AgentComposerAttachment
   update(owner, (state) => ({
     ...state,
     attachments: [...state.attachments, attachment],
+    replyOpen: state.replyOpen || (owner.key !== MAIN_COMPOSER && attachment.kind === "selection"),
     error: null,
   }));
 }

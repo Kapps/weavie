@@ -1,6 +1,7 @@
 import { type AgentAnchor, type ClientSession, invokeCommandInSession } from "../bridge";
 import type { CommandIds } from "../commands/types";
 import { captureCommandUsage } from "../commands/usage-store";
+import { notify } from "../notify/notify";
 import * as state from "./composer-state";
 
 export type {
@@ -35,8 +36,14 @@ export const sendAgentSelection = (
   selection: AgentSelection,
   comment: string,
   place: Omit<AgentAnchor, "card"> | null,
-): { id: string; anchor: AgentAnchor | null } | null =>
-  state.sendSelection(main(session), selection, comment, place);
+): { id: string; anchor: AgentAnchor | null } | null => {
+  const owner = main(session);
+  const submission = state.prepareSelection(owner, selection, comment);
+  if (submission === null) return null;
+  const anchor = place === null ? null : { ...place, card: submission.id };
+  state.publishAgent(owner, "submit", { ...submission, anchor });
+  return { id: submission.id, anchor };
+};
 
 type PreparedSubmission = NonNullable<ReturnType<typeof state.prepareSubmission>>;
 
@@ -58,6 +65,10 @@ function boxComposer(
     setError: (error: string) => state.setComposerError(owner, error),
     uploadImage: (blob: Blob) => state.uploadAgentImage(owner, blob),
     attachSelection: (selection: AgentSelection) => state.attachSelection(owner, selection),
+    sendSelection: (selection: AgentSelection, comment: string) => {
+      const submission = state.prepareSelection(owner, selection, comment);
+      if (submission !== null) deliver(owner, submission);
+    },
     captureImagePaste: (event: ClipboardEvent) => state.captureAgentImagePaste(event, owner),
     removeAttachment: (id: string) => state.removeComposerAttachment(owner, id),
     setOpen: (open: boolean) => {
@@ -88,6 +99,40 @@ export const replyComposer = (session: ClientSession, conversationId: string): R
     () => {},
     (owner, submission) => state.publishAgent(owner, "replyAside", { conversationId, submission }),
   );
+
+/** Where a transcript selection is attached or sent as a standalone comment. */
+export function conversationSelections(
+  session: ClientSession,
+  aside: { id: string; unavailable: () => string | null } | undefined,
+) {
+  if (aside !== undefined) {
+    const composer = replyComposer(session, aside.id);
+    const available = (): boolean => {
+      const reason = aside.unavailable();
+      if (reason !== null) notify("warn", reason);
+      return reason === null;
+    };
+    return {
+      session,
+      unavailable: aside.unavailable,
+      attachSelection: (selection: AgentSelection) => {
+        if (available()) composer.attachSelection(selection);
+      },
+      sendSelection: (selection: AgentSelection, comment: string) => {
+        if (available()) composer.sendSelection(selection, comment);
+      },
+    };
+  }
+  return {
+    session,
+    unavailable: () => null,
+    attachSelection: (selection: AgentSelection) => attachAgentSelection(session, selection),
+    sendSelection: (selection: AgentSelection, comment: string) =>
+      sendAgentSelection(session, selection, comment, null),
+  };
+}
+
+export type ConversationSelections = ReturnType<typeof conversationSelections>;
 
 /**
  * The composer of a follow-up box keyed `key`: each prompt goes to the main conversation carrying `anchor`, its

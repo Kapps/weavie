@@ -48,14 +48,14 @@ async function stream(pane: AgentPane, count: number, itemId: string): Promise<v
 }
 
 // Scrolls the way touch, momentum, and the scrollbar do: the engine moves, the pane only listens.
-function scrollBy(pane: Pane, delta: number): Promise<void> {
+function scrollBy(pane: AgentPane, delta: number): Promise<void> {
   return pane.body.evaluate((element, by) => {
     element.scrollTop += by;
   }, delta);
 }
 
 // Counts scroll events on the pane, each of which the virtualizer's listener reads one position for.
-async function countScrollEvents(pane: Pane): Promise<() => Promise<number>> {
+async function countScrollEvents(pane: AgentPane): Promise<() => Promise<number>> {
   const counter = await pane.body.evaluateHandle((element) => {
     const state = { count: 0 };
     element.addEventListener("scroll", () => state.count++, { passive: true });
@@ -95,6 +95,64 @@ test("scrolling while reading reads only the scroll position @perf", async ({
   const report = describeSample(sample);
   expect(events, `every step must scroll\n${report}`).toBeGreaterThanOrEqual(FRAMES);
   expect(sample.reads, `the probe must still see Weavie's frames\n${report}`).toBeGreaterThan(0);
+});
+
+test("scrolling an open finding back into view takes its chart and table sizes from observers @perf", async ({
+  page,
+  openPanes,
+}) => {
+  await deferredPhase.run(page);
+  const id = "timing";
+  const pane = await openPanes({
+    findings: [
+      ...history,
+      {
+        providerId: "acp",
+        type: "item-completed",
+        turnId: "last",
+        itemId: "pin",
+        itemType: "block",
+        category: "finding",
+        blockId: id,
+      },
+    ],
+  });
+  await expect(page.getByText("Answer 59", { exact: true })).toBeVisible();
+  pane.host.publishSession(pane.session.address, "agent", "block", {
+    providerId: "acp",
+    generation: 1,
+    revision: 1,
+    block: {
+      id,
+      title: "Timings",
+      finding: {
+        chart: {
+          kind: "bar",
+          x: { type: "category" },
+          series: [{ name: "Calls", points: [["read", 12]] }],
+        },
+        table: {
+          columns: [{ name: "Sample", type: "number" }],
+          rows: Array.from({ length: 30 }, (_, n) => [n]),
+        },
+      },
+    },
+  });
+  await pane.body.getByRole("button", { name: /Timings/ }).click();
+  const canvas = pane.body.locator(".agent-chart canvas").first();
+  await expect(canvas).toBeAttached();
+  await scrollBy(pane, -100_000);
+  await expect(canvas).toHaveCount(0);
+  const sample = await measureRender(page, 1, Infinity, async () => {
+    await scrollBy(pane, 100_000);
+    await expect(canvas).toBeAttached();
+    await expect(pane.body.locator(".agent-table-row").first()).toBeAttached();
+    await frames(page, 2);
+  });
+  const sizeReads = Object.entries(sample.apiReads).filter(([api]) =>
+    /^(?:offset|client)(?:Width|Height)$/.test(api),
+  );
+  expect(sizeReads, describeSample(sample)).toEqual([]);
 });
 
 test("output while reading costs a constant per update @perf", async ({ page, openPanes }) => {

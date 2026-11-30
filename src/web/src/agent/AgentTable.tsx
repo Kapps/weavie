@@ -205,11 +205,14 @@ export function AgentTable(props: {
               <button
                 type="button"
                 class="ui-button"
+                aria-label={option.label}
                 aria-pressed={mode() === option.mode}
                 title={`${option.label} View${liveKeyHint(option.command)}`}
                 onClick={() => setMode(option.mode)}
               >
-                {option.label}
+                <span class="ui-icon" aria-hidden="true">
+                  <option.icon />
+                </span>
               </button>
             )}
           </For>

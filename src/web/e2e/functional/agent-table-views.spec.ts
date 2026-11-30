@@ -51,6 +51,13 @@ test("long headers and records fit in Reading, Sheet, and Inspector", async ({ p
   const label = sort.locator(".agent-table-column-label");
   const height = (locator: Locator) =>
     locator.evaluate((element) => element.getBoundingClientRect().height);
+  const selector = block.getByRole("group", { name: "Table view" });
+  for (const name of ["Reading", "Sheet", "Inspector"]) {
+    const button = selector.getByRole("button", { name, exact: true });
+    await expect(button.locator("svg")).toBeVisible();
+    await expect(button).toHaveText("");
+    await expect(button).toHaveAttribute("title", `${name} View`);
+  }
   await expect(block.getByRole("button", { name: "Reading", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",

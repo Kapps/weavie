@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Review;
+using Weavie.Core.Review.Chapters;
 
 namespace Weavie.Core.Changes;
 
@@ -190,6 +191,7 @@ public sealed partial class SessionChangeTracker {
 	[JsonSerializable(typeof(StoredHistory))]
 	[JsonSerializable(typeof(StoredPatches))]
 	[JsonSerializable(typeof(ReviewMetadata))]
+	[JsonSerializable(typeof(ReviewChapters))]
 	[JsonSerializable(typeof(string))]
 	private sealed partial class ChangeTrackerJson : JsonSerializerContext;
 }

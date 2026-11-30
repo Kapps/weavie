@@ -423,7 +423,7 @@ public sealed partial class HostCore {
 
 	/// <summary>
 	/// Keeps a whole file: advances its review baseline to current (no disk write) so it leaves the review set for
-	/// good — the file-scoped analogue of keep-all, sharing <see cref="SessionChangeTracker.KeepFile"/>.
+	/// good — the file-scoped analogue of keep-all, sharing <see cref="SessionChangeTracker.KeepFiles"/>.
 	/// </summary>
 	private void KeepFile(HostSession session, JsonElement root) {
 		string path = root.GetStringOrEmpty("path");
@@ -431,7 +431,7 @@ public sealed partial class HostCore {
 			return;
 		}
 
-		session.Changes.KeepFile(path);
+		session.Changes.KeepFiles([path]);
 		PushReviewActionToWeb(session, [path]);
 	}
 

@@ -34,7 +34,7 @@ public sealed class SessionChangeTrackerCloseTests {
 		var tracker = Tracker(files, persistence);
 		tracker.StartReview(Review, ReviewTestChanges.Seed(files, File, "old\n"));
 		if (decision == "hunk") Assert.True(tracker.KeepHunk(File, new(1, 2), new(1, 2), "proposal"));
-		if (decision == "file") tracker.KeepFile(File);
+		if (decision == "file") tracker.KeepFiles([File]);
 		if (decision is "rejected" or "undone") tracker.RevertFile(File);
 		if (decision == "undone") Assert.True(tracker.UndoLastRevert().Acted);
 		string disk = files.ReadAllText(File);
@@ -97,11 +97,11 @@ public sealed class SessionChangeTrackerCloseTests {
 		ReviewTestChanges.AgentEdit(tracker, files, File, "proposal\n");
 		if (currentExists) ReviewTestChanges.AgentEdit(tracker, files, empty, "");
 		else AgentDelete(tracker, files, empty);
-		tracker.KeepFile(File);
+		tracker.KeepFiles([File]);
 		Assert.True(tracker.CanUndoKeep);
 		Assert.Equal(2, tracker.TurnChanges().Count);
 
-		tracker.KeepFile(empty);
+		tracker.KeepFiles([empty]);
 		Assert.Empty(tracker.TurnChanges());
 		Assert.False(tracker.CanUndoKeep);
 		Assert.Equal(currentExists, files.FileExists(empty));
@@ -120,7 +120,7 @@ public sealed class SessionChangeTrackerCloseTests {
 		var tracker = Tracker(files, persistence);
 		ReviewTestChanges.AgentEdit(tracker, files, File, "proposal\n");
 		ReviewTestChanges.AgentEdit(tracker, files, other, "other proposal\n");
-		tracker.KeepFile(File);
+		tracker.KeepFiles([File]);
 		Assert.True(tracker.UndoLastKeep().Acted);
 		files.WriteAllText(other, "other old\n");
 		tracker.RecordHandEdit(other, "other old\n");
@@ -143,7 +143,7 @@ public sealed class SessionChangeTrackerCloseTests {
 		ReviewTestChanges.AgentEdit(tracker, files, File, "proposal\n");
 		var request = tracker.BeginReviewRequest();
 		if (explicitClose) tracker.CloseReview();
-		else tracker.KeepFile(File);
+		else tracker.KeepFiles([File]);
 		ReviewTestChanges.AgentEdit(tracker, files, File, "next proposal\n");
 
 		Assert.NotNull(tracker.ReplaceReview(Review, [ReviewTestChanges.Seed(files, File, "old\n")], request));

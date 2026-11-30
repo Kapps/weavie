@@ -48,27 +48,11 @@ subtler than a PR thread, but not invisible.
 
 ## 2. Review guide
 
-Turns a diff into a reading path: named groups of related hunks, in dependency order, with attention flags.
+Turns a diff into a reading path: the files grouped into named chapters, read bottom-up, each with what to know
+before reading it. Designed in [review-chapters.md](review-chapters.md): one model call makes the plan when a review
+opens, the plan is saved, and new files are placed without moving the rest. A code graph and attention flags were
+tried and left out; that spec says why.
 
-**Noise is the main risk, tokens a minor one.** Flag only the two or three outliers worth slowing down on — never a
-gradient over every file. Groups reorder the file list rather than add annotations; reasons live behind hover.
-Small diffs get no guide. The model runs once per diff revision on PR / Diff Against reviews or on demand — never
-per agent turn — and sees hunk headers and changed symbols, not the full diff. Wrong groupings mislead, so ship in
-two phases:
-
-1. **Phase 1, zero tokens:** deterministic reading order + outlier flags.
-2. **Phase 2, only if phase 1 leaves the want:** model grouping.
-
-- **Deterministic first.** Changed hunks; a dependency graph over *changed symbols only* from the running
-  language servers (references/call hierarchy — never a workspace walk); signals: caller fan-out, public/exported
-  surface changes, code changed without a test change, added branching, git churn. A file without a language
-  server reports that its dependency signal is missing; it is never guessed.
-- **Model second.** One typed ad-hoc inference call ([ad-hoc-inference.md](../concepts/ad-hoc-inference.md))
-  per diff revision groups hunks by intent ("Add retry policy", "Thread it through 4 callers", "Mechanical
-  rename"), orders the groups, and gives a one-line reason per score. Output is validated: every hunk in exactly
-  one group, nothing invented; a failed validation is surfaced.
-- **Surface.** Groups become review units (step, Keep/Revert a group); outlier flags show on the file map and
-  explain themselves through the hint popover; the file switcher follows reading order.
 - Use `weavie-architect` before building.
 
 ## 3. Changed since you looked

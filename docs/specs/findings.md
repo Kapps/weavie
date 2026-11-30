@@ -10,6 +10,14 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   always visible. A finding with evidence carries
   a + on its right edge; the card opens to that evidence
   below the title, at the same type size.
+- **Reading findings.** The first finding or correction after a main prompt or steer is highlighted as it arrives.
+  While following the agent, the pane holds that finding in view as output arrives. A pending request
+  brings the pane back to the latest output. A reader who scrolls elsewhere keeps their place.
+  The composer keeps keyboard focus. In the agent pane, Alt+Shift+Down and Alt+Shift+Up move through
+  the main transcript's findings in order, wrapping at either end. Each move closes the finding you leave
+  and opens the selected finding's evidence. Alt+Shift+Enter toggles that evidence.
+  The pane header's arrows and the card's evidence button show the effective
+  shortcuts on hover. Pressing or focusing a card selects it, as does following a finding mention.
 - **Evidence** is, in this order: a call path, a chart, a table, then the agent's markdown.
 - **A call path** is the code that runs, as numbered frames in the order it runs. A frame shows what runs there
   (its token), one sentence, its file and line, and a flag on the frame the finding turns on. The picked frame
@@ -21,7 +29,7 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   id and that sentence. Pressing it expands the latest title and evidence in that row. Each row opens and
   closes independently.
 - **A comment** steers from a finding. The button on the card's edge (*Comment on Finding*,
-  `weavie.agent.commentFinding`, unbound, owned by the card last pressed or focused) opens the
+  `weavie.agent.commentFinding`, unbound, targeting the highlighted main finding or the BTW finding last pressed or focused) opens the
   [comment box](acp-rich-content/design.md) on the whole finding; highlighting words in its evidence offers the
   selection toolbar. Send makes the comment its own prompt and Add to context attaches it to the next one. The
   agent reads `Finding "<title>" (<id>)`, over the highlighted words when there are any. The card stays mounted
@@ -106,7 +114,7 @@ sequenceDiagram
 - **Mentions.** Under a `FindingMentions` provider, which only the primary conversation's prose has,
   `AgentMarkdown` turns an `em` or `code` whose text is a finding id (`AgentPaneModel.findings`) into a button, and
   back when the finding leaves, without rendering the prose again. Pressing it runs `weavie.agent.showFinding`, which
-  shows the pane, opens the card and asks for its row once (`AgentPaneModel.reveal`, `takeReveal`).
+  shows the pane, opens the card and asks for its row once through the session’s finding navigation.
 - **Web.** A `finding` row is a transcript entry like any block's. `AgentFindingEntry` draws its card from the
   block's latest state alone, never the row's first title. Its mark comes from the `findingUpdate` rows of
   its conversation since the user last spoke (`AgentPaneModel.findingUpdated`), so no block records a turn. The

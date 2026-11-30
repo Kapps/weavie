@@ -29,6 +29,16 @@ export function AgentPaneBody(props: {
   onCleanup(() => setContext("agentBackgroundActive", false));
   createEffect(() => setContext("agentStripActive", props.model.cards().length > 0));
   onCleanup(() => setContext("agentStripActive", false));
+  createEffect(() =>
+    setContext("agentFindingsAvailable", props.model.findingNavigation.rows().length > 0),
+  );
+  createEffect(() =>
+    setContext("agentFindingExpandable", props.model.findingNavigation.expandable()),
+  );
+  onCleanup(() => {
+    setContext("agentFindingsAvailable", false);
+    setContext("agentFindingExpandable", false);
+  });
   let jumpToLatest = (): boolean => false;
   // Each transcript generation gets its own viewport, so /clear and Rewind carry no reading state across.
   const viewport = createMemo(

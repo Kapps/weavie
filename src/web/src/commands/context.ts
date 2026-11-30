@@ -49,6 +49,7 @@ export function paneFocusContext(el: Element | null): ContextOverrides {
     agentSelectionCommentFocused: el?.closest("[data-agent-selection-comment]") != null,
     terminalFocused:
       surface === "terminal" || (surface === null && (kind?.startsWith("terminal:") ?? false)),
+    agentAsideFocused: el?.closest("[data-agent-aside]") != null,
     agentFocused: surface === "structured-agent",
     agentPasteTargetFocused:
       surface === "structured-agent" && el?.closest("[data-agent-paste-target]") !== null,

@@ -1,7 +1,6 @@
 using System.Text.Json.Serialization;
-using Weavie.Core.Connectors;
 
-namespace Weavie.Core.Scripts;
+namespace Weavie.Scripts;
 
 /// <summary>Where an armed script is in its life.</summary>
 public enum ScriptState {
@@ -45,7 +44,21 @@ public enum ScriptRunOutcome {
 /// <param name="Ok">Whether the tool succeeded.</param>
 /// <param name="DurationMs">How long the call took, in milliseconds.</param>
 /// <param name="Usage">What a <c>callConnector</c> call's turn spent; otherwise null.</param>
-public sealed record ScriptCall(string Tool, string? CommandId, bool Ok, long DurationMs, ConnectorUsage? Usage);
+public sealed record ScriptCall(string Tool, string? CommandId, bool Ok, long DurationMs, ScriptCallUsage? Usage);
+
+/// <summary>What one <c>callConnector</c> call's turn spent.</summary>
+/// <param name="InputTokens">Input tokens.</param>
+/// <param name="OutputTokens">Output tokens.</param>
+/// <param name="CachedReadTokens">Input tokens read from the cache.</param>
+/// <param name="CachedWriteTokens">Input tokens written to the cache.</param>
+/// <param name="Cost">The turn's cost, or null for an agent that reports none.</param>
+/// <param name="Model">The model the turn ran on.</param>
+public sealed record ScriptCallUsage(long InputTokens, long OutputTokens, long CachedReadTokens, long CachedWriteTokens, ScriptCost? Cost, string Model);
+
+/// <summary>A cost an agent reported.</summary>
+/// <param name="Amount">The amount.</param>
+/// <param name="Currency">Its currency, e.g. <c>USD</c>.</param>
+public sealed record ScriptCost(decimal Amount, string Currency);
 
 /// <summary>One agent turn a script asked for, or Weavie asked for on its behalf.</summary>
 /// <param name="Id">The wake's own id, by which it leaves the saved queue once delivered.</param>

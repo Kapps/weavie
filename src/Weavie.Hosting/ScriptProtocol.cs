@@ -1,7 +1,6 @@
 using System.Text.Json;
-using Weavie.Core.Connectors;
-using Weavie.Core.Scripts;
 using Weavie.Hosting.Messaging;
+using Weavie.Scripts;
 
 namespace Weavie.Hosting;
 
@@ -21,10 +20,7 @@ internal static class ScriptProtocol {
 			[.. run.Calls.Select(Call)], run.Wakes))],
 		keptRuns);
 
-	private static ScriptCallWire Call(ScriptCall call) => new(call.Tool, call.CommandId, call.Ok, call.DurationMs,
-		call.Usage is { Tokens: var tokens } usage
-			? new ScriptUsageWire(tokens.InputTokens, tokens.OutputTokens, tokens.CachedInputTokens, tokens.CachedWriteTokens, usage.Cost, usage.Model)
-			: null);
+	private static ScriptCallWire Call(ScriptCall call) => new(call.Tool, call.CommandId, call.Ok, call.DurationMs, call.Usage);
 
 	public static ScriptSummary Summary(ArmedScript script) => new(script.Name, script.IntervalSeconds);
 
@@ -77,11 +73,7 @@ internal sealed record ScriptRunWire(
 	IReadOnlyList<string> Wakes);
 
 /// <summary>One registry call a run made; <c>Usage</c> is a connector call's spend.</summary>
-internal sealed record ScriptCallWire(string Tool, string? CommandId, bool Ok, long DurationMs, ScriptUsageWire? Usage);
-
-/// <summary>What a connector call's turn spent; <c>Cost</c> is null for an agent that reports none.</summary>
-internal sealed record ScriptUsageWire(
-	long InputTokens, long OutputTokens, long CachedReadTokens, long CachedWriteTokens, ConnectorCost? Cost, string Model);
+internal sealed record ScriptCallWire(string Tool, string? CommandId, bool Ok, long DurationMs, ScriptCallUsage? Usage);
 
 /// <summary>A live script an action that would pause it names.</summary>
 internal sealed record ScriptSummary(string Name, long? EverySeconds);

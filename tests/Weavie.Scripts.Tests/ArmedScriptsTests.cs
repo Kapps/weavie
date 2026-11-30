@@ -1,12 +1,7 @@
-using System.Text.Json;
-using Weavie.Core.Configuration;
-using Weavie.Core.FileSystem;
-using Weavie.Core.Scripts;
 using Xunit;
 
-namespace Weavie.Core.Tests.Scripts;
+namespace Weavie.Scripts.Tests;
 
-[Collection("Settings")]
 public sealed class ArmedScriptsTests : IAsyncLifetime {
 	private readonly ScriptFixture _fixture = new();
 
@@ -82,12 +77,12 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 		Assert.Equal((wake, script.Id), (Assert.Single(_fixture.Scripts.PendingWakes()), wake.ScriptId));
 		Assert.StartsWith("Script 'build' failed: exit 2 after 3 s; it is stopped.\n\nLast 64 KB of 68.4 KB:\n", wake.Text, StringComparison.Ordinal);
 		_fixture.Scripts.Deliver(sent => Assert.Equal([wake], sent));
-		Assert.Empty(new ArmedScriptStore(new LocalFileSystem(), _fixture.StorePath).Document.PendingWakes);
+		Assert.Empty(_fixture.Store.Document.PendingWakes);
 	}
 
 	[Fact]
 	public async Task OnlyTheConfiguredNumberOfRunsIsKept() {
-		using (var two = JsonDocument.Parse("2")) _fixture.Settings.Set(ScriptSettings.KeptRuns, two.RootElement);
+		_fixture.KeptRuns = 2;
 		await _fixture.ArmAsync("count", 1, 30);
 		for (int index = 0; index < 3; index++) {
 			var run = await _fixture.Process.NextAsync();
@@ -102,8 +97,7 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 	}
 
 	[Fact]
-	public void TheStore_RoundTripsScriptsRunsAndWakes() {
-		var store = new ArmedScriptStore(new LocalFileSystem(), _fixture.StorePath);
+	public void TheDocument_RoundTripsScriptsRunsAndWakes() {
 		var run = new ScriptRun {
 			Started = At(1),
 			Ended = At(2),
@@ -111,7 +105,7 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 			Outcome = ScriptRunOutcome.Succeeded,
 			Output = "ok",
 			DroppedBytes = 7,
-			Calls = [new ScriptCall("runCommand", "weavie.tab.close", true, 12, null)],
+			Calls = [new ScriptCall("runCommand", "weavie.tab.close", true, 12, null), new ScriptCall("callConnector", null, true, 40, new ScriptCallUsage(1, 2, 3, 4, new ScriptCost(0.5m, "USD"), "haiku"))],
 			Wakes = ["look"],
 		};
 		var script = new ArmedScript {
@@ -127,9 +121,9 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 			NextRun = null,
 			Runs = [run],
 		};
-		store.Save(new ArmedScriptsDocument([script], [new ScriptWake("w1", "id1", "n", 4, "look")]));
+		var saved = new ArmedScriptsDocument([script], [new ScriptWake("w1", "id1", "n", 4, "look")]);
 
-		var loaded = new ArmedScriptStore(new LocalFileSystem(), _fixture.StorePath).Document;
+		var loaded = ArmedScriptsDocument.Read(saved.Write());
 
 		var back = Assert.Single(loaded.Scripts);
 		Assert.Equal(script with { Runs = back.Runs }, back);
@@ -245,20 +239,6 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 	}
 
 	[Fact]
-	public async Task AScriptReArmingItsOwnName_InstallsItsSuccessor() {
-		var first = await _fixture.ArmAsync("self", 60, 30);
-		var running = await _fixture.Process.NextAsync();
-
-		using var armed = await _fixture.CallAsync(running.Launch.Token, "armScript",
-			"""{"name":"self","description":"re-armed","script":"echo again","interval":30,"timeLimitSeconds":30}""");
-
-		Assert.False(ScriptFixture.IsError(armed));
-		var next = await _fixture.Process.NextAsync();
-		Assert.NotEqual(first.Id, next.Launch.ScriptId);
-		Assert.Equal(("re-armed", ScriptState.Running), (_fixture.Script("self").Description, _fixture.Script("self").State));
-	}
-
-	[Fact]
 	public async Task ReArmingAFailedScript_DropsTheWakeItsFailureLeft() {
 		await _fixture.ArmAsync("build", null, 30);
 		(await _fixture.Process.NextAsync()).End(2);
@@ -271,7 +251,7 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 
 	[Fact]
 	public async Task ARewind_DropsTheWakesOfScriptsItCuts_EvenOnceTheirRowsArePruned() {
-		using (var one = JsonDocument.Parse("1")) _fixture.Settings.Set(ScriptSettings.KeptRuns, one.RootElement);
+		_fixture.KeptRuns = 1;
 		_fixture.Host.Turn = 3;
 		await _fixture.ArmAsync("late", null, 30);
 		(await _fixture.Process.NextAsync()).End(2);
@@ -306,7 +286,7 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 
 	[Fact]
 	public async Task ReArmingAName_DropsTheWakesOfItsPrunedEarlierRows() {
-		using (var one = JsonDocument.Parse("1")) _fixture.Settings.Set(ScriptSettings.KeptRuns, one.RootElement);
+		_fixture.KeptRuns = 1;
 		await _fixture.ArmAsync("build", null, 30);
 		(await _fixture.Process.NextAsync()).End(2);
 		await Wait.UntilAsync(() => _fixture.Scripts.PendingWakes().Count == 1);
@@ -386,7 +366,7 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 	public async Task AFailureAndItsWake_AreSavedInOneChange() {
 		List<(ScriptState State, int Wakes)> saved = [];
 		_fixture.Scripts.Changed += () => {
-			var document = new ArmedScriptStore(new LocalFileSystem(), _fixture.StorePath).Document;
+			var document = _fixture.Store.Document;
 			if (document.Scripts.Count > 0) lock (saved) saved.Add((document.Scripts[^1].State, document.PendingWakes.Count));
 		};
 		await _fixture.ArmAsync("build", null, 30);
@@ -416,19 +396,13 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 
 	[Fact]
 	public async Task AStopThatCannotBeSaved_SaysSo() {
-		if (OperatingSystem.IsWindows()) return;
 		var script = await _fixture.ArmAsync("poll", 60, 30);
 		await _fixture.Process.NextAsync();
-		string folder = Path.GetDirectoryName(_fixture.StorePath)!;
-		var mode = File.GetUnixFileMode(folder);
-		File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-		try {
-			var refused = await Assert.ThrowsAsync<ScriptException>(() => _fixture.Scripts.StopAsync(script.Id, CancellationToken.None));
+		_fixture.Store.FailSaves = true;
 
-			Assert.StartsWith("The script is stopped until Weavie restarts, but stopping it could not be saved: ", refused.Message, StringComparison.Ordinal);
-		} finally {
-			File.SetUnixFileMode(folder, mode);
-		}
+		var refused = await Assert.ThrowsAsync<ScriptException>(() => _fixture.Scripts.StopAsync(script.Id, CancellationToken.None));
+
+		Assert.Equal("The script is stopped until Weavie restarts, but stopping it could not be saved: Could not save armed scripts: the disk is full", refused.Message);
 	}
 
 	[Fact]
@@ -474,12 +448,12 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 
 		_fixture.Scripts.Deliver(_ => Assert.True(_fixture.Scripts.Wake(script, "two")));
 
-		Assert.Equal(["two"], new ArmedScriptStore(new LocalFileSystem(), _fixture.StorePath).Document.PendingWakes.Select(wake => wake.Text));
+		Assert.Equal(["two"], _fixture.Store.Document.PendingWakes.Select(wake => wake.Text));
 	}
 
 	[Fact]
 	public async Task OnlyTheConfiguredNumberOfEndedScriptsIsKept() {
-		using (var two = JsonDocument.Parse("2")) _fixture.Settings.Set(ScriptSettings.KeptRuns, two.RootElement);
+		_fixture.KeptRuns = 2;
 		foreach (string name in new[] { "a", "b", "c" }) {
 			await _fixture.ArmAsync(name, null, 30);
 			(await _fixture.Process.NextAsync()).End(0);

@@ -17,6 +17,7 @@ using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
+using Weavie.Scripts;
 using Weavie.Workflows;
 
 namespace Weavie.Core.Mcp;

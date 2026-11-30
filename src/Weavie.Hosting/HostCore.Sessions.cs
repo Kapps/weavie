@@ -9,12 +9,12 @@ using Weavie.Core.Editor;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Git;
 using Weavie.Core.Inference;
-using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Workflows;
 using Weavie.Core.Workspaces;
 using Weavie.Core.Worktrees;
 using Weavie.Hosting.Messaging;
+using Weavie.Scripts;
 using Weavie.Workflows;
 
 namespace Weavie.Hosting;

@@ -1,7 +1,6 @@
 using System.Globalization;
-using Weavie.Core.Mcp;
 
-namespace Weavie.Core.Scripts;
+namespace Weavie.Scripts;
 
 // One armed script's tick loop. Ticks are measured from each run's start; a tick during a live run is skipped, and the
 // first skip in a run wakes the agent once. A failure, Weavie's own included, ends the loop and wakes the agent with the
@@ -85,8 +84,8 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 		ScriptRunOutcome outcome;
 		string? failure = null;
 		try {
-			await using var grant = environment.Registry.CreateScriptGrant(new ScriptCaller(log, environment.Blocks));
-			var launch = new ScriptLaunch(script.Id, script.Script, environment.WorkingDirectory, environment.Registry.StreamableHttpUrl, grant.Credential.Token);
+			await using var credential = environment.Credentials.Mint(log);
+			var launch = new ScriptLaunch(script.Id, script.Script, environment.WorkingDirectory, credential.Environment);
 			var exit = await environment.Process.RunAsync(launch, output, run.Token).ConfigureAwait(false);
 			if (exit.StartFailure is { } startFailure) {
 				(outcome, failure) = (ScriptRunOutcome.Failed, $"could not start: {startFailure.Message}");

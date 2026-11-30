@@ -8,6 +8,12 @@ and anything it left running is killed then, as on Stop or the time limit; the r
 end, and a process that left the group holds it only until the run is stopped or passes its limit. An interval or
 time limit is at most 4,294,967 s (about 49 days).
 
+The engine (`ArmedScripts`, its runner, records and saved document) is the standalone `Weavie.Scripts` project, which
+references nothing else in the repo. It reaches the host only through its ports: `IScriptHost` (turns, wakes,
+notices), `IArmedScriptStore` (saving), `IScriptCredentials` (each run's credential) and `IScriptProcess` (the child).
+Core implements them with `ArmedScriptStore`, `RegistryScriptCredentials` (a script grant on the session's registry)
+and `ShellScriptProcess`, and supplies the `scripts.keptRuns` setting through `ScriptEnvironment.KeptRuns`.
+
 ```mermaid
 flowchart LR
   A["Agent"] -->|"armScript"| S["ArmedScripts"]

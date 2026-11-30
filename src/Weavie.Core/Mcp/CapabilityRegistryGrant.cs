@@ -1,5 +1,6 @@
 using Weavie.Core.Agents;
 using Weavie.Core.Sessions;
+using Weavie.Scripts;
 using Weavie.Workflows;
 
 namespace Weavie.Core.Mcp;

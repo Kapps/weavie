@@ -1,16 +1,7 @@
 using Weavie.Core.Agents;
-using Weavie.Core.Scripts;
+using Weavie.Scripts;
 
 namespace Weavie.Core.Mcp;
-
-/// <summary>What a grant's calls are recorded against, and how its caller wakes the agent.</summary>
-public interface IRegistryCallLog {
-	/// <summary>Records a finished call; its arguments are never kept.</summary>
-	void Record(ScriptCall call);
-
-	/// <summary>Queues one agent turn carrying <paramref name="text"/>; false when the caller's script is no longer live.</summary>
-	bool Wake(string text);
-}
 
 /// <summary>A conversation's calls: nothing is logged, and a conversation cannot wake itself.</summary>
 public sealed class ConversationCallLog : IRegistryCallLog {

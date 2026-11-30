@@ -3,6 +3,7 @@ using System.Text.Json;
 using Weavie.Core.Agents;
 using Weavie.Core.Connectors;
 using Weavie.Core.Sessions;
+using Weavie.Scripts;
 using Weavie.Workflows;
 
 namespace Weavie.Core.Mcp;

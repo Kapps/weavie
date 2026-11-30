@@ -21,6 +21,7 @@ using Weavie.Core.Workflows;
 using Weavie.Hosting.Agents;
 using Weavie.Hosting.Agents.Claude;
 using Weavie.Hosting.Inference;
+using Weavie.Scripts;
 
 namespace Weavie.Hosting;
 

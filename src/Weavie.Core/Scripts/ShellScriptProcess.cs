@@ -1,9 +1,10 @@
 using Weavie.Core.Processes;
+using Weavie.Scripts;
 
 namespace Weavie.Core.Scripts;
 
 /// <summary>
-/// Runs a script through the setup shell with stdin closed, the host's environment, the registry variables, and only the
+/// Runs a script through the setup shell with stdin closed, the host's environment, the run's credential variables, and only the
 /// <c>weavie</c> CLI's folder prepended to <c>PATH</c>, resolved at each run so an update leaves no stale path.
 /// </summary>
 /// <param name="workspaceDirectory">The session's Weavie folder; Windows runs a script from a <c>.cmd</c> file here.</param>
@@ -12,7 +13,7 @@ public sealed class ShellScriptProcess(string workspaceDirectory, string helperD
 	private const string WorktreeVariable = "WEAVIE_SCRIPT_WORKTREE";
 
 	/// <inheritdoc/>
-	public Task<ProcessExit> RunAsync(ScriptLaunch launch, IProcessOutputSink output, CancellationToken ct) {
+	public async Task<ScriptExit> RunAsync(ScriptLaunch launch, ScriptOutputTail output, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(launch);
 		var shell = SetupShell.Request(launch.Script, launch.WorkingDirectory);
 		if (OperatingSystem.IsWindows()) {
@@ -26,14 +27,13 @@ public sealed class ShellScriptProcess(string workspaceDirectory, string helperD
 
 		var request = shell with {
 			GroupEndsOnExit = true,
-			Environment = new Dictionary<string, string>(StringComparer.Ordinal) {
+			Environment = new Dictionary<string, string>(launch.Environment, StringComparer.Ordinal) {
 				[WorktreeVariable] = launch.WorkingDirectory,
-				["WEAVIE_MCP_URL"] = launch.RegistryUrl,
-				["WEAVIE_MCP_TOKEN"] = launch.Token,
 				["PATH"] = ScriptCliBinary.DirectoryIn(helperDirectory) + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"),
 			},
 		};
-		return ProcessCapture.RunAsync(request, output, ct);
+		var exit = await ProcessCapture.RunAsync(request, new TailSink(output), ct).ConfigureAwait(false);
+		return new ScriptExit(exit.ExitCode, exit.StartFailure);
 	}
 
 	/// <summary>
@@ -43,4 +43,8 @@ public sealed class ShellScriptProcess(string workspaceDirectory, string helperD
 	/// </summary>
 	internal static string CmdFile(string script) =>
 		$"@chcp 65001 >nul\r\n@cd /d \"%{WorktreeVariable}%\" || exit /b 1\r\n{script}";
+
+	private sealed class TailSink(ScriptOutputTail tail) : IProcessOutputSink {
+		public void Write(ProcessOutputStream stream, ReadOnlySpan<byte> chunk) => tail.Write(chunk);
+	}
 }

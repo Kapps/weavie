@@ -1,4 +1,4 @@
-namespace Weavie.Core.Scripts;
+namespace Weavie.Scripts;
 
 /// <summary>The session that owns a set of armed scripts.</summary>
 public interface IScriptHost {

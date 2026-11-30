@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Weavie.Core.Scripts;
+using Weavie.Scripts;
 using Xunit;
 
 namespace Weavie.Core.Tests.Scripts;
@@ -43,5 +43,19 @@ public sealed class ScriptToolsTests : IAsyncLifetime {
 		Assert.True(ScriptFixture.IsError(refused));
 		Assert.Contains(reason, ScriptFixture.Text(refused), StringComparison.Ordinal);
 		Assert.Empty(_fixture.Scripts.Snapshot());
+	}
+
+	[Fact]
+	public async Task AScriptReArmingItsOwnName_InstallsItsSuccessor() {
+		var first = await _fixture.ArmAsync("self", 60, 30);
+		var running = await _fixture.Process.NextAsync();
+
+		using var armed = await _fixture.CallAsync(running.Launch.Environment["WEAVIE_MCP_TOKEN"], "armScript",
+			"""{"name":"self","description":"re-armed","script":"echo again","interval":30,"timeLimitSeconds":30}""");
+
+		Assert.False(ScriptFixture.IsError(armed));
+		var next = await _fixture.Process.NextAsync();
+		Assert.NotEqual(first.Id, next.Launch.ScriptId);
+		Assert.Equal(("re-armed", ScriptState.Running), (_fixture.Script("self").Description, _fixture.Script("self").State));
 	}
 }

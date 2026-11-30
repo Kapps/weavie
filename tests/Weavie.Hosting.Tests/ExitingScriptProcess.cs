@@ -1,6 +1,5 @@
 using System.Globalization;
-using Weavie.Core.Processes;
-using Weavie.Core.Scripts;
+using Weavie.Scripts;
 
 namespace Weavie.Hosting.Tests;
 
@@ -8,6 +7,6 @@ namespace Weavie.Hosting.Tests;
 internal sealed class ExitingScriptProcess : IScriptProcess {
 	public static ExitingScriptProcess Instance { get; } = new();
 
-	public Task<ProcessExit> RunAsync(ScriptLaunch launch, IProcessOutputSink output, CancellationToken ct) =>
-		Task.FromResult(new ProcessExit(int.Parse(launch.Script.Split(' ')[1], CultureInfo.InvariantCulture), null));
+	public Task<ScriptExit> RunAsync(ScriptLaunch launch, ScriptOutputTail output, CancellationToken ct) =>
+		Task.FromResult(new ScriptExit(int.Parse(launch.Script.Split(' ')[1], CultureInfo.InvariantCulture), null));
 }

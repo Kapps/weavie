@@ -1,7 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Weavie.Core.Connectors;
 using Weavie.Core.Json;
-using Weavie.Core.Scripts;
+using Weavie.Scripts;
 
 namespace Weavie.Core.Mcp;
 
@@ -21,9 +22,13 @@ public sealed partial class McpServer {
 			string? command = tool == RunCommandTool && parameters.ValueKind == JsonValueKind.Object && parameters.TryGetProperty("arguments", out var args)
 				? args.GetStringOrNull("id")
 				: null;
-			call.Calls.Record(new ScriptCall(tool, command, outcome.Ok, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, call.Usage));
+			call.Calls.Record(new ScriptCall(tool, command, outcome.Ok, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, Spend(call.Usage)));
 		}
 	}
+
+	private static ScriptCallUsage? Spend(ConnectorUsage? usage) => usage is { Tokens: var tokens } ? new ScriptCallUsage(
+		tokens.InputTokens, tokens.OutputTokens, tokens.CachedInputTokens, tokens.CachedWriteTokens,
+		usage.Cost is { } cost ? new ScriptCost(cost.Amount, cost.Currency) : null, usage.Model) : null;
 
 	// Ok once the call is answered with a result that is not a tool error.
 	private sealed class OutcomeResponder(IMcpResponder inner) : IMcpResponder {

@@ -1,22 +1,13 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Weavie.Core.FileSystem;
+using Weavie.Scripts;
 
 namespace Weavie.Core.Scripts;
-
-/// <summary>A session's armed scripts and the wakes not yet delivered to its agent.</summary>
-/// <param name="Scripts">Every script, live or ended, in arming order.</param>
-/// <param name="PendingWakes">Wakes queued and not yet sent.</param>
-public sealed record ArmedScriptsDocument(IReadOnlyList<ArmedScript> Scripts, IReadOnlyList<ScriptWake> PendingWakes) {
-	/// <summary>No scripts and no wakes.</summary>
-	public static ArmedScriptsDocument Empty { get; } = new([], []);
-}
 
 /// <summary>
 /// A session worktree's armed scripts, persisted atomically to <c>~/.weavie/workspaces/&lt;id&gt;/armed-scripts.json</c>. An
 /// unreadable file is set aside to <c>.bad</c> and reported through <see cref="LoadFailure"/>.
 /// </summary>
-public sealed partial class ArmedScriptStore : JsonDocumentStore {
+public sealed class ArmedScriptStore : JsonDocumentStore, IArmedScriptStore {
 	private ArmedScriptsDocument _document = ArmedScriptsDocument.Empty;
 
 	/// <summary>Creates the store over <paramref name="path"/>, loading it now.</summary>
@@ -24,15 +15,15 @@ public sealed partial class ArmedScriptStore : JsonDocumentStore {
 		Load();
 	}
 
-	/// <summary>Why the saved file could not be read, when it couldn't.</summary>
+	/// <inheritdoc/>
 	public string? LoadFailure { get; private set; }
 
-	/// <summary>The saved document.</summary>
+	/// <inheritdoc/>
 	public ArmedScriptsDocument Document {
 		get { lock (Gate) return _document; }
 	}
 
-	/// <summary>Saves <paramref name="document"/>; throws <see cref="ScriptException"/> when the file can't be written.</summary>
+	/// <inheritdoc/>
 	public void Save(ArmedScriptsDocument document) {
 		ArgumentNullException.ThrowIfNull(document);
 		lock (Gate) {
@@ -46,22 +37,14 @@ public sealed partial class ArmedScriptStore : JsonDocumentStore {
 		throw new ScriptException($"Could not save armed scripts in {FilePath}: {cause.Message}");
 
 	/// <inheritdoc/>
-	protected override void Restore(string? text) => _document = text is null
-		? ArmedScriptsDocument.Empty
-		: JsonSerializer.Deserialize(text, ArmedScriptJson.Default.ArmedScriptsDocument) ?? throw new JsonException("The armed scripts document is empty.");
+	protected override void Restore(string? text) => _document = text is null ? ArmedScriptsDocument.Empty : ArmedScriptsDocument.Read(text);
 
 	/// <inheritdoc/>
-	protected override string Render() => JsonSerializer.Serialize(_document, ArmedScriptJson.Default.ArmedScriptsDocument);
+	protected override string Render() => _document.Write();
 
 	/// <inheritdoc/>
 	protected override void OnUnusable(string? text, Exception cause) {
 		base.OnUnusable(text, cause);
 		LoadFailure = $"The saved armed scripts in {FilePath} couldn't be read ({cause.Message}); they were set aside.";
 	}
-
-	[JsonSourceGenerationOptions(
-		WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true,
-		RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true)]
-	[JsonSerializable(typeof(ArmedScriptsDocument))]
-	private sealed partial class ArmedScriptJson : JsonSerializerContext;
 }

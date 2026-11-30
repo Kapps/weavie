@@ -32,13 +32,14 @@ session to Waiting (`SessionStatusMachine.cs:142`) and holds the update drain (`
 
 | Project | File | Responsibility |
 |---|---|---|
-| Core | `Scripts/ArmedScript.cs` | Records `ArmedScript`, `ScriptSchedule`, `ScriptRun`, `ScriptCall`, `ScriptState`; source-generated JSON |
+| Scripts | `ArmedScript.cs`, `ArmedScriptsDocument.cs` | Records `ArmedScript`, `ScriptRun`, `ScriptCall`, `ScriptState`, `ScriptWake`; the saved document and its source-generated JSON; port `IArmedScriptStore` |
+| Scripts | `ArmedScripts.cs`, `ArmedScripts.Changes.cs` | The set: `Arm`, `Stop`, `EndAll(reason)`, `EndArmedFrom(turn)`, `Snapshot`, `Changed`; saved changes and wake delivery |
+| Scripts | `ScriptRunner.cs` | One script's tick loop and run outcome |
+| Scripts | `IScriptProcess.cs`, `ScriptOutputTail.cs` | Process seam; bounded tail of merged output with a dropped-byte count |
+| Scripts | `IScriptCredentials.cs` | Port minting each run's credential, and `IRegistryCallLog`, the run's call log |
+| Scripts | `IScriptHost.cs`, `ScriptEnvironment.cs` | Port to the session: `CurrentTurnId()`, `QueueWake(ScriptWake)`, `Notify(text)`; what the set runs with |
 | Core | `Scripts/ArmedScriptStore.cs` | Atomic load and save of `WeaviePaths.WorkspaceArmedScriptsFile(id)` |
-| Core | `Scripts/ArmedScripts.cs` | The set: `Arm`, `Stop`, `EndAll(reason)`, `EndArmedFrom(turn)`, `Snapshot`, `Changed` |
-| Core | `Scripts/ScriptRunner.cs` | One script's tick loop and run outcome |
-| Core | `Scripts/IScriptProcess.cs`, `ShellScriptProcess.cs` | Process seam; the real one uses `ProcessCapture` |
-| Core | `Scripts/ScriptOutputTail.cs` | Bounded tail of merged output with a dropped-byte count |
-| Core | `Scripts/IScriptHost.cs` | Port to the session: `CurrentTurnId()`, `QueueWake(ScriptWake)`, `Notify(text)` |
+| Core | `Scripts/ShellScriptProcess.cs`, `Scripts/RegistryScriptCredentials.cs` | The real process, through `ProcessCapture`; a script grant per run |
 | Core | `Processes/ProcessCapture.cs` | A `RunAsync(request, IProcessOutputSink, ct)` overload; the existing one uses a buffering sink |
 | Core | `Processes/SetupShell.cs` | The shell choice now in `ShellWorktreeProvisioner.cs:52-56`, used by both |
 | Core | `Mcp/McpServer.Grants.cs`, `Mcp/McpServer.ScriptTools.cs` | `CreateScriptGrant(ScriptCaller)`; tools `armScript`, `listScripts`, `wake` |
@@ -52,8 +53,9 @@ session to Waiting (`SessionStatusMachine.cs:142`) and holds the update drain (`
 | CLI | `src/Weavie.ScriptCli/` | The `weavie` binary |
 | Web | `agent/agent-scripts-store.ts`, `AgentScriptTab.tsx`, `AgentRosterRows.tsx`, `background-guard.ts`, `commands/registry.ts` | Store, tab, merged rows, pause confirm, commands |
 
-`ArmedScripts` takes one `ScriptEnvironment` record (store, registry, `IScriptProcess`, `TimeProvider`, workspace
-root, CLI directory, kept-run count) and an `IScriptHost`. Tests build it through one factory.
+`Weavie.Scripts` is a standalone project that references nothing else in the repo; Core references it.
+`ArmedScripts` takes one `ScriptEnvironment` record (store, credentials, `IScriptProcess`, `TimeProvider`, worktree
+root, kept-run count) and an `IScriptHost`. Tests build it through one factory.
 
 ## The CLI
 
@@ -81,8 +83,9 @@ root, CLI directory, kept-run count) and an `IScriptHost`. Tests build it throug
 
 ## Script credential and blocks
 
-- **Mint and revoke.** `ScriptRunner` calls `CreateScriptGrant(new ScriptCaller(run, blocks))` before starting the
-  child and disposes it in `finally`. Admission is atomic with revocation; disposal cancels calls still in flight and
+- **Mint and revoke.** `ScriptRunner` mints the run's credential through `IScriptCredentials` before starting the
+  child and disposes it when the run ends; Core's `RegistryScriptCredentials` calls
+  `CreateScriptGrant(new ScriptCaller(run, blocks))`. Admission is atomic with revocation; disposal cancels calls still in flight and
   returns once each has finished, so a call either lands in the run's log or was never admitted. Stop cancels the
   run: kill the process group, then dispose.
 - **HTTP only.** A script credential is refused a WebSocket (403), which would also receive the editor's
@@ -221,8 +224,8 @@ None has a default keybinding.
 
 | Where | Proves |
 |---|---|
-| Core unit, fake process and fake time | Ticks from run start; one overlap wake per run; time limit; exit code to Failed; dropped-byte count; kept runs; store round-trip; one catch-up run; `EndArmedFrom` |
-| Core `McpServer` | A script credential resolves; a revoked one is refused; the call log; `wake` refused for a conversation; direct against token submit |
+| `Weavie.Scripts.Tests`, fake process, store and time | Ticks from run start; one overlap wake per run; time limit; exit code to Failed; dropped-byte count; kept runs; store round-trip; one catch-up run; `EndArmedFrom` |
+| Core `McpServer` and script tools | A script credential resolves; a script re-arms itself through the registry; a revoked one is refused; the call log; `wake` refused for a conversation; direct against token submit |
 | ACP | `ApplyDirect` between turns and mid-turn; refused when detached or a rewind is staged; Rewind keeps or drops the row |
 | Hosting | Wakes coalesce; held while Working; survive dispose and reload; status stays Idle with a script armed; unload refusal; `HistoryCut` wiring |
 | CLI | Exit codes and stdout against a loopback `McpServer` |
@@ -238,7 +241,7 @@ Script runs appear in `ProcessCapture.Activities`, so the operation budget tests
 3. `AgentBlockChannel`, `IStructuredAgentBlocks`, `ApplyDirect`.
 4. Script grant, call log, `wake`.
 5. `Weavie.ScriptCli` and its build targets.
-6. Core `Scripts/`, `armScript`, `listScripts`.
+6. `Weavie.Scripts`, its Core adapters, `armScript`, `listScripts`.
 7. `HostSession.Scripts`, wake delivery, `HistoryCut`, unload refusal, the stop command.
 8. Web store, rows, tab, commands, confirm.
 9. The two e2e specs.

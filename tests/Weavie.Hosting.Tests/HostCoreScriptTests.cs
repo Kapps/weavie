@@ -6,6 +6,7 @@ using Weavie.Core.FileSystem;
 using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Workspaces;
+using Weavie.Scripts;
 using Xunit;
 using static Weavie.Hosting.Tests.HostCoreWorkflowTests;
 

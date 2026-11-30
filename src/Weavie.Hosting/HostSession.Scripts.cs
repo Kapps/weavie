@@ -1,11 +1,13 @@
 using Weavie.Core;
 using Weavie.Core.Agents;
+using Weavie.Core.Configuration;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Mcp;
 using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting.Messaging;
+using Weavie.Scripts;
 
 namespace Weavie.Hosting;
 
@@ -38,12 +40,11 @@ public sealed partial class HostSession {
 		var workspace = WorkspaceId.ForPath(workspaceRoot);
 		var scripts = new ArmedScripts(new ScriptEnvironment {
 			Store = new ArmedScriptStore(new LocalFileSystem(), WeaviePaths.WorkspaceArmedScriptsFile(workspace)),
-			Registry = registry,
+			Credentials = new RegistryScriptCredentials(registry, Agent.Session as IStructuredAgentBlocks ?? NoStructuredAgentBlocks.Instance),
 			Process = services.ScriptProcess(WeaviePaths.WorkspaceDir(workspace)),
 			Time = services.Time,
 			WorkingDirectory = workspaceRoot,
-			Settings = services.Settings,
-			Blocks = Agent.Session as IStructuredAgentBlocks ?? NoStructuredAgentBlocks.Instance,
+			KeptRuns = () => services.Settings.RequireInt(ScriptSettings.KeptRuns),
 		}, port);
 		scripts.Changed += PublishScriptsSoon;
 		Agent.Session.HistoryCut += keepsBeforeTurn => _ = Background.Run(ct => keepsBeforeTurn is { } turn

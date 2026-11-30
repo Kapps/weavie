@@ -6,11 +6,11 @@ using Weavie.Core.Connectors;
 using Weavie.Core.Inference;
 using Weavie.Core.Layout;
 using Weavie.Core.Mcp;
-using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
 using Weavie.Core.Workspaces;
+using Weavie.Scripts;
 using Weavie.Workflows;
 
 namespace Weavie.Hosting;

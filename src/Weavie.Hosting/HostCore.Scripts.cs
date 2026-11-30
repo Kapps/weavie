@@ -1,9 +1,9 @@
 using System.Text.Json;
 using Weavie.Core;
 using Weavie.Core.Commands;
-using Weavie.Core.Scripts;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting.Messaging;
+using Weavie.Scripts;
 
 namespace Weavie.Hosting;
 

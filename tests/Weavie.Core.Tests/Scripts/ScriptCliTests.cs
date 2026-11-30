@@ -4,6 +4,7 @@ using Weavie.Core.Configuration;
 using Weavie.Core.Mcp;
 using Weavie.Core.Processes;
 using Weavie.Core.Scripts;
+using Weavie.Scripts;
 using Xunit;
 
 namespace Weavie.Core.Tests.Scripts;

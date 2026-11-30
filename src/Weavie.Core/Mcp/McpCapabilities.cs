@@ -5,9 +5,9 @@ using Weavie.Core.Connectors;
 using Weavie.Core.Editor;
 using Weavie.Core.Layout;
 using Weavie.Core.Review.Hints;
-using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Workflows;
+using Weavie.Scripts;
 
 namespace Weavie.Core.Mcp;
 

@@ -3,7 +3,7 @@ using Weavie.Core.Agents;
 using Weavie.Core.Connectors;
 using Weavie.Core.Inference;
 using Weavie.Core.Mcp;
-using Weavie.Core.Scripts;
+using Weavie.Scripts;
 using Xunit;
 
 namespace Weavie.Core.Tests;
@@ -12,6 +12,8 @@ public sealed partial class RegistryMcpTests {
 	private static readonly ConnectorUsage SpentUsage = new(
 		new InferenceUsage { InputTokens = 2, OutputTokens = 73, CachedInputTokens = 27532, CachedWriteTokens = 0 },
 		new ConnectorCost(0.00031m, "USD"), "haiku");
+
+	private static readonly ScriptCallUsage LoggedUsage = new(2, 73, 27532, 0, new ScriptCost(0.00031m, "USD"), "haiku");
 
 	[Fact]
 	public async Task CallConnector_ReturnsTheToolsResultAsJson_AndLogsItsUsageOnTheScriptsCall() {
@@ -39,7 +41,7 @@ public sealed partial class RegistryMcpTests {
 		var request = Assert.Single(connectors.Requests);
 		Assert.Equal(("mcp__x__guide", """{"items":["a"]}""", TimeSpan.FromSeconds(30)), (request.Tool, request.Arguments.GetRawText(), request.TimeLimit));
 		var call = Assert.Single(log.Calls);
-		Assert.Equal(("callConnector", true, SpentUsage), (call.Tool, call.Ok, call.Usage));
+		Assert.Equal(("callConnector", true, LoggedUsage), (call.Tool, call.Ok, call.Usage));
 	}
 
 	[Fact]
@@ -63,7 +65,7 @@ public sealed partial class RegistryMcpTests {
 		string[] text = ToolText(result).Split('\n');
 		Assert.Equal("The helper model did not call the tool: no.", text[0]);
 		Assert.Equal(27607, JsonDocument.Parse(text[1]).RootElement.GetProperty("usage").GetProperty("totalTokens").GetInt64());
-		Assert.Equal((false, SpentUsage), (log.Calls.Single().Ok, log.Calls.Single().Usage));
+		Assert.Equal((false, LoggedUsage), (log.Calls.Single().Ok, log.Calls.Single().Usage));
 	}
 
 	[Fact]

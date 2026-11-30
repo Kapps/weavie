@@ -1,4 +1,5 @@
 using Weavie.Core.Scripts;
+using Weavie.Scripts;
 using Xunit;
 
 namespace Weavie.Core.Tests.Scripts;

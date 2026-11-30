@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Weavie.Core.Connectors;
 using Weavie.Core.Json;
-using Weavie.Core.Scripts;
+using Weavie.Scripts;
 
 namespace Weavie.Core.Mcp;
 

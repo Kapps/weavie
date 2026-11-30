@@ -1,12 +1,13 @@
-using Weavie.Core.Processes;
+using System.Text;
 
-namespace Weavie.Core.Scripts;
+namespace Weavie.Scripts;
 
 /// <summary>The last <see cref="Capacity"/> bytes of a run's merged stdout and stderr, and how many earlier bytes it dropped.</summary>
-public sealed class ScriptOutputTail : IProcessOutputSink {
+public sealed class ScriptOutputTail {
 	/// <summary>How many bytes of output a run keeps.</summary>
 	public const int Capacity = 64 * 1024;
 
+	private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 	private readonly Lock _gate = new();
 	private readonly byte[] _ring = new byte[Capacity];
 	private long _total;
@@ -16,8 +17,8 @@ public sealed class ScriptOutputTail : IProcessOutputSink {
 		get { lock (_gate) return Math.Max(0, _total - Capacity); }
 	}
 
-	/// <inheritdoc/>
-	public void Write(ProcessOutputStream stream, ReadOnlySpan<byte> chunk) {
+	/// <summary>Appends one chunk of raw output, valid only for the call.</summary>
+	public void Write(ReadOnlySpan<byte> chunk) {
 		lock (_gate) {
 			var kept = chunk.Length > Capacity ? chunk[^Capacity..] : chunk;
 			int offset = (int)((_total + chunk.Length - kept.Length) % Capacity);
@@ -28,12 +29,18 @@ public sealed class ScriptOutputTail : IProcessOutputSink {
 		}
 	}
 
-	/// <summary>The kept output, decoded.</summary>
+	/// <summary>The kept output, decoded as UTF-8, as a reader over the pipe would: a leading byte-order mark selects the encoding.</summary>
 	public string Text() {
 		lock (_gate) {
-			if (_total <= Capacity) return ProcessOutput.Decode(_ring, 0, (int)_total);
+			if (_total <= Capacity) return Decode(_ring, (int)_total);
 			int start = (int)(_total % Capacity);
-			return ProcessOutput.Decode([.. _ring.AsSpan(start), .. _ring.AsSpan(0, start)]);
+			return Decode([.. _ring.AsSpan(start), .. _ring.AsSpan(0, start)], Capacity);
 		}
+	}
+
+	private static string Decode(byte[] bytes, int count) {
+		if (count == 0) return string.Empty;
+		using var reader = new StreamReader(new MemoryStream(bytes, 0, count, writable: false), Utf8, detectEncodingFromByteOrderMarks: true);
+		return reader.ReadToEnd();
 	}
 }

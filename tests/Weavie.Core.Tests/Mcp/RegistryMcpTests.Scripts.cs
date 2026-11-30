@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.WebSockets;
 using Weavie.Core.Agents;
 using Weavie.Core.Mcp;
-using Weavie.Core.Scripts;
+using Weavie.Scripts;
 using Xunit;
 
 namespace Weavie.Core.Tests;

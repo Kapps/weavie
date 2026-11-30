@@ -88,9 +88,12 @@ The event has already reached and been processed by its owner before this policy
 redundant presentation; it never drops domain state.
 
 `windowFocused()` combines document focus, visibility, and native window focus where available. An
-unfocused event also sets a title badge. Each window makes at most one OS notification attempt across
-all its sessions while the user is away. Regaining focus clears the badge and allows a notification
-the next time the user leaves.
+unfocused event also sets a title badge. A native window can show one OS notification across all
+its sessions while the user is away. If the permission check fails before delivery, a later event
+can try again. A failed reply after submission keeps the reservation because delivery is uncertain.
+
+Browser tabs on the same origin share one notification per absence. Returning to any tab allows
+the next notification after the user leaves. Each window clears its title badge when it regains focus.
 
 ## Sound
 

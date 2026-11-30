@@ -109,6 +109,60 @@ test.describe("turn complete, window unfocused", () => {
   });
 });
 
+test.describe("browser tabs sharing a workspace", () => {
+  test.use({
+    preNavigate: recorders({ focused: false }),
+    fakeScript: {
+      steps: [
+        { op: "hook", request: { hook_event_name: "SessionStart", source: "startup" } },
+        ...["first", "focused", "away-again"].flatMap((turn) => [
+          { op: "waitFile" as const, path: `{{WORKSPACE}}/${SIGNAL}-${turn}` },
+          { op: "hook" as const, request: { hook_event_name: "UserPromptSubmit" } },
+          { op: "hook" as const, request: { hook_event_name: "Stop" } },
+        ]),
+      ],
+    },
+  });
+
+  test("one tab delivers each away notification and a return to either tab rearms it", async ({
+    page,
+    weavie,
+  }) => {
+    const other = await page.context().newPage();
+    await recorders({ focused: false }).run(other);
+    await other.goto(weavie.url);
+    await expect(other.locator(".session-chip.active")).toBeVisible();
+
+    const count = async () =>
+      (await notifications(page)).length + (await notifications(other)).length;
+    writeFileSync(join(weavie.workspace, `${SIGNAL}-first`), "");
+    await expect(page).toHaveTitle(/^●/);
+    await expect(other).toHaveTitle(/^●/);
+    await expect.poll(count).toBe(1);
+
+    // Return to the tab that did not create the first banner.
+    const returning = (await notifications(page)).length === 0 ? page : other;
+    const background = returning === page ? other : page;
+    const setFocus = (focused: boolean) =>
+      returning.evaluate((focused) => {
+        document.hasFocus = () => focused;
+        window.dispatchEvent(new Event(focused ? "focus" : "blur"));
+      }, focused);
+    await setFocus(true);
+    await expect(returning).not.toHaveTitle(/^●/);
+    writeFileSync(join(weavie.workspace, `${SIGNAL}-focused`), "");
+    await expect.poll(() => sounds(background)).toHaveLength(2);
+    expect(await count()).toBe(1);
+
+    await setFocus(false);
+    writeFileSync(join(weavie.workspace, `${SIGNAL}-away-again`), "");
+    await expect.poll(() => sounds(background)).toHaveLength(3);
+    await expect.poll(() => sounds(returning)).toHaveLength(2);
+    await expect.poll(count).toBe(2);
+    await other.close();
+  });
+});
+
 test.describe("permission prompt, window unfocused", () => {
   test.use({
     fakeScript: turnScript({

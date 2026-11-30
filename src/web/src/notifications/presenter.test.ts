@@ -46,7 +46,18 @@ vi.mock("../notify/notify", () => ({ notify }));
 
 const focused = vi.fn();
 vi.stubGlobal("document", { title: "Weavie" });
-vi.stubGlobal("window", { addEventListener: vi.fn(), focus: focused });
+vi.stubGlobal("window", { isSecureContext: true, focus: focused });
+const storage = new Map<string, string>();
+vi.stubGlobal("localStorage", {
+  getItem: (key: string) => storage.get(key) ?? null,
+  setItem: (key: string, value: string) => storage.set(key, value),
+  removeItem: (key: string) => storage.delete(key),
+});
+vi.stubGlobal("navigator", {
+  locks: {
+    request: async (_key: string, _options: LockOptions, run: (lock: object) => unknown) => run({}),
+  },
+});
 
 class FakeNotification {
   static permission: NotificationPermission = "granted";
@@ -77,6 +88,7 @@ const event = {
 };
 
 beforeEach(() => {
+  storage.clear();
   setWindowFocused(true);
   setWindowFocused(false);
   state.browserShell = false;
@@ -113,6 +125,53 @@ describe("OS notification presenter", () => {
         expect.objectContaining({ backendId: "local" }),
       ),
     );
+  });
+
+  it("can deliver during the same absence after the notification service recovers", async () => {
+    request.mockResolvedValueOnce({ permission: "unavailable" });
+    presentOsNotification(event);
+    await vi.waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        "error",
+        expect.stringContaining("no native notification service"),
+        "attention-os-error",
+      ),
+    );
+
+    request.mockResolvedValueOnce({ permission: "granted" }).mockResolvedValueOnce({ shown: true });
+    presentOsNotification({ ...event, label: "After recovery" });
+    await vi.waitFor(() =>
+      expect(request).toHaveBeenLastCalledWith(
+        "show",
+        expect.objectContaining({ label: "After recovery" }),
+      ),
+    );
+  });
+
+  it("keeps the reservation when delivery was submitted but its reply was lost", async () => {
+    request
+      .mockResolvedValueOnce({ permission: "granted" })
+      .mockRejectedValueOnce(new Error("Lost reply"));
+    presentOsNotification(event);
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledOnce());
+    presentOsNotification({ ...event });
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a newer reservation when an earlier permission check fails", async () => {
+    const pending = Promise.withResolvers<never>();
+    request
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ permission: "granted" })
+      .mockResolvedValueOnce({ shown: true });
+    presentOsNotification(event);
+    setWindowFocused(true);
+    setWindowFocused(false);
+    presentOsNotification({ ...event });
+    pending.reject(new Error("Disconnected"));
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledOnce());
+    presentOsNotification({ ...event });
+    expect(request).toHaveBeenCalledTimes(3);
   });
 
   it("discards a delayed native permission reply after the user returns and leaves again", async () => {

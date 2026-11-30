@@ -1,7 +1,7 @@
 // OS-facing presentation for session attention: the Web Notification API in browser-hosted Weavie and
 // the local shell's native notification channel in desktop Weavie. See docs/specs/session-attention.md.
 
-import { createEffect, createRoot } from "solid-js";
+import { createEffect, createMemo, createRoot, onCleanup } from "solid-js";
 import {
   type AttentionKindName,
   hostConnection,
@@ -32,40 +32,47 @@ type NativePermission = "unavailable" | "notDetermined" | "granted" | "denied";
 // raised while the user is away, so it must still be there when they come back. A denied prompt is
 // remembered by the browser itself; an explicit dismissal holds for the page's lifetime.
 let permissionPrompted = false;
-let nativePermissionPrompted = false;
-let awayNotification: AttentionEvent | undefined;
+let nativeNotification: AttentionEvent | undefined;
+const browserNotificationKey = "weavie.away-notification";
 
 /** Raises the OS notification for an attention event through the browser or native shell. */
 export function presentOsNotification(event: AttentionEvent): void {
-  if (awayNotification !== undefined) {
-    return;
-  }
-  awayNotification = event;
   if (!isBrowserHostedShell()) {
-    void presentNativeNotification(event);
+    if (nativeNotification === undefined) {
+      nativeNotification = event;
+      void presentNativeNotification(event);
+    }
     return;
   }
 
   if (Notification.permission === "granted") {
-    show(event);
+    void navigator.locks
+      .request(browserNotificationKey, { ifAvailable: true }, (lock) => {
+        if (lock && !windowFocused() && localStorage.getItem(browserNotificationKey) === null) {
+          show(event);
+          localStorage.setItem(browserNotificationKey, "shown");
+        }
+      })
+      .catch(reportOsFailure);
     return;
   }
 
-  if (Notification.permission === "default" && !permissionPrompted) {
-    permissionPrompted = true;
-    notify(
-      "info",
-      "Weavie can notify you when a session needs attention while you're away.",
-      "attention-os-permission",
-      {
-        label: "Enable",
-        run: () => {
-          void Notification.requestPermission();
-        },
-      },
-    );
+  if (Notification.permission === "default") {
+    promptForPermission(() => Notification.requestPermission());
   }
-  // Denied: the browser remembers; sounds and the title badge still carry the event.
+}
+
+function promptForPermission(request: () => Promise<unknown>): void {
+  if (permissionPrompted) {
+    return;
+  }
+  permissionPrompted = true;
+  notify(
+    "info",
+    "Weavie can notify you when a session needs attention while you're away.",
+    "attention-os-permission",
+    { label: "Enable", run: () => void request().catch(reportOsFailure) },
+  );
 }
 
 function show(event: AttentionEvent): void {
@@ -84,47 +91,34 @@ function show(event: AttentionEvent): void {
 }
 
 async function presentNativeNotification(event: AttentionEvent): Promise<void> {
-  const feature = hostConnection(LOCAL_BACKEND_ID)?.host.feature("notifications");
-  if (feature === undefined) {
-    reportNativeFailure(new Error("The local notification channel is not connected."));
-    return;
-  }
-
   try {
+    const feature = hostConnection(LOCAL_BACKEND_ID)?.host.feature("notifications");
+    if (feature === undefined) {
+      throw new Error("The local notification channel is not connected.");
+    }
     const { permission } = await feature.request<{ permission: NativePermission }>(
       "permission",
       {},
     );
-    if (awayNotification !== event) {
+    if (nativeNotification !== event) {
       return;
     }
     if (permission === "granted") {
-      await showNativeNotification(feature, event);
-    } else if (permission === "notDetermined" && !nativePermissionPrompted) {
-      nativePermissionPrompted = true;
-      notify(
-        "info",
-        "Weavie can notify you when a session needs attention while you're away.",
-        "attention-os-permission",
-        {
-          label: "Enable",
-          run: () => {
-            void feature
-              .request<{ permission: NativePermission }>("requestPermission", {})
-              .then(async ({ permission: requested }) => {
-                if (requested === "granted" && awayNotification === event) {
-                  await showNativeNotification(feature, event);
-                }
-              })
-              .catch(reportNativeFailure);
-          },
-        },
-      );
-    } else if (permission === "unavailable") {
-      reportNativeFailure(new Error("This desktop session has no native notification service."));
+      // A lost show reply can follow a delivered banner. Only a pre-delivery failure releases the slot.
+      await showNativeNotification(feature, event).catch(reportOsFailure);
+      return;
+    }
+    if (permission === "unavailable") {
+      throw new Error("This desktop session has no native notification service.");
+    }
+    if (permission === "notDetermined") {
+      promptForPermission(() => feature.request("requestPermission", {}));
     }
   } catch (error) {
-    reportNativeFailure(error);
+    reportOsFailure(error);
+  }
+  if (nativeNotification === event) {
+    nativeNotification = undefined;
   }
 }
 
@@ -143,9 +137,10 @@ async function showNativeNotification(
   });
 }
 
-function reportNativeFailure(error: unknown): void {
+function reportOsFailure(error: unknown): void {
+  const channel = isBrowserHostedShell() ? "browser" : "native";
   const detail = error instanceof Error ? error.message : String(error);
-  notify("error", `Couldn't show native notifications: ${detail}`, "attention-os-error");
+  notify("error", `Couldn't show ${channel} notifications: ${detail}`, "attention-os-error");
 }
 
 function focusSession(backendId: string, address: SessionAddress): void {
@@ -173,11 +168,22 @@ export function setTitleBadge(on: boolean): void {
   document.title = on ? `● ${baseTitle}` : baseTitle;
 }
 
-createRoot(() =>
+createRoot(() => {
+  const focused = createMemo(windowFocused);
   createEffect(() => {
-    if (windowFocused()) {
-      awayNotification = undefined;
+    if (focused()) {
+      nativeNotification = undefined;
       setTitleBadge(false);
+      if (isBrowserHostedShell() && window.isSecureContext) {
+        // A focused tab rearms notifications and holds off delivery from its background peers.
+        const blurred = new Promise<void>((resolve) => onCleanup(resolve));
+        void navigator.locks
+          .request(browserNotificationKey, { mode: "shared" }, () => {
+            localStorage.removeItem(browserNotificationKey);
+            return blurred;
+          })
+          .catch(reportOsFailure);
+      }
     }
-  }),
-);
+  });
+});

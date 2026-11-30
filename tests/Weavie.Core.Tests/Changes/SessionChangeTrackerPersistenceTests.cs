@@ -31,7 +31,7 @@ public sealed class SessionChangeTrackerPersistenceTests {
 
 		tracker.Observe(new AgentConversationRemoved("side"));
 		Assert.False(persistence.Read().ContainsKey("prompt:side"));
-		Tracker(files, persistence).KeepFile(File);
+		Tracker(files, persistence).KeepFiles([File]);
 		Assert.False(persistence.Read().ContainsKey("prompt:side"));
 	}
 
@@ -89,7 +89,7 @@ public sealed class SessionChangeTrackerPersistenceTests {
 		files.WriteAllText(File, "original\n");
 		var tracker = Tracker(files, persistence);
 		Edit(tracker, files, "kept proposal\n");
-		tracker.KeepFile(File);
+		tracker.KeepFiles([File]);
 		tracker.Observe(new AgentPromptSubmitted(null, "Revise that proposal"));
 		Edit(tracker, files, "new proposal\n");
 
@@ -259,7 +259,7 @@ public sealed class SessionChangeTrackerPersistenceTests {
 		files.WriteAllText(File, "old\n");
 		var tracker = Tracker(files, persistence);
 		Edit(tracker, files, "proposal\n");
-		tracker.KeepFile(File);
+		tracker.KeepFiles([File]);
 		tracker.CaptureBaseline(File);
 		byte[] binary = [0x50, 0x4b, 0x00, 0xff];
 		files.WriteAllBytes(File, binary);
@@ -323,7 +323,7 @@ public sealed class SessionChangeTrackerPersistenceTests {
 		var tracker = Tracker(files, persistence);
 		Edit(tracker, files, "proposal\n");
 		persistence.Fail = true;
-		void Keep() { if (all) tracker.CloseReview(); else tracker.KeepFile(File); }
+		void Keep() { if (all) tracker.CloseReview(); else tracker.KeepFiles([File]); }
 		Assert.Throws<IOException>(Keep);
 		Assert.Equal("old\n", Tracker(files, persistence).GetTurn(File)!.BaselineText);
 		persistence.Fail = false;

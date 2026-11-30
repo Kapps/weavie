@@ -25,9 +25,11 @@ import { agentDisplay } from "./agent-display";
 
 type PaneVirtualizer = Virtualizer<HTMLDivElement, HTMLDivElement>;
 
+type ReadingMode = "following" | "reading" | { pinnedRow: string };
+
 /** Where the reader was when the pane last unmounted. */
 export interface AgentPaneScrollState {
-  following: boolean;
+  mode: ReadingMode;
   /** Distance from the bottom of the transcript to the bottom of the viewport. */
   offset: number;
   /** The model's `latestOutput` when the reader stopped following. */
@@ -47,11 +49,12 @@ export function createAgentPaneScroll(
   virtualizer: () => PaneVirtualizer,
   layout: () => ReturnType<typeof createAgentPaneLayout>,
 ) {
-  const [following, setFollowingSignal] = createSignal(saved?.following ?? true);
+  const [mode, writeMode] = createSignal<ReadingMode>(saved?.mode ?? "following");
+  const following = () => mode() === "following";
   const [seen, setSeen] = createSignal(saved?.seen ?? model.latestOutput());
   // The transcript a touch gesture is reading, held still until the gesture ends.
   const [held, setHeld] = createSignal<AgentTranscriptSnapshot | null>(
-    saved !== undefined && !saved.following ? saved.shown : null,
+    saved !== undefined && saved.mode !== "following" ? saved.shown : null,
   );
   const [turnStartAbove, setTurnStartAbove] = createSignal(false);
   const shown = createMemo(() => {
@@ -62,7 +65,6 @@ export function createAgentPaneScroll(
   let position = saved?.offset ?? 0;
   let viewport = 0;
   let lineHeight = 0;
-  let pinned = false;
   // The latest reply the pin watches; one that arrives live while following starts with its top seen.
   let watchedId = saved?.watchedId ?? null;
   let topSeen = saved?.topSeen ?? false;
@@ -122,17 +124,17 @@ export function createAgentPaneScroll(
     return index === null ? null : { index, id: shown().entries[index]!.id };
   };
 
-  const setFollowing = (value: boolean): void => {
-    if (value === following()) return;
-    if (value) {
+  const setMode = (next: ReadingMode): void => {
+    if (next === mode()) return;
+    if (next === "following") {
       // A reply already there when following begins pins only once its top has been back in view.
       watchedId = untrack(latestReply)?.id ?? null;
       topSeen = false;
     }
-    if (!value) pickAnchor();
+    if (next === "reading") pickAnchor();
     batch(() => {
-      setFollowingSignal(value);
-      if (!value) setSeen(untrack(model.latestOutput));
+      if (following()) setSeen(untrack(model.latestOutput));
+      writeMode(next);
       syncHold();
     });
   };
@@ -149,7 +151,7 @@ export function createAgentPaneScroll(
       // One the history delivered was never followed from its start, so its top starts unseen.
       topSeen = reply.id === model.liveReplyId();
     }
-    if (!model.live()) return;
+    if (!model.live() || model.keyboardRequestKey() !== null || driving()) return;
     const start = startOf(row);
     if (start <= position) {
       if (row.end > position) topSeen = true;
@@ -157,11 +159,8 @@ export function createAgentPaneScroll(
     }
     if (shrunk) topSeen = false;
     if (!topSeen) return;
-    pinned = true;
-    const placing = !driving();
-    if (placing) place(start);
-    setFollowing(false);
-    if (placing) anchor.reveal(row, position);
+    setMode({ pinnedRow: reply.id });
+    place(start);
     notifyOffset();
   };
 
@@ -173,11 +172,20 @@ export function createAgentPaneScroll(
   // After the measured transcript changed: a reader who isn't following stays still; a long live reply pins.
   const settle = (shrunk: boolean): void => {
     if (viewport === 0 || !element().isConnected) return;
-    // Nothing to scroll means everything is in view.
-    if (virtualizer().getTotalSize() <= viewport) setFollowing(true);
+    const reading = mode();
+    if (typeof reading === "object") {
+      const row = layout().rowOf(reading.pinnedRow);
+      if (row === undefined) setMode("following");
+      else if (!driving() && Math.abs(startOf(row) - position) >= 0.5) {
+        place(startOf(row));
+        notifyOffset();
+      }
+    } else if (virtualizer().getTotalSize() <= viewport) setMode("following");
     if (following()) pin(shrunk);
-    else if (gesture.touching() || isAutoscrolling(element())) pickAnchor();
-    else keepAnchor();
+    else if (mode() === "reading") {
+      if (gesture.touching() || isAutoscrolling(element())) pickAnchor();
+      else keepAnchor();
+    }
     updateTurnStartAbove();
   };
 
@@ -192,8 +200,7 @@ export function createAgentPaneScroll(
     if (Math.abs(to - position) <= 1) return;
     const towardLatest = to < position;
     position = clamped(to);
-    pinned = false;
-    setFollowing(!wheel.isActive() && towardLatest && nearBottom());
+    setMode(!wheel.isActive() && towardLatest && nearBottom() ? "following" : "reading");
     if (!following()) pickAnchor();
     updateTurnStartAbove();
   };
@@ -204,7 +211,6 @@ export function createAgentPaneScroll(
     const momentum = gesture.touching();
     wheel.cancel();
     gesture.reset();
-    pinned = false;
     move();
     if (!momentum) return;
     const scroller = element();
@@ -221,7 +227,7 @@ export function createAgentPaneScroll(
     if (following() && nearBottom()) return false;
     jump(
       () => {
-        setFollowing(true);
+        setMode("following");
         moveTo(0);
       },
       () => {
@@ -236,11 +242,16 @@ export function createAgentPaneScroll(
     const row = layout().rowAt(index);
     if (row === undefined) return;
     jump(() => {
-      setFollowing(false);
+      setMode("reading");
       place(startOf(row));
       anchor.reveal(row, position);
       notifyOffset();
     }, keepAnchor);
+  };
+
+  const revealEntry = (id: string): void => {
+    const index = shown().entryIndexes.get(id);
+    if (index !== undefined) reveal(index);
   };
 
   const jumpToTurn = (): boolean => {
@@ -255,17 +266,15 @@ export function createAgentPaneScroll(
     scrollBy(delta) {
       const max = maxPosition();
       const to = position - delta;
-      pinned = false;
       moveTo(to);
       if (delta < 0 && max > 0 && to >= max) return "start";
       return delta > 0 && to <= 0 ? "end" : null;
     },
     intent(delta) {
-      pinned = false;
-      if (delta < 0) setFollowing(false);
+      if (delta < 0 || !following()) setMode("reading");
     },
     settled(delta) {
-      if (delta > 0 && nearBottom()) setFollowing(true);
+      if (delta > 0 && nearBottom()) setMode("following");
     },
     start: () => reveal(0),
     end: jumpToLatest,
@@ -287,7 +296,7 @@ export function createAgentPaneScroll(
   // A request needs the user, so it releases the automatic pin; a position the reader chose is kept.
   createEffect(
     on(model.keyboardRequestKey, (key) => {
-      if (key !== null && pinned && !following()) jumpToLatest();
+      if (key !== null && typeof mode() === "object") jumpToLatest();
     }),
   );
 
@@ -308,17 +317,26 @@ export function createAgentPaneScroll(
       const row = layout().rowOf(id);
       if (row === undefined) return;
       wheel.cancel();
-      pinned = false;
-      setFollowing(false);
+      setMode("reading");
       anchor.reveal(row, position);
     },
     holding: () => held() !== null,
     jumpToLatest,
     jumpToTurn,
-    revealEntry: (id: string): void => {
-      const index = shown().entryIndexes.get(id);
-      if (index !== undefined) reveal(index);
+    revealFinding(request: { id: string; automatic: boolean }): void {
+      if (request.automatic) {
+        if (
+          mode() === "reading" ||
+          driving() ||
+          element().contains(document.activeElement) ||
+          model.keyboardRequestKey() !== null
+        )
+          return;
+        setMode({ pinnedRow: request.id });
+        settle(false);
+      } else revealEntry(request.id);
     },
+    revealEntry,
     shown,
     turnNavigable,
     turnStartAbove,
@@ -342,14 +360,14 @@ export function createAgentPaneScroll(
       const shrunk = height < viewport;
       viewport = height;
       measureLineHeight();
-      if (!following() && !anchor.keepStart(startLine())) pickAnchor();
+      if (mode() === "reading" && !anchor.keepStart(startLine())) pickAnchor();
       // A remount shows the transcript as the reader left it, then applies what arrived once the viewport is known.
       syncHold();
       settle(shrunk);
     },
     scrollTo: moveTo,
     snapshot: (): AgentPaneScrollState => ({
-      following: following(),
+      mode: mode(),
       offset: position,
       seen: seen(),
       shown: untrack(() => holdTranscript(shown())),

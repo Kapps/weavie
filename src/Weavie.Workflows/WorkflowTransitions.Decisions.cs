@@ -38,7 +38,9 @@ internal sealed partial class WorkflowTransitions {
 			var decide = (WorkflowThen.Decide)definition.Stage(run.Stage).Then;
 			var scope = Scope(run);
 			int count = scope.Streaks.GetValueOrDefault(run.Stage) + 1;
-			if (decide.Limit is { } limit && count > limit) {
+			// The limit caps loops, so past it only an answer that can lead back here goes to the user.
+			if (decide.Limit is { } limit && count > limit
+				&& definition.LeadsBack(definition.Stage(run.Stage), decide.Choices.First(c => c.Name == choice).Target)) {
 				return AskUser(run, $"the decision model has answered this {limit} times in a row, the limit");
 			}
 

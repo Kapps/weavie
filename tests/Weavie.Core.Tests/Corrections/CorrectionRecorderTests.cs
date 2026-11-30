@@ -449,7 +449,7 @@ public sealed class CorrectionRecorderTests {
 		Boundary("p1");
 		AgentEdit("app.cs", "agent\n");
 		AgentEdit("other.cs", "still pending\n");
-		_tracker.KeepFile(Abs("app.cs"));
+		_tracker.KeepFiles([Abs("app.cs")]);
 		Assert.True(_tracker.UndoLastKeep().Acted);
 
 		HandEdit("app.cs", "user\n");
@@ -490,7 +490,7 @@ public sealed class CorrectionRecorderTests {
 		// Keeping accepts the output and closes the correction window: the user's later edits are their own coding.
 		Boundary("p1");
 		AgentEdit("app.cs", "agent line\n");
-		_tracker.KeepFile(Abs("app.cs"));
+		_tracker.KeepFiles([Abs("app.cs")]);
 
 		HandEdit("app.cs", "user rewrite\n");
 

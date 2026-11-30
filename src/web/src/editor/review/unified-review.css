@@ -3,7 +3,9 @@
   inset: 0;
   z-index: 12;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  /* Each part names its row, so a part that is absent leaves an empty row and never shifts the diffs out of theirs. */
+  grid-template-areas: "header" "map" "chapter" "diffs" "controls";
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   /* One pane-wide column, so no row's content can widen the others. */
   grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
@@ -556,4 +558,20 @@
 .unified-review-failing {
   color: var(--bad);
   font: var(--font-chrome-body);
+}
+
+.unified-review-header {
+  grid-area: header;
+}
+
+.unified-review-map {
+  grid-area: map;
+}
+
+.unified-review-diffs {
+  grid-area: diffs;
+}
+
+.unified-review-controls {
+  grid-area: controls;
 }

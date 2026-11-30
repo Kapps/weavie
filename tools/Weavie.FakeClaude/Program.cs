@@ -33,6 +33,13 @@ if (args.Contains("--print", StringComparer.Ordinal)) {
 	// draft the query carries grows past a handful of words.
 	string? mode = Environment.GetEnvironmentVariable("WEAVIE_FAKE_CLAUDE_INFERENCE");
 	string query = await Console.In.ReadToEndAsync().ConfigureAwait(false);
+	// A chapter plan numbers its files. A "workflow" run answers from its staged file once any hold file is gone.
+	if (mode == "workflow" && query.Contains("\n===== file 1: ", StringComparison.Ordinal)) {
+		while (File.Exists("inference-hold")) await Task.Delay(50).ConfigureAwait(false);
+		Console.Out.WriteLine("{\"is_error\":false,\"structured_output\":"
+			+ await File.ReadAllTextAsync("inference-answer.json").ConfigureAwait(false) + "}");
+		return 0;
+	}
 	// A decision asks for one probability per choice. A "workflow" run answers from its staged file; the other
 	// answering modes are unsure of every choice, so nothing built on the answer acts on it.
 	if (mode is "workflow" or "success" or "needsDetail" && query.Contains("\"choices\":", StringComparison.Ordinal)) {

@@ -3,12 +3,32 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Weavie.Core.Inference;
 
-/// <summary>
-/// The session whose worktree owns one inference query. Provider selection comes from the live inference settings.
-/// </summary>
+/// <summary>The session whose worktree owns one inference query, and the agent that answers it.</summary>
 public sealed record InferenceOwner {
 	/// <summary>The owning worktree root, used verbatim as the query's working directory.</summary>
 	public required string Workspace { get; init; }
+
+	/// <summary>The agent that answers the query.</summary>
+	public required InferenceAgent Agent { get; init; }
+
+	/// <summary>A query answered by the provider and profile the live inference settings name.</summary>
+	public static InferenceOwner Configured(string workspace) =>
+		new() { Workspace = workspace, Agent = new InferenceAgent.Configured() };
+
+	/// <summary>A query answered by a session's own provider, under the profile that session runs.</summary>
+	public static InferenceOwner OfSession(string workspace, string providerId, InferenceProviderProfile profile) =>
+		new() { Workspace = workspace, Agent = new InferenceAgent.Session(providerId, profile) };
+}
+
+/// <summary>Which agent answers an inference query.</summary>
+public abstract record InferenceAgent {
+	private InferenceAgent() { }
+
+	/// <summary>The provider and profile of the live inference settings.</summary>
+	public sealed record Configured : InferenceAgent;
+
+	/// <summary>A session's own provider and profile; a blank model or effort names none.</summary>
+	public sealed record Session(string ProviderId, InferenceProviderProfile Profile) : InferenceAgent;
 }
 
 /// <summary>One validated image supplied as provider-native input to an isolated inference query.</summary>

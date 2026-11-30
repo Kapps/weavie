@@ -84,8 +84,8 @@ public sealed partial class HostCore {
 			RevertFile(session, message);
 			return Task.CompletedTask;
 		});
-		review.Handle("keepFile", MessageActivity.ActionFailed("Keeping a file"), WireJson.Default.JsonElement, (message, _) => {
-			RunReviewAction(session, () => KeepFile(session, message));
+		review.Handle("keepFiles", MessageActivity.ActionFailed("Keeping files"), WireJson.Default.KeepFilesMessage, (message, _) => {
+			RunReviewAction(session, () => KeepFiles(session, message));
 			return Task.CompletedTask;
 		});
 		review.Handle("undo", MessageActivity.SessionCritical("Undoing a review action"), WireJson.Default.JsonElement, WireJson.Default.ReviewHistoryLocation, (message, _) =>

@@ -1,0 +1,144 @@
+/* A review's reading order: the order switch, chapter rows, headings and the pinned chapter bar.
+   See docs/specs/review-chapters.md. */
+
+.review-order {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 8px;
+  margin-left: 8px;
+}
+
+/* A plan waiting for the reader marks the positions that would show it. */
+.review-order-switch .editor-review-segment.ready {
+  color: var(--accent);
+}
+
+.review-order-status {
+  overflow: hidden;
+  color: var(--dim);
+  font: var(--font-chrome-badge);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-order-status.failure {
+  color: var(--bad);
+}
+
+/* While a plan is made, a line runs along the header's lower edge. */
+.unified-review-header:has(.review-order-switch [aria-busy="true"])::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 30%;
+  height: 2px;
+  background: var(--accent);
+  animation: review-order-run 1.6s ease-in-out infinite;
+}
+
+@keyframes review-order-run {
+  from {
+    left: -30%;
+  }
+
+  to {
+    left: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .unified-review-header:has(.review-order-switch [aria-busy="true"])::after {
+    animation: none;
+  }
+}
+
+.unified-review-map-file.chapter-start {
+  margin-left: 4px;
+}
+
+.review-chapter-number {
+  flex: none;
+  min-width: var(--icon-size);
+  color: var(--dim);
+  font: var(--font-chrome-badge);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.review-chapter-count {
+  flex: none;
+  color: var(--dim);
+  font: var(--font-chrome-badge);
+  font-variant-numeric: tabular-nums;
+}
+
+.unified-review-tree-row.chapter .file-tree-name {
+  flex: 1 1 auto;
+}
+
+.unified-review-tree-row.chapter .unified-review-file-stats {
+  margin-left: 0;
+}
+
+.review-chapter-bar {
+  grid-area: chapter;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bar);
+  font: var(--font-chrome-body);
+}
+
+.review-chapter-bar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--font-weight-emphasis);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-chapter-heading {
+  max-width: 980px;
+  padding: 18px 12px 12px;
+  border-top: 1px solid var(--accent);
+  font: var(--font-chrome-body-wrap);
+}
+
+.review-chapter-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.review-chapter-title h2 {
+  flex: 1 1 auto;
+  margin: 0;
+  font: var(--font-chrome-body);
+  font-weight: var(--font-weight-emphasis);
+}
+
+.review-chapter-brief {
+  margin: 6px 0 8px;
+}
+
+.review-chapter-concept {
+  display: grid;
+  grid-template-columns: minmax(120px, 190px) 1fr auto auto;
+  align-items: baseline;
+  gap: 12px;
+  padding-block: 2px;
+}
+
+.review-chapter-concept-name {
+  font-weight: var(--font-weight-emphasis);
+}
+
+.review-chapter-concept-what {
+  color: var(--dim);
+}

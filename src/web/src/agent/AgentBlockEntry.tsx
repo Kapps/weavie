@@ -48,6 +48,26 @@ export function AgentBlockEntry(props: {
     own(event);
     ownCard(event);
   };
+  const heading = () => (
+    <div class="agent-entry-head">
+      <span class="agent-block-title">{title()}</span>
+      <button
+        type="button"
+        class="ui-icon-button agent-block-attach"
+        title={`Attach Block to Prompt${keyHint(CommandIds.attachAgentBlock)}`}
+        aria-label="Attach Block to Prompt"
+        onClick={attachAll}
+      >
+        <span class="ui-icon">
+          <Paperclip />
+        </span>
+      </button>
+      <Show when={card}>{(open) => <AgentCardOpenButton card={open()} />}</Show>
+      <Show when={record()?.block.updatedAtMs}>
+        {(time) => <span class="agent-entry-status">{blockUpdatedAt(time())}</span>}
+      </Show>
+    </div>
+  );
   return (
     <div
       class="agent-entry agent-entry-block"
@@ -64,24 +84,7 @@ export function AgentBlockEntry(props: {
       onFocusIn={press}
       onPointerDown={press}
     >
-      <div class="agent-entry-head">
-        <span class="agent-block-title">{title()}</span>
-        <button
-          type="button"
-          class="ui-icon-button agent-block-attach"
-          title={`Attach Block to Prompt${keyHint(CommandIds.attachAgentBlock)}`}
-          aria-label="Attach Block to Prompt"
-          onClick={attachAll}
-        >
-          <span class="ui-icon">
-            <Paperclip />
-          </span>
-        </button>
-        <Show when={card}>{(open) => <AgentCardOpenButton card={open()} />}</Show>
-        <Show when={record()?.block.updatedAtMs}>
-          {(time) => <span class="agent-entry-status">{blockUpdatedAt(time())}</span>}
-        </Show>
-      </div>
+      <Show when={!record()?.block.table}>{heading()}</Show>
       <div class="agent-block-body">
         <AgentBlockContent
           session={props.session}
@@ -89,6 +92,7 @@ export function AgentBlockEntry(props: {
           entryId={props.entry.id}
           id={props.entry.block.id}
           title={title()}
+          tableHeading={heading}
           chart={record()?.block.chart}
           table={record()?.block.table}
         />

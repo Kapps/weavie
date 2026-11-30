@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Review;
+using Weavie.Core.Review.Chapters;
 
 namespace Weavie.Core.Changes;
 
@@ -37,10 +38,12 @@ public sealed partial class SessionChangeTracker {
 			changes["prompt:" + key] = _conversationPrompts.TryGetValue(key, out string? prompt) ? _json.Serialize(prompt, _json.Types.String) : null;
 		string metadata = _json.Serialize(new ReviewMetadata(_workspaceRoot, _review, _nextOriginId, _nextActionId, _nextHistoryId), _json.Types.ReviewMetadata);
 		if (metadata != _savedMetadata) changes["metadata"] = metadata;
+		SaveChapters(changes);
 		if (changes.Count == 0) return;
 		_persistence.Save(changes);
 		texts.Commit();
 		_savedMetadata = metadata;
+		_chaptersDirty = false;
 		_dirtyFiles.Clear();
 		_dirtyHistory.Clear();
 		_dirtyHistoryPatches.Clear();
@@ -62,6 +65,7 @@ public sealed partial class SessionChangeTracker {
 				(entry.Undo ? _undoStack : _redoStack).Add(action, entry.Id);
 			_nextHistoryId = saved.Metadata.NextHistoryId;
 			_review = saved.Metadata.Review;
+			_chapters = saved.Chapters;
 			_nextOriginId = saved.Metadata.NextOriginId;
 			_nextActionId = saved.Metadata.NextActionId;
 			foreach (var (conversation, prompt) in saved.Prompts) _conversationPrompts.Add(conversation, prompt);
@@ -85,9 +89,11 @@ public sealed partial class SessionChangeTracker {
 			var history = new List<StoredHistory>();
 			var patchGroups = new List<StoredPatches>();
 			var prompts = new Dictionary<string, string?>(StringComparer.Ordinal);
+			ReviewChapters? chapters = null;
 			foreach (var (key, value) in records) {
 				if (key == "metadata" || key.StartsWith(TextPrefix, StringComparison.Ordinal)) continue;
-				if (key.StartsWith("file:", StringComparison.Ordinal)) {
+				if (key == ChaptersKey) chapters = RestoreChapters(value);
+				else if (key.StartsWith("file:", StringComparison.Ordinal)) {
 					var stored = _json.Deserialize(value, _json.Types.StoredFile);
 					var file = stored.Restore(storedTexts);
 					if (file.Path is null || key != FileKey(file.Path)) throw new JsonException("Invalid review file identity.");
@@ -135,7 +141,7 @@ public sealed partial class SessionChangeTracker {
 			if (patches.Select(patch => patch.Id).Distinct().Count() != patches.Length
 				|| patches.Any(patch => patch.Id > metadata.NextActionId))
 				throw new JsonException("The review contains invalid decision identities.");
-			return new(metadata, files, ordered, prompts);
+			return new(metadata, files, ordered, prompts, chapters);
 		} catch (Exception error) when (error is JsonException or ArgumentException or KeyNotFoundException) {
 			throw new InvalidReviewCheckpointException(error);
 		}
@@ -173,5 +179,5 @@ public sealed partial class SessionChangeTracker {
 	}
 
 	private sealed record ReviewSnapshot(ReviewMetadata Metadata, List<PathState> Files,
-		(StoredHistory Entry, ReviewAction Action)[] History, Dictionary<string, string?> Prompts);
+		(StoredHistory Entry, ReviewAction Action)[] History, Dictionary<string, string?> Prompts, ReviewChapters? Chapters);
 }

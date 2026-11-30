@@ -20,11 +20,13 @@ import { copyActiveAgentCodeBlock } from "./agent/agent-code-copy";
 import { ownedTarget } from "./agent/agent-command-owner";
 import { toggleActiveAgentMermaid } from "./agent/agent-mermaid";
 import { agentScripts, scriptsArmed } from "./agent/agent-scripts-store";
+import { registerTableCommands } from "./agent/agent-table-commands";
 import { BackgroundStopPrompt } from "./agent/BackgroundStopPrompt";
 import { confirmStopBackgroundWork } from "./agent/background-guard";
 import { backgroundItemToOpen, backgroundTab } from "./agent/background-tab";
 import { findingOpen } from "./agent/block-store";
 import { liveCard } from "./agent/card-tab";
+import { findingComment } from "./agent/finding-comment";
 import {
   type AgentPaneModel,
   agentAuthenticationTerminalActive,
@@ -1623,6 +1625,7 @@ export default function App(): JSX.Element {
     // Commands: register the web-side handlers, then install the capture-phase keybinding resolver. Core
     // commands route to the host. See docs/specs/commands.md.
     const offCommands = [
+      ...registerTableCommands(),
       // Returns false when there's no pane at that number, so an unbound Ctrl+digit falls through to the
       // focused xterm/Monaco.
       registerCommand(CommandIds.focusPaneByIndex, (args) => {
@@ -1703,6 +1706,22 @@ export default function App(): JSX.Element {
         );
         return true;
       }),
+      registerCapturedCommand(
+        CommandIds.commentAgentFinding,
+        ({ session }) => findingComment(session) ?? (() => false),
+      ),
+      registerCommand(
+        CommandIds.previousAgentFinding,
+        (_args, { session }) => agentPaneModel(session)?.findingNavigation.step(-1) ?? false,
+      ),
+      registerCommand(
+        CommandIds.nextAgentFinding,
+        (_args, { session }) => agentPaneModel(session)?.findingNavigation.step(1) ?? false,
+      ),
+      registerCommand(
+        CommandIds.toggleAgentFinding,
+        (_args, { session }) => agentPaneModel(session)?.findingNavigation.toggle() ?? false,
+      ),
       registerCommand(CommandIds.showAgentFinding, (args, context) => {
         const model = context.session === null ? null : agentPaneModel(context.session);
         const entry = model?.findings().get(String((args as { id?: unknown } | undefined)?.id));
@@ -1712,7 +1731,7 @@ export default function App(): JSX.Element {
           focusPane(AGENT_PANE_KIND);
         }
         findingOpen(context.session, entry.id)[1](true);
-        model.reveal(entry.id);
+        model.findingNavigation.show(entry.id);
         return true;
       }),
       registerCommand(CommandIds.openBackgroundItem, (args, context) => {

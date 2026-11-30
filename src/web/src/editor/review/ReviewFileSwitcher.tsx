@@ -60,8 +60,10 @@ export function ReviewFileSwitcher(props: {
     ),
   );
   // A filter reopens every folder so no match hides in a collapsed one.
-  const { expanded, rows, activate, fold, expandAll } = createFoldableTree(tree, (entry) =>
-    props.onChoose(entry.index),
+  const { expanded, rows, activate, fold, expandAll } = createFoldableTree(
+    tree,
+    (entry) => props.onChoose(entry.index),
+    () => true,
   );
   const firstFileRow = (): number => rows().findIndex((row) => row.node.kind === "file");
 

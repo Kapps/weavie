@@ -347,7 +347,7 @@ public sealed partial class RegistryMcpTests : IDisposable {
 		using var workflows = JsonDocument.Parse(ToolText(listed));
 		var folders = workflows.RootElement.GetProperty("folders");
 		var specDriven = workflows.RootElement.GetProperty("workflows").EnumerateArray().Single(w => w.GetProperty("id").GetString() == "spec-driven");
-		Assert.Equal(["planner", "builder"], specDriven.GetProperty("roles").EnumerateArray().Select(role => role.GetString()));
+		Assert.Equal(["planner", "builder", "reviewer"], specDriven.GetProperty("roles").EnumerateArray().Select(role => role.GetString()));
 		var saved = Assert.Single(workflows.RootElement.GetProperty("roles").EnumerateArray());
 		Assert.Equal(
 			("planner", "codex-acp", "gpt-6-astra", "high"),

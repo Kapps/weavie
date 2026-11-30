@@ -169,6 +169,15 @@ public static partial class CoreCommands {
 	/// <summary>Shows a pinned finding's card in the agent pane, opened.</summary>
 	public const string ShowAgentFinding = "weavie.agent.showFinding";
 
+	/// <summary>Selects the next finding in transcript order.</summary>
+	public const string NextAgentFinding = "weavie.agent.nextFinding";
+
+	/// <summary>Selects the previous finding in transcript order.</summary>
+	public const string PreviousAgentFinding = "weavie.agent.previousFinding";
+
+	/// <summary>Opens or closes the selected finding's evidence.</summary>
+	public const string ToggleAgentFinding = "weavie.agent.toggleFinding";
+
 	/// <summary>Expand or collapse the subagent roster.</summary>
 	public const string ToggleSubagents = "weavie.agent.toggleSubagents";
 
@@ -207,6 +216,21 @@ public static partial class CoreCommands {
 
 	/// <summary>Attaches all of the focused agent chart or table to that session's next prompt.</summary>
 	public const string AttachAgentBlock = "weavie.agent.attachBlock";
+
+	/// <summary>Shows the focused table with wrapped cells.</summary>
+	public const string ReadAgentTable = "weavie.agent.readTable";
+
+	/// <summary>Shows the focused table as a compact grid.</summary>
+	public const string ShowAgentTableSheet = "weavie.agent.showTableSheet";
+
+	/// <summary>Shows the focused table one record at a time.</summary>
+	public const string InspectAgentTable = "weavie.agent.inspectTable";
+
+	/// <summary>Clears the filters of the focused agent table.</summary>
+	public const string ClearAgentTableFilters = "weavie.agent.clearTableFilters";
+
+	/// <summary>Opens the focused table row's fields, or collapses its inline details.</summary>
+	public const string ShowAgentTableRow = "weavie.agent.showTableRow";
 
 	/// <summary>Opens a comment on the focused finding, to send or add to that session's next prompt.</summary>
 	public const string CommentAgentFinding = "weavie.agent.commentFinding";
@@ -1258,6 +1282,22 @@ public static partial class CoreCommands {
 			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"The finding's id\"}}",
 		});
 
+		foreach (var (id, title, description, key, available) in new[] {
+			(PreviousAgentFinding, "Previous Finding", "Close the current finding and open the previous one in the main transcript.", "alt+shift+up", "agentFindingsAvailable"),
+			(NextAgentFinding, "Next Finding", "Close the current finding and open the next one in the main transcript.", "alt+shift+down", "agentFindingsAvailable"),
+			(ToggleAgentFinding, "Toggle Finding Evidence", "Expand or collapse the selected finding in the main transcript.", "alt+shift+enter", "agentFindingExpandable"),
+		}) {
+			registry.Register(new CommandDefinition {
+				Id = id,
+				Title = title,
+				Description = description,
+				RunsIn = CommandLocation.Web,
+				Category = "Agent",
+				DefaultKeybindings = [new CommandKeybinding { Key = key }],
+				When = $"agentFocused && !agentAsideFocused && {available}",
+			});
+		}
+
 		registry.Register(new CommandDefinition {
 			Id = ToggleSubagents,
 			Title = "Expand or Collapse Subagents",
@@ -1384,6 +1424,23 @@ public static partial class CoreCommands {
 			Aliases = ["attach chart", "attach table", "attach block"],
 			When = "agentBlockFocused",
 		});
+
+		foreach (var (id, title, description) in new[] {
+			(ReadAgentTable, "Table: Reading View", "Read the focused table with wrapped cells."),
+			(ShowAgentTableSheet, "Table: Sheet View", "Scan the focused table in a compact grid."),
+			(InspectAgentTable, "Table: Inspector View", "Browse the focused table one record at a time."),
+			(ClearAgentTableFilters, "Clear Table Filters", "Show all rows in the focused agent table."),
+			(ShowAgentTableRow, "Show Table Row Details", "Show the fields of the last focused row, or the first visible result. In a grid, repeat to collapse the row."),
+		}) {
+			registry.Register(new CommandDefinition {
+				Id = id,
+				Title = title,
+				Description = description,
+				RunsIn = CommandLocation.Web,
+				Category = "Agent",
+				When = "agentTableFocused",
+			});
+		}
 
 		registry.Register(new CommandDefinition {
 			Id = CommentAgentFinding,
@@ -2662,6 +2719,7 @@ public static partial class CoreCommands {
 		});
 
 		RegisterReviewHints(registry);
+		RegisterReviewChapters(registry);
 		RegisterWorkflows(registry);
 		RegisterScripts(registry);
 		registry.Register(new CommandDefinition {

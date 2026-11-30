@@ -52,7 +52,7 @@ internal sealed class AcpConnectorSession {
 				throw new ConnectorException(
 					$"{profile.AgentName} reports mode '{mode}' after Weavie set '{profile.Dialect.GateModeId}', so it would not ask before each tool; nothing was called.");
 			}
-			session.Model = AcpConfigurationOptions.Model(controls) ?? "";
+			session.Model = InferenceControlAxes.Model(controls)?.Value ?? "";
 			return session;
 		} catch {
 			_ = session.Endpoint.CloseAsync();

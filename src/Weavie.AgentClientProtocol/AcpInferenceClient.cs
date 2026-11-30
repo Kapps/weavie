@@ -60,7 +60,7 @@ internal sealed class AcpInferenceClient {
 
 			await _connection.OpenSessionAsync(request.Workspace, ct).ConfigureAwait(false);
 			var configured = await _connection.ApplyProfileAsync(request.Profile, ct).ConfigureAwait(false);
-			model = AcpConfigurationOptions.Model(configured) ?? _connection.Definition.Id;
+			model = InferenceControlAxes.Model(configured)?.Value ?? _connection.Definition.Id;
 
 			var (stopReason, turn) = await _connection.PromptAsync(BuildPrompt(request), ct).ConfigureAwait(false);
 			if (stopReason == "refusal") {

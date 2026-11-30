@@ -913,6 +913,7 @@ test.describe("session-addressed WebSocket transport", () => {
       host.publishHost("settings", "agentDisplay", {
         replyStartOffset: 0.5,
         thoughtDisplay: "all",
+        tableView: "reading",
         progressDisplay: "all",
       });
       host.publishHost("remoteAgents", "changed", {

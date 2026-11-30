@@ -69,7 +69,7 @@ export function AgentTableHead(props: {
                 )
               }
             >
-              {column().name}
+              <span class="agent-table-column-label">{column().name}</span>
               <Show when={props.sort?.column === index}>
                 <span class="ui-icon">{props.sort?.descending ? <ArrowDown /> : <ArrowUp />}</span>
               </Show>

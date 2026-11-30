@@ -106,7 +106,7 @@ internal sealed class AcpConsultClient {
 
 			var (stopReason, _) = await _connection.PromptAsync(
 				new JsonArray(AcpContent.Text(EmbeddedAgentGuidance.ConsultInstructions + "\n\n" + request.Prompt)), ct).ConfigureAwait(false);
-			return Complete(stopReason, AcpConfigurationOptions.Model(controls) ?? request.Model, controls);
+			return Complete(stopReason, InferenceControlAxes.Model(controls)?.Value ?? request.Model, controls);
 		} catch (OperationCanceledException) {
 			throw;
 		} catch (AcpAuthenticationRequiredException) {
@@ -138,7 +138,7 @@ internal sealed class AcpConsultClient {
 	}
 
 	private static string AdvertisedModels(IReadOnlyList<AgentControlAxis> controls) =>
-		controls.FirstOrDefault(control => control.Category == "model") is { } model
+		InferenceControlAxes.Model(controls) is { } model
 			? "Advertised models: " + string.Join(", ", model.Options.Select(option => $"{option.Id} ({option.Label})")) + "."
 			: "It advertises no model selector.";
 

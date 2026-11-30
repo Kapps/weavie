@@ -94,7 +94,7 @@ public sealed partial class WorkflowSuggester(IDecisionService decisions, Workfl
 
 	/// <summary>A composer decision for the session that would start from <paramref name="worktree"/>.</summary>
 	internal static DecisionRequest Request(string worktree, InferenceInvocationOrigin origin, JsonElement evidence, DecisionQuestion question) => new() {
-		Owner = new InferenceOwner { Workspace = worktree },
+		Owner = InferenceOwner.Configured(worktree),
 		Evidence = evidence,
 		Question = question,
 		Origin = origin,

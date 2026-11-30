@@ -82,6 +82,45 @@ public sealed class InferenceServiceTests : IDisposable {
 	}
 
 	[Fact]
+	public async Task ASessionsAgent_AnswersUnderItsOwnProviderAndProfile_WhateverTheSettingsName() {
+		Enable();
+		SetString(InferenceSettings.DefaultProvider, "configured-agent");
+		SetString(InferenceSettings.Model, "haiku");
+		var sessionProvider = new FakeProvider("session-agent", Success("{\"value\":\"ok\"}"));
+		var providers = new AgentProviderRegistry();
+		providers.Register(new FakeProvider("configured-agent", Success("{\"value\":\"unused\"}")));
+		providers.Register(sessionProvider);
+		var profile = new InferenceProviderProfile { Model = "opus", Effort = "high", FastMode = InferenceFastMode.Inherit };
+
+		var result = Assert.IsType<InferenceSuccess<TestOutput>>(await new InferenceService(_settings, providers).QueryAsync(
+			InferenceOwner.OfSession(Path.GetTempPath(), "session-agent", profile),
+			InferenceModelCategory.Session,
+			Input("task"),
+			Response<TestOutput>(),
+			UserOptions(),
+			CancellationToken.None));
+
+		Assert.Equal("session-agent", result.Receipt.ProviderId);
+		Assert.Same(profile, sessionProvider.LastRequest!.Profile);
+		Assert.Equal(InferenceModelCategory.Session, sessionProvider.LastRequest.Category);
+	}
+
+	[Fact]
+	public async Task ASessionsAgentAndTheSessionCategory_AreOnlyAcceptedTogether() {
+		Enable();
+		var service = Service(new FakeProvider(Success("{\"value\":\"unused\"}")));
+		var session = InferenceOwner.OfSession(
+			Path.GetTempPath(),
+			"test-agent",
+			new InferenceProviderProfile { Model = "", Effort = "", FastMode = InferenceFastMode.Inherit });
+
+		await Assert.ThrowsAsync<ArgumentException>(() => service.QueryAsync(
+			session, InferenceModelCategory.Utility, Input("task"), Response<TestOutput>(), UserOptions(), CancellationToken.None));
+		await Assert.ThrowsAsync<ArgumentException>(() => service.QueryAsync(
+			Owner(), InferenceModelCategory.Session, Input("task"), Response<TestOutput>(), UserOptions(), CancellationToken.None));
+	}
+
+	[Fact]
 	public async Task OneServiceQueriesUnrelatedResponseShapesWithoutRegistration() {
 		Enable();
 		int call = 0;
@@ -370,9 +409,7 @@ public sealed class InferenceServiceTests : IDisposable {
 		return new InferenceService(_settings, providers);
 	}
 
-	private static InferenceOwner Owner() => new() {
-		Workspace = Path.GetTempPath(),
-	};
+	private static InferenceOwner Owner() => InferenceOwner.Configured(Path.GetTempPath());
 
 	private static InferenceInput Input(string prompt) => new() { Prompt = prompt, Images = [] };
 
@@ -463,7 +500,7 @@ public sealed class InferenceServiceTests : IDisposable {
 		};
 
 		public InferenceProviderInfo InferenceInfo { get; } = new() {
-			Categories = [InferenceModelCategory.Utility],
+			Categories = [InferenceModelCategory.Utility, InferenceModelCategory.Session],
 			UtilityModel = "Fake",
 			UtilityEffort = "",
 		};

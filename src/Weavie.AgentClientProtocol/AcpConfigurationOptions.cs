@@ -23,10 +23,6 @@ internal static class AcpConfigurationOptions {
 		return Read(options);
 	}
 
-	/// <summary>The selected model; the final configuration is authoritative, as later mutations may change it.</summary>
-	public static string? Model(IReadOnlyList<AgentControlAxis> controls) =>
-		controls.FirstOrDefault(control => control.Category == "model")?.Value;
-
 	public static JsonObject SetParameters(AgentControlAxis control, string value) {
 		if (control.Options.All(option => option.Id != value)) {
 			throw new AcpProtocolException(

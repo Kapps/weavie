@@ -155,6 +155,66 @@ test("scrolling an open finding back into view takes its chart and table sizes f
   expect(sizeReads, describeSample(sample)).toEqual([]);
 });
 
+test("scrolling past Mermaid replies defers first layout and reuses measured diagrams @perf", async ({
+  page,
+  openPanes,
+}) => {
+  await deferredPhase.run(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  const diagramReply = (id: string) => ({
+    providerId: "acp",
+    type: "item-completed",
+    turnId: id,
+    itemId: id,
+    itemType: "agentMessage",
+    status: "completed",
+    text: ["```mermaid", "flowchart LR", ` A[${id}] --> B --> C`, "```"].join("\n"),
+  });
+  const pane = await openPanes({
+    diagrams: [diagramReply("first"), ...history, diagramReply("last")],
+  });
+  const diagram = pane.body.locator(".mermaid-rendered > svg");
+  const last = diagram.filter({ hasText: "last" });
+  await expect(last).toBeVisible();
+
+  // Keep moving across the first (never rendered) diagram, then let it settle in view.
+  const pending = await pane.body.evaluate(async (body) => {
+    body.scrollTop = -body.scrollHeight;
+    for (let step = 0; step < 12; step++) {
+      await new Promise(requestAnimationFrame);
+      body.scrollTop += 1;
+    }
+    return body.querySelector("pre.mermaid-pending")?.textContent;
+  });
+  expect(pending).toContain("A[first]");
+  const first = diagram.filter({ hasText: "first" });
+  await expect(first).toBeVisible();
+  const firstId = await first.getAttribute("id");
+
+  const sample = await measureRender(page, 1, Infinity, async () => {
+    await scrollBy(pane, 100_000);
+    await expect(last).toBeVisible();
+  });
+  expect(sample.apiReads.getBBox ?? 0, describeSample(sample)).toBe(0);
+
+  await last.hover();
+  const wheel = await measureRender(page, 1, Infinity, async () => {
+    await page.mouse.wheel(0, 30);
+    await frames(page, 2);
+  });
+  expect(wheel.apiReads.clientHeight ?? 0, describeSample(wheel)).toBe(0);
+  expect(wheel.apiReads.scrollHeight ?? 0, describeSample(wheel)).toBe(0);
+
+  // A theme switch invalidates the diagrams both on screen and in history.
+  const lastId = await last.getAttribute("id");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(last).toBeVisible();
+  await expect(last).not.toHaveAttribute("id", lastId!);
+  await scrollBy(pane, -100_000);
+  await expect(first).toBeVisible();
+  await expect(first).not.toHaveAttribute("id", firstId!);
+});
+
 test("output while reading costs a constant per update @perf", async ({ page, openPanes }) => {
   const pane = await openPane(page, openPanes, "budget-reading");
   await readAway(pane);

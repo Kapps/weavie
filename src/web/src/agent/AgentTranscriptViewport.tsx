@@ -195,6 +195,7 @@ export function AgentTranscriptViewport(props: {
           expandedDetails={expandedDetails()}
           keyboardRequestKey={props.model.keyboardRequestKey()}
           onLayout={scroll.onLayout}
+          scrolling={scroll.scrolling}
           onUpdatesToggle={(ownerId, entryId, open) =>
             batch(() => {
               scroll.readFromRow(ownerId);

@@ -50,6 +50,9 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 		};
 	}
 
+	/// <summary>Raised under the transition gate when the new process has advertised its features, before opening its primary.</summary>
+	internal event Action? Initialized;
+
 	internal Lock TransitionGate { get; } = new();
 	internal AcpControlStore ControlDefaults { get; }
 	internal IReadOnlyList<AgentBackgroundItem> Background => Volatile.Read(ref _background);
@@ -201,6 +204,7 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 		lock (TransitionGate) {
 			if (!conversation.Live) return;
 			(Features, Process) = (features, new AcpProcess(_connection, generation));
+			Initialized?.Invoke();
 		}
 		await conversation.OpenAsync(features).ConfigureAwait(false);
 	}

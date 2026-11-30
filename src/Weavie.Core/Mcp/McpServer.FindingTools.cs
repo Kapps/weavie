@@ -15,12 +15,14 @@ public sealed partial class McpServer {
 			+ "A finding is one thing you now know. Its title states it in one sentence and is all the user sees until they open it; the detail holds the evidence behind it. "
 			+ "A finding's evidence can be more than text. 'path' is a call path: the code that runs, frame by frame, which the user steps through and opens at each line. "
 			+ "'chart' and 'table' are data. Weavie draws each one in the finding, above 'detail'. "
-			+ "Pinning the same id again replaces that finding, which is how you correct one that turned out wrong. "
+			+ "Pinning the same id again replaces that finding, which is how you correct one that turned out wrong or add what you learned since. "
+			+ "The user sees your 'change' sentence where you pinned again, and the finding is marked as updated. "
 			+ "A pinned finding sits above your reply in the conversation, so don't repeat its content in your reply.",
 		Object(new JsonObject {
 			["id"] = Described(Text(), AgentBlockRules.IdRule + "."),
 			["title"] = Described(Text(), "One sentence that states the finding. Always visible."),
 			["detail"] = Described(Text(), "Markdown. The evidence behind it; closed until the user opens it."),
+			["change"] = Described(Text(), "For an id that is already pinned, and required then: one sentence saying what this pin changes."),
 			["path"] = Described(Object(new JsonObject {
 				["title"] = Described(Text(), "What the path shows, e.g. 'How a save reaches the review'."),
 				["frames"] = Described(Array(Object(new JsonObject {
@@ -41,6 +43,6 @@ public sealed partial class McpServer {
 		StageBlock(args, call, PinFindingTool, AgentBlockJson.Default.AgentFindingRequest, request => {
 			var current = call.Blocks.Find(request.Id);
 			return (AgentBlockRules.Pin(request, current, _walkthroughs.Begin()),
-				$"Finding '{request.Id}' is {(current is null ? "pinned" : "replaced")}. The user has it in front of them now, so don't restate what it says in your reply.");
+				$"Finding '{request.Id}' is {(current is null ? "pinned" : "replaced, and the user is shown what changed")}. The user has it in front of them now, so don't restate what it says in your reply.");
 		});
 }

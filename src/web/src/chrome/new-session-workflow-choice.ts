@@ -59,8 +59,8 @@ export const errorMessage = (error: unknown): string =>
 
 /**
  * Owns the workflow a new session starts with: the configured default, until one suggestion for the composed
- * prompt or the user's own pick replaces it. Automatic suggestions run once per substantial draft;
- * explicit refreshes use the current prompt. Neither lands over a later pick or a captured start.
+ * prompt or the user's own pick replaces it. Automatic suggestions run once per substantial draft, a start
+ * asks about the draft it submits, and explicit refreshes use the current prompt. None lands over a later pick.
  */
 export class NewSessionWorkflowChoice {
   private target: WorkflowTarget | null = null;
@@ -72,6 +72,9 @@ export class NewSessionWorkflowChoice {
   private online = false;
   private claimed = false;
   private asked = false;
+  /** The prompt the last suggestion was asked about. */
+  private judged: string | null = null;
+  private pending: Promise<void> | null = null;
   private due = false;
   private loaded = false;
   private fallback: string | null = null;
@@ -174,15 +177,19 @@ export class NewSessionWorkflowChoice {
     this.publish({ workflow, status: this.loaded ? "ready" : "loading" });
   }
 
-  /** The workflow a start runs, as shown now; a suggestion still on its way is discarded. */
-  capture(): string | null {
+  /** Settles on the workflow a start runs, asking about the submitted draft if nothing has; null when that failed. */
+  async resolve(): Promise<{ workflow: string | null } | null> {
     this.settle.clear();
-    this.due = false;
-    if (this.suggestion !== null) {
-      this.dropSuggestion();
-      this.publish({ status: "ready" });
+    // A draft nothing has judged, or one whose suggestion failed, is asked about now; an older failure is not this start's.
+    if (this.judged !== this.prompt || this.suggestionError !== null) {
+      this.asked = false;
     }
-    return this.state.workflow;
+    this.suggestionError = null;
+    this.publish({});
+    this.due = this.prompt.length > 0;
+    this.ask(false);
+    await this.pending;
+    return this.suggestionError === null ? { workflow: this.state.workflow } : null;
   }
 
   /** The draft was submitted: the next one starts from the default and is owed its own suggestion. */
@@ -191,6 +198,7 @@ export class NewSessionWorkflowChoice {
     this.picked = false;
     this.held = false;
     this.asked = false;
+    this.judged = null;
     this.due = false;
     this.settle.clear();
     this.dropSuggestion();
@@ -260,11 +268,18 @@ export class NewSessionWorkflowChoice {
 
     this.due = false;
     this.asked = true;
+    this.judged = this.prompt;
+    this.suggestion?.abort();
     const suggestion = new AbortController();
     this.suggestion = suggestion;
     this.suggestionError = null;
     this.publish({ status: "suggesting" });
-    this.requestSuggestion(target, this.prompt, userInitiated, suggestion.signal).then(
+    this.pending = this.requestSuggestion(
+      target,
+      this.prompt,
+      userInitiated,
+      suggestion.signal,
+    ).then(
       (result) => this.suggestionLanded(suggestion, result),
       (error: unknown) =>
         this.suggestionLanded(suggestion, {

@@ -14,7 +14,7 @@ import { setContext } from "../commands/context";
 import { liveKeyLabel } from "../commands/keys-live";
 import { CommandIds } from "../commands/types";
 import { estimateEntrySize } from "./AgentPaneEstimate";
-import { createAgentPaneLayout } from "./AgentPaneLayout";
+import { createAgentPaneLayout, observedRowHeight } from "./AgentPaneLayout";
 import { type AgentPaneScrollState, createAgentPaneScroll } from "./AgentPaneScroll";
 import { AgentTranscript } from "./AgentTranscript";
 import { toggleMember } from "./nested-expansion";
@@ -130,10 +130,8 @@ export function AgentTranscriptViewport(props: {
     initialOffset: saved?.offset ?? 0,
     // A row is measured by its resize observer, after layout; registering it keeps the size it has.
     measureElement: (element, entry, instance) => {
-      if (entry === undefined)
-        return instance.measurementsCache[instance.indexFromElement(element)]!.size;
-      scroll.noteMeasured(element.dataset.transcriptEntry!);
-      return entry.borderBoxSize[0]!.blockSize;
+      if (entry !== undefined) scroll.noteMeasured(element.dataset.transcriptEntry!);
+      return observedRowHeight(element, entry, instance);
     },
     observeElementOffset: scroll.observeOffset,
     overscan: 4,

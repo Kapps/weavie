@@ -142,15 +142,17 @@ delegates so it works for both PTY children and `System.Diagnostics.Process`. Tr
 
 Project agents live in `.claude/agents/` — prefer them over reinventing their job inline:
 
-- **`weavie-reviewer`** — reviews a change set for correctness and for the standards below.
-  **Invoke it on the result of any non-trivial change before treating the work as done**, and act on
-  what it finds.
+- **`weavie-reviewer`** — reviews a change set for correctness and for the standards below. **A change
+  to product or test code is reviewed once before the work is done**: by a running workflow's review
+  stage, or by this agent when no workflow is running — never both. Typos, comments, formatting, docs
+  and CI configuration need no review.
 - **`weavie-architect`** — designs a feature's implementation against Weavie's patterns and returns a
   blueprint. Use it before building anything with real architectural surface.
 - **`weavie-tester`** — proves a change works by running the real app, exercising the scenarios a PR
-  should cover, and recording a video that **shows the feature in action**. **When running in a remote
-  (sandbox) environment, invoke it to validate any change before treating the work as done**; locally
-  it's optional. Relay each `.mp4` path it reports as it gives it, one per line with its label.
+  should cover, and recording a video that **shows the feature in action**. **Invoke it for a new
+  feature or a change that meaningfully alters what a user sees or does**; a typo, a small fix, a
+  refactor, docs or CI configuration gets no video. Relay each `.mp4` path it reports as it gives it,
+  one per line with its label.
 - **`weavie-behavior-auditor`** — scans a range of landed commits for cost-pathological approaches and
   cross-session misroutes that per-change review misses.
 - **`product-strategist`** — proposes features that fit the product thesis. Use it when deciding

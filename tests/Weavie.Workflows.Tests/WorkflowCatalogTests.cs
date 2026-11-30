@@ -23,10 +23,10 @@ public sealed class WorkflowCatalogTests : IDisposable {
 	[Fact]
 	public void EveryBuiltInIsValid() {
 		var builtIns = Catalog().List().Where(e => e.Scope == WorkflowScope.BuiltIn).ToList();
-		Assert.Equal(["quick-fix", "spec-driven"], builtIns.Select(e => e.Id));
+		Assert.Equal(["basic-task", "spec-driven"], builtIns.Select(e => e.Id));
 		Assert.All(builtIns, entry => Assert.True(entry.Definition is not null, string.Join("\n", entry.Diagnostics)));
 		Assert.All(builtIns, entry => Assert.Equal($"built-in:{entry.Id}.yaml", entry.Path));
-		Assert.Equal([[], ["planner", "builder"]], builtIns.Select(entry => entry.Definition!.Roles));
+		Assert.Equal([["reviewer"], ["planner", "builder"]], builtIns.Select(entry => entry.Definition!.Roles));
 	}
 
 	[Fact]
@@ -48,13 +48,13 @@ public sealed class WorkflowCatalogTests : IDisposable {
 
 	[Fact]
 	public void RepositoryOverridesPersonalOverridesBuiltInAndShadowedEntriesSayBy() {
-		_dir.WriteFile("personal/quick-fix.yaml", Minimal("quick-fix"));
-		_dir.WriteFile("worktree/.weavie/workflows/quick-fix.yaml", Minimal("quick-fix"));
-		var entries = Catalog().List().Where(e => e.Id == "quick-fix").ToList();
+		_dir.WriteFile("personal/basic-task.yaml", Minimal("basic-task"));
+		_dir.WriteFile("worktree/.weavie/workflows/basic-task.yaml", Minimal("basic-task"));
+		var entries = Catalog().List().Where(e => e.Id == "basic-task").ToList();
 		Assert.Equal(
 			[(WorkflowScope.Repository, (WorkflowScope?)null), (WorkflowScope.Personal, WorkflowScope.Repository), (WorkflowScope.BuiltIn, WorkflowScope.Repository)],
 			entries.Select(e => (e.Scope, e.ShadowedBy)));
-		Assert.Equal("quick-fix workflow", entries.Single(e => e.ShadowedBy is null).Definition!.Description);
+		Assert.Equal("basic-task workflow", entries.Single(e => e.ShadowedBy is null).Definition!.Description);
 	}
 
 	[Fact]
@@ -83,13 +83,13 @@ public sealed class WorkflowCatalogTests : IDisposable {
 		_dir.WriteFile("worktree/.weavie/workflows/bad.yaml", Minimal("other"));
 		Assert.Empty(Catalog().Validate("ok"));
 		Assert.Contains(Catalog().Validate("bad"), d => d.Path == "id");
-		Assert.Empty(Catalog().Validate("quick-fix"));
+		Assert.Empty(Catalog().Validate("basic-task"));
 	}
 
 	[Fact]
 	public void ValidateNamesTheWorkflowsWhenTheIdIsUnknown() {
 		var ex = Assert.Throws<WorkflowException>(() => Catalog().Validate("missing"));
-		Assert.Contains("quick-fix", ex.Message, StringComparison.Ordinal);
+		Assert.Contains("basic-task", ex.Message, StringComparison.Ordinal);
 	}
 
 	[Fact]
@@ -110,11 +110,11 @@ public sealed class WorkflowCatalogTests : IDisposable {
 
 	[Fact]
 	public void ForkCopiesABuiltInIntoANewFolderAndWinsExactlyAsWritten() {
-		string builtIn = Catalog().List().Single(e => e.Id == "quick-fix").Definition!.SourceText;
-		string path = Catalog().Fork("quick-fix", WorkflowScope.Personal);
-		Assert.Equal(_dir.Combine("personal", "quick-fix.yaml"), path);
+		string builtIn = Catalog().List().Single(e => e.Id == "basic-task").Definition!.SourceText;
+		string path = Catalog().Fork("basic-task", WorkflowScope.Personal);
+		Assert.Equal(_dir.Combine("personal", "basic-task.yaml"), path);
 		Assert.Equal(builtIn, File.ReadAllText(path));
-		var entries = Catalog().List().Where(e => e.Id == "quick-fix").ToList();
+		var entries = Catalog().List().Where(e => e.Id == "basic-task").ToList();
 		Assert.Equal(
 			[(WorkflowScope.Personal, (WorkflowScope?)null), (WorkflowScope.BuiltIn, WorkflowScope.Personal)],
 			entries.Select(e => (e.Scope, e.ShadowedBy)));
@@ -130,8 +130,8 @@ public sealed class WorkflowCatalogTests : IDisposable {
 
 	[Fact]
 	public void ForkRefusesABrokenWorkflowAndListsItsErrors() {
-		_dir.WriteFile("personal/quick-fix.yaml", "id: quick-fix\ndescription: d\nstages: nope\n");
-		var ex = Assert.Throws<WorkflowException>(() => Catalog().Fork("quick-fix", WorkflowScope.Repository));
+		_dir.WriteFile("personal/basic-task.yaml", "id: basic-task\ndescription: d\nstages: nope\n");
+		var ex = Assert.Throws<WorkflowException>(() => Catalog().Fork("basic-task", WorkflowScope.Repository));
 		Assert.Contains("stages", ex.Message, StringComparison.Ordinal);
 		Assert.False(Directory.Exists(_dir.Combine("worktree", ".weavie", "workflows")));
 	}
@@ -151,14 +151,14 @@ public sealed class WorkflowCatalogTests : IDisposable {
 	[Fact]
 	public void ForkNamesTheWorkflowsWhenTheIdIsUnknown() {
 		var ex = Assert.Throws<WorkflowException>(() => Catalog().Fork("missing", WorkflowScope.Personal));
-		Assert.Contains("quick-fix", ex.Message, StringComparison.Ordinal);
+		Assert.Contains("basic-task", ex.Message, StringComparison.Ordinal);
 	}
 
 	[Fact]
 	public void ForkFailsRatherThanReplaceWhatTheCatalogDoesNotList() {
-		string target = _dir.Combine("personal", "quick-fix.yaml");
+		string target = _dir.Combine("personal", "basic-task.yaml");
 		Directory.CreateDirectory(target);
-		var ex = Assert.ThrowsAny<Exception>(() => Catalog().Fork("quick-fix", WorkflowScope.Personal));
+		var ex = Assert.ThrowsAny<Exception>(() => Catalog().Fork("basic-task", WorkflowScope.Personal));
 		Assert.True(ex is IOException or UnauthorizedAccessException, ex.ToString());
 		Assert.True(Directory.Exists(target));
 	}

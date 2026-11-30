@@ -10,6 +10,17 @@ import type { AgentTranscriptEntry, AgentTranscriptSnapshot } from "./AgentPaneT
 import { entryMeasurementSource } from "./AgentTranscriptSnapshot";
 import { heldRows } from "./agent-block-selection";
 
+/** A virtual row keeps its estimate or last measurement until the browser reports its height after layout. */
+export function observedRowHeight(
+  element: HTMLDivElement,
+  entry: ResizeObserverEntry | undefined,
+  instance: Virtualizer<HTMLDivElement, HTMLDivElement>,
+): number {
+  return entry === undefined
+    ? instance.measurementsCache[instance.indexFromElement(element)]!.size
+    : entry.borderBoxSize[0]!.blockSize;
+}
+
 /** Maps the shown transcript onto the virtualizer, which measures from the bottom: index 0 is the newest row. */
 export function createAgentPaneLayout(
   shown: Accessor<AgentTranscriptSnapshot>,

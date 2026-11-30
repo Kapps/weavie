@@ -76,8 +76,9 @@ export function TranscriptEntry(props: {
   if (block !== undefined && props.entry.kind === "walkthrough") {
     return <WalkthroughCard entry={{ ...props.entry, block }} session={props.session} />;
   }
-  if (block?.kind === "finding") {
-    return <AgentFindingEntry entry={{ ...props.entry, block }} session={props.session} />;
+  const finding = props.entry.findingUpdate ?? (block?.kind === "finding" ? block : undefined);
+  if (finding) {
+    return <AgentFindingEntry blockKey={finding.key} entry={props.entry} session={props.session} />;
   }
   if (block !== undefined) {
     return (

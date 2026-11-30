@@ -2,7 +2,11 @@ import type { AgentPaneUpdate } from "../bridge";
 import { entry, inConversation } from "./AgentPaneEntry";
 import { blockKey } from "./AgentPaneIdentity";
 import { normalizeText } from "./AgentPaneMessageFormat";
-import type { AgentBlockTranscriptEntry, AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import type {
+  AgentBlockTranscriptEntry,
+  AgentTranscriptEntry,
+  AgentTranscriptSnapshot,
+} from "./AgentPaneTranscriptTypes";
 
 const dashboardPrefix = "dashboard:";
 const labels = { chart: "Chart", table: "Table", finding: "Finding", walkthrough: "Walkthrough" };
@@ -15,11 +19,39 @@ export const isCard = (entry: AgentTranscriptEntry): boolean =>
 export const dashboardEntryId = (conversationId: string | null, dashboardId: string): string =>
   `dashboard-${dashboardId}@${conversationId ?? ""}`;
 
+const durable = new Set(["block", "dashboard", "findingUpdate"]);
+
+/** Whether `message` is a row this projection draws as an entry of its own, never a step of the work around it. */
+export const isDurableRow = (message: AgentPaneUpdate): boolean =>
+  durable.has(message.itemType ?? "");
+
+const updatedByTranscript = new WeakMap<AgentTranscriptSnapshot, ReadonlySet<string>>();
+
+/** The ids of the findings pinned again since the user last spoke in `transcript`: the cards they have yet to read. */
+export function findingsUpdatedSincePrompt(
+  transcript: AgentTranscriptSnapshot,
+): ReadonlySet<string> {
+  let updated = updatedByTranscript.get(transcript);
+  if (updated === undefined) {
+    const entries = transcript.entries;
+    const prompt = entries.findLastIndex((entry) => entry.tone === "user" && !entry.fromPeer);
+    updated = new Set(
+      entries
+        .slice(prompt + 1)
+        .filter((entry) => entry.kind === "finding-updated")
+        .map((entry) => entry.findingUpdate!.id),
+    );
+    updatedByTranscript.set(transcript, updated);
+  }
+  return updated;
+}
+
 type Card = AgentTranscriptEntry & { asideEntries: AgentTranscriptEntry[] };
 
 /**
  * Projects a conversation's block rows: a loose block is its own entry; a dashboard's row is its card, which holds
- * every block row that names it, wherever that row sits. A block added in a later turn also leaves a line there.
+ * every block row that names it, wherever that row sits. A block added in a later turn also leaves a line there,
+ * and a finding pinned again leaves a row that says what changed.
  */
 export class AgentPaneBlocks {
   private readonly cards = new Map<string, Card>();
@@ -48,9 +80,17 @@ export class AgentPaneBlocks {
       this.collapsible.set(message.itemId, card);
       return [card];
     }
-    if (message.type !== "item-completed" || message.itemType !== "block" || !message.blockId) {
-      return null;
+    if (message.type !== "item-completed" || !message.blockId) return null;
+    if (message.itemType === "findingUpdate") {
+      return [
+        {
+          ...entry(message, sequence, "finding-updated", "assistant", "Finding updated", null),
+          ...inConversation(message),
+          findingUpdate: blockReference(message),
+        },
+      ];
     }
+    if (message.itemType !== "block") return null;
     if (message.category === "walkthrough") {
       const card = blockEntry(message, sequence, null);
       card.asideCollapsed = false;
@@ -66,6 +106,11 @@ export class AgentPaneBlocks {
     const line = normalizeText(message.text);
     return line === null ? [] : [addedEntry(message, sequence, block, line)];
   }
+}
+
+function blockReference(message: AgentPaneUpdate) {
+  const id = message.blockId!;
+  return { id, key: blockKey(message.providerId, message.conversationId, id) };
 }
 
 function blockEntry(
@@ -92,11 +137,7 @@ function blockEntry(
     ...(dashboardId === null ? {} : { dashboardId }),
     // A member's text is the line its turn shows, never the block's.
     text: null,
-    block: {
-      id: message.blockId!,
-      key: blockKey(message.providerId, message.conversationId, message.blockId!),
-      kind,
-    },
+    block: { ...blockReference(message), kind },
   };
 }
 

@@ -12,7 +12,7 @@ import { installAgentMermaid } from "./agent-mermaid";
 import { installRegionSelect } from "./agent-region-select";
 import { installTextSelection, replyExcerpt } from "./agent-reply-selection";
 import { AgentRowContext } from "./agent-row-context";
-import { uploadAgentImage } from "./composer-store";
+import { conversationSelections, uploadAgentImage } from "./composer-store";
 import { FindingMentions, installFindingMentions, linkFindingMentions } from "./finding-mentions";
 import { hydrateGithubMedia } from "./github-media";
 import { agentPaneModel } from "./pane-store";
@@ -133,7 +133,10 @@ export function AgentMarkdown(props: {
       const session = props.session;
       if (session !== null && mentions) onCleanup(installFindingMentions(host, session));
       if (props.attachable && session !== null) {
-        onCleanup(installTextSelection(host, session, replyExcerpt, row).dispose);
+        onCleanup(
+          installTextSelection(host, conversationSelections(session, undefined), replyExcerpt, row)
+            .dispose,
+        );
         onCleanup(installRegionSelect(host, (png) => uploadAgentImage(session, png)));
       }
     }

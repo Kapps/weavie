@@ -6,36 +6,55 @@ import { CommandIds } from "../commands/types";
 import { AgentBlockContent } from "./AgentBlockContent";
 import { AgentCallPath } from "./AgentCallPath";
 import { AgentMarkdown } from "./AgentMarkdown";
-import type { AgentBlockTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import { asideReplyBlocked } from "./AgentPaneSideConversations";
+import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { chartHeight } from "./agent-block-layout";
 import { ownCommandOnFocus } from "./agent-command-owner";
 import { installTextSelection, selectionLabel } from "./agent-reply-selection";
 import { AgentRowContext } from "./agent-row-context";
 import { agentBlock, findingOpen } from "./block-store";
 import type { AgentSelection } from "./composer-state";
+import { conversationSelections } from "./composer-store";
 import { FindingMentions } from "./finding-mentions";
+import { agentPaneModel } from "./pane-store";
 import "./agent-findings.css";
 
 const HEAD = "ui-row ui-row-stack agent-finding-head";
 const COMMENT = "Comment on Finding";
 
-/**
- * A pinned finding where the agent pinned it: its title, always shown, over the evidence the user opens. It draws
- * from the block's latest state alone, since its row still names the title a correction replaced.
- */
+/** A pin or correction opens the latest finding at that row in the transcript. */
 export function AgentFindingEntry(props: {
-  entry: AgentBlockTranscriptEntry;
+  blockKey: string;
+  entry: AgentTranscriptEntry;
   session: ClientSession;
 }): JSX.Element {
-  const record = () => agentBlock(props.session, props.entry.block.key);
+  const record = () => agentBlock(props.session, props.blockKey);
   return (
-    <Show when={record()}>
+    <Show
+      when={record()}
+      fallback={
+        <Show when={props.entry.findingUpdate}>
+          {(ref) => (
+            <article class="agent-entry agent-finding agent-finding-updated ui-card">
+              <div class={HEAD}>
+                <FindingLabel
+                  label={props.entry.label}
+                  id={ref().id}
+                  text={props.entry.text}
+                  updated={false}
+                />
+              </div>
+            </article>
+          )}
+        </Show>
+      }
+    >
       {(pinned) => (
         <FindingCard
           block={pinned().block}
           // One pin of this row: a correction's path and table start from their own pick, sort and filters.
           pin={`${props.entry.id}:${pinned().revision}`}
-          rowId={props.entry.id}
+          entry={props.entry}
           session={props.session}
         />
       )}
@@ -46,11 +65,11 @@ export function AgentFindingEntry(props: {
 function FindingCard(props: {
   block: AgentBlock;
   pin: string;
-  rowId: string;
+  entry: AgentTranscriptEntry;
   session: ClientSession;
 }): JSX.Element {
   // Held by row, so a finding pinned under the id of one a refused turn took away starts closed.
-  const [open, setOpen] = findingOpen(props.session, props.rowId);
+  const [open, setOpen] = findingOpen(props.session, props.entry.id);
   let card: HTMLElement | undefined;
   let head: HTMLButtonElement | undefined;
   let commentButton: HTMLButtonElement | undefined;
@@ -59,15 +78,23 @@ function FindingCard(props: {
     if (setOpen(!open())) requestAnimationFrame(() => head?.scrollIntoView({ block: "nearest" }));
   };
   const label = (): JSX.Element => (
-    <span class="agent-finding-main">
-      <span class="agent-entry-label">Finding</span>
-      <span class="agent-finding-title">{props.block.title}</span>
-    </span>
+    <FindingLabel
+      label={props.entry.label}
+      id={props.block.id}
+      text={props.entry.findingUpdate ? props.entry.text : props.block.title}
+      updated={agentPaneModel(props.session)?.findingUpdated(props.entry) ?? false}
+    />
   );
   // What the card opens to: the call path, chart and table Weavie draws, over the agent's markdown.
   const evidence = () => {
     const finding = props.block.finding;
-    return finding?.path || finding?.chart || finding?.table || finding?.detail ? finding : null;
+    return props.entry.findingUpdate ||
+      finding?.path ||
+      finding?.chart ||
+      finding?.table ||
+      finding?.detail
+      ? finding
+      : null;
   };
   // What a comment is about: the finding by name, over the words highlighted in it, if any.
   const about = (excerpt: string | null): AgentSelection => {
@@ -76,10 +103,20 @@ function FindingCard(props: {
       ? { label: selectionLabel(props.block.title), text: name }
       : { label: selectionLabel(excerpt), text: `${name}\n\n${excerpt}` };
   };
+  const id = props.entry.conversationId;
+  const target = conversationSelections(
+    props.session,
+    id === undefined
+      ? undefined
+      : {
+          id,
+          unavailable: () => asideReplyBlocked(agentPaneModel(props.session)?.conversation(id)),
+        },
+  );
   const row = useContext(AgentRowContext);
   let selection: ReturnType<typeof installTextSelection> | undefined;
   onMount(() => {
-    const installed = installTextSelection(card!, props.session, about, row);
+    const installed = installTextSelection(card!, target, about, row);
     selection = installed;
     // A palette opened over the card keeps this handler past the card.
     onCleanup(() => {
@@ -93,6 +130,7 @@ function FindingCard(props: {
   const content = (part: "chart" | "table"): JSX.Element => (
     <AgentBlockContent
       session={props.session}
+      onSelect={target.attachSelection}
       entryId={props.pin}
       id={props.block.id}
       title={props.block.title}
@@ -103,6 +141,7 @@ function FindingCard(props: {
   return (
     <article
       class="agent-entry agent-finding ui-card"
+      classList={{ "agent-finding-updated": !!props.entry.findingUpdate }}
       data-open={open() && evidence() ? "" : undefined}
       ref={card}
       onFocusIn={own}
@@ -120,7 +159,8 @@ function FindingCard(props: {
         <button
           type="button"
           class="ui-icon-button agent-finding-edge agent-finding-comment"
-          title={COMMENT + keyHint(CommandIds.commentAgentFinding)}
+          disabled={target.unavailable() !== null}
+          title={target.unavailable() ?? COMMENT + keyHint(CommandIds.commentAgentFinding)}
           aria-label={COMMENT}
           ref={commentButton}
           onClick={comment}
@@ -132,6 +172,9 @@ function FindingCard(props: {
         {(finding) => (
           <FindingMentions.Provider value={false}>
             <div class="agent-finding-detail">
+              <Show when={props.entry.findingUpdate}>
+                <div class="agent-finding-title">{props.block.title}</div>
+              </Show>
               <Show when={finding().path} keyed>
                 {(path) => (
                   <AgentCallPath path={path} pathKey={props.pin} session={props.session} />
@@ -158,5 +201,26 @@ function FindingCard(props: {
         )}
       </Show>
     </article>
+  );
+}
+
+// What a finding's card and the row of its correction both read as: the label and id over one sentence.
+function FindingLabel(props: {
+  label: string;
+  id: string;
+  text: string | null;
+  updated: boolean;
+}): JSX.Element {
+  return (
+    <span class="agent-finding-main">
+      <span class="agent-finding-labels">
+        <span class="agent-entry-label">{props.label}</span>
+        <span class="agent-finding-id">{props.id}</span>
+        <Show when={props.updated}>
+          <span class="agent-finding-updated-mark">Updated</span>
+        </Show>
+      </span>
+      <span class="agent-finding-title">{props.text}</span>
+    </span>
   );
 }

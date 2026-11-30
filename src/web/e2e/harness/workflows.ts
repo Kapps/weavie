@@ -7,6 +7,15 @@ import { expect } from "./fixtures";
 import { sessionWorktrees } from "./git-workspace";
 import { fakeAcpProgram } from "./test-programs";
 
+/** Offers `tiny`, a workflow of the repository at `workspace` that needs no role, so any provider can start it. */
+export async function offerTinyWorkflow(workspace: string): Promise<void> {
+  await mkdir(join(workspace, ".weavie", "workflows"), { recursive: true });
+  await writeFile(
+    join(workspace, ".weavie", "workflows", "tiny.yaml"),
+    'id: tiny\ndescription: A tiny change.\nstages:\n  - id: implement\n    run: { prompt: "Implement the task below. {{run.prompt}}" }\n',
+  );
+}
+
 /** Installs the isolated workflow inference fake independently of the interactive agent. */
 export async function installWorkflowInference(page: Page, home: string): Promise<void> {
   const path = join(home, ".weavie", "acp", "custom.json");

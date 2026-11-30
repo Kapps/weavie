@@ -1,4 +1,5 @@
 import type { AgentPaneUpdate } from "../bridge";
+import { isDurableRow } from "./AgentPaneBlocks";
 import { deferredToolOutput } from "./AgentPaneHistoryAccumulator";
 import { MaximumIndex } from "./AgentPaneMaximumIndex";
 import { hasItemId, normalizeStatus, normalizeText } from "./AgentPaneMessageFormat";
@@ -183,11 +184,9 @@ function activityCategory(message: AgentPaneUpdate): string | null {
     case "file-patch-updated":
       return "edit";
     case "item-completed":
-      // Block and dashboard rows are durable entries of their own, never steps folded into the Working group.
       return message.itemType === "agentMessage" ||
         message.itemType === "plan" ||
-        message.itemType === "block" ||
-        message.itemType === "dashboard"
+        isDurableRow(message)
         ? null
         : activityPrefix(message);
     case "item-started":

@@ -68,7 +68,7 @@ public sealed partial class HostCore {
 		var launch = await LaunchAsync(request.SourceId, request.Repo, ct).ConfigureAwait(false);
 		string root = launch.Root;
 		var options = await WorkflowStartOptionsAsync(launch, request.ProviderId, ct).ConfigureAwait(false);
-		var suggestion = await new WorkflowSuggester(_decisions, _decisionHistory)
+		var suggestion = await new WorkflowSuggester(_decisions, _decisionHistory, Log)
 			.SuggestAsync(options.Startable, request.Prompt, root, _settings.RequireNumber(WorkflowSettings.DecisionConfidence),
 				request.UserInitiated ? InferenceInvocationOrigin.UserInitiated : InferenceInvocationOrigin.Automatic, ct)
 			.ConfigureAwait(false);
@@ -103,7 +103,7 @@ public sealed partial class HostCore {
 		if (read is not { Refusal: null } || read.Unfilled.FirstOrDefault(gap => gap.Role == request.Role) is not { MissingModel: null }) {
 			return new(false, null, null);
 		}
-		var suggestion = await new WorkflowSuggester(_decisions, _decisionHistory).SuggestRoleAsync(
+		var suggestion = await new WorkflowSuggester(_decisions, _decisionHistory, Log).SuggestRoleAsync(
 			definition!, request.Role, read.Offered, root, _settings.RequireNumber(WorkflowSettings.DecisionConfidence), ct)
 			.ConfigureAwait(false);
 		return Reply(suggestion, static (applies, model, error) => new RoleSuggestionResult(applies, model, error));

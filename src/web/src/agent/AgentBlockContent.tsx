@@ -6,7 +6,6 @@ import { holdRow } from "./agent-block-selection";
 import { AgentRowContext } from "./agent-row-context";
 import { tableView } from "./block-store";
 import type { AgentSelection } from "./composer-state";
-import { attachAgentSelection } from "./composer-store";
 
 /**
  * The chart or table of block `id`, where what the user selects attaches to the next prompt. `entryId` is the
@@ -14,6 +13,7 @@ import { attachAgentSelection } from "./composer-store";
  */
 export function AgentBlockContent(props: {
   session: ClientSession;
+  onSelect: (selection: AgentSelection) => void;
   entryId: string;
   id: string;
   title: string;
@@ -21,8 +21,6 @@ export function AgentBlockContent(props: {
   table: TableData | null | undefined;
 }): JSX.Element {
   const row = useContext(AgentRowContext);
-  const select = (selection: AgentSelection): void =>
-    attachAgentSelection(props.session, selection);
   // The row holding the block stays mounted mid-gesture; in a tab nothing unmounts it.
   const selecting = (active: boolean): void => {
     if (row !== undefined) holdRow("gesture", row.rowId, active);
@@ -35,7 +33,7 @@ export function AgentBlockContent(props: {
             chart={chart()}
             id={props.id}
             title={props.title}
-            onSelect={select}
+            onSelect={props.onSelect}
             onSelecting={selecting}
           />
         )}
@@ -49,7 +47,7 @@ export function AgentBlockContent(props: {
                 view={view}
                 id={props.id}
                 title={props.title}
-                onSelect={select}
+                onSelect={props.onSelect}
                 onSelecting={selecting}
               />
             )}

@@ -88,7 +88,7 @@ sequenceDiagram
     H-->>C: {applies, workflow, error}
   end
   Note over C: applies only if the user has not picked<br/>and the option is still offered
-  U->>C: Start (workflow value captured now)
+  U->>C: Start (settles the workflow as it settles the branch)
   C->>H: weavie.session.new {branch, base, workflow, prompt, attachments}
   H->>H: LaunchCatalog(source).Prepare(id, inputs, documents, prompt)
   H->>S: create worktree + session
@@ -103,9 +103,9 @@ sequenceDiagram
 
 ```json
 { "run": {
-  "id": "r-3f9a1c0b7e42", "workflowId": "quick-fix", "sourcePath": "built-in:quick-fix.yaml",
+  "id": "r-3f9a1c0b7e42", "workflowId": "basic-task", "sourcePath": "built-in:basic-task.yaml",
   "documentsDirectory": "/home/me/.weavie/workspaces/3b42…/workflow-documents/r-3f9a1c0b7e42",
-  "sourceText": "id: quick-fix\n…",
+  "sourceText": "id: basic-task\n…",
   "inputs": {},
   "prompt": { "text": "The WebM video in the review pane fails to load…",
               "images": [ { "file": "prompt/r-3f9a1c0b7e42/image-1.png", "mime": "image/png" } ] },
@@ -126,8 +126,8 @@ never read.
 ```json
 { "workflows": [
     { "id": "broken", "description": "", "error": "run needs exactly one of prompt or skill at stages[0].run (line 5, column 5)" },
-    { "id": "quick-fix", "description": "A small, well-understood change. …", "error": null } ],
-  "default": "quick-fix", "defaultProblem": null }
+    { "id": "basic-task", "description": "A small, well-understood change. …", "error": null } ],
+  "default": "basic-task", "defaultProblem": null }
 ```
 
 `sourceId` is the selected session's slot when the composer's *From* is *Current session*, else `null`.
@@ -140,7 +140,7 @@ never read.
 
 | Response | Meaning |
 | --- | --- |
-| `{ "applies": true, "workflow": "quick-fix", "error": null }` | reached the threshold |
+| `{ "applies": true, "workflow": "basic-task", "error": null }` | reached the threshold |
 | `{ "applies": true, "workflow": null, "error": null }` | *no workflow* reached the threshold |
 | `{ "applies": false, "workflow": null, "error": null }` | below threshold, inference off or automatic denied, or nothing startable |
 | `{ "applies": false, "workflow": null, "error": "The decision exceeded its time budget." }` | failed |
@@ -151,7 +151,7 @@ never read.
 { "question": "Which workflow should run the request in the prompt? Choose no_workflow unless one clearly fits.",
   "choices": [
     { "label": "no_workflow", "description": "No listed workflow clearly fits; the session starts with the prompt alone." },
-    { "label": "quick-fix", "description": "A small, well-understood change. …" },
+    { "label": "basic-task", "description": "A small, well-understood change. …" },
     { "label": "spec-driven", "description": "Requirements, design, and a task list, …" } ],
   "evidence": { "prompt": "The WebM video…" } }
 ```
@@ -161,11 +161,11 @@ never read.
 **Commands**
 
 ```json
-{ "branch": "fix/webm-reload", "base": "main", "workflow": "quick-fix", "prompt": "The WebM video…",
+{ "branch": "fix/webm-reload", "base": "main", "workflow": "basic-task", "prompt": "The WebM video…",
   "attachments": [ { "id": "a1", "mime": "image/png", "dataB64": "iVBOR…" } ], "agentProviderId": "claude" }
 ```
 ```json
-{ "workflow": "quick-fix", "prompt": "Fix the flaky reload test" }
+{ "workflow": "basic-task", "prompt": "Fix the flaky reload test" }
 ```
 
 The first is `weavie.session.new`; with a workflow, `prompt` and `attachments` are the run's prompt and no separate
@@ -449,7 +449,7 @@ a draft of any length, the workflow owner asks only for one worth judging.
 | the catalog can't be read | what was read before, and the value, stand; the reason shows by the field |
 | the catalog has not been read yet | Start waits, so it never runs without the configured default |
 | a suggestion lands | applied only if still current, the user has not picked, and the id is *No workflow* or a valid listed option; an `error` shows `Workflow suggestion failed: <error>` |
-| Start | `capture()` returns the value now and discards anything in flight; called before the branch resolve (`SessionInbox.tsx:196`) |
+| Start | `resolve()` asks about the submitted draft if no suggestion judged it, waits, and returns the workflow then shown; a failed suggestion or a role without a model refuses the start. Runs beside the branch resolve |
 
 **Field** (`mobile/NewSessionWorkflowField.tsx`): a toggle button showing the value or "No workflow" ("Suggesting…"
 while asking) that opens a `ControlMenu`, positioned as `SuggestionProfile.tsx:45-108` does (its `placement` helper
@@ -471,7 +471,7 @@ composer `<form>` and its state move to `NewSessionComposer.tsx` first, as a pur
 
 ### Workflow migration
 
-`BuiltIn/quick-fix.yaml` drops `inputs`:
+`BuiltIn/basic-task.yaml` drops `inputs`:
 
 ```yaml
       prompt: >
@@ -537,7 +537,7 @@ multi-paragraph prompt:
 | `tests/Weavie.Workflows.Tests` | `{{run.prompt}}` parse and validation in prompt, args, `if`, `ask`; render; the image flag only on the first `Open` of a referencing stage, again after an unsent turn is retired, and never after one was claimed; `Start` writes the images under `prompt/<run-id>/` and refuses to start when it can't; the port receives absolute image paths; an owed turn re-delivers with images after a JSON round trip; a child run in an inherited folder keeps its images apart; a literal pre-change run document loads through the source-generated context; `Prepare` refuses a missing prompt; `OfferedForPrompt` for built-in, input-declaring, invalid, and shadowed entries |
 | `tests/Weavie.Core.Tests` | `Submission(images)`; `TerminalParts`; `WorkflowSuggesterTests` (choices, evidence, origin, threshold boundary, none label, Disabled/PolicyDenied, failure, zero startable, history); `WorkflowStartOptionsTests` (the three default problems); built-in inputs now empty |
 | `tests/Weavie.Hosting.Tests` | workflow + prompt + image creates a session whose stage turn carries both; files survive unload/load and cancel, and are gone once the session is deleted; a missing prompt leaves no session; `weavie.workflow.run` takes `prompt`; an ACP skill stage sends command, image, stage block; terminal launch-argument and typed-turn order; new `HostCoreWorkflowStartTests` for the catalog's wire shape and source root, a suggestion's choice or failure on the wire, and `suggestWorkflow` answering while a `previewBranch` is held |
-| Web unit | `new-session-branch-preview.test.ts` unchanged but for the constant's name; `new-session-workflow-choice.test.ts` owns the field's rules: once only, a short flush does not spend it, a failed or unoffered suggestion, a pick blocks landing, a result after `capture()` is dropped, retarget and reconnect |
+| Web unit | `new-session-branch-preview.test.ts` unchanged but for the constant's name; `new-session-workflow-choice.test.ts` owns the field's rules: once only, a short flush does not spend it, a failed or unoffered suggestion, a pick blocks landing, a start waits for and asks its own suggestion, retarget and reconnect |
 | E2E mock-host | `mock-host.ts` answers `sessionCreation/workflows` by default; `new-session-workflow.spec.ts` covers the one suggestion, Tab reach, menu keys, Escape closing only the menu, the unavailable row, and `workflow` in the submit payload |
 | E2E functional (headless) | new `functional/new-session-workflow.spec.ts` with the fake decision provider: the suggestion applied, then Start with a pasted image and the stage turn showing prompt and image in a fake-ACP session. The fakes' `workflow` inference mode falls through to the branch reply for non-decision queries so one spec shows both fields |
 | Real agents | Done once by hand with claude-agent-acp, codex-acp, and terminal Claude (results in the summary). The fakes cannot show this |
@@ -551,7 +551,7 @@ multi-paragraph prompt:
 | `src/Weavie.Workflows/WorkflowTemplate.cs`, `WorkflowReferences.cs`, `WorkflowDefinition.cs` | parse and type `{{run.prompt}}`; `UsesPrompt` |
 | `src/Weavie.Workflows/WorkflowTransitions.cs`, `WorkflowTransitions.Values.cs` | start with a prompt, render, set the flag |
 | `src/Weavie.Workflows/WorkflowRunner.cs`, `WorkflowCatalog.cs`, `WorkflowSchema.cs` | signatures; images written at start; entry `Error` / `OfferedForPrompt`; field descriptions |
-| `src/Weavie.Workflows/BuiltIn/quick-fix.yaml`, `spec-driven.yaml` | migration |
+| `src/Weavie.Workflows/BuiltIn/basic-task.yaml`, `spec-driven.yaml` | migration |
 | `src/Weavie.Core/Workflows/WorkflowKickoffTurns.cs`, `Agents/AgentTurnSubmission.cs` | images in; `TerminalParts()` |
 | `src/Weavie.Core/Workflows/WorkflowStartOptions.cs`, `WorkflowSuggester.cs` (new) | composer list and default; the decision |
 | `src/Weavie.Core/Workflows/WorkflowDecisionHistory.cs`, `ModelWorkflowDecider.cs` | `Record(receipt)` |

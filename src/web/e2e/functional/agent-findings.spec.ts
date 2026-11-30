@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
@@ -5,19 +6,23 @@ import { expectRevealed, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
-const pin = (title: string, detail?: string): string =>
-  `block:claude:pinFinding:${JSON.stringify({ id: "cause", title, ...(detail ? { detail } : {}) })}`;
+const pin = (title: string, detail?: string, change?: string): string =>
+  `block:claude:pinFinding:${JSON.stringify({ id: "cause", title, ...(detail ? { detail } : {}), ...(change ? { change } : {}) })}`;
 
-test("a pinned finding is a card where it was pinned, opens to its detail, and is replaced in place", async ({
+test("a pinned finding is a card where it was pinned, opens to its detail, and opens inline where it is updated", async ({
   page,
 }) => {
   const surface = await createAcpSession(page, "agent-findings");
-  const card = surface.locator(".agent-finding");
+  const card = surface.locator(".agent-finding:not(.agent-finding-updated)");
+  const updated = surface.locator(".agent-finding-updated");
+  const mark = card.locator(".agent-finding-updated-mark");
 
   await submitAcpDraft(
     surface,
     pin("The review opens with no merge check.", "`ReadOperationAsync` has **one** caller."),
   );
+  await expect(card.locator(".agent-finding-id")).toHaveText("cause");
+  await expect(mark).toHaveCount(0);
 
   await expect(card.locator(".agent-finding-title")).toHaveText(
     "The review opens with no merge check.",
@@ -30,20 +35,47 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and i
   await card.getByRole("button", { expanded: false }).click();
   await expect(card.locator(".agent-finding-detail strong")).toHaveText("one");
 
-  await submitAcpDraft(surface, pin("The review checks for a merge, but too late."));
+  await submitAcpDraft(surface, "filler ".repeat(900));
+  await expect(surface.locator(".agent-markdown", { hasText: "echo: filler" })).toBeVisible();
+  await expect(card).not.toBeInViewport();
+
+  await submitAcpDraft(
+    surface,
+    pin(
+      "The review checks for a merge, but too late.",
+      undefined,
+      "It does check, after the read.",
+    ),
+  );
 
   await expect(card).toHaveCount(1);
-  await expect(card.locator(".agent-finding-title")).toHaveText(
+  await expect(mark).toHaveText("Updated");
+  await expect(updated.locator(".agent-finding-id")).toHaveText("cause");
+  await expect(updated.locator(".agent-finding-title")).toHaveText(
+    "It does check, after the read.",
+  );
+  await updated.getByRole("button", { expanded: false }).click();
+  await expect(updated.locator(".agent-finding-detail")).toHaveText(
     "The review checks for a merge, but too late.",
   );
+  await expect(updated).toBeInViewport();
+  await expect(card).not.toBeInViewport();
+  await updated.getByRole("button", { expanded: true }).press("Enter");
+  await expect(updated.locator(".agent-finding-detail")).toHaveCount(0);
   // The replacement carries no detail, so the card has nothing to open.
   await expect(card.locator(".agent-finding-toggle")).toHaveCount(0);
   await expect(card).not.toHaveAttribute("data-open");
 
   await page.reload();
-  await expect(page.locator('[data-surface="structured-agent"] .agent-finding-title')).toHaveText(
+  await expect(card.locator(".agent-finding-title")).toHaveText(
     "The review checks for a merge, but too late.",
   );
+  await expect(updated).toHaveCount(1);
+  // The mark lasts until the user speaks again.
+  await expect(mark).toHaveCount(1);
+  await submitAcpDraft(surface, "and now?");
+  await expect(mark).toHaveCount(0);
+  await expect(updated).toHaveCount(1);
 });
 
 test("a finding takes a comment whole, or on words highlighted in its detail", async ({ page }) => {
@@ -93,6 +125,83 @@ test("a finding takes a comment whole, or on words highlighted in its detail", a
   await expect(surface.locator(".agent-markdown", { hasText: "echo: why only one" })).toContainText(
     `${named}\n\nReadOperationAsync has one caller.`,
   );
+});
+
+test("a BTW finding update wraps its title and keeps comments and evidence in its reply", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "btw-finding-comments");
+  await submitAcpDraft(surface, `/btw ${pin("The lookup has one caller.")}`);
+  const aside = surface.locator("[data-agent-aside]");
+  await expect(aside.locator(".agent-finding")).toBeVisible();
+  await aside.getByRole("button", { name: "Reply", exact: true }).click();
+  const reply = aside.getByRole("textbox", { name: "Reply to BTW" });
+  const title = "LookupResult".repeat(10);
+  const finding = {
+    id: "cause",
+    title,
+    change: "The lookup result has a longer name.",
+    table: { columns: [{ name: "Caller", type: "text" }], rows: [["Lookup"]] },
+  };
+  await reply.fill(`block:claude:pinFinding:${JSON.stringify(finding)}`);
+  await reply.press("Enter");
+  const update = aside.locator(".agent-finding-updated");
+  await update.getByRole("button", { expanded: false }).click();
+  const inlineTitle = update.getByText(title, { exact: true });
+  await expect(inlineTitle).toBeVisible();
+  expect(await inlineTitle.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+  await update.locator(".agent-table-cell").click();
+  const chips = aside.locator(".agent-attachment-selection");
+  await expect(chips).toHaveCount(1);
+  await expect(reply).toBeVisible();
+  await reply.fill("unfinished side reply");
+  const comment = update.getByRole("button", { name: "Comment on Finding" });
+  const dialog = page.getByRole("dialog", { name: "Comment on Finding" });
+  await comment.click();
+  await dialog.getByRole("textbox").fill("keep this question");
+  await dialog.getByRole("button", { name: "Add to context" }).click();
+  await expect(chips).toHaveCount(2);
+  await comment.click();
+  await dialog.getByRole("textbox").fill("which lookup?");
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(aside.locator(".agent-markdown", { hasText: "echo: which lookup?" })).toContainText(
+    `Finding “${title}” (cause)`,
+  );
+  await expect(reply).toHaveValue("unfinished side reply");
+  await expect(chips).toHaveCount(2);
+  await expect(surface.locator("[data-agent-composer] .agent-attachment-selection")).toHaveCount(0);
+});
+
+test("a finding comment steers its running BTW and leaves staged context in that reply", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "btw-finding-steering");
+  await submitAcpDraft(surface, `/btw ${pin("Two callers")}`);
+  const aside = surface.locator("[data-agent-aside]");
+  await expect(aside.locator(".agent-finding-title")).toHaveText("Two callers");
+  await aside.getByRole("button", { name: "Reply", exact: true }).click();
+  const reply = aside.getByRole("textbox", { name: "Reply to BTW" });
+  await reply.fill("hold");
+  await reply.press("Enter");
+  const held = join(sessionWorktrees(weavie.workspace)[0]!, "hold-started");
+  await expect.poll(() => existsSync(held)).toBe(true);
+
+  const comment = aside.getByRole("button", { name: "Comment on Finding" });
+  const dialog = page.getByRole("dialog", { name: "Comment on Finding" });
+  await comment.click();
+  await dialog.getByRole("textbox").fill("Keep for later");
+  await dialog.getByRole("button", { name: "Add to context" }).click();
+  const chip = aside.locator(".agent-attachment-selection");
+  await expect(chip).toContainText("Keep for later");
+  await comment.click();
+  await dialog.getByRole("textbox").fill("Check both callers");
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(
+    aside.locator(".agent-markdown", { hasText: "steered: Check both callers" }),
+  ).toContainText("Finding “Two callers” (cause)");
+  await expect(chip).toContainText("Keep for later");
 });
 
 test("a finding's id in a reply says what it found and shows its card, and only the primary conversation's", async ({
@@ -195,7 +304,7 @@ test("a finding opens to its call path, chart and table, and a frame's file open
 }) => {
   const surface = await createAcpSession(page, "finding-evidence");
   await writeFile(join(sessionWorktrees(weavie.workspace)[0]!, "startup.ts"), startup);
-  const card = surface.locator(".agent-finding");
+  const card = surface.locator(".agent-finding:not(.agent-finding-updated)");
   const frames = card.locator(".agent-call-frame");
   const pin = (finding: object): string => `block:claude:pinFinding:${JSON.stringify(finding)}`;
 
@@ -236,7 +345,19 @@ test("a finding opens to its call path, chart and table, and a frame's file open
   // A correction is another path: its own flagged frame is picked and its table is unsorted, whatever the user did to the one it replaced.
   await card.locator(".agent-table-sort").first().dblclick();
   await expect(card.locator(".agent-table-row").first()).toContainText("b");
-  await submitAcpDraft(surface, pin(evidence));
+  await submitAcpDraft(surface, pin({ ...evidence, change: "Pinned again." }));
   await expect(frames.nth(1)).toHaveAttribute("data-picked", "");
+  await expect(card.locator(".agent-table-row").first()).toContainText("a");
+
+  const update = surface.locator(".agent-finding-updated");
+  await update.getByRole("button", { expanded: false }).click();
+  await expect(update.locator(".agent-finding-detail")).toContainText(evidence.title);
+  await expect(update.locator("canvas")).toBeVisible();
+  const firstFrame = update.locator(".agent-call-frame").first();
+  await firstFrame.getByRole("button").click();
+  await expect(firstFrame).toHaveAttribute("data-picked", "");
+  await expect(frames.nth(1)).toHaveAttribute("data-picked", "");
+  await update.locator(".agent-table-sort").first().dblclick();
+  await expect(update.locator(".agent-table-row").first()).toContainText("b");
   await expect(card.locator(".agent-table-row").first()).toContainText("a");
 });

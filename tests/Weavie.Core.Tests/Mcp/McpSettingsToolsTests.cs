@@ -183,11 +183,11 @@ public sealed partial class McpSettingsToolsTests : IDisposable {
 		using var ws = await ConnectAsync(port);
 
 		await SendAsync(ws, Request(6, "tools/call",
-			"{\"name\":\"setSetting\",\"arguments\":{\"key\":\"workflow.default\",\"value\":\"quick-fix\"}}"));
+			"{\"name\":\"setSetting\",\"arguments\":{\"key\":\"workflow.default\",\"value\":\"basic-task\"}}"));
 		using var response = await ReceiveAsync(ws);
 
 		Assert.False(response.RootElement.GetProperty("result").TryGetProperty("isError", out var err) && err.GetBoolean());
-		Assert.Equal("quick-fix", store.RequireString(WorkflowSettings.Default, _dir.Path));
+		Assert.Equal("basic-task", store.RequireString(WorkflowSettings.Default, _dir.Path));
 		Assert.Equal("", store.RequireString(WorkflowSettings.Default, worktree));
 	}
 

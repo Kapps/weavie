@@ -1,7 +1,7 @@
 import { MessageSquare, Plus } from "lucide-solid";
 import { createSignal, Show } from "solid-js";
 import { render } from "solid-js/web";
-import { type ClientSession, registerViewFeature } from "../bridge";
+import { registerViewFeature } from "../bridge";
 import { modalActive, onModalOpened } from "../chrome/modal-state";
 import { insideOmnibar } from "../chrome/omnibar-controller";
 import { evaluateWhen, setContext } from "../commands/context";
@@ -10,24 +10,15 @@ import { type CommandHandler, dispatchCommand, registerCommand } from "../comman
 import { CommandIds } from "../commands/types";
 import {
   type AgentSelection,
-  attachAgentSelection,
+  type ConversationSelections,
   commentedSelection,
-  sendAgentSelection,
 } from "./composer-store";
 import "./selection-actions.css";
 
 let releaseCurrent: (() => void) | null = null;
 
 /** Where Send takes a selection and its comment. */
-export type SelectionSend = (
-  session: ClientSession,
-  selection: AgentSelection,
-  comment: string,
-) => void;
-
-/** Send to the session's main conversation, as a prompt of its own. */
-export const sendToConversation: SelectionSend = (session, selection, comment) =>
-  void sendAgentSelection(session, selection, comment, null);
+export type SelectionSend = (selection: AgentSelection, comment: string) => void;
 
 /** The selection toolbar of one surface. */
 export type SelectionActions = ReturnType<typeof createSelectionActions>;
@@ -38,7 +29,7 @@ export type SelectionActions = ReturnType<typeof createSelectionActions>;
  */
 export function createSelectionActions(
   host: HTMLElement,
-  session: ClientSession,
+  { session, attachSelection, unavailable }: ConversationSelections,
   blocked: () => string | null,
   held: (open: boolean) => void,
 ) {
@@ -65,8 +56,8 @@ export function createSelectionActions(
       draft.focus();
       return true;
     }
+    if (session.closed || modalActive() || unavailable() !== null) return false;
     releaseCurrent?.();
-    if (session.closed || modalActive()) return false;
     const above = point.y > window.innerHeight / 2;
     const inset = Math.max(8, above ? window.innerHeight - point.y + 24 : point.y + 4);
     const previousFocus = document.activeElement;
@@ -77,16 +68,15 @@ export function createSelectionActions(
     const [comment, setComment] = createSignal("");
     const note = (): string => comment().trim();
     const attach = (): boolean => {
-      attachAgentSelection(
-        session,
-        note() === "" ? selection : commentedSelection(selection, note()),
-      );
+      if (unavailable() !== null) return true;
+      attachSelection(note() === "" ? selection : commentedSelection(selection, note()));
       clear();
       return true;
     };
+    const sendBlocked = (): string | null => unavailable() ?? blocked();
     const send = (): boolean => {
-      if (blocked() !== null) return true;
-      deliver(session, selection, note());
+      if (sendBlocked() !== null) return true;
+      deliver(selection, note());
       clear();
       return true;
     };
@@ -101,7 +91,7 @@ export function createSelectionActions(
       registerCommand(CommandIds.attachAgentSelection, owned(attach)),
       registerCommand(
         CommandIds.commentAgentSelection,
-        owned(() => setCommenting(true)),
+        owned(() => unavailable() !== null || setCommenting(true)),
       ),
       registerCommand(CommandIds.sendAgentSelectionComment, owned(commented(send))),
       registerCommand(CommandIds.addAgentSelectionComment, owned(commented(attach))),
@@ -125,7 +115,10 @@ export function createSelectionActions(
                 type="button"
                 class="ui-icon-button"
                 aria-label="Comment on Selection"
-                title={title(CommandIds.commentAgentSelection, "Comment on Selection")}
+                disabled={unavailable() !== null}
+                title={
+                  unavailable() ?? title(CommandIds.commentAgentSelection, "Comment on Selection")
+                }
                 onClick={() => void dispatchCommand(CommandIds.commentAgentSelection)}
               >
                 <MessageSquare aria-hidden="true" />
@@ -134,7 +127,11 @@ export function createSelectionActions(
                 type="button"
                 class="ui-icon-button"
                 aria-label="Attach Selection to Prompt"
-                title={title(CommandIds.attachAgentSelection, "Attach Selection to Prompt")}
+                disabled={unavailable() !== null}
+                title={
+                  unavailable() ??
+                  title(CommandIds.attachAgentSelection, "Attach Selection to Prompt")
+                }
                 onClick={() => void dispatchCommand(CommandIds.attachAgentSelection)}
               >
                 <Plus aria-hidden="true" />
@@ -163,6 +160,9 @@ export function createSelectionActions(
                 onInput={(event) => setComment(event.currentTarget.value)}
               />
             </label>
+            <Show when={unavailable()}>
+              {(reason) => <div role="status">{reason()}. Your comment is available to copy.</div>}
+            </Show>
             <div class="selection-comment-actions">
               <button type="button" class="ui-button" title="Cancel (Esc)" onClick={clear}>
                 Cancel
@@ -170,8 +170,10 @@ export function createSelectionActions(
               <button
                 type="button"
                 class="ui-button"
-                disabled={note() === ""}
-                title={title(CommandIds.addAgentSelectionComment, "Add to context")}
+                disabled={note() === "" || unavailable() !== null}
+                title={
+                  unavailable() ?? title(CommandIds.addAgentSelectionComment, "Add to context")
+                }
                 onClick={attach}
               >
                 Add to context
@@ -179,9 +181,9 @@ export function createSelectionActions(
               <button
                 type="button"
                 class="ui-button ui-button-primary"
-                disabled={note() === "" || blocked() !== null}
+                disabled={note() === "" || sendBlocked() !== null}
                 title={
-                  blocked() ??
+                  sendBlocked() ??
                   (evaluateWhen("compact")
                     ? "Send"
                     : title(CommandIds.sendAgentSelectionComment, "Send"))

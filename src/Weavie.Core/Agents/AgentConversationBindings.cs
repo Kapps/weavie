@@ -17,7 +17,7 @@ public sealed class AgentConversationBindings(
 		Tools = registry.CreateGrant(stageCall),
 	};
 
-	/// <summary>Creates the binding of the <c>/btw</c> side conversation <paramref name="conversationId"/>, which calls the registry as itself.</summary>
+	/// <summary>Creates the binding of the side conversation <paramref name="conversationId"/>, which calls the registry as itself.</summary>
 	public AgentConversationBinding Side(string conversationId) => new() {
 		Title = "Conversation",
 		TurnContext = AgentTurnContext.None,

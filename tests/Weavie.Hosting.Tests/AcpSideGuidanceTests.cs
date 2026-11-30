@@ -1,11 +1,42 @@
 using System.Text.Json;
 using Weavie.Core.Agents;
+using Weavie.Core.Commands;
+using Weavie.Core.Editor;
 using Weavie.Core.Mcp;
 using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
 public sealed class AcpSideGuidanceTests {
+	[Fact]
+	public async Task FreshAsideStartsWithoutPrimaryHistoryOrEditorSelectionAndKeepsItsOwnReplies() {
+		await using var fixture = AcpAgentSessionFixture.CreateWithEmbeddedContext(true);
+		var controls = await fixture.StartAsync();
+		Assert.Equal(CoreCommands.AskAgentFreshAside, Assert.Single(controls.Slash, entry => entry.Name == "aside").CommandId);
+		fixture.Editor.SetActive(new ActiveEditor(Path.Combine(fixture.Workspace, "main.cs"), "csharp",
+			"private main selection", new EditorSelection(new(0, 0), new(0, 22), IsEmpty: false)));
+		await fixture.TurnAsync("private main history", 1);
+
+		fixture.Session.AskAside(fork: false, AgentTurnSubmission.Prompt("context"));
+		var first = await fixture.WaitForMessageAsync(message => message.Type == "turn-completed" && message.ConversationId is not null);
+		string side = Assert.IsType<string>(first.ConversationId);
+		Assert.Contains(fixture.Messages, message => message.ConversationId == side && message.Text == "context:guidance=True;selection=False");
+		fixture.ReplyAside(side, "another question");
+		var reply = await fixture.WaitForMessageAsync(message => message.ConversationId == side && message.Type == "turn-completed" && message.TurnId == "2");
+		Assert.Equal(first.ThreadId, reply.ThreadId);
+		Assert.False(File.Exists(Path.Combine(fixture.FakeAcpStateDirectory, "forks.log")));
+		Assert.False(File.Exists(Path.Combine(fixture.FakeAcpStateDirectory, "loads.log")));
+		var requests = AcpPromptAssertions.Read(fixture);
+		Assert.Equal(3, requests.Length);
+		Assert.NotEqual(requests[0].GetProperty("parameters").GetProperty("sessionId").GetString(), first.ThreadId);
+		foreach (var request in requests.Skip(1)) {
+			Assert.DoesNotContain("private main", request.GetRawText(), StringComparison.Ordinal);
+			Assert.Contains(AcpPromptAssertions.Blocks(request), block => block.TryGetProperty("text", out var text)
+				&& text.GetString() == EmbeddedAgentGuidance.FreshAsideInstructions);
+		}
+		Assert.True(Assert.Single(fixture.Sessions.ReadConversations("fake", fixture.Workspace), state => state.ConversationId == side).FreshAside);
+	}
+
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]

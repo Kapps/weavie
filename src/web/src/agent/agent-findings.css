@@ -20,6 +20,10 @@
   color: var(--fg);
   font: inherit;
   text-align: start;
+}
+
+.agent-finding-head,
+.agent-finding-title {
   overflow-wrap: anywhere;
 }
 
@@ -208,4 +212,27 @@ div.agent-finding-head {
   border-bottom: 2px solid var(--accent);
   background: color-mix(in srgb, var(--accent) 20%, transparent);
   color: inherit;
+}
+
+.agent-finding-labels {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+/* A card the agent changed since the user last spoke. */
+.agent-finding-updated-mark {
+  color: var(--warn);
+  font: var(--font-chrome-badge);
+}
+
+/* The row a finding pinned again leaves: a finding's edge, dashed, since the card itself is above. */
+.agent-finding-updated {
+  border-left-style: dashed;
+}
+
+/* A finding's name: what a reply and an update row call it. */
+.agent-finding-id {
+  color: var(--dim);
+  font: var(--font-chrome-mono);
 }

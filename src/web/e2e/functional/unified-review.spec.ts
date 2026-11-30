@@ -313,7 +313,9 @@ test.describe("Review Changes tab — file tree", () => {
     );
     await expect(rows.nth(1)).toHaveAttribute("aria-selected", "true");
 
-    const hello = page.locator(".unified-review-file", { hasText: "src/long.txt" });
+    // Flaked 2026-11-30 on windows (release run https://github.com/Kapps/weavie/actions/runs/46328363370): the header
+    // reads "src\long.txt" on a Windows host, so "src/long.txt" never matched; it now expects the host's separator.
+    const hello = page.locator(".unified-review-file", { hasText: join("src", "long.txt") });
     await hello.locator(".unified-review-file-action.keep").click();
     await expect(rows.filter({ hasText: /^long\.txt/ }).getByRole("img")).toHaveAccessibleName(
       "Reviewed",

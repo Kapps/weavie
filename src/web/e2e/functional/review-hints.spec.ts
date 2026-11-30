@@ -375,6 +375,8 @@ test.describe("PR review", () => {
       // FLAKE 2026-10-13 16:00Z https://github.com/Kapps/weavie/actions/runs/38424452181 (Windows shard 4/6): the fake
       // logged the paste as one line with neither ESC[200~ nor its newlines, i.e. ConPTY parsed the bytes as
       // keystrokes. Not fixed yet: the fake's console input mode when the paste lands is still unexplained.
+      // Flaked 2026-11-30 on windows (release run https://github.com/Kapps/weavie/actions/runs/46328363370): the fake
+      // read in cooked line mode, where ConPTY eats a paste's markers and newlines; it now enters VT input like claude.
       await expect.poll(() => weavie.fakeLog()).toMatch(fixPrompt("hello.ts:2"));
       await expect.poll(() => weavie.fakeLog()).toMatch(/^input bob: Why change this greeting\?/m);
     });
@@ -447,6 +449,8 @@ test.describe("across files", () => {
       await expect(input).toBeFocused();
       await input.fill("Keep it to one line");
       await input.press("Enter");
+      // Flaked 2026-11-30 on windows (release run https://github.com/Kapps/weavie/actions/runs/46328363370): the fake
+      // read in cooked line mode, where ConPTY eats a paste's markers and newlines; it now enters VT input like claude.
       await expect
         .poll(() => weavie.fakeLog())
         .toMatch(/^input Additional instruction: Keep it to one line/m);

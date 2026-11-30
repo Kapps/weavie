@@ -7,8 +7,8 @@ namespace Weavie.Linux.Tests;
 [SupportedOSPlatform("linux")]
 public sealed class LinuxWaylandRepeatTests {
 	[Fact]
-	public async Task LinuxHost_PublishesItsAppId_FortyTimesInARow() {
-		for (int run = 0; run < 40; run++) {
+	public async Task LinuxHost_PublishesItsAppId_FourHundredTimesInARow() {
+		for (int run = 0; run < 400; run++) {
 			await new LinuxWaylandIdentityTests().LinuxHost_PublishesTheDesktopAppIdToWayland();
 		}
 	}

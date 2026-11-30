@@ -209,6 +209,7 @@ export class MockHost {
   private sessions: MockSession[];
   private pendingHello: MessageEnvelope | null = null;
   private helloPaused = false;
+  private readonly pingWaiters: (() => void)[] = [];
   private fileProviderPaused = false;
   private agentHistoryPauseAfterBatches: number | null = null;
   private requestSequence = 0;
@@ -507,6 +508,11 @@ export class MockHost {
     return () => this.handlers.delete(subscription);
   }
 
+  /** Resolves on the page's next heartbeat ping: the page sends its first once hello is answered. */
+  nextPing(): Promise<void> {
+    return new Promise((resolve) => this.pingWaiters.push(resolve));
+  }
+
   pauseHello(): void {
     this.helloPaused = true;
   }
@@ -556,8 +562,10 @@ export class MockHost {
     socket.binaryType = "arraybuffer";
     socket.on("message", (data) => {
       const raw = decodeWebSocketMessage(new Uint8Array(data as ArrayBuffer));
-      if (raw === WEBSOCKET_PING) socket.send(encodeWebSocketMessage(raw));
-      else this.onMessage(raw);
+      if (raw === WEBSOCKET_PING) {
+        socket.send(encodeWebSocketMessage(raw));
+        for (const resolve of this.pingWaiters.splice(0)) resolve();
+      } else this.onMessage(raw);
     });
   }
 

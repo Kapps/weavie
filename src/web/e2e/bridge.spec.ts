@@ -1241,10 +1241,13 @@ test.describe("session-addressed WebSocket transport", () => {
     try {
       await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
       await host.waitUntilConnected();
+      // Flaked 2026-11-30T07:55Z, https://github.com/Kapps/weavie/actions/runs/46376208712: the socket was closed
+      // before the page read hello's answer, so only the 30s connect deadline could notice. Close once it pings.
+      const established = remote.nextPing();
       host.publishHost("remoteAgents", "changed", {
         agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
       });
-      await remote.waitUntilConnected();
+      await established;
 
       const checkpoint = remote.checkpoint();
       remote.pauseHello();

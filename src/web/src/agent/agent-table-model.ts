@@ -65,3 +65,45 @@ export function describeFilters(
     })
     .join(", ");
 }
+
+/** Prose gets a larger share of available width, with a readable minimum for sideways scrolling in wide tables. */
+export function tableColumns(table: AgentTable) {
+  const gutter = `calc(var(--icon-button-size) + ${String(table.rows.length).length + 1}ch)`;
+  const tracks = table.columns.map((column, index) => {
+    // Locale-formatted times share a format and do not need to be formatted en masse to size the track.
+    const values = column.type === "time" ? table.rows.slice(0, 1) : table.rows;
+    const length = values.reduce(
+      (longest, row) => Math.max(longest, cellText(table, index, row[index] ?? null).length),
+      column.name.length,
+    );
+    const weight = Math.max(8, Math.min(length, 48));
+    const minimum = Math.min(weight, 11);
+    return { minimum: `calc(${minimum}ch + 12px)`, weight };
+  });
+  return {
+    template: [
+      gutter,
+      ...tracks.map(({ minimum, weight }) => `minmax(${minimum}, ${weight}fr)`),
+    ].join(" "),
+    minimum: `calc(${[gutter, ...tracks.map((track) => track.minimum)].join(" + ")})`,
+  };
+}
+export function compareCells(
+  left: AgentBlockValue | undefined,
+  right: AgentBlockValue | undefined,
+): number {
+  if (left === right) return 0;
+  if (left === null || left === undefined) return 1;
+  if (right === null || right === undefined) return -1;
+  return typeof left === "number" && typeof right === "number"
+    ? left - right
+    : String(left).localeCompare(String(right));
+}
+
+export function tableLevel(value: AgentBlockValue): string {
+  const name = String(value ?? "").toLowerCase();
+  if (/^(error|err|fatal|critical|crit|alert|emerg)/.test(name)) return "bad";
+  if (/^warn/.test(name)) return "warn";
+  if (/^(debug|trace|verbose)/.test(name)) return "dim";
+  return "fg";
+}

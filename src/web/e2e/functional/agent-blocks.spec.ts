@@ -114,7 +114,8 @@ test("an agent's table sorts, filters, and attaches dragged cells", async ({ pag
   await block.getByRole("button", { name: "time", exact: true }).click();
   await expect(messages).toHaveText(["deploy started", "upstream timed out", "retrying"]);
 
-  // Three rows are three rows tall, and a filter narrows them without moving what's below.
+  // Sheet keeps three single-line rows compact, and a filter leaves the transcript in place.
+  await block.getByRole("button", { name: "Sheet", exact: true }).click();
   const height = (await block.boundingBox())!.height;
   expect(height).toBeLessThan(200);
   await block.getByRole("button", { name: "Filter message" }).click();
@@ -276,7 +277,7 @@ test("an agent that can't report a block's result says it wasn't shown", async (
   await expect(surface.locator(".agent-entry-block")).toHaveCount(0);
 });
 
-test("a long cell ellipsizes in its own column, and the focused block attaches whole from the palette", async ({
+test("a long unbroken cell stays in its own column, and the focused block attaches whole from the palette", async ({
   page,
 }) => {
   const surface = await createAcpSession(page, "agent-blocks-wide");
@@ -299,7 +300,7 @@ test("a long cell ellipsizes in its own column, and the focused block attaches w
   await expect(block.locator(".agent-table-row")).toHaveCount(2);
   const left = (locator: Locator) =>
     locator.evaluate((element) => Math.round(element.getBoundingClientRect().left));
-  const header = await left(block.locator(".agent-table-sort").nth(1));
+  const header = await left(block.locator(".agent-table-column").nth(1));
   expect(await left(block.locator('[data-cell="0:1"]'))).toBe(header);
   expect(await left(block.locator('[data-cell="1:1"]'))).toBe(header);
   const [client, scroll] = await block

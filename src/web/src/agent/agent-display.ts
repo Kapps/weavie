@@ -15,7 +15,12 @@ const setting = deviceSetting<AgentDisplay>(
   "agentDisplay",
   "__WEAVIE_AGENT_DISPLAY__",
   window.__WEAVIE_AGENT_DISPLAY__,
-  { replyStartOffset: 0.5, thoughtDisplay: "collapsed", progressDisplay: "all" },
+  {
+    replyStartOffset: 0.5,
+    thoughtDisplay: "collapsed",
+    progressDisplay: "all",
+    tableView: "reading",
+  },
 );
 const [display, setDisplay] = createSignal(setting.current());
 setting.onChanged(setDisplay);

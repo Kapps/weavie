@@ -1,0 +1,34 @@
+import type { AgentDisplay, ClientSession } from "../bridge";
+import { registerCapturedCommand } from "../commands/registry";
+import { CommandIds } from "../commands/types";
+import { ownedTarget } from "./agent-command-owner";
+
+export const tableFocusContext = "agentTableFocused";
+export const tableModes = [
+  { mode: "reading", label: "Reading", command: CommandIds.readAgentTable },
+  { mode: "sheet", label: "Sheet", command: CommandIds.showAgentTableSheet },
+  { mode: "inspector", label: "Inspector", command: CommandIds.inspectAgentTable },
+] as const;
+
+export interface FocusedTable {
+  session: ClientSession;
+  setMode(mode: AgentDisplay["tableView"]): void;
+  showRow(): boolean;
+}
+
+export function registerTableCommands(): (() => void)[] {
+  const bind = (id: string, run: (table: FocusedTable) => boolean) =>
+    registerCapturedCommand(id, ({ session }) => {
+      const target = ownedTarget<FocusedTable>(tableFocusContext);
+      return () => target !== undefined && target.session === session && run(target);
+    });
+  return [
+    ...tableModes.map(({ command, mode }) =>
+      bind(command, (table) => {
+        table.setMode(mode);
+        return true;
+      }),
+    ),
+    bind(CommandIds.showAgentTableRow, (table) => table.showRow()),
+  ];
+}

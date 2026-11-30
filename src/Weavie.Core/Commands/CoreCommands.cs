@@ -208,6 +208,18 @@ public static partial class CoreCommands {
 	/// <summary>Attaches all of the focused agent chart or table to that session's next prompt.</summary>
 	public const string AttachAgentBlock = "weavie.agent.attachBlock";
 
+	/// <summary>Shows the focused table with wrapped cells.</summary>
+	public const string ReadAgentTable = "weavie.agent.readTable";
+
+	/// <summary>Shows the focused table as a compact grid.</summary>
+	public const string ShowAgentTableSheet = "weavie.agent.showTableSheet";
+
+	/// <summary>Shows the focused table one record at a time.</summary>
+	public const string InspectAgentTable = "weavie.agent.inspectTable";
+
+	/// <summary>Opens the focused table row's fields, or collapses its inline details.</summary>
+	public const string ShowAgentTableRow = "weavie.agent.showTableRow";
+
 	/// <summary>Opens a comment on the focused finding, to send or add to that session's next prompt.</summary>
 	public const string CommentAgentFinding = "weavie.agent.commentFinding";
 
@@ -1384,6 +1396,22 @@ public static partial class CoreCommands {
 			Aliases = ["attach chart", "attach table", "attach block"],
 			When = "agentBlockFocused",
 		});
+
+		foreach (var (id, title, description) in new[] {
+			(ReadAgentTable, "Table: Reading View", "Read the focused table with wrapped cells."),
+			(ShowAgentTableSheet, "Table: Sheet View", "Scan the focused table in a compact grid."),
+			(InspectAgentTable, "Table: Inspector View", "Browse the focused table one record at a time."),
+			(ShowAgentTableRow, "Show Table Row Details", "Show the fields of the last focused row, or the first visible result. In a grid, repeat to collapse the row."),
+		}) {
+			registry.Register(new CommandDefinition {
+				Id = id,
+				Title = title,
+				Description = description,
+				RunsIn = CommandLocation.Web,
+				Category = "Agent",
+				When = "agentTableFocused",
+			});
+		}
 
 		registry.Register(new CommandDefinition {
 			Id = CommentAgentFinding,

@@ -272,6 +272,17 @@ public static class CoreSettings {
 			AllowedValues = ["all", "latest"],
 		});
 
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.TableView,
+			Kind = SettingKind.String,
+			Owner = SettingOwner.Device,
+			Description = "The view of an agent table until you choose one on the table.",
+			Aliases = ["default table view", "table reading mode", "table sheet mode"],
+			Apply = ApplyMode.Live,
+			Default = "reading",
+			AllowedValues = ["reading", "sheet", "inspector"],
+		});
+
 		InferenceSettings.Register(registry);
 
 		registry.Register(new SettingDefinition {

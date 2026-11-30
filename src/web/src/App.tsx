@@ -24,6 +24,7 @@ import { confirmStopBackgroundWork } from "./agent/background-guard";
 import { backgroundItemToOpen, backgroundTab } from "./agent/background-tab";
 import { findingOpen } from "./agent/block-store";
 import { liveCard } from "./agent/card-tab";
+import { findingComment } from "./agent/finding-comment";
 import {
   type AgentPaneModel,
   agentAuthenticationTerminalActive,
@@ -1698,6 +1699,22 @@ export default function App(): JSX.Element {
         );
         return true;
       }),
+      registerCapturedCommand(
+        CommandIds.commentAgentFinding,
+        ({ session }) => findingComment(session) ?? (() => false),
+      ),
+      registerCommand(
+        CommandIds.previousAgentFinding,
+        (_args, { session }) => agentPaneModel(session)?.findingNavigation.step(-1) ?? false,
+      ),
+      registerCommand(
+        CommandIds.nextAgentFinding,
+        (_args, { session }) => agentPaneModel(session)?.findingNavigation.step(1) ?? false,
+      ),
+      registerCommand(
+        CommandIds.toggleAgentFinding,
+        (_args, { session }) => agentPaneModel(session)?.findingNavigation.toggle() ?? false,
+      ),
       registerCommand(CommandIds.showAgentFinding, (args, context) => {
         const model = context.session === null ? null : agentPaneModel(context.session);
         const entry = model?.findings().get(String((args as { id?: unknown } | undefined)?.id));
@@ -1707,7 +1724,7 @@ export default function App(): JSX.Element {
           focusPane(AGENT_PANE_KIND);
         }
         findingOpen(context.session, entry.id)[1](true);
-        model.reveal(entry.id);
+        model.findingNavigation.show(entry.id);
         return true;
       }),
       registerCommand(CommandIds.openBackgroundItem, (args, context) => {

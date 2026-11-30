@@ -426,18 +426,19 @@ public sealed partial class HostCore {
 	}
 
 	/// <summary>
-	/// Keeps a whole file: advances its review baseline to current (no disk write) so it leaves the review set for
-	/// good — the file-scoped analogue of keep-all, sharing <see cref="SessionChangeTracker.KeepFiles"/>.
+	/// Keeps whole files as one undo step: each one's review baseline advances to current (no disk write), so it
+	/// leaves the pending set. A file, a chapter and keep-all share <see cref="SessionChangeTracker.KeepFiles"/>.
 	/// </summary>
-	private void KeepFile(HostSession session, JsonElement root) {
-		string path = root.GetStringOrEmpty("path");
-		if (string.IsNullOrEmpty(path)) {
+	private void KeepFiles(HostSession session, KeepFilesMessage message) {
+		if (message.Paths.Length == 0) {
 			return;
 		}
 
-		session.Changes.KeepFiles([path]);
-		PushReviewActionToWeb(session, [path]);
+		session.Changes.KeepFiles(message.Paths);
+		PushReviewActionToWeb(session, message.Paths);
 	}
+
+	internal sealed record KeepFilesMessage(string[] Paths);
 
 	/// <summary>
 	/// Un-keeps a single faded (accepted) hunk: Core splices its accepted-anchor lines back into the review

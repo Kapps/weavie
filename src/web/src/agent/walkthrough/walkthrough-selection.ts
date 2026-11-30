@@ -1,8 +1,7 @@
 import { onCleanup } from "solid-js";
 import type { ClientSession } from "../../bridge";
-import { CommandIds } from "../../commands/types";
 import { watchDomSelectionGestures } from "../../editor/selection-gestures";
-import { agentControlState } from "../agent-controls-store";
+import { asideRefusal } from "../agent-controls-store";
 import { createSelectionActions, type SelectionActions } from "../selection-actions";
 import { type AskPlace, askFrom } from "./walkthrough-ask";
 
@@ -25,10 +24,7 @@ export function createWalkthroughSelection(
   const actions = createSelectionActions(
     document.body,
     session,
-    () =>
-      agentControlState(session).slash.some((entry) => entry.commandId === CommandIds.askAgentAside)
-        ? null
-        : "This agent can't answer side questions",
+    () => asideRefusal(session),
     () => {},
   );
   onCleanup(actions.dispose);

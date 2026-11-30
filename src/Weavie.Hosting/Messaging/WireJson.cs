@@ -112,6 +112,7 @@ internal sealed record EmptyPayload {
 [JsonSerializable(typeof(HostCore.StoredText))]
 [JsonSerializable(typeof(HostCore.FixLineArgs))]
 [JsonSerializable(typeof(HostCore.ReviewOrderMessage))]
+[JsonSerializable(typeof(HostCore.KeepFilesMessage))]
 [JsonSerializable(typeof(HostCore.WalkThroughConceptArgs))]
 [JsonSerializable(typeof(ReviewChaptersState))]
 [JsonSerializable(typeof(RemoteAgentsChanged))]

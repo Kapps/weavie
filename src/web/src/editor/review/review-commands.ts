@@ -101,6 +101,46 @@ export function reviewCommandBindings(editor: EditorController): ReviewCommandBi
         return () => goToFile?.(commandPath(args)) ?? false;
       }),
     ],
+    ...(
+      [
+        [CommandIds.reviewShowFiles, "files"],
+        [CommandIds.reviewShowChapters, "chapters"],
+        [CommandIds.reviewShowChapter, "chapter"],
+      ] as const
+    ).map(
+      ([id, order]): ReviewCommandBinding => [
+        id,
+        forSession((session) => editor.review.setOrder(session, order)),
+      ],
+    ),
+    [
+      CommandIds.reviewKeepChapter,
+      whileDisplayed(({ session }, args) => {
+        const keepChapter =
+          session === null
+            ? undefined
+            : activeTabFor(session)?.presentation?.actions()?.keepChapter;
+        const id = (args as { chapter?: unknown } | undefined)?.chapter;
+        return () => keepChapter?.(typeof id === "number" ? id : undefined) ?? false;
+      }),
+    ],
+    ...(
+      [
+        [CommandIds.reviewNextChapter, 1],
+        [CommandIds.reviewPrevChapter, -1],
+      ] as const
+    ).map(
+      ([id, delta]): ReviewCommandBinding => [
+        id,
+        whileDisplayed(({ session }) => {
+          const stepChapter =
+            session === null
+              ? undefined
+              : activeTabFor(session)?.presentation?.actions()?.stepChapter;
+          return () => stepChapter?.(delta) ?? false;
+        }),
+      ],
+    ),
     [
       CommandIds.reviewOverview,
       forSession((session) => {

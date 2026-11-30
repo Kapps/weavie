@@ -1,8 +1,20 @@
-import { type Accessor, batch, createSignal, type Signal } from "solid-js";
+import { type Accessor, batch, createSignal, type Signal, untrack } from "solid-js";
 import type { ClientSession } from "../../bridge";
 import { setContext } from "../../commands/context";
 import { normalizePath } from "../fs-path";
 import type { ReviewResume } from "../session-types";
+import {
+  applyChapters,
+  type ChapterBoard,
+  type ChapterGroup,
+  chaptersReady,
+  groupReview,
+  newChapterBoard,
+  type ReviewChaptersState,
+  type ReviewOrder,
+  receiveChapters,
+  shownOrder,
+} from "./review-chapters";
 
 /** One changed file in a review, including aggregate counts and its first changed line. */
 export interface ReviewFile {
@@ -74,11 +86,32 @@ export interface ReviewOverview {
   label: string;
   /** The session overview's sections collapsed in this session (used when collapse is remembered per session). */
   collapsedSections: readonly string[];
+  /** The files on screen, in the review's order; one chapter's in One Chapter order. */
   files: ReviewFileView[];
+  /** How many files the review lists. */
+  total: number;
   added: number;
   removed: number;
   fullyLoaded: Accessor<boolean>;
   hasPending: Accessor<boolean>;
+  /** The order the review is in. */
+  order: ReviewOrder;
+  /** The review's chapters, empty in Files order. */
+  chapters: ChapterGroup<ReviewFileView>[];
+  /** The id of the chapter on screen in One Chapter order. */
+  shownChapter: number;
+  plan: ReviewPlanStatus;
+}
+
+/** What the chapter plan is doing, beside the order switch. */
+export interface ReviewPlanStatus {
+  /** The order the host holds, which the review moves to once a plan is applied. */
+  asked: ReviewOrder;
+  run: ReviewChaptersState["run"];
+  startedAtMs: number;
+  failure: string;
+  /** A plan arrived while the reader was scrolling and waits to be shown. */
+  ready: boolean;
 }
 
 interface ReviewEntry {
@@ -102,6 +135,7 @@ function reviewSignature(diff: ReviewFileDiff, pending: boolean): string {
 
 export interface SessionReviewBoard {
   files: ReviewFileView[];
+  chapters: ChapterGroup<ReviewFileView>[];
   label: string;
   collapsedSections: readonly string[];
   added: number;
@@ -111,6 +145,9 @@ export interface SessionReviewBoard {
 
 interface MutableReviewBoard extends SessionReviewBoard {
   entries: Map<string, ReviewEntry>;
+  /** The review's files as the host lists them, by path. */
+  listed: ReviewFile[];
+  chapterBoard: ChapterBoard;
   revision: Accessor<number>;
   touch(): void;
 }
@@ -127,6 +164,14 @@ export interface ReviewStore {
   restore(session: ClientSession, resume: ReviewResume): void;
   select(session: ClientSession | null): void;
   setFiles(session: ClientSession, files: ReviewFile[], label: string): SessionReviewBoard;
+  /** Takes the host's order, plan and plan status. */
+  setChapters(session: ClientSession, chapters: ReviewChaptersState): SessionReviewBoard;
+  /** Shows a plan that was waiting for the reader. */
+  showReadyChapters(session: ClientSession): void;
+  /** The reader scrolled; a plan still being made will wait for them. */
+  noteScroll(session: ClientSession): void;
+  /** Puts the chapter holding `path`, or chapter `id`, on screen in One Chapter order. */
+  showChapter(session: ClientSession, target: { id: number } | { path: string }): void;
   setDiff(session: ClientSession, diff: ReviewFileDiff): SessionReviewBoard;
   /** The diff last pushed for `path`, or null when the file shows no review. */
   diffFor(session: ClientSession, path: string): ReviewFileDiff | null;
@@ -142,10 +187,15 @@ const emptyOverview = (): ReviewOverview => ({
   label: "",
   collapsedSections: [],
   files: [],
+  total: 0,
   added: 0,
   removed: 0,
   fullyLoaded: () => true,
   hasPending: () => false,
+  order: "files",
+  chapters: [],
+  shownChapter: 0,
+  plan: { asked: "files", run: "idle", startedAtMs: 0, failure: "", ready: false },
 });
 
 /** Owns the authoritative web mirror of each session's review board and its selected projection. */
@@ -167,7 +217,10 @@ export function createReviewStore(
       revision,
       touch: () => setRevision((value) => value + 1),
       entries: new Map(),
+      listed: [],
+      chapterBoard: newChapterBoard(),
       files: [],
+      chapters: [],
       label: "",
       collapsedSections: [],
       added: 0,
@@ -186,19 +239,69 @@ export function createReviewStore(
       label: state.label,
       collapsedSections: state.collapsedSections,
       files: state.files,
+      total: state.listed.length,
       added: state.added,
       removed: state.removed,
       fullyLoaded: () => state.files.every((file) => file.loaded()),
       hasPending: () => state.files.some((file) => file.pending()),
+      order: shownOrder(state.chapterBoard),
+      chapters: state.chapters,
+      shownChapter: state.chapterBoard.shown,
+      plan: {
+        asked: state.chapterBoard.state.order,
+        run: state.chapterBoard.state.run,
+        startedAtMs: state.chapterBoard.state.startedAtMs,
+        failure: state.chapterBoard.state.failure,
+        ready: chaptersReady(state.chapterBoard),
+      },
     };
   };
   const publish = (session: ClientSession, state: MutableReviewBoard): void => {
     state.touch();
     if (selected !== session) return;
-    setCount(state.files.length);
+    setCount(state.listed.length);
     setOverview(overviewFor(session));
     setContext("reviewClosable", canCloseReview(state));
     setContext("reviewSetActive", state.files.length > 0);
+    setContext("reviewChaptersAvailable", state.label !== "" && state.listed.length > 0);
+    setContext("reviewChaptersShown", shownOrder(state.chapterBoard) !== "files");
+    setContext("reviewChaptersMaking", state.chapterBoard.state.run === "making");
+  };
+
+  // The one order every surface reads: the listed files by path, or by the applied plan's chapters.
+  const arrange = (state: MutableReviewBoard): void => {
+    const views = new Map(
+      state.listed.map((file) => [
+        file,
+        attachView(ensureEntry(state, file.path, !file.currentExists), file),
+      ]),
+    );
+    const chapters = state.chapterBoard;
+    const order = shownOrder(chapters);
+    state.chapters =
+      chapters.applied === null || order === "files"
+        ? []
+        : groupReview(state.listed, (file) => file.path, chapters.applied).map((group) => ({
+            ...group,
+            files: group.files.map((file) => views.get(file)!),
+          }));
+    if (order !== "chapter") {
+      state.files =
+        state.chapters.length === 0
+          ? [...views.values()]
+          : state.chapters.flatMap((group) => group.files);
+      return;
+    }
+    const shown =
+      state.chapters.find((group) => group.id === chapters.shown) ??
+      untrack(() =>
+        state.chapters.find((group) =>
+          group.files.some((file) => !file.loaded() || file.pending()),
+        ),
+      ) ??
+      state.chapters[0];
+    chapters.shown = shown?.id ?? 0;
+    state.files = shown?.files ?? [];
   };
 
   const save = (session: ClientSession, state: MutableReviewBoard): void => {
@@ -299,9 +402,8 @@ export function createReviewStore(
     }
     // One notification for the whole list, not one per file a reader of every summary would rerun on.
     batch(() => {
-      state.files = files.map((file) =>
-        attachView(ensureEntry(state, file.path, !file.currentExists), file),
-      );
+      state.listed = files;
+      arrange(state);
       state.label = label;
       state.added = files.reduce((total, file) => total + file.added, 0);
       state.removed = files.reduce((total, file) => total + file.removed, 0);
@@ -309,6 +411,43 @@ export function createReviewStore(
       publish(session, state);
     });
     return state;
+  };
+
+  const rearrange = (
+    session: ClientSession,
+    change: (chapters: ChapterBoard) => void,
+  ): MutableReviewBoard => {
+    const state = board(session);
+    batch(() => {
+      change(state.chapterBoard);
+      arrange(state);
+      publish(session, state);
+    });
+    return state;
+  };
+  const setChapters = (session: ClientSession, chapters: ReviewChaptersState): SessionReviewBoard =>
+    rearrange(session, (held) => receiveChapters(held, chapters));
+  const showReadyChapters = (session: ClientSession): void =>
+    void rearrange(session, applyChapters);
+  const noteScroll = (session: ClientSession): void => {
+    const chapters = board(session).chapterBoard;
+    if (chapters.state.run === "making") chapters.scrolled = true;
+  };
+  const showChapter = (session: ClientSession, target: { id: number } | { path: string }): void => {
+    const state = board(session);
+    const id =
+      "id" in target
+        ? target.id
+        : state.chapters.find((group) =>
+            group.files.some(
+              (file) => normalizePath(file.summary().path) === normalizePath(target.path),
+            ),
+          )?.id;
+    if (id !== undefined && id !== state.chapterBoard.shown) {
+      rearrange(session, (chapters) => {
+        chapters.shown = id;
+      });
+    }
   };
 
   const setDiff = (session: ClientSession, diff: ReviewFileDiff): SessionReviewBoard => {
@@ -385,7 +524,9 @@ export function createReviewStore(
   const reset = (session: ClientSession): SessionReviewBoard => {
     const state = board(session);
     state.entries.clear();
+    state.listed = [];
     state.files = [];
+    state.chapters = [];
     state.label = "";
     state.added = 0;
     state.removed = 0;
@@ -414,6 +555,10 @@ export function createReviewStore(
     restore,
     select,
     setFiles,
+    setChapters,
+    showReadyChapters,
+    noteScroll,
+    showChapter,
     setDiff,
     diffFor,
     setHistory,
@@ -423,6 +568,12 @@ export function createReviewStore(
     reset,
   };
 }
+
+/** Every file the review lists, in its order: in One Chapter order `files` is only the chapter on screen. */
+export const reviewFiles = (overview: ReviewOverview): ReviewFileView[] =>
+  overview.chapters.length === 0
+    ? overview.files
+    : overview.chapters.flatMap((group) => group.files);
 
 /** Whether anything in the file is not yet kept: its review baseline differs from current. */
 export function isPending(diff: ReviewFileDiff): boolean {

@@ -1,0 +1,148 @@
+import { execFileSync } from "node:child_process";
+import { appendFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { Page } from "@playwright/test";
+import { runCommand } from "../harness/actions";
+import { expect, test } from "../harness/fixtures";
+
+// A git review's reading order (docs/specs/review-chapters.md): the switch in the review's top bar makes a chapter
+// plan on demand, the review reorders into it, and Keep Chapter moves on. The fake agent answers the plan's query
+// from a staged file, held back while a hold file exists.
+test.use({ inference: "workflow", automaticInference: true });
+
+const FILES = ["alpha.ts", "beta.ts", "gamma.ts"];
+const PLAN = {
+  chapters: [
+    {
+      title: "The base everything uses",
+      files: [3],
+      brief: "Gamma is read by both others. Check its export.",
+      concepts: [{ name: "Module", what: "A file with exports.", from: 0 }],
+    },
+    {
+      title: "What builds on it",
+      files: [2, 1],
+      brief: "Beta and alpha call gamma.",
+      concepts: [{ name: "Gamma", what: "The shared export.", from: 1 }],
+    },
+  ],
+};
+
+const git = (cwd: string, ...args: string[]): void => {
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.email=e2e@example.com",
+      "-c",
+      "user.name=Weavie E2E",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
+    { cwd, stdio: "ignore" },
+  );
+};
+
+const fileNames = (page: Page): Promise<string[]> =>
+  page.locator(".unified-review-file .unified-review-file-leaf").allTextContents();
+
+async function openReview(page: Page, workspace: string): Promise<void> {
+  // The staged answer and hold file live in the worktree, where the query runs, without joining the review.
+  await appendFile(join(workspace, ".git", "info", "exclude"), "inference-*\n");
+  await Promise.all(
+    FILES.map((name) => writeFile(join(workspace, name), `export const ${name[0]} = 1;\n`)),
+  );
+  git(workspace, "add", "-A");
+  git(workspace, "commit", "-q", "-m", "three files");
+  await Promise.all(
+    FILES.map((name) => writeFile(join(workspace, name), `export const ${name[0]} = 2;\n`)),
+  );
+  await writeFile(join(workspace, "inference-answer.json"), JSON.stringify(PLAN));
+  await runCommand(page, "Diff Against HEAD");
+  await runCommand(page, "Show Session Overview");
+  await expect(page.locator(".review-order-switch")).toBeVisible({ timeout: 30_000 });
+}
+
+test("the order switch makes chapters on demand, shows them, and Keep Chapter moves on", async ({
+  page,
+  weavie,
+}) => {
+  test.setTimeout(90_000);
+  await writeFile(join(weavie.workspace, "inference-hold"), "");
+  await openReview(page, weavie.workspace);
+  const order = page.locator(".review-order-switch");
+  await expect(order.getByRole("button", { name: "Show Files by Path" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect.poll(() => fileNames(page)).toEqual(FILES);
+
+  // Asking shows the wait beside the switch and leaves the review on Files.
+  await order.getByRole("button", { name: "Show Chapters" }).click();
+  await expect(page.locator(".review-order-status")).toContainText("Making chapters");
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  await expect(order.getByRole("button", { name: "Show Files by Path" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  // The plan lands: the Changes section lists chapters and the diffs follow their order.
+  await rm(join(weavie.workspace, "inference-hold"));
+  await expect(order.getByRole("button", { name: "Show Chapters" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const rows = page.locator(".unified-review-tree-row.chapter");
+  await expect(rows).toHaveText([
+    /1\s*The base everything uses\s*0\/1/,
+    /2\s*What builds on it\s*0\/2/,
+  ]);
+  await expect.poll(() => fileNames(page)).toEqual(["gamma.ts", "beta.ts", "alpha.ts"]);
+  const heading = page.locator(".review-chapter-heading").first();
+  await expect(heading).toContainText("Gamma is read by both others.");
+  await expect(heading.locator(".review-chapter-concept")).toContainText("Module");
+
+  // Keep Chapter keeps the chapter's file and brings the next chapter's heading up.
+  await heading.getByRole("button", { name: "Keep Chapter" }).click();
+  await expect(rows.first()).toContainText("1/1");
+  await expect(heading.getByRole("button", { name: "Keep Chapter" })).toBeDisabled();
+  await expect(page.locator(".unified-review-file.collapsed .unified-review-file-leaf")).toHaveText(
+    "gamma.ts",
+  );
+
+  // One Chapter shows only the chosen chapter's files; Files goes back to path order with no new call.
+  await order.getByRole("button", { name: "Show One Chapter" }).click();
+  await rows.nth(1).click();
+  await expect.poll(() => fileNames(page)).toEqual(["beta.ts", "alpha.ts"]);
+  await order.getByRole("button", { name: "Show Files by Path" }).click();
+  await expect.poll(() => fileNames(page)).toEqual(FILES);
+});
+
+test("stopping leaves the review on files and says nothing; a refused plan says why", async ({
+  page,
+  weavie,
+}) => {
+  test.setTimeout(90_000);
+  await writeFile(join(weavie.workspace, "inference-hold"), "");
+  await openReview(page, weavie.workspace);
+  const order = page.locator(".review-order-switch");
+
+  await order.getByRole("button", { name: "Show Chapters" }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(page.locator(".review-order-status")).toHaveCount(0);
+  await expect(order.getByRole("button", { name: "Show Files by Path" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  // A plan that leaves a file out is refused whole.
+  await rm(join(weavie.workspace, "inference-hold"));
+  await writeFile(
+    join(weavie.workspace, "inference-answer.json"),
+    JSON.stringify({ chapters: [{ ...PLAN.chapters[0], files: [1] }] }),
+  );
+  await order.getByRole("button", { name: "Show Chapters" }).click();
+  await expect(page.locator(".review-order-status.failure")).toContainText("unplaced");
+  await expect.poll(() => fileNames(page)).toEqual(FILES);
+});

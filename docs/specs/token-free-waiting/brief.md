@@ -54,6 +54,10 @@ flowchart LR
 | PR watching | A script using `gh`, to start. `gh`'s own watch commands poll; there is no push |
 | Connectors | One Weavie command, fork per call, all hidden from the agent |
 | Library | After the first layers. Saving to it needs approval |
+| Overlap | The agent is woken once, not on every skipped tick |
+| What ends a script | Pauses on unload; ends on `/clear` and on a Rewind past the turn that armed it |
+| Script language | Whatever the agent picks, run through the shell Weavie uses for setup commands |
+| Connector helper | The session's own agent, on a model the user saved for that agent. With no pick the command fails and says so |
 
 ## What exists today
 
@@ -104,9 +108,9 @@ restart, holds the update, and cannot update a block.
 | Page reload | untouched |
 | Agent restart, session reload | survives |
 | Worker restart, auto-update | survives, re-armed from disk; does not hold the update |
-| Unload | pauses after a confirm; resumes on load (**Open**) |
-| `/clear` | ends with a notice (**Open**) |
-| Rewind past the turn that armed it | ends (**Open**) |
+| Unload | pauses after a confirm; resumes on load |
+| `/clear` | ends with a notice |
+| Rewind past the turn that armed it | ends |
 | Session delete | removed |
 
 ## Layer 3: the connector command
@@ -198,11 +202,11 @@ Left out: a native PR source, webhooks, streaming scripts, Weavie connecting to 
 
 ## Open
 
-1. Overlap: wake the agent once, or on every skipped tick?
-2. Unload, `/clear` and Rewind: the rules in the lifecycle table.
-3. The script's language: whatever the agent picks, run through the shell Weavie uses for setup commands?
-4. Which model and provider the helper uses when the session's agent is not Claude.
-5. Reversing the deferral in workflows.md ("Weavie-owned event triggers are deferred"): a script stage is a
+1. Finding the cheap model. Agents describe a model with a name and a blurb, never a price. Options: one shared
+   "small model" pick per agent for every cheap job; or Weavie measures each model once with a tiny prompt and
+   ranks them by the cost the agent reports.
+2. Codex as the connector helper: untested.
+3. Reversing the deferral in workflows.md ("Weavie-owned event triggers are deferred"): a script stage is a
    different mechanism, but the same intent.
 
 ## Not verified

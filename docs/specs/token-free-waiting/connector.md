@@ -1,0 +1,224 @@
+# Connector command: build design
+
+Status: design, nothing built. Layer 3 of the [brief](brief.md), built with the [armed scripts design](design.md).
+Written from reading the code, plus measurements against the real Claude adapter. Items marked **Open** are the
+user's to decide.
+
+## Shape
+
+One registry tool, `callConnector`, runs one connector (MCP) tool call through a small-model helper agent and
+returns the tool's own result with the real token counts and cost. A host-wide service owns one warm helper; each
+call forks it, approves exactly the asked-for call, takes the result from the stream, and cancels the turn.
+
+```mermaid
+sequenceDiagram
+    participant S as Script (weavie CLI)
+    participant M as McpServer
+    participant C as ConnectorCalls
+    participant H as AcpConnectorHelper
+    participant A as Helper agent
+    S->>M: callConnector
+    M->>C: CallAsync(request, ct)
+    C->>H: helper for the current settings
+    H->>A: session/fork
+    H->>A: set model, effort, fast mode, gate mode
+    loop until connected or the deadline
+        H->>A: connector status (no model)
+    end
+    H->>A: session/prompt
+    A-->>H: request_permission (tool, input)
+    H-->>A: allow once if tool and input match, else reject
+    A-->>H: tool result on the stream
+    H->>A: session/cancel
+    A-->>H: prompt result with usage
+    H->>A: session/close
+    C-->>M: outcome
+    M-->>S: JSON result; usage logged on the script's call
+```
+
+## Tool contract
+
+`callConnector`, every argument required:
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `tool` | string | The tool's full name as the helper agent names it, e.g. `mcp__claude_ai_Claude_Docs__guide` |
+| `arguments` | object | Passed as given |
+| `timeLimitSeconds` | integer | The caller's deadline for the whole call: connecting and the turn |
+
+The result is one JSON text, so `weavie call callConnector … | jq -r .result` works:
+
+```json
+{ "result": "<the tool's text>", "otherContent": 0,
+  "usage": { "inputTokens": 2, "outputTokens": 73, "cachedReadTokens": 27532, "cachedWriteTokens": 0, "totalTokens": 27607 },
+  "cost": { "amount": 0.00031, "currency": "USD" }, "provider": "claude-acp", "model": "haiku", "cold": false, "ms": 1503 }
+```
+
+`cost` is null for an agent that reports none. `cold` is true when the call built the helper or was the tool's
+first call in it.
+
+| Case | Error text | Tokens |
+|---|---|---|
+| Terminal provider | "inference.defaultProvider is 'claude', the terminal agent, which cannot fork. Set it to an ACP agent." | none |
+| Provider unknown or unavailable | `InferenceService.Resolve`'s text (`InferenceService.cs:44-58`) | none |
+| Agent lacks fork, close or a status check | "Connector calls through {Name} are not supported: it has no {…}." | none |
+| Agent needs sign-in; profile refused | the existing texts | none |
+| Connector needs sign-in, failed or is disabled | "Connector '{server}' {needs sign-in / failed: {error} / is disabled} in {Name}." | none |
+| No connector serves the tool | "No connector serves '{tool}'. Connected: a, b." | none |
+| Still connecting at the limit | "Connector '{server}' was still connecting after {n} s." | none |
+| The model called no tool | "The helper model did not call the tool: {reply}" | one turn |
+| The model tried another tool or other input | "The helper model tried {title} with different {tool / arguments}; Weavie refused it." | one turn |
+| The tool returned an error | the tool's own text | one turn |
+| The helper process exited | "{Name} exited during the call", with its last error output | unknown |
+
+An error after a turn ends with its usage, and usage is recorded on the call either way.
+
+Scripts and agents may both call it. An agent calling it once before arming a script is the cheap way to check the
+arguments and see the result's shape.
+
+## Ownership and lifecycle
+
+- **Owner.** `ConnectorCalls` in Core, host-wide, held in `HostServices` beside `AgentConsultation`
+  (`HostServices.cs:171`). It holds at most one helper, keyed by provider, model, effort and fast mode.
+- **Why host-wide.** The helper runs outside every repository and its connectors are the user's, so it holds no
+  session or repository state. A helper per session would multiply the setup and the idle processes.
+- **Consequence.** Connectors defined in a repository's `.mcp.json` are out of reach.
+- **Folder.** `WeaviePaths.ConnectorHelperFolder(providerId)`, an empty folder under `~/.weavie`.
+- **Agent and model.** `inference.defaultProvider`, `inference.model`, `inference.effort`, `inference.fastMode`,
+  read on every call as `InferenceService` reads them (`InferenceService.cs:116-121`).
+
+| Event | Effect |
+|---|---|
+| First call | Built: start, initialize, `session/new`, apply the profile |
+| The settings differ on a call | A new helper; the old one is disposed when its last call returns |
+| Idle past the agent's cache lifetime (one hour for Claude) | Retired; the next call is cold |
+| The adapter crashes | Calls in flight fail; the helper is dropped; the next call rebuilds it |
+| Session unload, Stop, a script's time limit | Only that caller's calls are cancelled |
+| Drain or host dispose | The process tree is killed |
+
+- **Process supervision.** The helper uses `AcpJsonRpcConnection`, which is already supervised with
+  `RestartPolicy.Never` (`AcpJsonRpcConnection.cs:49-59`). A rebuild happens only when a call asks for one, so a
+  crash-looping adapter cannot spend tokens with no caller.
+- **Drain.** `DrainHolds` reads session status and shells (`HostCore.Drain.cs:148-178`), so the helper never holds
+  an update.
+
+## The call
+
+- **First call for a tool** runs in the base session itself, alone, and returns `cold: true`. Later calls fork.
+  There is no made-up warm-up call, because a call with invented arguments could have side effects.
+- **Readiness.** `IConnectorDialect.ReadinessAsync(session, tool, ct)` returns the connector's state and server.
+  Shared code polls it every 100 ms until connected, a final state, or the caller's deadline.
+- **Prompt.** Weavie serializes the arguments: "Call the tool `{tool}` exactly once with exactly the JSON input
+  below, copied verbatim. Call no other tool. When it returns, reply DONE." followed by the input.
+- **Check.** At the permission request, `dialect.IsTarget(toolCall, tool)` and structural equality of `rawInput`
+  with the asked-for arguments. A match is allowed once; anything else is rejected. The tool has not run yet.
+- **Result.** The completed tool update's content. A failed status is the tool-error case.
+- **Cancel.** `session/cancel` as soon as the result is captured, then `session/close`.
+
+## Permissions
+
+- `AcpPermissionOptions.Reject` is lifted from the consult client (`AcpConsultClient.cs:137-143`);
+  `AllowOnce` picks the option of kind `allow_once` and nothing else.
+- `allow_always` is never chosen: it could save a rule in the user's agent settings. With no `allow_once` on
+  offer the request is answered cancelled and the call fails.
+- Filesystem, terminal and question requests are refused, as in a consult.
+- **Gate mode.** `IConnectorDialect.GateModeId` (Claude: `default`) is set on the base and on every fork. In a
+  bypass mode no request arrives and a wrong call would already have run.
+
+## Concurrency
+
+- Forks run in parallel, with no queue.
+- The base has a reader-writer gate: a turn in the base is exclusive, and a fork takes it shared, so no fork copies
+  a half-written conversation.
+- Cancelling the registry call (Stop, the script's time limit, a disconnect) cancels and closes that fork.
+
+## Components
+
+| File | Change |
+|---|---|
+| `Weavie.AgentClientProtocol/AcpProfile.cs` | Takes an `IAcpSessionRequests` so the profile (model, effort, fast mode) applies to an endpoint as well as a transient connection |
+| `Weavie.AgentClientProtocol/AcpUsage.cs` | `ReadUsage` moved from `AcpInferenceClient.cs:122-135`, with cache-written tokens and cost |
+| `Weavie.Core/Inference/InferenceUsage` | Gains `CachedWriteTokens` |
+| `Weavie.AgentClientProtocol/AcpPermissionOptions.cs` | Shared by consult and the helper |
+| `Weavie.Core/Connectors/ConnectorCall.cs` | `ConnectorCallRequest`, `ConnectorCallOutcome`, `ConnectorCost` |
+| `Weavie.Core/Connectors/ConnectorCalls.cs` | Settings to provider, helper ownership, retirement |
+| `Weavie.Core/Connectors/IConnectorHelperProvider.cs` | `OpenConnectorHelper(profile, folder)`; `IConnectorHelper.CallAsync(request, ct)` |
+| `Weavie.AgentClientProtocol/AcpConnectorHelper.cs` | Connection, base endpoint, base gate, idle time |
+| `Weavie.AgentClientProtocol/AcpConnectorTurn.cs` | One call: permission, stream, check, usage |
+| `Weavie.AgentClientProtocol/IConnectorDialect.cs`, `ClaudeConnectorDialect.cs` | What differs per agent |
+| `Weavie.Core/Mcp/McpServer.ConnectorTools.cs` | The tool and its schema |
+
+`AcpAgentProvider` implements `IConnectorHelperProvider`. The terminal Claude provider does not, which is what
+produces its error.
+
+## Per agent
+
+| Dialect member | Claude | Others |
+|---|---|---|
+| Session shape | fork per call | a kept session replaced past a size is allowed by the interface and not built |
+| Cost | from the usage update | null |
+| Readiness, tool matching, gate mode, cache lifetime | implemented | absent means "not supported" |
+
+Only the Claude dialect ships. A Codex one waits for a measured Codex connector call.
+
+## Usage
+
+- `ScriptCall` gains usage: the four token counts, cost or null, and the model.
+- In the script tab each call row reads "27.5k cached · 73 out · $0.0003", tokens alone when there is no cost. The
+  run header shows a total computed from its calls.
+
+## Measured
+
+claude-agent-acp 0.113.0, Haiku 5.5, effort low, helper mode `default`, empty folder.
+
+| Call | Ended | Read from cache | Written | Cost (USD) | Seconds |
+|---|---|---|---|---|---|
+| Base, first call | finished | 49,987 | 26,512 | 0.0061 | 4.1 |
+| Fork, turn left to finish | finished | 54,044 | 1,307 | 0.00085 | 2.1 |
+| Fork, cancelled at the result | cancelled | 27,532 | 0 | 0.00031 | 1.5 |
+
+- In `default` mode every connector call raised a permission request with the tool's exact input and the options
+  `allow_once`, `allow_always`, `reject_once`.
+- The request's title is "claude_ai_Claude_Docs: guide", not the tool's full name, so matching is the dialect's.
+- A cancelled turn still returned usage and cost.
+- `session/close` ended the fork's process.
+
+## Tests
+
+| Where | Proves |
+|---|---|
+| FakeAcp `ConnectorFake.cs` | Fork and close; a fork resets the model; a status that connects after N polls, needs sign-in, fails, or is disabled; a prompt before connected fails; a tool with input and content; wrong input, wrong tool, no tool, tool error; usage with cost |
+| ACP | Profile set on every fork; the readiness wait and its deadline; allow-once only for a match; cancel closes the fork; parallel forks; the base gate |
+| Core | The terminal provider error; a settings change retires the helper; idle retirement with fake time; rebuild after a crash |
+| Hosting | Unload cancels only its own calls; a drain is not held with a helper alive |
+| e2e `script-connector.spec.ts` | A script pipes `callConnector` into `updateBlock`; the tab shows usage and cost |
+
+Re-check against the real adapter at each step: the status wording and server-to-tool name mapping, the option
+kinds, usage after a cancel, and that close ends the fork's process.
+
+## Build steps
+
+These follow step 10 of the [armed scripts design](design.md).
+
+11. `IAcpSessionRequests`, `AcpUsage`, `AcpPermissionOptions`; consult and inference move onto them.
+12. Core `Connectors/` and its wiring in `HostServices`.
+13. `AcpConnectorHelper`, `AcpConnectorTurn`, the Claude dialect, `ConnectorFake`.
+14. `callConnector`, usage on `ScriptCall`, the tab row.
+15. The e2e spec.
+16. Docs: [ad-hoc-inference.md](../../concepts/ad-hoc-inference.md), [agent-consultation.md](../agent-consultation.md),
+    [process-supervisor.md](../process-supervisor.md).
+
+## Open
+
+1. Does `inference.enabled` gate this tool? Recommended: no. The call is explicit and its cost is returned.
+2. Finding tool names. An agent on another provider does not know the helper's tools, and the "no connector
+   serves" error lists servers only. A no-model `listConnectors` tool would close the gap.
+3. The first call's result stays in the base, so every later fork pays to read it and carries its text.
+
+## Not verified
+
+- Codex: a connector call, the permission request, usage after a cancel, close.
+- A small model copying large or unusual arguments. A mismatch is a refusal, never a wrong call.
+- How an endpoint is opened on a new connection, the provider-catalog change hook, and how a grant exposes its
+  caller kind were not read.
+- The base's own agent process count fell after forks closed; whether the base stays resident was not checked.

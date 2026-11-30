@@ -224,17 +224,24 @@ Script runs appear in `ProcessCapture.Activities`, so the operation budget tests
 - The warm helper is long-lived, so it goes under `ProcessSupervisor`, owned by the session or host, never by
   `ScriptRunner`.
 
-## Open
+## Decided
 
-1. **Terminal-Claude sessions have no roster.** The native pane owns it, so `weavie.script.show` would be their only
-   way to see a script.
-2. **Stage tools from a script.** "No tool off limits" lets a script complete a workflow stage in the middle of
-   the agent's turn.
-3. **Ended rows.** Failed, Stopped and Done rows stay until `/clear` or the name is armed again. There is no
-   Remove.
-4. **Scripts arming scripts, and a wake on every tick,** are both allowed. Only coalescing limits the cost.
-5. **Saved history.** Old pane rows on disk hold `sender`; the rename leaves them without a heading unless the
-   saved name is kept.
+| Topic | Decision |
+|---|---|
+| Terminal Claude | Not a target. `weavie.script.show` is its only surface |
+| Tools a script may call | All of them, stage tools included; no special cases |
+| Ended rows | Stay until `/clear` or the name is armed again; no Remove |
+| Old saved pane rows holding `sender` | Dropped; they lose their heading |
+| Scripts arming scripts, a wake on every tick | Allowed; coalescing is the only limit |
+
+## Security
+
+A script adds no new way in. It connects to the registry's loopback listener (`McpServer.cs:140`) and passes the
+same token check as an agent's tool calls (`ResolveGrant`, `McpServer.Http.cs:14`), with a token minted for one
+run. It can do what the agent can and no more.
+
+One exposure is new: the token is in the script's environment, so every program the script starts can use it
+until the run ends. Each call is listed against the run in the script's tab.
 
 ## Not verified
 

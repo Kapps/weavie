@@ -13,10 +13,10 @@ export function ReviewChapterBar(props: {
   count: () => number;
 }): JSX.Element {
   return (
-    <Show when={props.chapter()}>
+    <Show when={props.chapter()} keyed>
       {(chapter) => (
         <div class="review-chapter-bar">
-          <Show when={chapter().number > 0}>
+          <Show when={chapter.number > 0}>
             <span class="ui-stepper">
               <button
                 type="button"
@@ -25,7 +25,7 @@ export function ReviewChapterBar(props: {
               >
                 <ChevronLeft />
               </button>
-              {chapter().number} / {props.count()}
+              {chapter.number} / {props.count()}
               <button
                 type="button"
                 title={`Next Chapter${keyHint(CommandIds.reviewNextChapter)}`}
@@ -35,8 +35,8 @@ export function ReviewChapterBar(props: {
               </button>
             </span>
           </Show>
-          <span class="review-chapter-bar-title">{chapter().title}</span>
-          <ChapterKeep chapter={chapter()} />
+          <span class="review-chapter-bar-title">{chapter.title}</span>
+          <ChapterKeep chapter={chapter} />
         </div>
       )}
     </Show>

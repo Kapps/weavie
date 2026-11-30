@@ -153,6 +153,7 @@ export function ReviewFileTree(props: {
             >
               <Show
                 when={chapter()}
+                keyed
                 fallback={
                   <PathTreeRowLabel node={node()} expanded={open()}>
                     {node().name}

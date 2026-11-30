@@ -646,10 +646,10 @@ export function UnifiedReview(props: {
                           }}
                           top={item().start}
                           lead={() => (
-                            <Show when={chapterOpenedBy(view())}>
+                            <Show when={chapterOpenedBy(view())} keyed>
                               {(chapter) => (
                                 <ReviewChapterHeading
-                                  chapter={chapter()}
+                                  chapter={chapter}
                                   walkRefusal={() => asideRefusal(props.session) ?? ""}
                                   onChapter={(number) => void chapterNav.revealNumber(number)}
                                 />

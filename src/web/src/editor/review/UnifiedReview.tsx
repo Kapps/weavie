@@ -492,18 +492,17 @@ export function UnifiedReview(props: {
       onCleanup(() => element.removeEventListener(event, scrolled, true));
     }
   });
-  const showOverview = (): void => {
+  const scrollToOverview = (): void => {
     surface.takeControl();
     setAnchorPath(undefined);
     setSelectedPath(null);
     // Through the virtualizer, so the jump replaces any scroll it is still settling toward a file.
     virtualizer.scrollToOffset(0);
-    scroller!.focus({ preventScroll: true });
   };
   createEffect(() => {
     if (scroll() === undefined || !overviewRequested(props.session)) return;
     settleOverviewRequest(props.session);
-    showOverview();
+    scrollToOverview();
   });
 
   const observe = (element: HTMLElement): void => {
@@ -527,7 +526,10 @@ export function UnifiedReview(props: {
         overview={props.overview}
         session={props.session}
         showIdentity={pastTitle}
-        onOverview={showOverview}
+        onOverview={() => {
+          scrollToOverview();
+          scroller!.focus({ preventScroll: true });
+        }}
       />
       <Show when={pickerAnchor()}>
         {(anchor) => (

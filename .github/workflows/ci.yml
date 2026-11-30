@@ -189,15 +189,6 @@ jobs:
           sudo apt-get install --no-install-recommends libdrm-dev pkg-config dbus-daemon gstreamer1.0-plugins-good libwebkitgtk-6.0-4 xvfb xauth apparmor scrot xdotool
           sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
 
-      # The macOS VM can start without an audio output. Give desktop playback a clocked device.
-      - name: Install macOS test audio output
-        if: matrix.platform.name == 'macos'
-        run: |
-          brew install switchaudio-osx
-          SwitchAudioSource -a -t output
-          brew install --cask blackhole-2ch
-          sudo killall coreaudiod
-
       # Restores the one solution-wide format workspace that can evaluate every platform project.
       - uses: ./temp/workflow/.github/actions/setup-macos-workload
         if: matrix.platform.name == 'macos'
@@ -227,12 +218,6 @@ jobs:
           dotnet publish ${{ matrix.platform.project }} -c Release -r ${{ matrix.platform.rid }} ${{ matrix.platform.extra }}
           dotnet build tools/Weavie.FakeClaude
           dotnet build tools/Weavie.FakeAcp
-
-      - name: Select macOS test audio output
-        if: matrix.platform.name == 'macos'
-        run: |
-          SwitchAudioSource -t output -s "BlackHole 2ch"
-          afplay src/web/public/sounds/weavie/sounds/turn-complete.wav
 
       - name: Test desktop bridge in the production application
         working-directory: src/web

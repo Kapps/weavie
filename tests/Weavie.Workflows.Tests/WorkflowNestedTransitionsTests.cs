@@ -65,13 +65,12 @@ public sealed class WorkflowNestedTransitionsTests {
 	private static WorkflowRun Decide(WorkflowRun run, string choice) =>
 		Machine.Resolve(run, new WorkflowDecisionResult.Answered(choice, 1), 0.8).Run;
 
-	// Runs one group entry from plan to an accepted pr: one task per item, a review that fixes once, then hits its limit.
+	// Runs one group entry from plan to an accepted pr: one task per item, and a review that fixes once, then is clean.
 	private static WorkflowRun Group(WorkflowRun run, string url, params string[] tasks) {
 		run = Complete(run, JsonSerializer.Serialize(new { tasks }));
 		foreach (string task in tasks) run = Complete(run, JsonSerializer.Serialize(new { notes = $"notes on {task}" }));
 		run = Decide(Complete(run, """{"verdict":"two bugs"}"""), "fix");
 		run = Decide(Complete(Complete(run, "{}"), """{"verdict":"clean"}"""), "clean");
-		run = Machine.Answer(Claimed(run), "clean", "").Run;
 		run = Complete(run, $$"""{"pr":"{{url}}"}""");
 		return Machine.Answer(Claimed(run), "ready", "").Run;
 	}

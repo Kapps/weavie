@@ -16,7 +16,7 @@ public sealed class GitServiceTests {
 		var list = GitService.ParsePorcelainList(sample);
 
 		Assert.Equal(4, list.Count);
-		Assert.Equal("/repo/main", list[0].Path);
+		Assert.Equal(Path.GetFullPath("/repo/main"), list[0].Path);
 		Assert.Equal("main", list[0].Branch);
 		Assert.Equal("aaaa", list[0].Head);
 		Assert.Equal("feature", list[1].Branch);
@@ -34,7 +34,7 @@ public sealed class GitServiceTests {
 	public void ParsePorcelain_SpellsPathsThePlatformsWay() {
 		// git writes forward slashes on Windows (C:/repo/main); a repo root must compare and display as the OS spells it.
 		string native = Path.Combine(Path.GetTempPath(), "repo", "main");
-		string written = native.Replace(Path.DirectorySeparatorChar, '/');
+		string written = Path.Combine(Path.GetTempPath(), "repo", ".", "main").Replace(Path.DirectorySeparatorChar, '/');
 
 		var list = GitService.ParsePorcelainList($"worktree {written}\nHEAD aaaa\n");
 
@@ -126,9 +126,9 @@ public sealed class GitServiceTests {
 		var list = GitService.ParsePorcelainList(sample);
 
 		Assert.Equal(2, list.Count);
-		Assert.Equal("/repo/a", list[0].Path);
+		Assert.Equal(Path.GetFullPath("/repo/a"), list[0].Path);
 		Assert.Equal("a", list[0].Branch);
-		Assert.Equal("/repo/b", list[1].Path);
+		Assert.Equal(Path.GetFullPath("/repo/b"), list[1].Path);
 		Assert.Equal("b", list[1].Branch);
 	}
 

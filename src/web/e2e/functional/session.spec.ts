@@ -240,7 +240,9 @@ test("switching session by keyboard closes the command bar without a notice", as
   await expect(footerBranch).not.toHaveText("e2e/bar-switch");
   await openCommandPalette(page);
 
-  await page.keyboard.press("ControlOrMeta+Shift+2");
+  // Flaked 2026-11-30 on macos (release run https://github.com/Kapps/weavie/actions/runs/46328363370): the chord is a literal
+  // Ctrl on macOS (Cmd+Shift+2 is unbound there), so ControlOrMeta never switched; it presses Control now.
+  await page.keyboard.press("Control+Shift+2");
   await expect(footerBranch).toHaveText("e2e/bar-switch");
   await expect(page.locator(".tb-omnibar-box")).not.toHaveClass(/\bopen\b/);
   // Counted once, as the bar closes: a notice would be shown with it, and polling would pass once it timed out.

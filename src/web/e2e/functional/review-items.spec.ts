@@ -148,6 +148,8 @@ test("steps by key across the review's files, wrapping, with the position in the
   await expect(position(page)).toHaveText("1 of 3");
 });
 
+// Flaked 2026-11-30 on macos (release run https://github.com/Kapps/weavie/actions/runs/46328363370): the hint's popover opened
+// under the review's Keep/Revert toolbar, which took the click; the toolbar no longer stacks over the code's popovers.
 test("a hovered hint's arrows step from that hint, and the header's from the current item", async ({
   page,
 }) => {
@@ -167,6 +169,13 @@ test("a hovered hint's arrows step from that hint, and the header's from the cur
   const [arrow, dismiss] = [await icon("Next Comment or Hint"), await icon("Dismiss hint")];
   expect(arrow.height).toBe(dismiss.height);
   expect(Math.abs(centre(arrow) - centre(dismiss))).toBeLessThanOrEqual(0.5);
+  // The hint sits over the review's toolbar, so its popover must show above it.
+  const title = (await popover(page).locator(".weavie-hint-title").boundingBox())!;
+  const topmost = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x!, y!)?.closest(".weavie-hint-hover") != null,
+    [title.x + title.width / 2, title.y + title.height / 2],
+  );
+  expect(topmost).toBe(true);
   await expect(position(page)).toHaveText("2 of 3");
   await popover(page).getByRole("button", { name: "Next Comment or Hint" }).click();
   await expect(position(page)).toHaveText("1 of 3");

@@ -22,8 +22,10 @@
   display: none;
 }
 
+/* In its own row it needs no lift over the code, so the code's popovers and hovers, which overflow the row, show over it. */
 .unified-review-controls > .weavie-inline-toolbar {
   position: relative;
+  z-index: auto;
   max-width: 100%;
   flex-wrap: wrap;
   justify-content: center;

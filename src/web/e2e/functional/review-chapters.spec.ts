@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 
@@ -47,7 +47,7 @@ const git = (cwd: string, ...args: string[]): void => {
 const fileNames = (page: Page): Promise<string[]> =>
   page.locator(".unified-review-file .unified-review-file-leaf").allTextContents();
 
-async function openReview(page: Page, workspace: string): Promise<void> {
+async function stageReview(workspace: string): Promise<void> {
   // The staged answer and hold file live in the worktree, where the query runs, without joining the review.
   await appendFile(join(workspace, ".git", "info", "exclude"), "inference-*\n");
   await Promise.all(
@@ -59,6 +59,10 @@ async function openReview(page: Page, workspace: string): Promise<void> {
     FILES.map((name) => writeFile(join(workspace, name), `export const ${name[0]} = 2;\n`)),
   );
   await writeFile(join(workspace, "inference-answer.json"), JSON.stringify(PLAN));
+}
+
+async function openReview(page: Page, workspace: string): Promise<void> {
+  await stageReview(workspace);
   await runCommand(page, "Diff Against HEAD");
   await runCommand(page, "Show Session Overview");
   await expect(page.locator(".review-order-switch")).toBeVisible({ timeout: 30_000 });
@@ -239,4 +243,23 @@ test("a plan that waited for the reader is shown where they are, without moving 
   const rows = page.locator(".unified-review-tree-row.chapter");
   await expect(rows.first()).toBeInViewport();
   await expect(page.locator(".session-overview")).toBeInViewport();
+});
+
+test("the overview of a review tab that loaded late selects no file, so chapters start at the first", async ({
+  page,
+  weavie,
+}) => {
+  test.setTimeout(90_000);
+  // A tab whose code lands after the diff opened saves a place there, which Show Session Overview must not restore.
+  const chunk = Promise.withResolvers<Route>();
+  await page.route(/\/assets\/ReviewTab-[^/]+\.js$/, (route) => chunk.resolve(route));
+  await stageReview(weavie.workspace);
+  await runCommand(page, "Diff Against HEAD");
+  await (await chunk.promise).continue();
+  await expect(page.locator(".unified-review-file-leaf").first()).toBeVisible({ timeout: 30_000 });
+  await runCommand(page, "Show Session Overview");
+
+  await page.locator(".review-order-switch").getByRole("button", { name: "Show Chapters" }).click();
+  await expect(page.locator(".review-chapter-bar-title")).toHaveText("The base everything uses");
+  await expect(page.locator(".unified-review-tree-row.chapter").first()).toBeInViewport();
 });

@@ -71,8 +71,17 @@ public sealed class ReviewChapterService {
 	/// <summary>Stops the run in flight; nothing it produced is saved and no failure is shown.</summary>
 	public void Stop() {
 		Run? run;
-		lock (_gate) run = _running;
-		run?.Cancel();
+		bool announced;
+		lock (_gate) {
+			// Ended here, not when its query unwinds: an unwinding that lands after the reader asks again must not undo that.
+			if ((run = _running) is null) return;
+			_running = null;
+			announced = run.Announced;
+			Status = Quiet;
+		}
+		run.Cancel();
+		if (_changes.Chapters is { Plan: null }) _changes.SetReviewOrder(run.Review, ReviewOrder.Files);
+		if (announced) _surface.StatusChanged();
 	}
 
 	/// <summary>Shows why a plan can't be asked for, as a failed run does.</summary>

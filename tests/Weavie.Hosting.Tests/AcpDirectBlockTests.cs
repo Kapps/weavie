@@ -75,6 +75,9 @@ public sealed class AcpDirectBlockTests {
 		await rewind;
 		Assert.Null(fixture.Session.Output.Block("fake", null, "p95"));
 		Assert.DoesNotContain(fixture.Rows(), message => message.BlockId == "p95");
+		// The rewind completes once the fork is committed; a block lands only once the fork finishes opening.
+		await fixture.WaitForControlsAsync(state => !state.Ready);
+		await fixture.WaitForControlsAsync(state => state.Ready);
 		Assert.True(Apply(fixture, Chart, show: true));
 	}
 

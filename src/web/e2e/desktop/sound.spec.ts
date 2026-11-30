@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { expect } from "@playwright/test";
@@ -7,6 +8,19 @@ for (let run = 0; run < 50; run++)
   test(`an attention sound plays before the user has clicked the page ${run}`, async ({
     desktop,
   }) => {
+    const sh = (c: string) => {
+      try {
+        return execSync(c, { encoding: "utf8" }).trim();
+      } catch (e) {
+        return `err ${(e as Error).message.split("\n")[0]}`;
+      }
+    };
+    if (process.platform === "darwin") {
+      if (run === 0) console.log(`[audio devices]\n${sh("system_profiler SPAudioDataType")}`);
+      console.log(`[sound ${run}] coreaudiod before: ${sh("pgrep -l coreaudiod")}`);
+      if (run % 2 === 1)
+        console.log(`[sound ${run}] restart coreaudiod: ${sh("sudo killall coreaudiod")}`);
+    }
     const stages: string[] = [];
     const t0 = Date.now();
     const played = Promise.withResolvers<string>();

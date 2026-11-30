@@ -5,7 +5,6 @@ import type { EditorController } from "../editor-controller";
 import type { InlineDiffActions } from "../inline-diff";
 import { activeTabFor } from "../session-store";
 import { commandPath } from "../tab-command-bindings";
-import { requestOverview } from "./overview/overview-request";
 
 export type ReviewCommandBinding = readonly [id: string, capture: CommandCapture];
 
@@ -141,13 +140,7 @@ export function reviewCommandBindings(editor: EditorController): ReviewCommandBi
         }),
       ],
     ),
-    [
-      CommandIds.reviewOverview,
-      forSession((session) => {
-        requestOverview(session);
-        return editor.openReview(session, undefined, undefined);
-      }),
-    ],
+    [CommandIds.reviewOverview, forSession((session) => editor.showOverview(session))],
     [
       CommandIds.reviewOpen,
       forSession((session, _path, args) => {

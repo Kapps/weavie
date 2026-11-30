@@ -110,6 +110,7 @@ public sealed class ReviewChapterServiceTests {
 		await Wait.UntilAsync(() => _service.Status.Run == ChapterRun.Making);
 
 		_service.Stop();
+		Assert.Equal(ReviewOrder.Files, _changes.Chapters!.Order);
 		await run;
 
 		Assert.Equal(new ChapterStatus(ChapterRun.Idle, default, ""), _service.Status);

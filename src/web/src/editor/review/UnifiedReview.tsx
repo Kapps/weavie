@@ -21,7 +21,6 @@ import { normalizePath, repoRelativePath, samePath } from "../fs-path";
 import type { InlineDiff, ReviewScopeState } from "../inline-diff";
 import { activeTabFor } from "../session-store";
 import type { TabOwner } from "../tab-owner";
-import { overviewRequested, settleOverviewRequest } from "./overview/overview-request";
 import { SessionOverview } from "./overview/SessionOverview";
 import { ReviewChapterBar } from "./ReviewChapterBar";
 import { ReviewChapterHeading } from "./ReviewChapterHeading";
@@ -293,10 +292,7 @@ export function UnifiedReview(props: {
     signal: props.tab.signal,
     clear: props.clear,
     getScrollTop: () => scroll()!.getScrollTop(),
-    setScrollTop: (top) => {
-      setAnchorPath(undefined);
-      scroll()!.setScrollTop(top);
-    },
+    setScrollTop: (top) => scrollTo(top),
     focus: () => scroller?.focus(),
     changed,
     files,
@@ -492,18 +488,14 @@ export function UnifiedReview(props: {
       onCleanup(() => element.removeEventListener(event, scrolled, true));
     }
   });
-  const scrollToOverview = (): void => {
+  // A place with no file in it (0 is the overview): ends any reveal and drops the file the reader was on.
+  const scrollTo = (top: number): void => {
     surface.takeControl();
     setAnchorPath(undefined);
     setSelectedPath(null);
     // Through the virtualizer, so the jump replaces any scroll it is still settling toward a file.
-    virtualizer.scrollToOffset(0);
+    virtualizer.scrollToOffset(top);
   };
-  createEffect(() => {
-    if (scroll() === undefined || !overviewRequested(props.session)) return;
-    settleOverviewRequest(props.session);
-    scrollToOverview();
-  });
 
   const observe = (element: HTMLElement): void => {
     const commit = (): void => {
@@ -527,7 +519,7 @@ export function UnifiedReview(props: {
         session={props.session}
         showIdentity={pastTitle}
         onOverview={() => {
-          scrollToOverview();
+          scrollTo(0);
           scroller!.focus({ preventScroll: true });
         }}
       />

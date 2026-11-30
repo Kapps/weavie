@@ -72,7 +72,10 @@ public sealed class ReviewChapterService {
 	public void Stop() {
 		Run? run;
 		lock (_gate) run = _running;
-		run?.Cancel();
+		if (run is null) return;
+		run.Cancel();
+		// Back to files now, while the reader acts: the run unwinds later, after whatever they chose next.
+		ShowFiles(run.Review);
 	}
 
 	/// <summary>Shows why a plan can't be asked for, as a failed run does.</summary>
@@ -82,8 +85,13 @@ public sealed class ReviewChapterService {
 			if (_running is not null) return;
 			Status = Quiet with { Failure = failure };
 		}
-		if (_changes.Chapters is { Plan: null }) _changes.SetReviewOrder(review, ReviewOrder.Files);
+		ShowFiles(review);
 		_surface.StatusChanged();
+	}
+
+	// A review with no plan to show goes back to its files.
+	private void ShowFiles(ReviewContext review) {
+		if (_changes.Chapters is { Plan: null }) _changes.SetReviewOrder(review, ReviewOrder.Files);
 	}
 
 	/// <summary>Forgets the last run's failure, once the reader has moved on from it.</summary>
@@ -155,8 +163,8 @@ public sealed class ReviewChapterService {
 			}
 			run.Dispose();
 			if (current) {
-				// A review with no plan to show goes back to its files; a session that is closing changes nothing.
-				if (!stopping.IsCancellationRequested && _changes.Chapters is { Plan: null }) _changes.SetReviewOrder(request.Review, ReviewOrder.Files);
+				// A stopped run went back to files when it was stopped; a session that is closing changes nothing.
+				if (!run.Cancelled && !stopping.IsCancellationRequested) ShowFiles(request.Review);
 				if (run.Announced || failure.Length > 0) _surface.StatusChanged();
 			}
 		}

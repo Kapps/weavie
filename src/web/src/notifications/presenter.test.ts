@@ -53,11 +53,10 @@ vi.stubGlobal("localStorage", {
   setItem: (key: string, value: string) => storage.set(key, value),
   removeItem: (key: string) => storage.delete(key),
 });
-vi.stubGlobal("navigator", {
-  locks: {
-    request: async (_key: string, _options: LockOptions, run: (lock: object) => unknown) => run({}),
-  },
-});
+const requestLock = vi.fn(
+  async (_key: string, _options: LockOptions, run: (lock: object) => unknown) => run({}),
+);
+vi.stubGlobal("navigator", { locks: { request: requestLock } });
 
 class FakeNotification {
   static permission: NotificationPermission = "granted";
@@ -249,5 +248,26 @@ describe("OS notification presenter", () => {
     setWindowFocused(false);
     presentOsNotification(event);
     expect(FakeNotification.instances).toHaveLength(2);
+  });
+
+  it("discards a browser delivery queued before a return and a second departure", async () => {
+    state.browserShell = true;
+    const grant = Promise.withResolvers<void>();
+    requestLock.mockImplementationOnce(async (_key, _options, run) => {
+      await grant.promise;
+      return run({});
+    });
+
+    presentOsNotification(event);
+    setWindowFocused(true);
+    setWindowFocused(false);
+    grant.resolve();
+    await grant.promise;
+    expect(FakeNotification.instances).toHaveLength(0);
+
+    presentOsNotification({ ...event, label: "New turn" });
+    expect(FakeNotification.instances.map((notification) => notification.title)).toEqual([
+      "New turn",
+    ]);
   });
 });

@@ -34,6 +34,7 @@ type NativePermission = "unavailable" | "notDetermined" | "granted" | "denied";
 let permissionPrompted = false;
 let nativeNotification: AttentionEvent | undefined;
 const browserNotificationKey = "weavie.away-notification";
+const browserVisitKey = "weavie.last-notification-visit";
 
 /** Raises the OS notification for an attention event through the browser or native shell. */
 export function presentOsNotification(event: AttentionEvent): void {
@@ -46,14 +47,7 @@ export function presentOsNotification(event: AttentionEvent): void {
   }
 
   if (Notification.permission === "granted") {
-    void navigator.locks
-      .request(browserNotificationKey, { ifAvailable: true }, (lock) => {
-        if (lock && !windowFocused() && localStorage.getItem(browserNotificationKey) === null) {
-          show(event);
-          localStorage.setItem(browserNotificationKey, "shown");
-        }
-      })
-      .catch(reportOsFailure);
+    void presentBrowserNotification(event).catch(reportOsFailure);
     return;
   }
 
@@ -73,6 +67,20 @@ function promptForPermission(request: () => Promise<unknown>): void {
     "attention-os-permission",
     { label: "Enable", run: () => void request().catch(reportOsFailure) },
   );
+}
+
+async function presentBrowserNotification(event: AttentionEvent): Promise<void> {
+  const visit = localStorage.getItem(browserVisitKey);
+  await navigator.locks.request(browserNotificationKey, { ifAvailable: true }, (lock) => {
+    if (!lock || windowFocused() || localStorage.getItem(browserVisitKey) !== visit) {
+      return;
+    }
+    const absence = visit ?? "initial";
+    if (localStorage.getItem(browserNotificationKey) !== absence) {
+      show(event);
+      localStorage.setItem(browserNotificationKey, absence);
+    }
+  });
 }
 
 function show(event: AttentionEvent): void {
@@ -175,15 +183,15 @@ createRoot(() => {
       nativeNotification = undefined;
       setTitleBadge(false);
       if (isBrowserHostedShell() && window.isSecureContext) {
-        // A focused tab rearms notifications and holds off delivery from its background peers.
         const blurred = new Promise<void>((resolve) => onCleanup(resolve));
-        void navigator.locks
-          .request(browserNotificationKey, { mode: "shared" }, () => {
-            localStorage.removeItem(browserNotificationKey);
-            return blurred;
-          })
-          .catch(reportOsFailure);
+        void holdBrowserFocus(blurred).catch(reportOsFailure);
       }
     }
   });
 });
+
+async function holdBrowserFocus(blurred: Promise<void>): Promise<void> {
+  // Pending deliveries in every tab belong to the visit that preceded this focus event.
+  localStorage.setItem(browserVisitKey, crypto.randomUUID());
+  await navigator.locks.request(browserNotificationKey, { mode: "shared" }, () => blurred);
+}

@@ -13,7 +13,7 @@ public sealed class AcpSideAttachmentTests {
 		await fixture.StartAsync();
 		string path = Path.Combine(fixture.Workspace, "attachment.png");
 		await File.WriteAllBytesAsync(path, [0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
-		fixture.Session.AskAside(new AgentTurnSubmission {
+		fixture.Session.AskAside(fork: true, new AgentTurnSubmission {
 			Id = "side-submission",
 			Text = prompt,
 			Kind = AgentTurnSubmissionKind.Prompt,

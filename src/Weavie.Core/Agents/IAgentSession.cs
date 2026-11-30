@@ -79,15 +79,15 @@ public interface IStructuredAgentSession : IAgentSession {
 }
 
 /// <summary>A side conversation that can still be continued, with the question that started it.</summary>
-public sealed record AgentAside(string Id, string Prompt, bool Running);
+public sealed record AgentAside(string Id, string Prompt, bool Running, string Label);
 
-/// <summary>Context-preserving side conversations owned by one structured agent session.</summary>
+/// <summary>Side conversations owned by one structured agent session.</summary>
 public interface IStructuredAgentSideConversations {
 	/// <summary>The side conversations that can still be continued.</summary>
 	IReadOnlyList<AgentAside> Asides { get; }
 
-	/// <summary>Forks the current context and asks a question outside the primary transcript.</summary>
-	void AskAside(AgentTurnSubmission submission);
+	/// <summary>Asks a question in a side conversation, optionally forking the primary history.</summary>
+	void AskAside(bool fork, AgentTurnSubmission submission);
 
 	/// <summary>Continues one exact side conversation without adding either message to the primary transcript.</summary>
 	void ReplyAside(string conversationId, AgentTurnSubmission submission);

@@ -1,4 +1,9 @@
-import { createAcpSession, expectHeaderOnlyCard, submitAcpDraft } from "../harness/acp-session";
+import {
+  createAcpSession,
+  expectHeaderOnlyCard,
+  setFakeAcpMode,
+  submitAcpDraft,
+} from "../harness/acp-session";
 import {
   activeSessionSlot,
   runCommand,
@@ -7,6 +12,49 @@ import {
 } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { pastePng } from "../harness/pasted-image";
+
+test("an unrelated aside opens a fresh session and its replies stay there while main is busy", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "fresh-aside");
+  const composer = surface.locator("[data-agent-composer] textarea");
+  await submitAcpDraft(surface, "hold");
+  await expect(composer).toHaveAttribute("placeholder", "Steer the running turn…");
+  await submitAcpDraft(surface, "/aside identify-session");
+  const aside = surface.locator(".agent-aside");
+  await expect(aside.getByRole("button", { name: "Collapse Aside", exact: true })).toBeVisible();
+  await expect(aside).toContainText("session: fake-session-2");
+
+  await aside.getByRole("button", { name: "Reply", exact: true }).click();
+  const reply = aside.getByRole("textbox", { name: "Reply to Aside" });
+  await reply.fill("another unrelated question");
+  await reply.press("Enter");
+  await expect(aside).toContainText("echo: another unrelated question");
+  await submitAcpDraft(surface, "finish main independently");
+  await expect(surface).toContainText("steered: finish main independently");
+  await expect(aside).not.toContainText("steered:");
+});
+
+test("reloading an aside on a provider without restore leaves its card readable and closes Reply", async ({
+  page,
+  weavie,
+}) => {
+  await setFakeAcpMode(page, weavie.home, "minimal-capabilities");
+  const surface = await createAcpSession(page, "read-only-aside");
+  await submitAcpDraft(surface, "/aside side question");
+  const aside = surface.locator(".agent-aside");
+  const reply = aside.getByRole("button", { name: "Reply", exact: true });
+  await expect(reply).toBeVisible();
+  await runCommand(page, "Unload Session");
+  await showParked(page);
+  await page.locator('.session-chip.unloaded[title^="read-only-aside"]').click();
+  await expect(surface.locator("[data-agent-composer]")).toHaveAttribute(
+    "data-agent-controls-ready",
+    "true",
+  );
+  await expect(aside).toContainText("echo: side question");
+  await expect(reply).toHaveCount(0);
+});
 
 for (const { primaryRunning, prompt } of [
   { primaryRunning: false, prompt: "image" },

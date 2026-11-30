@@ -1,5 +1,5 @@
 import { type AgentAnchor, type ClientSession, invokeCommandInSession } from "../bridge";
-import { CommandIds } from "../commands/types";
+import type { CommandIds } from "../commands/types";
 import { captureCommandUsage } from "../commands/usage-store";
 import * as state from "./composer-state";
 
@@ -135,14 +135,15 @@ export function submitAgentTurn(
 
 export function submitAgentAside(
   session: ClientSession,
+  commandId: typeof CommandIds.askAgentAside | typeof CommandIds.askAgentFreshAside,
   prompt: string,
   invocation: AgentInvocation | null,
   query: string,
 ): boolean {
   const submission = state.prepareSubmission(main(session), prompt, invocation);
   if (submission === null) return false;
-  const record = captureCommandUsage(session.connection.id, CommandIds.askAgentAside, query);
-  void invokeCommandInSession(session, CommandIds.askAgentAside, {
+  const record = captureCommandUsage(session.connection.id, commandId, query);
+  void invokeCommandInSession(session, commandId, {
     question: submission.prompt,
     submissionId: submission.id,
     kind: submission.kind,

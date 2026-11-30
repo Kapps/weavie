@@ -573,7 +573,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 
 	public void Submit(string text) => Session.Submit(Prompt(text));
 
-	public void AskAside(string text) => Session.AskAside(Prompt(text));
+	public void AskAside(string text) => Session.AskAside(fork: true, Prompt(text));
 
 	public void ReplyAside(string conversationId, string text) => Session.ReplyAside(conversationId, Prompt(text));
 

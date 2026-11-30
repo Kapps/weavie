@@ -238,6 +238,10 @@ public sealed class AcpAgentSessionTests {
 		var controls = await fixture.StartAsync();
 
 		Assert.DoesNotContain(controls.Slash, command => command.Name == "btw");
+		Assert.Contains(controls.Slash, command => command.Name == "aside");
+		await fixture.TurnAsync("primary history", 1);
+		fixture.Session.AskAside(fork: false, AgentTurnSubmission.Prompt("identify-session"));
+		await fixture.WaitForMessageAsync(message => message.ConversationId is not null && message.Text == "session: fake-session-2");
 	}
 
 	[Fact]

@@ -115,6 +115,9 @@ public static partial class CoreCommands {
 	/// <summary>Asks a context-preserving question outside the primary structured-agent transcript.</summary>
 	public const string AskAgentAside = "weavie.agent.askAside";
 
+	/// <summary>Asks an unrelated question in a fresh side conversation.</summary>
+	public const string AskAgentFreshAside = "weavie.agent.askFreshAside";
+
 	/// <summary>Rewinds the structured agent's conversation to just before a prompt.</summary>
 	public const string RewindAgentConversation = "weavie.agent.rewind";
 
@@ -992,7 +995,7 @@ public static partial class CoreCommands {
 		});
 
 		// The slash command is the compose surface; a no-argument palette row cannot collect the question.
-		registry.Register(new CommandDefinition {
+		var aside = new CommandDefinition {
 			Id = AskAgentAside,
 			Title = "Ask Agent Aside",
 			RunsIn = CommandLocation.Core,
@@ -1001,8 +1004,15 @@ public static partial class CoreCommands {
 			Description = "Fork the current agent context and ask a question without adding it to the primary conversation.",
 			Aliases = ["btw", "ask aside", "side question"],
 			ShowInPalette = false,
-			ArgsSchemaJson = "{\"question\":{\"type\":\"string\",\"description\":\"Question to ask in the forked context; may be empty with an image\"},\"submissionId\":{\"type\":\"string\",\"description\":\"Submission identity for a composer request\"},\"kind\":{\"type\":\"string\",\"enum\":[\"prompt\",\"providerCommand\",\"mcpPrompt\"],\"description\":\"Submission type; ordinary prompt when omitted\"},\"commandName\":{\"type\":\"string\",\"description\":\"Exact catalog name for a command invocation\"},\"attachmentIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Staged image ids owned by this session\"},"
+			ArgsSchemaJson = "{\"question\":{\"type\":\"string\",\"description\":\"Question to ask in the side conversation; may be empty with an image\"},\"submissionId\":{\"type\":\"string\",\"description\":\"Submission identity for a composer request\"},\"kind\":{\"type\":\"string\",\"enum\":[\"prompt\",\"providerCommand\",\"mcpPrompt\"],\"description\":\"Submission type; ordinary prompt when omitted\"},\"commandName\":{\"type\":\"string\",\"description\":\"Exact catalog name for a command invocation\"},\"attachmentIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Staged image ids owned by this session\"},"
 				+ "\"selections\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"label\":{\"type\":\"string\"},\"text\":{\"type\":\"string\"}},\"required\":[\"id\",\"label\",\"text\"]},\"description\":\"Selected values attached as text\"}}",
+		};
+		registry.Register(aside);
+		registry.Register(aside with {
+			Id = AskAgentFreshAside,
+			Title = "Ask Agent in Fresh Context",
+			Description = "Ask an unrelated question in a new side conversation with no main conversation history.",
+			Aliases = ["aside", "unrelated question", "fresh context"],
 		});
 
 		registry.Register(new CommandDefinition {
@@ -1190,7 +1200,7 @@ public static partial class CoreCommands {
 			Title = "Collapse or Expand Card",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Collapse or expand the BTW, subagent, or dashboard card last pressed or focused in the agent pane.",
+			Description = "Collapse or expand the side conversation, subagent, or dashboard card last pressed or focused in the agent pane.",
 			Aliases = ["collapse btw", "expand btw", "toggle side conversation", "collapse dashboard", "expand dashboard"],
 			DefaultKeybindings = [new CommandKeybinding { Key = "alt+b" }],
 			// Only while the keyboard is in the agent pane, so Alt+B reaches a shell or the editor once it has moved there.
@@ -1219,8 +1229,8 @@ public static partial class CoreCommands {
 			Title = "Open Card in Tab",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Open the dashboard, BTW, subagent, or chart last pressed or focused in the agent pane as an editor tab that follows it live.",
-			Aliases = ["open dashboard", "open btw", "open subagent", "open chart in tab"],
+			Description = "Open the dashboard, side conversation, subagent, or chart last pressed or focused in the agent pane as an editor tab that follows it live.",
+			Aliases = ["open dashboard", "open btw", "open aside", "open subagent", "open chart in tab"],
 			When = "agentCardFocused",
 			ArgsSchemaJson = "{\"kind\":{\"type\":\"string\",\"enum\":[\"subagent\",\"aside\",\"dashboard\",\"block\"]},"
 				+ "\"conversationId\":{\"type\":[\"string\",\"null\"],\"description\":\"The card's conversation; null for the main one\"},"
@@ -1263,7 +1273,7 @@ public static partial class CoreCommands {
 			Title = "Focus Agent Strip",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Focus the strip above the agent composer: expanded dashboards and BTWs.",
+			Description = "Focus the strip above the agent composer: expanded dashboards and side conversations.",
 			Aliases = ["dashboards", "btw", "cards"],
 			When = "agentStripActive",
 		});
@@ -1387,12 +1397,12 @@ public static partial class CoreCommands {
 
 		registry.Register(new CommandDefinition {
 			Id = StopAgentAside,
-			Title = "Stop BTW",
+			Title = "Stop Side Conversation",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Stop the turn the focused BTW, or the one 'conversationId' names, is working on. The main conversation keeps working.",
-			Aliases = ["stop btw", "stop side conversation", "stop question"],
-			ArgsSchemaJson = """{"conversationId":{"type":"string","description":"The side conversation; omit for the focused BTW card"}}""",
+			Description = "Stop the current turn in the focused side conversation or the one 'conversationId' names. The main conversation keeps working.",
+			Aliases = ["stop btw", "stop aside", "stop question"],
+			ArgsSchemaJson = """{"conversationId":{"type":"string","description":"The side conversation; omit for the focused side conversation"}}""",
 		});
 
 		registry.Register(new CommandDefinition {

@@ -7,6 +7,37 @@ namespace Weavie.Hosting.Tests;
 
 public sealed class AcpTranscriptRecoveryTests {
 	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task RestartKeepsRepliesOnlyForAsidesTheProviderCanRestore(bool canRestore) {
+		await using var fixture = canRestore
+			? AcpAgentSessionFixture.Create(allowAllPermissions: true, persistedSessionId: null)
+			: AcpAgentSessionFixture.CreateMinimalCapabilitiesAdapter();
+		await fixture.StartAsync();
+		fixture.Session.AskAside(fork: false, AgentTurnSubmission.Prompt("side question"));
+		var first = await fixture.WaitForMessageAsync(message => message.Type == "turn-completed" && message.ConversationId is not null);
+		string side = Assert.Single(fixture.Session.Asides).Id;
+		fixture.ReplyAside(side, "live reply");
+		await fixture.WaitForMessageAsync(message => message.Type == "turn-completed" && message.ConversationId == side && message.TurnId == "2");
+
+		fixture.Session.Restart();
+		fixture.Submit("main after restart");
+		await fixture.WaitForMessageAsync(message => message.Text == "echo: main after restart");
+		Assert.Contains(fixture.Rows(), message => message.ConversationId == side && message.Text == "echo: live reply");
+		Assert.Equal(canRestore, fixture.Session.Asides.Any(aside => aside.Id == side));
+		Assert.Equal(canRestore, fixture.Sessions.ReadConversations("fake", fixture.Workspace).Any(state => state.ConversationId == side));
+		Assert.Equal(!canRestore, fixture.Sessions.ReadMessages("fake", fixture.Workspace).Any(message =>
+			message.ConversationId == side && message.Type == "side-conversation-closed"));
+		if (canRestore) {
+			fixture.ReplyAside(side, "restored reply");
+			var reply = await fixture.WaitForMessageAsync(message => message.Text == "echo: restored reply");
+			Assert.Equal(first.ThreadId, reply.ThreadId);
+		} else {
+			Assert.Throws<InvalidOperationException>(() => fixture.ReplyAside(side, "unavailable reply"));
+		}
+	}
+
+	[Theory]
 	[InlineData("", false)]
 	[InlineData("turn-completed", false)]
 	[InlineData("item-completed", false)]

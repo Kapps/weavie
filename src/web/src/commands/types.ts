@@ -89,6 +89,7 @@ export const CommandIds = {
   prevTerminalTab: "weavie.terminal.prevTab",
   restartAgent: "weavie.agent.restart",
   clearAgentConversation: "weavie.agent.clearConversation",
+  askAgentFreshAside: "weavie.agent.askFreshAside",
   askAgentAside: "weavie.agent.askAside",
   rewindAgentConversation: "weavie.agent.rewind",
   reloadAgentHistory: "weavie.agent.reloadHistory",

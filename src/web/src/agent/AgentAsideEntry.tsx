@@ -82,7 +82,7 @@ export function AsideEntry(props: {
           <AgentCardReplyBox
             session={props.session}
             composer={composer}
-            label="Reply to BTW"
+            label={`Reply to ${props.entry.label}`}
             replyTitle="Reply"
             hint={`Paste text or images${keyHint(CommandIds.agentPaste)}`}
             disabled={props.entry.asideActive === true}

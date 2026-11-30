@@ -6,8 +6,8 @@ Status: built
 
 An agent in one session can find the other sessions on its host, read what they have been doing, and send them a
 message. The user says *"ask the auth-refactor session how it handled token refresh"* or *"tell the docs session
-the API changed"*, and their agent does it. A `/btw` or `/aside` side conversation is a session here too: it reports to the
-session it forked from, and can be answered, the same way.
+the API changed"*, and their agent does it. A `/btw` or `/aside` side conversation can send a message to its
+parent session and receive a reply the same way.
 
 ## Tools
 

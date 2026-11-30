@@ -180,12 +180,12 @@ unknown-session messages to the endpoint that owns that opening request. Authent
 prompts do not hold this opening gate. The conversation owns its fork from startup.
 Retired endpoints reject requests and discard late updates until their generation ends. Closing a side conversation leaves the connection running;
 an unrecoverable runtime failure stops the shared process so failed work cannot continue invisibly.
-An explicit process restart interrupts side work but retains the saved child identities for later replies.
+An explicit process restart interrupts side work.
 
 **Only the current conversation can own live work.** Provider load replays are excluded from the pane and
 activity tracking. Weavie restores its own display journal and explicitly cancels work owned by the previous
-process. A saved side conversation remains replyable through its exact persisted child identity; its runtime opens lazily
-when the user replies.
+process. A reply reopens the saved child by its exact provider session ID. If the new process supports neither load nor
+resume, Weavie closes the saved side cards. Their transcripts remain readable.
 
 Elicitation is an explicit trust boundary. Form and URL cards support accept, decline, and cancel; browser flows
 require absolute HTTP(S) URLs. Password fields and unsafe URL schemes are rejected visibly. Permissions default to

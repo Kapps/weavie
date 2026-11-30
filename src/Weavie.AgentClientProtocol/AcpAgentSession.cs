@@ -45,6 +45,7 @@ public sealed partial class AcpAgentSession :
 		_sessions = sessions;
 		_runtime = new AcpRuntime(context, definition, controlDefaults, log, QueueBackground);
 		_primary = CreatePrimary(AcpConversationHandoff.Fresh(NewContinuation(string.Empty, 0, string.Empty, guidanceSent: false)));
+		_runtime.Initialized += CloseUnrestorableAsides;
 		_runtime.Select(_primary);
 	}
 

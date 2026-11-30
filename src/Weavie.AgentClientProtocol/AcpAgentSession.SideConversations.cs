@@ -9,7 +9,8 @@ public sealed partial class AcpAgentSession {
 	public IReadOnlyList<AgentAside> Asides {
 		get {
 			lock (_turnTransitionGate) {
-				return [.. _sideConversations.Values.Where(side => side.Owner is null && (Continuable(side) || _sides.ContainsKey(side.ConversationId)))
+				bool canRestore = _primary.Ready && Restorable;
+				return [.. _sideConversations.Values.Where(side => side.Owner is null && (_sides.ContainsKey(side.ConversationId) || (canRestore && Continuable(side))))
 					.Select(side => new AgentAside(side.ConversationId, side.InitialPrompt, _sides.GetValueOrDefault(side.ConversationId) is { Settled: false }, AsideLabel(side)))];
 			}
 		}
@@ -114,6 +115,13 @@ public sealed partial class AcpAgentSession {
 		if (!Forkable) {
 			throw new InvalidOperationException(
 				$"{_definition.Name} does not support context-preserving side conversations.");
+		}
+	}
+
+	private void CloseUnrestorableAsides() {
+		if (Restorable) return;
+		foreach (var state in _sideConversations.Values.Where(side => side.Owner is null && Continuable(side) && !_sides.ContainsKey(side.ConversationId)).ToArray()) {
+			ForgetKept(state);
 		}
 	}
 

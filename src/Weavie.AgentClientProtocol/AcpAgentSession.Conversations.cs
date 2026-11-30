@@ -48,9 +48,9 @@ public sealed partial class AcpAgentSession : IStructuredAgentConversations {
 	}
 
 	private void ForgetKept(AcpConversationState state) {
-		_sideConversations.Remove(state.ConversationId);
 		_sessions.Forget(_definition.Id, _context.Workspace, state.ConversationId);
 		_primary.Publish(SideMessage(Side(state), "side-conversation-closed", "closed"));
+		_sideConversations.Remove(state.ConversationId);
 	}
 
 	// A new conversation replaces any its owner kept before; its card sits after main's current turn.

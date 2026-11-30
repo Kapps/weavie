@@ -18,7 +18,7 @@ export function sideConversationState(messages: readonly AgentPaneUpdate[]): Sid
   const pendingRequests = new Set<string>();
   for (const message of messages) {
     if (message.type === "side-conversation-started") {
-      markerActive = message.status === "forking";
+      markerActive = message.status === "forking" || message.status === "opening";
     } else if (
       message.type === "side-conversation-failed" ||
       message.type === "side-conversation-closed"

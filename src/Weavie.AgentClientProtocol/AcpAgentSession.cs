@@ -76,7 +76,7 @@ public sealed partial class AcpAgentSession :
 				Ready = snapshot.Ready,
 				Rewindable = rewindable,
 				Axes = snapshot.Axes,
-				Slash = AgentControlCommands.ComposeSlash(snapshot.Commands, forkable, rewindable),
+				Slash = AgentControlCommands.ComposeSlash(snapshot.Commands, snapshot.Ready, forkable, rewindable),
 			};
 		}
 	}

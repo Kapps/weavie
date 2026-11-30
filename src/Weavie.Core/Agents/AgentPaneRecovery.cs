@@ -10,7 +10,7 @@ public static class AgentPaneRecovery {
 		var requests = new Dictionary<(string, string?, string?), AgentPaneMessage>();
 		foreach (var message in messages) {
 			if (message.ConversationId is { } side) {
-				if (message.Type == "side-conversation-started" && message.Status == "forking") openings[(message.ProviderId, side)] = message;
+				if (message.Type == "side-conversation-started" && message.Status is "forking" or "opening") openings[(message.ProviderId, side)] = message;
 				if (message.Type is "turn-started" or "turn-completed" or "side-conversation-failed" or "side-conversation-closed") openings.Remove((message.ProviderId, side));
 			}
 			var turnKey = (message.ProviderId, message.ConversationId, message.ThreadId, message.TurnId);

@@ -46,7 +46,7 @@ export default function AgentConversationTab(props: {
             <AgentCardReplyBox
               session={props.session}
               composer={replyComposer(props.session, card().conversationId!)}
-              label="Reply to BTW"
+              label={`Reply to ${card().label}`}
               replyTitle="Reply"
               hint={`Paste text or images${keyHint(CommandIds.agentPaste)}`}
               disabled={card().asideActive === true}

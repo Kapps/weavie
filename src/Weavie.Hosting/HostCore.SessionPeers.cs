@@ -24,7 +24,7 @@ public sealed partial class HostCore {
 			return includeSides && _sessions?.Find(entry.Id)?.Session?.Agent.SideConversations is { } sides
 				? sides.Asides.Select(side => peer with {
 					Id = SideId(entry.Id, side.Id),
-					Title = SideTitle(entry.Title),
+					Title = SideTitle(entry.Title, side),
 					Status = StatusName(side.Running ? SessionStatus.Working : SessionStatus.Idle),
 					Parent = entry.Id,
 					Prompt = side.Prompt,
@@ -37,16 +37,17 @@ public sealed partial class HostCore {
 		string title = SessionName.Title(slot.Label);
 		IReadOnlyList<AgentTranscriptEntry> entries;
 		if (side is not null) {
-			entries = await _ui.InvokeAsync(() => {
+			(title, entries) = await _ui.InvokeAsync(() => {
 				var session = RequireLoaded(slot);
-				RequireSide(session, side, sessionId);
+				var aside = RequireSide(session, side);
 				var view = session.Agent.Output.View(slot.AgentProviderId, side);
 				var rows = view.Rows;
-				return Task.FromResult(AgentTranscript.FromPaneJournal(rows, [.. rows.Where(AgentBlockReferences.IsBlockRow)
+				var transcript = AgentTranscript.FromPaneJournal(rows, [.. rows.Where(AgentBlockReferences.IsBlockRow)
 					.Select(row => view.Block(row.BlockId!)).OfType<AgentBlock>()
-					.Select(block => new AgentBlockState(slot.AgentProviderId, side, block))]));
+					.Select(block => new AgentBlockState(slot.AgentProviderId, side, block))]);
+				return Task.FromResult((SideTitle(title, aside), transcript));
 			}, ct).ConfigureAwait(false);
-			return new(sessionId, SideTitle(title), entries.Count, [.. entries.TakeLast(count)]);
+			return new(sessionId, title, entries.Count, [.. entries.TakeLast(count)]);
 		}
 		try {
 			entries = await Task.Run(
@@ -78,15 +79,16 @@ public sealed partial class HostCore {
 			}
 			if (_drainInputFrozen) throw new SessionPeerException("Agent input is paused while Weavie restarts.");
 			string title = SessionName.Title(sender.Label);
-			var submission = AgentTurnSubmission.Prompt(message) with {
-				Sender = sourceSide is null ? new(sender.Id, title) : new(SideId(sender.Id, sourceSide), SideTitle(title)),
-			};
+			var from = sourceSide is null ? new AgentMessageSender(sender.Id, title)
+				: new(SideId(sender.Id, sourceSide), SideTitle(title, RequireSide(RequireLoaded(sender), sourceSide)));
+			var submission = AgentTurnSubmission.Prompt(message) with { Sender = from };
 			if (side is null) {
 				structured.Submit(submission);
 				return Task.FromResult(new SessionPeerDelivery(slot.Id, StatusName(target.Status.Status)));
 			}
 			try {
-				RequireSide(target, side, sessionId).ReplyAside(side, submission);
+				RequireSide(target, side);
+				target.Agent.SideConversations!.ReplyAside(side, submission);
 			} catch (InvalidOperationException ex) {
 				throw new SessionPeerException($"Session '{sessionId}' can't take the message: {ex.Message}");
 			}
@@ -103,13 +105,13 @@ public sealed partial class HostCore {
 
 	private static string SideId(string sessionId, string conversationId) => $"{sessionId}#{conversationId}";
 
-	private static string SideTitle(string sessionTitle) => $"{sessionTitle} BTW";
+	private static string SideTitle(string sessionTitle, AgentAside side) => $"{sessionTitle} {side.Label}";
 
 	private static HostSession RequireLoaded(SessionSlot slot) => slot.Session
 		?? throw new SessionPeerException($"Session '{slot.Id}' isn't loaded. Load it with weavie.session.load (id '{slot.Id}') first.");
 
-	private static IStructuredAgentSideConversations RequireSide(HostSession session, string side, string id) =>
-		session.Agent.SideConversations is { } sides && sides.Asides.Any(aside => aside.Id == side) ? sides : throw UnknownPeer(id);
+	private static AgentAside RequireSide(HostSession session, string side) =>
+		session.Agent.SideConversations?.Asides.FirstOrDefault(aside => aside.Id == side) ?? throw UnknownPeer(SideId(session.SlotId, side));
 
 	private static SessionPeerException SenderGone() => new("The sending session no longer exists.");
 

@@ -66,7 +66,7 @@ public sealed partial class HostCoreWorkflowConversationTests {
 		fixture.Session.SendAgentPrompt(Completion);
 		var mainReply = await fixture.ReplyAsync(null, "completeStage");
 		Assert.Equal("completeStage failed: This conversation does not own an open workflow stage.", Text(mainReply));
-		fixture.Session.Agent.SideConversations!.AskAside(AgentTurnSubmission.Prompt(Completion));
+		fixture.Session.Agent.SideConversations!.AskAside(fork: true, AgentTurnSubmission.Prompt(Completion));
 		var aside = await fixture.MessageAsync(message => Type(message) == "side-conversation-started" && Text(message) == Completion);
 		await fixture.ReplyAsync(Conversation(aside), "completeStage failed: This conversation does not own an open workflow stage.");
 		Assert.Equal(WorkflowPhase.Open, fixture.Session.Workflow.Current!.Phase);

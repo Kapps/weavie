@@ -16,7 +16,7 @@ public sealed class AcpSideCommandTests {
 		string? primaryId = fixture.Sessions.Resolve("fake", fixture.Workspace);
 		string text = $"/{name} {details}";
 
-		fixture.Session.AskAside(Submission(kind, name, text));
+		fixture.Session.AskAside(fork: true, Submission(kind, name, text));
 		var completed = await fixture.WaitForMessageAsync(message => message.Type == "turn-completed" && message.ConversationId is not null);
 
 		Assert.NotEqual(primaryId, completed.ThreadId);
@@ -43,7 +43,7 @@ public sealed class AcpSideCommandTests {
 		fixture.Submit("main question");
 		await fixture.WaitForMessageAsync(message => message.Type == "turn-completed");
 
-		fixture.Session.AskAside(Submission(AgentTurnSubmissionKind.ProviderCommand, "review", "/review tests"));
+		fixture.Session.AskAside(fork: true, Submission(AgentTurnSubmissionKind.ProviderCommand, "review", "/review tests"));
 		var error = await fixture.WaitForMessageAsync(message => message.Type == "error" && message.ConversationId is not null);
 
 		Assert.Contains("no longer advertises", error.Text);

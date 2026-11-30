@@ -36,7 +36,7 @@ const card = (page: Page, surface: Locator, title: string) =>
   });
 
 async function reply(card: Locator, text: string): Promise<void> {
-  const box = card.getByRole("textbox", { name: "Reply to BTW" });
+  const box = card.getByRole("textbox", { name: /^Reply to / });
   if (!(await box.isVisible()))
     await card.getByRole("button", { name: "Reply", exact: true }).click();
   await box.fill(text);

@@ -8,6 +8,28 @@ import {
 import { expect, test } from "../harness/fixtures";
 import { pastePng } from "../harness/pasted-image";
 
+test("an unrelated aside opens a fresh session and its replies stay there while main is busy", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "fresh-aside");
+  const composer = surface.locator("[data-agent-composer] textarea");
+  await submitAcpDraft(surface, "hold");
+  await expect(composer).toHaveAttribute("placeholder", "Steer the running turn…");
+  await submitAcpDraft(surface, "/aside identify-session");
+  const aside = surface.locator(".agent-aside");
+  await expect(aside.getByRole("button", { name: "Collapse Aside", exact: true })).toBeVisible();
+  await expect(aside).toContainText("session: fake-session-2");
+
+  await aside.getByRole("button", { name: "Reply", exact: true }).click();
+  const reply = aside.getByRole("textbox", { name: "Reply to Aside" });
+  await reply.fill("another unrelated question");
+  await reply.press("Enter");
+  await expect(aside).toContainText("echo: another unrelated question");
+  await submitAcpDraft(surface, "finish main independently");
+  await expect(surface).toContainText("steered: finish main independently");
+  await expect(aside).not.toContainText("steered:");
+});
+
 for (const { primaryRunning, prompt } of [
   { primaryRunning: false, prompt: "image" },
   { primaryRunning: true, prompt: "image" },

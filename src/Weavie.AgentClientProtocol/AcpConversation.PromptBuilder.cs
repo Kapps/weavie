@@ -48,7 +48,7 @@ internal sealed partial class AcpConversation {
 					"weavie://instructions",
 					EmbeddedAgentGuidance.ComposeForPane(_context.Runtime)));
 			}
-			if (_context.Editor.Active is { } editor) {
+			if (!_spec.Seed.Continuation.FreshAside && _context.Editor.Active is { } editor) {
 				string selection = $"Active file: {editor.FilePath}\n"
 					+ $"Language: {editor.LanguageId ?? "unknown"}\n"
 					+ $"Selection: {editor.Selection.Start.Line + 1}:{editor.Selection.Start.Character + 1}"
@@ -64,7 +64,8 @@ internal sealed partial class AcpConversation {
 		}
 
 		if (_spec.Role == AcpConversationRole.Side) {
-			blocks.Add(AcpContent.AssistantText(EmbeddedAgentGuidance.SideConversationInstructions));
+			blocks.Add(AcpContent.AssistantText(_spec.Seed.Continuation.FreshAside
+				? EmbeddedAgentGuidance.FreshAsideInstructions : EmbeddedAgentGuidance.SideConversationInstructions));
 		} else if (_binding.TurnContext.Compose() is { Length: > 0 } turnContext) {
 			blocks.Add(AcpContent.AssistantText(turnContext));
 		}

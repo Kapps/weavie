@@ -334,10 +334,14 @@ describe("agent composer attachments", () => {
       pasteEvent(new Blob([new Uint8Array([1])], { type: "image/png" })),
       session,
     );
-    expect(store.submitAgentAside(session, "describe it", null, "btw")).toBe(false);
+    expect(
+      store.submitAgentAside(session, "weavie.agent.askAside", "describe it", null, "btw"),
+    ).toBe(false);
     await flushAsyncWork();
     const attachmentId = store.composerState(session).attachments[0]!.id;
-    expect(store.submitAgentAside(session, "describe it", null, "btw")).toBe(false);
+    expect(
+      store.submitAgentAside(session, "weavie.agent.askAside", "describe it", null, "btw"),
+    ).toBe(false);
     expect(bridge.invokeCommand).not.toHaveBeenCalled();
     deliver("remote-aside", "slot-aside", "attachmentState", {
       id: attachmentId,
@@ -345,8 +349,12 @@ describe("agent composer attachments", () => {
       error: "",
     });
     bridge.invokeCommand.mockResolvedValueOnce({ ok: false, error: "Fork unavailable" });
-    expect(store.submitAgentAside(session, "describe it", null, "btw")).toBe(true);
-    expect(store.submitAgentAside(session, "describe it", null, "btw")).toBe(false);
+    expect(
+      store.submitAgentAside(session, "weavie.agent.askAside", "describe it", null, "btw"),
+    ).toBe(true);
+    expect(
+      store.submitAgentAside(session, "weavie.agent.askAside", "describe it", null, "btw"),
+    ).toBe(false);
     expect(store.composerState(session).draft).toBe("/btw describe it");
     store.setComposerDraft(session, "edited while opening");
     expect(bridge.invokeCommand).toHaveBeenCalledWith(session, "weavie.agent.askAside", {
@@ -368,7 +376,9 @@ describe("agent composer attachments", () => {
     const other = owner("remote-aside", "other-slot");
     store.setComposerDraft(other, "keep this draft");
     bridge.invokeCommand.mockResolvedValueOnce({ ok: true });
-    expect(store.submitAgentAside(session, "describe it", null, "btw")).toBe(true);
+    expect(
+      store.submitAgentAside(session, "weavie.agent.askAside", "describe it", null, "btw"),
+    ).toBe(true);
     store.setComposerDraft(session, "next question");
     store.captureAgentImagePaste(
       pasteEvent(new Blob([new Uint8Array([2])], { type: "image/png" })),
@@ -393,7 +403,13 @@ describe("agent composer attachments", () => {
     store.setComposerDraft(session, "/btw /review details");
     bridge.invokeCommand.mockResolvedValueOnce({ ok: true });
     expect(
-      store.submitAgentAside(session, "/review details", { kind, name: "review" }, "btw"),
+      store.submitAgentAside(
+        session,
+        "weavie.agent.askAside",
+        "/review details",
+        { kind, name: "review" },
+        "btw",
+      ),
     ).toBe(true);
     expect(bridge.invokeCommand).toHaveBeenCalledWith(session, "weavie.agent.askAside", {
       question: "/review details",
@@ -410,7 +426,7 @@ describe("agent composer attachments", () => {
   it("accepts an image-only aside and rejects an empty aside", async () => {
     const session = owner("image-only", "aside");
     store.setComposerDraft(session, "/btw");
-    expect(store.submitAgentAside(session, "", null, "btw")).toBe(false);
+    expect(store.submitAgentAside(session, "weavie.agent.askAside", "", null, "btw")).toBe(false);
     expect(store.composerState(session).error).toContain("attach something");
     store.captureAgentImagePaste(
       pasteEvent(new Blob([new Uint8Array([1])], { type: "image/png" })),
@@ -424,7 +440,7 @@ describe("agent composer attachments", () => {
       error: "",
     });
     bridge.invokeCommand.mockResolvedValueOnce({ ok: true });
-    expect(store.submitAgentAside(session, "", null, "btw")).toBe(true);
+    expect(store.submitAgentAside(session, "weavie.agent.askAside", "", null, "btw")).toBe(true);
     await flushAsyncWork();
     expect(store.composerState(session).attachments).toHaveLength(0);
     expect(bridge.invokeCommand).toHaveBeenCalledWith(session, "weavie.agent.askAside", {

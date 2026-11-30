@@ -141,7 +141,7 @@ public sealed class AcpFindingTests {
 		fixture.SubmitCommand("review", "/review focus on tests");
 		await fixture.WaitForMessageAsync(message => message.Text == "review command: focus on tests");
 		await fixture.WaitForMessageAsync(message => message.Type == "turn-completed");
-		fixture.Session.Submit(AgentTurnSubmission.Prompt("ping") with { Sender = new AgentMessageSender("feat/other", "Other") });
+		fixture.Session.Submit(AgentTurnSubmission.Prompt("ping") with { Origin = new AgentTurnOrigin.Session("feat/other", "Other") });
 		await fixture.WaitForMessageAsync(message => message.Type == "item-completed" && message.Text == "echo: ping");
 		await fixture.TurnAsync("/a-command-the-agent-does-not-list", 3);
 

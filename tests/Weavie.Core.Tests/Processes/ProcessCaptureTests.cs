@@ -102,6 +102,33 @@ public sealed class ProcessCaptureTests : IDisposable {
 		Assert.Contains("started", thrown.StdOut, StringComparison.Ordinal);
 	}
 
+	[Fact]
+	public async Task ASinkTakesEachStreamsOutputWhileTheChildStillRuns() {
+		var sink = new RecordingSink();
+		var run = ProcessCapture.RunAsync(
+			Shell("echo out", "echo problem 1>&2", Pick(posix: "while [ ! -f go ]; do sleep 0.05; done; exit 4", windows: "for /l %i in () do @if exist go exit 4")),
+			sink, CancellationToken.None);
+
+		await sink.SeenAsync("out", "problem");
+		Assert.False(run.IsCompleted);
+		await File.WriteAllTextAsync(Path.Combine(_directory, "go"), string.Empty);
+
+		Assert.Equal(new ProcessExit(4, null), await run.WaitAsync(TimeSpan.FromSeconds(60)));
+	}
+
+	[Fact]
+	public async Task CancellingASinkRunKillsTheTreeAfterDeliveringWhatTheChildPrinted() {
+		using var cancellation = new CancellationTokenSource();
+		var sink = new RecordingSink();
+		var run = ProcessCapture.RunAsync(
+			Shell("echo started", Pick(posix: "sleep 300", windows: "ping -n 300 127.0.0.1 > nul")), sink, cancellation.Token);
+		await sink.SeenAsync("started", "");
+
+		await cancellation.CancelAsync();
+
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run).WaitAsync(TimeSpan.FromSeconds(60));
+	}
+
 	private static async Task WaitForFileAsync(string path) {
 		var deadline = DateTime.UtcNow.AddSeconds(60);
 		while (!File.Exists(path)) {
@@ -110,14 +137,30 @@ public sealed class ProcessCaptureTests : IDisposable {
 		}
 	}
 
-	private Task<ProcessCaptureResult> Run(CancellationToken ct, params string[] commands) =>
-		ProcessCapture.RunAsync(
-			new ProcessCaptureRequest {
-				FileName = Pick(posix: "/bin/sh", windows: "cmd.exe"),
-				Arguments = [Pick(posix: "-c", windows: "/c"), string.Join(Pick(posix: "; ", windows: " & "), commands)],
-				WorkingDirectory = _directory,
-			},
-			ct);
+	private Task<ProcessCaptureResult> Run(CancellationToken ct, params string[] commands) => ProcessCapture.RunAsync(Shell(commands), ct);
+
+	private ProcessCaptureRequest Shell(params string[] commands) =>
+		SetupShell.Request(string.Join(Pick(posix: "; ", windows: " & "), commands), _directory);
+
+	private sealed class RecordingSink : IProcessOutputSink {
+		private readonly Dictionary<ProcessOutputStream, string> _text = new() { [ProcessOutputStream.Out] = "", [ProcessOutputStream.Error] = "" };
+
+		public void Write(ProcessOutputStream stream, ReadOnlySpan<byte> chunk) {
+			lock (_text) _text[stream] += System.Text.Encoding.UTF8.GetString(chunk);
+		}
+
+		public async Task SeenAsync(string output, string error) {
+			var deadline = DateTime.UtcNow.AddSeconds(60);
+			while (!Seen(ProcessOutputStream.Out, output) || !Seen(ProcessOutputStream.Error, error)) {
+				Assert.True(DateTime.UtcNow < deadline, $"The sink never received '{output}' and '{error}'.");
+				await Task.Delay(20);
+			}
+		}
+
+		private bool Seen(ProcessOutputStream stream, string text) {
+			lock (_text) return _text[stream].Contains(text, StringComparison.Ordinal);
+		}
+	}
 
 	private static string Pick(string posix, string windows) => OperatingSystem.IsWindows() ? windows : posix;
 }

@@ -197,6 +197,32 @@ public sealed class AcpSessionStoreTests : IDisposable {
 	}
 
 	[Fact]
+	public void APromptKeepsItsOriginAndARowSavedWithASenderLosesIt() {
+		var store = new AcpSessionStore(Database);
+		var session = new AgentTurnOrigin.Session("feat/other", "Other");
+		store.Save("provider", "/workspace", State("", "primary-id", 1), [
+			Message("user-message", "ping") with { Origin = session },
+			Message("user-message", "red") with { Origin = new AgentTurnOrigin.Script(["ci", "deploy"]) },
+		]);
+		using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Database, Pooling = false }.ToString())) {
+			connection.Open();
+			using var command = connection.CreateCommand();
+			command.CommandText = """
+				INSERT INTO pane_events (owner, message) SELECT owner,
+					'{"Type":"user-message","ProviderId":"provider","Text":"old","Sender":{"Id":"feat/other","Title":"Other"}}' FROM pane_events LIMIT 1;
+				PRAGMA user_version = 0;
+				""";
+			command.ExecuteNonQuery();
+		}
+
+		var read = new AcpSessionStore(Database).ReadMessages("provider", "/workspace");
+
+		Assert.Equal(["ping", "red", "old"], read.Select(message => message.Text));
+		Assert.Equal((session, null), (read[0].Origin, read[2].Origin));
+		Assert.Equal(["ci", "deploy"], Assert.IsType<AgentTurnOrigin.Script>(read[1].Origin).Names);
+	}
+
+	[Fact]
 	public void CorruptDatabaseFailsWithoutReplacingTheOriginal() {
 		Directory.CreateDirectory(_directory);
 		File.WriteAllText(Database, "corrupt database");

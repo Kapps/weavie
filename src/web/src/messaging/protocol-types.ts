@@ -102,11 +102,11 @@ export interface AgentProviderInfo {
   surface: "terminal" | "structured";
 }
 
-/** The session whose agent sent a prompt to another session. */
-export interface AgentMessageSender {
-  id: string;
-  title: string;
-}
+/** Who sent a prompt: the user, another session's agent, or the session's armed scripts. */
+export type AgentTurnOrigin =
+  | { kind: "user" }
+  | { kind: "session"; id: string; title: string }
+  | { kind: "script"; names: string[] };
 
 export interface AgentPaneUpdate {
   type: string;
@@ -145,8 +145,8 @@ export interface AgentPaneUpdate {
   blockId?: string | null;
   /** Where a prompt or side conversation was asked from. */
   anchor?: AgentAnchor | null;
-  /** The session that sent a submitted prompt, when another session's agent sent it. */
-  sender?: AgentMessageSender | null;
+  /** Who sent a submitted prompt, when the user did not type it. */
+  origin?: AgentTurnOrigin | null;
 }
 
 /** Block fields the host leaves out arrive as `null`. */
@@ -412,7 +412,7 @@ export interface AgentQueuedSubmission {
   id: string;
   text: string;
   attachments: number;
-  sender?: AgentMessageSender | null;
+  origin: AgentTurnOrigin;
 }
 
 export interface AgentContextWindowUsage {

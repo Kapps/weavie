@@ -26,11 +26,11 @@ const command = (text: string): AgentPaneUpdate => ({
 
 describe("submittedPrompts", () => {
   it("leaves out messages other sessions sent", () => {
-    const sender = { id: "feat/auth", title: "auth" };
+    const origin = { kind: "session", id: "feat/auth", title: "auth" } as const;
     const messages: AgentPaneUpdate[] = [
       user("mine"),
-      { ...user("theirs"), sender },
-      { ...steer("their steer"), sender },
+      { ...user("theirs"), origin },
+      { ...steer("their steer"), origin },
     ];
 
     expect(submittedPrompts(messages)).toEqual(["mine"]);

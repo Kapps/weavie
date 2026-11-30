@@ -166,6 +166,9 @@ public sealed partial class AcpSessionStore(string path) {
 						CREATE INDEX IF NOT EXISTS pane_owner ON pane_events(owner, sequence);
 						CREATE TABLE IF NOT EXISTS blocks (owner TEXT NOT NULL, conversation TEXT NOT NULL, id TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(owner, conversation, id));
 						CREATE TABLE IF NOT EXISTS block_sources (owner TEXT NOT NULL, conversation TEXT NOT NULL, block TEXT NOT NULL, hash TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(owner, conversation, block, hash));
+						UPDATE pane_events SET message = json_remove(message, '$.Sender')
+							WHERE (SELECT user_version FROM pragma_user_version) < 1 AND message LIKE '%"Sender":%';
+						PRAGMA user_version = 1;
 						""";
 					schema.ExecuteNonQuery();
 					_schemaReady = true;

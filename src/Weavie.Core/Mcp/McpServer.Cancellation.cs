@@ -47,7 +47,7 @@ public sealed partial class McpServer {
 		public CancellationToken Token => source.Token;
 		public WorkflowStageCall? Stage => stage;
 		public ISessionPeers Sessions => key.Item1.Sessions;
-		public AgentBlockClaims Blocks => key.Item1.Blocks;
+		public AgentBlockChannel Blocks => key.Item1.Channel;
 		public void BeginCompletionResponse() => _response = key.Item1.BeginCompletionResponse();
 
 		public void Dispose() {

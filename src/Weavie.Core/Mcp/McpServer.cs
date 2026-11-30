@@ -97,7 +97,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 		_reviewHints = registry?.ReviewHints ?? ReviewHintSink.None;
 		_walkthroughs = registry?.Walkthroughs ?? WalkthroughCapture.None;
 		_workflows = registry?.Workflows ?? WorkflowRegistry.None;
-		AddGrant(new AgentSessionCredential { Token = authToken }, _workflows.CaptureStageCall, _sessions);
+		AddGrant(new AgentSessionCredential { Token = authToken }, _workflows.CaptureStageCall, _sessions, new AgentBlockClaims());
 		// Push an unsolicited selection_changed to the connected client whenever the user's active
 		// file/selection changes, so the embedded claude knows what they're looking at.
 		_editor.Changed += OnActiveEditorChanged;

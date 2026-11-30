@@ -41,9 +41,6 @@ public enum AgentTurnSubmissionKind {
 	McpPrompt,
 }
 
-/// <summary>The Weavie session whose agent sent a message to another session.</summary>
-public sealed record AgentMessageSender(string Id, string Title);
-
 /// <summary>An atomic structured-agent input: text and the exact staged images for the turn.</summary>
 public sealed record AgentTurnSubmission {
 	/// <summary>An ordinary text prompt with a fresh id.</summary>
@@ -70,8 +67,8 @@ public sealed record AgentTurnSubmission {
 	/// <summary>The staged images and selections submitted with the text.</summary>
 	public required IReadOnlyList<AgentInputAttachment> Attachments { get; init; }
 
-	/// <summary>The session that sent this prompt, when another session's agent sent it rather than the user.</summary>
-	public AgentMessageSender? Sender { get; init; }
+	/// <summary>Who sent this prompt.</summary>
+	public AgentTurnOrigin Origin { get; init; } = new AgentTurnOrigin.User();
 
 	/// <summary>Where the prompt was asked from, when it was asked about a selection a surface places it under.</summary>
 	public AgentAnchor? Anchor { get; init; }

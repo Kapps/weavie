@@ -233,7 +233,7 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 				ThreadId = "thread-fake",
 				TurnId = $"turn-{_turns}",
 				Text = submission.Text,
-				Sender = submission.Sender,
+				Origin = submission.Origin.Recorded,
 			});
 			Emit(new AgentPaneMessage {
 				Type = "item-completed",

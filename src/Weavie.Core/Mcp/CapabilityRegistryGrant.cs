@@ -13,11 +13,13 @@ public sealed class CapabilityRegistryGrant : IAsyncDisposable {
 	private readonly HashSet<TaskCompletionSource> _responses = [];
 	private int _disposed;
 
-	internal CapabilityRegistryGrant(McpServer server, AgentSessionCredential credential, Func<WorkflowStageCall?> stage, ISessionPeers sessions) {
+	internal CapabilityRegistryGrant(McpServer server, AgentSessionCredential credential, Func<WorkflowStageCall?> stage, ISessionPeers sessions, AgentBlockChannel channel) {
 		_server = server;
 		Credential = credential;
 		_stage = stage;
 		Sessions = sessions;
+		Channel = channel;
+		Blocks = channel as AgentBlockClaims ?? new();
 		Lifetime = _lifetime.Token;
 	}
 
@@ -25,7 +27,8 @@ public sealed class CapabilityRegistryGrant : IAsyncDisposable {
 	public AgentSessionCredential Credential { get; }
 
 	/// <summary>The owning conversation's block tool calls awaiting their rows.</summary>
-	public AgentBlockClaims Blocks { get; } = new();
+	public AgentBlockClaims Blocks { get; }
+	internal AgentBlockChannel Channel { get; }
 	internal ISessionPeers Sessions { get; }
 	internal CancellationToken Lifetime { get; }
 	internal bool Live => Volatile.Read(ref _disposed) == 0;

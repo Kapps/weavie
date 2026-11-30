@@ -4,8 +4,8 @@ using System.Runtime.InteropServices;
 namespace Weavie.Core.Processes;
 
 /// <summary>
-/// A Windows Job Object with <c>KILL_ON_JOB_CLOSE</c>: every process assigned to it, and every child they start, is
-/// terminated when the job is terminated or its last handle closes.
+/// A Windows Job Object: every process assigned to it, and every child they start, is terminated when the job is
+/// terminated, and, for a kill-on-close job, when its last handle closes.
 /// </summary>
 public sealed partial class WindowsJob : IDisposable {
 	// SetInformationJobObject class for JOBOBJECT_EXTENDED_LIMIT_INFORMATION.
@@ -20,10 +20,11 @@ public sealed partial class WindowsJob : IDisposable {
 		_handle = handle;
 	}
 
-	/// <summary>Creates a kill-on-close job; throws <see cref="Win32Exception"/> when Windows refuses.</summary>
-	public static WindowsJob Create() {
+	/// <summary>Creates a job, killing its processes on close when <paramref name="killOnClose"/>; throws <see cref="Win32Exception"/> when Windows refuses.</summary>
+	public static WindowsJob Create(bool killOnClose) {
 		nint job = CreateJobObjectW(0, null);
 		if (job == 0) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not create a job object.");
+		if (!killOnClose) return new WindowsJob(job);
 		var info = new ExtendedLimitInformation { BasicLimitInformation = new BasicLimitInformation { LimitFlags = JobObjectLimitKillOnJobClose } };
 		int size = Marshal.SizeOf<ExtendedLimitInformation>();
 		nint buffer = Marshal.AllocHGlobal(size);

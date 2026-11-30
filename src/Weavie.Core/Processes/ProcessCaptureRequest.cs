@@ -16,6 +16,12 @@ public sealed record ProcessCaptureRequest {
 	/// <summary>Environment variables applied on top of the inherited environment.</summary>
 	public IReadOnlyDictionary<string, string> Environment { get; init; } = ImmutableDictionary<string, string>.Empty;
 
+	/// <summary>
+	/// Whether the run ends what the child left running when it exits, as an armed script's run does. Otherwise only a
+	/// cancelled run kills the child's process group, and the run reads its output until every holder closes it.
+	/// </summary>
+	public bool GroupEndsOnExit { get; init; }
+
 	/// <summary>Text written to the child's stdin, which is then closed; empty hands it an immediate end of input.</summary>
 	public string StandardInput { get; init; } = string.Empty;
 }

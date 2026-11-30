@@ -132,13 +132,85 @@ public sealed class ProcessCaptureTests : IDisposable {
 	}
 
 	[Fact]
-	public async Task TheRunEndsWhenTheShellExits_AndWhatItLeftInTheBackgroundIsKilled() {
+	public async Task ARunWhoseGroupEndsOnExit_KillsWhatTheShellLeftInTheBackground() {
 		if (OperatingSystem.IsWindows()) return;
 
-		var result = await Run(CancellationToken.None, "sleep 600 & echo $!", "(tail -f /dev/null & echo $!)").WaitAsync(TimeSpan.FromSeconds(30));
+		var result = await ProcessCapture.RunAsync(Shell("sleep 600 & echo $!", "(tail -f /dev/null & echo $!)") with { GroupEndsOnExit = true }, CancellationToken.None)
+			.WaitAsync(TimeSpan.FromSeconds(30));
 
 		Assert.Equal(0, result.ExitCode);
 		foreach (string pid in result.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries)) await GoneAsync(int.Parse(pid, CultureInfo.InvariantCulture));
+	}
+
+	[Fact]
+	public async Task AnOrdinaryRun_LeavesWhatTheShellStartedInTheBackgroundRunning() {
+		if (OperatingSystem.IsWindows()) return;
+
+		var result = await Run(CancellationToken.None, "sleep 30 >/dev/null 2>&1 & echo $!").WaitAsync(TimeSpan.FromSeconds(30));
+
+		int pid = int.Parse(result.StdOut.Trim(), CultureInfo.InvariantCulture);
+		try {
+			Assert.Equal(0, result.ExitCode);
+			await Task.Delay(200);
+			Assert.True(Alive(pid), "The background child was killed with its shell.");
+		} finally {
+			using var child = Process.GetProcessById(pid);
+			child.Kill();
+		}
+	}
+
+	[Fact]
+	public async Task ARunWhoseGroupEndsOnExit_HandsOverEverythingTheGroupWrote_WithoutWaitingForAHolderOutsideIt() {
+		if (OperatingSystem.IsWindows()) return;
+
+		var result = await ProcessCapture.RunAsync(
+			Shell("setsid sh -c 'touch held; exec sleep 600' & echo $!", "while [ ! -f held ]; do sleep 0.01; done", "head -c 300000 /dev/zero | tr '\\0' w") with { GroupEndsOnExit = true }, CancellationToken.None)
+			.WaitAsync(TimeSpan.FromSeconds(30));
+
+		string[] lines = result.StdOut.Split('\n', 2);
+		try {
+			Assert.Equal(300_000, lines[1].Count(character => character == 'w'));
+		} finally {
+			using var holder = Process.GetProcessById(int.Parse(lines[0], CultureInfo.InvariantCulture));
+			holder.Kill();
+		}
+	}
+
+	[Fact]
+	public async Task CancellingHandsOverWhatTheGroupWroteBeforeItWasKilled() {
+		if (OperatingSystem.IsWindows()) return;
+		using var cancellation = new CancellationTokenSource();
+		var sink = new RecordingSink();
+		var run = ProcessCapture.RunAsync(
+			Shell("head -c 200000 /dev/zero | tr '\\0' w", "touch ready", "sleep 600"), sink, cancellation.Token);
+		await WaitForFileAsync(Path.Combine(_directory, "ready"));
+
+		await cancellation.CancelAsync();
+
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run).WaitAsync(TimeSpan.FromSeconds(30));
+		Assert.Equal(200_000, sink.Text(ProcessOutputStream.Out).Length);
+	}
+
+	[Fact]
+	public async Task CancellingIsNotHeldByInputADescendantNeverReads() {
+		if (OperatingSystem.IsWindows()) return;
+		using var cancellation = new CancellationTokenSource();
+		// The shell has exited and its output has ended; only the descendant still holds stdin, unread.
+		var run = ProcessCapture.RunAsync(
+			Shell("exec 3<&0", "sleep 600 <&3 >/dev/null 2>&1 & echo $! > holder", "touch ready") with { StandardInput = new string('i', 1024 * 1024) },
+			cancellation.Token);
+		await WaitForFileAsync(Path.Combine(_directory, "ready"));
+		await Task.Delay(200);
+		int holder = int.Parse((await File.ReadAllTextAsync(Path.Combine(_directory, "holder"))).Trim(), CultureInfo.InvariantCulture);
+
+		try {
+			await cancellation.CancelAsync();
+
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run).WaitAsync(TimeSpan.FromSeconds(30));
+		} finally {
+			using var child = Process.GetProcessById(holder);
+			child.Kill();
+		}
 	}
 
 	[Fact]

@@ -129,9 +129,16 @@ their own equivalent (`PR_SET_PDEATHSIG` / a process group) — not yet wired.
 
 `ProcessCapture` (one short run whose exit code and output are the answer) starts each child with
 `OwnedProcess.StartGroup`, as the leader of a process group of its own: a Unix session (`posix_spawn` with
-`POSIX_SPAWN_SETSID` on Linux, the native spawn on macOS) or a kill-on-close Windows job. When the child exits, or
-its run is cancelled, every process left in the group is killed, including descendants that outlived their parent.
-A process that starts a session of its own leaves the group.
+`POSIX_SPAWN_SETSID` on Linux, the native spawn on macOS) or a Windows job. Cancelling a run kills every process
+in the group, including descendants that outlived their parent. Only a request with `GroupEndsOnExit` (an armed
+script's run) kills the group when the child exits; any other run leaves what the child started running, so a setup
+command can start a service. A process that starts a session of its own leaves the group. The Windows job exists
+before the child and the child is assigned as soon as it exists, or killed; `Process.Start` can't start it
+suspended, so a descendant it starts in that gap is outside the job.
+
+A run waits for its output to end, except after its group was killed (on exit for a script, or on cancellation):
+then it hands over what is still buffered in the pipes and stops reading, so a process outside the group that holds
+a pipe never holds the run. Stdin is fed under the same cancellation, and a failure to read the output is thrown.
 
 ## Follow-ups
 

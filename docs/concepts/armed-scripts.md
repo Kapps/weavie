@@ -4,7 +4,8 @@ An armed script is a shell script an agent hands to Weavie with `armScript`, to 
 model. Waiting, polling and refreshing a block cost no tokens; the agent spends a turn only when the script wakes it.
 A session owns its scripts (`HostSession.Scripts`, saved in the workspace's `armed-scripts.json`); each run is one
 short shell child in the session's worktree, leading a process group of its own. The run ends when the shell exits,
-and anything it left running is killed then, as on Stop or the time limit. An interval or time limit is at most
+and anything it left running is killed then, as on Stop or the time limit; the run keeps what the group wrote and
+never waits on a process that left the group. An interval or time limit is at most
 4,294,967 s (about 49 days).
 
 ```mermaid
@@ -33,7 +34,9 @@ HTTP only, and revoking it waits for the calls it made to finish.
 - **Wakes.** `weavie call wake` gives the agent one turn headed **Script: name**. A non-zero exit or a run past its
   time limit stops the script and wakes the agent with the output tail; a run still going at the next tick wakes it
   once. Wakes wait while the agent works and arrive together in one turn; they stay saved until the agent has accepted
-  that turn. A wake is kept only while its script is live, and ending a script drops the wakes it left.
+  that turn. A wake is kept only while its script is live, and ending or replacing a script drops the wakes it left.
+- **Re-arming.** Arming a name replaces that script without waiting; the new script's first run starts once the old
+  run has ended, so a script can re-arm itself.
 - **Connector calls.** `callConnector` runs one connector (MCP) tool through a small-model helper agent named by the
   `inference.*` settings and returns its result with tokens and cost, which the script's tab shows per call.
 

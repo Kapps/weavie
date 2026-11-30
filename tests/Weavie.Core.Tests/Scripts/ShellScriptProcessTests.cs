@@ -50,8 +50,8 @@ public sealed class ShellScriptProcessTests : IAsyncLifetime {
 	}
 
 	[Fact]
-	public void OnWindows_TheScriptFileChangesToTheWorktree_WithItsPathQuotedAndItsPercentSignsDoubled() =>
-		Assert.Equal("@cd /d \"C:\\a&b\\100%%\" || exit /b 1\r\necho hi", ShellScriptProcess.CmdFile("echo hi", @"C:\a&b\100%"));
+	public void OnWindows_TheScriptFileReadsAsUtf8_AndTakesTheWorktreeFromTheEnvironment() =>
+		Assert.Equal("@chcp 65001 >nul\r\n@cd /d \"%WEAVIE_SCRIPT_WORKTREE%\" || exit /b 1\r\necho héllo", ShellScriptProcess.CmdFile("echo héllo"));
 
 	[Fact]
 	public async Task AScriptThatWakesAndExitsNonZero_FailsWithItsExitCode() {

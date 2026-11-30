@@ -27,6 +27,15 @@ internal sealed class IdleTurnDelivery<T>(
 		TryDeliver(status.Status);
 	}
 
+	/// <summary>Holds <paramref name="item"/> until the status next changes to one it can be sent in, not before.</summary>
+	public void Hold(T item) {
+		lock (_gate) {
+			if (_closed) return;
+			if (_pending is null) status.Changed += TryDeliver;
+			_pending = item;
+		}
+	}
+
 	/// <inheritdoc/>
 	public void Dispose() {
 		lock (_gate) {

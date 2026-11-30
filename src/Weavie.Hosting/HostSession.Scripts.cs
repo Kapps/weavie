@@ -20,20 +20,29 @@ public sealed partial class HostSession {
 	/// <summary>The session's armed scripts.</summary>
 	internal ArmedScripts Scripts { get; }
 
-	// Wakes go only through admitted input, so a drain's freeze leaves them saved for after the restart. They stay saved
-	// until the agent has accepted their turn.
+	// Wakes go only through admitted input, so a drain's freeze leaves them saved for after the restart. A delivery
+	// claims its batch, so another never sends it twice; they stay saved until the agent has accepted their turn, and a
+	// turn that could not be sent is tried again at the next status change.
 	private IdleTurnDelivery<ScriptWakesDue> CreateScriptWakes(Action<bool, Action> acceptInput) => new(
 		Status,
 		new HashSet<SessionStatus> { SessionStatus.Idle, SessionStatus.Waiting },
 		_ => {
 			acceptInput(false, () => {
-				if (Scripts.PendingWakes() is not { Count: > 0 } wakes) return;
-				SendAgentInput(ScriptWakeTurn(wakes));
+				if (Scripts.ClaimWakes() is not { Count: > 0 } wakes) return;
+				try {
+					SendAgentInput(ScriptWakeTurn(wakes));
+				} catch {
+					Scripts.Unclaim(wakes);
+					throw;
+				}
 				Scripts.Delivered(wakes);
 			});
 			return Task.CompletedTask;
 		},
-		(_, ex) => Notify("error", $"Weavie couldn't wake the agent for its scripts: {ex.Message}"));
+		(due, ex) => {
+			_scriptWakes.Hold(due);
+			Notify("error", $"Weavie couldn't wake the agent for its scripts, and tries again when the agent's status changes: {ex.Message}");
+		});
 
 	private ArmedScripts CreateScripts(ScriptPort port, SessionServices services, CapabilityRegistryHost registry, string workspaceRoot) {
 		var workspace = WorkspaceId.ForPath(workspaceRoot);

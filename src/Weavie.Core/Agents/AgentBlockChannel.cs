@@ -22,8 +22,9 @@ public abstract class AgentBlockChannel {
 }
 
 /// <summary>
-/// Applies each block operation at once to a structured agent session's primary conversation, while
-/// <paramref name="live"/> says the caller's credential still stands.
+/// Applies each block operation at once to a structured agent session's primary conversation. A call admitted before
+/// its credential is revoked may still land; revoking waits for it, so none lands once the revocation returns.
+/// <paramref name="live"/> refuses a call that starts after the revocation began.
 /// </summary>
 public sealed class DirectAgentBlocks(IStructuredAgentBlocks blocks, Func<bool> live) : AgentBlockChannel {
 	/// <inheritdoc/>

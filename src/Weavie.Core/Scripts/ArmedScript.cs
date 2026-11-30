@@ -51,12 +51,13 @@ public sealed record ScriptCall(string Tool, string? CommandId, bool Ok, long Du
 /// <param name="Id">The wake's own id, by which it leaves the saved queue once delivered.</param>
 /// <param name="ScriptId">The id of the script it came from.</param>
 /// <param name="ScriptName">The script's name, which heads the turn.</param>
+/// <param name="ArmedTurn">The turn that armed the script, so a Rewind past it drops the wake with or without its row.</param>
 /// <param name="Text">What the agent is told.</param>
-public sealed record ScriptWake(string Id, string ScriptId, string ScriptName, string Text) {
+public sealed record ScriptWake(string Id, string ScriptId, string ScriptName, long ArmedTurn, string Text) {
 	/// <summary>A new wake from <paramref name="script"/>.</summary>
 	public static ScriptWake For(ArmedScript script, string text) {
 		ArgumentNullException.ThrowIfNull(script);
-		return new(ArmedScripts.NewId(), script.Id, script.Name, text);
+		return new(ArmedScripts.NewId(), script.Id, script.Name, script.ArmedTurn, text);
 	}
 }
 

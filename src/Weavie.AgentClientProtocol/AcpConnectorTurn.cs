@@ -8,9 +8,10 @@ using Weavie.Core.Json;
 namespace Weavie.AgentClientProtocol;
 
 /// <summary>
-/// One connector call on one helper session: waits for the tool's connector, prompts, allows exactly the asked-for
-/// call once and takes the result from the stream. Any tool the stream shows running that Weavie did not allow, other
-/// than the agent's own tool lookup, fails the call and cancels the turn at once.
+/// One connector call on one helper session: prompts, allows exactly the asked-for call once and takes the result from
+/// the stream. Any tool the stream shows running that Weavie did not allow, other than the agent's own tool lookup,
+/// fails the call and cancels the turn at once. Once the turn is cancelled, timed out, has refused a request or has its
+/// result, it rejects every later permission request, and a refusal fails the call even after a result.
 /// </summary>
 internal sealed class AcpConnectorTurn {
 	private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(100);
@@ -22,6 +23,7 @@ internal sealed class AcpConnectorTurn {
 	private readonly HashSet<string> _lookups = new(StringComparer.Ordinal);
 	private readonly Dictionary<string, string> _titles = new(StringComparer.Ordinal);
 	private bool _approved;
+	private bool _admissionClosed;
 	private string _allowed = "";
 	private string? _refused;
 	private string? _unapproved;
@@ -39,27 +41,34 @@ internal sealed class AcpConnectorTurn {
 	/// <summary>Whether the model asked for the tool itself, so the agent has found it.</summary>
 	public bool Found { get; private set; }
 
-	/// <summary>Runs the call to <paramref name="limit"/>; a cancelled <paramref name="caller"/> cancels the turn and throws.</summary>
-	public async Task<ConnectorCallOutcome> RunAsync(bool cold, CancellationToken limit, CancellationToken caller) {
-		await ReadyAsync(limit, caller).ConfigureAwait(false);
+	/// <summary>Runs the call to <paramref name="limit"/>; a cancelled <paramref name="limit"/> cancels the turn and throws.</summary>
+	public async Task<ConnectorCallOutcome> RunAsync(bool cold, CancellationToken limit) {
 		var before = _session.Cost;
 		JsonElement prompt;
 		try {
 			prompt = await _session.PromptAsync(this, Prompt(), limit).ConfigureAwait(false);
 		} catch (OperationCanceledException) {
-			await _session.Endpoint.CancelAsync().ConfigureAwait(false);
+			// The cancel is not awaited: an agent that stopped reading must not hold the caller past its deadline.
+			CloseAndCancel();
 			throw;
 		}
 		var usage = AcpUsage.Read(prompt) is { } tokens ? new ConnectorUsage(tokens, Spent(before), _session.Model) : null;
 		lock (_gate) {
+			_admissionClosed = true;
 			return _result switch {
 				_ when _unapproved is { } unapproved => Failure(unapproved, usage, cold),
+				_ when _refused is { } refused => Failure(refused, usage, cold),
 				{ Failed: false } result => new ConnectorCallSuccess { Result = result.Text, OtherContent = result.Other, Usage = usage, Cold = cold },
 				{ } failed => Failure(failed.Text, usage, cold),
-				null when _refused is { } refused => Failure(refused, usage, cold),
 				null => Failure($"The helper model did not call the tool: {_reply.ToString().Trim()}", usage, cold),
 			};
 		}
+	}
+
+	// Closes permission admission, then cancels the turn without waiting for the write.
+	private void CloseAndCancel() {
+		lock (_gate) _admissionClosed = true;
+		_ = _session.Endpoint.CancelAsync();
 	}
 
 	private static ConnectorCallFailure Failure(string detail, ConnectorUsage? usage, bool cold) =>
@@ -68,13 +77,17 @@ internal sealed class AcpConnectorTurn {
 	/// <summary>The call's time limit in seconds, as its errors name it.</summary>
 	public static string Seconds(ConnectorCallRequest request) => request.TimeLimit.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture);
 
-	// A claude.ai connector is listed only once the agent has fetched it, so a tool no listed connector serves is waited
-	// for to the deadline like one still connecting.
-	private async Task ReadyAsync(CancellationToken limit, CancellationToken caller) {
-		string name = _profile.AgentName;
+	/// <summary>
+	/// Waits until <paramref name="status"/> reports the tool's connector connected, polling to <paramref name="limit"/>.
+	/// A claude.ai connector is listed only once the agent has fetched it, so a tool no listed connector serves is waited
+	/// for to the deadline like one still connecting.
+	/// </summary>
+	public static async Task ReadyAsync(AcpConnectorProfile profile, ConnectorCallRequest request,
+		Func<CancellationToken, Task<IReadOnlyList<ConnectorServer>>> status, CancellationToken limit, CancellationToken caller) {
+		string name = profile.AgentName;
 		while (true) {
-			var servers = await _profile.Dialect.StatusAsync(_session, limit).ConfigureAwait(false);
-			var server = servers.Where(candidate => _request.Tool.StartsWith(candidate.ToolPrefix, StringComparison.Ordinal))
+			var servers = await status(limit).ConfigureAwait(false);
+			var server = servers.Where(candidate => request.Tool.StartsWith(candidate.ToolPrefix, StringComparison.Ordinal))
 				.MaxBy(candidate => candidate.ToolPrefix.Length);
 			switch (server?.State) {
 				case ConnectorState.Connected: return;
@@ -87,9 +100,9 @@ internal sealed class AcpConnectorTurn {
 			} catch (OperationCanceledException) {
 				caller.ThrowIfCancellationRequested();
 				throw new ConnectorException(server is null
-					? $"No connector serves '{_request.Tool}' after {Seconds(_request)} s. Connected: "
+					? $"No connector serves '{request.Tool}' after {Seconds(request)} s. Connected: "
 						+ string.Join(", ", servers.Where(candidate => candidate.State == ConnectorState.Connected).Select(candidate => candidate.Name)) + "."
-					: $"Connector '{server.Name}' was still connecting after {Seconds(_request)} s.");
+					: $"Connector '{server.Name}' was still connecting after {Seconds(request)} s.");
 			}
 		}
 	}
@@ -110,6 +123,7 @@ internal sealed class AcpConnectorTurn {
 		var allow = same && id.Length > 0 ? AcpPermissionOptions.AllowOnce(parameters) : null;
 		lock (_gate) {
 			Found |= target;
+			if (_admissionClosed) return AcpPermissionOptions.Reject(parameters);
 			if (allow is not null && !_approved) {
 				_approved = true;
 				_allowed = id;
@@ -121,7 +135,7 @@ internal sealed class AcpConnectorTurn {
 				: _approved ? $"The helper model tried {title} a second time; Weavie refused it."
 				: $"{_profile.AgentName} offered no one-time approval for {title}; Weavie refused it.";
 		}
-		_ = _session.Endpoint.CancelAsync();
+		CloseAndCancel();
 		return same ? AcpContent.Cancelled() : AcpPermissionOptions.Reject(parameters);
 	}
 
@@ -137,19 +151,21 @@ internal sealed class AcpConnectorTurn {
 				case "agent_message_chunk" when update.TryGetProperty("content", out var content):
 					_reply.Append(content.GetStringOrEmpty("text"));
 					return;
-				case "tool_call" when _profile.Dialect.ToolName(update) is { } tool && _profile.Dialect.IsToolLookup(tool):
+				case "tool_call" when id.Length > 0 && IsLookup(update):
 					_lookups.Add(id);
 					return;
 				case "tool_call" or "tool_call_update" when _approved && id == _allowed: {
 						string? status = update.GetStringOrNull("status");
 						if (_result is not null || status is not ("completed" or "failed")) return;
 						_result = Content(update, status == "failed");
+						_admissionClosed = true;
 						if (!_cancelAtResult) return;
 						break;
 					}
 				case "tool_call" when _profile.Dialect.ToolName(update) == _request.Tool && update.GetStringOrNull("status") is null or "pending":
 					return;
-				case "tool_call_update" when _lookups.Contains(id) || update.GetStringOrNull("status") is not ("in_progress" or "completed" or "failed"):
+				case "tool_call_update" when (_lookups.Contains(id) && (_profile.Dialect.ToolName(update) is null || IsLookup(update)))
+					|| update.GetStringOrNull("status") is not ("in_progress" or "completed" or "failed"):
 					return;
 				case "tool_call" or "tool_call_update":
 					_unapproved ??= $"The helper agent started {_titles.GetValueOrDefault(id) ?? Title(update)}, which Weavie did not allow; Weavie cancelled the call.";
@@ -158,8 +174,10 @@ internal sealed class AcpConnectorTurn {
 					return;
 			}
 		}
-		_ = _session.Endpoint.CancelAsync();
+		CloseAndCancel();
 	}
+
+	private bool IsLookup(JsonElement update) => _profile.Dialect.ToolName(update) is { } tool && _profile.Dialect.IsToolLookup(tool);
 
 	private string Title(JsonElement toolCall) =>
 		(toolCall.ValueKind == JsonValueKind.Object ? toolCall.GetStringOrNull("title") : null) ?? _profile.Dialect.ToolName(toolCall) ?? "an unnamed tool";

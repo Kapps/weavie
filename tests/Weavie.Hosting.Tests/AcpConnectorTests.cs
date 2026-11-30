@@ -242,6 +242,65 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 	}
 
 	[Fact]
+	public async Task AStalledFork_RetiresTheHelper_SoNoLaterOpenQueuesBehindIt() {
+		await Call(Echo, "{}");
+		State("""{"hangFork":true}""");
+
+		Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}", TimeSpan.FromSeconds(2)).WaitAsync(TimeSpan.FromSeconds(10)));
+
+		Assert.True(Helper.Failed);
+	}
+
+	[Fact]
+	public async Task ATurnPastItsDeadline_RejectsAMatchingRequestThatArrivesWhileItDrains() {
+		State("""{"mode":"late-permission"}""");
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}", TimeSpan.FromSeconds(1)));
+
+		Assert.Equal("The connector call passed its 1 s limit.", failure.Detail);
+		await LoggedAsync("permission s1 reject");
+		Assert.DoesNotContain("permission s1 allow", Log());
+	}
+
+	[Fact]
+	public async Task ARefusalInTheTurn_FailsTheCallEvenWhenTheAllowedCallSucceeded() {
+		State("""{"mode":"extra-request"}""");
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, """{"q":1}"""));
+
+		Assert.Equal("The helper model tried fake: echo with different arguments; Weavie refused it.", failure.Detail);
+	}
+
+	[Fact]
+	public async Task AToolLookupWithNoToolCallId_IsNotExempt() {
+		State("""{"mode":"lookup-no-id"}""");
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}"));
+
+		Assert.Equal("The helper agent started Search tools, which Weavie did not allow; Weavie cancelled the call.", failure.Detail);
+	}
+
+	[Fact]
+	public async Task AnIdOfAClosedSession_IsNeverBoundAgain() {
+		await Call(Echo, "{}");
+		Assert.IsType<ConnectorCallSuccess>(await Call(Echo, "{}"));
+		await LoggedAsync("close s2");
+		State("""{"reuseForkId":true}""");
+
+		Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}", TimeSpan.FromSeconds(5)));
+	}
+
+	[Fact]
+	public async Task AConnectorThatNeverComes_LeavesTheBaseFreeBetweenStatusReads() {
+		await Call(Echo, "{}");
+		var waiting = Call("mcp__nope__x", "{}", TimeSpan.FromSeconds(3));
+		await Task.Delay(500);
+
+		Assert.IsType<ConnectorCallSuccess>(await Call(Echo, """{"q":2}""", TimeSpan.FromSeconds(2)));
+		Assert.IsType<ConnectorCallFailure>(await waiting);
+	}
+
+	[Fact]
 	public async Task ACancelledBaseTurn_HoldsTheBaseUntilTheAgentHasEndedIt() {
 		State("""{"mode":"slow-cancel"}""");
 		var cancelled = Call(Echo, "{}", TimeSpan.FromSeconds(1));

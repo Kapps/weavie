@@ -844,13 +844,13 @@ public sealed partial class HostCore {
 		SessionSlot target,
 		CommandInvocationContext context,
 		CancellationToken ct) {
-		ct.ThrowIfCancellationRequested();
 		if (target.Session is not { } session) {
 			return CommandResult.Success("That session is already unloaded.");
 		}
 
 		bool deferred = false;
 		try {
+			ct.ThrowIfCancellationRequested();
 			if (await FlushSessionViewAsync(session, ct).ConfigureAwait(false) is { } flushFailure) {
 				return flushFailure;
 			}

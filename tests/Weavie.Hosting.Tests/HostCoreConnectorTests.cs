@@ -58,6 +58,23 @@ public sealed class HostCoreConnectorTests {
 		Assert.True(exited);
 	}
 
+	[Fact]
+	public async Task AForkAfterAStalledOne_Succeeds() {
+		using var dir = new TempDirectory("weavie-connector-host");
+		await using var host = await TestHost.StartAsync();
+		string state = Connector(host, dir);
+		Assert.IsType<ConnectorCallSuccess>(await Echo(host, TimeSpan.FromSeconds(60)));
+		File.WriteAllText(state, """{"mode":"ok","hangFork":true}""");
+		Assert.IsType<ConnectorCallFailure>(await Echo(host, TimeSpan.FromSeconds(2)));
+		File.WriteAllText(state, """{"mode":"ok"}""");
+
+		Assert.IsType<ConnectorCallSuccess>(await Echo(host, TimeSpan.FromSeconds(60)));
+		Assert.IsType<ConnectorCallSuccess>(await Echo(host, TimeSpan.FromSeconds(60)));
+	}
+
+	private static Task<ConnectorCallOutcome> Echo(TestHost host, TimeSpan limit) => host.Connectors.CallAsync(
+		new ConnectorCallRequest("mcp__fake__echo", JsonSerializer.SerializeToElement(new { }), limit), CancellationToken.None);
+
 	private static string Connector(TestHost host, TempDirectory dir) {
 		string state = Path.Combine(dir.Path, "state.json");
 		File.WriteAllText(state, """{"mode":"ok"}""");

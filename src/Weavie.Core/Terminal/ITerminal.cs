@@ -74,8 +74,8 @@ public interface ITerminal : IDisposable {
 	/// <summary>Launches the child described by <paramref name="startInfo"/> in a fresh PTY.</summary>
 	void Start(TerminalStartInfo startInfo);
 
-	/// <summary>Writes input bytes (keystrokes) to the child.</summary>
-	void Write(byte[] data);
+	/// <summary>Writes input bytes (keystrokes) to the child; false unless the child runs and took every byte.</summary>
+	bool Write(byte[] data);
 
 	/// <summary>Resizes the PTY to <paramref name="columns"/> by <paramref name="rows"/>.</summary>
 	void Resize(int columns, int rows);

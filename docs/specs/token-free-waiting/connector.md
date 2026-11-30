@@ -121,7 +121,8 @@ arguments and see the result's shape.
   the tool, structural equality of `rawInput` with the asked-for arguments, and a non-empty `toolCallId`. The first
   match is allowed once; anything else is rejected. The tool has not run yet.
 - **Stream guard.** Every tool call on the turn's stream is checked. The asked-for tool may announce itself before
-  its permission request, and the agent's own tool lookup (Claude: `ToolSearch`, which needs no approval) may run.
+  its permission request, and the agent's own tool lookup (Claude: `ToolSearch`, which needs no approval) may run
+  under the non-empty id it was announced with.
   Any other tool call, or the asked-for tool running under an id Weavie did not allow, fails the call and cancels
   the turn at once.
 - **Result.** The completed tool update's content. A failed status is the tool-error case.
@@ -148,12 +149,20 @@ arguments and see the result's shape.
 
 - Forks run in parallel, with no queue.
 - The base has one gate: a turn in the base holds it, and a fork holds it while the agent copies the base, so no fork
-  copies a half-written conversation. Every wait on it, and every open, profile and fork request, ends at the
-  caller's deadline; a fork the agent never answers is closed once it settles.
+  copies a half-written conversation. A tool's first call waits for its connector holding the gate only for each
+  status read, so a connector that never comes holds no other call. Every wait on it, and every open, profile and
+  fork request, ends at the caller's deadline.
+- The connection opens one session at a time, so a fork the agent has not answered by the call's deadline retires
+  the helper and the next call builds a new one; the fork is closed once it settles. An open that fails leaves no
+  endpoint behind.
 - A base turn the caller gave up on keeps the base, and its traffic, until the agent answers its prompt, so none of
   it reaches the next turn.
+- A turn stops admitting permission requests once it is cancelled, passes its deadline, refuses one, or has its
+  result: every later request is rejected, and a refusal fails the call even when the allowed call succeeded.
+- The cancel at the deadline is sent without waiting for it, so an agent that stopped reading never holds the caller.
 - Cancelling the registry call (Stop, the script's time limit, a disconnect) cancels and closes that fork.
-- A closed session leaves only its id on the connection, so late traffic for it is dropped.
+- A closed session leaves only its id on the connection, so late traffic for it is dropped, and the agent may never
+  bind that id again.
 
 ## Components
 

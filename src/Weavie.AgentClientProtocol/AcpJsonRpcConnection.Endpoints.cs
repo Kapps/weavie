@@ -92,7 +92,14 @@ public sealed partial class AcpJsonRpcConnection {
 	}
 
 	internal async Task CloseSessionAsync(AcpSessionEndpoint endpoint, long generation, Task<bool> opening) {
-		if (!await opening.ConfigureAwait(false) || endpoint.SessionId is not { } sessionId) return;
+		// A session that never opened has nothing to close; its endpoint leaves the connection, and an id the agent
+		// already gave it stays closed.
+		if (!await opening.ConfigureAwait(false) || endpoint.SessionId is not { } sessionId) {
+			lock (_endpointGate) {
+				if (_endpoints.RemoveAll(entry => entry.Endpoint == endpoint) > 0 && endpoint.SessionId is { } bound) _closed.Add((generation, bound));
+			}
+			return;
+		}
 		try {
 			await RequestForEndpointAsync("session/close", new JsonObject { ["sessionId"] = sessionId },
 				endpoint, generation, null, CancellationToken.None).ConfigureAwait(false);
@@ -112,6 +119,9 @@ public sealed partial class AcpJsonRpcConnection {
 	}
 
 	private void BindLocked(AcpSessionEndpoint endpoint, long generation, string sessionId) {
+		if (_closed.Contains((generation, sessionId))) {
+			throw new AcpProtocolException($"ACP reused the closed conversation id '{sessionId}'.");
+		}
 		if (_endpoints.Any(owner => owner.Endpoint != endpoint && owner.Generation == generation && owner.Endpoint.SessionId == sessionId)) {
 			throw new AcpProtocolException($"ACP conversation '{sessionId}' already has an owner.");
 		}

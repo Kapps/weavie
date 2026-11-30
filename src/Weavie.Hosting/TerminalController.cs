@@ -412,13 +412,12 @@ public sealed class TerminalController : IDisposable {
 	/// <summary>Writes raw input bytes (keystrokes from xterm.js) to the PTY.</summary>
 	public void Write(byte[] data) => _ = TryWrite(data);
 
-	/// <summary>Writes raw input bytes when a PTY child is live, returning whether the bytes were accepted.</summary>
+	/// <summary>Writes raw input bytes to a running PTY child, returning whether it took every byte.</summary>
 	public bool TryWrite(byte[] data) {
 		lock (_gate) {
-			if (_terminal is null) {
+			if (_terminal is null || !_terminal.Write(data)) {
 				return false;
 			}
-			_terminal.Write(data);
 		}
 
 		_process.ObserveTerminalInput(data);

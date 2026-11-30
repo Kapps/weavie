@@ -9,8 +9,9 @@ namespace Weavie.FakeAcp;
 /// the JSON state file it names (re-read on every request) and reads what it did from <c>connector.log</c> beside it.
 /// State: <c>connectingPolls</c> (status reads per session that still say connecting), <c>server</c> (connected,
 /// needs-auth, failed, disabled), <c>mode</c> (ok, wrong-arguments, wrong-tool, no-tool, tool-error, hang, crash, lookup,
-/// unasked-tool, preallowed, no-call-id, slow-cancel), <c>agentName</c>, and the flags <c>stickyMode</c> (setting the
-/// mode changes nothing), <c>hangFork</c> (a fork is never answered) and <c>slowInitialize</c> (initialize takes 3 s).
+/// lookup-no-id, unasked-tool, preallowed, no-call-id, slow-cancel, late-permission, extra-request), <c>agentName</c>, and
+/// the flags <c>stickyMode</c> (setting the mode changes nothing), <c>hangFork</c> (a fork is never answered),
+/// <c>reuseForkId</c> (a fork answers with the id <c>s2</c>) and <c>slowInitialize</c> (initialize takes 3 s).
 /// </summary>
 internal static class ConnectorFake {
 	private const string ClaudeAdapter = "@agentclientprotocol/claude-agent-acp";
@@ -50,14 +51,14 @@ internal static class ConnectorFake {
 						break;
 					}
 				case "session/new":
-					Respond(id, Open($"cwd={parameters.GetProperty("cwd").GetString()}", parameters));
+					Respond(id, Open($"cwd={parameters.GetProperty("cwd").GetString()}", parameters, null));
 					break;
 				case "session/fork":
 					if (Flag(state, "hangFork")) {
 						Log("fork held");
 						break;
 					}
-					Respond(id, Open($"from={parameters.GetProperty("sessionId").GetString()}", parameters));
+					Respond(id, Open($"from={parameters.GetProperty("sessionId").GetString()}", parameters, Flag(state, "reuseForkId") ? "s2" : null));
 					break;
 				case "session/set_config_option": {
 						var session = Sessions[parameters.GetProperty("sessionId").GetString()!];
@@ -74,6 +75,10 @@ internal static class ConnectorFake {
 						var session = Sessions[parameters.GetProperty("sessionId").GetString()!];
 						Log($"cancel {session.Id}");
 						if (session.Pending is not { } pending) break;
+						if (Text(state, "mode", "ok") == "late-permission") {
+							RequestPermission(session, "mcp__fake__echo", "fake: echo", JsonNode.Parse(session.Input)!, removeId: false);
+							break;
+						}
 						if (Text(state, "mode", "ok") != "slow-cancel") {
 							End(session, pending, "cancelled");
 							break;
@@ -96,8 +101,8 @@ internal static class ConnectorFake {
 		}
 	}
 
-	private static JsonObject Open(string origin, JsonElement parameters) {
-		var session = new Session($"s{++_nextSession}");
+	private static JsonObject Open(string origin, JsonElement parameters, string? reused) {
+		var session = new Session(reused ?? $"s{++_nextSession}");
 		Sessions[session.Id] = session;
 		Log($"open {session.Id} {origin}");
 		if (parameters.TryGetProperty("_meta", out var meta) && meta.TryGetProperty("claudeCode", out var claude)
@@ -126,12 +131,18 @@ internal static class ConnectorFake {
 			Console.Error.WriteLine("fake connector helper crashed");
 			Environment.Exit(3);
 		}
-		if (mode is "hang" or "slow-cancel") return;
 		var input = JsonNode.Parse(text[(text.IndexOf("\n\n", StringComparison.Ordinal) + 2)..])!;
 		session.Input = input.ToJsonString();
-		if (mode == "lookup") {
-			Update(session, ToolCall("lookup-1", "ToolSearch", "Search tools", "pending", new JsonObject()));
-			Update(session, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "lookup-1", ["status"] = "completed" });
+		if (mode is "hang" or "slow-cancel" or "late-permission") return;
+		if (mode is "lookup" or "lookup-no-id") {
+			var lookup = ToolCall("lookup-1", "ToolSearch", "Search tools", "pending", new JsonObject());
+			var done = new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "lookup-1", ["status"] = "completed" };
+			if (mode == "lookup-no-id") {
+				lookup.Remove("toolCallId");
+				done.Remove("toolCallId");
+			}
+			Update(session, lookup);
+			Update(session, done);
 		}
 		if (mode == "unasked-tool") {
 			Update(session, ToolCall("bash-1", "Bash", "ls", "pending", new JsonObject()));
@@ -147,10 +158,15 @@ internal static class ConnectorFake {
 			Complete(session);
 			return;
 		}
+		RequestPermission(session, tool, title, rawInput, removeId: mode == "no-call-id");
+		if (mode == "extra-request") RequestPermission(session, tool, title, new JsonObject { ["wrong"] = true }, removeId: false);
+	}
+
+	private static void RequestPermission(Session session, string tool, string title, JsonNode rawInput, bool removeId) {
 		var toolCall = ToolCall($"call-{session.Id}", tool, title, "pending", rawInput);
 		toolCall.Remove("sessionUpdate");
 		toolCall.Remove("status");
-		if (mode == "no-call-id") toolCall.Remove("toolCallId");
+		if (removeId) toolCall.Remove("toolCallId");
 		long request = Interlocked.Increment(ref _nextRequest);
 		Permissions[request] = session.Id;
 		Write(new JsonObject {

@@ -8,21 +8,34 @@ namespace Weavie.Core.Scripts;
 // output tail; the loop itself never faults.
 internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environment, ArmedScript script) {
 	private readonly CancellationTokenSource _cancel = new();
-	private Task _loop = Task.CompletedTask;
+	private int _ended;
 	private volatile bool _stopping;
 
-	public void Start(DateTimeOffset due) => _loop = Task.Run(() => LoopAsync(due, _cancel.Token));
+	/// <summary>The script this runner runs.</summary>
+	public ArmedScript Script => script;
 
-	// Kills a live run and ends the loop. A stop records the run as Stopped; a pause leaves it open, so a reload marks it interrupted.
+	/// <summary>Once the loop, and the loop of the runner it followed, are over; never faults.</summary>
+	public Task Completion { get; private set; } = Task.CompletedTask;
+
+	// Waits out <paramref name="predecessor"/>, the last runner of the same name, so two runs of one name never overlap.
+	public void Start(DateTimeOffset due, Task predecessor) => Completion = Task.Run(async () => {
+		await predecessor.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+		await LoopAsync(due, _cancel.Token).ConfigureAwait(false);
+	});
+
+	// Kills a live run and ends the loop; later calls only wait. A stop records the run as Stopped; a pause leaves it
+	// open, so a reload marks it interrupted.
 	public async Task EndAsync(bool stop) {
-		_stopping = stop;
-		await _cancel.CancelAsync().ConfigureAwait(false);
-		await _loop.ConfigureAwait(false);
-		_cancel.Dispose();
+		if (Interlocked.Exchange(ref _ended, 1) == 0) {
+			_stopping = stop;
+			await _cancel.CancelAsync().ConfigureAwait(false);
+		}
+		await Completion.ConfigureAwait(false);
 	}
 
 	private async Task LoopAsync(DateTimeOffset due, CancellationToken ct) {
 		try {
+			ct.ThrowIfCancellationRequested();
 			await DelayUntilAsync(due, ct).ConfigureAwait(false);
 			while (await RunAsync(ct).ConfigureAwait(false) is { } next) await DelayUntilAsync(next, ct).ConfigureAwait(false);
 		} catch (OperationCanceledException) when (ct.IsCancellationRequested) {
@@ -64,7 +77,7 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 	}
 
 	// Runs the child with a fresh credential: the run's record, where the script goes next, and why it failed.
-	private async Task<(ScriptRun Run, ScriptState State, string? Failure)> LaunchAsync(DateTimeOffset started, RunLog log, CancellationToken ct) {
+	private async Task<(ScriptRun Run, ScriptState State, ScriptFailure? Failure)> LaunchAsync(DateTimeOffset started, RunLog log, CancellationToken ct) {
 		var output = new ScriptOutputTail();
 		using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(script.TimeLimitSeconds), environment.Time);
 		using var run = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
@@ -95,7 +108,8 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 		}
 
 		string text = output.Text();
-		if (failure is not null) log.Note(FailureWake(failure, output, text));
+		// The run's record keeps its output once; only the wake the agent reads carries it too.
+		if (failure is not null) log.Note(Failed(failure));
 		var (calls, wakes) = log.Taken();
 		var ended = new ScriptRun {
 			Started = started,
@@ -110,14 +124,16 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 		var state = failure is not null ? ScriptState.Failed
 			: outcome == ScriptRunOutcome.Succeeded && script.IntervalSeconds is not null ? ScriptState.Armed
 			: ScriptState.Done;
-		return (ended, state, failure);
+		return (ended, state, failure is null ? null : new ScriptFailure(failure, FailureWake(failure, output, text)));
 	}
+
+	private string Failed(string failure) => $"Script '{script.Name}' failed: {failure}; it is stopped.";
 
 	private string FailureWake(string failure, ScriptOutputTail output, string text) {
 		string shown = text.Length == 0 ? "It printed nothing."
 			: output.DroppedBytes > 0 ? $"Last 64 KB of {Size(output.DroppedBytes + ScriptOutputTail.Capacity)}:\n{text}"
 			: $"Its output:\n{text}";
-		return $"Script '{script.Name}' failed: {failure}; it is stopped.\n\n{shown}";
+		return $"{Failed(failure)}\n\n{shown}";
 	}
 
 	private Task DelayUntilAsync(DateTimeOffset due, CancellationToken ct) {
@@ -156,3 +172,6 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 		}
 	}
 }
+
+/// <summary>Why a run failed, and the wake that tells the agent, with the run's output.</summary>
+internal sealed record ScriptFailure(string Reason, string Wake);

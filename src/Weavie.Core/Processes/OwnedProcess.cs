@@ -4,22 +4,24 @@ namespace Weavie.Core.Processes;
 
 /// <summary>
 /// A redirected child whose macOS session is isolated before its lifetime is exposed to callers. A child started with
-/// <see cref="StartGroup"/> leads a process group of its own (a Unix session, a Windows job) that ends with it.
+/// <see cref="StartGroup"/> leads a process group of its own (a Unix session, a Windows job).
 /// </summary>
 public sealed partial class OwnedProcess : IDisposable {
 	private readonly Process? _managed;
 	private readonly bool _group;
+	private readonly bool _endsWithLeader;
 	private readonly WindowsJob? _job;
 	private readonly Lock _gate = new();
 	private readonly TaskCompletionSource<int> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-	private OwnedProcess(Process process) : this(process, null) {
+	private OwnedProcess(Process process) : this(process, null, endsWithLeader: false) {
 	}
 
-	private OwnedProcess(Process process, WindowsJob? job) {
+	private OwnedProcess(Process process, WindowsJob? job, bool endsWithLeader) {
 		_managed = process;
 		_job = job;
 		_group = job is not null;
+		_endsWithLeader = endsWithLeader;
 		Id = process.Id;
 		StandardInput = process.StartInfo.RedirectStandardInput ? process.StandardInput : StreamWriter.Null;
 		StandardOutput = process.StandardOutput;
@@ -28,39 +30,44 @@ public sealed partial class OwnedProcess : IDisposable {
 	}
 
 	/// <summary>Starts a child with redirected output; macOS uses an atomic native spawn into a new session.</summary>
-	public static OwnedProcess Start(ProcessStartInfo info) => Start(info, group: false);
+	public static OwnedProcess Start(ProcessStartInfo info) => Start(info, group: false, endsWithLeader: false);
 
 	/// <summary>
-	/// Starts a child that leads a process group of its own: when the child exits, or <see cref="KillGroup"/> runs,
-	/// every process still in the group is killed, including descendants that outlived their parent. A descendant that
-	/// starts a session of its own leaves the group.
+	/// Starts a child that leads a process group of its own: <see cref="KillGroup"/> kills every process still in it,
+	/// including descendants that outlived their parent, and so does the child's exit when
+	/// <paramref name="endsWithLeader"/> is set. A descendant that starts a session of its own leaves the group.
 	/// </summary>
-	public static OwnedProcess StartGroup(ProcessStartInfo info) => Start(info, group: true);
+	public static OwnedProcess StartGroup(ProcessStartInfo info, bool endsWithLeader) => Start(info, group: true, endsWithLeader);
 
-	private static OwnedProcess Start(ProcessStartInfo info, bool group) {
+	private static OwnedProcess Start(ProcessStartInfo info, bool group, bool endsWithLeader) {
 		ArgumentNullException.ThrowIfNull(info);
 		if (info.UseShellExecute || !info.RedirectStandardOutput || !info.RedirectStandardError) {
 			throw new ArgumentException("Owned children require shell execution disabled and stdout/stderr redirected.", nameof(info));
 		}
-		var child = OperatingSystem.IsWindows() ? StartWindows(info, group) : StartUnix(info, group);
+		var child = OperatingSystem.IsWindows() ? StartWindows(info, group, endsWithLeader) : StartUnix(info, group, endsWithLeader);
 		Console.WriteLine($"[process] started host={Environment.ProcessId} child={child.Id} executable={info.FileName}");
 		return child;
 	}
 
-	// The job is assigned as soon as the child exists; cmd.exe starts nothing before it has read its script.
-	private static OwnedProcess StartWindows(ProcessStartInfo info, bool group) {
-		var process = Process.Start(info) ?? throw new IOException($"Could not start '{info.FileName}'.");
-		if (!group) return new OwnedProcess(process);
-		var job = WindowsJob.Create();
+	// The job exists before the child, and the child is assigned to it as soon as it exists; one that can't be is
+	// killed. Process.Start can't start a child suspended, so a descendant started in that gap is outside the job.
+	private static OwnedProcess StartWindows(ProcessStartInfo info, bool group, bool endsWithLeader) {
+		if (!group) return new OwnedProcess(Process.Start(info) ?? throw new IOException($"Could not start '{info.FileName}'."));
+		var job = WindowsJob.Create(killOnClose: endsWithLeader);
+		Process? process = null;
 		try {
+			process = Process.Start(info) ?? throw new IOException($"Could not start '{info.FileName}'.");
 			job.Assign(process.Handle);
 		} catch {
+			job.Terminate();
 			job.Dispose();
-			process.Kill(entireProcessTree: true);
-			process.Dispose();
+			if (process is not null) {
+				process.Kill(entireProcessTree: true);
+				process.Dispose();
+			}
 			throw;
 		}
-		return new OwnedProcess(process, job);
+		return new OwnedProcess(process, job, endsWithLeader);
 	}
 
 	/// <summary>The owned child's process id.</summary>
@@ -129,7 +136,7 @@ public sealed partial class OwnedProcess : IDisposable {
 			await process.WaitForExitAsync().ConfigureAwait(false);
 			lock (_gate) {
 				if (_job is { } job) {
-					job.Terminate();
+					if (_endsWithLeader) job.Terminate();
 					job.Dispose();
 				}
 				_exit.TrySetResult(process.ExitCode);

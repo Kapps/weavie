@@ -95,7 +95,8 @@ root, CLI directory, kept-run count) and an `IScriptHost`. Tests build it throug
 - **Rows.** `AcpConversation.ApplyDirect` builds the rows `ClaimBlock` builds (`AcpConversation.Blocks.cs:29-47`,
   one shared helper) with no tool row: item id `script-block:<blockId>`, turn id `TurnId()`
   (`AcpConversation.cs:241`). An update carries no rows.
-- **Safety.** A script's channel refuses once its credential is revoked. `ApplyDirect` refuses unless the
+- **Safety.** A script's channel refuses a call that starts after its credential's revocation began, and the
+  revocation waits for the calls already admitted, so no block lands once it returns. `ApplyDirect` refuses unless the
   conversation is ready and no rewind is staged; `CommitBlock` takes the transition gate and rechecks `Publishing`
   and the block rules (`AcpConversationPort.cs:27-33`).
 
@@ -116,9 +117,9 @@ root, CLI directory, kept-run count) and an `IScriptHost`. Tests build it throug
 - **Overlap.** A tick during a live run is skipped. The first skip in a run queues one wake.
 - **Process group.** Each run leads a process group of its own: a Unix session (`posix_spawn` with `SETSID` on
   Linux, the native spawn on macOS) or a Windows job. The run ends when the shell exits, and the group is killed then,
-  so nothing it started outlives the run; Stop, the time limit, `/clear`, unload and delete kill the group too. A
-  process that starts a session of its own leaves the group; one holding the output pipes keeps the run going until
-  its time limit or a Stop, which stop waiting for the pipes.
+  so nothing it started outlives the run; Stop, the time limit, `/clear`, unload and delete kill the group too. Once
+  the group is killed the run takes what is buffered in its pipes and stops reading, so a process that started a
+  session of its own, and left the group, never holds the run.
 - **Time limit.** Passing it kills the process group; the script ends Failed with "passed its N s limit".
 - **Limits.** An interval or time limit is at most 4,294,967 s (about 49 days), the longest a timer takes; more is
   refused at arm with that limit.
@@ -129,17 +130,19 @@ root, CLI directory, kept-run count) and an `IScriptHost`. Tests build it throug
 - **Kept runs.** Setting `scripts.keptRuns`, default 10. The tab header says "Keeps the last N runs". The same
   number bounds ended scripts: every live script and the most recent `scripts.keptRuns` ended ones are kept.
 - **Shell.** `/bin/sh -c <text>` on Unix. `cmd /c` takes one line, so on Windows the text is written to
-  `scripts/<id>.cmd` under the workspace folder before each run, after a first line `@cd /d "<worktree>"` with `%`
-  doubled. cmd runs from that folder and is given only the file's bare name, so it never parses the user's path as
-  command text. The stored text stays the source of truth.
+  `scripts/<id>.cmd` under the workspace folder before each run, in UTF-8 after `@chcp 65001 >nul` (cmd reads a
+  batch file in the console code page) and `@cd /d "%WEAVIE_SCRIPT_WORKTREE%"`. The worktree comes from the
+  environment, so no path is written in a code page, and cmd runs from that folder given only the file's bare name,
+  so it never parses the user's path as command text. The stored text stays the source of truth.
 - **Script size.** At most 64 KiB, refused in the `armScript` result.
 - **Folder and environment.** The session's worktree; the host's environment plus the two variables and the PATH
   entry. Stdin is closed.
 - **Saved state.** `armed-scripts.json`: each script's id, name, description, text, interval, time limit, arming
   turn, state, failure, next run time and kept runs (times, exit code, outcome, output, dropped bytes, calls,
   wakes), plus `pendingWakes`. Written on arm, stop, run end and wake; a failure and its wake are one write.
-- **Replacing.** Arming a live name stops the old script and waits for its run to end before the new one starts.
-  Arming and ending run one at a time.
+- **Replacing.** Arming a name stops the old script and drops its wakes. The arm does not wait for the old run:
+  the new script's first run waits for the last runner of that name to end, so two runs of one name never overlap,
+  a caller that stops waiting changes nothing, and a script can re-arm itself.
 - **Re-arm.** On load an Armed script runs at its saved next time, or at once if that has passed (one catch-up
   run). A run with no end time is marked "interrupted by restart" and is not a failure.
 - **States.** Armed, Running, Failed, Stopped, Done (a `once` script that exited 0). Arming a name already live
@@ -153,10 +156,12 @@ root, CLI directory, kept-run count) and an `IScriptHost`. Tests build it throug
 - **Pane.** The row is headed **Script: name**. The prompt carries a guidance block as session messages do: this
   came from your armed script, not from the user.
 - **Delivery.** `IdleTurnDelivery` over Idle and Waiting (`HostSession.Workflow.cs:31`). The send reads the saved
-  `pendingWakes`, submits all of them as one turn with a section per script, and removes those wakes by id only once
-  the agent has accepted the turn; a terminal whose child is not running fails the send and the wakes stay saved.
-- **Ownership.** A wake carries its script's id. It is saved only while that script is live, and ending a script
-  (Stop, Rewind, `/clear`, replacement) drops its pending wakes.
+  `pendingWakes` no other delivery has claimed, submits them as one turn with a section per script, and removes
+  them by id only once the agent has accepted the turn. A send that fails (a terminal whose child is not running or
+  did not take every byte) returns them unclaimed and is tried again at the next status change.
+- **Ownership.** A wake carries its script's id and arming turn. It is saved only while that script is live, and
+  ending a script (Stop, `/clear`, replacement) drops its pending wakes; a Rewind drops every wake whose arming turn
+  it cuts, so a row pruned since leaves none behind.
   `IdleTurnDelivery` keeps only the newest item (`IdleTurnDelivery.cs:24`), so its item carries no data.
 - **Weavie's own wakes.** Failure and overlap use the same queue: "Script 'x' failed: exit 2 after 3 s; it is
   stopped", then the output tail.

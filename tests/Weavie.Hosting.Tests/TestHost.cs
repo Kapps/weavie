@@ -888,9 +888,10 @@ internal sealed class NoopTerminal : ITerminal {
 		_ = Exited;
 	}
 
-	public void Write(byte[] data) {
+	public bool Write(byte[] data) {
 		WriteCount++;
 		Writes.Add(data);
+		return true;
 	}
 
 	public void Resize(int columns, int rows) {

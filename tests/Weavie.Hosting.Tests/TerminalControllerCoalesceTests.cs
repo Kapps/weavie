@@ -58,6 +58,16 @@ public sealed class TerminalControllerCoalesceTests {
 		Assert.Equal("The agent's terminal is not running, so the turn was not sent.", refused.Message);
 	}
 
+	[Fact]
+	public void AnAgentTurnTheChildDidNotTake_FailsInsteadOfCountingAsSent() {
+		using var h = new Harness("claude", withScrollback: false);
+		h.Controller.OnReady(80, 24);
+		h.Launcher.LastTerminal!.Dispose();
+
+		Assert.False(h.Controller.TryWrite("x"u8.ToArray()));
+		Assert.Throws<InvalidOperationException>(() => h.Controller.WriteAgentTurn(["wake"]));
+	}
+
 	private static string DecodeData(JsonElement message) =>
 		Encoding.UTF8.GetString(Convert.FromBase64String(message.GetProperty("dataB64").GetString()!));
 

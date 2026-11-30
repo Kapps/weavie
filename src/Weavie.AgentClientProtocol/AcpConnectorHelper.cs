@@ -56,13 +56,15 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 		bool cold = Volatile.Read(ref _started) is null;
 		try {
 			var (root, profile, process) = await StartedAsync(limit.Token).ConfigureAwait(false);
+			// The base is held only for each status read, so a connector that never comes holds no other call back.
+			if (!Found(request.Tool)) {
+				await AcpConnectorTurn.ReadyAsync(profile, request, token => BaseStatusAsync(root, profile, token), limit.Token, ct).ConfigureAwait(false);
+			}
 			await _base.WaitAsync(limit.Token).ConfigureAwait(false);
-			bool inBase;
+			bool inBase = !Found(request.Tool);
 			AcpConnectorSession session;
 			try {
-				lock (_gate) inBase = !_found.Contains(request.Tool);
-				session = inBase ? root : await AcpConnectorSession.OpenAsync(
-					process, endpoint => endpoint.ForkFromAsync(root.Endpoint, SessionParameters(profile.Dialect)), profile, limit.Token).ConfigureAwait(false);
+				session = inBase ? root : await OpenForkAsync(root, profile, process, limit.Token, ct).ConfigureAwait(false);
 			} catch {
 				_base.Release();
 				throw;
@@ -70,7 +72,8 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 			if (!inBase) _base.Release();
 			var turn = new AcpConnectorTurn(session, profile, request, inBase);
 			try {
-				return await turn.RunAsync(cold || inBase, limit.Token, ct).ConfigureAwait(false);
+				if (!inBase) await AcpConnectorTurn.ReadyAsync(profile, request, token => profile.Dialect.StatusAsync(session, token), limit.Token, ct).ConfigureAwait(false);
+				return await turn.RunAsync(cold || inBase, limit.Token).ConfigureAwait(false);
 			} finally {
 				if (turn.Found) lock (_gate) _found.Add(request.Tool);
 				if (inBase) _ = ReleaseBaseAsync(root);
@@ -102,6 +105,33 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 		} catch (Exception ex) when (ex is (IOException or InvalidOperationException) and not AcpRequestException) {
 			Fail(ex);
 			throw new ConnectorException(Exited());
+		}
+	}
+
+	private bool Found(string tool) {
+		lock (_gate) return _found.Contains(tool);
+	}
+
+	private async Task<IReadOnlyList<ConnectorServer>> BaseStatusAsync(AcpConnectorSession root, AcpConnectorProfile profile, CancellationToken ct) {
+		await _base.WaitAsync(ct).ConfigureAwait(false);
+		try {
+			return await profile.Dialect.StatusAsync(root, ct).ConfigureAwait(false);
+		} finally {
+			_ = ReleaseBaseAsync(root);
+		}
+	}
+
+	// The connection opens one session at a time, so a fork the agent leaves unanswered past the call's deadline blocks
+	// every later open: the helper is retired, and the next call builds a new one.
+	private async Task<AcpConnectorSession> OpenForkAsync(
+		AcpConnectorSession root, AcpConnectorProfile profile, AcpProcess process, CancellationToken limit, CancellationToken caller) {
+		Task<System.Text.Json.JsonElement>? forking = null;
+		try {
+			return await AcpConnectorSession.OpenAsync(process, endpoint => forking = endpoint.ForkFromAsync(root.Endpoint, SessionParameters(profile.Dialect)),
+				profile, limit).ConfigureAwait(false);
+		} catch (OperationCanceledException) when (!caller.IsCancellationRequested && forking is { IsCompleted: false }) {
+			Fail(new TimeoutException($"{_definition.Name} did not open a session within the call's limit."));
+			throw;
 		}
 	}
 

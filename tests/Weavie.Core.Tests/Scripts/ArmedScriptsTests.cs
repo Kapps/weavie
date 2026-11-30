@@ -127,7 +127,7 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 			NextRun = null,
 			Runs = [run],
 		};
-		store.Save(new ArmedScriptsDocument([script], [new ScriptWake("w1", "id1", "n", "look")]));
+		store.Save(new ArmedScriptsDocument([script], [new ScriptWake("w1", "id1", "n", 4, "look")]));
 
 		var loaded = new ArmedScriptStore(new LocalFileSystem(), _fixture.StorePath).Document;
 
@@ -136,7 +136,7 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 		Assert.Equal(run with { Calls = back.Runs[0].Calls, Wakes = back.Runs[0].Wakes }, back.Runs[0]);
 		Assert.Equal(run.Calls, back.Runs[0].Calls);
 		Assert.Equal(run.Wakes, back.Runs[0].Wakes);
-		Assert.Equal(new ScriptWake("w1", "id1", "n", "look"), Assert.Single(loaded.PendingWakes));
+		Assert.Equal(new ScriptWake("w1", "id1", "n", 4, "look"), Assert.Single(loaded.PendingWakes));
 	}
 
 	[Fact]
@@ -181,7 +181,7 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 
 		var second = await _fixture.ArmAsync("chart", 30, 30);
 
-		Assert.True(running.Exit.Task.IsCanceled);
+		await Wait.UntilAsync(() => running.Exit.Task.IsCanceled);
 		Assert.Equal(second.Id, _fixture.Script("chart").Id);
 		Assert.NotEqual(first.Id, second.Id);
 		Assert.Equal(second.Id, (await _fixture.Process.NextAsync()).Launch.ScriptId);
@@ -214,16 +214,89 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 		var running = await _fixture.Process.NextAsync();
 		_fixture.Process.HoldKills = true;
 
-		var arming = _fixture.ArmAsync("chart", 30, 30);
+		var second = await _fixture.ArmAsync("chart", 30, 30);
 		await running.Killed.Task.WaitAsync(TimeSpan.FromSeconds(5));
 		await Task.Delay(100);
 
-		Assert.False(arming.IsCompleted);
 		Assert.True(_fixture.Process.Idle);
 		_fixture.Process.HoldKills = false;
 		running.Exit.SetCanceled();
-		var second = await arming;
 		Assert.Equal(second.Id, (await _fixture.Process.NextAsync()).Launch.ScriptId);
+	}
+
+	[Fact]
+	public async Task AnArmingCallerThatStopsWaiting_StillLeavesNoTwoRunsOfOneName() {
+		await _fixture.ArmAsync("chart", 60, 30);
+		var running = await _fixture.Process.NextAsync();
+		_fixture.Process.HoldKills = true;
+		using var gaveUp = new CancellationTokenSource();
+		var stopping = _fixture.Scripts.StopAsync(_fixture.Script("chart").Id, gaveUp.Token);
+		await running.Killed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+		await gaveUp.CancelAsync();
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopping);
+
+		var second = await _fixture.ArmAsync("chart", 30, 30);
+		await Task.Delay(100);
+
+		Assert.True(_fixture.Process.Idle);
+		_fixture.Process.HoldKills = false;
+		running.Exit.SetCanceled();
+		Assert.Equal(second.Id, (await _fixture.Process.NextAsync()).Launch.ScriptId);
+	}
+
+	[Fact]
+	public async Task AScriptReArmingItsOwnName_InstallsItsSuccessor() {
+		var first = await _fixture.ArmAsync("self", 60, 30);
+		var running = await _fixture.Process.NextAsync();
+
+		using var armed = await _fixture.CallAsync(running.Launch.Token, "armScript",
+			"""{"name":"self","description":"re-armed","script":"echo again","interval":30,"timeLimitSeconds":30}""");
+
+		Assert.False(ScriptFixture.IsError(armed));
+		var next = await _fixture.Process.NextAsync();
+		Assert.NotEqual(first.Id, next.Launch.ScriptId);
+		Assert.Equal(("re-armed", ScriptState.Running), (_fixture.Script("self").Description, _fixture.Script("self").State));
+	}
+
+	[Fact]
+	public async Task ReArmingAFailedScript_DropsTheWakeItsFailureLeft() {
+		await _fixture.ArmAsync("build", null, 30);
+		(await _fixture.Process.NextAsync()).End(2);
+		await Wait.UntilAsync(() => _fixture.Scripts.PendingWakes().Count == 1);
+
+		await _fixture.ArmAsync("build", null, 30);
+
+		Assert.Empty(_fixture.Scripts.PendingWakes());
+	}
+
+	[Fact]
+	public async Task ARewind_DropsTheWakesOfScriptsItCuts_EvenOnceTheirRowsArePruned() {
+		using (var one = JsonDocument.Parse("1")) _fixture.Settings.Set(ScriptSettings.KeptRuns, one.RootElement);
+		_fixture.Host.Turn = 3;
+		await _fixture.ArmAsync("late", null, 30);
+		(await _fixture.Process.NextAsync()).End(2);
+		await Wait.UntilAsync(() => _fixture.Scripts.PendingWakes().Count == 1);
+		await _fixture.ArmAsync("other", null, 30);
+		(await _fixture.Process.NextAsync()).End(0);
+		await Wait.UntilAsync(() => _fixture.Scripts.Snapshot() is [{ Name: "other", State: ScriptState.Done }]);
+
+		await _fixture.Scripts.EndArmedFromAsync(2, CancellationToken.None);
+
+		Assert.Empty(_fixture.Scripts.PendingWakes());
+	}
+
+	[Fact]
+	public async Task AWakeDelivery_ClaimsItsBatch_SoASecondDeliveryNeverResendsIt_UntilItIsUnclaimed() {
+		var script = await _fixture.ArmAsync("poll", 60, 30);
+		await _fixture.Process.NextAsync();
+		Assert.True(_fixture.Scripts.Wake(script, "one"));
+
+		var claimed = _fixture.Scripts.ClaimWakes();
+		Assert.True(_fixture.Scripts.Wake(script, "two"));
+
+		Assert.Equal(["two"], _fixture.Scripts.ClaimWakes().Select(wake => wake.Text));
+		_fixture.Scripts.Unclaim(claimed);
+		Assert.Equal(["one"], _fixture.Scripts.ClaimWakes().Select(wake => wake.Text));
 	}
 
 	[Theory]

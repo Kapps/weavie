@@ -15,7 +15,8 @@ public sealed partial class HostCore {
 				string? id = JsonSerializer.Deserialize(argsJson ?? "{}", WireJson.Default.ScriptIdMessage)?.Id;
 				if (string.IsNullOrEmpty(id)) return CommandResult.Failure("Stop Script needs the script's 'id'.");
 				return await session.Scripts.StopAsync(id, ct).ConfigureAwait(false)
-					? CommandResult.Success("Stopped the script.")
+					// The script's row and tab show it stopped; a toast would cover the tab it was stopped from.
+					? CommandResult.Success()
 					: CommandResult.Failure($"No live script has id '{id}'.");
 			} catch (Exception ex) when (ex is JsonException or ScriptException) {
 				return CommandResult.Failure(ex.Message);

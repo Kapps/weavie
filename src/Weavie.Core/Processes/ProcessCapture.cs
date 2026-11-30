@@ -41,9 +41,10 @@ public static class ProcessCapture {
 
 	/// <summary>
 	/// Runs <paramref name="request"/> to completion, handing <paramref name="sink"/> each chunk of output as it
-	/// arrives. The child leads a process group of its own: the run ends when the child exits, and everything it left
-	/// running then is killed. If <paramref name="ct"/> fires first the whole group is killed, the sink is handed nothing
-	/// more, and an <see cref="OperationCanceledException"/> is thrown.
+	/// arrives. The child leads a process group of its own. The run ends once the child has exited and its output is
+	/// read: to its end, or, when <see cref="ProcessCaptureRequest.GroupEndsOnExit"/> kills what the child left running,
+	/// up to what the group wrote. If <paramref name="ct"/> fires first the whole group is killed, what it wrote is
+	/// handed over, and an <see cref="OperationCanceledException"/> is thrown. A failure to read the output is thrown.
 	/// </summary>
 	public static async Task<ProcessExit> RunAsync(ProcessCaptureRequest request, IProcessOutputSink sink, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(request);
@@ -57,35 +58,38 @@ public static class ProcessCapture {
 			: null;
 		OwnedProcess process;
 		try {
-			process = OwnedProcess.StartGroup(StartInfo(request));
+			process = OwnedProcess.StartGroup(StartInfo(request), request.GroupEndsOnExit);
 		} catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException) {
 			return new ProcessExit(-1, ex);
 		}
 
 		using (process) {
-			// A pipe read is not interruptible, so the pumps take no token: killing the group closes the pipes. Draining
-			// stdout and stderr together is the point of this type — reading one at a time, or only after the child
-			// exits, deadlocks as soon as the other's buffer fills. A process that left the group can hold a pipe open,
-			// so the wait for the pumps observes the token and an abandoned pump delivers nothing more.
+			// A pipe read is not interruptible, so the pumps take no token. Draining stdout and stderr together is the
+			// point of this type — reading one at a time, or only after the child exits, deadlocks as soon as the other's
+			// buffer fills. A process outside the group can hold a pipe open, so no wait counts on the pipe's end alone.
 			var stdin = FeedAsync(process.StandardInput, request.StandardInput);
 			var delivery = new Delivery(sink);
-			var output = Task.WhenAll(
-				PumpAsync(process.StandardOutput.BaseStream, ProcessOutputStream.Out, delivery),
-				PumpAsync(process.StandardError.BaseStream, ProcessOutputStream.Error, delivery));
+			Pump[] pumps = [
+				new(process.StandardOutput.BaseStream, ProcessOutputStream.Out, delivery),
+				new(process.StandardError.BaseStream, ProcessOutputStream.Error, delivery),
+			];
 			try {
 				await process.WaitForExitAsync(ct).ConfigureAwait(false);
-				await output.WaitAsync(ct).ConfigureAwait(false);
+				await (request.GroupEndsOnExit ? SettleAsync(pumps) : Task.WhenAll(pumps.Select(pump => pump.Completion))).WaitAsync(ct).ConfigureAwait(false);
+				await stdin.WaitAsync(ct).ConfigureAwait(false);
 			} catch (OperationCanceledException) {
 				KillGroup(process);
 				await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-				delivery.Seal();
+				await SettleAsync(pumps).ConfigureAwait(false);
 				throw;
+			} finally {
+				delivery.Seal();
 			}
-
-			await stdin.ConfigureAwait(false);
 			return new ProcessExit(process.ExitCode, null);
 		}
 	}
+
+	private static Task SettleAsync(Pump[] pumps) => Task.WhenAll(pumps.Select(pump => pump.SettleAsync()));
 
 	/// <summary>Blocking <see cref="RunAsync(ProcessCaptureRequest, CancellationToken)"/>, for the synchronous call sites that own a child end to end.</summary>
 	public static ProcessCaptureResult Run(ProcessCaptureRequest request, CancellationToken ct) =>
@@ -115,38 +119,77 @@ public static class ProcessCapture {
 	}
 
 	// A child that exits before its input lands leaves a broken pipe, and it is already gone: its exit code and
-	// output are the answer, not the failed write.
+	// output are the answer, not the failed write. A run that stops waiting abandons the write; it bypasses the
+	// writer, so disposing the writer never meets a write in progress.
 	private static async Task FeedAsync(StreamWriter stdin, string content) {
 		try {
-			await stdin.WriteAsync(content).ConfigureAwait(false);
+			await stdin.BaseStream.WriteAsync(Utf8.GetBytes(content)).ConfigureAwait(false);
 			stdin.Close();
-		} catch (IOException) {
+		} catch (Exception ex) when (ex is IOException or ObjectDisposedException) {
 		}
 	}
 
-	// An abandoned pump ends when the last holder of its pipe closes it, or reads from a pipe already disposed.
-	private static async Task PumpAsync(Stream pipe, ProcessOutputStream stream, Delivery delivery) {
-		byte[] buffer = new byte[81920];
-		int read;
-		try {
-			while ((read = await pipe.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false)) > 0) {
-				delivery.Write(stream, buffer.AsSpan(0, read));
+	// Reads one output pipe into the delivery. Settling ends it once the pipe holds nothing unread while it waits
+	// in a read, so what the group wrote is handed over and a holder outside the group is not waited for.
+	private sealed class Pump {
+		private readonly Lock _gate = new();
+		private readonly Stream _pipe;
+		private readonly TaskCompletionSource _settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		private bool _reading;
+		private bool _settling;
+
+		public Pump(Stream pipe, ProcessOutputStream stream, Delivery delivery) {
+			_pipe = pipe;
+			Completion = RunAsync(stream, delivery);
+		}
+
+		// Once the pipe's last writer closed it and every byte was handed over.
+		public Task Completion { get; }
+
+		public Task SettleAsync() {
+			lock (_gate) {
+				_settling = true;
+				if (_reading && !PipeProbe.HasUnread(_pipe)) _settled.TrySetResult();
 			}
-		} catch (Exception ex) when (ex is ObjectDisposedException or IOException) {
+			return _settled.Task;
+		}
+
+		private async Task RunAsync(ProcessOutputStream stream, Delivery delivery) {
+			byte[] buffer = new byte[81920];
+			try {
+				while (true) {
+					lock (_gate) {
+						if (_settling && !PipeProbe.HasUnread(_pipe)) break;
+						_reading = true;
+					}
+					int read = await _pipe.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false);
+					lock (_gate) _reading = false;
+					if (read == 0) break;
+					delivery.Write(stream, buffer.AsSpan(0, read));
+				}
+			} catch (Exception ex) when (ex is ObjectDisposedException or IOException && delivery.Sealed) {
+				// The run gave up on this pipe and disposed it.
+			} catch (Exception ex) {
+				_settled.TrySetException(ex);
+				throw;
+			} finally {
+				_settled.TrySetResult();
+			}
 		}
 	}
 
-	// Serializes the two pumps' chunks into the sink until the run gives up on them.
+	// Serializes the two pumps' chunks into the sink until the run is over.
 	private sealed class Delivery(IProcessOutputSink sink) {
 		private readonly Lock _gate = new();
-		private bool _sealed;
+
+		public bool Sealed { get; private set; }
 
 		public void Write(ProcessOutputStream stream, ReadOnlySpan<byte> chunk) {
-			lock (_gate) if (!_sealed) sink.Write(stream, chunk);
+			lock (_gate) if (!Sealed) sink.Write(stream, chunk);
 		}
 
 		public void Seal() {
-			lock (_gate) _sealed = true;
+			lock (_gate) Sealed = true;
 		}
 	}
 

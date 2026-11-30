@@ -14,7 +14,7 @@ import {
 import { asideRefusal } from "../../agent/agent-controls-store";
 import type { ClientSession } from "../../bridge";
 import { isSelected } from "../../bridge";
-import { setContext } from "../../commands/context";
+import { evaluateWhen, setContext } from "../../commands/context";
 import { interfaceLine } from "../../fonts";
 import type { FileModelScope } from "../editor-host";
 import { normalizePath, repoRelativePath, samePath } from "../fs-path";
@@ -498,7 +498,8 @@ export function UnifiedReview(props: {
     setSelectedPath(null);
     // Through the virtualizer, so the jump replaces any scroll it is still settling toward a file.
     virtualizer.scrollToOffset(0);
-    scroller!.focus({ preventScroll: true });
+    // A request can settle after the tab mounts, long after it was made; the keyboard stays with a palette or dialog opened meanwhile.
+    if (evaluateWhen("!omnibarOpen && !modalOpen")) scroller!.focus({ preventScroll: true });
   };
   createEffect(() => {
     if (scroll() === undefined || !overviewRequested(props.session)) return;

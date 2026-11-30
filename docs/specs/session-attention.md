@@ -82,13 +82,15 @@ Presentation is the only layer allowed to consult focus and selection:
 | --- | --- | --- | --- |
 | yes | yes | no | no |
 | yes | no | yes | no |
-| no | either | yes | yes |
+| no | either | yes | first eligible event since leaving |
 
 The event has already reached and been processed by its owner before this policy runs. Suppression prevents
 redundant presentation; it never drops domain state.
 
 `windowFocused()` combines document focus, visibility, and native window focus where available. An
-unfocused event also sets a title badge, cleared when the window regains focus.
+unfocused event also sets a title badge. Each window makes at most one OS notification attempt across
+all its sessions while the user is away. Regaining focus clears the badge and allows a notification
+the next time the user leaves.
 
 ## Sound
 

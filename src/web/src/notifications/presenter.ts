@@ -1,6 +1,7 @@
 // OS-facing presentation for session attention: the Web Notification API in browser-hosted Weavie and
 // the local shell's native notification channel in desktop Weavie. See docs/specs/session-attention.md.
 
+import { createEffect, createRoot } from "solid-js";
 import {
   type AttentionKindName,
   hostConnection,
@@ -8,6 +9,7 @@ import {
   LOCAL_BACKEND_ID,
   registerHomeFeature,
 } from "../bridge";
+import { windowFocused } from "../chrome/window-state";
 import { dispatchCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import type { MessageFeature } from "../messaging/message-bus";
@@ -31,9 +33,14 @@ type NativePermission = "unavailable" | "notDetermined" | "granted" | "denied";
 // remembered by the browser itself; an explicit dismissal holds for the page's lifetime.
 let permissionPrompted = false;
 let nativePermissionPrompted = false;
+let awayNotification: AttentionEvent | undefined;
 
 /** Raises the OS notification for an attention event through the browser or native shell. */
 export function presentOsNotification(event: AttentionEvent): void {
+  if (awayNotification !== undefined) {
+    return;
+  }
+  awayNotification = event;
   if (!isBrowserHostedShell()) {
     void presentNativeNotification(event);
     return;
@@ -64,7 +71,7 @@ export function presentOsNotification(event: AttentionEvent): void {
 function show(event: AttentionEvent): void {
   const notification = new Notification(event.label, {
     body: event.body,
-    // Per-session tag coalesces repeat pings; renotify re-alerts on each. Silent: the pack player owns audio.
+    // A new absence can alert again even if the old notification is still in the tray.
     tag: `${event.backendId}:${event.slot}`,
     silent: true,
     renotify: true,
@@ -88,6 +95,9 @@ async function presentNativeNotification(event: AttentionEvent): Promise<void> {
       "permission",
       {},
     );
+    if (awayNotification !== event) {
+      return;
+    }
     if (permission === "granted") {
       await showNativeNotification(feature, event);
     } else if (permission === "notDetermined" && !nativePermissionPrompted) {
@@ -102,7 +112,7 @@ async function presentNativeNotification(event: AttentionEvent): Promise<void> {
             void feature
               .request<{ permission: NativePermission }>("requestPermission", {})
               .then(async ({ permission: requested }) => {
-                if (requested === "granted") {
+                if (requested === "granted" && awayNotification === event) {
                   await showNativeNotification(feature, event);
                 }
               })
@@ -163,4 +173,11 @@ export function setTitleBadge(on: boolean): void {
   document.title = on ? `● ${baseTitle}` : baseTitle;
 }
 
-window.addEventListener("focus", () => setTitleBadge(false));
+createRoot(() =>
+  createEffect(() => {
+    if (windowFocused()) {
+      awayNotification = undefined;
+      setTitleBadge(false);
+    }
+  }),
+);

@@ -1,4 +1,9 @@
+import { createSignal } from "solid-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("solid-js", () => import(["solid-js", "dist/solid.js"].join("/")));
+const [windowFocused, setWindowFocused] = createSignal(false);
+vi.mock("../chrome/window-state", () => ({ windowFocused }));
 
 const state = vi.hoisted(() => ({
   browserShell: false,
@@ -72,6 +77,8 @@ const event = {
 };
 
 beforeEach(() => {
+  setWindowFocused(true);
+  setWindowFocused(false);
   state.browserShell = false;
   request.mockReset();
   dispatchCommand.mockReset();
@@ -82,6 +89,43 @@ beforeEach(() => {
 });
 
 describe("OS notification presenter", () => {
+  it("admits one native notification across sessions until the window regains focus", async () => {
+    const permission = Promise.withResolvers<{ permission: string }>();
+    request.mockReturnValueOnce(permission.promise).mockResolvedValue({ shown: true });
+    const other = { ...event, backendId: "local", slot: "other" };
+
+    presentOsNotification(event);
+    presentOsNotification(other);
+    expect(request).toHaveBeenCalledTimes(1);
+
+    permission.resolve({ permission: "granted" });
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    presentOsNotification(other);
+    expect(request).toHaveBeenCalledTimes(2);
+
+    setWindowFocused(true);
+    setWindowFocused(false);
+    request.mockResolvedValueOnce({ permission: "granted" });
+    presentOsNotification(other);
+    await vi.waitFor(() =>
+      expect(request).toHaveBeenLastCalledWith(
+        "show",
+        expect.objectContaining({ backendId: "local" }),
+      ),
+    );
+  });
+
+  it("discards a delayed native permission reply after the user returns and leaves again", async () => {
+    const permission = Promise.withResolvers<{ permission: string }>();
+    request.mockReturnValueOnce(permission.promise);
+    presentOsNotification(event);
+    setWindowFocused(true);
+    setWindowFocused(false);
+    permission.resolve({ permission: "granted" });
+    await permission.promise;
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it("uses the local native host while preserving the remote session's exact address", async () => {
     request.mockImplementation(async (name: string) =>
       name === "permission" ? { permission: "granted" } : { shown: true },
@@ -134,5 +178,17 @@ describe("OS notification presenter", () => {
       incarnation: "incarnation-a",
     });
     expect(notification?.close).toHaveBeenCalledOnce();
+  });
+
+  it("shows a browser notification once per absence", () => {
+    state.browserShell = true;
+    presentOsNotification(event);
+    presentOsNotification({ ...event, kind: "turnComplete" });
+    expect(FakeNotification.instances).toHaveLength(1);
+
+    setWindowFocused(true);
+    setWindowFocused(false);
+    presentOsNotification(event);
+    expect(FakeNotification.instances).toHaveLength(2);
   });
 });

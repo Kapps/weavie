@@ -188,25 +188,31 @@ test.describe("minimized native window: the webview's stale hasFocus() must not 
     weavie,
   }) => {
     // The shell knows the window deactivated and published window.state on the local host bus.
-    await page.evaluate(() => {
-      (window as unknown as { __weavieReceive: (raw: string) => void }).__weavieReceive(
-        JSON.stringify({
-          scope: "host",
-          session: null,
-          kind: "event",
-          requestId: null,
-          feature: "window",
-          name: "state",
-          payload: { maximized: false, focused: false },
-          error: null,
-        }),
-      );
-    });
+    const setHostFocus = (focused: boolean) =>
+      page.evaluate((focused) => {
+        (window as unknown as { __weavieReceive: (raw: string) => void }).__weavieReceive(
+          JSON.stringify({
+            scope: "host",
+            session: null,
+            kind: "event",
+            requestId: null,
+            feature: "window",
+            name: "state",
+            payload: { maximized: false, focused },
+            error: null,
+          }),
+        );
+      }, focused);
+    await setHostFocus(false);
     writeFileSync(join(weavie.workspace, SIGNAL), "");
 
     await expect.poll(() => sounds(page)).toHaveLength(1);
     expect((await sounds(page))[0]).toContain("/sounds/weavie/sounds/turn-complete.wav");
     await expect.poll(() => notifications(page)).toHaveLength(1);
+    await expect(page).toHaveTitle(/^●/);
+
+    await setHostFocus(true);
+    await expect(page).not.toHaveTitle(/^●/);
   });
 });
 

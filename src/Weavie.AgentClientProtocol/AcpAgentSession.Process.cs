@@ -86,6 +86,7 @@ public sealed partial class AcpAgentSession {
 				Launch(successor, process);
 			}
 			foreach (var side in sides) DisposeSide(side);
+			HistoryCut?.Invoke(null);
 		} finally {
 			lock (_turnTransitionGate) _clearing = false;
 		}

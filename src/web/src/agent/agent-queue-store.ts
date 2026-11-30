@@ -4,6 +4,7 @@
 
 import type { AgentQueuedSubmission, ClientSession } from "../bridge";
 import { createSessionFeatureValue } from "../messaging/session-feature-value";
+import { originHeading } from "./turn-origin";
 
 const EMPTY: AgentQueuedSubmission[] = [];
 const queueFor = createSessionFeatureValue<
@@ -24,5 +25,6 @@ export function queuedSubmissionLabel(submission: AgentQueuedSubmission): string
       : submission.attachments === 1
         ? "1 image"
         : `${submission.attachments} images`;
-  return submission.sender ? `From ${submission.sender.title}: ${label}` : label;
+  const heading = originHeading(submission.origin);
+  return heading ? `${heading}: ${label}` : label;
 }

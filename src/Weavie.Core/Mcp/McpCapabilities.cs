@@ -1,11 +1,13 @@
 using Weavie.Core.Agents;
 using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
+using Weavie.Core.Connectors;
 using Weavie.Core.Editor;
 using Weavie.Core.Layout;
 using Weavie.Core.Review.Hints;
 using Weavie.Core.Sessions;
 using Weavie.Core.Workflows;
+using Weavie.Scripts;
 
 namespace Weavie.Core.Mcp;
 
@@ -44,6 +46,9 @@ public sealed record McpCapabilities {
 	/// <summary>The agents that can be consulted.</summary>
 	public required AgentConsultation Agents { get; init; }
 
+	/// <summary>Runs connector calls through the host's helper agent.</summary>
+	public required IConnectorCalls Connectors { get; init; }
+
 	/// <summary>Where review hints are reported.</summary>
 	public required IReviewHintSink ReviewHints { get; init; }
 
@@ -52,4 +57,7 @@ public sealed record McpCapabilities {
 
 	/// <summary>The session's workflows and run.</summary>
 	public required IWorkflowRegistry Workflows { get; init; }
+
+	/// <summary>The session's armed scripts.</summary>
+	public required IScriptRegistry Scripts { get; init; }
 }

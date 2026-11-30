@@ -115,7 +115,7 @@ internal sealed partial class AcpTransientConnection : IAsyncDisposable {
 
 	/// <summary>Refuses an agent request this client does not serve.</summary>
 	public Task RefuseAsync(long id, string method) =>
-		WriteIgnoringExitAsync(AcpJsonRpcWire.Error(id, -32601, $"Weavie does not serve '{method}' here."));
+		WriteIgnoringExitAsync(AcpJsonRpcWire.Error(id, -32601, AcpJsonRpcWire.NotServed(method)));
 
 	private async Task WriteIgnoringExitAsync(string line) {
 		try {

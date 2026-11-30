@@ -104,8 +104,8 @@ public sealed record AgentPaneMessage {
 	/// <summary>The editable plan file a plan review asks the user to approve.</summary>
 	public string? PlanPath { get; init; }
 
-	/// <summary>The session that sent a submitted prompt, when it came from another session's agent.</summary>
-	public AgentMessageSender? Sender { get; init; }
+	/// <summary>Who sent a submitted prompt, when the user did not type it.</summary>
+	public AgentTurnOrigin? Origin { get; init; }
 
 }
 

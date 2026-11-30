@@ -58,7 +58,10 @@ Weavie starts exactly one process per query and never retries, repairs, escalate
 The query deadline is the outer latency bound.
 
 The transient process transport and profile application are shared with
-[agent consultation](../specs/agent-consultation.md), its free-text, read-capable sibling.
+[agent consultation](../specs/agent-consultation.md), its free-text, read-capable sibling. Profile application runs
+over any `IAcpSessionRequests`, so the [connector helper](../specs/token-free-waiting/connector.md) applies the same
+profile to its base session and every fork. `AcpUsage` reads a turn's tokens (cache reads and writes included) for
+all three.
 
 ## Provider-native profile
 

@@ -25,7 +25,7 @@ export function submittedPrompts(messages: readonly AgentPaneUpdate[]): string[]
       (message.type !== "user-message" &&
         message.type !== "user-command" &&
         message.type !== "user-steer") ||
-      message.sender
+      message.origin
     ) {
       continue;
     }

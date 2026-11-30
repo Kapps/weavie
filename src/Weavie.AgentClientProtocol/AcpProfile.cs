@@ -3,16 +3,25 @@ using Weavie.Core.Inference;
 
 namespace Weavie.AgentClientProtocol;
 
-/// <summary>Applies explicit provider-native profile values to a transient session, failing on any unadvertised value.</summary>
-internal sealed class AcpProfile(AcpTransientConnection connection, string sessionId) {
-	/// <summary>Applies <paramref name="profile"/> over the controls <paramref name="setup"/> advertised.</summary>
+/// <summary>Applies explicit provider-native profile values to one session, failing on any unadvertised value.</summary>
+internal sealed class AcpProfile(IAcpSessionRequests session, string agentName) {
+	/// <summary>Applies <paramref name="profile"/> over the controls the session advertised.</summary>
 	public static Task<IReadOnlyList<AgentControlAxis>> ApplyAsync(
-		AcpTransientConnection connection,
-		string sessionId,
-		System.Text.Json.JsonElement setup,
+		IAcpSessionRequests session,
+		string agentName,
+		IReadOnlyList<AgentControlAxis> state,
 		InferenceProviderProfile profile,
 		CancellationToken ct) =>
-		new AcpProfile(connection, sessionId).ApplyAsync(AcpConfigurationOptions.ReadIfPresent(setup), profile, ct);
+		new AcpProfile(session, agentName).ApplyAsync(state, profile, ct);
+
+	/// <summary>Selects the session mode <paramref name="modeId"/>.</summary>
+	public static Task<IReadOnlyList<AgentControlAxis>> SelectModeAsync(
+		IAcpSessionRequests session,
+		string agentName,
+		IReadOnlyList<AgentControlAxis> state,
+		string modeId,
+		CancellationToken ct) =>
+		new AcpProfile(session, agentName).SetSelectAsync(state, "mode", "mode", modeId, ct);
 
 	private async Task<IReadOnlyList<AgentControlAxis>> ApplyAsync(
 		IReadOnlyList<AgentControlAxis> state,
@@ -74,13 +83,11 @@ internal sealed class AcpProfile(AcpTransientConnection connection, string sessi
 		string value,
 		string description,
 		CancellationToken ct) {
-		var result = await connection.RequestAsync(
+		var result = await session.RequestAsync(
 			"session/set_config_option",
-			AcpConfigurationOptions.SetParameters(sessionId, control, value),
+			AcpConfigurationOptions.SetParameters(control, value),
 			ct).ConfigureAwait(false);
-		return AcpConfigurationOptions.ReadRequired(
-			result,
-			$"The ACP {description} response is missing configOptions for session '{sessionId}'.");
+		return AcpConfigurationOptions.ReadRequired(result, $"The ACP {description} response is missing configOptions.");
 	}
 
 	private AgentControlAxis FindControl(
@@ -126,7 +133,7 @@ internal sealed class AcpProfile(AcpTransientConnection connection, string sessi
 	}
 
 	private AcpInferenceProfileException ProfileFailure(string detail) =>
-		new($"The ACP agent '{connection.Definition.Name}' cannot apply the configured profile: {detail}.");
+		new($"The ACP agent '{agentName}' cannot apply the configured profile: {detail}.");
 }
 
 internal sealed class AcpInferenceProfileException(string message) : Exception(message);

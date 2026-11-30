@@ -33,6 +33,7 @@ public sealed class OpenAiDecisionProvider : VendorDecisionProvider {
 			? new InferenceUsage {
 				InputTokens = reported.InputTokens,
 				CachedInputTokens = reported.InputTokensDetails?.CachedTokens ?? 0,
+				CachedWriteTokens = 0,
 				OutputTokens = reported.OutputTokens,
 			}
 			: null;

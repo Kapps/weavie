@@ -63,7 +63,7 @@ public sealed class VendorDecisionProviderTests : IDisposable {
 
 		Assert.Equal(new Dictionary<string, double> { ["approve"] = approve, ["revise"] = revise }, distribution.Probabilities);
 		Assert.Equal(model, distribution.ModelId);
-		Assert.Equal(new InferenceUsage { InputTokens = input, CachedInputTokens = cached, OutputTokens = output }, distribution.Usage);
+		Assert.Equal(new InferenceUsage { InputTokens = input, CachedInputTokens = cached, CachedWriteTokens = 0, OutputTokens = output }, distribution.Usage);
 	}
 
 	[Fact]

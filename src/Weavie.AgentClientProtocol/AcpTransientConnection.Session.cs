@@ -31,7 +31,7 @@ internal sealed partial class AcpTransientConnection {
 	}
 
 	public Task<IReadOnlyList<AgentControlAxis>> ApplyProfileAsync(InferenceProviderProfile profile, CancellationToken ct) =>
-		AcpProfile.ApplyAsync(this, SessionId, _setup, profile, ct);
+		AcpProfile.ApplyAsync(new SessionRequests(this), Definition.Name, AcpConfigurationOptions.ReadIfPresent(_setup), profile, ct);
 
 	public async Task<(string StopReason, JsonElement Response)> PromptAsync(JsonArray prompt, CancellationToken ct) {
 		var response = await RequestAsync("session/prompt", new JsonObject {
@@ -52,6 +52,13 @@ internal sealed partial class AcpTransientConnection {
 				case "tool_call": toolCall(); break;
 			}
 		});
+
+	private sealed class SessionRequests(AcpTransientConnection connection) : IAcpSessionRequests {
+		public Task<JsonElement> RequestAsync(string method, JsonObject parameters, CancellationToken ct) {
+			parameters["sessionId"] = connection.SessionId;
+			return connection.RequestAsync(method, parameters, ct);
+		}
+	}
 
 	private static string RequiredString(JsonElement value, string property) =>
 		value.TryGetProperty(property, out var result) && result.ValueKind == JsonValueKind.String

@@ -136,6 +136,9 @@ jobs:
       - name: Test workflow engine
         run: dotnet test tests/Weavie.Workflows.Tests/Weavie.Workflows.Tests.csproj -c Debug
 
+      - name: Test armed-script engine
+        run: dotnet test tests/Weavie.Scripts.Tests/Weavie.Scripts.Tests.csproj -c Debug
+
       - name: Test Core
         run: dotnet test tests/Weavie.Core.Tests/Weavie.Core.Tests.csproj -c Debug
 

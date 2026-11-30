@@ -32,6 +32,7 @@ const PlanView = lazy(() => import("./plan/PlanView"));
 const AgentConversationTab = lazy(() => import("../agent/AgentConversationTab"));
 const AgentBlocksTab = lazy(() => import("../agent/AgentBlocksTab"));
 const AgentTaskTab = lazy(() => import("../agent/AgentTaskTab"));
+const AgentScriptTab = lazy(() => import("../agent/AgentScriptTab"));
 const WalkthroughTab = lazy(() => import("../agent/walkthrough/WalkthroughTab"));
 const PreviewPane = lazy(() => import("./preview/PreviewPane"));
 const SourceView = lazy(() => import("./source/SourceView"));
@@ -174,6 +175,9 @@ function ActiveTabContent(props: {
           </Match>
           <Match when={kind === "task"}>
             <AgentTaskTab session={tab.session} path={tab.entry.path} bind={bind} />
+          </Match>
+          <Match when={kind === "script"}>
+            <AgentScriptTab session={tab.session} path={tab.entry.path} bind={bind} />
           </Match>
           <Match when={kind === "plan"}>
             <PlanView session={tab.session} path={tab.entry.path} bind={bind} />

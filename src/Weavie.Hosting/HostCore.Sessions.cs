@@ -14,6 +14,7 @@ using Weavie.Core.Workflows;
 using Weavie.Core.Workspaces;
 using Weavie.Core.Worktrees;
 using Weavie.Hosting.Messaging;
+using Weavie.Scripts;
 using Weavie.Workflows;
 
 namespace Weavie.Hosting;
@@ -122,6 +123,7 @@ public sealed partial class HostCore {
 		session.Commands.RegisterHandler(CoreCommands.ViewLogs, (_, _) => Task.FromResult(ShowLogs(session)));
 		RegisterTestRunHandlers(session);
 		RegisterAgentBackgroundHandlers(session);
+		WireScripts(session);
 		SessionCommands.RegisterHandlers(session.Commands, new BoundSessionHost(this, session));
 		WireCoreSessionMessages(session);
 		WireReviewHints(session);
@@ -534,13 +536,14 @@ public sealed partial class HostCore {
 
 	private readonly SessionServices _sessionServices;
 
-	private SessionServices CreateSessionServices() => new() {
+	private SessionServices CreateSessionServices(Func<string, IScriptProcess> scriptProcess) => new() {
 		Settings = _settings,
 		Layout = _layout,
 		CommandRegistry = _commandRegistry,
 		Keybindings = _keybindings,
 		Inference = _inference,
 		AgentConsultation = _agentConsultation,
+		Connectors = _connectors,
 		PtyLauncher = _platform.PtyLauncher,
 		Runtime = _runtime,
 		SettingsTools = _settingsTools,
@@ -550,6 +553,8 @@ public sealed partial class HostCore {
 			Decider = worktree => new ModelWorkflowDecider(_decisions, worktree, _decisionHistory),
 			RoleResolver = RoleResolver,
 		},
+		Time = _time,
+		ScriptProcess = scriptProcess,
 	};
 
 	/// <summary>Builds + wires a new <see cref="HostSession"/>: the live backend for <paramref name="slot"/>.</summary>
@@ -679,7 +684,7 @@ public sealed partial class HostCore {
 			PushSessionList();
 			PersistSessionState();
 			if (removeSlot) {
-				ForgetWorkflowRun(slot.WorktreePath);
+				ForgetSessionRuns(slot.WorktreePath);
 				_workflowDocuments.Bind(slot.WorktreePath, null);
 			}
 		} catch (Exception catalogError) {
@@ -823,40 +828,48 @@ public sealed partial class HostCore {
 		HostSession? source,
 		string? sessionId,
 		bool stopBackgroundWork,
+		bool pauseScripts,
 		CommandInvocationContext context,
 		CancellationToken ct) =>
 		await RunSlotLifecycleAsync(
 			sessionId,
 			NoSuchSession(sessionId),
-			target => BackgroundWorkRefusal(target.Session, stopBackgroundWork) is { } refusal
+			target => (BackgroundWorkRefusal(target.Session, stopBackgroundWork) ?? ArmedScriptsRefusal(target.Session, pauseScripts)) is { } refusal
 				? Task.FromResult(refusal)
 				: UnloadSessionCoreAsync(source, target, context, ct),
 			ct).ConfigureAwait(false);
 
+	// The scripts refuse arms from the consent check on, so an unload that does not happen opens them again.
 	private async Task<CommandResult> UnloadSessionCoreAsync(
 		HostSession? source,
 		SessionSlot target,
 		CommandInvocationContext context,
 		CancellationToken ct) {
-		ct.ThrowIfCancellationRequested();
-		if (!target.Loaded) {
+		if (target.Session is not { } session) {
 			return CommandResult.Success("That session is already unloaded.");
 		}
 
-		if (await FlushSessionViewAsync(target.Session!, ct).ConfigureAwait(false) is { } flushFailure) {
-			return flushFailure;
-		}
+		bool deferred = false;
+		try {
+			ct.ThrowIfCancellationRequested();
+			if (await FlushSessionViewAsync(session, ct).ConfigureAwait(false) is { } flushFailure) {
+				return flushFailure;
+			}
 
-		if (ReferenceEquals(target.Session, source)) {
-			context.AfterReply(ct => UnloadAfterReplyAsync(target, ct));
+			if (ReferenceEquals(session, source)) {
+				deferred = true;
+				context.AfterReply(ct => UnloadAfterReplyAsync(target, session, ct));
+				return CommandResult.Success();
+			}
+
+			await UnloadSlotAndNotifyAsync(target, ct).ConfigureAwait(false);
 			return CommandResult.Success();
+		} finally {
+			if (!deferred) session.Scripts.Reopen();
 		}
-
-		await UnloadSlotAndNotifyAsync(target, ct).ConfigureAwait(false);
-		return CommandResult.Success();
 	}
 
-	private async Task UnloadAfterReplyAsync(SessionSlot target, CancellationToken ct) {
+	private async Task UnloadAfterReplyAsync(SessionSlot target, HostSession session, CancellationToken ct) {
 		try {
 			await GatedAsync(
 				target.Lifecycle,
@@ -867,6 +880,8 @@ public sealed partial class HostCore {
 		} catch (Exception ex) {
 			Notify("error", $"Couldn't unload session '{NameOf(target)}': {ex.Message}");
 			throw;
+		} finally {
+			session.Scripts.Reopen();
 		}
 	}
 
@@ -1096,7 +1111,7 @@ public sealed partial class HostCore {
 	/// interleave with a concurrent switch reading the slot set.
 	/// </summary>
 	private async Task RetireSlotAsync(SessionSlot slot) {
-		ForgetWorkflowRun(slot.WorktreePath);
+		ForgetSessionRuns(slot.WorktreePath);
 		_acpSessions.ClearWorkspace(slot.WorktreePath);
 		await _ui.InvokeAsync(() => {
 			RemoveSlot(slot);

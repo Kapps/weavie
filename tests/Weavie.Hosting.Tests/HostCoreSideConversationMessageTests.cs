@@ -28,7 +28,7 @@ public sealed class HostCoreSideConversationMessageTests {
 		await Eventually(() => Pane(host, session).Any(IsToolReply));
 		var reply = Pane(host, session).Single(IsToolReply);
 		Assert.Equal($"messageSession: Delivered to '{session.SlotId}' (status: working). It replies with messageSession if it has something to report; don't wait for it.", Text(reply));
-		var sender = new AgentMessageSender($"{session.SlotId}#{reply.GetProperty("conversationId").GetString()}", "btw parent BTW");
+		var sender = new AgentTurnOrigin.Session($"{session.SlotId}#{reply.GetProperty("conversationId").GetString()}", "btw parent BTW");
 		if (!steering) {
 			await Eventually(() => host.Bridge.PostedEvents(session.Address, "agent", "queue").Any(queue =>
 				queue.GetProperty("queued").EnumerateArray().Any(queued => Text(queued) == "finding" && Sender(queued) == sender)));
@@ -64,12 +64,12 @@ public sealed class HostCoreSideConversationMessageTests {
 
 		await Eventually(() => Pane(host, session).Any(message => message.GetProperty("type").GetString() == "item-completed" && Text(message) == "echo: answer"));
 		var answer = Assert.Single(Pane(host, session), message => Text(message) == "answer");
-		Assert.Equal((current.GetProperty("conversationId").GetString(), new AgentMessageSender(session.SlotId, "btw parent")),
+		Assert.Equal((current.GetProperty("conversationId").GetString(), new AgentTurnOrigin.Session(session.SlotId, "btw parent")),
 			(answer.GetProperty("conversationId").GetString(), Sender(answer)));
 		var transcript = await session.Peers.ReadAsync(side, 2, CancellationToken.None);
 		Assert.Equal((side, title), (transcript.Id, transcript.Title));
 		Assert.Equal(
-			[new(AgentTranscriptRole.User, "answer", null, session.SlotId), new AgentTranscriptEntry(AgentTranscriptRole.Agent, "echo: answer", "completed", null)],
+			[new(AgentTranscriptRole.User, "answer", null, new AgentTurnOrigin.Session(session.SlotId, "btw parent")), new AgentTranscriptEntry(AgentTranscriptRole.Agent, "echo: answer", "completed", null)],
 			transcript.Entries);
 
 		var peers = session.Peers.Side(side[(side.IndexOf('#') + 1)..]);
@@ -100,7 +100,8 @@ public sealed class HostCoreSideConversationMessageTests {
 		&& message.GetProperty("conversationId").ValueKind == JsonValueKind.String
 		&& Text(message)?.Contains("Session: ", StringComparison.Ordinal) == true;
 
-	private static AgentMessageSender? Sender(JsonElement message) => message.GetProperty("sender") is { ValueKind: JsonValueKind.Object } sender
-		? new(sender.GetProperty("id").GetString()!, sender.GetProperty("title").GetString()!)
-		: null;
+	private static AgentTurnOrigin.Session? Sender(JsonElement message) =>
+		message.GetProperty("origin") is { ValueKind: JsonValueKind.Object } origin && origin.GetProperty("kind").GetString() == "session"
+			? new(origin.GetProperty("id").GetString()!, origin.GetProperty("title").GetString()!)
+			: null;
 }

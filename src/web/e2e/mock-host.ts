@@ -206,6 +206,7 @@ export class MockHost {
   private readonly pausedFileRequests: MessageEnvelope[] = [];
   private readonly deviceSettings = { ...MOCK_DEVICE_SETTINGS };
   private socket: WebSocket | null = null;
+  private established = Promise.withResolvers<void>();
   private sessions: MockSession[];
   private pendingHello: MessageEnvelope | null = null;
   private helloPaused = false;
@@ -444,6 +445,12 @@ export class MockHost {
     return this.waitForHost("request", "connection", "hello", after);
   }
 
+  /** Resolves once the page has its latest connection's hello answer: its heartbeat starts only then. */
+  async waitUntilEstablished(): Promise<void> {
+    await this.waitUntilConnected();
+    await this.established.promise;
+  }
+
   waitForHost(
     kind: MessageEnvelope["kind"],
     feature: string,
@@ -553,11 +560,15 @@ export class MockHost {
 
   private onConnection(socket: WebSocket): void {
     this.socket = socket;
+    const established = Promise.withResolvers<void>();
+    this.established = established;
     socket.binaryType = "arraybuffer";
     socket.on("message", (data) => {
       const raw = decodeWebSocketMessage(new Uint8Array(data as ArrayBuffer));
-      if (raw === WEBSOCKET_PING) socket.send(encodeWebSocketMessage(raw));
-      else this.onMessage(raw);
+      if (raw === WEBSOCKET_PING) {
+        established.resolve();
+        socket.send(encodeWebSocketMessage(raw));
+      } else this.onMessage(raw);
     });
   }
 

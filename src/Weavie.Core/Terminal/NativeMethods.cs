@@ -18,6 +18,14 @@ internal static partial class NativeMethods {
 	// Linux spawn path; macOS uses the native launcher.
 	internal const short POSIX_SPAWN_SETSID = 0x80;
 	internal const short POSIX_SPAWN_SETSIGMASK = 0x08;
+	internal const short POSIX_SPAWN_SETSIGDEF = 0x04;
+	internal const short POSIX_SPAWN_SETPGROUP = 0x02;
+
+	// Linux pipe2/waitid for an owned group leader's pipes and its unreaped exit.
+	internal const int O_CLOEXEC = 0x80000;
+	internal const int P_PID = 1;
+	internal const int WEXITED = 4;
+	internal const int WNOWAIT = 0x01000000;
 
 	// fcntl(2) for the Linux close-on-exec path described above.
 	internal const int F_SETFD = 2;
@@ -93,6 +101,18 @@ internal static partial class NativeMethods {
 
 	[LibraryImport("libc")]
 	internal static partial int posix_spawnattr_setsigmask(IntPtr attr, ref LinuxSignalSet mask);
+
+	[LibraryImport("libc", SetLastError = true)]
+	internal static partial int sigfillset(out LinuxSignalSet set);
+
+	[LibraryImport("libc")]
+	internal static partial int posix_spawnattr_setsigdefault(IntPtr attr, ref LinuxSignalSet set);
+
+	[LibraryImport("libc", SetLastError = true)]
+	internal static unsafe partial int pipe2(int* fds, int flags);
+
+	[LibraryImport("libc", SetLastError = true)]
+	internal static unsafe partial int waitid(int idtype, uint id, byte* info, int options);
 
 	[LibraryImport("libc", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
 	internal static partial int posix_spawn(

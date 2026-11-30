@@ -34,6 +34,11 @@
     <_McpProxyDir>$(MSBuildThisFileDirectory)Weavie.McpProxy\</_McpProxyDir>
     <_McpProxyExe Condition="$([MSBuild]::IsOSPlatform('Windows'))">weavie-mcp-proxy.exe</_McpProxyExe>
     <_McpProxyExe Condition="'$(_McpProxyExe)' == ''">weavie-mcp-proxy</_McpProxyExe>
+    <!-- The weavie CLI armed scripts call; alone in script-bin, the only folder a script's PATH gains. -->
+    <_ScriptCliProj>$(MSBuildThisFileDirectory)Weavie.ScriptCli\Weavie.ScriptCli.csproj</_ScriptCliProj>
+    <_ScriptCliDir>$(MSBuildThisFileDirectory)Weavie.ScriptCli\</_ScriptCliDir>
+    <_ScriptCliExe Condition="$([MSBuild]::IsOSPlatform('Windows'))">weavie.exe</_ScriptCliExe>
+    <_ScriptCliExe Condition="'$(_ScriptCliExe)' == ''">weavie</_ScriptCliExe>
   </PropertyGroup>
 
   <ItemGroup>
@@ -44,6 +49,8 @@
     <_HookRelaySource Include="$(MSBuildThisFileDirectory)Weavie.Core\Hooks\HookRelayClient.cs" />
     <_HookRelaySource Include="$(_McpProxyDir)**\*.cs" />
     <_HookRelaySource Include="$(_McpProxyProj)" />
+    <_HookRelaySource Include="$(_ScriptCliDir)**\*.cs" />
+    <_HookRelaySource Include="$(_ScriptCliProj)" />
   </ItemGroup>
 
   <!-- Win/Linux/Headless Debug: a fast managed (framework-dependent) build — the host resolves the system
@@ -52,10 +59,11 @@
           Condition="'$(Configuration)' == 'Debug' And !$(_HookRelayMac)"
           AfterTargets="Build"
           Inputs="@(_HookRelaySource)"
-          Outputs="$(OutDir)weavie-hook-relay.dll;$(OutDir)weavie-mcp-proxy.dll">
+          Outputs="$(OutDir)weavie-hook-relay.dll;$(OutDir)weavie-mcp-proxy.dll;$(OutDir)script-bin\weavie.dll">
     <Message Importance="high" Text="weavie: building hook relay (Debug, managed) -> $(OutDir)" />
     <Exec Command="dotnet build &quot;$(_HookRelayProj)&quot; -c $(Configuration) --nologo -v q" />
     <Exec Command="dotnet build &quot;$(_McpProxyProj)&quot; -c $(Configuration) --nologo -v q" />
+    <Exec Command="dotnet build &quot;$(_ScriptCliProj)&quot; -c $(Configuration) --nologo -v q" />
     <ItemGroup>
       <_RelayDebugOut Include="$(_HookRelayDir)bin\$(Configuration)\net10.0\$(_HookRelayExe)" />
       <_RelayDebugOut Include="$(_HookRelayDir)bin\$(Configuration)\net10.0\weavie-hook-relay.dll" />
@@ -67,6 +75,13 @@
       <_RelayDebugOut Include="$(_McpProxyDir)bin\$(Configuration)\net10.0\weavie-mcp-proxy.runtimeconfig.json" />
     </ItemGroup>
     <Copy SourceFiles="@(_RelayDebugOut)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <_ScriptCliDebugOut Include="$(_ScriptCliDir)bin\$(Configuration)\net10.0\$(_ScriptCliExe)" />
+      <_ScriptCliDebugOut Include="$(_ScriptCliDir)bin\$(Configuration)\net10.0\weavie.dll" />
+      <_ScriptCliDebugOut Include="$(_ScriptCliDir)bin\$(Configuration)\net10.0\weavie.deps.json" />
+      <_ScriptCliDebugOut Include="$(_ScriptCliDir)bin\$(Configuration)\net10.0\weavie.runtimeconfig.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ScriptCliDebugOut)" DestinationFolder="$(OutDir)script-bin" SkipUnchangedFiles="true" />
   </Target>
 
   <!-- macOS Debug: the relay must live in the .app's MonoBundle (where the host's AppContext.BaseDirectory
@@ -80,14 +95,17 @@
           AfterTargets="Build"
           DependsOnTargets="ResolveHelperDirectory"
           Inputs="@(_HookRelaySource)"
-          Outputs="$(WeavieHelperDirectory)$(_HookRelayExe);$(WeavieHelperDirectory)$(_McpProxyExe)">
+          Outputs="$(WeavieHelperDirectory)$(_HookRelayExe);$(WeavieHelperDirectory)$(_McpProxyExe);$(WeavieHelperDirectory)script-bin/$(_ScriptCliExe)">
     <Message Importance="high" Text="weavie: building hook relay (Debug, self-contained single-file $(_HookRelayRid)) -> $(WeavieHelperDirectory)" />
     <Exec Command="dotnet publish &quot;$(_HookRelayProj)&quot; -c $(Configuration) -r $(_HookRelayRid) --self-contained -p:PublishAot=false -p:PublishSingleFile=true -p:PublishTrimmed=false --nologo -v q" />
     <Exec Command="dotnet publish &quot;$(_McpProxyProj)&quot; -c $(Configuration) -r $(_HookRelayRid) --self-contained -p:PublishAot=false -p:PublishSingleFile=true -p:PublishTrimmed=false --nologo -v q" />
+    <Exec Command="dotnet publish &quot;$(_ScriptCliProj)&quot; -c $(Configuration) -r $(_HookRelayRid) --self-contained -p:PublishAot=false -p:PublishSingleFile=true -p:PublishTrimmed=false --nologo -v q" />
     <Copy SourceFiles="$(_HookRelayDir)bin\$(Configuration)\net10.0\$(_HookRelayRid)\publish\$(_HookRelayExe)"
           DestinationFolder="$(WeavieHelperDirectory)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(_McpProxyDir)bin\$(Configuration)\net10.0\$(_HookRelayRid)\publish\$(_McpProxyExe)"
           DestinationFolder="$(WeavieHelperDirectory)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(_ScriptCliDir)bin\$(Configuration)\net10.0\$(_HookRelayRid)\publish\$(_ScriptCliExe)"
+          DestinationFolder="$(WeavieHelperDirectory)script-bin" SkipUnchangedFiles="true" />
   </Target>
 
   <Target Name="CoLocateHookRelayRelease"
@@ -95,14 +113,17 @@
           AfterTargets="Build"
           DependsOnTargets="ResolveHelperDirectory"
           Inputs="@(_HookRelaySource)"
-          Outputs="$(WeavieHelperDirectory)$(_HookRelayExe);$(WeavieHelperDirectory)$(_McpProxyExe)">
+          Outputs="$(WeavieHelperDirectory)$(_HookRelayExe);$(WeavieHelperDirectory)$(_McpProxyExe);$(WeavieHelperDirectory)script-bin/$(_ScriptCliExe)">
     <Message Importance="high" Text="weavie: building hook relay (Release, NativeAOT $(_HookRelayRid)) -> $(WeavieHelperDirectory)" />
     <Exec Command="dotnet publish &quot;$(_HookRelayProj)&quot; -c $(Configuration) -r $(_HookRelayRid) --nologo -v q" />
     <Exec Command="dotnet publish &quot;$(_McpProxyProj)&quot; -c $(Configuration) -r $(_HookRelayRid) --nologo -v q" />
+    <Exec Command="dotnet publish &quot;$(_ScriptCliProj)&quot; -c $(Configuration) -r $(_HookRelayRid) --nologo -v q" />
     <Copy SourceFiles="$(_HookRelayDir)bin\$(Configuration)\net10.0\$(_HookRelayRid)\publish\$(_HookRelayExe)"
           DestinationFolder="$(WeavieHelperDirectory)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(_McpProxyDir)bin\$(Configuration)\net10.0\$(_HookRelayRid)\publish\$(_McpProxyExe)"
           DestinationFolder="$(WeavieHelperDirectory)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(_ScriptCliDir)bin\$(Configuration)\net10.0\$(_HookRelayRid)\publish\$(_ScriptCliExe)"
+          DestinationFolder="$(WeavieHelperDirectory)script-bin" SkipUnchangedFiles="true" />
   </Target>
 
   <!-- Carry the co-located relay into `dotnet publish` of the flat hosts (the AfterTargets=Build copy only
@@ -118,6 +139,10 @@
       </ResolvedFileToPublish>
       <ResolvedFileToPublish Include="$(OutDir)$(_McpProxyExe)">
         <RelativePath>$(_McpProxyExe)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+      <ResolvedFileToPublish Include="$(OutDir)script-bin\$(_ScriptCliExe)">
+        <RelativePath>script-bin\$(_ScriptCliExe)</RelativePath>
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       </ResolvedFileToPublish>
     </ItemGroup>

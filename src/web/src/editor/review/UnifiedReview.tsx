@@ -21,7 +21,6 @@ import { normalizePath, repoRelativePath, samePath } from "../fs-path";
 import type { InlineDiff, ReviewScopeState } from "../inline-diff";
 import { activeTabFor } from "../session-store";
 import type { TabOwner } from "../tab-owner";
-import { overviewRequested, settleOverviewRequest } from "./overview/overview-request";
 import { SessionOverview } from "./overview/SessionOverview";
 import { ReviewChapterBar } from "./ReviewChapterBar";
 import { ReviewChapterHeading } from "./ReviewChapterHeading";
@@ -87,14 +86,17 @@ export function UnifiedReview(props: {
   const [selectedPath, setSelectedPath] = createSignal<string | null>(null);
   const [viewTop, setViewTop] = createSignal(0);
   const [anchorPath, setAnchorPath] = createSignal<string>();
+  const selectedFile = (): number | undefined => {
+    const path = selectedPath();
+    const index =
+      path === null ? -1 : files().findIndex((file) => samePath(file.summary().path, path));
+    return index < 0 ? undefined : index;
+  };
   // The selected file, else the first file on screen. Memoised because several consumers ask per frame, and it
   // takes the viewport height from the scroll owner rather than the DOM: a read there forces a synchronous layout.
   const visibleFile = createMemo((): number | undefined => {
-    const path = selectedPath();
-    if (path !== null) {
-      const index = files().findIndex((file) => samePath(file.summary().path, path));
-      if (index >= 0) return index;
-    }
+    const selected = selectedFile();
+    if (selected !== undefined) return selected;
     const owner = scroll();
     if (owner === undefined) return undefined;
     const top = viewTop();
@@ -293,14 +295,12 @@ export function UnifiedReview(props: {
     signal: props.tab.signal,
     clear: props.clear,
     getScrollTop: () => scroll()!.getScrollTop(),
-    setScrollTop: (top) => {
-      setAnchorPath(undefined);
-      scroll()!.setScrollTop(top);
-    },
+    setScrollTop: (top) => scrollTo(top),
     focus: () => scroller?.focus(),
     changed,
     files,
     currentIndex: visibleFile,
+    selectedIndex: selectedFile,
     select: (index) => {
       setAnchorPath(files()[index]?.summary().path);
       setVisibleFile(index);
@@ -492,18 +492,14 @@ export function UnifiedReview(props: {
       onCleanup(() => element.removeEventListener(event, scrolled, true));
     }
   });
-  const scrollToOverview = (): void => {
+  // A position, not a file: nothing stays selected, so the file on screen is the current one.
+  function scrollTo(top: number): void {
     surface.takeControl();
     setAnchorPath(undefined);
     setSelectedPath(null);
     // Through the virtualizer, so the jump replaces any scroll it is still settling toward a file.
-    virtualizer.scrollToOffset(0);
-  };
-  createEffect(() => {
-    if (scroll() === undefined || !overviewRequested(props.session)) return;
-    settleOverviewRequest(props.session);
-    scrollToOverview();
-  });
+    virtualizer.scrollToOffset(top);
+  }
 
   const observe = (element: HTMLElement): void => {
     const commit = (): void => {
@@ -527,7 +523,7 @@ export function UnifiedReview(props: {
         session={props.session}
         showIdentity={pastTitle}
         onOverview={() => {
-          scrollToOverview();
+          scrollTo(0);
           scroller!.focus({ preventScroll: true });
         }}
       />

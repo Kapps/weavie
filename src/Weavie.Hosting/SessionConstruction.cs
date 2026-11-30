@@ -2,6 +2,7 @@ using Weavie.Core;
 using Weavie.Core.Agents;
 using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
+using Weavie.Core.Connectors;
 using Weavie.Core.Inference;
 using Weavie.Core.Layout;
 using Weavie.Core.Mcp;
@@ -9,6 +10,7 @@ using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
 using Weavie.Core.Workspaces;
+using Weavie.Scripts;
 using Weavie.Workflows;
 
 namespace Weavie.Hosting;
@@ -27,6 +29,8 @@ internal sealed record SessionServices {
 
 	public required AgentConsultation AgentConsultation { get; init; }
 
+	public required IConnectorCalls Connectors { get; init; }
+
 	public required IPtyLauncher PtyLauncher { get; init; }
 
 	public required HostRuntimeInfo Runtime { get; init; }
@@ -35,6 +39,12 @@ internal sealed record SessionServices {
 	public required SettingsTools SettingsTools { get; init; }
 
 	public required SessionWorkflowServices Workflow { get; init; }
+
+	/// <summary>The clock armed scripts tick on.</summary>
+	public required TimeProvider Time { get; init; }
+
+	/// <summary>Runs a session's armed scripts, from the session's Weavie folder.</summary>
+	public required Func<string, IScriptProcess> ScriptProcess { get; init; }
 }
 
 /// <summary>What a session's workflow runner and registry are built from.</summary>

@@ -12,6 +12,7 @@ using Weavie.Core.FileSystem;
 using Weavie.Core.Layout;
 using Weavie.Core.Mcp;
 using Weavie.Core.Review.Hints;
+using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
@@ -448,9 +449,11 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 				Keybindings = keybindings,
 				Sessions = NoSessionPeers.Instance,
 				Agents = AgentConsultation.None,
+				Connectors = Weavie.Core.Connectors.ConnectorCalls.None,
 				ReviewHints = reviewHints,
 				Walkthroughs = new WalkthroughCapture(fileSystem, workspace, _ => false),
 				Workflows = new SessionWorkflowRegistry(workflowCatalog, workflow, new WorkflowRoleStore(fileSystem, directory.Combine("workflow-roles.json"))),
+				Scripts = ScriptRegistry.None,
 			});
 		IFileSystem sessionFileSystem = failSessionPersistence
 			? new AtomicWriteFailureFileSystem(fileSystem)

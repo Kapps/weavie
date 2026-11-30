@@ -8,6 +8,7 @@ using Weavie.Core.FileSystem;
 using Weavie.Core.Layout;
 using Weavie.Core.Mcp;
 using Weavie.Core.Review.Hints;
+using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
@@ -524,9 +525,11 @@ public sealed partial class AgentSessionHostTests {
 				Keybindings = new KeybindingStore(commandRegistry, dir.Combine("keybindings.json"), enableWatcher: false),
 				Sessions = NoSessionPeers.Instance,
 				Agents = AgentConsultation.None,
+				Connectors = Weavie.Core.Connectors.ConnectorCalls.None,
 				ReviewHints = ReviewHintSink.None,
 				Walkthroughs = new WalkthroughCapture(fileSystem, dir.Path, _ => false),
 				Workflows = WorkflowRegistry.None,
+				Scripts = ScriptRegistry.None,
 			});
 		var session = new FakeStructuredSession { Saved = saved };
 		IAgentAuthenticationTerminal authenticationTerminal = withAuthenticationTerminal
@@ -603,6 +606,10 @@ public sealed partial class AgentSessionHostTests {
 	}
 
 	private sealed class FakeStructuredSession : IStructuredAgentSession, IStructuredAgentUsage {
+		public long CurrentTurn => 0;
+
+		public event Action<long?>? HistoryCut { add { } remove { } }
+
 		public ConversationOutput Output { get; set; } = null!;
 		public event Action<AgentUsageSnapshot>? UsageChanged;
 

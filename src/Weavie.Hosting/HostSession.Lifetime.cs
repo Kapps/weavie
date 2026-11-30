@@ -19,11 +19,12 @@ public sealed partial class HostSession {
 		await DisposeStepAsync(failures, "message admission", () => _endpoint.QuiesceAsync()).ConfigureAwait(false);
 		await DisposeStepAsync(failures, "file observation", FileActivity.StopObservingAsync).ConfigureAwait(false);
 		await DisposeStepAsync(failures, "background tasks", () => Background.DisposeAsync().AsTask()).ConfigureAwait(false);
+		await DisposeStepAsync(failures, "armed scripts", DisposeScriptsAsync).ConfigureAwait(false);
 		// Terminal disposal blocks until the PTY children exit (so a following worktree delete can't race a
 		// process still rooted there). Keep it off the calling UI thread.
 		await DisposeStepAsync(failures, "shell processes", () => Task.Run(() => Shells.Dispose())).ConfigureAwait(false);
 		await DisposeStepAsync(failures, "agent", () => Agent.DisposeAsync().AsTask()).ConfigureAwait(false);
-		await DisposeStepAsync(failures, "capability registry", () => _registry.DisposeAsync().AsTask()).ConfigureAwait(false);
+		await DisposeStepAsync(failures, "capability registry", () => Registry.DisposeAsync().AsTask()).ConfigureAwait(false);
 		await DisposeStepAsync(
 			failures, "file activity drain",
 			() => FileActivity.DrainAsync(CancellationToken.None)).ConfigureAwait(false);

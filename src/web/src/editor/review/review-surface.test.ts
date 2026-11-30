@@ -43,6 +43,7 @@ function fixture() {
     setScrollTop: vi.fn(),
     files: () => files,
     currentIndex: () => state.index,
+    selectedIndex: () => state.index,
     select,
     expand: vi.fn(),
     scrollToIndex: vi.fn(),

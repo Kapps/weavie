@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { clickIntoEditor, runCommand } from "../harness/actions";
+import { clickIntoEditor, pressDocumentStart, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { openPullRequestFile } from "../harness/review";
 
@@ -31,7 +31,7 @@ test("Finish a review: pending drafts in place, then submit with a verdict", asy
 
   // (2) Comment on line 6: composer offers Start review + Comment now; Start review → pending card.
   await clickIntoEditor(page);
-  await page.keyboard.press("ControlOrMeta+Home");
+  await pressDocumentStart(page);
   for (let i = 1; i < 6; i++) await page.keyboard.press("ArrowDown");
   await hold(page, 600);
   await runCommand(page, "Comment on Line (Pull Request)");

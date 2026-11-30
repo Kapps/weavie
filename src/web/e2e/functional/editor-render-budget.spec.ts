@@ -28,11 +28,8 @@ const ENTERS = 5;
 // Budgets sit 20% over the measured counts; one read per visible row per frame adds thousands. `deferred` is
 // reads from debounced and observer callbacks.
 
-// Scrolling reads layout only to mount a file: the notches bring 4 files in at 40 reads (+21 deferred) each, and
-// 3 on the way back at 38 (+15).
+// Scrolling reads layout only to mount a file: measured 40 reads (+21 deferred) per file down, 38 (+15) back up.
 const FILE_MOUNT = { reads: 48, deferred: 26 };
-const FILES_DOWN = 4;
-const FILES_BACK = 3;
 // A rest mounts the files ahead, so the notches that carry the review from its first file into its third build
 // no editor: measured 29 reads (+0 deferred) for the whole scroll.
 const RESTED_NOTCHES = 100;
@@ -181,15 +178,27 @@ test.describe("a decorated multi-file review", () => {
     await settle(page);
   }
 
-  // Wheels NOTCHES notches of `deltaY`: layout is read only to mount the `files` that arrive, never per frame,
-  // and nothing already shown is rebuilt or restyled.
-  async function expectScrollWithin(page: Page, deltaY: number, files: number): Promise<void> {
+  // The files whose section holds an editor. A scroll only mounts; a rest is what unmounts.
+  const mountedFiles = (page: Page): Promise<string[]> =>
+    page
+      .locator(".unified-review-file:has(.monaco-editor) .unified-review-file-name")
+      .allTextContents();
+
+  // Wheels NOTCHES notches of `deltaY`: layout is read only to mount the files that arrive, never per frame, and
+  // nothing already shown is rebuilt or restyled. Which files arrive follows the editor's line height, which
+  // Monaco derives per platform, so they are read from the review rather than counted ahead.
+  async function expectScrollWithin(page: Page, deltaY: number): Promise<void> {
+    const before = await mountedFiles(page);
     const created = await createdEditors(page);
     const sample = await measureRender(page, NOTCHES, FILES * FILE_MOUNT.reads, async () => {
       await page.mouse.wheel(0, deltaY);
       await frames(page, 1);
     });
     const report = describeSample(sample);
+    const after = await mountedFiles(page);
+    expect(after, report).toEqual(expect.arrayContaining(before));
+    const files = after.length - before.length;
+    expect(files, `the scroll must bring files in\n${report}`).toBeGreaterThan(0);
     // An editor built twice for one file would otherwise raise its own budget.
     expect(await created.jsonValue(), report).toHaveLength(files);
     expectWithin(sample, files, FILE_MOUNT);
@@ -214,16 +223,16 @@ test.describe("a decorated multi-file review", () => {
   test.describe("with no files mounted ahead", () => {
     test.use({ reviewScreensAhead: 0 });
 
-    // Flaked 2026-11-30 on macos (release run https://github.com/Kapps/weavie/actions/runs/46328363370): scrolling
-    // back up built 2 editors, not 3, beside teardown's "Stale read from <Show>" (now fixed); the missing mount did
-    // not reproduce on Linux and is not root-caused.
+    // Flaked 2026-11-30 on macos (release run https://github.com/Kapps/weavie/actions/runs/46328363370): Monaco's
+    // 1.5 line-height ratio on macOS (1.35 elsewhere) makes files taller, so 2 files came back, not the hardcoded 3;
+    // the files that arrive are now read from the review.
     test("scrolling reads layout only to mount each file, down and back up @perf", async ({
       page,
     }) => {
       await hoverReview(page);
-      await expectScrollWithin(page, 120, FILES_DOWN);
+      await expectScrollWithin(page, 120);
       await settle(page);
-      await expectScrollWithin(page, -120, FILES_BACK);
+      await expectScrollWithin(page, -120);
     });
   });
 

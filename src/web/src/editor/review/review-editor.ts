@@ -119,8 +119,7 @@ export function createReviewEditor(options: {
     if (!disposed) options.onPainted();
   };
   function measure(): void {
-    // Teardown removes zones and shrinks the content; a disposed editor reports nothing to the section it left.
-    if (!geometryReady || disposed) return;
+    if (!geometryReady) return;
     const next = editor.getContentHeight();
     if (height === next) return;
     height = next;
@@ -291,8 +290,10 @@ export function createReviewEditor(options: {
       binding.dispose();
       for (const subscription of subscriptions) subscription.dispose();
       viewport.dispose();
-      inline.dispose();
+      // The editor goes first, so the inline diff's teardown neither repaints it nor reports a height: that report
+      // reads the section's row and can flush the Solid update that is unmounting it.
       view.dispose();
+      inline.dispose();
       loading.remove();
       mount.remove();
     },

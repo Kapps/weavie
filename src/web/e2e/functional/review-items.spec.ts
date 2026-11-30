@@ -7,6 +7,7 @@ import {
   clickIntoEditor,
   createSession,
   openFile,
+  pressDocumentStart,
   runCommand,
 } from "../harness/actions";
 import type { FakeStep } from "../harness/fake-claude";
@@ -290,7 +291,7 @@ test.describe("without a pull request", () => {
     await hintedSession(page, () => sessionWorktrees(weavie.workspace)[0]!);
     await openFile(page, "long.ts");
     await clickIntoEditor(page);
-    await page.keyboard.press("ControlOrMeta+Home");
+    await pressDocumentStart(page);
     await page.keyboard.type("// added\n// added\n// added\n");
     // The hint's mark moves with the edit at once; the step goes there, not to the line the hint was made on.
     expect(await hintLine(page)).toBe(83);
@@ -347,7 +348,7 @@ test("the header's text shares one baseline, Review's count sits beside its icon
   // A pending review, so Review carries a count.
   await openCommentedFile(page);
   await clickIntoEditor(page);
-  await page.keyboard.press("ControlOrMeta+Home");
+  await pressDocumentStart(page);
   for (let i = 1; i < 6; i++) await page.keyboard.press("ArrowDown");
   await runCommand(page, "Comment on Line (Pull Request)");
   const draft = page.locator(".weavie-pr-card-draft");

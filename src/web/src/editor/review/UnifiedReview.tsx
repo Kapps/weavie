@@ -555,7 +555,9 @@ export function UnifiedReview(props: {
         onReveal={revealFile}
       />
       <ReviewChapterBar
-        chapter={() => (pastTitle() ? chapterNav.current() : undefined)}
+        // Always there in chapter order: showing it only once the overview scrolls away would resize the scroller
+        // mid-scroll, which cancels the scroll.
+        chapter={chapterNav.current}
         count={() => chapters().filter((chapter) => chapter.number > 0).length}
       />
 

@@ -84,6 +84,7 @@
 }
 
 .review-chapter-bar {
+  grid-area: chapter;
   display: flex;
   align-items: baseline;
   gap: 10px;

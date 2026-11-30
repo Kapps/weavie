@@ -146,3 +146,64 @@ test("stopping leaves the review on files and says nothing; a refused plan says 
   await expect(page.locator(".review-order-status.failure")).toContainText("unplaced");
   await expect.poll(() => fileNames(page)).toEqual(FILES);
 });
+
+test("a long review scrolls in chapter order, pins the chapter being read, and raises no page error", async ({
+  page,
+  weavie,
+}) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await appendFile(join(weavie.workspace, ".git", "info", "exclude"), "inference-*\n");
+  const body = (name: string, value: number): string =>
+    Array.from({ length: 60 }, (_, line) => `export const ${name[0]}${line} = ${value};`).join(
+      "\n",
+    );
+  await Promise.all(FILES.map((name) => writeFile(join(weavie.workspace, name), body(name, 1))));
+  git(weavie.workspace, "add", "-A");
+  git(weavie.workspace, "commit", "-q", "-m", "three long files");
+  await Promise.all(FILES.map((name) => writeFile(join(weavie.workspace, name), body(name, 2))));
+  await writeFile(join(weavie.workspace, "inference-answer.json"), JSON.stringify(PLAN));
+  await runCommand(page, "Diff Against HEAD");
+  await runCommand(page, "Show Session Overview");
+  const order = page.locator(".review-order-switch");
+  await order.getByRole("button", { name: "Show Chapters" }).click();
+  await expect(order.getByRole("button", { name: "Show Chapters" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect.poll(() => fileNames(page)).toContain("gamma.ts");
+
+  // Wheeling moves the review, and past the overview the bar names the chapter being read.
+  const top = (): Promise<number> =>
+    page.locator(".session-overview").evaluate((element) => element.getBoundingClientRect().top);
+  // Separate turns of the wheel, each let to settle, as a hand gives them.
+  const wheel = async (): Promise<void> => {
+    await page.locator(".unified-review-diffs").hover();
+    for (let step = 0; step < 6; step++) {
+      await page.mouse.wheel(0, 300);
+      await page.waitForTimeout(250);
+    }
+  };
+  const before = await top();
+  await expect(page.locator(".review-chapter-bar-title")).toHaveText("The base everything uses");
+  await wheel();
+  await expect.poll(top).toBeLessThan(before - 150);
+
+  // Next Chapter brings the second chapter's heading up, and the bar follows.
+  await runCommand(page, "Next Chapter");
+  await expect(page.locator(".review-chapter-bar-title")).toHaveText("What builds on it");
+  await expect(
+    page.locator(".review-chapter-heading", { hasText: "Beta and alpha call gamma." }),
+  ).toBeInViewport();
+
+  // Back in Files order the review still scrolls.
+  await order.getByRole("button", { name: "Show Files by Path" }).click();
+  await expect.poll(() => fileNames(page)).toContain("alpha.ts");
+  await runCommand(page, "Show Session Overview");
+  await expect.poll(top).toBeGreaterThan(0);
+  const filesTop = await top();
+  await wheel();
+  await expect.poll(top).toBeLessThan(filesTop - 150);
+  expect(errors).toEqual([]);
+});

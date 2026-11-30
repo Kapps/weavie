@@ -21,9 +21,9 @@ The file order chapters replace is in [review-state.md](review-state.md). The re
   follow the same order, with a heading before each chapter's first file.
 - **`chapter`** is the same list with one chapter's diffs on screen at a time. Choosing a chapter row shows it.
 - **A chapter heading** sits above the chapter's first file: its title, reviewed count and Keep Chapter, a pre-read
-  of two or three sentences (what the chapter changes and what to check), and the concepts it builds on. Once the
-  overview has scrolled away, a bar under the file map keeps the chapter's number, title, reviewed count and Keep
-  Chapter in view.
+  of two or three sentences (what the chapter changes and what to check), and the concepts it builds on. In chapter
+  order a bar under the file map always names the chapter being read, with previous and next, its reviewed count and
+  Keep Chapter. It never appears or disappears while the review scrolls: that would resize the scroller mid-scroll.
 - **A concept** is a name, one sentence, and where it comes from: an earlier chapter, which the row links to, or the
   code as it was before the change. A concept whose source chapter the plan got wrong shows with no link. Concepts
   show under their chapter and nowhere else.

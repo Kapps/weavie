@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { runCommand } from "../harness/actions";
+import type { Route } from "@playwright/test";
+import { openCommandPalette, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { walkToChangedFile } from "../harness/navigator";
 import { decodeTestWebSocketMessage } from "../harness/websocket-codec";
@@ -29,6 +30,25 @@ const commitAll = (cwd: string, message: string): void => {
     message,
   );
 };
+
+test("a palette opened while the review tab loads keeps its keyboard focus", async ({
+  page,
+  weavie,
+}) => {
+  const chunk = Promise.withResolvers<Route>();
+  await page.route(/\/assets\/ReviewTab-[^/]+\.js$/, (route) => chunk.resolve(route));
+  await writeFile(join(weavie.workspace, "notes.txt"), "Changed for review\n");
+  await runCommand(page, "Diff Against HEAD");
+  const route = await chunk.promise;
+  await openCommandPalette(page);
+  const input = page.locator(".tb-omnibar-input");
+  await input.fill(">Show Session Overview");
+  await route.continue();
+  await expect(page.locator(".unified-review-diffs")).toBeVisible();
+  await expect(input).toBeFocused();
+  await input.press("Enter");
+  await expect(page.locator(".tb-omnibar-box")).not.toHaveClass(/\bopen\b/);
+});
 
 test("Diff Against HEAD reviews uncommitted changes with Keep/Revert", async ({ page, weavie }) => {
   // The suite's default 30s test timeout would otherwise cap this below the 30s toolbar wait itself.

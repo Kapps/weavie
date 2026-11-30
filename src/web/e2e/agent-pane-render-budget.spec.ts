@@ -148,6 +148,8 @@ test("scrolling an open finding back into view takes its chart and table sizes f
           series: [{ name: "Calls", points: [["read", 12]] }],
         },
         table: {
+          replacementCount: 0,
+          firstRowId: 0,
           columns: [{ name: "Sample", type: "number" }],
           rows: Array.from({ length: 30 }, (_, n) => [n]),
         },
@@ -229,4 +231,67 @@ test("wheeling while reading writes the position and reads no layout @perf", asy
   expect(count("scrollTop") + count("getComputedStyle"), report).toBe(sample.reads);
   expect(count("scrollTop"), report).toBeLessThanOrEqual(sample.frames + (await scrolls()));
   expect(count("getComputedStyle"), report).toBeLessThanOrEqual(FRAMES * STYLE_LOOKUPS_PER_NOTCH);
+});
+
+test("a rolling Sheet sizes incoming timestamps without reformatting retained offscreen rows @perf", async ({
+  page,
+  openPanes,
+}) => {
+  const id = "timings";
+  const pane = await openPanes({
+    timings: [
+      {
+        providerId: "acp",
+        type: "item-completed",
+        turnId: "results",
+        itemId: id,
+        itemType: "block",
+        category: "table",
+        blockId: id,
+      },
+    ],
+  });
+  const columns = Array.from({ length: 24 }, (_, i) => ({ name: `Time ${i}`, type: "time" }));
+  const timestamp = (row: number, column: number) =>
+    Date.UTC(2000, 0, 1) + (row * columns.length + column) * 60_000;
+  const publish = (firstRowId: number) =>
+    pane.host.publishSession(pane.session.address, "agent", "block", {
+      providerId: "acp",
+      generation: 1,
+      revision: firstRowId + 1,
+      block: {
+        id,
+        title: "Timings",
+        table: {
+          replacementCount: 0,
+          firstRowId,
+          columns,
+          rows: Array.from({ length: 2000 }, (_, i) =>
+            columns.map((_, c) => timestamp(i + firstRowId, c)),
+          ),
+        },
+      },
+    });
+  await expect(pane.body.locator(".agent-entry-block")).toBeAttached();
+  publish(0);
+  await pane.body.getByRole("button", { name: "Sheet", exact: true }).click();
+  const first = pane.body.locator(".agent-table-cell").first();
+  const before = await first.innerText();
+  const calls = await page.evaluateHandle(
+    ({ middle, incoming, end }) => {
+      const counts = { retainedOffscreen: 0, incoming: 0 };
+      const format = Date.prototype.toLocaleString;
+      Date.prototype.toLocaleString = function (...args) {
+        const time = this.getTime();
+        if (time >= middle && time < incoming) counts.retainedOffscreen++;
+        if (time >= incoming && time < end) counts.incoming++;
+        return format.apply(this, args);
+      };
+      return counts;
+    },
+    { middle: timestamp(1000, 0), incoming: timestamp(2000, 0), end: timestamp(2001, 0) },
+  );
+  publish(1);
+  await expect(first).not.toHaveText(before);
+  expect(await calls.jsonValue()).toEqual({ retainedOffscreen: 0, incoming: columns.length });
 });

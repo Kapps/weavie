@@ -1,15 +1,29 @@
 import { type Accessor, createRoot, createSignal, type Setter, type Signal } from "solid-js";
-import type { AgentBlockRecord, ClientSession } from "../bridge";
+import type { AgentBlockRecord, AgentDisplay, ClientSession } from "../bridge";
 import { createSessionOwnedResource } from "../messaging/session-owned-state";
 import { blockKey } from "./AgentPaneIdentity";
+import { TableColumnWidths } from "./agent-table-columns";
 import type { ColumnFilter, TableSort } from "./agent-table-model";
 
-/** How the user has arranged a table: its sort, and each column's filter by column name. */
+/** Presentation and record selections shared by every surface showing this transcript table. */
 export interface TableView {
+  columns: TableColumnWidths;
+  layouts: { transcript: TableLayout; tab: TableLayout };
+  mode: Signal<AgentDisplay["tableView"] | null>;
+  expanded: Signal<number | null>;
+  inspected: Signal<number | null>;
   sort: Accessor<TableSort>;
   setSort: Setter<TableSort>;
   filters: Accessor<ReadonlyMap<string, ColumnFilter>>;
   setFilters: Setter<ReadonlyMap<string, ColumnFilter>>;
+}
+
+/** Each surface has its own reading position and measured frame at its last unfiltered width. */
+export interface TableLayout {
+  anchor?: number;
+  heights: Partial<
+    Record<AgentDisplay["tableView"], { width: number; height: number; replacementCount: number }>
+  >;
 }
 
 interface BlockSignals {
@@ -75,6 +89,7 @@ export function clearBlocks(session: ClientSession): void {
   if (store === undefined) return;
   store.open.clear();
   store.frames.clear();
+  store.views.clear();
   clear(store);
 }
 
@@ -93,7 +108,17 @@ export function tableView(session: ClientSession, entryId: string): TableView | 
   if (view === undefined) {
     const [sort, setSort] = createSignal<TableSort>(null);
     const [filters, setFilters] = createSignal<ReadonlyMap<string, ColumnFilter>>(new Map());
-    view = { sort, setSort, filters, setFilters };
+    view = {
+      sort,
+      setSort,
+      filters,
+      setFilters,
+      columns: new TableColumnWidths(),
+      layouts: { transcript: { heights: {} }, tab: { heights: {} } },
+      mode: createSignal<AgentDisplay["tableView"] | null>(null),
+      expanded: createSignal<number | null>(null),
+      inspected: createSignal<number | null>(null),
+    };
     store.views.set(entryId, view);
   }
   return view;

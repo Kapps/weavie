@@ -19,6 +19,7 @@ import { cardFocusContext, namedCard, type OwnedCard, setCardCollapsed } from ".
 import { copyActiveAgentCodeBlock } from "./agent/agent-code-copy";
 import { ownedTarget } from "./agent/agent-command-owner";
 import { toggleActiveAgentMermaid } from "./agent/agent-mermaid";
+import { registerTableCommands } from "./agent/agent-table-commands";
 import { BackgroundStopPrompt } from "./agent/BackgroundStopPrompt";
 import { confirmStopBackgroundWork } from "./agent/background-guard";
 import { backgroundItemToOpen, backgroundTab } from "./agent/background-tab";
@@ -1619,6 +1620,7 @@ export default function App(): JSX.Element {
     // Commands: register the web-side handlers, then install the capture-phase keybinding resolver. Core
     // commands route to the host. See docs/specs/commands.md.
     const offCommands = [
+      ...registerTableCommands(),
       // Returns false when there's no pane at that number, so an unbound Ctrl+digit falls through to the
       // focused xterm/Monaco.
       registerCommand(CommandIds.focusPaneByIndex, (args) => {

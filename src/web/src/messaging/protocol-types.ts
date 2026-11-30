@@ -89,6 +89,7 @@ export interface AgentDefaults {
 export interface AgentDisplay {
   /** Where a reply read from its start rests: a fraction of the agent pane's height below its top. */
   replyStartOffset: number;
+  tableView: "reading" | "sheet" | "inspector";
   thoughtDisplay: "collapsed" | "all";
   progressDisplay: "latest" | "all";
 }
@@ -184,6 +185,8 @@ export interface AgentChart {
 }
 
 export interface AgentTable {
+  replacementCount: number;
+  firstRowId: number;
   columns: { name: string; type: "time" | "number" | "text" | "level" }[];
   rows: AgentBlockValue[][];
 }

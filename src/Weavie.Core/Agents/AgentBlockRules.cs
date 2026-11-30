@@ -105,14 +105,28 @@ public static partial class AgentBlockRules {
 		if (current is null || current.Chart is null && current.Table is null) return null;
 		var next = current with { Title = request.Title ?? current.Title, UpdatedAtMs = nowMs };
 		if (request.Chart is { } chart) return current.Chart is null ? null : next with { Chart = chart };
-		if (request.Table is { } table) return current.Table is null ? null : next with { Table = table };
+		if (request.Table is { } table) {
+			if (current.Table is not { } previous) return null;
+			return next with {
+				Table = table with {
+					FirstRowId = previous.FirstRowId + previous.Rows.Count,
+					ReplacementCount = previous.ReplacementCount + 1,
+				}
+			};
+		}
 		var append = request.Append!;
 		int keep = append.Keep;
 		// Validation saw the block as it was then; an update applied since may have changed its shape.
 		if (current.Table is { } rows) {
-			return append.Rows!.All(row => row.Count == rows.Columns.Count)
-				? next with { Table = rows with { Rows = Last([.. rows.Rows, .. append.Rows!], keep) } }
-				: null;
+			var added = append.Rows!;
+			if (added.Any(row => row.Count != rows.Columns.Count)) return null;
+			var retained = Last([.. rows.Rows, .. added], keep);
+			return next with {
+				Table = rows with {
+					FirstRowId = rows.FirstRowId + rows.Rows.Count + added.Count - retained.Count,
+					Rows = retained,
+				}
+			};
 		}
 		var series = current.Chart!.Series.ToList();
 		foreach (var added in append.Series!) {

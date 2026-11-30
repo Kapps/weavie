@@ -50,8 +50,8 @@ per file (tree, map, stepping, Keep File, reviewed) keeps it.
 
 ## Making the plan
 
-One [ad-hoc inference](../concepts/ad-hoc-inference.md) call, category `Reasoning`, the first time a review shows
-chapters: when the switch is moved to Chapters or One Chapter, or when the review opens with `review.order` already
+One [ad-hoc inference](../concepts/ad-hoc-inference.md) call, on the session's own agent, model and effort, the first
+time a review shows chapters: when the switch is moved to Chapters or One Chapter, or when the review opens with `review.order` already
 set to one of them. A review left on Files makes no call.
 
 ```mermaid
@@ -72,6 +72,10 @@ flowchart TD
 | The pull request's title and the first 2 KB of its description | — |
 | Every changed file as a number, its path, and its diff | Chapters: title, file numbers in reading order, pre-read, concepts |
 
+- **The session's model makes the plan.** The query carries the provider and the model and effort the session's agent
+  is set to now, in place of the `inference.*` settings every other ad-hoc query reads. The plan costs what a turn on
+  that model costs, and there is no model setting for chapters. A terminal Claude session, whose model Weavie cannot
+  read, runs the query with no model named, which is that `claude`'s own default.
 - **Files are numbers in both directions.** The model cannot write a path, so it cannot write a wrong one.
 - **Weavie checks the answer.** Every file number appears exactly once and none is unknown. A plan that fails is
   refused whole and the failure is shown; nothing is repaired or guessed.
@@ -113,6 +117,7 @@ Run on seven merged pull requests of this repository, 25 to 139 files, with a mi
 
 | Question | Result |
 |---|---|
+| Does the model matter? | Haiku, Sonnet, Opus and Fable each returned a valid plan for #1284: 38 to 88 s, $0.03 to $1.49, 11 to 14 chapters |
 | Does one call return a valid plan? | Pull request #1284 (54 files, 1,474 changed lines): 13 chapters, no file lost or invented, 38 s, 78k tokens in |
 | Does the model keep paths straight? | One path mangled in six plans when paths were returned; none in more than 30 calls once files were numbers |
 | How large a pull request fits? | 22 to 36 tokens per changed line: about 5,000 to 8,000 lines in a 200k-token context, about 30,000 in 1M |

@@ -218,7 +218,7 @@ per entry, rendered as one labelled block each and read as one flat list by `for
 | --- | --- |
 | `ask` | the question; may reference values |
 | `choices` | each answer and the stage (or `done`) it leads to; an answer leading back to the current stage reopens it with a short turn carrying the answer and any feedback. Feedback toward another stage travels with the run until a stage opens (a model `if` on the way sees it too); with no stage left it appears in the finished notice. |
-| `limit` | how many times in a row the model may answer this decision, whatever it answers, before the user is asked instead. The count restarts when the user answers any decision or another stage's `then` decision is answered, so it caps every loop through this decision (alternating answers included) without accumulating across separate passes. Model-answered decisions only; on `by: user` it is an error. |
+| `limit` | how many times in a row the model may answer this decision before an answer that leads back to it, with no other decision on the way, puts the question to the user instead; an answer that leaves the loop is always taken. The count restarts when the user answers any decision or another stage's `then` decision is answered, so it caps every loop through this decision (alternating answers included) without accumulating across separate passes. Model-answered decisions only; on `by: user` it is an error. |
 | `by` | `model` (default) or `user` |
 
 **Work** (`run`)

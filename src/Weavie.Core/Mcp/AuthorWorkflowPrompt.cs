@@ -67,7 +67,8 @@ public static class AuthorWorkflowPrompt {
 			   Choice values may be a destination or `{ then: stage, description: "plain-text criteria" }`;
 			   descriptions are recommended to distinguish choices.
 			8. Put `limit` on every model decision that can loop back: how many times in a row the model may
-			   answer it before the user is asked.
+			   answer it before an answer that loops again asks the user. An answer that leaves the loop is
+			   always taken.
 			9. Never ask a model about something the run already knows, such as whether a stage was skipped or
 			   an output exists; stage order and fixed `then` targets handle those.
 			10. Declare `outputs` for anything a later stage needs, and reference it as `{{<stage>.<output>}}`; a stage

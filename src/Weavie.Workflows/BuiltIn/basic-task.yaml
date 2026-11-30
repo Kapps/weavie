@@ -59,19 +59,8 @@ stages:
           ask: Does {{recheck.report}} list a bug or warn finding that is still open?
           choices:
             clean: done
-            open: escalate
-
-      - id: escalate
-        run:
-          prompt: >
-            {{recheck.report}} still lists an open bug or warn after your fix. Tell me which, and why
-            the fix did not hold.
-        then:
-          ask: Fix them again, or open the pull request with them listed?
-          by: user
-          choices:
             fix: address
-            proceed: done
+          limit: 1
 
   - id: draft-pr
     outputs:

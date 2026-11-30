@@ -61,20 +61,19 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 	}
 
 	[Fact]
-	public void OnlyABugOrWarnStillOpenAfterTheFixAsksTheUser() {
+	public void ABugOrWarnGetsOneMoreFixAndOnlyOneStillOpenAfterThatAsksTheUser() {
 		var run = Decide(Complete(Decide(Changed("bug fix", "none"), "yes"), new { report = new[] { _report } }), "fix");
 		Assert.Equal("address", run.Stage);
+		run = Decide(Complete(Complete(run, new { }), new { report = new[] { _report } }), "fix");
+		Assert.Equal(("address", null), (run.Stage, run.Asked));
 
 		var rechecked = Complete(Complete(run, new { }), new { report = new[] { _report } });
-		Assert.Equal("recheck", rechecked.Stage);
 		var clean = Decide(rechecked, "clean");
 		Assert.Equal(("draft-pr", null), (clean.Stage, clean.Asked));
 
-		run = Complete(Decide(rechecked, "open"), new { });
-		Assert.Equal("escalate", run.Stage);
-		Assert.Equal(["fix", "proceed"], run.Asked!.Choices);
-		Assert.Equal("address", _machine.Answer(run, "fix", "").Run.Stage);
-		Assert.Equal("draft-pr", _machine.Answer(run, "proceed", "").Run.Stage);
+		var open = Decide(rechecked, "fix");
+		Assert.Equal(["clean", "fix"], open.Asked!.Choices);
+		Assert.Equal("draft-pr", _machine.Answer(open, "clean", "").Run.Stage);
 	}
 
 	[Fact]

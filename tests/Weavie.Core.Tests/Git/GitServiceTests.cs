@@ -31,6 +31,17 @@ public sealed class GitServiceTests {
 		Assert.Empty(GitService.ParsePorcelainList(string.Empty));
 
 	[Fact]
+	public void ParsePorcelain_SpellsPathsThePlatformsWay() {
+		// git writes forward slashes on Windows (C:/repo/main); a repo root must compare and display as the OS spells it.
+		string native = Path.Combine(Path.GetTempPath(), "repo", "main");
+		string written = native.Replace(Path.DirectorySeparatorChar, '/');
+
+		var list = GitService.ParsePorcelainList($"worktree {written}\nHEAD aaaa\n");
+
+		Assert.Equal(native, list[0].Path);
+	}
+
+	[Fact]
 	public void ParseRecentBranches_SplitsTheConfiguredAuthorsBranchesFromTheRest() {
 		string sample = "refs/heads/kapps/fix-webm\t<me@weavie.dev>\n"
 			+ "refs/heads/team/inbox\t<other@example.com>\n"

@@ -66,6 +66,8 @@ test("a session in a second repo joins the rail, labelled by repo until it is de
       "infra",
       "Other…",
     ]);
+    // Flaked 2026-11-30 on windows (release run https://github.com/Kapps/weavie/actions/runs/46328363370): the repo
+    // root came from `git worktree list`, spelled C:/…; the host parses its paths in the platform's spelling.
     await expect(repository).toHaveValue(infra);
 
     // "From current session" branches from the session the composer was opened from, in that session's repo.

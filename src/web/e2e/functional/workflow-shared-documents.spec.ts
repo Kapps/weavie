@@ -14,6 +14,8 @@ import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { workflowTool, writeWorkflow } from "../harness/workflows";
 
+// Flaked 2026-11-30 on windows (release run https://github.com/Kapps/weavie/actions/runs/46328363370): the path was read
+// from the echoed prompt's rendered Markdown, which drops the `\` of `home\.weavie`; the prompts put it in a code span.
 test("workflow documents cross worktrees, open and save in the editor, survive reload, and clean up with the last session", async ({
   page,
   weavie,
@@ -25,7 +27,7 @@ test("workflow documents cross worktrees, open and save in the editor, survive r
     "feature-plan",
     `  - id: draft
     run:
-      prompt: "Shared documents: {{run.documents}}"
+      prompt: "Shared documents: \`{{run.documents}}\`"
     outputs: { monitoring: files }
 `,
   );
@@ -33,7 +35,7 @@ test("workflow documents cross worktrees, open and save in the editor, survive r
     parentWorktree,
     "feature-task",
     `  - id: implement
-    run: { prompt: "Read and update {{run.documents}}/monitoring.md" }
+    run: { prompt: "Read and update \`{{run.documents}}/monitoring.md\`" }
     outputs: { monitoring: files }
 `,
   );

@@ -280,6 +280,8 @@ test("a BTW card's Stop ends its turn and leaves the main conversation alone", a
   await expect(aside.getByRole("button", { name: "Reply" })).toBeVisible();
 });
 
+// Flaked 2026-11-30 on windows (release run https://github.com/Kapps/weavie/actions/runs/46328363370): a block matched
+// the watcher's `c:\…\claims.ts` against its own `C:\…/claims.ts` by string; it matches with samePath.
 test("a deleted file shows the code the walkthrough recorded", async ({ page, weavie }) => {
   const { card, worktree } = await publish(page, weavie, "walkthrough-deleted");
   await rm(join(worktree, "claims.ts"));

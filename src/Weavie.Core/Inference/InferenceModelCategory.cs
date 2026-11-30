@@ -7,6 +7,9 @@ public enum InferenceModelCategory {
 
 	/// <summary>Critique, diagnosis, and other work that needs stronger judgment.</summary>
 	Reasoning,
+
+	/// <summary>The model a session already runs: the profile is that session's, and a blank value names none.</summary>
+	Session,
 }
 
 /// <summary>Whether a person directly initiated an inference query.</summary>

@@ -18,7 +18,6 @@ import {
 } from "./AgentPaneConversationRows";
 import type {
   AgentActivityStep,
-  AgentBlockTranscriptEntry,
   AgentTranscriptEntry,
   AgentTranscriptSnapshot,
 } from "./AgentPaneTranscriptTypes";
@@ -66,7 +65,7 @@ export interface AgentPaneModel {
   /** The primary conversation's findings by block id, changing only when one is pinned or leaves. */
   readonly findings: Accessor<ReadonlyMap<string, AgentTranscriptEntry>>;
   /** Whether finding `entry` was pinned again since the user last spoke in its conversation. */
-  findingUpdated(entry: AgentBlockTranscriptEntry): boolean;
+  findingUpdated(entry: AgentTranscriptEntry): boolean;
   /** Takes the entry asked to be shown in the pane, tracked reactively; an ask is shown once. */
   takeReveal(): string | null;
   reveal(entryId: string): void;
@@ -342,6 +341,7 @@ export function createAgentPaneModel(
   const model: MutableAgentPaneModel = {
     findings,
     findingUpdated(entry) {
+      if (entry.block?.kind !== "finding") return false;
       const transcript = transcriptOf(entry.conversationId ?? null);
       return transcript !== undefined && findingsUpdatedSincePrompt(transcript).has(entry.block.id);
     },

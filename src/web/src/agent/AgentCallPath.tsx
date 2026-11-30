@@ -78,8 +78,20 @@ export function AgentCallPath(props: {
   );
 }
 
+// A virtualized row can mount many times with the same immutable excerpt.
+const highlightedFrames = new WeakMap<AgentCallFrame, string[]>();
+
+function frameLines(frame: AgentCallFrame): string[] {
+  let lines = highlightedFrames.get(frame);
+  if (lines === undefined) {
+    lines = highlightLines(dedent(frame.code), frame.path);
+    highlightedFrames.set(frame, lines);
+  }
+  return lines;
+}
+
 function FrameCode(props: { frame: AgentCallFrame; session: ClientSession }): JSX.Element {
-  const lines = createMemo(() => highlightLines(dedent(props.frame.code), props.frame.path));
+  const lines = createMemo(() => frameLines(props.frame));
   const draw = (line: HTMLElement, html: string, at: boolean): void => {
     line.innerHTML = html;
     const token = at ? findText(line, props.frame.token) : null;

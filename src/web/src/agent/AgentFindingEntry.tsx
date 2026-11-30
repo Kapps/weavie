@@ -1,13 +1,12 @@
-import { ArrowUp, MessageSquare, Minus, Plus } from "lucide-solid";
+import { MessageSquare, Minus, Plus } from "lucide-solid";
 import { type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
 import type { AgentBlock, ClientSession } from "../bridge";
 import { keyHint } from "../commands/key-hint";
-import { runCommandInSessionWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { AgentBlockContent } from "./AgentBlockContent";
 import { AgentCallPath } from "./AgentCallPath";
 import { AgentMarkdown } from "./AgentMarkdown";
-import type { AgentBlockTranscriptEntry, AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { chartHeight } from "./agent-block-layout";
 import { ownCommandOnFocus } from "./agent-command-owner";
 import { installTextSelection, selectionLabel } from "./agent-reply-selection";
@@ -20,19 +19,34 @@ import "./agent-findings.css";
 
 const HEAD = "ui-row ui-row-stack agent-finding-head";
 const COMMENT = "Comment on Finding";
-const SHOW = "Show Finding";
 
-/**
- * A pinned finding where the agent pinned it: its title, always shown, over the evidence the user opens. It draws
- * from the block's latest state alone, since its row still names the title a correction replaced.
- */
+/** A pin or correction opens the latest finding at that row in the transcript. */
 export function AgentFindingEntry(props: {
-  entry: AgentBlockTranscriptEntry;
+  blockKey: string;
+  entry: AgentTranscriptEntry;
   session: ClientSession;
 }): JSX.Element {
-  const record = () => agentBlock(props.session, props.entry.block.key);
+  const record = () => agentBlock(props.session, props.blockKey);
   return (
-    <Show when={record()}>
+    <Show
+      when={record()}
+      fallback={
+        <Show when={props.entry.findingUpdate}>
+          {(ref) => (
+            <article class="agent-entry agent-finding agent-finding-updated ui-card">
+              <div class={HEAD}>
+                <FindingLabel
+                  label={props.entry.label}
+                  id={ref().id}
+                  text={props.entry.text}
+                  updated={false}
+                />
+              </div>
+            </article>
+          )}
+        </Show>
+      }
+    >
       {(pinned) => (
         <FindingCard
           block={pinned().block}
@@ -49,7 +63,7 @@ export function AgentFindingEntry(props: {
 function FindingCard(props: {
   block: AgentBlock;
   pin: string;
-  entry: AgentBlockTranscriptEntry;
+  entry: AgentTranscriptEntry;
   session: ClientSession;
 }): JSX.Element {
   // Held by row, so a finding pinned under the id of one a refused turn took away starts closed.
@@ -63,16 +77,22 @@ function FindingCard(props: {
   };
   const label = (): JSX.Element => (
     <FindingLabel
-      label="Finding"
+      label={props.entry.label}
       id={props.block.id}
-      text={props.block.title}
+      text={props.entry.findingUpdate ? props.entry.text : props.block.title}
       updated={agentPaneModel(props.session)?.findingUpdated(props.entry) ?? false}
     />
   );
   // What the card opens to: the call path, chart and table Weavie draws, over the agent's markdown.
   const evidence = () => {
     const finding = props.block.finding;
-    return finding?.path || finding?.chart || finding?.table || finding?.detail ? finding : null;
+    return props.entry.findingUpdate ||
+      finding?.path ||
+      finding?.chart ||
+      finding?.table ||
+      finding?.detail
+      ? finding
+      : null;
   };
   // What a comment is about: the finding by name, over the words highlighted in it, if any.
   const about = (excerpt: string | null): AgentSelection => {
@@ -108,6 +128,7 @@ function FindingCard(props: {
   return (
     <article
       class="agent-entry agent-finding ui-card"
+      classList={{ "agent-finding-updated": !!props.entry.findingUpdate }}
       data-open={open() && evidence() ? "" : undefined}
       ref={card}
       onFocusIn={own}
@@ -137,6 +158,9 @@ function FindingCard(props: {
         {(finding) => (
           <FindingMentions.Provider value={false}>
             <div class="agent-finding-detail">
+              <Show when={props.entry.findingUpdate}>
+                <div>{props.block.title}</div>
+              </Show>
               <Show when={finding().path} keyed>
                 {(path) => (
                   <AgentCallPath path={path} pathKey={props.pin} session={props.session} />
@@ -161,50 +185,6 @@ function FindingCard(props: {
             </div>
           </FindingMentions.Provider>
         )}
-      </Show>
-    </article>
-  );
-}
-
-/** The row a finding pinned again leaves at its turn: what changed, and the way to its card. */
-export function AgentFindingUpdatedEntry(props: {
-  entry: AgentTranscriptEntry;
-  session: ClientSession;
-}): JSX.Element {
-  const label = (): JSX.Element => (
-    <FindingLabel
-      label={props.entry.label}
-      id={props.entry.findingId!}
-      text={props.entry.text}
-      updated={false}
-    />
-  );
-  // History loads newest first: the row can arrive before its card's row, and that before the card's block.
-  const shown = () => {
-    const card = agentPaneModel(props.session)?.findings().get(props.entry.findingId!)?.block;
-    return !props.entry.conversationId && card && agentBlock(props.session, card.key);
-  };
-  return (
-    <article class="agent-entry agent-finding agent-finding-updated ui-card">
-      {/* Show Finding knows the primary conversation's findings, so any other row is a line. */}
-      <Show when={shown()} fallback={<div class={HEAD}>{label()}</div>}>
-        <button
-          type="button"
-          class={HEAD}
-          title={SHOW + keyHint(CommandIds.showAgentFinding)}
-          onClick={() =>
-            void runCommandInSessionWithFeedback(props.session, CommandIds.showAgentFinding, {
-              id: props.entry.findingId,
-            })
-          }
-        >
-          {label()}
-          <span class="agent-finding-edge agent-finding-toggle">
-            <span class="ui-icon">
-              <ArrowUp />
-            </span>
-          </span>
-        </button>
       </Show>
     </article>
   );

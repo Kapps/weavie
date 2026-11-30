@@ -18,7 +18,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 - **The reply** follows the cards and does not repeat them.
 - **A correction** is the same id pinned again, with one sentence on what changed. The card changes in place and
   reads "Updated" until the user's next prompt. Where the agent pinned again, a row shows the
-  id and that sentence; pressing it shows the card (`weavie.agent.showFinding`).
+  id and that sentence. Pressing it expands the latest title and evidence in that row. Each row opens and
+  closes independently.
 - **A comment** steers from a finding. The button on the card's edge (*Comment on Finding*,
   `weavie.agent.commentFinding`, unbound, owned by the card last pressed or focused) opens the
   [comment box](acp-rich-content/design.md) on the whole finding; highlighting words in its evidence offers the
@@ -122,8 +123,7 @@ its turn.
   the card's mark go, and the finding keeps what the correction pinned.
 - Two pins of a new id sent in one batch are both checked as first pins, whose `change` is dropped. The one that
   lands second is not applied, with a notice, though its result told the agent it was pinned.
-- A side conversation's correction row is a line, not a control: `weavie.agent.showFinding` knows the primary
-  conversation's findings. So is a row whose card has not loaded yet.
+- A correction row shows its change sentence while its conversation's finding is loading.
 - A message from another session does not clear the mark; the user's own prompt or steer does, and so does a
   prompt Weavie sends as theirs, such as a workflow's next stage.
 - The tool-argument size cap of the block tools applies to a pin; nothing else limits a finding's title or detail.

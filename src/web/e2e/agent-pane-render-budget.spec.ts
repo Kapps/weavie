@@ -97,6 +97,64 @@ test("scrolling while reading reads only the scroll position @perf", async ({
   expect(sample.reads, `the probe must still see Weavie's frames\n${report}`).toBeGreaterThan(0);
 });
 
+test("scrolling an open finding back into view takes its chart and table sizes from observers @perf", async ({
+  page,
+  openPanes,
+}) => {
+  await deferredPhase.run(page);
+  const id = "timing";
+  const pane = await openPanes({
+    findings: [
+      ...history,
+      {
+        providerId: "acp",
+        type: "item-completed",
+        turnId: "last",
+        itemId: "pin",
+        itemType: "block",
+        category: "finding",
+        blockId: id,
+      },
+    ],
+  });
+  await expect(page.getByText("Answer 59", { exact: true })).toBeVisible();
+  pane.host.publishSession(pane.session.address, "agent", "block", {
+    providerId: "acp",
+    generation: 1,
+    revision: 1,
+    block: {
+      id,
+      title: "Timings",
+      finding: {
+        chart: {
+          kind: "bar",
+          x: { type: "category" },
+          series: [{ name: "Calls", points: [["read", 12]] }],
+        },
+        table: {
+          columns: [{ name: "Sample", type: "number" }],
+          rows: Array.from({ length: 30 }, (_, n) => [n]),
+        },
+      },
+    },
+  });
+  await pane.body.getByRole("button", { name: /Timings/ }).click();
+  const canvas = pane.body.locator(".agent-chart canvas").first();
+  await expect(canvas).toBeAttached();
+  await scrollBy(pane, -100_000);
+  await expect(canvas).toHaveCount(0);
+  const sample = await measureRender(page, 1, Infinity, async () => {
+    await scrollBy(pane, 100_000);
+    await expect(canvas).toBeAttached();
+    await expect(pane.body.locator(".agent-table-row").first()).toBeAttached();
+    await frames(page, 2);
+  });
+  const sizeReads = sample.sites.filter(([site]) =>
+    /(?:offset|client)(?:Width|Height)/.test(site.split("  ")[0]!),
+  );
+  expect(sizeReads, describeSample(sample)).toEqual([]);
+});
+
 test("output while reading costs a constant per update @perf", async ({ page, openPanes }) => {
   const pane = await openPane(page, openPanes, "budget-reading");
   await readAway(pane);

@@ -39,7 +39,7 @@ export function findingsUpdatedSincePrompt(
       entries
         .slice(prompt + 1)
         .filter((entry) => entry.kind === "finding-updated")
-        .map((entry) => entry.findingId!),
+        .map((entry) => entry.findingUpdate!.id),
     );
     updatedByTranscript.set(transcript, updated);
   }
@@ -86,7 +86,7 @@ export class AgentPaneBlocks {
         {
           ...entry(message, sequence, "finding-updated", "assistant", "Finding updated", null),
           ...inConversation(message),
-          findingId: message.blockId,
+          findingUpdate: blockReference(message),
         },
       ];
     }
@@ -106,6 +106,11 @@ export class AgentPaneBlocks {
     const line = normalizeText(message.text);
     return line === null ? [] : [addedEntry(message, sequence, block, line)];
   }
+}
+
+function blockReference(message: AgentPaneUpdate) {
+  const id = message.blockId!;
+  return { id, key: blockKey(message.providerId, message.conversationId, id) };
 }
 
 function blockEntry(
@@ -132,11 +137,7 @@ function blockEntry(
     ...(dashboardId === null ? {} : { dashboardId }),
     // A member's text is the line its turn shows, never the block's.
     text: null,
-    block: {
-      id: message.blockId!,
-      key: blockKey(message.providerId, message.conversationId, message.blockId!),
-      kind,
-    },
+    block: { ...blockReference(message), kind },
   };
 }
 

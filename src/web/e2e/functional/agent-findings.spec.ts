@@ -8,7 +8,7 @@ import { sessionWorktrees } from "../harness/git-workspace";
 const pin = (title: string, detail?: string, change?: string): string =>
   `block:claude:pinFinding:${JSON.stringify({ id: "cause", title, ...(detail ? { detail } : {}), ...(change ? { change } : {}) })}`;
 
-test("a pinned finding is a card where it was pinned, opens to its detail, and is replaced in place with a row that says what changed", async ({
+test("a pinned finding is a card where it was pinned, opens to its detail, and opens inline where it is updated", async ({
   page,
 }) => {
   const surface = await createAcpSession(page, "agent-findings");
@@ -34,6 +34,10 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and i
   await card.getByRole("button", { expanded: false }).click();
   await expect(card.locator(".agent-finding-detail strong")).toHaveText("one");
 
+  await submitAcpDraft(surface, "filler ".repeat(900));
+  await expect(surface.locator(".agent-markdown", { hasText: "echo: filler" })).toBeVisible();
+  await expect(card).not.toBeInViewport();
+
   await submitAcpDraft(
     surface,
     pin(
@@ -49,11 +53,14 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and i
   await expect(updated.locator(".agent-finding-title")).toHaveText(
     "It does check, after the read.",
   );
-  await updated.getByRole("button").click();
-  await expect(card).toBeInViewport();
-  await expect(card.locator(".agent-finding-title")).toHaveText(
+  await updated.getByRole("button", { expanded: false }).click();
+  await expect(updated.locator(".agent-finding-detail")).toHaveText(
     "The review checks for a merge, but too late.",
   );
+  await expect(updated).toBeInViewport();
+  await expect(card).not.toBeInViewport();
+  await updated.getByRole("button", { expanded: true }).press("Enter");
+  await expect(updated.locator(".agent-finding-detail")).toHaveCount(0);
   // The replacement carries no detail, so the card has nothing to open.
   await expect(card.locator(".agent-finding-toggle")).toHaveCount(0);
   await expect(card).not.toHaveAttribute("data-open");
@@ -262,5 +269,17 @@ test("a finding opens to its call path, chart and table, and a frame's file open
   await expect(card.locator(".agent-table-row").first()).toContainText("b");
   await submitAcpDraft(surface, pin({ ...evidence, change: "Pinned again." }));
   await expect(frames.nth(1)).toHaveAttribute("data-picked", "");
+  await expect(card.locator(".agent-table-row").first()).toContainText("a");
+
+  const update = surface.locator(".agent-finding-updated");
+  await update.getByRole("button", { expanded: false }).click();
+  await expect(update.locator(".agent-finding-detail")).toContainText(evidence.title);
+  await expect(update.locator("canvas")).toBeVisible();
+  const firstFrame = update.locator(".agent-call-frame").first();
+  await firstFrame.getByRole("button").click();
+  await expect(firstFrame).toHaveAttribute("data-picked", "");
+  await expect(frames.nth(1)).toHaveAttribute("data-picked", "");
+  await update.locator(".agent-table-sort").first().dblclick();
+  await expect(update.locator(".agent-table-row").first()).toContainText("b");
   await expect(card.locator(".agent-table-row").first()).toContainText("a");
 });

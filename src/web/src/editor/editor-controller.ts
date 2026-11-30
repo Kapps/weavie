@@ -1665,8 +1665,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     flushSession: (session) => host?.flushSession(session) ?? Promise.resolve(),
     afterFlush,
     openReview,
-    showReviewOverview: (session) =>
-      isSelected(session) && showUnifiedReview(session, { overview: true }),
+    showReviewOverview: (session) => showUnifiedReview(session, { overview: true }),
     hostReady: editorHostReady,
     filePresenter,
     previewDocument: (tab) => createPreviewDocument(() => editorContexts.forTab(tab)),

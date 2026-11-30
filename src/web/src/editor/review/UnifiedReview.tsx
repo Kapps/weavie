@@ -287,6 +287,8 @@ export function UnifiedReview(props: {
     setControlsRevision((value) => value + 1);
     props.changed();
   };
+  // Set by showing the overview or scrolling onto it; a short review can't scroll past it to a selected file.
+  let onOverview = false;
   const surface = createReviewSurface({
     active: () => isSelected(props.session) && activeTabFor(props.session) === props.tab,
     signal: props.tab.signal,
@@ -301,6 +303,7 @@ export function UnifiedReview(props: {
     files,
     currentIndex: visibleFile,
     select: (index) => {
+      onOverview = false;
       setAnchorPath(files()[index]?.summary().path);
       setVisibleFile(index);
       props.changed();
@@ -308,7 +311,7 @@ export function UnifiedReview(props: {
     expand: (file) => setFileCollapsed(file, false),
     scrollToIndex: (index) => virtualizer.scrollToIndex(index, { align: "start" }),
     showOverview: () => showOverview(),
-    atOverview: () => scroll()!.getScrollTop() < overviewHeight() + FILE_GAP,
+    atOverview: () => onOverview,
   });
   onCleanup(() => surface.dispose());
   createEffect(() => {
@@ -473,7 +476,8 @@ export function UnifiedReview(props: {
         // Within the overview no file is selected; the first one on screen stands in.
         const top = owner.getScrollTop();
         const row = virtualizer.getVirtualItemForOffset(top);
-        if (top < overviewHeight() + FILE_GAP) setSelectedPath(null);
+        onOverview = top < overviewHeight() + FILE_GAP;
+        if (onOverview) setSelectedPath(null);
         else if (row !== undefined) setVisibleFile(row.index);
       }
       surface.refresh();
@@ -494,6 +498,7 @@ export function UnifiedReview(props: {
     }
   });
   const showOverview = (): void => {
+    onOverview = true;
     surface.takeControl();
     setAnchorPath(undefined);
     setSelectedPath(null);

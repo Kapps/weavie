@@ -96,15 +96,15 @@ export async function hydrateMermaid(
     // so the id must not be reused to remove anything — doing so would delete the rendered SVG itself.
     const id = `weavie-mermaid-${renderCount}`;
     try {
-      const { svg } = await mermaid.render(id, source);
-      if (!isCurrent()) {
+      const diagram = await mermaid.render(id, source, undefined, isCurrent);
+      if (diagram === undefined || !isCurrent()) {
         return hydrated;
       }
       const wrapper = document.createElement("div");
       wrapper.className = "mermaid-rendered";
       // Mermaid SVG is generated, but the diagram source is untrusted file content — keep it inside the
       // same DOMPurify boundary as the rest of the preview, via the SVG profile.
-      wrapper.innerHTML = DOMPurify.sanitize(svg, {
+      wrapper.innerHTML = DOMPurify.sanitize(diagram.svg, {
         USE_PROFILES: { svg: true, svgFilters: true },
       });
       node.replaceWith(wrapper);

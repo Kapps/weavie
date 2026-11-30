@@ -75,7 +75,7 @@ test("scrolling past Mermaid replies defers first layout and reuses measured dia
   await expect(first).not.toHaveAttribute("id", firstId!);
 });
 
-for (const chunk of ["mermaid.core", "flowDiagram"]) {
+for (const chunk of ["mermaid.core", "flowDiagram", "dagre"]) {
   test(`loading ${chunk} during a scroll keeps pending fences off the layout path @perf`, async ({
     page,
     openPanes,
@@ -111,6 +111,7 @@ for (const chunk of ["mermaid.core", "flowDiagram"]) {
     });
     expect(layout.apiReads.getBBox ?? 0, describeSample(layout)).toBe(0);
     await expect(pending).toContainText("A[last]");
+    await expect(page.locator('body > [id^="dweavie-mermaid-"]')).toHaveCount(0);
 
     await stop.evaluate((cancel) => cancel());
     await expect(body.locator(".agent-mermaid-block .mermaid-rendered > svg")).toHaveCount(2);

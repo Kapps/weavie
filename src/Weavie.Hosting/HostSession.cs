@@ -15,6 +15,7 @@ using Weavie.Core.Layout;
 using Weavie.Core.Lsp;
 using Weavie.Core.Mcp;
 using Weavie.Core.Review;
+using Weavie.Core.Review.Chapters;
 using Weavie.Core.Review.Hints;
 using Weavie.Core.Revise;
 using Weavie.Core.Sessions;
@@ -193,6 +194,9 @@ public sealed partial class HostSession : IAsyncDisposable {
 		};
 		// Isolated in-place revision of a bounded region, published as in-flight on this session's bus.
 		Revise = new ReviseService(services.Inference, Changes, new SessionReviseSurface(this));
+		ChapterSurface = new SessionChapterSurface(this);
+		Chapters = new ReviewChapterService(services.Inference, Changes, ChapterSurface, TimeProvider.System);
+		Changes.ReviewChanged += Chapters.ReviewChanged;
 		var eventRouter = new AgentEventRouter(Changes, ObservedMode, Status, Activity, ReviewHints);
 		Events = eventRouter;
 		var agentDiffPresenter = new PermissionModeDiffPresenter(DiffPresenter, ObservedMode);
@@ -529,6 +533,12 @@ public sealed partial class HostSession : IAsyncDisposable {
 
 	/// <summary>Runs this session's in-place revisions against its own agent and worktree.</summary>
 	public ReviseService Revise { get; }
+
+	/// <summary>Where this session's review order and chapters reach its pages.</summary>
+	internal SessionChapterSurface ChapterSurface { get; }
+
+	/// <summary>Makes and places this session's review chapters on its own agent. See docs/specs/review-chapters.md.</summary>
+	public ReviewChapterService Chapters { get; }
 
 	/// <summary>The event sink provider integrations feed — the router fanning to tracker/mode/status.</summary>
 	public IAgentEventSink Events { get; }

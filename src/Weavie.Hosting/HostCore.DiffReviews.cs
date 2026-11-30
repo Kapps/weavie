@@ -209,6 +209,7 @@ public sealed partial class HostCore {
 			return null;
 		}
 		PushTurnChangesToWeb(session);
+		StartReviewChapters(session);
 		PushReviewHistoryToWeb(session);
 		foreach (string path in prior.Union(session.Changes.TurnChanges().Select(change => change.Path), PathIdentity.Comparer))
 			PushTurnDiffToWeb(session, path);

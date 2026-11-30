@@ -10,9 +10,6 @@ public sealed partial class SessionChangeTracker {
 	private ReviewChapters? _chapters;
 	private bool _chaptersDirty;
 
-	/// <summary>Raised under the tracker's lock when the open review's order or plan changes; handlers may only signal.</summary>
-	public event Action? ChaptersChanged;
-
 	/// <summary>
 	/// The open review's order and plan, or null when it has none. A plan outlives its review's close and returns
 	/// when the same source opens again. See docs/specs/review-chapters.md.
@@ -42,7 +39,6 @@ public sealed partial class SessionChangeTracker {
 		_chapters = next;
 		_chaptersDirty = true;
 		Checkpoint();
-		ChaptersChanged?.Invoke();
 		return true;
 	}
 

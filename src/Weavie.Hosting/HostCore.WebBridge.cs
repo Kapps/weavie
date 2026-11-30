@@ -144,8 +144,11 @@ public sealed partial class HostCore {
 	/// review surface in default mode too. The page surfaces the review itself (parked, editor untouched) — the
 	/// host no longer decides an auto-open.
 	/// </summary>
-	private void PushTurnChangesToWeb(HostSession session) =>
+	private void PushTurnChangesToWeb(HostSession session) {
 		PushTurnChangesToWeb(session, session.Bus.BroadcastTarget);
+		session.ChapterSurface.Broadcast();
+		PlaceNewReviewFiles(session);
+	}
 
 	private void PushTurnChangesToWeb(HostSession session, MessageTarget target) =>
 		target.Feature("review").PublishJson(
@@ -161,6 +164,7 @@ public sealed partial class HostCore {
 	private void PushReviewStateToWeb(HostSession session, MessageTarget target) {
 		var changes = session.Changes.TurnChanges();
 		PushTurnChangesToWeb(session, target);
+		session.ChapterSurface.Replay(target);
 		foreach (var change in changes) {
 			PushTurnDiffToWeb(session, change.Path, target);
 		}

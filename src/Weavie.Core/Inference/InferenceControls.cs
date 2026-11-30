@@ -43,6 +43,19 @@ public static class InferenceControlAxes {
 		return controls.FirstOrDefault(control => control.Category == "thought_level");
 	}
 
+	/// <summary>
+	/// The profile a session running under <paramref name="controls"/> is on: its model and effort as they stand, blank
+	/// where it has no such control. Fast Mode is left as the provider has it.
+	/// </summary>
+	public static InferenceProviderProfile SessionProfile(IReadOnlyList<AgentControlAxis> controls) {
+		ArgumentNullException.ThrowIfNull(controls);
+		return new() {
+			Model = controls.FirstOrDefault(control => control.Category == "model")?.Value ?? "",
+			Effort = Effort(controls)?.Value ?? "",
+			FastMode = InferenceFastMode.Inherit,
+		};
+	}
+
 	/// <summary>The Fast Mode switch among <paramref name="controls"/>, or <see langword="null"/> when the agent has none.</summary>
 	public static AgentControlAxis? FastMode(IReadOnlyList<AgentControlAxis> controls) {
 		ArgumentNullException.ThrowIfNull(controls);

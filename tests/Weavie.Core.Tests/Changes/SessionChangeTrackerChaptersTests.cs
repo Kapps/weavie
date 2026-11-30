@@ -37,8 +37,6 @@ public sealed class SessionChangeTrackerChaptersTests {
 	[Fact]
 	public void OrderAndPlan_AreStoredForTheOpenReview_AndRefusedForAnother() {
 		var tracker = Reviewing(Review);
-		int changed = 0;
-		tracker.ChaptersChanged += () => changed++;
 
 		Assert.True(tracker.SetReviewOrder(Review, ReviewOrder.Chapters));
 		Assert.True(tracker.SetChapterPlan(Review with { MergeBase = "moved" }, Plan));
@@ -46,7 +44,6 @@ public sealed class SessionChangeTrackerChaptersTests {
 		Assert.False(tracker.SetReviewOrder(Elsewhere, ReviewOrder.Chapter));
 
 		Assert.Equal(new ReviewChapters(Review, ReviewOrder.Chapters, Plan), tracker.Chapters);
-		Assert.Equal(2, changed);
 	}
 
 	[Fact]

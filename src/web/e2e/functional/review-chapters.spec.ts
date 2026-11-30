@@ -149,6 +149,10 @@ test("stopping leaves the review on files and says nothing; a refused plan says 
   await expect.poll(() => fileNames(page)).toEqual(FILES);
 });
 
+// Flaked 2026-11-30 07:27 UTC, https://github.com/Kapps/weavie/actions/runs/46372542526: the review tab mounted after
+// the palette opened for Show Session Overview, and its overview took focus and closed it. Also failed locally 2 runs
+// in 6 at the last overview check: the tab's activation restored its file after the overview had moved to the top.
+// The overview is now a placement of the tab's own activation, which keeps the keyboard with a palette.
 test("a long review scrolls in chapter order, pins the chapter being read, and raises no page error", async ({
   page,
   weavie,
@@ -210,6 +214,9 @@ test("a long review scrolls in chapter order, pins the chapter being read, and r
   expect(errors).toEqual([]);
 });
 
+// Flaked 2026-11-30 07:27 UTC, https://github.com/Kapps/weavie/actions/runs/46372542526: the review tab mounted after
+// the palette opened for Show Session Overview, and its overview took focus and closed it. The overview is now a
+// placement of the tab's own activation, which keeps the keyboard with a palette opened meanwhile.
 test("a plan that waited for the reader is shown where they are, without moving the review", async ({
   page,
   weavie,

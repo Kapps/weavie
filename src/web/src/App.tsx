@@ -211,7 +211,6 @@ import "./notifications/attention";
 import "./notifications/intake";
 import "./notifications/startup-tip";
 import { installComposerClipboardCommand } from "./agent/composer-clipboard";
-import { requestOverview } from "./editor/review/overview/overview-request";
 import { sessionRestoreKey, setNotifySink } from "./notify/notify";
 import { Suggestions } from "./notify/Suggestions";
 import { createToasts, Toasts } from "./notify/Toasts";
@@ -997,18 +996,12 @@ export default function App(): JSX.Element {
           throw new Error(result.error ?? "The pull request could not be opened.");
         }
         const opened = await applySessionActivation(backendId, result, commit);
-        if (opened !== null) showOverview(opened);
+        if (opened !== null) editor.showReviewOverview(opened);
       })
       .then(() => dismissKeyed(toastKey))
       .catch((error: unknown) =>
         addToast("warn", error instanceof Error ? error.message : String(error), toastKey),
       );
-  };
-
-  // A new review opens on the session overview.
-  const showOverview = (session: ClientSession): void => {
-    requestOverview(session);
-    editor.openReview(session, undefined, undefined);
   };
 
   // A new review's overview shows only if the user stayed on the same file and isn't choosing something in the
@@ -1033,7 +1026,8 @@ export default function App(): JSX.Element {
           !evaluateWhen("!omnibarOpen && !modalOpen")
         )
           return;
-        if (outcome === "opened") showOverview(session);
+        // A new review opens on the session overview.
+        if (outcome === "opened") editor.showReviewOverview(session);
         else editor.openReview(session, undefined, undefined);
       })
       .catch((error: unknown) =>

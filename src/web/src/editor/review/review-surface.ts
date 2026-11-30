@@ -44,6 +44,9 @@ export function createReviewSurface(surface: {
   expand(file: ReviewFileView): void;
   scrollToIndex(index: number): void;
   focus(): void;
+  showOverview(): void;
+  /** Whether the session overview, above the files, is what is on screen. */
+  atOverview(): boolean;
 }): UnifiedReviewSurface & { sections: ReviewSectionRegistry } {
   const sections = new Map<string, ReviewEditor>();
   const lifetime = new AbortController();
@@ -145,7 +148,7 @@ export function createReviewSurface(surface: {
     });
   };
   const focus = (): void => {
-    const section = activeSection();
+    const section = surface.atOverview() ? undefined : activeSection();
     if (section === undefined) surface.focus();
     else section.focus();
   };
@@ -189,6 +192,10 @@ export function createReviewSurface(surface: {
     restore: async (placement, signal) => {
       signal.throwIfAborted();
       surface.clear();
+      if ("overview" in placement) {
+        surface.showOverview();
+        return;
+      }
       const saved =
         "viewState" in placement ? (placement.viewState as ReviewViewState | null) : null;
       if (saved?.location != null) {

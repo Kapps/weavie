@@ -21,7 +21,6 @@ import { normalizePath, repoRelativePath, samePath } from "../fs-path";
 import type { InlineDiff, ReviewScopeState } from "../inline-diff";
 import { activeTabFor } from "../session-store";
 import type { TabOwner } from "../tab-owner";
-import { overviewRequested, settleOverviewRequest } from "./overview/overview-request";
 import { SessionOverview } from "./overview/SessionOverview";
 import { ReviewChapterBar } from "./ReviewChapterBar";
 import { ReviewChapterHeading } from "./ReviewChapterHeading";
@@ -288,6 +287,8 @@ export function UnifiedReview(props: {
     setControlsRevision((value) => value + 1);
     props.changed();
   };
+  // Set by showing the overview or scrolling onto it; a short review can't scroll past it to a selected file.
+  let onOverview = false;
   const surface = createReviewSurface({
     active: () => isSelected(props.session) && activeTabFor(props.session) === props.tab,
     signal: props.tab.signal,
@@ -302,12 +303,15 @@ export function UnifiedReview(props: {
     files,
     currentIndex: visibleFile,
     select: (index) => {
+      onOverview = false;
       setAnchorPath(files()[index]?.summary().path);
       setVisibleFile(index);
       props.changed();
     },
     expand: (file) => setFileCollapsed(file, false),
     scrollToIndex: (index) => virtualizer.scrollToIndex(index, { align: "start" }),
+    showOverview: () => showOverview(),
+    atOverview: () => onOverview,
   });
   onCleanup(() => surface.dispose());
   createEffect(() => {
@@ -472,7 +476,8 @@ export function UnifiedReview(props: {
         // Within the overview no file is selected; the first one on screen stands in.
         const top = owner.getScrollTop();
         const row = virtualizer.getVirtualItemForOffset(top);
-        if (top < overviewHeight() + FILE_GAP) setSelectedPath(null);
+        onOverview = top < overviewHeight() + FILE_GAP;
+        if (onOverview) setSelectedPath(null);
         else if (row !== undefined) setVisibleFile(row.index);
       }
       surface.refresh();
@@ -492,18 +497,14 @@ export function UnifiedReview(props: {
       onCleanup(() => element.removeEventListener(event, scrolled, true));
     }
   });
-  const scrollToOverview = (): void => {
+  const showOverview = (): void => {
+    onOverview = true;
     surface.takeControl();
     setAnchorPath(undefined);
     setSelectedPath(null);
     // Through the virtualizer, so the jump replaces any scroll it is still settling toward a file.
     virtualizer.scrollToOffset(0);
   };
-  createEffect(() => {
-    if (scroll() === undefined || !overviewRequested(props.session)) return;
-    settleOverviewRequest(props.session);
-    scrollToOverview();
-  });
 
   const observe = (element: HTMLElement): void => {
     const commit = (): void => {
@@ -527,8 +528,8 @@ export function UnifiedReview(props: {
         session={props.session}
         showIdentity={pastTitle}
         onOverview={() => {
-          scrollToOverview();
-          scroller!.focus({ preventScroll: true });
+          showOverview();
+          surface.focus();
         }}
       />
       <Show when={pickerAnchor()}>

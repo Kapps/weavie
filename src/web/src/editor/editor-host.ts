@@ -473,6 +473,7 @@ export async function createEditorHost(
     placement: Placement,
     signal: AbortSignal,
   ): Promise<EditorShowResult> => {
+    if ("overview" in placement) throw new Error("A file tab has no session overview.");
     const resolved =
       "line" in placement || "selection" in placement
         ? placement

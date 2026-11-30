@@ -68,11 +68,19 @@ public sealed class ReviewChapterService {
 	/// <summary>What is running, and why the last run failed.</summary>
 	public ChapterStatus Status { get; private set; } = Quiet;
 
-	/// <summary>Stops the run in flight; nothing it produced is saved and no failure is shown.</summary>
+	/// <summary>Stops the run in flight; nothing it produced is saved, no failure is shown, and a review with no plan goes back to its files.</summary>
 	public void Stop() {
 		Run? run;
-		lock (_gate) run = _running;
-		run?.Cancel();
+		lock (_gate) {
+			run = _running;
+			if (run is null) return;
+			// Retired here, so its unwind never undoes an order, request or refusal that follows Stop.
+			_running = null;
+			Status = Quiet;
+		}
+		run.Cancel();
+		if (_changes.Chapters is { Plan: null }) _changes.SetReviewOrder(run.Review, ReviewOrder.Files);
+		_surface.StatusChanged();
 	}
 
 	/// <summary>Shows why a plan can't be asked for, as a failed run does.</summary>

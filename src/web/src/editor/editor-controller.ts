@@ -88,6 +88,7 @@ import {
   onHostEditorEdit,
   openTabFor,
   openTabsFor,
+  type Placement,
   tabOwnerFor,
 } from "./session-store";
 import type { EditorSession } from "./session-types";
@@ -208,6 +209,8 @@ export interface EditorController {
   afterFlush(session: ClientSession, path: string, action: string, send: () => void): void;
   /** Open the review overview, or a specific file when a path is supplied. */
   openReview(session: ClientSession, path: string | undefined, line: number | undefined): boolean;
+  /** Open the review at its session overview. */
+  showReviewOverview(session: ClientSession): boolean;
   /** The active file's current working-copy text (reactive), for the Preview overlay; "" when none. */
   activeContent(): string;
   /** Whether an inline openDiff review is showing (reactive), so Preview suspends rather than hiding it. */
@@ -856,7 +859,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       return;
     }
     if (!file.currentExists) {
-      showUnifiedReview(session, { path: file.path, line });
+      showUnifiedReview(session, atLocation({ path: file.path, line }));
       return;
     }
     navigation.depart(session);
@@ -873,10 +876,14 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       .overviewFor(session)
       .files.find((candidate) => path !== undefined && samePath(candidate.summary().path, path));
 
-  const showUnifiedReview = (session: ClientSession, location: TextLocation | null): boolean => {
+  const atLocation = (location: TextLocation): Placement => ({
+    viewState: { location, scrollTop: 0 },
+  });
+  // Without a placement the review tab comes back where it was left.
+  const showUnifiedReview = (session: ClientSession, placement: Placement | null): boolean => {
     if (!activateDestinationFor(session, "navigation")) return false;
     const result = openTabFor(session, REVIEW_TAB_KEY, { kind: "review" });
-    if (location !== null) result.placement = { viewState: { location, scrollTop: 0 } };
+    if (placement !== null) result.placement = placement;
     presentTab(session, result);
     return true;
   };
@@ -914,7 +921,8 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     const view = reviewView(session);
     const text = activeTabFor(session)?.presentation?.capture().text;
     const here = text == null ? null : { path: text.path, line: text.line };
-    if (view !== "all") return showUnifiedReview(session, view === "file" ? here : null);
+    if (view !== "all")
+      return showUnifiedReview(session, view === "file" && here !== null ? atLocation(here) : null);
     const target = here ?? reviews.board(session).files[0]?.summary();
     if (target === undefined) return false;
     if (reviewFileView(session, target.path)?.summary().currentExists === false) {
@@ -1657,6 +1665,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     flushSession: (session) => host?.flushSession(session) ?? Promise.resolve(),
     afterFlush,
     openReview,
+    showReviewOverview: (session) => showUnifiedReview(session, { overview: true }),
     hostReady: editorHostReady,
     filePresenter,
     previewDocument: (tab) => createPreviewDocument(() => editorContexts.forTab(tab)),

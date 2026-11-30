@@ -151,9 +151,13 @@ public sealed class ReviewChapterServiceTests {
 		Assert.Equal([[A, B, C]], _changes.Chapters!.Plan!.Chapters.Select(chapter => chapter.Files));
 	}
 
+	// Flaked 2026-11-30 07:20 UTC, https://github.com/Kapps/weavie/actions/runs/46372542526: the stopped run unwound
+	// between the order change and the new request and reset the order to Files. Stop now resets it, never the unwind,
+	// and the test holds the unwind until the new request is done (the other interleaving is the test below).
 	[Fact]
 	public async Task ARequestThatArrivesWhileAStoppedRunUnwinds_ReplacesIt() {
 		_inference.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		_inference.Unwind = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		var stopped = _service.EnsureAsync(Request(), CancellationToken.None);
 		await Wait.UntilAsync(() => _inference.Queries.Count == 1);
 		_service.Stop();
@@ -162,10 +166,25 @@ public sealed class ReviewChapterServiceTests {
 		_inference.Answers.Enqueue(Plan([1, 2]));
 		_changes.SetReviewOrder(Review, ReviewOrder.Chapters);
 		await _service.EnsureAsync(Request(), CancellationToken.None);
+		_inference.Unwind!.SetResult();
 		await stopped;
 
 		Assert.Equal(new ReviewChapters(Review, ReviewOrder.Chapters, _changes.Chapters!.Plan), _changes.Chapters);
 		Assert.NotNull(_changes.Chapters.Plan);
+	}
+
+	[Fact]
+	public async Task AnOrderPickedAfterStop_IsNotUndoneByTheStoppedRunsUnwind() {
+		_inference.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		_inference.Unwind = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		var stopped = _service.EnsureAsync(Request(), CancellationToken.None);
+		await Wait.UntilAsync(() => _inference.Queries.Count == 1);
+		_service.Stop();
+		_changes.SetReviewOrder(Review, ReviewOrder.Chapters);
+		_inference.Unwind!.SetResult();
+		await stopped;
+
+		Assert.Equal(new ReviewChapters(Review, ReviewOrder.Chapters, null), _changes.Chapters);
 	}
 
 	[Fact]
@@ -196,6 +215,8 @@ public sealed class ReviewChapterServiceTests {
 		public Queue<object> Answers { get; } = [];
 		public List<Query> Queries { get; } = [];
 		public TaskCompletionSource? Hold { get; set; }
+		// Holds a cancelled query's unwind, so a test chooses where it lands.
+		public TaskCompletionSource? Unwind { get; set; }
 
 		public async Task<InferenceResult<TResponse>> QueryAsync<TResponse>(
 			InferenceOwner owner,
@@ -205,7 +226,14 @@ public sealed class ReviewChapterServiceTests {
 			InferenceQueryOptions options,
 			CancellationToken ct) {
 			Queries.Add(new(owner, category, input.Prompt));
-			if (Hold is { } hold) await hold.Task.WaitAsync(ct);
+			if (Hold is { } hold) {
+				try {
+					await hold.Task.WaitAsync(ct);
+				} catch (OperationCanceledException) when (Unwind is { } unwind) {
+					await unwind.Task;
+					throw;
+				}
+			}
 			return Answers.Dequeue() is TResponse answer
 				? new InferenceSuccess<TResponse> { Value = answer, Receipt = new() { ProviderId = "session-agent", ModelId = "opus", Duration = TimeSpan.Zero } }
 				: new InferenceFailure<TResponse> { Kind = InferenceFailureKind.Disabled, Detail = "Inference is disabled." };

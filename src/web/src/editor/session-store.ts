@@ -506,7 +506,9 @@ export type Placement =
         endColumn: number;
       };
     }
-  | { viewState: EditorViewState | null };
+  | { viewState: EditorViewState | null }
+  // The review tab's session overview, above its files.
+  | { overview: true };
 
 export interface ActivateResult {
   path: string;

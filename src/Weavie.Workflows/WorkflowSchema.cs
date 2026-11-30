@@ -85,7 +85,7 @@ public static partial class WorkflowSchema {
 				"Each answer and the sibling (or done) it leads to; an answer leading back to this stage reopens its work with the user's feedback, or enters a stage with stages again.",
 				IdPattern(), idHint, choice), true),
 			new("limit", new IntShape(
-				"How many times in a row the model may answer this decision before the user is asked instead; model decisions only.", 1), false),
+				"How many times in a row the model may answer this decision before an answer that can lead back to it asks the user instead; model decisions only.", 1), false),
 			new("by", by, false),
 			confidence,
 		]);

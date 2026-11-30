@@ -65,3 +65,51 @@ export function describeFilters(
     })
     .join(", ");
 }
+
+/** Stable record ids in display order after applying the table's filters and sort. */
+export function visibleRowIds(
+  table: AgentTable,
+  filters: ReadonlyMap<string, ColumnFilter>,
+  sort: TableSort,
+): number[] {
+  const active = table.columns.flatMap((column, index) => {
+    const filter = filters.get(column.name);
+    return filterActive(filter) ? [{ index, filter: filter! }] : [];
+  });
+  const ids = table.rows.flatMap((row, offset) =>
+    active.every(({ index, filter }) =>
+      passesFilter(filter, cellText(table, index, row[index] ?? null)),
+    )
+      ? [table.firstRowId + offset]
+      : [],
+  );
+  if (sort)
+    ids.sort(
+      (a, b) =>
+        compareCells(
+          table.rows[a - table.firstRowId]![sort.column],
+          table.rows[b - table.firstRowId]![sort.column],
+        ) * (sort.descending ? -1 : 1),
+    );
+  return ids;
+}
+
+export function compareCells(
+  left: AgentBlockValue | undefined,
+  right: AgentBlockValue | undefined,
+): number {
+  if (left === right) return 0;
+  if (left === null || left === undefined) return 1;
+  if (right === null || right === undefined) return -1;
+  return typeof left === "number" && typeof right === "number"
+    ? left - right
+    : String(left).localeCompare(String(right));
+}
+
+export function tableLevel(value: AgentBlockValue): string {
+  const name = String(value ?? "").toLowerCase();
+  if (/^(error|err|fatal|critical|crit|alert|emerg)/.test(name)) return "bad";
+  if (/^warn/.test(name)) return "warn";
+  if (/^(debug|trace|verbose)/.test(name)) return "dim";
+  return "fg";
+}

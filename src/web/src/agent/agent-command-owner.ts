@@ -5,6 +5,23 @@ import { registerCommand } from "../commands/registry";
 
 const owners = new Map<string, () => void>();
 const targets = new Map<string, unknown>();
+const defaults = new Map<string, unknown>();
+
+/** Supplies a selected row's command target while no more specific surface owns it. */
+export function defaultTarget<T>(context: string, target: T): () => void {
+  defaults.set(context, target);
+  setContext(context, true);
+  return () => {
+    if (defaults.get(context) !== target) return;
+    defaults.delete(context);
+    setContext(context, owners.has(context));
+  };
+}
+
+/** Releases an explicitly focused target, exposing the selected row again. */
+export function releaseTarget(context: string): void {
+  owners.get(context)?.();
+}
 
 /**
  * Gives `element` command `commandId` until the user moves on: a press anywhere but the element and the omnibar
@@ -57,7 +74,7 @@ function onFocus(key: string, acquire: (element: Element) => () => void): (event
 
 /** The target that owns context `context`, if one does. */
 export function ownedTarget<T>(context: string): T | undefined {
-  return targets.get(context) as T | undefined;
+  return (targets.get(context) ?? defaults.get(context)) as T | undefined;
 }
 
 /** Whether `release` is the current owner's release for `key`, a command id or a target's context. */
@@ -84,7 +101,7 @@ function own(
     owners.delete(key);
     document.removeEventListener("pointerdown", onPress, true);
     off();
-    setContext(context, false);
+    setContext(context, defaults.has(context));
   };
   document.addEventListener("pointerdown", onPress, true);
   owners.set(key, release);

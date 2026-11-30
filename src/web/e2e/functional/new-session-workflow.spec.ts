@@ -137,12 +137,12 @@ test("the composer asks for each role a workflow needs, suggests a model, and sa
   await inbox.getByRole("button", { name: "Start", exact: true }).click();
   await expect(inbox).toBeHidden();
   const surface = page.locator('[data-surface="structured-agent"]');
-  await expect(surface.locator(".pane-head .pane-run")).toHaveText("spec-driven · requirements");
+  await expect(surface.locator(".pane-head .pane-run")).toHaveText("spec-driven · interview");
   await expect(surface.getByRole("button", { name: "Model Beta" })).toBeVisible();
   await expect(
     surface
       .locator(".agent-entry-notice")
-      .filter({ hasText: "Workflow: requirements runs on Beta, Fast On" }),
+      .filter({ hasText: "Workflow: interview runs on Beta, Fast On" }),
   ).toHaveCount(1);
 
   // Saved for every later start in this provider's sessions; a terminal session can't run the workflow at all.

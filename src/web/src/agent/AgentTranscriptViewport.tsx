@@ -17,6 +17,7 @@ import { estimateEntrySize } from "./AgentPaneEstimate";
 import { createAgentPaneLayout, observedRowHeight } from "./AgentPaneLayout";
 import { type AgentPaneScrollState, createAgentPaneScroll } from "./AgentPaneScroll";
 import { AgentTranscript } from "./AgentTranscript";
+import { leaveAsideFinding } from "./finding-comment";
 import { toggleMember } from "./nested-expansion";
 import type { AgentPaneModel } from "./pane-store";
 
@@ -141,8 +142,12 @@ export function AgentTranscriptViewport(props: {
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
   createEffect(() => setContext("agentTurnNavigable", scroll.turnNavigable()));
   createEffect(() => {
-    const asked = props.model.takeReveal();
-    if (asked !== null) untrack(() => scroll.revealEntry(asked));
+    const asked = props.model.findingNavigation.takeReveal();
+    if (asked !== null)
+      untrack(() => {
+        if (!asked.automatic) leaveAsideFinding(props.model.session);
+        scroll.revealFinding(asked);
+      });
   });
   onCleanup(() => setContext("agentTurnNavigable", false));
   onMount(() => {

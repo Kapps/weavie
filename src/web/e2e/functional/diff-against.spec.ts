@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { Route } from "@playwright/test";
 import { openCommandPalette, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { walkToChangedFile } from "../harness/navigator";
@@ -29,6 +30,25 @@ const commitAll = (cwd: string, message: string): void => {
     message,
   );
 };
+
+test("a palette opened while the review tab loads keeps its keyboard focus", async ({
+  page,
+  weavie,
+}) => {
+  const chunk = Promise.withResolvers<Route>();
+  await page.route(/\/assets\/ReviewTab-[^/]+\.js$/, (route) => chunk.resolve(route));
+  await writeFile(join(weavie.workspace, "notes.txt"), "Changed for review\n");
+  await runCommand(page, "Diff Against HEAD");
+  const route = await chunk.promise;
+  await openCommandPalette(page);
+  const input = page.locator(".tb-omnibar-input");
+  await input.fill(">Show Session Overview");
+  await route.continue();
+  await expect(page.locator(".unified-review-diffs")).toBeVisible();
+  await expect(input).toBeFocused();
+  await input.press("Enter");
+  await expect(page.locator(".tb-omnibar-box")).not.toHaveClass(/\bopen\b/);
+});
 
 test("Diff Against HEAD reviews uncommitted changes with Keep/Revert", async ({ page, weavie }) => {
   // The suite's default 30s test timeout would otherwise cap this below the 30s toolbar wait itself.
@@ -189,34 +209,5 @@ test.describe("delayed diff refs", () => {
     await expect(
       page.locator(".toast", { hasText: "No changes against 'origin/main'" }),
     ).toBeVisible();
-  });
-});
-
-test.describe("a review tab that mounts late", () => {
-  let mount: PromiseWithResolvers<void>;
-  let held = false;
-  test.use({
-    preNavigate: {
-      async run(page) {
-        mount = Promise.withResolvers<void>();
-        await page.route(/\/ReviewTab-[^/]*\.js$/, async (route) => {
-          held = true;
-          await mount.promise;
-          await route.continue();
-        });
-      },
-    },
-  });
-  test("leaves the keyboard with a palette opened while it loaded", async ({ page, weavie }) => {
-    await writeFile(join(weavie.workspace, "notes.txt"), "just plain text\nplus a line\n");
-    await runCommand(page, "Diff Against HEAD");
-    await expect(page.locator(".editor-tab", { hasText: "Review Changes" })).toBeVisible();
-    await openCommandPalette(page);
-    expect(held).toBe(true);
-    mount.resolve();
-    await expect(page.locator(".unified-review-diffs")).toBeVisible();
-    await expect(page.locator(".session-overview")).toBeInViewport();
-    await expect(page.locator(".tb-omnibar-box")).toHaveClass(/\bopen\b/);
-    await expect(page.locator(".tb-omnibar-input")).toBeFocused();
   });
 });

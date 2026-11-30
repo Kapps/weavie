@@ -490,12 +490,23 @@ protected override void OnCommitBlock(AcpConversationState state, AgentBlockOper
   gains `--chart-1` … `--chart-6`, derived from the theme's ANSI colours in `chrome-vars.ts`.
 - A drag is the brush (`brushType: "lineX"`), a click is the series point; both call the selection store.
 
-### Table — `AgentTable.tsx` (new)
+### Table views
 
-- Rows are `.ui-row-content`, virtualized with `@tanstack/solid-virtual`; header and rows share explicit column
-  widths sized from the data, because virtualized rows can't join one grid; sortable headers are `.ui-button`.
-- A table's sort and filters live in `block-store.ts`, keyed by its transcript row, so a row the transcript
-  unmounts when it scrolls away comes back as the user left it, and a block shown again starts fresh.
+- Reading wraps labels and values in the configured prose font. Sheet uses compact single-line cells.
+  Sheet fits complete numbers and local timestamps, scrolling horizontally as needed. The header
+  reserves space for its sort and filter controls.
+- The disclosure beside each row number opens the complete record under that row. Inspector shows the
+  sorted, filtered record list beside its fields, names active filters, and offers to clear them.
+  Selecting another record starts at its first field. Both lists use measured, virtualized rows.
+- The device setting `agent.tableView` selects the initial view and defaults to Reading.
+- The session stores the view, open record, sort, and filters by transcript entry. Scrolling away and back
+  restores those choices, and opening the same entry in a tab shares them.
+- The host assigns consecutive record IDs. Appending preserves the IDs of retained rows, including
+  duplicates. Replacing the table starts a new range.
+- The transcript and tab each remember their first visible grid record and unfiltered frame size.
+  A filtered grid keeps its measured height through rolling appends, even after every original row
+  has aged out. A full replacement increments the table’s replacement count and retires that measurement.
+  Switching between Reading and Sheet keeps the first visible record in sight even when row heights differ.
 - Each column filters from the button beside its name (`AgentTableFilter.tsx`): a phrase the cell must
   contain, and the column's eight most common values to pick from. A selection's text names the filters.
 - `level` cells take `--warn`, `--bad`, `--dim`. `time` cells render in local time.
@@ -553,9 +564,9 @@ function attachRegion(session: ClientSession, source: CanvasImageSource, box: DO
 
 Weavie tells an agent what the pane can draw, never how to write a reply; that is the user's to decide.
 
-- **Tool descriptions** say what each tool is for: `showBlock` for data worth seeing as a chart or a large or
-  live table of data, a markdown table for a small static one or one whose cells hold sentences (a block's
-  cell shows one line), an update in place over resending or reprinting, one update per block at a time.
+- **Tool descriptions** say what each tool is for: `showBlock` for data worth seeing as a chart or an
+  interactive table, a markdown table for a small static comparison, an update in place over resending
+  or reprinting, one update per block at a time.
   Claude Code and Codex show an MCP tool by name only until the agent looks it up,
   and an agent does not look up a tool it has no reason to want. `showBlock` is therefore listed with `_meta`
   `anthropic/alwaysLoad`, which keeps its description in Claude's context. Codex ignores the marker.

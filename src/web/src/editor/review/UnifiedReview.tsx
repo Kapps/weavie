@@ -492,18 +492,17 @@ export function UnifiedReview(props: {
       onCleanup(() => element.removeEventListener(event, scrolled, true));
     }
   });
-  const showOverview = (): void => {
+  const scrollToOverview = (): void => {
     surface.takeControl();
     setAnchorPath(undefined);
     setSelectedPath(null);
     // Through the virtualizer, so the jump replaces any scroll it is still settling toward a file.
     virtualizer.scrollToOffset(0);
   };
-  // A request only scrolls: the tab's activation owns focus, and leaves it with a palette opened meanwhile.
   createEffect(() => {
     if (scroll() === undefined || !overviewRequested(props.session)) return;
     settleOverviewRequest(props.session);
-    showOverview();
+    scrollToOverview();
   });
 
   const observe = (element: HTMLElement): void => {
@@ -528,7 +527,7 @@ export function UnifiedReview(props: {
         session={props.session}
         showIdentity={pastTitle}
         onOverview={() => {
-          showOverview();
+          scrollToOverview();
           scroller!.focus({ preventScroll: true });
         }}
       />

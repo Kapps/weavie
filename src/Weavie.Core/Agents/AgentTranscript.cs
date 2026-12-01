@@ -2,7 +2,7 @@ namespace Weavie.Core.Agents;
 
 /// <summary>Who produced one transcript entry.</summary>
 public enum AgentTranscriptRole {
-	/// <summary>A prompt the user (or another session) submitted.</summary>
+	/// <summary>A prompt the user, another session, or an armed script submitted.</summary>
 	User,
 
 	/// <summary>Text the agent replied with.</summary>
@@ -19,8 +19,8 @@ public enum AgentTranscriptRole {
 /// <param name="Role">Who produced the entry.</param>
 /// <param name="Text">Its text, or a tool's summary.</param>
 /// <param name="Status">The provider's status for the entry, when reported.</param>
-/// <param name="From">The id of the session that sent a user entry, when another session's agent sent it.</param>
-public sealed record AgentTranscriptEntry(AgentTranscriptRole Role, string Text, string? Status, string? From);
+/// <param name="Origin">Who sent a user entry, when the user did not type it.</param>
+public sealed record AgentTranscriptEntry(AgentTranscriptRole Role, string Text, string? Status, AgentTurnOrigin? Origin);
 
 /// <summary>Projects conversation rows onto prompts, replies, tools, and errors.</summary>
 public static class AgentTranscript {
@@ -48,7 +48,7 @@ public static class AgentTranscript {
 		}
 		return message switch {
 			{ Type: "user-message" or "user-command" or "user-steer", Text: { Length: > 0 } text } =>
-				new(AgentTranscriptRole.User, text, null, message.Sender?.Id),
+				new(AgentTranscriptRole.User, text, null, message.Origin),
 			{ ItemType: AgentBlockReferences.FindingUpdate, Text: { } change } =>
 				new(AgentTranscriptRole.Agent, $"Finding '{message.BlockId}' updated: {change}", null, null),
 			{ ItemType: "agentMessage", Text: { Length: > 0 } text } => new(AgentTranscriptRole.Agent, text, message.Status, null),

@@ -1,0 +1,114 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Weavie.Core.Agents;
+using Weavie.Core.Connectors;
+using Weavie.Core.Inference;
+using Weavie.Core.Json;
+
+namespace Weavie.AgentClientProtocol;
+
+/// <summary>
+/// One helper session, the base or a fork: its endpoint, the turn its traffic goes to, and the running cost the agent
+/// reports for it. Every agent request no turn claims is refused. A prompt the caller gave up on keeps its turn until the
+/// agent answers it, so its late traffic never reaches the next one.
+/// </summary>
+internal sealed class AcpConnectorSession {
+	private readonly Lock _gate = new();
+	private readonly StringBuilder _reply = new();
+	private AcpConnectorTurn? _turn;
+
+	private AcpConnectorSession(AcpProcess process) {
+		Endpoint = process.OpenEndpoint(OnNotification, OnRequest, static _ => { });
+	}
+
+	public AcpSessionEndpoint Endpoint { get; }
+
+	/// <summary>The model the session's profile selected.</summary>
+	public string Model { get; private set; } = "";
+
+	/// <summary>The running cost the agent last reported for this session, or null before any.</summary>
+	public ConnectorCost? Cost { get; private set; }
+
+	/// <summary>Once the agent has answered every prompt sent so far; never faults.</summary>
+	public Task Settled { get; private set; } = Task.CompletedTask;
+
+	/// <summary>
+	/// Opens a session through <paramref name="open"/> and applies the profile and the gate mode to it. A caller that
+	/// gives up leaves the session to close once its opening settles.
+	/// </summary>
+	public static async Task<AcpConnectorSession> OpenAsync(
+		AcpProcess process, Func<AcpSessionEndpoint, Task<JsonElement>> open, AcpConnectorProfile profile, CancellationToken ct) {
+		var session = new AcpConnectorSession(process);
+		session.Endpoint.Open();
+		try {
+			var setup = await open(session.Endpoint).WaitAsync(ct).ConfigureAwait(false);
+			var controls = await AcpProfile.ApplyAsync(
+				session.Endpoint, profile.AgentName, AcpConfigurationOptions.ReadIfPresent(setup), profile.Profile, ct).ConfigureAwait(false);
+			controls = await AcpProfile.SelectModeAsync(session.Endpoint, profile.AgentName, controls, profile.Dialect.GateModeId, ct)
+				.ConfigureAwait(false);
+			// In any other mode a connector call could run with no request to approve it.
+			if (controls.FirstOrDefault(control => control.Category == "mode")?.Value is var mode && mode != profile.Dialect.GateModeId) {
+				throw new ConnectorException(
+					$"{profile.AgentName} reports mode '{mode}' after Weavie set '{profile.Dialect.GateModeId}', so it would not ask before each tool; nothing was called.");
+			}
+			session.Model = InferenceControlAxes.Model(controls)?.Value ?? "";
+			return session;
+		} catch {
+			_ = session.Endpoint.CloseAsync();
+			throw;
+		}
+	}
+
+	/// <summary>Sends <paramref name="text"/> as a prompt and returns the agent's reply text.</summary>
+	public async Task<string> CommandAsync(string text, CancellationToken ct) {
+		lock (_gate) _reply.Clear();
+		await Send(null, text).WaitAsync(ct).ConfigureAwait(false);
+		lock (_gate) return _reply.ToString();
+	}
+
+	/// <summary>Runs one prompt with <paramref name="turn"/> receiving its traffic until the agent answers it.</summary>
+	public Task<JsonElement> PromptAsync(AcpConnectorTurn turn, string text, CancellationToken ct) => Send(turn, text).WaitAsync(ct);
+
+	private Task<JsonElement> Send(AcpConnectorTurn? turn, string text) {
+		lock (_gate) _turn = turn;
+		var prompt = Endpoint.RequestAsync("session/prompt", new JsonObject { ["prompt"] = new JsonArray(AcpContent.Text(text)) }, CancellationToken.None);
+		var settled = prompt.ContinueWith(_ => {
+			lock (_gate) if (_turn == turn) _turn = null;
+		}, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+		Settled = settled;
+		return prompt;
+	}
+
+	private void OnNotification(JsonElement message) {
+		if (message.GetStringOrNull("method") != "session/update" || !message.TryGetProperty("params", out var parameters)
+			|| !parameters.TryGetProperty("update", out var update)) return;
+		AcpConnectorTurn? turn;
+		lock (_gate) {
+			turn = _turn;
+			switch (update.GetStringOrNull("sessionUpdate")) {
+				case "usage_update" when AcpUsage.Cost(update) is { } cost:
+					Cost = cost;
+					break;
+				case "agent_message_chunk" when turn is null && update.TryGetProperty("content", out var content):
+					_reply.Append(content.GetStringOrEmpty("text"));
+					break;
+			}
+		}
+		turn?.OnUpdate(update);
+	}
+
+	private void OnRequest(AcpClientRequest request) {
+		AcpConnectorTurn? turn;
+		lock (_gate) turn = _turn;
+		var answer = request.Method == "session/request_permission" && turn is not null
+			? turn.OnPermission(request.Parameters)
+			: null;
+		_ = answer is null
+			? Endpoint.RespondErrorAsync(request, -32601, AcpJsonRpcWire.NotServed(request.Method), null)
+			: Endpoint.RespondAsync(request, answer);
+	}
+}
+
+/// <summary>What every helper session is set to: the agent's name for errors, the inference profile, and the dialect.</summary>
+internal sealed record AcpConnectorProfile(string AgentName, InferenceProviderProfile Profile, IConnectorDialect Dialect);

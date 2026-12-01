@@ -197,6 +197,55 @@ public sealed class AcpSessionStoreTests : IDisposable {
 	}
 
 	[Fact]
+	public void APromptKeepsItsOriginAndARowSavedWithASenderLosesIt() {
+		var store = new AcpSessionStore(Database);
+		var session = new AgentTurnOrigin.Session("feat/other", "Other");
+		store.Save("provider", "/workspace", State("", "primary-id", 1), [
+			Message("user-message", "ping") with { Origin = session },
+			Message("user-message", "red") with { Origin = new AgentTurnOrigin.Script(["ci", "deploy"]) },
+		]);
+		using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Database, Pooling = false }.ToString())) {
+			connection.Open();
+			using var command = connection.CreateCommand();
+			command.CommandText = """
+				INSERT INTO pane_events (owner, message) SELECT owner,
+					'{"Type":"user-message","ProviderId":"provider","Text":"old","Sender":{"Id":"feat/other","Title":"Other"}}' FROM pane_events LIMIT 1;
+				PRAGMA user_version = 0;
+				""";
+			command.ExecuteNonQuery();
+		}
+
+		var read = new AcpSessionStore(Database).ReadMessages("provider", "/workspace");
+
+		Assert.Equal(["ping", "red", "old"], read.Select(message => message.Text));
+		Assert.Equal((session, null), (read[0].Origin, read[2].Origin));
+		Assert.Equal(["ci", "deploy"], Assert.IsType<AgentTurnOrigin.Script>(read[1].Origin).Names);
+	}
+
+	[Fact]
+	public void AStoreAlreadyMigratedIsLeftAsItIs() {
+		new AcpSessionStore(Database).Save("provider", "/workspace", State("", "primary-id", 1), [Message("user-message", "ping")]);
+		using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Database, Pooling = false }.ToString());
+		connection.Open();
+		using (var insert = connection.CreateCommand()) {
+			insert.CommandText = """
+				INSERT INTO pane_events (owner, message) VALUES ('unread', '{"Type":"user-message","Text":"kept","Sender":{"Id":"x","Title":"X"}}');
+				""";
+			insert.ExecuteNonQuery();
+		}
+
+		new AcpSessionStore(Database).ReadMessages("provider", "/workspace");
+
+		using var read = connection.CreateCommand();
+		read.CommandText = "SELECT count(*) FROM pane_events WHERE message LIKE '%\"Sender\":%'; PRAGMA user_version;";
+		using var reader = read.ExecuteReader();
+		Assert.True(reader.Read());
+		Assert.Equal(1L, reader.GetInt64(0));
+		Assert.True(reader.NextResult() && reader.Read());
+		Assert.Equal(1L, reader.GetInt64(0));
+	}
+
+	[Fact]
 	public void CorruptDatabaseFailsWithoutReplacingTheOriginal() {
 		Directory.CreateDirectory(_directory);
 		File.WriteAllText(Database, "corrupt database");

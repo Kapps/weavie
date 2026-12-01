@@ -9,6 +9,13 @@
   margin-left: 8px;
 }
 
+/* The tab strip's switch, sitting in the title's text on the line's baseline (see unified-review.css). */
+.review-order-switch {
+  align-self: auto;
+  align-items: center;
+  margin: 0;
+}
+
 /* A plan waiting for the reader marks the positions that would show it. */
 .review-order-switch .editor-review-segment.ready {
   color: var(--accent);

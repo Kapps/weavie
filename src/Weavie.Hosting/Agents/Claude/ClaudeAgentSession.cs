@@ -69,6 +69,12 @@ public sealed class ClaudeAgentSession : ITerminalAgentSession {
 	/// <summary>The standard capability registry shared with the provider.</summary>
 	public CapabilityRegistryHost Registry { get; }
 
+	/// <summary>Always 0: Claude's terminal turns aren't numbered, and its rewinds can't be observed.</summary>
+	public long CurrentTurn => 0;
+
+	/// <inheritdoc/>
+	public event Action<long?>? HistoryCut;
+
 	/// <inheritdoc/>
 	public AgentLaunch ResolveLaunch() => _terminal.ResolveLaunch();
 
@@ -90,6 +96,7 @@ public sealed class ClaudeAgentSession : ITerminalAgentSession {
 	private AgentEventFeedback ObserveHook(HookRequest request) {
 		try {
 			_terminal.ObserveHook(request);
+			if (request is { Event: HookEventKind.SessionStart, Source: "clear" }) HistoryCut?.Invoke(null);
 			var messages = new List<string>();
 			foreach (var value in ClaudeHookEventAdapter.Adapt(request)) {
 				messages.AddRange(_events.Observe(value).Messages);

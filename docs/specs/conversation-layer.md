@@ -183,6 +183,11 @@ Native subagents may inherit the parent's credential. ACP adoption does not let 
 one, so calls through it act within that parent's binding. The design claims no finer attribution without
 provider support and no isolation from an agent's own process tools.
 
+An [armed script](../concepts/armed-scripts.md) run gets its own grant, minted when the run starts and revoked when
+it ends, which cancels its calls still in flight. Its block calls apply at once, with no claim token or tool row, and
+are refused while the conversation restarts or a rewind is staged. The grant logs each call (tool, outcome, duration,
+connector usage) on the run; arguments are not stored. `wake` is refused for any other caller.
+
 ## Replacement and verification
 
 | Shared code | Removed duplication |

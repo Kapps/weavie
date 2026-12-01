@@ -78,6 +78,92 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and o
   await expect(updated).toHaveCount(1);
 });
 
+test("each prompt selects its first finding and reading shortcuts keep the draft focused", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "read-findings");
+  const draft = surface.locator("[data-agent-composer] textarea");
+  const cards = surface.locator(".agent-finding");
+  const first = cards.nth(0);
+  const second = cards.nth(1);
+  const find = (id: string) =>
+    JSON.stringify({ id, title: `Finding ${id}`, detail: `Evidence for ${id}` });
+  await submitAcpDraft(surface, `block-parallel:claude:pinFinding:${find("one")}\n${find("two")}`);
+  await expect(cards).toHaveCount(2);
+  await expect(first).toHaveAttribute("aria-current", "true");
+  await expect(draft).toBeFocused();
+  await draft.fill("unfinished draft");
+
+  const next = surface.getByRole("button", { name: "Next Finding", exact: true });
+  const prev = surface.getByRole("button", { name: "Previous Finding", exact: true });
+  await expect(next).toHaveAttribute("title", "Next Finding (Alt+Shift+Down)");
+  await expect(prev).toHaveAttribute("title", "Previous Finding (Alt+Shift+Up)");
+  await first.getByRole("button", { expanded: false }).click();
+  await draft.press("Alt+Shift+ArrowDown");
+  await expect(second).toHaveAttribute("aria-current", "true");
+  await expect(first.getByRole("button", { expanded: false })).toBeVisible();
+  await expect(second.getByRole("button", { expanded: true })).toHaveAttribute(
+    "title",
+    "Toggle Finding Evidence (Alt+Shift+Enter)",
+  );
+  await draft.press("Alt+Shift+Enter");
+  await expect(second.getByRole("button", { expanded: false })).toBeVisible();
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("unfinished draft");
+  await draft.press("Alt+Shift+Enter");
+  await expect(second.getByRole("button", { expanded: true })).toBeVisible();
+  await draft.press("Alt+Shift+ArrowUp");
+  await expect(first).toHaveAttribute("aria-current", "true");
+  await expect(first.getByRole("button", { expanded: true })).toBeVisible();
+  await expect(second.getByRole("button", { expanded: false })).toBeVisible();
+  await prev.click();
+  await expect(second).toHaveAttribute("aria-current", "true");
+  await expect(second.getByRole("button", { expanded: true })).toBeVisible();
+  await next.click();
+  await expect(first).toHaveAttribute("aria-current", "true");
+  await expect(second.getByRole("button", { expanded: false })).toBeVisible();
+
+  await writeFile(
+    join(weavie.home, ".weavie", "keybindings.json"),
+    JSON.stringify([
+      { key: "alt+shift+down", command: "-weavie.agent.nextFinding" },
+      { key: "alt+j", command: "weavie.agent.nextFinding" },
+    ]),
+  );
+  await expect(next).toHaveAttribute("title", "Next Finding (Alt+J)");
+  await draft.press("Alt+j");
+  await expect(second).toHaveAttribute("aria-current", "true");
+
+  const id = await second.locator(".agent-finding-id").innerText();
+  await runCommand(page, "Comment on Finding");
+  const comment = page.getByRole("dialog", { name: "Comment on Finding" });
+  await comment.getByRole("textbox").fill("verify this");
+  await comment.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(surface.locator(".agent-markdown", { hasText: "echo: verify this" })).toContainText(
+    `Finding “Finding ${id}” (${id})`,
+  );
+
+  const worktree = sessionWorktrees(weavie.workspace)[0]!;
+  await writeFile(join(worktree, "hold-block"), "");
+  await submitAcpDraft(surface, pin("A new prompt has a finding with no evidence."));
+  await expect(surface.locator(".agent-working")).toBeVisible();
+  await draft.fill("typing while the first finding arrives");
+  await writeFile(join(worktree, "release-block"), "");
+  const newest = cards.filter({ has: page.getByText("cause", { exact: true }) });
+  await expect(newest).toHaveAttribute("aria-current", "true");
+  await expect(surface.locator('.agent-finding[aria-current="true"]')).toHaveCount(1);
+  await expect(newest.locator(".agent-card-plus")).toHaveCount(0);
+  await expect(draft).toHaveValue("typing while the first finding arrives");
+  await expect(draft).toBeFocused();
+  await draft.press("Alt+Shift+ArrowUp");
+  const selected = surface.locator('.agent-finding[aria-current="true"]');
+  await expect(selected.getByRole("button", { expanded: true })).toBeVisible();
+  await draft.press("Alt+j");
+  await expect(newest).toHaveAttribute("aria-current", "true");
+  await expect(newest).not.toHaveAttribute("data-open");
+});
+
 test("a finding takes a comment whole, or on words highlighted in its detail", async ({ page }) => {
   const surface = await createAcpSession(page, "agent-finding-comments");
   const card = surface.locator(".agent-finding");
@@ -162,7 +248,8 @@ test("a BTW finding update wraps its title and keeps comments and evidence in it
   await dialog.getByRole("textbox").fill("keep this question");
   await dialog.getByRole("button", { name: "Add to context" }).click();
   await expect(chips).toHaveCount(2);
-  await comment.click();
+  await comment.focus();
+  await runCommand(page, "Comment on Finding");
   await dialog.getByRole("textbox").fill("which lookup?");
   await dialog.getByRole("button", { name: "Send", exact: true }).click();
   await expect(aside.locator(".agent-markdown", { hasText: "echo: which lookup?" })).toContainText(

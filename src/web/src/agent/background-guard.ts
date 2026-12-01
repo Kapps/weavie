@@ -1,8 +1,11 @@
 import type { Accessor } from "solid-js";
 import { createConfirmRequest } from "../chrome/confirm-request";
+import { confirm } from "../chrome/confirmation";
 import { CommandIds, type CommandResult } from "../commands/types";
 import type { SessionAddress } from "../messaging/message-envelope";
+import type { ScriptRefusal, ScriptSummary } from "../messaging/protocol-types";
 import { type AgentBackgroundItem, runningBackgroundOf } from "./agent-background-store";
+import { scheduleText } from "./script-format";
 
 /** How the user answered: stop the work, keep it, or it finished while they looked. */
 export type StopChoice = "stop" | "keep" | "finished";
@@ -64,17 +67,39 @@ interface BackgroundRefusal {
   backgroundWork: BackgroundWorkSummary[];
 }
 
-/** The session and work a host refusal names, or null when the result is not a background-work refusal. */
-export function backgroundRefusal(result: CommandResult): BackgroundRefusal | null {
-  const data = result.data as Partial<BackgroundRefusal> | undefined;
-  return !result.ok && data?.session !== undefined && Array.isArray(data.backgroundWork)
-    ? (data as BackgroundRefusal)
+// A refusal's data names its session and lists what refused under `list`.
+function refusalOf<T extends { session: SessionAddress }>(
+  result: CommandResult,
+  list: keyof T,
+): T | null {
+  const data = result.data as Partial<Record<keyof T, unknown>> | undefined;
+  return !result.ok && data?.session !== undefined && Array.isArray(data[list])
+    ? (data as T)
     : null;
 }
 
+/** The session and work a host refusal names, or null when the result is not a background-work refusal. */
+export const backgroundRefusal = (result: CommandResult): BackgroundRefusal | null =>
+  refusalOf<BackgroundRefusal>(result, "backgroundWork");
+
+/** The live scripts a host refusal names, or null when the result is not a script refusal. */
+export const scriptRefusal = (result: CommandResult): ScriptRefusal | null =>
+  refusalOf<ScriptRefusal>(result, "scripts");
+
+const pauseScripts = (scripts: ScriptSummary[]): Promise<boolean> =>
+  confirm({
+    title: "Pause scripts?",
+    body: `Unloading pauses these until the session is loaded again: ${scripts
+      .map((script) => `${script.name} (${scheduleText(script.everySeconds)})`)
+      .join(", ")}.`,
+    confirmLabel: "Pause and unload",
+    destructive: true,
+  });
+
 /**
- * Turns a host refusal into the confirm, which follows the refused session's work live. Stop re-runs with consent;
- * work that finishes meanwhile re-runs without it, so anything started since is asked about again.
+ * Turns a host refusal into its confirm: running work follows the refused session live, and live scripts are listed.
+ * Consent re-runs with that refusal's flag, and the re-run is guarded again, so a second refusal adds its own flag;
+ * work that finishes meanwhile re-runs without consent, so anything started since is asked about again.
  */
 export async function guardBackgroundWork(
   commandId: string,
@@ -84,6 +109,15 @@ export async function guardBackgroundWork(
   run: (args: unknown) => Promise<CommandResult>,
 ): Promise<CommandResult> {
   const first = await result;
+  const again = (flag: string) => {
+    const consented = { ...(args as object | undefined), [flag]: true };
+    return guardBackgroundWork(commandId, backendId, run(consented), consented, run);
+  };
+  const scripts = scriptRefusal(first);
+  if (scripts !== null)
+    return (await pauseScripts(scripts.scripts))
+      ? again("pauseScripts")
+      : { ok: false, cancelled: true };
   const refusal = backgroundRefusal(first);
   if (refusal === null) return first;
   const choice = await confirmStopBackgroundWork(commandId, refusal.backgroundWork, () =>
@@ -91,5 +125,5 @@ export async function guardBackgroundWork(
   );
   if (choice === "keep") return { ok: false, cancelled: true };
   if (choice === "finished") return guardBackgroundWork(commandId, backendId, run(args), args, run);
-  return run({ ...(args as object | undefined), stopBackgroundWork: true });
+  return again("stopBackgroundWork");
 }

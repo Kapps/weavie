@@ -42,6 +42,7 @@ internal static class TestSessions {
 				Keybindings = new KeybindingStore(commands, dir.Combine("keybindings.json"), enableWatcher: false),
 				Inference = UnusedInferenceService.Instance,
 				AgentConsultation = AgentConsultation.None,
+				Connectors = Weavie.Core.Connectors.ConnectorCalls.None,
 				PtyLauncher = launcher,
 				Runtime = new HostRuntimeInfo(HostTransport.Local, Managed: false, "test"),
 				SettingsTools = new SettingsTools(settings, "test-machine"),
@@ -51,6 +52,8 @@ internal static class TestSessions {
 					Decider = _ => new UnusedWorkflowDecider(),
 					RoleResolver = _ => NoWorkflowRoles.Instance,
 				},
+				Time = TimeProvider.System,
+				ScriptProcess = _ => ExitingScriptProcess.Instance,
 			},
 			new SessionOwner {
 				Peers = NoSessionPeers.Instance,

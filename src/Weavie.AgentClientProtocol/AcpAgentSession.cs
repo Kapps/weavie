@@ -85,6 +85,12 @@ public sealed partial class AcpAgentSession :
 	/// <inheritdoc/>
 	public AgentUsageSnapshot Snapshot => Primary.Usage;
 
+	/// <inheritdoc/>
+	public long CurrentTurn => Primary.TurnNumber;
+
+	/// <inheritdoc/>
+	public event Action<long?>? HistoryCut;
+
 	private AcpConversation Primary {
 		get { lock (_turnTransitionGate) return _primary; }
 	}

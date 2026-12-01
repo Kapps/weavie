@@ -1,26 +1,31 @@
-namespace Weavie.Hosting.Tests;
+namespace Weavie.TestSupport;
 
-internal sealed class ManualTimeProvider : TimeProvider {
+/// <summary>A clock that moves only when a test advances it, firing the timers that come due.</summary>
+public sealed class ManualTimeProvider : TimeProvider {
 	private readonly object _gate = new();
 	private readonly List<ManualTimer> _timers = [];
 	private long _timestamp;
 
+	/// <inheritdoc/>
 	public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
+	/// <inheritdoc/>
 	public override long GetTimestamp() => Interlocked.Read(ref _timestamp);
 
-	/// The wall clock starts at a fixed instant and moves only with <see cref="Advance"/>.
+	/// <summary>The wall clock starts at a fixed instant and moves only with <see cref="Advance"/>.</summary>
 	public static DateTimeOffset Epoch { get; } = new(2026, 10, 12, 9, 0, 0, TimeSpan.Zero);
 
+	/// <inheritdoc/>
 	public override DateTimeOffset GetUtcNow() => Epoch + TimeSpan.FromTicks(GetTimestamp());
 
+	/// <inheritdoc/>
 	public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) {
 		var timer = new ManualTimer(this, callback, state);
 		timer.Change(dueTime, period);
 		return timer;
 	}
 
-	/// Moves the clock and fires every timer that became due, on the thread pool as a real timer would.
+	/// <summary>Moves the clock and fires every timer that became due, on the thread pool as a real timer would.</summary>
 	public void Advance(TimeSpan duration) {
 		long now = Interlocked.Add(ref _timestamp, duration.Ticks);
 		List<ManualTimer> due;

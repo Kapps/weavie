@@ -29,6 +29,11 @@ if (args is ["consult", var consultVariant]) {
 	return;
 }
 
+if (args is ["connector", var connectorState]) {
+	await ConnectorFake.RunAsync(connectorState).ConfigureAwait(false);
+	return;
+}
+
 if (args is ["echo-and-exit"]) {
 	string line = await Console.In.ReadLineAsync().ConfigureAwait(false)
 		?? throw new EndOfStreamException("The echo fake expected one request.");

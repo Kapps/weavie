@@ -63,7 +63,7 @@ public sealed partial class McpServer {
 		string limits = string.Create(CultureInfo.InvariantCulture,
 			$"{AgentBlockLimits.Series} series of {AgentBlockLimits.Points:N0} points, {AgentBlockLimits.Rows:N0} rows of {AgentBlockLimits.Columns} columns.");
 		var show = Tool(ShowBlockTool,
-			"Show the user a chart or a table in Weavie's agent pane, between your reply's text. Use it for data worth seeing as a chart, or for a large or live table of data. A cell shows one line, so use a markdown table for a small static table or one whose cells hold sentences. Give it an id to change it later with updateBlock. To keep several blocks together, for example the signals of a rollout, name the same 'dashboard' on each: they share one card the user can open in an editor tab. Weavie draws it in the user's theme; don't repeat its data in your reply. Limits: " + limits,
+			"Show the user a chart or a table in Weavie's agent pane, between your reply's text. Use it for data worth seeing as a chart, or for a table the user can sort, filter, and inspect one record at a time. Text wraps in Reading view. A markdown table suits a small static comparison. Give it an id to change it later with updateBlock. To keep several blocks together, for example the signals of a rollout, name the same 'dashboard' on each: they share one card the user can open in an editor tab. Weavie draws it in the user's theme; don't repeat its data in your reply. Limits: " + limits,
 			Object(new JsonObject {
 				["id"] = Described(Text(), AgentBlockRules.IdRule + "; unique in this conversation."),
 				["title"] = Text(),
@@ -114,7 +114,7 @@ public sealed partial class McpServer {
 	}
 
 	// Read before staging, so a parallel call that will create the dashboard still reads as creating it.
-	private static string Joined(AgentBlockClaims blocks, AgentDashboardRequest? dashboard) {
+	private static string Joined(AgentBlockChannel blocks, AgentDashboardRequest? dashboard) {
 		if (dashboard is null) return "";
 		string? standing = blocks.Dashboard(dashboard.Id)?.Summary ?? blocks.StagedTitle(dashboard.Id);
 		return standing is null
@@ -130,7 +130,7 @@ public sealed partial class McpServer {
 				: $"Block '{request.Id}' is updated; the user sees it change. If updating is all this turn did, reply with exactly {AgentNoReply.Text}.");
 		});
 
-	// Stages the operation a block tool's arguments describe: its claim token and what to tell the agent, or the refusal.
+	// Submits the operation a block tool's arguments describe: the tool result its channel gives, or the refusal.
 	private static StagedBlock StageBlock<TRequest>(
 		JsonElement args, InflightCall call, string tool, JsonTypeInfo<TRequest> contract,
 		Func<TRequest, (AgentBlockOperation Operation, string Text)> describe) {
@@ -142,7 +142,7 @@ public sealed partial class McpServer {
 			}
 			var request = JsonSerializer.Deserialize(json, contract) ?? throw new AgentBlockException("The arguments must be an object.");
 			var (operation, told) = describe(request);
-			return new(call.Blocks.Stage(operation) + " " + told, Refused: false);
+			return new(call.Blocks.Submit(operation, told), Refused: false);
 		} catch (JsonException ex) {
 			return new($"Invalid {tool} arguments at {ex.Path ?? "$"}: {ex.Message}", Refused: true);
 		} catch (AgentBlockException ex) {

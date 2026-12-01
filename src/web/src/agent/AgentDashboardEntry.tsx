@@ -37,6 +37,7 @@ export function AgentDashboardEntry(props: {
       }
       wrapLabel={false}
       onToggle={toggle}
+      toggleName={null}
       toggleHint={liveKeyHint(CommandIds.toggleAgentAside)}
       actions={<AgentCardOpenButton card={card} />}
       onOwn={own}

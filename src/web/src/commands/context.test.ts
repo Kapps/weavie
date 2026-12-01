@@ -85,6 +85,7 @@ describe("paneFocusContext", () => {
       focusedPane: "terminal:claude",
       editorFocused: false,
       terminalFocused: false,
+      agentAsideFocused: false,
       agentFocused: true,
       agentComposerFocused: false,
       agentPasteTargetFocused: false,
@@ -115,9 +116,12 @@ describe("paneFocusContext", () => {
     const pane = elementInPane("terminal:claude", "structured-agent", false);
     const reply = {
       closest: (selector: string) =>
-        selector === "[data-agent-paste-target]" ? pane : pane.closest(selector),
+        selector === "[data-agent-paste-target]" || selector === "[data-agent-aside]"
+          ? pane
+          : pane.closest(selector),
     } as unknown as Element;
     const context = paneFocusContext(reply);
+    expect(context.agentAsideFocused).toBe(true);
     expect(context.agentPasteTargetFocused).toBe(true);
     expect(context.agentComposerFocused).toBe(false);
   });
@@ -164,6 +168,7 @@ describe("paneFocusContext", () => {
       focusedPane: "terminal:claude",
       editorFocused: false,
       terminalFocused: true,
+      agentAsideFocused: false,
       agentFocused: false,
       agentComposerFocused: false,
       agentPasteTargetFocused: false,
@@ -179,17 +184,14 @@ function elementInPane(kind: string, surface: string, inComposer: boolean): Elem
     getAttribute: (name: string) => (name === "data-kind" ? kind : surface),
   } as Element;
   return {
-    closest: (selector: string) =>
-      selector === "[data-tool]" ||
-      selector === "[data-agent-selection-comment]" ||
-      selector === "[data-comment-box]"
-        ? null
-        : selector === "[data-agent-composer]" ||
-            selector === "[data-agent-paste-target]" ||
-            selector === "[data-pr-comment-input]"
-          ? inComposer
-            ? pane
-            : null
-          : pane,
+    closest: (selector: string) => {
+      if (selector === "[data-kind]") return pane;
+      const composer = [
+        "[data-agent-composer]",
+        "[data-agent-paste-target]",
+        "[data-pr-comment-input]",
+      ];
+      return inComposer && composer.includes(selector) ? pane : null;
+    },
   } as unknown as Element;
 }

@@ -194,9 +194,7 @@ public sealed class TerminalControllerResyncTests {
 		/// <summary>Raises <see cref="Output"/> as if the child emitted <paramref name="data"/>.</summary>
 		public void EmitOutput(byte[] data) => Output?.Invoke(data);
 
-		public void Write(byte[] data) {
-			// no child to write to
-		}
+		public bool Write(byte[] data) => false;
 
 		public void Resize(int columns, int rows) => Resizes.Add((columns, rows));
 

@@ -24,7 +24,7 @@ public sealed class HostCoreAgentDefaultTests {
 	[Fact]
 	public async Task AgentDisplay_IsInjectedSentInTheHelloAndRepushedOnChange() {
 		await using var host = await TestHost.StartAsync();
-		const string defaults = "{\"replyStartOffset\":0.5,\"thoughtDisplay\":\"collapsed\",\"progressDisplay\":\"all\"}";
+		const string defaults = "{\"replyStartOffset\":0.5,\"thoughtDisplay\":\"collapsed\",\"progressDisplay\":\"all\",\"tableView\":\"reading\"}";
 		Assert.Contains($"window.__WEAVIE_AGENT_DISPLAY__ = {defaults};", host.Core.BuildBootstrap());
 		var hello = await host.HostRequestAsync<JsonElement>("connection", "hello", new { });
 		Assert.Equal(defaults, hello.GetProperty("home").GetProperty("deviceSettings").GetProperty("agentDisplay").GetRawText());
@@ -34,6 +34,7 @@ public sealed class HostCoreAgentDefaultTests {
 			(AgentSettings.ReplyStartOffset, "replyStartOffset", 0.25),
 			(AgentSettings.ThoughtDisplay, "thoughtDisplay", "all"),
 			(AgentSettings.ProgressDisplay, "progressDisplay", "latest"),
+			(AgentSettings.TableView, "tableView", "sheet"),
 		];
 		foreach (var (key, property, value) in changes) {
 			host.Bridge.Clear();
@@ -50,6 +51,7 @@ public sealed class HostCoreAgentDefaultTests {
 	[Theory]
 	[InlineData(AgentSettings.ThoughtDisplay)]
 	[InlineData(AgentSettings.ProgressDisplay)]
+	[InlineData(AgentSettings.TableView)]
 	public async Task AgentDisplay_RejectsAnUnknownChoice(string key) {
 		await using var host = await TestHost.StartAsync();
 		Assert.Throws<SettingValidationException>(() => host.Settings.Set(key, JsonSerializer.SerializeToElement("guessed-replies")));

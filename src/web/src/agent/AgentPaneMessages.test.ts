@@ -121,17 +121,25 @@ describe("toAgentTranscript", () => {
     expect(transcript[0]).toMatchObject({ label: "Command", text: "/compact", turnStart: true });
   });
 
-  it("heads a message from another session with its sender", () => {
-    const sender = { id: "feat/auth", title: "auth refactor" };
+  it("heads a prompt the user did not type with its origin", () => {
+    const origin = { kind: "session", id: "feat/auth", title: "auth refactor" } as const;
     const transcript = toAgentTranscript([
-      { type: "user-message", providerId: "acp", turnId: "1", text: "ping", sender },
-      { type: "user-steer", providerId: "acp", turnId: "1", text: "also", sender },
+      { type: "user-message", providerId: "acp", turnId: "1", text: "ping", origin },
+      { type: "user-steer", providerId: "acp", turnId: "1", text: "also", origin },
+      {
+        type: "user-message",
+        providerId: "acp",
+        turnId: "2",
+        text: "red",
+        origin: { kind: "script", names: ["ci", "deploy"] },
+      },
       { type: "user-message", providerId: "acp", turnId: "2", text: "mine" },
     ]);
 
     expect(transcript.map((entry) => [entry.label, entry.text])).toEqual([
       ["From auth refactor", "ping"],
       ["From auth refactor", "also"],
+      ["Script: ci, deploy", "red"],
       ["You", "mine"],
     ]);
   });

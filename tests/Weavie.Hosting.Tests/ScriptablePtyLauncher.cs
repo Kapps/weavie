@@ -90,7 +90,10 @@ internal sealed class ScriptableTerminal : ITerminal {
 		_ = Exited; // ITerminal requires the event; this fake never exits on its own (CS0067 suppression)
 	}
 
-	public void Write(byte[] data) => _writes.Add(data);
+	public bool Write(byte[] data) {
+		_writes.Add(data);
+		return IsRunning;
+	}
 
 	public void Resize(int columns, int rows) => _resizes.Add((columns, rows));
 

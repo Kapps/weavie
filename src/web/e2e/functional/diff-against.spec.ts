@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { runCommand } from "../harness/actions";
+import type { Route } from "@playwright/test";
+import { openCommandPalette, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { walkToChangedFile } from "../harness/navigator";
 import { decodeTestWebSocketMessage } from "../harness/websocket-codec";
@@ -29,6 +30,25 @@ const commitAll = (cwd: string, message: string): void => {
     message,
   );
 };
+
+test("a palette opened while the review tab loads keeps its keyboard focus", async ({
+  page,
+  weavie,
+}) => {
+  const chunk = Promise.withResolvers<Route>();
+  await page.route(/\/assets\/ReviewTab-[^/]+\.js$/, (route) => chunk.resolve(route));
+  await writeFile(join(weavie.workspace, "notes.txt"), "Changed for review\n");
+  await runCommand(page, "Diff Against HEAD");
+  const route = await chunk.promise;
+  await openCommandPalette(page);
+  const input = page.locator(".tb-omnibar-input");
+  await input.fill(">Show Session Overview");
+  await route.continue();
+  await expect(page.locator(".unified-review-diffs")).toBeVisible();
+  await expect(input).toBeFocused();
+  await input.press("Enter");
+  await expect(page.locator(".tb-omnibar-box")).not.toHaveClass(/\bopen\b/);
+});
 
 test("Diff Against HEAD reviews uncommitted changes with Keep/Revert", async ({ page, weavie }) => {
   // The suite's default 30s test timeout would otherwise cap this below the 30s toolbar wait itself.
@@ -189,5 +209,53 @@ test.describe("delayed diff refs", () => {
     await expect(
       page.locator(".toast", { hasText: "No changes against 'origin/main'" }),
     ).toBeVisible();
+  });
+});
+
+test.describe("a review whose diffs are still loading", () => {
+  let held: (() => void)[] | null;
+  test.use({
+    preNavigate: {
+      async run(page) {
+        held = [];
+        await page.routeWebSocket("**/*", (socket) => {
+          const server = socket.connectToServer();
+          server.onMessage((data) => {
+            const message = JSON.parse(decodeTestWebSocketMessage(data));
+            if (held !== null && message.feature === "review" && message.name === "text")
+              held.push(() => socket.send(data));
+            else socket.send(data);
+          });
+        });
+      },
+    },
+  });
+  test("Show Session Overview stays on the overview once they load, over a jump to a file", async ({
+    page,
+    weavie,
+  }) => {
+    const files = ["alpha.ts", "beta.ts", "gamma.ts"];
+    const body = (name: string, value: number): string =>
+      Array.from({ length: 60 }, (_, line) => `export const ${name[0]}${line} = ${value};`).join(
+        "\n",
+      );
+    await Promise.all(files.map((name) => writeFile(join(weavie.workspace, name), body(name, 1))));
+    commitAll(weavie.workspace, "three long files");
+    await Promise.all(files.map((name) => writeFile(join(weavie.workspace, name), body(name, 2))));
+    await runCommand(page, "Diff Against HEAD");
+    const overview = page.locator(".session-overview");
+    await expect(overview).toBeInViewport({ timeout: 30_000 });
+    await expect.poll(() => held?.length).toBeGreaterThan(0);
+    // A jump to a file whose diff hasn't loaded waits to scroll there; the overview replaces it.
+    await page
+      .locator(".unified-review-tree")
+      .getByRole("treeitem", { name: /gamma\.ts/ })
+      .click();
+    await runCommand(page, "Show Session Overview");
+    const queued = held ?? [];
+    held = null;
+    for (const deliver of queued) deliver();
+    await expect(page.locator(".unified-review-file .view-lines").first()).toBeVisible();
+    await expect(overview).toBeInViewport();
   });
 });

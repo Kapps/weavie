@@ -16,15 +16,17 @@ import { registerCommand, runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { DisclosureIcon } from "./AgentDisclosure";
 import { NestedTranscript } from "./AgentNestedCard";
-import { SubagentRow, subagentRunning, TaskRow } from "./AgentRosterRows";
+import { ScriptRow, SubagentRow, subagentRunning, TaskRow } from "./AgentRosterRows";
 import { agentBackground, backgroundRunning } from "./agent-background-store";
+import { agentScripts, scriptTabPath } from "./agent-scripts-store";
 import { liveNow } from "./live-clock";
 import type { AgentPaneModel } from "./pane-store";
+import { rosterRows } from "./roster-rows";
 import "./agent-subagents.css";
 
 /**
- * The session's subagents and background tasks, collapsed by default; pending requests remain visible when it
- * is collapsed.
+ * The session's subagents, background tasks and armed scripts, collapsed by default; pending requests remain
+ * visible when it is collapsed.
  */
 export function AgentSubagents(props: { model: AgentPaneModel }): JSX.Element {
   const [expanded, setExpanded] = createSignal(false);
@@ -42,20 +44,31 @@ export function AgentSubagents(props: { model: AgentPaneModel }): JSX.Element {
           .map((item) => [`task:${item.id}`, item]),
       ),
   );
-  // One list, running rows first; a stable sort keeps subagents ahead of tasks within each half.
+  const scripts = createMemo(
+    () =>
+      new Map(
+        agentScripts(props.model.session).map((script) => [scriptTabPath(script.id), script]),
+      ),
+  );
+  // An armed script waiting for its next tick is not running; only a run in progress is.
   const rows = createMemo(() =>
-    [
-      ...[...subagents()].map(([key, entry]) => ({
+    rosterRows(
+      [...subagents()].map(([key, entry]) => ({
         key,
         running: subagentRunning(entry),
         pending: (entry.pendingEntries?.length ?? 0) > 0,
       })),
-      ...[...tasks()].map(([key, item]) => ({
+      [...tasks()].map(([key, item]) => ({
         key,
         running: backgroundRunning(item),
         pending: false,
       })),
-    ].sort((a, b) => Number(b.running) - Number(a.running)),
+      [...scripts()].map(([key, script]) => ({
+        key,
+        running: script.state === "running",
+        pending: false,
+      })),
+    ),
   );
   // Keys, not items: every update replaces the items, and a row must keep its focus across one.
   const visible = createMemo(() =>
@@ -140,6 +153,9 @@ export function AgentSubagents(props: { model: AgentPaneModel }): JSX.Element {
                   </Match>
                   <Match when={tasks().get(key)}>
                     {(item) => <TaskRow item={item()} now={now()} />}
+                  </Match>
+                  <Match when={scripts().get(key)}>
+                    {(script) => <ScriptRow script={script()} />}
                   </Match>
                 </Switch>
               )}

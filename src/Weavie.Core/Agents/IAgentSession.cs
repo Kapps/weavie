@@ -2,6 +2,13 @@ namespace Weavie.Core.Agents;
 
 /// <summary>The lifecycle of one provider session rooted at one Weavie worktree.</summary>
 public interface IAgentSession : IAsyncDisposable {
+	/// <summary>The primary conversation's current turn number; 0 for a provider whose turns Weavie can't number.</summary>
+	long CurrentTurn { get; }
+
+	/// <summary>
+	/// Raised after the primary history is cut: a rewind keeps only the turns before the given one; a clear passes null.
+	/// </summary>
+	event Action<long?> HistoryCut;
 }
 
 /// <summary>The terminal-facing lifecycle of one provider session rooted at one Weavie worktree.</summary>

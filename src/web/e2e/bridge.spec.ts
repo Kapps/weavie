@@ -913,6 +913,7 @@ test.describe("session-addressed WebSocket transport", () => {
       host.publishHost("settings", "agentDisplay", {
         replyStartOffset: 0.5,
         thoughtDisplay: "all",
+        tableView: "reading",
         progressDisplay: "all",
       });
       host.publishHost("remoteAgents", "changed", {
@@ -1243,7 +1244,8 @@ test.describe("session-addressed WebSocket transport", () => {
       host.publishHost("remoteAgents", "changed", {
         agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
       });
-      await remote.waitUntilConnected();
+      // A close before the page reads the hello answer drops it, leaving only the 30 s deadline.
+      await remote.waitUntilEstablished();
 
       const checkpoint = remote.checkpoint();
       remote.pauseHello();

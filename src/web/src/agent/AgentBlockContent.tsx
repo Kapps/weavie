@@ -18,6 +18,7 @@ export function AgentBlockContent(props: {
   id: string;
   title: string;
   chart: ChartData | null | undefined;
+  tableHeading?: () => JSX.Element;
   table: TableData | null | undefined;
 }): JSX.Element {
   const row = useContext(AgentRowContext);
@@ -43,6 +44,9 @@ export function AgentBlockContent(props: {
           <Show when={tableView(props.session, props.entryId)} keyed>
             {(view) => (
               <AgentTable
+                layout={row === undefined ? view.layouts.tab : view.layouts.transcript}
+                heading={props.tableHeading}
+                session={props.session}
                 table={table()}
                 view={view}
                 id={props.id}

@@ -110,6 +110,7 @@ public sealed class ReviewChapterServiceTests {
 		await Wait.UntilAsync(() => _service.Status.Run == ChapterRun.Making);
 
 		_service.Stop();
+		Assert.Equal(ReviewOrder.Files, _changes.Chapters!.Order);
 		await run;
 
 		Assert.Equal(new ChapterStatus(ChapterRun.Idle, default, ""), _service.Status);
@@ -152,19 +153,22 @@ public sealed class ReviewChapterServiceTests {
 	}
 
 	[Fact]
-	public async Task ARequestThatArrivesWhileAStoppedRunUnwinds_ReplacesIt() {
+	public async Task ARequestThatArrivesWhileAStoppedRunUnwinds_IsNotUndoneByIt() {
 		_inference.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		_inference.Unwind = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		var stopped = _service.EnsureAsync(Request(), CancellationToken.None);
 		await Wait.UntilAsync(() => _inference.Queries.Count == 1);
 		_service.Stop();
+		Assert.Equal(new ReviewChapters(Review, ReviewOrder.Files, null), _changes.Chapters);
 
+		_changes.SetReviewOrder(Review, ReviewOrder.Chapters);
+		_inference.Unwind.SetResult();
+		await stopped;
 		_inference.Hold = null;
 		_inference.Answers.Enqueue(Plan([1, 2]));
-		_changes.SetReviewOrder(Review, ReviewOrder.Chapters);
 		await _service.EnsureAsync(Request(), CancellationToken.None);
-		await stopped;
 
-		Assert.Equal(new ReviewChapters(Review, ReviewOrder.Chapters, _changes.Chapters!.Plan), _changes.Chapters);
+		Assert.Equal(ReviewOrder.Chapters, _changes.Chapters!.Order);
 		Assert.NotNull(_changes.Chapters.Plan);
 	}
 
@@ -196,6 +200,8 @@ public sealed class ReviewChapterServiceTests {
 		public Queue<object> Answers { get; } = [];
 		public List<Query> Queries { get; } = [];
 		public TaskCompletionSource? Hold { get; set; }
+		// When set, a held query notices its cancellation only once this completes, as a real query unwinds later.
+		public TaskCompletionSource? Unwind { get; set; }
 
 		public async Task<InferenceResult<TResponse>> QueryAsync<TResponse>(
 			InferenceOwner owner,
@@ -204,8 +210,15 @@ public sealed class ReviewChapterServiceTests {
 			InferenceResponseType<TResponse> responseType,
 			InferenceQueryOptions options,
 			CancellationToken ct) {
+			// Read before the query shows, so a test that saw it can swap them for the next query.
+			var (hold, unwind) = (Hold, Unwind);
 			Queries.Add(new(owner, category, input.Prompt));
-			if (Hold is { } hold) await hold.Task.WaitAsync(ct);
+			if (hold is not null && unwind is not null) {
+				await Task.WhenAny(hold.Task, unwind.Task);
+				ct.ThrowIfCancellationRequested();
+			} else if (hold is not null) {
+				await hold.Task.WaitAsync(ct);
+			}
 			return Answers.Dequeue() is TResponse answer
 				? new InferenceSuccess<TResponse> { Value = answer, Receipt = new() { ProviderId = "session-agent", ModelId = "opus", Duration = TimeSpan.Zero } }
 				: new InferenceFailure<TResponse> { Kind = InferenceFailureKind.Disabled, Detail = "Inference is disabled." };

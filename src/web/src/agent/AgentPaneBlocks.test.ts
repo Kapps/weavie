@@ -6,6 +6,7 @@ vi.mock("../bridge", () => ({ registerSessionFeature: () => () => {} }));
 import { createRoot } from "solid-js";
 import type { AgentPaneUpdate, ClientSession } from "../bridge";
 import { AgentPaneAccumulator } from "./AgentPaneAccumulator";
+import { AgentPaneConversationRows } from "./AgentPaneConversationRows";
 import { estimateEntrySize } from "./AgentPaneEstimate";
 import { type AgentPaneModel, createAgentPaneModel } from "./AgentPaneModel";
 import type { AgentBlockTranscriptEntry } from "./AgentPaneTranscriptTypes";
@@ -242,6 +243,41 @@ describe("findings", () => {
     });
   });
 
+  it("preserves a reading position through later pins and history loads, and releases it on reset", () => {
+    createRoot((dispose) => {
+      const model = createAgentPaneModel(
+        {} as ClientSession,
+        () => "all",
+        () => "all",
+      );
+      const prompt = row({ type: "user-message", itemId: "u1", text: "inspect" });
+      const pin = (id: string) =>
+        row({ itemId: id, blockId: id, itemType: "block", category: "finding" });
+      const rows = new AgentPaneConversationRows([prompt, pin("one"), pin("two")]);
+      for (const index of rows.messages.keys()) rows.register(index);
+      model.load(rows);
+      const nav = model.findingNavigation;
+      expect(nav.current()?.block?.id).toBe("one");
+      expect(nav.takeReveal()).toBeNull();
+      nav.step(1);
+      expect(nav.takeReveal()?.id).toBe(nav.current()?.id);
+
+      const third = pin("three");
+      rows.messages.push(third);
+      rows.register(rows.messages.length - 1);
+      model.publish(rows, [third]);
+      model.load(rows);
+      expect(nav.current()?.block?.id).toBe("two");
+      expect(nav.takeReveal()).toBeNull();
+
+      model.reset();
+      expect(nav.current()).toBeUndefined();
+      expect(nav.step(-1)).toBe(false);
+      expect(nav.takeReveal()).toBeNull();
+      dispose();
+    });
+  });
+
   it("leaves a row where a finding was pinned again, and marks the finding until the next prompt", () => {
     const pin = row({
       turnId: "t1",
@@ -277,7 +313,7 @@ describe("findings", () => {
       turnId: "t3",
       itemId: "p3",
       text: "ping",
-      sender: { id: "s2", title: "Other" },
+      origin: { kind: "session", id: "s2", title: "Other" },
     });
     const next = row({ type: "user-message", turnId: "t4", itemId: "u4", text: "and now?" });
     withBatches([[pin, again, woke]], (model) =>

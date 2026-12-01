@@ -24,6 +24,7 @@ import type {
 import type { ThoughtDisplay } from "./AgentThoughtPresentation";
 import type { ProgressDisplay } from "./AgentUpdatePresentation";
 import { type AgentPlanIdentity, latestCompletedPlan } from "./agent-plan";
+import { createFindingNavigation } from "./finding-navigation";
 import { submittedPrompts } from "./prompt-history";
 import type { PendingRequest, PendingRequestKind } from "./turn-progress";
 
@@ -64,11 +65,9 @@ export interface AgentPaneModel {
   readonly questions: Accessor<readonly WalkthroughQuestion[]>;
   /** The primary conversation's findings by block id, changing only when one is pinned or leaves. */
   readonly findings: Accessor<ReadonlyMap<string, AgentTranscriptEntry>>;
+  readonly findingNavigation: ReturnType<typeof createFindingNavigation>;
   /** Whether finding `entry` was pinned again since the user last spoke in its conversation. */
   findingUpdated(entry: AgentTranscriptEntry): boolean;
-  /** Takes the entry asked to be shown in the pane, tracked reactively; an ask is shown once. */
-  takeReveal(): string | null;
-  reveal(entryId: string): void;
   setActivityExpanded(id: string, expanded: boolean): void;
   /** The live activity step with transcript item id `itemId`, in the transcript or a nested one. */
   activityStep(itemId: string): AgentActivityStep | undefined;
@@ -116,6 +115,7 @@ export function createAgentPaneModel(
   });
   const expanded = new Set<string>();
   const main = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay);
+  const findingNavigation = createFindingNavigation(session, main.transcript);
   const views = new Map<string, AgentConversationProjection>([["", main]]);
   onCleanup(() => {
     for (const view of views.values()) view.dispose();
@@ -296,6 +296,7 @@ export function createAgentPaneModel(
       }
       setInterruptible(active.size > 0);
       if (outputChanged) setLatestOutput((count) => count + 1);
+      findingNavigation.sync(live);
       const { entries, latestResultIndex } = main.transcript();
       const replyId = latestResultIndex === null ? null : entries[latestResultIndex]!.id;
       if (replyId !== latestReplyId) {
@@ -325,9 +326,9 @@ export function createAgentPaneModel(
   const findings = createMemo(
     () =>
       new Map(
-        main
-          .transcript()
-          .entries.filter((entry) => entry.block?.kind === "finding")
+        findingNavigation
+          .rows()
+          .filter((entry) => entry.block?.kind === "finding")
           .map((entry) => [entry.block!.id, entry]),
       ),
     new Map<string, AgentTranscriptEntry>(),
@@ -336,21 +337,14 @@ export function createAgentPaneModel(
         a.size === b.size && [...a].every(([id, entry]) => b.get(id)?.id === entry.id),
     },
   );
-  const [revealed, setRevealed] = createSignal<string | null>(null);
-
   const model: MutableAgentPaneModel = {
     findings,
+    findingNavigation,
     findingUpdated(entry) {
       if (entry.block?.kind !== "finding") return false;
       const transcript = transcriptOf(entry.conversationId ?? null);
       return transcript !== undefined && findingsUpdatedSincePrompt(transcript).has(entry.block.id);
     },
-    takeReveal() {
-      const entryId = revealed();
-      if (entryId !== null) setRevealed(null);
-      return entryId;
-    },
-    reveal: setRevealed,
     cardChanges,
     subagents,
     questions,
@@ -398,7 +392,6 @@ export function createAgentPaneModel(
     noteLive: () => setLive(true),
     reset() {
       expanded.clear();
-      setRevealed(null);
       apply(new AgentPaneConversationRows([]), [], false);
       clearAgentInputDrafts(session);
       setGeneration((value) => value + 1);

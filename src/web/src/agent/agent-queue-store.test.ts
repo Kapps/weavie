@@ -8,19 +8,26 @@ vi.mock("../messaging/session-feature-value", () => ({
 const { queuedSubmissionLabel } = await import("./agent-queue-store");
 
 describe("queuedSubmissionLabel", () => {
+  const user = { kind: "user" } as const;
   it("reads as the submitted text", () => {
-    expect(queuedSubmissionLabel({ id: "q", text: "/compact", attachments: 0 })).toBe("/compact");
+    expect(queuedSubmissionLabel({ id: "q", text: "/compact", attachments: 0, origin: user })).toBe(
+      "/compact",
+    );
   });
 
   it("counts the images of an attachment-only submission", () => {
-    expect(queuedSubmissionLabel({ id: "q", text: "", attachments: 1 })).toBe("1 image");
-    expect(queuedSubmissionLabel({ id: "q", text: "", attachments: 3 })).toBe("3 images");
+    expect(queuedSubmissionLabel({ id: "q", text: "", attachments: 1, origin: user })).toBe(
+      "1 image",
+    );
+    expect(queuedSubmissionLabel({ id: "q", text: "", attachments: 3, origin: user })).toBe(
+      "3 images",
+    );
     expect(
       queuedSubmissionLabel({
         id: "q",
         text: "ping",
         attachments: 0,
-        sender: { id: "a", title: "auth" },
+        origin: { kind: "session", id: "a", title: "auth" },
       }),
     ).toBe("From auth: ping");
   });

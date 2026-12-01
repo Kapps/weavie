@@ -138,6 +138,43 @@ public sealed partial class RegistryMcpTests {
 		return document.RootElement.GetRawText();
 	}
 
+	[Fact]
+	public async Task AScriptCredentialsBlockCalls_ApplyAtOnce_WithNoToken_AndAreRefusedWhileTheConversationRestarts() {
+		using var store = NewStore();
+		await using var server = TestMcp.Server(Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store);
+		server.Start();
+		var blocks = new AppliedBlocks();
+		await using var direct = server.CreateScriptGrant(new ScriptCaller(ConversationCallLog.Instance, blocks));
+		const string table = """ "table":{"columns":[{"name":"n","type":"number"}],"rows":[["7"]]}""";
+
+		using var shown = await CallBlockAsync(server, direct.Credential.Token, $$"""{"id":"p95","title":"p95",{{table}}}""");
+		using var updated = await CallToolAsync(server, direct.Credential.Token, "updateBlock", """{"id":"p95","append":{"rows":[["8"]],"keep":5}}""");
+		using var pinned = await CallToolAsync(server, direct.Credential.Token, "pinFinding", """{"id":"cause","title":"It races."}""");
+		blocks.Restarting = true;
+		using var refused = await CallBlockAsync(server, direct.Credential.Token, $$"""{"id":"late","title":"late",{{table}}}""");
+
+		Assert.Equal(["Block 'p95' is shown.", "Block 'p95' is updated.", "Finding 'cause' is pinned."], new[] { shown, updated, pinned }.Select(ToolText));
+		Assert.Equal(["p95", "p95", "cause"], blocks.Applied.Select(operation => operation.Id));
+		Assert.Equal(7, Assert.IsType<AgentBlockOperation.Show>(blocks.Applied[0]).Block.Table!.Rows[0][0].Number);
+		Assert.True(refused.RootElement.GetProperty("result").GetProperty("isError").GetBoolean());
+		Assert.Equal("The conversation is restarting; nothing changed", ToolText(refused));
+	}
+
+	private sealed class AppliedBlocks : IStructuredAgentBlocks {
+		public List<AgentBlockOperation> Applied { get; } = [];
+
+		public bool Restarting { get; set; }
+
+		public AgentBlock? Find(string id) => Applied.OfType<AgentBlockOperation.Show>().FirstOrDefault(show => show.Id == id)?.Block;
+
+		public AgentPaneMessage? Dashboard(string id) => null;
+
+		public bool Apply(AgentBlockOperation operation) {
+			if (!Restarting) Applied.Add(operation);
+			return !Restarting;
+		}
+	}
+
 	private static Task<JsonDocument> CallBlockAsync(McpServer server, string token, string arguments) =>
 		CallToolAsync(server, token, "showBlock", arguments);
 

@@ -49,6 +49,7 @@ export function AsideEntry(props: {
       }
       wrapLabel={false}
       onToggle={toggle}
+      toggleName={null}
       toggleHint={liveKeyHint(CommandIds.toggleAgentAside)}
       actions={
         <>

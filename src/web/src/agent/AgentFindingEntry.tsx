@@ -1,7 +1,8 @@
 import { MessageSquare } from "lucide-solid";
 import { type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
 import type { AgentBlock, ClientSession } from "../bridge";
-import { keyHint } from "../commands/key-hint";
+import { liveKeyHint } from "../commands/keys-live";
+import { runCommandInSessionWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { AgentBlockContent } from "./AgentBlockContent";
 import { AgentCallPath } from "./AgentCallPath";
@@ -10,13 +11,14 @@ import { AgentMarkdown } from "./AgentMarkdown";
 import { asideReplyBlocked } from "./AgentPaneSideConversations";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { chartHeight } from "./agent-block-layout";
-import { ownCommandOnFocus } from "./agent-command-owner";
 import { installTextSelection, selectionLabel } from "./agent-reply-selection";
 import { AgentRowContext } from "./agent-row-context";
 import { agentBlock, findingOpen } from "./block-store";
 import type { AgentSelection } from "./composer-state";
 import { conversationSelections } from "./composer-store";
+import { bindFindingComment } from "./finding-comment";
 import { FindingMentions } from "./finding-mentions";
+import { findingEvidence } from "./finding-navigation";
 import { agentPaneModel } from "./pane-store";
 import "./agent-findings.css";
 
@@ -53,6 +55,7 @@ export function AgentFindingEntry(props: {
               wrapLabel={true}
               meta={null}
               onToggle={() => {}}
+              toggleName={null}
               toggleHint=""
               actions={null}
               onOwn={() => {}}
@@ -87,8 +90,17 @@ function FindingCard(props: {
   const [open, setOpen] = findingOpen(props.session, props.entry.id);
   let card: HTMLElement | undefined;
   let commentButton: HTMLButtonElement | undefined;
+  const navigation =
+    props.entry.conversationId === undefined
+      ? agentPaneModel(props.session)?.findingNavigation
+      : undefined;
   // The pane rests at its end, so a card opened there would push its own title out of view.
   const toggle = (): void => {
+    if (navigation) {
+      navigation.select(props.entry.id);
+      void runCommandInSessionWithFeedback(props.session, CommandIds.toggleAgentFinding);
+      return;
+    }
     if (setOpen(!open()))
       requestAnimationFrame(() => card?.firstElementChild?.scrollIntoView({ block: "nearest" }));
   };
@@ -101,16 +113,7 @@ function FindingCard(props: {
     />
   );
   // What the card opens to: the call path, chart and table Weavie draws, over the agent's markdown.
-  const evidence = () => {
-    const finding = props.block.finding;
-    return props.entry.findingUpdate ||
-      finding?.path ||
-      finding?.chart ||
-      finding?.table ||
-      finding?.detail
-      ? finding
-      : null;
-  };
+  const evidence = () => findingEvidence(props.entry, props.block);
   // What a comment is about: the finding by name, over the words highlighted in it, if any.
   const about = (excerpt: string | null): AgentSelection => {
     const name = `Finding "${props.block.title}" (${props.block.id})`;
@@ -140,8 +143,7 @@ function FindingCard(props: {
     });
   });
   const comment = (): boolean => selection?.comment(COMMENT, about(null), commentButton!) ?? false;
-  // The finding last pressed or focused owns Comment on Finding, until the user moves on; the omnibar keeps it.
-  const own = ownCommandOnFocus(CommandIds.commentAgentFinding, "agentFindingFocused", comment);
+  const select = bindFindingComment(props.session, props.entry.id, navigation, comment);
   const content = (part: "chart" | "table"): JSX.Element => (
     <AgentBlockContent
       session={props.session}
@@ -164,13 +166,14 @@ function FindingCard(props: {
       wrapLabel={true}
       meta={null}
       onToggle={toggle}
-      toggleHint=""
+      toggleName={navigation ? "Toggle Finding Evidence" : null}
+      toggleHint={navigation ? liveKeyHint(CommandIds.toggleAgentFinding) : ""}
       actions={
         <button
           type="button"
           class="ui-icon-button"
           disabled={target.unavailable() !== null}
-          title={target.unavailable() ?? COMMENT + keyHint(CommandIds.commentAgentFinding)}
+          title={target.unavailable() ?? COMMENT + liveKeyHint(CommandIds.commentAgentFinding)}
           aria-label={COMMENT}
           ref={commentButton}
           onClick={comment}
@@ -180,8 +183,10 @@ function FindingCard(props: {
           </span>
         </button>
       }
-      onOwn={own}
-      data={{}}
+      onOwn={select}
+      data={{
+        "aria-current": navigation?.current()?.id === props.entry.id ? "true" : undefined,
+      }}
       ref={(element) => {
         card = element;
       }}

@@ -35,7 +35,7 @@ public sealed class GitOperationBudgetTests(ITestOutputHelper output) {
 	// The review's file list, history, and commits, plus one hash-only diff message per file.
 	private const int ReviewMessages = CommittedFiles + 4;
 	private const int PollMessages = 1;
-	private const int ConnectMessages = 21;
+	private const int ConnectMessages = 22;
 	private const int FileEditMessages = 1;
 	private const int CommitMessages = 2;
 	private const int ReviewEditMessages = 5;

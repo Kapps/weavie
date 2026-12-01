@@ -20,16 +20,20 @@ export function AgentCard(props: {
   wrapLabel: boolean;
   meta: JSX.Element;
   onToggle: () => void;
+  /** The command the toggle runs, when its tooltip names that rather than Expand or Collapse. */
+  toggleName: string | null;
   /** The shortcut that toggles this card, as a tooltip suffix; empty when none reaches it. */
   toggleHint: string;
   /** Icon buttons on the head's edge: Open in a tab, Stop, Dismiss, Comment. */
   actions: JSX.Element;
   onOwn: (event: Event) => void;
-  data: Record<`data-${string}`, string>;
+  /** Attributes the article carries for its kind: its `data-` markers, and whether it is the current finding. */
+  data: Record<`data-${string}`, string> & { "aria-current"?: "true" | undefined };
   ref?: (element: HTMLElement) => void;
   children: JSX.Element;
 }): JSX.Element {
   const toggleLabel = () => `${props.collapsed ? "Expand" : "Collapse"} ${props.label}`;
+  const toggleTitle = () => `${props.toggleName ?? toggleLabel()}${props.toggleHint}`;
   const label = (): JSX.Element => (
     <span class="agent-card-label">{props.title ?? props.label}</span>
   );
@@ -53,7 +57,7 @@ export function AgentCard(props: {
             classList={{ "ui-row-stack": props.wrapLabel }}
             aria-label={toggleLabel()}
             aria-expanded={!props.collapsed}
-            title={`${toggleLabel()}${props.toggleHint}`}
+            title={toggleTitle()}
             onClick={props.onToggle}
           >
             {label()}
@@ -67,7 +71,7 @@ export function AgentCard(props: {
             class="agent-card-plus"
             tabIndex={-1}
             aria-hidden="true"
-            title={`${toggleLabel()}${props.toggleHint}`}
+            title={toggleTitle()}
             onClick={props.onToggle}
           >
             <span class="ui-icon">{props.collapsed ? <Plus /> : <Minus />}</span>

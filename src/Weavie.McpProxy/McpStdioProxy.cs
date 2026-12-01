@@ -1,16 +1,11 @@
 using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Http.Headers;
-using System.Text;
 
 internal static class McpStdioProxy {
-	private const string SessionHeader = "Mcp-Session-Id";
-
 	public static async Task<int> RunAsync() {
 		string url = RequiredEnvironment("WEAVIE_MCP_URL");
 		string token = RequiredEnvironment("WEAVIE_MCP_TOKEN");
-		// A tool call may block for as long as its work takes; the caller's cancellation owns its lifetime.
-		using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+		using var client = RegistryHttp.CreateClient();
 		using var cancellation = new CancellationTokenSource();
 		using var outputGate = new SemaphoreSlim(1, 1);
 		var session = new McpSession();
@@ -58,36 +53,14 @@ internal static class McpStdioProxy {
 		McpSession session,
 		SemaphoreSlim outputGate,
 		CancellationToken cancellationToken) {
-		using var request = new HttpRequestMessage(HttpMethod.Post, url) {
-			Content = new StringContent(message, Encoding.UTF8, "application/json"),
-		};
-		request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-		request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-		if (session.Id is { } sessionId) {
-			request.Headers.TryAddWithoutValidation(SessionHeader, sessionId);
-		}
-		using var response = await client.SendAsync(
-			request,
-			HttpCompletionOption.ResponseHeadersRead,
-			cancellationToken).ConfigureAwait(false);
-		if (response.Headers.TryGetValues(SessionHeader, out var values)) {
+		using var response = await RegistryHttp.PostAsync(client, url, token, message, session.Id, cancellationToken).ConfigureAwait(false);
+		if (response.Headers.TryGetValues(RegistryHttp.SessionHeader, out var values)) {
 			session.Adopt(values.Single());
 		}
 		if (response.StatusCode == HttpStatusCode.Accepted) return;
 		response.EnsureSuccessStatusCode();
-		await RelayEventsAsync(response, outputGate, cancellationToken).ConfigureAwait(false);
-	}
-
-	private static async Task RelayEventsAsync(
-		HttpResponseMessage response,
-		SemaphoreSlim outputGate,
-		CancellationToken cancellationToken) {
-		using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-		using var reader = new StreamReader(stream, Encoding.UTF8);
-		while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line) {
-			if (line.StartsWith("data:", StringComparison.Ordinal)) {
-				await WriteAsync(line[5..].TrimStart(), outputGate, cancellationToken).ConfigureAwait(false);
-			}
+		await foreach (string relayed in RegistryHttp.EventsAsync(response, cancellationToken).ConfigureAwait(false)) {
+			await WriteAsync(relayed, outputGate, cancellationToken).ConfigureAwait(false);
 		}
 	}
 
@@ -105,9 +78,7 @@ internal static class McpStdioProxy {
 	}
 
 	private static string RequiredEnvironment(string name) =>
-		Environment.GetEnvironmentVariable(name) is { Length: > 0 } value
-			? value
-			: throw new InvalidOperationException($"The MCP proxy requires {name}.");
+		RegistryHttp.Environment(name) ?? throw new InvalidOperationException($"The MCP proxy requires {name}.");
 
 	private sealed class McpSession {
 		private readonly object _gate = new();

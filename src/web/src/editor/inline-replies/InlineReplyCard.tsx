@@ -108,6 +108,7 @@ export function InlineReplyCard(props: {
       }
       wrapLabel={!collapsed()}
       onToggle={() => setInlineReplyCollapsed(props.session, props.reply.id, !collapsed())}
+      toggleName={null}
       toggleHint={liveKeyHint(CommandIds.toggleInlineReply)}
       actions={
         <button

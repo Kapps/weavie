@@ -12,6 +12,35 @@ export const replyExcerpt = (text: string): AgentSelection => ({
 });
 
 /**
+ * The selection actions over `host`, sending to `target`; the transcript `row` drawing `host` stays mounted, and
+ * `held` hears, while they are open.
+ */
+export function rowSelectionActions(
+  host: HTMLElement,
+  target: ConversationSelections,
+  row: AgentRow | undefined,
+  held: (open: boolean) => void,
+) {
+  const actions = createSelectionActions(
+    host,
+    target,
+    () => null,
+    (open) => {
+      held(open);
+      if (row !== undefined) holdRow("comment", row.rowId, open);
+    },
+  );
+  return {
+    show: (selection: AgentSelection, point: { x: number; y: number }) =>
+      actions.show(selection, point, target.sendSelection),
+    comment: (name: string, selection: AgentSelection, point: { x: number; y: number }) =>
+      actions.comment(name, selection, point, target.sendSelection),
+    clear: actions.clear,
+    dispose: actions.dispose,
+  };
+}
+
+/**
  * Offers the selection actions for text highlighted inside `host`, attached as `select` words it, and `comment`,
  * which opens the comment box named `name` at `anchor` for something picked whole. The transcript `row` drawing
  * `host` stays mounted while either is open.
@@ -25,22 +54,16 @@ export function installTextSelection(
   comment: (name: string, selection: AgentSelection, anchor: Element) => boolean;
   dispose: () => void;
 } {
-  const actions = createSelectionActions(
-    host,
-    target,
-    () => null,
-    (open) => row && holdRow("comment", row.rowId, open),
-  );
+  const actions = rowSelectionActions(host, target, row, () => {});
   const under = (rect: DOMRect): { x: number; y: number } => ({ x: rect.left, y: rect.bottom });
   const unwatch = watchDomSelectionGestures(
     host,
-    (range, text) =>
-      void actions.show(select(text), under(range.getBoundingClientRect()), target.sendSelection),
+    (range, text) => void actions.show(select(text), under(range.getBoundingClientRect())),
     actions.clear,
   );
   return {
     comment: (name, selection, anchor) =>
-      actions.comment(name, selection, under(anchor.getBoundingClientRect()), target.sendSelection),
+      actions.comment(name, selection, under(anchor.getBoundingClientRect())),
     dispose: () => {
       unwatch();
       actions.dispose();

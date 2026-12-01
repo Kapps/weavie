@@ -131,7 +131,7 @@ function FindingCard(props: {
   const content = (part: "chart" | "table"): JSX.Element => (
     <AgentBlockContent
       session={props.session}
-      onSelect={target.attachSelection}
+      selections={target}
       entryId={props.pin}
       id={props.block.id}
       title={props.block.title}

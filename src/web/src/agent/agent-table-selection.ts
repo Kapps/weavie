@@ -1,6 +1,6 @@
 import { type Accessor, createMemo, createSignal, onCleanup } from "solid-js";
 import type { AgentTable } from "../bridge";
-import { blockSelection, rawValue } from "./agent-block-selection";
+import { type BlockSelect, blockSelection, rawValue } from "./agent-block-selection";
 import { type ColumnFilter, describeFilters } from "./agent-table-model";
 import type { AgentSelection } from "./composer-state";
 
@@ -20,8 +20,9 @@ export function tableSelection(
     id: string;
     title: string;
     table: AgentTable;
-    onSelect: (selection: AgentSelection) => void;
+    onSelect: BlockSelect;
     onSelecting: (active: boolean) => void;
+    selectionOpen: boolean;
   },
   rows: Accessor<AgentTable["rows"]>,
   filters: Accessor<ReadonlyMap<string, ColumnFilter>>,
@@ -29,6 +30,7 @@ export function tableSelection(
   let root!: HTMLDivElement;
   const [anchor, setAnchor] = createSignal<Cell | null>(null);
   const [focus, setFocus] = createSignal<Cell | null>(null);
+  const [dragging, setDragging] = createSignal(false);
 
   const area = createMemo((): Area | null => {
     const from = anchor();
@@ -46,6 +48,7 @@ export function tableSelection(
     const box = area();
     return (
       box !== null &&
+      (dragging() || props.selectionOpen) &&
       row >= box.top &&
       row <= box.bottom &&
       column >= box.left &&
@@ -68,24 +71,24 @@ export function tableSelection(
     const { from, to } = cell;
     setAnchor(from);
     setFocus(to);
+    setDragging(true);
     props.onSelecting(true);
     root.setPointerCapture(event.pointerId);
   };
   const extend = (event: PointerEvent): void => {
-    if (anchor() === null) return;
+    if (!dragging()) return;
     const cell = cellAt(document.elementFromPoint(event.clientX, event.clientY));
     if (cell !== null) setFocus(cell.to);
   };
   const stop = (): void => {
-    setAnchor(null);
-    setFocus(null);
+    setDragging(false);
     props.onSelecting(false);
   };
-  const end = (): void => {
-    if (anchor() === null) return;
-    const box = area();
+  const end = (event: PointerEvent): void => {
+    if (!dragging()) return;
     stop();
-    if (box !== null) props.onSelect(selectionOf(box));
+    const box = area();
+    if (box !== null) props.onSelect(selectionOf(box), { x: event.clientX, y: event.clientY });
   };
 
   const selectionOf = (box: Area): AgentSelection => {
@@ -110,7 +113,7 @@ export function tableSelection(
   };
 
   onCleanup(() => {
-    if (anchor() !== null) stop();
+    if (dragging()) stop();
   });
   return {
     selected,

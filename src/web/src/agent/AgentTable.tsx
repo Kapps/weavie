@@ -6,13 +6,13 @@ import { CommandIds } from "../commands/types";
 import { AgentTableDetails } from "./AgentTableDetails";
 import { AgentTableHead } from "./AgentTableHead";
 import { AgentTableViewport, type TableNavigation } from "./AgentTableViewport";
+import type { BlockSelect } from "./agent-block-selection";
 import { ownOnFocus } from "./agent-command-owner";
 import { agentDisplay } from "./agent-display";
 import { type FocusedTable, tableFocusContext, tableModes } from "./agent-table-commands";
 import { cellText, describeFilters, tableLevel, visibleRowIds } from "./agent-table-model";
 import { tableSelection } from "./agent-table-selection";
 import type { TableLayout, TableView } from "./block-store";
-import type { AgentSelection } from "./composer-state";
 import "./agent-table.css";
 
 export function AgentTable(props: {
@@ -23,8 +23,9 @@ export function AgentTable(props: {
   title: string;
   view: TableView;
   layout: TableLayout;
-  onSelect: (selection: AgentSelection) => void;
+  onSelect: BlockSelect;
   onSelecting: (active: boolean) => void;
+  selectionOpen: boolean;
 }): JSX.Element {
   const {
     sort,
@@ -122,7 +123,7 @@ export function AgentTable(props: {
                 >
                   {open() ? <ChevronDown /> : <ChevronRight />}
                 </button>
-                <span data-cell={index} title={`Attach row ${index + 1}`}>
+                <span data-cell={index} title={`Select row ${index + 1}`}>
                   {index + 1}
                 </span>
               </span>

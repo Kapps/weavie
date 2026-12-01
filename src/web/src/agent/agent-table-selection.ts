@@ -1,4 +1,4 @@
-import { type Accessor, createMemo, createSignal, onCleanup } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import type { AgentTable } from "../bridge";
 import { type BlockSelect, blockSelection, rawValue } from "./agent-block-selection";
 import { type ColumnFilter, describeFilters } from "./agent-table-model";
@@ -84,12 +84,25 @@ export function tableSelection(
     setDragging(false);
     props.onSelecting(false);
   };
+  // The actions take their hold on the row before the gesture lets go of it.
   const end = (event: PointerEvent): void => {
     if (!dragging()) return;
-    stop();
     const box = area();
     if (box !== null) props.onSelect(selectionOf(box), { x: event.clientX, y: event.clientY });
+    stop();
   };
+  // A highlight is drawn by position, which rows that move no longer match.
+  createEffect(
+    on(
+      rows,
+      () => {
+        if (dragging()) return;
+        setAnchor(null);
+        setFocus(null);
+      },
+      { defer: true },
+    ),
+  );
 
   const selectionOf = (box: Area): AgentSelection => {
     const picked = props.table.columns.slice(box.left, box.right + 1);

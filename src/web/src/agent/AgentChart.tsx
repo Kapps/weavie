@@ -21,7 +21,7 @@ export function AgentChart(props: {
   let chart: ECharts | undefined;
   const [error, setError] = createSignal<string | null>(null);
   const block = () => ({ id: props.id, title: props.title });
-  // Where the pointer last was over the chart, which the selection's actions open under.
+  // Where the pointer was pressed or released, which the selection's actions open under.
   let pointer = { x: 0, y: 0 };
   const track = (event: PointerEvent): void => {
     pointer = { x: event.clientX, y: event.clientY };
@@ -46,7 +46,11 @@ export function AgentChart(props: {
         key: "brush",
         brushOption: { brushType: "lineX", brushMode: "single" },
       });
-      mounted.getZr().on("mousedown", () => props.onSelecting(true));
+      mounted.getZr().on("mousedown", () => {
+        props.onSelecting(true);
+        // A brush can end outside the chart; its pointerup precedes the mouseup that ends it.
+        document.addEventListener("pointerup", track, { capture: true, once: true });
+      });
       mounted.getZr().on("mouseup", () => props.onSelecting(false));
       mounted.on("brushEnd", (event) => {
         const range = (event as { areas: { coordRange?: number[] }[] }).areas[0]?.coordRange;
@@ -104,7 +108,7 @@ export function AgentChart(props: {
         </p>
       }
     >
-      <div class="agent-chart" ref={host} onPointerDown={track} onPointerMove={track} />
+      <div class="agent-chart" ref={host} onPointerDown={track} />
     </Show>
   );
 }

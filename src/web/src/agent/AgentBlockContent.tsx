@@ -1,5 +1,6 @@
 import { createSignal, type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
 import type { AgentChart as ChartData, ClientSession, AgentTable as TableData } from "../bridge";
+import { notify } from "../notify/notify";
 import { AgentChart } from "./AgentChart";
 import { AgentTable } from "./AgentTable";
 import { type BlockSelect, holdRow } from "./agent-block-selection";
@@ -35,7 +36,11 @@ export function AgentBlockContent(props: {
     actions = rowSelectionActions(host, props.selections, row, setOpen);
     onCleanup(() => actions?.dispose());
   });
-  const select: BlockSelect = (selection, point) => void actions?.show(selection, point);
+  const select: BlockSelect = (selection, point) => {
+    const reason = props.selections.unavailable();
+    if (reason !== null) notify("warn", reason);
+    else actions?.show(selection, point);
+  };
   return (
     <div class="agent-block-content" ref={host}>
       <Show when={props.chart}>

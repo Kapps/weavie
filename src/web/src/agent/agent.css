@@ -282,7 +282,7 @@ div.agent-card-toggle {
   white-space: nowrap;
 }
 
-/* The boxed toggle and the actions beside it: full-height cells on the head's edge. */
+/* The boxed toggle and the actions beside it: full-height cells on the head's edge, over the card's own background. */
 .agent-card-plus,
 .agent-card-head > .ui-icon-button {
   display: flex;
@@ -291,7 +291,7 @@ div.agent-card-toggle {
   align-self: stretch;
   padding: 0 10px;
   border-left: 1px solid var(--border);
-  background: var(--bar);
+  background: none;
 }
 
 .agent-card-plus {

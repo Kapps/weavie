@@ -240,7 +240,10 @@ test("a BTW finding update wraps its title and keeps comments and evidence in it
   await expect(inlineTitle).toBeVisible();
   expect(await inlineTitle.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
-  await update.locator(".agent-table-cell").click();
+  // Scrolled to first: a click's own scroll into view would close the actions it opens.
+  const cell = update.locator(".agent-table-cell");
+  await cell.scrollIntoViewIfNeeded();
+  await cell.click();
   await page.getByRole("button", { name: "Attach Selection to Prompt", exact: true }).click();
   const chips = aside.locator(".agent-attachment-selection");
   await expect(chips).toHaveCount(1);

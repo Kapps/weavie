@@ -123,7 +123,7 @@ test("a queued comment's card ends when a restart drops the comment", async ({ p
   await askAboutFirstLine(page, "why this line");
 
   const card = page.locator("[data-inline-reply]");
-  await expect(card.locator(".agent-card-toggle small")).toHaveText("Queued");
+  await expect(card.locator(".agent-card-meta small")).toHaveText("Queued");
   await runCommand(page, "Restart Agent");
   await expect(card).toHaveCount(0);
 });

@@ -5,7 +5,7 @@
 }
 
 /* The question names the card, so it reads as text, not as a caption. */
-[data-inline-reply] .agent-card-label {
+[data-inline-reply] > .agent-card-head .agent-card-label {
   color: var(--fg);
 }
 

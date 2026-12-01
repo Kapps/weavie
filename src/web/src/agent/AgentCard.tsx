@@ -30,11 +30,8 @@ export function AgentCard(props: {
   children: JSX.Element;
 }): JSX.Element {
   const toggleLabel = () => `${props.collapsed ? "Expand" : "Collapse"} ${props.label}`;
-  const head = (): JSX.Element => (
-    <>
-      <span class="agent-card-label">{props.title ?? props.label}</span>
-      {props.meta}
-    </>
+  const label = (): JSX.Element => (
+    <span class="agent-card-label">{props.title ?? props.label}</span>
   );
   return (
     <article
@@ -48,7 +45,7 @@ export function AgentCard(props: {
       <div class="agent-card-head">
         <Show
           when={props.expandable}
-          fallback={<div class="ui-row ui-row-stack agent-card-toggle">{head()}</div>}
+          fallback={<div class="ui-row ui-row-stack agent-card-toggle">{label()}</div>}
         >
           <button
             type="button"
@@ -59,10 +56,21 @@ export function AgentCard(props: {
             title={`${toggleLabel()}${props.toggleHint}`}
             onClick={props.onToggle}
           >
-            {head()}
-            <span class="agent-card-plus">
-              <span class="ui-icon">{props.collapsed ? <Plus /> : <Minus />}</span>
-            </span>
+            {label()}
+          </button>
+        </Show>
+        <span class="agent-card-meta">{props.meta}</span>
+        {/* The head's own toggle names the card for keyboards and readers; this box is its edge for the pointer. */}
+        <Show when={props.expandable}>
+          <button
+            type="button"
+            class="agent-card-plus"
+            tabIndex={-1}
+            aria-hidden="true"
+            title={`${toggleLabel()}${props.toggleHint}`}
+            onClick={props.onToggle}
+          >
+            <span class="ui-icon">{props.collapsed ? <Plus /> : <Minus />}</span>
           </button>
         </Show>
         {props.actions}

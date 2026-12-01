@@ -117,7 +117,9 @@ export function InlineReplyCard(props: {
           title={`Dismiss Inline Reply${liveKeyHint(CommandIds.dismissInlineReply)}`}
           onClick={() => dismissInlineReply(props.session, props.reply.id)}
         >
-          <X aria-hidden="true" />
+          <span class="ui-icon">
+            <X aria-hidden="true" />
+          </span>
         </button>
       }
       onOwn={own}

@@ -71,7 +71,7 @@ export function AsideEntry(props: {
       onOwn={own}
       data={{ "data-agent-aside": conversationId }}
     >
-      <Show when={!collapsed()}>{props.before}</Show>
+      <CollapsibleCardContent collapsed={collapsed()}>{props.before}</CollapsibleCardContent>
       <NestedTranscript
         entries={props.entry.asideEntries ?? []}
         pendingOnly={collapsed()}

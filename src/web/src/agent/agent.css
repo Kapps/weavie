@@ -230,6 +230,7 @@
 
 .agent-card-head {
   display: flex;
+  align-items: baseline;
 }
 
 /* The head is the toggle: a row that takes the space its edge leaves, and at least a share of the head. */
@@ -262,7 +263,18 @@ div.agent-card-toggle {
 }
 
 /* Once the label is at its share, the meta ellipsizes too, so a narrow head stays one row. */
-.agent-card-toggle small {
+.agent-card-meta {
+  display: flex;
+  min-width: 0;
+  padding-right: var(--row-pad-x);
+  color: var(--dim);
+}
+
+.agent-card-meta:empty {
+  display: none;
+}
+
+.agent-card-meta small {
   min-width: 0;
   overflow: hidden;
   font: var(--font-chrome-body);
@@ -283,11 +295,15 @@ div.agent-card-toggle {
 }
 
 .agent-card-plus {
-  margin: calc(-1 * var(--row-pad)) calc(-1 * var(--row-pad-x)) calc(-1 * var(--row-pad)) auto;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
   color: var(--accent);
+  cursor: pointer;
 }
 
-.agent-card-plus > .ui-icon {
+.agent-card-plus > .ui-icon,
+.agent-card-head > .ui-icon-button > .ui-icon {
   align-self: center;
 }
 
@@ -298,7 +314,8 @@ div.agent-card-toggle {
   color: var(--dim);
 }
 
-.agent-card-toggle:hover > .agent-card-plus,
+.agent-card-head:has(> .agent-card-toggle:hover) > .agent-card-plus,
+.agent-card-plus:hover,
 .agent-card[data-open] > .agent-card-head .agent-card-plus,
 .agent-card-head > .ui-icon-button:not(:disabled):hover,
 .agent-card-head > .ui-icon-button:focus-visible {

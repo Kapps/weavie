@@ -10,6 +10,7 @@ import type { AgentBlockTranscriptEntry } from "../AgentPaneTranscriptTypes";
 import { hasPendingRequest } from "../AgentPendingRequests";
 import { openCard, ownCardOnFocus, setCardCollapsed } from "../agent-cards";
 import { agentBlock } from "../block-store";
+import { CollapsibleCardContent } from "../CollapsibleCardContent";
 import { StopRow } from "./WalkthroughStop";
 import { walkthroughQuestions } from "./walkthrough-page";
 import { requestTarget, type WalkthroughTarget } from "./walkthrough-view";
@@ -60,7 +61,7 @@ export function WalkthroughCard(props: {
         {(read) => (
           // Laid out as a BTW card's transcript: the gist as a reply, the stops as rows beside it.
           <div class="walkthrough-card agent-aside-transcript">
-            <Show when={!collapsed()}>
+            <CollapsibleCardContent collapsed={collapsed()}>
               <div class="agent-entry agent-entry-message agent-tone-assistant">
                 <AgentMarkdown
                   attachable={false}
@@ -81,7 +82,7 @@ export function WalkthroughCard(props: {
                   />
                 )}
               </For>
-            </Show>
+            </CollapsibleCardContent>
             <Show when={waiting()}>
               {(question) => (
                 <button

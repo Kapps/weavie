@@ -69,14 +69,14 @@ test("a dashboard gathers its blocks into one card that opens in a tab and leave
   await entry.getByRole("button", { name: "Collapse Checkout rollout" }).click();
   await expect(entry).toHaveCount(0);
   await expect(card.locator(".agent-entry-block").first()).toBeHidden();
-  await expect(card.locator(".agent-card-toggle small")).toHaveText("3 charts");
+  await expect(card.locator(".agent-card-meta small")).toHaveText("3 charts");
   await expectHeaderOnlyCard(card);
   // Narrower than its head's text, the card keeps one row: the title and the meta both give way.
   await card.evaluate((element) => {
     (element as HTMLElement).style.width = "120px";
   });
   await expectHeaderOnlyCard(card);
-  for (const part of [".agent-card-label", ".agent-card-toggle small"]) {
+  for (const part of [".agent-card-label", ".agent-card-meta small"]) {
     expect(await card.locator(part).evaluate((element) => element.clientWidth)).toBeGreaterThan(0);
   }
   await card.evaluate((element) => {
@@ -88,7 +88,7 @@ test("a dashboard gathers its blocks into one card that opens in a tab and leave
   const restored = page.locator(
     '[data-surface="structured-agent"] [data-agent-dashboard="rollout"]',
   );
-  await expect(restored.locator(".agent-card-toggle small")).toHaveText("3 charts");
+  await expect(restored.locator(".agent-card-meta small")).toHaveText("3 charts");
   await restored.getByRole("button", { name: /^Expand Dashboard/ }).click();
   await expect(restored.locator(".agent-entry-block")).toHaveCount(3);
   await expect(page.locator('.agent-strip [data-strip-card^="dashboard-rollout"]')).toHaveCount(1);

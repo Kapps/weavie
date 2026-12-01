@@ -196,7 +196,9 @@ test("a closed BTW keeps an open finding comment and recovers a send refused aft
   });
   const tab = page.locator(".editor-agent-view");
   await expect(tab.getByRole("textbox", { name: "Unsent BTW text" })).toHaveValue(recovered);
-  await expect(tab.locator(".agent-finding-updated .agent-finding-comment")).toBeDisabled();
+  await expect(
+    tab.locator(".agent-finding-updated").getByRole("button", { name: "Comment on Finding" }),
+  ).toBeDisabled();
   expect(
     host.received.filter(
       (message) => message.feature === "agent" && ["replyAside", "submit"].includes(message.name),

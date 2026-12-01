@@ -48,7 +48,7 @@ test("a dashboard gathers its blocks into one card that opens in a tab and leave
   await submitAcpDraft(surface, show("claude", "p95", "errors"));
   const card = surface.locator('[data-agent-dashboard="rollout"]');
   await expect(card.locator(".agent-entry-block")).toHaveCount(2);
-  await expect(card.locator(".agent-aside-head")).toContainText("Dashboard · Checkout rollout");
+  await expect(card.locator(".agent-card-head")).toContainText("Dashboard · Checkout rollout");
 
   // A block added in a later turn joins the card and leaves a line at its own turn.
   await submitAcpDraft(surface, show("codex", "rps"));
@@ -68,15 +68,15 @@ test("a dashboard gathers its blocks into one card that opens in a tab and leave
   await expect(entry).toContainText("Checkout rollout");
   await entry.getByRole("button", { name: "Collapse Checkout rollout" }).click();
   await expect(entry).toHaveCount(0);
-  await expect(card.locator(".agent-entry-block")).toHaveCount(0);
-  await expect(card.locator(".agent-aside-head small")).toHaveText("3 charts");
+  await expect(card.locator(".agent-entry-block").first()).toBeHidden();
+  await expect(card.locator(".agent-card-meta small")).toHaveText("3 charts");
   await expectHeaderOnlyCard(card);
   // Narrower than its head's text, the card keeps one row: the title and the meta both give way.
   await card.evaluate((element) => {
     (element as HTMLElement).style.width = "120px";
   });
   await expectHeaderOnlyCard(card);
-  for (const part of [".agent-aside-toggle-label", ".agent-aside-head small"]) {
+  for (const part of [".agent-card-label", ".agent-card-meta small"]) {
     expect(await card.locator(part).evaluate((element) => element.clientWidth)).toBeGreaterThan(0);
   }
   await card.evaluate((element) => {
@@ -88,7 +88,7 @@ test("a dashboard gathers its blocks into one card that opens in a tab and leave
   const restored = page.locator(
     '[data-surface="structured-agent"] [data-agent-dashboard="rollout"]',
   );
-  await expect(restored.locator(".agent-aside-head small")).toHaveText("3 charts");
+  await expect(restored.locator(".agent-card-meta small")).toHaveText("3 charts");
   await restored.getByRole("button", { name: /^Expand Dashboard/ }).click();
   await expect(restored.locator(".agent-entry-block")).toHaveCount(3);
   await expect(page.locator('.agent-strip [data-strip-card^="dashboard-rollout"]')).toHaveCount(1);
@@ -209,9 +209,9 @@ test("a dashboard inside a BTW is the card Alt+B acts on once pressed", async ({
   await expect(nested.locator(".agent-entry-block")).toHaveCount(1);
 
   await nested.getByRole("button", { name: /^Collapse Dashboard/ }).click();
-  await expect(nested.locator(".agent-entry-block")).toHaveCount(0);
+  await expect(nested.locator(".agent-entry-block")).toBeHidden();
   await page.keyboard.press("Alt+b");
-  await expect(nested.locator(".agent-entry-block")).toHaveCount(1);
+  await expect(nested.locator(".agent-entry-block")).toBeVisible();
   await expect(aside.getByRole("button", { name: "Collapse BTW", exact: true })).toBeVisible();
 });
 

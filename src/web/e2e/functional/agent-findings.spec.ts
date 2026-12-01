@@ -61,9 +61,9 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and o
   await expect(updated).toBeInViewport();
   await expect(card).not.toBeInViewport();
   await updated.getByRole("button", { expanded: true }).press("Enter");
-  await expect(updated.locator(".agent-finding-detail")).toHaveCount(0);
+  await expect(updated.locator(".agent-finding-detail")).toBeHidden();
   // The replacement carries no detail, so the card has nothing to open.
-  await expect(card.locator(".agent-finding-toggle")).toHaveCount(0);
+  await expect(card.locator(".agent-card-plus")).toHaveCount(0);
   await expect(card).not.toHaveAttribute("data-open");
 
   await page.reload();
@@ -156,7 +156,7 @@ test("each prompt selects its first finding and reading shortcuts keep the draft
   const newest = cards.filter({ has: page.getByText("cause", { exact: true }) });
   await expect(newest).toHaveAttribute("aria-current", "true");
   await expect(surface.locator('.agent-finding[aria-current="true"]')).toHaveCount(1);
-  await expect(newest.locator(".agent-finding-toggle")).toHaveCount(0);
+  await expect(newest.locator(".agent-card-plus")).toHaveCount(0);
   await expect(draft).toHaveValue("typing while the first finding arrives");
   await expect(draft).toBeFocused();
   await draft.press("Alt+Shift+ArrowUp");

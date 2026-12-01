@@ -3,13 +3,14 @@ import type { ClientSession } from "../../bridge";
 import { liveKeyHint } from "../../commands/keys-live";
 import { CommandIds } from "../../commands/types";
 import { cardTabPath } from "../../editor/tab-entry";
+import { AgentCard } from "../AgentCard";
 import { AgentCardOpenButton } from "../AgentCardOpenButton";
-import { AgentCardShell } from "../AgentCardShell";
 import { AgentMarkdown } from "../AgentMarkdown";
 import type { AgentBlockTranscriptEntry } from "../AgentPaneTranscriptTypes";
 import { hasPendingRequest } from "../AgentPendingRequests";
 import { openCard, ownCardOnFocus, setCardCollapsed } from "../agent-cards";
 import { agentBlock } from "../block-store";
+import { CollapsibleCardContent } from "../CollapsibleCardContent";
 import { StopRow } from "./WalkthroughStop";
 import { walkthroughQuestions } from "./walkthrough-page";
 import { requestTarget, type WalkthroughTarget } from "./walkthrough-view";
@@ -41,13 +42,17 @@ export function WalkthroughCard(props: {
   };
 
   return (
-    <AgentCardShell
+    <AgentCard
+      class="agent-aside"
+      title={null}
+      expandable={true}
       label={`Walkthrough · ${props.entry.summary ?? blockId}`}
       collapsed={collapsed()}
       headOnly={collapsed() && waiting() === undefined}
       meta={null}
       wrapLabel={false}
       onToggle={toggle}
+      toggleName={null}
       toggleHint={liveKeyHint(CommandIds.toggleAgentAside)}
       actions={<AgentCardOpenButton card={card} />}
       onOwn={own}
@@ -57,7 +62,7 @@ export function WalkthroughCard(props: {
         {(read) => (
           // Laid out as a BTW card's transcript: the gist as a reply, the stops as rows beside it.
           <div class="walkthrough-card agent-aside-transcript">
-            <Show when={!collapsed()}>
+            <CollapsibleCardContent collapsed={collapsed()}>
               <div class="agent-entry agent-entry-message agent-tone-assistant">
                 <AgentMarkdown
                   attachable={false}
@@ -78,7 +83,7 @@ export function WalkthroughCard(props: {
                   />
                 )}
               </For>
-            </Show>
+            </CollapsibleCardContent>
             <Show when={waiting()}>
               {(question) => (
                 <button
@@ -93,6 +98,6 @@ export function WalkthroughCard(props: {
           </div>
         )}
       </Show>
-    </AgentCardShell>
+    </AgentCard>
   );
 }

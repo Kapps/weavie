@@ -157,10 +157,11 @@ test("BTW stays at its creation point and collapse state through later primary o
   await expect(unloaded).toBeVisible();
   await unloaded.click();
   await expect(aside).toHaveAttribute("data-agent-aside", conversationId!);
-  await expect(aside).toContainText("echo: one more side detail");
   await expect(aside.getByRole("button", { name: "Expand BTW", exact: true })).toBeVisible();
   await expectCreationOrder();
+  // A card reopened collapsed builds its transcript only when it opens.
   await aside.getByRole("button", { name: "Expand BTW", exact: true }).click();
+  await expect(aside).toContainText("echo: one more side detail");
   await expect(aside.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
   await expect(surface.locator(".agent-tone-error")).toHaveCount(0);
 });

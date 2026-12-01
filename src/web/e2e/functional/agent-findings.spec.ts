@@ -61,9 +61,9 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and o
   await expect(updated).toBeInViewport();
   await expect(card).not.toBeInViewport();
   await updated.getByRole("button", { expanded: true }).press("Enter");
-  await expect(updated.locator(".agent-finding-detail")).toHaveCount(0);
+  await expect(updated.locator(".agent-finding-detail")).toBeHidden();
   // The replacement carries no detail, so the card has nothing to open.
-  await expect(card.locator(".agent-finding-toggle")).toHaveCount(0);
+  await expect(card.locator(".agent-card-plus")).toHaveCount(0);
   await expect(card).not.toHaveAttribute("data-open");
 
   await page.reload();

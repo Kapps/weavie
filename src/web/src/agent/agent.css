@@ -224,45 +224,98 @@
   color: var(--fg);
 }
 
-.agent-aside {
-  margin: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--border) 78%, var(--accent));
-  background: color-mix(in srgb, var(--bar) 94%, var(--accent));
+.agent-card {
   overflow: hidden;
 }
 
-.agent-aside-head {
-  font: var(--font-chrome-body);
+.agent-card-head {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 7px 10px;
-  color: var(--dim);
 }
 
-/* The divider belongs to the body, so a card showing its head alone has none. */
-.agent-aside-body {
-  border-top: 1px solid var(--border);
-}
-
-/* A row primitive with no padding of its own; the head pads it. It takes the space the meta leaves, and at least a share of the head. */
-.agent-aside-toggle {
-  --row-pad: 0px;
-  --row-pad-x: 0px;
+/* The head is the toggle: a row that takes the space its edge leaves, and at least a share of the head. */
+.agent-card-toggle {
+  --row-pad: 7px;
+  --row-pad-x: 10px;
   flex: 1 1 0;
+  width: auto;
   min-width: 30%;
+  gap: 10px;
+  color: var(--dim);
+  text-align: start;
 }
 
-/* The row is a flex container, so the label is the item that ellipsizes. */
-.agent-aside-toggle-label {
+div.agent-card-toggle {
+  cursor: default;
+}
+
+/* The row is a flex container, so the label is the item that ellipsizes, unless the head wraps. */
+.agent-card-label {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
-.agent-aside-head :is(.agent-entry-open, .agent-entry-stop) {
-  margin-left: 0;
-  opacity: 1;
+.ui-row-stack > .agent-card-label {
+  overflow: visible;
+}
+
+/* Once the label is at its share, the meta ellipsizes too, so a narrow head stays one row. */
+.agent-card-toggle small {
+  min-width: 0;
+  overflow: hidden;
+  font: var(--font-chrome-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The boxed toggle and the actions beside it: full-height cells on the head's edge. */
+.agent-card-plus,
+.agent-card-head > .ui-icon-button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: stretch;
+  padding: 0 10px;
+  border-left: 1px solid var(--border);
+  background: var(--bar);
+}
+
+.agent-card-plus {
+  margin: calc(-1 * var(--row-pad)) calc(-1 * var(--row-pad-x)) calc(-1 * var(--row-pad)) auto;
+  color: var(--accent);
+}
+
+.agent-card-plus > .ui-icon {
+  align-self: center;
+}
+
+.agent-card-head > .ui-icon-button {
+  width: auto;
+  min-width: var(--icon-button-size);
+  height: auto;
+  color: var(--dim);
+}
+
+.agent-card-toggle:hover > .agent-card-plus,
+.agent-card[data-open] > .agent-card-head .agent-card-plus,
+.agent-card-head > .ui-icon-button:not(:disabled):hover,
+.agent-card-head > .ui-icon-button:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
+/* The divider belongs to the body, so a card showing its head alone has none. */
+.agent-card-body {
+  border-top: 1px solid var(--border);
+}
+
+.agent-aside {
+  margin: 10px 14px;
+  border-color: color-mix(in srgb, var(--border) 78%, var(--accent));
+  background: color-mix(in srgb, var(--bar) 94%, var(--accent));
 }
 
 .editor-agent-view {
@@ -298,15 +351,6 @@
 .agent-task-tool pre {
   font: var(--font-content);
   margin-top: 4px;
-}
-
-/* Once the label is at its share, the meta ellipsizes too, so a narrow head stays one row. */
-.agent-aside-head small {
-  min-width: 0;
-  overflow: hidden;
-  font: var(--font-chrome-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .agent-aside-transcript {
@@ -668,11 +712,6 @@ a:has(> .agent-path-dir) {
 .agent-card-content > div {
   min-height: 0;
   overflow: hidden;
-}
-
-/* A dashboard's blocks leave as it collapses, so its body has no height to ease. */
-[data-agent-dashboard] > .agent-card-content {
-  transition: none;
 }
 
 .agent-disclosure {

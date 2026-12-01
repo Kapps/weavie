@@ -3,8 +3,8 @@ import type { ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
 import { CommandIds } from "../commands/types";
 import { AgentBlockEntry } from "./AgentBlockEntry";
+import { AgentCard } from "./AgentCard";
 import { AgentCardOpenButton } from "./AgentCardOpenButton";
-import { AgentCardShell } from "./AgentCardShell";
 import type { AgentBlockTranscriptEntry, AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { blockUpdatedAt, ownCardOnFocus, setCardCollapsed } from "./agent-cards";
 import { agentBlock } from "./block-store";
@@ -23,7 +23,10 @@ export function AgentDashboardEntry(props: {
   const own = ownCardOnFocus(() => ({ session: props.session, card, toggle }));
 
   return (
-    <AgentCardShell
+    <AgentCard
+      class="agent-aside"
+      title={null}
+      expandable={true}
       label={`Dashboard · ${props.entry.summary ?? dashboardId}`}
       collapsed={collapsed()}
       headOnly={collapsed()}
@@ -39,14 +42,12 @@ export function AgentDashboardEntry(props: {
       onOwn={own}
       data={{ "data-agent-dashboard": dashboardId }}
     >
-      <Show when={!collapsed()}>
-        <div class="agent-dashboard-blocks">
-          <For each={blocks()}>
-            {(block) => <AgentBlockEntry entry={block} session={props.session} height={null} />}
-          </For>
-        </div>
-      </Show>
-    </AgentCardShell>
+      <div class="agent-dashboard-blocks">
+        <For each={blocks()}>
+          {(block) => <AgentBlockEntry entry={block} session={props.session} height={null} />}
+        </For>
+      </div>
+    </AgentCard>
   );
 }
 

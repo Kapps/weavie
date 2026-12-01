@@ -41,7 +41,7 @@ stages:
     hasNot: page.locator(".agent-aside"),
   });
   await expect(child).toContainText("echo: Review cancellation");
-  await expect(child.locator(".agent-aside-head")).toContainText("review");
+  await expect(child.locator(".agent-card-head")).toContainText("review");
   const identity = await child.getAttribute("data-agent-aside");
   await submitAcpDraft(surface, "main remains usable");
   await expect(mainRows.filter({ hasText: "echo: main remains usable" })).toHaveCount(1);

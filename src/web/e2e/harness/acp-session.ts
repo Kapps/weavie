@@ -52,9 +52,9 @@ export async function expectHeaderOnlyCard(card: Locator): Promise<void> {
   await expect
     .poll(() =>
       card.evaluate((element) => {
-        const head = element.querySelector<HTMLElement>(".agent-aside-head")!;
+        const head = element.querySelector<HTMLElement>(".agent-card-head")!;
         const style = getComputedStyle(head);
-        const row = head.querySelector<HTMLElement>(".agent-aside-toggle")!.offsetHeight;
+        const row = head.querySelector<HTMLElement>(".agent-card-toggle")!.offsetHeight;
         return {
           underHead: element.clientHeight - head.clientHeight,
           extraRows:

@@ -1,7 +1,7 @@
 import { X } from "lucide-solid";
 import { createMemo, type JSX, Match, on, Show, Switch } from "solid-js";
+import { AgentCard } from "../../agent/AgentCard";
 import { AgentCardReplyBox } from "../../agent/AgentCardReplyBox";
-import { AgentCardShell } from "../../agent/AgentCardShell";
 import { NestedTranscript } from "../../agent/AgentNestedCard";
 import { hasPendingRequest } from "../../agent/AgentPendingRequests";
 import { sameItems } from "../../agent/AgentTranscriptSnapshot";
@@ -73,7 +73,10 @@ export function InlineReplyCard(props: {
   // The card last pressed or focused is the one its commands act on, until the user presses elsewhere.
   const own = ownOnFocus(INLINE_REPLY_OWNED, () => props.reply.id);
   return (
-    <AgentCardShell
+    <AgentCard
+      class="agent-aside"
+      title={null}
+      expandable={true}
       label={props.reply.question}
       collapsed={collapsed()}
       headOnly={collapsed() && !entries().some(hasPendingRequest)}
@@ -103,7 +106,7 @@ export function InlineReplyCard(props: {
           </Match>
         </Switch>
       }
-      wrapLabel={true}
+      wrapLabel={!collapsed()}
       onToggle={() => setInlineReplyCollapsed(props.session, props.reply.id, !collapsed())}
       toggleHint={liveKeyHint(CommandIds.toggleInlineReply)}
       actions={
@@ -155,6 +158,6 @@ export function InlineReplyCard(props: {
           </div>
         </CollapsibleCardContent>
       </Show>
-    </AgentCardShell>
+    </AgentCard>
   );
 }

@@ -32,7 +32,7 @@ stages:
 // The card whose title is exactly `title`.
 const card = (page: Page, surface: Locator, title: string) =>
   surface.locator(".agent-aside").filter({
-    has: page.locator(".agent-aside-toggle-label", { hasText: new RegExp(`^${title}$`) }),
+    has: page.locator(".agent-card-label", { hasText: new RegExp(`^${title}$`) }),
   });
 
 async function reply(card: Locator, text: string): Promise<void> {

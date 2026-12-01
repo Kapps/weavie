@@ -1,10 +1,11 @@
-import { MessageSquare, Minus, Plus } from "lucide-solid";
+import { MessageSquare } from "lucide-solid";
 import { type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
 import type { AgentBlock, ClientSession } from "../bridge";
 import { keyHint } from "../commands/key-hint";
 import { CommandIds } from "../commands/types";
 import { AgentBlockContent } from "./AgentBlockContent";
 import { AgentCallPath } from "./AgentCallPath";
+import { AgentCard } from "./AgentCard";
 import { AgentMarkdown } from "./AgentMarkdown";
 import { asideReplyBlocked } from "./AgentPaneSideConversations";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
@@ -19,7 +20,7 @@ import { FindingMentions } from "./finding-mentions";
 import { agentPaneModel } from "./pane-store";
 import "./agent-findings.css";
 
-const HEAD = "ui-row ui-row-stack agent-finding-head";
+const SKIN = "agent-entry agent-finding";
 const COMMENT = "Comment on Finding";
 
 /** A pin or correction opens the latest finding at that row in the transcript. */
@@ -35,16 +36,30 @@ export function AgentFindingEntry(props: {
       fallback={
         <Show when={props.entry.findingUpdate}>
           {(ref) => (
-            <article class="agent-entry agent-finding agent-finding-updated ui-card">
-              <div class={HEAD}>
+            <AgentCard
+              label={props.entry.text ?? ref().id}
+              title={
                 <FindingLabel
                   label={props.entry.label}
                   id={ref().id}
                   text={props.entry.text}
                   updated={false}
                 />
-              </div>
-            </article>
+              }
+              class={`${SKIN} agent-finding-updated`}
+              collapsed={true}
+              headOnly={true}
+              expandable={false}
+              wrapLabel={true}
+              meta={null}
+              onToggle={() => {}}
+              toggleHint=""
+              actions={null}
+              onOwn={() => {}}
+              data={{}}
+            >
+              {null}
+            </AgentCard>
           )}
         </Show>
       }
@@ -71,11 +86,11 @@ function FindingCard(props: {
   // Held by row, so a finding pinned under the id of one a refused turn took away starts closed.
   const [open, setOpen] = findingOpen(props.session, props.entry.id);
   let card: HTMLElement | undefined;
-  let head: HTMLButtonElement | undefined;
   let commentButton: HTMLButtonElement | undefined;
   // The pane rests at its end, so a card opened there would push its own title out of view.
   const toggle = (): void => {
-    if (setOpen(!open())) requestAnimationFrame(() => head?.scrollIntoView({ block: "nearest" }));
+    if (setOpen(!open()))
+      requestAnimationFrame(() => card?.firstElementChild?.scrollIntoView({ block: "nearest" }));
   };
   const label = (): JSX.Element => (
     <FindingLabel
@@ -139,36 +154,39 @@ function FindingCard(props: {
     />
   );
   return (
-    <article
-      class="agent-entry agent-finding ui-card"
-      classList={{ "agent-finding-updated": !!props.entry.findingUpdate }}
-      data-open={open() && evidence() ? "" : undefined}
-      ref={card}
-      onFocusIn={own}
-      onPointerDown={own}
-    >
-      <div class="agent-finding-top">
-        <Show when={evidence()} fallback={<div class={HEAD}>{label()}</div>}>
-          <button type="button" class={HEAD} aria-expanded={open()} ref={head} onClick={toggle}>
-            {label()}
-            <span class="agent-finding-edge agent-finding-toggle">
-              <span class="ui-icon">{open() ? <Minus /> : <Plus />}</span>
-            </span>
-          </button>
-        </Show>
+    <AgentCard
+      label={props.block.title}
+      title={label()}
+      class={props.entry.findingUpdate ? `${SKIN} agent-finding-updated` : SKIN}
+      collapsed={!open()}
+      headOnly={!open() || !evidence()}
+      expandable={!!evidence()}
+      wrapLabel={true}
+      meta={null}
+      onToggle={toggle}
+      toggleHint=""
+      actions={
         <button
           type="button"
-          class="ui-icon-button agent-finding-edge agent-finding-comment"
+          class="ui-icon-button"
           disabled={target.unavailable() !== null}
           title={target.unavailable() ?? COMMENT + keyHint(CommandIds.commentAgentFinding)}
           aria-label={COMMENT}
           ref={commentButton}
           onClick={comment}
         >
-          <MessageSquare aria-hidden="true" />
+          <span class="ui-icon">
+            <MessageSquare aria-hidden="true" />
+          </span>
         </button>
-      </div>
-      <Show when={open() ? evidence() : null}>
+      }
+      onOwn={own}
+      data={{}}
+      ref={(element) => {
+        card = element;
+      }}
+    >
+      <Show when={evidence()}>
         {(finding) => (
           <FindingMentions.Provider value={false}>
             <div class="agent-finding-detail">
@@ -200,7 +218,7 @@ function FindingCard(props: {
           </FindingMentions.Provider>
         )}
       </Show>
-    </article>
+    </AgentCard>
   );
 }
 

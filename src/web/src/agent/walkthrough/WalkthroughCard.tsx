@@ -3,8 +3,8 @@ import type { ClientSession } from "../../bridge";
 import { liveKeyHint } from "../../commands/keys-live";
 import { CommandIds } from "../../commands/types";
 import { cardTabPath } from "../../editor/tab-entry";
+import { AgentCard } from "../AgentCard";
 import { AgentCardOpenButton } from "../AgentCardOpenButton";
-import { AgentCardShell } from "../AgentCardShell";
 import { AgentMarkdown } from "../AgentMarkdown";
 import type { AgentBlockTranscriptEntry } from "../AgentPaneTranscriptTypes";
 import { hasPendingRequest } from "../AgentPendingRequests";
@@ -41,7 +41,10 @@ export function WalkthroughCard(props: {
   };
 
   return (
-    <AgentCardShell
+    <AgentCard
+      class="agent-aside"
+      title={null}
+      expandable={true}
       label={`Walkthrough · ${props.entry.summary ?? blockId}`}
       collapsed={collapsed()}
       headOnly={collapsed() && waiting() === undefined}
@@ -93,6 +96,6 @@ export function WalkthroughCard(props: {
           </div>
         )}
       </Show>
-    </AgentCardShell>
+    </AgentCard>
   );
 }

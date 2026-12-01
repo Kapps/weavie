@@ -30,7 +30,7 @@ test("a comment sent from an editor selection is answered under that selection",
   await askAboutFirstLine(page, "why this line");
 
   const card = page.locator("[data-inline-reply]");
-  await expect(card.locator(".agent-aside-toggle-label")).toHaveText("why this line");
+  await expect(card.locator(".agent-card-label")).toHaveText("why this line");
   await expect(card.locator(".agent-markdown")).toContainText("echo: why this line");
   await expect(card.locator(".agent-working")).toHaveCount(0);
   // The card sits between the line it was sent from and the next, pushing the code below it down.
@@ -123,7 +123,7 @@ test("a queued comment's card ends when a restart drops the comment", async ({ p
   await askAboutFirstLine(page, "why this line");
 
   const card = page.locator("[data-inline-reply]");
-  await expect(card.locator(".agent-aside-head small")).toHaveText("Queued");
+  await expect(card.locator(".agent-card-toggle small")).toHaveText("Queued");
   await runCommand(page, "Restart Agent");
   await expect(card).toHaveCount(0);
 });
@@ -173,7 +173,7 @@ test("with reduced motion a card folds and opens without easing", async ({ page 
   await askAboutFirstLine(page, "why this line");
   const card = page.locator("[data-inline-reply]");
   await expect(card.locator(".agent-markdown")).toContainText("echo: why this line");
-  const head = card.locator(".agent-aside-toggle");
+  const head = card.locator(".agent-card-toggle");
   const easing = () =>
     card.evaluate((root) =>
       [...root.querySelectorAll(".agent-card-content")].map(
@@ -198,7 +198,7 @@ test("a card folds to its question, takes a follow-up, and answers to its comman
   const card = page.locator("[data-inline-reply]");
   await expect(card.locator(".agent-markdown")).toContainText("echo: why this line");
 
-  const head = card.locator(".agent-aside-toggle");
+  const head = card.locator(".agent-card-toggle");
   await head.click();
   await expect(head).toHaveAttribute("aria-expanded", "false");
   await expect(card.locator(".agent-markdown")).toBeHidden();
@@ -319,7 +319,7 @@ test("a reply is kept across a reload, folded as it was and under its code where
   await card.getByRole("textbox", { name: "Reply", exact: true }).fill("and the next one");
   await page.keyboard.press("Enter");
   await expect(card.locator(".agent-markdown").last()).toContainText("echo: and the next one");
-  const head = card.locator(".agent-aside-toggle");
+  const head = card.locator(".agent-card-toggle");
   await head.click();
   await expect(head).toHaveAttribute("aria-expanded", "false");
   await expect(
@@ -378,9 +378,9 @@ test.describe("with permissions asked", () => {
     const card = page.locator("[data-inline-reply]");
     await expect(card.locator(".agent-working")).toContainText("Waiting on your approval");
     // A collapsed card still shows what it is waiting on.
-    await card.locator(".agent-aside-toggle").click();
+    await card.locator(".agent-card-toggle").click();
     await card.getByRole("button", { name: "Allow", exact: true }).click();
-    await card.locator(".agent-aside-toggle").click();
+    await card.locator(".agent-card-toggle").click();
     await expect(card.locator(".agent-markdown")).toContainText("permission: allow-once");
     await expect(card.locator(".agent-working")).toHaveCount(0);
   });

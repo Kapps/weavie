@@ -8,7 +8,13 @@ import { chartRangeSelection, wholeBlockSelection } from "./agent-block-selectio
 import { chartOption } from "./agent-charts";
 import { sourceRect } from "./agent-crop";
 import { TableColumnWidths } from "./agent-table-columns";
-import { commonValues, describeFilters, noFilter, passesFilter } from "./agent-table-model";
+import {
+  cellText,
+  commonValues,
+  describeFilters,
+  noFilter,
+  passesFilter,
+} from "./agent-table-model";
 
 const chart: AgentChart = {
   kind: "area",
@@ -159,7 +165,7 @@ describe("agent blocks", () => {
 });
 
 describe("live table column widths", () => {
-  it("fits the widest surviving number after trims, skipped updates and replacement", () => {
+  it("fits the widest surviving grouped number after trims, skipped updates and replacement", () => {
     const widths = new TableColumnWidths();
     const minimum = (firstRowId: number, ...values: number[]) =>
       widths.tracks(
@@ -171,10 +177,10 @@ describe("live table column widths", () => {
         },
         true,
       ).minimum;
-    expect(minimum(0, 1_234_567_890_123, -12_345_678_901, 7)).toContain("15ch + 12px");
-    expect(minimum(1, -12_345_678_901, 7, 6)).toContain("14ch + 12px");
+    expect(minimum(0, 1_234_567_890_123, -12_345_678_901, 7)).toContain("19ch + 12px");
+    expect(minimum(1, -12_345_678_901, 7, 6)).toContain("17ch + 12px");
     expect(minimum(3, 6, 1, 2)).toContain("8ch + 12px");
-    expect(minimum(6, 123_456_789)).toContain("11ch + 12px");
+    expect(minimum(6, 123_456_789)).toContain("13ch + 12px");
   });
 });
 
@@ -199,6 +205,23 @@ describe("table column filters", () => {
         ]),
       ),
     ).toBe('level is error or warn, message contains "retry"');
+  });
+
+  it("groups a number column's digits in the user's locale and keeps every decimal", () => {
+    const table = {
+      replacementCount: 0,
+      firstRowId: 0,
+      columns: [
+        { name: "tokens", type: "number" as const },
+        { name: "id", type: "text" as const },
+      ],
+      rows: [],
+    };
+    const group = new Intl.NumberFormat().formatToParts(1000).find((part) => part.type === "group");
+    expect(cellText(table, 0, 18420311)).toBe(`18${group?.value}420${group?.value}311`);
+    expect(cellText(table, 0, 0.000123456)).toMatch(/123456$/);
+    expect(cellText(table, 1, 18420311)).toBe("18420311");
+    expect(cellText(table, 0, null)).toBe("");
   });
 });
 

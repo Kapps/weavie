@@ -71,12 +71,12 @@
   /* A tall, wrapped heading scrolls far enough to leave records visible beneath it. */
   top: min(0px, calc(50% - var(--agent-table-header-height)));
   z-index: 1;
-  border-block: 1px solid var(--border);
-  background: var(--bar);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bar));
 }
 
 .agent-table-column {
   display: flex;
+  justify-content: center;
   min-width: 0;
   align-items: baseline;
   padding: 2px 5px;
@@ -89,8 +89,9 @@
   padding: 0;
   border: 0;
   background: none;
-  text-align: left;
+  text-align: center;
   color: var(--fg);
+  font-weight: var(--font-weight-emphasis);
 }
 
 .agent-table-column-label,

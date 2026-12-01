@@ -3,12 +3,14 @@ import type { AgentBlockValue, AgentTable } from "../bridge";
 /** The column a table is ordered by; null keeps the agent's order. */
 export type TableSort = { column: number; descending: boolean } | null;
 
-/** A cell as the table shows it: a time in the user's locale, anything else as written. */
+const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 20 });
+
+/** A cell as the table shows it: a time or number in the user's locale, anything else as written. */
 export function cellText(table: AgentTable, column: number, value: AgentBlockValue): string {
-  if (value === null) return "";
-  return table.columns[column]?.type === "time" && typeof value === "number"
-    ? new Date(value).toLocaleString()
-    : String(value);
+  if (value === null || typeof value === "string") return value ?? "";
+  const type = table.columns[column]?.type;
+  if (type === "time") return new Date(value).toLocaleString();
+  return type === "number" ? numberFormat.format(value) : String(value);
 }
 
 /** One column's filter: a cell must contain `phrase` and, when any `values` are picked, equal one of them. */

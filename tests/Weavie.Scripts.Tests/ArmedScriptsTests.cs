@@ -97,7 +97,7 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 	}
 
 	[Fact]
-	public void TheDocument_RoundTripsScriptsRunsAndWakes() {
+	public void TheDocument_RoundTripsScriptsRunsAndWakes_WithoutRunOutput() {
 		var run = new ScriptRun {
 			Started = At(1),
 			Ended = At(2),
@@ -127,7 +127,7 @@ public sealed class ArmedScriptsTests : IAsyncLifetime {
 
 		var back = Assert.Single(loaded.Scripts);
 		Assert.Equal(script with { Runs = back.Runs }, back);
-		Assert.Equal(run with { Calls = back.Runs[0].Calls, Wakes = back.Runs[0].Wakes }, back.Runs[0]);
+		Assert.Equal(run with { Output = "", Calls = back.Runs[0].Calls, Wakes = back.Runs[0].Wakes }, back.Runs[0]);
 		Assert.Equal(run.Calls, back.Runs[0].Calls);
 		Assert.Equal(run.Wakes, back.Runs[0].Wakes);
 		Assert.Equal(new ScriptWake("w1", "id1", "n", 4, "look"), Assert.Single(loaded.PendingWakes));

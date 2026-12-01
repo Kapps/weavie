@@ -87,7 +87,7 @@ test("an agent's chart sits between its reply text, keeps its height, and update
   await expect(restored.locator(".agent-chart canvas")).toBeVisible();
   await expect(restored.locator(".agent-entry-status")).toContainText("updated");
 
-  // Dragging across the chart attaches that range to the next prompt.
+  // Dragging across the chart offers that range to the next prompt.
   await restored.scrollIntoViewIfNeeded();
   const plot = (await restored.locator(".agent-chart").boundingBox())!;
   await page.mouse.move(plot.x + plot.width * 0.2, plot.y + plot.height * 0.5);
@@ -97,11 +97,13 @@ test("an agent's chart sits between its reply text, keeps its height, and update
   const chip = page.locator(
     '[data-surface="structured-agent"] [data-agent-composer] .agent-attachment-selection',
   );
+  await expect(chip).toHaveCount(0);
+  await page.getByRole("button", { name: "Attach Selection to Prompt", exact: true }).click();
   await expect(chip).toHaveCount(1);
   await expect(chip).toContainText("p95 latency ·");
 });
 
-test("an agent's table sorts, filters, and attaches dragged cells", async ({ page }) => {
+test("an agent's table sorts, filters, and offers dragged cells to attach", async ({ page }) => {
   const surface = await createAcpSession(page, "agent-blocks-table");
 
   await submitAcpDraft(surface, `block:codex:showBlock:${JSON.stringify(table)}`);
@@ -152,16 +154,34 @@ test("an agent's table sorts, filters, and attaches dragged cells", async ({ pag
 
   const first = block.locator('[data-cell="0:1"]');
   const last = block.locator('[data-cell="1:2"]');
-  await first.hover();
-  await page.mouse.down();
-  await last.hover();
-  await page.mouse.up();
+  const drag = async () => {
+    await first.hover();
+    await page.mouse.down();
+    await last.hover();
+    await page.mouse.up();
+  };
   const chip = surface.locator("[data-agent-composer] .agent-attachment-selection");
+  const selected = block.locator(".agent-table-selected");
+  const attach = page.getByRole("button", { name: "Attach Selection to Prompt", exact: true });
+  // A selection stays drawn under its actions and attaches nothing until asked.
+  await drag();
+  await expect(selected).toHaveCount(4);
+  await expect(chip).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(attach).toBeHidden();
+  await expect(selected).toHaveCount(0);
+  await expect(chip).toHaveCount(0);
+  await drag();
+  await attach.click();
+  await expect(selected).toHaveCount(0);
   await expect(chip).toHaveCount(1);
   await expect(chip).toContainText("Recent errors · rows 1-2");
 
-  // A second gesture stacks a second chip.
-  await block.locator('[data-cell="2"]').click();
+  // A second gesture stacks a second chip; scrolled to first, as a click's own scroll would close its actions.
+  const gutter = block.locator('[data-cell="2"]');
+  await gutter.scrollIntoViewIfNeeded();
+  await gutter.click();
+  await attach.click();
   await expect(chip).toHaveCount(2);
   await expect(chip.nth(1)).toContainText("Recent errors · row 3");
 });

@@ -68,7 +68,7 @@ public sealed class AcpMcpPromptTests {
 		fixture.Session.Submit(Submission("report-weavie-bug", "/report-weavie-bug"));
 		await fixture.WaitForMessageAsync(message => message.Text == Acknowledgment("report-weavie-bug"));
 
-		Assert.Equal($"\n\n{AgentPromptPreferences.Visuals}\n\n",
+		Assert.Equal($"\n\n{AgentPromptPreferences.Visuals} {AgentPromptPreferences.EveryPrompt}\n\n",
 			AcpPromptAssertions.Blocks(Assert.Single(AcpPromptAssertions.Read(fixture))).Last().GetProperty("text").GetString());
 	}
 

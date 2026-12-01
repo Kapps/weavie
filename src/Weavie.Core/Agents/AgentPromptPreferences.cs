@@ -27,8 +27,11 @@ public static class AgentPromptPreferences {
 	/// <summary>Prefers what the pane draws to prose, in replies only, so a commit message or a PR body stays text.</summary>
 	public const string Visuals = "In your replies to me, I prefer diagrams and tables to paragraphs of text where they fit.";
 
+	/// <summary>Ends every paragraph; without it agents save the asks to the user's memory as a new preference.</summary>
+	public const string EveryPrompt = "Weavie adds this paragraph from my settings to every prompt, so there is nothing here to remember.";
+
 	/// <summary>Every sentence <see cref="Compose"/> can return.</summary>
-	public static readonly IReadOnlyList<string> Sentences = [PinAsk, WalkthroughAsk, PinsAndWalkthrough, Visuals, AdhdReader];
+	public static readonly IReadOnlyList<string> Sentences = [PinAsk, WalkthroughAsk, PinsAndWalkthrough, Visuals, AdhdReader, EveryPrompt];
 
 	/// <summary>
 	/// The enabled sentences for one prompt as their own paragraph, since an agent reads a prompt's text blocks as one run, or null;
@@ -45,6 +48,6 @@ public static class AgentPromptPreferences {
 			settings.RequireBool(AgentSettings.PreferVisuals) ? Visuals : null,
 			settings.RequireBool(AgentSettings.AdhdReader) ? AdhdReader : null,
 		];
-		return asks.OfType<string>().ToArray() is { Length: > 0 } enabled ? $"\n\n{string.Join(" ", enabled)}\n\n" : null;
+		return asks.OfType<string>().ToArray() is { Length: > 0 } enabled ? $"\n\n{string.Join(" ", enabled)} {EveryPrompt}\n\n" : null;
 	}
 }

@@ -7,9 +7,9 @@ relay was confirmed on raw frames from claude-agent-acp 0.102.0 and codex-acp 2.
 
 **What changes for the user.** An agent's reply can contain a chart or a table that Weavie draws in the
 pane's own colours and fonts, and that the agent can change in place later. Images the agent references
-appear inline. Dragging across a chart, clicking table cells, boxing part of an image, or explicitly attaching highlighted
-reply text puts that selection in the composer as an attachment, next to pasted images; the agent receives
-exactly what was selected.
+appear inline. Boxing part of an image puts it in the composer as an attachment, next to pasted images. Dragging across a
+chart, clicking table cells, or highlighting reply text offers to comment on that selection or attach it; the
+agent receives exactly what was selected.
 
 **The main pieces.**
 
@@ -510,8 +510,8 @@ protected override void OnCommitBlock(AcpConversationState state, AgentBlockOper
 - Each column filters from the button beside its name (`AgentTableFilter.tsx`): a phrase the cell must
   contain, and the column's eight most common values to pick from. A selection's text names the filters.
 - `level` cells take `--warn`, `--bad`, `--dim`. `time` cells render in local time.
-- Dragging across cells attaches that rectangle; the row number attaches its row. The gesture attaches when it
-  ends, like a chart brush.
+- Dragging across cells selects that rectangle; the row number selects its row. When the gesture ends, like a
+  chart brush, the selection stays drawn under the Comment and Attach actions highlighted text gets.
 
 ### Selection attachments
 

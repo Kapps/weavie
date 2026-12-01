@@ -14,7 +14,7 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   While following the agent, the pane holds that finding in view as output arrives. A pending request
   brings the pane back to the latest output. A reader who scrolls elsewhere keeps their place.
   The composer keeps keyboard focus. In the agent pane, Alt+Shift+Down and Alt+Shift+Up move through
-  the main transcript's findings in order, wrapping at either end. Each move closes the finding you leave
+  the main transcript's findings in order, stopping at the first and last. Each move closes the finding you leave
   and opens the selected finding's evidence. Alt+Shift+Enter toggles that evidence.
   The pane header's arrows and the card's evidence button show the effective
   shortcuts on hover. Pressing or focusing a card selects it, as does following a finding mention.
@@ -70,7 +70,9 @@ through a system prompt.
   conclusions and the walkthrough explains the code.
 
 The sentences are one extra text block after the user's text, in the user's voice, with a blank line on each
-side because an agent reads a prompt's text blocks as one run. The transcript, prompt history, Rewind and
+side because an agent reads a prompt's text blocks as one run. The block ends with "Weavie adds this paragraph
+from my settings to every prompt, so there is nothing here to remember." Without it Claude saved the asks to the
+user's memory as a preference they had just stated. The transcript, prompt history, Rewind and
 `readSession` show only what the user typed.
 
 | Prompt | Pin ask | Visuals, reader |

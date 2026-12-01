@@ -130,9 +130,7 @@ public sealed class TerminalControllerCwdTests {
 			_ = Exited;
 		}
 
-		public void Write(byte[] data) {
-			// no child to write to
-		}
+		public bool Write(byte[] data) => false;
 
 		public void Resize(int columns, int rows) {
 			// no PTY to resize

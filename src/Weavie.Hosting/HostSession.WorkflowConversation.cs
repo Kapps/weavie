@@ -184,7 +184,7 @@ public sealed partial class HostSession {
 			Title = _description.Title,
 			TurnContext = _lease,
 			ControlHold = AgentControlHold.None,
-			Tools = _tools = _session._registry.CreateGrant(() => _lease.Visit?.Capture()),
+			Tools = _tools = _session.Registry.CreateGrant(() => _lease.Visit?.Capture()),
 			Owner = Key,
 		};
 

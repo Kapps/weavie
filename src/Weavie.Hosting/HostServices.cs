@@ -3,6 +3,7 @@ using Weavie.Core;
 using Weavie.Core.Agents;
 using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
+using Weavie.Core.Connectors;
 using Weavie.Core.Credentials;
 using Weavie.Core.Diagnostics;
 using Weavie.Core.FileSystem;
@@ -10,6 +11,7 @@ using Weavie.Core.Inference;
 using Weavie.Core.Inference.Decisions;
 using Weavie.Core.Remote;
 using Weavie.Core.Review;
+using Weavie.Core.Scripts;
 using Weavie.Core.Search;
 using Weavie.Core.Sessions;
 using Weavie.Core.Sources;
@@ -19,6 +21,7 @@ using Weavie.Core.Workflows;
 using Weavie.Hosting.Agents;
 using Weavie.Hosting.Agents.Claude;
 using Weavie.Hosting.Inference;
+using Weavie.Scripts;
 
 namespace Weavie.Hosting;
 
@@ -57,6 +60,9 @@ public sealed record HostServices : IDisposable {
 
 	/// <summary>Resolves embedded agents' requests to consult another configured agent.</summary>
 	public required AgentConsultation AgentConsultation { get; init; }
+
+	/// <summary>Runs connector calls through the host's one helper agent.</summary>
+	public required ConnectorCalls Connectors { get; init; }
 
 	/// <summary>The installed ACP catalog and official registry operations.</summary>
 	public required IAcpAgentCatalog AcpAgents { get; init; }
@@ -124,6 +130,9 @@ public sealed record HostServices : IDisposable {
 	/// <summary>Where this run stamps how it ended, so a run that vanishes is still explained (see <see cref="ExitJournal"/>).</summary>
 	public required string ExitJournalFile { get; init; }
 
+	/// <summary>Runs a session's armed scripts, from the session's Weavie folder.</summary>
+	public required Func<string, IScriptProcess> ScriptProcess { get; init; }
+
 	/// <summary>
 	/// Builds the standard app-global store set — settings + keybindings watched live, console logging wired —
 	/// that every host shares across its windows and its welcome screen, holding secrets in <paramref name="credentials"/>.
@@ -169,6 +178,7 @@ public sealed record HostServices : IDisposable {
 			AgentModels = agentModels,
 			WorkflowRoles = new WorkflowRoleStore(new LocalFileSystem(), WeaviePaths.WorkflowRolesFile),
 			AgentConsultation = new AgentConsultation(agentProviders, agentModels),
+			Connectors = new ConnectorCalls(settings, agentProviders, TimeProvider.System),
 			AcpAgents = acpAgents,
 			AcpSessions = acpSessions,
 			Inference = inference,
@@ -186,11 +196,13 @@ public sealed record HostServices : IDisposable {
 			LastCrashFile = WeaviePaths.LastCrashFile,
 			PreviousCrashFile = WeaviePaths.PreviousCrashFile,
 			ExitJournalFile = WeaviePaths.ExitJournalFile,
+			ScriptProcess = folder => new ShellScriptProcess(folder, AppContext.BaseDirectory),
 		};
 	}
 
-	/// <summary>Stops model probes and the settings/keybinding watchers; called once the hosts are torn down.</summary>
+	/// <summary>Stops the connector helper, model probes and the settings/keybinding watchers; called once the hosts are torn down.</summary>
 	public void Dispose() {
+		Connectors.DisposeAsync().AsTask().GetAwaiter().GetResult();
 		AgentModels.Dispose();
 		Keybindings.Dispose();
 		Settings.Dispose();

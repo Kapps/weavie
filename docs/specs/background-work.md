@@ -83,7 +83,8 @@ settles straight to Waiting; only the item list sent to the pane is coalesced.
 
 ## Presentation
 
-- **Subagents card** — one collapsed roster above the composer listing subagents and background tasks together,
+- **Subagents card** — one collapsed roster above the composer listing subagents, background tasks and
+  [armed scripts](../concepts/armed-scripts.md) together,
   running rows above finished ones and subagents ahead of tasks within each; its header shows a spinner and the running count while any of them runs. Finished
   subagent conversations are retained from history. Selecting an agent opens its live read-only transcript tab
   (`weavie.agent.openCard`); selecting a task opens its tab. Every running row has a Stop icon, greyed out with the reason as its tooltip
@@ -93,6 +94,7 @@ settles straight to Waiting; only the item list sent to the pane is coalesced.
   followed; only a user message or the end of the turn starts another. A turn the agent started
   without a prompt is listed while it runs, and after only if it failed (`AgentBackgroundItem.Listed`): otherwise it has nothing to
   open or stop, and an agent refreshing on a timer would leave one behind per tick until the next prompt.
+  A script row shows its schedule and opens its tab (`weavie.script.open`); its Stop stays, greyed out, once it ended.
 - **Workflow card** — a Claude workflow (`taskType` `workflow`; Claude reports `showInTranscript: false` for
   workflows) journals an item `task:<id>` from spawn to its final state, joined live with the task's usage and
   Stop. Phase 2 (phases, agent rows, log lines) attaches to this item.
@@ -102,7 +104,7 @@ settles straight to Waiting; only the item list sent to the pane is coalesced.
 - **Strip** — a roving-focus toolbar above the composer lists the expanded dashboards and BTWs
   ([card tabs](card-tabs/design.md)); clicking or Enter opens one in its tab, and ✕ collapses it.
 - **Commands** — `weavie.agent.toggleSubagents` (Web, *Expand or Collapse Subagents*), gated by
-  `agentSubagentsAvailable` (a subagent or task is listed), which focuses the roster's header when it expands; `weavie.agent.stopBackgroundTask` (Core, `{id?}`; no id
+  `agentSubagentsAvailable` (a subagent, task or script is listed), which focuses the roster's header when it expands; `weavie.agent.stopBackgroundTask` (Core, `{id?}`; no id
   stops the most recently started stoppable task), gated by `agentBackgroundActive`;
   `weavie.agent.focusStrip` (Web, *Focus Agent Strip*), gated by `agentStripActive` (a card is expanded);
   `weavie.agent.openBackgroundItem` (Web, `{id}`, out of the palette; an unlisted id is refused), which the roster's
@@ -120,5 +122,8 @@ action ("Stop and restart", "Stop and unload", …) and re-runs with consent; Ke
 that finishes while it is open, or whose session goes away, re-runs the action without consent, so anything started
 since is asked about again.
 Exit Weavie asks about every loaded session on this machine.
+Armed scripts are not background work and refuse nothing but unload: it refuses with
+`{"session":{slot,incarnation},"scripts":[{name,everySeconds}]}` unless called with `pauseScripts: true`, and the web
+asks "Pause scripts?" ("Pause and unload"). A paused script stays armed and resumes when the session loads.
 A page reload or Reload Agent History does not ask: the work keeps running on the host. With running work,
 `/clear` and Rewind restart the process instead of replacing the conversation on it, since only that stops it.

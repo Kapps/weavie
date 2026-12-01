@@ -85,9 +85,9 @@ A message is submitted to the target exactly like a prompt the user typed there.
 running turn when it supports steering, otherwise queues it in the target's queue chip; an agent still starting
 queues it until ready. Weavie adds no second queue.
 
-The submission carries its sender (`AgentTurnSubmission.Sender`) as data, not text. The ACP client adds
-`EmbeddedAgentGuidance.SessionMessage` as an assistant-audience block — the agent learns who sent it and how to
-reply, the user never sees it — and the submitted pane message carries the sender, so the target pane heads the plain
+The submission carries its sender (`AgentTurnSubmission.Origin`, an `AgentTurnOrigin.Session`) as data, not text. The
+ACP client adds `EmbeddedAgentGuidance.TurnOrigin` as an assistant-audience block — the agent learns who sent it and how
+to reply, the user never sees it — and the submitted pane message carries the origin, so the target pane heads the plain
 message with **From &lt;session&gt;** instead of **Prompt**. `readSession` reports the sender's id as `from` on that
 entry.
 

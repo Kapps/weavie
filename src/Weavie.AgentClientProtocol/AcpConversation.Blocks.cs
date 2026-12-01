@@ -26,19 +26,8 @@ internal sealed partial class AcpConversation {
 		tool.Text = null;
 		tool.Content = null;
 		var retraction = Retraction(tool.TurnId, ToolItemId(tool.Id));
-		var created = operation switch {
-			AgentBlockOperation.Show show => show.Block,
-			AgentBlockOperation.Pin pin when _port.Block(pin.Id) is null => pin.Block,
-			_ => null,
-		};
-		var shown = ToolMessage(tool) with { Type = "item-completed", BlockId = operation.Id, Summary = null, Text = null, Content = null };
-		// A replaced finding keeps its row above; its pin's row says what changed, at the turn that changed it.
-		var row = created is not null ? shown with { ItemType = "block", Category = created.Kind, Summary = created.Title }
-			: operation is AgentBlockOperation.Pin { Change: { } change } ? shown with { ItemType = AgentBlockReferences.FindingUpdate, Category = null, Text = change }
-			: retraction;
-		var rows = operation is AgentBlockOperation.Show { Dashboard: { } dashboard }
-			? AgentDashboards.Rows(_port.Dashboard(dashboard.Id), dashboard, row)
-			: AgentDashboards.Loose(row);
+		var rows = BlockRows(operation, ToolMessage(tool) with { Type = "item-completed", BlockId = operation.Id, Summary = null, Text = null, Content = null });
+		if (rows.Count == 0) rows = [retraction];
 		if (_port.CommitBlock(Continuation, operation, rows)) {
 			foreach (var written in rows) TrackTurnItem(written);
 			return;
@@ -51,6 +40,50 @@ internal sealed partial class AcpConversation {
 			AgentBlockOperation.Pin => $"'{operation.Id}' became a chart or table before this pin landed, so the finding was not pinned.",
 			_ => $"Block '{operation.Id}' changed or was removed before this update landed, so it was not applied.",
 		});
+	}
+
+	internal AgentBlock? Block(string id) => _port.Block(id);
+
+	internal AgentPaneMessage? Dashboard(string id) => _port.Dashboard(id);
+
+	/// <summary>Applies a block operation that no tool row of the agent's carries; false when it can't land now.</summary>
+	internal bool ApplyDirect(AgentBlockOperation operation) {
+		lock (_turnTransitionGate) {
+			// A rewind keeps only the history before its cut, so a block landing while one is staged would vanish; a
+			// conversation not yet ready is a restart's successor, whose history is still being replayed.
+			if (Rewinding || !Ready) return false;
+			var rows = BlockRows(operation, new() {
+				Type = "item-completed",
+				ProviderId = Definition.Id,
+				ThreadId = SessionId(),
+				TurnId = TurnId(),
+				ItemId = $"script-block:{operation.Id}",
+				BlockId = operation.Id,
+				Status = "completed",
+			});
+			// The block's row keeps its id, so a change gets a row of its own.
+			if (rows is [{ ItemType: AgentBlockReferences.FindingUpdate } change]) rows = [change with { ItemId = $"{change.ItemId}:{Guid.NewGuid():n}" }];
+			return _port.CommitBlock(Continuation, operation, rows);
+		}
+	}
+
+	// The rows an operation commits on its row: a new block's (under its dashboard), a re-pin's change, or none.
+	private IReadOnlyList<AgentPaneMessage> BlockRows(AgentBlockOperation operation, AgentPaneMessage shown) {
+		var created = operation switch {
+			AgentBlockOperation.Show show => show.Block,
+			AgentBlockOperation.Pin pin when _port.Block(pin.Id) is null => pin.Block,
+			_ => null,
+		};
+		if (created is not null) {
+			var row = shown with { ItemType = "block", Category = created.Kind, Summary = created.Title };
+			return operation is AgentBlockOperation.Show { Dashboard: { } dashboard }
+				? AgentDashboards.Rows(_port.Dashboard(dashboard.Id), dashboard, row)
+				: AgentDashboards.Loose(row);
+		}
+		// A replaced finding keeps its row above; its pin's row says what changed, at the turn that changed it.
+		return operation is AgentBlockOperation.Pin { Change: { } change }
+			? [shown with { ItemType = AgentBlockReferences.FindingUpdate, Category = null, Text = change }]
+			: [];
 	}
 
 	// An agent that never reports a block call's result on its row can't show blocks; say so instead of staying silent.

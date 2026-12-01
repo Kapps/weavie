@@ -232,10 +232,10 @@ public sealed class PosixPtyTerminal : ITerminal {
 	}
 
 	/// <inheritdoc/>
-	public void Write(byte[] data) {
+	public bool Write(byte[] data) {
 		ArgumentNullException.ThrowIfNull(data);
-		if (!_running || _masterFd < 0 || data.Length == 0) {
-			return;
+		if (!_running || _masterFd < 0) {
+			return false;
 		}
 
 		byte[] remaining = data;
@@ -243,14 +243,11 @@ public sealed class PosixPtyTerminal : ITerminal {
 			nint written = write(_masterFd, remaining, (nuint)remaining.Length);
 			if (written < 0 && Marshal.GetLastPInvokeError() == EINTR) continue;
 			if (written <= 0) {
-				break;
+				return false;
 			}
-			if (written < remaining.Length) {
-				remaining = remaining[(int)written..];
-			} else {
-				break;
-			}
+			remaining = remaining[(int)written..];
 		}
+		return true;
 	}
 
 	/// <inheritdoc/>

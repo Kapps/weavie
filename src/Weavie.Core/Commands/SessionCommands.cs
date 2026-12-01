@@ -384,7 +384,8 @@ public static class SessionCommands {
 				+ "entirely, use Delete Session.",
 			Aliases = ["unload session", "park session", "make session dormant", "suspend session"],
 			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"Session id to unload; omit for the invoking session\"},"
-				+ StopBackgroundWorkArg + "}",
+				+ StopBackgroundWorkArg + ",\"pauseScripts\":{\"type\":\"boolean\",\"description\":\"Pause the session's armed "
+				+ "scripts until it is loaded again; without it the command refuses and lists them\"}}",
 		});
 
 		registry.Register(new CommandDefinition {
@@ -549,7 +550,7 @@ public static class SessionCommands {
 			dispatcher.RegisterContextualHandler(
 				UnloadSession,
 				(argsJson, context, ct) => host.UnloadSessionAsync(
-					GetString(argsJson, "id"), GetBool(argsJson, "stopBackgroundWork"), context, ct)),
+					GetString(argsJson, "id"), GetBool(argsJson, "stopBackgroundWork"), GetBool(argsJson, "pauseScripts"), context, ct)),
 			dispatcher.RegisterContextualHandler(DeleteSession, (argsJson, context, ct) => GetBool(argsJson, "classify")
 				? host.ClassifyDeleteAsync(GetString(argsJson, "id"), ct)
 				: host.DeleteSessionAsync(

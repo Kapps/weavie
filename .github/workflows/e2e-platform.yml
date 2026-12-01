@@ -114,6 +114,7 @@ jobs:
           test -f "artifacts/e2e-bundle/runner/Weavie.Runner${{ inputs.suffix }}"
           test -f "artifacts/e2e-bundle/runner/worker/Weavie.Headless${{ inputs.suffix }}"
           test -f "artifacts/e2e-bundle/runner/worker/weavie-hook-relay${{ inputs.suffix }}"
+          test -f "artifacts/e2e-bundle/runner/worker/script-bin/weavie${{ inputs.suffix }}"
           test -f "artifacts/e2e-bundle/runner/worker/wwwroot/index.html"
           test -f "artifacts/e2e-bundle/fake-claude/Weavie.FakeClaude${{ inputs.suffix }}"
           test -f "artifacts/e2e-bundle/fake-acp/weavie-fake-acp${{ inputs.suffix }}"
@@ -195,6 +196,7 @@ jobs:
               .e2e-bundle/runner/Weavie.Runner \
               .e2e-bundle/runner/worker/Weavie.Headless \
               .e2e-bundle/runner/worker/weavie-hook-relay \
+              .e2e-bundle/runner/worker/script-bin/weavie \
               .e2e-bundle/fake-claude/Weavie.FakeClaude \
               .e2e-bundle/fake-acp/weavie-fake-acp
           fi

@@ -119,11 +119,7 @@ public sealed class InferenceService : IInferenceService {
 
 		var (agentProviderId, profile) = owner.Agent is InferenceAgent.Session session
 			? (session.ProviderId, session.Profile)
-			: (_settings.RequireString(InferenceSettings.DefaultProvider), new InferenceProviderProfile {
-				Model = _settings.RequireString(InferenceSettings.Model),
-				Effort = _settings.RequireString(InferenceSettings.Effort),
-				FastMode = ReadFastMode(_settings.RequireString(InferenceSettings.FastMode)),
-			});
+			: (_settings.RequireString(InferenceSettings.DefaultProvider), ReadProfile(_settings));
 
 		if (Resolve(_agentProviders, agentProviderId, out string unavailable) is not { } provider) {
 			return Failure<TResponse>(InferenceFailureKind.NotConfigured, unavailable);
@@ -200,6 +196,13 @@ public sealed class InferenceService : IInferenceService {
 			throw new OperationCanceledException(budget);
 		}
 	}
+
+	/// <summary>The profile the inference settings name, read live.</summary>
+	internal static InferenceProviderProfile ReadProfile(SettingsStore settings) => new() {
+		Model = settings.RequireString(InferenceSettings.Model),
+		Effort = settings.RequireString(InferenceSettings.Effort),
+		FastMode = ReadFastMode(settings.RequireString(InferenceSettings.FastMode)),
+	};
 
 	private static InferenceFastMode ReadFastMode(string value) => value switch {
 		"inherit" => InferenceFastMode.Inherit,

@@ -104,8 +104,9 @@ public sealed class McpSessionToolsTests : IAsyncLifetime {
 		Assert.Equal(3, payload.RootElement.GetProperty("total").GetInt32());
 		var entries = payload.RootElement.GetProperty("entries").EnumerateArray()
 			.Select(entry => (entry.GetProperty("role").GetString(), entry.GetProperty("text").GetString())).ToList();
-		Assert.Equal([("tool", "grep"), ("user", "ping"), ("agent", "done")], entries);
+		Assert.Equal([("tool", "grep"), ("user", "ping"), ("user", "red")], entries);
 		Assert.Equal("feat/self", payload.RootElement.GetProperty("entries")[1].GetProperty("from").GetString());
+		Assert.Equal("ci, deploy", payload.RootElement.GetProperty("entries")[2].GetProperty("script").GetString());
 		Assert.False(payload.RootElement.GetProperty("entries")[0].TryGetProperty("from", out _));
 	}
 
@@ -192,8 +193,8 @@ public sealed class McpSessionToolsTests : IAsyncLifetime {
 			Read = (sessionId, count);
 			return Task.FromResult(new SessionPeerTranscript(sessionId, "Other", 3, [
 				new(AgentTranscriptRole.Tool, "grep", "completed", null),
-				new(AgentTranscriptRole.User, "ping", null, "feat/self"),
-				new(AgentTranscriptRole.Agent, "done", null, null),
+				new(AgentTranscriptRole.User, "ping", null, new AgentTurnOrigin.Session("feat/self", "Self")),
+				new(AgentTranscriptRole.User, "red", null, new AgentTurnOrigin.Script(["ci", "deploy"])),
 			]));
 		}
 

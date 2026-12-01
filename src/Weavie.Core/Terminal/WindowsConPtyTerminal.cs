@@ -251,28 +251,29 @@ public sealed class WindowsConPtyTerminal : ITerminal {
 	}
 
 	/// <inheritdoc/>
-	public void Write(byte[] data) {
+	public bool Write(byte[] data) {
 		ArgumentNullException.ThrowIfNull(data);
-		if (!_running || _inputWrite == 0 || data.Length == 0) {
-			return;
+		if (!_running || _inputWrite == 0) {
+			return false;
 		}
 
 		lock (_writeGate) {
-			WriteAll(_inputWrite, data);
+			return WriteAll(_inputWrite, data);
 		}
 	}
 
-	private static unsafe void WriteAll(nint handle, byte[] data) {
+	private static unsafe bool WriteAll(nint handle, byte[] data) {
 		fixed (byte* p = data) {
 			int offset = 0;
 			while (offset < data.Length) {
 				if (!WriteFile(handle, p + offset, (uint)(data.Length - offset), out uint written, 0) || written == 0) {
-					break;
+					return false;
 				}
 
 				offset += (int)written;
 			}
 		}
+		return true;
 	}
 
 	/// <inheritdoc/>

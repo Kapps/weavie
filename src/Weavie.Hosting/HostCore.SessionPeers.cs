@@ -79,9 +79,9 @@ public sealed partial class HostCore {
 			}
 			if (_drainInputFrozen) throw new SessionPeerException("Agent input is paused while Weavie restarts.");
 			string title = SessionName.Title(sender.Label);
-			var from = sourceSide is null ? new AgentMessageSender(sender.Id, title)
+			var from = sourceSide is null ? new AgentTurnOrigin.Session(sender.Id, title)
 				: new(SideId(sender.Id, sourceSide), SideTitle(title, RequireSide(RequireLoaded(sender), sourceSide)));
-			var submission = AgentTurnSubmission.Prompt(message) with { Sender = from };
+			var submission = AgentTurnSubmission.Prompt(message) with { Origin = from };
 			if (side is null) {
 				structured.Submit(submission);
 				return Task.FromResult(new SessionPeerDelivery(slot.Id, StatusName(target.Status.Status)));

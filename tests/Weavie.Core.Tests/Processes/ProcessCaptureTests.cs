@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using Weavie.Core.Processes;
 using Xunit;
 
@@ -102,6 +104,133 @@ public sealed class ProcessCaptureTests : IDisposable {
 		Assert.Contains("started", thrown.StdOut, StringComparison.Ordinal);
 	}
 
+	[Fact]
+	public async Task ASinkTakesEachStreamsOutputWhileTheChildStillRuns() {
+		var sink = new RecordingSink();
+		var run = ProcessCapture.RunAsync(
+			Shell("echo out", "echo problem 1>&2", Pick(posix: "while [ ! -f go ]; do sleep 0.05; done; exit 4", windows: "for /l %i in () do @if exist go exit 4")),
+			sink, CancellationToken.None);
+
+		await sink.SeenAsync("out", "problem");
+		Assert.False(run.IsCompleted);
+		await File.WriteAllTextAsync(Path.Combine(_directory, "go"), string.Empty);
+
+		Assert.Equal(new ProcessExit(4, null), await run.WaitAsync(TimeSpan.FromSeconds(60)));
+	}
+
+	[Fact]
+	public async Task CancellingASinkRunKillsTheTreeAfterDeliveringWhatTheChildPrinted() {
+		using var cancellation = new CancellationTokenSource();
+		var sink = new RecordingSink();
+		var run = ProcessCapture.RunAsync(
+			Shell("echo started", Pick(posix: "sleep 300", windows: "ping -n 300 127.0.0.1 > nul")), sink, cancellation.Token);
+		await sink.SeenAsync("started", "");
+
+		await cancellation.CancelAsync();
+
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run).WaitAsync(TimeSpan.FromSeconds(60));
+	}
+
+	[Fact]
+	public async Task AGroupRun_EndsWhatTheShellLeftRunning_WhenTheShellExits() {
+		if (OperatingSystem.IsWindows()) return;
+
+		// The first sleep still holds stdout: only the group's end lets the run see its output end.
+		var result = await ProcessCapture.RunAsync(Group("sleep 600 & echo $!", "(sleep 600 & echo $!)"), CancellationToken.None)
+			.WaitAsync(TimeSpan.FromSeconds(30));
+
+		Assert.Equal(0, result.ExitCode);
+		foreach (int pid in Pids(result.StdOut)) await GoneAsync(pid);
+	}
+
+	[Fact]
+	public async Task CancellingAGroupRun_KillsTheWholeGroup_EvenAChildThatOutlivedItsParent() {
+		if (OperatingSystem.IsWindows()) return;
+		using var cancellation = new CancellationTokenSource();
+		var sink = new RecordingSink();
+		var run = ProcessCapture.RunAsync(Group("(sleep 600 & echo $!)", "sleep 600"), sink, cancellation.Token);
+		await sink.SeenAsync("\n", "");
+
+		await cancellation.CancelAsync();
+
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run).WaitAsync(TimeSpan.FromSeconds(30));
+		await GoneAsync(Pids(sink.Text(ProcessOutputStream.Out)).Single());
+	}
+
+	[Fact]
+	public async Task AWriterThatLeftTheGroup_HoldsAGroupRunOnlyUntilCancellation() {
+		if (OperatingSystem.IsWindows()) return;
+		using var cancellation = new CancellationTokenSource();
+		var sink = new RecordingSink();
+		var run = ProcessCapture.RunAsync(
+			Group(
+				"perl -MPOSIX -e 'defined(POSIX::setsid()) or die \"setsid: $!\"; open(my $f, \">held\") or die; close $f; exec @ARGV' sleep 600 & echo $!",
+				"while [ ! -f held ]; do sleep 0.01; done",
+				"echo done"),
+			sink, cancellation.Token);
+		await sink.SeenAsync("done", "");
+		int holder = Pids(sink.Text(ProcessOutputStream.Out)).Single();
+
+		try {
+			await Task.Delay(300);
+			Assert.False(run.IsCompleted, "The run ended while a process outside its group still held its output.");
+
+			await cancellation.CancelAsync();
+
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run).WaitAsync(TimeSpan.FromSeconds(30));
+		} finally {
+			using var child = Process.GetProcessById(holder);
+			child.Kill();
+		}
+	}
+
+	[Fact]
+	public async Task AFailingSink_KillsTheGroupAndFailsTheRun() {
+		if (OperatingSystem.IsWindows()) return;
+
+		var run = ProcessCapture.RunAsync(Group("echo out", "sleep 600"), new FailingSink(), CancellationToken.None);
+
+		await Assert.ThrowsAsync<InvalidOperationException>(() => run).WaitAsync(TimeSpan.FromSeconds(30));
+	}
+
+	[Fact]
+	public async Task AnOrdinaryRun_LeavesWhatTheShellStartedRunning_AndReportsItsOutputAndExitCode() {
+		if (OperatingSystem.IsWindows()) return;
+
+		var result = await Run(CancellationToken.None, "sleep 30 >/dev/null 2>&1 & echo $!", "echo out", "exit 3").WaitAsync(TimeSpan.FromSeconds(30));
+
+		int pid = Pids(result.StdOut).First();
+		try {
+			Assert.Equal(3, result.ExitCode);
+			Assert.Equal("out", result.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries)[1]);
+			await Task.Delay(200);
+			Assert.True(Alive(pid), "The background child was killed with its shell.");
+		} finally {
+			using var child = Process.GetProcessById(pid);
+			child.Kill();
+		}
+	}
+
+	private static int[] Pids(string output) =>
+		[.. output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(line => line.All(char.IsAsciiDigit)).Select(line => int.Parse(line, CultureInfo.InvariantCulture))];
+
+	private static async Task GoneAsync(int pid) {
+		var deadline = DateTime.UtcNow.AddSeconds(30);
+		while (Alive(pid)) {
+			Assert.True(DateTime.UtcNow < deadline, $"Process {pid} outlived its run.");
+			await Task.Delay(20);
+		}
+	}
+
+	private static bool Alive(int pid) {
+		try {
+			using var process = Process.GetProcessById(pid);
+			return !process.HasExited;
+		} catch (ArgumentException) {
+			return false;
+		}
+	}
+
 	private static async Task WaitForFileAsync(string path) {
 		var deadline = DateTime.UtcNow.AddSeconds(60);
 		while (!File.Exists(path)) {
@@ -110,14 +239,40 @@ public sealed class ProcessCaptureTests : IDisposable {
 		}
 	}
 
-	private Task<ProcessCaptureResult> Run(CancellationToken ct, params string[] commands) =>
-		ProcessCapture.RunAsync(
-			new ProcessCaptureRequest {
-				FileName = Pick(posix: "/bin/sh", windows: "cmd.exe"),
-				Arguments = [Pick(posix: "-c", windows: "/c"), string.Join(Pick(posix: "; ", windows: " & "), commands)],
-				WorkingDirectory = _directory,
-			},
-			ct);
+	private Task<ProcessCaptureResult> Run(CancellationToken ct, params string[] commands) => ProcessCapture.RunAsync(Shell(commands), ct);
+
+	private ProcessCaptureRequest Group(params string[] commands) => Shell(commands) with { GroupEndsOnExit = true };
+
+	private ProcessCaptureRequest Shell(params string[] commands) =>
+		SetupShell.Request(string.Join(Pick(posix: "; ", windows: " & "), commands), _directory);
+
+	private sealed class FailingSink : IProcessOutputSink {
+		public void Write(ProcessOutputStream stream, ReadOnlySpan<byte> chunk) => throw new InvalidOperationException("The sink failed.");
+	}
+
+	private sealed class RecordingSink : IProcessOutputSink {
+		private readonly Dictionary<ProcessOutputStream, string> _text = new() { [ProcessOutputStream.Out] = "", [ProcessOutputStream.Error] = "" };
+
+		public void Write(ProcessOutputStream stream, ReadOnlySpan<byte> chunk) {
+			lock (_text) _text[stream] += System.Text.Encoding.UTF8.GetString(chunk);
+		}
+
+		public async Task SeenAsync(string output, string error) {
+			var deadline = DateTime.UtcNow.AddSeconds(60);
+			while (!Seen(ProcessOutputStream.Out, output) || !Seen(ProcessOutputStream.Error, error)) {
+				Assert.True(DateTime.UtcNow < deadline, $"The sink never received '{output}' and '{error}'.");
+				await Task.Delay(20);
+			}
+		}
+
+		public string Text(ProcessOutputStream stream) {
+			lock (_text) return _text[stream];
+		}
+
+		private bool Seen(ProcessOutputStream stream, string text) {
+			lock (_text) return _text[stream].Contains(text, StringComparison.Ordinal);
+		}
+	}
 
 	private static string Pick(string posix, string windows) => OperatingSystem.IsWindows() ? windows : posix;
 }

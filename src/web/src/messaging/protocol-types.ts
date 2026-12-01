@@ -1,5 +1,6 @@
 import type { OverrideOp } from "../theme/overrides";
 import type { VsCodeColorTheme } from "../theme/vscode-theme";
+import type { SessionAddress } from "./message-envelope";
 
 export type ThemeMode = "system" | "light" | "dark";
 
@@ -103,11 +104,11 @@ export interface AgentProviderInfo {
   surface: "terminal" | "structured";
 }
 
-/** The session whose agent sent a prompt to another session. */
-export interface AgentMessageSender {
-  id: string;
-  title: string;
-}
+/** Who sent a prompt: the user, another session's agent, or the session's armed scripts. */
+export type AgentTurnOrigin =
+  | { kind: "user" }
+  | { kind: "session"; id: string; title: string }
+  | { kind: "script"; names: string[] };
 
 export interface AgentPaneUpdate {
   type: string;
@@ -146,8 +147,8 @@ export interface AgentPaneUpdate {
   blockId?: string | null;
   /** Where a prompt or side conversation was asked from. */
   anchor?: AgentAnchor | null;
-  /** The session that sent a submitted prompt, when another session's agent sent it. */
-  sender?: AgentMessageSender | null;
+  /** Who sent a submitted prompt, when the user did not type it. */
+  origin?: AgentTurnOrigin | null;
 }
 
 /** Block fields the host leaves out arrive as `null`. */
@@ -415,7 +416,7 @@ export interface AgentQueuedSubmission {
   id: string;
   text: string;
   attachments: number;
-  sender?: AgentMessageSender | null;
+  origin: AgentTurnOrigin;
 }
 
 export interface AgentContextWindowUsage {
@@ -550,4 +551,90 @@ export interface PullRequestInfo {
   headRef: string;
   url: string;
   draft: boolean;
+}
+
+export type ScriptState = "armed" | "running" | "failed" | "stopped" | "done";
+
+/** One armed script's row on the session feature `scripts`, message `list`. Times are Unix ms. */
+export interface ScriptListItem {
+  id: string;
+  name: string;
+  description: string;
+  /** Seconds between run starts, or null for a script that runs once. */
+  everySeconds: number | null;
+  timeLimitSeconds: number;
+  state: ScriptState;
+  lastRunAtMs: number | null;
+  nextRunAtMs: number | null;
+  failure: string | null;
+  /** Changes whenever anything about this script does; ask for `scripts/detail` again when it moves. */
+  revision: number;
+}
+
+/** Every script of a session, live or ended, in arming order. */
+export interface ScriptListMessage {
+  items: ScriptListItem[];
+}
+
+export type ScriptRunOutcome = "succeeded" | "failed" | "timedOut" | "stopped" | "interrupted";
+
+/** One registry call a script run made. */
+export interface ScriptCall {
+  tool: string;
+  commandId: string | null;
+  ok: boolean;
+  durationMs: number;
+  /** What a `callConnector` call's turn spent; null for every other call. */
+  usage: ScriptCallUsage | null;
+}
+
+/** A connector call's tokens, cost (null when the agent reports none) and model. */
+export interface ScriptCallUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cachedReadTokens: number;
+  cachedWriteTokens: number;
+  cost: { amount: number; currency: string } | null;
+  model: string;
+}
+
+/** One kept run; `outcome` is null while it runs. */
+export interface ScriptRun {
+  startedAtMs: number;
+  endedAtMs: number | null;
+  exitCode: number | null;
+  outcome: ScriptRunOutcome | null;
+  /** The last 64 KiB of merged output. */
+  output: string;
+  /** How many earlier bytes of output were dropped. */
+  droppedBytes: number;
+  calls: ScriptCall[];
+  wakes: string[];
+}
+
+/** The `scripts/detail {id}` response: one script's full record, runs oldest first, and how many runs are kept. */
+export interface ScriptDetail {
+  id: string;
+  name: string;
+  description: string;
+  script: string;
+  everySeconds: number | null;
+  timeLimitSeconds: number;
+  state: ScriptState;
+  nextRunAtMs: number | null;
+  failure: string | null;
+  runs: ScriptRun[];
+  keptRuns: number;
+}
+
+/** A live script an unload would pause. */
+export interface ScriptSummary {
+  name: string;
+  everySeconds: number | null;
+}
+
+/** The data of an unload refused over live scripts; re-run with `pauseScripts: true` to pause them. */
+export interface ScriptRefusal {
+  session: SessionAddress;
+  scripts: ScriptSummary[];
 }

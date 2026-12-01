@@ -23,12 +23,6 @@ internal static class AcpConfigurationOptions {
 		return Read(options);
 	}
 
-	public static JsonObject SetParameters(string sessionId, AgentControlAxis control, string value) {
-		var parameters = SetParameters(control, value);
-		parameters["sessionId"] = sessionId;
-		return parameters;
-	}
-
 	public static JsonObject SetParameters(AgentControlAxis control, string value) {
 		if (control.Options.All(option => option.Id != value)) {
 			throw new AcpProtocolException(

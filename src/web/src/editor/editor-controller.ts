@@ -69,7 +69,6 @@ import {
   type ReviewHistory,
   type ReviewOverview,
 } from "./review/review-store";
-import type { ReviewViewState } from "./review/review-surface";
 import { createReviewTexts, type ReviewDiffTexts } from "./review/review-texts";
 import { reviewItems } from "./review-items/review-items";
 import type { ReviseMarks, ReviseRegion } from "./revise-marks";
@@ -172,12 +171,12 @@ export interface EditorController {
   /** Reveals a file in `session`'s preview tab (a review surfacing its first file). */
   revealFile(session: ClientSession, path: string, line: number | undefined): void;
   /**
-   * Opens one of `session`'s agent cards or background tasks as a read-only, live tab; a background open never
+   * Opens one of `session`'s agent cards, background tasks or scripts as a read-only, live tab; a background open never
    * takes the editor from what the user is doing in it.
    */
   openAgentTab(
     session: ClientSession,
-    kind: AgentCardKind | "task",
+    kind: AgentCardKind | "task" | "script",
     path: string,
     intent: "navigation" | "background",
   ): void;
@@ -207,10 +206,10 @@ export interface EditorController {
   flushSession(session: ClientSession): Promise<void>;
   /** Saves one file's pending edits, then runs `send`; a failed save is reported as blocking `action`. */
   afterFlush(session: ClientSession, path: string, action: string, send: () => void): void;
-  /** Open the review where it was left, or a specific file when a path is supplied. */
+  /** Open the review where it was, or a specific file when a path is supplied. */
   openReview(session: ClientSession, path: string | undefined, line: number | undefined): boolean;
-  /** Open the review on its session overview. */
-  showOverview(session: ClientSession): boolean;
+  /** Open the review at its session overview, with no file selected. */
+  showReviewOverview(session: ClientSession): boolean;
   /** The active file's current working-copy text (reactive), for the Preview overlay; "" when none. */
   activeContent(): string;
   /** Whether an inline openDiff review is showing (reactive), so Preview suspends rather than hiding it. */
@@ -876,10 +875,10 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       .overviewFor(session)
       .files.find((candidate) => path !== undefined && samePath(candidate.summary().path, path));
 
-  // A review tab opened with no view state goes back to where it was left.
+  // Without a view state the review opens where it was.
   const showUnifiedReview = (
     session: ClientSession,
-    viewState: ReviewViewState | null,
+    viewState: { location: TextLocation | null; scrollTop: number } | null,
   ): boolean => {
     if (!activateDestinationFor(session, "navigation")) return false;
     const result = openTabFor(session, REVIEW_TAB_KEY, { kind: "review" });
@@ -1668,7 +1667,8 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     flushSession: (session) => host?.flushSession(session) ?? Promise.resolve(),
     afterFlush,
     openReview,
-    showOverview: (session) =>
+    // The overview is the activation's own placement, so no restore of a saved place lands after it.
+    showReviewOverview: (session) =>
       isSelected(session) && showUnifiedReview(session, { location: null, scrollTop: 0 }),
     hostReady: editorHostReady,
     filePresenter,

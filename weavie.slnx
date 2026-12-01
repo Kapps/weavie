@@ -10,6 +10,8 @@
     <Project Path="src/Weavie.Hosting/Weavie.Hosting.csproj" />
     <Project Path="src/Weavie.Linux/Weavie.Linux.csproj" />
     <Project Path="src/Weavie.Runner/Weavie.Runner.csproj" />
+    <Project Path="src/Weavie.ScriptCli/Weavie.ScriptCli.csproj" />
+    <Project Path="src/Weavie.Scripts/Weavie.Scripts.csproj" />
     <Project Path="src/Weavie.Mac/Weavie.Mac.csproj" />
     <Project Path="src/Weavie.Win/Weavie.Win.csproj" />
     <Project Path="src/Weavie.Workflows/Weavie.Workflows.csproj" />
@@ -22,6 +24,7 @@
     <Project Path="tests/Weavie.Mac.Tests/Weavie.Mac.Tests.csproj" />
     <Project Path="tests/Weavie.Remote.Tests/Weavie.Remote.Tests.csproj" />
     <Project Path="tests/Weavie.Runner.Tests/Weavie.Runner.Tests.csproj" />
+    <Project Path="tests/Weavie.Scripts.Tests/Weavie.Scripts.Tests.csproj" />
     <Project Path="tests/Weavie.TestSupport/Weavie.TestSupport.csproj" />
     <Project Path="tests/Weavie.Workflows.Tests/Weavie.Workflows.Tests.csproj" />
     <Project Path="tests/Weavie.WorktreeServe.Tests/Weavie.WorktreeServe.Tests.csproj" />

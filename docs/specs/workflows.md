@@ -361,10 +361,10 @@ A stage whose agent is idle is **waiting on you** — the agent asked a question
 interviewing you. Weavie does nothing on turn end. There are no stage kinds.
 
 Waiting on external events (PR comments, CI) is the agent's job, through its own background tasks, monitors, or
-scheduled wakeups. The session's existing `Waiting` status distinguishes "idle with background work pending" from idle,
+scheduled wakeups, or through a script it arms (`armScript`, see [armed scripts](../concepts/armed-scripts.md)) that
+polls with no model and wakes it only when something changes. The session's existing `Waiting` status distinguishes "idle with background work pending" from idle,
 and the run shows it as *watching in background*. Unloading a session with a waiting run confirms first; a dead agent
-process marks the run stalled. Weavie-owned event triggers are deferred until run history shows agent-driven waiting
-is unreliable.
+process marks the run stalled. Workflow-declared event triggers are deferred.
 
 ## Completing a stage
 
@@ -708,7 +708,7 @@ Full-stack on `headless` ([integration-testing-strategy.md](integration-testing-
 ## Deferred
 
 - Repository trust flag.
-- Weavie-owned event triggers (`on: pr.comment` fed by the PR monitor).
+- Workflow-declared event triggers (`on: pr.comment` fed by the PR monitor); an agent arms a script to wait instead.
 - A visual workflow viewer.
 
 Provider agent files (`.claude/agents`, `.codex/agents`) are not supported: they are provider-specific, and a prompt

@@ -14,25 +14,50 @@ internal sealed class IdleTurnDelivery<T>(
 	Action<T, Exception> failed) : IDisposable where T : class {
 	private readonly Lock _gate = new();
 	private T? _pending;
+	private bool _subscribed;
+	private int _sending;
+	private bool _changedWhileSending;
 	private bool _closed;
 
 	/// <summary>Holds <paramref name="item"/> until it can be sent.</summary>
 	public void Queue(T item) {
 		lock (_gate) {
 			ObjectDisposedException.ThrowIf(_closed, this);
-			if (_pending is null) status.Changed += TryDeliver;
+			Subscribe();
 			_pending = item;
 		}
 
 		TryDeliver(status.Status);
 	}
 
+	/// <summary>
+	/// Holds <paramref name="item"/>, from a send that failed, until the status next changes to one it can be sent in;
+	/// a change while that send ran counts, so the current status is checked at once.
+	/// </summary>
+	public void Hold(T item) {
+		bool changed;
+		lock (_gate) {
+			if (_closed) return;
+			Subscribe();
+			_pending = item;
+			changed = _changedWhileSending;
+		}
+
+		if (changed) TryDeliver(status.Status);
+	}
+
 	/// <inheritdoc/>
 	public void Dispose() {
 		lock (_gate) {
 			_closed = true;
-			Clear();
+			_pending = null;
+			Unsubscribe();
 		}
+	}
+
+	private void OnChanged(SessionStatus current) {
+		lock (_gate) _changedWhileSending |= _sending > 0;
+		TryDeliver(current);
 	}
 
 	// Status changes fire under the agent's locks and callers queue under their own, so the send never runs inline.
@@ -49,19 +74,31 @@ internal sealed class IdleTurnDelivery<T>(
 				}
 
 				pending = owed;
-				Clear();
+				_pending = null;
+				_sending++;
+				_changedWhileSending = false;
 			}
 
 			try {
 				await send(pending).ConfigureAwait(false);
 			} catch (Exception ex) {
 				failed(pending, ex);
+			} finally {
+				lock (_gate) {
+					_sending--;
+					if (_pending is null && _sending == 0) Unsubscribe();
+				}
 			}
 		});
 	}
 
-	private void Clear() {
-		if (_pending is not null) status.Changed -= TryDeliver;
-		_pending = null;
+	private void Subscribe() {
+		if (!_subscribed) status.Changed += OnChanged;
+		_subscribed = true;
+	}
+
+	private void Unsubscribe() {
+		if (_subscribed) status.Changed -= OnChanged;
+		_subscribed = false;
 	}
 }

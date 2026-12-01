@@ -14,6 +14,7 @@ import {
 } from "./AgentPaneMessageFormat";
 import type { AgentActivityStep, AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { planIdentity } from "./agent-plan";
+import { originHeading } from "./turn-origin";
 
 export interface AgentTranscriptProjection {
   segments: AgentActivitySegments;
@@ -263,7 +264,7 @@ function submitted(
   sequence: number,
 ): AgentTranscriptEntry {
   const typed = entry(message, sequence, "message", "user", label, null);
-  const prompt: AgentTranscriptEntry = message.sender ? { ...typed, fromPeer: true } : typed;
+  const prompt: AgentTranscriptEntry = message.origin ? { ...typed, fromPeer: true } : typed;
   if (!message.itemId) return prompt;
   return message.anchor
     ? { ...prompt, submissionId: message.itemId, anchor: message.anchor }
@@ -278,7 +279,7 @@ function promptEntry(message: AgentPaneUpdate, prompt: AgentTranscriptEntry): Ag
 }
 
 function promptLabel(message: AgentPaneUpdate, label: string): string {
-  return message.sender ? `From ${message.sender.title}` : label;
+  return originHeading(message.origin) ?? label;
 }
 
 function collapseEditLocations(entries: AgentTranscriptEntry[]): AgentTranscriptEntry[] {

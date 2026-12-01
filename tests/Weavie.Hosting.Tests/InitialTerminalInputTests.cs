@@ -185,6 +185,10 @@ public sealed class InitialTerminalInputTests : IDisposable {
 		public IAgentSession CreateSession(AgentSessionContext context) => Session = new FakeTerminalAgentSession(workspace);
 
 		internal sealed class FakeTerminalAgentSession(string workspace) : ITerminalAgentSession {
+			public long CurrentTurn => 0;
+
+			public event Action<long?>? HistoryCut { add { } remove { } }
+
 			public AgentTurnSubmission? FirstTurn { get; private set; }
 
 			public void SeedFirstTurn(AgentTurnSubmission turn) => FirstTurn = turn;

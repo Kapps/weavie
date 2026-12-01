@@ -4,38 +4,36 @@ import type { ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
 import { runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
+import type { ScriptListItem } from "../messaging/protocol-types";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { type AgentBackgroundItem, backgroundRunning } from "./agent-background-store";
 import { cardOf, openCard, openCardTitle, ownCardOnFocus } from "./agent-cards";
+import { scriptLive } from "./agent-scripts-store";
 import { backgroundElapsed } from "./background-format";
+import { scheduleText } from "./script-format";
 
-/** A row's state and elapsed time, each in its own column of the roster. */
-function RosterStatus(props: {
-  state: string;
-  startedAtMs: number | null;
-  endedAtMs: number | null;
-  now: number;
-}): JSX.Element {
+/** A row's state and its note (elapsed time, or a script's schedule), each in its own column of the roster. */
+function RosterStatus(props: { state: string; note: string | null }): JSX.Element {
   return (
     <>
       <small class="agent-entry-status">{props.state}</small>
-      <small class="agent-entry-status agent-roster-time">
-        {backgroundElapsed(props.state, props.startedAtMs, props.endedAtMs, props.now)}
-      </small>
+      <small class="agent-entry-status agent-roster-time">{props.note}</small>
     </>
   );
 }
 
-/** A running row's Stop: greyed out with the reason while its work can't be stopped, and an empty slot once it ends. */
+/** A row's Stop: greyed out with the reason while its work can't be stopped, and an empty slot once hidden. */
 function RosterStop(props: {
   name: string;
-  running: boolean;
+  shown: boolean;
   stopId: string | null;
   blocked: string;
+  command: string;
+  title: string;
 }): JSX.Element {
   return (
     <Show
-      when={props.running}
+      when={props.shown}
       fallback={<span class="ui-icon-button agent-roster-stop-none" aria-hidden="true" />}
     >
       <button
@@ -44,13 +42,10 @@ function RosterStop(props: {
         aria-label={`Stop ${props.name}`}
         aria-disabled={props.stopId === null}
         title={
-          props.stopId === null
-            ? props.blocked
-            : `Stop Background Task${liveKeyHint(CommandIds.stopBackgroundTask)}`
+          props.stopId === null ? props.blocked : `${props.title}${liveKeyHint(props.command)}`
         }
         onClick={() =>
-          props.stopId !== null &&
-          void runCommandWithFeedback(CommandIds.stopBackgroundTask, { id: props.stopId })
+          props.stopId !== null && void runCommandWithFeedback(props.command, { id: props.stopId })
         }
       >
         <CircleStop aria-hidden="true" />
@@ -98,16 +93,21 @@ export function SubagentRow(props: {
           </span>
           <RosterStatus
             state={info().state}
-            startedAtMs={info().startedAtMs}
-            endedAtMs={info().completedAtMs}
-            now={props.now}
+            note={backgroundElapsed(
+              info().state,
+              info().startedAtMs,
+              info().completedAtMs,
+              props.now,
+            )}
           />
         </button>
         <RosterStop
           name={info().name}
-          running={subagentRunning(props.entry)}
+          shown={subagentRunning(props.entry)}
           stopId={null}
           blocked="A subagent can't be stopped on its own"
+          command={CommandIds.stopBackgroundTask}
+          title="Stop Background Task"
         />
       </div>
       <Show when={(props.entry.pendingEntries?.length ?? 0) > 0}>{props.pending}</Show>
@@ -134,16 +134,46 @@ export function TaskRow(props: { item: AgentBackgroundItem; now: number }): JSX.
         <span class="agent-subagent-name">{props.item.name}</span>
         <RosterStatus
           state={props.item.state}
-          startedAtMs={props.item.startedAtMs}
-          endedAtMs={props.item.endedAtMs}
-          now={props.now}
+          note={backgroundElapsed(
+            props.item.state,
+            props.item.startedAtMs,
+            props.item.endedAtMs,
+            props.now,
+          )}
         />
       </button>
       <RosterStop
         name={props.item.name}
-        running={backgroundRunning(props.item)}
+        shown={backgroundRunning(props.item)}
         stopId={props.item.canStop ? props.item.id : null}
         blocked="This task can't be stopped on its own"
+        command={CommandIds.stopBackgroundTask}
+        title="Stop Background Task"
+      />
+    </div>
+  );
+}
+
+/** An armed script's row, which opens its tab; its Stop stays, greyed out, once the script has ended. */
+export function ScriptRow(props: { script: ScriptListItem }): JSX.Element {
+  return (
+    <div class="agent-roster-row" data-script={props.script.id} data-state={props.script.state}>
+      <button
+        type="button"
+        class="ui-row agent-subagent-select"
+        title={`Open Script${liveKeyHint(CommandIds.openScript)}`}
+        onClick={() => void runCommandWithFeedback(CommandIds.openScript, { id: props.script.id })}
+      >
+        <span class="agent-subagent-name">{props.script.name}</span>
+        <RosterStatus state={props.script.state} note={scheduleText(props.script.everySeconds)} />
+      </button>
+      <RosterStop
+        name={props.script.name}
+        shown={true}
+        stopId={scriptLive(props.script.state) ? props.script.id : null}
+        blocked="This script has ended"
+        command={CommandIds.stopScript}
+        title="Stop Script"
       />
     </div>
   );

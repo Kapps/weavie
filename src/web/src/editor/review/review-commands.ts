@@ -140,7 +140,7 @@ export function reviewCommandBindings(editor: EditorController): ReviewCommandBi
         }),
       ],
     ),
-    [CommandIds.reviewOverview, forSession((session) => editor.showOverview(session))],
+    [CommandIds.reviewOverview, forSession((session) => editor.showReviewOverview(session))],
     [
       CommandIds.reviewOpen,
       forSession((session, _path, args) => {

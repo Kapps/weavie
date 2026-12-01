@@ -5,8 +5,7 @@ import { isAbortError, type TabPresenter } from "../tab-owner";
 import type { ReviewEditor } from "./review-editor";
 import { hasReviewChanges, type ReviewFileView } from "./review-store";
 
-/** Where a review tab is put back: a saved place, else a scroll offset (0 is the overview). */
-export interface ReviewViewState {
+interface ReviewViewState {
   location: TextLocation | null;
   scrollTop: number;
 }

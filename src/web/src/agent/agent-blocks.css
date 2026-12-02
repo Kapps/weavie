@@ -76,3 +76,8 @@
   background: color-mix(in srgb, var(--accent) 30%, transparent);
   outline: none;
 }
+
+/* The block's selection host, out of the layout. */
+.agent-block-content {
+  display: contents;
+}

@@ -106,7 +106,8 @@ public sealed class AcpFindingTests {
 
 		fixture.Submit("preferences");
 
-		await fixture.WaitForMessageAsync(message => message.Type == "item-completed" && message.Text == "preferences:" + expected);
+		string sent = expected.Length == 0 ? "" : $"{expected} {AgentPromptPreferences.EveryPrompt}";
+		await fixture.WaitForMessageAsync(message => message.Type == "item-completed" && message.Text == "preferences:" + sent);
 		Assert.Equal("preferences", Assert.Single(fixture.Messages, message => message.Type == "user-message").Text);
 	}
 
@@ -118,7 +119,7 @@ public sealed class AcpFindingTests {
 		await fixture.TurnAsync("compare the options", 1);
 
 		var blocks = AcpPromptAssertions.Blocks(Assert.Single(AcpPromptAssertions.Read(fixture))).ToArray();
-		Assert.Equal(("compare the options", $"\n\n{AgentPromptPreferences.Visuals}\n\n"),
+		Assert.Equal(("compare the options", $"\n\n{AgentPromptPreferences.Visuals} {AgentPromptPreferences.EveryPrompt}\n\n"),
 			(blocks[0].GetProperty("text").GetString(), blocks[1].GetProperty("text").GetString()));
 	}
 
@@ -130,7 +131,8 @@ public sealed class AcpFindingTests {
 		fixture.AskAside("preferences");
 
 		await fixture.WaitForMessageAsync(message => message.ConversationId is not null && message.Type == "item-completed"
-			&& message.Text == "preferences:" + AgentPromptPreferences.Visuals + " " + AgentPromptPreferences.AdhdReader);
+			&& message.Text == "preferences:" + AgentPromptPreferences.Visuals + " " + AgentPromptPreferences.AdhdReader + " "
+			+ AgentPromptPreferences.EveryPrompt);
 	}
 
 	[Fact]

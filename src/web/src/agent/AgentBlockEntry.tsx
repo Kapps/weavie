@@ -13,7 +13,7 @@ import { blockUpdatedAt, cardOf, ownCardOnFocus } from "./agent-cards";
 import { ownCommandOnFocus } from "./agent-command-owner";
 import { AgentCardToggleContext, AgentRowContext } from "./agent-row-context";
 import { agentBlock } from "./block-store";
-import { attachAgentSelection } from "./composer-store";
+import { attachAgentSelection, conversationSelections } from "./composer-store";
 
 /**
  * A chart or table: a fixed frame whose contents follow the block's latest state. `height` is the frame's height in
@@ -88,7 +88,7 @@ export function AgentBlockEntry(props: {
       <div class="agent-block-body">
         <AgentBlockContent
           session={props.session}
-          onSelect={(selection) => attachAgentSelection(props.session, selection)}
+          selections={conversationSelections(props.session, undefined)}
           entryId={props.entry.id}
           id={props.entry.block.id}
           title={title()}

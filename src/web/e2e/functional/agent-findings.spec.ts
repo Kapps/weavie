@@ -61,9 +61,9 @@ test("a pinned finding is a card where it was pinned, opens to its detail, and o
   await expect(updated).toBeInViewport();
   await expect(card).not.toBeInViewport();
   await updated.getByRole("button", { expanded: true }).press("Enter");
-  await expect(updated.locator(".agent-finding-detail")).toHaveCount(0);
+  await expect(updated.locator(".agent-finding-detail")).toBeHidden();
   // The replacement carries no detail, so the card has nothing to open.
-  await expect(card.locator(".agent-finding-toggle")).toHaveCount(0);
+  await expect(card.locator(".agent-card-plus")).toHaveCount(0);
   await expect(card).not.toHaveAttribute("data-open");
 
   await page.reload();
@@ -118,11 +118,14 @@ test("each prompt selects its first finding and reading shortcuts keep the draft
   await expect(first.getByRole("button", { expanded: true })).toBeVisible();
   await expect(second.getByRole("button", { expanded: false })).toBeVisible();
   await prev.click();
-  await expect(second).toHaveAttribute("aria-current", "true");
-  await expect(second.getByRole("button", { expanded: true })).toBeVisible();
-  await next.click();
   await expect(first).toHaveAttribute("aria-current", "true");
   await expect(second.getByRole("button", { expanded: false })).toBeVisible();
+  await next.click();
+  await next.click();
+  await expect(second).toHaveAttribute("aria-current", "true");
+  await expect(first.getByRole("button", { expanded: false })).toBeVisible();
+  await prev.click();
+  await expect(first).toHaveAttribute("aria-current", "true");
 
   await writeFile(
     join(weavie.home, ".weavie", "keybindings.json"),
@@ -153,7 +156,7 @@ test("each prompt selects its first finding and reading shortcuts keep the draft
   const newest = cards.filter({ has: page.getByText("cause", { exact: true }) });
   await expect(newest).toHaveAttribute("aria-current", "true");
   await expect(surface.locator('.agent-finding[aria-current="true"]')).toHaveCount(1);
-  await expect(newest.locator(".agent-finding-toggle")).toHaveCount(0);
+  await expect(newest.locator(".agent-card-plus")).toHaveCount(0);
   await expect(draft).toHaveValue("typing while the first finding arrives");
   await expect(draft).toBeFocused();
   await draft.press("Alt+Shift+ArrowUp");
@@ -237,7 +240,11 @@ test("a BTW finding update wraps its title and keeps comments and evidence in it
   await expect(inlineTitle).toBeVisible();
   expect(await inlineTitle.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
-  await update.locator(".agent-table-cell").click();
+  // Scrolled to first: a click's own scroll into view would close the actions it opens.
+  const cell = update.locator(".agent-table-cell");
+  await cell.scrollIntoViewIfNeeded();
+  await cell.click();
+  await page.getByRole("button", { name: "Attach Selection to Prompt", exact: true }).click();
   const chips = aside.locator(".agent-attachment-selection");
   await expect(chips).toHaveCount(1);
   await expect(reply).toBeVisible();

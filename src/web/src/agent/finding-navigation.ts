@@ -62,8 +62,8 @@ export function createFindingNavigation(
       const all = rows();
       if (!all.length) return false;
       const index = all.findIndex((entry) => entry.id === selected());
-      const from = index < 0 && direction < 0 ? 0 : index;
-      const entry = all[(from + direction + all.length) % all.length]!;
+      const from = index < 0 && direction < 0 ? all.length : index;
+      const entry = all[Math.min(Math.max(from + direction, 0), all.length - 1)]!;
       batch(() => {
         const previous = all[index];
         if (previous && previous !== entry) findingOpen(session, previous.id)[1](false);

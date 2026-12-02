@@ -76,7 +76,7 @@ async function publish(page: Page, weavie: { workspace: string }, branch: string
   await writeFile(join(worktree, "claims.ts"), claims);
   await submitAcpDraft(surface, `block:claude:publishWalkthrough:${JSON.stringify(published)}`);
   const card = surface.locator('[data-agent-walkthrough="claims"]');
-  await expect(card.locator(".agent-aside-head")).toContainText(
+  await expect(card.locator(".agent-card-head")).toContainText(
     "Walkthrough · How a chart lands on its own row",
   );
   return { surface, card, worktree };
@@ -193,7 +193,7 @@ test("selecting text in a walkthrough asks a side question answered under it", a
   await askAbout(page, gist, "random ticket", "Why random?");
 
   const question = page_.locator("[data-walkthrough-question]");
-  await expect(question.locator(".agent-aside-head")).toContainText("Why random?");
+  await expect(question.locator(".agent-card-head")).toContainText("Why random?");
   await expect(question.locator(".walkthrough-quote")).toHaveText("random ticket");
   await expect(question).toContainText("echo: Why random?");
   await expect(question.getByRole("button", { name: "Reply" })).toBeVisible();
@@ -201,7 +201,7 @@ test("selecting text in a walkthrough asks a side question answered under it", a
 
   await question.getByRole("button", { name: "Collapse Why random?" }).click();
   await expect(question.locator(".walkthrough-quote")).toBeHidden();
-  await expect(question.locator(".agent-aside-head")).toContainText("Why random?");
+  await expect(question.locator(".agent-card-head")).toContainText("Why random?");
 
   // A question about the prediction is answered under it too.
   const predict = page_.locator('[data-place="stage/predict"]');
@@ -246,7 +246,7 @@ test("a question about code sits under the line it was asked about", async ({ pa
   await page.getByRole("button", { name: "Send", exact: true }).click();
 
   const question = block.locator("[data-walkthrough-question]");
-  await expect(question.locator(".agent-aside-head")).toContainText("Why a map?");
+  await expect(question.locator(".agent-card-head")).toContainText("Why a map?");
   await expect(question.locator(".walkthrough-quote")).toHaveText(
     "this.staged.set(token, operation);",
   );

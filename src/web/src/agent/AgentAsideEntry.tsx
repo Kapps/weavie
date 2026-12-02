@@ -1,11 +1,12 @@
+import { Square } from "lucide-solid";
 import type { JSX } from "solid-js";
 import { Show } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
 import { CommandIds } from "../commands/types";
 import { AgentAsideReply } from "./AgentAsideReply";
+import { AgentCard } from "./AgentCard";
 import { AgentCardOpenButton } from "./AgentCardOpenButton";
-import { AgentCardShell } from "./AgentCardShell";
 import { NestedTranscript } from "./AgentNestedCard";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { hasPendingRequest } from "./AgentPendingRequests";
@@ -34,7 +35,10 @@ export function AsideEntry(props: {
   const own = ownCardOnFocus(() => ({ session: props.session, card, toggle }));
 
   return (
-    <AgentCardShell
+    <AgentCard
+      class="agent-aside"
+      title={null}
+      expandable={true}
       label={props.label ?? props.entry.label}
       collapsed={collapsed()}
       headOnly={collapsed() && !(props.entry.asideEntries ?? []).some(hasPendingRequest)}
@@ -45,17 +49,21 @@ export function AsideEntry(props: {
       }
       wrapLabel={false}
       onToggle={toggle}
+      toggleName={null}
       toggleHint={liveKeyHint(CommandIds.toggleAgentAside)}
       actions={
         <>
           <Show when={props.entry.asideActive === true}>
             <button
               type="button"
-              class="agent-entry-rewind agent-entry-stop"
+              class="ui-icon-button"
+              aria-label="Stop"
               title={`Stop${liveKeyHint(CommandIds.stopAgentAside)}`}
               onClick={() => void stopAside(props.session, conversationId)}
             >
-              Stop
+              <span class="ui-icon">
+                <Square aria-hidden="true" />
+              </span>
             </button>
           </Show>
           <AgentCardOpenButton card={card} />
@@ -64,7 +72,7 @@ export function AsideEntry(props: {
       onOwn={own}
       data={{ "data-agent-aside": conversationId }}
     >
-      <Show when={!collapsed()}>{props.before}</Show>
+      <CollapsibleCardContent collapsed={collapsed()}>{props.before}</CollapsibleCardContent>
       <NestedTranscript
         entries={props.entry.asideEntries ?? []}
         pendingOnly={collapsed()}
@@ -77,6 +85,6 @@ export function AsideEntry(props: {
       <CollapsibleCardContent collapsed={collapsed()}>
         <AgentAsideReply session={props.session} entry={props.entry} />
       </CollapsibleCardContent>
-    </AgentCardShell>
+    </AgentCard>
   );
 }

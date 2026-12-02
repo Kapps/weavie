@@ -66,9 +66,12 @@ public sealed partial class GitService : IGitService {
 		[.. (await ListParsedRefsAsync(directory, ct).ConfigureAwait(false)).Select(r => r.Branch).Distinct(StringComparer.Ordinal)];
 
 	/// <inheritdoc/>
-	public async Task<IReadOnlyList<string>> ListRemotesAsync(string directory, CancellationToken ct = default) {
+	public async Task<IReadOnlyList<string>> ListCheckoutRemotesAsync(string directory, CancellationToken ct = default) {
 		ArgumentException.ThrowIfNullOrEmpty(directory);
-		return SplitLines((await RunCheckedAsync(directory, ["remote"], ct).ConfigureAwait(false)).StdOut);
+		string preferred = await GetConfigAsync(directory, "checkout.defaultRemote", ct).ConfigureAwait(false);
+		return preferred.Length > 0
+			? [preferred]
+			: SplitLines((await RunCheckedAsync(directory, ["remote"], ct).ConfigureAwait(false)).StdOut);
 	}
 
 	private static string[] SplitLines(string output) =>
@@ -159,14 +162,16 @@ public sealed partial class GitService : IGitService {
 		return branch.Length > 0 && branch != "HEAD";
 	}
 
-	private static async Task<string> GetAuthorEmailAsync(string directory, CancellationToken ct) {
-		var result = await RunAsync(directory, ["config", "--get", "user.email"], ct).ConfigureAwait(false);
+	private static Task<string> GetAuthorEmailAsync(string directory, CancellationToken ct) => GetConfigAsync(directory, "user.email", ct);
+
+	private static async Task<string> GetConfigAsync(string directory, string key, CancellationToken ct) {
+		var result = await RunAsync(directory, ["config", "--get", key], ct).ConfigureAwait(false);
 		// Only exit 1 means the key is unset — a fact about the repository. Any other failure is a real one.
 		return result.ExitCode switch {
 			0 => result.StdOut.Trim(),
 			1 => string.Empty,
 			_ => throw new GitException(
-				$"git config --get user.email failed (exit {result.ExitCode}): {result.StdErr.Trim()}"),
+				$"git config --get {key} failed (exit {result.ExitCode}): {result.StdErr.Trim()}"),
 		};
 	}
 

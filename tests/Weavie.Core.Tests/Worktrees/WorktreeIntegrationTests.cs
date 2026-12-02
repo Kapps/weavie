@@ -219,6 +219,17 @@ public sealed class WorktreeIntegrationTests : IDisposable {
 	}
 
 	[Fact]
+	public async Task Attach_BranchOnSeveralRemotes_UsesGitsDefaultRemote() {
+		string clone = CloneThenAddRemoteBranch("teammate", fetched: false);
+		TempGitRepo.Run(clone, "remote", "add", "fork", _repo);
+		TempGitRepo.Run(clone, "config", "checkout.defaultRemote", "fork");
+
+		var (record, _) = await NewManager(clone).AttachAsync("teammate", "acp");
+
+		Assert.Equal("fork/teammate", TempGitRepo.Run(record.Path, "rev-parse", "--abbrev-ref", "@{upstream}").Trim());
+	}
+
+	[Fact]
 	public async Task Attach_BranchNowhere_Throws() {
 		string clone = CloneThenAddRemoteBranch("teammate", fetched: false);
 

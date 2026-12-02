@@ -555,7 +555,7 @@ public sealed class WorktreeManagerTests : IDisposable {
 
 		public Task FetchBranchAsync(string repositoryDirectory, string remote, string branch, CancellationToken ct = default) => Task.CompletedTask;
 
-		public Task<IReadOnlyList<string>> ListRemotesAsync(string directory, CancellationToken ct = default) =>
+		public Task<IReadOnlyList<string>> ListCheckoutRemotesAsync(string directory, CancellationToken ct = default) =>
 			Task.FromResult<IReadOnlyList<string>>([]);
 
 		public Task CreateBranchAsync(string repositoryDirectory, string branch, string sha, CancellationToken ct = default) => Task.CompletedTask;

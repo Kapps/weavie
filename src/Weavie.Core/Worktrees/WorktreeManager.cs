@@ -65,7 +65,7 @@ public sealed class WorktreeManager {
 	/// <summary>
 	/// Creates a provider-bound worktree on the existing branch <paramref name="branch"/>, records it, and returns
 	/// the record and whether it was created now. A recorded worktree git has on that branch is returned as it is,
-	/// and a branch only a remote has is fetched into a local branch that tracks it.
+	/// and a branch only a remote has is fetched into a new local branch that git starts from it.
 	/// </summary>
 	public async Task<(WorktreeRecord Record, bool Created)> AttachAsync(string branch, string agentProviderId, CancellationToken ct = default) {
 		ArgumentException.ThrowIfNullOrEmpty(branch);
@@ -97,7 +97,7 @@ public sealed class WorktreeManager {
 	// Git's own rule for a branch named without its remote: exactly one remote may hold it.
 	private async Task<string> RemoteHoldingAsync(string branch, CancellationToken ct) {
 		List<string> holders = [];
-		foreach (string remote in await _git.ListRemotesAsync(_repositoryRoot, ct).ConfigureAwait(false)) {
+		foreach (string remote in await _git.ListCheckoutRemotesAsync(_repositoryRoot, ct).ConfigureAwait(false)) {
 			if (await _git.RemoteBranchCommitAsync(_repositoryRoot, remote, branch, ct).ConfigureAwait(false) is not null) {
 				holders.Add(remote);
 			}
@@ -106,7 +106,7 @@ public sealed class WorktreeManager {
 		return holders switch {
 			[string only] => only,
 			[] => throw new InvalidOperationException($"Branch '{branch}' doesn't exist here or on a remote; pick an existing branch or create a new one."),
-			_ => throw new InvalidOperationException($"Branch '{branch}' is on several remotes ({string.Join(", ", holders)}); check it out with git first."),
+			_ => throw new InvalidOperationException($"Branch '{branch}' is on several remotes ({string.Join(", ", holders)}); set git's checkout.defaultRemote to the one to use."),
 		};
 	}
 

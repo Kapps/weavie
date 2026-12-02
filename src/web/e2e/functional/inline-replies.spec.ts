@@ -5,6 +5,7 @@ import { createAcpSession, setFakeAcpMode, submitAcpDraft } from "../harness/acp
 import { clickIntoEditor, openFile, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
+import { workflowTool } from "../harness/workflows";
 
 async function askAboutLine(page: Page, line: number, question: string): Promise<void> {
   await clickIntoEditor(page);
@@ -166,9 +167,11 @@ test("a card stays under its line through edits at that line", async ({ page }) 
   await underFirstLine();
 });
 
-test("with reduced motion a card folds and opens without easing", async ({ page }) => {
+test("with reduced motion a card folds and opens without easing, unless interface.motion is full", async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await createAcpSession(page, "inline-reply-still");
+  const surface = await createAcpSession(page, "inline-reply-still");
   await openFile(page, "notes.txt");
   await askAboutFirstLine(page, "why this line");
   const card = page.locator("[data-inline-reply]");
@@ -187,6 +190,9 @@ test("with reduced motion a card folds and opens without easing", async ({ page 
   await head.click();
   await expect(head).toHaveAttribute("aria-expanded", "true");
   expect(new Set(await easing())).toEqual(new Set(["0s"]));
+
+  await workflowTool(surface, "setSetting", { key: "interface.motion", value: "full" });
+  await expect.poll(async () => new Set(await easing())).toEqual(new Set(["0.12s, 0s"]));
 });
 
 test("a card folds to its question, takes a follow-up, and answers to its commands", async ({

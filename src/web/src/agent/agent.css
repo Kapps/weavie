@@ -995,16 +995,14 @@ a:has(> .agent-path-dir) {
   animation: weavie-spin 0.9s linear infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .agent-card-content,
-  .agent-card-content.collapsed,
-  .agent-disclosure-icon > svg {
-    transition: none;
-  }
+:root[data-motion="reduced"] .agent-card-content,
+:root[data-motion="reduced"] .agent-card-content.collapsed,
+:root[data-motion="reduced"] .agent-disclosure-icon > svg {
+  transition: none;
+}
 
-  .agent-working-spinner {
-    animation: none;
-  }
+:root[data-motion="reduced"] .agent-working-spinner {
+  animation: none;
 }
 
 .agent-working-time {

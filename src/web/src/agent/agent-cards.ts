@@ -1,8 +1,11 @@
-import type { ClientSession } from "../bridge";
+import type { Accessor } from "solid-js";
+import { createStore, reconcile, type SetStoreFunction } from "solid-js/store";
+import type { AgentPaneUpdate, ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
 import { runCommandInSessionWithFeedback, runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
-import type { AgentCardRef } from "../editor/tab-entry";
+import { type AgentCardRef, cardTabPath } from "../editor/tab-entry";
+import { dashboardIdOf } from "./AgentPaneBlocks";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { ownOnFocus } from "./agent-command-owner";
 
@@ -64,12 +67,76 @@ export const openCard = (card: AgentCardRef): Promise<unknown> =>
 export const openCardTitle = (): string =>
   `Open Card in Tab${liveKeyHint(CommandIds.openAgentCard)}`;
 
-/** Records `card` collapsed or expanded, in the session's history. */
+// Per session, by card: the collapse the user last pressed, and how many presses the host has yet to record.
+interface Press {
+  collapsed: boolean;
+  unrecorded: number;
+}
+type Presses = [
+  Record<string, Press | undefined>,
+  SetStoreFunction<Record<string, Press | undefined>>,
+];
+const presses = new WeakMap<ClientSession, Presses>();
+const pressesOf = (session: ClientSession): Presses => {
+  let held = presses.get(session);
+  if (held === undefined) {
+    held = createStore<Record<string, Press | undefined>>({});
+    presses.set(session, held);
+  }
+  return held;
+};
+
+/** Whether `card` is collapsed: the user's last press until the host records every press, then `recorded`. */
+export function cardCollapsed(
+  session: ClientSession,
+  card: CollapsibleCard,
+  recorded: Accessor<boolean>,
+): Accessor<boolean> {
+  const [pressed] = pressesOf(session);
+  const key = cardTabPath(card);
+  return () => pressed[key]?.collapsed ?? recorded();
+}
+
+/** The card a live pane message records a collapse of, if it is one. */
+function recordedCard(message: AgentPaneUpdate): CollapsibleCard | null {
+  const conversationId = message.conversationId ?? null;
+  if (message.type === "side-conversation-collapsed")
+    return conversationId === null ? null : { kind: "aside", conversationId };
+  if (message.type === "dashboard-collapsed")
+    return { kind: "dashboard", conversationId, dashboardId: dashboardIdOf(message.itemId!) };
+  if (message.type === "block-collapsed")
+    return { kind: "walkthrough", conversationId, blockId: message.blockId! };
+  return null;
+}
+
+/** Counts a collapse the host recorded against the presses still waiting on it. */
+export function noteCardRecorded(session: ClientSession, message: AgentPaneUpdate): void {
+  const card = recordedCard(message);
+  if (card === null) return;
+  const [pressed, setPressed] = pressesOf(session);
+  const key = cardTabPath(card);
+  const press = pressed[key];
+  if (press !== undefined)
+    setPressed(
+      key,
+      press.unrecorded > 1 ? { ...press, unrecorded: press.unrecorded - 1 } : undefined,
+    );
+}
+
+/** Forgets every press, for a transcript fetched again whole, which holds whatever the host recorded. */
+export function forgetCardPresses(session: ClientSession): void {
+  pressesOf(session)[1](reconcile({}));
+}
+
+/** Collapses or expands `card` on this page at once, and records it in the session's history. */
 export function setCardCollapsed(
   session: ClientSession,
   card: CollapsibleCard,
   collapsed: boolean,
 ): void {
+  const [pressed, setPressed] = pressesOf(session);
+  const key = cardTabPath(card);
+  setPressed(key, { collapsed, unrecorded: (pressed[key]?.unrecorded ?? 0) + 1 });
   session.feature("agent").publish("setCardCollapsed", {
     conversationId: card.conversationId,
     dashboardId: card.kind === "dashboard" ? card.dashboardId : null,

@@ -8,7 +8,7 @@ import { AgentCardOpenButton } from "../AgentCardOpenButton";
 import { AgentMarkdown } from "../AgentMarkdown";
 import type { AgentBlockTranscriptEntry } from "../AgentPaneTranscriptTypes";
 import { hasPendingRequest } from "../AgentPendingRequests";
-import { openCard, ownCardOnFocus, setCardCollapsed } from "../agent-cards";
+import { cardCollapsed, openCard, ownCardOnFocus, setCardCollapsed } from "../agent-cards";
 import { agentBlock } from "../block-store";
 import { CollapsibleCardContent } from "../CollapsibleCardContent";
 import { StopRow } from "./WalkthroughStop";
@@ -28,7 +28,7 @@ export function WalkthroughCard(props: {
     blockId,
   } as const;
   const walkthrough = () => agentBlock(props.session, props.entry.block.key)?.block.walkthrough;
-  const collapsed = () => props.entry.asideCollapsed === true;
+  const collapsed = cardCollapsed(props.session, card, () => props.entry.asideCollapsed === true);
   const toggle = () => setCardCollapsed(props.session, card, !collapsed());
   const own = ownCardOnFocus(() => ({ session: props.session, card, toggle }));
   // A question asked here that waits on the user, for the row that opens the tab at its card.

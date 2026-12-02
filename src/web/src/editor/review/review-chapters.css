@@ -56,10 +56,9 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+:root[data-motion="reduced"]
   .unified-review-header:has(.review-order-switch [aria-busy="true"])::after {
-    animation: none;
-  }
+  animation: none;
 }
 
 .unified-review-map-file.chapter-start {

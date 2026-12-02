@@ -9,6 +9,9 @@ import type {
 } from "./AgentPaneTranscriptTypes";
 
 const dashboardPrefix = "dashboard:";
+
+/** The dashboard id a dashboard row's item id names. */
+export const dashboardIdOf = (itemId: string): string => itemId.slice(dashboardPrefix.length);
 const labels = { chart: "Chart", table: "Table", finding: "Finding", walkthrough: "Walkthrough" };
 
 /** Whether `entry` is a card a user can open and collapse. */
@@ -102,7 +105,7 @@ export class AgentPaneBlocks {
       return [card];
     }
     const parent = message.parentItemId?.startsWith(dashboardPrefix) ? message.parentItemId : null;
-    const block = blockEntry(message, sequence, parent?.slice(dashboardPrefix.length) ?? null);
+    const block = blockEntry(message, sequence, parent === null ? null : dashboardIdOf(parent));
     if (parent === null) return [block];
     const card = this.cards.get(parent);
     if (card !== undefined) card.asideEntries.push(block);
@@ -150,7 +153,7 @@ function dashboardCard(
   sequence: number,
   members: AgentTranscriptEntry[],
 ): Card {
-  const dashboardId = message.itemId!.slice(dashboardPrefix.length);
+  const dashboardId = dashboardIdOf(message.itemId!);
   return {
     ...entry(message, sequence, "dashboard", "assistant", "Dashboard", null),
     ...inConversation(message),

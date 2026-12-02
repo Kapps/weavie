@@ -24,8 +24,6 @@
   background: color-mix(in srgb, var(--accent) 18%, var(--bg));
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .weavie-revising {
-    animation: none;
-  }
+:root[data-motion="reduced"] .weavie-revising {
+  animation: none;
 }

@@ -24,6 +24,7 @@ import {
 import { AgentPaneAccumulator } from "./AgentPaneAccumulator";
 import type { AgentPaneConversationRows } from "./AgentPaneConversationRows";
 import { type AgentPaneModel, createAgentPaneModel } from "./AgentPaneModel";
+import { forgetCardPresses, noteCardRecorded } from "./agent-cards";
 import { agentDisplay } from "./agent-display";
 import { clearBlocks, putBlocks } from "./block-store";
 import { clearReplyComposers, setComposerDraft } from "./composer-store";
@@ -174,6 +175,9 @@ function createHistory(session: ClientSession) {
         }
       }
     model.publish(rows, changes);
+    // After the model, so a press gives way only once the card reads what the host recorded.
+    if (changes.length === 0) forgetCardPresses(session);
+    else for (const message of changes) noteCardRecorded(session, message);
   };
   const load = (rows: AgentPaneConversationRows): void => {
     applyNewDrafts(rows.messages);
@@ -210,6 +214,7 @@ function createHistory(session: ClientSession) {
     appliedDrafts = 0;
     clearBlocks(session);
     clearReplyComposers(session);
+    forgetCardPresses(session);
     accumulator.reset("pane", () => model.reset());
     startHistory();
   }

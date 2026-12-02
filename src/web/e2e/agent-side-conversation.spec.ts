@@ -205,3 +205,41 @@ test("a closed BTW keeps an open finding comment and recovers a send refused aft
     ),
   ).toEqual([sent]);
 });
+
+test("a BTW collapses and expands at a press, before the host records it, and follows the host once it agrees", async ({
+  openPanes,
+}) => {
+  const { body, host, session } = await openPanes({ "btw-collapse": agentTurns(1) });
+  host.publishAgentPane(session.address, {
+    ...side,
+    turnId: "1",
+    type: "side-conversation-started",
+    status: "forking",
+    text: "Side question",
+  });
+  const aside = body.locator(".agent-aside");
+  const collapse = aside.getByRole("button", { name: "Collapse BTW", exact: true });
+  const expand = aside.getByRole("button", { name: "Expand BTW", exact: true });
+  const recorded = (status: "collapsed" | "expanded"): void =>
+    host.publishAgentPane(session.address, {
+      ...side,
+      turnId: "1",
+      type: "side-conversation-collapsed",
+      status,
+    });
+  const sent = () => host.received.filter((message) => message.name === "setCardCollapsed").length;
+
+  // The host never answers these presses until told to, so the card moves on the press alone.
+  await collapse.click();
+  await expect(expand).toBeVisible();
+  await expand.click();
+  await expect(collapse).toBeVisible();
+  expect(sent()).toBe(2);
+  // The echo of the first press doesn't fold the card the second press opened.
+  recorded("collapsed");
+  recorded("expanded");
+  await expect(collapse).toBeVisible();
+  // Once the host agrees, a change it records elsewhere shows.
+  recorded("collapsed");
+  await expect(expand).toBeVisible();
+});

@@ -1020,6 +1020,7 @@ export const MOCK_DEVICE_SETTINGS: Record<string, unknown> = {
   // Git and spelling use real Core services in functional tests; this transport-only host serves neither.
   editorOptions: mockEditorOptions({}),
   theme: { mode: "system", light: { id: "weavie-light" }, dark: { id: "weavie-dark" } },
+  motion: { motion: "system" },
   agentDisplay: {
     replyStartOffset: 0.5,
     thoughtDisplay: "collapsed",
@@ -1032,6 +1033,7 @@ const BOOTSTRAP_GLOBALS: Record<string, unknown> = {
   __WEAVIE_NOTIFICATIONS__: MOCK_DEVICE_SETTINGS.notifications,
   __WEAVIE_EDITOR_OPTIONS__: MOCK_DEVICE_SETTINGS.editorOptions,
   __WEAVIE_THEME__: MOCK_DEVICE_SETTINGS.theme,
+  __WEAVIE_MOTION__: MOCK_DEVICE_SETTINGS.motion,
   __WEAVIE_AGENT_DISPLAY__: MOCK_DEVICE_SETTINGS.agentDisplay,
   __WEAVIE_COMMANDS__: [],
   __WEAVIE_KEYBINDINGS__: [],

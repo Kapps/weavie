@@ -83,14 +83,13 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .toast {
-    animation: none;
-    transition: opacity 120ms ease;
-  }
-  .toast.leaving {
-    transform: none;
-  }
+:root[data-motion="reduced"] .toast {
+  animation: none;
+  transition: opacity 120ms ease;
+}
+
+:root[data-motion="reduced"] .toast.leaving {
+  transform: none;
 }
 
 .toast-error {
@@ -117,10 +116,8 @@
   animation: weavie-spin 0.7s linear infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .toast-spinner {
-    animation: none;
-  }
+:root[data-motion="reduced"] .toast-spinner {
+  animation: none;
 }
 
 .toast-msg {

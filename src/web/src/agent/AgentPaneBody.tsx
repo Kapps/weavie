@@ -71,7 +71,7 @@ export function AgentPaneBody(props: {
         pendingLegacyImageCount={props.model.pendingLegacyImageCount()}
         session={props.model.session}
         turnActive={props.model.turnActive()}
-        turnStartedAt={props.model.turnStartedAt()}
+        working={props.model.working()}
         onSubmitted={() => jumpToLatest()}
       />
     </>

@@ -99,8 +99,7 @@ export function AgentPane(props: {
             compact
             interruptHint={false}
             pendingKind={props.model.pendingRequestKind()}
-            turnActive={props.model.turnActive()}
-            turnStartedAt={props.model.turnStartedAt()}
+            working={props.model.working()}
           />
           <AgentStatusLine compact session={props.model.session} />
         </Show>

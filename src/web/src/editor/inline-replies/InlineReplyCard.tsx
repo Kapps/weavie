@@ -90,8 +90,7 @@ export function InlineReplyCard(props: {
               compact={false}
               interruptHint={false}
               pendingKind={pane()?.pendingRequestKind() ?? null}
-              turnActive={true}
-              turnStartedAt={pane()?.turnStartedAt() ?? null}
+              working={{ card: null, startedAt: pane()?.turnStartedAt() ?? null }}
             />
           </Match>
           <Match when={queued()}>

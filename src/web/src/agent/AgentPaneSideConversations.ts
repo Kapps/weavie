@@ -5,6 +5,8 @@ export interface SideConversationState {
   active: boolean;
   failed: boolean;
   replyable: boolean;
+  /** When the running turn began, or null with none running or no time recorded. */
+  startedAt: number | null;
 }
 
 export function sideConversationState(messages: readonly AgentPaneUpdate[]): SideConversationState {
@@ -14,6 +16,7 @@ export function sideConversationState(messages: readonly AgentPaneUpdate[]): Sid
   let sawTurn = false;
   let terminal = false;
   let terminalFailed = false;
+  let startedAt: number | null = null;
   const activeItems = new Set<string>();
   const pendingRequests = new Set<string>();
   for (const message of messages) {
@@ -27,10 +30,12 @@ export function sideConversationState(messages: readonly AgentPaneUpdate[]): Sid
       terminalFailed = message.type === "side-conversation-failed";
     } else if (message.type === "turn-started") {
       foregroundActive = true;
+      startedAt = message.startedAtMs ?? null;
       latestTurnFailed = false;
       sawTurn = true;
     } else if (message.type === "turn-completed") {
       foregroundActive = false;
+      startedAt = null;
       latestTurnFailed = message.status === "failed" || message.status === "refusal";
       sawTurn = true;
     }
@@ -60,6 +65,7 @@ export function sideConversationState(messages: readonly AgentPaneUpdate[]): Sid
     active,
     failed: terminalFailed || (!active && latestTurnFailed),
     replyable: !terminal,
+    startedAt,
   };
 }
 
@@ -110,6 +116,7 @@ export function sideConversationEntry(
     asideCollapsed: collapse?.status === "collapsed",
     asideEntries: project(childMessages),
     asideReplyable: state.replyable,
+    asideStartedAt: state.startedAt,
     conversationId: first.conversationId!,
     detailCount: 0,
     details: [],

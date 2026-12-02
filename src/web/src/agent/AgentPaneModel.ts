@@ -54,6 +54,8 @@ export interface AgentPaneModel {
   readonly transcript: Accessor<AgentTranscriptSnapshot>;
   readonly turnActive: Accessor<boolean>;
   readonly turnStartedAt: Accessor<number | null>;
+  /** What is working: main's turn, or the newest working side conversation when main is idle. */
+  readonly working: Accessor<AgentWorking | null>;
   conversation(id: string): AgentTranscriptEntry | undefined;
   /** Dashboard `dashboardId`'s card in one conversation, tracked reactively. */
   dashboard(conversationId: string | null, dashboardId: string): AgentTranscriptEntry | undefined;
@@ -94,6 +96,12 @@ export interface MutableAgentPaneModel extends AgentPaneModel {
   reset(): void;
 }
 
+/** Work in progress in a pane; `card` names the side conversation doing it, null for main's turn. */
+export interface AgentWorking {
+  readonly card: string | null;
+  readonly startedAt: number | null;
+}
+
 export function createAgentPaneModel(
   session: ClientSession,
   thoughtDisplay: Accessor<ThoughtDisplay>,
@@ -112,6 +120,10 @@ export function createAgentPaneModel(
   const [request, setRequest] = createSignal<PendingRequest | null>(null);
   const [interruptible, setInterruptible] = createSignal(false);
   const [turnStartedAt, setTurnStartedAt] = createSignal<number | null>(null);
+  const [working, setWorking] = createSignal<AgentWorking | null>(null, {
+    equals: (a, b) =>
+      a === b || (a !== null && b !== null && a.card === b.card && a.startedAt === b.startedAt),
+  });
   const [subagents, setSubagents] = createSignal<readonly AgentTranscriptEntry[]>([]);
   const [questions, setQuestions] = createSignal<readonly WalkthroughQuestion[]>([], {
     equals: (a, b) =>
@@ -240,6 +252,21 @@ export function createAgentPaneModel(
     }
   };
 
+  const workingCard = (): AgentWorking | null => {
+    let newest: ConversationRows | undefined;
+    for (const key of active) {
+      const scope = source.get(key);
+      if (
+        scope.marker?.type === "side-conversation-started" &&
+        scope.markerIndex > (newest?.markerIndex ?? -1)
+      )
+        newest = scope;
+    }
+    if (newest === undefined) return null;
+    const card = viewFor(newest).card()!;
+    return { card: card.label, startedAt: card.asideStartedAt ?? null };
+  };
+
   const apply = (
     rows: AgentPaneConversationRows,
     changes: AgentPaneUpdate[],
@@ -300,6 +327,7 @@ export function createAgentPaneModel(
         setRequest(latest?.request ?? null);
       }
       setInterruptible(active.size > 0);
+      setWorking(main.active ? { card: null, startedAt: main.startedAt } : workingCard());
       if (outputChanged) setLatestOutput((count) => count + 1);
       findingNavigation.sync(live);
       const { entries, latestResultIndex } = main.transcript();
@@ -364,6 +392,7 @@ export function createAgentPaneModel(
     pendingLegacyImageCount,
     session,
     turnStartedAt,
+    working,
     transcript: main.transcript,
     turnActive: () => main.transcript().turnActive,
     pendingRequestKind: () => request()?.kind ?? null,

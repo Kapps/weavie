@@ -107,6 +107,18 @@ for (const { primaryRunning, prompt } of [
   });
 }
 
+test("the working line names a side conversation that works while main is idle", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "acp-side-working");
+  await submitAcpDraft(surface, "/btw hold");
+  const working = surface.locator("[data-agent-composer] .agent-working");
+  await expect(working.locator(".agent-working-label")).toHaveText("Working");
+  await expect(working.locator(".agent-working-card")).toHaveText("BTW");
+  await surface.locator(".agent-aside").getByRole("button", { name: "Stop" }).click();
+  await expect(working).toHaveCount(0);
+});
+
 test("BTW stays at its creation point and collapse state through later primary output, side replies, and reopening", async ({
   page,
 }) => {

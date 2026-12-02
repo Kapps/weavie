@@ -1009,10 +1009,18 @@ a:has(> .agent-path-dir) {
   font-variant-numeric: tabular-nums;
 }
 
+.agent-working-card {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .agent-working-hint {
   color: var(--dim);
 }
 
+.agent-working-card::before,
 .agent-working-hint::before {
   content: "·";
   margin-right: 7px;

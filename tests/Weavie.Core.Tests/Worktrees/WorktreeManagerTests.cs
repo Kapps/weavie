@@ -115,7 +115,6 @@ public sealed class WorktreeManagerTests : IDisposable {
 	public async Task Attach_MissingBranch_Throws() {
 		var (manager, _, _) = NewManager();
 
-		// Attach requires the branch to already exist (inverse of Create's guard).
 		await Assert.ThrowsAsync<InvalidOperationException>(() => manager.AttachAsync("nope", "acp"));
 	}
 
@@ -553,6 +552,11 @@ public sealed class WorktreeManagerTests : IDisposable {
 
 		public Task<string?> RemoteBranchCommitAsync(string repositoryDirectory, string remote, string branch, CancellationToken ct = default) =>
 			Task.FromResult<string?>(null);
+
+		public Task FetchBranchAsync(string repositoryDirectory, string remote, string branch, CancellationToken ct = default) => Task.CompletedTask;
+
+		public Task<IReadOnlyList<string>> ListRemotesAsync(string directory, CancellationToken ct = default) =>
+			Task.FromResult<IReadOnlyList<string>>([]);
 
 		public Task CreateBranchAsync(string repositoryDirectory, string branch, string sha, CancellationToken ct = default) => Task.CompletedTask;
 

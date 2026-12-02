@@ -175,6 +175,65 @@ public sealed class WorktreeIntegrationTests : IDisposable {
 		Assert.NotNull(manager.Registry.FindByBranch("existing"));
 	}
 
+	// A clone of the test repo, whose origin then gains `branch`: the clone has no local branch of that name.
+	private string CloneThenAddRemoteBranch(string branch, bool fetched) {
+		string clone = _root.Combine("clone");
+		TempGitRepo.Run(_root.Path, "clone", "--quiet", _repo, clone);
+		TempGitRepo.Run(_repo, "branch", branch, "main");
+		if (fetched) {
+			TempGitRepo.Run(clone, "fetch", "--quiet");
+		}
+
+		return clone;
+	}
+
+	private WorktreeManager NewManager(string repo) => new(
+		_git,
+		new WorktreeRegistry(new LocalFileSystem(), _root.Combine("clone-worktrees.json")),
+		repo,
+		_root.Combine("clone-worktrees"),
+		NullWorktreeProvisioner.Instance);
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task Attach_BranchOnlyOnTheRemote_CreatesALocalBranchTrackingIt(bool fetched) {
+		string clone = CloneThenAddRemoteBranch("teammate", fetched);
+
+		var (record, created) = await NewManager(clone).AttachAsync("teammate", "acp");
+
+		Assert.True(created);
+		Assert.Equal("teammate", await _git.GetCurrentBranchAsync(record.Path));
+		Assert.Equal("origin/teammate", TempGitRepo.Run(record.Path, "rev-parse", "--abbrev-ref", "@{upstream}").Trim());
+		Assert.Equal(TempGitRepo.Run(_repo, "rev-parse", "teammate"), TempGitRepo.Run(record.Path, "rev-parse", "HEAD"));
+	}
+
+	[Fact]
+	public async Task Attach_BranchOnSeveralRemotes_Throws() {
+		string clone = CloneThenAddRemoteBranch("teammate", fetched: false);
+		TempGitRepo.Run(clone, "remote", "add", "fork", _repo);
+
+		var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => NewManager(clone).AttachAsync("teammate", "acp"));
+
+		Assert.Contains("fork, origin", ex.Message, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task Attach_BranchNowhere_Throws() {
+		string clone = CloneThenAddRemoteBranch("teammate", fetched: false);
+
+		await Assert.ThrowsAsync<InvalidOperationException>(() => NewManager(clone).AttachAsync("nope", "acp"));
+	}
+
+	[Fact]
+	public async Task ListBranches_NamesAFetchedRemoteBranchOnce() {
+		string clone = CloneThenAddRemoteBranch("teammate", fetched: true);
+
+		var branches = await _git.ListBranchesAsync(clone);
+
+		Assert.Equal(["main", "teammate"], branches);
+	}
+
 	[Fact]
 	public async Task Attach_BranchCheckedOutElsewhere_Throws() {
 		var manager = NewManager();

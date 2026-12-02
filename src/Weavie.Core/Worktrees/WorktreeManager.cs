@@ -64,7 +64,8 @@ public sealed class WorktreeManager {
 
 	/// <summary>
 	/// Creates a provider-bound worktree on the existing branch <paramref name="branch"/>, records it, and returns
-	/// the record and whether it was created now. A recorded worktree git has on that branch is returned as it is.
+	/// the record and whether it was created now. A recorded worktree git has on that branch is returned as it is,
+	/// and a branch only a remote has is fetched into a local branch that tracks it.
 	/// </summary>
 	public async Task<(WorktreeRecord Record, bool Created)> AttachAsync(string branch, string agentProviderId, CancellationToken ct = default) {
 		ArgumentException.ThrowIfNullOrEmpty(branch);
@@ -74,12 +75,15 @@ public sealed class WorktreeManager {
 			return (existing, false);
 		}
 
-		if (!await _git.BranchExistsAsync(_repositoryRoot, branch, ct).ConfigureAwait(false)) {
-			throw new InvalidOperationException($"Branch '{branch}' doesn't exist; pick an existing branch or create a new one.");
+		string path = AllocatePath(branch);
+		if (await _git.BranchExistsAsync(_repositoryRoot, branch, ct).ConfigureAwait(false)) {
+			await _git.AttachWorktreeAsync(_repositoryRoot, path, branch, ct).ConfigureAwait(false);
+		} else {
+			string remote = await RemoteHoldingAsync(branch, ct).ConfigureAwait(false);
+			await _git.FetchBranchAsync(_repositoryRoot, remote, branch, ct).ConfigureAwait(false);
+			await _git.AddWorktreeAsync(_repositoryRoot, path, branch, $"refs/remotes/{remote}/{branch}", ct).ConfigureAwait(false);
 		}
 
-		string path = AllocatePath(branch);
-		await _git.AttachWorktreeAsync(_repositoryRoot, path, branch, ct).ConfigureAwait(false);
 		var record = new WorktreeRecord {
 			Branch = branch,
 			Path = PathIdentity.Normalize(path),
@@ -88,6 +92,22 @@ public sealed class WorktreeManager {
 		};
 		Registry.Add(record);
 		return (record, true);
+	}
+
+	// Git's own rule for a branch named without its remote: exactly one remote may hold it.
+	private async Task<string> RemoteHoldingAsync(string branch, CancellationToken ct) {
+		List<string> holders = [];
+		foreach (string remote in await _git.ListRemotesAsync(_repositoryRoot, ct).ConfigureAwait(false)) {
+			if (await _git.RemoteBranchCommitAsync(_repositoryRoot, remote, branch, ct).ConfigureAwait(false) is not null) {
+				holders.Add(remote);
+			}
+		}
+
+		return holders switch {
+			[string only] => only,
+			[] => throw new InvalidOperationException($"Branch '{branch}' doesn't exist here or on a remote; pick an existing branch or create a new one."),
+			_ => throw new InvalidOperationException($"Branch '{branch}' is on several remotes ({string.Join(", ", holders)}); check it out with git first."),
+		};
 	}
 
 	// Git owns which branch a worktree has checked out; a record follows it whenever git is asked.

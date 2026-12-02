@@ -1,5 +1,5 @@
-import { MessageSquare } from "lucide-solid";
-import { type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
+import { ChevronDown, ChevronUp, MessageSquare } from "lucide-solid";
+import { For, type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
 import type { AgentBlock, ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
 import { runCommandInSessionWithFeedback } from "../commands/registry";
@@ -24,6 +24,22 @@ import "./agent-findings.css";
 
 const SKIN = "agent-entry agent-finding";
 const COMMENT = "Comment on Finding";
+const STEPS = [
+  {
+    direction: -1,
+    command: CommandIds.previousAgentFinding,
+    label: "Previous Finding",
+    edge: "First finding",
+    icon: ChevronUp,
+  },
+  {
+    direction: 1,
+    command: CommandIds.nextAgentFinding,
+    label: "Next Finding",
+    edge: "Last finding",
+    icon: ChevronDown,
+  },
+] as const;
 
 /** A pin or correction opens the latest finding at that row in the transcript. */
 export function AgentFindingEntry(props: {
@@ -169,19 +185,48 @@ function FindingCard(props: {
       toggleName={navigation ? "Toggle Finding Evidence" : null}
       toggleHint={navigation ? liveKeyHint(CommandIds.toggleAgentFinding) : ""}
       actions={
-        <button
-          type="button"
-          class="ui-icon-button"
-          disabled={target.unavailable() !== null}
-          title={target.unavailable() ?? COMMENT + liveKeyHint(CommandIds.commentAgentFinding)}
-          aria-label={COMMENT}
-          ref={commentButton}
-          onClick={comment}
-        >
-          <span class="ui-icon">
-            <MessageSquare aria-hidden="true" />
-          </span>
-        </button>
+        <>
+          <Show when={navigation}>
+            {(nav) => (
+              <For each={STEPS}>
+                {(step) => (
+                  <button
+                    type="button"
+                    class="ui-icon-button"
+                    disabled={nav().edge(props.entry.id, step.direction)}
+                    title={
+                      nav().edge(props.entry.id, step.direction)
+                        ? step.edge
+                        : step.label + liveKeyHint(step.command)
+                    }
+                    aria-label={step.label}
+                    onClick={() => {
+                      nav().select(props.entry.id);
+                      void runCommandInSessionWithFeedback(props.session, step.command);
+                    }}
+                  >
+                    <span class="ui-icon">
+                      <step.icon aria-hidden="true" />
+                    </span>
+                  </button>
+                )}
+              </For>
+            )}
+          </Show>
+          <button
+            type="button"
+            class="ui-icon-button"
+            disabled={target.unavailable() !== null}
+            title={target.unavailable() ?? COMMENT + liveKeyHint(CommandIds.commentAgentFinding)}
+            aria-label={COMMENT}
+            ref={commentButton}
+            onClick={comment}
+          >
+            <span class="ui-icon">
+              <MessageSquare aria-hidden="true" />
+            </span>
+          </button>
+        </>
       }
       onOwn={select}
       data={{

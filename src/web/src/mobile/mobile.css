@@ -166,6 +166,7 @@
   }
 
   .app.compact .agent-working-compact .agent-working-label,
+  .app.compact .agent-working-compact .agent-working-dot,
   .app.compact .agent-working-compact .agent-working-card {
     position: absolute;
     width: 1px;

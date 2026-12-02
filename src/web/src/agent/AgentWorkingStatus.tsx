@@ -1,5 +1,6 @@
 import { type JSX, Show } from "solid-js";
-import { liveKeyLabel } from "../commands/keys-live";
+import { liveKeyHint, liveKeyLabel } from "../commands/keys-live";
+import { dispatchCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import type { AgentWorking } from "./AgentPaneModel";
 import { liveNow } from "./live-clock";
@@ -36,7 +37,19 @@ export function AgentWorkingStatus(props: {
           {label()}
         </span>
         <Show when={props.working?.card}>
-          {(card) => <span class="agent-working-card">{card()}</span>}
+          {(card) => (
+            <>
+              <span class="agent-working-dot" aria-hidden="true" />
+              <button
+                type="button"
+                class="agent-working-card"
+                title={`Jump to Working Card${liveKeyHint(CommandIds.agentJumpToWorking)}`}
+                onClick={() => void dispatchCommand(CommandIds.agentJumpToWorking)}
+              >
+                {card()}
+              </button>
+            </>
+          )}
         </Show>
         <Show when={startedAt() !== null}>
           <span class="agent-working-time">{elapsed()}</span>

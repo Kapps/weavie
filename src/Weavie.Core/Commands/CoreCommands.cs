@@ -154,6 +154,9 @@ public static partial class CoreCommands {
 	/// <summary>Jumps to the latest structured-agent activity and resumes following it.</summary>
 	public const string AgentJumpToLatest = "weavie.agent.jumpToLatest";
 
+	/// <summary>Scrolls the agent pane to the card whose conversation is working while main is idle.</summary>
+	public const string AgentJumpToWorking = "weavie.agent.jumpToWorking";
+
 	/// <summary>Collapses or expands one card of the agent pane: a named one, or the one last pressed or focused.</summary>
 	public const string ToggleAgentAside = "weavie.agent.toggleAside";
 
@@ -1216,6 +1219,16 @@ public static partial class CoreCommands {
 			Description = "Jump to the latest agent activity and resume following new output.",
 			Aliases = ["jump to latest", "latest activity", "scroll to bottom", "follow agent"],
 			DefaultKeybindings = [new CommandKeybinding { Key = "alt+down" }],
+			When = "agentFocused",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = AgentJumpToWorking,
+			Title = "Jump to Working Card",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Scroll the agent pane to the card that is working while the main conversation is idle.",
+			Aliases = ["working card", "running step", "workflow step", "what is running"],
 			When = "agentFocused",
 		});
 

@@ -114,8 +114,17 @@ test("the working line names a side conversation that works while main is idle",
   await submitAcpDraft(surface, "/btw hold");
   const working = surface.locator("[data-agent-composer] .agent-working");
   await expect(working.locator(".agent-working-label")).toHaveText("Working");
-  await expect(working.locator(".agent-working-card")).toHaveText("BTW");
-  await surface.locator(".agent-aside").getByRole("button", { name: "Stop" }).click();
+  const card = working.getByRole("button", { name: "BTW" });
+  const aside = surface.locator(".agent-aside");
+  await page.setViewportSize({ width: 900, height: 420 });
+  for (const prompt of ["one", "two", "three"]) {
+    await submitAcpDraft(surface, prompt);
+    await expect(surface).toContainText(`echo: ${prompt}`);
+  }
+  await expect(aside).not.toBeInViewport();
+  await card.click();
+  await expect(aside).toBeInViewport();
+  await aside.getByRole("button", { name: "Stop" }).click();
   await expect(working).toHaveCount(0);
 });
 

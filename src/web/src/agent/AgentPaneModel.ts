@@ -99,6 +99,8 @@ export interface MutableAgentPaneModel extends AgentPaneModel {
 /** Work in progress in a pane; `card` names the side conversation doing it, null for main's turn. */
 export interface AgentWorking {
   readonly card: string | null;
+  /** The main transcript's row holding that card. */
+  readonly entryId: string | null;
   readonly startedAt: number | null;
 }
 
@@ -122,7 +124,12 @@ export function createAgentPaneModel(
   const [turnStartedAt, setTurnStartedAt] = createSignal<number | null>(null);
   const [working, setWorking] = createSignal<AgentWorking | null>(null, {
     equals: (a, b) =>
-      a === b || (a !== null && b !== null && a.card === b.card && a.startedAt === b.startedAt),
+      a === b ||
+      (a !== null &&
+        b !== null &&
+        a.card === b.card &&
+        a.entryId === b.entryId &&
+        a.startedAt === b.startedAt),
   });
   const [subagents, setSubagents] = createSignal<readonly AgentTranscriptEntry[]>([]);
   const [questions, setQuestions] = createSignal<readonly WalkthroughQuestion[]>([], {
@@ -264,7 +271,13 @@ export function createAgentPaneModel(
     }
     if (newest === undefined) return null;
     const card = viewFor(newest).card()!;
-    return { card: card.label, startedAt: card.asideStartedAt ?? null };
+    let row = newest;
+    while (row.container !== null && row.container.key !== "") row = row.container;
+    return {
+      card: card.label,
+      entryId: viewFor(row).linked.id,
+      startedAt: card.asideStartedAt ?? null,
+    };
   };
 
   const apply = (
@@ -327,7 +340,9 @@ export function createAgentPaneModel(
         setRequest(latest?.request ?? null);
       }
       setInterruptible(active.size > 0);
-      setWorking(main.active ? { card: null, startedAt: main.startedAt } : workingCard());
+      setWorking(
+        main.active ? { card: null, entryId: null, startedAt: main.startedAt } : workingCard(),
+      );
       if (outputChanged) setLatestOutput((count) => count + 1);
       findingNavigation.sync(live);
       const { entries, latestResultIndex } = main.transcript();

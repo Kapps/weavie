@@ -308,6 +308,11 @@ export function createAgentPaneScroll(
       );
     register(CommandIds.agentJumpToTurn, jumpToTurn);
     register(CommandIds.agentJumpToLatest, jumpToLatest);
+    register(CommandIds.agentJumpToWorking, () => {
+      const id = model.working()?.entryId ?? null;
+      if (id !== null) revealEntry(id);
+      return id !== null;
+    });
   });
 
   return {

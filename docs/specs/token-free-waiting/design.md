@@ -141,8 +141,10 @@ root, kept-run count) and an `IScriptHost`. Tests build it through one factory.
 - **Folder and environment.** The session's worktree; the host's environment plus the two variables and the PATH
   entry. Stdin is closed.
 - **Saved state.** `armed-scripts.json`: each script's id, name, description, text, interval, time limit, arming
-  turn, state, failure, next run time and kept runs (times, exit code, outcome, output, dropped bytes, calls,
-  wakes), plus `pendingWakes`. Written on arm, stop, run end and wake; a failure and its wake are one write.
+  turn, state, failure, next run time and kept runs (times, exit code, outcome, dropped bytes, calls, wakes), plus
+  `pendingWakes`. Written on arm, stop, run end and wake; a failure and its wake are one write. Each ended run's output
+  is written once to its own file in `armed-scripts.runs/` and deleted when the run is no longer kept, so a save never
+  rewrites output.
 - **Replacing.** Arming a name stops the old script and drops every pending wake of that name. The arm does not wait for the old run:
   the new script's first run waits for the last runner of that name to end, so two runs of one name never overlap,
   a caller that stops waiting changes nothing, and a script can re-arm itself.

@@ -88,8 +88,9 @@ public sealed record ScriptRun {
 	/// <summary>How it ended; null while it runs.</summary>
 	public required ScriptRunOutcome? Outcome { get; init; }
 
-	/// <summary>The last <see cref="ScriptOutputTail.Capacity"/> bytes of its merged output.</summary>
-	public required string Output { get; init; }
+	/// <summary>The last <see cref="ScriptOutputTail.Capacity"/> bytes of its merged output, saved apart from the document.</summary>
+	[JsonIgnore]
+	public string Output { get; init; } = "";
 
 	/// <summary>How many earlier bytes of output were dropped.</summary>
 	public required long DroppedBytes { get; init; }

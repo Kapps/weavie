@@ -17,7 +17,7 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   the main transcript's findings in order, stopping at the first and last. Each move closes the finding you leave
   and opens the selected finding's evidence. Alt+Shift+Enter toggles that evidence.
   With two or more, each main finding's card carries a grey ‹ › pair, Previous and Next, that steps from
-  that card, greyed at the first and last finding. They and the card's evidence button show the
+  that card, faded at the first and last finding. They and the card's evidence button show the
   effective shortcuts on hover. Pressing or focusing a card selects it, as does following a finding mention.
 - **Evidence** is, in this order: a call path, a chart, a table, then the agent's markdown.
 - **A call path** is the code that runs, as numbered frames in the order it runs. A frame shows what runs there

@@ -260,10 +260,8 @@
 }
 
 /* Honor reduced-motion: drop the continuous spin/pulse to a static indicator (status colour still reads). */
-@media (prefers-reduced-motion: reduce) {
-  .session-chip-spinner,
-  .session-status.status-working,
-  .session-status.status-waiting {
-    animation: none;
-  }
+:root[data-motion="reduced"] .session-chip-spinner,
+:root[data-motion="reduced"] .session-status.status-working,
+:root[data-motion="reduced"] .session-status.status-waiting {
+  animation: none;
 }

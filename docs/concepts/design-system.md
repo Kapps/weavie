@@ -193,6 +193,13 @@ flowchart TB
 | Dialog and card action cells | 32, touch 44 |
 | Icon buttons / fields | 20 / 28 |
 
+## Motion
+
+An animation or transition stops under `:root[data-motion="reduced"]`, never under
+`@media (prefers-reduced-motion)`. `src/web/src/motion.ts` sets the attribute from the device setting
+`interface.motion`: `system` (the default) follows the OS reduced-motion preference, `full` always animates and
+`reduced` never does.
+
 ## Cascade layers
 
 `styles.css` opens with `@layer base, ui;`.

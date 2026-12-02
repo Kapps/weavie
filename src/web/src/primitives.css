@@ -176,10 +176,8 @@
     animation: weavie-spin 0.7s linear infinite;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .ui-spinner {
-      animation: none;
-    }
+  :root[data-motion="reduced"] .ui-spinner {
+    animation: none;
   }
 
   /* Related buttons joined into one frame, each sharing an edge with its neighbour. */

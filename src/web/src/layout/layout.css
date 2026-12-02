@@ -58,10 +58,8 @@
   border-top-color: var(--warn);
   animation: weavie-spin 0.7s linear infinite;
 }
-@media (prefers-reduced-motion: reduce) {
-  .connection-spinner {
-    animation: none;
-  }
+:root[data-motion="reduced"] .connection-spinner {
+  animation: none;
 }
 
 /* Pending-update indicator: a compact segment in the status footer showing automatic drain holds. */

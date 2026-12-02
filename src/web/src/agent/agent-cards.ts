@@ -3,8 +3,10 @@ import { liveKeyHint } from "../commands/keys-live";
 import { runCommandInSessionWithFeedback, runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import type { AgentCardRef } from "../editor/tab-entry";
+import { notify } from "../notify/notify";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { ownOnFocus } from "./agent-command-owner";
+import { agentPaneModel } from "./pane-store";
 
 /** A card with a collapsed state, kept in its conversation's history. */
 export type CollapsibleCard = Extract<
@@ -64,17 +66,23 @@ export const openCard = (card: AgentCardRef): Promise<unknown> =>
 export const openCardTitle = (): string =>
   `Open Card in Tab${liveKeyHint(CommandIds.openAgentCard)}`;
 
-/** Records `card` collapsed or expanded, in the session's history. */
+/** Collapses or expands `card` on this page at once, and records it in the session's history. */
 export function setCardCollapsed(
   session: ClientSession,
   card: CollapsibleCard,
   collapsed: boolean,
 ): void {
-  session.feature("agent").publish("setCardCollapsed", {
+  // Sent first, so a send that throws leaves no press waiting on an echo that never comes.
+  const sent = session.feature("agent").request("setCardCollapsed", {
     conversationId: card.conversationId,
     dashboardId: card.kind === "dashboard" ? card.dashboardId : null,
     blockId: card.kind === "walkthrough" ? card.blockId : null,
     collapsed,
+  });
+  const refused = agentPaneModel(session)!.pressCard(card, collapsed);
+  sent.catch((error: unknown) => {
+    refused();
+    notify("error", error instanceof Error ? error.message : String(error));
   });
 }
 

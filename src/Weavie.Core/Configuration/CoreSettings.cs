@@ -380,6 +380,7 @@ public static class CoreSettings {
 		});
 
 		FontSettings.Register(registry);
+		MotionSettings.Register(registry);
 		EditorSettings.Register(registry);
 		ThemeSettings.Register(registry);
 		TestSettings.Register(registry);

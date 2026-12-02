@@ -209,6 +209,7 @@ import { createMobileHistory, type MobilePreview } from "./mobile/mobile-history
 import { createMobileVisualViewportStyle } from "./mobile/mobile-visual-viewport";
 import { createSessionsOpening } from "./mobile/sessions-opening";
 import { useCompactMode } from "./mobile/useCompactMode";
+import { reducedMotion } from "./motion";
 // Session-attention intake (sounds + OS notifications): module-load side effect, like the session store.
 import "./notifications/attention";
 import "./notifications/intake";
@@ -244,7 +245,6 @@ const NATIVE_SHELL = ["win", "mac", "linux"].includes(SHELL?.platform ?? "");
 setContext("nativeShell", NATIVE_SHELL);
 
 const AGENT_PANE_KIND = "terminal:claude";
-const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 // Maps a terminal-backed pane kind ("terminal:claude" / "terminal:shell") to its pane id.
 const paneOf = (kind: string): TermSession => (kind === AGENT_PANE_KIND ? "claude" : "shell");
 
@@ -394,7 +394,7 @@ export default function App(): JSX.Element {
     if (!commit) {
       transition.move.cancel();
     }
-    if (REDUCED_MOTION || transition.progress === progress) {
+    if (reducedMotion() || transition.progress === progress) {
       if (commit) {
         transition.move.commit();
       }

@@ -186,7 +186,7 @@ function FindingCard(props: {
       toggleHint={navigation ? liveKeyHint(CommandIds.toggleAgentFinding) : ""}
       actions={
         <>
-          <Show when={navigation}>
+          <Show when={navigation && navigation.rows().length > 1 ? navigation : undefined}>
             {(nav) => (
               <For each={STEPS}>
                 {(step) => (

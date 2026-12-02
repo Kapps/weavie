@@ -190,6 +190,8 @@ test("a finding takes a comment whole, or on words highlighted in its detail", a
     .getByRole("textbox", { name: "Comment", exact: true });
   const chips = surface.locator("[data-agent-composer] .agent-attachment-selection");
 
+  // A lone finding has nowhere to step.
+  await expect(card.getByRole("button", { name: "Next Finding", exact: true })).toHaveCount(0);
   await card.getByRole("button", { name: "Comment on Finding" }).click();
   await expect(comment).toBeFocused();
   await page.keyboard.type("check the merge first");
@@ -212,13 +214,7 @@ test("a finding takes a comment whole, or on words highlighted in its detail", a
   await page.keyboard.press("Escape");
 
   await expect(page.locator(".agent-working")).toHaveCount(0);
-  // The text's own box, since the pane's New output pill can cover the paragraph's empty end.
-  const detail = await card.locator(".agent-finding-detail p").evaluate((p) => {
-    const range = document.createRange();
-    range.selectNodeContents(p);
-    const { x, y, width, height } = range.getBoundingClientRect();
-    return { x, y, width, height };
-  });
+  const detail = (await card.locator(".agent-finding-detail p").boundingBox())!;
   await page.mouse.move(detail.x + 1, detail.y + detail.height / 2);
   await page.mouse.down();
   await page.mouse.move(detail.x + detail.width - 1, detail.y + detail.height / 2, { steps: 8 });

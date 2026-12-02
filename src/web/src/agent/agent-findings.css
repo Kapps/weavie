@@ -15,7 +15,6 @@
 
 .agent-finding[aria-current="true"] {
   outline: 1px solid var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--agent-block-bg));
 }
 
 .agent-finding-head {
@@ -86,7 +85,7 @@ div.agent-finding-head {
 }
 
 .agent-finding-head:hover > .agent-finding-toggle,
-.agent-finding[data-open] .agent-finding-toggle,
+.agent-finding-head:focus-visible > .agent-finding-toggle,
 .agent-finding-comment:hover,
 .agent-finding-comment:focus-visible {
   border-color: var(--accent);

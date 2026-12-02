@@ -4,9 +4,9 @@ import type { AgentTable } from "../bridge";
 import { AgentTableFilter } from "./AgentTableFilter";
 import {
   type ColumnFilter,
-  cellText,
   commonValues,
   filterActive,
+  filterText,
   noFilter,
   type TableSort,
 } from "./agent-table-model";
@@ -42,7 +42,7 @@ export function AgentTableHead(props: {
       ? []
       : commonValues(
           props.table.rows.map((row) =>
-            cellText(props.table, current.column, row[current.column] ?? null),
+            filterText(props.table, current.column, row[current.column] ?? null),
           ),
           props.filters.get(current.name)?.values ?? [],
           commonValueCount,

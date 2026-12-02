@@ -191,7 +191,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22ch), 1fr));
   margin: 0;
   padding: 10px;
-  background: var(--bar);
+  background: color-mix(in srgb, var(--fg) 5%, var(--agent-block-bg));
   overflow-wrap: anywhere;
 }
 .agent-table-item > .agent-table-details {
@@ -231,7 +231,7 @@
   background: color-mix(in srgb, var(--accent) 12%, var(--bg));
 }
 .agent-table-inspected {
-  background: var(--bar);
+  background: color-mix(in srgb, var(--fg) 5%, var(--agent-block-bg));
 }
 .agent-table-inspected .agent-table-details {
   grid-template-columns: 1fr;

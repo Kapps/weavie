@@ -72,19 +72,18 @@ export function setCardCollapsed(
   card: CollapsibleCard,
   collapsed: boolean,
 ): void {
+  // Sent first, so a send that throws leaves no press waiting on an echo that never comes.
+  const sent = session.feature("agent").request("setCardCollapsed", {
+    conversationId: card.conversationId,
+    dashboardId: card.kind === "dashboard" ? card.dashboardId : null,
+    blockId: card.kind === "walkthrough" ? card.blockId : null,
+    collapsed,
+  });
   const refused = agentPaneModel(session)!.pressCard(card, collapsed);
-  void session
-    .feature("agent")
-    .request("setCardCollapsed", {
-      conversationId: card.conversationId,
-      dashboardId: card.kind === "dashboard" ? card.dashboardId : null,
-      blockId: card.kind === "walkthrough" ? card.blockId : null,
-      collapsed,
-    })
-    .catch((error: unknown) => {
-      refused();
-      notify("error", error instanceof Error ? error.message : String(error));
-    });
+  sent.catch((error: unknown) => {
+    refused();
+    notify("error", error instanceof Error ? error.message : String(error));
+  });
 }
 
 /** What a card is called where its transcript isn't around it: in the strip and on its tab. */

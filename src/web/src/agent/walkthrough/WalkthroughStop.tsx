@@ -12,6 +12,7 @@ import {
   type BlockModel,
   type BuiltBlock,
   createWalkthroughCode,
+  type MoreLines,
   type QuestionCard,
 } from "./walkthrough-code";
 import { codePlace } from "./walkthrough-questions";
@@ -89,6 +90,9 @@ export interface StopContext {
   codeQuestions: (stopId: string, index: number, code: WalkthroughCode) => QuestionCard[];
   openFolds: () => ReadonlySet<string>;
   toggleFold: (key: string) => void;
+  /** The lines loaded around code block `key`. */
+  more: (key: string) => MoreLines;
+  showMore: (key: string, side: keyof MoreLines) => void;
   revealed: (stopId: string) => boolean;
   reveal: (stopId: string) => void;
   actions: Pick<SelectionActions, "clear" | "moved">;
@@ -207,7 +211,8 @@ function CodeBlock(props: {
   let mount!: HTMLDivElement;
   let frame!: HTMLDivElement;
   const [notices, setNotices] = createSignal<readonly string[]>([]);
-  const foldKey = (from: number) => `${props.stopId}/${props.index}/${from}`;
+  const key = `${props.stopId}/${props.index}`;
+  const foldKey = (from: number) => `${key}/${from}`;
   onMount(() => {
     let built: BuiltBlock | null = null;
     let builds = 0;
@@ -233,6 +238,8 @@ function CodeBlock(props: {
               .map((fold) => fold.from),
           ),
         toggleFold: (from) => props.context.toggleFold(foldKey(from)),
+        more: () => props.context.more(key),
+        showMore: (side) => props.context.showMore(key, side),
         questions: () => props.context.codeQuestions(props.stopId, props.index, props.code),
         actions: props.context.actions,
         onSelect: (text, quote, line, point) =>

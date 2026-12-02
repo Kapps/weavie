@@ -13,6 +13,12 @@ public sealed record WorktreeTextFile(string Path, string Text) {
 	/// <summary>The hash a copy of <paramref name="text"/> is kept under: lowercase hex, as saved review hints have it.</summary>
 	public static string HashOf(string text) => TextRevision.Of(text).ToLowerInvariant();
 
+	/// <summary>Lines <paramref name="from"/> to <paramref name="to"/>, less any the file doesn't have, joined by newlines.</summary>
+	public string Span(int from, int to) {
+		int start = Math.Clamp(from - 1, 0, Lines.Length);
+		return string.Join('\n', Lines[start..Math.Clamp(to, start, Lines.Length)]);
+	}
+
 	/// <summary>Why lines <paramref name="from"/> to <paramref name="to"/> can't be cited, or null when the file has them.</summary>
 	public string? LinesProblem(int from, int to) => from >= 1 && to >= from && to <= Lines.Length
 		? null

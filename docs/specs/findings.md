@@ -22,7 +22,9 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 - **A call path** is the code that runs, as numbered frames in the order it runs. A frame shows what runs there
   (its token), one sentence, its file and line, and a flag on the frame the finding turns on. The picked frame
   opens to the lines around it, its own line lit and its token marked, under its path, which opens the file at
-  that line. The flagged frame starts picked; the arrow keys step through the frames.
+  that line. The flagged frame starts picked; the arrow keys step through the frames, and a press on the picked
+  frame closes it, leaving none open. A **More lines** band above and below the excerpt loads the next 20 lines
+  of the file on that side.
 - **The reply** follows the cards and does not repeat them.
 - **A correction** is the same id pinned again, with one sentence on what changed. The card changes in place and
   reads "Updated" until the user's next prompt. Where the agent pinned again, a row shows the
@@ -143,7 +145,8 @@ its turn.
   frame's excerpt at most 8,000, and a cited file at most 2 MiB.
 - A correction's call path and table start from their own picked frame, sort and filters.
 - A frame's excerpt is the file as it stood when pinned. It does not follow later edits; its path opens the file as
-  it is now.
+  it is now. More lines are read from the file as it is now, and only while it still holds the excerpt at the
+  same lines; otherwise nothing loads and an error says the file changed.
 - `readSession` leaves out a finding's chart and table, as it does a chart or table block.
 
 ## Measurements

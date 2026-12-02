@@ -1,11 +1,14 @@
 import type { ClientSession } from "../../bridge";
 import { createSessionOwnedState } from "../../messaging/session-owned-state";
+import type { MoreLines } from "./walkthrough-code";
 
 /** What a walkthrough tab saves with its tab. */
 export interface WalkthroughViewState {
   stopId: string | null;
   read: string[];
   openFolds: string[];
+  /** The lines loaded around each code block, by the block's key. */
+  more: Record<string, MoreLines>;
   revealed: string[];
 }
 
@@ -13,6 +16,7 @@ export const emptyView = (): WalkthroughViewState => ({
   stopId: null,
   read: [],
   openFolds: [],
+  more: {},
   revealed: [],
 });
 

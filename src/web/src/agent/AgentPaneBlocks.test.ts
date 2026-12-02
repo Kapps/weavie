@@ -194,6 +194,37 @@ describe("walkthroughs", () => {
     );
   });
 
+  it("stays collapsed once the host records the press, and expands at the next press", () => {
+    createRoot((dispose) => {
+      const model = createAgentPaneModel(
+        {} as ClientSession,
+        () => "all",
+        () => "all",
+      );
+      let flush = () => {};
+      const accumulator = new AgentPaneAccumulator((callback) => {
+        flush = callback;
+      });
+      const publish = (message: AgentPaneUpdate): void => {
+        accumulator.ingestBatch("test", [message], model.publish);
+        flush();
+      };
+      const collapsed = () => model.transcript().entries[0]!.asideCollapsed;
+      const card = { kind: "walkthrough", conversationId: null, blockId: "claims" } as const;
+      const recorded = { type: "block-collapsed", itemId: "tool:w", blockId: "claims" };
+      publish(walkthrough);
+      model.pressCard(card, true);
+      expect(collapsed()).toBe(true);
+      publish(row({ ...recorded, status: "collapsed" }));
+      expect(collapsed()).toBe(true);
+      model.pressCard(card, false);
+      expect(collapsed()).toBe(false);
+      publish(row({ ...recorded, status: "expanded" }));
+      expect(collapsed()).toBe(false);
+      dispose();
+    });
+  });
+
   it("keeps a question asked from it out of the transcript and lists it for the walkthrough", () => {
     withModel(
       [

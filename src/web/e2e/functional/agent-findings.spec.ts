@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { Locator } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { expectRevealed, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
@@ -427,9 +428,9 @@ test("a finding opens to its call path, chart and table, and a frame's file open
   await expect(card.locator(".agent-table-row")).toHaveCount(2);
 
   // Arrow keys step through the frames, and the picked frame's path opens the file at its line.
-  await frames.nth(1).getByRole("button").press("ArrowUp");
+  await frames.nth(1).locator(".agent-call-frame-head").press("ArrowUp");
   await expect(frames.nth(0)).toHaveAttribute("data-picked", "");
-  await expect(frames.nth(0).getByRole("button")).toBeFocused();
+  await expect(frames.nth(0).locator(".agent-call-frame-head")).toBeFocused();
   await expect(card.locator(".agent-call-line[data-at]")).toHaveText(
     /^2\s+await host\.restore\(\);/,
   );
@@ -448,10 +449,55 @@ test("a finding opens to its call path, chart and table, and a frame's file open
   await expect(update.locator(".agent-finding-detail")).toContainText(evidence.title);
   await expect(update.locator("canvas")).toBeVisible();
   const firstFrame = update.locator(".agent-call-frame").first();
-  await firstFrame.getByRole("button").click();
+  await firstFrame.locator(".agent-call-frame-head").click();
   await expect(firstFrame).toHaveAttribute("data-picked", "");
   await expect(frames.nth(1)).toHaveAttribute("data-picked", "");
   await update.locator(".agent-table-sort").first().dblclick();
   await expect(update.locator(".agent-table-row").first()).toContainText("b");
   await expect(card.locator(".agent-table-row").first()).toContainText("a");
+});
+
+test("a call path's open frame closes at a press, and More lines loads the file around its lines", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "finding-more-lines");
+  const file = join(sessionWorktrees(weavie.workspace)[0]!, "startup.ts");
+  await writeFile(file, startup);
+  const card = surface.locator(".agent-finding");
+  await submitAcpDraft(surface, `block:claude:pinFinding:${JSON.stringify(evidence)}`);
+  await card.getByRole("button", { expanded: false }).first().click();
+  const frame = card.locator(".agent-call-frame").nth(1);
+  const head = frame.locator(".agent-call-frame-head");
+  const lines = frame.locator(".agent-call-line");
+  const more = (within: Locator, side: string) =>
+    within.locator(`button[title="Show More Lines ${side}"]`, { hasText: "More lines" });
+
+  // The excerpt is lines 3 to 9, the file's last; the band above it loads the first two, which leaves none to load.
+  await expect(lines).toHaveCount(7);
+  await more(frame, "Above").click();
+  await expect(lines).toHaveCount(9);
+  await expect(lines.first()).toHaveText(/^1\s*export async function start/);
+  await expect(frame.locator(".agent-call-line[data-at] mark")).toHaveText("session.load()");
+  await expect(frame.getByRole("button", { name: "More lines" })).toHaveCount(0);
+
+  // A press on the open frame closes it, leaving none open; opening it again shows the lines it had loaded.
+  await head.click();
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+  await expect(card.locator(".agent-call-frame[data-picked]")).toHaveCount(0);
+  await expect(card.locator(".agent-call-code")).toHaveCount(0);
+  await head.click();
+  await expect(lines.first()).toHaveText(/^1\s*export async function start/);
+
+  // A file that no longer holds the pinned lines there loads nothing, and says so; restored, it loads.
+  await writeFile(file, `// moved\n${startup}`);
+  const first = card.locator(".agent-call-frame").first();
+  await first.locator(".agent-call-frame-head").click();
+  await more(first, "Below").click();
+  await expect(page.locator(".toast", { hasText: "startup.ts has changed since" })).toBeVisible();
+  await expect(first.locator(".agent-call-line")).toHaveCount(6);
+  await writeFile(file, startup);
+  await more(first, "Below").click();
+  await expect(first.locator(".agent-call-line")).toHaveCount(9);
+  await expect(first.getByRole("button", { name: "More lines" })).toHaveCount(0);
 });

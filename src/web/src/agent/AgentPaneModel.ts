@@ -369,17 +369,19 @@ export function createAgentPaneModel(
     pendingRequestKind: () => request()?.kind ?? null,
     keyboardRequestKey: () => request()?.key ?? null,
     keyboardApprovalId: () => (request()?.kind === "approval" ? request()!.requestId : null),
-    publish: (rows, changes) => {
-      apply(rows, changes, true);
-      // After the projection, so a press gives way only once the card reads what the host recorded.
-      if (changes.length === 0) presses.forget();
-      else for (const message of changes) presses.recorded(message);
-    },
+    // Presses give way before the projection, which then compares each card by what the host recorded.
+    publish: (rows, changes) =>
+      batch(() => {
+        if (changes.length === 0) presses.forget();
+        else for (const message of changes) presses.recorded(message);
+        apply(rows, changes, true);
+      }),
     pressCard: presses.press,
-    load: (rows) => {
-      apply(rows, [], false);
-      presses.forget();
-    },
+    load: (rows) =>
+      batch(() => {
+        presses.forget();
+        apply(rows, [], false);
+      }),
     conversation(id) {
       return membership(id)[0]()?.linked;
     },

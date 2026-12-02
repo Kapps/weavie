@@ -44,7 +44,9 @@ export function share<T>(previous: unknown, next: T): T {
     shared[key] = share(before[key], (next as Record<string, unknown>)[key]);
     same &&= key in before && shared[key] === before[key];
   }
-  return (same ? before : shared) as T;
+  // A card that reads its presses stays itself: a copy would hold the value it read here.
+  const live = Object.getOwnPropertyDescriptor(next, "asideCollapsed")?.get !== undefined;
+  return (same ? before : live ? next : shared) as T;
 }
 
 /** `next` sharing `previous`'s unchanged entries, or `previous` itself when nothing changed. */

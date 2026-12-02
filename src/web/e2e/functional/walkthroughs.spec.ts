@@ -425,3 +425,40 @@ test("an empty line still has a fold's row under it and can end a question's sel
     "class Fields {",
   );
 });
+
+test("a walkthrough's card stays collapsed once the host records the press, and expands at the next", async ({
+  page,
+  weavie,
+}) => {
+  const { surface, card } = await publish(page, weavie, "walkthrough-collapse");
+  const toggle = card.locator(".agent-card-toggle");
+  const stops = card.locator(".walkthrough-stop-row");
+  await expect(stops.first()).toBeVisible();
+  // A later row arrives only after the host has recorded the press before it.
+  await toggle.click();
+  await submitAcpDraft(surface, "after the collapse");
+  await expect(surface.getByText("after the collapse").first()).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(stops.first()).toBeHidden();
+  await toggle.click();
+  await submitAcpDraft(surface, "after the expand");
+  await expect(surface.getByText("after the expand").first()).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(stops.first()).toBeVisible();
+});
+
+test("More lines shows the file around a walkthrough's code block", async ({ page, weavie }) => {
+  const { card } = await publish(page, weavie, "walkthrough-more-lines");
+  await card.locator(".walkthrough-stop-row").nth(1).click();
+  const block = tab(page).locator(".walkthrough-code").nth(1);
+  const text = block.locator(".view-lines");
+  const band = (index: number) => block.locator(".code-band", { hasText: "More lines" }).nth(index);
+  // The block is lines 5 to 9 of the file's ten, so there is a band on each side.
+  await expect(text).toContainText("stage(operation: string)");
+  await expect(text).not.toContainText("export class Claims");
+  await clickPoint(page, band(0));
+  await expect(text).toContainText("export class Claims");
+  await expect(block.locator(".code-band", { hasText: "More lines" })).toHaveCount(1);
+  await clickPoint(page, band(0));
+  await expect(block.locator(".code-band", { hasText: "More lines" })).toHaveCount(0);
+});

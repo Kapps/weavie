@@ -163,6 +163,8 @@ internal sealed record EmptyPayload {
 [JsonSerializable(typeof(HostSession.AgentStopAsideMessage))]
 [JsonSerializable(typeof(HostSession.AgentReplyCardMessage))]
 [JsonSerializable(typeof(HostSession.WalkthroughSourceRequest))]
+[JsonSerializable(typeof(HostSession.CodeLinesRequest))]
+[JsonSerializable(typeof(HostSession.CodeLines))]
 [JsonSerializable(typeof(HostSession.AgentSubmitMessage))]
 [JsonSerializable(typeof(HostSession.AgentSelectionWire))]
 [JsonSerializable(typeof(ApplicationMenuState))]

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, MessageSquare } from "lucide-solid";
+import { ChevronLeft, ChevronRight, MessageSquare } from "lucide-solid";
 import { For, type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
 import type { AgentBlock, ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
@@ -30,14 +30,14 @@ const STEPS = [
     command: CommandIds.previousAgentFinding,
     label: "Previous Finding",
     edge: "First finding",
-    icon: ChevronUp,
+    icon: ChevronLeft,
   },
   {
     direction: 1,
     command: CommandIds.nextAgentFinding,
     label: "Next Finding",
     edge: "Last finding",
-    icon: ChevronDown,
+    icon: ChevronRight,
   },
 ] as const;
 
@@ -180,53 +180,52 @@ function FindingCard(props: {
       headOnly={!open() || !evidence()}
       expandable={!!evidence()}
       wrapLabel={true}
-      meta={null}
+      meta={
+        <Show when={navigation && navigation.rows().length > 1 ? navigation : undefined}>
+          {(nav) => (
+            <For each={STEPS}>
+              {(step) => (
+                <button
+                  type="button"
+                  class="ui-icon-button"
+                  disabled={nav().edge(props.entry.id, step.direction)}
+                  title={
+                    nav().edge(props.entry.id, step.direction)
+                      ? step.edge
+                      : step.label + liveKeyHint(step.command)
+                  }
+                  aria-label={step.label}
+                  onClick={() => {
+                    nav().select(props.entry.id);
+                    void runCommandInSessionWithFeedback(props.session, step.command);
+                  }}
+                >
+                  <span class="ui-icon">
+                    <step.icon aria-hidden="true" />
+                  </span>
+                </button>
+              )}
+            </For>
+          )}
+        </Show>
+      }
       onToggle={toggle}
       toggleName={navigation ? "Toggle Finding Evidence" : null}
       toggleHint={navigation ? liveKeyHint(CommandIds.toggleAgentFinding) : ""}
       actions={
-        <>
-          <Show when={navigation && navigation.rows().length > 1 ? navigation : undefined}>
-            {(nav) => (
-              <For each={STEPS}>
-                {(step) => (
-                  <button
-                    type="button"
-                    class="ui-icon-button"
-                    disabled={nav().edge(props.entry.id, step.direction)}
-                    title={
-                      nav().edge(props.entry.id, step.direction)
-                        ? step.edge
-                        : step.label + liveKeyHint(step.command)
-                    }
-                    aria-label={step.label}
-                    onClick={() => {
-                      nav().select(props.entry.id);
-                      void runCommandInSessionWithFeedback(props.session, step.command);
-                    }}
-                  >
-                    <span class="ui-icon">
-                      <step.icon aria-hidden="true" />
-                    </span>
-                  </button>
-                )}
-              </For>
-            )}
-          </Show>
-          <button
-            type="button"
-            class="ui-icon-button"
-            disabled={target.unavailable() !== null}
-            title={target.unavailable() ?? COMMENT + liveKeyHint(CommandIds.commentAgentFinding)}
-            aria-label={COMMENT}
-            ref={commentButton}
-            onClick={comment}
-          >
-            <span class="ui-icon">
-              <MessageSquare aria-hidden="true" />
-            </span>
-          </button>
-        </>
+        <button
+          type="button"
+          class="ui-icon-button"
+          disabled={target.unavailable() !== null}
+          title={target.unavailable() ?? COMMENT + liveKeyHint(CommandIds.commentAgentFinding)}
+          aria-label={COMMENT}
+          ref={commentButton}
+          onClick={comment}
+        >
+          <span class="ui-icon">
+            <MessageSquare aria-hidden="true" />
+          </span>
+        </button>
       }
       onOwn={select}
       data={{

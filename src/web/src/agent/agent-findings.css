@@ -15,7 +15,6 @@
 
 .agent-finding[aria-current="true"] {
   outline: 1px solid var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--agent-block-bg));
 }
 
 .agent-finding > .agent-card-head > .agent-card-toggle {

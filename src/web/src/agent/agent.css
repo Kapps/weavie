@@ -314,9 +314,8 @@ div.agent-card-toggle {
   color: var(--dim);
 }
 
-.agent-card-head:has(> .agent-card-toggle:hover) > .agent-card-plus,
-.agent-card-plus:hover,
-.agent-card[data-open] > .agent-card-head .agent-card-plus,
+.agent-card-head:has(> .agent-card-toggle:is(:hover, :focus-visible)) > .agent-card-plus,
+.agent-card-plus:is(:hover, :focus-visible),
 .agent-card-head > .ui-icon-button:not(:disabled):hover,
 .agent-card-head > .ui-icon-button:focus-visible {
   border-color: var(--accent);

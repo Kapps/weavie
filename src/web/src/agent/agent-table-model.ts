@@ -3,12 +3,29 @@ import type { AgentBlockValue, AgentTable } from "../bridge";
 /** The column a table is ordered by; null keeps the agent's order. */
 export type TableSort = { column: number; descending: boolean } | null;
 
-/** A cell as the table shows it: a time in the user's locale, anything else as written. */
+const numberFormat = new Intl.NumberFormat(undefined, {
+  maximumFractionDigits: 20,
+  useGrouping: "min2",
+  signDisplay: "negative",
+});
+
+/**
+ * A cell as the table shows it: a time in the user's locale, a number grouped in it unless JavaScript writes the
+ * number with an exponent, anything else as written.
+ */
 export function cellText(table: AgentTable, column: number, value: AgentBlockValue): string {
-  if (value === null) return "";
-  return table.columns[column]?.type === "time" && typeof value === "number"
-    ? new Date(value).toLocaleString()
-    : String(value);
+  if (value === null || typeof value === "string") return value ?? "";
+  const type = table.columns[column]?.type;
+  if (type === "time") return new Date(value).toLocaleString();
+  const written = String(value);
+  return type === "number" && !written.includes("e") ? numberFormat.format(value) : written;
+}
+
+/** A cell as filters match and the agent reads it: a number as the agent wrote it, anything else as shown. */
+export function filterText(table: AgentTable, column: number, value: AgentBlockValue): string {
+  return table.columns[column]?.type === "number" && typeof value === "number"
+    ? String(value)
+    : cellText(table, column, value);
 }
 
 /** One column's filter: a cell must contain `phrase` and, when any `values` are picked, equal one of them. */
@@ -78,7 +95,7 @@ export function visibleRowIds(
   });
   const ids = table.rows.flatMap((row, offset) =>
     active.every(({ index, filter }) =>
-      passesFilter(filter, cellText(table, index, row[index] ?? null)),
+      passesFilter(filter, filterText(table, index, row[index] ?? null)),
     )
       ? [table.firstRowId + offset]
       : [],

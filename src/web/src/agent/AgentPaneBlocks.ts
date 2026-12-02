@@ -7,11 +7,10 @@ import type {
   AgentTranscriptEntry,
   AgentTranscriptSnapshot,
 } from "./AgentPaneTranscriptTypes";
+import type { CollapsibleCard } from "./agent-cards";
+import { type CardPresses, dashboardIdOf } from "./card-presses";
 
 const dashboardPrefix = "dashboard:";
-
-/** The dashboard id a dashboard row's item id names. */
-export const dashboardIdOf = (itemId: string): string => itemId.slice(dashboardPrefix.length);
 const labels = { chart: "Chart", table: "Table", finding: "Finding", walkthrough: "Walkthrough" };
 
 /** Whether `entry` is a card a user can open and collapse. */
@@ -61,10 +60,25 @@ type Card = AgentTranscriptEntry & { asideEntries: AgentTranscriptEntry[] };
  * and a finding pinned again leaves a row that says what changed.
  */
 export class AgentPaneBlocks {
+  constructor(private readonly presses: CardPresses) {}
+
   private readonly cards = new Map<string, Card>();
   private readonly waiting = new Map<string, AgentTranscriptEntry[]>();
   // The cards a row collapses: dashboards by item id, walkthroughs by block id, which can't hold the item id's ':'.
   private readonly collapsible = new Map<string, AgentTranscriptEntry>();
+
+  // A card's collapse reads the user's press while the host has yet to record it, and what the host recorded after.
+  private pressable(card: AgentTranscriptEntry, ref: CollapsibleCard): void {
+    let recorded = false;
+    const presses = this.presses;
+    Object.defineProperty(card, "asideCollapsed", {
+      enumerable: true,
+      get: () => presses.collapsed(ref) ?? recorded,
+      set: (value: boolean) => {
+        recorded = value;
+      },
+    });
+  }
 
   /** The entries `message` adds at its place, or null when it is not a block or dashboard row. */
   take(message: AgentPaneUpdate, sequence: number): AgentTranscriptEntry[] | null {
@@ -82,6 +96,11 @@ export class AgentPaneBlocks {
     if (message.itemType === "dashboard" && message.itemId) {
       if (message.type !== "item-completed") return [];
       const card = dashboardCard(message, sequence, this.waiting.get(message.itemId) ?? []);
+      this.pressable(card, {
+        kind: "dashboard",
+        conversationId: message.conversationId ?? null,
+        dashboardId: card.dashboardId!,
+      });
       this.waiting.delete(message.itemId);
       this.cards.set(message.itemId, card);
       this.collapsible.set(message.itemId, card);
@@ -100,7 +119,11 @@ export class AgentPaneBlocks {
     if (message.itemType !== "block") return null;
     if (message.category === "walkthrough") {
       const card = blockEntry(message, sequence, null);
-      card.asideCollapsed = false;
+      this.pressable(card, {
+        kind: "walkthrough",
+        conversationId: message.conversationId ?? null,
+        blockId: message.blockId,
+      });
       this.collapsible.set(message.blockId, card);
       return [card];
     }
@@ -159,7 +182,6 @@ function dashboardCard(
     ...inConversation(message),
     id: dashboardEntryId(message.conversationId ?? null, dashboardId),
     asideEntries: members,
-    asideCollapsed: false,
     dashboardId,
   };
 }

@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { AgentPaneUpdate } from "../bridge";
 import { ProjectedAgentActivity } from "./AgentPaneActivitySummary";
 import { projectAgentTranscript } from "./AgentPaneMessages";
-
 import { toAgentTranscript as projectFixture } from "./AgentPaneTestModel";
+import { createCardPresses } from "./card-presses";
 
 function toAgentTranscript(messages: readonly AgentPaneUpdate[]) {
   return projectFixture(
@@ -352,6 +352,7 @@ describe("toAgentTranscript", () => {
         })),
       ],
       new Map(),
+      createCardPresses(),
     );
 
     const transcript = projection.entries;

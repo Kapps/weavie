@@ -23,7 +23,9 @@ import type {
 } from "./AgentPaneTranscriptTypes";
 import type { ThoughtDisplay } from "./AgentThoughtPresentation";
 import type { ProgressDisplay } from "./AgentUpdatePresentation";
+import type { CollapsibleCard } from "./agent-cards";
 import { type AgentPlanIdentity, latestCompletedPlan } from "./agent-plan";
+import { createCardPresses } from "./card-presses";
 import { createFindingNavigation } from "./finding-navigation";
 import { submittedPrompts } from "./prompt-history";
 import type { PendingRequest, PendingRequestKind } from "./turn-progress";
@@ -69,6 +71,8 @@ export interface AgentPaneModel {
   /** Whether finding `entry` was pinned again since the user last spoke in its conversation. */
   findingUpdated(entry: AgentTranscriptEntry): boolean;
   setActivityExpanded(id: string, expanded: boolean): void;
+  /** Collapses or expands `card` at once, until the host records it; the result takes the press back. */
+  pressCard(card: CollapsibleCard, collapsed: boolean): () => void;
   /** The live activity step with transcript item id `itemId`, in the transcript or a nested one. */
   activityStep(itemId: string): AgentActivityStep | undefined;
 }
@@ -114,7 +118,8 @@ export function createAgentPaneModel(
       a.length === b.length && a.every((question, index) => question.entry === b[index]!.entry),
   });
   const expanded = new Set<string>();
-  const main = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay);
+  const presses = createCardPresses();
+  const main = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay, presses);
   const findingNavigation = createFindingNavigation(session, main.transcript);
   const views = new Map<string, AgentConversationProjection>([["", main]]);
   onCleanup(() => {
@@ -142,7 +147,7 @@ export function createAgentPaneModel(
   const viewFor = (scope: ConversationRows): AgentConversationProjection => {
     let view = views.get(scope.key);
     if (view === undefined) {
-      view = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay);
+      view = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay, presses);
       views.set(scope.key, view);
     }
     view.bind(scope.marker);
@@ -364,8 +369,17 @@ export function createAgentPaneModel(
     pendingRequestKind: () => request()?.kind ?? null,
     keyboardRequestKey: () => request()?.key ?? null,
     keyboardApprovalId: () => (request()?.kind === "approval" ? request()!.requestId : null),
-    publish: (rows, changes) => apply(rows, changes, true),
-    load: (rows) => apply(rows, [], false),
+    publish: (rows, changes) => {
+      apply(rows, changes, true);
+      // After the projection, so a press gives way only once the card reads what the host recorded.
+      if (changes.length === 0) presses.forget();
+      else for (const message of changes) presses.recorded(message);
+    },
+    pressCard: presses.press,
+    load: (rows) => {
+      apply(rows, [], false);
+      presses.forget();
+    },
     conversation(id) {
       return membership(id)[0]()?.linked;
     },
@@ -391,6 +405,7 @@ export function createAgentPaneModel(
     },
     noteLive: () => setLive(true),
     reset() {
+      presses.forget();
       expanded.clear();
       apply(new AgentPaneConversationRows([]), [], false);
       clearAgentInputDrafts(session);

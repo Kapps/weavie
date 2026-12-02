@@ -235,11 +235,21 @@ test("a BTW collapses and expands at a press, before the host records it, and fo
   await expand.click();
   await expect(collapse).toBeVisible();
   expect(sent()).toBe(2);
-  // The echo of the first press doesn't fold the card the second press opened.
+  // The echo of the first press, and a reply after it, don't fold the card the second press opened.
   recorded("collapsed");
-  recorded("expanded");
+  host.publishAgentPane(session.address, {
+    ...side,
+    turnId: "1",
+    type: "item-completed",
+    itemId: "after-echo",
+    itemType: "agentMessage",
+    status: "completed",
+    text: "Reply after the first echo",
+  });
+  await expect(aside.getByText("Reply after the first echo")).toBeVisible();
   await expect(collapse).toBeVisible();
-  // Once the host agrees, a change it records elsewhere shows.
+  // Once the host has recorded both presses, a change it records elsewhere shows.
+  recorded("expanded");
   recorded("collapsed");
   await expect(expand).toBeVisible();
 });

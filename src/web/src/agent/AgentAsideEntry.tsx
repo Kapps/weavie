@@ -10,7 +10,7 @@ import { AgentCardOpenButton } from "./AgentCardOpenButton";
 import { NestedTranscript } from "./AgentNestedCard";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { hasPendingRequest } from "./AgentPendingRequests";
-import { cardCollapsed, ownCardOnFocus, setCardCollapsed, stopAside } from "./agent-cards";
+import { ownCardOnFocus, setCardCollapsed, stopAside } from "./agent-cards";
 import { CollapsibleCardContent } from "./CollapsibleCardContent";
 
 /** A BTW's card: its transcript and reply box, with Stop while it works. A walkthrough question sets `label` and
@@ -30,7 +30,7 @@ export function AsideEntry(props: {
     throw new Error("An aside entry requires a conversation id.");
   }
   const card = { kind: "aside", conversationId } as const;
-  const collapsed = cardCollapsed(props.session, card, () => props.entry.asideCollapsed === true);
+  const collapsed = () => props.entry.asideCollapsed === true;
   const toggle = () => setCardCollapsed(props.session, card, !collapsed());
   const own = ownCardOnFocus(() => ({ session: props.session, card, toggle }));
 

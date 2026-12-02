@@ -14,6 +14,7 @@ import {
 } from "./AgentPaneMessageFormat";
 import type { AgentActivityStep, AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { planIdentity } from "./agent-plan";
+import type { CardPresses } from "./card-presses";
 import { originHeading } from "./turn-origin";
 
 export interface AgentTranscriptProjection {
@@ -24,6 +25,7 @@ export interface AgentTranscriptProjection {
 export function projectAgentTranscript(
   messages: readonly AgentPaneUpdate[],
   cards: ReadonlyMap<AgentPaneUpdate, AgentTranscriptEntry>,
+  presses: CardPresses,
 ): AgentTranscriptProjection {
   const resolved = requestResolutions(messages);
   // A reply card's last state; its row may come before its prompt's, which can wait in the queue.
@@ -43,7 +45,7 @@ export function projectAgentTranscript(
   const entries: AgentTranscriptEntry[] = [];
   const segments = new AgentActivitySegments();
   const knownTurns = new Set<string>();
-  const blocks = new AgentPaneBlocks();
+  const blocks = new AgentPaneBlocks(presses);
   let activeTurn = "startup";
   let previousWasUserInput = false;
   let sequence = 0;

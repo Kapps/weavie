@@ -259,12 +259,20 @@ test("a question about code sits under the line it was asked about", async ({ pa
         .replace(/\u00a0/g, " "),
     )
     .toBe("this.staged.set(token, operation);");
-  // Under line 7, the one selected, and above line 8.
-  const top = async (locator: Locator) => (await locator.boundingBox())!.y;
-  const asked = block.locator(".view-line", { hasText: "this.staged.set" });
-  const next = block.locator(".view-line", { hasText: "return token" });
-  expect(await top(question)).toBeGreaterThan(await top(asked));
-  expect(await top(question)).toBeLessThan(await top(next));
+  // Under line 7, the one selected, and above line 8. Read in one pass: Monaco replaces a line's node as it redraws.
+  const tops = await block.evaluate((code) => {
+    const line = (text: string) =>
+      [...code.querySelectorAll(".view-line")]
+        .find((node) => node.textContent!.replace(/\u00a0/g, " ").includes(text))!
+        .getBoundingClientRect().top;
+    return {
+      question: code.querySelector("[data-walkthrough-question]")!.getBoundingClientRect().top,
+      asked: line("this.staged.set"),
+      next: line("return token"),
+    };
+  });
+  expect(tops.question).toBeGreaterThan(tops.asked);
+  expect(tops.question).toBeLessThan(tops.next);
 });
 
 test("a BTW card's Stop ends its turn and leaves the main conversation alone", async ({ page }) => {

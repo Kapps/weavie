@@ -30,22 +30,26 @@ test("markdown preview renders edited content as HTML", async ({ page }) => {
   await expect(preview.locator(".mermaid-rendered > svg")).toBeVisible({ timeout: 15_000 });
 });
 
-// An <img> carrying width and height attributes wider than the page narrows to fit and keeps their ratio.
-test("an oversized image with width and height attributes keeps its aspect ratio", async ({
+// An <img> wider than the page narrows to fit and keeps its attributes' ratio; a lone height attribute holds.
+test("sized images keep their aspect ratio and a height-only image keeps its height", async ({
   page,
 }) => {
   await openFile(page, "README.md");
   await clickIntoEditor(page);
   await pressDocumentEnd(page);
   await page.keyboard.insertText(
-    `\n\n<img width="5000" height="2000" src="${ZOOM_IMAGE_SRC}" />\n`,
+    `\n\n<img alt="wide" width="5000" height="2000" src="${ZOOM_IMAGE_SRC}" />\n\n<img alt="short" height="40" src="${ZOOM_IMAGE_SRC}" />\n`,
   );
   await page.locator(".editor-preview-toggle").click();
 
   const preview = page.locator(".editor-preview-body");
-  const image = preview.locator("img");
-  await expect(image).toHaveJSProperty("naturalWidth", 200);
-  const box = (await image.boundingBox())!;
+  const wide = preview.getByAltText("wide");
+  await expect(wide).toHaveJSProperty("naturalWidth", 200);
+  const box = (await wide.boundingBox())!;
   expect(box.width).toBeLessThanOrEqual((await preview.boundingBox())!.width);
   expect(box.width / box.height).toBeCloseTo(2.5, 1);
+
+  const short = preview.getByAltText("short");
+  await expect(short).toHaveJSProperty("naturalWidth", 200);
+  expect(await short.boundingBox()).toMatchObject({ width: 100, height: 40 });
 });

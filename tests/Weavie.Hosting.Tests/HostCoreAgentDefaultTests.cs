@@ -21,10 +21,20 @@ public sealed class HostCoreAgentDefaultTests {
 		Assert.Contains("\"id\":\"claude\",\"name\":\"Claude Code\"", bootstrap);
 	}
 
+	[Theory]
+	[InlineData(AgentSettings.FindingPreviewLines, 4)]
+	[InlineData(AgentSettings.FindingPreviewLines, -1)]
+	[InlineData(AgentSettings.PlaybackWordsPerMinute, 150)]
+	[InlineData(AgentSettings.PlaybackWordsPerMinute, 1200)]
+	public async Task AgentDisplay_RejectsANumberOutOfRange(string key, int value) {
+		await using var host = await TestHost.StartAsync();
+		Assert.Throws<SettingValidationException>(() => host.Settings.Set(key, JsonSerializer.SerializeToElement(value)));
+	}
+
 	[Fact]
 	public async Task AgentDisplay_IsInjectedSentInTheHelloAndRepushedOnChange() {
 		await using var host = await TestHost.StartAsync();
-		const string defaults = "{\"replyStartOffset\":0.5,\"thoughtDisplay\":\"collapsed\",\"progressDisplay\":\"folded\",\"tableView\":\"reading\"}";
+		const string defaults = "{\"replyStartOffset\":0.5,\"thoughtDisplay\":\"collapsed\",\"progressDisplay\":\"folded\",\"tableView\":\"reading\",\"findingPreviewLines\":1,\"playbackWordsPerMinute\":600}";
 		Assert.Contains($"window.__WEAVIE_AGENT_DISPLAY__ = {defaults};", host.Core.BuildBootstrap());
 		var hello = await host.HostRequestAsync<JsonElement>("connection", "hello", new { });
 		Assert.Equal(defaults, hello.GetProperty("home").GetProperty("deviceSettings").GetProperty("agentDisplay").GetRawText());
@@ -35,6 +45,8 @@ public sealed class HostCoreAgentDefaultTests {
 			(AgentSettings.ThoughtDisplay, "thoughtDisplay", "all"),
 			(AgentSettings.ProgressDisplay, "progressDisplay", "all"),
 			(AgentSettings.TableView, "tableView", "sheet"),
+			(AgentSettings.FindingPreviewLines, "findingPreviewLines", 2),
+			(AgentSettings.PlaybackWordsPerMinute, "playbackWordsPerMinute", 700),
 		];
 		foreach (var (key, property, value) in changes) {
 			host.Bridge.Clear();

@@ -297,6 +297,32 @@ public static class CoreSettings {
 			AllowedValues = ["reading", "sheet", "inspector"],
 		});
 
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.FindingPreviewLines,
+			Kind = SettingKind.Int,
+			Owner = SettingOwner.Device,
+			Description = "How many lines of a finding point's text show, dimmed, under its head before you open the row; 0 shows the head only.",
+			Aliases = ["finding preview", "preview lines", "point preview", "finding rows"],
+			Apply = ApplyMode.Live,
+			Default = 1L,
+			Validate = static value => value is long lines && lines is >= 0 and <= 3
+				? ValidationResult.Success
+				: ValidationResult.Failure("agent.findings.previewLines must be a whole number from 0 to 3."),
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.PlaybackWordsPerMinute,
+			Kind = SettingKind.Int,
+			Owner = SettingOwner.Device,
+			Description = "How fast Play shows a finding or a reply one word at a time, in words a minute.",
+			Aliases = ["playback speed", "reading speed", "words per minute", "wpm", "word stream speed", "play speed"],
+			Apply = ApplyMode.Live,
+			Default = 600L,
+			Validate = static value => value is long words && words is >= 200 and <= 1000
+				? ValidationResult.Success
+				: ValidationResult.Failure("agent.playback.wordsPerMinute must be a whole number from 200 to 1000."),
+		});
+
 		InferenceSettings.Register(registry);
 
 		registry.Register(new SettingDefinition {

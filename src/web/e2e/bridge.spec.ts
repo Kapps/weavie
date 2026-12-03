@@ -915,6 +915,8 @@ test.describe("session-addressed WebSocket transport", () => {
         thoughtDisplay: "all",
         tableView: "reading",
         progressDisplay: "all",
+        findingPreviewLines: 1,
+        playbackWordsPerMinute: 600,
       });
       host.publishHost("remoteAgents", "changed", {
         agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],

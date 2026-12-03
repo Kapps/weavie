@@ -93,6 +93,10 @@ export interface AgentDisplay {
   tableView: "reading" | "sheet" | "inspector";
   thoughtDisplay: "collapsed" | "all";
   progressDisplay: "folded" | "all";
+  /** Lines of a finding point's text shown under its head while the row is closed. */
+  findingPreviewLines: number;
+  /** How fast Play shows a card one word at a time. */
+  playbackWordsPerMinute: number;
 }
 
 export interface AgentProviderInfo {

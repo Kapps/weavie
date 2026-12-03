@@ -13,7 +13,7 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
   the pin check both read it (§6.2, §7). *Proves it:* `RegistryMcpTests.Blocks`: `say` listed and required only
   when on; a pin without it refused when on, kept when off.
 - [x] 3. **`readSession` text** for `say` and points (§6.5). *Proves it:* `AgentTranscriptTests`.
-- [ ] 4. **Device settings** `agent.findings.previewLines` and `agent.playback.wordsPerMinute`, carried to the
+- [x] 4. **Device settings** `agent.findings.previewLines` and `agent.playback.wordsPerMinute`, carried to the
   page with the other agent display settings (§7). *Proves it:* Core settings tests and the display JSON test.
 
 ## Grouping and navigation

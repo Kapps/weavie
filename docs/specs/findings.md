@@ -5,56 +5,76 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 
 ## What the user sees
 
-- **A finding** is a card in the conversation, at the place the agent pinned it, marked like a reply's result: an
-  accent edge and a Finding label beside its id, the name a reply calls it by. Its title is one sentence and is
-  always visible. A finding with evidence carries
-  a + on its right edge; the card opens to that evidence
-  below the title, at the same type size.
-- **Reading findings.** The first finding or correction after a main prompt or steer is highlighted as it arrives.
-  While following the agent, the pane holds that finding in view as output arrives. A pending request
-  brings the pane back to the latest output. A reader who scrolls elsewhere keeps their place.
-  The composer keeps keyboard focus. In the agent pane, Alt+Shift+Down and Alt+Shift+Up move through
-  the main transcript's findings in order, stopping at the first and last. Each move closes the finding you leave
-  and opens the selected finding's evidence. Alt+Shift+Enter toggles that evidence.
-  With two or more, each main finding's card carries a grey ‹ › pair, Previous and Next, that steps from
-  that card, faded at the first and last finding. They and the card's evidence button show the
-  effective shortcuts on hover. Pressing or focusing a card selects it, as does following a finding mention.
-- **Evidence** is, in this order: a call path, a chart, a table, then the agent's markdown.
+- **A findings card** holds one turn's findings, at the place its first was pinned, marked like a reply's result:
+  an accent edge and a Finding label beside the shown finding's id. It shows one finding at a time. With two or
+  more, the label line reads "n of m", and a dot per finding sits with the card's buttons: the shown one in the
+  accent colour, one never shown marked new, and the first finding after each steer ringed. ‹ and › step through
+  them, faded at the first and last; pressing a dot shows its finding. The card is always open.
+- **A turn** for this is everything between two prompts of the user's: a steer, or a message from another
+  session, does not start a new card. A side conversation groups its own findings by its own turns.
+- **Reading while the agent works.** A finding that arrives adds a dot and changes nothing else: the shown finding,
+  the card's size and the scroll position stay. The first card after a prompt is highlighted as it arrives and,
+  while following the agent, held in view as output arrives. A pending request brings the pane back to the latest
+  output. A reader who scrolls elsewhere keeps their place. Showing another finding, or opening a row, keeps the
+  card's top where it was. Each card remembers the finding it last showed.
+- **A finding** reads, each part only when it has one: its plain spoken sentences; its points; a call path; a
+  chart; a table; the agent's markdown.
+- **A point** is a row: its mark (unverified, gap or fix), its head in emphasis, and under it the first lines of
+  its text, dimmed (`agent.findings.previewLines`, 1 by default; 0 shows the head alone). Pressing a row opens it
+  in place to the whole text as the agent wrote it, its place (linked: a `path:line` opens the file there) and its
+  own points, nested up to three levels. Any number of rows can be open. Agent text is only ever drawn as text.
 - **A call path** is the code that runs, as numbered frames in the order it runs. A frame shows what runs there
   (its token), one sentence, its file and line, and a flag on the frame the finding turns on. The picked frame
   opens to the lines around it, its own line lit and its token marked, under its path, which opens the file at
   that line. The flagged frame starts picked; the arrow keys step through the frames, and a press on the picked
   frame closes it, leaving none open. A **More lines** band above and below the excerpt loads the next 20 lines
   of the file on that side.
+- **Keys.** Alt+F (Focus Finding) moves keyboard focus into the current card; pressing a card focuses it too.
+  While a card has focus, Left and Right step its findings, Up and Down move through its point rows, Enter opens
+  a row and Space plays the card. Ctrl+1 returns to the prompt box with its draft intact, and Escape keeps its
+  meaning. The current card is the one last pressed, focused or stepped, else the latest. Previous and Next
+  Finding have no binding outside a focused card. Every button's tooltip shows the binding in force.
+- **Play** shows a finding, or a main-conversation reply labelled Results, one word at a time, in a band laid over
+  the card's head (over the top of the reply for Results). The word sits at the card's centre, large, its fixation
+  letter in the accent colour between two fixed marks; the rest of the card dims and nothing in the pane moves.
+  The pace is `agent.playback.wordsPerMinute` (600 by default); the first words run slower, a long word or a
+  clause's last word holds longer, and a sentence ends in a blank beat. Space pauses and resumes, stepping back
+  three words; any other key, or a press anywhere, stops it and does nothing else; hiding the page pauses it.
+  A finding plays its title and its plain sentences, or else each point's head and text; Results plays its prose
+  without tables or code. A side conversation's replies have no Play.
+- **The plain-language tip.** Playing a finding that has no plain sentences offers, once,
+  `agent.findings.plainLanguage`; Turn on sets it for sessions started after.
 - **The reply** follows the cards and does not repeat them.
-- **A correction** is the same id pinned again, with one sentence on what changed. The card changes in place and
-  reads "Updated" until the user's next prompt. Where the agent pinned again, a row shows the
-  id and that sentence. Pressing it expands the latest title and evidence in that row. Each row opens and
-  closes independently.
+- **A correction** is the same id pinned again, with one sentence on what changed. Pinned in a later turn, it is a
+  finding of that turn's card, showing its change sentence over the finding's latest state; the card that holds the
+  original changes in place and reads "Updated" until the user's next prompt. Pinned again in its own turn, the
+  finding changes in place and reads "Updated" too.
 - **A comment** steers from a finding. The button on the card's edge (*Comment on Finding*,
-  `weavie.agent.commentFinding`, unbound, targeting the highlighted main finding or the BTW finding last pressed or focused) opens the
-  [comment box](acp-rich-content/design.md) on the whole finding; highlighting words in its evidence offers the
-  selection toolbar. Send makes the comment its own prompt and Add to context attaches it to the next one. The
-  agent reads `Finding "<title>" (<id>)`, over the highlighted words when there are any. The card stays mounted
-  while its comment is being written. In a BTW, the finding uses that conversation’s reply box. A comment sent
-  during a turn steers it when the provider supports steering, or waits in the queue. If the BTW closes, an
-  open comment stays available to copy. A comment refused after closure appears with the reason in the BTW.
+  `weavie.agent.commentFinding`, unbound, targeting the current main card or the side conversation's card last
+  pressed or focused) opens the [comment box](acp-rich-content/design.md) on the shown finding; highlighting words in
+  it offers the selection toolbar. Send makes the comment its own prompt and Add to context attaches it to the
+  next one. The agent reads `Finding "<title>" (<id>)`, over the highlighted words when there are any. A comment
+  sent during a turn steers it when the provider supports steering, or waits in the queue. If a side conversation
+  closes, an open comment stays available to copy.
 - **A mention** is a finding's id written in emphasis or as code, in the primary conversation's replies or its
-  walkthrough. It reads as a link: hovering or focusing it says what the finding found, and pressing it shows the
-  finding's card in the pane, opened, bringing the pane forward when another is fullscreen.
+  walkthrough. It reads as a link: hovering or focusing it says what the finding found, and pressing it shows that
+  finding in its card, bringing the pane forward when another is fullscreen.
 
-A pin is never drawn as a tool call.
+A pin is never drawn as a tool call. Why the card looks this way, and what was measured on the way, is in
+[finding-cards/design.md](finding-cards/design.md).
 
 ## What the agent is told
 
 Weavie describes the tool and adds the user's own ask to their prompt; it never tells an agent how to write
 through a system prompt.
 
-- **The tool.** `pinFinding(id, title, detail?, change?, path?, chart?, table?)` is listed with the block tools, to a
-  conversation that can show
-  them. Its result names the finding and tells the agent not to restate it in its reply. Nothing
-  limits a finding's length. `chart` and `table` take what `showBlock` takes. A pin of an id already pinned is
-  refused without `change`.
+- **The tool.** `pinFinding(id, title, points?, detail?, change?, path?, chart?, table?)` is listed with the block
+  tools, to a conversation that can show them. A point is `{head, text, where?, mark?, points?}`: up to 20 a level
+  and three levels, `mark` one of unverified, gap, fix. With `agent.findings.plainLanguage` on (off by default) the
+  tool also lists `say`, the finding in plain spoken sentences, and requires it; the setting applies to sessions
+  started after, since an agent learns its tools when it starts. Its result names the finding and tells the agent
+  not to restate it in its reply. Nothing limits a finding's text, its points' text or `say`. `chart` and `table`
+  take what `showBlock` takes. A pin of an id already pinned is refused without `change`.
 - **Frames.** The agent sends where each frame is (`path`, `line`, `token`, `text`, `flag?`), never code. Weavie
   reads the file, refuses a frame whose line does not hold its token with the real line and the nearby lines
   that do hold it, and keeps the lines around each frame, and the file's line count, in the finding.
@@ -120,15 +140,29 @@ sequenceDiagram
   `AgentMarkdown` turns an `em` or `code` whose text is a finding id (`AgentPaneModel.findings`) into a button, and
   back when the finding leaves, without rendering the prose again. Pressing it runs `weavie.agent.showFinding`, which
   shows the pane, opens the card and asks for its row once through the session’s finding navigation.
-- **Web.** A `finding` row is a transcript entry like any block's. `AgentFindingEntry` draws its card from the
-  block's latest state alone, never the row's first title. Its mark comes from the `findingUpdate` rows of
-  its conversation since the user last spoke (`AgentPaneModel.findingUpdated`), so no block records a turn. The
-  block store holds whether each row's card is open and the frame picked in its call path.
+- **Web.** `AgentPaneBlocks` folds a turn's `finding` rows and its `findingUpdate` rows for earlier turns' findings
+  into one `findings` entry at the first one's place, so the virtualized transcript sees one ordinary row per turn;
+  a prompt starts the next. `AgentFindingsCard` draws the shown finding from its block's latest state alone, through
+  `AgentFindingBody` and `AgentFindingPoints`. Its Updated mark comes from the correction rows since the user last
+  spoke and the findings pinned again in place (`AgentPaneModel.findingUpdated`), so no block records a turn. The
+  block store holds each card's shown finding, which findings were shown, which point rows are open (per pin), and
+  the frame picked in a call path. `finding-navigation` keeps the main transcript's current card;
+  `finding-target` gives the finding commands one target per card. `word-stream` holds the timing and
+  `word-player` the one stream playing, which takes every key ahead of the bindings while it runs.
 
 A subagent's pin is discarded with a notice, as its blocks are.
 
-`readSession` gives a finding as the agent's words, its title, call path and detail from the latest state, since a
-reply that
+```mermaid
+flowchart LR
+    R[finding and findingUpdate rows] -->|AgentPaneBlocks, per turn| G[one findings entry]
+    G --> C[AgentFindingsCard: the shown finding]
+    C --> B[AgentFindingBody: say, points, path, chart, table, detail]
+    C --> P[word-player: Play]
+    N[finding-navigation: current card] --> C
+```
+
+`readSession` gives a finding as the agent's words, its title, plain sentences, points (`- head: text (where)
+[mark]`, indented by level), call path and detail from the latest state, since a reply that
 does not repeat its findings says little without them. A correction reads as `Finding '<id>' updated: <change>` at
 its turn.
 
@@ -138,13 +172,16 @@ its turn.
   the card's mark go, and the finding keeps what the correction pinned.
 - Two pins of a new id sent in one batch are both checked as first pins, whose `change` is dropped. The one that
   lands second is not applied, with a notice, though its result told the agent it was pinned.
-- A correction row shows its change sentence while its conversation's finding is loading.
+- A correction shows its change sentence while its conversation's finding is loading.
+- Parallel pins are listed in the order the agent reports them, which for some agents is the reverse of the order
+  it called them in.
+- The plain-language tip waits for a Play in this run of the host; it is not remembered across restarts.
 - A message from another session does not clear the mark; the user's own prompt or steer does, and so does a
   prompt Weavie sends as theirs, such as a workflow's next stage.
 - The tool-argument size cap of the block tools applies to a pin; nothing else limits a finding's title or detail.
 - A call path has 2 to 20 frames. Its title and each frame's token, text and flag hold at most 2,000 characters, a
   frame's excerpt at most 8,000, and a cited file at most 2 MiB.
-- A correction's call path and table start from their own picked frame, sort and filters.
+- A correction's call path, table and open rows start from their own picked frame, sort, filters and rows.
 - A frame's excerpt is the file as it stood when pinned. It does not follow later edits; its path opens the file as
   it is now. More lines are read from the file as it is now, and only while it still holds the excerpt at the
   same lines; otherwise nothing loads and an error says the file changed.

@@ -79,7 +79,7 @@ One sentence per concept. Read the linked doc before working in that area.
   [docs/concepts/armed-scripts.md](docs/concepts/armed-scripts.md)
 - **Agent blocks** — an agent shows charts and tables in its pane through `showBlock`/`updateBlock`.
   [docs/specs/acp-rich-content/design.md](docs/specs/acp-rich-content/design.md)
-- **Findings** — an agent pins what it learns as a titled card with evidence, through `pinFinding`.
+- **Findings** — an agent pins what it learns through `pinFinding`; a turn's findings read as one card, one at a time.
   [docs/specs/findings.md](docs/specs/findings.md)
 - **Code walkthroughs** — an agent publishes a guided read of whole functions, drawn in an editor tab.
   [docs/specs/code-walkthroughs/design.md](docs/specs/code-walkthroughs/design.md)

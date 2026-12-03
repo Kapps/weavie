@@ -52,7 +52,7 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
 
 ## Finish
 
-- [ ] 13. **Budgets, phone and docs.** Rewrite the agent-pane render budget spec's finding step and run
+- [x] 13. **Budgets, phone and docs.** Rewrite the agent-pane render budget spec's finding step and run
   `e2e:perf`; a tap pass in the mobile spec (§9); rewrite `docs/specs/findings.md` to the new behaviour and
   the AGENTS.md concept line if it changes.
 - [ ] 14. **The tool-shape check** with real Claude and Codex, reported in the PR (§10).

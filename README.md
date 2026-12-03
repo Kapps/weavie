@@ -15,14 +15,14 @@ Weavie is a code editor built around agents. It puts Claude Code, Codex, or any 
 
 ## Advanced Features
 
-- **Findings**: the agent pins what it learns while it works, so a long turn doesn't end in a wall of text. A finding is a one-sentence card. Open it for the evidence: a call path you can step through, a chart, or a table.
-- **Workflows**: a workflow is a YAML file listing the stages a task goes through, such as plan, change, review, and test. Weavie holds the order, the loops, and the approvals, and the agent does the work of each stage. Stages can use different models. Two workflows are built in, and your agent can write more.
-- **Review**: everything the agent changed in a turn is one page of diffs, and each diff is a live editor you can type in. PR review comments from GitHub show inline, and you can reply to them. A large review can be read as chapters: the files grouped into named steps, in the order that makes sense to read.
-- **Charts and dashboards**: the agent can draw a chart or a table in the conversation, update it in place, and group several into a dashboard that opens in an editor tab.
-- **Code walkthroughs**: ask how something works and get a guided read: the real functions from your files, in the order they run, with notes on the lines that matter. Select any part to ask about it.
-- **Armed scripts**: the agent can leave a shell script running on a timer, to watch CI for example. The script uses no tokens and wakes the agent only when there's something to do.
-- **Agents that talk to each other**: a session can read and message your other sessions, or get a second opinion from another model ("check with Codex").
-- **Editor context**: the agent knows which file is open and what's selected. Comment on a selection and the answer appears under it. Settings, themes, layout, and commands are tools the agent can call, so "make the semantic highlighting 20% darker" works.
+- **Findings**: the agent pins what it learns as it works, so a long turn doesn't end in a wall of text. Each finding is a one-sentence card that opens to its evidence: a call path, a chart, or a table.
+- **Workflows**: a YAML file lists the stages a task goes through, such as plan, change, review, and test. Weavie holds the order, the loops, and the approvals, and stages can use different models. Two are built in, and your agent can write more.
+- **Review**: everything the agent changed in a turn is one page of diffs, each a live editor. GitHub review comments show inline. A large review can be read as chapters, grouped and ordered for reading.
+- **Charts and dashboards**: the agent can draw a chart or table in the conversation, update it in place, and group several into a dashboard tab.
+- **Code walkthroughs**: ask how something works and get the real functions from your files, in the order they run, with notes. Select any part to ask about it.
+- **Armed scripts**: the agent can leave a shell script on a timer, to watch CI for example. It uses no tokens and wakes the agent only when there's something to do.
+- **Agents that talk to each other**: a session can read and message your other sessions, or ask another model for a second opinion.
+- **Editor context**: the agent knows which file is open and what's selected, and can change settings, themes, and layout. "Make the semantic highlighting 20% darker" works.
 
 ## Current State
 
@@ -47,7 +47,7 @@ Then:
 
 - Open the command palette with `Ctrl+Shift+P`.
 - Run **Select Color Theme…** to pick a theme. `Ctrl+Shift+M` toggles dark mode.
-- Ask your agent "What can I do in weavie?" or "Make the editor font bigger." It can look up commands and settings, and change them for you.
+- Ask your agent "What can I do in weavie?" or "Make the editor font bigger."
 
 ### Codex and Other ACP Agents
 
@@ -74,7 +74,7 @@ Most ACP agents, Claude and Codex included, run the matching CLI on your machine
 
 Report bugs and feature requests by [creating an issue](https://github.com/Kapps/weavie/issues/new).
 
-Weavie is open source, but **pull requests are unlikely to be accepted**, features especially. I have a plan for where weavie goes, and I work as its architect, tester, and project manager while the agent writes the code. Writing code is not the bottleneck. An outside PR needs more careful review, security above all, and I still have to do the same testing as if an agent had written it.
+Weavie is open source, but **pull requests are unlikely to be accepted**, features especially. I act as architect and tester while an agent writes the code, so writing code is not the bottleneck. An outside PR costs me more review, security above all, and the same testing.
 
 ## License
 

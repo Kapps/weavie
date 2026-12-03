@@ -144,7 +144,9 @@ public sealed class WorkflowStartTests : IDisposable {
 	[Fact]
 	public async Task AnIncompleteDraftLeavesTheChoiceUnsettledEvenAtFullConfidence() {
 		var provider = new FakeDecisionProvider(DecisionProviderIds.Agent, new Dictionary<string, double> {
-			[WorkflowSuggester.UseWorkflow] = 0, [WorkflowSuggester.NoWorkflow] = 0, [WorkflowSuggester.Incomplete] = 1,
+			[WorkflowSuggester.UseWorkflow] = 0,
+			[WorkflowSuggester.NoWorkflow] = 0,
+			[WorkflowSuggester.Incomplete] = 1,
 		});
 		Assert.Equal(new WorkflowSuggestion.Unchanged(), await Suggest(provider, [Catalog.Winner("small")!.Definition!]));
 		Assert.Equal(1, provider.Calls);

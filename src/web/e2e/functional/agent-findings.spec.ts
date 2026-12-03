@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Locator } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { expectRevealed, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
@@ -457,29 +456,42 @@ test("a finding opens to its call path, chart and table, and a frame's file open
   await expect(card.locator(".agent-table-row").first()).toContainText("a");
 });
 
-test("a call path's open frame closes at a press, and More lines loads the file around its lines", async ({
+test("a call path's open frame closes at a press, and More lines loads twenty lines of the file a side", async ({
   page,
   weavie,
 }) => {
   const surface = await createAcpSession(page, "finding-more-lines");
-  const file = join(sessionWorktrees(weavie.workspace)[0]!, "startup.ts");
-  await writeFile(file, startup);
+  const file = join(sessionWorktrees(weavie.workspace)[0]!, "long.ts");
+  const long = Array.from({ length: 60 }, (_, index) => `const v${index + 1} = ${index + 1};`);
+  await writeFile(file, long.join("\n"));
   const card = surface.locator(".agent-finding");
-  await submitAcpDraft(surface, `block:claude:pinFinding:${JSON.stringify(evidence)}`);
+  const finding = {
+    id: "long",
+    title: "Thirty feeds thirty-one.",
+    path: {
+      frames: [
+        { path: "long.ts", line: 30, token: "v30", text: "Thirty is set." },
+        { path: "long.ts", line: 31, token: "v31", text: "Thirty-one follows." },
+      ],
+    },
+  };
+  await submitAcpDraft(surface, `block:claude:pinFinding:${JSON.stringify(finding)}`);
   await card.getByRole("button", { expanded: false }).first().click();
-  const frame = card.locator(".agent-call-frame").nth(1);
+  const frame = card.locator(".agent-call-frame").first();
   const head = frame.locator(".agent-call-frame-head");
   const lines = frame.locator(".agent-call-line");
-  const more = (within: Locator, side: string) =>
-    within.locator(`button[title="Show More Lines ${side}"]`, { hasText: "More lines" });
+  const more = (side: string) =>
+    frame.locator(`button[title="Show More Lines ${side}"]`, { hasText: "More lines" });
 
-  // The excerpt is lines 3 to 9, the file's last; the band above it loads the first two, which leaves none to load.
-  await expect(lines).toHaveCount(7);
-  await more(frame, "Above").click();
+  // The excerpt is lines 26 to 34; each band loads twenty lines on its side and leaves the frame's line marked.
   await expect(lines).toHaveCount(9);
-  await expect(lines.first()).toHaveText(/^1\s*export async function start/);
-  await expect(frame.locator(".agent-call-line[data-at] mark")).toHaveText("session.load()");
-  await expect(frame.getByRole("button", { name: "More lines" })).toHaveCount(0);
+  await more("Above").click();
+  await expect(lines).toHaveCount(29);
+  await expect(lines.first()).toHaveText(/^6\s*const v6 = 6;/);
+  await more("Below").click();
+  await expect(lines).toHaveCount(49);
+  await expect(lines.last()).toHaveText(/^54\s*const v54 = 54;/);
+  await expect(frame.locator(".agent-call-line[data-at] mark")).toHaveText("v30");
 
   // A press on the open frame closes it, leaving none open; opening it again shows the lines it had loaded.
   await head.click();
@@ -487,17 +499,18 @@ test("a call path's open frame closes at a press, and More lines loads the file 
   await expect(card.locator(".agent-call-frame[data-picked]")).toHaveCount(0);
   await expect(card.locator(".agent-call-code")).toHaveCount(0);
   await head.click();
-  await expect(lines.first()).toHaveText(/^1\s*export async function start/);
+  await expect(lines).toHaveCount(49);
 
-  // A file that no longer holds the pinned lines there loads nothing, and says so; restored, it loads.
-  await writeFile(file, `// moved\n${startup}`);
-  const first = card.locator(".agent-call-frame").first();
-  await first.locator(".agent-call-frame-head").click();
-  await more(first, "Below").click();
-  await expect(page.locator(".toast", { hasText: "startup.ts has changed since" })).toBeVisible();
-  await expect(first.locator(".agent-call-line")).toHaveCount(6);
-  await writeFile(file, startup);
-  await more(first, "Below").click();
-  await expect(first.locator(".agent-call-line")).toHaveCount(9);
-  await expect(first.getByRole("button", { name: "More lines" })).toHaveCount(0);
+  // A file that no longer holds the excerpt there loads nothing, and says so; restored, it loads up to its ends.
+  await writeFile(file, `// moved\n${long.join("\n")}`);
+  await more("Above").click();
+  await expect(page.locator(".toast", { hasText: "long.ts has changed since" })).toBeVisible();
+  await expect(lines).toHaveCount(49);
+  await writeFile(file, long.join("\n"));
+  await more("Above").click();
+  await expect(lines).toHaveCount(54);
+  await expect(more("Above")).toHaveCount(0);
+  await more("Below").click();
+  await expect(lines).toHaveCount(60);
+  await expect(more("Below")).toHaveCount(0);
 });

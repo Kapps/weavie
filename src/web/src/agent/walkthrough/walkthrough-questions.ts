@@ -21,6 +21,9 @@ export function codeLine(place: string, stopId: string, index: number): number |
   return place.startsWith(prefix) ? Number.parseInt(place.slice(prefix.length), 10) : null;
 }
 
+// A code place less its line, which names its block.
+const blockOf = (place: string): string => place.replace(/\d+@/, "@");
+
 /** Every place the page draws now. */
 function places(walkthrough: AgentWalkthrough): Set<string> {
   const valid = new Set(["problem", "gist"]);
@@ -30,9 +33,9 @@ function places(walkthrough: AgentWalkthrough): Set<string> {
     if (stop.state) valid.add(`${stop.id}/state`);
     if (stop.why) valid.add(`${stop.id}/why`);
     if (stop.predict) valid.add(`${stop.id}/predict`);
+    // Any line of a block's copy: the reader can load and ask about lines outside the block's own.
     stop.code.forEach((code, index) => {
-      for (let line = code.from; line <= code.to; line++)
-        valid.add(codePlace(stop.id, index, code, line));
+      valid.add(blockOf(codePlace(stop.id, index, code, 0)));
     });
   }
   return valid;
@@ -46,7 +49,7 @@ export function placeQuestions(
   const valid = places(walkthrough);
   return questions.map((question) => {
     const place = question.anchor.place;
-    if (valid.has(place)) return { question, place, moved: false };
+    if (valid.has(blockOf(place))) return { question, place, moved: false };
     const stop = place.split("/")[0]!;
     return {
       question,

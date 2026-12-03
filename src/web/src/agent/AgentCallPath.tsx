@@ -1,4 +1,4 @@
-import { createMemo, For, type JSX, Show } from "solid-js";
+import { type Accessor, createMemo, For, type JSX, Show } from "solid-js";
 import type { AgentCallFrame, AgentCallPath as CallPath, ClientSession } from "../bridge";
 import { MORE_LINES, MORE_LINES_LABEL, moreLinesTitle } from "../editor/more-lines";
 import { highlightLines } from "../editor/preview/highlight";
@@ -97,6 +97,9 @@ function excerptLines(excerpt: FrameExcerpt, path: string): string[] {
   return lines;
 }
 
+// The stored excerpts with a load in flight, by their accessor.
+const loadingExcerpts = new WeakSet<Accessor<FrameExcerpt>>();
+
 function FrameCode(props: {
   frame: AgentCallFrame;
   frameKey: string;
@@ -115,16 +118,15 @@ function FrameCode(props: {
     })),
   );
   const to = () => excerpt().from + rows().length - 1;
-  // One load at a time: it reads the lines shown and `above` and `below` more from the file now, which must still
-  // hold the lines shown.
-  let loading = false;
+  // One load at a time for the excerpt, wherever it is mounted: it reads the lines shown and `above` and `below`
+  // more from the file now, which must still hold the lines shown.
   const load = async (above: number, below: number): Promise<void> => {
-    if (loading) return;
-    loading = true;
+    if (loadingExcerpts.has(excerpt)) return;
+    loadingExcerpts.add(excerpt);
     try {
       await read(above, below);
     } finally {
-      loading = false;
+      loadingExcerpts.delete(excerpt);
     }
   };
   const read = async (above: number, below: number): Promise<void> => {

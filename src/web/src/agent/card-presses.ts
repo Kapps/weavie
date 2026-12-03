@@ -13,6 +13,15 @@ export function createCardPresses() {
   const [pressed, setPressed] = createStore<
     Record<string, { collapsed: boolean; unrecorded: number } | undefined>
   >({});
+  // One press fewer waits on the host; the last one leaves the card to what the host recorded.
+  const settle = (key: string): void => {
+    const press = pressed[key];
+    if (press !== undefined)
+      setPressed(
+        key,
+        press.unrecorded > 1 ? { ...press, unrecorded: press.unrecorded - 1 } : undefined,
+      );
+  };
   return {
     /** The pressed state of `card` while a press waits on the host, else undefined. */
     collapsed: (card: CollapsibleCard): boolean | undefined =>
@@ -21,19 +30,12 @@ export function createCardPresses() {
     press(card: CollapsibleCard, collapsed: boolean): () => void {
       const key = cardTabPath(card);
       setPressed(key, { collapsed, unrecorded: (pressed[key]?.unrecorded ?? 0) + 1 });
-      return () => setPressed(key, undefined);
+      return () => settle(key);
     },
     /** Counts a collapse the host recorded against the presses still waiting on it. */
     recorded(message: AgentPaneUpdate): void {
       const card = recordedCard(message);
-      if (card === null) return;
-      const key = cardTabPath(card);
-      const press = pressed[key];
-      if (press !== undefined)
-        setPressed(
-          key,
-          press.unrecorded > 1 ? { ...press, unrecorded: press.unrecorded - 1 } : undefined,
-        );
+      if (card !== null) settle(cardTabPath(card));
     },
     /** Forgets every press, for a transcript read whole, which holds whatever the host recorded. */
     forget(): void {

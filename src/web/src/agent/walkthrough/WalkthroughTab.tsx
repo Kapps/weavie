@@ -1,5 +1,5 @@
 import { createEffect, createMemo, For, type JSX, onCleanup, onMount, Show } from "solid-js";
-import type { AgentWalkthrough, ClientSession, WalkthroughCode } from "../../bridge";
+import type { AgentWalkthrough, ClientSession } from "../../bridge";
 import type { FileModelScope } from "../../editor/editor-host";
 import { MORE_LINES } from "../../editor/more-lines";
 import { AgentCardTabFrame } from "../AgentCardTabFrame";
@@ -100,10 +100,10 @@ function Page(props: {
       {(question) => <WalkthroughQuestion placed={question} session={props.session} />}
     </For>
   );
-  const codeQuestions = (stopId: string, index: number, code: WalkthroughCode): QuestionCard[] =>
+  const codeQuestions = (stopId: string, index: number): QuestionCard[] =>
     placed().flatMap((question): QuestionCard[] => {
       const line = question.moved ? null : codeLine(question.place, stopId, index);
-      return line === null || line < code.from || line > code.to
+      return line === null
         ? []
         : [
             {

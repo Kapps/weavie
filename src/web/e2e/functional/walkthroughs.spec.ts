@@ -442,31 +442,58 @@ test("a walkthrough's card stays collapsed once the host records the press, and 
   const toggle = card.locator(".agent-card-toggle");
   const stops = card.locator(".walkthrough-stop-row");
   await expect(stops.first()).toBeVisible();
-  // A later row arrives only after the host has recorded the press before it.
+  // A side question's reply follows the host's record of the press, and leaves the main transcript as it was.
+  const recorded = async (text: string) => {
+    await submitAcpDraft(surface, `/btw ${text}`);
+    await expect(surface.getByText(`echo: ${text}`)).toBeVisible();
+  };
   await toggle.click();
-  await submitAcpDraft(surface, "after the collapse");
-  await expect(surface.getByText("after the collapse").first()).toBeVisible();
+  await recorded("collapsed");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(stops.first()).toBeHidden();
   await toggle.click();
-  await submitAcpDraft(surface, "after the expand");
-  await expect(surface.getByText("after the expand").first()).toBeVisible();
+  await recorded("expanded");
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(stops.first()).toBeVisible();
 });
 
-test("More lines shows the file around a walkthrough's code block", async ({ page, weavie }) => {
-  const { card } = await publish(page, weavie, "walkthrough-more-lines");
-  await card.locator(".walkthrough-stop-row").nth(1).click();
-  const block = tab(page).locator(".walkthrough-code").nth(1);
+test("More lines shows twenty lines a side of a walkthrough's code block, and a question on one stays there", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "walkthrough-more-lines");
+  const long = Array.from({ length: 60 }, (_, index) => `const v${index + 1} = ${index + 1};`);
+  await writeFile(join(sessionWorktrees(weavie.workspace)[0]!, "long.ts"), long.join("\n"));
+  const middle = {
+    ...published,
+    stops: [{ ...published.stops[1]!, code: [{ path: "long.ts", from: 30, to: 34 }] }],
+  };
+  await submitAcpDraft(surface, `block:claude:publishWalkthrough:${JSON.stringify(middle)}`);
+  await surface.locator(".walkthrough-stop-row").click();
+  const block = tab(page).locator(".walkthrough-code");
   const text = block.locator(".view-lines");
-  const band = (index: number) => block.locator(".code-band", { hasText: "More lines" }).nth(index);
-  // The block is lines 5 to 9 of the file's ten, so there is a band on each side.
-  await expect(text).toContainText("stage(operation: string)");
-  await expect(text).not.toContainText("export class Claims");
-  await clickPoint(page, band(0));
-  await expect(text).toContainText("export class Claims");
-  await expect(block.locator(".code-band", { hasText: "More lines" })).toHaveCount(1);
-  await clickPoint(page, band(0));
-  await expect(block.locator(".code-band", { hasText: "More lines" })).toHaveCount(0);
+  const bands = block.locator(".code-band", { hasText: "More lines" });
+  const shows = async (first: number, last: number) => {
+    for (const line of [first, last]) await expect(text).toContainText(long[line - 1]!);
+    for (const line of [first - 1, last + 1]) await expect(text).not.toContainText(long[line - 1]!);
+  };
+
+  await shows(30, 34);
+  await clickPoint(page, bands.first());
+  await shows(10, 34);
+  await bands.last().evaluate((band) => band.scrollIntoView({ block: "center" }));
+  await clickPoint(page, bands.last());
+  await shows(10, 54);
+
+  // A question about a loaded line is answered under that line.
+  await block.locator(".view-line", { hasText: long[11]! }).scrollIntoViewIfNeeded();
+  await block.locator(".view-line", { hasText: long[11]! }).click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+End");
+  await page.getByRole("button", { name: "Comment on Selection" }).click();
+  await page.getByRole("textbox", { name: "Comment" }).fill("Why twelve?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const question = block.locator("[data-walkthrough-question]");
+  await expect(question.locator(".walkthrough-quote")).toHaveText(long[11]!);
+  await expect(question).toContainText("echo: Why twelve?");
 });

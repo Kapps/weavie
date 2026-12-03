@@ -161,19 +161,6 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
       const first = mapFirstLine(map() ?? [], from);
       return { first, last: Math.max(first, at(to).afterLine) };
     };
-    // The live lines shown: the block and the lines loaded around it, less its closed folds.
-    const shown = createMemo(() => {
-      const block = span(code.from, code.to);
-      const first = Math.max(1, block.first - more().above);
-      const last = Math.min(model.getLineCount(), block.last + more().below);
-      const folds = (code.folds ?? []).map((fold) => ({
-        fold,
-        open: openFolds().has(fold.from),
-        from: span(fold.from, fold.to).first,
-        to: span(fold.from, fold.to).last,
-      }));
-      return { first, last, folds };
-    });
     const copyLines = copy.split(/\r?\n/);
     // A question names the copy's line at or above it; its quote finds a line added or rewritten below that since,
     // up to the next line the copy still has.
@@ -187,14 +174,28 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
       }
       return from;
     };
-    const decorations = editor.createDecorationsCollection();
-    const diffPaint = createDiffPaint(editor, (change) => editor.changeViewZones(change));
     const questions = createMemo(() => options.questions(), [], {
       equals: (a, b) =>
         a.length === b.length &&
         a.every((card, index) => card.key === b[index]!.key && card.line === b[index]!.line),
     });
-
+    // The live lines shown: the block, the lines loaded around it and any line asked about, less its closed folds.
+    const shown = createMemo(() => {
+      const block = span(code.from, code.to);
+      // A question asked on a loaded line keeps that line shown.
+      const asked = questions().map(questionLine);
+      const first = Math.max(1, Math.min(block.first - more().above, ...asked));
+      const last = Math.min(model.getLineCount(), Math.max(block.last + more().below, ...asked));
+      const folds = (code.folds ?? []).map((fold) => ({
+        fold,
+        open: openFolds().has(fold.from),
+        from: span(fold.from, fold.to).first,
+        to: span(fold.from, fold.to).last,
+      }));
+      return { first, last, folds };
+    });
+    const decorations = editor.createDecorationsCollection();
+    const diffPaint = createDiffPaint(editor, (change) => editor.changeViewZones(change));
     // The diff from the first copy, from the review's worker; only the result for the text shown now is painted.
     const diffComputer = new DiffComputer();
     const sources = { original: before, claudeVersion: undefined, acceptedBaseline: undefined };

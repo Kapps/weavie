@@ -87,7 +87,7 @@ export interface StopContext {
   /** The questions asked at `place`, as cards. */
   questionsAt: (place: string) => JSX.Element;
   /** The question cards for code block `index` of stop `stopId`, by the copy's line. */
-  codeQuestions: (stopId: string, index: number, code: WalkthroughCode) => QuestionCard[];
+  codeQuestions: (stopId: string, index: number) => QuestionCard[];
   openFolds: () => ReadonlySet<string>;
   toggleFold: (key: string) => void;
   /** The lines loaded around code block `key`. */
@@ -240,7 +240,7 @@ function CodeBlock(props: {
         toggleFold: (from) => props.context.toggleFold(foldKey(from)),
         more: () => props.context.more(key),
         showMore: (side) => props.context.showMore(key, side),
-        questions: () => props.context.codeQuestions(props.stopId, props.index, props.code),
+        questions: () => props.context.codeQuestions(props.stopId, props.index),
         actions: props.context.actions,
         onSelect: (text, quote, line, point) =>
           props.context.onCodeSelect(

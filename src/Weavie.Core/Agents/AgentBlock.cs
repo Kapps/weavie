@@ -79,6 +79,9 @@ public sealed record AgentCallFrame {
 
 	/// <summary>The lines around the frame as the file held them when it was pinned; Weavie sets it.</summary>
 	public string? Code { get; init; }
+
+	/// <summary>The file's line count when it was pinned; Weavie sets it.</summary>
+	public int? Lines { get; init; }
 }
 
 /// <summary>A chart description: Weavie owns the format and draws it.</summary>

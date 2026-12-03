@@ -56,7 +56,7 @@ through a system prompt.
   refused without `change`.
 - **Frames.** The agent sends where each frame is (`path`, `line`, `token`, `text`, `flag?`), never code. Weavie
   reads the file, refuses a frame whose line does not hold its token with the real line and the nearby lines
-  that do hold it, and keeps the lines around each frame in the finding.
+  that do hold it, and keeps the lines around each frame, and the file's line count, in the finding.
 - **The ask.** With `agent.pinFindings` on (the default), each prompt ends with
   "Pin what you find as you go. I read the pins, so don't repeat a pin in your reply; refer to it." Without it
   agents do not call the tool.

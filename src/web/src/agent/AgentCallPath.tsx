@@ -105,7 +105,7 @@ function FrameCode(props: {
   const [excerpt, setExcerpt] = frameExcerpt(props.session, props.frameKey, {
     from: props.frame.from,
     code: props.frame.code,
-    lineCount: null,
+    lineCount: props.frame.lines ?? null,
   });
   // A row per line, new with each excerpt, so every line is drawn again under its own number.
   const rows = createMemo(() =>
@@ -115,21 +115,33 @@ function FrameCode(props: {
     })),
   );
   const to = () => excerpt().from + rows().length - 1;
-  // Reads the lines shown and `above` and `below` more from the file now, which must still hold the lines shown.
+  // One load at a time: it reads the lines shown and `above` and `below` more from the file now, which must still
+  // hold the lines shown.
+  let loading = false;
   const load = async (above: number, below: number): Promise<void> => {
+    if (loading) return;
+    loading = true;
+    try {
+      await read(above, below);
+    } finally {
+      loading = false;
+    }
+  };
+  const read = async (above: number, below: number): Promise<void> => {
     const { from, code } = excerpt();
+    const last = to();
     const first = Math.max(1, from - above);
-    const read = await props.session
+    const lines = await props.session
       .feature("agent")
       .request<{ text: string; lineCount: number }, unknown>("codeLines", {
         path: props.frame.path,
         from: first,
-        to: to() + below,
+        to: last + below,
       });
-    const held = read.text.split("\n").slice(from - first, to() - first + 1);
+    const held = lines.text.split("\n").slice(from - first, last - first + 1);
     if (held.join("\n") !== code)
       throw new Error(`${props.frame.path} has changed since this finding was pinned.`);
-    setExcerpt({ from: first, code: read.text, lineCount: read.lineCount });
+    setExcerpt({ from: first, code: lines.text, lineCount: lines.lineCount });
   };
   const more = (side: "above" | "below"): JSX.Element => (
     <button

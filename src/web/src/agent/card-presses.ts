@@ -8,18 +8,13 @@ const dashboardPrefix = "dashboard:";
 /** The dashboard id a dashboard row's item id names. */
 export const dashboardIdOf = (itemId: string): string => itemId.slice(dashboardPrefix.length);
 
-/** The collapse the user last pressed on each card, until the host has recorded every press. */
-export interface CardPresses {
-  /** The pressed state of `card` while a press waits on the host, else undefined. */
-  collapsed(card: CollapsibleCard): boolean | undefined;
-}
-
-/** A session's card presses: every reader of a card's collapse goes through `collapsed`. */
+/** A session's card presses: the collapse the user last pressed on each card, until the host records every press. */
 export function createCardPresses() {
   const [pressed, setPressed] = createStore<
     Record<string, { collapsed: boolean; unrecorded: number } | undefined>
   >({});
   return {
+    /** The pressed state of `card` while a press waits on the host, else undefined. */
     collapsed: (card: CollapsibleCard): boolean | undefined =>
       pressed[cardTabPath(card)]?.collapsed,
     /** Shows `collapsed` at once; the returned function takes the press back when the host refuses it. */

@@ -14,22 +14,6 @@ export type CollapsibleCard = Extract<
   { kind: "aside" | "dashboard" | "walkthrough" }
 >;
 
-/** The card `entry` is, for opening its tab; null for an entry that is not one. */
-export function cardOf(entry: AgentTranscriptEntry): AgentCardRef | null {
-  const conversationId = entry.conversationId ?? null;
-  if (entry.kind === "dashboard")
-    return { kind: "dashboard", conversationId, dashboardId: entry.dashboardId! };
-  if (entry.block !== undefined)
-    return {
-      kind: entry.kind === "walkthrough" ? "walkthrough" : "block",
-      conversationId,
-      blockId: entry.block.id,
-    };
-  if ((entry.kind === "aside" || entry.kind === "subagent") && conversationId !== null)
-    return { kind: entry.kind, conversationId };
-  return null;
-}
-
 /** The card a command's `args` name; null when they name none, and throws when they name one badly. */
 export function namedCard(args: unknown): AgentCardRef | null {
   if (typeof args !== "object" || args === null) return null;
@@ -65,6 +49,10 @@ export const openCard = (card: AgentCardRef): Promise<unknown> =>
 /** The tooltip of every control that opens a card in a tab. */
 export const openCardTitle = (): string =>
   `Open Card in Tab${liveKeyHint(CommandIds.openAgentCard)}`;
+
+/** Whether card `entry` shows collapsed, tracked reactively. */
+export const cardCollapsed = (session: ClientSession, entry: AgentTranscriptEntry): boolean =>
+  agentPaneModel(session)!.collapsed(entry);
 
 /** Collapses or expands `card` on this page at once, and records it in the session's history. */
 export function setCardCollapsed(

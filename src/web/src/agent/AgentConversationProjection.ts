@@ -20,7 +20,6 @@ import {
   shareTranscript,
 } from "./AgentTranscriptSnapshot";
 import { createUpdatePresentation, type ProgressDisplay } from "./AgentUpdatePresentation";
-import type { CardPresses } from "./card-presses";
 import { activeTurnStartedAt, hasActiveTurn, pendingRequest } from "./turn-progress";
 
 /** One projection over indexed rows. Nested cards hold this view, never a copied child history. */
@@ -55,7 +54,6 @@ export class AgentConversationProjection {
     private readonly expanded: Set<string>,
     private readonly thoughtDisplay: Accessor<ThoughtDisplay>,
     private readonly progressDisplay: Accessor<ProgressDisplay>,
-    private readonly presses: CardPresses,
   ) {
     this.presentation = createRoot((dispose) => ({
       ...createUpdatePresentation(this.state[0], progressDisplay, expanded),
@@ -106,13 +104,7 @@ export class AgentConversationProjection {
         return view.card()?.asideActive;
       },
       get asideCollapsed() {
-        const recorded = view.card()?.asideCollapsed;
-        return view.identity?.kind === "aside"
-          ? (view.presses.collapsed({
-              kind: "aside",
-              conversationId: view.identity.conversationId,
-            }) ?? recorded)
-          : recorded;
+        return view.card()?.asideCollapsed;
       },
       get asideReplyable() {
         return view.card()?.asideReplyable;
@@ -154,7 +146,7 @@ export class AgentConversationProjection {
     this.request = pendingRequest(rows);
     const project = (messages: readonly AgentPaneUpdate[]): AgentTranscriptEntry[] => {
       if (!changedState && this.upsert(changes)) return [];
-      const projection = projectAgentTranscript(messages, cards, this.presses);
+      const projection = projectAgentTranscript(messages, cards);
       this.segments = projection.segments;
       const presented = presentThoughts(projection.entries, this.thoughtDisplay(), this.expanded);
       const turnStartId = latestAgentTurnStartId(presented);

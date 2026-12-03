@@ -10,7 +10,7 @@ import {
 import type { AgentAnchor, AgentPaneUpdate, ClientSession } from "../bridge";
 import { AgentConversationProjection } from "./AgentConversationProjection";
 import { clearAgentInputDrafts } from "./AgentInputDrafts";
-import { dashboardEntryId, findingsUpdatedSincePrompt } from "./AgentPaneBlocks";
+import { cardOf, dashboardEntryId, findingsUpdatedSincePrompt, isCard } from "./AgentPaneBlocks";
 import {
   AgentPaneConversationRows,
   type ConversationRows,
@@ -73,6 +73,8 @@ export interface AgentPaneModel {
   setActivityExpanded(id: string, expanded: boolean): void;
   /** Collapses or expands `card` at once, until the host records it; the result takes the press back. */
   pressCard(card: CollapsibleCard, collapsed: boolean): () => void;
+  /** Whether card `entry` shows collapsed: the user's press while the host has yet to record it, else what it recorded. */
+  collapsed(entry: AgentTranscriptEntry): boolean;
   /** The live activity step with transcript item id `itemId`, in the transcript or a nested one. */
   activityStep(itemId: string): AgentActivityStep | undefined;
 }
@@ -119,7 +121,7 @@ export function createAgentPaneModel(
   });
   const expanded = new Set<string>();
   const presses = createCardPresses();
-  const main = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay, presses);
+  const main = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay);
   const findingNavigation = createFindingNavigation(session, main.transcript);
   const views = new Map<string, AgentConversationProjection>([["", main]]);
   onCleanup(() => {
@@ -147,7 +149,7 @@ export function createAgentPaneModel(
   const viewFor = (scope: ConversationRows): AgentConversationProjection => {
     let view = views.get(scope.key);
     if (view === undefined) {
-      view = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay, presses);
+      view = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay);
       views.set(scope.key, view);
     }
     view.bind(scope.marker);
@@ -318,12 +320,16 @@ export function createAgentPaneModel(
     ),
   );
 
+  const collapsed = (entry: AgentTranscriptEntry): boolean => {
+    const card = isCard(entry) ? (cardOf(entry) as CollapsibleCard | null) : null;
+    return (card && presses.collapsed(card)) ?? entry.asideCollapsed === true;
+  };
   const transcriptOf = (conversationId: string | null): AgentTranscriptSnapshot | undefined =>
     conversationId === null ? main.transcript() : membership(conversationId)[0]()?.transcript();
   const expandedCards = (snapshot: AgentTranscriptSnapshot): AgentTranscriptEntry[] =>
     snapshot.cardIndexes.flatMap((index) => {
       const card = snapshot.entries[index]!;
-      if (card.asideCollapsed) return [];
+      if (collapsed(card)) return [];
       const nested = card.conversation?.transcript();
       return [card, ...(nested === undefined ? [] : expandedCards(nested))];
     });
@@ -369,19 +375,18 @@ export function createAgentPaneModel(
     pendingRequestKind: () => request()?.kind ?? null,
     keyboardRequestKey: () => request()?.key ?? null,
     keyboardApprovalId: () => (request()?.kind === "approval" ? request()!.requestId : null),
-    // Presses give way before the projection, which then compares each card by what the host recorded.
-    publish: (rows, changes) =>
-      batch(() => {
-        if (changes.length === 0) presses.forget();
-        else for (const message of changes) presses.recorded(message);
-        apply(rows, changes, true);
-      }),
+    publish: (rows, changes) => {
+      apply(rows, changes, true);
+      // After the projection, so a press gives way only once the card reads what the host recorded.
+      if (changes.length === 0) presses.forget();
+      else for (const message of changes) presses.recorded(message);
+    },
     pressCard: presses.press,
-    load: (rows) =>
-      batch(() => {
-        presses.forget();
-        apply(rows, [], false);
-      }),
+    collapsed,
+    load: (rows) => {
+      apply(rows, [], false);
+      presses.forget();
+    },
     conversation(id) {
       return membership(id)[0]()?.linked;
     },

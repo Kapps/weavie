@@ -35,7 +35,7 @@ export default function WalkthroughTab(props: {
 }): JSX.Element {
   const scope = props.createScope();
   onCleanup(() => scope.dispose());
-  // A view saved before a field existed takes that field's empty value.
+  // A saved view's missing fields are empty.
   const view = (): WalkthroughViewState => ({ ...emptyView(), ...props.viewState() });
   return (
     <AgentCardTabFrame

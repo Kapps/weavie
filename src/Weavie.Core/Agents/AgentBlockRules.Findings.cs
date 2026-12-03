@@ -60,6 +60,7 @@ public static partial class AgentBlockRules {
 					Flag = Text(frame.Flag, at + ".flag") is { Length: > 0 } flag ? flag : null,
 					From = from,
 					Code = code,
+					Lines = file.Lines.Length,
 				};
 			})],
 		};

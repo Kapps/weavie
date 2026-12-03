@@ -394,9 +394,9 @@ public sealed partial class HostCore : IAsyncDisposable {
 				Interlocked.Exchange(ref _automaticInferenceOffered, 1);
 			}
 
-			if (change.Key is InferenceSettings.Enabled or InferenceSettings.AllowAutomatic
-				&& AutomaticInferenceEnabled()) {
-				ClearAutomaticInferenceOffer();
+			if (change.Key is InferenceSettings.Enabled or InferenceSettings.AllowAutomatic) {
+				_messages.Host.Feature("sessionCreation").Publish("workflowCatalogChanged", WireJson.Default.EmptyPayload, EmptyPayload.Value);
+				if (AutomaticInferenceEnabled()) ClearAutomaticInferenceOffer();
 			}
 
 			if (change.Key is CoreSettings.WorktreeSetupCommand or TestSettings.Profile

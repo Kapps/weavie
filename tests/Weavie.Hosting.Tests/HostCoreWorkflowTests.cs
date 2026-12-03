@@ -374,8 +374,9 @@ public sealed class HostCoreWorkflowTests {
 			CancellationToken ct) {
 			using var schema = JsonDocument.Parse(responseType.SchemaJson);
 			var labels = schema.RootElement.GetProperty("required").EnumerateArray().Select(label => label.GetString()!);
+			string selected = labels.Contains(WorkflowSuggester.UseWorkflow) ? WorkflowSuggester.UseWorkflow : Choice;
 			string reply = "{" + string.Join(",", labels.Select(label =>
-				FormattableString.Invariant($"\"{label}\":{(label == Choice ? confidence : 0)}"))) + "}";
+				FormattableString.Invariant($"\"{label}\":{(label == selected ? confidence : 0)}"))) + "}";
 			return Task.FromResult<InferenceResult<TResponse>>(new InferenceSuccess<TResponse> {
 				Value = JsonSerializer.Deserialize(reply, responseType.TypeInfo)!,
 				Receipt = new InferenceReceipt {

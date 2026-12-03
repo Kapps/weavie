@@ -1,5 +1,5 @@
 id: spec-driven
-description: A feature or change whose approach has to be settled first. Interviews you, writes a design you approve once, builds it task by task, has a second model review it, and opens a draft PR with green checks.
+description: A change that needs an agreed design before coding. Settles requirements and design with you, implements the approved design, gets it reviewed, and opens a draft PR with green checks.
 stages:
   - id: interview
     role: planner

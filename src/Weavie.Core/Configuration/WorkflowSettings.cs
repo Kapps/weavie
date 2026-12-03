@@ -11,6 +11,9 @@ public static class WorkflowSettings {
 	/// <summary>The minimum confidence required for a model decision to route automatically.</summary>
 	public const string DecisionConfidence = "workflow.decisionConfidence";
 
+	/// <summary>The confidence required for a workflow suggestion in the new-session composer.</summary>
+	public const string SuggestionConfidence = "workflow.suggestionConfidence";
+
 	/// <summary>The workflow the new-session composer preselects.</summary>
 	public const string Default = "workflow.default";
 
@@ -27,18 +30,12 @@ public static class WorkflowSettings {
 			Apply = ApplyMode.Live,
 			Default = "",
 		});
-		registry.Register(new SettingDefinition {
-			Key = DecisionConfidence,
-			Kind = SettingKind.Number,
-			Owner = SettingOwner.Machine,
-			Description = "Minimum model confidence for automatic workflow decisions, and for the new-session composer to apply its "
-				+ "workflow or role-model suggestion; lower confidence asks you instead, or leaves the composer's field as it was.",
-			Aliases = ["workflow confidence", "decision confidence"],
-			Apply = ApplyMode.Live,
-			Default = 0.8,
-			Validate = value => value is double confidence && double.IsFinite(confidence) && confidence is >= 0 and <= 1
-				? ValidationResult.Success : ValidationResult.Failure("must be a finite number between 0 and 1"),
-		});
+		RegisterConfidence(registry, SuggestionConfidence, 0.7,
+			"Minimum confidence that an offered workflow fits the new-session prompt, or that none fits. The composer ranks fitting workflows separately.",
+			["workflow suggestion confidence", "composer confidence"]);
+		RegisterConfidence(registry, DecisionConfidence, 0.8,
+			"Minimum model confidence to route a workflow decision automatically or apply a suggested role model.",
+			["workflow confidence", "decision confidence"]);
 		registry.Register(new SettingDefinition {
 			Key = MaxStageAttempts,
 			Kind = SettingKind.Int,
@@ -61,4 +58,17 @@ public static class WorkflowSettings {
 			Default = true,
 		});
 	}
+
+	private static void RegisterConfidence(SettingsRegistry registry, string key, double threshold, string description, string[] aliases) =>
+		registry.Register(new SettingDefinition {
+			Key = key,
+			Kind = SettingKind.Number,
+			Owner = SettingOwner.Machine,
+			Description = description,
+			Aliases = aliases,
+			Apply = ApplyMode.Live,
+			Default = threshold,
+			Validate = value => value is double confidence && double.IsFinite(confidence) && confidence is >= 0 and <= 1
+				? ValidationResult.Success : ValidationResult.Failure("must be a finite number between 0 and 1"),
+		});
 }

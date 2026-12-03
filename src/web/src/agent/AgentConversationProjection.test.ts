@@ -343,6 +343,12 @@ it("keeps child opening, text, and authentication activity separate from the mai
     expect(model.working()).toMatchObject({ card: "btw", pending: "approval" });
     append({ ...answer(null, "main", ""), type: "turn-started", startedAtMs: 12 });
     expect(model.working()).toMatchObject({ card: "btw", pending: "approval" });
+    expect(model.mainWorking()).toEqual({
+      card: null,
+      entryId: null,
+      pending: null,
+      startedAt: 12,
+    });
     append({ ...ask, type: "approval-resolved", status: "accepted" });
     expect(model.working()).toEqual({ card: null, entryId: null, pending: null, startedAt: 12 });
     append({ ...answer(null, "main", ""), type: "turn-completed", status: "completed" });

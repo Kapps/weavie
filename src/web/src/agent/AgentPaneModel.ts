@@ -55,6 +55,8 @@ export interface AgentPaneModel {
   readonly turnActive: Accessor<boolean>;
   /** What is working: main's turn, or the newest working side conversation when main is idle. */
   readonly working: Accessor<AgentWorking | null>;
+  /** Main's turn alone, for a surface that main answers. */
+  readonly mainWorking: Accessor<AgentWorking | null>;
   conversation(id: string): AgentTranscriptEntry | undefined;
   /** Dashboard `dashboardId`'s card in one conversation, tracked reactively. */
   dashboard(conversationId: string | null, dashboardId: string): AgentTranscriptEntry | undefined;
@@ -122,8 +124,8 @@ export function createAgentPaneModel(
   const [pendingLegacyImageCount, setPendingLegacyImageCount] = createSignal(0);
   const [request, setRequest] = createSignal<PendingRequest | null>(null);
   const [interruptible, setInterruptible] = createSignal(false);
-  const [working, setWorking] = createSignal<AgentWorking | null>(null, {
-    equals: (a, b) =>
+  const sameWork = {
+    equals: (a: AgentWorking | null, b: AgentWorking | null) =>
       a === b ||
       (a !== null &&
         b !== null &&
@@ -131,7 +133,9 @@ export function createAgentPaneModel(
         a.entryId === b.entryId &&
         a.pending === b.pending &&
         a.startedAt === b.startedAt),
-  });
+  };
+  const [working, setWorking] = createSignal<AgentWorking | null>(null, sameWork);
+  const [mainWorking, setMainWorking] = createSignal<AgentWorking | null>(null, sameWork);
   const [subagents, setSubagents] = createSignal<readonly AgentTranscriptEntry[]>([]);
   const [questions, setQuestions] = createSignal<readonly WalkthroughQuestion[]>([], {
     equals: (a, b) =>
@@ -280,27 +284,32 @@ export function createAgentPaneModel(
     };
   };
 
-  // The conversation that owns the newest pending request, else main's turn, else the newest working card.
-  const currentWorking = (): AgentWorking | null => {
+  // Main's turn, and the pane's: the conversation that owns the newest pending request, else main's turn, else
+  // the newest working card.
+  const publishWorking = (): void => {
     let asked: [string, { request: PendingRequest; index: number }] | undefined;
     for (const candidate of pending)
       if (asked === undefined || candidate[1].index > asked[1].index) asked = candidate;
     const asker = asked === undefined ? null : sideOf(source.get(asked[0]));
-    if (asker !== null && active.has(asker.key)) return cardWorking(asker, asked![1].request.kind);
-    if (main.active)
-      return {
-        card: null,
-        entryId: null,
-        pending: asked?.[1].request.kind ?? null,
-        startedAt: main.startedAt,
-      };
+    const kind = asked?.[1].request.kind ?? null;
+    const own = main.active
+      ? {
+          card: null,
+          entryId: null,
+          pending: asker === null ? kind : null,
+          startedAt: main.startedAt,
+        }
+      : null;
+    setMainWorking(own);
+    if (asker !== null && active.has(asker.key)) return void setWorking(cardWorking(asker, kind));
+    if (own !== null) return void setWorking(own);
     let newest: ConversationRows | null = null;
     for (const key of active) {
       const side = sideOf(source.get(key));
       if (side !== null && side.key === key && side.markerIndex > (newest?.markerIndex ?? -1))
         newest = side;
     }
-    return newest === null ? null : cardWorking(newest, null);
+    setWorking(newest === null ? null : cardWorking(newest, null));
   };
 
   const apply = (
@@ -363,7 +372,7 @@ export function createAgentPaneModel(
         setRequest(latest?.request ?? null);
       }
       setInterruptible(active.size > 0);
-      setWorking(currentWorking());
+      publishWorking();
       if (outputChanged) setLatestOutput((count) => count + 1);
       findingNavigation.sync(live);
       const { entries, latestResultIndex } = main.transcript();
@@ -428,6 +437,7 @@ export function createAgentPaneModel(
     pendingLegacyImageCount,
     session,
     working,
+    mainWorking,
     transcript: main.transcript,
     turnActive: () => main.transcript().turnActive,
     pendingRequestKind: () => request()?.kind ?? null,

@@ -1011,18 +1011,9 @@ a:has(> .agent-path-dir) {
 
 .agent-working-card {
   min-width: 0;
-  padding: 0;
   overflow: hidden;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.agent-working-card:hover {
-  text-decoration: underline;
 }
 
 /* Drawn, since the mono face sets its middle dot off the line's centre. */

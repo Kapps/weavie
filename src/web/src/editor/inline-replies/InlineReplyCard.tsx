@@ -89,7 +89,7 @@ export function InlineReplyCard(props: {
             <AgentWorkingStatus
               compact={false}
               interruptHint={false}
-              working={pane()?.working() ?? null}
+              working={pane()?.mainWorking() ?? null}
             />
           </Match>
           <Match when={queued()}>

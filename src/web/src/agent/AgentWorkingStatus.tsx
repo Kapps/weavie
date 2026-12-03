@@ -44,7 +44,7 @@ export function AgentWorkingStatus(props: {
               <span class="agent-working-dot" aria-hidden="true" />
               <button
                 type="button"
-                class="agent-working-card"
+                class="ui-link-button agent-working-card"
                 title={`Jump to Working Card${liveKeyHint(CommandIds.agentJumpToWorking)}`}
                 onClick={() => void dispatchCommand(CommandIds.agentJumpToWorking)}
               >

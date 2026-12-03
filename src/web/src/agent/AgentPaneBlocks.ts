@@ -128,17 +128,21 @@ export class AgentPaneBlocks {
     if (message.type !== "item-completed" || !message.blockId) return null;
     if (message.itemType === "findingUpdate") {
       const ref = blockReference(message);
-      if (
-        this.findings?.findingRows.some((row) => (row.findingUpdate ?? row.block)?.id === ref.id)
-      ) {
-        this.findings.findingRepins.push(ref.id);
-        return [];
-      }
-      return this.finding(message, sequence, {
+      const row: AgentTranscriptEntry = {
         ...entry(message, sequence, "finding-updated", "assistant", "Finding updated", null),
         ...inConversation(message),
         findingUpdate: ref,
-      });
+      };
+      const rows = this.findings?.findingRows;
+      const at =
+        rows?.findIndex((member) => (member.findingUpdate ?? member.block)?.id === ref.id) ?? -1;
+      if (at < 0) return this.finding(message, sequence, row);
+      // Pinned again in its own turn: the finding changes in place, and a correction shows the latest change.
+      this.findings!.findingRepins.push(ref.id);
+      const kept = rows![at]!;
+      if (kept.findingUpdate)
+        rows![at] = { ...row, id: kept.id, ...(kept.afterSteer ? { afterSteer: true } : {}) };
+      return [];
     }
     if (message.itemType !== "block") return null;
     if (message.category === "finding")

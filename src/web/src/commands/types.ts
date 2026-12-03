@@ -120,6 +120,7 @@ export const CommandIds = {
   nextAgentFinding: "weavie.agent.nextFinding",
   focusAgentFinding: "weavie.agent.focusFinding",
   playAgentFinding: "weavie.agent.playFinding",
+  playAgentResults: "weavie.agent.playResults",
   notePlayWithoutPlainLanguage: "weavie.agent.notePlayWithoutPlainLanguage",
   enablePlainLanguageFindings: "weavie.agent.enablePlainLanguageFindings",
   showAgentFinding: "weavie.agent.showFinding",

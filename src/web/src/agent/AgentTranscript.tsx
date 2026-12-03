@@ -18,9 +18,9 @@ export function AgentTranscript(props: {
   onUpdatesToggle: (ownerId: string, entryId: string, open: boolean) => void;
   onLayout: () => void;
   providerName: string;
-  /** Scrolls the transcript to entry `id`. */
   /** Keeps a row where the reader sees it through a change the reader made to it. */
   readFromRow: (id: string) => void;
+  /** Scrolls the transcript to entry `id`. */
   revealEntry: (id: string) => void;
   session: ClientSession;
   transcript: AgentTranscriptSnapshot;

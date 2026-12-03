@@ -11,7 +11,6 @@ export interface FindingTarget {
   comment: () => boolean;
   step: (direction: 1 | -1) => boolean;
   play: () => boolean;
-  focus: () => boolean;
 }
 
 /** The findings card the finding commands act on in `session`: a focused side conversation's, else the current. */

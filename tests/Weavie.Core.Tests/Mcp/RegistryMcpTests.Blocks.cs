@@ -44,7 +44,7 @@ public sealed partial class RegistryMcpTests {
 	}
 
 	[Fact]
-	public async Task PinFinding_ListsAndRequiresSay_OnlyWithPlainLanguageFindingsOn() {
+	public async Task PinFinding_ListsAndRequiresSay_OnlyWithPlainLanguageFindingsOn_AsTheCallerListedIt() {
 		using var store = NewStore();
 		await using var server = TestMcp.Server(Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store);
 		server.Start();
@@ -68,6 +68,8 @@ public sealed partial class RegistryMcpTests {
 		using var keptOff = await CallToolAsync(server, pane.Credential.Token, "pinFinding", Plain);
 		using var saidOff = await CallToolAsync(server, pane.Credential.Token, "pinFinding", """{"id":"b","title":"It races.","say":"Two saves can overlap."}""");
 		store.Set(AgentSettings.PlainLanguageFindings, JsonDocument.Parse("true").RootElement);
+		// The running agent was given the tool without 'say', so its pins are still checked against that one.
+		using var stillOff = await CallToolAsync(server, pane.Credential.Token, "pinFinding", Plain.Replace("\"id\":\"a\"", "\"id\":\"c\"", StringComparison.Ordinal));
 		var (onProperties, onRequired, _) = await Schema();
 		using var refused = await CallToolAsync(server, pane.Credential.Token, "pinFinding", Plain);
 
@@ -80,6 +82,7 @@ public sealed partial class RegistryMcpTests {
 		Assert.Equal("Two saves can overlap.", Assert.IsType<AgentBlockOperation.Pin>(pane.Blocks.Take(ToolText(saidOff), null)).Block.Finding!.Say);
 		Assert.Contains("say", onProperties);
 		Assert.Equal(["id", "title", "say"], onRequired);
+		Assert.False(stillOff.RootElement.GetProperty("result").TryGetProperty("isError", out var stillError) && stillError.GetBoolean());
 		Assert.True(refused.RootElement.GetProperty("result").GetProperty("isError").GetBoolean());
 		Assert.Contains("pinFinding requires 'say': the finding in a few plain spoken sentences.", ToolText(refused), StringComparison.Ordinal);
 	}

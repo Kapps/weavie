@@ -313,9 +313,8 @@ describe("findings", () => {
         block: { kind: "finding" },
       });
       expect(cards(model)).toHaveLength(1);
-      expect(estimateEntrySize(entries[1])).toBe(
-        entries[1]!.findingRows!.reduce((sum, member) => sum + estimateEntrySize(member), 0),
-      );
+      // The card shows one finding at a time: its first until the reader moves.
+      expect(estimateEntrySize(entries[1])).toBe(estimateEntrySize(entries[1]!.findingRows![0]));
       expect([...model.findings().keys()]).toEqual(["cause", "scope", "fix"]);
     });
   });

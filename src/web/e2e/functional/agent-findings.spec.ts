@@ -70,11 +70,11 @@ test("a turn's findings are one card that shows one at a time, and a later corre
   await card.getByRole("button", { name: "Next Finding", exact: true }).click();
   await expect(count).toHaveText("2 of 3");
   await expect(card.locator(".agent-finding-detail strong")).toHaveText("detail");
-  await card.getByRole("button", { name: "Finding 3", exact: true }).click();
+  await card.getByRole("button", { name: /^Finding 3:/ }).click();
   await expect(title).toHaveText("Finding three");
   await expect(card.locator(".agent-finding-detail")).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Next Finding", exact: true })).toBeDisabled();
-  await card.getByRole("button", { name: "Finding 1", exact: true }).click();
+  await card.getByRole("button", { name: /^Finding 1:/ }).click();
   await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
 
   // A correction in a later turn is a finding of that turn's card; the card that holds the original reads Updated.
@@ -599,6 +599,15 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   expect(heard).toContain("Then");
   expect(heard).not.toContain("tabled");
   expect(heard).not.toContain("coded");
+  const resultBand = results.locator(".agent-play-band");
+  await page.keyboard.press("Escape");
+  await expect(resultBand).toHaveCount(0);
+
+  // Play Results is a command: it plays the latest Results reply.
+  await runCommand(page, "Play Results");
+  await expect(resultBand).toHaveCount(1);
+  await page.keyboard.press("x");
+  await expect(resultBand).toHaveCount(0);
 });
 
 test("playing a finding without plain sentences offers the plain-language setting, and Turn on sets it", async ({

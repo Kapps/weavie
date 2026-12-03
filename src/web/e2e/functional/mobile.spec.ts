@@ -544,9 +544,9 @@ test("a findings card steps, opens rows and plays by taps", async ({ page }) => 
 
   await card.getByRole("button", { name: "Next Finding", exact: true }).tap();
   await expect(title).toHaveText("Finding two");
-  await card.getByRole("button", { name: "Finding 1", exact: true }).tap();
+  await card.getByRole("button", { name: /^Finding 1:/ }).tap();
   await expect(title).toHaveText("Finding one");
-  await card.getByRole("button", { name: "Finding 2", exact: true }).tap();
+  await card.getByRole("button", { name: /^Finding 2:/ }).tap();
   const row = card.locator("[data-finding-point]");
   await row.tap();
   await expect(row).toHaveAttribute("aria-expanded", "true");

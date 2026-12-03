@@ -22,6 +22,7 @@ import type { AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { createAgentPaneWheel } from "./AgentPaneWheel";
 import { holdTranscript, withLivePending } from "./AgentTranscriptSnapshot";
 import { agentDisplay } from "./agent-display";
+import { owePlay } from "./word-player";
 
 type PaneVirtualizer = Virtualizer<HTMLDivElement, HTMLDivElement>;
 
@@ -308,6 +309,14 @@ export function createAgentPaneScroll(
       );
     register(CommandIds.agentJumpToTurn, jumpToTurn);
     register(CommandIds.agentJumpToLatest, jumpToLatest);
+    register(CommandIds.playAgentResults, () => {
+      const { entries, latestResultIndex } = model.transcript();
+      const id = latestResultIndex === null ? null : entries[latestResultIndex]!.id;
+      if (id === null) return false;
+      revealEntry(id);
+      owePlay(id);
+      return true;
+    });
     register(CommandIds.agentJumpToWorking, () => {
       const id = model.working()?.entryId ?? null;
       if (id !== null) revealEntry(id);

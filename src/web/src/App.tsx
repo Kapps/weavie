@@ -1721,14 +1721,11 @@ export default function App(): JSX.Element {
         CommandIds.playAgentFinding,
         (_args, { session }) => findingTarget(session)?.play() ?? false,
       ),
-      registerCommand(CommandIds.focusAgentFinding, (_args, { session }) => {
-        const navigation =
-          session === null ? undefined : agentPaneModel(session)?.findingNavigation;
-        if (session === null || !navigation?.reveal()) return false;
-        // The card's row may mount only once revealed, so focus waits for it.
-        requestAnimationFrame(() => requestAnimationFrame(() => findingTarget(session)?.focus()));
-        return true;
-      }),
+      registerCommand(
+        CommandIds.focusAgentFinding,
+        (_args, { session }) =>
+          (session !== null && agentPaneModel(session)?.findingNavigation.focus()) || false,
+      ),
       registerCommand(CommandIds.showAgentFinding, (args, context) => {
         const model = context.session === null ? null : agentPaneModel(context.session);
         const entry = model?.findings().get(String((args as { id?: unknown } | undefined)?.id));

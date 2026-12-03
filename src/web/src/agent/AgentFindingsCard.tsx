@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, MessageSquare, Play } from "lucide-solid";
-import { For, type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
+import { createEffect, For, type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
 import type { AgentBlock, AgentFindingPoint, ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
 import { runCommandInSessionWithFeedback } from "../commands/registry";
@@ -17,7 +17,7 @@ import { conversationSelections } from "./composer-store";
 import { findingHasBody, showFindingRow, shownIndex, unseenFindingRow } from "./finding-navigation";
 import { bindFindingTarget } from "./finding-target";
 import { agentPaneModel } from "./pane-store";
-import { playText } from "./word-player";
+import { playText, stopPlayingIn } from "./word-player";
 import "./agent-findings.css";
 
 const COMMENT = "Comment on Finding";
@@ -72,10 +72,16 @@ export function AgentFindingsCard(props: {
   };
   const edge = (direction: 1 | -1): boolean =>
     direction < 0 ? index() === 0 : index() === rows().length - 1;
-  const title = () => {
-    const block = record()?.block;
-    return block?.title ?? row().text ?? row().summary ?? "";
+  const memberTitle = (member: AgentTranscriptEntry): string => {
+    const ref = member.findingUpdate ?? member.block;
+    return (
+      (ref && agentBlock(props.session, ref.key)?.block.title) ??
+      member.text ??
+      member.summary ??
+      ""
+    );
   };
+  const title = () => memberTitle(row());
   // What a comment is about: the finding shown, by name, over the words highlighted in it, if any.
   const about = (excerpt: string | null): AgentSelection => {
     const name = `Finding "${title()}" (${(row().findingUpdate ?? row().block)?.id})`;
@@ -97,6 +103,13 @@ export function AgentFindingsCard(props: {
   let card: HTMLElement | undefined;
   let commentButton: HTMLButtonElement | undefined;
   let selection: ReturnType<typeof installTextSelection> | undefined;
+  // A card leaving the page takes its stream with it, and the keyboard the stream held.
+  onCleanup(() => stopPlayingIn(card));
+  // Focus Finding revealed this card; it takes the focus owed to it once it is on the page.
+  createEffect(() => {
+    if (navigation?.focusOwed() === props.entry.id && card && navigation.takeFocus(props.entry.id))
+      card.focus();
+  });
   onMount(() => {
     const installed = installTextSelection(card!, target, about, context);
     selection = installed;
@@ -126,10 +139,6 @@ export function AgentFindingsCard(props: {
       return true;
     },
     play,
-    focus() {
-      card?.focus();
-      return card !== undefined;
-    },
   });
   // Up and Down move between the point rows, from the card itself or a row; a call path has its own.
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -194,7 +203,7 @@ export function AgentFindingsCard(props: {
                     unseen: unseenFindingRow(props.session, props.entry, at()),
                     steer: member.afterSteer === true,
                   }}
-                  aria-label={`Finding ${at() + 1}${member.afterSteer ? ", after your steer" : ""}`}
+                  aria-label={`Finding ${at() + 1}: ${memberTitle(member)}${unseenFindingRow(props.session, props.entry, at()) ? ", new" : ""}${member.afterSteer ? ", after your steer" : ""}`}
                   aria-current={at() === index() ? "true" : undefined}
                   title={
                     member.afterSteer ? "First finding after your steer" : `Finding ${at() + 1}`

@@ -72,14 +72,16 @@ public sealed partial class McpServer {
 		return list;
 	}
 
-	private string FindingToolEntry => FindingToolEntries[PlainLanguageFindings ? 1 : 0];
-
-	private bool PlainLanguageFindings => _settingsTools?.Store.RequireBool(AgentSettings.PlainLanguageFindings) ?? false;
+	// The schema follows the setting when the caller lists its tools, and the caller's pins follow the schema it got.
+	private string ListFindingTool(RegistryGrant grant) {
+		grant.ListedSay = _settingsTools?.Store.RequireBool(AgentSettings.PlainLanguageFindings) ?? false;
+		return FindingToolEntries[grant.ListedSay ? 1 : 0];
+	}
 
 	private StagedBlock StagePinFinding(JsonElement args, InflightCall call) =>
 		StageBlock(args, call, PinFindingTool, AgentBlockJson.Default.AgentFindingRequest, request => {
 			var current = call.Blocks.Find(request.Id);
-			return (AgentBlockRules.Pin(request, current, _walkthroughs.Begin(), PlainLanguageFindings),
+			return (AgentBlockRules.Pin(request, current, _walkthroughs.Begin(), call.ListedSay),
 				$"Finding '{request.Id}' is {(current is null ? "pinned" : "replaced, and the user is shown what changed")}. The user has it in front of them now, so don't restate what it says in your reply.");
 		});
 }

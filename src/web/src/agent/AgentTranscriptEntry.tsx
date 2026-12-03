@@ -1,7 +1,7 @@
 import { Play, RotateCcw } from "lucide-solid";
-import { createUniqueId, type JSX, Match, Show, Switch } from "solid-js";
+import { createEffect, createUniqueId, type JSX, Match, onCleanup, Show, Switch } from "solid-js";
 import type { AgentPaneUpdate, ClientSession } from "../bridge";
-import { liveKeyLabel } from "../commands/keys-live";
+import { liveKeyHint, liveKeyLabel } from "../commands/keys-live";
 import { runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { displayPath } from "../editor/fs-path";
@@ -29,7 +29,7 @@ import { type ConciseToolInput, conciseToolInput, formattedToolInput } from "./a
 import { isStructuredInput } from "./input-questions";
 import type { AgentSectionLabel } from "./pane-store";
 import { WalkthroughCard } from "./walkthrough/WalkthroughCard";
-import { playText, proseText } from "./word-player";
+import { owedPlay, playReply, stopPlayingIn, takePlay } from "./word-player";
 
 export function TranscriptEntry(props: {
   expandedDetails: ReadonlySet<string>;
@@ -140,7 +140,7 @@ export function TranscriptEntry(props: {
             <small class="agent-entry-status">{props.entry.status}</small>
           </Show>
           <Show when={props.sectionLabel === "Results" && props.entry.conversationId === undefined}>
-            <PlayResults />
+            <PlayResults entryId={props.entry.id} />
           </Show>
           <Show
             when={
@@ -397,20 +397,26 @@ function entryDetails(message: AgentPaneUpdate | null): { noun: string; text: st
     : null;
 }
 
-// Plays the reply under its "Results" label one word at a time, its prose only.
-function PlayResults(): JSX.Element {
+// Plays the reply under its "Results" label one word at a time, its prose only; Play Results plays the latest.
+function PlayResults(props: { entryId: string }): JSX.Element {
+  let button: HTMLButtonElement | undefined;
+  const entry = () => button?.closest<HTMLElement>(".agent-entry") ?? undefined;
+  const play = () => {
+    const shown = entry();
+    if (shown) playReply(shown, agentDisplay().playbackWordsPerMinute);
+  };
+  onCleanup(() => stopPlayingIn(entry()));
+  createEffect(() => {
+    if (owedPlay() === props.entryId && button && takePlay(props.entryId)) play();
+  });
   return (
     <button
       type="button"
       class="ui-icon-button agent-play-results"
-      title="Play Results"
+      title={`Play Results${liveKeyHint(CommandIds.playAgentResults)}`}
       aria-label="Play Results"
-      onClick={(event) => {
-        const entry = event.currentTarget.closest<HTMLElement>(".agent-entry");
-        const main = entry?.querySelector<HTMLElement>(".agent-entry-main");
-        if (entry && main)
-          playText(entry, main, proseText(main), agentDisplay().playbackWordsPerMinute);
-      }}
+      ref={button}
+      onClick={play}
     >
       <span class="ui-icon">
         <Play aria-hidden="true" />

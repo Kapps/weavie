@@ -31,7 +31,7 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   of the file on that side.
 - **Keys.** Alt+F (Focus Finding) moves keyboard focus into the current card; pressing a card focuses it too.
   While a card has focus, Left and Right step its findings, Up and Down move through its point rows, Enter opens
-  a row and Space plays the card. Ctrl+1 returns to the prompt box with its draft intact, and Escape keeps its
+  a row and Space plays the card (on a button inside the card, Space presses the button). Ctrl+1 returns to the prompt box with its draft intact, and Escape keeps its
   meaning. The current card is the one last pressed, focused or stepped, else the latest. Previous and Next
   Finding have no binding outside a focused card. Every button's tooltip shows the binding in force.
 - **Play** shows a finding, or a main-conversation reply labelled Results, one word at a time, in a band laid over
@@ -41,7 +41,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   clause's last word holds longer, and a sentence ends in a blank beat. Space pauses and resumes, stepping back
   three words; any other key, or a press anywhere, stops it and does nothing else; hiding the page pauses it.
   A finding plays its title and its plain sentences, or else each point's head and text; Results plays its prose
-  without tables or code. A side conversation's replies have no Play.
+  without tables or code; Play Results (`weavie.agent.playResults`, unbound) plays the latest one. A card that
+  leaves the page stops its stream. A side conversation's replies have no Play.
 - **The plain-language tip.** Playing a finding that has no plain sentences offers, once,
   `agent.findings.plainLanguage`; Turn on sets it for sessions started after.
 - **The reply** follows the cards and does not repeat them.

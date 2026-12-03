@@ -184,12 +184,14 @@ public static partial class CoreCommands {
 	/// <summary>Turns on <c>agent.findings.plainLanguage</c>, so agents give each finding in plain spoken sentences.</summary>
 	public const string EnablePlainLanguageFindings = "weavie.agent.enablePlainLanguageFindings";
 
-	/// <summary>Selects the next finding in transcript order.</summary>
+	/// <summary>Shows the next finding of the current findings card.</summary>
 	public const string NextAgentFinding = "weavie.agent.nextFinding";
 
-	/// <summary>Selects the previous finding in transcript order.</summary>
+	/// <summary>Shows the previous finding of the current findings card.</summary>
 	public const string PreviousAgentFinding = "weavie.agent.previousFinding";
 
+	/// <summary>Plays the main conversation's latest Results reply one word at a time.</summary>
+	public const string PlayAgentResults = "weavie.agent.playResults";
 
 	/// <summary>Expand or collapse the subagent roster.</summary>
 	public const string ToggleSubagents = "weavie.agent.toggleSubagents";
@@ -1360,8 +1362,19 @@ public static partial class CoreCommands {
 			Aliases = ["word stream", "speed read", "read aloud"],
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			DefaultKeybindings = [new CommandKeybinding { Key = "space", When = "agentFindingCardFocused" }],
+			// On a button inside the card, Space presses the button.
+			DefaultKeybindings = [new CommandKeybinding { Key = "space", When = "agentFindingCardFocused && !agentFindingControlFocused" }],
 			When = "agentFocused && agentFindingsAvailable",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = PlayAgentResults,
+			Title = "Play Results",
+			Description = "Play the agent's latest Results reply one word at a time over its top, its prose only; Space pauses and any other key stops.",
+			Aliases = ["word stream", "speed read results", "read the reply"],
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			When = "agentFocused",
 		});
 
 		registry.Register(new CommandDefinition {

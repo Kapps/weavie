@@ -81,6 +81,8 @@ export function createFindingNavigation(
   });
   let first: string | null = null;
   const [reveal, setReveal] = createSignal<{ id: string; automatic: boolean } | null>(null);
+  // Focus Finding owes focus to a card that may mount only once revealed; the card takes it when it can.
+  const [focusOwed, setFocusOwed] = createSignal<string | null>(null);
   /** Makes the card holding row or card `id` the current one. */
   const select = (id: string) => setSelected(cardOf(id)?.id ?? null);
   const showRow = (shown: AgentTranscriptEntry, index: number) => {
@@ -133,12 +135,22 @@ export function createFindingNavigation(
       showRow(shown, shownIndex(session, shown) + direction);
       return true;
     },
-    /** Asks for the current card's row; false when there is none. */
-    reveal(): boolean {
+    /** Reveals the current card and owes it keyboard focus; false when there is none. */
+    focus(): boolean {
       const shown = card();
       if (shown === undefined) return false;
-      setReveal({ id: shown.id, automatic: false });
+      batch(() => {
+        setReveal({ id: shown.id, automatic: false });
+        setFocusOwed(shown.id);
+      });
       return true;
     },
+    /** Whether card `id` is owed focus; taking it clears the debt. */
+    takeFocus(id: string): boolean {
+      if (focusOwed() !== id) return false;
+      setFocusOwed(null);
+      return true;
+    },
+    focusOwed,
   };
 }

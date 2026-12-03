@@ -308,7 +308,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 					await responder.SendResultAsync(idRaw, "{}", ct).ConfigureAwait(false);
 					break;
 				case "tools/list":
-					await responder.SendResultAsync(idRaw, grant.Channel.Bound && _paneToolsPrefix is { } pane ? pane + FindingToolEntry + "]}" : _toolsListJson, ct).ConfigureAwait(false);
+					await responder.SendResultAsync(idRaw, grant.Channel.Bound && _paneToolsPrefix is { } pane ? pane + ListFindingTool(grant) + "]}" : _toolsListJson, ct).ConfigureAwait(false);
 					break;
 				case "tools/call":
 					call = BeginCall(grant, responder.Client, idRaw, ct); {

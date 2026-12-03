@@ -87,7 +87,6 @@ export function createFindingNavigation(
     batch(() => {
       showFindingRow(session, shown, index);
       setSelected(shown.id);
-      setReveal({ id: shown.id, automatic: false });
     });
   };
 
@@ -105,6 +104,7 @@ export function createFindingNavigation(
         shown,
         shown.findingRows!.findIndex((row) => row.id === id),
       );
+      setReveal({ id: shown.id, automatic: false });
       return true;
     },
     takeReveal() {

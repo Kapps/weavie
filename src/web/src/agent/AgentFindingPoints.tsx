@@ -1,7 +1,8 @@
-import { For, type JSX, Show } from "solid-js";
+import { For, type JSX, Show, useContext } from "solid-js";
 import type { AgentFindingPoint, ClientSession } from "../bridge";
 import { AgentLinkedText } from "./AgentPaneLinks";
 import { agentDisplay } from "./agent-display";
+import { AgentRowContext } from "./agent-row-context";
 import { findingPointOpen } from "./block-store";
 
 /**
@@ -34,6 +35,7 @@ function Point(props: {
   session: ClientSession;
 }): JSX.Element {
   const [open, setOpen] = findingPointOpen(props.session, props.pointKey);
+  const row = useContext(AgentRowContext);
   return (
     <li class="agent-finding-point" data-open={open() ? "" : undefined}>
       <button
@@ -41,7 +43,11 @@ function Point(props: {
         class="ui-row ui-row-stack agent-finding-point-row"
         aria-expanded={open()}
         data-finding-point=""
-        onClick={() => setOpen(!open())}
+        onClick={() => {
+          // Opening a row grows the card under it; the reader keeps the card where it is.
+          row?.read();
+          setOpen(!open());
+        }}
       >
         <PointHead point={props.point} />
         <Show when={!open() && agentDisplay().findingPreviewLines > 0}>

@@ -4,6 +4,8 @@ import { createContext } from "solid-js";
 export interface AgentRow {
   readonly rowId: string;
   reveal(entryId: string): void;
+  /** A reading action is about to change this row's height: keep the row where the reader sees it. */
+  read(): void;
 }
 
 /** Absent outside the agent pane's transcript, such as in an editor tab. */

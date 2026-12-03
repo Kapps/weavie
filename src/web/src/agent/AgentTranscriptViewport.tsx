@@ -213,6 +213,7 @@ export function AgentTranscriptViewport(props: {
             })
           }
           providerName={props.providerName}
+          readFromRow={scroll.readFromRow}
           revealEntry={scroll.revealEntry}
           session={props.model.session}
           transcript={scroll.shown()}

@@ -19,6 +19,8 @@ export function AgentTranscript(props: {
   onLayout: () => void;
   providerName: string;
   /** Scrolls the transcript to entry `id`. */
+  /** Keeps a row where the reader sees it through a change the reader made to it. */
+  readFromRow: (id: string) => void;
   revealEntry: (id: string) => void;
   session: ClientSession;
   transcript: AgentTranscriptSnapshot;
@@ -104,6 +106,7 @@ export function AgentTranscript(props: {
                       // An entry inside a card is revealed by revealing the card's row.
                       reveal: (id) =>
                         props.revealEntry(props.transcript.entryIndexes.has(id) ? id : entry().id),
+                      read: () => props.readFromRow(entry().id),
                     }}
                   >
                     <TranscriptEntry

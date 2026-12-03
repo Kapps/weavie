@@ -4,12 +4,12 @@ import { frames } from "./harness/render-budget";
 
 const turn = { providerId: "acp", turnId: "live" };
 
-function pin(pane: AgentPane, id: string): void {
+function pin(pane: AgentPane, id: string, detail?: string): void {
   pane.host.publishSession(pane.session.address, "agent", "block", {
     providerId: "acp",
     generation: 1,
     revision: 1,
-    block: { id, title: id, finding: {} },
+    block: { id, title: id, finding: detail === undefined ? {} : { detail } },
   });
   pane.host.publishAgentPane(pane.session.address, {
     ...turn,
@@ -84,7 +84,7 @@ test("scrolling back from a pinned finding preserves the unread output indicator
   await expect(latest).toHaveCount(0);
 });
 
-test("a finding stays visible as a fresh transcript grows and a steer starts a new selection", async ({
+test("findings arriving while one is read move nothing, and a steer marks the next one in the same card", async ({
   page,
   openPanes,
 }) => {
@@ -93,29 +93,71 @@ test("a finding stays visible as a fresh transcript grows and a steer starts a n
   const publish = (type: string, text: string) =>
     pane.host.publishAgentPane(pane.session.address, { ...turn, type, text, itemId: text });
   publish("user-message", "inspect");
-  pin(pane, "first");
-  const selected = pane.body.locator('.agent-finding[aria-current="true"] .agent-finding-id');
-  await expect(selected).toHaveText("first");
-  await expect(selected).toBeInViewport();
-  for (let n = 0; n < 18; n++) {
+  pin(pane, "first", "The first finding's evidence.");
+  const card = pane.body.locator(".agent-finding");
+  const shown = card.locator(".agent-finding-id");
+  await expect(shown).toHaveText("first");
+  await expect(card).toBeInViewport();
+  await frames(page, 2);
+  const box = await card.boundingBox();
+  const offset = await pane.body.evaluate((element) => element.scrollTop);
+
+  for (let n = 0; n < 8; n++) {
     pin(pane, `later-${n}`);
     await frames(page, 1);
   }
-  await expect(selected).toHaveText("first");
-  await expect(selected).toBeInViewport();
-
   publish("user-steer", "look again");
   pin(pane, "after-steer");
-  await expect(selected).toHaveText("after-steer");
-  await expect(selected).toBeInViewport();
+  await expect(card.locator(".agent-finding-dot")).toHaveCount(10);
+  await frames(page, 2);
+  await expect(card).toHaveCount(1);
+  await expect(shown).toHaveText("first");
+  expect(await card.boundingBox()).toEqual(box);
+  expect(await pane.body.evaluate((element) => element.scrollTop)).toBe(offset);
+  await expect(card.locator(".agent-finding-dot.steer")).toHaveCount(1);
+  await expect(card.locator(".agent-finding-dot").nth(9)).toHaveClass(/steer/);
+  await expect(card.locator(".agent-finding-dot.unseen")).toHaveCount(9);
+});
 
-  await wheelUp(pane, 1000, 200);
-  publish("user-steer", "inspect further");
-  pin(pane, "reading-elsewhere");
-  const latest = page.getByRole("button", { name: "Jump to latest" });
-  await expect(latest).toContainText("New output");
-  await expect(selected).not.toBeInViewport();
-  await latest.click();
-  await expect(selected).toHaveText("reading-elsewhere");
-  await expect(selected).toBeInViewport();
+test("showing a taller finding keeps the card's top where the reader sees it", async ({
+  page,
+  openPanes,
+}) => {
+  const pane = await openPanes({ swap: agentTurns(12) });
+  await expect(pane.body.getByText("Answer 11", { exact: true })).toBeInViewport();
+  pane.host.publishAgentPane(pane.session.address, {
+    ...turn,
+    type: "user-message",
+    itemId: "ask",
+    text: "inspect",
+  });
+  pin(pane, "short");
+  pin(
+    pane,
+    "tall",
+    Array.from({ length: 40 }, (_, n) => `Line ${n} of the evidence.`).join("\n\n"),
+  );
+  pane.host.publishAgentPane(pane.session.address, {
+    ...turn,
+    type: "item-completed",
+    itemType: "agentMessage",
+    itemId: "reply",
+    status: "completed",
+    text: "Done.",
+  });
+  const card = pane.body.locator(".agent-finding");
+  await expect(card.locator(".agent-finding-dot")).toHaveCount(2);
+  await card.scrollIntoViewIfNeeded();
+  await frames(page, 2);
+  const top = async () => (await card.boundingBox())!.y - (await pane.body.boundingBox())!.y;
+  const before = await top();
+
+  await card.getByRole("button", { name: "Next Finding", exact: true }).click();
+  await expect(card.locator(".agent-finding-id")).toHaveText("tall");
+  await frames(page, 3);
+  expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
+  await card.getByRole("button", { name: "Previous Finding", exact: true }).click();
+  await expect(card.locator(".agent-finding-id")).toHaveText("short");
+  await frames(page, 3);
+  expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
 });

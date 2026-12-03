@@ -61,7 +61,8 @@ describe("finding navigation", () => {
 
       expect(nav.step(1)).toBe(true);
       expect(shownId(model)).toBe("b");
-      expect(nav.takeReveal()).toEqual({ id: card.id, automatic: false });
+      // A step keeps the reader where they are: it asks for no row.
+      expect(nav.takeReveal()).toBeNull();
       nav.step(1);
       nav.step(1);
       expect(shownId(model)).toBe("c");

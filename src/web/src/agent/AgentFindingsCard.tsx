@@ -2,7 +2,6 @@ import { ChevronLeft, ChevronRight, MessageSquare } from "lucide-solid";
 import { For, type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
-import { runCommandInSessionWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { AgentCard } from "./AgentCard";
 import { AgentFindingBody } from "./AgentFindingBody";
@@ -52,14 +51,12 @@ export function AgentFindingsCard(props: {
     props.entry.conversationId === undefined
       ? agentPaneModel(props.session)?.findingNavigation
       : undefined;
+  const context = useContext(AgentRowContext);
+  // Showing another finding changes the card's height; the reader keeps the card where it is.
   const show = (at: number): void => {
-    if (navigation) navigation.show(rows()[at]!.id);
-    else showFindingRow(props.session, props.entry, at);
-  };
-  // A button runs the command, so a rebinding user meets the same path as the key.
-  const step = (direction: 1 | -1): void => {
+    context?.read();
     navigation?.select(props.entry.id);
-    void runCommandInSessionWithFeedback(props.session, STEPS[direction < 0 ? 0 : 1].command);
+    showFindingRow(props.session, props.entry, at);
   };
   const edge = (direction: 1 | -1): boolean =>
     direction < 0 ? index() === 0 : index() === rows().length - 1;
@@ -85,7 +82,6 @@ export function AgentFindingsCard(props: {
             asideReplyBlocked(agentPaneModel(props.session)?.conversation(conversation)),
         },
   );
-  const context = useContext(AgentRowContext);
   let card: HTMLElement | undefined;
   let commentButton: HTMLButtonElement | undefined;
   let selection: ReturnType<typeof installTextSelection> | undefined;
@@ -103,7 +99,6 @@ export function AgentFindingsCard(props: {
     session: props.session,
     comment,
     step(direction) {
-      if (navigation) return navigation.step(direction);
       show(index() + direction);
       return true;
     },
@@ -196,7 +191,7 @@ export function AgentFindingsCard(props: {
                   edge(entry.direction) ? entry.edge : entry.label + liveKeyHint(entry.command)
                 }
                 aria-label={entry.label}
-                onClick={() => step(entry.direction)}
+                onClick={() => show(index() + entry.direction)}
               >
                 <span class="ui-icon">
                   <entry.icon aria-hidden="true" />

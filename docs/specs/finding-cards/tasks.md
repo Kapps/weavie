@@ -35,7 +35,7 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
   and Left/Right/Space in a focused card; remove Toggle Finding Evidence and the `Alt+Shift` bindings; `Ctrl+1`
   from a card lands in the prompt box (§4). *Proves it:* the same spec: the §4 acceptance walk; tooltips follow
   a rebind; arrow keys in a call path step frames.
-- [ ] 9. **Scrolling.** Record the reader's place before a member swap or row open; an arriving member moves
+- [x] 9. **Scrolling.** Record the reader's place before a member swap or row open; an arriving member moves
   nothing (§1.7–1.8). *Proves it:* `e2e/agent-finding-scroll.spec.ts`: an arrival leaves the card's box and the
   scroll offset unchanged; a swap to a taller member keeps the card's top.
 

@@ -619,7 +619,12 @@ export class MockHost {
       message.feature === "sessionCreation" &&
       message.name === "workflows"
     ) {
-      this.respond(message, { workflows: [], default: null, defaultProblem: null });
+      this.respond(message, {
+        workflows: [],
+        default: null,
+        defaultProblem: null,
+        automaticSuggestions: false,
+      });
       return;
     }
     if (

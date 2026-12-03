@@ -24,6 +24,7 @@ const catalog = (overrides: Partial<WorkflowStartCatalog>): WorkflowStartCatalog
   ],
   default: null,
   defaultProblem: null,
+  automaticSuggestions: true,
   ...overrides,
 });
 
@@ -149,6 +150,58 @@ describe("NewSessionWorkflowChoice", () => {
     await settle();
     choice.flush();
     expect(suggestions).toHaveLength(3);
+  });
+
+  it("keeps the default while automatic suggestions are off and still accepts a manual refresh", async () => {
+    const { choice, catalogs, suggestions, answer } = harness();
+    catalogs.set("local", catalog({ automaticSuggestions: false, default: "spec-driven" }));
+    choice.retarget(LOCAL);
+    choice.draft(SHORT);
+    await settle();
+    choice.draft(DRAFT);
+    choice.flush();
+    await expect(choice.resolve()).resolves.toEqual({ workflow: "spec-driven" });
+    expect(suggestions).toHaveLength(0);
+    choice.refresh();
+    expect(suggestions).toMatchObject([{ prompt: DRAFT, userInitiated: true }]);
+    await answer({ applies: false, workflow: null, error: "Unavailable" });
+    await expect(choice.resolve()).resolves.toBeNull();
+    choice.refresh();
+    await answer(applies("basic-task"));
+    await expect(choice.resolve()).resolves.toEqual({ workflow: "basic-task" });
+  });
+
+  it("cancels automatic sampling when policy changes and resumes on opt-in", async () => {
+    const { choice, catalogs, suggestions, answer, state } = harness();
+    choice.retarget(LOCAL);
+    choice.draft(SHORT);
+    await settle();
+    const start = choice.resolve();
+    catalogs.set("local", catalog({ automaticSuggestions: false }));
+    choice.retarget(LOCAL);
+    await settle();
+    expect(suggestions[0]?.signal.aborted).toBe(true);
+    await answer(applies("spec-driven"));
+    await expect(start).resolves.toEqual({ workflow: null });
+    expect(state()).toMatchObject({ status: "ready", workflow: null });
+    catalogs.set("local", catalog({ automaticSuggestions: true }));
+    choice.retarget(LOCAL);
+    await settle();
+    expect(suggestions.map((s) => s.prompt)).toEqual([SHORT, SHORT]);
+  });
+
+  it("judges restored text on Start after discarding its earlier answer", async () => {
+    const { choice, suggestions, answer } = harness();
+    choice.retarget(LOCAL);
+    choice.draft(SHORT);
+    await settle();
+    choice.draft("a different task");
+    await answer(applies("spec-driven"));
+    choice.draft(SHORT);
+    const start = choice.resolve();
+    expect(suggestions.map((s) => s.prompt)).toEqual([SHORT, SHORT]);
+    await answer(applies("basic-task"));
+    await expect(start).resolves.toEqual({ workflow: "basic-task" });
   });
 
   it("keeps sampling after an edit and undo during an unresolved request", async () => {

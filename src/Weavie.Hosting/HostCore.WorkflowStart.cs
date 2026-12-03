@@ -61,10 +61,12 @@ public sealed partial class HostCore {
 						gap.Role, gap.MissingModel is { } missing ? WorkflowAgentControls.Stale(missing) : null))]
 					: []))],
 			options.Default,
-			options.DefaultProblem);
+			options.DefaultProblem,
+			AutomaticInferenceEnabled());
 	}
 
 	private async Task<WorkflowSuggestionResult> SuggestWorkflowAsync(WorkflowSuggestionRequest request, CancellationToken ct) {
+		if (!request.UserInitiated && !AutomaticInferenceEnabled()) return new(false, null, null);
 		var launch = await LaunchAsync(request.SourceId, request.Repo, ct).ConfigureAwait(false);
 		string root = launch.Root;
 		var options = await WorkflowStartOptionsAsync(launch, request.ProviderId, ct).ConfigureAwait(false);
@@ -117,7 +119,7 @@ public sealed partial class HostCore {
 
 	internal sealed record WorkflowOptionWire(string Id, string Description, string? Error, IReadOnlyList<WorkflowRoleNeedWire> Roles);
 
-	internal sealed record WorkflowStartCatalog(IReadOnlyList<WorkflowOptionWire> Workflows, string? Default, string? DefaultProblem);
+	internal sealed record WorkflowStartCatalog(IReadOnlyList<WorkflowOptionWire> Workflows, string? Default, string? DefaultProblem, bool AutomaticSuggestions);
 
 	internal sealed record WorkflowSuggestionResult(bool Applies, string? Workflow, string? Error);
 

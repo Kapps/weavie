@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 import {
   backendPhase,
+  hostConnection,
   type LaunchOrigin,
   type RolePick,
   requestRoleControls,
@@ -119,6 +120,14 @@ export function NewSessionWorkflowField(props: {
         ? { backendId: props.backendId, origin: props.origin, providerId: props.providerId }
         : null;
     choice.retarget(target);
+    const connection = target === null ? undefined : hostConnection(target.backendId);
+    if (connection) {
+      onCleanup(
+        connection.host
+          .feature("sessionCreation")
+          .on("workflowCatalogChanged", () => choice.retarget(target)),
+      );
+    }
   });
   createEffect(() => choice.draft(props.prompt.trim()));
   createEffect(() => {

@@ -62,7 +62,7 @@ turn after launch instead would race the agent's startup, which is why opening t
 - The brief names `chrome/Menu.tsx`. That is the application menubar; it sits on `ContextMenu`, which closes
   itself whenever a modal is open (`ContextMenu.tsx:339-343`), and the desktop composer is a modal. The component
   that fits is `chrome/ControlMenu.tsx` (the agent pane's model/effort picker), which already works inside modals.
-- The suggestion is an *automatic* query, so it needs `inference.allowAutomatic` as well as `inference.enabled`.
+- The catalog reports whether the host allows automatic suggestions. An open composer re-reads it when either inference setting changes. With automatic suggestions off, typing and Start use the displayed choice. If an explicit refresh fails, the composer shows the error and waits for a retry or a manual pick.
 - `weavie.workflow.run` gains `prompt` as text only. Nothing that invokes it holds image bytes.
 
 ## Flow
@@ -77,7 +77,7 @@ sequenceDiagram
   participant A as Agent
 
   C->>H: sessionCreation/workflows {sourceId}
-  H-->>C: workflows[], default, defaultProblem
+  H-->>C: workflows[], default, defaultProblem, automaticSuggestions
   U->>C: types or tabs out
   par branch preview on settle
     C->>H: sessionCreation/previewBranch
@@ -130,7 +130,7 @@ never read.
 { "workflows": [
     { "id": "broken", "description": "", "error": "run needs exactly one of prompt or skill at stages[0].run (line 5, column 5)" },
     { "id": "basic-task", "description": "A small, well-understood change. …", "error": null } ],
-  "default": "basic-task", "defaultProblem": null }
+  "default": "basic-task", "defaultProblem": null, "automaticSuggestions": true }
 ```
 
 `sourceId` is the selected session's slot when the composer's *From* is *Current session*, else `null`.

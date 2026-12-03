@@ -72,11 +72,11 @@ export class NewSessionWorkflowChoice {
   private held = false;
   private online = false;
   private claimed = false;
-  /** The prompt the last suggestion was asked about. */
-  private judged: string | null = null;
+  private judged: { prompt: string; userInitiated: boolean } | null = null;
   private pending: Promise<void> | null = null;
   private due = false;
   private loaded = false;
+  private automaticSuggestions = false;
   private fallback: string | null = null;
   private catalogProblem: string | null = null;
   private suggestionError: string | null = null;
@@ -128,7 +128,7 @@ export class NewSessionWorkflowChoice {
   /** A running sampling window always reads the latest text when it fires. */
   draft(prompt: string): void {
     this.prompt = prompt;
-    if (this.judged === prompt) this.due = false;
+    if (this.judged?.prompt === prompt) this.due = false;
     if (!prompt) {
       this.clearTimer();
       this.dropSuggestion();
@@ -219,9 +219,10 @@ export class NewSessionWorkflowChoice {
     const prompt = this.prompt;
     const target = this.target;
     if (
+      this.automaticSuggestions &&
       !this.held &&
       this.prompt &&
-      (this.judged !== this.prompt || this.suggestionError !== null)
+      (this.judged?.prompt !== this.prompt || this.suggestionError !== null)
     ) {
       this.ask(false);
     }
@@ -260,11 +261,12 @@ export class NewSessionWorkflowChoice {
   private get maySample(): boolean {
     return (
       this.online &&
+      (!this.loaded || this.automaticSuggestions) &&
       !this.picked &&
       !this.claimed &&
       !this.held &&
       !!this.prompt &&
-      this.judged !== this.prompt
+      this.judged?.prompt !== this.prompt
     );
   }
 
@@ -282,6 +284,16 @@ export class NewSessionWorkflowChoice {
 
     this.catalogLoad = null;
     this.loaded = true;
+    this.automaticSuggestions = catalog.automaticSuggestions;
+    if (!this.automaticSuggestions) {
+      this.clearTimer();
+      this.due = false;
+      if (!this.judged?.userInitiated) {
+        // Start can still complete with the displayed workflow when policy retires its request.
+        this.stopSuggestion();
+        this.judged = null;
+      }
+    }
     this.fallback = catalog.default;
     this.catalogProblem = catalog.defaultProblem;
     this.state = { ...this.state, options: catalog.workflows };
@@ -315,7 +327,7 @@ export class NewSessionWorkflowChoice {
     }
 
     this.due = false;
-    this.judged = this.prompt;
+    this.judged = { prompt: this.prompt, userInitiated };
     this.suggestion?.abort();
     const suggestion = new AbortController();
     this.suggestion = suggestion;
@@ -344,7 +356,8 @@ export class NewSessionWorkflowChoice {
 
     this.suggestion = null;
     // An answer to an earlier prefix can arrive while typing. A replaced draft owes its own answer.
-    const relevant = this.judged !== null && this.prompt.startsWith(this.judged);
+    const relevant = this.judged !== null && this.prompt.startsWith(this.judged.prompt);
+    if (!relevant) this.judged = null;
     this.suggestionError = relevant ? result.error : null;
     if (relevant && result.applies && !this.claimed && this.selectable(result.workflow)) {
       this.held = true;
@@ -359,11 +372,15 @@ export class NewSessionWorkflowChoice {
     }
   }
 
-  private dropSuggestion(): void {
+  private stopSuggestion(): void {
     this.suggestion?.abort();
     this.suggestion = null;
-    this.pending = null;
     this.suggestionError = null;
+  }
+
+  private dropSuggestion(): void {
+    this.stopSuggestion();
+    this.pending = null;
   }
 
   private publish(change: Partial<WorkflowChoiceState>): void {

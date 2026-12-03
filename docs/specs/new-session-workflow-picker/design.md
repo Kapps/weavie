@@ -152,7 +152,7 @@ never read.
 
 | Decision | Choices | Action |
 | --- | --- | --- |
-| Fit | `use_workflow` (describing the offered workflows) and `no_workflow` | Apply the confidence threshold to the winning share. |
+| Fit | `use_workflow` (describing the offered workflows), `no_workflow`, `incomplete` | Apply the confidence threshold to a concrete result. An incomplete draft stays unsettled. |
 | Rank | One choice per workflow, with its catalog description | After a positive fit, use the highest-ranked workflow. A single available workflow skips this call. |
 
 Both decisions receive the draft prompt. The host propagates a provider error from either decision to the field.
@@ -390,7 +390,7 @@ turns into a paused run with that reason.
   are serialized today (`MessageFeatureChannel.cs:35-41`), so a suggestion would otherwise wait behind a 24s
   branch query, and Start's branch resolve behind a suggestion.
 
-  The suggestion shares a 24-second budget across the binary fit decision and, when needed, the ranking.
+  The suggestion shares a 24-second budget across the fit decision and, when needed, the ranking.
   Its confidence setting and choice rules are in [Starting a run](../workflows.md#starting-a-run).
 - **Where an agent's workspace-scoped settings go.** A session's registry was writing `test.profile`, `worktree.*`
   and now `workflow.default` to an overlay keyed by its own worktree, which nothing reads. `McpServer` takes the

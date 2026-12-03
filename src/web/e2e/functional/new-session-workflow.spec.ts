@@ -18,7 +18,7 @@ const offerTiny = async (workspace: string, useWorkflow: number): Promise<void> 
   await writeFile(
     join(workspace, "inference-distributions.json"),
     JSON.stringify([
-      { use_workflow: useWorkflow, no_workflow: 1 - useWorkflow },
+      { use_workflow: useWorkflow, no_workflow: 1 - useWorkflow, incomplete: 0 },
       { "basic-task": 0.34, "spec-driven": 0.29, tiny: 0.37 },
     ]),
   );

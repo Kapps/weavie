@@ -50,7 +50,7 @@ public sealed class WorkflowStartTests : IDisposable {
 		(request, _) => Task.FromResult<InferenceProviderResult>(new DecisionDistribution {
 			ModelId = "fake",
 			Probabilities = request.Question.Choices.Any(choice => choice.Label == WorkflowSuggester.UseWorkflow)
-				? new Dictionary<string, double> { [WorkflowSuggester.NoWorkflow] = none, [WorkflowSuggester.UseWorkflow] = small + basicTask }
+				? new Dictionary<string, double> { [WorkflowSuggester.NoWorkflow] = none, [WorkflowSuggester.UseWorkflow] = small + basicTask, [WorkflowSuggester.Incomplete] = 0 }
 				: new Dictionary<string, double> { ["small"] = small, ["basic-task"] = basicTask, ["spec-driven"] = 0 },
 		}));
 
@@ -118,15 +118,16 @@ public sealed class WorkflowStartTests : IDisposable {
 	[InlineData(0.7, 0.3, true, null)]
 	[InlineData(0.31, 0.69, false, null)]
 	[InlineData(0.6, 0.9, false, null)]
-	public async Task OnlyTheBinaryFitAnswerHasToClearTheThreshold(double none, double fits, bool applies, string? workflow) {
+	public async Task OnlyTheFitAnswerHasToClearTheThreshold(double none, double fits, bool applies, string? workflow) {
 		var startable = WorkflowStartOptions.From(Catalog, "", _roles.Resolver()).Startable;
 		var provider = new FakeDecisionProvider(DecisionProviderIds.Agent, (request, _) => {
 			var scores = new Dictionary<string, double>();
 			if (request.Question.Choices.Any(choice => choice.Label == WorkflowSuggester.NoWorkflow)) {
-				Assert.Equal(2, request.Question.Choices.Count);
+				Assert.Equal(3, request.Question.Choices.Count);
 				foreach (var workflow in startable) Assert.Contains(workflow.Description, request.Question.Choices[0].Description, StringComparison.Ordinal);
 				scores[WorkflowSuggester.UseWorkflow] = fits;
 				scores[WorkflowSuggester.NoWorkflow] = none;
+				scores[WorkflowSuggester.Incomplete] = 0;
 			} else {
 				scores["small"] = 0.35;
 				scores["basic-task"] = 0.33;
@@ -138,6 +139,15 @@ public sealed class WorkflowStartTests : IDisposable {
 			.SuggestAsync(startable, "fix the typo", _dir.Path, 0.7, InferenceInvocationOrigin.Automatic, CancellationToken.None);
 		Assert.Equal(applies ? new WorkflowSuggestion.Chosen(workflow) : (WorkflowSuggestion)new WorkflowSuggestion.Unchanged(), suggestion);
 		Assert.Equal(workflow is null ? 1 : 2, provider.Calls);
+	}
+
+	[Fact]
+	public async Task AnIncompleteDraftLeavesTheChoiceUnsettledEvenAtFullConfidence() {
+		var provider = new FakeDecisionProvider(DecisionProviderIds.Agent, new Dictionary<string, double> {
+			[WorkflowSuggester.UseWorkflow] = 0, [WorkflowSuggester.NoWorkflow] = 0, [WorkflowSuggester.Incomplete] = 1,
+		});
+		Assert.Equal(new WorkflowSuggestion.Unchanged(), await Suggest(provider, [Catalog.Winner("small")!.Definition!]));
+		Assert.Equal(1, provider.Calls);
 	}
 
 	[Fact]

@@ -302,7 +302,7 @@ A workflow that reads the prompt refuses to start without one.
   draft every two seconds until either a workflow or No workflow is selected. It coalesces edits during a request and also checks on blur.
   A manual pick takes precedence. The provider sees the offered workflows and judges whether any fits the request.
   At `workflow.suggestionConfidence` (default 0.70), a positive answer selects the sole workflow or asks which
-  workflow fits best. A confident negative selects No workflow. An uncertain answer leaves the field alone.
+  workflow fits best. A confident negative selects No workflow. An uncertain answer or an incomplete draft leaves the picker open to another sample.
   Each scored decision and its outcome appear in the host log. Start keeps the settled choice. If the choice is
   unresolved and the submitted text still needs judging, Start requests a suggestion and waits for it. The selected
   workflow receives the complete prompt and its images. A failed suggestion, or a workflow with a role that

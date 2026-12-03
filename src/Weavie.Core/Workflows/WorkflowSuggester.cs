@@ -31,8 +31,11 @@ public sealed partial class WorkflowSuggester(IDecisionService decisions, Workfl
 	/// <summary>The label for starting no workflow; its underscore keeps it from ever being a workflow id.</summary>
 	public const string NoWorkflow = "no_workflow";
 
-	/// <summary>The positive answer to the binary workflow fit question.</summary>
+	/// <summary>The positive answer to the workflow fit question.</summary>
 	public const string UseWorkflow = "use_workflow";
+
+	/// <summary>The draft does not yet describe an intent the picker can settle.</summary>
+	public const string Incomplete = "incomplete";
 
 	private const string RoleInstructions = "Which model should fill the role in the evidence, judging by the work of the stages it runs?";
 
@@ -59,14 +62,15 @@ public sealed partial class WorkflowSuggester(IDecisionService decisions, Workfl
 				new(UseWorkflow, "Run a workflow to deliver a matching change or artifact. Bug reports, usability complaints (for example, an action looks frozen), "
 					+ "requests for small improvements, and wishes for a feature imply implementation. Available workflows:\n" + offered),
 				new(NoWorkflow, "Start directly when the request ends with information (for example, inspect results and recommend a fix), discussion, or proposals, "
-					+ "unless an offered workflow specifically delivers that. Also choose this when there is no matching task yet."),
+					+ "unless an offered workflow specifically delivers that. Choose this for a clear task outside the catalog."),
+				new(Incomplete, "The user is still composing. The text is a fragment, introduction, or unfinished thought that does not yet say what they want."),
 			]));
 		long started = Stopwatch.GetTimestamp();
 		var result = await AskAsync(decisions, history, fit, answer => {
 			double share = answer.Probability / answer.Probabilities.Values.Sum();
 			string? selected = answer.Choice == NoWorkflow ? null : answer.Choice;
 			if (selected == UseWorkflow && workflows.Length == 1) selected = workflows[0].Label;
-			WorkflowSuggestion choice = share >= minimumConfidence ? new WorkflowSuggestion.Chosen(selected) : new WorkflowSuggestion.Unchanged();
+			WorkflowSuggestion choice = answer.Choice != Incomplete && share >= minimumConfidence ? new WorkflowSuggestion.Chosen(selected) : new WorkflowSuggestion.Unchanged();
 			LogDecision(FormattableString.Invariant($"fit at {minimumConfidence:0.00}"), answer, choice);
 			return choice;
 		}, ct).ConfigureAwait(false);

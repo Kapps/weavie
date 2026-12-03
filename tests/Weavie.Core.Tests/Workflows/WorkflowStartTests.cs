@@ -47,7 +47,12 @@ public sealed class WorkflowStartTests : IDisposable {
 	private static FakeDecisionProvider Answering(double none, double small) => Answering(none, small, 0);
 
 	private static FakeDecisionProvider Answering(double none, double small, double basicTask) => new(DecisionProviderIds.Agent,
-		new Dictionary<string, double> { [WorkflowSuggester.NoWorkflow] = none, ["small"] = small, ["basic-task"] = basicTask, ["spec-driven"] = 0 });
+		(request, _) => Task.FromResult<InferenceProviderResult>(new DecisionDistribution {
+			ModelId = "fake",
+			Probabilities = request.Question.Choices.Any(choice => choice.Label == WorkflowSuggester.UseWorkflow)
+				? new Dictionary<string, double> { [WorkflowSuggester.NoWorkflow] = none, [WorkflowSuggester.UseWorkflow] = small + basicTask }
+				: new Dictionary<string, double> { ["small"] = small, ["basic-task"] = basicTask, ["spec-driven"] = 0 },
+		}));
 
 	[Fact]
 	public void APromptOffersWinnersThatDeclareNoInputsAndBrokenOnesWithTheirError() {
@@ -75,7 +80,7 @@ public sealed class WorkflowStartTests : IDisposable {
 	}
 
 	[Fact]
-	public async Task TheSuggestionIsOneAutomaticDecisionOverTheStartableWorkflowsAndNone() {
+	public async Task TheSuggestionRanksOnlyStartableWorkflowsAfterAConfidentFit() {
 		var provider = Answering(none: 0.1, small: 0.9);
 
 		var suggestion = await Suggest(provider, WorkflowStartOptions.From(Catalog, "", _roles.Resolver()).Startable);
@@ -84,10 +89,10 @@ public sealed class WorkflowStartTests : IDisposable {
 		var request = provider.LastRequest!;
 		Assert.Equal((_dir.Path, InferenceInvocationOrigin.Automatic), (request.Owner.Workspace, request.Origin));
 		Assert.Equal("fix the typo in the header", request.Evidence.GetProperty("prompt").GetString());
-		Assert.Equal([WorkflowSuggester.NoWorkflow, "basic-task", "small", "spec-driven"], request.Question.Choices.Select(choice => choice.Label));
-		Assert.Equal("A small fix.", request.Question.Choices[2].Description);
-		Assert.Equal("workflow suggestion: no_workflow 0.10, small 0.90, basic-task 0.00, spec-driven 0.00; applied small at 0.80", Assert.Single(_log));
-		Assert.Equal(1, _history.Summary().AgentAnswered);
+		Assert.Equal(["basic-task", "small", "spec-driven"], request.Question.Choices.Select(choice => choice.Label));
+		Assert.Equal("A small fix.", request.Question.Choices[1].Description);
+		Assert.Equal(2, _log.Count);
+		Assert.Equal(2, _history.Summary().AgentAnswered);
 	}
 
 	[Fact]
@@ -105,23 +110,42 @@ public sealed class WorkflowStartTests : IDisposable {
 		_settings.Set(InferenceSettings.Enabled, JsonSerializer.SerializeToElement(false));
 		Assert.IsType<WorkflowSuggestion.Failed>(await suggester.SuggestAsync(startable, "fix the typo", _dir.Path, 0.8,
 			InferenceInvocationOrigin.UserInitiated, CancellationToken.None));
-		Assert.Equal(1, provider.Calls);
+		Assert.Equal(2, provider.Calls);
 	}
 
 	[Theory]
-	[InlineData(0.8, 0.2, 0, true, null)]
-	[InlineData(0.2, 0.8, 0, true, "small")]
-	[InlineData(0.21, 0.79, 0, false, null)]
-	// Two workflows that both fit share the probability: together they meet the bar, and the likelier one applies.
-	[InlineData(0.1, 0.5, 0.4, true, "small")]
-	// Uncalibrated numbers that don't sum to one are judged by their share.
-	[InlineData(0.3, 0.9, 0.8, true, "small")]
-	[InlineData(0.9, 0.8, 0.5, false, null)]
-	[InlineData(0.45, 0.55, 0, false, null)]
-	public async Task AnAnswerAppliesWhenWorkflowsTogetherOrNoneReachTheConfidence(double none, double small, double basicTask, bool applies, string? workflow) {
-		var suggestion = await Suggest(Answering(none, small, basicTask), WorkflowStartOptions.From(Catalog, "", _roles.Resolver()).Startable);
-
+	[InlineData(0.3, 0.7, true, "small")]
+	[InlineData(0.7, 0.3, true, null)]
+	[InlineData(0.31, 0.69, false, null)]
+	[InlineData(0.6, 0.9, false, null)]
+	public async Task OnlyTheBinaryFitAnswerHasToClearTheThreshold(double none, double fits, bool applies, string? workflow) {
+		var startable = WorkflowStartOptions.From(Catalog, "", _roles.Resolver()).Startable;
+		var provider = new FakeDecisionProvider(DecisionProviderIds.Agent, (request, _) => {
+			var scores = new Dictionary<string, double>();
+			if (request.Question.Choices.Any(choice => choice.Label == WorkflowSuggester.NoWorkflow)) {
+				Assert.Equal(2, request.Question.Choices.Count);
+				foreach (var workflow in startable) Assert.Contains(workflow.Description, request.Question.Choices[0].Description, StringComparison.Ordinal);
+				scores[WorkflowSuggester.UseWorkflow] = fits;
+				scores[WorkflowSuggester.NoWorkflow] = none;
+			} else {
+				scores["small"] = 0.35;
+				scores["basic-task"] = 0.33;
+				scores["spec-driven"] = 0.32;
+			}
+			return Task.FromResult<InferenceProviderResult>(new DecisionDistribution { ModelId = "fake", Probabilities = scores });
+		});
+		var suggestion = await new WorkflowSuggester(new DecisionService(_settings, [provider]), _history, _log.Add)
+			.SuggestAsync(startable, "fix the typo", _dir.Path, 0.7, InferenceInvocationOrigin.Automatic, CancellationToken.None);
 		Assert.Equal(applies ? new WorkflowSuggestion.Chosen(workflow) : (WorkflowSuggestion)new WorkflowSuggestion.Unchanged(), suggestion);
+		Assert.Equal(workflow is null ? 1 : 2, provider.Calls);
+	}
+
+	[Fact]
+	public async Task AConfidentFitNeedsNoRankingWhenOneWorkflowCanStart() {
+		var provider = Answering(0, 1);
+		var only = Catalog.Winner("small")!.Definition!;
+		Assert.Equal(new WorkflowSuggestion.Chosen("small"), await Suggest(provider, [only]));
+		Assert.Equal(1, provider.Calls);
 	}
 
 	[Fact]

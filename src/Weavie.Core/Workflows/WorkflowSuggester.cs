@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Weavie.Core.Agents;
@@ -20,17 +21,18 @@ public abstract record WorkflowSuggestion {
 }
 
 /// <summary>
-/// Suggests the workflow a prompt should start, as one decision over the startable workflows, and the model a role
+/// Suggests the workflow a prompt should start, by judging fit and then ranking the startable workflows, and the model a role
 /// should take, as one decision over the provider's models.
 /// </summary>
 /// <param name="decisions">Answers each question.</param>
 /// <param name="history">Keeps the agent-answered decisions' durations.</param>
-/// <param name="log">Receives one line per workflow suggestion: every label's probability and what was applied.</param>
+/// <param name="log">Receives the probabilities and outcome of each workflow suggestion decision.</param>
 public sealed partial class WorkflowSuggester(IDecisionService decisions, WorkflowDecisionHistory history, Action<string> log) {
 	/// <summary>The label for starting no workflow; its underscore keeps it from ever being a workflow id.</summary>
 	public const string NoWorkflow = "no_workflow";
 
-	private const string Instructions = "Which workflow should run the request in the prompt?";
+	/// <summary>The positive answer to the binary workflow fit question.</summary>
+	public const string UseWorkflow = "use_workflow";
 
 	private const string RoleInstructions = "Which model should fill the role in the evidence, judging by the work of the stages it runs?";
 
@@ -47,26 +49,46 @@ public sealed partial class WorkflowSuggester(IDecisionService decisions, Workfl
 			return new WorkflowSuggestion.Unchanged();
 		}
 
-		var request = Request(worktree, origin,
+		DecisionChoice[] workflows = [.. startable.Select(workflow => new DecisionChoice(workflow.Id, workflow.Description))];
+		string offered = string.Join("\n", workflows.Select(workflow => $"{workflow.Label}: {workflow.Description}"));
+		var fit = Request(worktree, origin,
 			JsonSerializer.SerializeToElement(new SuggestionEvidence(prompt), SuggestionJson.Default.SuggestionEvidence),
-			new(Instructions, [
-				new(NoWorkflow, "A question, an exploration, or a discussion: nothing is delivered, so the session starts with the prompt alone."),
-				.. startable.Select(workflow => new DecisionChoice(workflow.Id, workflow.Description)),
+			new("A developer is starting a session with a coding agent. Choose the process for the outcome they want. "
+				+ "Describing a specific flaw is normally asking the agent to fix it. The user need not explicitly ask for implementation, review, or a pull request. "
+				+ "Respect requests that stop at investigation or advice.", [
+				new(UseWorkflow, "Run a workflow to deliver a matching change or artifact. Bug reports, usability complaints (for example, an action looks frozen), "
+					+ "requests for small improvements, and wishes for a feature imply implementation. Available workflows:\n" + offered),
+				new(NoWorkflow, "Start directly when the request ends with information (for example, inspect results and recommend a fix), discussion, or proposals, "
+					+ "unless an offered workflow specifically delivers that. Also choose this when there is no matching task yet."),
 			]));
-		var suggestion = await AskAsync(decisions, history, request, answer => Workflow(answer, minimumConfidence), ct).ConfigureAwait(false);
-		return suggestion is WorkflowSuggestion.Chosen { Choice: NoWorkflow } ? new WorkflowSuggestion.Chosen(null) : suggestion;
+		long started = Stopwatch.GetTimestamp();
+		var result = await AskAsync(decisions, history, fit, answer => {
+			double share = answer.Probability / answer.Probabilities.Values.Sum();
+			string? selected = answer.Choice == NoWorkflow ? null : answer.Choice;
+			if (selected == UseWorkflow && workflows.Length == 1) selected = workflows[0].Label;
+			WorkflowSuggestion choice = share >= minimumConfidence ? new WorkflowSuggestion.Chosen(selected) : new WorkflowSuggestion.Unchanged();
+			LogDecision(FormattableString.Invariant($"fit at {minimumConfidence:0.00}"), answer, choice);
+			return choice;
+		}, ct).ConfigureAwait(false);
+		if (result is not WorkflowSuggestion.Chosen { Choice: UseWorkflow }) return result;
+
+		var remaining = TimeBudget - Stopwatch.GetElapsedTime(started);
+		if (remaining <= TimeSpan.Zero) return new WorkflowSuggestion.Failed("The decision exceeded its time budget.");
+		var rank = fit with {
+			Question = new("Which available workflow most directly delivers the requested result? Prefer the simpler fitting process when the desired behavior is already specified.", workflows),
+			TimeBudget = remaining,
+		};
+		return await AskAsync(decisions, history, rank, answer => {
+			var choice = new WorkflowSuggestion.Chosen(answer.Choice);
+			LogDecision("rank", answer, choice);
+			return choice;
+		}, ct).ConfigureAwait(false);
 	}
 
-	// Similar workflows split one prompt's probability, so the bar is met by the share on any workflow (or on none),
-	// and the likeliest workflow is the one applied.
-	private WorkflowSuggestion Workflow(DecisionAnswer answer, double minimumConfidence) {
-		double none = answer.Probabilities[NoWorkflow], total = answer.Probabilities.Values.Sum();
-		string workflow = answer.Probabilities.Where(entry => entry.Key != NoWorkflow).MaxBy(entry => entry.Value).Key;
-		WorkflowSuggestion suggestion = Math.Max(none, total - none) / total < minimumConfidence ? new WorkflowSuggestion.Unchanged()
-			: new WorkflowSuggestion.Chosen(none > total - none ? NoWorkflow : workflow);
-		string applied = suggestion is WorkflowSuggestion.Chosen chosen ? $"applied {chosen.Choice}" : "applied nothing";
-		log($"workflow suggestion: {string.Join(", ", answer.Probabilities.Select(entry => FormattableString.Invariant($"{entry.Key} {entry.Value:0.00}")))}; {applied} at {minimumConfidence.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}");
-		return suggestion;
+	private void LogDecision(string question, DecisionAnswer answer, WorkflowSuggestion choice) {
+		string applied = choice is WorkflowSuggestion.Chosen chosen ? chosen.Choice ?? NoWorkflow : "abstained";
+		string scores = string.Join(", ", answer.Probabilities.Select(entry => FormattableString.Invariant($"{entry.Key} {entry.Value:0.00}")));
+		log($"workflow suggestion: {question}: {scores}; {applied}");
 	}
 
 	/// <summary>

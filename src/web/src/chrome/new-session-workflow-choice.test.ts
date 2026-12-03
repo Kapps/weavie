@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkflowStartCatalog, WorkflowSuggestion } from "../bridge";
-import { DRAFT_SETTLE_IDLE_MS } from "./new-session-draft-settle";
 import {
   NewSessionWorkflowChoice,
+  WORKFLOW_SAMPLE_MS,
   type WorkflowChoiceState,
   type WorkflowTarget,
 } from "./new-session-workflow-choice";
@@ -80,7 +80,7 @@ const harness = (): Harness => {
   };
 };
 
-const settle = (): Promise<unknown> => vi.advanceTimersByTimeAsync(DRAFT_SETTLE_IDLE_MS);
+const settle = (): Promise<unknown> => vi.advanceTimersByTimeAsync(WORKFLOW_SAMPLE_MS);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -122,30 +122,85 @@ describe("NewSessionWorkflowChoice", () => {
     expect(state()).toMatchObject({ options: [], status: "loading" });
   });
 
-  it("asks once for a settled draft worth judging, and never again as it changes", async () => {
+  it("samples the latest text while typing and stops after a concrete workflow", async () => {
     const { choice, state, suggestions, answer } = harness();
     choice.retarget(LOCAL);
-    await vi.advanceTimersByTimeAsync(0);
-
+    choice.draft("fix");
+    await vi.advanceTimersByTimeAsync(WORKFLOW_SAMPLE_MS - 1);
     choice.draft(SHORT);
-    await settle();
-    choice.flush();
-    expect(suggestions).toEqual([]);
-
-    choice.draft(DRAFT);
-    await vi.advanceTimersByTimeAsync(DRAFT_SETTLE_IDLE_MS - 1);
     expect(suggestions).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
-    expect(suggestions).toMatchObject([{ target: LOCAL, prompt: DRAFT, userInitiated: false }]);
-    expect(state().status).toBe("suggesting");
+    expect(suggestions).toMatchObject([{ target: LOCAL, prompt: SHORT, userInitiated: false }]);
+    await answer({ applies: false, workflow: null, error: null });
+    await settle();
+    expect(suggestions).toHaveLength(1);
 
+    choice.draft(DRAFT);
+    await settle();
+    choice.draft(`${DRAFT} twice`);
+    await settle();
+    // A slow decision coalesces edits into one sample when it returns.
+    expect(suggestions).toHaveLength(2);
+    await answer({ applies: false, workflow: null, error: null });
+    expect(suggestions.map((s) => s.prompt)).toEqual([SHORT, DRAFT, `${DRAFT} twice`]);
+    choice.draft(`${DRAFT} twice today`);
     await answer(applies("basic-task"));
-    expect(state()).toMatchObject({ workflow: "basic-task", status: "ready" });
-
-    choice.draft(`${DRAFT} after a reconnect`);
+    expect(state().workflow).toBe("basic-task");
     await settle();
     choice.flush();
+    expect(suggestions).toHaveLength(3);
+  });
+
+  it("keeps sampling after an edit and undo during an unresolved request", async () => {
+    const { choice, suggestions, answer } = harness();
+    choice.retarget(LOCAL);
+    choice.draft(SHORT);
+    await settle();
+    choice.draft(DRAFT);
+    await settle();
+    choice.draft(SHORT);
+    await answer({ applies: false, workflow: null, error: null });
+    choice.draft("a different task");
+    await settle();
+    expect(suggestions.map((s) => s.prompt)).toEqual([SHORT, "a different task"]);
+  });
+
+  it.each([
+    null,
+    "basic-task",
+  ])("keeps a settled choice (%s) through edits, blur and Start", async (workflow) => {
+    const { choice, answer, suggestions } = harness();
+    choice.retarget(LOCAL);
+    choice.draft(SHORT);
+    await settle();
+    await answer(applies(workflow));
+    choice.draft(DRAFT);
+    await settle();
+    choice.flush();
+    await expect(choice.resolve()).resolves.toEqual({ workflow });
     expect(suggestions).toHaveLength(1);
+    choice.draft("");
+    choice.draft("a fresh draft");
+    await settle();
+    expect(suggestions).toHaveLength(2);
+  });
+
+  it("discards an answer for replaced text and lets Start supersede a pending sample", async () => {
+    const { choice, state, suggestions, answer } = harness();
+    choice.retarget(LOCAL);
+    choice.draft(SHORT);
+    await settle();
+    choice.draft("new task");
+    await answer(applies("spec-driven"));
+    expect(state().workflow).toBeNull();
+    await settle();
+    expect(suggestions[1]?.prompt).toBe("new task");
+    choice.draft("new task with final detail");
+    const start = choice.resolve();
+    expect(suggestions[1]?.signal.aborted).toBe(true);
+    expect(suggestions[2]?.prompt).toBe("new task with final detail");
+    await answer(applies("basic-task"));
+    await expect(start).resolves.toEqual({ workflow: "basic-task" });
   });
 
   it("explicitly reconsiders a manual pick using the latest, even short, prompt", async () => {
@@ -310,6 +365,17 @@ describe("NewSessionWorkflowChoice", () => {
     expect(suggestions).toHaveLength(1);
   });
 
+  it("refuses a start whose pending suggestion was retired on disconnect", async () => {
+    const { choice, answer } = harness();
+    choice.retarget(LOCAL);
+    choice.draft(SHORT);
+    await settle();
+    const start = choice.resolve();
+    choice.retarget(null);
+    await answer(applies("basic-task"));
+    await expect(start).resolves.toBeNull();
+  });
+
   it("a start asks about a draft of any length that no suggestion has judged", async () => {
     const { choice, suggestions, answer } = harness();
     choice.retarget(LOCAL);
@@ -397,17 +463,14 @@ describe("NewSessionWorkflowChoice", () => {
     expect(state()).toMatchObject({ workflow: "basic-task", status: "ready" });
   });
 
-  it("asks about a draft edited after it settled only once it settles again", async () => {
+  it("uses the latest draft when a requested sample is waiting on the catalog", async () => {
     const { choice, suggestions } = harness();
     choice.retarget(LOCAL);
     choice.draft(DRAFT);
     choice.flush();
-    choice.draft(`${DRAFT} after a reconnect`);
+    choice.draft(SHORT);
     await vi.advanceTimersByTimeAsync(0);
-    expect(suggestions).toEqual([]);
-
-    await settle();
-    expect(suggestions).toMatchObject([{ prompt: `${DRAFT} after a reconnect` }]);
+    expect(suggestions).toMatchObject([{ prompt: SHORT }]);
   });
 
   it("re-reads for another provider and drops a workflow that provider can't run", async () => {

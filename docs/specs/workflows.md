@@ -298,14 +298,14 @@ A workflow that reads the prompt refuses to start without one.
 
 - The new-session composer has a **workflow field** after the branch field, listing the workflows a prompt alone can
   start: each valid one that declares no `inputs`, and each broken one as unavailable with its error.
-  `workflow.default` sets the initial value. Once the prompt is worth judging, the decision provider suggests one
-  workflow (or none), never over the user's own pick. The choices are the startable workflows and no workflow,
-  which is for a question, exploration or discussion that delivers nothing. Workflows that both fit a prompt share
-  its probability, so the suggestion applies the likeliest workflow when the workflows together reach
-  `workflow.decisionConfidence`, and no workflow when that alone does; the host log records every label's
-  probability and what was applied. Start settles the workflow as it settles the branch: it asks about the
-  submitted draft, of any length, if no suggestion has, waits for the answer, and runs the workflow then shown
-  with the composer's prompt and images as the run's prompt. A failed suggestion, or a workflow with a role that
+  `workflow.default` sets the initial value. While the user types, the picker samples the latest nonempty
+  draft every two seconds until either a workflow or No workflow is selected. It coalesces edits during a request and also checks on blur.
+  A manual pick takes precedence. The provider sees the offered workflows and judges whether any fits the request.
+  At `workflow.suggestionConfidence` (default 0.70), a positive answer selects the sole workflow or asks which
+  workflow fits best. A confident negative selects No workflow. An uncertain answer leaves the field alone.
+  Each scored decision and its outcome appear in the host log. Start keeps the settled choice. If the choice is
+  unresolved and the submitted text still needs judging, Start requests a suggestion and waits for it. The selected
+  workflow receives the complete prompt and its images. A failed suggestion, or a workflow with a role that
   still needs a model, refuses the start and shows why in the field.
 - `weavie.session.new` takes `workflow`, with `prompt` and `attachments` as the run's prompt and `inputs` for a
   workflow that declares them, so an agent can start a session running any workflow.
@@ -552,7 +552,8 @@ rejected at one stage.
 | --- | --- |
 | `workflow.default` | workflow preselected in the new-session composer; per workspace, falling back to the user's |
 | `workflow.maxStageAttempts` | rejected completions before a run pauses |
-| `workflow.decisionConfidence` | live finite number in `[0, 1]`, default `0.8`; minimum confidence to advance unless the decision overrides it, and for the composer to apply its workflow suggestion |
+| `workflow.decisionConfidence` | live finite number in `[0, 1]`, default `0.8`; minimum confidence to advance unless the decision overrides it, and for the composer to apply a role-model suggestion |
+| `workflow.suggestionConfidence` | live finite number in `[0, 1]`, default `0.7`; confidence required to use a workflow or select No workflow in the new-session composer |
 | `workflow.openReviewItem` | the agent opens the main item a question to the user is about (default on) |
 
 ## Naming

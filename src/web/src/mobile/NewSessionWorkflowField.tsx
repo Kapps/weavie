@@ -53,7 +53,7 @@ const NONE = "";
 const NONE_HINT = "Tell your agent how you like to work and ask it to create a workflow around it.";
 
 /**
- * The workflow a new session starts in, suggested once from the prompt and the user's to change, and under it the
+ * The workflow a new session starts in, suggested from the changing prompt and the user's to change, and under it the
  * roles it needs that the chosen provider can't yet fill, each with the agent's model, effort, and Fast Mode pickers.
  */
 export function NewSessionWorkflowField(props: {
@@ -114,12 +114,11 @@ export function NewSessionWorkflowField(props: {
   const online = createMemo(() => backendPhase(props.backendId) === "online");
   // Opening Sessions re-reads the catalog, so a workflow written since the last visit is offered.
   createEffect(() => {
-    if (props.active) {
-      target = online()
+    target =
+      props.active && online()
         ? { backendId: props.backendId, origin: props.origin, providerId: props.providerId }
         : null;
-      choice.retarget(target);
-    }
+    choice.retarget(target);
   });
   createEffect(() => choice.draft(props.prompt.trim()));
   createEffect(() => {

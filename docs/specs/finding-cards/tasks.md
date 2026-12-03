@@ -46,7 +46,7 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
 - [x] 11. **The player and its buttons.** One owner for play, pause and stop; the band over the header; key and
   press capture while playing; Play on finding cards and on Results; what each plays (§5). *Proves it:* e2e: bounding boxes of the card and its neighbours identical before, during and after;
   `Space` pauses; another key stops and types nothing; Results skips a table and a code block.
-- [ ] 12. **The tip.** A signal from the page when Play starts without `say`; the suggestion and its Turn on
+- [x] 12. **The tip.** A signal from the page when Play starts without `say`; the suggestion and its Turn on
   command (§8). *Proves it:* a `SuggestionService` test, and one e2e: Play with the setting off shows the card
   and Turn on sets the setting.
 

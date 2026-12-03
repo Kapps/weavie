@@ -178,6 +178,12 @@ public static partial class CoreCommands {
 	/// <summary>Plays the focused findings card one word at a time.</summary>
 	public const string PlayAgentFinding = "weavie.agent.playFinding";
 
+	/// <summary>Records that a finding was played without plain sentences, which makes the plain-language tip relevant; the page runs it.</summary>
+	public const string NotePlayWithoutPlainLanguage = "weavie.agent.notePlayWithoutPlainLanguage";
+
+	/// <summary>Turns on <c>agent.findings.plainLanguage</c>, so agents give each finding in plain spoken sentences.</summary>
+	public const string EnablePlainLanguageFindings = "weavie.agent.enablePlainLanguageFindings";
+
 	/// <summary>Selects the next finding in transcript order.</summary>
 	public const string NextAgentFinding = "weavie.agent.nextFinding";
 
@@ -1324,6 +1330,27 @@ public static partial class CoreCommands {
 			Category = "Agent",
 			DefaultKeybindings = [new CommandKeybinding { Key = "alt+f" }],
 			When = "agentFocused && agentFindingsAvailable",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = NotePlayWithoutPlainLanguage,
+			Title = "Note Play Without Plain Language",
+			Description = "Records that a finding was played without plain sentences, so Weavie can offer the plain-language setting.",
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
+			Category = "Agent",
+			ShowInPalette = false,
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = EnablePlainLanguageFindings,
+			Title = "Give Findings in Plain Language",
+			Description = "Have agents give each finding in a few plain spoken sentences, so Play reads it without code names or symbols. "
+				+ "Applies to sessions started after it.",
+			Aliases = ["plain language findings", "spoken findings", "play findings"],
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
+			Category = "Agent",
 		});
 
 		registry.Register(new CommandDefinition {

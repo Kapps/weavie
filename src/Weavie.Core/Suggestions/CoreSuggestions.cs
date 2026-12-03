@@ -86,5 +86,23 @@ public static class CoreSuggestions {
 				new SuggestionAction { Label = "Don't ask again", Kind = SuggestionActionKind.DismissForever },
 			],
 		});
+
+		// Offer plain spoken findings once the user plays a finding that has none: Play then reads code names as written.
+		registry.Register(new SuggestionDefinition {
+			Id = "findings.plainLanguage",
+			Title = "Plain language for Play?",
+			Body = _ => "Agents can give each finding in a few plain sentences, so Play reads it without code names or symbols. "
+				+ "It applies to sessions started after you turn it on.",
+			IsRelevant = ctx => ctx.Signals.PlayedWithoutPlainLanguage && !ctx.Settings.RequireBool(AgentSettings.PlainLanguageFindings),
+			Actions = [
+				new SuggestionAction {
+					Label = "Turn on",
+					Kind = SuggestionActionKind.RunCommand,
+					CommandId = CoreCommands.EnablePlainLanguageFindings,
+				},
+				new SuggestionAction { Label = "Not now", Kind = SuggestionActionKind.Snooze },
+				new SuggestionAction { Label = "Don't ask again", Kind = SuggestionActionKind.DismissForever },
+			],
+		});
 	}
 }

@@ -600,3 +600,26 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   expect(heard).not.toContain("tabled");
   expect(heard).not.toContain("coded");
 });
+
+test("playing a finding without plain sentences offers the plain-language setting, and Turn on sets it", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "plain-language-tip");
+  const card = surface.locator(".agent-finding");
+  const tip = page.locator(".suggestion", { hasText: "Plain language for Play?" });
+  await submitAcpDraft(
+    surface,
+    `block:claude:pinFinding:${JSON.stringify({ id: "code", title: "ReadOperationAsync has one caller." })}`,
+  );
+  await expect(card).toBeVisible();
+  await expect(tip).toHaveCount(0);
+
+  await card.getByRole("button", { name: "Play Finding", exact: true }).click();
+  await page.keyboard.press("x");
+  await expect(tip).toBeVisible();
+  await tip.getByRole("button", { name: "Turn on", exact: true }).click();
+  await expect(tip).toHaveCount(0);
+  await expect(
+    page.locator(".toast", { hasText: "Agents give findings in plain language" }),
+  ).toBeVisible();
+});

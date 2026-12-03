@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, MessageSquare, Play } from "lucide-solid";
 import { For, type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
 import type { AgentBlock, AgentFindingPoint, ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
+import { runCommandInSessionWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { AgentCard } from "./AgentCard";
 import { AgentFindingBody } from "./AgentFindingBody";
@@ -109,11 +110,13 @@ export function AgentFindingsCard(props: {
   const play = (): boolean => {
     const block = record()?.block;
     const head = card?.querySelector<HTMLElement>(".agent-card-head");
-    return (
-      block !== undefined &&
-      head != null &&
-      playText(card!, head, findingSpeech(block), agentDisplay().playbackWordsPerMinute)
-    );
+    if (block === undefined || head == null) return false;
+    if (!playText(card!, head, findingSpeech(block), agentDisplay().playbackWordsPerMinute))
+      return false;
+    // Played without plain sentences, so code names were read as written: the host may offer the setting.
+    if (!block.finding?.say)
+      void runCommandInSessionWithFeedback(props.session, CommandIds.notePlayWithoutPlainLanguage);
+    return true;
   };
   const own = bindFindingTarget(props.entry.id, navigation, {
     session: props.session,

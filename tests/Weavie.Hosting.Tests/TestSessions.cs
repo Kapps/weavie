@@ -78,7 +78,7 @@ internal static class TestSessions {
 			Suggestions = new SuggestionService(
 				CoreSuggestions.CreateRegistry(), settings, files, dir.Path,
 				new SuggestionDismissals(files, dir.Combine("suggestions.json")), TimeSpan.Zero, _ => { }, () => false,
-				() => new SuggestionSignals(corrections.Count, new DecisionHistorySummary(0, TimeSpan.Zero))),
+				() => new SuggestionSignals(corrections.Count, new DecisionHistorySummary(0, TimeSpan.Zero), false)),
 		};
 	}
 }

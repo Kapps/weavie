@@ -61,7 +61,8 @@ public sealed record SuggestionContext {
 /// <summary>Workspace history that changes over time, unlike the one-shot manifest probe.</summary>
 /// <param name="PendingCorrectionCount">How many corrections the workspace's ring holds.</param>
 /// <param name="WorkflowDecisions">The workspace's recent answered workflow decisions.</param>
-public sealed record SuggestionSignals(int PendingCorrectionCount, DecisionHistorySummary WorkflowDecisions);
+/// <param name="PlayedWithoutPlainLanguage">Whether the user has played a finding that had no plain sentences.</param>
+public sealed record SuggestionSignals(int PendingCorrectionCount, DecisionHistorySummary WorkflowDecisions, bool PlayedWithoutPlainLanguage);
 
 /// <summary>An active card with its body rendered against the context that made it relevant.</summary>
 /// <param name="Definition">The relevant suggestion.</param>

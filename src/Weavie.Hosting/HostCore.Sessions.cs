@@ -117,6 +117,8 @@ public sealed partial class HostCore {
 		RegisterCredentialHandlers(session);
 		RegisterDecisionProviderHandler(session);
 		session.Commands.RegisterHandler(CoreCommands.ResetCommandLearning, (_, _) => Task.FromResult(ResetCommandLearning()));
+		session.Commands.RegisterHandler(CoreCommands.NotePlayWithoutPlainLanguage, (_, _) => Task.FromResult(NotePlayWithoutPlainLanguage()));
+		session.Commands.RegisterHandler(CoreCommands.EnablePlainLanguageFindings, (_, _) => Task.FromResult(EnablePlainLanguageFindings()));
 		InferenceCommands.RegisterHandlers(session.Commands, _settings);
 		// View Logs: snapshot the captured console output into a read-only tab + return the recent tail (see
 		// HostCore.Logs.cs). The tab opens on the invoking session's bus.

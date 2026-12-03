@@ -1,12 +1,13 @@
-import { ChevronLeft, ChevronRight, MessageSquare } from "lucide-solid";
+import { ChevronLeft, ChevronRight, MessageSquare, Play } from "lucide-solid";
 import { For, type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
-import type { ClientSession } from "../bridge";
+import type { AgentBlock, AgentFindingPoint, ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
 import { CommandIds } from "../commands/types";
 import { AgentCard } from "./AgentCard";
 import { AgentFindingBody } from "./AgentFindingBody";
 import { asideReplyBlocked } from "./AgentPaneSideConversations";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import { agentDisplay } from "./agent-display";
 import { installTextSelection, selectionLabel } from "./agent-reply-selection";
 import { AgentRowContext } from "./agent-row-context";
 import { agentBlock } from "./block-store";
@@ -15,9 +16,19 @@ import { conversationSelections } from "./composer-store";
 import { findingHasBody, showFindingRow, shownIndex, unseenFindingRow } from "./finding-navigation";
 import { bindFindingTarget } from "./finding-target";
 import { agentPaneModel } from "./pane-store";
+import { playText } from "./word-player";
 import "./agent-findings.css";
 
 const COMMENT = "Comment on Finding";
+const PLAY = "Play Finding";
+
+/** What Play reads for a finding: its title, then its plain sentences, or else each point's head and text in order. */
+export function findingSpeech(block: AgentBlock): string {
+  const points = (list: readonly AgentFindingPoint[] | null | undefined): string[] =>
+    (list ?? []).flatMap((point) => [`${point.head}.`, point.text, ...points(point.points)]);
+  const finding = block.finding;
+  return [block.title, ...(finding?.say ? [finding.say] : points(finding?.points))].join(" ");
+}
 const STEPS = [
   {
     direction: -1,
@@ -95,6 +106,15 @@ export function AgentFindingsCard(props: {
     });
   });
   const comment = (): boolean => selection?.comment(COMMENT, about(null), commentButton!) ?? false;
+  const play = (): boolean => {
+    const block = record()?.block;
+    const head = card?.querySelector<HTMLElement>(".agent-card-head");
+    return (
+      block !== undefined &&
+      head != null &&
+      playText(card!, head, findingSpeech(block), agentDisplay().playbackWordsPerMinute)
+    );
+  };
   const own = bindFindingTarget(props.entry.id, navigation, {
     session: props.session,
     comment,
@@ -102,7 +122,7 @@ export function AgentFindingsCard(props: {
       show(index() + direction);
       return true;
     },
-    play: () => false,
+    play,
     focus() {
       card?.focus();
       return card !== undefined;
@@ -205,19 +225,32 @@ export function AgentFindingsCard(props: {
       toggleName={null}
       toggleHint=""
       actions={
-        <button
-          type="button"
-          class="ui-icon-button"
-          disabled={target.unavailable() !== null}
-          title={target.unavailable() ?? COMMENT + liveKeyHint(CommandIds.commentAgentFinding)}
-          aria-label={COMMENT}
-          ref={commentButton}
-          onClick={comment}
-        >
-          <span class="ui-icon">
-            <MessageSquare aria-hidden="true" />
-          </span>
-        </button>
+        <>
+          <button
+            type="button"
+            class="ui-icon-button"
+            title={PLAY + liveKeyHint(CommandIds.playAgentFinding)}
+            aria-label={PLAY}
+            onClick={play}
+          >
+            <span class="ui-icon">
+              <Play aria-hidden="true" />
+            </span>
+          </button>
+          <button
+            type="button"
+            class="ui-icon-button"
+            disabled={target.unavailable() !== null}
+            title={target.unavailable() ?? COMMENT + liveKeyHint(CommandIds.commentAgentFinding)}
+            aria-label={COMMENT}
+            ref={commentButton}
+            onClick={comment}
+          >
+            <span class="ui-icon">
+              <MessageSquare aria-hidden="true" />
+            </span>
+          </button>
+        </>
       }
       onOwn={own}
       data={{

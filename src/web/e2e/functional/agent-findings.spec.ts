@@ -520,3 +520,83 @@ test("a call path's open frame closes at a press, and More lines loads twenty li
   await expect(lines).toHaveCount(60);
   await expect(more("Below")).toHaveCount(0);
 });
+
+test("Play shows a card one word at a time over its head while nothing in the pane moves", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "play-findings");
+  const draft = surface.locator("[data-agent-composer] textarea");
+  const card = surface.locator(".agent-finding");
+  const band = card.locator(".agent-play-band");
+  const finding = {
+    id: "slow",
+    title: "The window waits for every session.",
+    points: [{ head: "Where", text: "Start awaits each restore in turn.", where: "startup.ts:2" }],
+  };
+  await submitAcpDraft(surface, `block:claude:pinFinding:${JSON.stringify(finding)}`);
+  await expect(card).toBeVisible();
+  const rows = surface.locator(".agent-virtual-row");
+  const boxes = () =>
+    rows.evaluateAll((all) => all.map((row) => JSON.stringify(row.getBoundingClientRect())));
+  // Every word a band shows, in order, sampled from before the press that starts it.
+  const listen = (selector: string, ms: number) =>
+    page.evaluate(
+      ({ selector, ms }) =>
+        new Promise<string[]>((resolve) => {
+          const seen: string[] = [];
+          const timer = setInterval(() => {
+            const word = document.querySelector(selector)?.textContent ?? "";
+            if (word && seen.at(-1) !== word) seen.push(word);
+          }, 5);
+          setTimeout(() => {
+            clearInterval(timer);
+            resolve(seen);
+          }, ms);
+        }),
+      { selector, ms },
+    );
+  await draft.fill("kept draft");
+  const before = await boxes();
+
+  const listening = listen(".agent-finding .agent-play-band", 1500);
+  await card.getByRole("button", { name: "Play Finding", exact: true }).click();
+  await expect(card).toHaveAttribute("data-playing", "");
+  await expect(band).not.toHaveText("");
+  const seen = await listening;
+  expect(seen.slice(0, 3)).toEqual(["The", "window", "waits"]);
+  expect(await boxes()).toEqual(before);
+
+  // Space pauses on the word shown, a little before where it was; another key stops and does nothing else.
+  await page.keyboard.press(" ");
+  const paused = await band.textContent();
+  await page.waitForTimeout(400);
+  await expect(band).toHaveText(paused!);
+  await page.keyboard.press("x");
+  await expect(card).not.toHaveAttribute("data-playing");
+  await expect(band).toHaveCount(0);
+  await expect(draft).toHaveValue("kept draft");
+  expect(await boxes()).toEqual(before);
+
+  // A press anywhere stops it too, and is spent on that.
+  await card.getByRole("button", { name: "Play Finding", exact: true }).click();
+  await expect(band).toHaveCount(1);
+  await draft.click();
+  await expect(band).toHaveCount(0);
+  await expect(draft).toHaveValue("kept draft");
+
+  // Results plays its prose and leaves out its table and code.
+  await submitAcpDraft(
+    surface,
+    "Plain words first.\n\n| cell | other |\n|---|---|\n| tabled | x |\n\nThen `coded` and more.",
+  );
+  const results = surface.locator(".agent-entry-result").last();
+  await expect(results.locator("table")).toBeVisible();
+  const hearing = listen(".agent-entry-result .agent-play-band", 3000);
+  await results.getByRole("button", { name: "Play Results", exact: true }).click();
+  await expect(results.locator(".agent-play-band")).toHaveCount(1);
+  const heard = await hearing;
+  expect(heard).toContain("Plain");
+  expect(heard).toContain("Then");
+  expect(heard).not.toContain("tabled");
+  expect(heard).not.toContain("coded");
+});

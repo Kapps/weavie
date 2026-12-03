@@ -1,4 +1,4 @@
-import { RotateCcw } from "lucide-solid";
+import { Play, RotateCcw } from "lucide-solid";
 import { createUniqueId, type JSX, Match, Show, Switch } from "solid-js";
 import type { AgentPaneUpdate, ClientSession } from "../bridge";
 import { liveKeyLabel } from "../commands/keys-live";
@@ -24,10 +24,12 @@ import { isPendingRequest } from "./AgentPendingRequests";
 import { AgentThoughtEntry } from "./AgentThoughtEntry";
 import { AgentWorkflowEntry } from "./AgentWorkflowEntry";
 import { agentControlState } from "./agent-controls-store";
+import { agentDisplay } from "./agent-display";
 import { type ConciseToolInput, conciseToolInput, formattedToolInput } from "./approval-input";
 import { isStructuredInput } from "./input-questions";
 import type { AgentSectionLabel } from "./pane-store";
 import { WalkthroughCard } from "./walkthrough/WalkthroughCard";
+import { playText, proseText } from "./word-player";
 
 export function TranscriptEntry(props: {
   expandedDetails: ReadonlySet<string>;
@@ -136,6 +138,9 @@ export function TranscriptEntry(props: {
           </span>
           <Show when={props.entry.status !== null}>
             <small class="agent-entry-status">{props.entry.status}</small>
+          </Show>
+          <Show when={props.sectionLabel === "Results" && props.entry.conversationId === undefined}>
+            <PlayResults />
           </Show>
           <Show
             when={
@@ -390,4 +395,26 @@ function entryDetails(message: AgentPaneUpdate | null): { noun: string; text: st
   return message?.type === "user-selection" && message.text
     ? { noun: "selection", text: message.text }
     : null;
+}
+
+// Plays the reply under its "Results" label one word at a time, its prose only.
+function PlayResults(): JSX.Element {
+  return (
+    <button
+      type="button"
+      class="ui-icon-button agent-play-results"
+      title="Play Results"
+      aria-label="Play Results"
+      onClick={(event) => {
+        const entry = event.currentTarget.closest<HTMLElement>(".agent-entry");
+        const main = entry?.querySelector<HTMLElement>(".agent-entry-main");
+        if (entry && main)
+          playText(entry, main, proseText(main), agentDisplay().playbackWordsPerMinute);
+      }}
+    >
+      <span class="ui-icon">
+        <Play aria-hidden="true" />
+      </span>
+    </button>
+  );
 }

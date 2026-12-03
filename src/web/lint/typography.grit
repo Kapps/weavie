@@ -16,7 +16,7 @@ CssGenericProperty(name=$p, value=$v) as $d where {
     },
     and {
       $p <: r"(?i)^font$",
-      not $v <: r"^(?:inherit|var\(--font-(?:chrome-hero|chrome-display|chrome-lead|chrome-body|chrome-body-wrap|chrome-badge|chrome-mono|content|prose)\))$"
+      not $v <: r"^(?:inherit|var\(--font-(?:chrome-hero|chrome-display|chrome-lead|chrome-body|chrome-body-wrap|chrome-badge|chrome-mono|content|prose|word-stream)\))$"
     }
   },
   register_diagnostic(span=$d, message="Typography must use a --font-* role token (docs/concepts/design-system.md)", severity="error")

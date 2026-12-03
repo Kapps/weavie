@@ -1,6 +1,7 @@
 import { type Accessor, createMemo, createSignal } from "solid-js";
 import type { AgentDisplay } from "../bridge";
 import type { AgentTranscriptEntry, AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
+import { thoughtPreview } from "./AgentThoughtPreview";
 import { computeSectionLabels, latestAgentTurnStartId } from "./AgentTranscriptLabels";
 import {
   cardIndexes,
@@ -52,13 +53,22 @@ export function presentUpdates(
     const entry = source.entries[index];
     const boundary = entry?.turnKey !== undefined && turn !== undefined && entry.turnKey !== turn;
     if (entry?.turnKey !== undefined) turn = entry.turnKey;
-    if (entry !== undefined && entry.tone !== "user" && !boundary) continue;
-    foldSpan(source.entries.slice(start, index), { prompt, pending, expanded, resumed }, entries);
-    if (entry?.tone === "user") {
+    const prompted = entry?.tone === "user" && entry.steer !== true;
+    if (entry !== undefined && !prompted && !boundary) continue;
+    const span = source.entries.slice(start, index);
+    // A side conversation reports no turn of its own, so its running step says it is live.
+    const live = entry === undefined && (source.turnActive || span.some(isRunning));
+    foldTurn(
+      span,
+      { id: `updates:${prompt ?? turnAnchor(span, resumed)}`, pending, live },
+      expanded,
+      entries,
+    );
+    if (prompted) {
       entries.push(entry);
       prompt = entry.id;
     } else if (boundary) prompt = undefined;
-    start = index + (entry?.tone === "user" ? 1 : 0);
+    start = index + (prompted ? 1 : 0);
   }
   const entryIndexes = new Map(entries.map((entry, index) => [entry.id, index]));
   const turnStart = latestAgentTurnStartId(entries);
@@ -77,58 +87,94 @@ export function presentUpdates(
   };
 }
 
-function foldSpan(
+/** One turn with its work behind a single line, which sits above the first reply or request after that work. */
+function foldTurn(
   source: readonly AgentTranscriptEntry[],
-  options: {
-    prompt: string | undefined;
-    pending: ReadonlySet<string>;
-    expanded: ReadonlySet<string>;
-    resumed: Map<string, number>;
-  },
+  line: { id: string; pending: ReadonlySet<string>; live: boolean },
+  expanded: ReadonlySet<string>,
   output: AgentTranscriptEntry[],
 ): void {
-  const { prompt, pending, expanded } = options;
-  const id = `updates:${prompt ?? turnAnchor(source, options.resumed)}`;
-  const latest = source.findLastIndex(isReply);
-  // The first reply after the user's message may be their answer, so it never folds.
-  const answer = prompt === undefined ? -1 : source.findIndex(isReply);
-  const kept = (entry: AgentTranscriptEntry, index: number) =>
-    pending.has(entry.id) ||
-    (isReply(entry) ? index === latest || index === answer || entry.final : !isSettledWork(entry));
-  const folded = new Set(source.flatMap((entry, index) => (kept(entry, index) ? [] : [index])));
-  if (folded.size === 0) {
-    for (const entry of source) output.push(entry);
+  const shown = shownEntries(source, line.pending);
+  const work = source.filter((_, index) => !shown.has(index));
+  if (work.length === 0) {
+    output.push(...source);
     return;
   }
-  const open = expanded.has(id);
-  const first = folded.values().next().value!;
-  // One disclosure per span, ahead of its first shown reply even when all of its work followed that
-  // reply, and after the answer once a later reply is shown.
-  const shown = source.findIndex(
-    (entry, index) =>
-      isReply(entry) && !folded.has(index) && (index !== answer || index === latest),
+  const last = source.findLastIndex((_, index) => !shown.has(index));
+  const next = source.findIndex(
+    (entry, index) => index > last && (isReply(entry) || line.pending.has(entry.id)),
   );
-  const position = shown < 0 ? first : Math.min(first, shown);
-  source.forEach((entry, index) => {
-    if (index === position) {
-      output.push({
-        id,
-        kind: "updates",
-        label: "Earlier updates",
-        tone: "system",
-        actionMessage: null,
-        detailCount: folded.size,
-        details: [],
-        status: null,
-        streaming: false,
-        summary: null,
-        text: null,
-        updatesOpen: open,
-      });
-    }
-    if (!folded.has(index) || open) output.push(entry);
+  const open = expanded.has(line.id);
+  const lines = [workLine(work, line, open), ...(open ? work : [])];
+  source.forEach((_, index) => {
+    if (index === next) output.push(...lines);
+    const entry = shown.get(index);
+    if (entry !== undefined) output.push(entry);
   });
+  if (next < 0) output.push(...lines);
 }
+
+/** The entries a turn shows outside its work line, by index: all but its work, with a steer's answer in full. */
+function shownEntries(
+  source: readonly AgentTranscriptEntry[],
+  pending: ReadonlySet<string>,
+): Map<number, AgentTranscriptEntry> {
+  const shown = new Map<number, AgentTranscriptEntry>();
+  const last = source.findLastIndex(isWork);
+  // The first thought and the first reply after a steer may be its answer.
+  let thought = false;
+  let reply = false;
+  source.forEach((entry, index) => {
+    if (entry.steer === true) thought = reply = true;
+    if (pending.has(entry.id) || !isWork(entry)) shown.set(index, entry);
+    else if (entry.kind === "thought" && thought) {
+      const { thoughtCollapsed: _, ...open } = entry;
+      shown.set(index, open);
+    } else if (isReply(entry) && (entry.final === true || reply || index === last))
+      shown.set(index, entry);
+    if (entry.kind === "thought" || isReply(entry)) thought = false;
+    if (isReply(entry)) reply = false;
+  });
+  return shown;
+}
+
+function workLine(
+  work: readonly AgentTranscriptEntry[],
+  line: { id: string; live: boolean },
+  open: boolean,
+): AgentTranscriptEntry {
+  const latest = work.at(-1)!;
+  return {
+    id: line.id,
+    kind: "updates",
+    label: line.live ? "Working" : "Worked",
+    tone: "system",
+    actionMessage: null,
+    detailCount: work.length,
+    details: [],
+    status: null,
+    streaming: line.live,
+    summary: [
+      counted(
+        work.reduce((sum, entry) => sum + (entry.kind === "activity" ? entry.detailCount : 0), 0),
+        "step",
+      ),
+      counted(work.filter((entry) => entry.kind === "thought").length, "thought"),
+      counted(work.filter(isReply).length, "update"),
+    ]
+      .filter((part) => part !== null)
+      .join(" · "),
+    text: line.live
+      ? latest.kind === "activity"
+        ? latest.summary
+        : thoughtPreview(latest.text ?? "")
+      : null,
+    updatesOpen: open,
+  };
+}
+
+const counted = (count: number, noun: string): string | null =>
+  count === 0 ? null : `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 // A span with no prompt is named by its turn and by how many of that turn's spans came before it.
 function turnAnchor(source: readonly AgentTranscriptEntry[], resumed: Map<string, number>): string {
@@ -138,15 +184,18 @@ function turnAnchor(source: readonly AgentTranscriptEntry[], resumed: Map<string
   return `${turn}:${earlier}`;
 }
 
-function isSettledWork(entry: AgentTranscriptEntry): boolean {
-  switch (entry.kind) {
-    case "activity":
-      return entry.status === null;
-    case "request":
-      return entry.status !== "pending";
-    default:
-      return false;
-  }
+/** What a turn does on the way to what it tells the user: tools, thoughts, replies and settled requests. */
+function isWork(entry: AgentTranscriptEntry): boolean {
+  return (
+    entry.kind === "activity" ||
+    entry.kind === "thought" ||
+    isReply(entry) ||
+    (entry.kind === "request" && entry.status !== "pending")
+  );
+}
+
+function isRunning(entry: AgentTranscriptEntry): boolean {
+  return entry.streaming || (entry.kind === "activity" && entry.status !== null);
 }
 
 function isReply(entry: AgentTranscriptEntry): boolean {

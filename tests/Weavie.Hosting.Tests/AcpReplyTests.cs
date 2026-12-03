@@ -40,6 +40,16 @@ public sealed class AcpReplyTests {
 	}
 
 	[Fact]
+	public async Task AMessageFollowedByNewContentWithNoToolCallIsFinalWithoutACycleEnd() {
+		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
+		fixture.Submit("replies-blocked-stop");
+		await fixture.WaitForMessageAsync(message => message.Type == "turn-completed");
+
+		// Nothing on the wire tells the first message from a note written on the way to its tool call.
+		Assert.Equal([("Hello!", false), ("It printed hi.", true), ("It is sunny.", true)], SavedReplies(fixture));
+	}
+
+	[Fact]
 	public async Task AnAgentWithNoStopSignalEndsItsTurnOnAFinalMessage() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
 		fixture.Submit("activity-progress");

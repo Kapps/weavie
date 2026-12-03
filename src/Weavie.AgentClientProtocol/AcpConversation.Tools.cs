@@ -128,7 +128,10 @@ internal sealed partial class AcpConversation {
 				&& tasks.TryGetProperty("backgrounded", out var backgrounded) && backgrounded.ValueKind == JsonValueKind.True;
 			tool.Subagent |= Air(update, "subagent").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null);
 		}
-		if (introduced) CompleteContentStreams();
+		if (introduced) {
+			CompleteContentStreams();
+			_workedSinceReply = true;
+		}
 		return tool;
 	}
 

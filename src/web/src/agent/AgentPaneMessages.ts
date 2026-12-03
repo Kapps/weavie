@@ -24,6 +24,8 @@ export interface AgentTranscriptProjection {
 export function projectAgentTranscript(
   messages: readonly AgentPaneUpdate[],
   cards: ReadonlyMap<AgentPaneUpdate, AgentTranscriptEntry>,
+  /** Whether a thought or agent message ends a group of work, so an opened work line reads in order. */
+  workInOrder: boolean,
 ): AgentTranscriptProjection {
   const resolved = requestResolutions(messages);
   // A reply card's last state; its row may come before its prompt's, which can wait in the queue.
@@ -98,6 +100,8 @@ export function projectAgentTranscript(
     if (isUserInput(message) || message.type === "turn-completed") segments.boundary();
     const durable = durableEntry(message, resolved, reportedTurnErrors, sequence);
     if (durable !== null) {
+      if (workInOrder && (durable.kind === "thought" || durable.tone === "assistant"))
+        segments.boundary();
       if (startsTurn) {
         durable.turnStart = true;
       }
@@ -219,7 +223,7 @@ function durableEntry(
     case "user-command":
       return promptEntry(message, submitted(message, "Command", sequence));
     case "user-steer":
-      return submitted(message, promptLabel(message, "Steer"), sequence);
+      return { ...submitted(message, promptLabel(message, "Steer"), sequence), steer: true };
     case "warning":
       return entry(message, sequence, "notice", "warning", "Warning", status);
     case "notice":

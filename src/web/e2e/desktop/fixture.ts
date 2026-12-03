@@ -20,6 +20,8 @@ export const test = base.extend<{
       inference: "disabled",
       automaticInference: false,
       setupCompleted: true,
+      markdownView: "source",
+      progressDisplay: "all",
       reviewScreensAhead: 2,
     });
     const logPath = info.outputPath("desktop.log");

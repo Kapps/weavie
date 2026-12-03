@@ -351,6 +351,7 @@ describe("toAgentTranscript", () => {
         })),
       ],
       new Map(),
+      false,
     );
 
     const transcript = projection.entries;

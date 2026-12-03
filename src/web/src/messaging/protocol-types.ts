@@ -92,7 +92,7 @@ export interface AgentDisplay {
   replyStartOffset: number;
   tableView: "reading" | "sheet" | "inspector";
   thoughtDisplay: "collapsed" | "all";
-  progressDisplay: "latest" | "all";
+  progressDisplay: "folded" | "all";
 }
 
 export interface AgentProviderInfo {

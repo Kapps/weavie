@@ -259,20 +259,29 @@ test("a question about code sits under the line it was asked about", async ({ pa
         .replace(/\u00a0/g, " "),
     )
     .toBe("this.staged.set(token, operation);");
-  // Under line 7, the one selected, and above line 8. Read in one pass: Monaco replaces a line's node as it redraws.
-  const tops = await block.evaluate((code) => {
-    const line = (text: string) =>
-      [...code.querySelectorAll(".view-line")]
-        .find((node) => node.textContent!.replace(/\u00a0/g, " ").includes(text))!
-        .getBoundingClientRect().top;
-    return {
-      question: code.querySelector("[data-walkthrough-question]")!.getBoundingClientRect().top,
-      asked: line("this.staged.set"),
-      next: line("return token"),
-    };
-  });
-  expect(tops.question).toBeGreaterThan(tops.asked);
-  expect(tops.question).toBeLessThan(tops.next);
+  // Under line 7, the one selected, and above line 8, once Monaco has drawn the lines the card's growth pushed down.
+  await expect
+    .poll(() =>
+      block.evaluate((code) => {
+        const top = (node: Element | null | undefined) => node?.getBoundingClientRect().top;
+        const line = (text: string) =>
+          top(
+            [...code.querySelectorAll(".view-line")].find((node) =>
+              node.textContent!.replace(/\u00a0/g, " ").includes(text),
+            ),
+          );
+        const question = top(code.querySelector("[data-walkthrough-question]"));
+        const [asked, next] = [line("this.staged.set"), line("return token")];
+        return (
+          asked !== undefined &&
+          question !== undefined &&
+          next !== undefined &&
+          asked < question &&
+          question < next
+        );
+      }),
+    )
+    .toBe(true);
 });
 
 test("a BTW card's Stop ends its turn and leaves the main conversation alone", async ({ page }) => {

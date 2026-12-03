@@ -21,7 +21,7 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
 - [x] 5. **Group a turn's findings when the conversation is assembled.** One `findings` entry per turn holding
   its members; a prompt closes the group and a steer does not; the first member after a steer is flagged; a
   correction joins the later turn; each `/btw` groups its own (§1.1–1.2, §1.5, §1.10, §2). *Proves it:* `AgentPaneBlocks.test.ts`.
-- [ ] 6. **Navigation by group.** Step within the current card, remember the last member shown per card, mark
+- [x] 6. **Navigation by group.** Step within the current card, remember the last member shown per card, mark
   members never shown, show a finding by id for mentions (§1.5–1.9). *Proves it:* new
   `finding-navigation.test.ts`.
 

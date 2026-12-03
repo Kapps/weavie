@@ -98,6 +98,11 @@
   max-width: 100%;
 }
 
+/* A width attribute clamped by max-width takes the height attribute with it. */
+:is(.editor-preview-body, .agent-markdown) img[width][height] {
+  height: auto;
+}
+
 .contains-task-list {
   padding-left: 0.4em;
 }

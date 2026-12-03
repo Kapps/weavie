@@ -29,6 +29,9 @@ test("an agent reply shows a workspace image in a fixed frame, from a same-origi
   await expect
     .poll(() => surface.locator(".agent-image").evaluate((element) => element.clientHeight))
     .toBe(240);
+  // The image fills that frame and never sets its own height.
+  const drawn = (await image.boundingBox())!;
+  expect(drawn.height).toBe(240);
   // A remounted image can measure zero before layout; these points stay inside its 240px frame.
   await image.dragTo(image, {
     sourcePosition: { x: 24, y: 80 },

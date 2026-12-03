@@ -204,11 +204,13 @@ sessions show the context circle alone until it exposes structured data.
 
 An agent message the agent stopped on is a reply; one it wrote before going on to more work is a progress note.
 The conversation marks a reply `Final` on its completed row. With `agent.progressDisplay` `folded` (the default)
-the pane folds each turn's work behind one line that sits where the last of that work was: its tool calls,
-thoughts, progress notes and settled requests. The line counts them, names the latest step while the turn runs,
-and opens to show them. A turn still shows what the user sent, blocks, cards, notices, pending requests, every
-final reply, the reply being written until work follows it, and the first thought and first reply after a steer
-(Claude can answer a steer in a thought alone). `all` shows every row. Four things mark a stop:
+the pane folds each turn's work behind one line: its tool calls, thoughts, progress notes and settled approvals.
+The line sits above the first reply or pending request after that work; with none, it is a running turn's last
+row and stays by the work of a stopped one. It counts the work, names the latest step while the turn runs, and
+opens to show it in order. A turn still shows what the user sent, blocks, cards, notices, questions, pending
+requests, every final reply, the reply being written until work follows it, and the first thought and first
+reply after a steer (Claude can answer a steer in a thought alone). `all` shows every row. Four things mark a
+stop:
 
 - The end of a prompt turn and the start of the next, for every agent: the last agent message before each is
   final.

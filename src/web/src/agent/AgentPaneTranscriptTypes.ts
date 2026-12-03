@@ -53,8 +53,6 @@ export interface AgentTranscriptEntry {
   updatesOpen?: boolean;
   /** An agent message the agent stopped on, which never folds into its turn's work. */
   final?: true;
-  /** A message the user sent while the agent was working. */
-  steer?: true;
   thoughtCollapsed?: true;
   thoughtOpen?: boolean;
   turnStart?: true;

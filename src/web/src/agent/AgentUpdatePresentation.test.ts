@@ -54,7 +54,7 @@ function fixture() {
   /** Each row after the prompt: a reply's or thought's text, the work line's label, else its kind. */
   const rows = () =>
     entries()
-      .filter((entry) => entry.tone !== "user" || entry.steer === true)
+      .filter((entry) => entry.tone !== "user" || entry.turnStart !== true)
       .map((entry) =>
         entry.kind === "updates" ? `${entry.label} · ${entry.summary}` : (entry.text ?? entry.kind),
       );
@@ -173,6 +173,58 @@ it("shows the first thought and the first reply after a steer, the thought in fu
     dispose();
   }));
 
+it("treats an image sent with a steer as part of the steer", () =>
+  createRoot((dispose) => {
+    const { send, rows } = fixture();
+    send(
+      ...prompt,
+      tool("read", "completed"),
+      { ...base, type: "user-steer", itemId: "steer", text: "Use this" },
+      { ...base, type: "user-image", itemId: "shot", status: "submitted", mediaType: "image/png" },
+      tool("look", "completed"),
+      thought("answer", "Using it"),
+      reply("ack", "Switching to the screenshot"),
+      tool("build", "completed"),
+      final("done", "Built"),
+    );
+    expect(rows()).toEqual([
+      "Use this",
+      "message",
+      "Using it",
+      "Switching to the screenshot",
+      "Working · 3 steps",
+      "Built",
+    ]);
+    dispose();
+  }));
+
+it("keeps a stopped turn's line by its work when no reply followed", () =>
+  createRoot((dispose) => {
+    const { send, rows } = fixture();
+    send(...prompt, reply("note", "Reading"), tool("read", "completed"));
+    send({ ...base, type: "interrupted", itemId: "stop" });
+    send({ ...base, type: "turn-completed", status: "cancelled" });
+    expect(rows()).toEqual(["Worked · 1 step · 1 update", "notice"]);
+    dispose();
+  }));
+
+it("counts a settled approval in the line and leaves an answered question in the conversation", () =>
+  createRoot((dispose) => {
+    const { send, rows, entries } = fixture();
+    const asked = (type: string, id: string) => ({ ...base, type, itemId: id, requestId: id });
+    send(
+      ...prompt,
+      { ...asked("approval-requested", "permission"), status: "pending" },
+      { ...asked("approval-resolved", "permission"), status: "accepted" },
+      { ...asked("input-requested", "question"), status: "pending" },
+      { ...asked("input-resolved", "question"), status: "accepted" },
+      final("done", "Built"),
+    );
+    expect(rows()).toEqual(["request", "Working · 1 request", "Built"]);
+    expect(entries().find((entry) => entry.kind === "request")!.label).toBe("Question");
+    dispose();
+  }));
+
 it("keeps a pending request under the line and folds it once answered", () =>
   createRoot((dispose) => {
     const { model, send, entries, rows } = fixture();
@@ -187,7 +239,7 @@ it("keeps a pending request under the line and folds it once answered", () =>
     expect(entries().map((entry) => entry.kind)).toEqual(["message", "updates", "request"]);
     expect(entries()[model.transcript().pendingRowIndexes[0]!]!.label).toBe("Permission");
     send({ ...request, type: "approval-resolved", status: "accepted" }, tool("run", "completed"));
-    expect(rows()).toEqual(["Working · 2 steps"]);
+    expect(rows()).toEqual(["Working · 2 steps · 1 request"]);
     dispose();
   }));
 

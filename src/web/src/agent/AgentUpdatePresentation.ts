@@ -49,12 +49,16 @@ export function presentUpdates(
   let start = 0;
   let turn: string | undefined;
   let prompt: string | undefined;
+  let inPrompt = false;
   for (let index = 0; index <= source.entries.length; index++) {
     const entry = source.entries[index];
     const boundary = entry?.turnKey !== undefined && turn !== undefined && entry.turnKey !== turn;
     if (entry?.turnKey !== undefined) turn = entry.turnKey;
-    const prompted = entry?.tone === "user" && entry.steer !== true;
-    if (entry !== undefined && !prompted && !boundary) continue;
+    // A prompt's rows start its turn; any other row from the user is a steer inside one.
+    const promptRow: AgentTranscriptEntry | null =
+      entry?.tone === "user" && (entry.turnStart === true || inPrompt) ? entry : null;
+    inPrompt = promptRow !== null;
+    if (entry !== undefined && promptRow === null && !boundary) continue;
     const span = source.entries.slice(start, index);
     // A side conversation reports no turn of its own, so its running step says it is live.
     const live = entry === undefined && (source.turnActive || span.some(isRunning));
@@ -64,11 +68,11 @@ export function presentUpdates(
       expanded,
       entries,
     );
-    if (prompted) {
-      entries.push(entry);
-      prompt = entry.id;
+    if (promptRow !== null) {
+      entries.push(promptRow);
+      prompt = promptRow.id;
     } else if (boundary) prompt = undefined;
-    start = index + (prompted ? 1 : 0);
+    start = index + (promptRow === null ? 0 : 1);
   }
   const entryIndexes = new Map(entries.map((entry, index) => [entry.id, index]));
   const turnStart = latestAgentTurnStartId(entries);
@@ -104,14 +108,15 @@ function foldTurn(
   const next = source.findIndex(
     (entry, index) => index > last && (isReply(entry) || line.pending.has(entry.id)),
   );
+  // With no reply after it, a running turn's line is its last row and a stopped turn's stays by its work.
+  const at = next >= 0 ? next : line.live ? source.length : last + 1;
   const open = expanded.has(line.id);
   const lines = [workLine(work, line, open), ...(open ? work : [])];
-  source.forEach((_, index) => {
-    if (index === next) output.push(...lines);
+  for (let index = 0; index <= source.length; index++) {
+    if (index === at) output.push(...lines);
     const entry = shown.get(index);
     if (entry !== undefined) output.push(entry);
-  });
-  if (next < 0) output.push(...lines);
+  }
 }
 
 /** The entries a turn shows outside its work line, by index: all but its work, with a steer's answer in full. */
@@ -125,7 +130,7 @@ function shownEntries(
   let thought = false;
   let reply = false;
   source.forEach((entry, index) => {
-    if (entry.steer === true) thought = reply = true;
+    if (entry.tone === "user") thought = reply = true;
     if (pending.has(entry.id) || !isWork(entry)) shown.set(index, entry);
     else if (entry.kind === "thought" && thought) {
       const { thoughtCollapsed: _, ...open } = entry;
@@ -161,6 +166,7 @@ function workLine(
       ),
       counted(work.filter((entry) => entry.kind === "thought").length, "thought"),
       counted(work.filter(isReply).length, "update"),
+      counted(work.filter((entry) => entry.kind === "request").length, "request"),
     ]
       .filter((part) => part !== null)
       .join(" · "),
@@ -184,13 +190,16 @@ function turnAnchor(source: readonly AgentTranscriptEntry[], resumed: Map<string
   return `${turn}:${earlier}`;
 }
 
-/** What a turn does on the way to what it tells the user: tools, thoughts, replies and settled requests. */
+/** What a turn does on the way to what it tells the user: tools, thoughts, replies and settled approvals. */
 function isWork(entry: AgentTranscriptEntry): boolean {
   return (
     entry.kind === "activity" ||
     entry.kind === "thought" ||
     isReply(entry) ||
-    (entry.kind === "request" && entry.status !== "pending")
+    // An answered question stays: it is something the agent and the user said to each other.
+    (entry.kind === "request" &&
+      entry.status !== "pending" &&
+      entry.actionMessage?.type !== "input-requested")
   );
 }
 

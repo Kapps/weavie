@@ -223,7 +223,7 @@ function durableEntry(
     case "user-command":
       return promptEntry(message, submitted(message, "Command", sequence));
     case "user-steer":
-      return { ...submitted(message, promptLabel(message, "Steer"), sequence), steer: true };
+      return submitted(message, promptLabel(message, "Steer"), sequence);
     case "warning":
       return entry(message, sequence, "notice", "warning", "Warning", status);
     case "notice":

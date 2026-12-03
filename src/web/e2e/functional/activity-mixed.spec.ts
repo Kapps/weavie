@@ -6,7 +6,7 @@ import { sessionWorktrees } from "../harness/git-workspace";
 
 test.use({ progressDisplay: "folded" });
 
-test("settled tools and questions fold together while subagents remain accessible in the roster", async ({
+test("settled tools fold while an answered question stays and subagents remain accessible in the roster", async ({
   page,
   weavie,
 }) => {
@@ -35,7 +35,7 @@ test("settled tools and questions fold together while subagents remain accessibl
   await expect(surface.locator(".agent-entry-result")).toHaveText(/Ready for review/);
   await expect(earlier).toHaveCount(1);
   await expect(surface.locator(".agent-entry-activity")).toHaveCount(0);
-  await expect(question).toHaveCount(0);
+  await expect(question).not.toHaveClass(/agent-entry-waiting/);
   await expect(child).toHaveAttribute("data-state", "completed");
   await expect(surface.locator(".agent-tone-error")).toHaveCount(0);
 

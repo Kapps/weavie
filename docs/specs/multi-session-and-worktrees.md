@@ -55,7 +55,8 @@ message protocol.
 
 New Session creates a worktree from an explicit base or from the invoking session's HEAD. Fork Session uses
 the invoking session as the base and may seed a handoff prompt. Attach Existing checks out an existing branch
-unless it already corresponds to a slot.
+unless it already corresponds to a slot; a branch only a remote has is fetched into a new local
+branch, which tracks it wherever git's own branch setup does.
 
 The command returns:
 

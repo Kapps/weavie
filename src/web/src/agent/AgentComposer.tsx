@@ -454,12 +454,7 @@ export function AgentComposer(props: {
       }}
     >
       <Show when={!props.compact}>
-        <AgentWorkingStatus
-          compact={false}
-          interruptHint
-          pendingKind={props.pendingKind}
-          working={props.working}
-        />
+        <AgentWorkingStatus compact={false} interruptHint working={props.working} />
       </Show>
       <Show when={queued().length > 0}>
         <div class="agent-compose-queued">

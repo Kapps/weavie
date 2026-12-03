@@ -11,7 +11,6 @@ export function AgentWorkingStatus(props: {
   compact: boolean;
   /** Whether Interrupt's key works from where this shows. */
   interruptHint: boolean;
-  pendingKind: PendingRequestKind | null;
   working: AgentWorking | null;
 }): JSX.Element {
   const startedAt = (): number | null => props.working?.startedAt ?? null;
@@ -20,14 +19,17 @@ export function AgentWorkingStatus(props: {
     const started = startedAt();
     return started === null ? "" : formatElapsed(now() - started);
   };
-  const label = (): string => workingLabel(props.pendingKind);
+  const label = (): string => workingLabel(props.working?.pending ?? null);
   const interruptKey = (): string => liveKeyLabel(CommandIds.agentInterrupt);
 
   return (
     <Show when={props.working !== null}>
       <div
         class="agent-working"
-        classList={{ waiting: props.pendingKind !== null, "agent-working-compact": props.compact }}
+        classList={{
+          waiting: (props.working?.pending ?? null) !== null,
+          "agent-working-compact": props.compact,
+        }}
         title={
           props.compact ? [label(), props.working?.card].filter(Boolean).join(" · ") : undefined
         }

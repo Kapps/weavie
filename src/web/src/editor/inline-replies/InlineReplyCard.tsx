@@ -89,8 +89,7 @@ export function InlineReplyCard(props: {
             <AgentWorkingStatus
               compact={false}
               interruptHint={false}
-              pendingKind={pane()?.pendingRequestKind() ?? null}
-              working={{ card: null, entryId: null, startedAt: pane()?.turnStartedAt() ?? null }}
+              working={pane()?.working() ?? null}
             />
           </Match>
           <Match when={queued()}>

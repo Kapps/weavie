@@ -127,3 +127,32 @@ stages:
   await expect(child.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
   await expect(child.getByRole("textbox")).toHaveCount(0);
 });
+
+test("the working line names a step that works in its card after main's turn ends", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "workflow-working-line");
+  await writeWorkflowSource(
+    sessionWorktrees(weavie.workspace)[0]!,
+    "held-review",
+    `id: held-review
+description: Review in a separate conversation.
+stages:
+  - id: review
+    context: fresh
+    run: { prompt: hold }
+`,
+  );
+  await workflowTool(surface, "runCommand", {
+    id: "weavie.workflow.run",
+    args: { workflow: "held-review", inputs: {} },
+  });
+  const working = surface.locator("[data-agent-composer] .agent-working");
+  await expect(working.locator(".agent-working-label")).toHaveText("Working");
+  await expect(working.getByRole("button", { name: "review" })).toBeVisible();
+  await expect(surface.locator("[data-agent-composer] textarea")).toHaveAttribute(
+    "placeholder",
+    "Write a prompt — / for commands and skills",
+  );
+});

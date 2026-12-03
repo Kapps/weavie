@@ -306,16 +306,46 @@ it("keeps child opening, text, and authentication activity separate from the mai
     append({ ...side("side-conversation-started"), status: "forking" });
     expect(model.interruptible()).toBe(true);
     expect(model.turnActive()).toBe(false);
-    expect(model.working()).toEqual({ card: "btw", entryId: "aside-btw", startedAt: null });
+    expect(model.working()).toEqual({
+      card: "btw",
+      entryId: "aside-btw",
+      pending: null,
+      startedAt: null,
+    });
     append({ ...side("turn-started"), startedAtMs: 5 });
-    expect(model.working()).toEqual({ card: "btw", entryId: "aside-btw", startedAt: 5 });
+    expect(model.working()).toEqual({
+      card: "btw",
+      entryId: "aside-btw",
+      pending: null,
+      startedAt: 5,
+    });
     append({ ...answer(null, "main", ""), type: "turn-started", startedAtMs: 9 });
-    expect(model.working()).toEqual({ card: null, entryId: null, startedAt: 9 });
+    expect(model.working()).toEqual({ card: null, entryId: null, pending: null, startedAt: 9 });
     append({ ...answer(null, "main", ""), type: "turn-completed", status: "completed" });
-    expect(model.working()).toEqual({ card: "btw", entryId: "aside-btw", startedAt: 5 });
+    expect(model.working()).toEqual({
+      card: "btw",
+      entryId: "aside-btw",
+      pending: null,
+      startedAt: 5,
+    });
     expect(model.interruptible()).toBe(true);
     append({ ...side("authentication-requested"), requestId: "auth" });
     expect(model.interruptible()).toBe(true);
+    // A card that asks is named over main's running turn, which asks nothing.
+    const ask = {
+      ...answer("btw", "approval", "Permit?"),
+      isPrimaryThread: false,
+      type: "approval-requested",
+      requestId: "approval",
+      status: "pending",
+    };
+    append(ask);
+    expect(model.working()).toMatchObject({ card: "btw", pending: "approval" });
+    append({ ...answer(null, "main", ""), type: "turn-started", startedAtMs: 12 });
+    expect(model.working()).toMatchObject({ card: "btw", pending: "approval" });
+    append({ ...ask, type: "approval-resolved", status: "accepted" });
+    expect(model.working()).toEqual({ card: null, entryId: null, pending: null, startedAt: 12 });
+    append({ ...answer(null, "main", ""), type: "turn-completed", status: "completed" });
     append(side("side-conversation-failed"));
     expect(model.interruptible()).toBe(false);
     dispose();

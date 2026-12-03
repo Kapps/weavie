@@ -53,7 +53,6 @@ export interface AgentPaneModel {
   readonly session: ClientSession;
   readonly transcript: Accessor<AgentTranscriptSnapshot>;
   readonly turnActive: Accessor<boolean>;
-  readonly turnStartedAt: Accessor<number | null>;
   /** What is working: main's turn, or the newest working side conversation when main is idle. */
   readonly working: Accessor<AgentWorking | null>;
   conversation(id: string): AgentTranscriptEntry | undefined;
@@ -101,6 +100,8 @@ export interface AgentWorking {
   readonly card: string | null;
   /** The main transcript's row holding that card. */
   readonly entryId: string | null;
+  /** What that conversation waits on the user for, or null while it works. */
+  readonly pending: PendingRequestKind | null;
   readonly startedAt: number | null;
 }
 
@@ -121,7 +122,6 @@ export function createAgentPaneModel(
   const [pendingLegacyImageCount, setPendingLegacyImageCount] = createSignal(0);
   const [request, setRequest] = createSignal<PendingRequest | null>(null);
   const [interruptible, setInterruptible] = createSignal(false);
-  const [turnStartedAt, setTurnStartedAt] = createSignal<number | null>(null);
   const [working, setWorking] = createSignal<AgentWorking | null>(null, {
     equals: (a, b) =>
       a === b ||
@@ -129,6 +129,7 @@ export function createAgentPaneModel(
         b !== null &&
         a.card === b.card &&
         a.entryId === b.entryId &&
+        a.pending === b.pending &&
         a.startedAt === b.startedAt),
   });
   const [subagents, setSubagents] = createSignal<readonly AgentTranscriptEntry[]>([]);
@@ -228,7 +229,6 @@ export function createAgentPaneModel(
       setHistory(submittedPrompts(rows));
       setLatestPlan(latestCompletedPlan(rows));
       setPendingLegacyImageCount(countPendingLegacyImages(rows));
-      setTurnStartedAt(view.startedAt);
     }
   };
 
@@ -259,25 +259,48 @@ export function createAgentPaneModel(
     }
   };
 
-  const workingCard = (): AgentWorking | null => {
-    let newest: ConversationRows | undefined;
-    for (const key of active) {
-      const scope = source.get(key);
-      if (
-        scope.marker?.type === "side-conversation-started" &&
-        scope.markerIndex > (newest?.markerIndex ?? -1)
-      )
-        newest = scope;
-    }
-    if (newest === undefined) return null;
-    const card = viewFor(newest).card()!;
-    let row = newest;
+  const sideOf = (scope: ConversationRows | null): ConversationRows | null => {
+    for (let side = scope; side !== null; side = side.parent)
+      if (side.marker?.type === "side-conversation-started") return side;
+    return null;
+  };
+
+  const cardWorking = (
+    side: ConversationRows,
+    pending: PendingRequestKind | null,
+  ): AgentWorking => {
+    const card = viewFor(side).card()!;
+    let row = side;
     while (row.container !== null && row.container.key !== "") row = row.container;
     return {
       card: card.label,
       entryId: viewFor(row).linked.id,
+      pending,
       startedAt: card.asideStartedAt ?? null,
     };
+  };
+
+  // The conversation that owns the newest pending request, else main's turn, else the newest working card.
+  const currentWorking = (): AgentWorking | null => {
+    let asked: [string, { request: PendingRequest; index: number }] | undefined;
+    for (const candidate of pending)
+      if (asked === undefined || candidate[1].index > asked[1].index) asked = candidate;
+    const asker = asked === undefined ? null : sideOf(source.get(asked[0]));
+    if (asker !== null && active.has(asker.key)) return cardWorking(asker, asked![1].request.kind);
+    if (main.active)
+      return {
+        card: null,
+        entryId: null,
+        pending: asked?.[1].request.kind ?? null,
+        startedAt: main.startedAt,
+      };
+    let newest: ConversationRows | null = null;
+    for (const key of active) {
+      const side = sideOf(source.get(key));
+      if (side !== null && side.key === key && side.markerIndex > (newest?.markerIndex ?? -1))
+        newest = side;
+    }
+    return newest === null ? null : cardWorking(newest, null);
   };
 
   const apply = (
@@ -340,9 +363,7 @@ export function createAgentPaneModel(
         setRequest(latest?.request ?? null);
       }
       setInterruptible(active.size > 0);
-      setWorking(
-        main.active ? { card: null, entryId: null, startedAt: main.startedAt } : workingCard(),
-      );
+      setWorking(currentWorking());
       if (outputChanged) setLatestOutput((count) => count + 1);
       findingNavigation.sync(live);
       const { entries, latestResultIndex } = main.transcript();
@@ -406,7 +427,6 @@ export function createAgentPaneModel(
     liveReplyId,
     pendingLegacyImageCount,
     session,
-    turnStartedAt,
     working,
     transcript: main.transcript,
     turnActive: () => main.transcript().turnActive,

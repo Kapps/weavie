@@ -259,26 +259,18 @@ test("a question about code sits under the line it was asked about", async ({ pa
         .replace(/\u00a0/g, " "),
     )
     .toBe("this.staged.set(token, operation);");
-  // Under line 7, the one selected, and above line 8, once Monaco has drawn the lines the card's growth pushed down.
+  // Under line 7, the one selected, and above line 8, read in one frame: Monaco replaces its line
+  // elements as the question's zone grows, so a line found in one call can be gone by the next.
   await expect
     .poll(() =>
       block.evaluate((code) => {
-        const top = (node: Element | null | undefined) => node?.getBoundingClientRect().top;
-        const line = (text: string) =>
-          top(
-            [...code.querySelectorAll(".view-line")].find((node) =>
-              node.textContent!.replace(/\u00a0/g, " ").includes(text),
-            ),
-          );
-        const question = top(code.querySelector("[data-walkthrough-question]"));
-        const [asked, next] = [line("this.staged.set"), line("return token")];
-        return (
-          asked !== undefined &&
-          question !== undefined &&
-          next !== undefined &&
-          asked < question &&
-          question < next
-        );
+        const top = (text: string) =>
+          [...code.querySelectorAll(".view-line")]
+            .find((line) => line.textContent!.replace(/\u00a0/g, " ").includes(text))
+            ?.getBoundingClientRect().top ?? Number.NaN;
+        const question = code.querySelector("[data-walkthrough-question]")!;
+        const at = question.getBoundingClientRect().top;
+        return top("this.staged.set") < at && at < top("return token");
       }),
     )
     .toBe(true);

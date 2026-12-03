@@ -58,6 +58,11 @@ export function createFindingNavigation(
       select(first);
       setReveal(live && first !== null ? { id: first, automatic: true } : null);
     },
+    /** Whether the row has no finding beyond it in that direction. */
+    edge(id: string, direction: 1 | -1): boolean {
+      const all = rows();
+      return all[direction < 0 ? 0 : all.length - 1]?.id === id;
+    },
     step(direction: 1 | -1): boolean {
       const all = rows();
       if (!all.length) return false;

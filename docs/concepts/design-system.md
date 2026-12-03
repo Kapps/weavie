@@ -87,7 +87,8 @@ row hover and selection colours stay in feature CSS. Add the primitive class bes
   container that needs another size sets the variable (`--icon-size: var(--icon-size-sm)`), never the icon.
 - **`.ui-button`** — 26px text button. Variants: `-lg` (32px), `-xl` (40px, lead role; landing surfaces),
   `-primary`, `-danger`. **`.ui-button-group`** joins related buttons into
-  one frame. **`.ui-icon-button`** — 22px square, no border. See [Buttons](#buttons).
+  one frame. **`.ui-icon-button`** — 22px square, no border. **`.ui-link-button`** — text inside a line that
+  acts when pressed: no box, the line's own type and colour, underlined on hover. See [Buttons](#buttons).
 - **`.ui-field`** — 32px text input; a `<select>` is a flat well with a drawn chevron. Variants: `-mono`, and
   `-content` for a multi-line field of content text.
 - **`.ui-draft`** — the `<label>` around a `<textarea>`. It holds the border and the block padding, so a scrolled

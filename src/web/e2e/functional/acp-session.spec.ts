@@ -128,7 +128,9 @@ test("ACP side replies survive session switches and run alongside the primary tu
 
   await submitAcpDraft(surface, "finish while the side question waits");
   await expect(surface).toContainText("steered: finish while the side question waits");
-  await expect(surface.locator(".agent-working")).toHaveCount(0);
+  const working = surface.locator("[data-agent-composer] .agent-working");
+  await expect(working.locator(".agent-working-label")).toHaveText("Waiting on your answer");
+  await expect(working.locator(".agent-working-card")).toHaveText("BTW");
   await expect(composer).toHaveAttribute(
     "placeholder",
     "Write a prompt — / for commands and skills",
@@ -136,6 +138,7 @@ test("ACP side replies survive session switches and run alongside the primary tu
   await expect(cancel).toBeVisible();
   await cancel.click();
   await expect(aside).toContainText("input action: cancel");
+  await expect(working).toHaveCount(0);
   await expect(aside.getByRole("button", { name: "Reply", exact: true })).toBeEnabled();
 });
 

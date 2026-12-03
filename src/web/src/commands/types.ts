@@ -103,6 +103,7 @@ export const CommandIds = {
   agentInterrupt: "weavie.agent.interrupt",
   agentJumpToTurn: "weavie.agent.jumpToTurn",
   agentJumpToLatest: "weavie.agent.jumpToLatest",
+  agentJumpToWorking: "weavie.agent.jumpToWorking",
   toggleAgentAside: "weavie.agent.toggleAside",
   stopAgentAside: "weavie.agent.stopAside",
   nextWalkthroughStop: "weavie.walkthrough.nextStop",

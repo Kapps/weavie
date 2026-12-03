@@ -1,5 +1,5 @@
-import { MessageSquare } from "lucide-solid";
-import { type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
+import { ChevronLeft, ChevronRight, MessageSquare } from "lucide-solid";
+import { For, type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
 import type { AgentBlock, ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
 import { runCommandInSessionWithFeedback } from "../commands/registry";
@@ -24,6 +24,22 @@ import "./agent-findings.css";
 
 const SKIN = "agent-entry agent-finding";
 const COMMENT = "Comment on Finding";
+const STEPS = [
+  {
+    direction: -1,
+    command: CommandIds.previousAgentFinding,
+    label: "Previous Finding",
+    edge: "First finding",
+    icon: ChevronLeft,
+  },
+  {
+    direction: 1,
+    command: CommandIds.nextAgentFinding,
+    label: "Next Finding",
+    edge: "Last finding",
+    icon: ChevronRight,
+  },
+] as const;
 
 /** A pin or correction opens the latest finding at that row in the transcript. */
 export function AgentFindingEntry(props: {
@@ -164,7 +180,35 @@ function FindingCard(props: {
       headOnly={!open() || !evidence()}
       expandable={!!evidence()}
       wrapLabel={true}
-      meta={null}
+      meta={
+        <Show when={navigation && navigation.rows().length > 1 ? navigation : undefined}>
+          {(nav) => (
+            <For each={STEPS}>
+              {(step) => (
+                <button
+                  type="button"
+                  class="ui-icon-button"
+                  disabled={nav().edge(props.entry.id, step.direction)}
+                  title={
+                    nav().edge(props.entry.id, step.direction)
+                      ? step.edge
+                      : step.label + liveKeyHint(step.command)
+                  }
+                  aria-label={step.label}
+                  onClick={() => {
+                    nav().select(props.entry.id);
+                    void runCommandInSessionWithFeedback(props.session, step.command);
+                  }}
+                >
+                  <span class="ui-icon">
+                    <step.icon aria-hidden="true" />
+                  </span>
+                </button>
+              )}
+            </For>
+          )}
+        </Show>
+      }
       onToggle={toggle}
       toggleName={navigation ? "Toggle Finding Evidence" : null}
       toggleHint={navigation ? liveKeyHint(CommandIds.toggleAgentFinding) : ""}

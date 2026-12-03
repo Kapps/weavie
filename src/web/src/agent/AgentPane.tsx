@@ -1,10 +1,6 @@
-import { ChevronDown, ChevronUp } from "lucide-solid";
-import { For, type JSX, lazy, Show } from "solid-js";
+import { type JSX, lazy, Show } from "solid-js";
 import { agentProviders } from "../chrome/agent-default";
 import { hasTextSelection } from "../commands/context";
-import { liveKeyHint } from "../commands/keys-live";
-import { runCommandInSessionWithFeedback } from "../commands/registry";
-import { CommandIds } from "../commands/types";
 import { AgentStatusLine } from "./AgentStatusLine";
 import { AgentWorkingStatus } from "./AgentWorkingStatus";
 import type { AgentPaneModel } from "./pane-store";
@@ -95,42 +91,8 @@ export function AgentPane(props: {
       <div class="pane-head" role="toolbar">
         <span class="pane-label">{providerName()}</span>
         <Show when={props.compact}>
-          <AgentWorkingStatus
-            compact
-            interruptHint={false}
-            pendingKind={props.model.pendingRequestKind()}
-            turnActive={props.model.turnActive()}
-            turnStartedAt={props.model.turnStartedAt()}
-          />
+          <AgentWorkingStatus compact interruptHint={false} working={props.model.working()} />
           <AgentStatusLine compact session={props.model.session} />
-        </Show>
-        <Show when={props.model.findingNavigation.rows().length > 0}>
-          <div class="ui-button-group">
-            <For
-              each={[
-                {
-                  command: CommandIds.previousAgentFinding,
-                  label: "Previous Finding",
-                  icon: ChevronUp,
-                },
-                { command: CommandIds.nextAgentFinding, label: "Next Finding", icon: ChevronDown },
-              ]}
-            >
-              {(item) => (
-                <button
-                  type="button"
-                  class="ui-icon-button"
-                  title={item.label + liveKeyHint(item.command)}
-                  aria-label={item.label}
-                  onClick={() =>
-                    void runCommandInSessionWithFeedback(props.model.session, item.command)
-                  }
-                >
-                  <item.icon aria-hidden="true" />
-                </button>
-              )}
-            </For>
-          </div>
         </Show>
         <WorkflowRunStatus session={props.model.session} />
         {props.headEnd}

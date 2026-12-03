@@ -54,7 +54,7 @@ function fixture() {
   /** Each row after the prompt: a reply's or thought's text, the work line's label, else its kind. */
   const rows = () =>
     entries()
-      .filter((entry) => entry.tone !== "user" || entry.turnStart !== true)
+      .filter((entry) => entry.tone !== "user" || entry.steer === true)
       .map((entry) =>
         entry.kind === "updates" ? `${entry.label} · ${entry.summary}` : (entry.text ?? entry.kind),
       );
@@ -193,6 +193,27 @@ it("treats an image sent with a steer as part of the steer", () =>
       "Using it",
       "Switching to the screenshot",
       "Working · 3 steps",
+      "Built",
+    ]);
+    dispose();
+  }));
+
+it("reads a steer sent before the turn showed anything as a steer", () =>
+  createRoot((dispose) => {
+    const { send, rows } = fixture();
+    send(
+      ...prompt,
+      { ...base, type: "user-steer", itemId: "steer", text: "Also lint" },
+      thought("answer", "Adding lint"),
+      reply("ack", "Linting too"),
+      tool("lint", "completed"),
+      final("done", "Built"),
+    );
+    expect(rows()).toEqual([
+      "Also lint",
+      "Adding lint",
+      "Linting too",
+      "Working · 1 step",
       "Built",
     ]);
     dispose();

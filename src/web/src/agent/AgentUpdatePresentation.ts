@@ -49,15 +49,11 @@ export function presentUpdates(
   let start = 0;
   let turn: string | undefined;
   let prompt: string | undefined;
-  let inPrompt = false;
   for (let index = 0; index <= source.entries.length; index++) {
     const entry = source.entries[index];
     const boundary = entry?.turnKey !== undefined && turn !== undefined && entry.turnKey !== turn;
     if (entry?.turnKey !== undefined) turn = entry.turnKey;
-    // A prompt's rows start its turn; any other row from the user is a steer inside one.
-    const promptRow: AgentTranscriptEntry | null =
-      entry?.tone === "user" && (entry.turnStart === true || inPrompt) ? entry : null;
-    inPrompt = promptRow !== null;
+    const promptRow = entry?.tone === "user" && entry.steer !== true ? entry : null;
     if (entry !== undefined && promptRow === null && !boundary) continue;
     const span = source.entries.slice(start, index);
     // A side conversation reports no turn of its own, so its running step says it is live.
@@ -130,7 +126,7 @@ function shownEntries(
   let thought = false;
   let reply = false;
   source.forEach((entry, index) => {
-    if (entry.tone === "user") thought = reply = true;
+    if (entry.steer === true) thought = reply = true;
     if (pending.has(entry.id) || !isWork(entry)) shown.set(index, entry);
     else if (entry.kind === "thought" && thought) {
       const { thoughtCollapsed: _, ...open } = entry;

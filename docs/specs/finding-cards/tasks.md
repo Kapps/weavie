@@ -55,4 +55,8 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
 - [x] 13. **Budgets, phone and docs.** Rewrite the agent-pane render budget spec's finding step and run
   `e2e:perf`; a tap pass in the mobile spec (§9); rewrite `docs/specs/findings.md` to the new behaviour and
   the AGENTS.md concept line if it changes.
-- [ ] 14. **The tool-shape check** with real Claude and Codex, reported in the PR (§10).
+- [x] 14. **The tool-shape check** with real Claude and Codex, reported in the PR (§10).
+  *Result:* Codex lost nothing on any question, nor Claude on the numbers and code questions. On the catch-up
+  question Claude pinned 5.5 findings a run instead of 13.5, carried most of the rest as points, and lost two
+  important ones (the exact-text wake-up hold that can stall auto-update; the heartbeat ping transports must echo),
+  where two old-tool runs miss nothing of each other. That is the stop condition: the user decides before merge.

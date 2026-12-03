@@ -95,13 +95,7 @@ export function AgentPane(props: {
       <div class="pane-head" role="toolbar">
         <span class="pane-label">{providerName()}</span>
         <Show when={props.compact}>
-          <AgentWorkingStatus
-            compact
-            interruptHint={false}
-            pendingKind={props.model.pendingRequestKind()}
-            turnActive={props.model.turnActive()}
-            turnStartedAt={props.model.turnStartedAt()}
-          />
+          <AgentWorkingStatus compact interruptHint={false} working={props.model.working()} />
           <AgentStatusLine compact session={props.model.session} />
         </Show>
         <Show when={props.model.findingNavigation.rows().length > 0}>

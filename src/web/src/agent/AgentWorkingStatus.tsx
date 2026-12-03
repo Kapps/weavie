@@ -1,6 +1,8 @@
 import { type JSX, Show } from "solid-js";
-import { liveKeyLabel } from "../commands/keys-live";
+import { liveKeyHint, liveKeyLabel } from "../commands/keys-live";
+import { dispatchCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
+import type { AgentWorking } from "./AgentPaneModel";
 import { liveNow } from "./live-clock";
 import { formatElapsed, type PendingRequestKind } from "./turn-progress";
 
@@ -9,30 +11,49 @@ export function AgentWorkingStatus(props: {
   compact: boolean;
   /** Whether Interrupt's key works from where this shows. */
   interruptHint: boolean;
-  pendingKind: PendingRequestKind | null;
-  turnActive: boolean;
-  turnStartedAt: number | null;
+  working: AgentWorking | null;
 }): JSX.Element {
-  const now = liveNow(() => props.turnStartedAt !== null);
+  const startedAt = (): number | null => props.working?.startedAt ?? null;
+  const now = liveNow(() => startedAt() !== null);
   const elapsed = (): string => {
-    const started = props.turnStartedAt;
+    const started = startedAt();
     return started === null ? "" : formatElapsed(now() - started);
   };
-  const label = (): string => workingLabel(props.pendingKind);
+  const label = (): string => workingLabel(props.working?.pending ?? null);
   const interruptKey = (): string => liveKeyLabel(CommandIds.agentInterrupt);
 
   return (
-    <Show when={props.turnActive}>
+    <Show when={props.working !== null}>
       <div
         class="agent-working"
-        classList={{ waiting: props.pendingKind !== null, "agent-working-compact": props.compact }}
-        title={props.compact ? label() : undefined}
+        classList={{
+          waiting: (props.working?.pending ?? null) !== null,
+          "agent-working-compact": props.compact,
+        }}
+        title={
+          props.compact ? [label(), props.working?.card].filter(Boolean).join(" · ") : undefined
+        }
       >
         <span class="agent-working-spinner" aria-hidden="true" />
         <span class="agent-working-label" role="status">
           {label()}
         </span>
-        <Show when={props.turnStartedAt !== null}>
+        <Show when={props.working?.card}>
+          {(card) => (
+            <>
+              <span class="agent-working-dot" aria-hidden="true" />
+              <button
+                type="button"
+                class="ui-link-button agent-working-card"
+                title={`Jump to Working Card${liveKeyHint(CommandIds.agentJumpToWorking)}`}
+                onClick={() => void dispatchCommand(CommandIds.agentJumpToWorking)}
+              >
+                {card()}
+              </button>
+            </>
+          )}
+        </Show>
+        <Show when={startedAt() !== null}>
           <span class="agent-working-time">{elapsed()}</span>
         </Show>
         <Show when={props.interruptHint && interruptKey() !== ""}>

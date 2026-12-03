@@ -70,6 +70,8 @@ export interface AgentTranscriptEntry {
   promptedBy?: string;
   conversation?: AgentConversationProjection;
   asideActive?: boolean | undefined;
+  /** When a side conversation's running turn began. */
+  asideStartedAt?: number | null | undefined;
   asideCollapsed?: boolean | undefined;
   asideEntries?: readonly AgentTranscriptEntry[];
   pendingEntries?: readonly AgentTranscriptEntry[];

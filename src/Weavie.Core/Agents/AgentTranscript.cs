@@ -43,7 +43,7 @@ public static class AgentTranscript {
 		AgentPaneMessage message, Dictionary<(string ProviderId, string? ConversationId, string BlockId), AgentBlock> findings) {
 		if (AgentBlockReferences.IsBlockRow(message)) {
 			return findings.TryGetValue((message.ProviderId, message.ConversationId, message.BlockId!), out var finding)
-				? new(AgentTranscriptRole.Agent, string.Join("\n\n", new[] { finding.Title, Frames(finding.Finding!.Path), finding.Finding.Detail }.OfType<string>()), null, null)
+				? new(AgentTranscriptRole.Agent, string.Join("\n\n", new[] { finding.Title, finding.Finding!.Say, Points(finding.Finding.Points, 0), Frames(finding.Finding.Path), finding.Finding.Detail }.OfType<string>()), null, null)
 				: null;
 		}
 		return message switch {
@@ -57,6 +57,13 @@ public static class AgentTranscript {
 			_ => null,
 		};
 	}
+
+	// One line a point, indented by level: "- head: text (where) [mark]".
+	private static string? Points(IReadOnlyList<AgentFindingPoint>? points, int level) => points is null ? null : string.Join("\n", points.Select(point =>
+		string.Join("\n", new[] {
+			$"{new string(' ', level * 2)}- {point.Head}: {point.Text}{(point.Where is { } where ? $" ({where})" : "")}{(point.Mark is { } mark ? $" [{mark}]" : "")}",
+			Points(point.Points, level + 1),
+		}.OfType<string>())));
 
 	private static string? Frames(AgentCallPath? path) => path is null ? null : string.Join("\n", [
 		.. new[] { path.Title }.OfType<string>(),

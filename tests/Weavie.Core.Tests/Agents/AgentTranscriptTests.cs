@@ -41,7 +41,7 @@ public sealed class AgentTranscriptTests {
 	}
 
 	[Fact]
-	public void AFindingReadsAsTheAgentsWords_WithItsCallPath_FromItsLatestState_ThenWhatChanged_AndAChartIsOmitted() {
+	public void AFindingReadsAsTheAgentsWords_WithItsSayPointsAndCallPath_FromItsLatestState_ThenWhatChanged_AndAChartIsOmitted() {
 		static AgentPaneMessage Block(string id, string kind) =>
 			Message("item-completed", "tool:" + id, "block") with { BlockId = id, Category = kind, Summary = "First title" };
 		var entries = AgentTranscript.FromPaneJournal([
@@ -52,6 +52,11 @@ public sealed class AgentTranscriptTests {
 				Id = "cause",
 				Title = "It runs too late.",
 				Finding = new() {
+					Say = "It starts before the file is read.",
+					Points = [
+						new() { Head = "Order", Text = "Start runs first.", Where = "a.cs:3", Mark = "fix", Points = [new() { Head = "Why", Text = "No wait." }] },
+						new() { Head = "Scope", Text = "Only on boot." },
+					],
 					Detail = "See `a.cs:3`.",
 					Path = new() {
 						Title = "Startup",
@@ -68,7 +73,7 @@ public sealed class AgentTranscriptTests {
 
 		Assert.Equal([
 			new(AgentTranscriptRole.Agent,
-				"It runs too late.\n\nStartup\n1. a.cs:3 Start: It starts.\n2. b.cs:9 Wait: It waits. (waits here)\n\nSee `a.cs:3`.", null, null),
+				"It runs too late.\n\nIt starts before the file is read.\n\n- Order: Start runs first. (a.cs:3) [fix]\n  - Why: No wait.\n- Scope: Only on boot.\n\nStartup\n1. a.cs:3 Start: It starts.\n2. b.cs:9 Wait: It waits. (waits here)\n\nSee `a.cs:3`.", null, null),
 			new AgentTranscriptEntry(AgentTranscriptRole.Agent, "No detail.", null, null),
 			new AgentTranscriptEntry(AgentTranscriptRole.Agent, "Finding 'cause' updated: It was early before.", null, null),
 		], entries);

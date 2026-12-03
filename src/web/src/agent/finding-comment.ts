@@ -20,16 +20,18 @@ export function leaveAsideFinding(session: ClientSession): void {
   if (findingComment(session)) releaseTarget(context);
 }
 
+/** Comments target findings card `cardId` while it is the current card, or once focused in a side conversation. */
 export function bindFindingComment(
   session: ClientSession,
-  id: string,
+  cardId: string,
   navigation: ReturnType<typeof createFindingNavigation> | undefined,
   comment: () => boolean,
 ): (event: Event) => void {
   const target = { session, comment };
   if (!navigation) return ownOnFocus(context, () => target);
+  const id = cardId;
   createEffect(() => {
-    if (navigation.current()?.id === id) onCleanup(defaultTarget(context, target));
+    if (navigation.card()?.id === id) onCleanup(defaultTarget(context, target));
   });
   return () => {
     leaveAsideFinding(session);

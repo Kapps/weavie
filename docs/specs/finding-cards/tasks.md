@@ -27,7 +27,7 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
 
 ## The card
 
-- [ ] 7. **Card, body and point rows.** Split the finding entry into the group card, the body and the points;
+- [x] 7. **Card, body and point rows.** Split the finding entry into the group card, the body and the points;
   open rows and the shown member live in the block store; agent text only as text (§1.3–1.6, §3). *Proves it:*
   `e2e/functional/agent-findings.spec.ts`, rewritten: dots, the steer mark, `n of m`, rows open and close, `where` opens the
   file, markup in point text shows literally, a detail-only finding draws.

@@ -1,5 +1,5 @@
 import { RotateCcw } from "lucide-solid";
-import { createUniqueId, For, type JSX, Match, Show, Switch } from "solid-js";
+import { createUniqueId, type JSX, Match, Show, Switch } from "solid-js";
 import type { AgentPaneUpdate, ClientSession } from "../bridge";
 import { liveKeyLabel } from "../commands/keys-live";
 import { runCommandWithFeedback } from "../commands/registry";
@@ -12,7 +12,7 @@ import { AgentBlockAddedEntry } from "./AgentBlockAddedEntry";
 import { AgentBlockEntry } from "./AgentBlockEntry";
 import { AgentDashboardEntry } from "./AgentDashboardEntry";
 import { DISCLOSURE_ROW, Disclosure, DisclosureIcon } from "./AgentDisclosure";
-import { AgentFindingEntry } from "./AgentFindingEntry";
+import { AgentFindingsCard } from "./AgentFindingsCard";
 import { InputRequestActions } from "./AgentInputActions";
 import { ResolvedInputSummary } from "./AgentInputSummary";
 import { AgentMarkdown } from "./AgentMarkdown";
@@ -80,21 +80,7 @@ export function TranscriptEntry(props: {
     return <WalkthroughCard entry={{ ...props.entry, block }} session={props.session} />;
   }
   if (props.entry.findingRows !== undefined) {
-    return (
-      <For each={props.entry.findingRows}>
-        {(row) => (
-          <AgentFindingEntry
-            blockKey={(row.findingUpdate ?? row.block)!.key}
-            entry={row}
-            session={props.session}
-          />
-        )}
-      </For>
-    );
-  }
-  const finding = props.entry.findingUpdate ?? (block?.kind === "finding" ? block : undefined);
-  if (finding) {
-    return <AgentFindingEntry blockKey={finding.key} entry={props.entry} session={props.session} />;
+    return <AgentFindingsCard entry={props.entry} session={props.session} />;
   }
   if (block !== undefined) {
     return (

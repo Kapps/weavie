@@ -176,11 +176,6 @@
   font: var(--font-chrome-badge);
 }
 
-/* The row a finding pinned again leaves: a finding's edge, dashed, since the card itself is above. */
-.agent-finding-updated {
-  border-left-style: dashed;
-}
-
 /* A finding's name: what a reply and an update row call it. */
 .agent-finding-id {
   color: var(--dim);
@@ -199,4 +194,151 @@
 .agent-finding .agent-card-meta > .ui-icon-button:disabled {
   opacity: 0.35;
   cursor: default;
+}
+
+/* Which of the card's findings this is: "n of m" beside its name, and a dot for each. */
+.agent-finding-count {
+  color: var(--dim);
+  font: var(--font-chrome-badge);
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-finding-dots {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  margin-right: 4px;
+}
+
+.agent-finding-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--border);
+  cursor: pointer;
+}
+
+.agent-finding-dot.unseen {
+  background: var(--warn);
+}
+
+.agent-finding-dot.current {
+  background: var(--accent);
+}
+
+/* The first finding after a steer keeps a ring of its own, whatever else the dot says. */
+.agent-finding-dot.steer {
+  box-shadow:
+    0 0 0 2px var(--agent-block-bg),
+    0 0 0 3px var(--ok);
+}
+
+.agent-finding-dot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* A correction's change sentence, above the finding it changed. */
+.agent-finding-change {
+  margin: 0;
+  color: var(--warn);
+}
+
+.agent-finding-say {
+  margin: 0;
+  max-width: 78ch;
+}
+
+/* Points: a head over a dim, clipped preview; open, the same text unclipped where the preview was. */
+.agent-finding-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--hairline);
+}
+
+.agent-finding-point + .agent-finding-point {
+  border-top: 1px solid var(--hairline);
+}
+
+.agent-finding-point-row {
+  --row-pad: 6px;
+  --row-pad-x: 4px;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+}
+
+.agent-finding-point-row:hover,
+.agent-finding-point-row:focus-visible {
+  background: var(--list-hover-bg);
+}
+
+.agent-finding-point-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.agent-finding-point-name {
+  color: var(--fg);
+  font-weight: var(--font-weight-emphasis);
+}
+
+.agent-finding-point-preview {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--finding-preview-lines);
+  color: var(--dim);
+}
+
+.agent-finding-point-body {
+  padding: 0 4px 8px;
+}
+
+.agent-finding-point-text {
+  margin: 0;
+  max-width: 78ch;
+  color: color-mix(in srgb, var(--fg) 84%, var(--dim));
+}
+
+.agent-finding-point-where {
+  margin-top: 4px;
+  font: var(--font-chrome-mono);
+}
+
+.agent-finding-subpoints {
+  margin: 8px 0 0;
+  padding: 0 0 0 12px;
+  list-style: none;
+  border-left: 2px solid var(--border);
+}
+
+.agent-finding-subpoint + .agent-finding-subpoint {
+  margin-top: 8px;
+}
+
+.agent-finding-mark {
+  flex: none;
+  padding: 0 6px;
+  font: var(--font-chrome-badge);
+  white-space: nowrap;
+}
+
+.agent-finding-mark-unverified {
+  background: color-mix(in srgb, var(--warn) 22%, transparent);
+  color: var(--warn);
+}
+
+.agent-finding-mark-gap {
+  background: color-mix(in srgb, var(--bad) 22%, transparent);
+  color: var(--bad);
+}
+
+.agent-finding-mark-fix {
+  background: color-mix(in srgb, var(--ok) 22%, transparent);
+  color: var(--ok);
 }

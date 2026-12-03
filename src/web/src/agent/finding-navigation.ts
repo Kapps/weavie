@@ -4,17 +4,18 @@ import { findingRowsOf, latestFindingPrompt } from "./AgentPaneBlocks";
 import type { AgentTranscriptEntry, AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { agentBlock, findingOpen, findingSeen, findingShown } from "./block-store";
 
-export function findingEvidence(entry: AgentTranscriptEntry, block: AgentBlock) {
+/** Whether a finding row has anything under its title. */
+export function findingHasBody(row: AgentTranscriptEntry, block: AgentBlock): boolean {
   const finding = block.finding;
-  return entry.findingUpdate ||
-    finding?.points ||
+  return !!(
+    row.findingUpdate ||
     finding?.say ||
+    finding?.points?.length ||
     finding?.path ||
     finding?.chart ||
     finding?.table ||
     finding?.detail
-    ? finding
-    : null;
+  );
 }
 
 /** The index of the finding row findings card `card` shows: the one last shown, else its first. */
@@ -78,7 +79,7 @@ export function createFindingNavigation(
     const ref = entry?.findingUpdate ?? entry?.block;
     if (!entry || !ref) return false;
     const block = agentBlock(session, ref.key)?.block;
-    return !!block && !!findingEvidence(entry, block);
+    return !!block && findingHasBody(entry, block);
   });
   const firstAfterPrompt = createMemo(() => {
     const { entries } = transcript();

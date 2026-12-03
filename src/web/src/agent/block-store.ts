@@ -152,6 +152,10 @@ export const findingOpen = (session: ClientSession, entryId: string): Signal<boo
 export const findingShown = (session: ClientSession, cardId: string): Signal<string | null> =>
   rowState(stores.get(session)?.shown, cardId, null);
 
+/** Whether point `pointKey` of one pin of a finding row is open. */
+export const findingPointOpen = (session: ClientSession, pointKey: string): Signal<boolean> =>
+  rowState(stores.get(session)?.open, `point:${pointKey}`, false);
+
 /** Whether finding row `entryId` has been shown in its card. */
 export const findingSeen = (session: ClientSession, entryId: string): Signal<boolean> =>
   rowState(stores.get(session)?.seen, entryId, false);

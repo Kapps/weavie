@@ -276,6 +276,8 @@ test("a question about code sits under the line it was asked about", async ({ pa
     .toBe(true);
 });
 
+// Flaked 2026-12-03 01:14 UTC, https://github.com/Kapps/weavie/actions/runs/47008322272: Stop landed while the side
+// conversation was still opening, which failed it with no Reply. Stop before opening now stops the unsent prompt.
 test("a BTW card's Stop ends its turn and leaves the main conversation alone", async ({ page }) => {
   const surface = await createAcpSession(page, "walkthrough-stop-btw");
   await submitAcpDraft(surface, "/btw hold");

@@ -273,12 +273,25 @@ internal sealed partial class AcpConversation {
 		RunRuntime(() => cancellation);
 	}
 
+	// A side conversation stopped while it opens never sends its prompt; it opens idle, its turn stopped.
+	private void StopUnsentTurn(AgentTurnSubmission[] unsent) {
+		_port.SubmissionsDropped(unsent);
+		Emit(new AgentPaneMessage {
+			Type = "turn-completed",
+			ProviderId = Definition.Id,
+			ThreadId = SessionId(),
+			TurnId = TurnId(),
+			Status = "cancelled",
+		});
+	}
+
 	internal void Interrupt() {
 		lock (_turnTransitionGate) {
 			string? sessionId;
 			TerminalizedTool[] cancelled = [];
+			AgentTurnSubmission[] unsent = [];
 			lock (_gate) {
-				if (_spec.Side && !_ready) _pendingSubmissions.Clear();
+				if (_spec.Side && !_ready) unsent = _pendingSubmissions.Clear();
 				_cancelRequested = _promptActive || HasBackgroundWorkLocked();
 				sessionId = _ready ? SessionId() : null;
 				// ACP: the client marks the cancelled turn's unfinished tool calls cancelled; agents may never report them.
@@ -288,6 +301,7 @@ internal sealed partial class AcpConversation {
 				}
 			}
 			if (sessionId is not null) CancelPrompt();
+			if (unsent.Length > 0) StopUnsentTurn(unsent);
 			ObserveTerminalizedTools(cancelled);
 			PublishTerminalizedToolMessages(cancelled);
 			PublishQueue();

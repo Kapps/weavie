@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { Locator } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { expectRevealed, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
@@ -95,10 +96,15 @@ test("each prompt selects its first finding and reading shortcuts keep the draft
   await expect(draft).toBeFocused();
   await draft.fill("unfinished draft");
 
-  const next = surface.getByRole("button", { name: "Next Finding", exact: true });
-  const prev = surface.getByRole("button", { name: "Previous Finding", exact: true });
+  const step = (card: Locator, name: string) => card.getByRole("button", { name, exact: true });
+  const next = step(first, "Next Finding");
+  const prev = step(second, "Previous Finding");
   await expect(next).toHaveAttribute("title", "Next Finding (Alt+Shift+Down)");
   await expect(prev).toHaveAttribute("title", "Previous Finding (Alt+Shift+Up)");
+  await expect(step(first, "Previous Finding")).toBeDisabled();
+  await expect(step(first, "Previous Finding")).toHaveAttribute("title", "First finding");
+  await expect(step(second, "Next Finding")).toBeDisabled();
+  await expect(step(second, "Next Finding")).toHaveAttribute("title", "Last finding");
   await first.getByRole("button", { expanded: false }).click();
   await draft.press("Alt+Shift+ArrowDown");
   await expect(second).toHaveAttribute("aria-current", "true");
@@ -117,13 +123,16 @@ test("each prompt selects its first finding and reading shortcuts keep the draft
   await expect(first).toHaveAttribute("aria-current", "true");
   await expect(first.getByRole("button", { expanded: true })).toBeVisible();
   await expect(second.getByRole("button", { expanded: false })).toBeVisible();
+  // A card's arrows step from that card, whichever finding was selected.
   await prev.click();
   await expect(first).toHaveAttribute("aria-current", "true");
   await expect(second.getByRole("button", { expanded: false })).toBeVisible();
   await next.click();
+  await expect(second).toHaveAttribute("aria-current", "true");
+  await expect(second.getByRole("button", { expanded: true })).toBeVisible();
+  await expect(first.getByRole("button", { expanded: false })).toBeVisible();
   await next.click();
   await expect(second).toHaveAttribute("aria-current", "true");
-  await expect(first.getByRole("button", { expanded: false })).toBeVisible();
   await prev.click();
   await expect(first).toHaveAttribute("aria-current", "true");
 
@@ -181,6 +190,8 @@ test("a finding takes a comment whole, or on words highlighted in its detail", a
     .getByRole("textbox", { name: "Comment", exact: true });
   const chips = surface.locator("[data-agent-composer] .agent-attachment-selection");
 
+  // A lone finding has nowhere to step.
+  await expect(card.getByRole("button", { name: "Next Finding", exact: true })).toHaveCount(0);
   await card.getByRole("button", { name: "Comment on Finding" }).click();
   await expect(comment).toBeFocused();
   await page.keyboard.type("check the merge first");

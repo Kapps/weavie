@@ -1,6 +1,6 @@
 import { type Accessor, batch, createMemo, createSignal } from "solid-js";
 import type { AgentBlock, ClientSession } from "../bridge";
-import { latestFindingPrompt } from "./AgentPaneBlocks";
+import { findingRowsOf, latestFindingPrompt } from "./AgentPaneBlocks";
 import type { AgentTranscriptEntry, AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { agentBlock, findingOpen } from "./block-store";
 
@@ -16,9 +16,7 @@ export function createFindingNavigation(
   session: ClientSession,
   transcript: Accessor<AgentTranscriptSnapshot>,
 ) {
-  const rows = createMemo(() =>
-    transcript().entries.filter((entry) => entry.block?.kind === "finding" || entry.findingUpdate),
-  );
+  const rows = createMemo(() => findingRowsOf(transcript().entries));
   const [selected, select] = createSignal<string | null>(null);
   const current = createMemo(() => rows().find((entry) => entry.id === selected()));
   const expandable = createMemo(() => {
@@ -29,9 +27,12 @@ export function createFindingNavigation(
     return !!block && !!findingEvidence(entry, block);
   });
   const firstAfterPrompt = createMemo(() => {
-    const { entries, entryIndexes } = transcript();
+    const { entries } = transcript();
     const prompt = latestFindingPrompt(entries);
-    return rows().find((entry) => entryIndexes.get(entry.id)! > prompt)?.id ?? null;
+    const card = entries.findIndex(
+      (entry, index) => index > prompt && entry.findingRows !== undefined,
+    );
+    return card < 0 ? null : (entries[card]!.findingRows![0]?.id ?? null);
   });
   let first: string | null = null;
   const [reveal, setReveal] = createSignal<{ id: string; automatic: boolean } | null>(null);

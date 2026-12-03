@@ -35,6 +35,7 @@ export interface AgentTranscriptEntry {
     | "block"
     | "block-added"
     | "finding-updated"
+    | "findings"
     | "dashboard"
     | "walkthrough"
     | "message"
@@ -85,6 +86,12 @@ export interface AgentTranscriptEntry {
     | undefined;
   /** The finding a finding-updated row says changed. */
   findingUpdate?: { id: string; key: string };
+  /** A turn's findings card: its finding and correction rows, in the order they were pinned. */
+  findingRows?: readonly AgentTranscriptEntry[];
+  /** The ids of findings a findings card's turn pinned again in place. */
+  findingRepins?: readonly string[];
+  /** A finding row pinned first after the user steered. */
+  afterSteer?: true;
   /** The dashboard a dashboard card shows, a block belongs to, or a block-added line points at. */
   dashboardId?: string;
 }

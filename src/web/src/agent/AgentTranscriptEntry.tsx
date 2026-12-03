@@ -1,5 +1,5 @@
 import { RotateCcw } from "lucide-solid";
-import { createUniqueId, type JSX, Match, Show, Switch } from "solid-js";
+import { createUniqueId, For, type JSX, Match, Show, Switch } from "solid-js";
 import type { AgentPaneUpdate, ClientSession } from "../bridge";
 import { liveKeyLabel } from "../commands/keys-live";
 import { runCommandWithFeedback } from "../commands/registry";
@@ -78,6 +78,19 @@ export function TranscriptEntry(props: {
   const block = props.entry.block;
   if (block !== undefined && props.entry.kind === "walkthrough") {
     return <WalkthroughCard entry={{ ...props.entry, block }} session={props.session} />;
+  }
+  if (props.entry.findingRows !== undefined) {
+    return (
+      <For each={props.entry.findingRows}>
+        {(row) => (
+          <AgentFindingEntry
+            blockKey={(row.findingUpdate ?? row.block)!.key}
+            entry={row}
+            session={props.session}
+          />
+        )}
+      </For>
+    );
   }
   const finding = props.entry.findingUpdate ?? (block?.kind === "finding" ? block : undefined);
   if (finding) {

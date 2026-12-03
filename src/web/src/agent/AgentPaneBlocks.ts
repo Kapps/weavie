@@ -47,6 +47,10 @@ export const isDurableRow = (message: AgentPaneUpdate): boolean =>
 export const latestFindingPrompt = (entries: readonly AgentTranscriptEntry[]): number =>
   entries.findLastIndex((entry) => entry.tone === "user" && !entry.fromPeer);
 
+/** The finding and correction rows of `entries`' findings cards, in order. */
+export const findingRowsOf = (entries: readonly AgentTranscriptEntry[]): AgentTranscriptEntry[] =>
+  entries.flatMap((entry) => entry.findingRows ?? []);
+
 const updatedByTranscript = new WeakMap<AgentTranscriptSnapshot, ReadonlySet<string>>();
 
 /** The ids of the findings pinned again since the user last spoke in `transcript`: the cards they have yet to read. */
@@ -57,29 +61,48 @@ export function findingsUpdatedSincePrompt(
   if (updated === undefined) {
     const entries = transcript.entries;
     const prompt = latestFindingPrompt(entries);
-    updated = new Set(
-      entries
-        .slice(prompt + 1)
+    const since = entries.slice(prompt + 1);
+    updated = new Set([
+      ...findingRowsOf(since)
         .filter((entry) => entry.kind === "finding-updated")
         .map((entry) => entry.findingUpdate!.id),
-    );
+      ...since.flatMap((entry) => entry.findingRepins ?? []),
+    ]);
     updatedByTranscript.set(transcript, updated);
   }
   return updated;
 }
 
 type Card = AgentTranscriptEntry & { asideEntries: AgentTranscriptEntry[] };
+type Findings = AgentTranscriptEntry & {
+  findingRows: AgentTranscriptEntry[];
+  findingRepins: string[];
+};
 
 /**
  * Projects a conversation's block rows: a loose block is its own entry; a dashboard's row is its card, which holds
- * every block row that names it, wherever that row sits. A block added in a later turn also leaves a line there,
- * and a finding pinned again leaves a row that says what changed.
+ * every block row that names it, wherever that row sits. A block added in a later turn also leaves a line there.
+ * A turn's findings are one card at the place of its first, holding each finding and each correction of a finding
+ * pinned in an earlier turn; a finding pinned again in its own turn changes in place.
  */
 export class AgentPaneBlocks {
   private readonly cards = new Map<string, Card>();
   private readonly waiting = new Map<string, AgentTranscriptEntry[]>();
   // The cards a row collapses: dashboards by item id, walkthroughs by block id, which can't hold the item id's ':'.
   private readonly collapsible = new Map<string, AgentTranscriptEntry>();
+  private findings: Findings | null = null;
+  private steered = false;
+
+  /** The user's prompt: the next finding starts a new card. */
+  boundary(): void {
+    this.findings = null;
+    this.steered = false;
+  }
+
+  /** The user's steer: the next finding pinned is marked as the first after it. */
+  steer(): void {
+    this.steered = true;
+  }
 
   /** The entries `message` adds at its place, or null when it is not a block or dashboard row. */
   take(message: AgentPaneUpdate, sequence: number): AgentTranscriptEntry[] | null {
@@ -104,15 +127,22 @@ export class AgentPaneBlocks {
     }
     if (message.type !== "item-completed" || !message.blockId) return null;
     if (message.itemType === "findingUpdate") {
-      return [
-        {
-          ...entry(message, sequence, "finding-updated", "assistant", "Finding updated", null),
-          ...inConversation(message),
-          findingUpdate: blockReference(message),
-        },
-      ];
+      const ref = blockReference(message);
+      if (
+        this.findings?.findingRows.some((row) => (row.findingUpdate ?? row.block)?.id === ref.id)
+      ) {
+        this.findings.findingRepins.push(ref.id);
+        return [];
+      }
+      return this.finding(message, sequence, {
+        ...entry(message, sequence, "finding-updated", "assistant", "Finding updated", null),
+        ...inConversation(message),
+        findingUpdate: ref,
+      });
     }
     if (message.itemType !== "block") return null;
+    if (message.category === "finding")
+      return this.finding(message, sequence, blockEntry(message, sequence, null));
     if (message.category === "walkthrough") {
       const card = blockEntry(message, sequence, null);
       this.collapsible.set(message.blockId, card);
@@ -126,6 +156,28 @@ export class AgentPaneBlocks {
     else this.waiting.set(parent, [...(this.waiting.get(parent) ?? []), block]);
     const line = normalizeText(message.text);
     return line === null ? [] : [addedEntry(message, sequence, block, line)];
+  }
+
+  private finding(
+    message: AgentPaneUpdate,
+    sequence: number,
+    row: AgentTranscriptEntry,
+  ): AgentTranscriptEntry[] {
+    const member: AgentTranscriptEntry = this.steered ? { ...row, afterSteer: true } : row;
+    this.steered = false;
+    if (this.findings !== null) {
+      this.findings.findingRows.push(member);
+      return [];
+    }
+    this.findings = {
+      ...entry(message, sequence, "findings", "assistant", "Finding", null),
+      ...inConversation(message),
+      id: `findings:${row.id}`,
+      text: null,
+      findingRows: [member],
+      findingRepins: [],
+    };
+    return [this.findings];
   }
 }
 

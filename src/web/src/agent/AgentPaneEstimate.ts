@@ -28,6 +28,8 @@ export function estimateEntrySize(entry: AgentTranscriptEntry | undefined): numb
   )
     return expanderRowHeight;
   if (entry.block?.kind === "finding") return 30 + wrappedHeight(entry.summary ?? "");
+  if (entry.findingRows !== undefined)
+    return entry.findingRows.reduce((sum, row) => sum + estimateEntrySize(row), 0);
   if (entry.block !== undefined)
     return entry.block.kind === "chart"
       ? chartHeight

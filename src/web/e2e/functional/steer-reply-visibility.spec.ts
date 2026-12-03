@@ -66,13 +66,11 @@ for (const mode of ["all", "collapsed"]) {
   }) => {
     const surface = await createAcpSession(page, `steer-message-${mode}`);
     await surface.locator(".pane-fullscreen").click();
-    await submitAcpDraft(surface, 'mcp:setSetting:{"key":"agent.progressDisplay","value":"all"}');
-    await expect(surface.locator(".agent-entry-result")).toContainText("setSetting:");
     await submitAcpDraft(
       surface,
       `mcp:setSetting:{"key":"agent.thoughtDisplay","value":"${mode}"}`,
     );
-    await expect(surface.locator(".agent-entry-result").last()).toContainText("setSetting:");
+    await expect(surface.locator(".agent-entry-result")).toContainText("setSetting:");
     const workspace = sessionWorktrees(weavie.workspace)[0]!;
     await writeFile(join(workspace, "hold-steer-reply"), "");
     await writeFile(join(workspace, "hold-steer-finish"), "");
@@ -103,3 +101,36 @@ for (const mode of ["all", "collapsed"]) {
     await expect(reply.locator(".agent-markdown")).toBeVisible();
   });
 }
+
+test.describe("with a turn's work folded", () => {
+  test.use({ progressDisplay: "folded" });
+  for (const kind of ["message", "thought"]) {
+    test(`the ${kind} that answers a steer stays in the conversation`, async ({ page, weavie }) => {
+      const surface = await createAcpSession(page, `steer-folded-${kind}`);
+      const workspace = sessionWorktrees(weavie.workspace)[0]!;
+      await writeFile(join(workspace, "hold-steer-reply"), "");
+      await writeFile(join(workspace, "hold-steer-finish"), "");
+      await submitAcpDraft(surface, `steer-visibility-${kind}`);
+      const line = surface.locator(".agent-updates-toggle");
+      await expect(line).toContainText("Working · 1 step · 1 thought");
+      await submitAcpDraft(surface, "What agent is doing the building?");
+      await expect(
+        surface.locator(".agent-entry-message.agent-tone-user", {
+          hasText: "What agent is doing the building?",
+        }),
+      ).toBeVisible();
+      await writeFile(join(workspace, "release-steer-reply"), "");
+      const answer = surface.locator(`.agent-entry-${kind} .agent-markdown`, {
+        hasText: "I’m running the build directly in this session.",
+      });
+      await expect(answer).toBeVisible();
+      await writeFile(join(workspace, "release-steer-finish"), "");
+      await expect(surface.locator(".agent-entry-result").last()).toContainText("Build verified.");
+      await expect(answer).toBeVisible();
+      await expect(surface).not.toContainText("Checking the build result.");
+      await expect(line).toHaveCount(1);
+      await page.reload();
+      await expect(answer).toBeVisible();
+    });
+  }
+});

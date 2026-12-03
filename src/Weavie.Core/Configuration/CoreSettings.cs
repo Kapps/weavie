@@ -268,11 +268,11 @@ public static class CoreSettings {
 			Key = AgentSettings.ProgressDisplay,
 			Kind = SettingKind.String,
 			Owner = SettingOwner.Device,
-			Description = "Show every agent reply, or only the first reply after your message, the latest update and final replies, with earlier updates and completed work collapsed. Pending questions and running work stay visible.",
+			Description = "Fold each turn's tool calls, thoughts and progress updates into one line that opens to show them, or show every one in the conversation. Folded, the conversation keeps what you sent, findings, questions, each reply the agent stopped on, and the first thought and reply after a message you send while it works.",
 			Aliases = ["progress updates", "collapse updates", "agent narration"],
 			Apply = ApplyMode.Live,
-			Default = "all",
-			AllowedValues = ["all", "latest"],
+			Default = "folded",
+			AllowedValues = ["folded", "all"],
 		});
 
 		registry.Register(new SettingDefinition {

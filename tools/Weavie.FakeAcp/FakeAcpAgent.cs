@@ -477,6 +477,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		if (text == "activity-mixed") return await ActivityMixedAsync(ct).ConfigureAwait(false);
 		if (text == "replies-claude") return await ClaudeRepliesAsync(ct).ConfigureAwait(false);
 		if (text == "replies-codex") return CodexReplies();
+		if (text == "replies-blocked-stop") return BlockedStops();
 		if (text == "replies-no-reply") return NoReplyStop();
 		if (text == "replies-cut-short") return CutShortReply(ct);
 		if (text == "replies-silent") return SilentTurn();

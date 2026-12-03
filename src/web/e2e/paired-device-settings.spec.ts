@@ -13,6 +13,7 @@ const options: LaunchOptions = {
   automaticInference: false,
   setupCompleted: true,
   markdownView: "source",
+  progressDisplay: "all",
   reviewScreensAhead: 2,
   workspaceSeed: null,
 };

@@ -317,7 +317,7 @@ export function createAgentPaneScroll(
 
   return {
     following,
-    /** Opening earlier updates is a reading action; keep its header where the reader clicked it. */
+    /** Opening a work line is a reading action; keep the line where the reader clicked it. */
     readFromRow(id: string): void {
       const row = layout().rowOf(id);
       if (row === undefined) return;

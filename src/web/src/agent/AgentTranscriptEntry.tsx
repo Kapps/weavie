@@ -54,7 +54,10 @@ export function TranscriptEntry(props: {
           onClick={() => props.onUpdatesToggle(props.entry.id, !props.entry.updatesOpen)}
         >
           <DisclosureIcon />
-          Earlier updates · {props.entry.detailCount}
+          <span class="agent-thought-label">
+            {props.entry.label} · {props.entry.summary}
+          </span>
+          <span class="agent-thought-preview">{props.entry.text}</span>
         </button>
       </article>
     );

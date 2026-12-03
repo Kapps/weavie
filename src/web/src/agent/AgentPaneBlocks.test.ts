@@ -209,7 +209,7 @@ describe("dashboards", () => {
         expect(model.transcript().entries.map((entry) => entry.kind)).toContain("updates");
         expect(model.cards().map((card) => card.dashboardId)).toEqual(["rollout"]);
       },
-      "latest",
+      "folded",
     );
   });
 });

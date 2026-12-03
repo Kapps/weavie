@@ -4,15 +4,9 @@ import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
-test.use({
-  fakeScript: {
-    steps: [
-      { op: "mcp", tool: "setSetting", args: { key: "agent.progressDisplay", value: "latest" } },
-    ],
-  },
-});
+test.use({ progressDisplay: "folded" });
 
-test("settled tools and questions fold together while subagents remain accessible in the roster", async ({
+test("settled tools fold while an answered question stays and subagents remain accessible in the roster", async ({
   page,
   weavie,
 }) => {
@@ -41,7 +35,7 @@ test("settled tools and questions fold together while subagents remain accessibl
   await expect(surface.locator(".agent-entry-result")).toHaveText(/Ready for review/);
   await expect(earlier).toHaveCount(1);
   await expect(surface.locator(".agent-entry-activity")).toHaveCount(0);
-  await expect(question).toHaveCount(0);
+  await expect(question).not.toHaveClass(/agent-entry-waiting/);
   await expect(child).toHaveAttribute("data-state", "completed");
   await expect(surface.locator(".agent-tone-error")).toHaveCount(0);
 
@@ -64,7 +58,7 @@ test("settled tools and questions fold together while subagents remain accessibl
   await child.getByRole("button", { name: "Explore", exact: true }).click();
   const tab = page.locator(".editor-agent-view");
   await expect(tab).toContainText("Reviewed the build output.");
-  await tab.getByRole("button", { name: "Earlier updates · 5", exact: true }).click();
+  await tab.locator(".agent-updates-toggle").click();
   const tabActivity = tab.locator(".agent-entry-activity");
   await tabActivity.locator("summary").first().click();
   await expect(tabActivity.locator(".agent-activity-step")).toContainText("Read build output");

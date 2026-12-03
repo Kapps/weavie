@@ -146,7 +146,11 @@ export class AgentConversationProjection {
     this.request = pendingRequest(rows);
     const project = (messages: readonly AgentPaneUpdate[]): AgentTranscriptEntry[] => {
       if (!changedState && this.upsert(changes)) return [];
-      const projection = projectAgentTranscript(messages, cards);
+      const projection = projectAgentTranscript(
+        messages,
+        cards,
+        this.progressDisplay() === "folded",
+      );
       this.segments = projection.segments;
       const presented = presentThoughts(projection.entries, this.thoughtDisplay(), this.expanded);
       const turnStartId = latestAgentTurnStartId(presented);
@@ -204,7 +208,7 @@ export class AgentConversationProjection {
   }
 
   childResized(id: string, delta: number): void {
-    if (this.progressDisplay() === "latest") this.measure();
+    if (this.progressDisplay() === "folded") this.measure();
     else if (this.linked.asideCollapsed !== true || this.pendingCards.has(id))
       this.estimatedHeight += delta;
   }
@@ -224,7 +228,7 @@ export class AgentConversationProjection {
       }
       return { ...previous, pendingRowIndexes: [...indexes].sort((a, b) => a - b) };
     });
-    if (this.progressDisplay() === "latest" || this.linked.asideCollapsed) this.measure();
+    if (this.progressDisplay() === "folded" || this.linked.asideCollapsed) this.measure();
   }
 
   activityStep(id: string) {

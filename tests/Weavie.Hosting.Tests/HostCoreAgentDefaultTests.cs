@@ -24,7 +24,7 @@ public sealed class HostCoreAgentDefaultTests {
 	[Fact]
 	public async Task AgentDisplay_IsInjectedSentInTheHelloAndRepushedOnChange() {
 		await using var host = await TestHost.StartAsync();
-		const string defaults = "{\"replyStartOffset\":0.5,\"thoughtDisplay\":\"collapsed\",\"progressDisplay\":\"all\",\"tableView\":\"reading\"}";
+		const string defaults = "{\"replyStartOffset\":0.5,\"thoughtDisplay\":\"collapsed\",\"progressDisplay\":\"folded\",\"tableView\":\"reading\"}";
 		Assert.Contains($"window.__WEAVIE_AGENT_DISPLAY__ = {defaults};", host.Core.BuildBootstrap());
 		var hello = await host.HostRequestAsync<JsonElement>("connection", "hello", new { });
 		Assert.Equal(defaults, hello.GetProperty("home").GetProperty("deviceSettings").GetProperty("agentDisplay").GetRawText());
@@ -33,7 +33,7 @@ public sealed class HostCoreAgentDefaultTests {
 		(string Key, string Property, object Value)[] changes = [
 			(AgentSettings.ReplyStartOffset, "replyStartOffset", 0.25),
 			(AgentSettings.ThoughtDisplay, "thoughtDisplay", "all"),
-			(AgentSettings.ProgressDisplay, "progressDisplay", "latest"),
+			(AgentSettings.ProgressDisplay, "progressDisplay", "all"),
 			(AgentSettings.TableView, "tableView", "sheet"),
 		];
 		foreach (var (key, property, value) in changes) {

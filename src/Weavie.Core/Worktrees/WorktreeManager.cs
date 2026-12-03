@@ -94,20 +94,27 @@ public sealed class WorktreeManager {
 		return (record, true);
 	}
 
-	// Git's own rule for a branch named without its remote: exactly one remote may hold it.
+	// Git's own rule for a branch named without its remote: one remote holds it, or checkout.defaultRemote picks among several.
 	private async Task<string> RemoteHoldingAsync(string branch, CancellationToken ct) {
 		List<string> holders = [];
-		foreach (string remote in await _git.ListCheckoutRemotesAsync(_repositoryRoot, ct).ConfigureAwait(false)) {
+		foreach (string remote in await _git.ListRemotesAsync(_repositoryRoot, ct).ConfigureAwait(false)) {
 			if (await _git.RemoteBranchCommitAsync(_repositoryRoot, remote, branch, ct).ConfigureAwait(false) is not null) {
 				holders.Add(remote);
 			}
 		}
 
-		return holders switch {
-			[string only] => only,
-			[] => throw new InvalidOperationException($"Branch '{branch}' doesn't exist here or on a remote; pick an existing branch or create a new one."),
-			_ => throw new InvalidOperationException($"Branch '{branch}' is on several remotes ({string.Join(", ", holders)}); set git's checkout.defaultRemote to the one to use."),
-		};
+		switch (holders) {
+			case [string only]:
+				return only;
+			case []:
+				throw new InvalidOperationException($"Branch '{branch}' doesn't exist here or on a remote; pick an existing branch or create a new one.");
+		}
+
+		string preferred = await _git.GetCheckoutDefaultRemoteAsync(_repositoryRoot, ct).ConfigureAwait(false);
+		return holders.Contains(preferred, StringComparer.Ordinal)
+			? preferred
+			: throw new InvalidOperationException(
+				$"Branch '{branch}' is on several remotes ({string.Join(", ", holders)}); set git's checkout.defaultRemote to the one to use.");
 	}
 
 	// Git owns which branch a worktree has checked out; a record follows it whenever git is asked.

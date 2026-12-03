@@ -175,15 +175,21 @@ public sealed class WorktreeIntegrationTests : IDisposable {
 		Assert.NotNull(manager.Registry.FindByBranch("existing"));
 	}
 
-	// A clone of the test repo, whose origin then gains `branch`: the clone has no local branch of that name.
+	// A clone of the test repo whose origin then gains `branch`, one commit past anything the clone has seen.
 	private string CloneThenAddRemoteBranch(string branch, bool fetched) {
 		string clone = _root.Combine("clone");
 		TempGitRepo.Run(_root.Path, "clone", "--quiet", _repo, clone);
+		// The developer's own git config must not decide tracking or the remote.
+		TempGitRepo.Run(clone, "config", "branch.autoSetupMerge", "true");
+		TempGitRepo.Run(clone, "config", "checkout.defaultRemote", "");
 		TempGitRepo.Run(_repo, "branch", branch, "main");
 		if (fetched) {
 			TempGitRepo.Run(clone, "fetch", "--quiet");
 		}
 
+		string tree = TempGitRepo.Run(_repo, "rev-parse", "main^{tree}").Trim();
+		string tip = TempGitRepo.Run(_repo, "commit-tree", tree, "-p", "main", "-m", "teammate work").Trim();
+		TempGitRepo.Run(_repo, "update-ref", "refs/heads/" + branch, tip);
 		return clone;
 	}
 
@@ -227,6 +233,28 @@ public sealed class WorktreeIntegrationTests : IDisposable {
 		var (record, _) = await NewManager(clone).AttachAsync("teammate", "acp");
 
 		Assert.Equal("fork/teammate", TempGitRepo.Run(record.Path, "rev-parse", "--abbrev-ref", "@{upstream}").Trim());
+	}
+
+	[Fact]
+	public async Task Attach_BranchOnOneRemote_IgnoresADefaultRemoteWithoutIt() {
+		string clone = CloneThenAddRemoteBranch("teammate", fetched: false);
+		string empty = _root.CreateDirectory("empty");
+		TempGitRepo.InitCommitted(empty);
+		TempGitRepo.Run(clone, "remote", "add", "fork", empty);
+		TempGitRepo.Run(clone, "config", "checkout.defaultRemote", "fork");
+
+		var (record, _) = await NewManager(clone).AttachAsync("teammate", "acp");
+
+		Assert.Equal("origin/teammate", TempGitRepo.Run(record.Path, "rev-parse", "--abbrev-ref", "@{upstream}").Trim());
+	}
+
+	[Fact]
+	public async Task RemoteBranchCommit_IgnoresARefThatOnlyEndsWithTheBranchRef() {
+		string tip = TempGitRepo.Run(_repo, "rev-parse", "main").Trim();
+		TempGitRepo.Run(_repo, "update-ref", "refs/tags/archive/refs/heads/teammate", tip);
+
+		Assert.Null(await _git.RemoteBranchCommitAsync(_repo, _repo, "teammate"));
+		Assert.Equal(tip, await _git.RemoteBranchCommitAsync(_repo, _repo, "main"));
 	}
 
 	[Fact]

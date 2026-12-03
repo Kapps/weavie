@@ -66,12 +66,15 @@ public sealed partial class GitService : IGitService {
 		[.. (await ListParsedRefsAsync(directory, ct).ConfigureAwait(false)).Select(r => r.Branch).Distinct(StringComparer.Ordinal)];
 
 	/// <inheritdoc/>
-	public async Task<IReadOnlyList<string>> ListCheckoutRemotesAsync(string directory, CancellationToken ct = default) {
+	public async Task<IReadOnlyList<string>> ListRemotesAsync(string directory, CancellationToken ct = default) {
 		ArgumentException.ThrowIfNullOrEmpty(directory);
-		string preferred = await GetConfigAsync(directory, "checkout.defaultRemote", ct).ConfigureAwait(false);
-		return preferred.Length > 0
-			? [preferred]
-			: SplitLines((await RunCheckedAsync(directory, ["remote"], ct).ConfigureAwait(false)).StdOut);
+		return SplitLines((await RunCheckedAsync(directory, ["remote"], ct).ConfigureAwait(false)).StdOut);
+	}
+
+	/// <inheritdoc/>
+	public Task<string> GetCheckoutDefaultRemoteAsync(string directory, CancellationToken ct = default) {
+		ArgumentException.ThrowIfNullOrEmpty(directory);
+		return GetConfigAsync(directory, "checkout.defaultRemote", ct);
 	}
 
 	private static string[] SplitLines(string output) =>
@@ -375,8 +378,9 @@ public sealed partial class GitService : IGitService {
 		ArgumentException.ThrowIfNullOrEmpty(remote);
 		ArgumentException.ThrowIfNullOrEmpty(branch);
 		var result = await RunCheckedAsync(repositoryDirectory, ["ls-remote", remote, HeadsPrefix + branch], ct).ConfigureAwait(false);
-		string sha = result.StdOut.Split('\t', 2)[0].Trim();
-		return sha.Length == 0 ? null : sha;
+		// ls-remote matches the pattern against ref-name tails, so only the row naming exactly this ref counts.
+		string suffix = "\t" + HeadsPrefix + branch;
+		return SplitLines(result.StdOut).FirstOrDefault(row => row.EndsWith(suffix, StringComparison.Ordinal))?[..^suffix.Length];
 	}
 
 	/// <inheritdoc/>

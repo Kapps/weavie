@@ -78,10 +78,11 @@ public interface IGitService {
 	/// </summary>
 	Task<IReadOnlyList<string>> ListBranchesAsync(string directory, CancellationToken ct = default);
 
-	/// <summary>
-	/// The remotes git looks on for a branch named without one: <c>checkout.defaultRemote</c> when set, else every remote.
-	/// </summary>
-	Task<IReadOnlyList<string>> ListCheckoutRemotesAsync(string directory, CancellationToken ct = default);
+	/// <summary>The names of the configured remotes (<c>git remote</c>).</summary>
+	Task<IReadOnlyList<string>> ListRemotesAsync(string directory, CancellationToken ct = default);
+
+	/// <summary>Git's <c>checkout.defaultRemote</c>, the remote that wins when several hold a branch; empty when unset.</summary>
+	Task<string> GetCheckoutDefaultRemoteAsync(string directory, CancellationToken ct = default);
 
 	/// <summary>
 	/// Up to <paramref name="limit"/> branch names per group — local and remote-tracking, each name once — ordered

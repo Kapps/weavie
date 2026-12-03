@@ -38,6 +38,15 @@ describe("card presses", () => {
     expect(presses.collapsed(card)).toBeUndefined();
   });
 
+  it("keeps a later press when an earlier one is refused", () => {
+    const presses = createCardPresses();
+    const [card] = cards[0]!;
+    const refused = presses.press(card, true);
+    presses.press(card, false);
+    refused();
+    expect(presses.collapsed(card)).toBe(false);
+  });
+
   it("ignores another card's echo, takes back a refused press, and forgets every press on a full read", () => {
     const presses = createCardPresses();
     const [aside, asideEcho] = cards[0]!;

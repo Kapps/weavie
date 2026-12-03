@@ -438,9 +438,9 @@ test("a finding opens to its call path, chart and table, and a frame's file open
   await expect(card.locator(".agent-table-row")).toHaveCount(2);
 
   // Arrow keys step through the frames, and the picked frame's path opens the file at its line.
-  await frames.nth(1).getByRole("button").press("ArrowUp");
+  await frames.nth(1).locator(".agent-call-frame-head").press("ArrowUp");
   await expect(frames.nth(0)).toHaveAttribute("data-picked", "");
-  await expect(frames.nth(0).getByRole("button")).toBeFocused();
+  await expect(frames.nth(0).locator(".agent-call-frame-head")).toBeFocused();
   await expect(card.locator(".agent-call-line[data-at]")).toHaveText(
     /^2\s+await host\.restore\(\);/,
   );
@@ -459,10 +459,69 @@ test("a finding opens to its call path, chart and table, and a frame's file open
   await expect(update.locator(".agent-finding-detail")).toContainText(evidence.title);
   await expect(update.locator("canvas")).toBeVisible();
   const firstFrame = update.locator(".agent-call-frame").first();
-  await firstFrame.getByRole("button").click();
+  await firstFrame.locator(".agent-call-frame-head").click();
   await expect(firstFrame).toHaveAttribute("data-picked", "");
   await expect(frames.nth(1)).toHaveAttribute("data-picked", "");
   await update.locator(".agent-table-sort").first().dblclick();
   await expect(update.locator(".agent-table-row").first()).toContainText("b");
   await expect(card.locator(".agent-table-row").first()).toContainText("a");
+});
+
+test("a call path's open frame closes at a press, and More lines loads twenty lines of the file a side", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "finding-more-lines");
+  const file = join(sessionWorktrees(weavie.workspace)[0]!, "long.ts");
+  const long = Array.from({ length: 60 }, (_, index) => `const v${index + 1} = ${index + 1};`);
+  await writeFile(file, long.join("\n"));
+  const card = surface.locator(".agent-finding");
+  const finding = {
+    id: "long",
+    title: "Thirty feeds thirty-one.",
+    path: {
+      frames: [
+        { path: "long.ts", line: 30, token: "v30", text: "Thirty is set." },
+        { path: "long.ts", line: 31, token: "v31", text: "Thirty-one follows." },
+      ],
+    },
+  };
+  await submitAcpDraft(surface, `block:claude:pinFinding:${JSON.stringify(finding)}`);
+  await card.getByRole("button", { expanded: false }).first().click();
+  const frame = card.locator(".agent-call-frame").first();
+  const head = frame.locator(".agent-call-frame-head");
+  const lines = frame.locator(".agent-call-line");
+  const more = (side: string) =>
+    frame.locator(`button[title="Show More Lines ${side}"]`, { hasText: "More lines" });
+
+  // The excerpt is lines 26 to 34; each band loads twenty lines on its side and leaves the frame's line marked.
+  await expect(lines).toHaveCount(9);
+  await more("Above").click();
+  await expect(lines).toHaveCount(29);
+  await expect(lines.first()).toHaveText(/^6\s*const v6 = 6;/);
+  await more("Below").click();
+  await expect(lines).toHaveCount(49);
+  await expect(lines.last()).toHaveText(/^54\s*const v54 = 54;/);
+  await expect(frame.locator(".agent-call-line[data-at] mark")).toHaveText("v30");
+
+  // A press on the open frame closes it, leaving none open; opening it again shows the lines it had loaded.
+  await head.click();
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+  await expect(card.locator(".agent-call-frame[data-picked]")).toHaveCount(0);
+  await expect(card.locator(".agent-call-code")).toHaveCount(0);
+  await head.click();
+  await expect(lines).toHaveCount(49);
+
+  // A file that no longer holds the excerpt there loads nothing, and says so; restored, it loads up to its ends.
+  await writeFile(file, `// moved\n${long.join("\n")}`);
+  await more("Above").click();
+  await expect(page.locator(".toast", { hasText: "long.ts has changed since" })).toBeVisible();
+  await expect(lines).toHaveCount(49);
+  await writeFile(file, long.join("\n"));
+  await more("Above").click();
+  await expect(lines).toHaveCount(54);
+  await expect(more("Above")).toHaveCount(0);
+  await more("Below").click();
+  await expect(lines).toHaveCount(60);
+  await expect(more("Below")).toHaveCount(0);
 });

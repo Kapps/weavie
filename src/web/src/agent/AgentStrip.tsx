@@ -4,8 +4,9 @@ import { createHorizontalOverflow, scrollWheelHorizontally } from "../chrome/hor
 import { rovingTarget } from "../chrome/roving-focus";
 import { registerCommand, runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
+import { cardOf } from "./AgentPaneBlocks";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
-import { cardName, cardOf, openCard, openCardTitle } from "./agent-cards";
+import { cardName, openCard, openCardTitle } from "./agent-cards";
 
 /** A roving-focus toolbar above the composer: every expanded dashboard and BTW, which ✕ collapses. */
 export function AgentStrip(props: {

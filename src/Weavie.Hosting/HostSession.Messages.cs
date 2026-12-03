@@ -4,6 +4,7 @@ using System.Text.Json;
 using Weavie.Core.Agents;
 using Weavie.Core.Changes;
 using Weavie.Core.Editor;
+using Weavie.Core.FileSystem;
 using Weavie.Hosting.Agents;
 using Weavie.Hosting.Messaging;
 
@@ -228,6 +229,12 @@ public sealed partial class HostSession {
 			(message, _) => Task.FromResult(new HostCore.StoredText(
 				(Agent.Walkthroughs ?? throw new InvalidOperationException("This agent has no walkthroughs."))
 					.Source(message.ConversationId, message.BlockId, message.Hash))));
+		messages.HandleConcurrent(
+			"codeLines", MessageActivity.ActionFailed("Loading code"), WireJson.Default.CodeLinesRequest, WireJson.Default.CodeLines,
+			(message, _) => Task.FromResult(
+				WorktreeTextFile.TryRead(FileSystem, WorkspaceRoot, message.Path, null, AgentWalkthroughLimits.FileBytes, out var file) is { } error
+					? throw new InvalidOperationException(error)
+					: new CodeLines(file.Span(message.From, message.To), file.Lines.Length)));
 		messages.Handle(
 			"openPlan", MessageActivity.ActionFailed("Opening the plan"), WireJson.Default.OpenPlanMessage, WireJson.Default.Boolean,
 			(message, _) => Task.FromResult(
@@ -407,6 +414,12 @@ public sealed partial class HostSession {
 	internal sealed record AgentReplyCardMessage(string SubmissionId, string State);
 
 	internal sealed record WalkthroughSourceRequest(string? ConversationId, string BlockId, string Hash);
+
+	/// <summary>Lines <c>From</c> to <c>To</c> of the worktree file <c>Path</c>, as it is now.</summary>
+	internal sealed record CodeLinesRequest(string Path, int From, int To);
+
+	/// <summary>The lines asked for that the file has, and how many lines it has.</summary>
+	internal sealed record CodeLines(string Text, int LineCount);
 }
 
 internal sealed record AttachmentState(string Id, string Status, string Error);

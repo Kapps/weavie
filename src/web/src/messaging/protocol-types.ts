@@ -227,6 +227,8 @@ export interface AgentCallFrame {
   flag?: string | null;
   from: number;
   code: string;
+  /** The file's line count when pinned. */
+  lines?: number | null;
 }
 
 /**

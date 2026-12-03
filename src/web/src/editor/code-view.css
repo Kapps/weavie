@@ -28,7 +28,8 @@
 
 /* Monaco's text layer covers view zones, so hover is driven from its mouse events (code-view.ts). */
 .code-band.hover,
-.code-band-margin.hover {
+.code-band-margin.hover,
+button.code-band:hover {
   background: var(--list-active-bg);
   color: var(--fg);
 }

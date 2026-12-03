@@ -161,7 +161,7 @@ public sealed class AgentBlockTests {
 
 		var finding = pin.Block.Finding!;
 		Assert.Equal(("Startup", 318, 12), (finding.Path!.Title, finding.Chart!.Series[0].Points[0][1].Number, finding.Table!.Rows[0][0].Number));
-		Assert.Equal(new AgentCallFrame { Path = "src/A.cs", Line = 6, Token = "Start", Text = "It runs.", From = 2, Code = "\t// 2\n\t// 3\n\t// 4\n\t// 5\n\tStart();\n\t// 7\n\t// 8\n\tRestore();\n\t// 10" }, finding.Path.Frames[0]);
+		Assert.Equal(new AgentCallFrame { Path = "src/A.cs", Line = 6, Token = "Start", Text = "It runs.", From = 2, Lines = 12, Code = "\t// 2\n\t// 3\n\t// 4\n\t// 5\n\tStart();\n\t// 7\n\t// 8\n\tRestore();\n\t// 10" }, finding.Path.Frames[0]);
 		Assert.Equal(("waits here", 5, "\t// 5\n\tStart();\n\t// 7\n\t// 8\n\tRestore();\n\t// 10\n\t// 11\n\t// 12"), (finding.Path.Frames[1].Flag, finding.Path.Frames[1].From, finding.Path.Frames[1].Code));
 		Assert.Equal("path.frames[1]: line 8 of 'src/A.cs' does not contain 'Restore'. Line 8 is \"// 8\". 'Restore' is on line 9.",
 			Refused(Frame("src/A.cs", 6, "Start"), Frame("src/A.cs", 8, "Restore")));

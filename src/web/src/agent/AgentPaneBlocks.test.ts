@@ -48,6 +48,17 @@ function withBatches(
   check: (model: AgentPaneModel) => void,
   progress: ProgressDisplay = "all",
 ) {
+  withLiveModel((model, publish) => {
+    for (const messages of batches) publish(messages);
+    check(model);
+  }, progress);
+}
+
+// A model the check feeds batches of rows as the host would send them.
+function withLiveModel(
+  check: (model: AgentPaneModel, publish: (messages: readonly AgentPaneUpdate[]) => void) => void,
+  progress: ProgressDisplay,
+) {
   createRoot((dispose) => {
     const model = createAgentPaneModel(
       {} as ClientSession,
@@ -58,14 +69,52 @@ function withBatches(
     const accumulator = new AgentPaneAccumulator((callback) => {
       flush = callback;
     });
-    for (const messages of batches) {
+    check(model, (messages) => {
       accumulator.ingestBatch("test", messages, model.publish);
       flush();
-    }
-    check(model);
+    });
     dispose();
   });
 }
+
+describe("a card's press", () => {
+  const cards = [
+    {
+      card: { kind: "walkthrough", conversationId: null, blockId: "claims" },
+      row: row({ itemId: "tool:w", itemType: "block", category: "walkthrough", blockId: "claims" }),
+      recorded: { type: "block-collapsed", itemId: "tool:w", blockId: "claims" },
+    },
+    {
+      card: { kind: "dashboard", conversationId: null, dashboardId: "rollout" },
+      row: marker,
+      recorded: { ...marker, type: "dashboard-collapsed" },
+    },
+  ] as const;
+
+  it.each(cards)("shows on a $card.kind at once and stays once the host records it", (card) => {
+    withLiveModel((model, publish) => {
+      const collapsed = () => model.collapsed(model.transcript().entries[0]!);
+      publish([card.row]);
+      for (const press of [true, false]) {
+        model.pressCard(card.card, press);
+        expect(collapsed()).toBe(press);
+        publish([row({ ...card.recorded, status: press ? "collapsed" : "expanded" })]);
+        expect(collapsed()).toBe(press);
+      }
+    }, "all");
+  });
+
+  it.each(cards)("gives way on a $card.kind to what the host recorded when refused", (card) => {
+    withLiveModel((model, publish) => {
+      publish([card.row]);
+      model.pressCard(card.card, true);
+      const refused = model.pressCard(card.card, false);
+      publish([row({ ...card.recorded, status: "collapsed" })]);
+      refused();
+      expect(model.collapsed(model.transcript().entries[0]!)).toBe(true);
+    }, "all");
+  });
+});
 
 describe("dashboards", () => {
   it("gathers every block that names a dashboard into its card, and lines a later turn's block", () => {

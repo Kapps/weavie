@@ -24,7 +24,7 @@ describe("walkthrough questions", () => {
     );
   });
 
-  it("move to their stop's end, or the page's, once their place is gone", () => {
+  it("stay on a line loaded outside their block, and move to their stop's end or the page's once their place is gone", () => {
     const recorded = { ...code, source: "bbbbbbbbbbbbbbbbbbbb" };
     const places = [
       codePlace("stage", 0, recorded, 5),
@@ -35,7 +35,7 @@ describe("walkthrough questions", () => {
     ];
     expect(placeQuestions(places.map(asked), walkthrough).map((q) => [q.place, q.moved])).toEqual([
       ["stage/end", true],
-      ["stage/end", true],
+      [codePlace("stage", 0, code, 20), false],
       ["stage/end", true],
       ["end", true],
       ["end", true],

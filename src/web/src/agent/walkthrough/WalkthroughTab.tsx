@@ -1,6 +1,7 @@
 import { createEffect, createMemo, For, type JSX, onCleanup, onMount, Show } from "solid-js";
-import type { AgentWalkthrough, ClientSession, WalkthroughCode } from "../../bridge";
+import type { AgentWalkthrough, ClientSession } from "../../bridge";
 import type { FileModelScope } from "../../editor/editor-host";
+import { MORE_LINES } from "../../editor/more-lines";
 import { AgentCardTabFrame } from "../AgentCardTabFrame";
 import type { AgentBlockTranscriptEntry } from "../AgentPaneTranscriptTypes";
 import { ownOnFocus } from "../agent-command-owner";
@@ -9,7 +10,7 @@ import { FindingMentions } from "../finding-mentions";
 import { WalkthroughQuestion } from "./WalkthroughQuestion";
 import { Prose, type StopContext, StopRow, WalkthroughStop } from "./WalkthroughStop";
 import { WalkthroughStrip } from "./WalkthroughStrip";
-import type { QuestionCard } from "./walkthrough-code";
+import { NO_MORE_LINES, type QuestionCard } from "./walkthrough-code";
 import {
   createBlockModels,
   createSources,
@@ -34,6 +35,8 @@ export default function WalkthroughTab(props: {
 }): JSX.Element {
   const scope = props.createScope();
   onCleanup(() => scope.dispose());
+  // A saved view's missing fields are empty.
+  const view = (): WalkthroughViewState => ({ ...emptyView(), ...props.viewState() });
   return (
     <AgentCardTabFrame
       session={props.session}
@@ -59,10 +62,8 @@ export default function WalkthroughTab(props: {
                     conversationId={entry().conversationId ?? null}
                     title={block().title}
                     walkthrough={walkthrough()}
-                    view={() => props.viewState() ?? emptyView()}
-                    setView={(patch) =>
-                      props.setViewState({ ...(props.viewState() ?? emptyView()), ...patch })
-                    }
+                    view={view}
+                    setView={(patch) => props.setViewState({ ...view(), ...patch })}
                   />
                 </FindingMentions.Provider>
               )}
@@ -99,10 +100,10 @@ function Page(props: {
       {(question) => <WalkthroughQuestion placed={question} session={props.session} />}
     </For>
   );
-  const codeQuestions = (stopId: string, index: number, code: WalkthroughCode): QuestionCard[] =>
+  const codeQuestions = (stopId: string, index: number): QuestionCard[] =>
     placed().flatMap((question): QuestionCard[] => {
       const line = question.moved ? null : codeLine(question.place, stopId, index);
-      return line === null || line < code.from || line > code.to
+      return line === null
         ? []
         : [
             {
@@ -144,6 +145,12 @@ function Page(props: {
       const folds = new Set(props.view().openFolds);
       if (!folds.delete(key)) folds.add(key);
       props.setView({ openFolds: [...folds] });
+    },
+    more: (key) => props.view().more[key] ?? NO_MORE_LINES,
+    showMore: (key, side) => {
+      const { more } = props.view();
+      const shown = more[key] ?? NO_MORE_LINES;
+      props.setView({ more: { ...more, [key]: { ...shown, [side]: shown[side] + MORE_LINES } } });
     },
     revealed: (stopId) => props.view().revealed.includes(stopId),
     reveal: (stopId) => props.setView({ revealed: [...props.view().revealed, stopId] }),

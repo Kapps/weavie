@@ -47,7 +47,7 @@ public static partial class AgentBlockRules {
 				int Above(int reach) => Math.Max(1, line - reach);
 				int Below(int reach) => Math.Min(file.Lines.Length, line + reach);
 				int from = Above(AgentBlockLimits.FrameContext);
-				string code = string.Join('\n', file.Lines[(from - 1)..Below(AgentBlockLimits.FrameContext)]);
+				string code = file.Span(from, Below(AgentBlockLimits.FrameContext));
 				if (code.Length > AgentBlockLimits.FrameCode) {
 					Refuse($"{at}: the lines around line {line} of '{file.Path}' hold {code.Length:N0} characters; a frame shows at most {AgentBlockLimits.FrameCode:N0}.");
 				}
@@ -60,6 +60,7 @@ public static partial class AgentBlockRules {
 					Flag = Text(frame.Flag, at + ".flag") is { Length: > 0 } flag ? flag : null,
 					From = from,
 					Code = code,
+					Lines = file.Lines.Length,
 				};
 			})],
 		};

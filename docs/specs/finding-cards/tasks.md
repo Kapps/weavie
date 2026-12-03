@@ -41,7 +41,7 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
 
 ## Play
 
-- [ ] 10. **Word timing as a pure module.** Words, the fixation letter, per-word hold (§5.4). *Proves it:*
+- [x] 10. **Word timing as a pure module.** Words, the fixation letter, per-word hold (§5.4). *Proves it:*
   `word-stream.test.ts` with fake timers.
 - [ ] 11. **The player and its buttons.** One owner for play, pause and stop; the band over the header; key and
   press capture while playing; Play on finding cards and on Results; what each plays (§5). *Proves it:* e2e: bounding boxes of the card and its neighbours identical before, during and after;

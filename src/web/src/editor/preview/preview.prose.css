@@ -96,6 +96,7 @@
 .editor-preview-body img,
 .agent-markdown img {
   max-width: 100%;
+  height: auto;
 }
 
 .contains-task-list {

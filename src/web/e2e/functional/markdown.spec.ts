@@ -1,5 +1,6 @@
 import { clickIntoEditor, openFile, pressDocumentEnd, typeInEditor } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
+import { ZOOM_IMAGE_SRC } from "../harness/git-workspace";
 
 // Open a markdown file → edit it → toggle preview → the preview renders HTML reflecting the edited content
 // (emphasis becomes markup, a new heading appears). The preview reads the editor's reactive content (no
@@ -27,4 +28,24 @@ test("markdown preview renders edited content as HTML", async ({ page }) => {
   // it — Playwright keeps polling, so this still fails if the SVG never appears. `> svg` is the diagram
   // itself; the wrapper also carries the embed-zoom magnifier button (its own svg).
   await expect(preview.locator(".mermaid-rendered > svg")).toBeVisible({ timeout: 15_000 });
+});
+
+// An <img> carrying width and height attributes wider than the page narrows to fit and keeps their ratio.
+test("an oversized image with width and height attributes keeps its aspect ratio", async ({
+  page,
+}) => {
+  await openFile(page, "README.md");
+  await clickIntoEditor(page);
+  await pressDocumentEnd(page);
+  await page.keyboard.insertText(
+    `\n\n<img width="5000" height="2000" src="${ZOOM_IMAGE_SRC}" />\n`,
+  );
+  await page.locator(".editor-preview-toggle").click();
+
+  const preview = page.locator(".editor-preview-body");
+  const image = preview.locator("img");
+  await expect(image).toHaveJSProperty("naturalWidth", 200);
+  const box = (await image.boundingBox())!;
+  expect(box.width).toBeLessThanOrEqual((await preview.boundingBox())!.width);
+  expect(box.width / box.height).toBeCloseTo(2.5, 1);
 });

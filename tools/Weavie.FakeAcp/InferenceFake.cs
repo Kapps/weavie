@@ -72,11 +72,12 @@ internal static class InferenceFake {
 						await Console.Error.WriteLineAsync("fake inference crashed mid-turn").ConfigureAwait(false);
 						Environment.Exit(3);
 					}
+					string? workflowAnswer = null;
 					if (variant == "workflow") {
 						string prompt = string.Concat(root.GetProperty("params").GetProperty("prompt")
 							.EnumerateArray().Where(block => AcpJson.OptionalString(block, "type") == "text")
 							.Select(block => block.GetProperty("text").GetString()));
-						await InferenceReceipt.WriteAsync(cwd, prompt).ConfigureAwait(false);
+						await ScriptedInference.RecordAsync(cwd, prompt).ConfigureAwait(false);
 						if (File.Exists(Path.Combine(cwd, "inference-reject"))) {
 							Write(new JsonObject {
 								["jsonrpc"] = "2.0",
@@ -85,6 +86,7 @@ internal static class InferenceFake {
 							});
 							break;
 						}
+						workflowAnswer = ScriptedInference.Answer(cwd, prompt);
 					}
 					foreach (var block in root.GetProperty("params").GetProperty("prompt").EnumerateArray()) {
 						if (AcpJson.OptionalString(block, "type") != "image") continue;
@@ -93,7 +95,7 @@ internal static class InferenceFake {
 					}
 					bool refusal = variant == "refusal"
 						|| variant == "workflow" && File.Exists(Path.Combine(cwd, "inference-refuse"));
-					Chunk(refusal ? string.Empty : Reply(
+					Chunk(refusal ? string.Empty : workflowAnswer ?? Reply(
 						variant,
 						cwd,
 						refusedProbe,
@@ -139,9 +141,6 @@ internal static class InferenceFake {
 			"empty" => string.Empty,
 			// Valid JSON that is far past any sane output bound, to prove the client stops accumulating.
 			"oversize" => "{\"branch\":\"" + new string('x', 200_000) + "\"}",
-			"workflow" => File.Exists(Path.Combine(cwd, "inference-answer.json"))
-				? File.ReadAllText(Path.Combine(cwd, "inference-answer.json"))
-				: "{\"accept\":1,\"revise\":0}",
 			"image" => JsonSerializer.Serialize(new JsonObject {
 				["branch"] = "feat/fake-branch",
 				["imageMime"] = imageMime,

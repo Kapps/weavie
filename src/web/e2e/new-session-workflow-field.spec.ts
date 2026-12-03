@@ -25,6 +25,7 @@ const CATALOG = {
   ],
   default: null,
   defaultProblem: null,
+  automaticSuggestions: true,
 };
 
 const option = (id: string, label: string, description: string | null) => ({
@@ -92,11 +93,11 @@ test.beforeAll(() => {
   }
 });
 
-async function openSessions(page: Page, host: MockHost): Promise<void> {
+async function openSessions(page: Page, host: MockHost, catalog: typeof CATALOG): Promise<void> {
   host.setSessions([mockSession("main", "main", "acp")]);
   host.onHost("request", "git", "branches", (request) => host.respond(request, ["main"]));
   host.onHost("request", "sessionCreation", "workflows", (request) =>
-    host.respond(request, CATALOG),
+    host.respond(request, catalog),
   );
   await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
   await host.waitUntilConnected();
@@ -112,7 +113,8 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
       host.respond(request, { branch: "bug/webm-reload", error: null, needsMoreDetail: false }),
     );
     await page.setViewportSize({ width: 1200, height: 800 });
-    await openSessions(page, host);
+    const catalog = { ...CATALOG, automaticSuggestions: false };
+    await openSessions(page, host, catalog);
     await page.locator(".session-rail-add").click();
     const modal = page.getByRole("dialog", { name: "Sessions" });
     const inbox = page.locator(".session-inbox");
@@ -120,9 +122,11 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
     await expect(workflow).toHaveText("No workflow");
     await expect(workflow).toBeEnabled();
 
-    // One suggestion for the settled draft fills the field.
+    // Opting in with the composer open samples the existing draft.
     const suggestion = host.waitForHost("request", "sessionCreation", "suggestWorkflow");
     await inbox.getByRole("textbox", { name: "Prompt for a new session" }).fill(DRAFT);
+    catalog.automaticSuggestions = true;
+    host.publishHost("sessionCreation", "workflowCatalogChanged", {});
     const asked = await suggestion;
     expect(asked.payload).toEqual({
       sourceId: null,
@@ -255,13 +259,13 @@ test("a start that picks a workflow whose roles need a model is refused and show
       host.respond(request, { branch: "feature/picker", error: null, needsMoreDetail: false }),
     );
     await page.setViewportSize({ width: 1200, height: 800 });
-    await openSessions(page, host);
+    await openSessions(page, host, CATALOG);
     await page.locator(".session-rail-add").click();
     const inbox = page.locator(".session-inbox");
     const workflow = inbox.getByRole("button", { name: /^Workflow / });
     await expect(workflow).toBeEnabled();
 
-    // A prompt too short to be judged while typing is judged by the start itself.
+    // Start judges a prompt submitted before the typing timer fires.
     const suggestion = host.waitForHost("request", "sessionCreation", "suggestWorkflow");
     await inbox.getByRole("textbox", { name: "Prompt for a new session" }).fill("add a picker");
     await inbox.getByRole("button", { name: "Start", exact: true }).click();

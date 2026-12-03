@@ -1,5 +1,5 @@
 id: basic-task
-description: A change to deliver that needs no design first, such as a fix, a small feature, a chore, or docs. Makes it, has a second model review it unless it is trivial, and opens a draft PR with green checks.
+description: A concrete change to the project, including bug reports, confusing behavior, small features, docs and chores. Investigates and implements the change, gets it reviewed unless trivial, and opens a draft PR with green checks.
 stages:
   - id: change
     outputs:

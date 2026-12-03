@@ -643,6 +643,7 @@ export interface WorkflowStartOption {
 
 export interface WorkflowStartCatalog {
   workflows: WorkflowStartOption[];
+  automaticSuggestions: boolean;
   default: string | null;
   /** Why the configured default workflow isn't preselected; null when it is, or none is configured. */
   defaultProblem: string | null;

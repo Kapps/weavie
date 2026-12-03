@@ -172,14 +172,18 @@ public static partial class CoreCommands {
 	/// <summary>Shows a pinned finding's card in the agent pane, opened.</summary>
 	public const string ShowAgentFinding = "weavie.agent.showFinding";
 
+	/// <summary>Moves keyboard focus into the current findings card.</summary>
+	public const string FocusAgentFinding = "weavie.agent.focusFinding";
+
+	/// <summary>Plays the focused findings card one word at a time.</summary>
+	public const string PlayAgentFinding = "weavie.agent.playFinding";
+
 	/// <summary>Selects the next finding in transcript order.</summary>
 	public const string NextAgentFinding = "weavie.agent.nextFinding";
 
 	/// <summary>Selects the previous finding in transcript order.</summary>
 	public const string PreviousAgentFinding = "weavie.agent.previousFinding";
 
-	/// <summary>Opens or closes the selected finding's evidence.</summary>
-	public const string ToggleAgentFinding = "weavie.agent.toggleFinding";
 
 	/// <summary>Expand or collapse the subagent roster.</summary>
 	public const string ToggleSubagents = "weavie.agent.toggleSubagents";
@@ -1295,10 +1299,10 @@ public static partial class CoreCommands {
 			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"The finding's id\"}}",
 		});
 
-		foreach (var (id, title, description, key, available) in new[] {
-			(PreviousAgentFinding, "Previous Finding", "Close the current finding and open the previous one in the main transcript.", "alt+shift+up", "agentFindingsAvailable"),
-			(NextAgentFinding, "Next Finding", "Close the current finding and open the next one in the main transcript.", "alt+shift+down", "agentFindingsAvailable"),
-			(ToggleAgentFinding, "Toggle Finding Evidence", "Expand or collapse the selected finding in the main transcript.", "alt+shift+enter", "agentFindingExpandable"),
+		// Steps within the current card; bare arrows step only while a findings card has focus.
+		foreach (var (id, title, description, key) in new[] {
+			(PreviousAgentFinding, "Previous Finding", "Show the previous finding of the current findings card.", "left"),
+			(NextAgentFinding, "Next Finding", "Show the next finding of the current findings card.", "right"),
 		}) {
 			registry.Register(new CommandDefinition {
 				Id = id,
@@ -1306,10 +1310,32 @@ public static partial class CoreCommands {
 				Description = description,
 				RunsIn = CommandLocation.Web,
 				Category = "Agent",
-				DefaultKeybindings = [new CommandKeybinding { Key = key }],
-				When = $"agentFocused && !agentAsideFocused && {available}",
+				DefaultKeybindings = [new CommandKeybinding { Key = key, When = "agentFindingCardFocused" }],
+				When = "agentFocused",
 			});
 		}
+
+		registry.Register(new CommandDefinition {
+			Id = FocusAgentFinding,
+			Title = "Focus Finding",
+			Description = "Move keyboard focus into the current findings card, where the arrow keys step its findings and Space plays it.",
+			Aliases = ["findings card", "read findings"],
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			DefaultKeybindings = [new CommandKeybinding { Key = "alt+f" }],
+			When = "agentFocused && agentFindingsAvailable",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = PlayAgentFinding,
+			Title = "Play Finding",
+			Description = "Play the shown finding one word at a time in its card; Space pauses and any other key stops.",
+			Aliases = ["word stream", "speed read", "read aloud"],
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			DefaultKeybindings = [new CommandKeybinding { Key = "space", When = "agentFindingCardFocused" }],
+			When = "agentFocused && agentFindingsAvailable",
+		});
 
 		registry.Register(new CommandDefinition {
 			Id = ToggleSubagents,

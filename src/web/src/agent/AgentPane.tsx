@@ -50,7 +50,8 @@ export function AgentPane(props: {
     if (
       target instanceof Element &&
       target.closest(
-        "textarea, input, select, .ui-draft, [contenteditable]:not([contenteditable='false'])",
+        // A findings card keeps a press: it takes the keys that step and play it.
+        "textarea, input, select, .ui-draft, [contenteditable]:not([contenteditable='false']), [data-agent-finding-card]",
       ) !== null
     ) {
       return;

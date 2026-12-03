@@ -32,7 +32,7 @@ interface BlockSignals {
     [Accessor<AgentBlockRecord | undefined>, Setter<AgentBlockRecord | undefined>]
   >;
   views: Map<string, TableView>;
-  // What the user did to a finding's row: whether it is open, the frame picked in its call path, and the lines
+  // What the user did to a finding's row: which points are open, the frame picked in its call path, and the lines
   // loaded around each frame.
   open: Map<string, Signal<boolean>>;
   // Which member each findings card shows, and the finding rows the user has been shown.
@@ -143,10 +143,6 @@ function rowState<T>(rows: Map<string, Signal<T>> | undefined, key: string, init
   }
   return state;
 }
-
-/** Whether the finding at transcript row `entryId` is open. */
-export const findingOpen = (session: ClientSession, entryId: string): Signal<boolean> =>
-  rowState(stores.get(session)?.open, entryId, false);
 
 /** The finding row findings card `cardId` shows; null until the user moves it off the first. */
 export const findingShown = (session: ClientSession, cardId: string): Signal<string | null> =>

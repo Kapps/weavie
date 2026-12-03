@@ -50,6 +50,10 @@ export function paneFocusContext(el: Element | null): ContextOverrides {
     terminalFocused:
       surface === "terminal" || (surface === null && (kind?.startsWith("terminal:") ?? false)),
     agentAsideFocused: el?.closest("[data-agent-aside]") != null,
+    // A findings card has the keys, except where a call path, table or text field inside it does.
+    agentFindingCardFocused:
+      el?.closest("[data-agent-finding-card]") != null &&
+      el.closest(".agent-call-frames, .agent-table, input, textarea, [contenteditable]") == null,
     agentFocused: surface === "structured-agent",
     agentPasteTargetFocused:
       surface === "structured-agent" && el?.closest("[data-agent-paste-target]") !== null,

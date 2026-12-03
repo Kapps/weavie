@@ -24,9 +24,8 @@ import { registerTableCommands } from "./agent/agent-table-commands";
 import { BackgroundStopPrompt } from "./agent/BackgroundStopPrompt";
 import { confirmStopBackgroundWork } from "./agent/background-guard";
 import { backgroundItemToOpen, backgroundTab } from "./agent/background-tab";
-import { findingOpen } from "./agent/block-store";
 import { liveCard } from "./agent/card-tab";
-import { findingComment } from "./agent/finding-comment";
+import { findingTarget } from "./agent/finding-target";
 import {
   type AgentPaneModel,
   agentAuthenticationTerminalActive,
@@ -1702,20 +1701,34 @@ export default function App(): JSX.Element {
       }),
       registerCapturedCommand(
         CommandIds.commentAgentFinding,
-        ({ session }) => findingComment(session) ?? (() => false),
+        ({ session }) => findingTarget(session)?.comment ?? (() => false),
+      ),
+      ...(
+        [
+          [CommandIds.previousAgentFinding, -1],
+          [CommandIds.nextAgentFinding, 1],
+        ] as const
+      ).map(([id, direction]) =>
+        registerCommand(id, (_args, { session }) =>
+          session === null
+            ? false
+            : (findingTarget(session)?.step(direction) ??
+              agentPaneModel(session)?.findingNavigation.step(direction) ??
+              false),
+        ),
       ),
       registerCommand(
-        CommandIds.previousAgentFinding,
-        (_args, { session }) => agentPaneModel(session)?.findingNavigation.step(-1) ?? false,
+        CommandIds.playAgentFinding,
+        (_args, { session }) => findingTarget(session)?.play() ?? false,
       ),
-      registerCommand(
-        CommandIds.nextAgentFinding,
-        (_args, { session }) => agentPaneModel(session)?.findingNavigation.step(1) ?? false,
-      ),
-      registerCommand(
-        CommandIds.toggleAgentFinding,
-        (_args, { session }) => agentPaneModel(session)?.findingNavigation.toggle() ?? false,
-      ),
+      registerCommand(CommandIds.focusAgentFinding, (_args, { session }) => {
+        const navigation =
+          session === null ? undefined : agentPaneModel(session)?.findingNavigation;
+        if (session === null || !navigation?.reveal()) return false;
+        // The card's row may mount only once revealed, so focus waits for it.
+        requestAnimationFrame(() => requestAnimationFrame(() => findingTarget(session)?.focus()));
+        return true;
+      }),
       registerCommand(CommandIds.showAgentFinding, (args, context) => {
         const model = context.session === null ? null : agentPaneModel(context.session);
         const entry = model?.findings().get(String((args as { id?: unknown } | undefined)?.id));
@@ -1724,7 +1737,6 @@ export default function App(): JSX.Element {
         if ((fullscreenPane() ?? AGENT_PANE_KIND) !== AGENT_PANE_KIND || compact()) {
           focusPane(AGENT_PANE_KIND);
         }
-        findingOpen(context.session, entry.id)[1](true);
         model.findingNavigation.show(entry.id);
         return true;
       }),

@@ -99,26 +99,69 @@ test("a turn's findings are one card that shows one at a time, and a later corre
   await expect(mark).toHaveCount(0);
 });
 
-test("a card's buttons step its findings, and the latest prompt's card is selected", async ({
+test("Alt+F puts the keys in the card: the arrows step findings and rows, and Ctrl+1 returns to the draft", async ({
   page,
+  weavie,
 }) => {
   const surface = await createAcpSession(page, "read-findings");
   const draft = surface.locator("[data-agent-composer] textarea");
   const card = surface.locator(".agent-finding");
-  const find = (id: string) =>
-    JSON.stringify({ id, title: `Finding ${id}`, detail: `Evidence for ${id}` });
-  await submitAcpDraft(surface, `block-parallel:claude:pinFinding:${find("two")}\n${find("one")}`);
+  const title = card.locator(".agent-finding-title");
+  const find = (id: string, extra: object = {}) =>
+    JSON.stringify({ id, title: `Finding ${id}`, detail: `Evidence for ${id}`, ...extra });
+  const points = [
+    { head: "First point", text: "The first point in full." },
+    { head: "Second point", text: "The second point in full." },
+  ];
+  // Parallel calls report last first, so the card lists "one" then "two".
+  await submitAcpDraft(
+    surface,
+    `block-parallel:claude:pinFinding:${find("two", { points })}\n${find("one")}`,
+  );
   await expect(card).toHaveAttribute("aria-current", "true");
+  await expect(title).toHaveText("Finding one");
   await expect(draft).toBeFocused();
   await draft.fill("unfinished draft");
+
   const next = card.getByRole("button", { name: "Next Finding", exact: true });
+  await expect(next).toHaveAttribute("title", "Next Finding (Right)");
   await expect(card.getByRole("button", { name: "Previous Finding", exact: true })).toHaveAttribute(
     "title",
     "First finding",
   );
-  await next.click();
-  await expect(card.locator(".agent-finding-title")).toHaveText("Finding two");
+
+  await draft.press("Alt+f");
+  await expect(card).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(title).toHaveText("Finding two");
   await expect(next).toHaveAttribute("title", "Last finding");
+  await page.keyboard.press("ArrowDown");
+  const rows = card.locator("[data-finding-point]");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "true");
+  await expect(card.locator(".agent-finding-point-text")).toHaveText("The second point in full.");
+  await page.keyboard.press("ArrowLeft");
+  await expect(title).toHaveText("Finding one");
+  await page.keyboard.press("Control+1");
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("unfinished draft");
+
+  // The buttons name the binding in force, and follow a rebind.
+  await writeFile(
+    join(weavie.home, ".weavie", "keybindings.json"),
+    JSON.stringify([
+      { key: "right", command: "-weavie.agent.nextFinding" },
+      { key: "l", command: "weavie.agent.nextFinding", when: "agentFindingCardFocused" },
+    ]),
+  );
+  await expect(next).toHaveAttribute("title", "Next Finding (L)");
+  await card.locator(".agent-finding-title").click();
+  await expect(card).toBeFocused();
+  await page.keyboard.press("l");
+  await expect(title).toHaveText("Finding two");
 
   const id = await card.locator(".agent-finding-id").innerText();
   await runCommand(page, "Comment on Finding");
@@ -128,7 +171,6 @@ test("a card's buttons step its findings, and the latest prompt's card is select
   await expect(surface.locator(".agent-markdown", { hasText: "echo: verify this" })).toContainText(
     `Finding “Finding ${id}” (${id})`,
   );
-  await expect(draft).toHaveValue("unfinished draft");
 });
 
 test("a finding takes a comment whole, or on words highlighted in its detail", async ({ page }) => {

@@ -13,8 +13,8 @@ import { AgentRowContext } from "./agent-row-context";
 import { agentBlock } from "./block-store";
 import type { AgentSelection } from "./composer-state";
 import { conversationSelections } from "./composer-store";
-import { bindFindingComment } from "./finding-comment";
 import { findingHasBody, showFindingRow, shownIndex, unseenFindingRow } from "./finding-navigation";
+import { bindFindingTarget } from "./finding-target";
 import { agentPaneModel } from "./pane-store";
 import "./agent-findings.css";
 
@@ -56,12 +56,9 @@ export function AgentFindingsCard(props: {
     if (navigation) navigation.show(rows()[at]!.id);
     else showFindingRow(props.session, props.entry, at);
   };
+  // A button runs the command, so a rebinding user meets the same path as the key.
   const step = (direction: 1 | -1): void => {
-    if (!navigation) {
-      show(index() + direction);
-      return;
-    }
-    navigation.select(props.entry.id);
+    navigation?.select(props.entry.id);
     void runCommandInSessionWithFeedback(props.session, STEPS[direction < 0 ? 0 : 1].command);
   };
   const edge = (direction: 1 | -1): boolean =>
@@ -102,7 +99,38 @@ export function AgentFindingsCard(props: {
     });
   });
   const comment = (): boolean => selection?.comment(COMMENT, about(null), commentButton!) ?? false;
-  const own = bindFindingComment(props.session, props.entry.id, navigation, comment);
+  const own = bindFindingTarget(props.entry.id, navigation, {
+    session: props.session,
+    comment,
+    step(direction) {
+      if (navigation) return navigation.step(direction);
+      show(index() + direction);
+      return true;
+    },
+    play: () => false,
+    focus() {
+      card?.focus();
+      return card !== undefined;
+    },
+  });
+  // Up and Down move between the point rows, from the card itself or a row; a call path has its own.
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (
+      (event.key !== "ArrowDown" && event.key !== "ArrowUp") ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    )
+      return;
+    const from = event.target as HTMLElement;
+    if (from !== card && !from.matches("[data-finding-point]")) return;
+    const points = [...card!.querySelectorAll<HTMLElement>("[data-finding-point]")];
+    const at = points.indexOf(from);
+    const next = points[event.key === "ArrowDown" ? at + 1 : at < 0 ? points.length - 1 : at - 1];
+    if (next === undefined) return;
+    event.preventDefault();
+    next.focus();
+  };
   const updated = () => agentPaneModel(props.session)?.findingUpdated(row()) ?? false;
   const body = () => {
     const block = record()?.block;
@@ -203,6 +231,8 @@ export function AgentFindingsCard(props: {
       }}
       ref={(element) => {
         card = element;
+        element.tabIndex = 0;
+        element.addEventListener("keydown", onKeyDown);
       }}
     >
       <Show when={body()} keyed>

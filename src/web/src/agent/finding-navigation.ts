@@ -2,7 +2,7 @@ import { type Accessor, batch, createMemo, createSignal } from "solid-js";
 import type { AgentBlock, ClientSession } from "../bridge";
 import { findingRowsOf, latestFindingPrompt } from "./AgentPaneBlocks";
 import type { AgentTranscriptEntry, AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
-import { agentBlock, findingOpen, findingSeen, findingShown } from "./block-store";
+import { findingSeen, findingShown } from "./block-store";
 
 /** Whether a finding row has anything under its title. */
 export function findingHasBody(row: AgentTranscriptEntry, block: AgentBlock): boolean {
@@ -74,13 +74,6 @@ export function createFindingNavigation(
     const shown = card();
     return shown === undefined ? undefined : shown.findingRows![shownIndex(session, shown)];
   });
-  const expandable = createMemo(() => {
-    const entry = current();
-    const ref = entry?.findingUpdate ?? entry?.block;
-    if (!entry || !ref) return false;
-    const block = agentBlock(session, ref.key)?.block;
-    return !!block && findingHasBody(entry, block);
-  });
   const firstAfterPrompt = createMemo(() => {
     const { entries } = transcript();
     const prompt = latestFindingPrompt(entries);
@@ -91,12 +84,7 @@ export function createFindingNavigation(
   /** Makes the card holding row or card `id` the current one. */
   const select = (id: string) => setSelected(cardOf(id)?.id ?? null);
   const showRow = (shown: AgentTranscriptEntry, index: number) => {
-    const rows = shown.findingRows!;
-    const leaving = rows[shownIndex(session, shown)];
-    const row = rows[Math.min(Math.max(index, 0), rows.length - 1)]!;
     batch(() => {
-      if (leaving && leaving !== row) findingOpen(session, leaving.id)[1](false);
-      findingOpen(session, row.id)[1](true);
       showFindingRow(session, shown, index);
       setSelected(shown.id);
       setReveal({ id: shown.id, automatic: false });
@@ -109,7 +97,6 @@ export function createFindingNavigation(
     card,
     current,
     select,
-    expandable,
     /** Shows finding row `id` in its card and asks for that card's row. */
     show(id: string): boolean {
       const shown = cardOf(id);
@@ -146,11 +133,11 @@ export function createFindingNavigation(
       showRow(shown, shownIndex(session, shown) + direction);
       return true;
     },
-    toggle(): boolean {
-      const entry = current();
-      if (!entry || !expandable()) return false;
-      findingOpen(session, entry.id)[1]((open) => !open);
-      setReveal({ id: card()!.id, automatic: false });
+    /** Asks for the current card's row; false when there is none. */
+    reveal(): boolean {
+      const shown = card();
+      if (shown === undefined) return false;
+      setReveal({ id: shown.id, automatic: false });
       return true;
     },
   };

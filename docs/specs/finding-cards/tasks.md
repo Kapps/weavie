@@ -31,7 +31,7 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
   open rows and the shown member live in the block store; agent text only as text (§1.3–1.6, §3). *Proves it:*
   `e2e/functional/agent-findings.spec.ts`, rewritten: dots, the steer mark, `n of m`, rows open and close, `where` opens the
   file, markup in point text shows literally, a detail-only finding draws.
-- [ ] 8. **Commands, focus and keys.** `focusFinding` and `playFinding`; the card-focused context; `Alt+F`,
+- [x] 8. **Commands, focus and keys.** `focusFinding` and `playFinding`; the card-focused context; `Alt+F`,
   and Left/Right/Space in a focused card; remove Toggle Finding Evidence and the `Alt+Shift` bindings; `Ctrl+1`
   from a card lands in the prompt box (§4). *Proves it:* the same spec: the §4 acceptance walk; tooltips follow
   a rebind; arrow keys in a call path step frames.

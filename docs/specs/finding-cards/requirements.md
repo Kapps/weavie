@@ -26,7 +26,7 @@ inserted as markup.
 9. Each card remembers the member it last showed for as long as the session's page lives.
 10. A `/btw` side conversation groups its own findings by its own turns, with the same card.
 
-**Accept:** a turn with three pins shows one card reading `1 of 3`; ›, the third dot, and `Alt+Shift+Right`
+**Accept:** a turn with three pins shows one card reading `1 of 3`; ›, the third dot, and `→` in the focused card
 each change what is shown; a fourth pin arriving adds a dot and the card's bounding box does not change; a
 steer followed by a pin adds a dot with the steer mark to the same card.
 

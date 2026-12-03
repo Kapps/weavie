@@ -17,7 +17,7 @@ import { estimateEntrySize } from "./AgentPaneEstimate";
 import { createAgentPaneLayout, observedRowHeight } from "./AgentPaneLayout";
 import { type AgentPaneScrollState, createAgentPaneScroll } from "./AgentPaneScroll";
 import { AgentTranscript } from "./AgentTranscript";
-import { leaveAsideFinding } from "./finding-comment";
+import { leaveAsideFinding } from "./finding-target";
 import { toggleMember } from "./nested-expansion";
 import type { AgentPaneModel } from "./pane-store";
 

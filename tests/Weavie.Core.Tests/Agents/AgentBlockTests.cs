@@ -197,6 +197,49 @@ public sealed class AgentBlockTests {
 			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Validate(new() { Id = "a", Title = "x" }, finding, show: true)).Message);
 	}
 
+	[Fact]
+	public void AFindingKeepsItsPointsAndPlainText_WithinTheirLimits() {
+		AgentFindingPoint Point(string head, string? mark = null, IReadOnlyList<AgentFindingPoint>? points = null) =>
+			new() { Head = head, Text = $" {head} in full. ", Mark = mark, Points = points };
+		AgentFinding Pinned(AgentFindingRequest request) =>
+			((AgentBlockOperation.Pin)AgentBlockRules.Pin(request, null, NoFiles())).Block.Finding!;
+		string Refused(IReadOnlyList<AgentFindingPoint?> points) =>
+			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = "T", Points = points }, null, NoFiles())).Message;
+
+		var finding = Pinned(new() {
+			Id = "a",
+			Title = "T",
+			Say = " Plain words. ",
+			Points = [Point("Where", "fix", [Point("Deeper", points: [Point("Deepest")])]) with { Where = " src/A.cs:3 " }],
+		});
+		var empty = Pinned(new() { Id = "a", Title = "T", Say = " ", Points = [] });
+
+		Assert.Equal("Plain words.", finding.Say);
+		var point = Assert.Single(finding.Points!);
+		Assert.Equal(("Where", "Where in full.", "src/A.cs:3", "fix"), (point.Head, point.Text, point.Where, point.Mark));
+		Assert.Equal("Deepest", point.Points![0].Points![0].Head);
+		Assert.Equal((null, null), (empty.Say, empty.Points));
+		Assert.Equal("points[0].points[0].points[0].points is a level 4 list; points nest at most 3 levels.",
+			Refused([Point("1", points: [Point("2", points: [Point("3", points: [Point("4")])])])]));
+		Assert.Equal("points has 21 items; the limit is 20.", Refused([.. Enumerable.Range(0, 21).Select(index => Point($"{index}"))]));
+		Assert.Equal("points[0].mark must be unverified, gap, fix.", Refused([Point("Odd", "maybe")]));
+		Assert.Equal("points[0].head is required.", Refused([Point(" ")]));
+		Assert.Equal("points[0].text is required.", Refused([Point("Head") with { Text = " " }]));
+		Assert.Equal("points[1] must not be null.", Refused([Point("Head"), null]));
+	}
+
+	[Fact]
+	public void AFindingSavedWithOnlyItsDetail_StillReads_AndPointsRoundTrip() {
+		var saved = System.Text.Json.JsonSerializer.Deserialize(
+			"""{"id":"a","title":"T","finding":{"detail":"why"}}""", AgentBlockJson.Default.AgentBlock)!;
+		var block = new AgentBlock { Id = "b", Title = "T", Finding = new() { Points = [new() { Head = "H", Text = "Body", Points = [new() { Head = "I", Text = "In" }] }] } };
+		var read = System.Text.Json.JsonSerializer.Deserialize(
+			System.Text.Json.JsonSerializer.Serialize(block, AgentBlockJson.Default.AgentBlock), AgentBlockJson.Default.AgentBlock)!;
+
+		Assert.Equal(("why", null, null), (saved.Finding!.Detail, saved.Finding.Say, saved.Finding.Points));
+		Assert.Equal("In", read.Finding!.Points![0].Points![0].Text);
+	}
+
 	[Theory]
 	[InlineData("mcp__weavie__pinFinding", true)]
 	[InlineData("mcp__weavie__updateBlock", true)]

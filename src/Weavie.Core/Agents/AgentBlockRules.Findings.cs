@@ -5,6 +5,9 @@ public static partial class AgentBlockRules {
 	/// <summary>The MCP tool that pins a finding.</summary>
 	public const string PinTool = "pinFinding";
 
+	/// <summary>The marks a finding's point can carry.</summary>
+	public static readonly IReadOnlyList<string> FindingMarks = ["unverified", "gap", "fix"];
+
 	/// <summary>
 	/// Validates a pin against the conversation's current block with that id, and its call path against the files it
 	/// cites through <paramref name="reads"/>; a finding has no length limit.
@@ -24,12 +27,30 @@ public static partial class AgentBlockRules {
 			Id = request.Id,
 			Title = title,
 			Finding = new AgentFinding {
+				Say = string.IsNullOrWhiteSpace(request.Say) ? null : request.Say.Trim(),
+				Points = request.Points is { } points ? Points(points, "points", 1) : null,
 				Detail = string.IsNullOrWhiteSpace(request.Detail) ? null : request.Detail,
 				Path = request.Path is { } path ? CallPath(path, reads) : null,
 				Chart = request.Chart is { } chart ? Chart(chart) : null,
 				Table = request.Table is { } table ? Table(table) : null,
 			},
 		}, change);
+	}
+
+	// A point's head and place are short like any block text; its text, like the detail, has no limit.
+	private static IReadOnlyList<AgentFindingPoint>? Points(IReadOnlyList<AgentFindingPoint?> points, string path, int depth) {
+		if (depth > AgentBlockLimits.FindingDepth) Refuse($"{path} is a level {depth} list; points nest at most {AgentBlockLimits.FindingDepth} levels.");
+		var items = Items(points, AgentBlockLimits.FindingPoints, path);
+		return items.Count == 0 ? null : [.. items.Select((point, index) => {
+			string at = $"{path}[{index}]";
+			return new AgentFindingPoint {
+				Head = Name(point.Head, at + ".head"),
+				Text = string.IsNullOrWhiteSpace(point.Text) ? Fail<string>($"{at}.text is required.") : point.Text.Trim(),
+				Where = Text(point.Where, at + ".where") is { Length: > 0 } where ? where : null,
+				Mark = point.Mark is null ? null : OneOf(point.Mark, FindingMarks, at + ".mark"),
+				Points = point.Points is { } sub ? Points(sub, at + ".points", depth + 1) : null,
+			};
+		})];
 	}
 
 	// Each frame is checked against its line, and keeps the lines around it as the file holds them now.

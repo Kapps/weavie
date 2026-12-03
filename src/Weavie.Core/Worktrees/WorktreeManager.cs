@@ -94,27 +94,30 @@ public sealed class WorktreeManager {
 		return (record, true);
 	}
 
-	// Git's own rule for a branch named without its remote: one remote holds it, or checkout.defaultRemote picks among several.
+	// Git's own rule for a branch named without its remote: checkout.defaultRemote when it holds it, else the one remote that does.
 	private async Task<string> RemoteHoldingAsync(string branch, CancellationToken ct) {
+		async Task<bool> HoldsAsync(string remote) =>
+			await _git.RemoteBranchCommitAsync(_repositoryRoot, remote, branch, ct).ConfigureAwait(false) is not null;
+
+		var remotes = await _git.ListRemotesAsync(_repositoryRoot, ct).ConfigureAwait(false);
+		string preferred = await _git.GetCheckoutDefaultRemoteAsync(_repositoryRoot, ct).ConfigureAwait(false);
+		if (remotes.Contains(preferred, StringComparer.Ordinal) && await HoldsAsync(preferred).ConfigureAwait(false)) {
+			return preferred;
+		}
+
 		List<string> holders = [];
-		foreach (string remote in await _git.ListRemotesAsync(_repositoryRoot, ct).ConfigureAwait(false)) {
-			if (await _git.RemoteBranchCommitAsync(_repositoryRoot, remote, branch, ct).ConfigureAwait(false) is not null) {
+		foreach (string remote in remotes.Where(r => r != preferred)) {
+			if (await HoldsAsync(remote).ConfigureAwait(false)) {
 				holders.Add(remote);
 			}
 		}
 
-		switch (holders) {
-			case [string only]:
-				return only;
-			case []:
-				throw new InvalidOperationException($"Branch '{branch}' doesn't exist here or on a remote; pick an existing branch or create a new one.");
-		}
-
-		string preferred = await _git.GetCheckoutDefaultRemoteAsync(_repositoryRoot, ct).ConfigureAwait(false);
-		return holders.Contains(preferred, StringComparer.Ordinal)
-			? preferred
-			: throw new InvalidOperationException(
-				$"Branch '{branch}' is on several remotes ({string.Join(", ", holders)}); set git's checkout.defaultRemote to the one to use.");
+		return holders switch {
+			[string only] => only,
+			[] => throw new InvalidOperationException($"Branch '{branch}' doesn't exist here or on a remote; pick an existing branch or create a new one."),
+			_ => throw new InvalidOperationException(
+				$"Branch '{branch}' is on several remotes ({string.Join(", ", holders)}); set git's checkout.defaultRemote to the one to use."),
+		};
 	}
 
 	// Git owns which branch a worktree has checked out; a record follows it whenever git is asked.

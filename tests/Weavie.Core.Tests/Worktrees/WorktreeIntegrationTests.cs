@@ -178,7 +178,7 @@ public sealed class WorktreeIntegrationTests : IDisposable {
 	// A clone of the test repo whose origin then gains `branch`, one commit past anything the clone has seen.
 	private string CloneThenAddRemoteBranch(string branch, bool fetched) {
 		string clone = _root.Combine("clone");
-		TempGitRepo.Run(_root.Path, "clone", "--quiet", _repo, clone);
+		TempGitRepo.Run(_root.Path, "clone", "--quiet", "--origin", "origin", _repo, clone);
 		// The developer's own git config must not decide tracking or the remote.
 		TempGitRepo.Run(clone, "config", "branch.autoSetupMerge", "true");
 		TempGitRepo.Run(clone, "config", "checkout.defaultRemote", "");
@@ -255,6 +255,17 @@ public sealed class WorktreeIntegrationTests : IDisposable {
 
 		Assert.Null(await _git.RemoteBranchCommitAsync(_repo, _repo, "teammate"));
 		Assert.Equal(tip, await _git.RemoteBranchCommitAsync(_repo, _repo, "main"));
+	}
+
+	[Fact]
+	public async Task Attach_BranchOnTheDefaultRemote_NeverAsksTheOthers() {
+		string clone = CloneThenAddRemoteBranch("teammate", fetched: false);
+		TempGitRepo.Run(clone, "remote", "add", "dead", _root.Combine("missing"));
+		TempGitRepo.Run(clone, "config", "checkout.defaultRemote", "origin");
+
+		var (record, _) = await NewManager(clone).AttachAsync("teammate", "acp");
+
+		Assert.Equal("teammate", await _git.GetCurrentBranchAsync(record.Path));
 	}
 
 	[Fact]

@@ -369,7 +369,7 @@ public sealed partial class GitService : IGitService {
 		}
 
 		await RunCheckedAsync(repositoryDirectory,
-			["fetch", "--no-write-fetch-head", remote, $"+refs/heads/{branch}:refs/remotes/{remote}/{branch}"], ct).ConfigureAwait(false);
+			["fetch", "--no-write-fetch-head", "--", remote, $"+refs/heads/{branch}:refs/remotes/{remote}/{branch}"], ct).ConfigureAwait(false);
 	}
 
 	/// <inheritdoc/>
@@ -377,7 +377,7 @@ public sealed partial class GitService : IGitService {
 		ArgumentException.ThrowIfNullOrEmpty(repositoryDirectory);
 		ArgumentException.ThrowIfNullOrEmpty(remote);
 		ArgumentException.ThrowIfNullOrEmpty(branch);
-		var result = await RunCheckedAsync(repositoryDirectory, ["ls-remote", remote, HeadsPrefix + branch], ct).ConfigureAwait(false);
+		var result = await RunCheckedAsync(repositoryDirectory, ["ls-remote", "--", remote, HeadsPrefix + branch], ct).ConfigureAwait(false);
 		// ls-remote matches the pattern against ref-name tails, so only the row naming exactly this ref counts.
 		string suffix = "\t" + HeadsPrefix + branch;
 		return SplitLines(result.StdOut).FirstOrDefault(row => row.EndsWith(suffix, StringComparison.Ordinal))?[..^suffix.Length];

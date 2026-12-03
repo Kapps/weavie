@@ -9,7 +9,7 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
   request; validate depth, count and marks in the pin rules (§6.1). *Proves it:* `AgentBlockTests`: a fourth
   level, an unknown mark and 21 points are refused; detail-only JSON round-trips; `dotnet build
   src/Weavie.Headless` has no AOT warning.
-- [ ] 2. **Plain-language setting and the two tool schemas.** `agent.findings.plainLanguage`; `tools/list` and
+- [x] 2. **Plain-language setting and the two tool schemas.** `agent.findings.plainLanguage`; `tools/list` and
   the pin check both read it (§6.2, §7). *Proves it:* `RegistryMcpTests.Blocks`: `say` listed and required only
   when on; a pin without it refused when on, kept when off.
 - [ ] 3. **`readSession` text** for `say` and points (§6.5). *Proves it:* `AgentTranscriptTests`.

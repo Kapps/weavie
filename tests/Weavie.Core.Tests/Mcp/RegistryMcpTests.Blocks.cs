@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Weavie.Core.Agents;
+using Weavie.Core.Configuration;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Mcp;
 using Xunit;
@@ -43,6 +44,47 @@ public sealed partial class RegistryMcpTests {
 	}
 
 	[Fact]
+	public async Task PinFinding_ListsAndRequiresSay_OnlyWithPlainLanguageFindingsOn() {
+		using var store = NewStore();
+		await using var server = TestMcp.Server(Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store);
+		server.Start();
+		await using var pane = server.CreateGrant(() => null);
+		pane.Blocks.Bind(_ => null, _ => null);
+		async Task<(string[] Properties, string[] Required, int Depth)> Schema() {
+			using var tools = JsonDocument.Parse(await ListAsync(server, pane.Credential.Token));
+			var schema = tools.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
+				.Single(tool => tool.GetProperty("name").GetString() == "pinFinding").GetProperty("inputSchema");
+			int depth = 0;
+			for (var points = schema.GetProperty("properties").GetProperty("points"); ; depth++) {
+				if (!points.GetProperty("items").GetProperty("properties").TryGetProperty("points", out var deeper)) break;
+				points = deeper;
+			}
+			return ([.. schema.GetProperty("properties").EnumerateObject().Select(property => property.Name)],
+				[.. schema.GetProperty("required").EnumerateArray().Select(name => name.GetString()!)], depth + 1);
+		}
+		const string Plain = """{"id":"a","title":"It races.","points":[{"head":"Where","text":"In the save path.","mark":"gap"}]}""";
+
+		var (offProperties, offRequired, offDepth) = await Schema();
+		using var keptOff = await CallToolAsync(server, pane.Credential.Token, "pinFinding", Plain);
+		using var saidOff = await CallToolAsync(server, pane.Credential.Token, "pinFinding", """{"id":"b","title":"It races.","say":"Two saves can overlap."}""");
+		store.Set(AgentSettings.PlainLanguageFindings, JsonDocument.Parse("true").RootElement);
+		var (onProperties, onRequired, _) = await Schema();
+		using var refused = await CallToolAsync(server, pane.Credential.Token, "pinFinding", Plain);
+
+		Assert.DoesNotContain("say", offProperties);
+		Assert.Equal(["id", "title"], offRequired);
+		Assert.Equal(AgentBlockLimits.FindingDepth, offDepth);
+		Assert.Contains("points", offProperties);
+		var kept = Assert.IsType<AgentBlockOperation.Pin>(pane.Blocks.Take(ToolText(keptOff), null));
+		Assert.Equal(("Where", "gap"), (kept.Block.Finding!.Points![0].Head, kept.Block.Finding.Points[0].Mark));
+		Assert.Equal("Two saves can overlap.", Assert.IsType<AgentBlockOperation.Pin>(pane.Blocks.Take(ToolText(saidOff), null)).Block.Finding!.Say);
+		Assert.Contains("say", onProperties);
+		Assert.Equal(["id", "title", "say"], onRequired);
+		Assert.True(refused.RootElement.GetProperty("result").GetProperty("isError").GetBoolean());
+		Assert.Contains("pinFinding requires 'say': the finding in a few plain spoken sentences.", ToolText(refused), StringComparison.Ordinal);
+	}
+
+	[Fact]
 	public async Task PinFinding_TellsTheAgentNotToRestateIt_AndSaysWhenItReplaced() {
 		using var store = NewStore();
 		await using var server = TestMcp.Server(Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store);
@@ -74,7 +116,7 @@ public sealed partial class RegistryMcpTests {
 		using (var tools = JsonDocument.Parse(await ListAsync(server, pane.Credential.Token))) {
 			var schema = tools.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
 				.Single(tool => tool.GetProperty("name").GetString() == "pinFinding").GetProperty("inputSchema").GetProperty("properties");
-			Assert.Equal(["id", "title", "detail", "change", "path", "chart", "table"], schema.EnumerateObject().Select(property => property.Name));
+			Assert.Equal(["id", "title", "points", "detail", "change", "path", "chart", "table"], schema.EnumerateObject().Select(property => property.Name));
 			Assert.Equal(["kind", "x", "series"], schema.GetProperty("chart").GetProperty("required").EnumerateArray().Select(name => name.GetString()));
 		}
 

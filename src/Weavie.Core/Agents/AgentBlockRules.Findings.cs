@@ -10,15 +10,17 @@ public static partial class AgentBlockRules {
 
 	/// <summary>
 	/// Validates a pin against the conversation's current block with that id, and its call path against the files it
-	/// cites through <paramref name="reads"/>; a finding has no length limit.
+	/// cites through <paramref name="reads"/>; a finding has no length limit. <paramref name="sayRequired"/> refuses a
+	/// pin without its plain spoken sentences.
 	/// </summary>
-	public static AgentBlockOperation Pin(AgentFindingRequest request, AgentBlock? current, WalkthroughReads reads) {
+	public static AgentBlockOperation Pin(AgentFindingRequest request, AgentBlock? current, WalkthroughReads reads, bool sayRequired) {
 		ArgumentNullException.ThrowIfNull(request);
 		ArgumentNullException.ThrowIfNull(reads);
 		Id(request.Id, "id");
 		if (current is { Finding: null }) Refuse($"'{request.Id}' is a {current.Kind} you showed; pin the finding under another id.");
 		string title = request.Title.Trim();
 		if (title.Length == 0) Refuse($"{PinTool} requires a 'title'.");
+		if (sayRequired && string.IsNullOrWhiteSpace(request.Say)) Refuse($"{PinTool} requires 'say': the finding in a few plain spoken sentences.");
 		string? change = current is not null && Text(request.Change, "change") is { Length: > 0 } given ? given : null;
 		if (current is not null && change is null) {
 			Refuse($"Finding '{request.Id}' is already pinned, so this pin replaces it. Say what changed in one sentence in 'change'; the user reads it where you pinned again.");

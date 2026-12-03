@@ -205,6 +205,17 @@ public static class CoreSettings {
 		});
 
 		registry.Register(new SettingDefinition {
+			Key = AgentSettings.PlainLanguageFindings,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Machine,
+			Description = "Have agents give each finding in a few plain spoken sentences, without code names or symbols, so Play reads it "
+				+ "cleanly. It adds a required field to the finding tool, which an agent learns when its session starts.",
+			Aliases = ["plain language findings", "plain findings", "spoken findings", "play findings", "word stream", "say"],
+			Apply = ApplyMode.NextSession,
+			Default = false,
+		});
+
+		registry.Register(new SettingDefinition {
 			Key = AgentSettings.AdhdReader,
 			Kind = SettingKind.Bool,
 			Owner = SettingOwner.Machine,

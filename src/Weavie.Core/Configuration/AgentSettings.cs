@@ -23,6 +23,9 @@ public static class AgentSettings {
 	/// <summary>Asks the agent, in each prompt, to pin what it finds.</summary>
 	public const string PinFindings = "agent.pinFindings";
 
+	/// <summary>Has agents give each finding in plain spoken sentences, which the user can play one word at a time.</summary>
+	public const string PlainLanguageFindings = "agent.findings.plainLanguage";
+
 	/// <summary>Tells the agent, in each prompt, that its reader has ADHD and needs brief, plain writing.</summary>
 	public const string AdhdReader = "agent.adhdReader";
 

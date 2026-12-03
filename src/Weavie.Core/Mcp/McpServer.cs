@@ -48,7 +48,8 @@ public sealed partial class McpServer : IAsyncDisposable {
 	private readonly IWorkflowRegistry _workflows;
 	private readonly IScriptRegistry _scripts;
 	private readonly string _toolsListJson;
-	private readonly string _paneToolsListJson;
+	// The pane tools before pinFinding, whose schema follows a setting; null without the registry.
+	private readonly string? _paneToolsPrefix;
 	private readonly IReadOnlyList<McpPrompt> _prompts;
 	private readonly SemaphoreSlim _sendLock = new(1, 1);
 
@@ -122,7 +123,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 				LayoutToolEntries, CommandToolEntries, ThemeToolEntries,
 			]);
 		_toolsListJson = "{\"tools\":[" + entries + "]}";
-		_paneToolsListJson = registry is null ? _toolsListJson : "{\"tools\":[" + entries + "," + BlockToolEntries + "," + FindingToolEntry + "," + WalkthroughToolEntries + "]}";
+		_paneToolsPrefix = registry is null ? null : "{\"tools\":[" + entries + "," + BlockToolEntries + "," + WalkthroughToolEntries + ",";
 		IdeName = ideName;
 	}
 
@@ -307,7 +308,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 					await responder.SendResultAsync(idRaw, "{}", ct).ConfigureAwait(false);
 					break;
 				case "tools/list":
-					await responder.SendResultAsync(idRaw, grant.Channel.Bound ? _paneToolsListJson : _toolsListJson, ct).ConfigureAwait(false);
+					await responder.SendResultAsync(idRaw, grant.Channel.Bound && _paneToolsPrefix is { } pane ? pane + FindingToolEntry + "]}" : _toolsListJson, ct).ConfigureAwait(false);
 					break;
 				case "tools/call":
 					call = BeginCall(grant, responder.Client, idRaw, ct); {

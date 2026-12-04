@@ -60,6 +60,8 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		Assert.IsType<ConnectorCallSuccess>(await Call(Echo, "{}"));
 	}
 
+	// Flaked 2026-12-04 on linux (PR CI https://github.com/Kapps/weavie/actions/runs/47436925847): the deadline fired inside a
+	// status read, not the poll delay, and escaped as the generic limit error; ReadyAsync now names the last read for both.
 	[Fact]
 	public async Task FailsAtTheDeadlineWhileStillConnecting() {
 		State("""{"connectingPolls":100000}""");
@@ -279,6 +281,24 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 
 		Assert.Equal("Fake ACP asked to run fake: echo once the call was over; Weavie refused it.", failure.Detail);
 		Assert.Equal(["permission s1 allow", "permission s1 reject"], Log().Where(line => line.StartsWith("permission", StringComparison.Ordinal)));
+	}
+
+	[Fact]
+	public async Task ADeadlineInsideAStatusRead_NamesTheConnectorStillConnecting() {
+		using var limit = new CancellationTokenSource();
+		using var arguments = JsonDocument.Parse("{}");
+		int reads = 0;
+		Task<IReadOnlyList<ConnectorServer>> Status(CancellationToken token) {
+			if (++reads == 1) return Task.FromResult<IReadOnlyList<ConnectorServer>>([new("fake", ConnectorState.Connecting, "", "mcp__fake__")]);
+			limit.Cancel();
+			return Task.FromCanceled<IReadOnlyList<ConnectorServer>>(token);
+		}
+
+		var failure = await Assert.ThrowsAsync<ConnectorException>(() => AcpConnectorTurn.ReadyAsync(
+			new AcpConnectorProfile("Fake ACP", new InferenceProviderProfile { Model = "haiku", Effort = "low", FastMode = InferenceFastMode.Inherit }, ClaudeConnectorDialect.Instance),
+			new ConnectorCallRequest(Echo, arguments.RootElement.Clone(), TimeSpan.FromSeconds(1)), Status, limit.Token, CancellationToken.None));
+
+		Assert.Equal("Connector 'fake' was still connecting after 1 s.", failure.Message);
 	}
 
 	[Fact]

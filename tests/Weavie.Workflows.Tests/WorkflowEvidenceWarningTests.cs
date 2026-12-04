@@ -93,6 +93,23 @@ public sealed class WorkflowEvidenceWarningTests {
 		Assert.True(warning.IsWarning);
 		Assert.Equal("stages[0].then.choices.approve", warning.Path);
 		Assert.Contains("\"approve\" has no description", warning.Message, StringComparison.Ordinal);
+		var nested = WorkflowReader.Read("""
+			id: nested
+			description: a described choice nested in a group
+			stages:
+			  - id: group
+			    stages:
+			      - id: check
+			        run: { prompt: Check it. }
+			        outputs: { note: text }
+			        then:
+			          ask: Is it ready?
+			          choices:
+			            approve: { then: done }
+			            revise: { then: check, description: It needs work. }
+			""", "nested");
+		var inner = Assert.Single(nested.Diagnostics);
+		Assert.Equal(("stages[0].stages[0].then.choices.approve", 12), (inner.Path, inner.Position.Line));
 		Assert.Empty(WorkflowReader.Read(Choices("yes: done").Replace("revise: {", "no: {", StringComparison.Ordinal), "evidence").Diagnostics);
 		Assert.Empty(WorkflowReader.Read(Choices("approve: done").Replace("    then:", "    then:\n      by: user", StringComparison.Ordinal), "evidence").Diagnostics);
 	}

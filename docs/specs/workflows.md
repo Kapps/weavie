@@ -29,7 +29,7 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
   Answer, Resume, Jump to Stage, and Cancel as commands taking the run id. The user answers a question by telling the
   agent, which runs `weavie.workflow.answer` with the question's number.
 - **Decisions** — answered by the decision provider (`by: model`) or the user (`by: user`); a model `then` decision sees its
-  question, the stage's outputs, and the agent's summary, and an `if` only its question. A low-confidence, refused, failed, or invalid model answer, or a
+  question, the stage's outputs, and the agent's summary, and an `if` sees its question without them. A low-confidence, refused, failed, or invalid model answer, or a
   `limit` reached, puts the same question to the user. The agent puts every question to the user, opening the main
   item it is about unless `workflow.openReviewItem` is off.
 - **UI** — the session list's status line shows `<stage> · <activity or run state>`; a run waiting on the user's
@@ -372,7 +372,7 @@ process marks the run stalled. Workflow-declared event triggers are deferred.
 
 The agent calls `completeStage(outputs, summary)` or `failStage(reason)`. Calls carry no run or stage id: they arrive on
 the session's own registry endpoint, which identifies the run by construction. The summary is required: a few
-sentences on what the stage did and found, which the following model decision reads.
+sentences on what the stage did and found, which the stage's own model `then` decision reads.
 
 ```mermaid
 flowchart LR

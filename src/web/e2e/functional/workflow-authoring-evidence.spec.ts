@@ -18,7 +18,9 @@ stages:
     outputs: { document: files, directory: text }
     then:
       ask: Does README.md describe the release notes?
-      choices: { accept: accepted, revise: review }
+      choices:
+        accept: { then: accepted, description: It describes the release notes. }
+        revise: { then: review, description: It does not describe them. }
   - id: accepted
     run: { prompt: The release notes were accepted. }
 `;

@@ -20,9 +20,13 @@ public sealed class AcpSideForkTests {
 
 		var answer = await fixture.WaitForMessageAsync(message =>
 			message.Type == "item-completed" && message.Text == "echo: next side prompt");
-		// Each aside settles independently; the next answer does not acknowledge the interrupted fork.
-		await fixture.WaitForMessageAsync(message => message.Type == "side-conversation-failed"
+		// Each aside settles independently: the interrupted fork stops its unsent prompt, and ends when it cannot open.
+		await fixture.WaitForMessageAsync(message => message.Type == "turn-completed" && message.Status == "cancelled"
 			&& message.ConversationId == first.ConversationId);
+		if (authenticationRequired) {
+			await fixture.WaitForMessageAsync(message => message.Type == "side-conversation-failed"
+				&& message.ConversationId == first.ConversationId);
+		}
 		Assert.DoesNotContain(fixture.Messages, message => message.ConversationId != first.ConversationId
 			&& message.Text == "early fork update");
 		Assert.NotEqual(first.ConversationId, answer.ConversationId);
@@ -31,5 +35,9 @@ public sealed class AcpSideForkTests {
 			&& message.ConversationId == answer.ConversationId);
 		string prompt = Assert.Single(File.ReadAllLines(Path.Combine(fixture.FakeAcpStateDirectory, "prompts.log")).Skip(1));
 		Assert.EndsWith(":next side prompt", prompt, StringComparison.Ordinal);
+		if (authenticationRequired) return;
+		fixture.ReplyAside(first.ConversationId!, "after interrupt");
+		await fixture.WaitForMessageAsync(message => message.ConversationId == first.ConversationId
+			&& message.Type == "item-completed" && message.Text == "echo: after interrupt");
 	}
 }

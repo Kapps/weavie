@@ -93,6 +93,25 @@ public sealed class AcpWalkthroughTests {
 	}
 
 	[Fact]
+	public async Task StopAsideWhileItOpensStopsItsPromptAndLeavesItReplyable() {
+		await using var fixture = AcpAgentSessionFixture.Create(allowAllPermissions: true, persistedSessionId: null);
+		await fixture.StartAsync();
+		File.WriteAllText(Path.Combine(fixture.Workspace, "hold-open"), string.Empty);
+		fixture.AskAside("hold");
+		string side = (await fixture.WaitForMessageAsync(message => message.Type == "side-conversation-started")).ConversationId!;
+		await AcpLiveReplacementTests.WaitForFileAsync(fixture.Workspace, "open-started", string.Empty);
+
+		fixture.Session.StopAside(side);
+		await fixture.WaitForMessageAsync(message => message.Type == "turn-completed" && message.ConversationId == side && message.Status == "cancelled");
+		File.WriteAllText(Path.Combine(fixture.Workspace, "release-open"), string.Empty);
+		fixture.ReplyAside(side, "after stop");
+
+		await fixture.WaitForMessageAsync(message => message.ConversationId == side && message.Text == "echo: after stop");
+		Assert.DoesNotContain(fixture.Messages, message => message.Type is "error" or "side-conversation-failed");
+		Assert.DoesNotContain(File.ReadAllLines(Path.Combine(fixture.FakeAcpStateDirectory, "prompts.log")), line => line.EndsWith(":hold", StringComparison.Ordinal));
+	}
+
+	[Fact]
 	public async Task AWalkthroughsCodeLeavesWithIt_OnClearAndRewind_AndComesBackOnRestore() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
 		File.WriteAllText(Path.Combine(fixture.Workspace, "A.cs"), Code);

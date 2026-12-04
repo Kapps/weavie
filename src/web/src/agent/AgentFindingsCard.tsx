@@ -17,18 +17,24 @@ import { conversationSelections } from "./composer-store";
 import { findingHasBody, showFindingRow, shownIndex, unseenFindingRow } from "./finding-navigation";
 import { bindFindingTarget } from "./finding-target";
 import { agentPaneModel } from "./pane-store";
-import { playText, stopPlayingIn } from "./word-player";
+import { playText, proseText, stopPlayingIn } from "./word-player";
 import "./agent-findings.css";
 
 const COMMENT = "Comment on Finding";
 const PLAY = "Play Finding";
 
-/** What Play reads for a finding: its title, then its plain sentences, or else each point's head and text in order. */
-export function findingSpeech(block: AgentBlock): string {
+/**
+ * What Play reads for a finding: its title, then its plain sentences, or else each point's head and text in order
+ * and the prose of its rendered `detail`.
+ */
+export function findingSpeech(block: AgentBlock, detail: Element | null): string {
   const points = (list: readonly AgentFindingPoint[] | null | undefined): string[] =>
     (list ?? []).flatMap((point) => [`${point.head}.`, point.text, ...points(point.points)]);
   const finding = block.finding;
-  return [block.title, ...(finding?.say ? [finding.say] : points(finding?.points))].join(" ");
+  const body = finding?.say
+    ? [finding.say]
+    : [...points(finding?.points), ...(detail ? [proseText(detail)] : [])];
+  return [block.title, ...body].join(" ");
 }
 const STEPS = [
   {
@@ -124,7 +130,8 @@ export function AgentFindingsCard(props: {
     const block = record()?.block;
     const head = card?.querySelector<HTMLElement>(".agent-card-head");
     if (block === undefined || head == null) return false;
-    if (!playText(card!, head, findingSpeech(block), agentDisplay().playbackWordsPerMinute))
+    const detail = card!.querySelector(".agent-finding-detail > .agent-markdown");
+    if (!playText(card!, head, findingSpeech(block, detail), agentDisplay().playbackWordsPerMinute))
       return false;
     // Played without plain sentences, so code names were read as written: the host may offer the setting.
     if (!block.finding?.say)

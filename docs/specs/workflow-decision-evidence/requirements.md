@@ -59,7 +59,8 @@ As a workflow user, I want to know when a decision cannot examine all its refere
 As a workflow author, I want to know exactly what evidence a decision receives.
 
 - When a model decides, Weavie shall supply its question, referenced values and file contents, stage output
-  values, and completion summary under the existing context rules, including feedback propagation.
+  values, and completion summary under the existing context rules, including feedback propagation. An `if`,
+  asked before its stage runs, has no output values or summary.
 - Unless `ask` explicitly references a `files` value, Weavie shall not read file contents. Literal paths,
   paths assembled from text values, unreferenced file outputs, URLs, and document links shall not trigger reads.
 - When constructing decision context, Weavie shall not add the conversation transcript, scan the workspace,

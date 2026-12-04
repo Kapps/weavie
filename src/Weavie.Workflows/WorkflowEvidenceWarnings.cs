@@ -6,8 +6,8 @@ internal static partial class WorkflowEvidenceWarnings {
 	public static void CheckQuestion(WorkflowQuestion question, string path, bool seesOutputs, WorkflowCheck check) {
 		if (question.By != WorkflowAnswerer.Model) return;
 		if (!seesOutputs && !question.Ask.References.Any()) {
-			check.Warn(path, "the model answering this has no tools and sees only its question, referenced values and file contents, "
-				+ "stage output values, and completion summary with feedback; reference the evidence it needs with {{…}}");
+			check.Warn(path, "the model answering this has no tools or conversation history, and this question references no value; "
+				+ "reference the evidence it needs with {{…}}");
 		}
 
 		// Placeholders preserve composed paths without interpreting runtime values or reparsing templates.
@@ -15,6 +15,15 @@ internal static partial class WorkflowEvidenceWarnings {
 		if (Tokens().Matches(text).Any(match => match.Groups["local"].Success && LooksLikePath(match.Value))) {
 			check.Warn(path, "path-like text in this question does not supply file contents; use a complete reference to a files "
 				+ "input or output when its contents are needed. Literal paths and suffixes on references are not read");
+		}
+	}
+
+	// yes and no answer the question as asked; any other label is only a name until it is described.
+	public static void CheckChoices(WorkflowThen.Decide decide, string path, WorkflowCheck check) {
+		if (decide.Question.By != WorkflowAnswerer.Model || decide.Choices.All(c => c.Name is "yes" or "no")) return;
+		foreach (var choice in decide.Choices.Where(c => string.IsNullOrWhiteSpace(c.Description))) {
+			check.Warn($"{path}.{choice.Name}", $"choice \"{choice.Name}\" has no description, so the model must guess from the label "
+				+ "which answer to the question it stands for; describe what makes it the answer");
 		}
 	}
 

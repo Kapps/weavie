@@ -100,11 +100,13 @@ internal sealed partial class WorkflowTransitions {
 			return AskUser(run, $"the decision failed ({error})");
 		}
 
+		// An if is asked before its stage runs, so the run's summary describes another stage.
+		string summary = kind == WorkflowDecisionKind.If ? "" : run.Summary;
 		return new WorkflowStep(
 			run with { Phase = WorkflowPhase.Deciding },
 			[new WorkflowEffect.Decide(new WorkflowDecisionPlan(
 				rendered, [.. choices], new Dictionary<string, string>(outputs),
-				run.Note.Length == 0 ? run.Summary : Join(run.Summary, $"User feedback: {run.Note}"),
+				run.Note.Length == 0 ? summary : Join(summary, $"User feedback: {run.Note}"),
 				paths, Files(run), question.Confidence ?? environment.DecisionConfidence()))]);
 	}
 

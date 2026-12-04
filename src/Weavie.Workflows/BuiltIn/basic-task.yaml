@@ -36,8 +36,8 @@ stages:
         then:
           ask: Does {{review.report}} list any finding that is still open?
           choices:
-            clean: done
-            fix: address
+            clean: { then: done, description: "No finding is still open." }
+            fix: { then: address, description: "At least one finding is still open." }
 
       - id: address
         run:
@@ -58,8 +58,8 @@ stages:
         then:
           ask: Does {{recheck.report}} list a bug or warn finding that is still open?
           choices:
-            clean: done
-            fix: address
+            clean: { then: done, description: "No bug or warn finding is still open." }
+            fix: { then: address, description: "At least one bug or warn finding is still open." }
           limit: 1
 
   - id: draft-pr

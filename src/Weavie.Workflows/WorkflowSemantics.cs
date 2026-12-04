@@ -85,6 +85,7 @@ internal static class WorkflowSemantics {
 
 				CheckQuestion(definition, stage, decide.Question, Field.Then, $"{path}.then", check);
 				WorkflowEvidenceWarnings.CheckOutputs(definition, stage, decide.Question, $"{path}.then.ask", check);
+				WorkflowEvidenceWarnings.CheckChoices(decide, $"{path}.then.choices", check);
 				break;
 		}
 

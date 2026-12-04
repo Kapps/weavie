@@ -59,7 +59,7 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
   *Result:* with the first wording ("points are separate things to know") Claude folded separate findings into
   points on the catch-up question: 6.8 findings a run against the old tool's 9.3 on the same day, with four key
   findings carried nowhere. The tool now says what points are for (what stands behind the title) and that a point
-  shows as a few words until opened. With it Claude pins 10.0 a run and one key finding of 51 is carried nowhere,
-  Codex is unchanged (8.5 against 7.5), and neither loses anything on the numbers and code questions. The catch-up
+  shows as a few words until opened. With it Claude pins 10.0 a run and one finding of 56 is carried nowhere,
+  Codex is unchanged (8.5 against 7.5), and Claude loses nothing on the numbers and code questions. The catch-up
   question is date-bound ("two weeks") and one arm's runs spread from 3 to 11 findings, so its arms are compared
   over eight runs made on one day.

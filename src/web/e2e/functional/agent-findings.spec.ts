@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { expectRevealed, runCommand } from "../harness/actions";
+import { animationsFinished } from "../harness/animation-frames";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
@@ -560,9 +561,7 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   await draft.fill("kept draft");
   // The card's body opens over a transition; the rows are still only once it has run.
   await expect(card.locator("[data-finding-point]")).toBeVisible();
-  await card.evaluate((element) =>
-    Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
-  );
+  await animationsFinished(card);
   const before = await boxes();
 
   const listening = listen(page, ".agent-finding .agent-play-band", 1500);

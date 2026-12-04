@@ -1,5 +1,6 @@
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { runCommand } from "../harness/actions";
+import { heardWords } from "../harness/agent-pane";
 import { expect, test } from "../harness/fixtures";
 
 test("a BTW at rest plays its latest reply from beside Reply, in its card, by command and in its tab", async ({
@@ -25,21 +26,7 @@ test("a BTW at rest plays its latest reply from beside Reply, in its card, by co
   await expect(aside.locator("table")).toBeVisible();
   await expect(play).toBeVisible();
 
-  // Every word the band shows, in order, sampled from before the press that starts it.
-  const hearing = page.evaluate(
-    () =>
-      new Promise<string[]>((resolve) => {
-        const seen: string[] = [];
-        const timer = setInterval(() => {
-          const word = document.querySelector(".agent-aside .agent-play-band")?.textContent ?? "";
-          if (word && seen.at(-1) !== word) seen.push(word);
-        }, 5);
-        setTimeout(() => {
-          clearInterval(timer);
-          resolve(seen);
-        }, 3000);
-      }),
-  );
+  const hearing = heardWords(page, ".agent-aside .agent-play-band", 3000);
   const band = row.locator(".agent-play-band");
   const transcript = aside.locator(".agent-aside-transcript");
   const before = await aside.boundingBox();
@@ -54,7 +41,7 @@ test("a BTW at rest plays its latest reply from beside Reply, in its card, by co
   expect(heard).not.toContain("First");
   expect(heard).not.toContain("tabled");
   expect(heard).not.toContain("coded");
-  await page.keyboard.press("Escape");
+  // The stream ended on its own, and the card is as it was.
   await expect(band).toHaveCount(0);
   await expect(transcript).toHaveCSS("opacity", "1");
 
@@ -71,6 +58,16 @@ test("a BTW at rest plays its latest reply from beside Reply, in its card, by co
   await runCommand(page, "Play Results");
   await expect(results.locator(".agent-play-band")).toHaveCount(1);
   await page.keyboard.press("x");
+
+  // With its reply box open the side conversation shows no Play: the command plays Results, and owes it nothing.
+  await row.getByRole("button", { name: "Reply", exact: true }).click();
+  await surface.locator("[data-agent-composer] textarea").focus();
+  await runCommand(page, "Play Results");
+  await expect(results.locator(".agent-play-band")).toHaveCount(1);
+  await page.keyboard.press("x");
+  await aside.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(play).toBeVisible();
+  await expect(band).toHaveCount(0);
 
   // Its tab plays it the same way.
   await aside.getByRole("button", { name: "Open", exact: true }).click();

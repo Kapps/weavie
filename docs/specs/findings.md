@@ -44,8 +44,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   A finding plays its title and its plain sentences, or else each point's head and text; Results plays its prose
   without tables or code; Play Results (`weavie.agent.playResults`, unbound) plays the latest one. A card that
   leaves the page stops its stream. A side conversation at rest has Play beside its Reply button, in its card and
-  its tab: it plays the conversation's latest reply in a band over that row, and Play Results plays it when its
-  open card has focus.
+  its tab: it plays the conversation's latest reply in a band over that row, and Play Results plays it while its
+  open card is the one last pressed or focused and shows Play, and the main Results otherwise.
 - **The plain-language tip.** Playing a finding that has no plain sentences offers, once,
   `agent.findings.plainLanguage`; Turn on sets it for sessions started after.
 - **The reply** follows the cards and does not repeat them.

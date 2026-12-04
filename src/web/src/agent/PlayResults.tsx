@@ -5,29 +5,38 @@ import { CommandIds } from "../commands/types";
 import { AgentRowContext } from "./agent-row-context";
 import { stopPlayingIn } from "./word-player";
 
-/** The Play Results icon: a press, or a play its pane owes `owedId`, runs `play` on the element `card` finds. */
+/** Presses the Play Results button `root` shows; false when it shows none. */
+export function pressPlayResults(root: Element): boolean {
+  const button = root.querySelector<HTMLElement>(".agent-play-results");
+  button?.click();
+  return button !== null;
+}
+
+/** The Play Results icon: a press, or a play its pane owes `owedId`, runs `play` on the element `host` finds. */
 export function PlayResults(props: {
-  owedId: string;
+  /** The entry the Play Results command reveals and then plays; null where the command presses the button. */
+  owedId: string | null;
   /** The element the stream plays in, which takes the stream with it when it leaves the page. */
-  card: (button: HTMLElement) => HTMLElement | null;
-  play: (card: HTMLElement) => void;
+  host: (button: HTMLElement) => HTMLElement | null;
+  play: (host: HTMLElement) => void;
 }): JSX.Element {
   let button: HTMLButtonElement | undefined;
   const row = useContext(AgentRowContext);
-  const card = () => (button && props.card(button)) ?? undefined;
+  const host = () => (button && props.host(button)) ?? undefined;
   const play = () => {
-    const shown = card();
+    const shown = host();
     if (shown) props.play(shown);
   };
-  onCleanup(() => stopPlayingIn(card()));
+  onCleanup(() => stopPlayingIn(host()));
   createEffect(() => {
-    if (button && row?.takePlay(props.owedId)) play();
+    if (button && props.owedId !== null && row?.takePlay(props.owedId)) play();
   });
   return (
     <button
       type="button"
       class="ui-icon-button agent-play-results"
-      title={`Play Results${liveKeyHint(CommandIds.playAgentResults)}`}
+      // The command plays in the pane alone, so only there does the button name its shortcut.
+      title={`Play Results${row === undefined ? "" : liveKeyHint(CommandIds.playAgentResults)}`}
       aria-label="Play Results"
       ref={button}
       onClick={play}

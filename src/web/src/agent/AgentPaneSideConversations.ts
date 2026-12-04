@@ -75,9 +75,10 @@ export function asideReplyBlocked(entry: AgentTranscriptEntry | undefined): stri
   return entry?.asideReplyable === true ? null : `This ${entry?.label ?? "conversation"} is closed`;
 }
 
-/** The reply Play reads for side conversation `entry`: its latest, once it is at rest. */
+/** The reply Play reads for side conversation `entry`: its latest turn's last, once it is at rest. */
 export function asideResult(entry: AgentTranscriptEntry): AgentTranscriptEntry | undefined {
-  return entry.asideActive ? undefined : entry.asideEntries?.findLast(isResult);
+  const last = entry.asideEntries?.findLast((row) => isResult(row) || row.tone === "user");
+  return entry.asideActive || last === undefined || !isResult(last) ? undefined : last;
 }
 
 export function sideConversationEntry(

@@ -1,4 +1,4 @@
-import { type JSX, Show } from "solid-js";
+import { createMemo, type JSX, Show } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { keyHint } from "../commands/key-hint";
 import { CommandIds } from "../commands/types";
@@ -23,12 +23,13 @@ export function AgentAsideReply(props: {
       .join("\n\n");
   };
   // A side conversation at rest plays its latest reply from here, the end of the card, where its reader is.
+  const result = createMemo(() => asideResult(props.entry));
   const play = (): JSX.Element => (
-    <Show when={asideResult(props.entry)}>
+    <Show when={result()}>
       {(result) => (
         <PlayResults
-          owedId={props.entry.id}
-          card={(button) => button.closest(".agent-aside-reply-row")}
+          owedId={null}
+          host={(button) => button.closest(".agent-aside-reply-row")}
           play={(row) => playNestedReply(row, result().id, agentDisplay().playbackWordsPerMinute)}
         />
       )}
@@ -39,7 +40,7 @@ export function AgentAsideReply(props: {
       when={asideReplyBlocked(props.entry) === null}
       fallback={
         <>
-          <Show when={asideResult(props.entry)}>
+          <Show when={result()}>
             <div class="agent-aside-reply-row">{play()}</div>
           </Show>
           <Show when={unsentText()}>

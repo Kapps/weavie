@@ -20,7 +20,7 @@ export function AgentDashboardEntry(props: {
   const collapsed = () => cardCollapsed(props.session, props.entry);
   const blocks = () => (props.entry.asideEntries ?? []) as AgentBlockTranscriptEntry[];
   const toggle = () => setCardCollapsed(props.session, card, !collapsed());
-  const own = ownCardOnFocus(() => ({ session: props.session, card, toggle }));
+  const own = ownCardOnFocus(() => ({ session: props.session, card, toggle, play: null }));
 
   return (
     <AgentCard

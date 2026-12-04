@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { expectRevealed, runCommand } from "../harness/actions";
+import { heardWords } from "../harness/agent-pane";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
@@ -538,23 +539,7 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   const rows = surface.locator(".agent-virtual-row");
   const boxes = () =>
     rows.evaluateAll((all) => all.map((row) => JSON.stringify(row.getBoundingClientRect())));
-  // Every word a band shows, in order, sampled from before the press that starts it.
-  const listen = (selector: string, ms: number) =>
-    page.evaluate(
-      ({ selector, ms }) =>
-        new Promise<string[]>((resolve) => {
-          const seen: string[] = [];
-          const timer = setInterval(() => {
-            const word = document.querySelector(selector)?.textContent ?? "";
-            if (word && seen.at(-1) !== word) seen.push(word);
-          }, 5);
-          setTimeout(() => {
-            clearInterval(timer);
-            resolve(seen);
-          }, ms);
-        }),
-      { selector, ms },
-    );
+  const listen = (selector: string, ms: number) => heardWords(page, selector, ms);
   await draft.fill("kept draft");
   const before = await boxes();
 

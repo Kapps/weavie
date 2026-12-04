@@ -331,7 +331,8 @@ div.agent-card-toggle {
 .agent-aside {
   margin: 10px 14px;
   border-color: color-mix(in srgb, var(--border) 78%, var(--accent));
-  background: color-mix(in srgb, var(--bar) 94%, var(--accent));
+  --agent-aside-bg: color-mix(in srgb, var(--bar) 94%, var(--accent));
+  background: var(--agent-aside-bg);
 }
 
 .editor-agent-view {
@@ -375,7 +376,6 @@ div.agent-card-toggle {
 
 .agent-aside-reply-row {
   display: flex;
-  align-items: center;
   gap: 6px;
   padding: 6px 10px 10px;
 }

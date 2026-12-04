@@ -18,7 +18,6 @@ import { createReadingAnchor } from "./AgentPaneAnchor";
 import { createAgentPaneGesture } from "./AgentPaneGesture";
 import type { createAgentPaneLayout } from "./AgentPaneLayout";
 import type { AgentPaneModel } from "./AgentPaneModel";
-import { asideResult } from "./AgentPaneSideConversations";
 import type { AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { createAgentPaneWheel } from "./AgentPaneWheel";
 import { holdTranscript, withLivePending } from "./AgentTranscriptSnapshot";
@@ -315,21 +314,11 @@ export function createAgentPaneScroll(
     register(CommandIds.agentJumpToTurn, jumpToTurn);
     register(CommandIds.agentJumpToLatest, jumpToLatest);
     register(CommandIds.playAgentResults, () => {
-      // The side conversation the user is in plays its own reply, from its open card.
+      // The side conversation the user is in plays its own reply; with none to play, Results does.
       const owned = ownedTarget<OwnedCard>(cardFocusContext);
-      const aside =
-        owned?.session === model.session && owned.card.kind === "aside"
-          ? model.conversation(owned.card.conversationId)
-          : undefined;
+      if (owned?.session === model.session && owned.play?.()) return true;
       const { entries, latestResultIndex } = model.transcript();
-      const id =
-        aside === undefined
-          ? latestResultIndex === null
-            ? null
-            : entries[latestResultIndex]!.id
-          : asideResult(aside) !== undefined && !model.collapsed(aside)
-            ? aside.id
-            : null;
+      const id = latestResultIndex === null ? null : entries[latestResultIndex]!.id;
       if (id === null) return false;
       revealEntry(id);
       setPlayOwed(id);

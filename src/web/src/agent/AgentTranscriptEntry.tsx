@@ -143,7 +143,7 @@ export function TranscriptEntry(props: {
           <Show when={props.sectionLabel === "Results" && props.entry.conversationId === undefined}>
             <PlayResults
               owedId={props.entry.id}
-              card={(button) => button.closest(".agent-entry")}
+              host={(button) => button.closest(".agent-entry")}
               play={(entry) => playReply(entry, agentDisplay().playbackWordsPerMinute)}
             />
           </Show>

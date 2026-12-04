@@ -62,16 +62,16 @@ public sealed partial class RegistryMcpTests {
 			return ([.. schema.GetProperty("properties").EnumerateObject().Select(property => property.Name)],
 				[.. schema.GetProperty("required").EnumerateArray().Select(name => name.GetString()!)], depth + 1);
 		}
-		const string Plain = """{"id":"a","title":"It races.","points":[{"head":"Where","text":"In the save path.","mark":"gap"}]}""";
+		const string plain = """{"id":"a","title":"It races.","points":[{"head":"Where","text":"In the save path.","mark":"gap"}]}""";
 
 		var (offProperties, offRequired, offDepth) = await Schema();
-		using var keptOff = await CallToolAsync(server, pane.Credential.Token, "pinFinding", Plain);
+		using var keptOff = await CallToolAsync(server, pane.Credential.Token, "pinFinding", plain);
 		using var saidOff = await CallToolAsync(server, pane.Credential.Token, "pinFinding", """{"id":"b","title":"It races.","say":"Two saves can overlap."}""");
 		store.Set(AgentSettings.PlainLanguageFindings, JsonDocument.Parse("true").RootElement);
 		// The running agent was given the tool without 'say', so its pins are still checked against that one.
-		using var stillOff = await CallToolAsync(server, pane.Credential.Token, "pinFinding", Plain.Replace("\"id\":\"a\"", "\"id\":\"c\"", StringComparison.Ordinal));
+		using var stillOff = await CallToolAsync(server, pane.Credential.Token, "pinFinding", plain.Replace("\"id\":\"a\"", "\"id\":\"c\"", StringComparison.Ordinal));
 		var (onProperties, onRequired, _) = await Schema();
-		using var refused = await CallToolAsync(server, pane.Credential.Token, "pinFinding", Plain);
+		using var refused = await CallToolAsync(server, pane.Credential.Token, "pinFinding", plain);
 
 		Assert.DoesNotContain("say", offProperties);
 		Assert.Equal(["id", "title"], offRequired);

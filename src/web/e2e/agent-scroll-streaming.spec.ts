@@ -136,6 +136,8 @@ test("reading while a turn streams keeps the reader still and announces the outp
   expect(await fromBottom(body)).toBeLessThanOrEqual(1);
 });
 
+// Flaked 2026-12-04 on macos (release run https://github.com/Kapps/weavie/actions/runs/47421061678): a scroll's
+// debounced end replayed a stale offset as a reader scroll, re-following and dropping New output; the pane ignores it.
 for (const input of ["trackpad", "native"] as const) {
   test(`small upward ${input} scrolling stays paused while a side conversation streams`, async ({
     page,

@@ -107,6 +107,8 @@ for (const { primaryRunning, prompt } of [
   });
 }
 
+// Flaked 2026-12-04 on windows (release run https://github.com/Kapps/weavie/actions/runs/47421061678): a 420px window
+// left a 32px transcript whose New output pill covered Stop; a taller window keeps the revealed card clear of the pill.
 test("the working line names a side conversation that works while main is idle", async ({
   page,
 }) => {
@@ -116,8 +118,8 @@ test("the working line names a side conversation that works while main is idle",
   await expect(working.locator(".agent-working-label")).toHaveText("Working");
   const card = working.getByRole("button", { name: "BTW" });
   const aside = surface.locator(".agent-aside");
-  await page.setViewportSize({ width: 900, height: 420 });
-  for (const prompt of ["one", "two", "three"]) {
+  await page.setViewportSize({ width: 900, height: 700 });
+  for (const prompt of ["one", "two", "three", "four", "five"]) {
     await submitAcpDraft(surface, prompt);
     await expect(surface).toContainText(`echo: ${prompt}`);
   }

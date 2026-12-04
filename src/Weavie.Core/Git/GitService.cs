@@ -731,7 +731,8 @@ public sealed partial class GitService : IGitService {
 
 	/// <summary>
 	/// Parses <c>git worktree list --porcelain</c> output into <see cref="GitWorktree"/> entries — each a
-	/// block of <c>key value</c> lines separated by blank lines. Pure, so it's testable without a repository.
+	/// block of <c>key value</c> lines separated by blank lines, each path in the platform's own spelling (git writes
+	/// <c>C:/…</c> on Windows). Pure, so it's testable without a repository.
 	/// </summary>
 	public static IReadOnlyList<GitWorktree> ParsePorcelainList(string porcelain) {
 		ArgumentNullException.ThrowIfNull(porcelain);
@@ -779,7 +780,7 @@ public sealed partial class GitService : IGitService {
 			switch (key) {
 				case "worktree":
 					Flush();
-					path = value;
+					path = Path.GetFullPath(value);
 					break;
 				case "HEAD":
 					head = value;

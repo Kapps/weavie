@@ -72,10 +72,12 @@ export function ReviewFileBody(props: {
     if (live !== undefined) props.register.set(path, live);
   };
   const disposeEditor = (): void => {
-    if (live === undefined) return;
-    props.register.clear(path, live);
-    live.dispose();
+    const editor = live;
+    if (editor === undefined) return;
+    // Released first: a teardown that flushes Solid's pending updates re-enters here and finds nothing to dispose.
     live = undefined;
+    props.register.clear(path, editor);
+    editor.dispose();
     setMounted(undefined);
     props.onEditor(undefined);
     liveExists = undefined;

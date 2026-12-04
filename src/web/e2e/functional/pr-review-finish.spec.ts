@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { clickIntoEditor, runCommand } from "../harness/actions";
+import { clickIntoEditor, pressDocumentStart, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { prCard as card, openCommentedFile } from "../harness/pull-request";
 import { jumpToReviewFile, openPullRequest } from "../harness/review";
@@ -15,7 +15,7 @@ async function commentOnLine(
   button: string,
 ): Promise<void> {
   await clickIntoEditor(page);
-  await page.keyboard.press("ControlOrMeta+Home");
+  await pressDocumentStart(page);
   for (let i = 1; i < line; i++) await page.keyboard.press("ArrowDown");
   await runCommand(page, "Comment on Line (Pull Request)");
   const draft = page.locator(".weavie-pr-card-draft");

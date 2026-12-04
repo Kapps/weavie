@@ -2,14 +2,14 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { createAcpSession, setFakeAcpMode, submitAcpDraft } from "../harness/acp-session";
-import { clickIntoEditor, openFile, runCommand } from "../harness/actions";
+import { clickIntoEditor, openFile, pressDocumentStart, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { workflowTool } from "../harness/workflows";
 
 async function askAboutLine(page: Page, line: number, question: string): Promise<void> {
   await clickIntoEditor(page);
-  await page.keyboard.press("ControlOrMeta+Home");
+  await pressDocumentStart(page);
   for (let step = 1; step < line; step += 1) await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Shift+End");
   await page.getByRole("button", { name: "Comment on Selection", exact: true }).click();
@@ -81,7 +81,7 @@ test("an inline reply follows a comment steered into a running turn", async ({ p
   await expect(card.locator(".agent-markdown")).toHaveCount(0);
   // The card grows below the selection, which has not moved, so its toolbar stays for a second question.
   await clickIntoEditor(page);
-  await page.keyboard.press("ControlOrMeta+Home");
+  await pressDocumentStart(page);
   await page.keyboard.press("Shift+End");
   const comment = page.getByRole("button", { name: "Comment on Selection", exact: true });
   await expect(comment).toBeVisible();
@@ -129,6 +129,8 @@ test("a queued comment's card ends when a restart drops the comment", async ({ p
   await expect(card).toHaveCount(0);
 });
 
+// Flaked 2026-11-30 on macos (release run https://github.com/Kapps/weavie/actions/runs/46328363370): ⌘Home is
+// unbound in Monaco on macOS, so ⌘⇧K deleted the typed line, not line 1; the caret moves with pressDocumentStart.
 test("a card stays under its line through edits at that line", async ({ page }) => {
   await createAcpSession(page, "inline-reply-edits");
   await openFile(page, "hello.ts");
@@ -154,13 +156,13 @@ test("a card stays under its line through edits at that line", async ({ page }) 
   await underFirstLine();
 
   await clickIntoEditor(page);
-  await page.keyboard.press("ControlOrMeta+Home");
+  await pressDocumentStart(page);
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
   await page.keyboard.type("// added below");
   await underFirstLine();
 
-  await page.keyboard.press("ControlOrMeta+Home");
+  await pressDocumentStart(page);
   await page.keyboard.press("ControlOrMeta+Shift+k");
   await expect(page.locator(".monaco-editor .view-line").first()).toContainText("// added below");
   await page.keyboard.press("ControlOrMeta+z");
@@ -259,6 +261,8 @@ test("a card folds to its question, takes a follow-up, and answers to its comman
   await expect(card).toHaveCount(0);
 });
 
+// Flaked 2026-11-30 on macos (release run https://github.com/Kapps/weavie/actions/runs/46328363370): ⌘⌫ deletes
+// to the line start on macOS, not a word; the expected text follows the platform's native edit.
 test("review chords pressed in a card's reply box leave the pending change alone", async ({
   page,
   weavie,
@@ -279,7 +283,8 @@ test("review chords pressed in a card's reply box leave the pending change alone
   await expect(reply).toBeFocused();
   await page.keyboard.type("keep typing");
   await page.keyboard.press("ControlOrMeta+Backspace");
-  await expect(reply).toHaveValue("keep ");
+  await expect(reply).toHaveValue(process.platform === "darwin" ? "" : "keep ");
+  await reply.fill("keep");
   // Sending closes the box, so the reply it sent is what shows the chord reached it.
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(card.locator(".agent-markdown").last()).toContainText("echo: keep");

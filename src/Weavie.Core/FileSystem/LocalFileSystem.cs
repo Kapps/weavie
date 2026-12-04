@@ -100,15 +100,11 @@ public sealed class LocalFileSystem : IFileSystem {
 			Directory.CreateDirectory(directory);
 		}
 
-		// Swap a sibling temp file into place: File.Replace is atomic and preserves the destination's
-		// attributes/ACLs; File.Move covers the first-write case where there's no target.
+		// Rename a sibling temp file over the target. Not File.Replace: on Windows it holds the renamed file
+		// exclusively for a moment, so a concurrent reader of the target fails with a sharing violation.
 		string tmp = path + ".tmp";
 		write(tmp);
-		if (File.Exists(path)) {
-			File.Replace(tmp, path, null);
-		} else {
-			File.Move(tmp, path);
-		}
+		File.Move(tmp, path, overwrite: true);
 	}
 
 	/// <inheritdoc/>

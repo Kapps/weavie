@@ -100,6 +100,8 @@ test("a remote session's device state lands on the page's home and its machine s
     const suggestions = setup.getByRole("switch", { name: /Allow suggestions/ });
     await expect(suggestions).toBeChecked();
     await suggestions.click();
+    // Flaked 2026-11-30 on windows (release run https://github.com/Kapps/weavie/actions/runs/46328363370): reading
+    // settings.toml mid-write hit EBUSY, as File.Replace holds the swapped-in file exclusively; writes now rename over it.
     await expect.poll(() => settingsFile(runner.home)).toContain("inference.enabled = false");
     await page.keyboard.press("Escape");
     await expect(setup).toHaveCount(0);

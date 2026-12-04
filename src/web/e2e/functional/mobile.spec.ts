@@ -1232,6 +1232,8 @@ test.describe("landscape media", () => {
     await expect(pane).not.toHaveClass(/\bfullscreen\b/);
   });
 
+  // Flaked 2026-11-30 on macos (release run https://github.com/Kapps/weavie/actions/runs/46328363370): the turn left the pane
+  // rotated but not fullscreen; not root-caused (no reproduction on Linux, the trace shows no cause); nothing changed.
   test("a rotated image fills the screen and pans once zoomed", async ({ page }) => {
     const pane = await open(page, "landscape.png");
     await pane.getByRole("button", { name: "Rotate 90°" }).click();

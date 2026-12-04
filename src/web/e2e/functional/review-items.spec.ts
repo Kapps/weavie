@@ -7,6 +7,7 @@ import {
   clickIntoEditor,
   createSession,
   openFile,
+  pressDocumentStart,
   runCommand,
 } from "../harness/actions";
 import type { FakeStep } from "../harness/fake-claude";
@@ -148,6 +149,8 @@ test("steps by key across the review's files, wrapping, with the position in the
   await expect(position(page)).toHaveText("1 of 3");
 });
 
+// Flaked 2026-11-30 on macos (release run https://github.com/Kapps/weavie/actions/runs/46328363370): the hint's popover opened
+// under the review's Keep/Revert toolbar, which took the click; the toolbar no longer stacks over the code's popovers.
 test("a hovered hint's arrows step from that hint, and the header's from the current item", async ({
   page,
 }) => {
@@ -167,6 +170,13 @@ test("a hovered hint's arrows step from that hint, and the header's from the cur
   const [arrow, dismiss] = [await icon("Next Comment or Hint"), await icon("Dismiss hint")];
   expect(arrow.height).toBe(dismiss.height);
   expect(Math.abs(centre(arrow) - centre(dismiss))).toBeLessThanOrEqual(0.5);
+  // The hint sits over the review's toolbar, so its popover must show above it.
+  const title = (await popover(page).locator(".weavie-hint-title").boundingBox())!;
+  const topmost = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x!, y!)?.closest(".weavie-hint-hover") != null,
+    [title.x + title.width / 2, title.y + title.height / 2],
+  );
+  expect(topmost).toBe(true);
   await expect(position(page)).toHaveText("2 of 3");
   await popover(page).getByRole("button", { name: "Next Comment or Hint" }).click();
   await expect(position(page)).toHaveText("1 of 3");
@@ -281,7 +291,7 @@ test.describe("without a pull request", () => {
     await hintedSession(page, () => sessionWorktrees(weavie.workspace)[0]!);
     await openFile(page, "long.ts");
     await clickIntoEditor(page);
-    await page.keyboard.press("ControlOrMeta+Home");
+    await pressDocumentStart(page);
     await page.keyboard.type("// added\n// added\n// added\n");
     // The hint's mark moves with the edit at once; the step goes there, not to the line the hint was made on.
     expect(await hintLine(page)).toBe(83);
@@ -338,7 +348,7 @@ test("the header's text shares one baseline, Review's count sits beside its icon
   // A pending review, so Review carries a count.
   await openCommentedFile(page);
   await clickIntoEditor(page);
-  await page.keyboard.press("ControlOrMeta+Home");
+  await pressDocumentStart(page);
   for (let i = 1; i < 6; i++) await page.keyboard.press("ArrowDown");
   await runCommand(page, "Comment on Line (Pull Request)");
   const draft = page.locator(".weavie-pr-card-draft");

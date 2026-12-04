@@ -85,6 +85,8 @@ if (args.Contains("--print", StringComparer.Ordinal)) {
 	return 7;
 }
 
+RawConsole.Enter();
+
 // The banner doubles as the startup marker a test can wait for in the claude pane.
 Emit("ready");
 

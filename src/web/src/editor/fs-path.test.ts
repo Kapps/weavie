@@ -117,6 +117,10 @@ describe("samePath", () => {
     expect(samePath("C:\\Foo\\Bar.ts", "c:/foo/bar.ts")).toBe(true);
   });
 
+  it("matches a root joined with a relative path to the watcher's spelling of it", () => {
+    expect(samePath("C:\\ws\\wt/src/claims.ts", "c:\\ws\\wt\\src\\claims.ts")).toBe(true);
+  });
+
   it("folds the WSL mount onto the Windows drive spelling", () => {
     expect(samePath("/mnt/c/proj/app.ts", "C:\\proj\\app.ts")).toBe(true);
   });

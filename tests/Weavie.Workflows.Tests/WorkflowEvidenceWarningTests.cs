@@ -15,7 +15,7 @@ public sealed class WorkflowEvidenceWarningTests {
 		    outputs: { document: files, video: files, note: text }
 		    then:
 		      ask: 'Review README.md?'
-		      choices: { approve: done, revise: draft }
+		      choices: { approve: { then: done, description: It is ready. }, revise: { then: draft, description: It needs work. } }
 		""";
 
 	private static WorkflowReadResult Read(string question) => WorkflowReader.Read(
@@ -85,6 +85,19 @@ public sealed class WorkflowEvidenceWarningTests {
 	}
 
 	[Fact]
+	public void AModelChoiceThatIsNeitherDescribedNorYesOrNoIsFlaggedAtItsLabel() {
+		const string described = "approve: { then: done, description: It is ready. }";
+		static string Choices(string choices) => Flow.Replace("Review README.md?", "Review {{draft.document}} {{draft.video}}?", StringComparison.Ordinal)
+			.Replace(described, choices, StringComparison.Ordinal);
+		var warning = Assert.Single(WorkflowReader.Read(Choices("approve: done"), "evidence").Diagnostics);
+		Assert.True(warning.IsWarning);
+		Assert.Equal("stages[0].then.choices.approve", warning.Path);
+		Assert.Contains("\"approve\" has no description", warning.Message, StringComparison.Ordinal);
+		Assert.Empty(WorkflowReader.Read(Choices("yes: done").Replace("revise: {", "no: {", StringComparison.Ordinal), "evidence").Diagnostics);
+		Assert.Empty(WorkflowReader.Read(Choices("approve: done").Replace("    then:", "    then:\n      by: user", StringComparison.Ordinal), "evidence").Diagnostics);
+	}
+
+	[Fact]
 	public void UserQuestionsReceiveNeitherEvidenceFlag() {
 		var read = WorkflowReader.Read(Flow.Replace("    then:", "    if: { ask: 'Read missing.md?', by: user }\n    then:\n      by: user", StringComparison.Ordinal), "evidence");
 		Assert.NotNull(read.Definition);
@@ -111,7 +124,7 @@ public sealed class WorkflowEvidenceWarningTests {
 
 	[Theory]
 	[InlineData("choices:", "unknown:")]
-	[InlineData("approve: done", "approve: missing-stage")]
+	[InlineData("then: done", "then: missing-stage")]
 	[InlineData("Review README.md?", "Review {{draft.missing}}?")]
 	public void StructuralAndReferenceErrorsRemainBlocking(string before, string after) {
 		var read = WorkflowReader.Read(Flow.Replace(before, after, StringComparison.Ordinal), "evidence");

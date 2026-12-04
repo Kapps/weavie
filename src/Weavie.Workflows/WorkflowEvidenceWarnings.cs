@@ -18,6 +18,15 @@ internal static partial class WorkflowEvidenceWarnings {
 		}
 	}
 
+	// yes and no answer the question as asked; any other label is only a name until it is described.
+	public static void CheckChoices(WorkflowThen.Decide decide, string path, WorkflowCheck check) {
+		if (decide.Question.By != WorkflowAnswerer.Model) return;
+		foreach (var choice in decide.Choices.Where(c => c.Name is not ("yes" or "no") && string.IsNullOrWhiteSpace(c.Description))) {
+			check.Warn($"{path}.{choice.Name}", $"choice \"{choice.Name}\" has no description, so the model must guess from the label "
+				+ "which answer to the question it stands for; describe what makes it the answer");
+		}
+	}
+
 	public static void CheckOutputs(WorkflowDefinition definition, WorkflowStage stage, WorkflowQuestion question, string path, WorkflowCheck check) {
 		if (question.By != WorkflowAnswerer.Model) return;
 		var referenced = question.Ask.References

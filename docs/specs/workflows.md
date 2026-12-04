@@ -275,7 +275,8 @@ The user can reply in an independent step's card. Prefer `continue` when that co
 in main's continuing context.
 
 A model decision runs with no tools. It sees its rendered `ask`, explicitly referenced file contents, the stage's
-output values, and the completion summary with user feedback. It receives no conversation transcript. The summary
+output values, and the completion summary with user feedback. An `if` is asked before its stage runs, so it sees no
+summary or output values: only its question, referenced file contents, and user feedback. It receives no conversation transcript. The summary
 is the uniform channel for what the agent did, for terminal Claude and ACP agents alike.
 
 ### Agent options
@@ -420,11 +421,14 @@ then:
   confidence: 0.9
   choices:
     approve: { then: build, description: Every required check passes. }
-    revise: draft
+    revise: { then: draft, description: At least one required check fails. }
 ```
 
-Descriptions are optional plain text, recommended to distinguish answer criteria. The model receives labels and
-descriptions, never routing destinations. The agent provider returns strict JSON with one probability per label,
+Descriptions are plain text saying what makes a label the answer. The model receives labels and descriptions, never
+routing destinations, so a bare label such as `clean` leaves it guessing which answer to the question the label
+stands for: measured on TypeSafe Jev, "Does the report list an open bug or warn?" over a report with one open warn
+scored `fix` 0.70 with bare `clean`/`fix` labels and 1.00 with described ones. Validation warns at each model
+`then` choice that has no description, unless its label is `yes` or `no`, which answer the question as asked. The agent provider returns strict JSON with one probability per label,
 such as `{"approve":0.91,"revise":0.09}`; probabilities are estimated from evidence, not assigned a constant.
 
 A model `ask` that references a `files` input or output receives each file's complete current text as separate,

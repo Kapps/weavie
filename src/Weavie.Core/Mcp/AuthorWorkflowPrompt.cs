@@ -64,8 +64,9 @@ public static class AuthorWorkflowPrompt {
 			   `workflow.decisionConfidence`
 			   (default 0.8), refusal, failure, or an invalid answer asks the user. Model `if` and `then` may set
 			   `confidence:` to override the threshold; user decisions cannot. No implicit `unsure` answer exists.
-			   Choice values may be a destination or `{ then: stage, description: "plain-text criteria" }`;
-			   descriptions are recommended to distinguish choices.
+			   Choice values may be a destination or `{ then: stage, description: "plain-text criteria" }`.
+			   The model sees only labels and descriptions, so describe every choice of a model decision
+			   unless its labels are `yes` and `no`; a bare label such as `clean` makes it guess.
 			8. Put `limit` on every model decision that can loop back: how many times in a row the model may
 			   answer it before an answer that loops again asks the user. An answer that leaves the loop is
 			   always taken.

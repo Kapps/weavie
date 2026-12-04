@@ -72,7 +72,7 @@ public static partial class WorkflowSchema {
 			new TextShape("A sibling's id, or done."),
 			new ObjectShape("A described answer.", [
 				new("then", new TextShape("A sibling's id, or done."), true),
-				new("description", new TextShape("Plain-text criteria distinguishing this answer; recommended for model decisions."), false),
+				new("description", new TextShape("Plain-text criteria that make this the answer. A model decision sees only labels and descriptions, so describe every choice other than yes and no."), false),
 			]));
 		var condition = new TextOrObjectShape(
 			"Run the stage only if the answer is yes; on no it is skipped and the run moves to the following stage. "

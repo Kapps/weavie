@@ -1,10 +1,12 @@
 import { BROWSER_EDGE_WIDTH, startsOnBrowserEdge } from "./browser-edge";
-import { TOUCH_CONTROLS } from "./touch-drag-owner";
+import { scrollsSideways, TOUCH_CONTROLS } from "./touch-drag-owner";
 
-const MIN_DISTANCE = 48;
+/** How far sideways a touch travels before its release counts as a swipe. */
+export const SWIPE_MIN_DISTANCE = 48;
 /** How far a touch travels before it commits to being a swipe. */
 export const SWIPE_INTENT_DISTANCE = 12;
-const HORIZONTAL_DOMINANCE = 1.5;
+/** How many times its vertical travel a swipe's sideways travel must exceed. */
+export const HORIZONTAL_DOMINANCE = 1.5;
 // xterm owns the terminal body, so a terminal back swipe gets the strip just inside the browser's edge.
 const TERMINAL_EDGE_LIMIT = BROWSER_EDGE_WIDTH + 32;
 
@@ -100,7 +102,7 @@ export function createMobileBackSwipe(callbacks: MobileBackSwipeCallbacks): {
     }
     const dx = end.x - origin.x;
     const dy = end.y - origin.y;
-    if (dx >= MIN_DISTANCE && Math.abs(dx) > Math.abs(dy) * HORIZONTAL_DOMINANCE) {
+    if (dx >= SWIPE_MIN_DISTANCE && Math.abs(dx) > Math.abs(dy) * HORIZONTAL_DOMINANCE) {
       callbacks.onProgress(Math.min(1, dx / window.innerWidth));
       callbacks.onCommit();
     } else {
@@ -126,25 +128,10 @@ function acceptsBackSwipe(target: Element, startX: number): boolean {
   if (
     surface === null ||
     startsOnBrowserEdge(startX) ||
-    target.closest(`${TOUCH_CONTROLS}, [tabindex]:not([tabindex='-1'])`) !== null
+    target.closest(`${TOUCH_CONTROLS}, [tabindex]:not([tabindex='-1'])`) !== null ||
+    scrollsSideways(target, surface)
   ) {
     return false;
-  }
-  for (
-    let element: Element | null = target;
-    element !== null && element !== surface;
-    element = element.parentElement
-  ) {
-    if (!(element instanceof HTMLElement)) {
-      continue;
-    }
-    const overflow = getComputedStyle(element).overflowX;
-    if (
-      (overflow === "auto" || overflow === "scroll") &&
-      element.scrollWidth > element.clientWidth
-    ) {
-      return false;
-    }
   }
   return (
     target.closest(".pane-head, .pane-tabs") !== null ||

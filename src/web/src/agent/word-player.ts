@@ -64,6 +64,12 @@ export function playText(
   const onPress = (event: PointerEvent): void => {
     swallow(event);
     window.addEventListener("click", swallow, { capture: true, once: true });
+    // A finger's press starts no gesture either; its scroll is the browser's and stays.
+    if (event.pointerType === "touch")
+      window.addEventListener("touchstart", (touch) => touch.stopPropagation(), {
+        capture: true,
+        once: true,
+      });
     // The press's click follows its release; a touch that turns into a scroll is cancelled and has none.
     const disarm = (): void => {
       window.removeEventListener("pointerup", disarm, { capture: true });

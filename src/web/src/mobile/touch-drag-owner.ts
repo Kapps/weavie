@@ -11,3 +11,21 @@ export function roomAbove(
     ? scroller.scrollHeight - scroller.clientHeight + scroller.scrollTop
     : scroller.scrollTop;
 }
+
+/** Whether a sideways drag on `target` scrolls something between it and `boundary`, which then owns the drag. */
+export function scrollsSideways(target: Element, boundary: Element): boolean {
+  for (
+    let element: Element | null = target;
+    element !== null && element !== boundary;
+    element = element.parentElement
+  ) {
+    const overflow = getComputedStyle(element).overflowX;
+    if (
+      (overflow === "auto" || overflow === "scroll") &&
+      element.scrollWidth > element.clientWidth
+    ) {
+      return true;
+    }
+  }
+  return false;
+}

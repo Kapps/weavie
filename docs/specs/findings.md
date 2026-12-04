@@ -35,12 +35,17 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   button). Ctrl+1 returns to the prompt box with its draft intact, and Escape keeps its
   meaning. The current card is the one last pressed, focused or stepped, else the latest. Previous and Next
   Finding have no binding outside a focused card. Every button's tooltip shows the binding in force.
+- **Touch.** A one-finger sideways swipe on a card steps its findings: leftward to the next, rightward to the
+  previous, and nothing at the first or last. A drag that sets off vertically scrolls the pane. A swipe that
+  starts in a table or other part that scrolls sideways, in a text field, or in the strip at either screen edge
+  the browser navigates history from, is left to that owner. Weavie's own back swipe does not start on a card.
 - **Play** shows a finding, or a main-conversation reply labelled Results, one word at a time, in a band laid over
   the card's head (over the top of the reply for Results). The word sits at the card's centre, large, its fixation
   letter in the accent colour between two fixed marks; the rest of the card dims and nothing in the pane moves.
   The pace is `agent.playback.wordsPerMinute` (600 by default); the first words run slower, a long word or a
   clause's last word holds longer, and a sentence ends in a blank beat. Space pauses and resumes, stepping back
-  three words; any other key, or a press anywhere, stops it and does nothing else; hiding the page pauses it.
+  three words; any other key, or a press anywhere, stops it and does nothing else, so a swipe that stops it
+  steps nothing; hiding the page pauses it.
   A finding plays its title and its plain sentences, or else each point's head and text; Results plays its prose
   without tables or code; Play Results (`weavie.agent.playResults`, unbound) plays the latest one. A card that
   leaves the page stops its stream. A side conversation's replies have no Play.

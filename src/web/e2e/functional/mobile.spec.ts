@@ -559,6 +559,64 @@ test("a findings card steps, opens rows and plays by taps", async ({ page }) => 
   await expect(card.locator(".agent-play-band")).toHaveCount(0);
 });
 
+test("a sideways swipe on a findings card steps it and leaves scrolling alone", async ({
+  page,
+}) => {
+  const find = (id: string, extra: object = {}) =>
+    JSON.stringify({ id, title: `Finding ${id}`, ...extra });
+  const columns = Array.from({ length: 8 }, (_, at) => ({ name: `Column ${at}`, type: "text" }));
+  const table = { columns, rows: [columns.map((column) => `${column.name} holds a long value`)] };
+  // Parallel calls report last first, so the card lists "one", "two", "three".
+  await startFakeAcpSession(
+    page,
+    `block-parallel:claude:pinFinding:${find("three")}\n${find("two", { table })}\n${find("one")}`,
+    "bug/swipe-findings",
+  );
+  const card = page.locator(".agent-surface .agent-finding");
+  const title = card.locator(".agent-finding-title");
+  await expect(title).toHaveText("Finding one");
+  const swipe = async (from: Locator, dx: number, dy: number, startX?: number): Promise<void> => {
+    // The card resizes as it shows another finding; the finger goes down once its target has settled.
+    await from.tap({ trial: true });
+    const box = (await from.boundingBox())!;
+    const finger = fingerFrom(page, startX ?? box.x + box.width / 2, box.y + box.height / 2);
+    await finger("touchStart", 0, 0);
+    for (const part of [0.25, 0.5, 1]) await finger("touchMove", dx * part, dy * part);
+    await finger("touchEnd", dx, dy);
+  };
+
+  await swipe(title, 120, 0);
+  await expect(title).toHaveText("Finding one");
+  await swipe(title, -120, 10);
+  await expect(title).toHaveText("Finding two");
+
+  // A table wider than the card takes the sideways drag itself.
+  const scroller = card.locator(".agent-table-body");
+  await swipe(scroller, -120, 0);
+  await expect.poll(() => scroller.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  await expect(title).toHaveText("Finding two");
+
+  // A vertical drag, and one from the strip the browser navigates history from, are not swipes.
+  await swipe(title, -30, 120);
+  await swipe(title, 120, 0, 12);
+  await expect(title).toHaveText("Finding two");
+
+  // The touch that stops a playing card is spent on stopping it.
+  await card.getByRole("button", { name: "Play Finding", exact: true }).tap();
+  await expect(card).toHaveAttribute("data-playing", "");
+  await swipe(title, -120, 0);
+  await expect(card).not.toHaveAttribute("data-playing");
+  await expect(title).toHaveText("Finding two");
+
+  await swipe(title, -120, 0);
+  await expect(title).toHaveText("Finding three");
+  await swipe(title, -120, 0);
+  await expect(title).toHaveText("Finding three");
+  await swipe(title, 120, 0);
+  await expect(title).toHaveText("Finding two");
+  await expect(page.locator(".agent-surface")).toBeVisible();
+});
+
 test("the composer sends and interrupts with the keyboard dismissed", async ({ page }) => {
   await startFakeAcpSession(page, "Start", "bug/blurred-send");
 

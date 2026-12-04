@@ -15,6 +15,7 @@ import { agentBlock } from "./block-store";
 import type { AgentSelection } from "./composer-state";
 import { conversationSelections } from "./composer-store";
 import { findingHasBody, showFindingRow, shownIndex, unseenFindingRow } from "./finding-navigation";
+import { installFindingSwipe } from "./finding-swipe";
 import { bindFindingTarget } from "./finding-target";
 import { agentPaneModel } from "./pane-store";
 import { playText, stopPlayingIn } from "./word-player";
@@ -273,6 +274,7 @@ export function AgentFindingsCard(props: {
         card = element;
         element.tabIndex = 0;
         element.addEventListener("keydown", onKeyDown);
+        installFindingSwipe(element, (direction) => show(index() + direction));
       }}
     >
       <Show when={body()} keyed>

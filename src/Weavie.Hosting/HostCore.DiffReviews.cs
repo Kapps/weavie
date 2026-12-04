@@ -176,10 +176,8 @@ public sealed partial class HostCore {
 			var joined = await _ui.InvokeAsync(() => Task.FromResult(ReplaceReviewOnUi(session, review, [.. seeds], request)), ct)
 				.ConfigureAwait(false);
 			if (joined is null) return Listed.NotReplaced;
-			if (joined.Count == 0) return Listed.Replaced;
-			await JoinAndRefreshReviewAsync(session, joined, () => true, ct).ConfigureAwait(false);
-			return seeds.Count == 0 && await _ui.InvokeAsync(() => Task.FromResult(CloseUnchangedReviewOnUi(session, review)), ct)
-				.ConfigureAwait(false) ? Listed.NotReplaced : Listed.Replaced;
+			if (joined.Count > 0) _ = session.Background.Run(stopping => RejoinListedAsync(session, review, joined, seeds.Count == 0, stopping));
+			return Listed.Replaced;
 		} finally {
 			// A failed listing settles what it set out to cover, so a persistent failure isn't retried in a loop.
 			if (!finished) session.ReviewListing.Finish(start, true);
@@ -211,6 +209,13 @@ public sealed partial class HostCore {
 		foreach (string path in prior.Union(session.Changes.TurnChanges().Select(change => change.Path), PathIdentity.Comparer))
 			PushTurnDiffToWeb(session, path);
 		return [.. joined];
+	}
+
+	// Runs on the session's scope: the review is already installed, so the listing's caller can't cancel it half-joined.
+	private async Task RejoinListedAsync(
+		HostSession session, ReviewContext review, IReadOnlyCollection<string> joined, bool listedEmpty, CancellationToken ct) {
+		await JoinAndRefreshReviewAsync(session, joined, () => true, ct).ConfigureAwait(false);
+		if (listedEmpty) await _ui.InvokeAsync(() => Task.FromResult(CloseUnchangedReviewOnUi(session, review)), ct).ConfigureAwait(false);
 	}
 
 	// A review with no changed file left has nothing to show, so it closes with a notice.

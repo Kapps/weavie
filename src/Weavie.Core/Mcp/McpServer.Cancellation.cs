@@ -56,6 +56,7 @@ public sealed partial class McpServer {
 		public WorkflowStageCall? Stage => stage;
 		public ISessionPeers Sessions => key.Item1.Sessions;
 		public AgentBlockChannel Blocks => key.Item1.Channel;
+		public bool ListedSay => key.Item1.ListedSay;
 		public IRegistryCallLog Calls => key.Item1.Calls;
 		public ConnectorUsage? Usage { get; set; }
 		public void BeginCompletionResponse() => _response = key.Item1.BeginCompletionResponse();

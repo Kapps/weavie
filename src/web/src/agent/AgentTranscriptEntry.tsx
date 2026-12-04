@@ -1,7 +1,16 @@
-import { RotateCcw } from "lucide-solid";
-import { createUniqueId, type JSX, Match, Show, Switch } from "solid-js";
+import { Play, RotateCcw } from "lucide-solid";
+import {
+  createEffect,
+  createUniqueId,
+  type JSX,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+  useContext,
+} from "solid-js";
 import type { AgentPaneUpdate, ClientSession } from "../bridge";
-import { liveKeyLabel } from "../commands/keys-live";
+import { liveKeyHint, liveKeyLabel } from "../commands/keys-live";
 import { runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { displayPath } from "../editor/fs-path";
@@ -12,7 +21,7 @@ import { AgentBlockAddedEntry } from "./AgentBlockAddedEntry";
 import { AgentBlockEntry } from "./AgentBlockEntry";
 import { AgentDashboardEntry } from "./AgentDashboardEntry";
 import { DISCLOSURE_ROW, Disclosure, DisclosureIcon } from "./AgentDisclosure";
-import { AgentFindingEntry } from "./AgentFindingEntry";
+import { AgentFindingsCard } from "./AgentFindingsCard";
 import { InputRequestActions } from "./AgentInputActions";
 import { ResolvedInputSummary } from "./AgentInputSummary";
 import { AgentMarkdown } from "./AgentMarkdown";
@@ -24,10 +33,13 @@ import { isPendingRequest } from "./AgentPendingRequests";
 import { AgentThoughtEntry } from "./AgentThoughtEntry";
 import { AgentWorkflowEntry } from "./AgentWorkflowEntry";
 import { agentControlState } from "./agent-controls-store";
+import { agentDisplay } from "./agent-display";
+import { AgentRowContext } from "./agent-row-context";
 import { type ConciseToolInput, conciseToolInput, formattedToolInput } from "./approval-input";
 import { isStructuredInput } from "./input-questions";
 import type { AgentSectionLabel } from "./pane-store";
 import { WalkthroughCard } from "./walkthrough/WalkthroughCard";
+import { playReply, stopPlayingIn } from "./word-player";
 
 export function TranscriptEntry(props: {
   expandedDetails: ReadonlySet<string>;
@@ -79,9 +91,8 @@ export function TranscriptEntry(props: {
   if (block !== undefined && props.entry.kind === "walkthrough") {
     return <WalkthroughCard entry={{ ...props.entry, block }} session={props.session} />;
   }
-  const finding = props.entry.findingUpdate ?? (block?.kind === "finding" ? block : undefined);
-  if (finding) {
-    return <AgentFindingEntry blockKey={finding.key} entry={props.entry} session={props.session} />;
+  if (props.entry.findingRows !== undefined) {
+    return <AgentFindingsCard entry={props.entry} session={props.session} />;
   }
   if (block !== undefined) {
     return (
@@ -137,6 +148,9 @@ export function TranscriptEntry(props: {
           </span>
           <Show when={props.entry.status !== null}>
             <small class="agent-entry-status">{props.entry.status}</small>
+          </Show>
+          <Show when={props.sectionLabel === "Results" && props.entry.conversationId === undefined}>
+            <PlayResults entryId={props.entry.id} />
           </Show>
           <Show
             when={
@@ -391,4 +405,33 @@ function entryDetails(message: AgentPaneUpdate | null): { noun: string; text: st
   return message?.type === "user-selection" && message.text
     ? { noun: "selection", text: message.text }
     : null;
+}
+
+// Plays the reply under its "Results" label one word at a time, its prose only; Play Results plays the latest.
+function PlayResults(props: { entryId: string }): JSX.Element {
+  let button: HTMLButtonElement | undefined;
+  const row = useContext(AgentRowContext);
+  const entry = () => button?.closest<HTMLElement>(".agent-entry") ?? undefined;
+  const play = () => {
+    const shown = entry();
+    if (shown) playReply(shown, agentDisplay().playbackWordsPerMinute);
+  };
+  onCleanup(() => stopPlayingIn(entry()));
+  createEffect(() => {
+    if (button && row?.takePlay(props.entryId)) play();
+  });
+  return (
+    <button
+      type="button"
+      class="ui-icon-button agent-play-results"
+      title={`Play Results${liveKeyHint(CommandIds.playAgentResults)}`}
+      aria-label="Play Results"
+      ref={button}
+      onClick={play}
+    >
+      <span class="ui-icon">
+        <Play aria-hidden="true" />
+      </span>
+    </button>
+  );
 }

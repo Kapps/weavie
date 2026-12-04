@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Locator } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { expectRevealed, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
@@ -10,144 +9,161 @@ import { sessionWorktrees } from "../harness/git-workspace";
 const pin = (title: string, detail?: string, change?: string): string =>
   `block:claude:pinFinding:${JSON.stringify({ id: "cause", title, ...(detail ? { detail } : {}), ...(change ? { change } : {}) })}`;
 
-test("a pinned finding is a card where it was pinned, opens to its detail, and opens inline where it is updated", async ({
+test("a turn's findings are one card that shows one at a time, and a later correction joins its own turn's card", async ({
   page,
+  weavie,
 }) => {
   const surface = await createAcpSession(page, "agent-findings");
-  const card = surface.locator(".agent-finding:not(.agent-finding-updated)");
-  const updated = surface.locator(".agent-finding-updated");
-  const mark = card.locator(".agent-finding-updated-mark");
-
+  await writeFile(join(sessionWorktrees(weavie.workspace)[0]!, "startup.ts"), startup);
+  const cards = surface.locator(".agent-finding");
+  const card = cards.first();
+  const count = card.locator(".agent-finding-count");
+  const title = card.locator(".agent-finding-title");
+  const rows = card.locator("[data-finding-point]");
+  const marked = "Start calls <b>restore</b> with {{x}} first.";
+  const finding = (id: string, extra: object = {}) =>
+    JSON.stringify({ id, title: `Finding ${id}`, ...extra });
   await submitAcpDraft(
     surface,
-    pin("The review opens with no merge check.", "`ReadOperationAsync` has **one** caller."),
+    // Parallel calls report last first, so the card lists them in this order reversed.
+    `block-parallel:claude:pinFinding:${finding("three")}\n${finding("two", { detail: "Only **detail** here." })}\n${finding(
+      "one",
+      {
+        points: [
+          {
+            head: "Where it starts",
+            text: marked,
+            where: "startup.ts:2",
+            mark: "fix",
+            points: [{ head: "Why", text: "Nothing waits." }],
+          },
+          { head: "Scope", text: "Only on boot." },
+        ],
+      },
+    )}`,
   );
-  await expect(card.locator(".agent-finding-id")).toHaveText("cause");
-  await expect(mark).toHaveCount(0);
 
-  await expect(card.locator(".agent-finding-title")).toHaveText(
-    "The review opens with no merge check.",
-  );
-  // The pin is never drawn as a tool call.
+  await expect(cards).toHaveCount(1);
+  await expect(count).toHaveText("1 of 3");
+  await expect(card.locator(".agent-finding-dot")).toHaveCount(3);
+  await expect(title).toHaveText("Finding one");
+  // A pin is never drawn as a tool call.
   await expect(
     surface.locator(".agent-entry:not(.agent-tone-user)").getByText("pinFinding"),
   ).toHaveCount(0);
+
+  // Points are rows: a head over a preview, opening in place; agent text is only ever text.
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().locator(".agent-finding-point-name")).toHaveText("Where it starts");
+  await expect(rows.first().locator(".agent-finding-point-preview")).toHaveText(marked);
+  await expect(rows.first().locator(".agent-finding-mark-fix")).toHaveText("fix");
+  await rows.first().click();
+  await rows.nth(1).click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "true");
+  await expect(card.locator(".agent-finding-point-text").first()).toHaveText(marked);
+  await expect(card.locator(".agent-finding-subpoint")).toContainText("Nothing waits.");
+  await card.getByRole("link", { name: "startup.ts:2" }).click();
+  await expectRevealed(page, "startup.ts", 2);
+
+  // ‹ › and the dots change which finding shows; each keeps its open rows.
+  await card.getByRole("button", { name: "Next Finding", exact: true }).click();
+  await expect(count).toHaveText("2 of 3");
+  await expect(card.locator(".agent-finding-detail strong")).toHaveText("detail");
+  await card.getByRole("button", { name: /^Finding 3:/ }).click();
+  await expect(title).toHaveText("Finding three");
   await expect(card.locator(".agent-finding-detail")).toHaveCount(0);
-  await card.getByRole("button", { expanded: false }).click();
-  await expect(card.locator(".agent-finding-detail strong")).toHaveText("one");
+  await expect(card.getByRole("button", { name: "Next Finding", exact: true })).toBeDisabled();
+  await card.getByRole("button", { name: /^Finding 1:/ }).click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
 
-  await submitAcpDraft(surface, "filler ".repeat(900));
-  await expect(surface.locator(".agent-markdown", { hasText: "echo: filler" })).toBeVisible();
-  await expect(card).not.toBeInViewport();
-
+  // A correction in a later turn is a finding of that turn's card; the card that holds the original reads Updated.
   await submitAcpDraft(
     surface,
-    pin(
-      "The review checks for a merge, but too late.",
-      undefined,
-      "It does check, after the read.",
-    ),
+    `block:claude:pinFinding:${JSON.stringify({ id: "one", title: "Finding one, corrected", change: "It starts later." })}`,
   );
-
-  await expect(card).toHaveCount(1);
+  const later = cards.nth(1);
+  const mark = card.locator(".agent-finding-updated-mark");
+  await expect(cards).toHaveCount(2);
+  await expect(later.locator(".agent-entry-label")).toHaveText("Finding updated");
+  await expect(later.locator(".agent-finding-change")).toHaveText("It starts later.");
+  await expect(later.locator(".agent-finding-title")).toHaveText("Finding one, corrected");
+  await expect(title).toHaveText("Finding one, corrected");
   await expect(mark).toHaveText("Updated");
-  await expect(updated.locator(".agent-finding-id")).toHaveText("cause");
-  await expect(updated.locator(".agent-finding-title")).toHaveText(
-    "It does check, after the read.",
-  );
-  await updated.getByRole("button", { expanded: false }).click();
-  await expect(updated.locator(".agent-finding-detail")).toHaveText(
-    "The review checks for a merge, but too late.",
-  );
-  await expect(updated).toBeInViewport();
-  await expect(card).not.toBeInViewport();
-  await updated.getByRole("button", { expanded: true }).press("Enter");
-  await expect(updated.locator(".agent-finding-detail")).toBeHidden();
-  // The replacement carries no detail, so the card has nothing to open.
-  await expect(card.locator(".agent-card-plus")).toHaveCount(0);
-  await expect(card).not.toHaveAttribute("data-open");
 
   await page.reload();
-  await expect(card.locator(".agent-finding-title")).toHaveText(
-    "The review checks for a merge, but too late.",
-  );
-  await expect(updated).toHaveCount(1);
+  await expect(cards).toHaveCount(2);
   // The mark lasts until the user speaks again.
   await expect(mark).toHaveCount(1);
   await submitAcpDraft(surface, "and now?");
   await expect(mark).toHaveCount(0);
-  await expect(updated).toHaveCount(1);
 });
 
-test("each prompt selects its first finding and reading shortcuts keep the draft focused", async ({
+test("Alt+F puts the keys in the card: the arrows step findings and rows, and Ctrl+1 returns to the draft", async ({
   page,
   weavie,
 }) => {
   const surface = await createAcpSession(page, "read-findings");
   const draft = surface.locator("[data-agent-composer] textarea");
-  const cards = surface.locator(".agent-finding");
-  const first = cards.nth(0);
-  const second = cards.nth(1);
-  const find = (id: string) =>
-    JSON.stringify({ id, title: `Finding ${id}`, detail: `Evidence for ${id}` });
-  await submitAcpDraft(surface, `block-parallel:claude:pinFinding:${find("one")}\n${find("two")}`);
-  await expect(cards).toHaveCount(2);
-  await expect(first).toHaveAttribute("aria-current", "true");
+  const card = surface.locator(".agent-finding");
+  const title = card.locator(".agent-finding-title");
+  const find = (id: string, extra: object = {}) =>
+    JSON.stringify({ id, title: `Finding ${id}`, detail: `Evidence for ${id}`, ...extra });
+  const points = [
+    { head: "First point", text: "The first point in full." },
+    { head: "Second point", text: "The second point in full." },
+  ];
+  // Parallel calls report last first, so the card lists "one" then "two".
+  await submitAcpDraft(
+    surface,
+    `block-parallel:claude:pinFinding:${find("two", { points })}\n${find("one")}`,
+  );
+  await expect(card).toHaveAttribute("aria-current", "true");
+  await expect(title).toHaveText("Finding one");
   await expect(draft).toBeFocused();
   await draft.fill("unfinished draft");
 
-  const step = (card: Locator, name: string) => card.getByRole("button", { name, exact: true });
-  const next = step(first, "Next Finding");
-  const prev = step(second, "Previous Finding");
-  await expect(next).toHaveAttribute("title", "Next Finding (Alt+Shift+Down)");
-  await expect(prev).toHaveAttribute("title", "Previous Finding (Alt+Shift+Up)");
-  await expect(step(first, "Previous Finding")).toBeDisabled();
-  await expect(step(first, "Previous Finding")).toHaveAttribute("title", "First finding");
-  await expect(step(second, "Next Finding")).toBeDisabled();
-  await expect(step(second, "Next Finding")).toHaveAttribute("title", "Last finding");
-  await first.getByRole("button", { expanded: false }).click();
-  await draft.press("Alt+Shift+ArrowDown");
-  await expect(second).toHaveAttribute("aria-current", "true");
-  await expect(first.getByRole("button", { expanded: false })).toBeVisible();
-  await expect(second.getByRole("button", { expanded: true })).toHaveAttribute(
+  const next = card.getByRole("button", { name: "Next Finding", exact: true });
+  await expect(next).toHaveAttribute("title", "Next Finding (Right)");
+  await expect(card.getByRole("button", { name: "Previous Finding", exact: true })).toHaveAttribute(
     "title",
-    "Toggle Finding Evidence (Alt+Shift+Enter)",
+    "First finding",
   );
-  await draft.press("Alt+Shift+Enter");
-  await expect(second.getByRole("button", { expanded: false })).toBeVisible();
+
+  await draft.press("Alt+f");
+  await expect(card).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(title).toHaveText("Finding two");
+  await expect(next).toHaveAttribute("title", "Last finding");
+  await page.keyboard.press("ArrowDown");
+  const rows = card.locator("[data-finding-point]");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "true");
+  await expect(card.locator(".agent-finding-point-text")).toHaveText("The second point in full.");
+  await page.keyboard.press("ArrowLeft");
+  await expect(title).toHaveText("Finding one");
+  await page.keyboard.press("Control+1");
   await expect(draft).toBeFocused();
   await expect(draft).toHaveValue("unfinished draft");
-  await draft.press("Alt+Shift+Enter");
-  await expect(second.getByRole("button", { expanded: true })).toBeVisible();
-  await draft.press("Alt+Shift+ArrowUp");
-  await expect(first).toHaveAttribute("aria-current", "true");
-  await expect(first.getByRole("button", { expanded: true })).toBeVisible();
-  await expect(second.getByRole("button", { expanded: false })).toBeVisible();
-  // A card's arrows step from that card, whichever finding was selected.
-  await prev.click();
-  await expect(first).toHaveAttribute("aria-current", "true");
-  await expect(second.getByRole("button", { expanded: false })).toBeVisible();
-  await next.click();
-  await expect(second).toHaveAttribute("aria-current", "true");
-  await expect(second.getByRole("button", { expanded: true })).toBeVisible();
-  await expect(first.getByRole("button", { expanded: false })).toBeVisible();
-  await next.click();
-  await expect(second).toHaveAttribute("aria-current", "true");
-  await prev.click();
-  await expect(first).toHaveAttribute("aria-current", "true");
 
+  // The buttons name the binding in force, and follow a rebind.
   await writeFile(
     join(weavie.home, ".weavie", "keybindings.json"),
     JSON.stringify([
-      { key: "alt+shift+down", command: "-weavie.agent.nextFinding" },
-      { key: "alt+j", command: "weavie.agent.nextFinding" },
+      { key: "right", command: "-weavie.agent.nextFinding" },
+      { key: "l", command: "weavie.agent.nextFinding", when: "agentFindingCardFocused" },
     ]),
   );
-  await expect(next).toHaveAttribute("title", "Next Finding (Alt+J)");
-  await draft.press("Alt+j");
-  await expect(second).toHaveAttribute("aria-current", "true");
+  await expect(next).toHaveAttribute("title", "Next Finding (L)");
+  await card.locator(".agent-finding-title").click();
+  await expect(card).toBeFocused();
+  await page.keyboard.press("l");
+  await expect(title).toHaveText("Finding two");
 
-  const id = await second.locator(".agent-finding-id").innerText();
+  const id = await card.locator(".agent-finding-id").innerText();
   await runCommand(page, "Comment on Finding");
   const comment = page.getByRole("dialog", { name: "Comment on Finding" });
   await comment.getByRole("textbox").fill("verify this");
@@ -155,25 +171,6 @@ test("each prompt selects its first finding and reading shortcuts keep the draft
   await expect(surface.locator(".agent-markdown", { hasText: "echo: verify this" })).toContainText(
     `Finding “Finding ${id}” (${id})`,
   );
-
-  const worktree = sessionWorktrees(weavie.workspace)[0]!;
-  await writeFile(join(worktree, "hold-block"), "");
-  await submitAcpDraft(surface, pin("A new prompt has a finding with no evidence."));
-  await expect(surface.locator(".agent-working")).toBeVisible();
-  await draft.fill("typing while the first finding arrives");
-  await writeFile(join(worktree, "release-block"), "");
-  const newest = cards.filter({ has: page.getByText("cause", { exact: true }) });
-  await expect(newest).toHaveAttribute("aria-current", "true");
-  await expect(surface.locator('.agent-finding[aria-current="true"]')).toHaveCount(1);
-  await expect(newest.locator(".agent-card-plus")).toHaveCount(0);
-  await expect(draft).toHaveValue("typing while the first finding arrives");
-  await expect(draft).toBeFocused();
-  await draft.press("Alt+Shift+ArrowUp");
-  const selected = surface.locator('.agent-finding[aria-current="true"]');
-  await expect(selected.getByRole("button", { expanded: true })).toBeVisible();
-  await draft.press("Alt+j");
-  await expect(newest).toHaveAttribute("aria-current", "true");
-  await expect(newest).not.toHaveAttribute("data-open");
 });
 
 test("a finding takes a comment whole, or on words highlighted in its detail", async ({ page }) => {
@@ -201,7 +198,7 @@ test("a finding takes a comment whole, or on words highlighted in its detail", a
   ).toContainText(named);
 
   // The card last pressed owns the command, so the palette comments on it.
-  await card.getByRole("button", { expanded: false }).click();
+  await card.locator(".agent-finding-title").click();
   await runCommand(page, "Comment on Finding");
   await expect(comment).toBeFocused();
   // Asked again, the comment being written keeps its draft.
@@ -245,8 +242,8 @@ test("a BTW finding update wraps its title and keeps comments and evidence in it
   };
   await reply.fill(`block:claude:pinFinding:${JSON.stringify(finding)}`);
   await reply.press("Enter");
-  const update = aside.locator(".agent-finding-updated");
-  await update.getByRole("button", { expanded: false }).click();
+  const update = aside.locator(".agent-finding").last();
+  await expect(update.locator(".agent-entry-label")).toHaveText("Finding updated");
   const inlineTitle = update.getByText(title, { exact: true });
   await expect(inlineTitle).toBeVisible();
   expect(await inlineTitle.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -409,7 +406,7 @@ test("a finding opens to its call path, chart and table, and a frame's file open
 }) => {
   const surface = await createAcpSession(page, "finding-evidence");
   await writeFile(join(sessionWorktrees(weavie.workspace)[0]!, "startup.ts"), startup);
-  const card = surface.locator(".agent-finding:not(.agent-finding-updated)");
+  const card = surface.locator(".agent-finding").first();
   const frames = card.locator(".agent-call-frame");
   const pin = (finding: object): string => `block:claude:pinFinding:${JSON.stringify(finding)}`;
 
@@ -423,7 +420,6 @@ test("a finding opens to its call path, chart and table, and a frame's file open
   await expect(card).toHaveCount(0);
 
   await submitAcpDraft(surface, pin(evidence));
-  await card.getByRole("button", { expanded: false }).first().click();
 
   // The flagged frame starts picked: its lines as the file holds them, its own line lit and its token marked.
   await expect(frames).toHaveCount(2);
@@ -454,9 +450,9 @@ test("a finding opens to its call path, chart and table, and a frame's file open
   await expect(frames.nth(1)).toHaveAttribute("data-picked", "");
   await expect(card.locator(".agent-table-row").first()).toContainText("a");
 
-  const update = surface.locator(".agent-finding-updated");
-  await update.getByRole("button", { expanded: false }).click();
-  await expect(update.locator(".agent-finding-detail")).toContainText(evidence.title);
+  const update = surface.locator(".agent-finding").nth(1);
+  await expect(update.locator(".agent-finding-title")).toHaveText(evidence.title);
+  await expect(update.locator(".agent-finding-change")).toHaveText("Pinned again.");
   await expect(update.locator("canvas")).toBeVisible();
   const firstFrame = update.locator(".agent-call-frame").first();
   await firstFrame.locator(".agent-call-frame-head").click();
@@ -487,7 +483,6 @@ test("a call path's open frame closes at a press, and More lines loads twenty li
     },
   };
   await submitAcpDraft(surface, `block:claude:pinFinding:${JSON.stringify(finding)}`);
-  await card.getByRole("button", { expanded: false }).first().click();
   const frame = card.locator(".agent-call-frame").first();
   const head = frame.locator(".agent-call-frame-head");
   const lines = frame.locator(".agent-call-line");
@@ -524,4 +519,126 @@ test("a call path's open frame closes at a press, and More lines loads twenty li
   await more("Below").click();
   await expect(lines).toHaveCount(60);
   await expect(more("Below")).toHaveCount(0);
+});
+
+test("Play shows a card one word at a time over its head while nothing in the pane moves", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "play-findings");
+  const draft = surface.locator("[data-agent-composer] textarea");
+  const card = surface.locator(".agent-finding");
+  const band = card.locator(".agent-play-band");
+  const finding = {
+    id: "slow",
+    title: "The window waits for every session.",
+    points: [{ head: "Where", text: "Start awaits each restore in turn.", where: "startup.ts:2" }],
+  };
+  await submitAcpDraft(surface, `block:claude:pinFinding:${JSON.stringify(finding)}`);
+  await expect(card).toBeVisible();
+  const rows = surface.locator(".agent-virtual-row");
+  const boxes = () =>
+    rows.evaluateAll((all) => all.map((row) => JSON.stringify(row.getBoundingClientRect())));
+  // Every word a band shows, in order, sampled from before the press that starts it.
+  const listen = (selector: string, ms: number) =>
+    page.evaluate(
+      ({ selector, ms }) =>
+        new Promise<string[]>((resolve) => {
+          const seen: string[] = [];
+          const timer = setInterval(() => {
+            const word = document.querySelector(selector)?.textContent ?? "";
+            if (word && seen.at(-1) !== word) seen.push(word);
+          }, 5);
+          setTimeout(() => {
+            clearInterval(timer);
+            resolve(seen);
+          }, ms);
+        }),
+      { selector, ms },
+    );
+  await draft.fill("kept draft");
+  const before = await boxes();
+
+  const listening = listen(".agent-finding .agent-play-band", 1500);
+  await card.getByRole("button", { name: "Play Finding", exact: true }).click();
+  await expect(card).toHaveAttribute("data-playing", "");
+  await expect(band).not.toHaveText("");
+  const seen = await listening;
+  expect(seen.slice(0, 3)).toEqual(["The", "window", "waits"]);
+  expect(await boxes()).toEqual(before);
+
+  // Space pauses on the word shown, a little before where it was; another key stops and does nothing else.
+  await page.keyboard.press(" ");
+  const paused = await band.textContent();
+  await page.waitForTimeout(400);
+  await expect(band).toHaveText(paused!);
+  await page.keyboard.press("x");
+  await expect(card).not.toHaveAttribute("data-playing");
+  await expect(band).toHaveCount(0);
+  await expect(draft).toHaveValue("kept draft");
+  expect(await boxes()).toEqual(before);
+
+  // Space on a point row plays the card and leaves the row closed; Enter is what opens a row.
+  const point = card.locator("[data-finding-point]");
+  await point.focus();
+  await page.keyboard.press(" ");
+  await expect(band).toHaveCount(1);
+  await expect(point).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("x");
+  await expect(band).toHaveCount(0);
+  await expect(point).toHaveAttribute("aria-expanded", "false");
+
+  // A press anywhere stops it too, and is spent on that.
+  await card.getByRole("button", { name: "Play Finding", exact: true }).click();
+  await expect(band).toHaveCount(1);
+  await draft.click();
+  await expect(band).toHaveCount(0);
+  await expect(draft).toHaveValue("kept draft");
+
+  // Results plays its prose and leaves out its table and code.
+  await submitAcpDraft(
+    surface,
+    "Plain words first.\n\n| cell | other |\n|---|---|\n| tabled | x |\n\nThen `coded` and more.",
+  );
+  const results = surface.locator(".agent-entry-result").last();
+  await expect(results.locator("table")).toBeVisible();
+  const hearing = listen(".agent-entry-result .agent-play-band", 3000);
+  await results.getByRole("button", { name: "Play Results", exact: true }).click();
+  await expect(results.locator(".agent-play-band")).toHaveCount(1);
+  const heard = await hearing;
+  expect(heard).toContain("Plain");
+  expect(heard).toContain("Then");
+  expect(heard).not.toContain("tabled");
+  expect(heard).not.toContain("coded");
+  const resultBand = results.locator(".agent-play-band");
+  await page.keyboard.press("Escape");
+  await expect(resultBand).toHaveCount(0);
+
+  // Play Results is a command: it plays the latest Results reply.
+  await runCommand(page, "Play Results");
+  await expect(resultBand).toHaveCount(1);
+  await page.keyboard.press("x");
+  await expect(resultBand).toHaveCount(0);
+});
+
+test("playing a finding without plain sentences offers the plain-language setting, and Turn on sets it", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "plain-language-tip");
+  const card = surface.locator(".agent-finding");
+  const tip = page.locator(".suggestion", { hasText: "Plain language for Play?" });
+  await submitAcpDraft(
+    surface,
+    `block:claude:pinFinding:${JSON.stringify({ id: "code", title: "ReadOperationAsync has one caller." })}`,
+  );
+  await expect(card).toBeVisible();
+  await expect(tip).toHaveCount(0);
+
+  await card.getByRole("button", { name: "Play Finding", exact: true }).click();
+  await page.keyboard.press("x");
+  await expect(tip).toBeVisible();
+  await tip.getByRole("button", { name: "Turn on", exact: true }).click();
+  await expect(tip).toHaveCount(0);
+  await expect(
+    page.locator(".toast", { hasText: "Agents give findings in plain language" }),
+  ).toBeVisible();
 });

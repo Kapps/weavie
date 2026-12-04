@@ -300,6 +300,9 @@ export function createAgentPaneScroll(
     }),
   );
 
+  // Play Results reveals a reply that may mount only afterwards; the reply takes the play when it is on the page.
+  const [playOwed, setPlayOwed] = createSignal<string | null>(null);
+
   onMount(() => {
     onCleanup(onFontsChanged(measureLineHeight));
     const register = (id: string, run: () => boolean) =>
@@ -308,6 +311,14 @@ export function createAgentPaneScroll(
       );
     register(CommandIds.agentJumpToTurn, jumpToTurn);
     register(CommandIds.agentJumpToLatest, jumpToLatest);
+    register(CommandIds.playAgentResults, () => {
+      const { entries, latestResultIndex } = model.transcript();
+      const id = latestResultIndex === null ? null : entries[latestResultIndex]!.id;
+      if (id === null) return false;
+      revealEntry(id);
+      setPlayOwed(id);
+      return true;
+    });
     register(CommandIds.agentJumpToWorking, () => {
       const id = model.working()?.entryId ?? null;
       if (id !== null) revealEntry(id);
@@ -324,6 +335,12 @@ export function createAgentPaneScroll(
       wheel.cancel();
       setMode("reading");
       anchor.reveal(row, position);
+    },
+    /** Whether entry `id` is owed a play; taking it clears the debt. */
+    takePlay(id: string): boolean {
+      if (playOwed() !== id) return false;
+      setPlayOwed(null);
+      return true;
     },
     holding: () => held() !== null,
     jumpToLatest,

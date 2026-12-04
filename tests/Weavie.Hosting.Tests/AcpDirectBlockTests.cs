@@ -113,7 +113,7 @@ public sealed class AcpDirectBlockTests {
 		await fixture.TurnAsync("alpha", 1);
 		IStructuredAgentBlocks blocks = fixture.Session;
 		AgentBlockOperation Pin(string json) => AgentBlockRules.Pin(
-			JsonSerializer.Deserialize(json, AgentBlockJson.Default.AgentFindingRequest)!, blocks.Find("cause"), WalkthroughCapture.None.Begin());
+			JsonSerializer.Deserialize(json, AgentBlockJson.Default.AgentFindingRequest)!, blocks.Find("cause"), WalkthroughCapture.None.Begin(), false);
 
 		Assert.True(blocks.Apply(Pin("""{"id":"cause","title":"It races."}""")));
 		Assert.True(blocks.Apply(Pin("""{"id":"cause","title":"It does not race.","change":"A lock was there all along."}""")));

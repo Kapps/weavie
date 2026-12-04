@@ -93,6 +93,10 @@ export interface AgentDisplay {
   tableView: "reading" | "sheet" | "inspector";
   thoughtDisplay: "collapsed" | "all";
   progressDisplay: "folded" | "all";
+  /** Lines of a finding point's text shown under its head while the row is closed. */
+  findingPreviewLines: number;
+  /** How fast Play shows a card one word at a time. */
+  playbackWordsPerMinute: number;
 }
 
 export interface AgentProviderInfo {
@@ -204,12 +208,23 @@ export interface AgentBlock {
   walkthrough?: AgentWalkthrough | null;
 }
 
-/** What a finding rests on: markdown, and the call path, chart and table drawn above it. */
+/** What a finding rests on: its plain spoken sentences, its points, the call path, chart and table, and markdown. */
 export interface AgentFinding {
+  say?: string | null;
+  points?: AgentFindingPoint[] | null;
   detail?: string | null;
   path?: AgentCallPath | null;
   chart?: AgentChart | null;
   table?: AgentTable | null;
+}
+
+/** One thing to know about a finding: a head the user scans and the text it opens to, with points of its own. */
+export interface AgentFindingPoint {
+  head: string;
+  text: string;
+  where?: string | null;
+  mark?: "unverified" | "gap" | "fix" | null;
+  points?: AgentFindingPoint[] | null;
 }
 
 /** The code that runs, frame by frame, in the order it runs. */

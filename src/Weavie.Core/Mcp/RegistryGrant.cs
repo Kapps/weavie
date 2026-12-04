@@ -31,6 +31,12 @@ public abstract class RegistryGrant : IAsyncDisposable {
 	internal ISessionPeers Sessions { get; }
 	internal CancellationToken Lifetime { get; }
 	internal bool Live => Volatile.Read(ref _disposed) == 0;
+
+	/// <summary>
+	/// Whether the pinFinding schema this caller last listed had plain spoken sentences, so a pin is checked against the
+	/// tool the agent was given rather than a setting changed since it started.
+	/// </summary>
+	internal bool ListedSay { get; set; }
 	internal WorkflowStageCall? CaptureStage() => _stage();
 
 	/// <summary>Whether this caller may hold a WebSocket open, which also receives the editor's notifications.</summary>

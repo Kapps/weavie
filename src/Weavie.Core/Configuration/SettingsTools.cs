@@ -12,22 +12,23 @@ public sealed record SettingsRequest(string Operation, string? Key, JsonElement?
 /// machine and repo keys it runs sessions with. Neither side answers for the other's keys.
 /// </summary>
 public sealed class SettingsTools {
-	private readonly SettingsStore _store;
-
 	/// <summary>Creates the tools over <paramref name="store"/> on the host named <paramref name="hostName"/>.</summary>
 	public SettingsTools(SettingsStore store, string hostName) {
 		ArgumentNullException.ThrowIfNull(store);
 		ArgumentException.ThrowIfNullOrEmpty(hostName);
-		_store = store;
+		Store = store;
 		HostName = hostName;
 	}
+
+	/// <summary>The store these tools answer from.</summary>
+	public SettingsStore Store { get; }
 
 	/// <summary>The name this host's results report.</summary>
 	public string HostName { get; }
 
 	/// <summary>Whether <paramref name="key"/> is a machine or repo setting of this host.</summary>
 	public bool OwnsMachineKey(string key) =>
-		_store.Registry.TryGet(key, out var definition) && definition.Owner != SettingOwner.Device;
+		Store.Registry.TryGet(key, out var definition) && definition.Owner != SettingOwner.Device;
 
 	/// <summary>Answers for this host's device settings; a machine or repo key is refused.</summary>
 	public ToolReply Device(SettingsRequest request) => Run(request, repoRoot: null);
@@ -74,7 +75,7 @@ public sealed class SettingsTools {
 		bool device = repoRoot is null;
 		try {
 			if (request.Operation == "list") {
-				string rows = _store.BuildIndexJson(repoRoot, definition => definition.Owner == SettingOwner.Device == device);
+				string rows = Store.BuildIndexJson(repoRoot, definition => definition.Owner == SettingOwner.Device == device);
 				return new($"{{\"host\":\"{JsonEncodedText.Encode(HostName)}\",{rows[1..]}", IsError: false);
 			}
 
@@ -82,18 +83,18 @@ public sealed class SettingsTools {
 				return new($"{request.Operation} requires a 'key'.", IsError: true);
 			}
 
-			if (_store.Registry.Require(key).Owner == SettingOwner.Device != device) {
+			if (Store.Registry.Require(key).Owner == SettingOwner.Device != device) {
 				return new(device ? $"{key} is not a device setting." : $"{key} is a device setting.", IsError: true);
 			}
 
 			string where = device ? $"on this device ({HostName})" : $"on this machine ({HostName})";
 			return request.Operation switch {
-				"get" => new(repoRoot is null ? _store.BuildGetJson(key) : _store.BuildGetJson(key, repoRoot), IsError: false),
+				"get" => new(repoRoot is null ? Store.BuildGetJson(key) : Store.BuildGetJson(key, repoRoot), IsError: false),
 				"set" when request.Value is { } value => new(
-					SetSummary(key, value, repoRoot is null ? _store.Set(key, value) : _store.Set(key, value, repoRoot), where),
+					SetSummary(key, value, repoRoot is null ? Store.Set(key, value) : Store.Set(key, value, repoRoot), where),
 					IsError: false),
 				"set" => new("set requires a 'value'.", IsError: true),
-				"clear" => new(ClearSummary(key, repoRoot is null ? _store.Clear(key) : _store.Clear(key, repoRoot), where), IsError: false),
+				"clear" => new(ClearSummary(key, repoRoot is null ? Store.Clear(key) : Store.Clear(key, repoRoot), where), IsError: false),
 				_ => new($"Unknown settings operation: {request.Operation}", IsError: true),
 			};
 		} catch (Exception ex) when (ex is UnknownSettingException or SettingValidationException or SettingsFileMalformedException) {

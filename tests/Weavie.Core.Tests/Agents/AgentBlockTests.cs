@@ -148,7 +148,7 @@ public sealed class AgentBlockTests {
 		WalkthroughReads Reads() => new WalkthroughCapture(files, "/repo", _ => false).Begin();
 		static AgentCallFrame Frame(string path, int line, string token) => new() { Path = path, Line = line, Token = token, Text = " It runs. ", Flag = " " };
 		string Refused(params AgentCallFrame[] frames) => Assert.Throws<AgentBlockException>(
-			() => AgentBlockRules.Pin(new() { Id = "a", Title = "T", Path = new() { Frames = frames } }, null, Reads())).Message;
+			() => AgentBlockRules.Pin(new() { Id = "a", Title = "T", Path = new() { Frames = frames } }, null, Reads(), false)).Message;
 		var table = new AgentTable { Columns = [new() { Name = "ms", Type = "number" }], Rows = [[new(null, "12")]] };
 
 		var pin = Assert.IsType<AgentBlockOperation.Pin>(AgentBlockRules.Pin(new() {
@@ -157,7 +157,7 @@ public sealed class AgentBlockTests {
 			Path = new() { Title = " Startup ", Frames = [Frame("/repo/src/A.cs", 6, " Start"), Frame("src/A.cs", 9, "Restore") with { Flag = "waits here", Code = "from the agent" }] },
 			Chart = Line,
 			Table = table,
-		}, null, Reads()));
+		}, null, Reads(), false));
 
 		var finding = pin.Block.Finding!;
 		Assert.Equal(("Startup", 318, 12), (finding.Path!.Title, finding.Chart!.Series[0].Points[0][1].Number, finding.Table!.Rows[0][0].Number));
@@ -176,25 +176,68 @@ public sealed class AgentBlockTests {
 	[Fact]
 	public void AFindingIsReplacedByItsNextPin_AndNeverSharesAnIdWithAChart() {
 		var chart = new AgentBlock { Id = "a", Title = "Chart", Chart = Line };
-		var first = AgentBlockRules.Pin(new() { Id = "a", Title = "First", Detail = "why", Change = "Nothing yet." }, null, NoFiles());
+		var first = AgentBlockRules.Pin(new() { Id = "a", Title = "First", Detail = "why", Change = "Nothing yet." }, null, NoFiles(), false);
 		var finding = AgentBlockRules.Apply(null, first, 1)!;
-		var second = AgentBlockRules.Pin(new() { Id = "a", Title = "Second", Detail = " ", Change = " Now second. " }, finding, NoFiles());
+		var second = AgentBlockRules.Pin(new() { Id = "a", Title = "Second", Detail = " ", Change = " Now second. " }, finding, NoFiles(), false);
 
 		Assert.Equal(("finding", "why", null), (finding.Kind, finding.Finding!.Detail, finding.UpdatedAtMs));
 		Assert.Equal(("Second", null, 2), AgentBlockRules.Apply(finding, second, 2) is { } replaced ? (replaced.Title, replaced.Finding!.Detail, replaced.UpdatedAtMs) : default);
 		Assert.Equal((null, "Now second."), (((AgentBlockOperation.Pin)first).Change, ((AgentBlockOperation.Pin)second).Change));
 		Assert.StartsWith("Finding 'a' is already pinned, so this pin replaces it. Say what changed in one sentence in 'change'",
-			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = "Third", Change = " " }, finding, NoFiles())).Message, StringComparison.Ordinal);
+			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = "Third", Change = " " }, finding, NoFiles(), false)).Message, StringComparison.Ordinal);
 		Assert.Null(AgentBlockRules.Apply(finding, first, 3));
 		Assert.Null(AgentBlockRules.Apply(chart, first, 3));
 		Assert.Equal("'a' is a chart you showed; pin the finding under another id.",
-			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = "x" }, chart, NoFiles())).Message);
+			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = "x" }, chart, NoFiles(), false)).Message);
 		Assert.Equal("pinFinding requires a 'title'.",
-			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = " " }, null, NoFiles())).Message);
+			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = " " }, null, NoFiles(), false)).Message);
 		Assert.Equal("Block 'a' is a finding; change it with pinFinding.",
 			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Validate(new() { Id = "a", Title = "x" }, finding, show: false)).Message);
 		Assert.Equal("Block 'a' is already shown; change it with pinFinding.",
 			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Validate(new() { Id = "a", Title = "x" }, finding, show: true)).Message);
+	}
+
+	[Fact]
+	public void AFindingKeepsItsPointsAndPlainText_WithinTheirLimits() {
+		AgentFindingPoint Point(string head, string? mark = null, IReadOnlyList<AgentFindingPoint>? points = null) =>
+			new() { Head = head, Text = $" {head} in full. ", Mark = mark, Points = points };
+		AgentFinding Pinned(AgentFindingRequest request) =>
+			((AgentBlockOperation.Pin)AgentBlockRules.Pin(request, null, NoFiles(), false)).Block.Finding!;
+		string Refused(IReadOnlyList<AgentFindingPoint?> points) =>
+			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = "T", Points = points }, null, NoFiles(), false)).Message;
+
+		var finding = Pinned(new() {
+			Id = "a",
+			Title = "T",
+			Say = " Plain words. ",
+			Points = [Point("Where", "fix", [Point("Deeper", points: [Point("Deepest")])]) with { Where = " src/A.cs:3 " }],
+		});
+		var empty = Pinned(new() { Id = "a", Title = "T", Say = " ", Points = [] });
+
+		Assert.Equal("Plain words.", finding.Say);
+		var point = Assert.Single(finding.Points!);
+		Assert.Equal(("Where", "Where in full.", "src/A.cs:3", "fix"), (point.Head, point.Text, point.Where, point.Mark));
+		Assert.Equal("Deepest", point.Points![0].Points![0].Head);
+		Assert.Equal((null, null), (empty.Say, empty.Points));
+		Assert.Equal("points[0].points[0].points[0].points is a level 4 list; points nest at most 3 levels.",
+			Refused([Point("1", points: [Point("2", points: [Point("3", points: [Point("4")])])])]));
+		Assert.Equal("points has 21 items; the limit is 20.", Refused([.. Enumerable.Range(0, 21).Select(index => Point($"{index}"))]));
+		Assert.Equal("points[0].mark must be unverified, gap, fix.", Refused([Point("Odd", "maybe")]));
+		Assert.Equal("points[0].head is required.", Refused([Point(" ")]));
+		Assert.Equal("points[0].text is required.", Refused([Point("Head") with { Text = " " }]));
+		Assert.Equal("points[1] must not be null.", Refused([Point("Head"), null]));
+	}
+
+	[Fact]
+	public void AFindingSavedWithOnlyItsDetail_StillReads_AndPointsRoundTrip() {
+		var saved = System.Text.Json.JsonSerializer.Deserialize(
+			"""{"id":"a","title":"T","finding":{"detail":"why"}}""", AgentBlockJson.Default.AgentBlock)!;
+		var block = new AgentBlock { Id = "b", Title = "T", Finding = new() { Points = [new() { Head = "H", Text = "Body", Points = [new() { Head = "I", Text = "In" }] }] } };
+		var read = System.Text.Json.JsonSerializer.Deserialize(
+			System.Text.Json.JsonSerializer.Serialize(block, AgentBlockJson.Default.AgentBlock), AgentBlockJson.Default.AgentBlock)!;
+
+		Assert.Equal(("why", null, null), (saved.Finding!.Detail, saved.Finding.Say, saved.Finding.Points));
+		Assert.Equal("In", read.Finding!.Points![0].Points![0].Text);
 	}
 
 	[Theory]

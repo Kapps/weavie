@@ -23,6 +23,9 @@ public static class AgentSettings {
 	/// <summary>Asks the agent, in each prompt, to pin what it finds.</summary>
 	public const string PinFindings = "agent.pinFindings";
 
+	/// <summary>Has agents give each finding in plain spoken sentences, which the user can play one word at a time.</summary>
+	public const string PlainLanguageFindings = "agent.findings.plainLanguage";
+
 	/// <summary>Tells the agent, in each prompt, that its reader has ADHD and needs brief, plain writing.</summary>
 	public const string AdhdReader = "agent.adhdReader";
 
@@ -38,6 +41,12 @@ public static class AgentSettings {
 	/// <summary>The initial view of an agent table on this device.</summary>
 	public const string TableView = "agent.tableView";
 
+	/// <summary>How many lines of a finding point's text show under its head before the row is opened.</summary>
+	public const string FindingPreviewLines = "agent.findings.previewLines";
+
+	/// <summary>How fast Play shows a card one word at a time, in words a minute.</summary>
+	public const string PlaybackWordsPerMinute = "agent.playback.wordsPerMinute";
+
 	/// <summary>Whether earlier agent updates are folded behind a disclosure.</summary>
 	public const string ProgressDisplay = "agent.progressDisplay";
 
@@ -48,7 +57,7 @@ public static class AgentSettings {
 	public static readonly IReadOnlyList<string> Keys = [DefaultProvider, CoreSettings.ClaudePath];
 
 	/// <summary>The keys of the agent display device group.</summary>
-	public static readonly IReadOnlyList<string> DisplayKeys = [ReplyStartOffset, ThoughtDisplay, ProgressDisplay, TableView];
+	public static readonly IReadOnlyList<string> DisplayKeys = [ReplyStartOffset, ThoughtDisplay, ProgressDisplay, TableView, FindingPreviewLines, PlaybackWordsPerMinute];
 
 	/// <summary>Builds the resolved agent defaults for the web (the bootstrap global or the change push).</summary>
 	public static string BuildJson(SettingsStore store, IReadOnlyList<AgentProviderInfo> providers) {
@@ -83,6 +92,8 @@ public static class AgentSettings {
 			writer.WriteString("thoughtDisplay", store.RequireString(ThoughtDisplay));
 			writer.WriteString("progressDisplay", store.RequireString(ProgressDisplay));
 			writer.WriteString("tableView", store.RequireString(TableView));
+			writer.WriteNumber("findingPreviewLines", store.RequireInt(FindingPreviewLines));
+			writer.WriteNumber("playbackWordsPerMinute", store.RequireInt(PlaybackWordsPerMinute));
 		});
 	}
 }

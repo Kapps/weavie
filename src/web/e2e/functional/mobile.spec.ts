@@ -527,6 +527,38 @@ test("touching the agent panel only focuses the composer when its input is tappe
   }
 });
 
+test("a findings card steps, opens rows and plays by taps", async ({ page }) => {
+  const find = (id: string, extra: object = {}) =>
+    JSON.stringify({ id, title: `Finding ${id}`, ...extra });
+  // Parallel calls report last first, so the card lists "one" then "two".
+  await startFakeAcpSession(
+    page,
+    `block-parallel:claude:pinFinding:${find("two", {
+      points: [{ head: "A point", text: "The point in full." }],
+    })}\n${find("one")}`,
+    "bug/touch-findings",
+  );
+  const card = page.locator(".agent-surface .agent-finding");
+  const title = card.locator(".agent-finding-title");
+  await expect(title).toHaveText("Finding one");
+
+  await card.getByRole("button", { name: "Next Finding", exact: true }).tap();
+  await expect(title).toHaveText("Finding two");
+  await card.getByRole("button", { name: /^Finding 1:/ }).tap();
+  await expect(title).toHaveText("Finding one");
+  await card.getByRole("button", { name: /^Finding 2:/ }).tap();
+  const row = card.locator("[data-finding-point]");
+  await row.tap();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(card.locator(".agent-finding-point-text")).toHaveText("The point in full.");
+
+  await card.getByRole("button", { name: "Play Finding", exact: true }).tap();
+  await expect(card).toHaveAttribute("data-playing", "");
+  await page.locator(".agent-surface .pane-label").tap();
+  await expect(card).not.toHaveAttribute("data-playing");
+  await expect(card.locator(".agent-play-band")).toHaveCount(0);
+});
+
 test("the composer sends and interrupts with the keyboard dismissed", async ({ page }) => {
   await startFakeAcpSession(page, "Start", "bug/blurred-send");
 

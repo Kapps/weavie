@@ -95,6 +95,9 @@
   --font-prose:
     var(--font-prose-weight) var(--font-prose-size) / var(--font-prose-line)
     var(--font-prose-family);
+  /* One word at a time, read at a glance: the prose face, large and in emphasis, one line tall. */
+  --font-word-stream:
+    var(--font-weight-emphasis) calc(var(--font-prose-size) * 2.3) / 1 var(--font-prose-family);
 
   --row-pad-y: 5px; /* a row is its line + 2×5: 28 at 13px text */
   --row-pad-y-compact: 4px; /* 26 */

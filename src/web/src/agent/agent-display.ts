@@ -20,6 +20,8 @@ const setting = deviceSetting<AgentDisplay>(
     thoughtDisplay: "collapsed",
     progressDisplay: "folded",
     tableView: "reading",
+    findingPreviewLines: 1,
+    playbackWordsPerMinute: 600,
   },
 );
 const [display, setDisplay] = createSignal(setting.current());

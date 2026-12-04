@@ -4,6 +4,10 @@ import { createContext } from "solid-js";
 export interface AgentRow {
   readonly rowId: string;
   reveal(entryId: string): void;
+  /** A reading action is about to change this row's height: keep the row where the reader sees it. */
+  read(): void;
+  /** Whether Play Results owes a play to entry `entryId`, tracked; taking it clears the debt. */
+  takePlay(entryId: string): boolean;
 }
 
 /** Absent outside the agent pane's transcript, such as in an editor tab. */

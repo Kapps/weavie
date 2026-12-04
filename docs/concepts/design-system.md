@@ -64,6 +64,7 @@ the labels and status lines around content are chrome and stay at the interface 
 | `--font-content-title-size` | editor size × 1.3 | headings inside a content scope |
 | `--font-content-row-line` | editor size × 1.5 | line box of content rows |
 | `--font-prose` | prose family, editor size; line 1.5 | rendered documents: agent markdown, preview, plans, PR comments |
+| `--font-word-stream` | prose family, editor size × 2.3, emphasis; line 1 | the one word a playing card shows at a time |
 
 `em` font sizes are allowed only in prose: the four `*.prose.css` files (`agent/agent-markdown.prose.css`,
 `editor/preview/preview.prose.css`, `editor/plan.prose.css`, `editor/comment.prose.css`) and `SOURCE_STYLES`

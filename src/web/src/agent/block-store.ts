@@ -32,9 +32,12 @@ interface BlockSignals {
     [Accessor<AgentBlockRecord | undefined>, Setter<AgentBlockRecord | undefined>]
   >;
   views: Map<string, TableView>;
-  // What the user did to a finding's row: whether it is open, the frame picked in its call path, and the lines
+  // What the user did to a finding's row: which points are open, the frame picked in its call path, and the lines
   // loaded around each frame.
   open: Map<string, Signal<boolean>>;
+  // Which member each findings card shows, and the finding rows the user has been shown.
+  shown: Map<string, Signal<string | null>>;
+  seen: Map<string, Signal<boolean>>;
   frames: Map<string, Signal<number | null>>;
   excerpts: Map<string, Signal<FrameExcerpt>>;
   // The transcript generation the held blocks belong to; a newer one voids them all.
@@ -49,6 +52,8 @@ const stores = createSessionOwnedResource<BlockSignals>(
       blocks: new Map(),
       views: new Map(),
       open: new Map(),
+      shown: new Map(),
+      seen: new Map(),
       frames: new Map(),
       excerpts: new Map(),
       generation: -1,
@@ -139,9 +144,17 @@ function rowState<T>(rows: Map<string, Signal<T>> | undefined, key: string, init
   return state;
 }
 
-/** Whether the finding at transcript row `entryId` is open. */
-export const findingOpen = (session: ClientSession, entryId: string): Signal<boolean> =>
-  rowState(stores.get(session)?.open, entryId, false);
+/** The finding row findings card `cardId` shows; null until the user moves it off the first. */
+export const findingShown = (session: ClientSession, cardId: string): Signal<string | null> =>
+  rowState(stores.get(session)?.shown, cardId, null);
+
+/** Whether point `pointKey` of one pin of a finding row is open. */
+export const findingPointOpen = (session: ClientSession, pointKey: string): Signal<boolean> =>
+  rowState(stores.get(session)?.open, `point:${pointKey}`, false);
+
+/** Whether finding row `entryId` has been shown in its card. */
+export const findingSeen = (session: ClientSession, entryId: string): Signal<boolean> =>
+  rowState(stores.get(session)?.seen, entryId, false);
 
 /**
  * The frame open in call path `pathKey`, which names one pin of one row, or null when the user closed it; `initial`

@@ -1031,6 +1031,8 @@ export const MOCK_DEVICE_SETTINGS: Record<string, unknown> = {
     thoughtDisplay: "collapsed",
     progressDisplay: "all",
     tableView: "reading",
+    findingPreviewLines: 1,
+    playbackWordsPerMinute: 600,
   },
 };
 const BOOTSTRAP_GLOBALS: Record<string, unknown> = {

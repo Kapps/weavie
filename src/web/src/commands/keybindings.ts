@@ -178,6 +178,19 @@ function rebuild(): void {
   ];
 }
 
+let keyCapture: ((event: KeyboardEvent) => void) | null = null;
+
+/**
+ * Gives every keydown to `handler` before any binding, and to nothing else, until the returned release runs: for a
+ * surface that takes the whole keyboard while it runs, such as a card playing one word at a time.
+ */
+export function captureKeys(handler: (event: KeyboardEvent) => void): () => void {
+  keyCapture = handler;
+  return () => {
+    if (keyCapture === handler) keyCapture = null;
+  };
+}
+
 /** Installs command resolution and post-control floating dismissal; returns a teardown function. */
 export function installKeybindings(): () => void {
   rebuild();
@@ -185,6 +198,12 @@ export function installKeybindings(): () => void {
 
   const resolveKeyDown = (event: KeyboardEvent, dismissal: boolean): void => {
     if (event.isComposing || event.defaultPrevented) {
+      return;
+    }
+    if (keyCapture !== null && !dismissal) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      keyCapture(event);
       return;
     }
     // Last-match-first so a user binding wins over a default for the same key.

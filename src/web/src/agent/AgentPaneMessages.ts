@@ -97,6 +97,12 @@ export function projectAgentTranscript(
       knownTurns.add(turnKey);
     }
 
+    if (
+      (message.type === "user-message" || message.type === "user-command") &&
+      message.origin?.kind !== "session"
+    )
+      blocks.boundary();
+    else if (message.type === "user-steer") blocks.steer();
     const shown = blocks.take(message, sequence);
     if (shown !== null) {
       entries.push(...shown);

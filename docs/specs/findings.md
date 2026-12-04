@@ -41,8 +41,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   The pace is `agent.playback.wordsPerMinute` (600 by default); the first words run slower, a long word or a
   clause's last word holds longer, and a sentence ends in a blank beat. Space pauses and resumes, stepping back
   three words; any other key, or a press anywhere, stops it and does nothing else; hiding the page pauses it.
-  A finding plays its title and its plain sentences, or else each point's head and text; Results plays its prose
-  without tables or code; Play Results (`weavie.agent.playResults`, unbound) plays the latest one. A card that
+  A finding plays its title and its plain sentences, or else each point's head and text and its detail's prose;
+  Results and a detail play without tables or code; Play Results (`weavie.agent.playResults`, unbound) plays the latest one. A card that
   leaves the page stops its stream. A side conversation's replies have no Play.
 - **The plain-language tip.** Playing a finding that has no plain sentences offers, once,
   `agent.findings.plainLanguage`; Turn on sets it for sessions started after.

@@ -369,20 +369,20 @@
   pointer-events: none;
 }
 
-/* Beside a side conversation's Reply, the band is part of its card. */
+/* Beside a side conversation's Reply the band is part of its card and one row tall, with no room for the ticks. */
 .agent-aside-reply-row > .agent-play-band {
-  top: auto;
   background: var(--agent-aside-bg, var(--bg));
+}
+
+.agent-aside-reply-row > .agent-play-band::before,
+.agent-aside-reply-row > .agent-play-band::after {
+  content: none;
 }
 
 .agent-entry-main > .agent-play-band {
   bottom: auto;
-  background: var(--bg);
-}
-
-.agent-aside-reply-row > .agent-play-band,
-.agent-entry-main > .agent-play-band {
   height: 64px;
+  background: var(--bg);
 }
 
 .agent-play-band > :first-child {

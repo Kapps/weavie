@@ -12,6 +12,12 @@ interface Playing {
 }
 
 let playing: Playing | null = null;
+let spent = false;
+
+/** Whether the press now down was spent on stopping the stream, so no gesture starts from it. */
+export function pressSpent(): boolean {
+  return spent;
+}
 
 /**
  * Plays `text` one word at a time in a band laid over `host`, dimming the rest of `card` until it ends. Space pauses
@@ -64,16 +70,12 @@ export function playText(
   const onPress = (event: PointerEvent): void => {
     swallow(event);
     window.addEventListener("click", swallow, { capture: true, once: true });
-    // A finger's press starts no gesture either; its scroll is the browser's and stays.
-    if (event.pointerType === "touch")
-      window.addEventListener("touchstart", (touch) => touch.stopPropagation(), {
-        capture: true,
-        once: true,
-      });
+    spent = true;
     // The press's click follows its release; a touch that turns into a scroll is cancelled and has none.
     const disarm = (): void => {
       window.removeEventListener("pointerup", disarm, { capture: true });
       window.removeEventListener("pointercancel", disarm, { capture: true });
+      spent = false;
       setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
     };
     window.addEventListener("pointerup", disarm, { capture: true });

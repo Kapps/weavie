@@ -4,9 +4,8 @@ import {
   SWIPE_INTENT_DISTANCE,
   SWIPE_MIN_DISTANCE,
 } from "../mobile/mobile-back-swipe";
-import { scrollsSideways } from "../mobile/touch-drag-owner";
-
-const TEXT_FIELDS = "input, textarea, select, [contenteditable]";
+import { scrollsSideways, TEXT_FIELDS } from "../mobile/touch-drag-owner";
+import { pressSpent } from "./word-player";
 
 /** A one-finger sideways swipe on `card` steps its findings: leftward to the next, rightward to the previous. */
 export function installFindingSwipe(card: HTMLElement, step: (direction: 1 | -1) => void): void {
@@ -26,6 +25,7 @@ export function installFindingSwipe(card: HTMLElement, step: (direction: 1 | -1)
       // The browser's history edges, a sideways scroller and a text field own their drags; a second finger ends one.
       start =
         event.touches.length === 1 &&
+        !pressSpent() &&
         !startsOnBrowserEdge(touch.clientX) &&
         target.closest(TEXT_FIELDS) === null &&
         !scrollsSideways(target, card)
@@ -39,12 +39,14 @@ export function installFindingSwipe(card: HTMLElement, step: (direction: 1 | -1)
     (event) => {
       if (start === null) return;
       const moved = travel(event.touches[0]!, start);
-      if (!sideways) {
-        if (Math.max(Math.abs(moved.dx), Math.abs(moved.dy)) < SWIPE_INTENT_DISTANCE) return;
-        // A drag that sets off vertically is the transcript's scroll for as long as it lasts.
-        if (!moved.sideways) start = null;
-        sideways = moved.sideways;
+      const committing =
+        !sideways && Math.max(Math.abs(moved.dx), Math.abs(moved.dy)) >= SWIPE_INTENT_DISTANCE;
+      // A second finger, a drag that sets off vertically, or one the browser already scrolls with, is not a swipe.
+      if (event.touches.length !== 1 || (committing && !(moved.sideways && event.cancelable))) {
+        start = null;
+        return;
       }
+      sideways ||= committing;
       if (sideways && event.cancelable) event.preventDefault();
     },
     { passive: false },
@@ -54,11 +56,12 @@ export function installFindingSwipe(card: HTMLElement, step: (direction: 1 | -1)
     start = null;
     if (from === null || !sideways || event.touches.length > 0) return;
     const moved = travel(event.changedTouches[0]!, from);
-    // A drag that selected words was a selection.
+    // A drag that selected words in the card was a selection.
+    const selection = window.getSelection();
     if (
       Math.abs(moved.dx) >= SWIPE_MIN_DISTANCE &&
       moved.sideways &&
-      window.getSelection()?.isCollapsed !== false
+      (selection === null || selection.isCollapsed || !card.contains(selection.anchorNode))
     )
       step(moved.dx < 0 ? 1 : -1);
   });

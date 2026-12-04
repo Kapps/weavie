@@ -155,6 +155,7 @@ export function InlineReplyCard(props: {
               label="Reply"
               hint="Paste text or images"
               replyTitle={`Reply to Inline Reply${liveKeyHint(CommandIds.replyToInlineReply)}`}
+              beside={null}
             />
           </div>
         </CollapsibleCardContent>

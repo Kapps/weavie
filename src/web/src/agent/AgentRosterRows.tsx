@@ -70,6 +70,7 @@ export function SubagentRow(props: {
     session: props.session,
     card: cardOf(props.entry)!,
     toggle: null,
+    play: null,
   }));
   return (
     <article

@@ -369,6 +369,11 @@
   pointer-events: none;
 }
 
+/* Beside a side conversation's Reply the band is part of its card and one row tall, with no room for the ticks. */
+.agent-aside-reply-row > .agent-play-band {
+  background: var(--agent-aside-bg, var(--bg));
+}
+
 .agent-entry-main > .agent-play-band {
   bottom: auto;
   height: 64px;
@@ -401,12 +406,19 @@
   bottom: 3px;
 }
 
+.agent-aside-reply-row > .agent-play-band::before,
+.agent-aside-reply-row > .agent-play-band::after {
+  content: none;
+}
+
 [data-playing] > .agent-card-content,
-[data-playing] > .agent-entry-main > :not(.agent-play-band) {
+[data-playing] > .agent-entry-main > :not(.agent-play-band),
+.agent-aside-transcript:has(~ .agent-play-host, ~ * .agent-play-host) {
   opacity: 0.15;
   transition: opacity 0.15s;
 }
 
-:root[data-motion="reduced"] [data-playing] :is(.agent-card-content, .agent-entry-main > *) {
+:root[data-motion="reduced"]
+  :is([data-playing] :is(.agent-card-content, .agent-entry-main > *), .agent-aside-transcript) {
   transition: none;
 }

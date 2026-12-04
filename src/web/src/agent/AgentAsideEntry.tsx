@@ -12,6 +12,7 @@ import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { hasPendingRequest } from "./AgentPendingRequests";
 import { cardCollapsed, ownCardOnFocus, setCardCollapsed, stopAside } from "./agent-cards";
 import { CollapsibleCardContent } from "./CollapsibleCardContent";
+import { pressPlayResults } from "./PlayResults";
 
 /** A BTW's card: its transcript and reply box, with Stop while it works. A walkthrough question sets `label` and
  * `before`, the quote it was asked about. */
@@ -32,7 +33,9 @@ export function AsideEntry(props: {
   const card = { kind: "aside", conversationId } as const;
   const collapsed = () => cardCollapsed(props.session, props.entry);
   const toggle = () => setCardCollapsed(props.session, card, !collapsed());
-  const own = ownCardOnFocus(() => ({ session: props.session, card, toggle }));
+  let article: HTMLElement | undefined;
+  const play = () => !collapsed() && article !== undefined && pressPlayResults(article);
+  const own = ownCardOnFocus(() => ({ session: props.session, card, toggle, play }));
 
   return (
     <AgentCard
@@ -70,6 +73,9 @@ export function AsideEntry(props: {
         </>
       }
       onOwn={own}
+      ref={(element) => {
+        article = element;
+      }}
       data={{ "data-agent-aside": conversationId }}
     >
       <CollapsibleCardContent collapsed={collapsed()}>{props.before}</CollapsibleCardContent>

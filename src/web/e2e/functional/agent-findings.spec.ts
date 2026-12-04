@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { expectRevealed, runCommand } from "../harness/actions";
+import { heardWords } from "../harness/agent-pane";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
@@ -522,24 +522,6 @@ test("a call path's open frame closes at a press, and More lines loads twenty li
   await expect(more("Below")).toHaveCount(0);
 });
 
-// Every word a band shows, in order, sampled from before the press that starts it.
-const listen = (page: Page, selector: string, ms: number) =>
-  page.evaluate(
-    ({ selector, ms }) =>
-      new Promise<string[]>((resolve) => {
-        const seen: string[] = [];
-        const timer = setInterval(() => {
-          const word = document.querySelector(selector)?.textContent ?? "";
-          if (word && seen.at(-1) !== word) seen.push(word);
-        }, 5);
-        setTimeout(() => {
-          clearInterval(timer);
-          resolve(seen);
-        }, ms);
-      }),
-    { selector, ms },
-  );
-
 test("Play shows a card one word at a time over its head while nothing in the pane moves", async ({
   page,
 }) => {
@@ -565,7 +547,7 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   );
   const before = await boxes();
 
-  const listening = listen(page, ".agent-finding .agent-play-band", 1500);
+  const listening = heardWords(page, ".agent-finding .agent-play-band", 1500);
   await card.getByRole("button", { name: "Play Finding", exact: true }).click();
   await expect(card).toHaveAttribute("data-playing", "");
   await expect(band).not.toHaveText("");
@@ -608,7 +590,7 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   );
   const results = surface.locator(".agent-entry-result").last();
   await expect(results.locator("table")).toBeVisible();
-  const hearing = listen(page, ".agent-entry-result .agent-play-band", 3000);
+  const hearing = heardWords(page, ".agent-entry-result .agent-play-band", 3000);
   await results.getByRole("button", { name: "Play Results", exact: true }).click();
   await expect(results.locator(".agent-play-band")).toHaveCount(1);
   const heard = await hearing;
@@ -633,7 +615,7 @@ test("Play reads a finding's detail after its title, without its code", async ({
   const finding = { id: "detail", title: "Short title.", detail: "- Evidence `coded` follows." };
   await submitAcpDraft(surface, `block:claude:pinFinding:${JSON.stringify(finding)}`);
   await expect(card.locator(".agent-markdown li")).toBeVisible();
-  const hearing = listen(page, ".agent-finding .agent-play-band", 3000);
+  const hearing = heardWords(page, ".agent-finding .agent-play-band", 3000);
   await card.getByRole("button", { name: "Play Finding", exact: true }).click();
   const heard = await hearing;
   expect(heard.indexOf("Short")).toBeGreaterThanOrEqual(0);

@@ -62,4 +62,4 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
   shows as a few words until opened. With it Claude pins 10.0 a run and one finding of 56 is carried nowhere,
   Codex is unchanged (8.5 against 7.5), and Claude loses nothing on the numbers and code questions. The catch-up
   question is date-bound ("two weeks") and one arm's runs spread from 3 to 11 findings, so its arms are compared
-  over eight runs made on one day.
+  over six to eight runs each, made on one day.

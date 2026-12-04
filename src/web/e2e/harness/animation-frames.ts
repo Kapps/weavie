@@ -39,7 +39,14 @@ export async function withHeldAnimationFrames(
 
 /** Resolves once every animation and transition running in `element` or below it has finished. */
 export async function animationsFinished(element: Locator): Promise<void> {
-  await element.evaluate((root) =>
-    Promise.all(root.getAnimations({ subtree: true }).map((animation) => animation.finished)),
-  );
+  await element.evaluate(async (root) => {
+    const running = () =>
+      root
+        .getAnimations({ subtree: true })
+        .filter((animation) => animation.playState !== "finished");
+    // A retargeted transition cancels (rejecting `finished`) and its replacement is awaited on the next pass.
+    for (let pending = running(); pending.length > 0; pending = running()) {
+      await Promise.allSettled(pending.map((animation) => animation.finished));
+    }
+  });
 }

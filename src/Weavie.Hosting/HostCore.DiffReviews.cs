@@ -145,8 +145,8 @@ public sealed partial class HostCore {
 	/// <summary>
 	/// Lists <paramref name="review"/> from git — the working tree's changed paths against its merge-base, each before at
 	/// that base, each current from disk — and replaces the session's review with it unless <paramref name="request"/>
-	/// was superseded or HEAD moved since <paramref name="start"/>, before the base was resolved. An empty listing closes
-	/// a review of the same source and toasts. Paths joined while git was read are joined again and published.
+	/// was superseded or HEAD moved since <paramref name="start"/>, before the base was resolved. Paths joined while git
+	/// was read are joined again and published; an empty listing then closes the review and toasts unless one changed.
 	/// </summary>
 	private async Task<Listed> ListReviewAsync(
 		HostSession session, ReviewContext review, ReviewRequest request, ListingState start, CancellationToken ct) {
@@ -176,8 +176,10 @@ public sealed partial class HostCore {
 			var joined = await _ui.InvokeAsync(() => Task.FromResult(ReplaceReviewOnUi(session, review, [.. seeds], request)), ct)
 				.ConfigureAwait(false);
 			if (joined is null) return Listed.NotReplaced;
-			if (joined.Count > 0) _ = session.Background.Run(stopping => JoinAndRefreshReviewAsync(session, joined, () => true, stopping));
-			return Listed.Replaced;
+			if (joined.Count == 0) return Listed.Replaced;
+			await JoinAndRefreshReviewAsync(session, joined, () => true, ct).ConfigureAwait(false);
+			return seeds.Count == 0 && await _ui.InvokeAsync(() => Task.FromResult(CloseUnchangedReviewOnUi(session, review)), ct)
+				.ConfigureAwait(false) ? Listed.NotReplaced : Listed.Replaced;
 		} finally {
 			// A failed listing settles what it set out to cover, so a persistent failure isn't retried in a loop.
 			if (!finished) session.ReviewListing.Finish(start, true);
@@ -202,18 +204,21 @@ public sealed partial class HostCore {
 			throw;
 		}
 		if (joined is null) return null;
-		if (seeds.Length == 0 && joined.Count == 0) {
-			session.Changes.CloseReview();
-			PushReviewActionToWeb(session, []);
-			Notify(session, "info", $"No changes against '{review.Target}'.");
-			return null;
-		}
+		if (seeds.Length == 0 && joined.Count == 0 && CloseUnchangedReviewOnUi(session, review)) return null;
 		PushTurnChangesToWeb(session);
 		StartReviewChapters(session);
 		PushReviewHistoryToWeb(session);
 		foreach (string path in prior.Union(session.Changes.TurnChanges().Select(change => change.Path), PathIdentity.Comparer))
 			PushTurnDiffToWeb(session, path);
 		return [.. joined];
+	}
+
+	// A review with no changed file left has nothing to show, so it closes with a notice.
+	private bool CloseUnchangedReviewOnUi(HostSession session, ReviewContext review) {
+		if (session.Changes.TurnChanges().Count > 0 || !session.Changes.RetireReview(review)) return false;
+		PushReviewActionToWeb(session, []);
+		Notify(session, "info", $"No changes against '{review.Target}'.");
+		return true;
 	}
 
 	/// <summary>

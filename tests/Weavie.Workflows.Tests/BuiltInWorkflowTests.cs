@@ -38,6 +38,22 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 
 	private WorkflowRun Changed(string kind, string visible) => Complete(Started(), new { kind, visible });
 
+	[Theory]
+	[InlineData("basic-task")]
+	[InlineData("spec-driven")]
+	public void ABuiltInWorkflowRaisesNoWarning(string id) =>
+		Assert.Empty(TestWorkflows.Catalog(_dir.Combine("worktree"), _dir.Combine("personal")).Validate(id));
+
+	[Fact]
+	public void AnIfIsAskedWithoutTheSummaryOfTheStageBeforeIt() {
+		var drafting = Decide(Changed("typo", "none"), "no");
+		var asked = _machine.Complete(WorkflowTransitions.Claim(drafting, drafting.Kickoff!),
+			JsonSerializer.SerializeToElement(new { pr = Pr }), "opened the draft; no finding is open").Step;
+		var plan = Assert.Single(asked.Effects.OfType<WorkflowEffect.Decide>()).Plan;
+		Assert.Contains("meaningfully alters", plan.Question, StringComparison.Ordinal);
+		Assert.Equal("", plan.Summary);
+	}
+
 	[Fact]
 	public void ATrivialChangeSkipsTheReviewAndTheVideoAndEndsOnTheChecks() {
 		var run = Decide(Changed("typo", "none"), "no");

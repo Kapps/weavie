@@ -28,8 +28,8 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
   with `workflow`, a `prompt`, and `inputs`; the stage block on every turn; `completeStage` (outputs + summary) / `failStage`;
   Answer, Resume, Jump to Stage, and Cancel as commands taking the run id. The user answers a question by telling the
   agent, which runs `weavie.workflow.answer` with the question's number.
-- **Decisions** — answered by the decision provider (`by: model`) or the user (`by: user`); a model decision sees its
-  question, the stage's outputs, and the agent's summary. A low-confidence, refused, failed, or invalid model answer, or a
+- **Decisions** — answered by the decision provider (`by: model`) or the user (`by: user`); a model `then` decision sees its
+  question, the stage's outputs, and the agent's summary, and an `if` sees its question without them. A low-confidence, refused, failed, or invalid model answer, or a
   `limit` reached, puts the same question to the user. The agent puts every question to the user, opening the main
   item it is about unless `workflow.openReviewItem` is off.
 - **UI** — the session list's status line shows `<stage> · <activity or run state>`; a run waiting on the user's
@@ -160,9 +160,9 @@ never drift. It tells the agent to:
 - Choose each step's `context` by the rule in [Choosing context](#choosing-context).
 - Put a `by: user` decision where the user wants to sign off, `in: new-session` where each item needs its own branch
   and PR, and `limit` on every decision that can loop.
-- Ask about observable criteria, one concern per question. A model decision sees its rendered question, explicitly
-  referenced file contents, stage output values, and the completion summary with feedback. It has no tools or
-  conversation history. Declare typed values and explicitly reference the files it needs.
+- Ask about observable criteria, one concern per question. A model decision has no tools or conversation history;
+  [what it sees](#choosing-context) is its rendered question and referenced file contents, plus, for a `then`, the
+  stage's output values and completion summary. Declare typed values and explicitly reference the files it needs.
 - Never encode facts the run already knows (a skipped stage, an output's presence) as a model decision.
 - Persist to a file anything a later stage needs from every visit of a repeated stage; a revisit overwrites its outputs.
 - Only use commands and flags verified to exist, and check that every file or value a stage uses is produced earlier
@@ -275,8 +275,10 @@ The user can reply in an independent step's card. Prefer `continue` when that co
 in main's continuing context.
 
 A model decision runs with no tools. It sees its rendered `ask`, explicitly referenced file contents, the stage's
-output values, and the completion summary with user feedback. It receives no conversation transcript. The summary
-is the uniform channel for what the agent did, for terminal Claude and ACP agents alike.
+output values, and the completion summary with user feedback. An `if` is asked before its stage runs, so it sees no
+summary or output values: only its question, referenced file contents, and user feedback. It receives no
+conversation transcript. The summary is the uniform channel for what the agent did, for terminal Claude and ACP
+agents alike.
 
 ### Agent options
 
@@ -370,7 +372,7 @@ process marks the run stalled. Workflow-declared event triggers are deferred.
 
 The agent calls `completeStage(outputs, summary)` or `failStage(reason)`. Calls carry no run or stage id: they arrive on
 the session's own registry endpoint, which identifies the run by construction. The summary is required: a few
-sentences on what the stage did and found, which the following model decision reads.
+sentences on what the stage did and found, which the stage's own model `then` decision reads.
 
 ```mermaid
 flowchart LR
@@ -420,12 +422,16 @@ then:
   confidence: 0.9
   choices:
     approve: { then: build, description: Every required check passes. }
-    revise: draft
+    revise: { then: draft, description: At least one required check fails. }
 ```
 
-Descriptions are optional plain text, recommended to distinguish answer criteria. The model receives labels and
-descriptions, never routing destinations. The agent provider returns strict JSON with one probability per label,
-such as `{"approve":0.91,"revise":0.09}`; probabilities are estimated from evidence, not assigned a constant.
+Descriptions are plain text saying what makes a label the answer. The model receives labels and descriptions, never
+routing destinations, so a bare label such as `clean` leaves it guessing which answer to the question the label
+stands for: measured on TypeSafe Jev, "Does the report list an open bug or warn?" over a report with one open warn
+scored `fix` 0.70 with bare `clean`/`fix` labels and 1.00 with described ones. Validation warns at each model
+`then` choice that has no description, unless the labels are `yes` and `no`, which answer the question as asked.
+The agent provider returns strict JSON with one probability per label, such as `{"approve":0.91,"revise":0.09}`;
+probabilities are estimated from evidence, not assigned a constant.
 
 A model `ask` that references a `files` input or output receives each file's complete current text as separate,
 path-labelled evidence. Inputs, current-stage outputs, and earlier-stage outputs work alike. Paths resolve inside
@@ -439,7 +445,7 @@ run:
 outputs: { review: files }
 then:
   ask: "Does {{draft.review}} document every required check?"
-  choices: { approve: build, revise: draft }
+  choices: { yes: build, no: draft }
 ```
 
 If any referenced file is binary, missing, or unreadable, the whole question goes to the user with its path and
@@ -640,7 +646,9 @@ stages:
     outputs: { findings: text }
     then:
       ask: "How involved is the fix for: {{research.findings}}"
-      choices: { simple: quick, complex: spec }
+      choices:
+        simple: { then: quick, description: A contained change with no design question. }
+        complex: { then: spec, description: It needs a design agreed before coding. }
 
   - id: quick
     workflow: basic-task

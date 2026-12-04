@@ -83,7 +83,6 @@ public sealed class WorkflowCatalogTests : IDisposable {
 		_dir.WriteFile("worktree/.weavie/workflows/bad.yaml", Minimal("other"));
 		Assert.Empty(Catalog().Validate("ok"));
 		Assert.Contains(Catalog().Validate("bad"), d => d.Path == "id");
-		Assert.Empty(Catalog().Validate("basic-task"));
 	}
 
 	[Fact]

@@ -486,8 +486,8 @@ test("More lines shows twenty lines a side of a walkthrough's code block, and a 
   await clickPoint(page, bands.last());
   await shows(10, 54);
 
-  // A question about a loaded line is answered under that line.
-  await block.locator(".view-line", { hasText: long[11]! }).scrollIntoViewIfNeeded();
+  // A question on a loaded line is answered under it; Monaco swaps a line's node when its tokens land, so click() re-resolves.
+  // Flake 2026-12-04 04:57 UTC https://github.com/Kapps/weavie/actions/runs/47267196872: dropped a node-bound scrollIntoViewIfNeeded.
   await block.locator(".view-line", { hasText: long[11]! }).click();
   await page.keyboard.press("Home");
   await page.keyboard.press("Shift+End");

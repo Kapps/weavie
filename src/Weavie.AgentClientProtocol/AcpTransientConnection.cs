@@ -18,6 +18,7 @@ internal sealed partial class AcpTransientConnection : IAsyncDisposable {
 	private readonly Queue<string> _stderr = new();
 	private readonly ConcurrentDictionary<long, TaskCompletionSource<JsonElement>> _pending = new();
 	private readonly OwnedProcess _process;
+	private readonly AcpLineWriter _stdin;
 	private readonly Task _stderrDrained;
 	private long _nextId;
 	private volatile bool _disposed;
@@ -25,6 +26,7 @@ internal sealed partial class AcpTransientConnection : IAsyncDisposable {
 	private AcpTransientConnection(AcpAgentDefinition definition, OwnedProcess process) {
 		Definition = definition;
 		_process = process;
+		_stdin = new AcpLineWriter(process.StandardInput);
 		_stderrDrained = DrainStderrAsync();
 	}
 
@@ -127,8 +129,7 @@ internal sealed partial class AcpTransientConnection : IAsyncDisposable {
 
 	private async Task WriteAsync(string line) {
 		ObjectDisposedException.ThrowIf(_disposed, this);
-		await _process.StandardInput.WriteLineAsync(line).ConfigureAwait(false);
-		await _process.StandardInput.FlushAsync().ConfigureAwait(false);
+		await _stdin.WriteLineAsync(line).ConfigureAwait(false);
 	}
 
 	private async Task ReadStdoutAsync(Action<long, string, JsonElement> onRequest, Action<string, JsonElement> onNotification) {

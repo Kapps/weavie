@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { runCommand } from "../harness/actions";
 import { heardWords } from "../harness/agent-pane";
@@ -25,6 +26,23 @@ test("a BTW at rest plays its latest reply from beside Reply, in its card, by co
   await page.keyboard.press("Enter");
   await expect(aside.locator("table")).toBeVisible();
   await expect(play).toBeVisible();
+
+  // Play sits on the row's right edge: level with the Reply label, and under the head's Open icon.
+  const centre = (locator: Locator) =>
+    locator.evaluate((element) => {
+      // A label's centre is its text's; an icon's is its box's.
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const box = (element instanceof SVGElement ? element : range).getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    });
+  const icon = await centre(play.locator("svg"));
+  const label = await centre(row.getByRole("button", { name: "Reply", exact: true }));
+  const open = await centre(
+    aside.getByRole("button", { name: "Open", exact: true }).locator("svg"),
+  );
+  expect(Math.abs(icon.y - label.y)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(icon.x - open.x)).toBeLessThanOrEqual(0.5);
 
   const hearing = heardWords(page, ".agent-aside .agent-play-band", 3000);
   const band = row.locator(".agent-play-band");

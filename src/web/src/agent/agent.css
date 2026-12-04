@@ -380,6 +380,18 @@ div.agent-card-toggle {
   padding: 6px 10px 10px;
 }
 
+/* Play is the row's last cell, on the card's edge: as tall as Reply, its icon centred under the head's icons. */
+.agent-aside-reply-row > .ui-icon-button {
+  width: auto;
+  height: var(--control-height);
+  margin: 0 -10px 0 auto;
+  padding: 0 10px;
+}
+
+.agent-aside-reply-row > .ui-icon-button > .ui-icon {
+  align-self: center;
+}
+
 .agent-aside-reply {
   padding: 6px 10px 10px;
 }

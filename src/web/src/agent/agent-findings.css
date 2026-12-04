@@ -374,11 +374,6 @@
   background: var(--agent-aside-bg, var(--bg));
 }
 
-.agent-aside-reply-row > .agent-play-band::before,
-.agent-aside-reply-row > .agent-play-band::after {
-  content: none;
-}
-
 .agent-entry-main > .agent-play-band {
   bottom: auto;
   height: 64px;
@@ -409,6 +404,11 @@
 
 .agent-play-band::after {
   bottom: 3px;
+}
+
+.agent-aside-reply-row > .agent-play-band::before,
+.agent-aside-reply-row > .agent-play-band::after {
+  content: none;
 }
 
 [data-playing] > .agent-card-content,

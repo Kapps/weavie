@@ -55,7 +55,8 @@ public static class AuthorWorkflowPrompt {
 			7. Write questions around observable criteria, one concern per question. A decision answered by
 			   the model (`by: model`, the default) runs on a model with no tools — it
 			   may be a small decision model. It sees only its `ask` text with the `{{…}}` values filled in, the
-			   stage's outputs, and the summary the agent gives at `completeStage`, including user feedback. When
+			   stage's outputs, and the summary the agent gives at `completeStage`, including user feedback. An
+			   `if` is asked before its stage runs, so it sees no outputs or summary: reference what it needs. When
 			   `ask` references a `files` input or output, Weavie supplies its current text as separate evidence.
 			   Any unreadable file sends the whole question to the user without a model call. Literal paths, paths
 			   assembled from text, unreferenced files, URLs, and document links cause no reads. The model has no

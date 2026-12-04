@@ -18,9 +18,12 @@ import { createReadingAnchor } from "./AgentPaneAnchor";
 import { createAgentPaneGesture } from "./AgentPaneGesture";
 import type { createAgentPaneLayout } from "./AgentPaneLayout";
 import type { AgentPaneModel } from "./AgentPaneModel";
+import { asideResult } from "./AgentPaneSideConversations";
 import type { AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { createAgentPaneWheel } from "./AgentPaneWheel";
 import { holdTranscript, withLivePending } from "./AgentTranscriptSnapshot";
+import { cardFocusContext, type OwnedCard } from "./agent-cards";
+import { ownedTarget } from "./agent-command-owner";
 import { agentDisplay } from "./agent-display";
 
 type PaneVirtualizer = Virtualizer<HTMLDivElement, HTMLDivElement>;
@@ -312,8 +315,21 @@ export function createAgentPaneScroll(
     register(CommandIds.agentJumpToTurn, jumpToTurn);
     register(CommandIds.agentJumpToLatest, jumpToLatest);
     register(CommandIds.playAgentResults, () => {
+      // The side conversation the user is in plays its own reply, from its open card.
+      const owned = ownedTarget<OwnedCard>(cardFocusContext);
+      const aside =
+        owned?.session === model.session && owned.card.kind === "aside"
+          ? model.conversation(owned.card.conversationId)
+          : undefined;
       const { entries, latestResultIndex } = model.transcript();
-      const id = latestResultIndex === null ? null : entries[latestResultIndex]!.id;
+      const id =
+        aside === undefined
+          ? latestResultIndex === null
+            ? null
+            : entries[latestResultIndex]!.id
+          : asideResult(aside) !== undefined && !model.collapsed(aside)
+            ? aside.id
+            : null;
       if (id === null) return false;
       revealEntry(id);
       setPlayOwed(id);

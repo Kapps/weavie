@@ -402,11 +402,13 @@
 }
 
 [data-playing] > .agent-card-content,
-[data-playing] > .agent-entry-main > :not(.agent-play-band) {
+[data-playing] > .agent-entry-main > :not(.agent-play-band),
+.agent-aside-transcript:has(~ .agent-play-host, ~ * .agent-play-host) {
   opacity: 0.15;
   transition: opacity 0.15s;
 }
 
-:root[data-motion="reduced"] [data-playing] :is(.agent-card-content, .agent-entry-main > *) {
+:root[data-motion="reduced"]
+  :is([data-playing] :is(.agent-card-content, .agent-entry-main > *), .agent-aside-transcript) {
   transition: none;
 }

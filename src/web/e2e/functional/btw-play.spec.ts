@@ -1,0 +1,84 @@
+import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
+import { runCommand } from "../harness/actions";
+import { expect, test } from "../harness/fixtures";
+
+test("a BTW at rest plays its latest reply from beside Reply, in its card, by command and in its tab", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "btw-play");
+  await submitAcpDraft(surface, "main anchor");
+  const results = surface.locator(".agent-entry-result").last();
+  await expect(results).toContainText("echo: main anchor");
+
+  await submitAcpDraft(surface, "/btw First side answer.");
+  const aside = surface.locator(".agent-aside");
+  const row = aside.locator(".agent-aside-reply-row");
+  const play = row.getByRole("button", { name: "Play Results", exact: true });
+  await expect(play).toBeVisible();
+  await row.getByRole("button", { name: "Reply", exact: true }).click();
+  await aside
+    .getByRole("textbox", { name: "Reply to BTW" })
+    .fill(
+      "Plain words last.\n\n| cell | other |\n|---|---|\n| tabled | x |\n\nThen `coded` and more.",
+    );
+  await page.keyboard.press("Enter");
+  await expect(aside.locator("table")).toBeVisible();
+  await expect(play).toBeVisible();
+
+  // Every word the band shows, in order, sampled from before the press that starts it.
+  const hearing = page.evaluate(
+    () =>
+      new Promise<string[]>((resolve) => {
+        const seen: string[] = [];
+        const timer = setInterval(() => {
+          const word = document.querySelector(".agent-aside .agent-play-band")?.textContent ?? "";
+          if (word && seen.at(-1) !== word) seen.push(word);
+        }, 5);
+        setTimeout(() => {
+          clearInterval(timer);
+          resolve(seen);
+        }, 3000);
+      }),
+  );
+  const band = row.locator(".agent-play-band");
+  const transcript = aside.locator(".agent-aside-transcript");
+  const before = await aside.boundingBox();
+  await play.click();
+  await expect(band).toHaveCount(1);
+  await expect(transcript).toHaveCSS("opacity", "0.15");
+  expect(await aside.boundingBox()).toEqual(before);
+  const heard = await hearing;
+  // The latest reply's prose alone: no earlier reply, table or code.
+  expect(heard).toContain("Plain");
+  expect(heard).toContain("Then");
+  expect(heard).not.toContain("First");
+  expect(heard).not.toContain("tabled");
+  expect(heard).not.toContain("coded");
+  await page.keyboard.press("Escape");
+  await expect(band).toHaveCount(0);
+  await expect(transcript).toHaveCSS("opacity", "1");
+
+  // Play Results plays the side conversation the user is in, and the main Results once they leave it.
+  await aside.locator(".agent-entry-text").first().click();
+  await runCommand(page, "Play Results");
+  await expect(band).toHaveCount(1);
+  await expect(results.locator(".agent-play-band")).toHaveCount(0);
+  await page.keyboard.press("x");
+  await expect(band).toHaveCount(0);
+  await submitAcpDraft(surface, "main again");
+  await expect(results).toContainText("echo: main again");
+  await results.locator(".agent-entry-main").click();
+  await runCommand(page, "Play Results");
+  await expect(results.locator(".agent-play-band")).toHaveCount(1);
+  await page.keyboard.press("x");
+
+  // Its tab plays it the same way.
+  await aside.getByRole("button", { name: "Open", exact: true }).click();
+  const tab = page.locator(".editor-agent-view");
+  await expect(tab).toContainText("Plain words last.");
+  await tab.getByRole("button", { name: "Play Results", exact: true }).click();
+  await expect(tab.locator(".agent-aside-reply-row .agent-play-band")).toHaveCount(1);
+  await expect(band).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(tab.locator(".agent-play-band")).toHaveCount(0);
+});

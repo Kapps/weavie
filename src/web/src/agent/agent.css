@@ -373,8 +373,11 @@ div.agent-card-toggle {
   padding: 4px 2px;
 }
 
-.agent-aside-reply-button {
-  margin: 6px 10px 10px;
+.agent-aside-reply-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 10px;
 }
 
 .agent-aside-reply {

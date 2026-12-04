@@ -1,5 +1,6 @@
 import type { AgentPaneUpdate } from "../bridge";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import { isResult } from "./AgentTranscriptLabels";
 
 export interface SideConversationState {
   active: boolean;
@@ -72,6 +73,11 @@ export function sideConversationState(messages: readonly AgentPaneUpdate[]): Sid
 /** Why this side conversation cannot take a reply or a finding selection right now. */
 export function asideReplyBlocked(entry: AgentTranscriptEntry | undefined): string | null {
   return entry?.asideReplyable === true ? null : `This ${entry?.label ?? "conversation"} is closed`;
+}
+
+/** The reply Play reads for side conversation `entry`: its latest, once it is at rest. */
+export function asideResult(entry: AgentTranscriptEntry): AgentTranscriptEntry | undefined {
+  return entry.asideActive ? undefined : entry.asideEntries?.findLast(isResult);
 }
 
 export function sideConversationEntry(

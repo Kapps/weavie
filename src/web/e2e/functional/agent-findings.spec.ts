@@ -577,6 +577,16 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   await expect(draft).toHaveValue("kept draft");
   expect(await boxes()).toEqual(before);
 
+  // Space on a point row plays the card and leaves the row closed; Enter is what opens a row.
+  const point = card.locator("[data-finding-point]");
+  await point.focus();
+  await page.keyboard.press(" ");
+  await expect(band).toHaveCount(1);
+  await expect(point).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("x");
+  await expect(band).toHaveCount(0);
+  await expect(point).toHaveAttribute("aria-expanded", "false");
+
   // A press anywhere stops it too, and is spent on that.
   await card.getByRole("button", { name: "Play Finding", exact: true }).click();
   await expect(band).toHaveCount(1);

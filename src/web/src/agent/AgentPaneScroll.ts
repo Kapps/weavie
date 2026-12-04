@@ -22,7 +22,6 @@ import type { AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { createAgentPaneWheel } from "./AgentPaneWheel";
 import { holdTranscript, withLivePending } from "./AgentTranscriptSnapshot";
 import { agentDisplay } from "./agent-display";
-import { owePlay } from "./word-player";
 
 type PaneVirtualizer = Virtualizer<HTMLDivElement, HTMLDivElement>;
 
@@ -301,6 +300,9 @@ export function createAgentPaneScroll(
     }),
   );
 
+  // Play Results reveals a reply that may mount only afterwards; the reply takes the play when it is on the page.
+  const [playOwed, setPlayOwed] = createSignal<string | null>(null);
+
   onMount(() => {
     onCleanup(onFontsChanged(measureLineHeight));
     const register = (id: string, run: () => boolean) =>
@@ -314,7 +316,7 @@ export function createAgentPaneScroll(
       const id = latestResultIndex === null ? null : entries[latestResultIndex]!.id;
       if (id === null) return false;
       revealEntry(id);
-      owePlay(id);
+      setPlayOwed(id);
       return true;
     });
     register(CommandIds.agentJumpToWorking, () => {
@@ -333,6 +335,12 @@ export function createAgentPaneScroll(
       wheel.cancel();
       setMode("reading");
       anchor.reveal(row, position);
+    },
+    /** Whether entry `id` is owed a play; taking it clears the debt. */
+    takePlay(id: string): boolean {
+      if (playOwed() !== id) return false;
+      setPlayOwed(null);
+      return true;
     },
     holding: () => held() !== null,
     jumpToLatest,

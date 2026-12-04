@@ -1,5 +1,14 @@
 import { Play, RotateCcw } from "lucide-solid";
-import { createEffect, createUniqueId, type JSX, Match, onCleanup, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createUniqueId,
+  type JSX,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+  useContext,
+} from "solid-js";
 import type { AgentPaneUpdate, ClientSession } from "../bridge";
 import { liveKeyHint, liveKeyLabel } from "../commands/keys-live";
 import { runCommandWithFeedback } from "../commands/registry";
@@ -25,11 +34,12 @@ import { AgentThoughtEntry } from "./AgentThoughtEntry";
 import { AgentWorkflowEntry } from "./AgentWorkflowEntry";
 import { agentControlState } from "./agent-controls-store";
 import { agentDisplay } from "./agent-display";
+import { AgentRowContext } from "./agent-row-context";
 import { type ConciseToolInput, conciseToolInput, formattedToolInput } from "./approval-input";
 import { isStructuredInput } from "./input-questions";
 import type { AgentSectionLabel } from "./pane-store";
 import { WalkthroughCard } from "./walkthrough/WalkthroughCard";
-import { owedPlay, playReply, stopPlayingIn, takePlay } from "./word-player";
+import { playReply, stopPlayingIn } from "./word-player";
 
 export function TranscriptEntry(props: {
   expandedDetails: ReadonlySet<string>;
@@ -400,6 +410,7 @@ function entryDetails(message: AgentPaneUpdate | null): { noun: string; text: st
 // Plays the reply under its "Results" label one word at a time, its prose only; Play Results plays the latest.
 function PlayResults(props: { entryId: string }): JSX.Element {
   let button: HTMLButtonElement | undefined;
+  const row = useContext(AgentRowContext);
   const entry = () => button?.closest<HTMLElement>(".agent-entry") ?? undefined;
   const play = () => {
     const shown = entry();
@@ -407,7 +418,7 @@ function PlayResults(props: { entryId: string }): JSX.Element {
   };
   onCleanup(() => stopPlayingIn(entry()));
   createEffect(() => {
-    if (owedPlay() === props.entryId && button && takePlay(props.entryId)) play();
+    if (button && row?.takePlay(props.entryId)) play();
   });
   return (
     <button

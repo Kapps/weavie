@@ -55,7 +55,8 @@ export function paneFocusContext(el: Element | null): ContextOverrides {
       el?.closest("[data-agent-finding-card]") != null &&
       el.closest(".agent-call-frames, .agent-table, input, textarea, [contenteditable]") == null,
     agentFindingControlFocused:
-      el?.closest("[data-agent-finding-card]") != null && el.closest("button") != null,
+      el?.closest("[data-agent-finding-card]") != null &&
+      el.closest("button:not([data-finding-point])") != null,
     agentFocused: surface === "structured-agent",
     agentPasteTargetFocused:
       surface === "structured-agent" && el?.closest("[data-agent-paste-target]") !== null,

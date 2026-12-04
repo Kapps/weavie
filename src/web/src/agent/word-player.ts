@@ -1,6 +1,5 @@
 // The one word stream on the page: a card's text shown one word at a time in a band over its head.
 
-import { createSignal } from "solid-js";
 import { captureKeys } from "../commands/keybindings";
 import { fixationIndex, playWords, streamWords, type WordStream } from "./word-stream";
 
@@ -129,21 +128,3 @@ export function playReply(entry: HTMLElement, wordsPerMinute: number): boolean {
   const main = entry.querySelector<HTMLElement>(".agent-entry-main");
   return main !== null && playText(entry, main, proseText(main), wordsPerMinute);
 }
-
-// Play Results reveals a reply that may mount only afterwards; the reply plays once it is on the page.
-const [owedReply, oweReply] = createSignal<string | null>(null);
-
-/** Owes a play to transcript entry `id`, which takes it when it mounts. */
-export const owePlay = (id: string): void => {
-  oweReply(id);
-};
-
-/** Whether entry `id` is owed a play; taking it clears the debt. */
-export function takePlay(id: string): boolean {
-  if (owedReply() !== id) return false;
-  oweReply(null);
-  return true;
-}
-
-/** The entry owed a play, reactive. */
-export const owedPlay = owedReply;

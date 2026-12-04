@@ -31,7 +31,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   of the file on that side.
 - **Keys.** Alt+F (Focus Finding) moves keyboard focus into the current card; pressing a card focuses it too.
   While a card has focus, Left and Right step its findings, Up and Down move through its point rows, Enter opens
-  a row and Space plays the card (on a button inside the card, Space presses the button). Ctrl+1 returns to the prompt box with its draft intact, and Escape keeps its
+  a row and Space plays the card, from a point row too (on any other button inside the card, Space presses the
+  button). Ctrl+1 returns to the prompt box with its draft intact, and Escape keeps its
   meaning. The current card is the one last pressed, focused or stepped, else the latest. Previous and Next
   Finding have no binding outside a focused card. Every button's tooltip shows the binding in force.
 - **Play** shows a finding, or a main-conversation reply labelled Results, one word at a time, in a band laid over

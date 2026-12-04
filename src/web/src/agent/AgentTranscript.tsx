@@ -20,6 +20,8 @@ export function AgentTranscript(props: {
   providerName: string;
   /** Keeps a row where the reader sees it through a change the reader made to it. */
   readFromRow: (id: string) => void;
+  /** Whether entry `id` is owed a play; taking it clears the debt. */
+  takePlay: (id: string) => boolean;
   /** Scrolls the transcript to entry `id`. */
   revealEntry: (id: string) => void;
   session: ClientSession;
@@ -107,6 +109,7 @@ export function AgentTranscript(props: {
                       reveal: (id) =>
                         props.revealEntry(props.transcript.entryIndexes.has(id) ? id : entry().id),
                       read: () => props.readFromRow(entry().id),
+                      takePlay: (id) => props.takePlay(id),
                     }}
                   >
                     <TranscriptEntry

@@ -558,6 +558,11 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   const boxes = () =>
     rows.evaluateAll((all) => all.map((row) => JSON.stringify(row.getBoundingClientRect())));
   await draft.fill("kept draft");
+  // The card's body opens over a transition; the rows are still only once it has run.
+  await expect(card.locator("[data-finding-point]")).toBeVisible();
+  await card.evaluate((element) =>
+    Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+  );
   const before = await boxes();
 
   const listening = listen(page, ".agent-finding .agent-play-band", 1500);
@@ -631,7 +636,8 @@ test("Play reads a finding's detail after its title, without its code", async ({
   const hearing = listen(page, ".agent-finding .agent-play-band", 3000);
   await card.getByRole("button", { name: "Play Finding", exact: true }).click();
   const heard = await hearing;
-  expect(heard).toEqual(expect.arrayContaining(["Short", "Evidence"]));
+  expect(heard.indexOf("Short")).toBeGreaterThanOrEqual(0);
+  expect(heard.indexOf("Evidence")).toBeGreaterThan(heard.indexOf("Short"));
   expect(heard).not.toContain("coded");
 });
 

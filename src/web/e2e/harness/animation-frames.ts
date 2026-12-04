@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /** Holds rendering callbacks so tests can order input ahead of stale focus work. */
 export async function withHeldAnimationFrames(
@@ -35,4 +35,18 @@ export async function withHeldAnimationFrames(
     await release();
     await frames.dispose();
   }
+}
+
+/** Resolves once every animation and transition running in `element` or below it has finished. */
+export async function animationsFinished(element: Locator): Promise<void> {
+  await element.evaluate(async (root) => {
+    const running = () =>
+      root
+        .getAnimations({ subtree: true })
+        .filter((animation) => animation.playState !== "finished");
+    // A retargeted transition cancels (rejecting `finished`) and its replacement is awaited on the next pass.
+    for (let pending = running(); pending.length > 0; pending = running()) {
+      await Promise.allSettled(pending.map((animation) => animation.finished));
+    }
+  });
 }

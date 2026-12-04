@@ -140,6 +140,7 @@ test("file review closes from the keyboard and the same comparison opens fresh",
   expect(await readFile(join(weavie.workspace, "notes.txt"), "utf8")).toBe(CHANGED);
 });
 
+// Flaked 2026-12-04 on macos (release run https://github.com/Kapps/weavie/actions/runs/47421061678): the watcher's late join of the restored file kept the empty review open; the host now decides emptiness after rejoining.
 test("reopening a comparison with no remaining changed files closes it", async ({
   page,
   weavie,

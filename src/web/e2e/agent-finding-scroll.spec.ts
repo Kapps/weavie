@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { type AgentPane, agentTurns, test, wheelUp } from "./harness/agent-pane";
+import { animationsFinished } from "./harness/animation-frames";
 import { frames } from "./harness/render-budget";
 
 const turn = { providerId: "acp", turnId: "live" };
@@ -119,6 +120,8 @@ test("findings arriving while one is read move nothing, and a steer marks the ne
   await expect(card.locator(".agent-finding-dot.unseen")).toHaveCount(9);
 });
 
+// Flaked 2026-12-04 on macos (release run https://github.com/Kapps/weavie/actions/runs/47421061678): Previous was clicked
+// while the card still opened, so Playwright's retry scrolled the pane; each step now waits for the card's transition.
 test("showing a taller finding keeps the card's top where the reader sees it", async ({
   page,
   openPanes,
@@ -154,10 +157,11 @@ test("showing a taller finding keeps the card's top where the reader sees it", a
 
   await card.getByRole("button", { name: "Next Finding", exact: true }).click();
   await expect(card.locator(".agent-finding-id")).toHaveText("tall");
-  await frames(page, 3);
+  // The card's body opens over a transition; the card is still only once it has run.
+  await animationsFinished(card);
   expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
   await card.getByRole("button", { name: "Previous Finding", exact: true }).click();
   await expect(card.locator(".agent-finding-id")).toHaveText("short");
-  await frames(page, 3);
+  await animationsFinished(card);
   expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
 });

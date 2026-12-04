@@ -108,6 +108,8 @@ test("confidence boundaries, live settings, described choices, and human feedbac
   );
 });
 
+// Flaked 2026-12-04 on macos (release run https://github.com/Kapps/weavie/actions/runs/47421061678):
+// the inference client's refusal of the agent's fs probe overlapped its next stdin write; AcpLineWriter now serializes every write to the agent.
 test("if and then confidence overrides take precedence over the live setting", async ({
   page,
   weavie,
@@ -172,6 +174,8 @@ for (const scenario of [
       /InvalidResponse: The provider returned JSON that does not match the declared response type/,
   },
 ]) {
+  // Flaked 2026-12-04 on windows (release run https://github.com/Kapps/weavie/actions/runs/47421061678):
+  // the inference client's refusal of the agent's fs probe overlapped its next stdin write; AcpLineWriter now serializes every write to the agent.
   test(`${scenario.name} escalates with the same question and choices`, async ({
     page,
     weavie,

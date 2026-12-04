@@ -83,6 +83,32 @@ public sealed class GitBranchBaseIntegrationTests : IDisposable {
 	}
 
 	[Fact]
+	public async Task StackedBranch_ComparesWithItsParentsUpstreamOnceItHasMergedIt() {
+		Branch("feature-a", "main");
+		Branch("feature-b", "feature-a");
+		Commit("main", "m2");
+		PublishWithMainMergedIn("feature-a");
+		_repo.Git("switch", "--quiet", "feature-b");
+		Assert.Equal("feature-a", await ParentAsync());
+
+		_repo.Git("merge", "--quiet", "--no-edit", "origin/feature-a");
+
+		Assert.Equal("origin/feature-a", await ParentAsync());
+	}
+
+	[Fact]
+	public async Task StackedBranch_KeepsItsLocalParentWhenThatIsAheadOfTheUpstream() {
+		Branch("feature-a", "main");
+		PublishWithMainMergedIn("feature-a");
+		_repo.Git("switch", "--quiet", "feature-a");
+		_repo.Git("merge", "--quiet", "--ff-only", "origin/feature-a");
+		Commit("feature-a", "a2");
+		Branch("feature-b", "feature-a");
+
+		Assert.Equal("feature-a", await ParentAsync());
+	}
+
+	[Fact]
 	public async Task BranchCreatedFromItsOwnRemoteCopy_ComparesWithTheDefaultBranch() {
 		Branch("feature-b", "main");
 		_repo.Git("update-ref", "refs/remotes/origin/feature-b", "feature-b");
@@ -165,6 +191,15 @@ public sealed class GitBranchBaseIntegrationTests : IDisposable {
 	private void Branch(string name, string from) {
 		_repo.Git("switch", "--quiet", "-c", name, from);
 		Commit(name, name);
+	}
+
+	// Pushes branch with main merged in on the remote only, leaving the local branch behind its upstream.
+	private void PublishWithMainMergedIn(string branch) {
+		_repo.Git("switch", "--quiet", "--detach", branch);
+		_repo.Git("merge", "--quiet", "--no-edit", "main");
+		_repo.Git("remote", "add", "origin", _repo.Path);
+		_repo.Git("update-ref", $"refs/remotes/origin/{branch}", "HEAD");
+		_repo.Git("branch", "--quiet", "--set-upstream-to", $"origin/{branch}", branch);
 	}
 
 	private void Commit(string branch, string file) {

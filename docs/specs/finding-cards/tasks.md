@@ -59,4 +59,5 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
   *Result:* Codex lost nothing on any question, nor Claude on the numbers and code questions. On the catch-up
   question Claude pinned 5.5 findings a run instead of 13.5, carried most of the rest as points, and lost two
   important ones (the exact-text wake-up hold that can stall auto-update; the heartbeat ping transports must echo),
-  where two old-tool runs miss nothing of each other. That is the stop condition: the user decides before merge.
+  where two old-tool runs miss nothing of each other. The user chose to ship with this loss and to tune the tool's
+  wording after merge.

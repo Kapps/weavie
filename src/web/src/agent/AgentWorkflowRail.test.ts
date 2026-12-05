@@ -91,6 +91,23 @@ describe("foldableStages", () => {
     expect([...foldableStages([ended, stage(visit(1)), stage(visit(2))])]).toEqual(["r/1", "r/2"]);
   });
 
+  it("folds a finished stage once a group after it starts deciding its if, and a group only once a stage after it starts", () => {
+    const entries = [
+      stage(visit(1)),
+      stage(visit(2, { kind: "group", stage: "reviewed", state: "asking" })),
+    ];
+    expect([...foldableStages(entries)]).toEqual(["r/1"]);
+
+    const group = [
+      stage(visit(1, { kind: "group", stage: "reviewed" })),
+      stage(visit(2, { parent: 1, stage: "review" })),
+    ];
+    expect([...foldableStages(group)]).toEqual([]);
+    expect([
+      ...foldableStages([...group, stage(visit(3, { stage: "ship", state: "running" }))]),
+    ]).toEqual(["r/1", "r/2"]);
+  });
+
   it("never folds a skipped stage, which has nothing to open", () => {
     const skipped = stage(visit(1, { state: "skipped" }));
     expect([...foldableStages([skipped, stage(visit(2, { state: "running" }))])]).toEqual([]);

@@ -24,8 +24,8 @@ const leaf = (visit: AgentWorkflowVisitRow): boolean =>
   visit.kind === "work" || visit.kind === "task";
 
 /**
- * The stages that may fold: each finished one a later stage has started after, or any finished one once its run ended.
- * A skipped stage did no work, so it has nothing to fold.
+ * The stages that may fold: each finished one a later stage has started after, a group deciding its `if` included, or
+ * any finished one once its run ended. A skipped stage did no work, so it has nothing to fold.
  */
 export function foldableStages(entries: readonly AgentTranscriptEntry[]): Set<string> {
   const ended = new Set(
@@ -39,16 +39,24 @@ export function foldableStages(entries: readonly AgentTranscriptEntry[]): Set<st
   const visits = entries.flatMap((entry) =>
     entry.kind === "stage" && entry.workflowVisit ? [entry.workflowVisit] : [],
   );
+  // A visit's descendants come right after it, so a stage started later is any visit past its last descendant.
+  const last = new Map<string, number>();
   const latest = new Map<string, number>();
-  for (const visit of visits)
-    if (leaf(visit)) latest.set(visit.run, Math.max(latest.get(visit.run) ?? 0, visit.id));
+  for (const visit of [...visits].sort((a, b) => b.id - a.id)) {
+    const key = visitKey(visit.run, visit.id);
+    last.set(key, Math.max(last.get(key) ?? visit.id, visit.id));
+    latest.set(visit.run, Math.max(latest.get(visit.run) ?? 0, visit.id));
+    const parent = visitKey(visit.run, visit.parent);
+    if (visit.parent !== 0) last.set(parent, Math.max(last.get(parent) ?? 0, last.get(key)!));
+  }
   return new Set(
     visits
       .filter(
         (visit) =>
           finished(visit) &&
           visit.state !== "skipped" &&
-          (ended.has(visit.run) || (latest.get(visit.run) ?? 0) > visit.id),
+          (ended.has(visit.run) ||
+            (latest.get(visit.run) ?? 0) > last.get(visitKey(visit.run, visit.id))!),
       )
       .map((visit) => visitKey(visit.run, visit.id)),
   );

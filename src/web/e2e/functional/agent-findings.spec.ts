@@ -3,8 +3,10 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { expectRevealed, runCommand } from "../harness/actions";
+import { heardWords } from "../harness/agent-pane";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
+import { workflowTool } from "../harness/workflows";
 
 const pin = (title: string, detail?: string, change?: string): string =>
   `block:claude:pinFinding:${JSON.stringify({ id: "cause", title, ...(detail ? { detail } : {}), ...(change ? { change } : {}) })}`;
@@ -58,6 +60,18 @@ test("a turn's findings are one card that shows one at a time, and a later corre
   await expect(rows.first().locator(".agent-finding-point-preview")).toHaveText(marked);
   await expect(rows.first().locator(".agent-finding-mark-fix")).toHaveText("fix");
   await rows.first().click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
+  await rows.nth(1).click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "false");
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "true");
+  await rows.nth(1).press("Enter");
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "false");
+
+  await workflowTool(surface, "setSetting", {
+    key: "agent.findings.collapseOtherPoints",
+    value: false,
+  });
+  await rows.first().click();
   await rows.nth(1).click();
   await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
   await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "true");
@@ -97,6 +111,52 @@ test("a turn's findings are one card that shows one at a time, and a later corre
   await expect(mark).toHaveCount(1);
   await submitAcpDraft(surface, "and now?");
   await expect(mark).toHaveCount(0);
+});
+
+test("finding controls share the label row and stay in place when the title wraps", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "finding-navigation-layout");
+  const short = { id: "short", title: "One line" };
+  const long = {
+    id: "long",
+    title: "Replace the reset/ready handshake with a replay that updates only the requesting pane.",
+  };
+  await submitAcpDraft(
+    surface,
+    `block-parallel:claude:pinFinding:${JSON.stringify(long)}\n${JSON.stringify(short)}`,
+  );
+  const card = surface.locator(".agent-finding");
+  const title = card.locator(".agent-finding-title");
+  const next = card.getByRole("button", { name: "Next Finding", exact: true });
+  const previous = card.getByRole("button", { name: "Previous Finding", exact: true });
+  const toolbar = card.locator(
+    ".agent-finding-labels, .agent-finding-dot, .agent-card-head button svg",
+  );
+  const positions = () =>
+    toolbar.evaluateAll((items) =>
+      items.map((item) => {
+        const { x, y, width, height } = item.getBoundingClientRect();
+        return { x: x + width / 2, y: y + height / 2, bottom: y + height };
+      }),
+    );
+
+  await expect(title).toHaveText(short.title);
+  await expect(toolbar).toHaveCount(7); // Label row, two dots, and four action icons
+  const before = await positions();
+  const [label, ...controls] = before;
+  for (const control of controls) expect(Math.abs(control.y - label!.y)).toBeLessThanOrEqual(1);
+  const shortBox = (await title.boundingBox())!;
+  expect(shortBox.y).toBeGreaterThanOrEqual(Math.max(...before.map((item) => item.bottom)));
+  expect(shortBox.x + shortBox.width).toBeGreaterThan(controls.at(-1)!.x);
+
+  await next.click();
+  await expect(title).toHaveText(long.title);
+  expect((await title.boundingBox())!.height).toBeGreaterThan(shortBox.height);
+  await expect.poll(async () => (await positions()).slice(1)).toEqual(controls);
+  await previous.click();
+  await expect(title).toHaveText(short.title);
+  await expect.poll(positions).toEqual(before);
 });
 
 test("Alt+F puts the keys in the card: the arrows step findings and rows, and Ctrl+1 returns to the draft", async ({
@@ -538,27 +598,15 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   const rows = surface.locator(".agent-virtual-row");
   const boxes = () =>
     rows.evaluateAll((all) => all.map((row) => JSON.stringify(row.getBoundingClientRect())));
-  // Every word a band shows, in order, sampled from before the press that starts it.
-  const listen = (selector: string, ms: number) =>
-    page.evaluate(
-      ({ selector, ms }) =>
-        new Promise<string[]>((resolve) => {
-          const seen: string[] = [];
-          const timer = setInterval(() => {
-            const word = document.querySelector(selector)?.textContent ?? "";
-            if (word && seen.at(-1) !== word) seen.push(word);
-          }, 5);
-          setTimeout(() => {
-            clearInterval(timer);
-            resolve(seen);
-          }, ms);
-        }),
-      { selector, ms },
-    );
   await draft.fill("kept draft");
+  // The card's body opens over a transition; the rows are still only once it has run.
+  await expect(card.locator("[data-finding-point]")).toBeVisible();
+  await card.evaluate((element) =>
+    Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+  );
   const before = await boxes();
 
-  const listening = listen(".agent-finding .agent-play-band", 1500);
+  const listening = heardWords(page, ".agent-finding .agent-play-band", 1500);
   await card.getByRole("button", { name: "Play Finding", exact: true }).click();
   await expect(card).toHaveAttribute("data-playing", "");
   await expect(band).not.toHaveText("");
@@ -601,7 +649,7 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   );
   const results = surface.locator(".agent-entry-result").last();
   await expect(results.locator("table")).toBeVisible();
-  const hearing = listen(".agent-entry-result .agent-play-band", 3000);
+  const hearing = heardWords(page, ".agent-entry-result .agent-play-band", 3000);
   await results.getByRole("button", { name: "Play Results", exact: true }).click();
   await expect(results.locator(".agent-play-band")).toHaveCount(1);
   const heard = await hearing;
@@ -618,6 +666,20 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   await expect(resultBand).toHaveCount(1);
   await page.keyboard.press("x");
   await expect(resultBand).toHaveCount(0);
+});
+
+test("Play reads a finding's detail after its title, without its code", async ({ page }) => {
+  const surface = await createAcpSession(page, "play-detail");
+  const card = surface.locator(".agent-finding");
+  const finding = { id: "detail", title: "Short title.", detail: "- Evidence `coded` follows." };
+  await submitAcpDraft(surface, `block:claude:pinFinding:${JSON.stringify(finding)}`);
+  await expect(card.locator(".agent-markdown li")).toBeVisible();
+  const hearing = heardWords(page, ".agent-finding .agent-play-band", 3000);
+  await card.getByRole("button", { name: "Play Finding", exact: true }).click();
+  const heard = await hearing;
+  expect(heard.indexOf("Short")).toBeGreaterThanOrEqual(0);
+  expect(heard.indexOf("Evidence")).toBeGreaterThan(heard.indexOf("Short"));
+  expect(heard).not.toContain("coded");
 });
 
 test("playing a finding without plain sentences offers the plain-language setting, and Turn on sets it", async ({
@@ -641,4 +703,44 @@ test("playing a finding without plain sentences offers the plain-language settin
   await expect(
     page.locator(".toast", { hasText: "Agents give findings in plain language" }),
   ).toBeVisible();
+});
+
+test("in a narrow pane a collapsed point's head and preview each keep one line", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "narrow-findings");
+  const text =
+    "A sentence long enough to fill the row twice over at any narrow width the pane takes.";
+  const heads = [
+    "Start waits on each restore",
+    "Restore is slow",
+    "Nothing caches it",
+    "The fix is one await",
+  ];
+  const points = heads.map((head, i) => ({
+    head,
+    text,
+    ...(i === 1 ? { mark: "unverified" } : {}),
+  }));
+  await submitAcpDraft(
+    surface,
+    `block:claude:pinFinding:${JSON.stringify({ id: "n", title: "Narrow", points })}`,
+  );
+  const card = surface.locator(".agent-finding");
+  await expect(card.locator("[data-finding-point]")).toHaveCount(heads.length);
+  await card.evaluate((element) => {
+    (element as HTMLElement).style.width = "300px";
+  });
+
+  const lines = await card
+    .locator(".agent-finding-point-head, .agent-finding-point-preview")
+    .evaluateAll((spans) =>
+      spans.map((span) =>
+        Math.round(
+          span.getBoundingClientRect().height /
+            Number.parseFloat(getComputedStyle(span).lineHeight),
+        ),
+      ),
+    );
+  expect(lines).toEqual(heads.flatMap(() => [1, 1]));
 });

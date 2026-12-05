@@ -10,6 +10,18 @@ public sealed class ReviewRequest(bool relist) {
 	internal HashSet<string> Joined { get; } = new(PathIdentity.Comparer);
 }
 
+/// <summary>The outcome of finishing a git listing that found no changes.</summary>
+public enum EmptyReviewListing {
+	/// <summary>There are no changes against the requested source.</summary>
+	Empty,
+	/// <summary>The open review of the requested source has been closed.</summary>
+	Closed,
+	/// <summary>A later request owns the review.</summary>
+	Superseded,
+	/// <summary>Files changed during the listing, so git must be read again.</summary>
+	FilesChanged,
+}
+
 /// <summary>A file joining a git review, with its before read at the review's base.</summary>
 public readonly record struct ReviewJoin(string Path, string Before, bool BeforeExists);
 
@@ -88,6 +100,22 @@ public sealed partial class SessionChangeTracker {
 		SetReview(null);
 		// A re-list belongs to the review that just went; a review the user started still opens.
 		if (_reviewRequest is { Relist: true }) _reviewRequest = null;
+	}
+
+	/// <summary>Finishes an empty listing, checking concurrent file changes and the request under the same lock.</summary>
+	public EmptyReviewListing FinishEmptyListing(ReviewContext review, ReviewRequest request) {
+		lock (_gate) {
+			if (!ReferenceEquals(_reviewRequest, request)) return EmptyReviewListing.Superseded;
+			if (request.Joined.Count > 0) {
+				request.Joined.Clear();
+				return EmptyReviewListing.FilesChanged;
+			}
+			_reviewRequest = null;
+			if (_review?.SameSource(review) != true) return EmptyReviewListing.Empty;
+			CloseReviewLocked(accepted: false);
+			Checkpoint();
+			return EmptyReviewListing.Closed;
+		}
 	}
 
 	/// <summary>

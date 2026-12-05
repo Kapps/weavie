@@ -487,7 +487,6 @@ test("More lines shows twenty lines a side of a walkthrough's code block, and a 
   await shows(10, 54);
 
   // A question about a loaded line is answered under that line.
-  await block.locator(".view-line", { hasText: long[11]! }).scrollIntoViewIfNeeded();
   await block.locator(".view-line", { hasText: long[11]! }).click();
   await page.keyboard.press("Home");
   await page.keyboard.press("Shift+End");

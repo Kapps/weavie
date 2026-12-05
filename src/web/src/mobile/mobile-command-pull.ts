@@ -1,6 +1,6 @@
 import { createSignal, onCleanup } from "solid-js";
 import { startsOnBrowserEdge } from "./browser-edge";
-import { SWIPE_INTENT_DISTANCE } from "./mobile-back-swipe";
+import { SWIPE_INTENT_DISTANCE } from "./sideways-drag";
 import { roomAbove, TOUCH_CONTROLS } from "./touch-drag-owner";
 
 const OPEN_DISTANCE = 64;

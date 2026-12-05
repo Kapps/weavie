@@ -44,6 +44,9 @@ public static class AgentSettings {
 	/// <summary>How many lines of a finding point's text show under its head before the row is opened.</summary>
 	public const string FindingPreviewLines = "agent.findings.previewLines";
 
+	/// <summary>Whether opening a finding point collapses the other points in that finding.</summary>
+	public const string FindingCollapseOtherPoints = "agent.findings.collapseOtherPoints";
+
 	/// <summary>How fast Play shows a card one word at a time, in words a minute.</summary>
 	public const string PlaybackWordsPerMinute = "agent.playback.wordsPerMinute";
 
@@ -57,7 +60,7 @@ public static class AgentSettings {
 	public static readonly IReadOnlyList<string> Keys = [DefaultProvider, CoreSettings.ClaudePath];
 
 	/// <summary>The keys of the agent display device group.</summary>
-	public static readonly IReadOnlyList<string> DisplayKeys = [ReplyStartOffset, ThoughtDisplay, ProgressDisplay, TableView, FindingPreviewLines, PlaybackWordsPerMinute];
+	public static readonly IReadOnlyList<string> DisplayKeys = [ReplyStartOffset, ThoughtDisplay, ProgressDisplay, TableView, FindingPreviewLines, FindingCollapseOtherPoints, PlaybackWordsPerMinute];
 
 	/// <summary>Builds the resolved agent defaults for the web (the bootstrap global or the change push).</summary>
 	public static string BuildJson(SettingsStore store, IReadOnlyList<AgentProviderInfo> providers) {
@@ -93,6 +96,7 @@ public static class AgentSettings {
 			writer.WriteString("progressDisplay", store.RequireString(ProgressDisplay));
 			writer.WriteString("tableView", store.RequireString(TableView));
 			writer.WriteNumber("findingPreviewLines", store.RequireInt(FindingPreviewLines));
+			writer.WriteBoolean("findingCollapseOtherPoints", store.RequireBool(FindingCollapseOtherPoints));
 			writer.WriteNumber("playbackWordsPerMinute", store.RequireInt(PlaybackWordsPerMinute));
 		});
 	}

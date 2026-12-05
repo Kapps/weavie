@@ -10,7 +10,20 @@ const env = vi.hoisted(() => ({
   installers: [] as Array<(session: ClientSession) => undefined | (() => void)>,
   reviewHistoryBinds: 0,
   inlineSets: [] as Array<{ original: string }>,
+  pathComparisons: 0,
 }));
+
+// Every path lookup or comparison counts, so a pass over the whole review per file shows as N² of them.
+vi.mock("./fs-path", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./fs-path")>();
+  const counted = <A extends unknown[], R>(fn: (...args: A) => R) => {
+    return (...args: A): R => {
+      env.pathComparisons++;
+      return fn(...args);
+    };
+  };
+  return { ...real, normalizePath: counted(real.normalizePath), samePath: counted(real.samePath) };
+});
 
 vi.mock("../bridge", () => ({
   LOCAL_BACKEND_ID: "local",
@@ -260,14 +273,19 @@ it("reverts an unfocused review board through its exact session", async () => {
     line: 2,
     currentExists: true,
   };
-  review.emit("changes", { label: "owner", files: [file, unloaded] });
-  review.emit("diff", {
-    path: file.path,
-    name: file.name,
-    rejected: [],
-    acceptedBaselineRevision: "before",
-    baselineRevision: "before",
-    revision: "after",
+  review.emit("changes", {
+    label: "owner",
+    files: [file, unloaded],
+    diffs: [
+      {
+        path: file.path,
+        name: file.name,
+        rejected: [],
+        acceptedBaselineRevision: "before",
+        baselineRevision: "before",
+        revision: "after",
+      },
+    ],
   });
 
   expect(controller.review.revert(owner)).toBe(true);
@@ -294,13 +312,13 @@ it("keeps a deleted ref entry until the authoritative review change list removes
     line: 1,
     currentExists: false,
   };
-  review.emit("changes", { label: "vs HEAD", files: [deleted] });
+  review.emit("changes", { label: "vs HEAD", files: [deleted], diffs: [] });
 
   files.emit("changed", { changes: [{ path: deleted.path, kind: "deleted" }] });
 
   expect(controller.review.overview().files.map((file) => file.summary())).toEqual([deleted]);
 
-  review.emit("changes", { label: "vs HEAD", files: [] });
+  review.emit("changes", { label: "vs HEAD", files: [], diffs: [] });
   expect(controller.review.overview().files).toHaveLength(0);
 });
 
@@ -321,7 +339,7 @@ it("opens unified review explicitly as a tab while files and proposals use norma
     line: 3,
     currentExists: true,
   };
-  review.emit("changes", { label: "turn", files: [file] });
+  review.emit("changes", { label: "turn", files: [file], diffs: [] });
   expect(openTabsFor(session)).toHaveLength(0);
   expect(controller.openReview(session, undefined, undefined)).toBe(true);
   expect(activePathFor(session)).toBe("weavie:review");
@@ -375,9 +393,8 @@ it("never applies review texts resolved for a diff a newer push replaced", async
     baselineRevision,
     revision: "current",
   });
-  review.emit("diff", diff("old"));
-  review.emit("changes", { label: "turn", files: [file] });
-  review.emit("diff", diff("new"));
+  review.emit("changes", { label: "turn", files: [file], diffs: [diff("old")] });
+  review.emit("changes", { label: "turn", files: [file], diffs: [diff("new")] });
   const answer = (revision: string, text: string): void => {
     for (const request of review.requests)
       if ((request.payload as { revision: string }).revision === revision)
@@ -442,4 +459,49 @@ it.each([
   if (reported) expect(fail).toHaveBeenCalledWith(failure);
   else expect(fail).not.toHaveBeenCalled();
   expect(onOpenError).not.toHaveBeenCalled();
+});
+
+// PERFORMANCE CONTRACT: opening a review costs the same number of path lookups per file, however many files it
+// has. Lookups that more than double when the files double are a pass over the whole review per file.
+it("opens a review with path lookups that grow in step with its files", async () => {
+  const controller = createEditorController(dependencies(() => Promise.resolve(true)));
+  const container = { setAttribute: vi.fn() } as unknown as HTMLElement;
+  controller.start(container);
+  await vi.waitFor(() => expect(container.setAttribute).toHaveBeenCalledWith("data-ready", "true"));
+  const lookupsToOpen = async (count: number): Promise<number> => {
+    const session = fakeSession(`files-${count}`);
+    env.selected = session;
+    env.inlineSets.length = 0;
+    for (const install of env.installers) install(session);
+    const review = session.feature("review") as unknown as FakeFeature;
+    const files = Array.from({ length: count }, (_, index) => ({
+      path: `/work/dir${index % 20}/file${index}.ts`,
+      name: `file${index}.ts`,
+      added: 1,
+      removed: 1,
+      pendingLines: 2,
+      line: 1,
+      currentExists: true,
+    }));
+    const diffs = files.map((file, index) => ({
+      path: file.path,
+      name: file.name,
+      rejected: [],
+      acceptedBaselineRevision: `base${index}`,
+      baselineRevision: `base${index}`,
+      revision: `current${index}`,
+    }));
+    env.pathComparisons = 0;
+    review.emit("changes", { label: "vs main", files, diffs });
+    for (const request of review.requests) request.resolve({ text: "before" });
+    await vi.waitFor(() => expect(env.inlineSets).toHaveLength(count));
+    return env.pathComparisons;
+  };
+
+  const small = await lookupsToOpen(200);
+  const large = await lookupsToOpen(400);
+
+  expect(small).toBeGreaterThan(0);
+  expect(large).toBeLessThanOrEqual(2 * small);
+  controller.dispose();
 });

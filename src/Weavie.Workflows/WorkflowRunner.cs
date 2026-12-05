@@ -193,7 +193,7 @@ public sealed partial class WorkflowRunner : IDisposable {
 			if (independent) return "Complete. The main conversation receives the result and any user question. End your turn now.";
 
 			return _run!.Phase switch {
-				WorkflowPhase.Asking => $"Complete. {WorkflowStageBlock.PutToUser(_run.Asked!, _environment)}",
+				WorkflowPhase.Asking => $"Complete. {WorkflowStageBlock.PutToUser(_run, _definition!, _environment)}",
 				WorkflowPhase.Done => "Complete. The workflow is finished.",
 				_ => "Complete. The next stage starts after this turn — end your turn now.",
 			};

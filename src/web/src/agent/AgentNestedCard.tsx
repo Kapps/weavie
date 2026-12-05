@@ -34,6 +34,7 @@ export function NestedTranscript(props: {
           <CollapsibleCardContent collapsed={props.pendingOnly && !hasPendingRequest(entry())}>
             <div
               class="agent-row"
+              data-agent-entry={entry().id}
               classList={transcriptRowClasses(entry(), previous().get(entry().id))}
             >
               <FindingMentions.Provider value={false}>

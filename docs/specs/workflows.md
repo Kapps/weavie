@@ -28,10 +28,10 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
   with `workflow`, a `prompt`, and `inputs`; the stage block on every turn; `completeStage` (outputs + summary) / `failStage`;
   Answer, Resume, Jump to Stage, and Cancel as commands taking the run id. The user answers a question by telling the
   agent, which runs `weavie.workflow.answer` with the question's number.
-- **Decisions** — answered by the decision provider (`by: model`) or the user (`by: user`); a model decision sees its
-  question, the stage's outputs, and the agent's summary. A low-confidence, refused, failed, or invalid model answer, or a
-  `limit` reached, puts the same question to the user. The agent puts every question to the user, opening the main
-  item it is about unless `workflow.openReviewItem` is off.
+- **Decisions** — answered by the decision provider (`by: model`) or the user (`by: user`); a model `then` decision sees its
+  question, the stage's outputs, and the agent's summary, and an `if` sees its question without them. A low-confidence, refused, failed, or invalid model answer, or a
+  `limit` reached, puts the same question to the user. The agent puts every question to the user with the asking stage
+  and where each answer leads, opening the main item it is about unless `workflow.openReviewItem` is off.
 - **UI** — the session list's status line shows `<stage> · <activity or run state>`; a run waiting on the user's
   reply or decision, or a paused run, sits under *Needs you*. The agent pane header shows `● <workflow> · <stage>`.
   Inside nested stages the stage is a path with each repeat's entry: `group 2/5 › review`.
@@ -160,9 +160,9 @@ never drift. It tells the agent to:
 - Choose each step's `context` by the rule in [Choosing context](#choosing-context).
 - Put a `by: user` decision where the user wants to sign off, `in: new-session` where each item needs its own branch
   and PR, and `limit` on every decision that can loop.
-- Ask about observable criteria, one concern per question. A model decision sees its rendered question, explicitly
-  referenced file contents, stage output values, and the completion summary with feedback. It has no tools or
-  conversation history. Declare typed values and explicitly reference the files it needs.
+- Ask about observable criteria, one concern per question. A model decision has no tools or conversation history;
+  [what it sees](#choosing-context) is its rendered question and referenced file contents, plus, for a `then`, the
+  stage's output values and completion summary. Declare typed values and explicitly reference the files it needs.
 - Never encode facts the run already knows (a skipped stage, an output's presence) as a model decision.
 - Persist to a file anything a later stage needs from every visit of a repeated stage; a revisit overwrites its outputs.
 - Only use commands and flags verified to exist, and check that every file or value a stage uses is produced earlier
@@ -275,8 +275,10 @@ The user can reply in an independent step's card. Prefer `continue` when that co
 in main's continuing context.
 
 A model decision runs with no tools. It sees its rendered `ask`, explicitly referenced file contents, the stage's
-output values, and the completion summary with user feedback. It receives no conversation transcript. The summary
-is the uniform channel for what the agent did, for terminal Claude and ACP agents alike.
+output values, and the completion summary with user feedback. An `if` is asked before its stage runs, so it sees no
+summary or output values: only its question, referenced file contents, and user feedback. It receives no
+conversation transcript. The summary is the uniform channel for what the agent did, for terminal Claude and ACP
+agents alike.
 
 ### Agent options
 
@@ -370,7 +372,7 @@ process marks the run stalled. Workflow-declared event triggers are deferred.
 
 The agent calls `completeStage(outputs, summary)` or `failStage(reason)`. Calls carry no run or stage id: they arrive on
 the session's own registry endpoint, which identifies the run by construction. The summary is required: a few
-sentences on what the stage did and found, which the following model decision reads.
+sentences on what the stage did and found, which the stage's own model `then` decision reads.
 
 ```mermaid
 flowchart LR
@@ -402,13 +404,15 @@ flowchart LR
 `ModelWorkflowDecider` asks the decision service one choice question over the prepared evidence and returns the
 top label at its probability ([inference-providers.md](inference-providers.md)); it records how long each
 agent-answered decision took in the workspace's decision history. A decider returns an allowed choice and finite
-numeric confidence in `[0, 1]`, or refusal/failure. The engine validates the answer and compares confidence with the live `workflow.decisionConfidence` setting (default `0.8`),
+numeric confidence in `[0, 1]`, or refusal/failure. The engine validates the answer and compares confidence with the live `workflow.decisionConfidence` setting (default `0.7`),
 or the decision's optional `confidence:` override. Both model `if` and `then` support overrides; `by: user` rejects
 them. Each attempt captures its threshold before inference; changes affect subsequent attempts. Equality routes.
 The threshold is never included in the model prompt.
 
 Lower confidence, refusal, provider failure, invalid choice/confidence, or a reached `limit` puts the same question
-and choices to the user, with the reason. Low-confidence reasons include the value and threshold. Values are never
+and choices to the user, with the reason. Every question to the user tells the agent the asking stage and each choice's
+description with where it leads; a handed-over model question also says the workflow normally decides it and why it
+couldn't, and the agent opens with that reason in one line. Low-confidence reasons include the value and threshold. Values are never
 clamped. Failed or low-confidence attempts do not count as routed model answers. There is no implicit or reserved
 `unsure` answer: an explicitly declared label of that name behaves like any other choice.
 
@@ -420,12 +424,16 @@ then:
   confidence: 0.9
   choices:
     approve: { then: build, description: Every required check passes. }
-    revise: draft
+    revise: { then: draft, description: At least one required check fails. }
 ```
 
-Descriptions are optional plain text, recommended to distinguish answer criteria. The model receives labels and
-descriptions, never routing destinations. The agent provider returns strict JSON with one probability per label,
-such as `{"approve":0.91,"revise":0.09}`; probabilities are estimated from evidence, not assigned a constant.
+Descriptions are plain text saying what makes a label the answer. The model receives labels and descriptions, never
+routing destinations, so a bare label such as `clean` leaves it guessing which answer to the question the label
+stands for: measured on TypeSafe Jev, "Does the report list an open bug or warn?" over a report with one open warn
+scored `fix` 0.70 with bare `clean`/`fix` labels and 1.00 with described ones. Validation warns at each model
+`then` choice that has no description, unless the labels are `yes` and `no`, which answer the question as asked.
+The agent provider returns strict JSON with one probability per label, such as `{"approve":0.91,"revise":0.09}`;
+probabilities are estimated from evidence, not assigned a constant.
 
 A model `ask` that references a `files` input or output receives each file's complete current text as separate,
 path-labelled evidence. Inputs, current-stage outputs, and earlier-stage outputs work alike. Paths resolve inside
@@ -439,7 +447,7 @@ run:
 outputs: { review: files }
 then:
   ask: "Does {{draft.review}} document every required check?"
-  choices: { approve: build, revise: draft }
+  choices: { yes: build, no: draft }
 ```
 
 If any referenced file is binary, missing, or unreadable, the whole question goes to the user with its path and
@@ -499,7 +507,7 @@ Run state is distinct from session status: an idle session is not a finished tas
 | `running` | a stage is open and the agent is working |
 | `waiting-on-user` | a stage is open and the agent is idle |
 | `needs-answer` | a decision waits for the user's answer |
-| `watching` | a stage is open and the session is `Waiting` on background work |
+| `watching` | a stage is open and the session is `Waiting` on background work or the run's next turn |
 | `waiting-on-children` | a `workflow` stage awaits its `wait` condition |
 | `paused` | `workflow.maxStageAttempts` or `failStage` needs the user |
 | `stalled` | the agent process ended with a stage open |
@@ -552,7 +560,7 @@ rejected at one stage.
 | --- | --- |
 | `workflow.default` | workflow preselected in the new-session composer; per workspace, falling back to the user's |
 | `workflow.maxStageAttempts` | rejected completions before a run pauses |
-| `workflow.decisionConfidence` | live finite number in `[0, 1]`, default `0.8`; minimum confidence to advance unless the decision overrides it, and for the composer to apply a role-model suggestion |
+| `workflow.decisionConfidence` | live finite number in `[0, 1]`, default `0.7`; minimum confidence to advance unless the decision overrides it, and for the composer to apply a role-model suggestion |
 | `workflow.suggestionConfidence` | live finite number in `[0, 1]`, default `0.7`; confidence required to use a workflow or select No workflow in the new-session composer |
 | `workflow.openReviewItem` | the agent opens the main item a question to the user is about (default on) |
 
@@ -567,6 +575,10 @@ through `runPrompt`; "workflow" means only this feature.
 
 The shipped text is [`src/Weavie.Workflows/BuiltIn/basic-task.yaml`](../../src/Weavie.Workflows/BuiltIn/basic-task.yaml): change, review unless
 trivial, address and recheck, draft PR, a video when the change is one a user would notice, then watch the checks.
+Each review finding carries an id and a status of `open`, `fixed`, `rejected` or `deferred` with a short reason.
+Review and recheck report an `open` text output, the ids of the findings their decision is about or `none`, and the
+decision asks over that output, not review.md in the run's documents, which stays for people to read. `spec-driven`
+reviews the same way.
 
 ### ship-task
 
@@ -640,7 +652,9 @@ stages:
     outputs: { findings: text }
     then:
       ask: "How involved is the fix for: {{research.findings}}"
-      choices: { simple: quick, complex: spec }
+      choices:
+        simple: { then: quick, description: A contained change with no design question. }
+        complex: { then: spec, description: It needs a design agreed before coding. }
 
   - id: quick
     workflow: basic-task

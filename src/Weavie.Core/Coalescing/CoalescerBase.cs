@@ -4,8 +4,8 @@ namespace Weavie.Core.Coalescing;
 /// The shared time-window batching machinery for the bridge coalescers: buffered output flushes as one frame
 /// after a short window (or, when the window is 0, subclasses post each item inline), so a burst can't flood the
 /// headless bridge's bounded outbox and get a network-slow page dropped. Subclasses own the payload buffer and how
-/// it is posted; this base owns the timer, the armed/disposed state, and Flush/Discard/Dispose.
-/// <para>Flush/Discard/Dispose and the payload flush all run under <see cref="Gate"/>, so output order is preserved
+/// it is posted; this base owns the timer, the armed/disposed state, and Flush/Dispose.
+/// <para>Flush/Dispose and the payload flush all run under <see cref="Gate"/>, so output order is preserved
 /// across the producer, timer, and flush-boundary threads. The post callback must be non-blocking (the bridge's
 /// <c>Broadcast</c> is), the same contract inline posting relied on.</para>
 /// </summary>
@@ -38,15 +38,6 @@ public abstract class CoalescerBase : IDisposable {
 			if (!IsDisposed) {
 				FlushLocked();
 			}
-		}
-	}
-
-	/// <summary>Drops buffered output without posting: it reaches the page another way (a replay that already
-	/// holds it, or a reset that wiped it), so posting it too would double-paint.</summary>
-	public void Discard() {
-		lock (Gate) {
-			ClearBuffer();
-			DisarmLocked();
 		}
 	}
 

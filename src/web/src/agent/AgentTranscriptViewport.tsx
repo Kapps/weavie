@@ -70,7 +70,9 @@ function AgentScrollNavigationButton(props: {
         }
       }}
     >
-      <Show when={props.newOutput}>New output</Show>
+      <Show when={props.newOutput}>
+        <span>New output</span>
+      </Show>
       <Show
         when={props.edge === "start"}
         fallback={<ArrowDown class="agent-scroll-nav-icon" aria-hidden="true" />}
@@ -98,6 +100,7 @@ export function AgentTranscriptViewport(props: {
     saved?.expandedDetails ?? new Set(),
   );
   const [scrollEdgeHovered, setScrollEdgeHovered] = createSignal(false);
+  const [shortTranscript, setShortTranscript] = createSignal(false);
   const [scrollbarInlineSize, setScrollbarInlineSize] = createSignal(0);
   const [touchNavigationActive, setTouchNavigationActive] = createSignal(false);
   const scroll = createAgentPaneScroll(
@@ -157,7 +160,9 @@ export function AgentTranscriptViewport(props: {
     }
     const observer = new ResizeObserver(([entry]) => {
       setScrollbarInlineSize(element.offsetWidth - element.clientWidth);
-      scroll.onResize(entry!.contentRect.height);
+      const height = entry!.contentRect.height;
+      setShortTranscript(height <= 100);
+      scroll.onResize(height);
     });
     observer.observe(element);
     onCleanup(() => observer.disconnect());
@@ -224,6 +229,7 @@ export function AgentTranscriptViewport(props: {
       <div
         class="agent-scroll-nav"
         classList={{
+          "agent-scroll-nav-short": shortTranscript(),
           "agent-scroll-nav-edge-hovered": scrollEdgeHovered(),
           "agent-scroll-nav-touch-active": touchNavigationActive(),
         }}

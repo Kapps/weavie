@@ -34,13 +34,41 @@ internal static class WorkflowStageBlock {
 		return text.ToString();
 	}
 
-	/// <summary>Tells the agent to put <paramref name="asked"/> to the user.</summary>
-	public static string PutToUser(WorkflowAsked asked, WorkflowEnvironment environment) =>
-		$"{environment.Words.Host} now asks the user: {asked.Question} (answers: {string.Join(", ", asked.Choices)}; question {asked.Id}). "
-		+ (environment.OpenReviewItem()
-			? $"If the question is about a document or file, call {environment.Words.OpenFile} with preview, rendered, and focus true on the main one only, and link any others in your reply. "
-			: "")
-		+ "Put that question to the user with what they need to answer it, and end your turn.";
+	/// <summary>Tells the agent to put the run's question to the user: why it is asked, from which stage, and where each answer leads.</summary>
+	public static string PutToUser(WorkflowRun run, WorkflowDefinition definition, WorkflowEnvironment environment) {
+		var asked = run.Asked!;
+		var stage = definition.Stage(run.Stage);
+		var text = new StringBuilder()
+			.Append($"{environment.Words.Host} now asks the user: {asked.Question} (answers: {string.Join(", ", asked.Choices)}; question {asked.Id}), ")
+			.Append($"from stage {WorkflowTransitions.Position(run)}. ")
+			.Append(asked.Reason.Length == 0
+				? "The workflow always asks the user this.\n"
+				: $"{environment.Words.Host} normally decides this itself, but {asked.Reason}.\n");
+		foreach (string choice in asked.Choices) {
+			text.Append($"- {choice} {Meaning(definition, stage, run.Decision, choice)}\n");
+		}
+		text.Append('\n');
+		if (environment.OpenReviewItem()) {
+			text.Append($"If the question is about a document or file, call {environment.Words.OpenFile} with preview, rendered, and focus true on the main one only, and link any others in your reply. ");
+		}
+		return text.Append(asked.Reason.Length == 0 ? "" : "Open with one line saying why the user is being asked: the workflow couldn't decide, and why. ")
+			.Append("Put the question to the user with what they need to answer it and what each answer leads to, and end your turn.")
+			.ToString();
+	}
+
+	// What answering choice does: where the run goes, then the choice's description.
+	private static string Meaning(WorkflowDefinition definition, WorkflowStage stage, WorkflowDecisionKind? kind, string choice) {
+		if (kind == WorkflowDecisionKind.If) {
+			return choice == WorkflowTransitions.Yes ? $"(runs stage \"{stage.Id}\")" : $"(skips stage \"{stage.Id}\")";
+		}
+		var picked = ((WorkflowThen.Decide)stage.Then).Choices.First(c => c.Name == choice);
+		var parent = definition.Parent(stage);
+		string leads = picked.Target == WorkflowSchema.Done
+			? parent is null ? "finishes the run" : parent.Repeats ? $"finishes this entry of \"{parent.Id}\"" : $"finishes \"{parent.Id}\" and moves on"
+			: picked.Target != stage.Id ? $"goes to stage \"{picked.Target}\""
+			: stage.Run is null || stage.Repeats ? "starts this stage again" : "reopens this stage";
+		return picked.Description is null ? $"({leads})" : $"({leads}): {picked.Description}";
+	}
 
 	private static string OpenInstructions(WorkflowStage stage, WorkflowVocabulary words) {
 		string outputs = stage.Outputs.Count == 0

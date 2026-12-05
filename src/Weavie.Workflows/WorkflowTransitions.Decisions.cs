@@ -100,22 +100,23 @@ internal sealed partial class WorkflowTransitions {
 			return AskUser(run, $"the decision failed ({error})");
 		}
 
+		// An if is asked before its stage runs, so the run's summary describes another stage.
+		string summary = kind == WorkflowDecisionKind.If ? "" : run.Summary;
 		return new WorkflowStep(
 			run with { Phase = WorkflowPhase.Deciding },
 			[new WorkflowEffect.Decide(new WorkflowDecisionPlan(
 				rendered, [.. choices], new Dictionary<string, string>(outputs),
-				run.Note.Length == 0 ? run.Summary : Join(run.Summary, $"User feedback: {run.Note}"),
+				run.Note.Length == 0 ? summary : Join(summary, $"User feedback: {run.Note}"),
 				paths, Files(run), question.Confidence ?? environment.DecisionConfidence()))]);
 	}
 
 	// Puts the run's current question to the user through main; a non-empty reason says why the model didn't answer it.
 	// A stage whose report went to another conversation brings its position, outputs, and summary with it.
 	private WorkflowStep AskUser(WorkflowRun run, string reason) {
-		var asked = run.Asked! with { Reason = reason };
+		run = run with { Phase = WorkflowPhase.Asking, Asked = run.Asked! with { Reason = reason } };
 		string context = run.Decision == WorkflowDecisionKind.Then && Scope(run).Conversation is not null
 			? ReportText(run, definition.Stage(run.Stage), null, Scope(run), Scope(run).Outputs.GetValueOrDefault(run.Stage, []), run.Summary)
 			: "";
-		var kickoff = WorkflowKickoff.Prompt(Join(context, WorkflowStageBlock.PutToUser(asked, environment)));
-		return Send(run with { Phase = WorkflowPhase.Asking, Asked = asked }, kickoff);
+		return Send(run, WorkflowKickoff.Prompt(Join(context, WorkflowStageBlock.PutToUser(run, definition, environment))));
 	}
 }

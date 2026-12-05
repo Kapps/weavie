@@ -21,6 +21,8 @@ import type { AgentPaneModel } from "./AgentPaneModel";
 import type { AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { createAgentPaneWheel } from "./AgentPaneWheel";
 import { holdTranscript, withLivePending } from "./AgentTranscriptSnapshot";
+import { cardFocusContext, type OwnedCard } from "./agent-cards";
+import { ownedTarget } from "./agent-command-owner";
 import { agentDisplay } from "./agent-display";
 
 type PaneVirtualizer = Virtualizer<HTMLDivElement, HTMLDivElement>;
@@ -244,7 +246,7 @@ export function createAgentPaneScroll(
     jump(() => {
       setMode("reading");
       place(startOf(row));
-      anchor.reveal(row, position);
+      anchor.hold(row, position, true);
       notifyOffset();
     }, keepAnchor);
   };
@@ -312,6 +314,9 @@ export function createAgentPaneScroll(
     register(CommandIds.agentJumpToTurn, jumpToTurn);
     register(CommandIds.agentJumpToLatest, jumpToLatest);
     register(CommandIds.playAgentResults, () => {
+      // The side conversation the user is in plays its own reply; with none to play, Results does.
+      const owned = ownedTarget<OwnedCard>(cardFocusContext);
+      if (owned?.session === model.session && owned.play?.()) return true;
       const { entries, latestResultIndex } = model.transcript();
       const id = latestResultIndex === null ? null : entries[latestResultIndex]!.id;
       if (id === null) return false;
@@ -334,7 +339,7 @@ export function createAgentPaneScroll(
       if (row === undefined) return;
       wheel.cancel();
       setMode("reading");
-      anchor.reveal(row, position);
+      anchor.hold(row, position, false);
     },
     /** Whether entry `id` is owed a play; taking it clears the debt. */
     takePlay(id: string): boolean {
@@ -368,8 +373,9 @@ export function createAgentPaneScroll(
     observeOffset(instance: PaneVirtualizer, notify: (offset: number, scrolling: boolean) => void) {
       notifyOffset = () => notify(position, instance.isScrolling);
       return observeElementOffset(instance, (offset, scrolling) => {
-        observed(-offset);
-        notify(Math.max(0, -offset), scrolling);
+        // The idle callback repeats the last event's offset, which may predate a layout correction.
+        if (scrolling) observed(-offset);
+        notify(position, scrolling);
       });
     },
     /** The rendered rows were mounted, measured, or changed, which can move what is below the reader. */
@@ -379,10 +385,11 @@ export function createAgentPaneScroll(
      * that a reply placed to be read from its start stays on its start line.
      */
     onResize(height: number): void {
+      const resized = height !== viewport;
       const shrunk = height < viewport;
       viewport = height;
       measureLineHeight();
-      if (mode() === "reading" && !anchor.keepStart(startLine())) pickAnchor();
+      if (resized && mode() === "reading" && !anchor.keepStart(startLine())) pickAnchor();
       // A remount shows the transcript as the reader left it, then applies what arrived once the viewport is known.
       syncHold();
       settle(shrunk);

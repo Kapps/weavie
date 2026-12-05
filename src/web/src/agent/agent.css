@@ -115,6 +115,29 @@
   }
 }
 
+/* In a short transcript the navigation and a card header can occupy the same row. Give them separate columns. */
+.agent-scroll-nav-short:has(button) {
+  position: static;
+  flex: none;
+  justify-content: space-between;
+  opacity: 1;
+}
+
+.agent-scroll-nav-short .agent-scroll-nav-button {
+  pointer-events: auto;
+}
+
+.agent-scroll-nav-short .agent-scroll-nav-new-output {
+  width: 100%;
+  justify-content: center;
+  padding: 0;
+}
+
+.agent-scroll-nav-short :where(.agent-scroll-nav-new-output) > span {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
 .agent-body {
   font: var(--font-content);
   position: relative;
@@ -331,7 +354,8 @@ div.agent-card-toggle {
 .agent-aside {
   margin: 10px 14px;
   border-color: color-mix(in srgb, var(--border) 78%, var(--accent));
-  background: color-mix(in srgb, var(--bar) 94%, var(--accent));
+  --agent-aside-bg: color-mix(in srgb, var(--bar) 94%, var(--accent));
+  background: var(--agent-aside-bg);
 }
 
 .editor-agent-view {
@@ -339,6 +363,8 @@ div.agent-card-toggle {
   inset: 0;
   z-index: 4;
   padding: 5px 0;
+  /* A table's height follows the tab, as it follows the pane in the transcript. */
+  container-type: size;
 }
 
 .agent-task-facts {
@@ -373,8 +399,22 @@ div.agent-card-toggle {
   padding: 4px 2px;
 }
 
-.agent-aside-reply-button {
-  margin: 6px 10px 10px;
+.agent-aside-reply-row {
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px 10px;
+}
+
+/* Play is the row's last cell, on the card's edge: as tall as Reply, its icon centred under the head's icons. */
+.agent-aside-reply-row > .ui-icon-button {
+  width: auto;
+  height: var(--control-height);
+  margin: 0 -10px 0 auto;
+  padding: 0 10px;
+}
+
+.agent-aside-reply-row > .ui-icon-button > .ui-icon {
+  align-self: center;
 }
 
 .agent-aside-reply {
@@ -713,7 +753,7 @@ a:has(> .agent-path-dir) {
   display: grid;
   grid-template-rows: 1fr;
   transition:
-    grid-template-rows 120ms ease-out,
+    grid-template-rows var(--agent-fold-duration, 120ms) ease-out,
     visibility 0s;
 }
 
@@ -721,8 +761,8 @@ a:has(> .agent-path-dir) {
   grid-template-rows: 0fr;
   visibility: hidden;
   transition:
-    grid-template-rows 120ms ease-out,
-    visibility 0s 120ms;
+    grid-template-rows var(--agent-fold-duration, 120ms) ease-out,
+    visibility 0s var(--agent-fold-duration, 120ms);
 }
 
 .agent-card-content > div {

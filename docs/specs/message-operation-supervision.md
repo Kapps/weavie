@@ -42,7 +42,8 @@ handler or wait for one.
    successful late return clears the failure notice: the user is told an action "may still complete", which is the
    same unknown-outcome contract as a dropped transport.
 8. Health is not process liveness, and a timed-out operation is not a wedged worker. `/control/health` answers 503 only
-   when ingress is unresponsive: that is the one state the runner replaces a worker for, by reporting the generation
+   when ingress is unresponsive (it has 9 s to answer the probe, inside the runner's 10 s request deadline): that is
+   the one state the runner replaces a worker for, by reporting the generation
    to `ProcessSupervisor`, killing its process tree, and letting the crash policy/backoff/breaker launch a clean
    generation on the same endpoint. A responsive worker with a recorded non-droppable timeout is degraded: the monitor
    leaves it running, but update probation fails it so a bad build rolls back. A responsive worker with an active

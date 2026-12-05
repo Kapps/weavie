@@ -190,7 +190,7 @@ public static partial class CoreCommands {
 	/// <summary>Shows the previous finding of the current findings card.</summary>
 	public const string PreviousAgentFinding = "weavie.agent.previousFinding";
 
-	/// <summary>Plays the main conversation's latest Results reply one word at a time.</summary>
+	/// <summary>Plays the latest reply of the focused side conversation, or else the main conversation's latest Results reply, one word at a time.</summary>
 	public const string PlayAgentResults = "weavie.agent.playResults";
 
 	/// <summary>Expand or collapse the subagent roster.</summary>
@@ -1370,8 +1370,8 @@ public static partial class CoreCommands {
 		registry.Register(new CommandDefinition {
 			Id = PlayAgentResults,
 			Title = "Play Results",
-			Description = "Play the agent's latest Results reply one word at a time over its top, its prose only; Space pauses and any other key stops.",
-			Aliases = ["word stream", "speed read results", "read the reply"],
+			Description = "Play the agent's latest Results reply one word at a time, its prose only; in a focused side conversation, play that conversation's latest reply. Space pauses and any other key stops.",
+			Aliases = ["word stream", "speed read results", "read the reply", "play btw"],
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
 			When = "agentFocused",

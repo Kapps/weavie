@@ -10,13 +10,14 @@ namespace Weavie.Hosting.Tests;
 
 public sealed class AcpConnectorTests : IAsyncLifetime {
 	private const string Echo = "mcp__fake__echo";
+	private static readonly InferenceProviderProfile Profile = new() { Model = "haiku", Effort = "low", FastMode = InferenceFastMode.Inherit };
 	private readonly TempDirectory _root = new("weavie-acp-connector-tests");
 	private IConnectorHelper? _helper;
 
 	private string StateFile => Path.Combine(_root.Path, "state.json");
 
 	private IConnectorHelper Helper => _helper ??= Provider("Fake ACP").OpenConnectorHelper(
-		new InferenceProviderProfile { Model = "haiku", Effort = "low", FastMode = InferenceFastMode.Inherit },
+		Profile,
 		Path.Combine(_root.Path, "helper"));
 
 	public Task InitializeAsync() {
@@ -60,15 +61,35 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		Assert.IsType<ConnectorCallSuccess>(await Call(Echo, "{}"));
 	}
 
+	// Flaked 2026-12-05 01:43 UTC (https://github.com/kapps/weavie/actions/runs/47461889266): the 1 s limit landed in a status
+	// read, not the poll delay. Fixed in 36724dd: the deadline names the last status seen, and the helper starts warm.
 	[Fact]
 	public async Task FailsAtTheDeadlineWhileStillConnecting() {
-		State("""{"connectingPolls":100000}""");
+		State("""{"server":"connecting"}""");
+		await ListConnectors();
 
 		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}", TimeSpan.FromSeconds(1)));
 
 		Assert.Equal("Connector 'fake' was still connecting after 1 s.", failure.Detail);
 		Assert.Null(failure.Usage);
 		Assert.DoesNotContain(Log(), line => line.StartsWith("prompt", StringComparison.Ordinal));
+	}
+
+	[Fact]
+	public async Task DeadlineDuringAStatusRead_ReportsTheLastObservedConnectorState() {
+		using var limit = new CancellationTokenSource();
+		var request = new ConnectorCallRequest(Echo, default, TimeSpan.FromSeconds(1));
+		var profile = new AcpConnectorProfile("Fake ACP", Profile, ClaudeConnectorDialect.Instance);
+		int reads = 0;
+		Task<IReadOnlyList<ConnectorServer>> Status(CancellationToken ct) {
+			if (++reads == 1) return Task.FromResult<IReadOnlyList<ConnectorServer>>([new("fake", ConnectorState.Connecting, "", "mcp__fake__")]);
+			limit.Cancel();
+			return Task.FromCanceled<IReadOnlyList<ConnectorServer>>(ct);
+		}
+
+		var failure = await Assert.ThrowsAsync<ConnectorException>(() => AcpConnectorTurn.ReadyAsync(profile, request, Status, limit.Token, CancellationToken.None));
+
+		Assert.Equal("Connector 'fake' was still connecting after 1 s.", failure.Message);
 	}
 
 	[Theory]
@@ -101,6 +122,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 
 	[Fact]
 	public async Task NamesTheConnectedConnectorsWhenNoneServesTheTool() {
+		await ListConnectors();
 		var failure = Assert.IsType<ConnectorCallFailure>(await Call("mcp__nope__x", "{}", TimeSpan.FromSeconds(1)));
 
 		Assert.Equal("No connector serves 'mcp__nope__x' after 1 s. Connected: fake, other srv.", failure.Detail);
@@ -172,7 +194,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 
 	[Fact]
 	public async Task ListsTheConnectorsWithNoTurn() {
-		var servers = await Helper.ListAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
+		var servers = await ListConnectors();
 
 		Assert.Equal([
 			new ConnectorServer("fake", ConnectorState.Connected, "1 tool", "mcp__fake__"),
@@ -287,7 +309,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		using var arguments = JsonDocument.Parse("{}");
 		// The session is reached only by a running prompt, and this turn never runs one.
 		var turn = new AcpConnectorTurn(null!,
-			new AcpConnectorProfile("Fake ACP", new InferenceProviderProfile { Model = "haiku", Effort = "low", FastMode = InferenceFastMode.Inherit }, ClaudeConnectorDialect.Instance),
+			new AcpConnectorProfile("Fake ACP", Profile, ClaudeConnectorDialect.Instance),
 			new ConnectorCallRequest(Echo, arguments.RootElement.Clone(), TimeSpan.FromSeconds(30)), inBase: false, limit.Token);
 		using var request = JsonDocument.Parse("""
 			{"toolCall":{"toolCallId":"call-1","rawInput":{},"_meta":{"claudeCode":{"toolName":"mcp__fake__echo"}}},
@@ -407,7 +429,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 			},
 			new AcpSessionStore(Path.Combine(_root.Path, "missing.db")),
 			new AcpControlStore(new LocalFileSystem(), Path.Combine(_root.Path, "missing.json")),
-			_ => { }).OpenConnectorHelper(new InferenceProviderProfile { Model = "haiku", Effort = "low", FastMode = InferenceFastMode.Inherit }, Path.Combine(_root.Path, "missing"));
+			_ => { }).OpenConnectorHelper(Profile, Path.Combine(_root.Path, "missing"));
 
 		var refused = await Assert.ThrowsAsync<ConnectorException>(() => helper.ListAsync(TimeSpan.FromSeconds(30), CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(10));
 
@@ -424,6 +446,8 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		Assert.Equal("The connector call passed its 1 s limit.", failure.Detail);
 		Assert.Null(Helper.CacheLifetime);
 	}
+
+	private Task<IReadOnlyList<ConnectorServer>> ListConnectors() => Helper.ListAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
 
 	private Task<ConnectorCallOutcome> Call(string tool, string arguments) => Call(tool, arguments, TimeSpan.FromSeconds(30));
 

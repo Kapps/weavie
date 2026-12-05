@@ -1,14 +1,11 @@
 import type { JSX } from "solid-js";
 import type { ClientSession } from "../bridge";
 import type { RailSession } from "../chrome/session-store";
-import {
-  type MobileSurface,
-  MobileSurfaceBar,
-  type MobileSwipeDirection,
-} from "./MobileSurfaceBar";
+import { type MobileSurface, MobileSurfaceBar } from "./MobileSurfaceBar";
 import { type NewSessionSeed, SessionInbox } from "./SessionInbox";
 import { SessionInboxSurface } from "./SessionInboxSurface";
 import type { SessionsOpening } from "./sessions-opening";
+import type { SwipeSide } from "./sideways-drag";
 
 /** Compact chrome around the app's one shared, permanently mounted LayoutView. */
 export function MobileWorkspace(props: {
@@ -31,11 +28,7 @@ export function MobileWorkspace(props: {
   onDismiss: () => void;
   onSwipeCancel: () => void;
   onSwipeCommit: () => void;
-  onSwipeProgress: (
-    target: MobileSurface,
-    direction: MobileSwipeDirection,
-    progress: number,
-  ) => void;
+  onSwipeProgress: (target: MobileSurface, direction: SwipeSide, progress: number) => void;
   surfaceTitle: (surface: MobileSurface, label: string) => string;
 }): JSX.Element {
   return (

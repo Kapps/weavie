@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using Weavie.AgentClientProtocol;
@@ -24,6 +25,51 @@ public sealed class AcpProcessDrainTests {
 
 		Assert.Equal("final", response.GetProperty("value").GetString());
 		await faulted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+	}
+
+	[Fact]
+	public async Task AcpConnection_DrainsTheLastDiagnosticAfterAPosixAgentClosesStdout() {
+		if (OperatingSystem.IsWindows()) return;
+		var definition = Definition("/bin/sh", ["-c", "read -r request; printf 'final diagnostic' >&2; exec 1>&-; read -r never"]);
+		var lines = new ConcurrentQueue<string>();
+		await using var connection = new AcpJsonRpcConnection(definition, Directory.GetCurrentDirectory(), lines.Enqueue);
+		var atFault = new TaskCompletionSource<string[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+		connection.ProtocolFaulted += (_, _) => atFault.TrySetResult([.. lines]);
+		connection.Start();
+
+		var request = connection.RequestAsync("final", [], CancellationToken.None);
+		string[] delivered = await atFault.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+		Assert.Contains("[acp:drain] final diagnostic", delivered);
+		var failure = await Assert.ThrowsAsync<IOException>(() => request);
+		Assert.Contains("exited with code", failure.Message, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task AcpConnection_RestartWhileStderrIsDrainingKeepsTheReplacementLive() {
+		var draining = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		using var release = new ManualResetEventSlim();
+		await using var connection = new AcpJsonRpcConnection(Definition("echo-and-exit"), Directory.GetCurrentDirectory(), line => {
+			if (line == "[acp:drain] final stderr" && draining.TrySetResult()) release.Wait();
+		});
+		var started = Channel.CreateUnbounded<AcpProcessGeneration>();
+		var faulted = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
+		connection.ProcessStarted += generation => started.Writer.TryWrite(generation);
+		connection.ProtocolFaulted += (generation, _) => faulted.TrySetResult(generation);
+
+		connection.Start();
+		var first = await ReadGenerationAsync(started.Reader);
+		try {
+			await connection.RequestAsync("final", [], first.Generation, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+			await draining.Task.WaitAsync(TimeSpan.FromSeconds(10));
+			connection.Restart();
+		} finally {
+			release.Set();
+		}
+		var second = await ReadGenerationAsync(started.Reader);
+		var result = await connection.RequestAsync("final", [], second.Generation, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+		Assert.Equal("final", result.GetProperty("value").GetString());
+		Assert.Equal(second.Generation, await faulted.Task.WaitAsync(TimeSpan.FromSeconds(10)));
 	}
 
 	[Fact]

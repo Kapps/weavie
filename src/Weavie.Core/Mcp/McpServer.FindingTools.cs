@@ -23,8 +23,9 @@ public sealed partial class McpServer {
 				+ "Weavie can play it to the user one word at a time, with nothing else on screen, so it holds only words a person takes in at a glance: "
 				+ "no paths, code names, symbols or lists. The other parts carry those.");
 		}
-		properties["points"] = Described(Points(1), "Separate things to know about the finding, each a row the user opens. "
-			+ $"A point is built like a small finding: a 'head' the user scans, the 'text' they read when they open it, and points under it, up to {AgentBlockLimits.FindingDepth} levels.");
+		properties["points"] = Described(Points(1), "The rest of what there is to know about this one finding, each a row the user opens: what it means, what to do about it, its exceptions, how you know it. "
+			+ "A thing you learned that the title does not state is a finding of its own, not a point. "
+			+ $"A point has a 'head' the user scans, the 'text' they read when they open it, and points under it, up to {AgentBlockLimits.FindingDepth} levels.");
 		properties["detail"] = Described(Text(), "Markdown, for what reads better as running text or fits no other part.");
 		properties["change"] = Described(Text(), "For an id that is already pinned, and required then: one sentence saying what this pin changes.");
 		properties["path"] = Described(Object(new JsonObject {
@@ -46,8 +47,10 @@ public sealed partial class McpServer {
 				+ "A finding pinned when you learn it is read while you work and not at the end. "
 				+ "A finding is one thing you now know. Its title states it in one sentence. "
 				+ (say ? "'say' is the finding in plain spoken sentences, which the user can have played to them one word at a time. " : "")
-				+ "Inside it are parts, all optional, and you send the ones this finding has: 'points' are separate things to know, each a short head "
-				+ "the user scans and opens to its text, so the user reads as deep as they care to; 'path' is a call path: the code that runs, frame by frame, "
+				+ "Inside it are parts, all optional, and you send the ones this finding has: 'points' are the rest of what there is to know about this one finding, "
+				+ "such as what it means, what to do about it, its exceptions and how you know it, each a short head the user scans and opens to its text, "
+				+ "so the user reads as deep as they care to. A point shows as a few words under the title until the user opens it, "
+				+ "so another thing you learned is its own finding, not a point. Of the other parts, 'path' is a call path: the code that runs, frame by frame, "
 				+ "which the user steps through and opens at each line; 'chart' and 'table' are data; 'detail' is free text. Weavie draws them in that order. "
 				+ "Pinning the same id again replaces that finding, which is how you correct one that turned out wrong or add what you learned since. "
 				+ "The user sees your 'change' sentence where you pinned again, and the finding is marked as updated. "

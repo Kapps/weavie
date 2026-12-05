@@ -86,10 +86,18 @@ test.describe("native wheel scrolling", () => {
       const movingFrames: number[] = [];
       for (let notch = 0; notch < 32; notch++) {
         const anchor = await body.evaluate(readAnchor);
+        const record = (element: HTMLElement) => ({
+          top: element.scrollTop, viewport: element.getBoundingClientRect().toJSON(), font: document.fonts.status,
+          rows: [...element.querySelectorAll<HTMLElement>(".agent-virtual-row")].map(row=>[row.dataset.transcriptEntry, row.getBoundingClientRect().top, row.getBoundingClientRect().height, row.textContent?.slice(0,35)]),
+        });
+        await body.evaluate(() => { (globalThis as any).__wheelTrace=[]; });
+        const before = await body.evaluate(record);
         const sample = await sampleWheelFrames(page, body, paint, [-120]);
         overlaps.push(sample.overlap);
         movingFrames.push(sample.frames);
-        distances.push(await body.evaluate(anchorMovement, anchor));
+        const movement = await body.evaluate(anchorMovement, anchor);
+        distances.push(movement);
+        if (Math.abs(movement-120)>1) console.log("WHEEL_EVIDENCE "+JSON.stringify({notch,anchor,movement,before,after:await body.evaluate(record), trace:await body.evaluate(()=> (globalThis as any).__wheelTrace)}));
       }
       const rapidAnchor = await body.evaluate(readAnchor);
       overlaps.push((await sampleWheelFrames(page, body, paint, [-120, -120, -120])).overlap);

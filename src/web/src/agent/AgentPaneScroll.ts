@@ -93,6 +93,10 @@ export function createAgentPaneScroll(
     updateTurnStartAbove();
   };
 
+  const trace = (event: string, to: number): void => {
+    const log = (globalThis as any).__wheelTrace;
+    if (log) log.push([event, +position.toFixed(3), +to.toFixed(3), virtualizer().getTotalSize()]);
+  };
   const pickAnchor = (): void => anchor.pick(position, viewport);
   // Keeps the anchor where the reader sees it after the transcript below it changed size.
   const keepAnchor = (): void => {
@@ -102,6 +106,7 @@ export function createAgentPaneScroll(
       return;
     }
     if (Math.abs(to - position) < 0.5) return;
+    trace("correct", to);
     place(to);
     if (position !== to) pickAnchor();
     notifyOffset();
@@ -200,6 +205,7 @@ export function createAgentPaneScroll(
         (to < position - 0.5 && to < element().scrollHeight - element().clientHeight - 1),
     );
     if (Math.abs(to - position) <= 1) return;
+    trace("observed", to);
     const towardLatest = to < position;
     position = clamped(to);
     setMode(!wheel.isActive() && towardLatest && nearBottom() ? "following" : "reading");
@@ -268,6 +274,7 @@ export function createAgentPaneScroll(
     scrollBy(delta) {
       const max = maxPosition();
       const to = position - delta;
+      trace("wheel", to);
       moveTo(to);
       if (delta < 0 && max > 0 && to >= max) return "start";
       return delta > 0 && to <= 0 ? "end" : null;

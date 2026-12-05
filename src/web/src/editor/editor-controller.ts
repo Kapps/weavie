@@ -100,6 +100,8 @@ import { SESSION_FILE_SCHEME, sessionUriHostPath } from "./session-uri-owner";
 const EDITOR_INIT_MS = 60_000;
 
 export interface EditorControllerDeps {
+  /** Captures an activation's claim to focus before its presenter starts restoring. */
+  captureFocus: (session: ClientSession) => (focus: () => void) => void;
   /** Surface a debounced save that failed to reach disk. */
   onSaveError: (message: string) => void;
   /** Surface a file that couldn't be opened (read), so a failed open errors loudly instead of a blank tab. */
@@ -473,6 +475,8 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     if (tab === undefined) return Promise.resolve(undefined);
     deps.onCurrentFileChanged(isFileTab(tab.entry) ? tab.entry.path : null);
     const signal = navigation.signal(session);
+    const focus = !("focus" in result.placement) || result.placement.focus !== false;
+    const completeFocus = focus ? deps.captureFocus(session) : undefined;
     return trackActivation(
       session,
       signal,
@@ -486,9 +490,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         inlineDiff?.refreshPresentation();
         const location = captureLocation(tab);
         if (location !== undefined) navigation.record(session, location);
-        // An activation can land long after it began; the keyboard stays with a palette opened meanwhile.
-        const focus = !("focus" in result.placement) || result.placement.focus !== false;
-        if (focus && !evaluateWhen("omnibarOpen")) presenter.focus();
+        if (!evaluateWhen("omnibarOpen")) completeFocus?.(() => presenter.focus());
         return editorContexts.forTab(tab);
       })(),
     );

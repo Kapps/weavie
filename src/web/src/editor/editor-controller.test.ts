@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { ClientSession } from "../bridge";
+import { DeferredFocus } from "../chrome/deferred-focus";
 import { type RestoredEditor, SessionValue } from "../messaging/client-session-state";
 import { LinkDroppedError } from "../messaging/message-bus";
 import type { EditorControllerDeps } from "./editor-controller";
@@ -128,6 +129,7 @@ function fakeSession(slot: string): ClientSession {
 
 function dependencies(confirm: EditorControllerDeps["confirm"]): EditorControllerDeps {
   return {
+    captureFocus: () => (focus) => focus(),
     confirm,
     confirmDiscard: () => Promise.resolve(true),
     onEditorContextMenu: () => {},
@@ -195,6 +197,46 @@ it("the latest reveal retains its placement while the editor has not initialized
     expect(restore).toHaveBeenCalledExactlyOnceWith({ line: 3 }, expect.any(AbortSignal)),
   );
   expect(onOpenError).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("tab restoration respects intervening focus (%s)", async (moveFocus) => {
+  const session = fakeSession("tab-focus");
+  env.selected = session;
+  const input = new EventTarget();
+  const focus = new DeferredFocus(() => env.selected, { request: vi.fn(), cancel: vi.fn() }, input);
+  const restored = Promise.withResolvers<void>();
+  const completed = Promise.withResolvers<void>();
+  const controller = createEditorController({
+    ...dependencies(() => Promise.resolve(true)),
+    captureFocus: (owner) => {
+      const finish = focus.capture(owner);
+      return (action) => {
+        finish(action);
+        completed.resolve();
+      };
+    },
+  });
+  try {
+    for (const install of env.installers) install(session);
+    controller.openFile(session, "/work/notes.txt", 2);
+    const restore = vi.fn(() => restored.promise);
+    const focusEditor = vi.fn();
+    tabOwnerFor(session, "/work/notes.txt")!.mount({
+      text: true,
+      capture: () => ({ state: null, text: null }),
+      restore,
+      focus: focusEditor,
+      actions: () => undefined,
+    });
+    await vi.waitFor(() => expect(restore).toHaveBeenCalledOnce());
+    if (moveFocus) input.dispatchEvent(new Event("focusin"));
+    restored.resolve();
+    await completed.promise;
+    expect(focusEditor).toHaveBeenCalledTimes(moveFocus ? 0 : 1);
+  } finally {
+    focus.dispose();
+    controller.dispose();
+  }
 });
 
 it("a restored tab superseded during editor init still renders review state, without a load failure", async () => {

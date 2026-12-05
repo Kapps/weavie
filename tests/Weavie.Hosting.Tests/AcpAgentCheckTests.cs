@@ -24,6 +24,16 @@ public sealed class AcpAgentCheckTests {
 	}
 
 	[Fact]
+	public async Task AnExitedProviderFailsTheCheckEvenIfItsChildInheritedThePipes() {
+		if (OperatingSystem.IsWindows()) return;
+		var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcpAgentCheck.VerifyAsync(
+			Definition("/bin/sh", ["-c", "read -r request; sleep 30 &"]),
+			CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(10));
+
+		Assert.Contains("closed its output", error.Message, StringComparison.Ordinal);
+	}
+
+	[Fact]
 	public async Task AMissingCommandFailsToStart() {
 		var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcpAgentCheck.VerifyAsync(
 			Definition("definitely-not-a-weavie-agent", []),

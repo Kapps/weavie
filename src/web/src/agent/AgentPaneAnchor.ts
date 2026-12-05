@@ -36,11 +36,11 @@ export function createReadingAnchor(
       }
       anchor = { id, top: row.end - position, unsized, placed: false };
     },
-    /** Anchors on a row just placed on its start line; every measurement moves the position toward it. */
-    reveal(row: VirtualItem, position: number): void {
-      anchor = { id: String(row.key), top: row.end - position, unsized: new Map(), placed: true };
+    /** A clicked row stays under the pointer. A row reached by jumping follows the start line on resize. */
+    hold(row: VirtualItem, position: number, placed: boolean): void {
+      anchor = { id: String(row.key), top: row.end - position, unsized: new Map(), placed };
     },
-    /** Keeps a placed row `top` above the bottom of a resized viewport; false when no row was placed. */
+    /** Moves a row placed by a jump to the viewport's new start line. */
     keepStart(top: number): boolean {
       if (anchor?.placed !== true) return false;
       anchor.top = top;

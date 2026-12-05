@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, normalize } from "node:path";
 import { runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { createInfraRepo } from "../harness/git-workspace";
@@ -66,7 +66,7 @@ test("a session in a second repo joins the rail, labelled by repo until it is de
       "infra",
       "Other…",
     ]);
-    await expect(repository).toHaveValue(infra);
+    await expect.poll(async () => normalize(await repository.inputValue())).toBe(infra);
 
     // "From current session" branches from the session the composer was opened from, in that session's repo.
     await inbox.getByRole("combobox", { name: "Branch starting point" }).selectOption("source");

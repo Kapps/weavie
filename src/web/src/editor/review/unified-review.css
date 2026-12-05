@@ -25,6 +25,7 @@
 }
 
 .unified-review-controls > .weavie-inline-toolbar {
+  z-index: auto;
   position: relative;
   max-width: 100%;
   flex-wrap: wrap;

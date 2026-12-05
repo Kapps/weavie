@@ -174,6 +174,12 @@ test("a finding's table fills more of a tall pane, and a large wheel notch passe
   pin(pane, "evidence", { table: { replacementCount: 0, firstRowId: 0, ...wrappedTable(40) } });
   const body = pane.body.locator(".agent-table-body");
   await expect(body.locator(".agent-table-row").first()).toBeVisible();
+  const paneHeight = await page
+    .locator(".agent-surface")
+    .evaluate((element) => element.clientHeight);
+  expect(
+    await body.evaluate((element) => parseFloat(getComputedStyle(element).maxHeight)),
+  ).toBeCloseTo(paneHeight * 0.85, 0);
   expect(await body.evaluate((element) => element.clientHeight)).toBeGreaterThan(270);
   await expectNotchesPassNoRow(page, body);
 });

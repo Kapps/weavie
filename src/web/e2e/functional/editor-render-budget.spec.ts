@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { JSHandle, Page } from "@playwright/test";
 import type { FakeStep } from "../harness/fake-claude";
@@ -57,6 +57,7 @@ const names = Array.from(
   (_, index) => `budget${String(index).padStart(2, "0")}.ts`,
 );
 const addedLines = edited.flatMap((line, index) => (line.includes("added") ? [index + 1] : []));
+const editedText = edited.join("\n");
 const blameEveryLine: FakeStep = {
   op: "mcp",
   tool: "setSetting",
@@ -150,15 +151,15 @@ test.describe("a decorated multi-file review", () => {
       },
     },
     fakeScript: {
-      steps: [
-        blameEveryLine,
-        ...names.flatMap((name) => appliedEdit(name, edited.join("\n"))),
-        findings,
-      ],
+      steps: [blameEveryLine, ...names.flatMap((name) => appliedEdit(name, editedText)), findings],
     },
   });
 
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, weavie }) => {
+    // The agent writes one file per hook pair. Wait for the edits before checking their delivery to the review.
+    for (const name of names) {
+      await expect.poll(() => readFile(join(weavie.workspace, name), "utf8")).toBe(editedText);
+    }
     await awaitReviewSet(page, names);
     await page.locator(".editor-empty-review").click();
     await expect(page.locator(".unified-review-file .weavie-hint-pill").first()).toBeVisible();

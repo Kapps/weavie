@@ -102,7 +102,13 @@ jobs:
           SHARDS: 8
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/e2e-list.json
         run: |
-          pnpm exec playwright test --list --reporter=json > /dev/null
+          if [[ "${{ inputs.platform }}" == macos ]]; then
+            specs=(e2e/agent-finding-scroll.spec.ts e2e/agent-scroll-streaming.spec.ts e2e/functional/close-review.spec.ts e2e/functional/editor-render-budget.spec.ts e2e/functional/inline-replies.spec.ts e2e/functional/review-items.spec.ts e2e/functional/session.spec.ts e2e/functional/unified-review-large-file-actions.spec.ts e2e/functional/unified-review.spec.ts e2e/functional/walkthroughs.spec.ts e2e/functional/workflow-confidence.spec.ts)
+          else
+            specs=(e2e/agent-code-copy.spec.ts e2e/functional/acp-side-conversations.spec.ts e2e/functional/media.spec.ts e2e/functional/multi-repo.spec.ts e2e/functional/review-hints.spec.ts e2e/functional/unified-review.spec.ts e2e/functional/walkthroughs.spec.ts e2e/functional/workflow-confidence.spec.ts e2e/functional/workflow-shared-documents.spec.ts e2e/paired-device-settings.spec.ts)
+          fi
+          specs+=(e2e/functional/acp-transcript.spec.ts e2e/functional/agent-scroll-follow.spec.ts e2e/functional/acp-side-conversations.spec.ts e2e/agent-finding-scroll.spec.ts e2e/agent-scroll-streaming.spec.ts)
+          pnpm exec playwright test "${specs[@]}" --list --reporter=json > /dev/null
           python3 ../../temp/workflow/.github/scripts/plan_e2e_shards.py plan \
             "$PLAYWRIGHT_JSON_OUTPUT_FILE" ../../e2e-timings.json "$SHARDS" ../../artifacts/e2e-bundle/shards
           echo "shards=[$(seq -s, 1 "$SHARDS")]" >> "$GITHUB_OUTPUT"

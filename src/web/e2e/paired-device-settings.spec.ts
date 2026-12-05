@@ -1,11 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "@playwright/test";
+import { initWebSocketCodec } from "../src/messaging/websocket-codec";
 import { submitAcpDraft } from "./harness/acp-session";
 import { runCommand } from "./harness/actions";
 import { test } from "./harness/network-fixtures";
 import { type LaunchOptions, launchHeadless } from "./harness/weavie-host";
 import { launchRunner } from "./harness/weavie-runner";
+import { decodeTestWebSocketMessage } from "./harness/websocket-codec";
 
 const options: LaunchOptions = {
   fakeScript: null,
@@ -37,6 +39,27 @@ test("a remote session's device state lands on the page's home and its machine s
     throw error;
   });
   try {
+    await initWebSocketCodec();
+    const writes = new Map<string, boolean>();
+    const saved: boolean[] = [];
+    page.on("websocket", (socket) => {
+      socket.on("framesent", ({ payload }) => {
+        const message = JSON.parse(decodeTestWebSocketMessage(payload));
+        if (
+          message.feature === "settings" &&
+          message.name === "set" &&
+          message.payload?.key === "inference.enabled"
+        )
+          writes.set(message.requestId, message.payload.value);
+      });
+      socket.on("framereceived", ({ payload }) => {
+        const message = JSON.parse(decodeTestWebSocketMessage(payload));
+        if (message.kind === "response" && writes.has(message.requestId)) {
+          saved.push(writes.get(message.requestId)!);
+          writes.delete(message.requestId);
+        }
+      });
+    });
     const connect = await page.request.post(home.url, {
       form: { token: home.token },
       maxRedirects: 0,
@@ -100,14 +123,16 @@ test("a remote session's device state lands on the page's home and its machine s
     const suggestions = setup.getByRole("switch", { name: /Allow suggestions/ });
     await expect(suggestions).toBeChecked();
     await suggestions.click();
-    await expect.poll(() => settingsFile(runner.home)).toContain("inference.enabled = false");
+    await expect.poll(() => saved.at(-1)).toBe(false);
+    expect(await settingsFile(runner.home)).toContain("inference.enabled = false");
     await page.keyboard.press("Escape");
     await expect(setup).toHaveCount(0);
 
     await runCommand(page, "Configure Suggestions…");
     await expect(suggestions).not.toBeChecked();
     await suggestions.click();
-    await expect.poll(() => settingsFile(runner.home)).toContain("inference.enabled = true");
+    await expect.poll(() => saved.at(-1)).toBe(true);
+    expect(await settingsFile(runner.home)).toContain("inference.enabled = true");
     expect(await settingsFile(home.home)).not.toContain("inference.enabled");
   } finally {
     await page.close();

@@ -47,7 +47,7 @@ test.describe("agent code block copy", () => {
   });
 
   const clipboard = (page: Page): Promise<string> =>
-    page.evaluate(() => navigator.clipboard.readText());
+    page.evaluate(async () => (await navigator.clipboard.readText()).replaceAll("\r\n", "\n"));
 
   test("copies a block's exact contents from its button or the shortcut", async ({ page }) => {
     await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });

@@ -711,7 +711,7 @@ test("a sideways swipe on a findings card steps it and leaves scrolling alone", 
   const between = (await frame()).height;
   expect(between).toBeGreaterThan(bare.height + 20);
   expect(between).toBeLessThan(second.height - 20);
-  await expect(title).toHaveText("Finding three");
+  await expect(title).toHaveText("Finding two");
   await releaseSlides(page);
   await expect(title).toHaveText("Finding two");
   await expect(card).not.toHaveAttribute("data-swiping");
@@ -780,7 +780,7 @@ test("a findings card's swipe yields to a table, to another step and to a swipe 
   await during("touchStart", 0, 0);
   for (const dx of [-30, -60, -120]) await during("touchMove", dx, 0);
   await during("touchEnd", -120, 0);
-  await expect(title).toHaveText("Finding one");
+  await expect(title).toHaveText("Finding two");
   await releaseSlides(page);
   await expect(card).not.toHaveAttribute("data-swiping");
   await expect(title).toHaveText("Finding two");

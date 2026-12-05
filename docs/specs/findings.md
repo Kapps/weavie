@@ -46,9 +46,10 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   back. With motion reduced the release does not slide. A drag that sets off vertically scrolls the pane, as
   does a touch that lands while the pane is still coasting. A swipe that starts in a table or a chart, in any
   other part that scrolls sideways, in a text field, or in the strip at either screen edge the browser navigates
-  history from, is left to that owner. Weavie's own back swipe does not start on a card. ‹ ›, the dots and the
-  keys step at once, and stepping any other way during a slide drops the slide. A swipe cannot begin until the
-  slide before it has landed.
+  history from, is left to that owner. Weavie's own back swipe does not start on a card. The card shows the new
+  finding from the moment the finger lifts; the slide only draws it arriving, so anything pressed during the
+  slide acts on the finding already shown. ‹ ›, the dots and the keys step at once. A swipe cannot begin until
+  the slide before it has ended.
 - **Play** shows a finding, or a main-conversation reply labelled Results, one word at a time, in a band laid over
   the card's head (over the top of the reply for Results). The word sits at the card's centre, large, its fixation
   letter in the accent colour between two fixed marks; the rest of the card dims and nothing in the pane moves.
@@ -170,13 +171,15 @@ sequenceDiagram
   `finding-target` gives the finding commands one target per card. `word-stream` holds the timing and
   `word-player` the one stream playing, which takes every key ahead of the bindings while it runs.
 
-- **Swipe.** The card's title and body are each a track of pages: the shown finding, and during a swipe its
-  neighbour, which becomes the shown page on release without being drawn again. `finding-swipe` moves the
-  tracks through a CSS variable, so a drag renders nothing. The drag itself is `trackSidewaysDrag`
-  (`src/web/src/mobile/sideways-drag.ts`), the one tracker the phone's back swipe and surface bar also use: it
-  takes the points a surface's own events report, waits 12px, keeps the side the drag set off toward, and
-  commits past 48px. Its touch adapter hears the rest of a touch on the element the touch began on, so a drag
-  outlives that element leaving the page.
+- **Swipe.** The card's title row and body are each a track of pages: the shown finding, and beside it during a
+  swipe its neighbour. When the finger lifts far enough the card steps at once and keeps the finding it left drawn
+  on the other side; the slide then runs each track from where the finger left it to rest, and from the old height
+  to the new, and ends by dropping that page. Nothing is owed when the slide ends, so a step from anywhere else
+  during it is an ordinary step. `finding-swipe` moves the tracks through a CSS variable, so a drag renders
+  nothing. The drag itself is `trackSidewaysDrag` (`src/web/src/mobile/sideways-drag.ts`), the one tracker the
+  phone's back swipe and surface bar also use: it takes the points a surface's own events report, waits 12px,
+  keeps the side the drag set off toward, and commits past 48px. Its touch adapter hears the rest of a touch on
+  the element the touch began on, so a drag outlives that element leaving the page.
 
 A subagent's pin is discarded with a notice, as its blocks are.
 

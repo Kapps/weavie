@@ -15,6 +15,7 @@ import type { AgentBlock, AgentFindingPoint, ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
 import { runCommandInSessionWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
+import type { SwipeSide } from "../mobile/sideways-drag";
 import { AgentCard } from "./AgentCard";
 import { AgentFindingBody } from "./AgentFindingBody";
 import { AgentFindingSteps } from "./AgentFindingSteps";
@@ -67,9 +68,9 @@ export function AgentFindingsCard(props: {
       ? agentPaneModel(props.session)?.findingNavigation
       : undefined;
   const context = useContext(AgentRowContext);
-  // The side a swipe is dragging toward, whose finding is drawn beside the shown one until the swipe ends.
-  const [peek, setPeek] = createSignal<1 | -1>();
-  // Whether a released swipe is sliding to that finding, whose body the card then makes room for.
+  // The side a second finding is drawn on: the one a swipe drags toward, then the one its release left.
+  const [peek, setPeek] = createSignal<SwipeSide>();
+  // Whether a released swipe is sliding: the card then keeps room for the body of either finding it draws.
   const [landing, setLanding] = createSignal(false);
   const pages = (): AgentTranscriptEntry[] => {
     const side = peek();
@@ -77,11 +78,8 @@ export function AgentFindingsCard(props: {
     return beside === undefined ? [row()] : [row(), beside];
   };
   const side = (member: AgentTranscriptEntry) => (member === row() ? undefined : peek());
-  let dropSwipe = (): void => {};
-  // Showing another finding changes the card's height; the reader keeps the card where it is. A step the user
-  // asks for outright is the one that counts, so a swipe still sliding is dropped.
+  // Showing another finding changes the card's height; the reader keeps the card where it is.
   const show = (at: number): void => {
-    dropSwipe();
     context?.read();
     navigation?.select(props.entry.id);
     showFindingRow(props.session, props.entry, at);
@@ -113,18 +111,9 @@ export function AgentFindingsCard(props: {
   let selection: ReturnType<typeof installTextSelection> | undefined;
   // A card leaving the page takes its stream with it, and the keyboard the stream held.
   onCleanup(() => stopPlayingIn(card));
-  // A swipe steps from the finding it began on: the card shown another by anything else, or leaving the page, drops it.
-  let swipedTo: AgentTranscriptEntry | undefined;
-  createEffect(
-    on(
-      row,
-      (shown) => {
-        if (shown !== swipedTo) dropSwipe();
-        swipedTo = undefined;
-      },
-      { defer: true },
-    ),
-  );
+  // A slide draws between two findings: the card shown another, or leaving the page, ends it where it stands.
+  let dropSwipe = (): void => {};
+  createEffect(on(row, () => dropSwipe(), { defer: true }));
   onCleanup(() => dropSwipe());
   // Focus Finding revealed this card; it takes the focus owed to it once it is on the page.
   createEffect(() => {
@@ -286,16 +275,16 @@ export function AgentFindingsCard(props: {
             setPeek(side);
             return rows()[index() + side] !== undefined;
           },
-          land() {
-            // The card changes height as it lands; the reader keeps its top where it is.
-            context?.read();
-            setLanding(true);
-          },
-          settle: (side) =>
+          land: (side) =>
             batch(() => {
-              // The press that began the swipe chose this card; landing only shows the finding.
-              if (side !== 0) showFindingRow(props.session, props.entry, index() + side);
-              swipedTo = row();
+              // The card changes height as it lands; the reader keeps its top where it is.
+              context?.read();
+              showFindingRow(props.session, props.entry, index() + side);
+              setPeek(-side as SwipeSide);
+              setLanding(true);
+            }),
+          rest: () =>
+            batch(() => {
               setPeek(undefined);
               setLanding(false);
             }),

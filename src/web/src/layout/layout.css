@@ -213,34 +213,72 @@
   color: var(--accent);
 }
 
-/* A session's live workflow run in an agent pane head. */
+/* A session's workflow run in a pane head: a block per stage, then where it stands. */
 .pane-run {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   margin-left: auto;
   overflow: hidden;
   color: var(--dim);
   white-space: pre;
 }
 
-/* The text, not the status dot, gives the run its baseline in the head. */
-.pane-run-text {
+.pane-run-blocks,
+.pane-run-tasks {
   display: flex;
-  align-self: baseline;
-  overflow: hidden;
+  flex: none;
+  align-items: center;
+  gap: 3px;
 }
 
-.pane-run-workflow,
-.pane-run-stage {
+.pane-run-tasks {
+  gap: 1px;
+}
+
+.pane-run-block {
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 5px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--fg) 18%, transparent);
+}
+
+.pane-run-tasks .pane-run-block {
+  width: 6px;
+}
+
+.pane-run-block[data-state="done"] {
+  background: var(--ok);
+}
+
+.pane-run-block[data-state="current"] {
+  background: var(--busy);
+}
+
+.pane-run-block[data-state="needsYou"] {
+  background: var(--warn);
+}
+
+.pane-run-block[data-state="failed"],
+.pane-run[data-run-state="stalled"] .pane-run-block[data-state="current"] {
+  background: var(--bad);
+}
+
+.pane-run-block[data-state="skipped"] {
+  border: 1px dashed color-mix(in srgb, var(--fg) 30%, transparent);
+  background: none;
+}
+
+/* The text gives the run its baseline in the head, and gives way first as space runs out. */
+.pane-run-label {
+  align-self: baseline;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/* The stage keeps its width, so the workflow name gives way first. */
-.pane-run-stage {
-  flex: none;
-  max-width: 100%;
 }
 
 .pane-body {

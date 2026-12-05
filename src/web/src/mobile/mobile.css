@@ -19,8 +19,7 @@
   .app.compact .session-rail-slot,
   .app.compact .session-panel,
   .app.compact .split-handle,
-  .app.compact .pane-shortcut,
-  .app.compact .pane-run {
+  .app.compact .pane-shortcut {
     display: none;
   }
 

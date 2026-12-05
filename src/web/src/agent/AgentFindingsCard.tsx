@@ -2,6 +2,7 @@ import { MessageSquare, Play } from "lucide-solid";
 import {
   batch,
   createEffect,
+  createMemo,
   createSignal,
   For,
   type JSX,
@@ -113,7 +114,13 @@ export function AgentFindingsCard(props: {
   onCleanup(() => stopPlayingIn(card));
   // A slide draws between two findings: the card shown another, or leaving the page, ends it where it stands.
   let dropSwipe = (): void => {};
-  createEffect(on(row, () => dropSwipe(), { defer: true }));
+  createEffect(
+    on(
+      createMemo(() => row().id),
+      () => dropSwipe(),
+      { defer: true },
+    ),
+  );
   onCleanup(() => dropSwipe());
   // Focus Finding revealed this card; it takes the focus owed to it once it is on the page.
   createEffect(() => {
@@ -203,17 +210,15 @@ export function AgentFindingsCard(props: {
       }
       subtitle={
         <span class="agent-finding-track">
-          <For each={pages()}>
-            {(member) => (
-              <span
-                class="agent-finding-title agent-finding-page"
-                data-side={side(member)}
-                inert={member !== row()}
-              >
-                {memberTitle(member)}
+          {/* One lasting title, as its text changes; the neighbour's is drawn beside it for a swipe. */}
+          <span class="agent-finding-title agent-finding-page">{title()}</span>
+          <Show when={pages()[1]}>
+            {(beside) => (
+              <span class="agent-finding-title agent-finding-page" data-side={peek()} inert>
+                {memberTitle(beside())}
               </span>
             )}
-          </For>
+          </Show>
         </span>
       }
       class="agent-entry agent-finding"

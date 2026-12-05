@@ -95,9 +95,11 @@ export interface BuiltBlock {
   dispose: () => void;
 }
 
-/** Builds the block's editor once its texts load. */
-export async function createWalkthroughCode(options: WalkthroughCodeOptions): Promise<BuiltBlock> {
-  const { code, file, mount } = options;
+/** Loads a block's sources. The current build mounts the editor synchronously. */
+export async function prepareWalkthroughCode(
+  options: WalkthroughCodeOptions,
+): Promise<() => BuiltBlock> {
+  const { code, file } = options;
   const [copy, before, afterText] = await Promise.all([
     options.source(code.source),
     options.source(file.before),
@@ -108,6 +110,22 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
   // A file too large to compare shows the copy it recorded, as a deleted one does.
   const tooLarge = !deleted && !comparable(copy, opened.model.getValue());
   const { model } = tooLarge ? await options.open(code, copy, true) : opened;
+  return () => mountWalkthroughCode(options, { model, deleted, tooLarge, copy, before, afterText });
+}
+
+interface WalkthroughSources extends BlockModel {
+  tooLarge: boolean;
+  copy: string;
+  before: string;
+  afterText: string | null;
+}
+
+function mountWalkthroughCode(
+  options: WalkthroughCodeOptions,
+  sources: WalkthroughSources,
+): BuiltBlock {
+  const { code, file, mount } = options;
+  const { model, deleted, tooLarge, copy, before, afterText } = sources;
   const copied = deleted || tooLarge;
   const view = createCodeView({
     mount,

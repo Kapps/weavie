@@ -12,8 +12,8 @@ import type { SelectionActions } from "../selection-actions";
 import {
   type BlockModel,
   type BuiltBlock,
-  createWalkthroughCode,
   type MoreLines,
+  prepareWalkthroughCode,
   type QuestionCard,
 } from "./walkthrough-code";
 import { codePlace } from "./walkthrough-questions";
@@ -218,20 +218,24 @@ function CodeBlock(props: {
     let built: BuiltBlock | null = null;
     let builds = 0;
     let disposed = false;
-    // Builds the block again from the file as it is now; a build a later one replaced releases itself.
+    // Only the current load may mount an editor and take its keyboard context.
     const build = (): void => {
       const generation = ++builds;
+      const current = (): boolean => !disposed && generation === builds;
       built?.dispose();
       built = null;
       const cited = props.context.files.find((file) => file.path === props.code.path);
       if (cited === undefined) return;
-      void createWalkthroughCode({
+      void prepareWalkthroughCode({
         mount,
         code: props.code,
         file: cited,
         source: props.context.source,
         open: props.context.open,
-        remount: () => queueMicrotask(build),
+        remount: () =>
+          queueMicrotask(() => {
+            if (current()) build();
+          }),
         openFolds: () =>
           new Set(
             (props.code.folds ?? [])
@@ -251,16 +255,17 @@ function CodeBlock(props: {
             point,
           ),
         onNotices: setNotices,
-      }).then(
-        (block) => {
-          if (disposed || generation !== builds) block.dispose();
-          else built = block;
-        },
-        (error: unknown) =>
-          setNotices([
-            error instanceof Error ? error.message : `Couldn't show this code: ${String(error)}`,
-          ]),
-      );
+      })
+        .then((mountBlock) => {
+          if (current()) built = mountBlock();
+        })
+        .catch((error: unknown) => {
+          if (current()) {
+            setNotices([
+              error instanceof Error ? error.message : `Couldn't show this code: ${String(error)}`,
+            ]);
+          }
+        });
     };
     const observer = new IntersectionObserver(
       (records) => {

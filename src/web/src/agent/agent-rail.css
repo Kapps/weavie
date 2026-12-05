@@ -1,0 +1,106 @@
+/* A workflow run's rail: its title and each stage's row on one line, a node per row. */
+.agent-rail-row {
+  --rail-step: 22px;
+  --rail-x: calc(var(--row-pad-x) + 4px);
+  position: relative;
+}
+
+.agent-rail-head {
+  padding-left: calc(var(--rail-x) + 14px + var(--rail-depth, 0) * var(--rail-step));
+}
+
+/* The line runs through every row of the rail; the title's starts at its node, a working stage's ends at it. */
+.agent-rail-row::before {
+  content: "";
+  position: absolute;
+  left: var(--rail-x);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: color-mix(in srgb, var(--ok) 55%, transparent);
+}
+
+.agent-rail-title::before {
+  top: 50%;
+}
+
+.agent-rail-stage[data-rail-state="live"]::before {
+  bottom: 50%;
+}
+
+.agent-rail-node {
+  position: absolute;
+  left: calc(var(--rail-x) - 4px + var(--rail-depth, 0) * var(--rail-step));
+  top: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.agent-rail-title .agent-rail-node {
+  background: var(--bg);
+  border: 2px solid var(--ok);
+}
+
+.agent-rail-stage[data-visit-state="skipped"] .agent-rail-node {
+  background: var(--bg);
+  border: 1.5px dashed var(--dim);
+}
+
+.agent-rail-stage[data-rail-state="live"] .agent-rail-node {
+  background: var(--busy);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--busy) 25%, transparent);
+}
+
+.agent-rail-stage[data-visit-state="asking"] .agent-rail-node {
+  background: var(--warn);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 25%, transparent);
+}
+
+.agent-rail-stage[data-visit-state="paused"] .agent-rail-node {
+  background: var(--bad);
+  box-shadow: none;
+}
+
+.agent-rail-stage[data-rail-state="live"] .agent-rail-head {
+  background: color-mix(in srgb, var(--busy) 12%, transparent);
+}
+
+.agent-rail-stage[data-visit-state="skipped"] .agent-rail-name {
+  color: var(--dim);
+}
+
+.agent-rail-name {
+  flex: none;
+}
+
+.agent-rail-mark {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--dim);
+  font: var(--font-chrome-badge);
+}
+
+.agent-rail-outcome {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-rail-stage[data-rail-state="live"] .agent-rail-outcome {
+  color: var(--busy);
+}
+
+.agent-rail-stage[data-visit-state="paused"] .agent-rail-outcome {
+  color: var(--bad);
+}
+
+.agent-rail-time {
+  flex: none;
+}

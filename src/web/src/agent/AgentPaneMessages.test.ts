@@ -1211,7 +1211,7 @@ describe("toAgentTranscript", () => {
   });
 
   describe("a workflow run's rail", () => {
-    const run = (state = "running") =>
+    const run = (state = "running", prompt = "") =>
       ({
         type: "workflow-run",
         providerId: "acp",
@@ -1222,7 +1222,7 @@ describe("toAgentTranscript", () => {
           state,
           startedAtMs: 0,
           endedAtMs: null,
-          prompt: "fix it",
+          prompt,
           images: [],
         },
       }) as AgentPaneUpdate;
@@ -1278,18 +1278,19 @@ describe("toAgentTranscript", () => {
     it("shows a stage's row where its own turn starts, and never the turn's prompt", () => {
       const entries = toAgentTranscript([
         kickoff("1", 1),
-        run(),
+        run("running", "fix it"),
         visit(1, "change"),
         reply("1", "changed it"),
         done("1"),
       ]);
 
-      expect(entries.map((entry) => [entry.kind, entry.label, entry.visit])).toEqual([
-        ["run", "basic-task", undefined],
-        ["stage", "change", undefined],
-        ["message", "Agent", "r-1/1"],
+      expect(entries.map((entry) => [entry.kind, entry.label, entry.text, entry.visit])).toEqual([
+        ["message", "You", "fix it", undefined],
+        ["run", "basic-task", null, undefined],
+        ["stage", "change", null, undefined],
+        ["message", "Agent", "changed it", "r-1/1"],
       ]);
-      expect(entries[1]!.workflowVisit).toMatchObject({ stage: "change", state: "running" });
+      expect(entries[2]!.workflowVisit).toMatchObject({ stage: "change", state: "running" });
     });
 
     it("gives a stage the turns up to the next stage's and counts what the user said there", () => {
@@ -1355,10 +1356,33 @@ describe("toAgentTranscript", () => {
       ).toEqual([
         ["run", undefined],
         ["stage", undefined],
-        ["stage", undefined],
         ["closing words", "r-1/1"],
+        ["stage", undefined],
         ["while it reviews", undefined],
         ["answer", undefined],
+      ]);
+    });
+
+    it("ends a stage's span when a stage is reached that has no turn here, like one its if skips", () => {
+      const entries = toAgentTranscript([
+        run(),
+        visit(1, "change"),
+        kickoff("1", 1),
+        reply("1", "changed it"),
+        visit(2, "polish", false, "deciding"),
+        done("1"),
+        { type: "user-message", providerId: "acp", turnId: "2", itemId: "u2", text: "no polish" },
+        reply("2", "answered"),
+      ]);
+
+      expect(
+        entries
+          .filter((entry) => entry.kind === "message")
+          .map((entry) => [entry.text, entry.visit]),
+      ).toEqual([
+        ["changed it", "r-1/1"],
+        ["no polish", undefined],
+        ["answered", undefined],
       ]);
     });
 

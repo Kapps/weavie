@@ -29,6 +29,8 @@ export class AgentWorkflowExtents {
   private readonly turnVisits = new Map<string, string>();
   private readonly stages = new Map<string, AgentTranscriptEntry>();
   private current: string | null = null;
+  // Rows reached during a turn, shown once it completes so they never split its prompt from its reply.
+  private waiting: AgentPaneUpdate[] = [];
   private endsWithTurn = false;
   private inTurn = false;
 
@@ -50,20 +52,34 @@ export class AgentWorkflowExtents {
       if (origin.purpose === "stage" && key !== null) this.stage(key, sequence, opened);
       this.current = origin.purpose === "summary" || origin.purpose === "notice" ? null : key;
       this.endsWithTurn = false;
-    } else if (message.type === runRow && message.run) {
-      this.title(message.run.id, sequence, opened);
-    } else if (message.type === visitRow && message.visit) {
+    } else if (
+      (message.type === runRow && message.run) ||
+      (message.type === visitRow && message.visit)
+    ) {
+      if (this.inTurn) this.waiting.push(message);
+      else this.reach(message, sequence, opened);
+    }
+    if (message.type === visitRow && message.visit) {
       const visit = message.visit;
-      this.title(visit.run, sequence, opened);
-      this.stage(visitKey(visit.run, visit.id), sequence, opened);
-      // A stage working elsewhere ends this conversation's span, at the end of the turn under way.
-      if (visit.ownConversation && (visit.kind === "work" || visit.kind === "task")) {
+      const key = visitKey(visit.run, visit.id);
+      // Another stage reached here, before or without its own turn in this conversation, ends the span at the end
+      // of the turn under way.
+      if ((visit.kind === "work" || visit.kind === "task") && key !== this.current) {
         if (this.inTurn) this.endsWithTurn = true;
         else this.current = null;
       }
     }
     this.turn(message);
+    if (!this.inTurn) {
+      for (const row of this.waiting) this.reach(row, sequence, opened);
+      this.waiting = [];
+    }
     return opened;
+  }
+
+  private reach(row: AgentPaneUpdate, sequence: number, opened: AgentTranscriptEntry[]): void {
+    this.title(row.run?.id ?? row.visit!.run, sequence, opened);
+    if (row.visit) this.stage(visitKey(row.visit.run, row.visit.id), sequence, opened);
   }
 
   private turn(message: AgentPaneUpdate): void {
@@ -88,6 +104,13 @@ export class AgentWorkflowExtents {
     const row = this.runs.get(run);
     if (row === undefined || this.shown.has(row.itemId!)) return;
     this.shown.add(row.itemId!);
+    // The prompt a run was started with exists only inside its first stage's turn, which is never shown.
+    if (row.run!.prompt.length > 0)
+      opened.push({
+        ...entry(row, sequence, "message", "user", "You", null),
+        id: `${row.itemId}:prompt`,
+        text: row.run!.prompt,
+      });
     opened.push({
       ...entry(row, sequence, "run", "system", row.run!.workflow, null),
       workflowRun: row.run!,

@@ -285,8 +285,9 @@ agents alike.
 An agent's `options` are passed through untouched and validated when the stage starts against what that provider advertises
 (ACP config options; Claude's own switches). An unknown option or value fails the stage loudly, naming what the
 provider supports. A model that only answers typed choices (e.g. Jev, OpenAI Decisions) is valid only on decisions;
-this is checked at load. Provider-native ids are never inferred. Built-in workflows name no model: `spec-driven` runs
-on the `planner`, `builder` and `reviewer` roles, which the user fills per provider, and `basic-task` on the session's own model with its review on `reviewer`.
+this is checked at load. Provider-native ids are never inferred. Users fill workflow roles per provider.
+`spec-driven` uses `planner`, `builder` and `reviewer`. In `basic-task`, the `planner` investigates the task,
+the session's own model implements the plan, and the `reviewer` reviews the change.
 Which model and provider run each step,
 and how a stage switches the model on the session's conversation, is designed in
 [workflow-agent-selection.md](workflow-agent-selection.md).
@@ -573,7 +574,7 @@ through `runPrompt`; "workflow" means only this feature.
 
 ### basic-task
 
-The shipped text is [`src/Weavie.Workflows/BuiltIn/basic-task.yaml`](../../src/Weavie.Workflows/BuiltIn/basic-task.yaml): change, review unless
+The shipped text is [`src/Weavie.Workflows/BuiltIn/basic-task.yaml`](../../src/Weavie.Workflows/BuiltIn/basic-task.yaml): plan, change, review unless
 trivial, address and recheck, draft PR, a video when the change is one a user would notice, then watch the checks.
 Each review finding carries an id and a status of `open`, `fixed`, `rejected` or `deferred` with a short reason.
 Review and recheck report an `open` text output, the ids of the findings their decision is about or `none`, and the

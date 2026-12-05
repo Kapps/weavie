@@ -236,6 +236,24 @@ test("a question about code sits under the line it was asked about", async ({ pa
   const block = tab(page).locator(".walkthrough-code").first();
   await expect.poll(() => marked(block)).toBe("Math.random()}");
 
+  const logKey = "WALK OBSERVATION";
+  page.on("console", msg => {if (msg.text().startsWith(logKey)) console.log(msg.text());});
+  await page.evaluate(() => {
+    const start=performance.now();
+    const sample=(ev:string,el:EventTarget|null) => {
+      if(performance.now()-start>4500)return;
+      const focus=document.activeElement as HTMLElement|null;
+      const target=el as HTMLElement|null;
+      const edits=(window as any).__WEAVIE_MONACO__?.editor.getEditors()??[];
+      const block=document.querySelector(".walkthrough-code");
+      const edit=edits.find((e:any)=>block?.contains(e.getDomNode()));
+      const end=edit?.getSelection();
+      console.log("WALK OBSERVATION",JSON.stringify({t:Math.round(performance.now()-start),ev,f:focus?.className,owner:target?.className,toolbar:!!document.querySelector(".selection-actions"),sel:end?.toString(), codeHeight:block?.getBoundingClientRect().height,turn:document.querySelector("[data-agent-composer] button[type=submit]")?.getAttribute("aria-label")}));
+    };
+    for(const n of ["scroll","focusin","keyup","keydown","pointerup","pointerdown"])document.addEventListener(n,(e)=>sample(n+((e as KeyboardEvent).key??""),e.target),true);
+    let shown=false;
+    new MutationObserver(()=>{const current=!!document.querySelector(".selection-actions");if(shown!==current){shown=current;sample("toolbar",null);}}).observe(document.body,{subtree:true,childList:true});
+  });
   // Two lines: the card, its quote and its mark go with the last.
   await block.locator(".view-line", { hasText: "const token" }).click();
   await page.keyboard.press("Home");

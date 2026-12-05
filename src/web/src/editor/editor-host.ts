@@ -1,4 +1,8 @@
 import { ICodeEditorService } from "@codingame/monaco-vscode-api/vscode/vs/editor/browser/services/codeEditorService.service";
+import {
+  FileOperationError,
+  FileOperationResult,
+} from "@codingame/monaco-vscode-api/vscode/vs/platform/files/common/files";
 import { evaluateWhen } from "../commands/context";
 import { carriedEdits, sessionNeedsReload, storeCarriedEdits } from "./carried-edits";
 import type { TextEditorConnection } from "./editor-context";
@@ -27,6 +31,8 @@ import { createEditor, monaco } from "./monaco-setup";
 import { REVEAL_SCROLL } from "./reveal-scroll";
 import { activeTabFor, type Placement, promoteFor, tabOwnerFor } from "./session-store";
 import {
+  fileFailure,
+  fileName,
   SESSION_FILE_SCHEME,
   sessionFileUri,
   sessionForUri,
@@ -292,10 +298,13 @@ export async function createEditorHost(
 
   // Surface a failed working-copy save to both the dev log and the user-facing toast (onSaveError).
   const reportSaveError = (key: string, error: unknown): void => {
-    const name = key.split("/").pop() ?? key;
-    const message = `Couldn't save ${name}: ${String(error)}`;
+    const uri = monaco.Uri.parse(key);
+    reportSaveFailure(uri, `Couldn't save ${fileFailure(uri, error)}`);
+  };
+
+  const reportSaveFailure = (uri: monaco.Uri, message: string): void => {
     log("error", message);
-    const owner = sessionForUri(monaco.Uri.parse(key));
+    const owner = sessionForUri(uri);
     if (owner === undefined || !sessionNeedsReload(owner)) {
       onSaveError(message);
     }
@@ -461,8 +470,7 @@ export async function createEditorHost(
         return { kind: "superseded" };
       }
       log("error", `open failed for ${uri.toString()}: ${String(error)}`);
-      const name = uri.path.split("/").pop() ?? uri.path;
-      onOpenError(`Couldn't open ${name}: ${String(error)}`);
+      onOpenError(`Couldn't open ${fileFailure(uri, error)}`);
       return { kind: "failed" };
     }
   };
@@ -494,6 +502,9 @@ export async function createEditorHost(
     }
     const ref = refs.get(key);
     if (ref !== undefined) {
+      // A dirty copy is never disposed, so a discarded one goes clean first or later saves would try it forever.
+      if (discard)
+        void textFileService.files.get(ref.object.textEditorModel.uri)?.revert({ soft: true });
       ref.dispose();
       refs.delete(key);
     }
@@ -528,7 +539,7 @@ export async function createEditorHost(
     }
   };
 
-  // Each entry leaves the draft once its own write lands, and only if nothing newer replaced it.
+  // Each entry leaves the draft once its own write lands or its file is gone, and only if nothing newer replaced it.
   const restoreEdits = async (session: ClientSession): Promise<void> => {
     for (const [path, text] of Object.entries(carriedEdits(session))) {
       if (session.signal.aborted) return;
@@ -541,13 +552,24 @@ export async function createEditorHost(
         }
         cancelPendingSave(uri.toString());
         await textFileService.save(uri, { ignoreModifiedSince: true, ignoreErrorHandler: true });
-        const remaining = carriedEdits(session);
-        if (remaining[path] === text) {
-          delete remaining[path];
-          storeCarriedEdits(session, remaining);
-        }
       } catch (error) {
-        reportSaveError(uri.toString(), error);
+        // Text carried for a file that no longer exists can never be restored, so it leaves too.
+        const gone =
+          error instanceof FileOperationError &&
+          error.fileOperationResult === FileOperationResult.FILE_NOT_FOUND;
+        if (!gone) {
+          reportSaveError(uri.toString(), error);
+          continue;
+        }
+        reportSaveFailure(
+          uri,
+          `Dropped unsaved changes to ${fileName(uri)}: the file no longer exists`,
+        );
+      }
+      const remaining = carriedEdits(session);
+      if (remaining[path] === text) {
+        delete remaining[path];
+        storeCarriedEdits(session, remaining);
       }
     }
   };
@@ -695,7 +717,7 @@ export async function createEditorHost(
           () => undefined,
           (error: unknown) => {
             reportSaveError(key, error);
-            throw error;
+            throw new Error(fileFailure(uri, error));
           },
         ),
       );

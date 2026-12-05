@@ -1,7 +1,7 @@
 import { URI } from "@codingame/monaco-vscode-api/vscode/vs/base/common/uri";
 import type { ClientSession } from "../bridge";
 import { canonicalFsPath } from "./fs-path";
-import { sessionUriHostParts, sessionUriParts } from "./session-uri-owner";
+import { sessionUriHostParts, sessionUriHostPath, sessionUriParts } from "./session-uri-owner";
 
 export {
   SESSION_FILE_SCHEME,
@@ -26,4 +26,20 @@ export function hostUriString(uri: URI): string {
 
 function namespaceUri(session: ClientSession, uri: URI): URI {
   return uri.with(sessionUriParts(session, uri));
+}
+
+/** The last segment of a file URI's host path. */
+export function fileName(uri: URI): string {
+  const path = sessionUriHostPath(uri);
+  return path.split("/").pop() ?? path;
+}
+
+/** "<name>: <error>", with the session URI and its encoded fragment shown in the error as the host path. */
+export function fileFailure(uri: URI, error: unknown): string {
+  const path = sessionUriHostPath(uri);
+  const reason = [uri.toString(true), uri.toString()].reduce(
+    (text, form) => text.replaceAll(form, path),
+    String(error),
+  );
+  return `${fileName(uri)}: ${reason}`;
 }

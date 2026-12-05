@@ -60,9 +60,12 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		Assert.IsType<ConnectorCallSuccess>(await Call(Echo, "{}"));
 	}
 
+	// Flaked 2026-12-05 01:43 UTC (https://github.com/kapps/weavie/actions/runs/47461889266): the 1 s limit landed in
+	// the helper's cold start or a status read, not the poll delay. Fix: the deadline names the last status seen, and the helper starts warm.
 	[Fact]
 	public async Task FailsAtTheDeadlineWhileStillConnecting() {
 		State("""{"connectingPolls":100000}""");
+		await Helper.ListAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
 
 		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}", TimeSpan.FromSeconds(1)));
 
@@ -101,6 +104,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 
 	[Fact]
 	public async Task NamesTheConnectedConnectorsWhenNoneServesTheTool() {
+		await Helper.ListAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
 		var failure = Assert.IsType<ConnectorCallFailure>(await Call("mcp__nope__x", "{}", TimeSpan.FromSeconds(1)));
 
 		Assert.Equal("No connector serves 'mcp__nope__x' after 1 s. Connected: fake, other srv.", failure.Detail);

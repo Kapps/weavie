@@ -68,6 +68,8 @@ export function AgentFindingsCard(props: {
   const context = useContext(AgentRowContext);
   // The side a swipe is dragging toward, whose finding is drawn beside the shown one until the swipe ends.
   const [peek, setPeek] = createSignal<1 | -1>();
+  // Whether a released swipe is sliding to that finding, whose body the card then makes room for.
+  const [landing, setLanding] = createSignal(false);
   const pages = (): AgentTranscriptEntry[] => {
     const side = peek();
     const beside = side === undefined ? undefined : rows()[index() + side];
@@ -204,7 +206,7 @@ export function AgentFindingsCard(props: {
       }
       class="agent-entry agent-finding"
       collapsed={false}
-      headOnly={pages().every((member) => body(member) === undefined)}
+      headOnly={(landing() ? pages() : [row()]).every((member) => body(member) === undefined)}
       expandable={false}
       wrapLabel={true}
       meta={
@@ -257,16 +259,17 @@ export function AgentFindingsCard(props: {
         element.tabIndex = 0;
         element.addEventListener("keydown", onKeyDown);
         installFindingSwipe(element, {
-          peek(side) {
-            // The card changes height as it lands on its neighbour; the reader keeps its top where it is.
+          peek: (side) => setPeek(side) !== undefined && rows()[index() + side] !== undefined,
+          land() {
+            // The card changes height as it lands; the reader keeps its top where it is.
             context?.read();
-            setPeek(side);
-            return rows()[index() + side] !== undefined;
+            setLanding(true);
           },
           settle: (side) =>
             batch(() => {
               if (side !== 0) show(index() + side);
               setPeek(undefined);
+              setLanding(false);
             }),
         });
       }}

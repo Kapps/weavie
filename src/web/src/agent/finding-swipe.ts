@@ -11,7 +11,9 @@ const EDGE_RESISTANCE = 1 / 3;
 export interface FindingPager {
   /** Draws the finding on `side` of the shown one beside it, and says whether there is one. */
   peek(side: SwipeSide): boolean;
-  /** The swipe ended: the card shows the finding on `side`, or with 0 the one it began on. */
+  /** The finger lifted and the card is about to slide to the finding on `side`, changing height as it goes. */
+  land(side: SwipeSide): void;
+  /** The slide ended: the card shows the finding on `side`, or with 0 the one it began on. */
   settle(side: SwipeSide | 0): void;
 }
 
@@ -27,16 +29,19 @@ export function installFindingSwipe(card: HTMLElement, pager: FindingPager): voi
   let width = 0;
   let finish: (() => void) | null = null;
 
-  let tracks: HTMLElement[] = [];
   const settle = (to: SwipeSide | 0): void => {
+    if (to !== 0) pager.land(to);
+    const tracks = [...card.querySelectorAll<HTMLElement>(".agent-finding-track")];
     const slides = tracks.map((track) => {
       // The card takes the height of the finding it lands on as it slides, so nothing jumps when it steps.
-      const landing = track.querySelector<HTMLElement>(":scope > .agent-finding-page[data-side]");
-      const height = to !== 0 && landing !== null ? landing.offsetHeight : track.offsetHeight;
+      const height = (of: Element | null) => of?.getBoundingClientRect().height;
+      const from = height(track)!;
+      const landing =
+        to === 0 ? null : track.querySelector(":scope > .agent-finding-page[data-side]");
       return track.animate(
         {
           transform: [`translateX(${offset}px)`, `translateX(${-to * width}px)`],
-          height: [`${track.offsetHeight}px`, `${height}px`],
+          height: [`${from}px`, `${height(landing) ?? from}px`],
         },
         { duration: reducedMotion() ? 0 : SETTLE_MS, easing: "ease-out", fill: "forwards" },
       );
@@ -58,7 +63,6 @@ export function installFindingSwipe(card: HTMLElement, pager: FindingPager): voi
         finish?.();
         side = toward;
         beside = pager.peek(toward);
-        tracks = [...card.querySelectorAll<HTMLElement>(".agent-finding-track")];
         card.dataset.swiping = "";
         // The title and the body are different widths; their pages sit one card apart, so they move as a sheet.
         width = card.clientWidth;

@@ -645,6 +645,8 @@ test("a sideways swipe on a findings card steps it and leaves scrolling alone", 
   // A swipe that starts on a row steps the card and does not press the row.
   await swipe(row, -120);
   await expect(title).toHaveText("Finding two");
+  await expect(card).not.toHaveAttribute("data-swiping");
+  const second = await frame();
 
   // A table wider than the card takes the sideways drag itself.
   const wide = card.locator(".agent-table-body");
@@ -667,8 +669,20 @@ test("a sideways swipe on a findings card steps it and leaves scrolling alone", 
   await expect(title).toHaveText("Finding three");
   await swipe(title, -120);
   await expect(title).toHaveText("Finding three");
-  await swipe(title, 120);
+
+  // A finding with no body keeps its size under a held finger, and lands on its neighbour at that one's size.
+  await expect(card).not.toHaveAttribute("data-swiping");
+  const bare = await frame();
+  const back = fingerFrom(page, 150, (await title.boundingBox())!.y + 4);
+  await back("touchStart", 0, 0);
+  await back("touchMove", 20, 0);
+  await back("touchMove", 100, 0);
+  await expect(beside).toHaveText("Finding two");
+  expect(await frame()).toEqual(bare);
+  await back("touchEnd", 100, 0);
   await expect(title).toHaveText("Finding two");
+  await expect(card).not.toHaveAttribute("data-swiping");
+  expect((await frame()).height).toBe(second.height);
   await swipe(title, 120);
   await expect(title).toHaveText("Finding one");
   await expect(row).toHaveAttribute("aria-expanded", "false");

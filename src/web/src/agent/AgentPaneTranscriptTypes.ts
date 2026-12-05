@@ -111,6 +111,12 @@ export interface AgentTranscriptEntry {
   fromYou?: number;
   /** On a stage's row: the findings pinned during it. */
   findingCount?: number;
+  /** On a stage's row: how many groups or task lists hold it on the rail. */
+  railDepth?: number;
+  /** On a stage's row: working (its rows follow it), finished and open, or folded to the row alone. */
+  railState?: "live" | "open" | "folded";
+  /** A row of a folded stage the user opened, drawn on the stage's panel. */
+  railPanel?: true;
 }
 
 /** A chart, table or finding entry. */

@@ -122,7 +122,7 @@ public sealed class GitBranchBaseIntegrationTests : IDisposable {
 	}
 
 	[Fact]
-	public async Task StackedBranch_KeepsItsLocalParentWhenThatIsAheadOfTheUpstream() {
+	public async Task StackedBranch_KeepsItsLocalParentWhenThatIsAheadOfItsRemoteCopy() {
 		Branch("feature-a", "main");
 		PublishWithMainMergedIn("feature-a");
 		_repo.Git("switch", "--quiet", "feature-a");

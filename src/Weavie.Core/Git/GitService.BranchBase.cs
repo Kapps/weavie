@@ -116,11 +116,18 @@ public sealed partial class GitService {
 	private async Task<string> ClosestParentCopyAsync(string directory, string parent, CancellationToken ct) {
 		var copies = await ReadCheckedAsync(
 			directory, ["for-each-ref", "--format=%(refname:short)", $"{RemotesPrefix}*/{parent}"], ct).ConfigureAwait(false);
+		string[] remotes = Lines(copies.StdOut);
+		if (remotes.Length == 0) {
+			return parent;
+		}
+
 		string closest = parent;
 		long fewest = await CountOwnCommitsAsync(directory, parent, ct).ConfigureAwait(false);
-		foreach (string copy in Lines(copies.StdOut)) {
+		foreach (string copy in remotes) {
 			long own = await CountOwnCommitsAsync(directory, copy, ct).ConfigureAwait(false);
-			if (own < fewest) (closest, fewest) = (copy, own);
+			if (own < fewest) {
+				(closest, fewest) = (copy, own);
+			}
 		}
 
 		return closest;

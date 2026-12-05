@@ -9,6 +9,8 @@ import { currentEditorOptions, onEditorOptionsChanged } from "../editor-options"
 const animationDuration = 125;
 // Chromium's keyboard steps: a line is 40px and a page keeps at most 40px of overlap.
 const lineStep = 40;
+// A step no longer than this keeps part of what was visible on screen.
+const page = (viewport: number): number => Math.max(viewport * 0.875, viewport - lineStep);
 const editable = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
 
 /** What the wheel and scrolling keys drive: the pane owns the scroll position they move. */
@@ -81,7 +83,11 @@ export function createAgentPaneWheel(
         event.deltaY < 0
           ? target.scrollTop > 0
           : target.scrollTop + target.clientHeight < target.scrollHeight;
-      if (canScroll || style.overscrollBehaviorY !== "auto") return;
+      if (canScroll) {
+        notch(event, target, style);
+        return;
+      }
+      if (style.overscrollBehaviorY !== "auto") return;
     }
     const unit =
       event.deltaMode === WheelEvent.DOM_DELTA_LINE
@@ -100,6 +106,23 @@ export function createAgentPaneWheel(
     event.preventDefault();
     // Single-pixel and fractional input stay precise inside the classifier's near-integer tolerance.
     scroll(delta, !precisePixel && classifier.isPhysicalMouseWheel());
+  };
+
+  // An inner scroller keeps the native step unless it would pass rows that were never on screen.
+  const notch = (event: WheelEvent, target: HTMLElement, style: CSSStyleDeclaration): void => {
+    const unit =
+      event.deltaMode === WheelEvent.DOM_DELTA_LINE
+        ? lineStep
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+          ? target.clientHeight
+          : 1;
+    const padding =
+      (parseFloat(style.scrollPaddingTop) || 0) + (parseFloat(style.scrollPaddingBottom) || 0);
+    const step = page(target.clientHeight - padding);
+    if (Math.abs(event.deltaY * unit) <= step) return;
+    event.preventDefault();
+    const behavior = currentEditorOptions().smoothScrolling ? "smooth" : "instant";
+    target.scrollBy({ top: Math.sign(event.deltaY) * step, behavior });
   };
 
   const scroll = (delta: number, animated: boolean): void => {
@@ -139,14 +162,13 @@ export function createAgentPaneWheel(
         (target !== element && (event.key === " " || target.closest(editable) !== null))
       )
         return;
-      const viewport = pane.viewportHeight();
-      const page = Math.max(viewport * 0.875, viewport - lineStep);
+      const pageStep = page(pane.viewportHeight());
       const step = {
         ArrowUp: -lineStep,
         ArrowDown: lineStep,
-        PageUp: -page,
-        PageDown: page,
-        " ": event.shiftKey ? -page : page,
+        PageUp: -pageStep,
+        PageDown: pageStep,
+        " ": event.shiftKey ? -pageStep : pageStep,
       }[event.key];
       const edge = { Home: pane.start, End: pane.end }[event.key];
       if (edge === undefined && (step === undefined || event.ctrlKey)) return;

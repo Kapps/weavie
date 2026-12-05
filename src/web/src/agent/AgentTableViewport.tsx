@@ -103,6 +103,8 @@ export function AgentTableViewport(props: {
       style={{
         "--agent-table-header-height": `${headerHeight()}px`,
         "--agent-table-unfiltered-height": reserve(),
+        // The sticky heading covers this much of the top, so a page or wheel step leaves it out.
+        "scroll-padding-top": `${cover()}px`,
       }}
     >
       {header}

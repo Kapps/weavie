@@ -1,15 +1,15 @@
 import { expect } from "@playwright/test";
-import { type AgentPane, agentTurns, test, wheelUp } from "./harness/agent-pane";
+import { type AgentPane, agentTurns, test, untilStill, wheelUp } from "./harness/agent-pane";
 import { frames } from "./harness/render-budget";
 
 const turn = { providerId: "acp", turnId: "live" };
 
-function pin(pane: AgentPane, id: string, detail?: string): void {
+function pin(pane: AgentPane, id: string, finding: object): void {
   pane.host.publishSession(pane.session.address, "agent", "block", {
     providerId: "acp",
     generation: 1,
     revision: 1,
-    block: { id, title: id, finding: detail === undefined ? {} : { detail } },
+    block: { id, title: id, finding },
   });
   pane.host.publishAgentPane(pane.session.address, {
     ...turn,
@@ -42,7 +42,7 @@ test("a long reply yields to the first finding and the finding yields to an appr
   longReply(pane, "before");
   await expect(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
   const card = pane.body.locator('.agent-finding[aria-current="true"]');
-  pin(pane, "first");
+  pin(pane, "first", {});
   await expect(card).toBeInViewport();
   longReply(pane, "after");
   await frames(page, 3);
@@ -66,7 +66,7 @@ test("scrolling back from a pinned finding preserves the unread output indicator
 }) => {
   const pane = await openPanes({ unread: agentTurns(30) });
   await expect(pane.body.getByText("Answer 29", { exact: true })).toBeInViewport();
-  pin(pane, "first");
+  pin(pane, "first", {});
   await expect(pane.body.locator('.agent-finding[aria-current="true"]')).toBeInViewport();
   longReply(pane, "unread");
   const latest = page.getByRole("button", { name: "Jump to latest" });
@@ -93,7 +93,7 @@ test("findings arriving while one is read move nothing, and a steer marks the ne
   const publish = (type: string, text: string) =>
     pane.host.publishAgentPane(pane.session.address, { ...turn, type, text, itemId: text });
   publish("user-message", "inspect");
-  pin(pane, "first", "The first finding's evidence.");
+  pin(pane, "first", { detail: "The first finding's evidence." });
   const card = pane.body.locator(".agent-finding");
   const shown = card.locator(".agent-finding-id");
   await expect(shown).toHaveText("first");
@@ -103,11 +103,11 @@ test("findings arriving while one is read move nothing, and a steer marks the ne
   const offset = await pane.body.evaluate((element) => element.scrollTop);
 
   for (let n = 0; n < 8; n++) {
-    pin(pane, `later-${n}`);
+    pin(pane, `later-${n}`, {});
     await frames(page, 1);
   }
   publish("user-steer", "look again");
-  pin(pane, "after-steer");
+  pin(pane, "after-steer", {});
   await expect(card.locator(".agent-finding-dot")).toHaveCount(10);
   await frames(page, 2);
   await expect(card).toHaveCount(1);
@@ -131,12 +131,10 @@ test("showing a taller finding keeps the card's top where the reader sees it", a
     itemId: "ask",
     text: "inspect",
   });
-  pin(pane, "short");
-  pin(
-    pane,
-    "tall",
-    Array.from({ length: 40 }, (_, n) => `Line ${n} of the evidence.`).join("\n\n"),
-  );
+  pin(pane, "short", {});
+  pin(pane, "tall", {
+    detail: Array.from({ length: 40 }, (_, n) => `Line ${n} of the evidence.`).join("\n\n"),
+  });
   pane.host.publishAgentPane(pane.session.address, {
     ...turn,
     type: "item-completed",
@@ -160,4 +158,45 @@ test("showing a taller finding keeps the card's top where the reader sees it", a
   await expect(card.locator(".agent-finding-id")).toHaveText("short");
   await frames(page, 3);
   expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
+});
+
+test("a finding's table fills more of a tall pane, and a large wheel notch passes no unseen row", async ({
+  page,
+  openPanes,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1600 });
+  const pane = await openPanes({ table: [] });
+  const note = "a long evidence sentence that wraps across lines ".repeat(3);
+  const rows = Array.from({ length: 40 }, (_, n) => [String(n), note]);
+  const columns = [
+    { name: "Row", type: "text" },
+    { name: "Note", type: "text" },
+  ];
+  pin(pane, "evidence", { table: { replacementCount: 0, firstRowId: 0, columns, rows } });
+  const body = pane.body.locator(".agent-table-body");
+  await expect(body.locator(".agent-table-row").first()).toBeVisible();
+  expect(await body.evaluate((element) => element.clientHeight)).toBeGreaterThan(270);
+  const shown = () =>
+    body.evaluate((element) => {
+      const top = element.querySelector(".agent-table-head")!.getBoundingClientRect().bottom;
+      const bottom = element.getBoundingClientRect().bottom;
+      return [...element.querySelectorAll<HTMLElement>(".agent-table-item")]
+        .filter((item) => {
+          const box = item.getBoundingClientRect();
+          return box.bottom > top && box.top < bottom;
+        })
+        .map((item) => Number(item.dataset.index))
+        .sort((a, b) => a - b);
+    });
+
+  await body.hover();
+  for (const notch of [2000, -2000]) {
+    const before = await shown();
+    await page.mouse.wheel(0, notch);
+    await body.evaluate(untilStill);
+    const after = await shown();
+    expect(after).not.toEqual(before);
+    if (notch > 0) expect(after[0]).toBeLessThanOrEqual(before.at(-1)!);
+    else expect(after.at(-1)).toBeGreaterThanOrEqual(before[0]!);
+  }
 });

@@ -696,6 +696,15 @@ test.describe("touch on iOS", () => {
   }) => {
     const { body, page } = await openPane(openPanes, "touch-pull");
     // Real touch input: only the browser's own scrolling shows who took the drag.
+    await body.evaluate(el=>{
+      const desc=Object.getOwnPropertyDescriptor(Element.prototype,'scrollTop')!;
+      const events:any[]=[];
+      const record=(what:string, n?:number)=>events.push([Math.round(performance.now()),what,n,Math.round(desc.get!.call(el)),el.style.overflowY,document.querySelector('[aria-label="Jump to latest"]')!==null]);
+      (el as any).logEnd=(label:string)=>{record(label);return events};
+      Object.defineProperty(el,'scrollTop',{get(){return desc.get!.call(this)},set(n){desc.set!.call(this,n);record('write',n)}});
+      new MutationObserver(()=>record('style')).observe(el,{attributes:true,attributeFilter:['style']});
+      for(const t of ['scroll','scrollend','touchstart','touchmove','touchend','keydown','keyup'])el.addEventListener(t,(e)=>{record(t+(e instanceof KeyboardEvent?'/'+e.key:''))},{capture:true,passive:true});
+    });
     await establishTouchEmulation(page);
     const touch = touchSession(page);
     // Chromium derives fling velocity from the touch timestamps. Give it a swipe at 60 Hz.
@@ -727,6 +736,7 @@ test.describe("touch on iOS", () => {
       await end("touchEnd");
       await body.press(key);
       await body.evaluate(untilStill);
+      console.log("FLING",key,JSON.stringify(await body.evaluate(el=>(el as any).logEnd("still"))));
     };
 
     await jumpDuringSwipe("End");

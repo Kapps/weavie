@@ -3,8 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../harness/fixtures";
-import { appliedEdit } from "../harness/review";
-import { scrollReview } from "../harness/review-scroll";
+import { appliedEdit, jumpToReviewFile } from "../harness/review";
 
 // Scattered one-line edits give each file twenty hunks, each with its own context and gap band, so its real height
 // is several screens past the estimate its section reserves before its editor reports one.
@@ -52,10 +51,14 @@ test.use({
 test("scrolling up into files whose heights arrive late keeps the visible lines in place", async ({
   page,
 }) => {
-  await page.locator(".editor-empty-review").click();
-  await expect(page.locator(".unified-review-file .view-line").first()).toBeVisible();
-  await scrollReview(page, "end");
-  await expect(page.locator(".unified-review-file .view-line").first()).toBeVisible();
+  const review = page.locator(".editor-empty-review");
+  await expect(review).toContainText(`${FILES}`);
+  await review.click();
+  await jumpToReviewFile(page, names[FILES - 1]!);
+  const firstChange = page.locator(".unified-review-file .view-line", {
+    hasText: `f${FILES - 1}_7 =`,
+  });
+  await expect(firstChange).toBeInViewport();
   const diffs = (await page.locator(".unified-review-diffs").boundingBox())!;
   await page.mouse.move(diffs.x + diffs.width / 2, diffs.y + diffs.height / 2);
 
@@ -109,6 +112,7 @@ test("scrolling up into files whose heights arrive late keeps the visible lines 
   slow.get(page)!(false);
   const result = await track.evaluate((tracker) => tracker.finish());
 
+  await expect(page.locator(`.unified-review-file[data-index="${FILES - 2}"]`)).toBeInViewport();
   expect(result.frames).toBeGreaterThan(30);
   // A wheel glide moves lines well under a viewport per frame; a missed height correction moves them by the
   // whole correction, often off screen entirely.

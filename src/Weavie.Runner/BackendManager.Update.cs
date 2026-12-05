@@ -116,7 +116,7 @@ public sealed partial class BackendManager {
 		WorkspaceBackend backend,
 		Action<string, string?> report,
 		CancellationToken ct) {
-		using var deadline = HealthDeadline(ct);
+		using var deadline = Deadline(ControlRequestDeadline, ct);
 		try {
 			using var response = await _http.PostAsync(
 				ControlUrl(backend, _options.ManualRestart ? "drain/manual" : "drain"),
@@ -234,7 +234,7 @@ public sealed partial class BackendManager {
 	}
 
 	internal async Task<WorkerStatusProbe> ProbeStatusAsync(WorkspaceBackend backend, CancellationToken ct) {
-		using var deadline = HealthDeadline(ct);
+		using var deadline = Deadline(ControlRequestDeadline, ct);
 		try {
 			using var response = await _http.GetAsync(ControlUrl(backend, "status"), deadline.Token).ConfigureAwait(false);
 			if (!response.IsSuccessStatusCode) {

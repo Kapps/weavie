@@ -138,7 +138,8 @@ public sealed partial class WorkspaceHttpServer : IAsyncDisposable {
 			app.MapPost("/control/drain/manual", context => Drain(context, manual: true));
 			app.MapGet("/control/health", async context => {
 				using var deadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
-				deadline.CancelAfter(TimeSpan.FromSeconds(2));
+				// Under the runner's 10s request deadline, so a heavy operation holding ingress still gets an answer.
+				deadline.CancelAfter(TimeSpan.FromSeconds(9));
 				var health = await _core.MessageHealthAsync(deadline.Token).ConfigureAwait(false);
 				context.Response.StatusCode = health.Healthy
 					? StatusCodes.Status200OK

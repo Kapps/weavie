@@ -121,16 +121,20 @@ test("an emptied scratch closed before its save leaves nothing to save when the 
   await page.keyboard.press("ControlOrMeta+w");
   await expect(page.locator(".editor-tab")).toHaveCount(0);
 
+  // Unloading saves every dirty copy and carries what's left into the draft before the chip parks.
   await runCommand(page, "Unload Session");
   await showParked(page);
   await expect(page.locator(".session-chip.unloaded")).toHaveCount(1);
+  await expect(page.locator(".toast", { hasText: "Couldn't save" })).toHaveCount(0);
+  const carried = await page.evaluate(() =>
+    Object.keys(window.sessionStorage).filter((key) => key.includes(":editor-edits:")),
+  );
+  expect(carried).toEqual([]);
   await page.locator(".session-chip.unloaded").click();
   await expect(page.locator(".session-chip.unloaded")).toHaveCount(0);
-  await openFile(page, "hello.ts");
-  await expect(page.locator(".toast", { hasText: "Couldn't save" })).toHaveCount(0);
 });
 
-test("unsaved text carried for a file that no longer exists is reported once by name, then dropped", async ({
+test("unsaved text carried for a file that no longer exists is dropped, and the toast says so", async ({
   page,
   weavie,
 }) => {
@@ -143,6 +147,8 @@ test("unsaved text carried for a file that no longer exists is reported once by 
   );
 
   await page.reload();
-  await expect(page.locator(".toast", { hasText: /^Couldn't save gone\.txt: / })).toHaveCount(1);
+  await expect(page.locator(".toast")).toHaveText([
+    "Dropped unsaved changes to gone.txt: the file no longer exists",
+  ]);
   await expect.poll(() => page.evaluate((k) => window.sessionStorage.getItem(k), key)).toBeNull();
 });

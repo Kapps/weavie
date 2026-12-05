@@ -156,6 +156,21 @@ function isUserFileModel(model: monaco.editor.ITextModel): boolean {
  * toast so neither strands silently. The callbacks return viewport history and Monaco-initiated destinations to
  * the controller, which owns navigation and tab state.
  */
+const fileName = (uri: monaco.Uri): string => {
+  const path = sessionUriHostPath(uri);
+  return path.split("/").pop() ?? path;
+};
+
+// "<name>: <error>", with the session URI and its encoded fragment shown in the error as the host path.
+const fileFailure = (uri: monaco.Uri, error: unknown): string => {
+  const path = sessionUriHostPath(uri);
+  const reason = [uri.toString(true), uri.toString()].reduce(
+    (text, form) => text.replaceAll(form, path),
+    String(error),
+  );
+  return `${fileName(uri)}: ${reason}`;
+};
+
 export async function createEditorHost(
   container: HTMLElement,
   onSaveError: (message: string) => void,
@@ -296,10 +311,13 @@ export async function createEditorHost(
 
   // Surface a failed working-copy save to both the dev log and the user-facing toast (onSaveError).
   const reportSaveError = (key: string, error: unknown): void => {
-    const name = monaco.Uri.parse(key).path.split("/").pop() ?? key;
-    const message = `Couldn't save ${name}: ${String(error)}`;
+    const uri = monaco.Uri.parse(key);
+    reportSaveFailure(uri, `Couldn't save ${fileFailure(uri, error)}`);
+  };
+
+  const reportSaveFailure = (uri: monaco.Uri, message: string): void => {
     log("error", message);
-    const owner = sessionForUri(monaco.Uri.parse(key));
+    const owner = sessionForUri(uri);
     if (owner === undefined || !sessionNeedsReload(owner)) {
       onSaveError(message);
     }
@@ -465,8 +483,7 @@ export async function createEditorHost(
         return { kind: "superseded" };
       }
       log("error", `open failed for ${uri.toString()}: ${String(error)}`);
-      const name = uri.path.split("/").pop() ?? uri.path;
-      onOpenError(`Couldn't open ${name}: ${String(error)}`);
+      onOpenError(`Couldn't open ${fileFailure(uri, error)}`);
       return { kind: "failed" };
     }
   };
@@ -549,12 +566,18 @@ export async function createEditorHost(
         cancelPendingSave(uri.toString());
         await textFileService.save(uri, { ignoreModifiedSince: true, ignoreErrorHandler: true });
       } catch (error) {
-        reportSaveError(uri.toString(), error);
         // Text carried for a file that no longer exists can never be restored, so it leaves too.
         const gone =
           error instanceof FileOperationError &&
           error.fileOperationResult === FileOperationResult.FILE_NOT_FOUND;
-        if (!gone) continue;
+        if (!gone) {
+          reportSaveError(uri.toString(), error);
+          continue;
+        }
+        reportSaveFailure(
+          uri,
+          `Dropped unsaved changes to ${fileName(uri)}: the file no longer exists`,
+        );
       }
       const remaining = carriedEdits(session);
       if (remaining[path] === text) {
@@ -707,7 +730,7 @@ export async function createEditorHost(
           () => undefined,
           (error: unknown) => {
             reportSaveError(key, error);
-            throw error;
+            throw new Error(fileFailure(uri, error));
           },
         ),
       );

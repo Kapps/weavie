@@ -33,7 +33,7 @@ test("settled tools fold while an answered question stays and subagents remain a
   await expect(child).toContainText("Explore");
   await writeFile(join(workspace, "release-activity-subagent"), "");
   await expect(surface.locator(".agent-entry-result")).toHaveText(/Ready for review/);
-  await expect(earlier).toHaveCount(1);
+  await expect(earlier).toHaveText("Worked · 2 steps");
   await expect(surface.locator(".agent-entry-activity")).toHaveCount(0);
   await expect(question).not.toHaveClass(/agent-entry-waiting/);
   await expect(child).toHaveAttribute("data-state", "completed");

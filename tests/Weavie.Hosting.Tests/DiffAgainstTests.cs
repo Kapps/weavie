@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Weavie.Core.Changes;
+using Weavie.Core.Review;
 using Weavie.Core.Sessions;
 using Xunit;
 
@@ -84,6 +85,28 @@ public sealed class DiffAgainstTests {
 		Assert.Equal("warn", toast.GetProperty("level").GetString());
 		Assert.Equal("vs HEAD changes 1,000 files. Weavie reviews up to 999.", toast.GetProperty("message").GetString());
 	}
+
+	[Fact]
+	public async Task AFileJoiningAReviewAtTheLimit_ClosesIt() {
+		await using var host = await TestHost.StartAsync();
+		var session = host.SelectedSession;
+		for (int i = 0; i < HostCore.MaxReviewFiles; i++) File.WriteAllText(Path.Combine(host.RepoRoot, $"f{i}.txt"), "new\n");
+		await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "HEAD" });
+		Assert.NotNull(session.Changes.Review);
+
+		// The watcher reports it, and it joins the open review without a listing.
+		File.WriteAllText(Path.Combine(host.RepoRoot, "one-more.txt"), "new\n");
+
+		await Wait.UntilAsync(() => host.Bridge.PostedEvents(session.Address, "notifications", "show").Any(toast =>
+			toast.GetProperty("message").GetString() == "vs HEAD changes 1,000 files. Weavie reviews up to 999."));
+		Assert.Null(session.Changes.Review);
+	}
+
+	[Fact]
+	public void AnOversizedPullRequest_IsSentToGitHub() =>
+		Assert.Equal(
+			"PR #12 changes 5,018 files. Weavie reviews up to 999; open it on GitHub.",
+			HostCore.OversizedReviewNotice(new ReviewContext(12, "PR #12", "base", null, "/w", "origin/main", "feature"), 5018));
 
 	[Fact]
 	public async Task AFailedReviewActionResendsTheReviewState() {

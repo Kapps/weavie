@@ -70,8 +70,7 @@ flowchart LR
   PR["open-pr flow<br/>(PrNumber > 0, forge comments)"] --> R[ReviewContext · per worktree]
   DA["diff-against &lt;ref&gt;<br/>(PrNumber 0, local only)"] --> R
   R -->|ReplaceReview| T[SessionChangeTracker]
-  T -->|turn-changes · label + files| Web[inline-diff · applied mode]
-  T -->|get-turn-diff → turn-diff · text + existence boundaries| Web
+  T -->|review.changes · label + files + diffs| Web[inline-diff · applied mode]
   R -->|review-comments · PR only| Web
   Web -->|keep-hunk / reject-hunk / … | T
 ```

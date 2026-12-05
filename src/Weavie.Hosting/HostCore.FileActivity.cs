@@ -83,6 +83,12 @@ public sealed partial class HostCore {
 	// HostCore.WebBridge.ApplyHistoryResult's doc comment on why.
 	private Task RefreshReviewAsync(HostSession session, IReadOnlyCollection<string> paths) =>
 		InvokeForSessionAsync(() => {
+			// Files that joined may have taken a git review past its limit.
+			if (session.Changes.Review is { } review && session.Changes.TurnChanges().Count is > MaxReviewFiles and int files) {
+				RefuseOversizedReviewOnUi(session, review, files);
+				return;
+			}
+
 			PushReviewHistoryToWeb(session);
 			PushReviewToWeb(session, paths);
 		});

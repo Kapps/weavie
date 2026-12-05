@@ -115,8 +115,9 @@ review closes keeps the before it captured when it started, so a file it changes
 Keep, Revert and undo reconcile only the paths they act on. Agent tool completion does no per-file work
 over a git review's list. The budgets are pinned in `GitOperationBudgetTests`.
 
-A git review lists at most 999 files (`HostCore.MaxReviewFiles`). A listing past that opens nothing, closes a review
-of the same source, and says so in a toast, so a review is never partial. The file map is drawn up to 200 files.
+A git review holds at most 999 files (`HostCore.MaxReviewFiles`). A listing past that opens nothing and closes a
+review of the same source; a file joining an open review past it closes that review. Both say so in a toast, so a
+review is never partial. The file map is drawn up to 200 files.
 
 A review change reaches the page as one `review.changes` message: the file list plus the diffs of the paths the
 change touched (every path when a review opens or a page connects). The page applies it in one batch with one save,

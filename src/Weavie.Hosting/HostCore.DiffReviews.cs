@@ -12,7 +12,7 @@ namespace Weavie.Hosting;
 // "diff against <ref>" command; every start and re-list replaces the review with git's answer. See
 // docs/specs/review-state.md.
 public sealed partial class HostCore {
-	// More files than anyone reads in one review; past it the review isn't listed at all, so none is ever partial.
+	// More files than anyone reads in one review; a git review past it closes, so none is ever partial.
 	internal const int MaxReviewFiles = 999;
 
 	/// <summary>
@@ -156,16 +156,12 @@ public sealed partial class HostCore {
 		try {
 			var git = new GitService();
 			var changes = await git.DiffWorktreeAsync(review.Worktree, review.MergeBase, ct).ConfigureAwait(false);
-			if (changes.Count > MaxReviewFiles) {
-				await InvokeForSessionAsync(() => RefuseOversizedReviewOnUi(session, review, changes.Count)).ConfigureAwait(false);
-				return Listed.NotReplaced;
-			}
-
-			var befores = await git
+			bool oversized = changes.Count > MaxReviewFiles;
+			var befores = oversized ? [] : await git
 				.ReadFilesAtRefsAsync(review.Worktree, [.. changes.Select(change => (review.MergeBase, change.Path))], ct)
 				.ConfigureAwait(false);
-			var seeds = new List<ReviewSeed>(changes.Count);
-			for (int i = 0; i < changes.Count; i++) {
+			var seeds = new List<ReviewSeed>(befores.Count);
+			for (int i = 0; i < befores.Count; i++) {
 				string absolute = Path.GetFullPath(Path.Combine(review.Worktree, changes[i].Path));
 				bool exists = session.FileSystem.FileExists(absolute);
 				string current = string.Empty;
@@ -175,10 +171,16 @@ public sealed partial class HostCore {
 			}
 
 			bool moved = session.ReviewListing.HeadMovedSince(start);
+			// A refused listing leaves another source's open review as it is, with its pending files still to join.
+			bool leavesOpen = oversized && !(session.Changes.Review is { } open && open.SameSource(review));
 			// Finished before the replace announces the review, so following it never re-lists what was just read.
-			session.ReviewListing.Finish(start, !moved);
+			session.ReviewListing.Finish(start, !moved && !leavesOpen);
 			finished = true;
 			if (moved) return Listed.HeadMoved;
+			if (oversized) {
+				await InvokeForSessionAsync(() => RefuseOversizedReviewOnUi(session, review, changes.Count)).ConfigureAwait(false);
+				return Listed.NotReplaced;
+			}
 
 			var joined = await _ui.InvokeAsync(() => Task.FromResult(ReplaceReviewOnUi(session, review, [.. seeds], request)), ct)
 				.ConfigureAwait(false);
@@ -195,9 +197,11 @@ public sealed partial class HostCore {
 	private void RefuseOversizedReviewOnUi(HostSession session, ReviewContext review, int files) {
 		if (session.Changes.Review is { } open && open.SameSource(review) && session.Changes.RetireReview(open))
 			PushReviewActionToWeb(session, []);
-		Notify(session, "warn", $"{review.Label} changes {files:N0} files. Weavie reviews up to {MaxReviewFiles}"
-			+ (review.PrNumber > 0 ? "; open it on GitHub." : "."));
+		Notify(session, "warn", OversizedReviewNotice(review, files));
 	}
+
+	internal static string OversizedReviewNotice(ReviewContext review, int files) =>
+		$"{review.Label} changes {files:N0} files. Weavie reviews up to {MaxReviewFiles}" + (review.PrNumber > 0 ? "; open it on GitHub." : ".");
 
 	private IReadOnlyCollection<string>? ReplaceReviewOnUi(
 		HostSession session, ReviewContext review, ReviewSeed[] seeds, ReviewRequest request) {

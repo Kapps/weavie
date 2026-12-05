@@ -84,6 +84,33 @@ internal sealed partial class WorkflowTransitions {
 	private WorkflowRun Deciding(WorkflowRun run, WorkflowVisitState state) =>
 		Find(run, run.Stage, Kind(definition.Stage(run.Stage))) is { } open ? Change(run, open.Id, visit => visit with { State = state }) : run;
 
+	// The current stage's innermost open visit, paused with reason.
+	private static WorkflowRun Paused(WorkflowRun run, string reason) => Innermost(run, visit => visit with { State = WorkflowVisitState.Paused, Reason = reason });
+
+	// A rejected completion counts against the current stage's innermost open visit.
+	private static WorkflowRun Rejected(WorkflowRun run) => Innermost(run, visit => visit with { Attempts = visit.Attempts + 1 });
+
+	private static WorkflowRun Innermost(WorkflowRun run, Func<WorkflowVisit, WorkflowVisit> change) =>
+		run.Visits.LastOrDefault(visit => visit.Stage == run.Stage && IsOpen(visit)) is { } open ? Change(run, open.Id, change) : run;
+
+	// The paused visit works again; a decision it was waiting on sets its own state when it is asked again.
+	private static WorkflowRun Unpaused(WorkflowRun run) => run with {
+		Visits = [.. run.Visits.Select(visit => visit.State == WorkflowVisitState.Paused
+			? visit with { State = WorkflowVisitState.Running, Reason = "" } : visit)],
+	};
+
+	// The user jumped away from stage: its open visit and every visit inside it are left.
+	private WorkflowRun Left(WorkflowRun run, WorkflowStage stage) =>
+		Find(run, stage.Id, Kind(stage)) is { } from ? End(run, from.Id, WorkflowVisitState.Left, environment.Time.GetUtcNow()) : run;
+
+	// The run was cancelled at at: every open visit is.
+	private static WorkflowRun Cancelled(WorkflowRun run, DateTimeOffset at) => End(run, 1, WorkflowVisitState.Cancelled, at);
+
+	// Every open visit from id on (a visit and all it holds, as each later open one is inside it) ends in state.
+	private static WorkflowRun End(WorkflowRun run, int id, WorkflowVisitState state, DateTimeOffset at) => run with {
+		Visits = [.. run.Visits.Select(visit => visit.Id >= id && IsOpen(visit) ? visit with { State = state, Ended = visit.Ended ?? at } : visit)],
+	};
+
 	private static WorkflowRun Change(WorkflowRun run, int id, Func<WorkflowVisit, WorkflowVisit> change) =>
 		run with { Visits = [.. run.Visits.Select(visit => visit.Id == id ? change(visit) : visit)] };
 }

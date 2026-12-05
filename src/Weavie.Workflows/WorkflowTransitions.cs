@@ -49,6 +49,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 		var values = ReadOutputs(stage, outputs, Files(run), errors);
 		if (errors.Count > 0) {
 			int attempts = run.Attempts + 1;
+			run = Rejected(run);
 			return new WorkflowCompletion(attempts >= environment.MaxStageAttempts()
 				? Pause(run with { Attempts = attempts }, $"Stage \"{stage.Id}\" was rejected {attempts} times: {string.Join("; ", errors)}")
 				: new WorkflowStep(run with { Attempts = attempts }, []), errors);
@@ -98,7 +99,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 		Require(run, WorkflowPhase.Paused, "resume");
 		var stage = definition.Stage(run.Stage);
 		var lost = run.Lost;
-		run = run with { PausedReason = null, Attempts = 0, Lost = null };
+		run = Unpaused(run with { PausedReason = null, Attempts = 0, Lost = null });
 		var scope = Scope(run);
 		var live = Live(run);
 		var step = run.Decision switch {
@@ -124,6 +125,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 			throw new WorkflowException($"Stage \"{stageId}\" isn't beside stage \"{current.Id}\"; jump to one of {string.Join(", ", siblings.Select(s => s.Id))}, or done.");
 		}
 
+		run = Left(run, current);
 		var scope = Scope(run);
 		var entries = run.Frames.Where(f => f.Parent == scope.Id && f.Stage == current.Id && f.Entry > 0).Select(f => f.Id).ToList();
 		run = Discard(run with { PausedReason = null, Lost = null, Decision = null, Asked = null, Kickoff = null }, entries);
@@ -132,13 +134,13 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 		return step with { Effects = [new WorkflowEffect.EnterStage(), .. step.Effects] };
 	}
 
-	/// <summary>The user cancels the run; needs no definition, so a run whose saved definition no longer reads can end.</summary>
-	public static WorkflowStep Cancel(WorkflowRun run) {
+	/// <summary>The user cancels the run at <paramref name="at"/>; needs no definition, so a run whose saved definition no longer reads can end.</summary>
+	public static WorkflowStep Cancel(WorkflowRun run, DateTimeOffset at) {
 		if (run.IsFinished) {
 			throw new WorkflowException($"Run {run.Id} has ended.");
 		}
 
-		run = run with { Phase = WorkflowPhase.Cancelled, Decision = null, Asked = null, Note = "", Kickoff = null };
+		run = Cancelled(run with { Phase = WorkflowPhase.Cancelled, Decision = null, Asked = null, Note = "", Kickoff = null }, at);
 		return OwedTo(run, null).Length == 0 ? new WorkflowStep(run, [])
 			: Send(run, WorkflowKickoff.Prompt($"Workflow {run.WorkflowId} cancelled."), "");
 	}
@@ -245,7 +247,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 	}
 
 	private static WorkflowStep Pause(WorkflowRun run, string reason) => new(
-		run with { Phase = WorkflowPhase.Paused, PausedReason = reason, Kickoff = null },
+		Paused(run, reason) with { Phase = WorkflowPhase.Paused, PausedReason = reason, Kickoff = null },
 		[new WorkflowEffect.Notify($"Workflow {run.WorkflowId} paused: {reason}")]);
 
 	private static string Join(string first, string second) =>

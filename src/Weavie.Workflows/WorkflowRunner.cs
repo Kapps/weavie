@@ -246,7 +246,7 @@ public sealed partial class WorkflowRunner : IDisposable {
 	public void Jump(string runId, string stage) => Mutate(runId, run => Transitions().Jump(run, stage));
 
 	/// <summary>The user cancels run <paramref name="runId"/>, even one whose saved definition no longer reads.</summary>
-	public void Cancel(string runId) => Mutate(runId, WorkflowTransitions.Cancel);
+	public void Cancel(string runId) => Mutate(runId, run => WorkflowTransitions.Cancel(run, _environment.Time.GetUtcNow()));
 
 	/// <summary>
 	/// The agent that runs stage <paramref name="stage"/> of the run's definition: its pinned agent or its role's, or

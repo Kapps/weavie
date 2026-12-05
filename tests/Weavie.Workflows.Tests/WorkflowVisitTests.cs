@@ -178,6 +178,71 @@ public sealed class WorkflowVisitTests {
 	}
 
 	[Fact]
+	public void RejectedCompletionsCountAndPauseTheVisitUntilResumed() {
+		var machine = ShapedMachine();
+		var run = machine.Start(TestWorkflows.Start).Run;
+		for (int i = 0; i < 3; i++) run = machine.Complete(run, JsonDocument.Parse("{}").RootElement, "no tasks given").Step.Run;
+
+		var paused = Assert.Single(run.Visits);
+		Assert.Equal((WorkflowVisitState.Paused, 3), (paused.State, paused.Attempts));
+		Assert.StartsWith("Stage \"plan\" was rejected 3 times", paused.Reason);
+
+		run = machine.Resume(run).Run;
+		Assert.Equal((WorkflowVisitState.Running, "", 3), (Assert.Single(run.Visits).State, run.Visits[0].Reason, run.Visits[0].Attempts));
+	}
+
+	[Fact]
+	public void AFailedStageResumesInTheSameVisit() {
+		var machine = ShapedMachine();
+		var run = machine.Fail(machine.Start(TestWorkflows.Start).Run, "no access").Run;
+		Assert.Equal(WorkflowVisitState.Paused, Assert.Single(run.Visits).State);
+
+		run = Done(machine, machine.Resume(run).Run, """{"tasks":[]}""", "planned");
+		Assert.Equal((WorkflowVisitState.Done, "planned"), (run.Visits[0].State, run.Visits[0].Summary));
+	}
+
+	[Fact]
+	public void JumpingAwayLeavesTheStageAndEverythingInIt() {
+		var machine = ShapedMachine();
+		var run = Done(machine, machine.Start(TestWorkflows.Start).Run, """{"tasks":["a","b"]}""", "planned");
+		_time.Now = ManualTime.Epoch.AddMinutes(7);
+
+		run = machine.Jump(run, "approve").Run;
+
+		Assert.Equal([
+			("plan", WorkflowVisitState.Done), ("implement", WorkflowVisitState.Left), ("implement", WorkflowVisitState.Left),
+			("approve", WorkflowVisitState.Running),
+		], run.Visits.Select(v => (v.Stage, v.State)));
+		Assert.All(run.Visits.Skip(1).Take(2), visit => Assert.Equal(ManualTime.Epoch.AddMinutes(7), visit.Ended));
+	}
+
+	[Fact]
+	public void JumpingToASiblingInAGroupLeavesOnlyTheStage() {
+		var machine = ShapedMachine();
+		var run = Decide(machine, Done(machine, machine.Start(TestWorkflows.Start).Run, """{"tasks":[]}""", "planned"), "yes");
+		run = Decide(machine, Done(machine, run, "{}", "1 bug open"), "fix");
+
+		run = machine.Jump(run, "review").Run;
+
+		Assert.Equal([
+			("reviewed", 0, 1, WorkflowVisitState.Running), ("review", 3, 1, WorkflowVisitState.Done),
+			("address", 3, 1, WorkflowVisitState.Left), ("review", 3, 2, WorkflowVisitState.Running),
+		], run.Visits.Skip(2).Select(v => (v.Stage, v.Parent, v.Pass, v.State)));
+	}
+
+	[Fact]
+	public void CancellingEndsEveryOpenVisit() {
+		var machine = ShapedMachine();
+		var run = Decide(machine, Done(machine, machine.Start(TestWorkflows.Start).Run, """{"tasks":[]}""", "planned"), "yes");
+
+		run = WorkflowTransitions.Cancel(run, ManualTime.Epoch.AddHours(1)).Run;
+
+		Assert.Equal([WorkflowVisitState.Done, WorkflowVisitState.Done, WorkflowVisitState.Cancelled, WorkflowVisitState.Cancelled],
+			run.Visits.Select(v => v.State));
+		Assert.Equal(ManualTime.Epoch.AddHours(1), run.Visits[^1].Ended);
+	}
+
+	[Fact]
 	public void VisitsSurviveTheRunDocument() {
 		var run = Complete(_machine.Start(TestWorkflows.Start).Run, "changed");
 

@@ -8,7 +8,7 @@ Each task is testable on its own. Host and wire tasks come before the client tas
   stage. Test: `WorkflowVisitTests` start and complete, with times from the fixed clock. (R1.1 to R1.3)
 - [x] 2. Visits for `if` skip, groups, `foreach` lists and tasks, and a `then` loop's second pass. Test:
   `WorkflowVisitTests`. (R1.4)
-- [ ] 3. Visits across pause, resume, revise, jump, cancel and a rejected completion. Test: `WorkflowVisitTests`.
+- [x] 3. Visits across pause, resume, revise, jump, cancel and a rejected completion. Test: `WorkflowVisitTests`.
   (R1.4)
 - [ ] 4. Progress items per work stage with task sub-items. Test: `WorkflowProgressTests` on both built-in workflows.
   (R1.5)

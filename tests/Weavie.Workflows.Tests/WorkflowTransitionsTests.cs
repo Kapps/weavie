@@ -163,7 +163,7 @@ public sealed class WorkflowTransitionsTests {
 		var asking = machine.Complete(machine.Start(TestWorkflows.Start).Run, Json("{}"), "s").Step.Run;
 		var next = machine.Answer(asking, "yes", "");
 		Assert.Contains("really?", next.Run.Kickoff!.Text);
-		Assert.Null(WorkflowTransitions.Cancel(next.Run).Run.Kickoff);
+		Assert.Null(WorkflowTransitions.Cancel(next.Run, ManualTime.Epoch).Run.Kickoff);
 	}
 
 	[Fact]
@@ -215,7 +215,7 @@ public sealed class WorkflowTransitionsTests {
 	public void JumpOpensAStageRegardlessOfItsIfAndCancelEnds() {
 		var jumped = Machine.Jump(Started().Run, "plan");
 		Assert.Equal(("plan", WorkflowPhase.Open), (jumped.Run.Stage, jumped.Run.Phase));
-		Assert.Equal(WorkflowPhase.Cancelled, WorkflowTransitions.Cancel(jumped.Run).Run.Phase);
+		Assert.Equal(WorkflowPhase.Cancelled, WorkflowTransitions.Cancel(jumped.Run, ManualTime.Epoch).Run.Phase);
 		Assert.Throws<WorkflowException>(() => Machine.Jump(jumped.Run, "nope"));
 	}
 
@@ -225,7 +225,7 @@ public sealed class WorkflowTransitionsTests {
 		Assert.Throws<WorkflowException>(() => Machine.Answer(open, "yes", ""));
 		Assert.Throws<WorkflowException>(() => Machine.Resume(open));
 		Assert.Throws<WorkflowException>(() => Machine.Resolve(open, new WorkflowDecisionResult.Answered("yes", 1), 0.8));
-		Assert.Throws<WorkflowException>(() => WorkflowTransitions.Cancel(WorkflowTransitions.Cancel(open).Run));
+		Assert.Throws<WorkflowException>(() => WorkflowTransitions.Cancel(WorkflowTransitions.Cancel(open, ManualTime.Epoch).Run, ManualTime.Epoch));
 	}
 
 	[Fact]

@@ -53,8 +53,8 @@ public static class AgentWorkflowRail {
 			},
 			run.Visits[0].Started.ToUnixTimeMilliseconds(),
 			run.IsFinished ? run.Visits.Max(visit => visit.Ended ?? visit.Started).ToUnixTimeMilliseconds() : null,
-			run.Prompt.FromUser ? run.Prompt.Text : "",
-			run.Prompt.FromUser ? [.. run.Prompt.Images.Select(image => Path.Combine(run.DocumentsDirectory, image.File))] : []);
+			run.Prompt.OpensSession ? run.Prompt.Text : "",
+			run.Prompt.OpensSession ? [.. run.Prompt.Images.Select(image => Path.Combine(run.DocumentsDirectory, image.File))] : []);
 		return [
 			new AgentPaneMessage { Type = RunRow, ProviderId = providerId, ItemId = $"run:{run.Id}", Run = title },
 			.. run.Visits.Select(visit => new AgentPaneMessage {

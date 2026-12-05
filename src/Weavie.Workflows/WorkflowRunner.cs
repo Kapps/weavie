@@ -166,7 +166,7 @@ public sealed partial class WorkflowRunner : IDisposable {
 			if (prompt.Images.Count > 0) Directory.CreateDirectory(Path.Combine(documents, folder));
 			return new WorkflowPrompt {
 				Text = prompt.Text,
-				FromUser = prompt.FromUser,
+				OpensSession = prompt.OpensSession,
 				Images = [.. prompt.Images.Select((image, i) => {
 					string file = Path.Combine(folder, $"image-{i + 1}{image.Extension}");
 					File.WriteAllBytes(Path.Combine(documents, file), image.Bytes);

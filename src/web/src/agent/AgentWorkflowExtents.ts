@@ -131,7 +131,7 @@ export class AgentWorkflowExtents {
     const row = this.runs.get(run);
     if (row === undefined || this.shown.has(row.itemId!)) return;
     this.shown.add(row.itemId!);
-    // The prompt the user started a run with exists only inside a stage's turn, which is never shown.
+    // The prompt a run's session was created with exists only inside a stage's turn, which is never shown.
     if (row.run!.prompt.length > 0)
       opened.push({
         ...entry(row, sequence, "message", "user", "You", null),

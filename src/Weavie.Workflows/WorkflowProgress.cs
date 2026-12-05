@@ -59,10 +59,11 @@ public static class WorkflowProgress {
 			return group is { State: WorkflowVisitState.Deciding or WorkflowVisitState.Asking or WorkflowVisitState.Paused } ? Holding(items, group) : items;
 		});
 
-	// A group deciding its if or then stands on its last stage visited since it started, or on its first before any.
+	// A group deciding its if or then stands on the stage it visited latest, or on its first before any.
 	private static List<WorkflowStageProgress> Holding(List<WorkflowStageProgress> items, WorkflowVisit group) {
-		int at = Math.Max(0, items.FindLastIndex(item => item.Visit > group.Id));
-		items[at] = items[at] with { State = State(group), Visit = items[at].Visit > group.Id ? items[at].Visit : group.Id };
+		var latest = items.MaxBy(item => item.Visit)!;
+		int at = latest.Visit > group.Id ? items.IndexOf(latest) : 0;
+		items[at] = items[at] with { State = State(group), Visit = Math.Max(items[at].Visit, group.Id) };
 		return items;
 	}
 

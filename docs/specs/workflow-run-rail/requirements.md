@@ -60,8 +60,8 @@ Acceptance: Core adapter test for the origin mapping; an ACP test that a stage t
 ## R3 Rail rows in the journal (host)
 
 - R3.1 When a run starts, the host appends a run row to main's pane journal: run id, workflow id, state, start time,
-  end time, and the prompt and images when the user started the run with them. A run an agent started carries none:
-  the agent's own call shows its prompt.
+  end time, and the prompt and images when the run's session was created with them. A run started in an existing
+  conversation carries none: the call that started it already shows its prompt.
 - R3.2 On each visit change the host appends a visit row carrying the whole visit. The first row for an id fixes its
   position; the last row gives its content.
 - R3.3 Rows are appended outside any turn, so they never join a running turn's items.

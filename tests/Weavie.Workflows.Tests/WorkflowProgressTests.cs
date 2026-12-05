@@ -76,6 +76,33 @@ public sealed class WorkflowProgressTests : IDisposable {
 	}
 
 	[Fact]
+	public void AGroupAskingItsThenShowsOnTheStageItVisitedLatest() {
+		var read = WorkflowReader.Read("""
+			id: looped
+			description: a group that loops back, then asks
+			stages:
+			  - id: group
+			    stages:
+			      - id: a
+			        run: { prompt: a }
+			        then: { ask: "Go on?", by: user, choices: { on: b, finish: done } }
+			      - id: b
+			        run: { prompt: b }
+			        then: { ask: "Back?", by: user, choices: { back: a, finish: done } }
+			    then: { ask: "Ship?", by: user, choices: { ship: done, redo: group } }
+			""", "looped");
+		_definition = read.Definition ?? throw new InvalidOperationException(string.Join("\n", read.Diagnostics));
+		_machine = new(_definition, TestWorkflows.Environment(_dir.Combine("worktree"), _dir.Combine("documents")));
+		var run = _machine.Start(TestWorkflows.Start).Run;
+		run = _machine.Answer(Complete(run, new { }, "a once"), "on", "").Run;
+		run = _machine.Answer(Complete(run, new { }, "b once"), "back", "").Run;
+		run = _machine.Answer(Complete(run, new { }, "a again"), "finish", "").Run;
+
+		Assert.Equal(WorkflowVisitState.Asking, run.Visits.Single(visit => visit.Kind == WorkflowVisitKind.Group).State);
+		Assert.Equal([("a", NeedsYou), ("b", Done)], States(run));
+	}
+
+	[Fact]
 	public void ASkippedGroupAndStageShowAsSkipped() {
 		var run = Decide(Complete(Start("basic-task"), new { kind = "typo", visible = "none" }, "typo fixed"), "no");
 		run = Decide(Complete(run, new { pr = "https://github.com/acme/app/pull/7" }, "opened"), "no");

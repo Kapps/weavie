@@ -187,7 +187,7 @@ public sealed class HostCoreWorkflowTests {
 		var run = session.Workflow.Current!;
 		string image = Path.Combine(run.DocumentsDirectory, Assert.Single(run.Prompt.Images).File);
 		Assert.Equal(png, File.ReadAllBytes(image));
-		// The user wrote it, so the run's row shows it.
+		// The session was created with it, so the run's row shows it.
 		await Eventually(() => RunRowPrompt(host, session) == ("add a picker", 1));
 
 		Assert.True((await host.UnloadSessionAsync("wf")).Ok);
@@ -414,7 +414,7 @@ public sealed class HostCoreWorkflowTests {
 		await WaitForEchoAsync(host, session, "write the draft");
 		await Eventually(() => RailRows(host, session).Length == 2);
 		Assert.Equal(["run:running", "draft:running"], RailRows(host, session));
-		// An agent started it, and its own call already shows the prompt, so the run's row carries none.
+		// The call that started it already shows the prompt, so the run's row carries none.
 		Assert.Equal(("", 0), RunRowPrompt(host, session));
 
 		// Each record reads the run as it then stands, so a state it passed through quickly may never be shown.

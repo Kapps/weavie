@@ -42,6 +42,7 @@ export function hydrateGithubMedia(root: HTMLElement, session: ClientSession): (
     status.textContent = "Loading attachment preview…";
     holder.append(status);
     anchor.after(holder);
+    lifetime.signal.addEventListener("abort", () => holder.remove(), { once: true });
     const unavailable = (): void => {
       status.textContent = "Attachment preview unavailable: unsupported media or failed to load.";
       holder.replaceChildren(status);

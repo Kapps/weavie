@@ -6,6 +6,7 @@ import { expectRevealed, runCommand } from "../harness/actions";
 import { heardWords } from "../harness/agent-pane";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
+import { workflowTool } from "../harness/workflows";
 
 const pin = (title: string, detail?: string, change?: string): string =>
   `block:claude:pinFinding:${JSON.stringify({ id: "cause", title, ...(detail ? { detail } : {}), ...(change ? { change } : {}) })}`;
@@ -58,6 +59,18 @@ test("a turn's findings are one card that shows one at a time, and a later corre
   await expect(rows.first().locator(".agent-finding-point-name")).toHaveText("Where it starts");
   await expect(rows.first().locator(".agent-finding-point-preview")).toHaveText(marked);
   await expect(rows.first().locator(".agent-finding-mark-fix")).toHaveText("fix");
+  await rows.first().click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
+  await rows.nth(1).click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "false");
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "true");
+  await rows.nth(1).press("Enter");
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "false");
+
+  await workflowTool(surface, "setSetting", {
+    key: "agent.findings.collapseOtherPoints",
+    value: false,
+  });
   await rows.first().click();
   await rows.nth(1).click();
   await expect(rows.first()).toHaveAttribute("aria-expanded", "true");

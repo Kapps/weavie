@@ -78,6 +78,9 @@ public sealed record WorkflowRun {
 	/// <summary>Whether the main conversation has been sent the prompt's images.</summary>
 	public bool PromptImagesSent { get; set; }
 
+	/// <summary>Every pass the run has made through a stage, group, list or task, in the order each started.</summary>
+	public IReadOnlyList<WorkflowVisit> Visits { get; set; } = [];
+
 	/// <summary>The stage the run is at: the open stage with work, or the stage whose decision is being made.</summary>
 	public required string Stage { get; init; }
 

@@ -58,7 +58,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 		var live = Live(run);
 		var entry = live.IsEntryOf(stage.Id) ? live : null;
 		var sits = Scope(run);
-		run = Report(run with { Summary = summary, Attempts = 0, Kickoff = null }, stage, entry, sits, values, summary);
+		run = Report(Done(run with { Summary = summary, Attempts = 0, Kickoff = null }, summary), stage, entry, sits, values, summary);
 		var step = entry is not null ? EndEntry(run, entry, values) : Advance(Store(run, sits, stage, values), sits, stage);
 		// A main-conversation caller receives its question in the completion reply; independent work reports to main.
 		return new WorkflowCompletion(!inMain || step.Run.Phase != WorkflowPhase.Asking ? step : new WorkflowStep(

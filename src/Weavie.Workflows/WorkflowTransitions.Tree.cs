@@ -29,7 +29,7 @@ internal sealed partial class WorkflowTransitions {
 			return Enter(run, body, stage.Stages[0].Id);
 		}
 
-		return Open(run, frame, stage);
+		return Open(Visit(run, frame, stage), frame, stage);
 	}
 
 	private WorkflowStep StartEntry(WorkflowRun run, WorkflowFrame parent, WorkflowStage stage, int entry) {

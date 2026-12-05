@@ -91,26 +91,25 @@ internal sealed class AcpConnectorTurn {
 	public static async Task ReadyAsync(AcpConnectorProfile profile, ConnectorCallRequest request,
 		Func<CancellationToken, Task<IReadOnlyList<ConnectorServer>>> status, CancellationToken limit, CancellationToken caller) {
 		string name = profile.AgentName;
-		string? waiting = null;
+		var servers = await status(limit).ConfigureAwait(false);
 		while (true) {
+			var server = servers.Where(candidate => request.Tool.StartsWith(candidate.ToolPrefix, StringComparison.Ordinal))
+				.MaxBy(candidate => candidate.ToolPrefix.Length);
+			switch (server?.State) {
+				case ConnectorState.Connected: return;
+				case ConnectorState.NeedsAuthentication: throw new ConnectorException($"Connector '{server.Name}' needs sign-in in {name}.");
+				case ConnectorState.Failed: throw new ConnectorException($"Connector '{server.Name}' failed: {server.Detail} in {name}.");
+				case ConnectorState.Disabled: throw new ConnectorException($"Connector '{server.Name}' is disabled in {name}.");
+			}
 			try {
-				var servers = await status(limit).ConfigureAwait(false);
-				var server = servers.Where(candidate => request.Tool.StartsWith(candidate.ToolPrefix, StringComparison.Ordinal))
-					.MaxBy(candidate => candidate.ToolPrefix.Length);
-				switch (server?.State) {
-					case ConnectorState.Connected: return;
-					case ConnectorState.NeedsAuthentication: throw new ConnectorException($"Connector '{server.Name}' needs sign-in in {name}.");
-					case ConnectorState.Failed: throw new ConnectorException($"Connector '{server.Name}' failed: {server.Detail} in {name}.");
-					case ConnectorState.Disabled: throw new ConnectorException($"Connector '{server.Name}' is disabled in {name}.");
-				}
-				waiting = server is null
+				await Task.Delay(Poll, limit).ConfigureAwait(false);
+				servers = await status(limit).ConfigureAwait(false);
+			} catch (OperationCanceledException) when (limit.IsCancellationRequested) {
+				caller.ThrowIfCancellationRequested();
+				throw new ConnectorException(server is null
 					? $"No connector serves '{request.Tool}' after {Seconds(request.TimeLimit)} s. Connected: "
 						+ string.Join(", ", servers.Where(candidate => candidate.State == ConnectorState.Connected).Select(candidate => candidate.Name)) + "."
-					: $"Connector '{server.Name}' was still connecting after {Seconds(request.TimeLimit)} s.";
-				await Task.Delay(Poll, limit).ConfigureAwait(false);
-			} catch (OperationCanceledException) when (waiting is not null && limit.IsCancellationRequested && !caller.IsCancellationRequested) {
-				// The deadline names the last status seen, whether it lands in the delay or in the next status read.
-				throw new ConnectorException(waiting);
+					: $"Connector '{server.Name}' was still connecting after {Seconds(request.TimeLimit)} s.");
 			}
 		}
 	}

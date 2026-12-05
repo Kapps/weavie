@@ -20,6 +20,7 @@ public sealed class ScrollbackLog : IDisposable {
 	private readonly int _capBytes;
 	private FileStream? _stream;
 	private long _boundary;
+	private TerminalModeTracker? _trimmedModes;
 	private bool _disposed;
 
 	/// <summary>
@@ -59,7 +60,9 @@ public sealed class ScrollbackLog : IDisposable {
 			}
 
 			try {
-				_stream.Write(data);
+				// A control split across the entire retained window completes in the checkpoint.
+				int continuation = _trimmedModes?.ConsumeSequenceTail(data) ?? 0;
+				_stream.Write(data[continuation..]);
 				_stream.Flush();
 				TrimLocked();
 			} catch (IOException) {
@@ -73,6 +76,7 @@ public sealed class ScrollbackLog : IDisposable {
 		lock (_gate) {
 			if (_stream is not null) {
 				_boundary = _stream.Length;
+				_trimmedModes = null;
 			}
 		}
 	}
@@ -86,6 +90,7 @@ public sealed class ScrollbackLog : IDisposable {
 				_stream.Seek(0, SeekOrigin.Begin);
 				_stream.Flush();
 				_boundary = 0;
+				_trimmedModes = null;
 			} catch (IOException) {
 				// Scrollback remains best-effort; terminal execution is authoritative.
 			}
@@ -94,12 +99,13 @@ public sealed class ScrollbackLog : IDisposable {
 
 	/// <summary>
 	/// The replay blob for an attaching client: the faded region (sanitized, dim-grey-wrapped, with a separator)
-	/// followed by the live region raw. Empty when there's nothing to replay or the log is disabled.
+	/// followed by the retained live stream. If trimming removed live bytes, latched modes seed the replay.
+	/// Returns null when the log is unavailable.
 	/// </summary>
-	public byte[] BuildReplay() {
+	public byte[]? BuildReplay() {
 		lock (_gate) {
 			if (_stream is null) {
-				return [];
+				return null;
 			}
 
 			byte[] all;
@@ -119,11 +125,7 @@ public sealed class ScrollbackLog : IDisposable {
 
 				_stream.Seek(0, SeekOrigin.End);
 			} catch (IOException) {
-				return [];
-			}
-
-			if (all.Length == 0) {
-				return [];
+				return null;
 			}
 
 			int boundary = (int)Math.Clamp(_boundary, 0, all.Length);
@@ -138,6 +140,7 @@ public sealed class ScrollbackLog : IDisposable {
 				blob.Write(Separator);
 			}
 
+			if (_trimmedModes is not null) blob.Write(_trimmedModes.BuildRestore());
 			blob.Write(live);
 			return blob.ToArray();
 		}
@@ -224,6 +227,11 @@ public sealed class ScrollbackLog : IDisposable {
 		int cut = all.Length - _capBytes;
 		int newline = Array.IndexOf(all, (byte)'\n', cut);
 		int keepFrom = newline >= 0 ? newline + 1 : cut;
+		if (keepFrom > _boundary) {
+			_trimmedModes ??= new();
+			_trimmedModes.Feed(all.AsSpan((int)_boundary, keepFrom - (int)_boundary));
+			keepFrom += _trimmedModes.ConsumeSequenceTail(all.AsSpan(keepFrom));
+		}
 
 		_stream.Seek(0, SeekOrigin.Begin);
 		_stream.Write(all, keepFrom, all.Length - keepFrom);

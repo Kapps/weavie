@@ -1548,7 +1548,7 @@ test.describe("session-addressed WebSocket transport", () => {
     expect(agentOverlay[0]).toBeLessThanOrEqual(agentOverlay[1]);
   });
 
-  test("replayed terminal device queries stay suppressed while live queries answer", async ({
+  test("repeated shell snapshots replace queued output and only live device queries answer", async ({
     page,
   }) => {
     const session = mockSession("main", "main", "claude");
@@ -1558,14 +1558,14 @@ test.describe("session-addressed WebSocket transport", () => {
     const shellFeature = `terminal.shell.${session.shellTerminals[0]}`;
     await host.waitForSession(session.address, "event", shellFeature, "ready");
 
-    host.publishSession(session.address, shellFeature, "output", {
-      dataB64: Buffer.from("AB\x1b[6n").toString("base64"),
-      replay: true,
-    });
-    host.publishSession(session.address, shellFeature, "output", {
-      dataB64: Buffer.from("WXYZ\x1b[6n").toString("base64"),
-      replay: false,
-    });
+    const send = (event: string, data: string): void =>
+      host.publishSession(session.address, shellFeature, event, {
+        dataB64: Buffer.from(data).toString("base64"),
+      });
+    send("output", "stale screen\x1b]0;partial title");
+    send("snapshot", "first replay\x1b[6n");
+    send("snapshot", "AB\x1b[6n\x1b[");
+    send("output", "32mWXYZ\x1b[6n");
 
     const input = await host.waitForSession(session.address, "event", shellFeature, "input");
     const payload = input.payload as { dataB64: string };

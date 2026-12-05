@@ -6,12 +6,6 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-/// <summary>
-/// <see cref="TerminalController.ResyncPane()"/> is the bridge-reconnect recovery: output posted while the link
-/// was down never reached the page, so the shell (scrollback-backed) pane must be reset — its
-/// <c>term-ready</c> reply replays the log — while the claude pane (no log) gets the size nudge that makes the
-/// running TUI repaint. These pin which pane gets which, and that a never-started pane is left alone.
-/// </summary>
 public sealed class TerminalControllerResyncTests {
 	[Fact]
 	public void BeforeFirstStart_DoesNothing() {
@@ -34,59 +28,22 @@ public sealed class TerminalControllerResyncTests {
 		Assert.Empty(h.Bridge.PostedEventsNamed("reset"));
 	}
 
-	// Flaked 2026-07-23 on Linux CI: https://github.com/Kapps/weavie/actions/runs/29973556071
-	// (`System.IO.IOException: Too many open files` writing settings.toml.tmp in the Harness ctor). Not a
-	// leak in this test or its Harness (settings/controller are disposed correctly) — the assembly's ~20
-	// real SettingsStore-backed tests ran the process past the CI runner's default `ulimit -n` soft limit
-	// under xunit's parallelized classes. Fix: PosixFileLimitWarmup.cs raises the soft limit to the hard
-	// cap once at assembly load, the same call HostCore makes for the real app.
 	[Fact]
-	public void ShellOutputDuringResync_ReachesThePageExactlyOnce_ViaTheReplay() {
+	public void RepeatedSyncsDeliverSnapshotsWithoutWaitingForAReply() {
 		using var h = new Harness("shell", withScrollback: true);
 		h.Controller.OnReady(80, 24);
-
-		// Output emitted between the reset and the page's term-ready reply must not post live: the page already
-		// cleared the pane, and the replay (snapshotted below) contains it — posting both would paint it twice.
+		h.Bridge.Clear();
+		var terminal = h.Launcher.Terminal!;
+		terminal.EmitOutput("one"u8.ToArray());
 		h.Controller.ResyncPane();
-		h.Launcher.Terminal!.EmitOutput("during-resync"u8.ToArray());
-		Assert.Empty(h.Bridge.PostedEventsNamed("output"));
-
-		h.Controller.OnReady(80, 24); // the page's term-ready reply
-		var replay = Assert.Single(h.Bridge.PostedEventsNamed("output"));
-		Assert.Contains("during-resync", DecodeData(replay));
-
-		h.Launcher.Terminal.EmitOutput("after-resync"u8.ToArray()); // live delivery resumes
-		Assert.Equal(2, h.Bridge.PostedEventsNamed("output").Count);
-	}
-
-	[Fact]
-	public void ReplayedScrollback_IsFlaggedReplay_LiveOutputIsNot() {
-		using var h = new Harness("shell", withScrollback: true);
-		h.Controller.OnReady(80, 24);
-		// A device query the child once sent (answered by the then-live client) lands in the scrollback log.
-		h.Launcher.Terminal!.EmitOutput("\x1b[6n"u8.ToArray());
-
-		h.Controller.OnReady(80, 24); // reattach: the log replays the query bytes
-
-		var outputs = h.Bridge.PostedEventsNamed("output");
-		Assert.Equal(2, outputs.Count);
-		// Live output is false; the replayed chunk is true so the page suppresses xterm's re-answer
-		// (which would otherwise hit the child as input).
-		Assert.False(outputs[0].GetProperty("replay").GetBoolean());
-		Assert.True(outputs[1].GetProperty("replay").GetBoolean());
-		Assert.Contains("\x1b[6n", DecodeData(outputs[1]));
-	}
-
-	[Fact]
-	public void PaneWithScrollback_ResetsThePaneWithoutRespawn() {
-		using var h = new Harness("shell", withScrollback: true);
-		h.Controller.OnReady(80, 24);
-
+		terminal.EmitOutput("two"u8.ToArray());
 		h.Controller.ResyncPane();
+		terminal.EmitOutput("three"u8.ToArray());
 
-		var reset = Assert.Single(h.Bridge.PostedEventsNamed("reset"));
-		Assert.False(reset.GetProperty("respawn").GetBoolean()); // the child kept running: clear, don't reset modes
-		Assert.Empty(h.Launcher.Terminal!.Resizes); // the replay+nudge comes from the page's term-ready reply
+		Assert.Equal(["one", "onetwo"], h.Bridge.PostedEventsNamed("snapshot").Select(DecodeData));
+		Assert.Equal(["one", "two", "three"], h.Bridge.PostedEventsNamed("output").Select(DecodeData));
+		Assert.Empty(h.Bridge.PostedEventsNamed("reset"));
+		Assert.Same(terminal, h.Launcher.Terminal);
 	}
 
 	private static string DecodeData(System.Text.Json.JsonElement message) =>
@@ -102,7 +59,7 @@ public sealed class TerminalControllerResyncTests {
 
 		var posted = h.Bridge.Posted.ToList();
 		int output = posted.FindIndex(message => message.Contains(Convert.ToBase64String("bye"u8), StringComparison.Ordinal));
-		int reset = posted.FindIndex(message => message.Contains("respawn", StringComparison.Ordinal));
+		int reset = posted.FindIndex(message => message.Contains("\"reset\"", StringComparison.Ordinal));
 		Assert.InRange(output, 0, reset - 1);
 	}
 

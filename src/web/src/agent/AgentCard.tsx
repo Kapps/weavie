@@ -9,6 +9,8 @@ export function AgentCard(props: {
   label: string;
   /** A head richer than the label, such as a finding's id over its sentence. */
   title: JSX.Element | null;
+  /** Additional header content positioned by the card's skin. */
+  subtitle?: JSX.Element;
   /** The skin: the class a kind of card styles itself by. */
   class: string;
   collapsed: boolean;
@@ -78,6 +80,7 @@ export function AgentCard(props: {
           </button>
         </Show>
         {props.actions}
+        {props.subtitle}
       </div>
       <CollapsibleCardContent collapsed={props.headOnly}>
         <div class="agent-card-body">

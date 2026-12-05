@@ -42,6 +42,13 @@ export interface ReviewFileDiff {
   revision: string | null;
 }
 
+/** One change to a review: its file list, and the diffs of the files the change touched. */
+export interface ReviewChange {
+  label: string;
+  files: ReviewFile[];
+  diffs: ReviewFileDiff[];
+}
+
 /** A 1-based inclusive line range of a file's live model. */
 export interface LineSpan {
   start: number;
@@ -148,6 +155,8 @@ interface MutableReviewBoard extends SessionReviewBoard {
   entries: Map<string, ReviewEntry>;
   /** The review's files as the host lists them, by path. */
   listed: ReviewFile[];
+  /** Each file's index in `files`, by normalized path. */
+  positions: Map<string, number>;
   chapterBoard: ChapterBoard;
   revision: Accessor<number>;
   touch(): void;
@@ -164,7 +173,10 @@ export interface ReviewStore {
   board(session: ClientSession): SessionReviewBoard;
   restore(session: ClientSession, resume: ReviewResume): void;
   select(session: ClientSession | null): void;
-  setFiles(session: ClientSession, files: ReviewFile[], label: string): SessionReviewBoard;
+  /** Applies one review change as one notification and one save. */
+  apply(session: ClientSession, change: ReviewChange): SessionReviewBoard;
+  /** The index of `path` in the board's files, or -1. */
+  position(session: ClientSession, path: string): number;
   /** Takes the host's order, plan and plan status. */
   setChapters(session: ClientSession, chapters: ReviewChaptersState): SessionReviewBoard;
   /** Shows a plan that was waiting for the reader. */
@@ -173,7 +185,6 @@ export interface ReviewStore {
   noteScroll(session: ClientSession): void;
   /** Puts the chapter holding `path`, or chapter `id`, on screen in One Chapter order. */
   showChapter(session: ClientSession, target: { id: number } | { path: string }): void;
-  setDiff(session: ClientSession, diff: ReviewFileDiff): SessionReviewBoard;
   /** The diff last pushed for `path`, or null when the file shows no review. */
   diffFor(session: ClientSession, path: string): ReviewFileDiff | null;
   setHistory(session: ClientSession, history: ReviewHistory): SessionReviewBoard;
@@ -219,6 +230,7 @@ export function createReviewStore(
       touch: () => setRevision((value) => value + 1),
       entries: new Map(),
       listed: [],
+      positions: new Map(),
       chapterBoard: newChapterBoard(),
       files: [],
       shown: [],
@@ -286,6 +298,11 @@ export function createReviewStore(
     state.files = arranged.files;
     state.shown = arranged.shown;
     state.chapters = arranged.chapters;
+    state.positions = new Map(
+      untrack(() =>
+        arranged.files.map((file, index) => [normalizePath(file.summary().path), index]),
+      ),
+    );
   };
 
   const save = (session: ClientSession, state: MutableReviewBoard): void => {
@@ -372,30 +389,32 @@ export function createReviewStore(
     publish(session, state);
   };
 
-  const setFiles = (
+  const apply = (
     session: ClientSession,
-    files: ReviewFile[],
-    label: string,
+    { label, files, diffs }: ReviewChange,
   ): SessionReviewBoard => {
     const state = board(session);
-    const live = new Set(files.map((file) => normalizePath(file.path)));
-    for (const key of state.entries.keys()) {
-      if (!live.has(key)) {
-        state.entries.delete(key);
-      }
-    }
-    // One notification for the whole list, not one per file a reader of every summary would rerun on.
+    // One notification for the whole change, not one per file a reader of every file would rerun on.
     batch(() => {
+      for (const diff of diffs) setDiff(state, diff);
+      const live = new Set(files.map((file) => normalizePath(file.path)));
+      for (const key of state.entries.keys()) {
+        if (!live.has(key)) {
+          state.entries.delete(key);
+        }
+      }
       state.listed = files;
       arrange(state);
       state.label = label;
       state.added = files.reduce((total, file) => total + file.added, 0);
       state.removed = files.reduce((total, file) => total + file.removed, 0);
-      if (files.length === 0) save(session, state);
+      if (diffs.length > 0 || files.length === 0) save(session, state);
       publish(session, state);
     });
     return state;
   };
+  const position = (session: ClientSession, path: string): number =>
+    board(session).positions.get(normalizePath(path)) ?? -1;
 
   const rearrange = (
     session: ClientSession,
@@ -424,9 +443,7 @@ export function createReviewStore(
       "id" in target
         ? target.id
         : state.chapters.find((group) =>
-            group.files.some(
-              (file) => normalizePath(file.summary().path) === normalizePath(target.path),
-            ),
+            group.files.includes(state.files[position(session, target.path)]!),
           )?.id;
     if (id !== undefined && id !== state.chapterBoard.shown) {
       rearrange(session, (chapters) => {
@@ -435,8 +452,7 @@ export function createReviewStore(
     }
   };
 
-  const setDiff = (session: ClientSession, diff: ReviewFileDiff): SessionReviewBoard => {
-    const state = board(session);
+  const setDiff = (state: MutableReviewBoard, diff: ReviewFileDiff): void => {
     const entry = ensureEntry(state, diff.path, diff.revision === null);
     const pending = isPending(diff);
     entry.diff = isFullyAccepted(diff) && diff.rejected.length === 0 ? null : diff;
@@ -457,8 +473,6 @@ export function createReviewStore(
     }
     entry.pending = pending;
     entry.touch?.();
-    save(session, state);
-    return state;
   };
 
   const diffFor = (session: ClientSession, path: string): ReviewFileDiff | null =>
@@ -510,6 +524,7 @@ export function createReviewStore(
     const state = board(session);
     state.entries.clear();
     state.listed = [];
+    state.positions = new Map();
     state.files = [];
     state.shown = [];
     state.chapters = [];
@@ -540,12 +555,12 @@ export function createReviewStore(
     board,
     restore,
     select,
-    setFiles,
+    apply,
+    position,
     setChapters,
     showReadyChapters,
     noteScroll,
     showChapter,
-    setDiff,
     diffFor,
     setHistory,
     setFileCollapsed,

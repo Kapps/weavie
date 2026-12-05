@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { type AgentPane, agentTurns, test, wheelUp } from "./harness/agent-pane";
+import { type AgentPane, agentTurns, iPhone, test, wheelUp } from "./harness/agent-pane";
 import { frames } from "./harness/render-budget";
 import { expectNotchesPassNoRow, wrappedTable } from "./harness/table-wheel";
 
@@ -120,6 +120,49 @@ test("findings arriving while one is read move nothing, and a steer marks the ne
   await expect(card.locator(".agent-finding-dot.unseen")).toHaveCount(9);
 });
 
+test.describe("finding navigation on a phone", () => {
+  test.use(iPhone);
+
+  test("the selected dot and labels stay visible when the phone narrows", async ({
+    page,
+    openPanes,
+  }) => {
+    const pane = await openPanes({ narrow: [] });
+    await page.getByRole("button", { name: "Agent", exact: true }).tap();
+    for (let n = 1; n <= 20; n++) pin(pane, `finding-${n}`, {});
+    pane.host.publishAgentPane(pane.session.address, {
+      ...turn,
+      type: "item-completed",
+      itemType: "findingUpdate",
+      itemId: "update",
+      blockId: "finding-20",
+    });
+    const card = pane.body.locator(".agent-finding");
+    const count = card.locator(".agent-finding-count");
+    const next = card.getByRole("button", { name: "Next Finding", exact: true });
+    await expect(count).toHaveText("1 of 20");
+    await page.setViewportSize({ width: 680, height: 390 });
+    const current = card.locator(".agent-finding-dot.current");
+    await card.getByRole("button", { name: /^Finding 20:/ }).tap();
+    await expect(count).toHaveText("20 of 20");
+    await expect(current).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 360, height: 844 });
+    await expect(current).toBeInViewport({ ratio: 1 });
+    await card.getByRole("button", { name: "Previous Finding", exact: true }).tap();
+    await expect(count).toHaveText("19 of 20");
+    await expect(current).toBeInViewport({ ratio: 1 });
+    await next.tap();
+    await expect(count).toHaveText("20 of 20");
+    await expect(card.locator(".agent-finding-updated-mark")).toBeInViewport({ ratio: 1 });
+    await expect(current).toBeInViewport({ ratio: 1 });
+    for (const selector of [".agent-entry-label", ".agent-finding-id", ".agent-finding-count"]) {
+      const label = card.locator(selector);
+      await expect(label).toBeInViewport({ ratio: 1 });
+      expect((await label.boundingBox())!.width).toBeGreaterThan(0);
+    }
+  });
+});
+
 test("showing a taller finding keeps the card's top where the reader sees it", async ({
   page,
   openPanes,
@@ -174,6 +217,12 @@ test("a finding's table fills more of a tall pane, and a large wheel notch passe
   pin(pane, "evidence", { table: { replacementCount: 0, firstRowId: 0, ...wrappedTable(40) } });
   const body = pane.body.locator(".agent-table-body");
   await expect(body.locator(".agent-table-row").first()).toBeVisible();
+  const paneHeight = await page
+    .locator(".agent-surface")
+    .evaluate((element) => element.clientHeight);
+  expect(
+    await body.evaluate((element) => parseFloat(getComputedStyle(element).maxHeight)),
+  ).toBeCloseTo(paneHeight * 0.85, 0);
   expect(await body.evaluate((element) => element.clientHeight)).toBeGreaterThan(270);
   await expectNotchesPassNoRow(page, body);
 });

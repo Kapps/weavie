@@ -9,7 +9,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   an accent edge and a Finding label beside the shown finding's id. It shows one finding at a time. With two or
   more, the label line reads "n of m", and a dot per finding sits with the card's buttons: the shown one in the
   accent colour, one never shown marked new, and the first finding after each steer ringed. ‹ and › step through
-  them, faded at the first and last; pressing a dot shows its finding. The card is always open.
+  them, faded at the first and last; pressing a dot shows its finding. The dots, arrows, Play and Comment
+  share the label row. The title wraps across the card below it. The card is always open.
 - **A turn** for this is everything between two prompts of the user's: a steer, or a message from another
   session, does not start a new card. A side conversation groups its own findings by its own turns.
 - **Reading while the agent works.** A finding that arrives adds a dot and changes nothing else: the shown finding,

@@ -88,9 +88,10 @@ export function AgentFindingsCard(props: {
     );
   };
   const title = () => memberTitle(row());
+  const findingId = () => (row().findingUpdate ?? row().block)?.id;
   // What a comment is about: the finding shown, by name, over the words highlighted in it, if any.
   const about = (excerpt: string | null): AgentSelection => {
-    const name = `Finding "${title()}" (${(row().findingUpdate ?? row().block)?.id})`;
+    const name = `Finding "${title()}" (${findingId()})`;
     return excerpt === null
       ? { label: selectionLabel(title()), text: name }
       : { label: selectionLabel(excerpt), text: `${name}\n\n${excerpt}` };
@@ -174,24 +175,24 @@ export function AgentFindingsCard(props: {
     <AgentCard
       label={title()}
       title={
-        <span class="agent-finding-main">
-          <span class="agent-finding-labels">
-            <span class="agent-entry-label">
-              {row().findingUpdate ? "Finding updated" : "Finding"}
-            </span>
-            <span class="agent-finding-id">{(row().findingUpdate ?? row().block)?.id}</span>
-            <Show when={rows().length > 1}>
-              <span class="agent-finding-count" aria-live="polite">
-                {index() + 1} of {rows().length}
-              </span>
-            </Show>
-            <Show when={updated()}>
-              <span class="agent-finding-updated-mark">Updated</span>
-            </Show>
+        <span class="agent-finding-labels">
+          <span class="agent-entry-label">
+            {row().findingUpdate ? "Finding updated" : "Finding"}
           </span>
-          <span class="agent-finding-title">{title()}</span>
+          <span class="agent-finding-id" title={findingId()}>
+            {findingId()}
+          </span>
+          <Show when={rows().length > 1}>
+            <span class="agent-finding-count" aria-live="polite">
+              {index() + 1} of {rows().length}
+            </span>
+          </Show>
+          <Show when={updated()}>
+            <span class="agent-finding-updated-mark">Updated</span>
+          </Show>
         </span>
       }
+      subtitle={<span class="agent-finding-title">{title()}</span>}
       class="agent-entry agent-finding"
       collapsed={false}
       headOnly={body() === undefined}
@@ -199,7 +200,25 @@ export function AgentFindingsCard(props: {
       wrapLabel={true}
       meta={
         <Show when={rows().length > 1}>
-          <span class="agent-finding-dots">
+          <span
+            class="agent-finding-dots"
+            ref={(strip) => {
+              createEffect(() => {
+                const dot = strip.children[index()] as HTMLButtonElement | undefined;
+                if (!dot) return;
+                // Dot spacing is fixed. Measure its center once the strip has layout.
+                let center: number | undefined;
+                const resize = new ResizeObserver(([entry]) => {
+                  const width = entry!.borderBoxSize[0]!.inlineSize;
+                  if (width === 0) return;
+                  center ??= dot.offsetLeft + dot.offsetWidth / 2;
+                  strip.scrollLeft = center - width / 2;
+                });
+                resize.observe(strip);
+                onCleanup(() => resize.disconnect());
+              });
+            }}
+          >
             <For each={rows()}>
               {(member, at) => (
                 <button

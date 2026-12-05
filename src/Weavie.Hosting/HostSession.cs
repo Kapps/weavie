@@ -296,6 +296,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 		WireMessages(owner.InputFrozen, owner.AcceptTerminalInput);
 		WireWorkflowHold();
 		WireWorkflowConversations();
+		WireWorkflowHandOff();
 		Workflow.Activate();
 	}
 

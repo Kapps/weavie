@@ -147,6 +147,19 @@ public sealed class SessionChangeTrackerReviewSourceTests {
 	}
 
 	[Fact]
+	public void EmptyListingChecksChangesThatArrivedDuringTheGitRead() {
+		var tracker = Reviewing();
+		var request = tracker.BeginReviewRequest();
+		_files.WriteAllText(File, "a\nspace\nb\n");
+		Assert.True(tracker.RefreshReviewPath(Review, File));
+
+		Assert.Equal(EmptyReviewListing.FilesChanged, tracker.FinishEmptyListing(Review, request));
+		Assert.Equal(Review, tracker.Review);
+		Assert.Equal(EmptyReviewListing.Closed, tracker.FinishEmptyListing(Review, request));
+		Assert.Null(tracker.Review);
+	}
+
+	[Fact]
 	public void JoinsRecordedWhileARequestIsPending_AreReturnedByReplace() {
 		var tracker = Reviewing();
 		var relist = tracker.BeginRelist(Review)!;

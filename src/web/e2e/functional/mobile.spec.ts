@@ -795,46 +795,64 @@ test("a findings card's swipe yields to a table, to another step and to a swipe 
   await expect(title).toHaveText("Finding two");
 });
 
-test("a finding that arrives while a swiped card slides leaves the slide alone", async ({
-  page,
-  weavie,
-}) => {
-  await startFakeAcpSession(page, "Start", "bug/swipe-arrival");
-  const surface = page.locator(".agent-surface");
-  await expect(surface).toContainText("echo: Start");
-  const signal = (name: string): Promise<void> =>
-    writeFile(join(sessionWorktrees(weavie.workspace)[0]!, name), "");
-  const find = (id: string) => JSON.stringify({ id, title: `Finding ${id}` });
-  // The turn reports "one" and "two", and holds "three" until released.
-  await signal("hold-block");
-  await surface
-    .locator("[data-agent-composer] textarea")
-    .fill(`block-parallel:claude:pinFinding:${find("three")}\n${find("two")}\n${find("one")}`);
-  await surface.getByRole("button", { name: "Run", exact: true }).tap();
-  const card = surface.locator(".agent-finding");
-  const title = card.locator(".agent-finding-title:not([inert])");
-  const beside = card.locator(".agent-finding-title[inert]");
-  const dots = card.locator(".agent-finding-dot");
-  await expect(dots).toHaveCount(2);
-  await expect(title).toHaveText("Finding one");
+for (const during of ["drag", "slide"] as const) {
+  test(`a finding that arrives during a card's ${during} leaves the swipe alone`, async ({
+    page,
+    weavie,
+  }) => {
+    await startFakeAcpSession(page, "Start", "bug/swipe-arrival");
+    const surface = page.locator(".agent-surface");
+    await expect(surface).toContainText("echo: Start");
+    const signal = (name: string): Promise<void> =>
+      writeFile(join(sessionWorktrees(weavie.workspace)[0]!, name), "");
+    const find = (id: string) => JSON.stringify({ id, title: `Finding ${id}` });
+    // The turn reports "one" and "two", and holds "three" until released.
+    await signal("hold-block");
+    await surface
+      .locator("[data-agent-composer] textarea")
+      .fill(`block-parallel:claude:pinFinding:${find("three")}\n${find("two")}\n${find("one")}`);
+    await surface.getByRole("button", { name: "Run", exact: true }).tap();
+    const card = surface.locator(".agent-finding");
+    const title = card.locator(".agent-finding-title:not([inert])");
+    const beside = card.locator(".agent-finding-title[inert]");
+    const dots = card.locator(".agent-finding-dot");
+    await expect(dots).toHaveCount(2);
+    await expect(title).toHaveText("Finding one");
 
-  // The pane holds what arrives while a finger is down, so the finding arrives during the release slide.
-  await holdSlides(page);
-  await title.tap({ trial: true });
-  const box = (await title.boundingBox())!;
-  const finger = fingerFrom(page, box.x + box.width / 2, box.y + box.height / 2);
-  await finger("touchStart", 0, 0);
-  for (const dx of [-30, -60, -100]) await finger("touchMove", dx, 0);
-  await finger("touchEnd", -100, 0);
-  await expect(title).toHaveText("Finding two");
-  await signal("release-block");
-  await expect(dots).toHaveCount(3);
-  await expect(card).toHaveAttribute("data-swiping", "");
-  await expect(beside).toHaveText("Finding one");
-  await releaseSlides(page);
-  await expect(card).not.toHaveAttribute("data-swiping");
-  await expect(title).toHaveText("Finding two");
-});
+    const finger = await (async () => {
+      await title.tap({ trial: true });
+      const box = (await title.boundingBox())!;
+      return fingerFrom(page, box.x + box.width / 2, box.y + box.height / 2);
+    })();
+    const leftward = async (): Promise<void> => {
+      await finger("touchStart", 0, 0);
+      for (const dx of [-30, -60, -100]) await finger("touchMove", dx, 0);
+    };
+    if (during === "drag") {
+      // A pane that is following shows what arrives under a finger; one that is reading holds it until the lift.
+      await surface.getByRole("button", { name: "Jump to Latest" }).tap();
+      await leftward();
+      await expect(beside).toHaveText("Finding two");
+      await signal("release-block");
+      await expect(dots).toHaveCount(3);
+      await expect(card).toHaveAttribute("data-swiping", "");
+      await expect(beside).toHaveText("Finding two");
+      await finger("touchEnd", -100, 0);
+    } else {
+      await holdSlides(page);
+      await leftward();
+      await finger("touchEnd", -100, 0);
+      await expect(title).toHaveText("Finding two");
+      await signal("release-block");
+      await expect(dots).toHaveCount(3);
+      await expect(card).toHaveAttribute("data-swiping", "");
+      await expect(beside).toHaveText("Finding one");
+      await releaseSlides(page);
+    }
+    await expect(card).not.toHaveAttribute("data-swiping");
+    await expect(title).toHaveText("Finding two");
+  });
+}
 
 test("the composer sends and interrupts with the keyboard dismissed", async ({ page }) => {
   await startFakeAcpSession(page, "Start", "bug/blurred-send");

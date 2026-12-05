@@ -265,9 +265,25 @@ test("a BTW finding update wraps its title and keeps comments and evidence in it
 
   // Scrolled to first: a click's own scroll into view would close the actions it opens.
   const cell = update.locator(".agent-table-cell");
+  await page.evaluate(() => {
+    const sample=(why:string,e?:Event) => {
+      const cell=document.querySelector<HTMLElement>("[data-agent-aside] .agent-table-cell");
+      const sc=cell?.closest<HTMLElement>(".agent-transcript");
+      const el=e?.target as HTMLElement;
+      console.log("SELPROBE "+JSON.stringify([why,Math.round(performance.now()),el?.className,document.activeElement?.className,cell?.getBoundingClientRect().y,sc?.scrollTop,el?.scrollTop,document.querySelector(".selection-actions")!==null,document.querySelector("[data-agent-aside] button[aria-label=Stop]")!==null]));
+    };
+    for(const type of ["scroll","focusin","pointerdown","pointerup","click"]) document.addEventListener(type,e=>sample(type,e),true);
+    const initial = document.removeEventListener.bind(document);
+    document.removeEventListener = function(type,...args) {
+       if(type==="scroll" && document.querySelector(".selection-actions")) console.log("SELRELEASE "+new Error().stack);
+       return initial(type,...args);
+    };
+    sample("start");
+  });
+  page.on("console",msg=>{if(msg.text().startsWith("SEL")) console.log(msg.text());});
   await cell.scrollIntoViewIfNeeded();
   await cell.click();
-  await page.getByRole("button", { name: "Attach Selection to Prompt", exact: true }).click();
+  await page.getByRole("button", { name: "Attach Selection to Prompt", exact: true }).click({timeout:3000});
   const chips = aside.locator(".agent-attachment-selection");
   await expect(chips).toHaveCount(1);
   await expect(reply).toBeVisible();

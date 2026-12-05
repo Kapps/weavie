@@ -2,9 +2,11 @@
 
 Weavie is a code editor built around agents. It puts Claude Code, Codex, or any other ACP agent beside a real editor and terminal, so the agent can do the work while you still read, review, and change the code yourself.
 
-<img width="3403" height="1869" alt="Screenshot" src="https://github.com/user-attachments/assets/b37d3198-1fa4-4bc7-985a-1e27104b39a8" />
+<img alt="An agent turn beside the editor: the prompt, a finding open to its call path, and the result" src="docs/images/app.png" />
 
 ## Features
+
+<img align="right" width="220" alt="Weavie on a phone" src="docs/images/mobile.png" />
 
 - **Editor**: Monaco with LSP: completion, go to definition, refactoring, and test running. C#, JS/TS, Go, Python, and Rust work out of the box.
 - **Sessions**: each session is a git worktree with its own agent, terminal, and branch. Run several at once, across more than one repo.
@@ -23,6 +25,8 @@ Weavie is a code editor built around agents. It puts Claude Code, Codex, or any 
 - **Armed scripts**: the agent can leave a shell script on a timer, to watch CI for example. It uses no tokens and wakes the agent only when there's something to do.
 - **Agents that talk to each other**: a session can read and message your other sessions, or ask another model for a second opinion.
 - **Editor context**: the agent knows which file is open and what's selected, and can change settings, themes, and layout. "Make the semantic highlighting 20% darker" works.
+
+<img alt="A pull request read as chapters, with an agent warning, a pending comment, and a question answered inline" src="docs/images/review.png" />
 
 ## Current State
 

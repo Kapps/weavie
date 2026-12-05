@@ -4,14 +4,12 @@ namespace Weavie.Fakes;
 
 /// <summary>Answers and records inference requests staged by a test.</summary>
 internal static class ScriptedInference {
-	/// <summary>
-	/// Replaces <c>inference-receipt.txt</c> in <paramref name="directory"/> whole. Weavie runs inferences in parallel
-	/// (one model suggestion per workflow role), and two fakes writing the file in place collide on Windows.
-	/// </summary>
+	/// <summary>Publishes each complete query separately so concurrent inferences keep their own receipts.</summary>
 	public static async Task RecordAsync(string directory, string query) {
-		string staged = Path.Combine(directory, $"inference-receipt.{Environment.ProcessId}.tmp");
+		string id = Guid.NewGuid().ToString("N");
+		string staged = Path.Combine(directory, $"inference-receipt-{id}.tmp");
 		await File.WriteAllTextAsync(staged, query).ConfigureAwait(false);
-		File.Move(staged, Path.Combine(directory, "inference-receipt.txt"), true);
+		File.Move(staged, Path.Combine(directory, $"inference-receipt-{DateTime.UtcNow.Ticks:D19}-{id}.txt"));
 	}
 
 	/// <summary>Returns the staged response, or matches one of several distributions to the question's offered labels.</summary>

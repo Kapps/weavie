@@ -1,10 +1,10 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Locator, Page } from "@playwright/test";
-import { createAcpSession, reloadAcpProviders, submitAcpDraft } from "./acp-session";
-import { expect } from "./fixtures";
-import { sessionWorktrees } from "./git-workspace";
+import type { Locator } from "@playwright/test";
+import { submitAcpDraft } from "./acp-session";
+import { expect, test } from "./fixtures";
 import { fakeAcpProgram } from "./test-programs";
+import type { LaunchOptions } from "./weavie-host";
 
 /** Offers `tiny`, a workflow of the repository at `workspace` that needs no role, so any provider can start it. */
 export async function offerTinyWorkflow(workspace: string): Promise<void> {
@@ -15,34 +15,52 @@ export async function offerTinyWorkflow(workspace: string): Promise<void> {
   );
 }
 
-/** Installs the isolated workflow inference fake independently of the interactive agent. */
-export async function installWorkflowInference(page: Page, home: string): Promise<void> {
-  const path = join(home, ".weavie", "acp", "custom.json");
-  const registry = JSON.parse(await readFile(path, "utf8"));
-  registry.agents.push({
-    id: "workflow-acp",
-    name: "Workflow ACP inference",
-    command: fakeAcpProgram.command,
-    args: [...fakeAcpProgram.args, "inference", "workflow"],
-    env: {},
-  });
-  await writeFile(path, JSON.stringify(registry));
-  await reloadAcpProviders(page);
+type WorkflowProvider = "claude" | "workflow-acp";
+
+/** Sets up the session agent and its separate decision provider before the isolated host starts. */
+export function workflowProviders(
+  session: "claude" | "fake-acp",
+  inference: WorkflowProvider,
+): Pick<LaunchOptions, "inference" | "workspaceSeed"> {
+  return {
+    inference: inference === "claude" ? "workflow" : "disabled",
+    workspaceSeed: {
+      async run(_workspace, { home, env }) {
+        env.WEAVIE_AGENT_DEFAULTPROVIDER = session;
+        env.WEAVIE_INFERENCE_ENABLED = "true";
+        env.WEAVIE_INFERENCE_DEFAULTPROVIDER = inference;
+        if (inference !== "workflow-acp") return;
+        const path = join(home, ".weavie", "acp", "custom.json");
+        const registry = JSON.parse(await readFile(path, "utf8"));
+        registry.agents.push({
+          id: inference,
+          name: "Workflow ACP inference",
+          command: fakeAcpProgram.command,
+          args: [...fakeAcpProgram.args, "inference", "workflow"],
+          env: {},
+        });
+        await writeFile(path, JSON.stringify(registry));
+      },
+    },
+  };
 }
 
-/** Creates an interactive session with isolated workflow inference enabled. */
-export async function createWorkflowSession(
-  page: Page,
-  home: string,
-  workspace: string,
-  provider: string,
-) {
-  if (provider === "workflow-acp") await installWorkflowInference(page, home);
-  const surface = await createAcpSession(page, "workflow-test");
-  const worktree = sessionWorktrees(workspace)[0]!;
-  await workflowTool(surface, "setSetting", { key: "inference.enabled", value: true });
-  await workflowTool(surface, "setSetting", { key: "inference.defaultProvider", value: provider });
-  return { surface, worktree, run: surface.locator(".pane-head .pane-run") };
+export function workflowTest(provider: WorkflowProvider) {
+  return test.extend<{ workflow: { surface: Locator; worktree: string; run: Locator } }>({
+    ...workflowProviders("fake-acp", provider),
+    workflow: async ({ page, weavie }, use) => {
+      const surface = page.locator('[data-surface="structured-agent"]');
+      await expect(surface.locator("[data-agent-composer]")).toHaveAttribute(
+        "data-agent-controls-ready",
+        "true",
+      );
+      await use({
+        surface,
+        worktree: weavie.workspace,
+        run: surface.locator(".pane-head .pane-run"),
+      });
+    },
+  });
 }
 
 /** Calls a registry tool through the interactive fake agent and waits for its successful reply. */

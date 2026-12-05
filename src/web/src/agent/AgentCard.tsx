@@ -9,7 +9,7 @@ export function AgentCard(props: {
   label: string;
   /** A head richer than the label, such as a finding's id over its sentence. */
   title: JSX.Element | null;
-  /** Content on its own line below the header controls. */
+  /** Additional header content positioned by the card's skin. */
   subtitle?: JSX.Element;
   /** The skin: the class a kind of card styles itself by. */
   class: string;

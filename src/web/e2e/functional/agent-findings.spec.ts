@@ -6,7 +6,6 @@ import { expectRevealed, runCommand } from "../harness/actions";
 import { heardWords } from "../harness/agent-pane";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
-import { frames } from "../harness/render-budget";
 import { workflowTool } from "../harness/workflows";
 
 const pin = (title: string, detail?: string, change?: string): string =>
@@ -134,16 +133,13 @@ test("finding controls share the label row and stay in place when the title wrap
   const toolbar = card.locator(
     ".agent-finding-labels, .agent-finding-dot, .agent-card-head button svg",
   );
-  const positions = async () => {
-    // Measure after the transcript anchors the resized card.
-    await frames(page, 2);
-    return toolbar.evaluateAll((items) =>
+  const positions = () =>
+    toolbar.evaluateAll((items) =>
       items.map((item) => {
         const { x, y, width, height } = item.getBoundingClientRect();
         return { x: x + width / 2, y: y + height / 2, bottom: y + height };
       }),
     );
-  };
 
   await expect(title).toHaveText(short.title);
   await expect(toolbar).toHaveCount(7); // Label row, two dots, and four action icons
@@ -157,10 +153,10 @@ test("finding controls share the label row and stay in place when the title wrap
   await next.click();
   await expect(title).toHaveText(long.title);
   expect((await title.boundingBox())!.height).toBeGreaterThan(shortBox.height);
-  expect((await positions()).slice(1)).toEqual(controls);
+  await expect.poll(async () => (await positions()).slice(1)).toEqual(controls);
   await previous.click();
   await expect(title).toHaveText(short.title);
-  expect(await positions()).toEqual(before);
+  await expect.poll(positions).toEqual(before);
 });
 
 test("Alt+F puts the keys in the card: the arrows step findings and rows, and Ctrl+1 returns to the draft", async ({

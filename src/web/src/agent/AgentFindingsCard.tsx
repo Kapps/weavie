@@ -205,8 +205,17 @@ export function AgentFindingsCard(props: {
             ref={(strip) => {
               createEffect(() => {
                 const dot = strip.children[index()] as HTMLButtonElement | undefined;
-                if (dot)
-                  strip.scrollLeft = dot.offsetLeft - (strip.clientWidth - dot.offsetWidth) / 2;
+                if (!dot) return;
+                // Dot spacing is fixed. Measure its center once the strip has layout.
+                let center: number | undefined;
+                const resize = new ResizeObserver(([entry]) => {
+                  const width = entry!.borderBoxSize[0]!.inlineSize;
+                  if (width === 0) return;
+                  center ??= dot.offsetLeft + dot.offsetWidth / 2;
+                  strip.scrollLeft = center - width / 2;
+                });
+                resize.observe(strip);
+                onCleanup(() => resize.disconnect());
               });
             }}
           >

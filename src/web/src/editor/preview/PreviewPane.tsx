@@ -18,7 +18,7 @@ import HtmlPreview from "./HtmlPreview";
 import { hydrateMath, onMathReady } from "./math";
 import type { PreviewDocument } from "./preview-document";
 import { PreviewImages } from "./preview-images";
-import { registerPreviewPane } from "./preview-panes";
+import { previewReviewChanged, registerPreviewPane } from "./preview-panes";
 import { previewKindOf } from "./preview-registry";
 
 // Rendered-file overlay shown over the (still-mounted) Monaco host when the active file is in Preview mode.
@@ -123,6 +123,7 @@ function DocumentPreview(props: PreviewProps): JSX.Element {
       onCleanup(
         onMathReady(() => {
           review?.reparse();
+          previewReviewChanged();
           editor.render(props.content(), false);
         }),
       );

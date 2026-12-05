@@ -48,6 +48,9 @@ export function loadMath(): Promise<void> {
   return loading;
 }
 
+/** Whether maths is parsed now; what a document rendered before that holds is stale. */
+export const mathLoaded = (): boolean => loaded !== undefined;
+
 /** Whether `text` could hold maths: a dollar, or "math" after a fence marker. Sure of a no, not of a yes. */
 export const mayHoldMath = (text: string): boolean => /\$|[`~]{3}[ \t]*math/i.test(text);
 

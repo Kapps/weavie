@@ -147,18 +147,19 @@ test.describe("maths", () => {
 test.describe("an agent removing a document's only formula", () => {
   test.use({
     workspaceSeed: {
-      run: (workspace) => writeFile(join(workspace, "only.md"), "Text.\n\n$$\nx^2\n$$\n"),
+      run: (workspace) => writeFile(join(workspace, "only.md"), "Intro\n$$\nx^2\n$$\n\nAfter.\n"),
     },
-    fakeScript: { steps: appliedEdit("only.md", "Text.\n") },
+    fakeScript: { steps: appliedEdit("only.md", "Intro\n\nAfter.\n") },
   });
 
-  test("renders the removed formula when its removal is shown", async ({ page }) => {
+  // The formula sits right under a paragraph, so only the maths parser reads it as a block of its own.
+  test("marks the formula as removed and renders it when shown", async ({ page }) => {
     await expect(page.locator(".editor-empty-review")).toBeVisible({ timeout: 20_000 });
     await openFile(page, "only.md");
+    await expect(preview(page).locator(".wv-md-removed")).toBeVisible({ timeout: 15_000 });
+    await expect(preview(page).locator(".wv-md-changed")).toHaveCount(0);
     await preview(page).locator(".wv-md-removed .wv-md-bar").click();
-    await expect(preview(page).locator(".wv-md-removed-body .katex-display")).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(preview(page).locator(".wv-md-removed-body .katex-display")).toBeVisible();
   });
 });
 

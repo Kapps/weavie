@@ -17,6 +17,9 @@ const notify = (): void => {
   for (const listener of listeners) listener();
 };
 
+/** Has each inline diff group its changes again, as a pane's review reads its document differently now. */
+export const previewReviewChanged = notify;
+
 /** Mounts a pane; returns its unmount. */
 export function registerPreviewPane(pane: PreviewPaneHandle): () => void {
   panes.add(pane);

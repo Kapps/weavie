@@ -114,7 +114,9 @@ test("a turn's findings are one card that shows one at a time, and a later corre
   await expect(mark).toHaveCount(0);
 });
 
-test("finding navigation buttons stay in place when a title wraps", async ({ page }) => {
+test("finding controls share the label row and stay in place when the title wraps", async ({
+  page,
+}) => {
   const surface = await createAcpSession(page, "finding-navigation-layout");
   const short = { id: "short", title: "One line" };
   const long = {
@@ -129,23 +131,36 @@ test("finding navigation buttons stay in place when a title wraps", async ({ pag
   const title = card.locator(".agent-finding-title");
   const next = card.getByRole("button", { name: "Next Finding", exact: true });
   const previous = card.getByRole("button", { name: "Previous Finding", exact: true });
-  const buttons = async () => {
-    // The transcript's resize observer anchors the card after its header changes height.
+  const toolbar = card.locator(
+    ".agent-finding-labels, .agent-finding-dot, .agent-card-head button svg",
+  );
+  const positions = async () => {
+    // Measure after the transcript anchors the resized card.
     await frames(page, 2);
-    return Promise.all([previous.boundingBox(), next.boundingBox()]);
+    return toolbar.evaluateAll((items) =>
+      items.map((item) => {
+        const { x, y, width, height } = item.getBoundingClientRect();
+        return { x: x + width / 2, y: y + height / 2, bottom: y + height };
+      }),
+    );
   };
 
   await expect(title).toHaveText(short.title);
-  await expect(next).toBeVisible();
-  const height = (await title.boundingBox())!.height;
-  const before = await buttons();
+  await expect(toolbar).toHaveCount(7); // Label row, two dots, and four action icons
+  const before = await positions();
+  const [label, ...controls] = before;
+  for (const control of controls) expect(Math.abs(control.y - label!.y)).toBeLessThanOrEqual(1);
+  const shortBox = (await title.boundingBox())!;
+  expect(shortBox.y).toBeGreaterThanOrEqual(Math.max(...before.map((item) => item.bottom)));
+  expect(shortBox.x + shortBox.width).toBeGreaterThan(controls.at(-1)!.x);
+
   await next.click();
   await expect(title).toHaveText(long.title);
-  expect((await title.boundingBox())!.height).toBeGreaterThan(height);
-  expect(await buttons()).toEqual(before);
+  expect((await title.boundingBox())!.height).toBeGreaterThan(shortBox.height);
+  expect((await positions()).slice(1)).toEqual(controls);
   await previous.click();
   await expect(title).toHaveText(short.title);
-  expect(await buttons()).toEqual(before);
+  expect(await positions()).toEqual(before);
 });
 
 test("Alt+F puts the keys in the card: the arrows step findings and rows, and Ctrl+1 returns to the draft", async ({

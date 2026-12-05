@@ -120,6 +120,35 @@ test("findings arriving while one is read move nothing, and a steer marks the ne
   await expect(card.locator(".agent-finding-dot.unseen")).toHaveCount(9);
 });
 
+test("a narrow finding header keeps its labels and the selected dot visible", async ({
+  openPanes,
+}) => {
+  const pane = await openPanes({ narrow: [] });
+  for (let n = 1; n <= 20; n++) pin(pane, `finding-${n}`, {});
+  pane.host.publishAgentPane(pane.session.address, {
+    ...turn,
+    type: "item-completed",
+    itemType: "findingUpdate",
+    itemId: "update",
+    blockId: "finding-20",
+  });
+  const card = pane.body.locator(".agent-finding");
+  const next = card.getByRole("button", { name: "Next Finding", exact: true });
+  await expect(card.locator(".agent-finding-count")).toHaveText("1 of 20");
+  await card.evaluate((el: HTMLElement) => {
+    el.style.width = "360px";
+  });
+  for (let n = 1; n < 20; n++) await next.click();
+  await expect(card.locator(".agent-finding-count")).toHaveText("20 of 20");
+  await expect(card.locator(".agent-finding-updated-mark")).toBeInViewport({ ratio: 1 });
+  await expect(card.locator(".agent-finding-dot.current")).toBeInViewport({ ratio: 1 });
+  for (const selector of [".agent-entry-label", ".agent-finding-id"]) {
+    const label = card.locator(selector);
+    await expect(label).toBeInViewport({ ratio: 1 });
+    expect((await label.boundingBox())!.width).toBeGreaterThan(0);
+  }
+});
+
 test("showing a taller finding keeps the card's top where the reader sees it", async ({
   page,
   openPanes,

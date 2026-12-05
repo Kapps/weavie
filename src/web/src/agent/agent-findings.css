@@ -19,23 +19,24 @@
   outline: 1px solid var(--accent);
 }
 
-.agent-finding > .agent-card-head > .agent-card-toggle {
-  --row-pad: 8px;
+.agent-finding > .agent-card-head {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(min-content, 1fr) auto auto;
+  align-items: center;
+  --row-line: var(--font-chrome-line);
   --row-pad-x: 12px;
-  gap: 12px;
-  color: var(--fg);
-  font: inherit;
+}
+
+.agent-finding > .agent-card-head > .agent-card-toggle {
+  --row-pad: var(--row-pad-y);
+  --row-pad-x: inherit;
+  min-width: 0;
 }
 
 .agent-finding-title {
+  grid-column: 1 / -1;
+  padding: 0 var(--row-pad-x) 8px;
   overflow-wrap: anywhere;
-}
-
-.agent-finding-main {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-width: 0;
 }
 
 .agent-finding .agent-entry-label {
@@ -168,8 +169,11 @@
 
 .agent-finding-labels {
   display: flex;
-  gap: 10px;
+  gap: 6px;
   align-items: baseline;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
 }
 
 /* A card the agent changed since the user last spoke. */
@@ -180,8 +184,28 @@
 
 /* A finding's name: what a reply and an update row call it. */
 .agent-finding-id {
+  min-width: 3ch;
+  overflow: hidden;
   color: var(--dim);
   font: var(--font-chrome-mono);
+  text-overflow: ellipsis;
+}
+
+.agent-finding > .agent-card-head > .agent-card-meta {
+  display: grid;
+  grid-template-columns: minmax(16px, max-content) auto auto;
+  justify-self: end;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.agent-finding > .agent-card-head > .agent-card-meta:empty {
+  display: block;
+  padding: 0;
+}
+
+.agent-finding .agent-card-meta .ui-icon {
+  align-self: center;
 }
 
 .agent-finding .agent-card-meta > .ui-icon-button:not(:disabled):is(:hover, :focus-visible) {
@@ -201,13 +225,17 @@
 }
 
 .agent-finding-dots {
+  position: relative;
   display: inline-flex;
   gap: 5px;
   align-items: center;
-  margin-right: 4px;
+  padding: 0 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .agent-finding-dot {
+  flex: none;
   width: 8px;
   height: 8px;
   padding: 0;

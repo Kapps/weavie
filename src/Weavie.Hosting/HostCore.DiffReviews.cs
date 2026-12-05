@@ -12,6 +12,8 @@ namespace Weavie.Hosting;
 // "diff against <ref>" command; every start and re-list replaces the review with git's answer. See
 // docs/specs/review-state.md.
 public sealed partial class HostCore {
+	// More files than anyone reads in one review; past it the review isn't listed at all, so none is ever partial.
+	internal const int MaxReviewFiles = 999;
 
 	/// <summary>
 	/// Starts a "diff against &lt;ref&gt;" review on its owning session: resolves the ref, then lists the working tree
@@ -154,6 +156,11 @@ public sealed partial class HostCore {
 		try {
 			var git = new GitService();
 			var changes = await git.DiffWorktreeAsync(review.Worktree, review.MergeBase, ct).ConfigureAwait(false);
+			if (changes.Count > MaxReviewFiles) {
+				await InvokeForSessionAsync(() => RefuseOversizedReviewOnUi(session, review, changes.Count)).ConfigureAwait(false);
+				return Listed.NotReplaced;
+			}
+
 			var befores = await git
 				.ReadFilesAtRefsAsync(review.Worktree, [.. changes.Select(change => (review.MergeBase, change.Path))], ct)
 				.ConfigureAwait(false);
@@ -182,6 +189,14 @@ public sealed partial class HostCore {
 			// A failed listing settles what it set out to cover, so a persistent failure isn't retried in a loop.
 			if (!finished) session.ReviewListing.Finish(start, true);
 		}
+	}
+
+	// A review of the same source that grew past the limit closes; another open review is left alone.
+	private void RefuseOversizedReviewOnUi(HostSession session, ReviewContext review, int files) {
+		if (session.Changes.Review is { } open && open.SameSource(review) && session.Changes.RetireReview(open))
+			PushReviewActionToWeb(session, []);
+		Notify(session, "warn", $"{review.Label} changes {files:N0} files. Weavie reviews up to {MaxReviewFiles}"
+			+ (review.PrNumber > 0 ? "; open it on GitHub." : "."));
 	}
 
 	private IReadOnlyCollection<string>? ReplaceReviewOnUi(

@@ -62,6 +62,30 @@ public sealed class DiffAgainstTests {
 	}
 
 	[Fact]
+	public async Task AReviewPastTheFileLimit_IsRefusedWithAToast_AndAtTheLimitOpens() {
+		await using var host = await TestHost.StartAsync();
+		var session = host.SelectedSession;
+		// readme.txt stays unchanged, so the review is exactly the new files.
+		for (int i = 0; i < HostCore.MaxReviewFiles; i++) File.WriteAllText(Path.Combine(host.RepoRoot, $"f{i}.txt"), "new\n");
+		host.Bridge.Clear();
+
+		await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "HEAD" });
+		var opened = Assert.Single(host.Bridge.PostedEvents(session.Address, "review", "changes"));
+		Assert.Equal(HostCore.MaxReviewFiles, opened.GetProperty("files").GetArrayLength());
+
+		// One file more, listed again: the open review closes and says why, and never shows a partial list.
+		File.WriteAllText(Path.Combine(host.RepoRoot, "one-more.txt"), "new\n");
+		host.Bridge.Clear();
+		await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "HEAD" });
+
+		Assert.Null(session.Changes.Review);
+		Assert.Empty(host.Bridge.LastEvent(session.Address, "review", "changes")!.Value.GetProperty("files").EnumerateArray());
+		var toast = host.Bridge.LastEvent(session.Address, "notifications", "show")!.Value;
+		Assert.Equal("warn", toast.GetProperty("level").GetString());
+		Assert.Equal("vs HEAD changes 1,000 files. Weavie reviews up to 999.", toast.GetProperty("message").GetString());
+	}
+
+	[Fact]
 	public async Task AFailedReviewActionResendsTheReviewState() {
 		// The page fetches review texts by revision and waits on the next push for a superseded one, so an action
 		// that fails partway must push the review state again rather than leave a file calculating forever.

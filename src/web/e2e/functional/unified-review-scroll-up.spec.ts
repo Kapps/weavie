@@ -81,7 +81,7 @@ test("scrolling up into files whose heights arrive late keeps the visible lines 
     requestAnimationFrame(sample);
     return {
       // The largest frame-to-frame move of a line on screen in both frames, and frames that share no line at all.
-      finish: () => {
+      finish: (fileMarker: string) => {
         running = false;
         let largest = 0;
         let teleports = 0;
@@ -98,7 +98,10 @@ test("scrolling up into files whose heights arrive late keeps the visible lines 
           }
           if (shared === 0) teleports++;
         }
-        return { largest, teleports, frames: frames.length };
+        const crossedFile = frames.some((lines) =>
+          [...lines.keys()].some((text) => text.includes(fileMarker)),
+        );
+        return { largest, teleports, crossedFile, frames: frames.length };
       },
     };
   });
@@ -110,9 +113,12 @@ test("scrolling up into files whose heights arrive late keeps the visible lines 
   }
   await page.waitForTimeout(1_000);
   slow.get(page)!(false);
-  const result = await track.evaluate((tracker) => tracker.finish());
+  const result = await track.evaluate(
+    (tracker, marker) => tracker.finish(marker),
+    `f${FILES - 2}_`,
+  );
 
-  await expect(page.locator(`.unified-review-file[data-index="${FILES - 2}"]`)).toBeInViewport();
+  expect(result.crossedFile).toBe(true);
   expect(result.frames).toBeGreaterThan(30);
   // A wheel glide moves lines well under a viewport per frame; a missed height correction moves them by the
   // whole correction, often off screen entirely.

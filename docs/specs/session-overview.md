@@ -42,8 +42,8 @@ Git has no notion of a parent branch, so the base layers what is known, first ma
 3. The branch it was created from, when that is another branch it forked from off the default branch: as Weavie
    recorded it (`branch.<b>.weavie-parent`, written when a session branches from another session), else as git's
    reflog does (`branch: Created from X`, or for a branch created from `HEAD`, the branch HEAD then left).
-   When HEAD's merge-base with that branch's upstream (`X@{upstream}`) is newer than its merge-base with `X`, the
-   upstream is the base: a stacked branch that merged its parent's remote copy past a stale local ref compares with it.
+   Of `X` and its remote copies (`<remote>/X`), the base is the one leaving HEAD the fewest commits of its own: a
+   stacked branch that merged its parent's remote copy past a stale local ref compares with that copy.
 4. The remote's default branch (`origin/main` over a local `main` that may be far behind).
 
 Git config sections follow the branch through `git branch -m` and go with it on delete. VS Code and GitLens layer the

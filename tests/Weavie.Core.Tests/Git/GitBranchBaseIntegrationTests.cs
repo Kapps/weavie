@@ -83,7 +83,7 @@ public sealed class GitBranchBaseIntegrationTests : IDisposable {
 	}
 
 	[Fact]
-	public async Task StackedBranch_ComparesWithItsParentsUpstreamOnceItHasMergedIt() {
+	public async Task StackedBranch_ComparesWithItsParentsRemoteCopyOnceItHasMergedIt() {
 		Branch("feature-a", "main");
 		Branch("feature-b", "feature-a");
 		Commit("main", "m2");
@@ -91,6 +91,31 @@ public sealed class GitBranchBaseIntegrationTests : IDisposable {
 		_repo.Git("switch", "--quiet", "feature-b");
 		Assert.Equal("feature-a", await ParentAsync());
 
+		_repo.Git("merge", "--quiet", "--no-edit", "origin/feature-a");
+
+		Assert.Equal("origin/feature-a", await ParentAsync());
+	}
+
+	[Fact]
+	public async Task StackedBranch_OnAnUnpushedParentCommit_ComparesWithTheRemoteCopyItMerged() {
+		Branch("feature-a", "main");
+		Commit("main", "m2");
+		PublishWithMainMergedIn("feature-a");
+		Commit("feature-a", "a2");
+		Branch("feature-b", "feature-a");
+		_repo.Git("merge", "--quiet", "--no-edit", "origin/feature-a");
+
+		Assert.Equal("origin/feature-a", await ParentAsync());
+	}
+
+	[Fact]
+	public async Task RecordedParent_IsFollowedToTheRemoteCopyItMerged() {
+		Branch("feature-a", "main");
+		_repo.Git("switch", "--quiet", "-c", "feature-b", _repo.Git("rev-parse", "feature-a").Trim());
+		await _git.RecordParentBranchAsync(_repo.Path, "feature-b", "feature-a");
+		Commit("main", "m2");
+		PublishWithMainMergedIn("feature-a");
+		_repo.Git("switch", "--quiet", "feature-b");
 		_repo.Git("merge", "--quiet", "--no-edit", "origin/feature-a");
 
 		Assert.Equal("origin/feature-a", await ParentAsync());
@@ -193,13 +218,12 @@ public sealed class GitBranchBaseIntegrationTests : IDisposable {
 		Commit(name, name);
 	}
 
-	// Pushes branch with main merged in on the remote only, leaving the local branch behind its upstream.
+	// Publishes branch with main merged in on the remote only, leaving the local branch behind; no upstream is set,
+	// as for a plain `git push origin <branch>`.
 	private void PublishWithMainMergedIn(string branch) {
 		_repo.Git("switch", "--quiet", "--detach", branch);
 		_repo.Git("merge", "--quiet", "--no-edit", "main");
-		_repo.Git("remote", "add", "origin", _repo.Path);
 		_repo.Git("update-ref", $"refs/remotes/origin/{branch}", "HEAD");
-		_repo.Git("branch", "--quiet", "--set-upstream-to", $"origin/{branch}", branch);
 	}
 
 	private void Commit(string branch, string file) {

@@ -270,7 +270,8 @@ button.pane-run-block:hover {
   background: var(--busy);
 }
 
-.pane-run-block[data-state="needsYou"] {
+.pane-run-block[data-state="needsYou"],
+.pane-run[data-run-state="needsAnswer"] .pane-run-block[data-state="current"] {
   background: var(--warn);
 }
 

@@ -52,7 +52,7 @@ Each task is testable on its own. Host and wire tasks come before the client tas
 
 ## Finish
 
-- [ ] 22. Rewrite the remaining workflow e2e specs that assert the old header text or stage cards:
+- [x] 22. Rewrite the remaining workflow e2e specs that assert the old header text or stage cards:
   `new-session-workflow`, `workflow-agent`, `workflow-shared-documents`, `workflow-step-context`,
   `workflow-nested-stages`. (R9)
 - [ ] 23. Closing summary end to end in the rail spec, and replay time measured on a fifty-task run. (R7.6, design

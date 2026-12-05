@@ -55,11 +55,11 @@ test("the composer suggests a workflow during typing and starts it with the comp
   await inbox.getByRole("button", { name: "Start", exact: true }).click();
   await expect(inbox).toBeHidden();
   const surface = page.locator('[data-surface="structured-agent"]');
-  await expect(surface.locator(".pane-head .pane-run")).toHaveText("tiny · implement");
-  const turn = surface
-    .locator(".agent-entry-message.agent-tone-user")
-    .filter({ hasText: "Implement the task below." });
-  await expect(turn).toContainText(DRAFT);
+  await expect(surface.locator(".pane-head .pane-run")).toHaveText("implement");
+  // The run shows the prompt it was started with; its stage's own turn is never shown as a prompt.
+  const prompts = surface.locator(".agent-entry-message.agent-tone-user");
+  await expect(prompts.filter({ hasText: DRAFT })).toHaveCount(1);
+  await expect(prompts.filter({ hasText: "Implement the task below." })).toHaveCount(0);
   expect(await workflowReceipt(weavie.workspace)).toEqual(asked);
   await expect(surface.getByRole("img", { name: "Attached image" })).toHaveCount(1);
 
@@ -87,7 +87,7 @@ test("a short prompt started at once runs the workflow the start itself asks for
 
   await expect(inbox).toBeHidden();
   await expect(page.locator('[data-surface="structured-agent"] .pane-head .pane-run')).toHaveText(
-    "tiny · implement",
+    "implement",
   );
   expect((await workflowReceipt(weavie.workspace)).evidence).toEqual({
     prompt: "fix the header typo",
@@ -142,7 +142,7 @@ test("the composer asks for each role a workflow needs, suggests a model, and sa
   await inbox.getByRole("button", { name: "Start", exact: true }).click();
   await expect(inbox).toBeHidden();
   const surface = page.locator('[data-surface="structured-agent"]');
-  await expect(surface.locator(".pane-head .pane-run")).toHaveText("spec-driven · interview");
+  await expect(surface.locator(".pane-head .pane-run")).toHaveText("interview");
   await expect(surface.getByRole("button", { name: "Model Beta" })).toBeVisible();
   await expect(
     surface

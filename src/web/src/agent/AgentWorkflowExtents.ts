@@ -52,6 +52,10 @@ export class AgentWorkflowExtents {
       if (origin.purpose === "stage" && key !== null) this.stage(key, sequence, opened);
       this.current = origin.purpose === "summary" || origin.purpose === "notice" ? null : key;
       this.endsWithTurn = false;
+      // The run's own turn belongs to its visit, though the turn's start row came first and was given the one before.
+      const turnKey = paneTurnIdentity(message);
+      if (turnKey !== null && this.current !== null) this.turnVisits.set(turnKey, this.current);
+      else if (turnKey !== null) this.turnVisits.delete(turnKey);
     } else if (
       (message.type === runRow && message.run) ||
       (message.type === visitRow && message.visit)

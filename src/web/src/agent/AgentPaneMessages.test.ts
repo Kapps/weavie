@@ -1386,6 +1386,36 @@ describe("toAgentTranscript", () => {
       ]);
     });
 
+    it("gives a turn to the stage its own prompt names, though the turn's start row comes first", () => {
+      const started = (turnId: string) => ({ type: "turn-started", providerId: "acp", turnId });
+      const entries = toAgentTranscript([
+        run(),
+        visit(1, "review"),
+        started("1"),
+        kickoff("1", 1),
+        reply("1", "first pass"),
+        done("1"),
+        visit(3, "review"),
+        started("2"),
+        kickoff("2", 3),
+        reply("2", "second pass"),
+        done("2"),
+        started("3"),
+        kickoff("3", 0, "summary"),
+        reply("3", "summary"),
+      ]);
+
+      expect(
+        entries
+          .filter((entry) => entry.kind === "message")
+          .map((entry) => [entry.text, entry.visit]),
+      ).toEqual([
+        ["first pass", "r-1/1"],
+        ["second pass", "r-1/3"],
+        ["summary", undefined],
+      ]);
+    });
+
     it("keeps a question in its stage and gives the summary to no stage", () => {
       const entries = toAgentTranscript([
         run(),

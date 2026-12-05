@@ -19,7 +19,8 @@ const blockTitle = (name: string, outcome: string, state: string): string =>
   `${name} · ${outcome.length > 0 ? outcome : (standing[state] ?? state)}`;
 
 /** The stage the run stands at, as the bar names it beside its blocks. */
-function label(progress: SessionRunProgress): string {
+// `asking` is the run waiting on the user, which a question inside a group or task list leaves its block working for.
+function label(progress: SessionRunProgress, asking: boolean): string {
   if (progress.ended === "done") return "done";
   if (progress.ended === "cancelled") return "stopped";
   const at = progress.blocks.find(
@@ -30,7 +31,7 @@ function label(progress: SessionRunProgress): string {
   const task = at.tasks.findIndex((entry) => entry.state !== "done");
   const name =
     at.tasks.length > 0 && task >= 0 ? `${at.stage} ${task + 1}/${at.tasks.length}` : at.stage;
-  return at.state === "needsYou" ? `${name} · needs you` : name;
+  return at.state === "needsYou" || asking ? `${name} · needs you` : name;
 }
 
 // A block reached on the rail shows its stage's row when clicked, where the pane has a rail to show it on.
@@ -122,7 +123,9 @@ export function WorkflowRunStatus(props: {
                   )}
                 </For>
               </span>
-              <span class="pane-run-label">{label(progress())}</span>
+              <span class="pane-run-label">
+                {label(progress(), session().run?.state === "needsAnswer")}
+              </span>
             </span>
           )}
         </Show>

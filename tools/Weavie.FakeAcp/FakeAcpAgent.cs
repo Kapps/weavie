@@ -440,6 +440,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 			text = File.ReadAllText(staged);
 			File.Delete(staged);
 		}
+		text = RespondWhen(text);
 		// "hold-then:<prompt>" waits for the test's release-hold, then answers <prompt>, so a test can act while it waits.
 		if (text.StartsWith("hold-then:", StringComparison.Ordinal)) {
 			string release = Path.Combine(Environment.CurrentDirectory, "release-hold");
@@ -1505,6 +1506,26 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 	}
 
 	// The user's text: assistant-audience blocks are Weavie's context for the model, not the prompt.
+	// A test lists in respond-when the prompts to answer as others, as [{"contains": text, "with": prompt}]: the first
+	// entry a prompt contains answers it and is used up, so a test can script a conversation it can't type into.
+	private static readonly Lock RespondWhenGate = new();
+
+	private static string RespondWhen(string text) {
+		string rules = Path.Combine(Environment.CurrentDirectory, "respond-when");
+		lock (RespondWhenGate) {
+			if (!File.Exists(rules)) return text;
+			var entries = JsonNode.Parse(File.ReadAllText(rules))!.AsArray();
+			for (int i = 0; i < entries.Count; i++) {
+				if (!text.Contains(entries[i]!["contains"]!.GetValue<string>(), StringComparison.Ordinal)) continue;
+				string answer = entries[i]!["with"]!.GetValue<string>();
+				entries.RemoveAt(i);
+				File.WriteAllText(rules, entries.ToJsonString());
+				return answer;
+			}
+			return text;
+		}
+	}
+
 	private static string PromptText(JsonElement prompt) =>
 		string.Concat(TextBlocks(prompt, assistant: false).Where(text => !IsPreferences(text)));
 

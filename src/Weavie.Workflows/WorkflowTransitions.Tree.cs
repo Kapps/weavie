@@ -47,9 +47,12 @@ internal sealed partial class WorkflowTransitions {
 		frame = run.FrameOf(frame.Id)!;
 		if (frame.Parent.Length == 0) {
 			run = run with { Decision = null, Asked = null, PausedReason = null, Attempts = 0, Kickoff = null };
+			string finished = $"Workflow {definition.Id} finished." + (run.Note.Length == 0 ? "" : $" User feedback: {run.Note}");
+			if (definition.Summary is { } summary) return Send(run with { Phase = WorkflowPhase.Done, Note = "" },
+				WorkflowKickoff.Prompt(Join(finished, summary.Render(reference => ResolveValue(run, reference))))
+					with { Purpose = WorkflowKickoffPurpose.Summary });
 			if (OwedTo(run, null).Length > 0) return Send(run with { Phase = WorkflowPhase.Done, Note = "" },
-				WorkflowKickoff.Prompt($"Workflow {definition.Id} finished."
-					+ (run.Note.Length == 0 ? "" : $" User feedback: {run.Note}")));
+				WorkflowKickoff.Prompt(finished) with { Purpose = WorkflowKickoffPurpose.Notice });
 			return new WorkflowStep(
 				run with { Phase = WorkflowPhase.Done, Note = "", Kickoff = null },
 				[new WorkflowEffect.Notify($"Workflow {definition.Id} finished."

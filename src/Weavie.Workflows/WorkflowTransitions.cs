@@ -142,7 +142,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 
 		run = Cancelled(run with { Phase = WorkflowPhase.Cancelled, Decision = null, Asked = null, Note = "", Kickoff = null }, at);
 		return OwedTo(run, null).Length == 0 ? new WorkflowStep(run, [])
-			: Send(run, WorkflowKickoff.Prompt($"Workflow {run.WorkflowId} cancelled."), "");
+			: Send(run, WorkflowKickoff.Prompt($"Workflow {run.WorkflowId} cancelled.") with { Purpose = WorkflowKickoffPurpose.Notice }, "");
 	}
 
 	/// <summary>The run with <paramref name="turn"/> claimed: owed reports it carries delivered, its conversation used.</summary>
@@ -212,6 +212,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 	private static WorkflowKickoff StageTurn(WorkflowRun run, WorkflowFrame frame, WorkflowStage stage, WorkflowKickoff turn) {
 		var conversation = TurnConversation(frame, stage);
 		return turn with {
+			Visit = Leaf(run, stage.Id),
 			Conversation = conversation,
 			Continues = conversation is not null && Prompted(run, conversation),
 			CarriesPromptImages = (conversation is not null || !run.PromptImagesSent)

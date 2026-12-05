@@ -13,6 +13,10 @@ internal sealed partial class WorkflowTransitions {
 	private static WorkflowVisit? Find(WorkflowRun run, string stage, WorkflowVisitKind kind) =>
 		run.Visits.LastOrDefault(visit => visit.Stage == stage && visit.Kind == kind && IsOpen(visit));
 
+	// The open visit doing stage's work: its own, or its task's; 0 for a run with no visit log.
+	private static int Leaf(WorkflowRun run, string stage) =>
+		run.Visits.LastOrDefault(visit => visit.Stage == stage && IsOpen(visit) && visit.Kind is WorkflowVisitKind.Work or WorkflowVisitKind.Task)?.Id ?? 0;
+
 	// The visit of the group or task that record frame is the body of; 0 for the root, or for a run that began before
 	// runs kept visits and so has none.
 	private static int Holder(WorkflowRun run, WorkflowFrame frame) =>

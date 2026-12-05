@@ -14,7 +14,7 @@ Each task is testable on its own. Host and wire tasks come before the client tas
   (R1.5)
 - [x] 5. `summary` in the schema, reader and semantics, including the reference check. Test: `WorkflowReaderTests`,
   schema tests, `BuiltInWorkflowTests` unchanged. (R7.1, R7.2, R7.7)
-- [ ] 6. Kickoffs carry visit and purpose; the summary turn on reaching done; none on cancel or pause. Test:
+- [x] 6. Kickoffs carry visit and purpose; the summary turn on reaching done; none on cancel or pause. Test:
   `WorkflowTransitionsTests`, `WorkflowNestedTransitionsTests`. (R7.3 to R7.5)
 
 ## Host and wire (`src/Weavie.Core`, `src/Weavie.Hosting`)

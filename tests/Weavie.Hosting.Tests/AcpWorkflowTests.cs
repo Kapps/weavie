@@ -29,7 +29,7 @@ public sealed class AcpWorkflowTests {
 		fixture.Submit(kickoff.Text);
 
 		await fixture.WaitForMessageAsync(message =>
-			message.Text?.StartsWith("completeStage: Complete. The workflow is finished.", StringComparison.Ordinal) == true);
+			message.Text?.StartsWith("completeStage: Complete. The workflow is finished; end your turn now.", StringComparison.Ordinal) == true);
 		Assert.Equal(WorkflowPhase.Done, fixture.Workflow.Current!.Phase);
 		Assert.Equal("https://example.test/pull/7", fixture.Workflow.Current.Frames[0].Outputs["build"]["pr"].Render());
 		string log = Path.Combine(fixture.FakeAcpStateDirectory, "assistant-context.log");

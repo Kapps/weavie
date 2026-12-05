@@ -188,9 +188,34 @@ public sealed record WorkflowKickoff {
 	/// <summary>Whether the turn carries the images of the run's prompt.</summary>
 	public bool CarriesPromptImages { get; init; }
 
+	/// <summary>What the turn is for.</summary>
+	public WorkflowKickoffPurpose Purpose { get; init; }
+
+	/// <summary>The visit the turn belongs to, or 0 for a turn that belongs to none (the summary, a notice).</summary>
+	public int Visit { get; init; }
+
 	/// <summary>An ordinary prompt within the run's current stage.</summary>
 	public static WorkflowKickoff Prompt(string text) =>
 		new() { Id = 0, Conversation = null, Continues = false, Renews = null, Text = text, Command = "", Opens = "" };
+}
+
+/// <summary>What a turn the host owes the agent is for.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<WorkflowKickoffPurpose>))]
+public enum WorkflowKickoffPurpose {
+	/// <summary>Opens a stage's work, or continues it.</summary>
+	Stage,
+
+	/// <summary>Reopens a stage's work after an answer led back to it.</summary>
+	Revise,
+
+	/// <summary>Puts a decision to the user.</summary>
+	Question,
+
+	/// <summary>Asks for the closing summary of a finished run.</summary>
+	Summary,
+
+	/// <summary>Tells the agent the run finished or was cancelled.</summary>
+	Notice,
 }
 
 /// <summary>

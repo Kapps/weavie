@@ -201,6 +201,8 @@ public sealed partial class WorkflowRunner : IDisposable {
 
 			return _run!.Phase switch {
 				WorkflowPhase.Asking => $"Complete. {WorkflowStageBlock.PutToUser(_run, _definition!, _environment)}",
+				WorkflowPhase.Done when _run.Kickoff?.Purpose == WorkflowKickoffPurpose.Summary =>
+					"Complete. The workflow is finished; end your turn now. The next turn asks for its closing summary.",
 				WorkflowPhase.Done => "Complete. The workflow is finished.",
 				_ => "Complete. The next stage starts after this turn — end your turn now.",
 			};

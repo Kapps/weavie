@@ -79,7 +79,7 @@ internal sealed partial class WorkflowTransitions {
 		var kickoff = WorkflowKickoff.Prompt(
 			$"{answered} to \"{run.Asked?.Question ?? ""}\", so stage \"{stage.Id}\" continues."
 			+ (run.Note.Length == 0 ? "" : $" Feedback: {run.Note}")
-			+ $" Revise the work accordingly, then call {environment.Words.CompleteStage} again.");
+			+ $" Revise the work accordingly, then call {environment.Words.CompleteStage} again.") with { Purpose = WorkflowKickoffPurpose.Revise };
 		var revised = Send(run with { Phase = WorkflowPhase.Open, Decision = null, Asked = null, Attempts = 0, Note = "" }, StageTurn(run, scope, stage, kickoff));
 		return revised with { Effects = [new WorkflowEffect.ReviseStage(), .. revised.Effects] };
 	}
@@ -120,6 +120,9 @@ internal sealed partial class WorkflowTransitions {
 		string context = run.Decision == WorkflowDecisionKind.Then && Scope(run).Conversation is not null
 			? ReportText(run, definition.Stage(run.Stage), null, Scope(run), Scope(run).Outputs.GetValueOrDefault(run.Stage, []), run.Summary)
 			: "";
-		return Send(run, WorkflowKickoff.Prompt(Join(context, WorkflowStageBlock.PutToUser(run, definition, environment))));
+		return Send(run, WorkflowKickoff.Prompt(Join(context, WorkflowStageBlock.PutToUser(run, definition, environment))) with {
+			Purpose = WorkflowKickoffPurpose.Question,
+			Visit = Find(run, run.Stage, Kind(definition.Stage(run.Stage)))?.Id ?? 0,
+		});
 	}
 }

@@ -1,4 +1,4 @@
-// Shows the session's review hints in one editor binding: a margin badge, a line wash and an end-of-line pill per
+// Shows the session's review hints in one editor binding: a line wash and an end-of-line pill per
 // hint, anchored to the live buffer, plus the hint popover as a content widget that overlays code without moving it.
 
 import {
@@ -123,7 +123,6 @@ export function createReviewHints(
             options: {
               isWholeLine: true,
               className: `weavie-hint-line ${kind}`,
-              glyphMarginClassName: `weavie-hint-mark ${kind}`,
               stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
             },
           };
@@ -161,14 +160,10 @@ export function createReviewHints(
       }, HOVER_CLOSE_MS);
     };
     const hintAt = (event: monaco.editor.IEditorMouseEvent): PlacedHint | undefined => {
-      const element = event.target.element;
-      const pill = element?.closest<HTMLElement>(".weavie-hint-pill");
-      if (pill != null)
-        return placed().find((entry) => String(entry.hint.id) === pill.dataset.hintId);
-      const line = event.target.position?.lineNumber;
-      return element?.closest(".weavie-hint-mark") == null
+      const pill = event.target.element?.closest<HTMLElement>(".weavie-hint-pill");
+      return pill == null
         ? undefined
-        : placed().find((entry) => entry.line === line);
+        : placed().find((entry) => String(entry.hint.id) === pill.dataset.hintId);
     };
     const show = (entry: PlacedHint, pinned: boolean): void => {
       const open = owned();
@@ -190,8 +185,11 @@ export function createReviewHints(
       editor.onMouseDown((event) => {
         if (onPopover(event)) return;
         const entry = hintAt(event);
-        if (entry !== undefined) show(entry, true);
-        else if (owned() !== null) openHint(session, null);
+        if (entry !== undefined) {
+          // Pinning the hint leaves keyboard focus in the code.
+          event.event.preventDefault();
+          show(entry, true);
+        } else if (owned() !== null) openHint(session, null);
       }),
     ];
 

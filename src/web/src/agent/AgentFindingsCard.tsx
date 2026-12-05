@@ -85,9 +85,10 @@ export function AgentFindingsCard(props: {
   const memberTitle = (member: AgentTranscriptEntry): string =>
     recordOf(member)?.block.title ?? member.text ?? member.summary ?? "";
   const title = () => memberTitle(row());
+  const findingId = () => (row().findingUpdate ?? row().block)?.id;
   // What a comment is about: the finding shown, by name, over the words highlighted in it, if any.
   const about = (excerpt: string | null): AgentSelection => {
-    const name = `Finding "${title()}" (${(row().findingUpdate ?? row().block)?.id})`;
+    const name = `Finding "${title()}" (${findingId()})`;
     return excerpt === null
       ? { label: selectionLabel(title()), text: name }
       : { label: selectionLabel(excerpt), text: `${name}\n\n${excerpt}` };
@@ -168,6 +169,7 @@ export function AgentFindingsCard(props: {
     event.preventDefault();
     next.focus();
   };
+  const updated = () => agentPaneModel(props.session)?.findingUpdated(row()) ?? false;
   const body = (member: AgentTranscriptEntry) => {
     const block = recordOf(member)?.block;
     return block !== undefined && findingHasBody(member, block) ? block : undefined;
@@ -176,29 +178,33 @@ export function AgentFindingsCard(props: {
     <AgentCard
       label={title()}
       title={
+        <span class="agent-finding-labels">
+          <span class="agent-entry-label">
+            {row().findingUpdate ? "Finding updated" : "Finding"}
+          </span>
+          <span class="agent-finding-id" title={findingId()}>
+            {findingId()}
+          </span>
+          <Show when={rows().length > 1}>
+            <span class="agent-finding-count" aria-live="polite">
+              {index() + 1} of {rows().length}
+            </span>
+          </Show>
+          <Show when={updated()}>
+            <span class="agent-finding-updated-mark">Updated</span>
+          </Show>
+        </span>
+      }
+      subtitle={
         <span class="agent-finding-track">
           <For each={pages()}>
             {(member) => (
               <span
-                class="agent-finding-main agent-finding-page"
+                class="agent-finding-title agent-finding-page"
                 data-side={side(member)}
                 inert={member !== row()}
               >
-                <span class="agent-finding-labels">
-                  <span class="agent-entry-label">
-                    {member.findingUpdate ? "Finding updated" : "Finding"}
-                  </span>
-                  <span class="agent-finding-id">{(member.findingUpdate ?? member.block)?.id}</span>
-                  <Show when={rows().length > 1}>
-                    <span class="agent-finding-count" aria-hidden="true">
-                      {rows().indexOf(member) + 1} of {rows().length}
-                    </span>
-                  </Show>
-                  <Show when={agentPaneModel(props.session)?.findingUpdated(member)}>
-                    <span class="agent-finding-updated-mark">Updated</span>
-                  </Show>
-                </span>
-                <span class="agent-finding-title">{memberTitle(member)}</span>
+                {memberTitle(member)}
               </span>
             )}
           </For>

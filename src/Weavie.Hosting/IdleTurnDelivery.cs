@@ -55,9 +55,9 @@ internal sealed class IdleTurnDelivery<T>(
 		}
 	}
 
-	private void OnChanged(SessionStatus current) {
+	private void OnChanged(SessionStatusChange change) {
 		lock (_gate) _changedWhileSending |= _sending > 0;
-		TryDeliver(current);
+		TryDeliver(change.Next);
 	}
 
 	// Status changes fire under the agent's locks and callers queue under their own, so the send never runs inline.

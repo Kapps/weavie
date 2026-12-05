@@ -34,7 +34,7 @@ interface BlockSignals {
   views: Map<string, TableView>;
   // What the user did to a finding's row: which points are open, the frame picked in its call path, and the lines
   // loaded around each frame.
-  open: Map<string, Signal<boolean>>;
+  open: Map<string, Signal<readonly number[]>>;
   // Which member each findings card shows, and the finding rows the user has been shown.
   shown: Map<string, Signal<string | null>>;
   seen: Map<string, Signal<boolean>>;
@@ -148,9 +148,11 @@ function rowState<T>(rows: Map<string, Signal<T>> | undefined, key: string, init
 export const findingShown = (session: ClientSession, cardId: string): Signal<string | null> =>
   rowState(stores.get(session)?.shown, cardId, null);
 
-/** Whether point `pointKey` of one pin of a finding row is open. */
-export const findingPointOpen = (session: ClientSession, pointKey: string): Signal<boolean> =>
-  rowState(stores.get(session)?.open, `point:${pointKey}`, false);
+/** Indices of the open points in this pin of a finding. */
+export const findingOpenPoints = (
+  session: ClientSession,
+  pinKey: string,
+): Signal<readonly number[]> => rowState(stores.get(session)?.open, pinKey, []);
 
 /** Whether finding row `entryId` has been shown in its card. */
 export const findingSeen = (session: ClientSession, entryId: string): Signal<boolean> =>

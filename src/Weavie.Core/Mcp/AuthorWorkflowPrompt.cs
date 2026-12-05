@@ -63,7 +63,7 @@ public static class AuthorWorkflowPrompt {
 			   commands or conversation history. Shape outputs for the decisions that read them, and explicitly
 			   reference every needed file value. The model returns a choice with numeric confidence. Below
 			   `workflow.decisionConfidence`
-			   (default 0.8), refusal, failure, or an invalid answer asks the user. Model `if` and `then` may set
+			   (default 0.7), refusal, failure, or an invalid answer asks the user. Model `if` and `then` may set
 			   `confidence:` to override the threshold; user decisions cannot. No implicit `unsure` answer exists.
 			   Choice values may be a destination or `{ then: stage, description: "plain-text criteria" }`.
 			   The model sees only labels and descriptions, so describe every choice of a model decision

@@ -63,6 +63,7 @@ import {
   isFullyAccepted,
   isPending,
   type LineSpan,
+  type ReviewChange,
   type ReviewFile,
   type ReviewFileDiff,
   type ReviewFileView,
@@ -851,8 +852,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       });
   };
 
-  // Open a review file on its first change as a preview tab (so ← / → reuses one tab); re-requests its turn-diff
-  // so applied markers render even if the push was missed.
+  // Open a review file on its first change as a preview tab (so ← / → reuses one tab).
   const openReviewFile = (session: ClientSession, file: ReviewFile, line: number): void => {
     if (!isSelected(session)) {
       return;
@@ -864,16 +864,15 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     navigation.depart(session);
     showForReview(session, file.path);
     openFileFor(session, file.path, line, true, false, "navigation");
-    session.feature("review").publish("showFile", { path: file.path });
   };
 
   const reviewFileView = (
     session: ClientSession,
     path: string | undefined,
   ): ReviewFileView | undefined =>
-    reviews
-      .overviewFor(session)
-      .files.find((candidate) => path !== undefined && samePath(candidate.summary().path, path));
+    path === undefined
+      ? undefined
+      : reviews.overviewFor(session).files[reviews.position(session, path)];
 
   // Without a view state the review opens where it was.
   const showUnifiedReview = (
@@ -1001,7 +1000,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     reveal: (file: ReviewFile, line: number) => void,
   ): boolean => {
     const files = reviews.board(session).files;
-    const idx = files.findIndex((file) => samePath(file.summary().path, fromPath));
+    const idx = reviews.position(session, fromPath);
     for (let step = 1; step <= files.length; step++) {
       const candidate = files[(idx + step) % files.length]!;
       const summary = candidate.summary();
@@ -1141,9 +1140,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
           !isSelected(session)
         )
           return;
-        const file = reviews
-          .board(session)
-          .files.find((file) => samePath(file.summary().path, path));
+        const file = reviewFileView(session, path);
         if (file !== undefined) openReviewFile(session, file.summary(), line);
       };
     });
@@ -1212,21 +1209,22 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     reveal: (file: ReviewFile, line: number) => void,
   ): InlineDiffOptions => {
     const state = reviews.board(session);
-    const files = state.files.map((file) => file.summary());
-    const index = files.findIndex((file) => samePath(file.path, message.path));
+    const index = reviews.position(session, message.path);
+    // Resolved when the user navigates, against the review as it is then.
+    const step = (by: number): void => {
+      const files = reviews.board(session).files;
+      const from = reviews.position(session, message.path);
+      if (from === -1) return;
+      const file = files[(from + by + files.length) % files.length]!.summary();
+      reveal(file, file.line);
+    };
     const fileNavigation =
-      files.length > 1 && index !== -1
+      state.files.length > 1 && index !== -1
         ? {
-            onPrevFile: (): void => {
-              const file = files[(index - 1 + files.length) % files.length]!;
-              reveal(file, file.line);
-            },
-            onNextFile: (): void => {
-              const file = files[(index + 1) % files.length]!;
-              reveal(file, file.line);
-            },
+            onPrevFile: (): void => step(-1),
+            onNextFile: (): void => step(1),
             fileIndex: index + 1,
-            fileCount: files.length,
+            fileCount: state.files.length,
           }
         : {};
     return {
@@ -1310,23 +1308,20 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     commentProse?.refresh();
   };
 
-  const setReviewFilesFor = (session: ClientSession, files: ReviewFile[], label: string): void => {
-    if (canCloseReview(reviews.board(session)) && !canCloseReview({ files, label }))
+  const applyReviewFor = (session: ClientSession, change: ReviewChange): void => {
+    if (canCloseReview(reviews.board(session)) && !canCloseReview(change))
       void tabs.capture(session, REVIEW_TAB_KEY).close();
-    const state = reviews.setFiles(session, files, label);
+    const state = reviews.apply(session, change);
     reviewTexts.retain(
       session,
       state.files.flatMap((file) => file.diff() ?? []),
     );
     renderReviewState(session);
-  };
-
-  const setTurnDiffFor = (session: ClientSession, message: ReviewFileDiff): void => {
-    reviews.setDiff(session, message);
-    if (isSelected(session)) {
-      renderTurnDiff(session, message);
-      commentProse?.refresh();
-    }
+    if (!isSelected(session)) return;
+    // A file that just became fully kept holds no diff to render; it still moves the reader on.
+    for (const diff of change.diffs)
+      if (isFullyAccepted(diff) && reviews.diffFor(session, diff.path) === null)
+        renderTurnDiff(session, diff);
   };
 
   const resetReviewFor = (session: ClientSession): void => {
@@ -1475,10 +1470,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       onHostEditorEdit<{ path: string }>(session, "closeTab", ({ path }) =>
         tabs.capture(session, path).close(),
       ),
-      review.on<{ label: string; files: ReviewFile[] }>("changes", ({ label, files }) =>
-        setReviewFilesFor(session, files, label),
-      ),
-      review.on<ReviewFileDiff>("diff", (message) => setTurnDiffFor(session, message)),
+      review.on<ReviewChange>("changes", (change) => applyReviewFor(session, change)),
       review.on<ReviewChaptersState>("chapters", (chapters) => {
         reviews.setChapters(session, chapters);
         // The file navigator walks the new order; the diffs themselves are unchanged, so nothing is re-rendered.
@@ -1703,9 +1695,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
                     activeTabFor(session) !== tab
                   )
                     return;
-                  const file = reviews
-                    .board(session)
-                    .files.find((file) => samePath(file.summary().path, path));
+                  const file = reviewFileView(session, path);
                   if (file !== undefined) reveal(file.summary(), line);
                 };
               }),

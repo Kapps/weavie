@@ -3,7 +3,8 @@ using System.Globalization;
 namespace Weavie.Core.Git;
 
 // The ref a whole-branch review compares with. Git has no notion of a parent branch, so this layers what is known:
-// the user's own choice, the open PR's base, the parent Weavie recorded, git's reflog record, then the default branch.
+// the user's own choice, the open PR's base, the parent Weavie recorded, git's reflog record (or the remote copy of
+// it HEAD has merged most of), then the default branch.
 public sealed partial class GitService {
 	private const string CreatedFrom = "branch: Created from ";
 	private const string MovingFrom = "checkout: moving from ";
@@ -93,6 +94,7 @@ public sealed partial class GitService {
 			return preferred;
 		}
 
+		parent = await ClosestParentCopyAsync(directory, parent, ct).ConfigureAwait(false);
 		// Both branches may have merged the default branch in, so any of their merge-bases off it marks the fork.
 		var bases = await ReadAsync(directory, ["merge-base", "--all", parent, "HEAD"], ct).ConfigureAwait(false);
 		// Exit 1: no common history.
@@ -108,6 +110,32 @@ public sealed partial class GitService {
 
 		return preferred;
 	}
+
+	// The parent or a remote copy of it (refs/remotes/*/<parent>), whichever leaves HEAD the fewest commits of its own:
+	// a stacked branch that merged its parent's remote copy past a stale local ref is compared with what it merged.
+	private async Task<string> ClosestParentCopyAsync(string directory, string parent, CancellationToken ct) {
+		var copies = await ReadCheckedAsync(
+			directory, ["for-each-ref", "--format=%(refname:short)", $"{RemotesPrefix}*/{parent}"], ct).ConfigureAwait(false);
+		string[] remotes = Lines(copies.StdOut);
+		if (remotes.Length == 0) {
+			return parent;
+		}
+
+		string closest = parent;
+		long fewest = await CountOwnCommitsAsync(directory, parent, ct).ConfigureAwait(false);
+		foreach (string copy in remotes) {
+			long own = await CountOwnCommitsAsync(directory, copy, ct).ConfigureAwait(false);
+			if (own < fewest) {
+				(closest, fewest) = (copy, own);
+			}
+		}
+
+		return closest;
+	}
+
+	private async Task<long> CountOwnCommitsAsync(string directory, string reference, CancellationToken ct) =>
+		long.Parse((await ReadCheckedAsync(directory, ["rev-list", "--count", $"{reference}..HEAD", "--"], ct).ConfigureAwait(false))
+			.StdOut.Trim(), CultureInfo.InvariantCulture);
 
 	// Whether reference names a local or remote-tracking branch other than current or a remote copy of it.
 	private async Task<bool> IsOtherBranchAsync(string directory, string current, string reference, CancellationToken ct) {

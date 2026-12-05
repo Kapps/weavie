@@ -1445,6 +1445,7 @@ test.describe("ACP composer", () => {
         { path: "/workspace/one.ts", name: "one.ts", added: 7, removed: 1, line: 2 },
         { path: "/workspace/two.ts", name: "two.ts", added: 5, removed: 3, line: 4 },
       ],
+      diffs: [],
     });
     host.publishSession(agentSession.address, "git", "status", {
       branch: "main",
@@ -1480,7 +1481,11 @@ test.describe("ACP composer", () => {
     );
     expect(diffAgainst.payload).toMatchObject({ reference: "HEAD" });
 
-    host.publishSession(agentSession.address, "review", "changes", { label: "", files: [] });
+    host.publishSession(agentSession.address, "review", "changes", {
+      label: "",
+      files: [],
+      diffs: [],
+    });
     await expect(counts).toHaveText("+3/-8");
     host.publishSession(agentSession.address, "git", "status", {
       branch: "main",

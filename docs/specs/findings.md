@@ -9,7 +9,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   an accent edge and a Finding label beside the shown finding's id. It shows one finding at a time. With two or
   more, the label line reads "n of m", and a dot per finding sits with the card's buttons: the shown one in the
   accent colour, one never shown marked new, and the first finding after each steer ringed. ‹ and › step through
-  them, faded at the first and last; pressing a dot shows its finding. The card is always open.
+  them, faded at the first and last; pressing a dot shows its finding. The dots, arrows, Play and Comment
+  share the label row. The title wraps across the card below it. The card is always open.
 - **A turn** for this is everything between two prompts of the user's: a steer, or a message from another
   session, does not start a new card. A side conversation groups its own findings by its own turns.
 - **Reading while the agent works.** A finding that arrives adds a dot and changes nothing else: the shown finding,
@@ -22,7 +23,9 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 - **A point** is a row: its mark (unverified, gap or fix), its head in emphasis, and under it the first lines of
   its text, dimmed (`agent.findings.previewLines`, 1 by default; 0 shows the head alone). Pressing a row opens it
   in place to the whole text as the agent wrote it, its place (linked: a `path:line` opens the file there) and its
-  own points, nested up to three levels. Any number of rows can be open. Agent text is only ever drawn as text.
+  own points, nested up to three levels. Opening a point collapses the other points in that finding by default. Turn off
+  `agent.findings.collapseOtherPoints` to keep several open. Pressing an open point closes it. Agent text is only
+  ever drawn as text.
 - **A call path** is the code that runs, as numbered frames in the order it runs. A frame shows what runs there
   (its token), one sentence, its file and line, and a flag on the frame the finding turns on. The picked frame
   opens to the lines around it, its own line lit and its token marked, under its path, which opens the file at
@@ -38,12 +41,13 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 - **Touch.** A one-finger sideways swipe on a card steps its findings: leftward to the next, rightward to the
   previous. The card's title and body follow the finger with the neighbouring finding beside them, and on
   release slide the rest of the way, the card taking the new finding's height as it lands, or back when the
-  finger travelled under 48px. The card keeps its height while the finger is down. At the first or last finding
-  the content gives a third of the travel and springs back. With motion reduced the release does not slide. A
-  drag that sets off vertically scrolls the pane, as does a touch that lands while the pane is still coasting. A
-  swipe that starts in a table or other part that scrolls sideways, in a text field, or in the strip at either
-  screen edge the browser navigates history from, is left to that owner. Weavie's own back swipe does not start
-  on a card. ‹ ›, the dots and the keys step at once.
+  finger travelled under 48px. The card keeps its height while the finger is down, and its label row, dots and
+  buttons stay where they are. At the first or last finding the content gives a third of the travel and springs
+  back. With motion reduced the release does not slide. A drag that sets off vertically scrolls the pane, as
+  does a touch that lands while the pane is still coasting. A swipe that starts in a table or other part that
+  scrolls sideways, in a text field, or in the strip at either screen edge the browser navigates history from,
+  is left to that owner. Weavie's own back swipe does not start on a card. ‹ ›, the dots and the keys step at
+  once.
 - **Play** shows a finding, or a main-conversation reply labelled Results, one word at a time, in a band laid over
   the card's head (over the top of the reply for Results). The word sits at the card's centre, large, its fixation
   letter in the accent colour between two fixed marks; the rest of the card dims and nothing in the pane moves.

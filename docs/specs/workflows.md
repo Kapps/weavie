@@ -30,8 +30,8 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
   agent, which runs `weavie.workflow.answer` with the question's number.
 - **Decisions** — answered by the decision provider (`by: model`) or the user (`by: user`); a model `then` decision sees its
   question, the stage's outputs, and the agent's summary, and an `if` sees its question without them. A low-confidence, refused, failed, or invalid model answer, or a
-  `limit` reached, puts the same question to the user. The agent puts every question to the user, opening the main
-  item it is about unless `workflow.openReviewItem` is off.
+  `limit` reached, puts the same question to the user. The agent puts every question to the user with the asking stage
+  and where each answer leads, opening the main item it is about unless `workflow.openReviewItem` is off.
 - **UI** — the session list's status line shows `<stage> · <activity or run state>`; a run waiting on the user's
   reply or decision, or a paused run, sits under *Needs you*. The agent pane header shows `● <workflow> · <stage>`.
   Inside nested stages the stage is a path with each repeat's entry: `group 2/5 › review`.
@@ -404,13 +404,15 @@ flowchart LR
 `ModelWorkflowDecider` asks the decision service one choice question over the prepared evidence and returns the
 top label at its probability ([inference-providers.md](inference-providers.md)); it records how long each
 agent-answered decision took in the workspace's decision history. A decider returns an allowed choice and finite
-numeric confidence in `[0, 1]`, or refusal/failure. The engine validates the answer and compares confidence with the live `workflow.decisionConfidence` setting (default `0.8`),
+numeric confidence in `[0, 1]`, or refusal/failure. The engine validates the answer and compares confidence with the live `workflow.decisionConfidence` setting (default `0.7`),
 or the decision's optional `confidence:` override. Both model `if` and `then` support overrides; `by: user` rejects
 them. Each attempt captures its threshold before inference; changes affect subsequent attempts. Equality routes.
 The threshold is never included in the model prompt.
 
 Lower confidence, refusal, provider failure, invalid choice/confidence, or a reached `limit` puts the same question
-and choices to the user, with the reason. Low-confidence reasons include the value and threshold. Values are never
+and choices to the user, with the reason. Every question to the user tells the agent the asking stage and each choice's
+description with where it leads; a handed-over model question also says the workflow normally decides it and why it
+couldn't, and the agent opens with that reason in one line. Low-confidence reasons include the value and threshold. Values are never
 clamped. Failed or low-confidence attempts do not count as routed model answers. There is no implicit or reserved
 `unsure` answer: an explicitly declared label of that name behaves like any other choice.
 
@@ -505,7 +507,7 @@ Run state is distinct from session status: an idle session is not a finished tas
 | `running` | a stage is open and the agent is working |
 | `waiting-on-user` | a stage is open and the agent is idle |
 | `needs-answer` | a decision waits for the user's answer |
-| `watching` | a stage is open and the session is `Waiting` on background work |
+| `watching` | a stage is open and the session is `Waiting` on background work or the run's next turn |
 | `waiting-on-children` | a `workflow` stage awaits its `wait` condition |
 | `paused` | `workflow.maxStageAttempts` or `failStage` needs the user |
 | `stalled` | the agent process ended with a stage open |
@@ -558,7 +560,7 @@ rejected at one stage.
 | --- | --- |
 | `workflow.default` | workflow preselected in the new-session composer; per workspace, falling back to the user's |
 | `workflow.maxStageAttempts` | rejected completions before a run pauses |
-| `workflow.decisionConfidence` | live finite number in `[0, 1]`, default `0.8`; minimum confidence to advance unless the decision overrides it, and for the composer to apply a role-model suggestion |
+| `workflow.decisionConfidence` | live finite number in `[0, 1]`, default `0.7`; minimum confidence to advance unless the decision overrides it, and for the composer to apply a role-model suggestion |
 | `workflow.suggestionConfidence` | live finite number in `[0, 1]`, default `0.7`; confidence required to use a workflow or select No workflow in the new-session composer |
 | `workflow.openReviewItem` | the agent opens the main item a question to the user is about (default on) |
 
@@ -573,6 +575,10 @@ through `runPrompt`; "workflow" means only this feature.
 
 The shipped text is [`src/Weavie.Workflows/BuiltIn/basic-task.yaml`](../../src/Weavie.Workflows/BuiltIn/basic-task.yaml): change, review unless
 trivial, address and recheck, draft PR, a video when the change is one a user would notice, then watch the checks.
+Each review finding carries an id and a status of `open`, `fixed`, `rejected` or `deferred` with a short reason.
+Review and recheck report an `open` text output, the ids of the findings their decision is about or `none`, and the
+decision asks over that output, not review.md in the run's documents, which stays for people to read. `spec-driven`
+reviews the same way.
 
 ### ship-task
 

@@ -145,7 +145,8 @@ internal static class WorkflowReader {
 			return null;
 		}
 
-		if (!WorkflowTemplate.TryParse(Text(node), out var template, out string error)) {
+		// A folded YAML scalar (>) keeps its final newline, which would end every rendered question and prompt.
+		if (!WorkflowTemplate.TryParse(Text(node).TrimEnd(), out var template, out string error)) {
 			check.Add(path, error);
 			return null;
 		}

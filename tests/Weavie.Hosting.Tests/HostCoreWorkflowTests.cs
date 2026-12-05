@@ -42,7 +42,7 @@ public sealed class HostCoreWorkflowTests {
 		TempGitRepo.Run(repo, "commit", "-m", "flow");
 	}
 
-	private static void CommitPromptFlow(string repo) {
+	internal static void CommitPromptFlow(string repo) {
 		Directory.CreateDirectory(Path.Combine(repo, ".weavie", "workflows"));
 		File.WriteAllText(Path.Combine(repo, ".weavie", "workflows", "ask.yaml"), """
 			id: ask
@@ -126,7 +126,7 @@ public sealed class HostCoreWorkflowTests {
 
 	[Fact]
 	public async Task LowConfidenceAsksTheUserTheSameQuestion() {
-		var decisions = new DecisionStub("yes", 0.79);
+		var decisions = new DecisionStub("yes", 0.69);
 		await using var host = await StartAsync(decisions);
 		Assert.True((await host.CreateSessionAsync(new NewSessionRequest { Branch = "wf", Base = "main", AgentProviderId = "structured" })).Ok);
 		var session = host.Session("wf");
@@ -136,7 +136,7 @@ public sealed class HostCoreWorkflowTests {
 		session.Workflow.CompleteStage(Json("{}"), "s");
 
 		await WaitForRunLineAsync(host, session, line => line?.GetProperty("state").GetString() == "needsAnswer"
-			&& line.Value.GetProperty("reason").GetString() == "Is v1 polished? (the decision confidence 0.79 is below the required 0.8)");
+			&& line.Value.GetProperty("reason").GetString() == "Is v1 polished? (the decision confidence 0.69 is below the required 0.7)");
 		Assert.True((await host.InvokeCommandAsync("wf", CoreCommands.WorkflowAnswer,
 			new { run = run.Id, question = session.Workflow.Current!.Asked!.Id, choice = "yes" }, CancellationToken.None)).Ok);
 		await WaitForRunLineAsync(host, session, line => line is null);

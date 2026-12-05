@@ -7,7 +7,7 @@ namespace Weavie.Workflows;
 /// owner must perform. Nothing here touches files, threads, or the agent.
 /// </summary>
 internal sealed partial class WorkflowTransitions(WorkflowDefinition definition, WorkflowEnvironment environment) {
-	private const string Yes = "yes";
+	internal const string Yes = "yes";
 	private const string No = "no";
 
 	/// <summary>A new run of the definition from <paramref name="start"/>, entering its first stage.</summary>

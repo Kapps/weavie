@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-solid";
-import { For, type JSX, Show } from "solid-js";
+import { createEffect, For, type JSX, onCleanup, Show } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
 import { CommandIds } from "../commands/types";
@@ -38,11 +38,25 @@ export function AgentFindingSteps(props: {
   const unseen = (at: number) => unseenFindingRow(props.session, props.entry, at);
   return (
     <Show when={rows().length > 1}>
-      {/* The count each page shows is drawn again with its page; a reader hears it change here. */}
-      <span class="agent-finding-count-said" aria-live="polite">
-        {props.index + 1} of {rows().length}
-      </span>
-      <span class="agent-finding-dots">
+      <span
+        class="agent-finding-dots"
+        ref={(strip) => {
+          createEffect(() => {
+            const dot = strip.children[props.index] as HTMLButtonElement | undefined;
+            if (!dot) return;
+            // Dot spacing is fixed. Measure its center once the strip has layout.
+            let center: number | undefined;
+            const resize = new ResizeObserver(([entry]) => {
+              const width = entry!.borderBoxSize[0]!.inlineSize;
+              if (width === 0) return;
+              center ??= dot.offsetLeft + dot.offsetWidth / 2;
+              strip.scrollLeft = center - width / 2;
+            });
+            resize.observe(strip);
+            onCleanup(() => resize.disconnect());
+          });
+        }}
+      >
         <For each={rows()}>
           {(member, at) => (
             <button

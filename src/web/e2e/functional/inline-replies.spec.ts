@@ -2,14 +2,14 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { createAcpSession, setFakeAcpMode, submitAcpDraft } from "../harness/acp-session";
-import { clickIntoEditor, openFile, runCommand } from "../harness/actions";
+import { clickIntoEditor, openFile, pressDocumentStart, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { workflowTool } from "../harness/workflows";
 
 async function askAboutLine(page: Page, line: number, question: string): Promise<void> {
   await clickIntoEditor(page);
-  await page.keyboard.press("ControlOrMeta+Home");
+  await pressDocumentStart(page);
   for (let step = 1; step < line; step += 1) await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Shift+End");
   await page.getByRole("button", { name: "Comment on Selection", exact: true }).click();
@@ -81,7 +81,7 @@ test("an inline reply follows a comment steered into a running turn", async ({ p
   await expect(card.locator(".agent-markdown")).toHaveCount(0);
   // The card grows below the selection, which has not moved, so its toolbar stays for a second question.
   await clickIntoEditor(page);
-  await page.keyboard.press("ControlOrMeta+Home");
+  await pressDocumentStart(page);
   await page.keyboard.press("Shift+End");
   const comment = page.getByRole("button", { name: "Comment on Selection", exact: true });
   await expect(comment).toBeVisible();
@@ -154,13 +154,13 @@ test("a card stays under its line through edits at that line", async ({ page }) 
   await underFirstLine();
 
   await clickIntoEditor(page);
-  await page.keyboard.press("ControlOrMeta+Home");
+  await pressDocumentStart(page);
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
   await page.keyboard.type("// added below");
   await underFirstLine();
 
-  await page.keyboard.press("ControlOrMeta+Home");
+  await pressDocumentStart(page);
   await page.keyboard.press("ControlOrMeta+Shift+k");
   await expect(page.locator(".monaco-editor .view-line").first()).toContainText("// added below");
   await page.keyboard.press("ControlOrMeta+z");
@@ -277,9 +277,9 @@ test("review chords pressed in a card's reply box leave the pending change alone
   await card.getByRole("button", { name: "Reply", exact: true }).click();
   const reply = card.getByRole("textbox", { name: "Reply", exact: true });
   await expect(reply).toBeFocused();
-  await page.keyboard.type("keep typing");
+  await reply.fill("keep\ntyping");
   await page.keyboard.press("ControlOrMeta+Backspace");
-  await expect(reply).toHaveValue("keep ");
+  await expect(reply).toHaveValue("keep\n");
   // Sending closes the box, so the reply it sent is what shows the chord reached it.
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(card.locator(".agent-markdown").last()).toContainText("echo: keep");
@@ -390,4 +390,44 @@ test.describe("with permissions asked", () => {
     await expect(card.locator(".agent-markdown")).toContainText("permission: allow-once");
     await expect(card.locator(".agent-working")).toHaveCount(0);
   });
+});
+
+test("a long finding in a reply sent from the review scrolls under the wheel, not the review", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "inline-reply-review-finding");
+  const worktree = sessionWorktrees(weavie.workspace)[0]!;
+  await submitAcpDraft(surface, `fs:${join(worktree, "notes.txt")}`);
+  await expect(surface).toContainText("fs: written through ACP");
+  await runCommand(page, "Review Changes");
+  const rows = Array.from({ length: 60 }, (_, row) => `| case ${row} | outcome ${row} |`);
+  const finding = {
+    id: "tall",
+    title: "A tall finding",
+    detail: ["| Input | Result |", "|---|---|", ...rows].join("\n"),
+  };
+  await writeFile(
+    join(worktree, "next-instruction"),
+    `block:claude:pinFinding:${JSON.stringify(finding)}`,
+  );
+  await page
+    .locator(".unified-review-file .view-line", { hasText: "written" })
+    .click({ clickCount: 3 });
+  await page.getByRole("button", { name: "Comment on Selection", exact: true }).click();
+  await page.keyboard.type("why this line");
+  await page.keyboard.press("Enter");
+  const card = page.locator("[data-inline-reply]");
+  const body = card.locator(".inline-reply-body");
+  await expect(card.locator(".agent-finding table")).toBeVisible();
+  // The review has room to scroll, so it must not take a wheel the card can use.
+  const review = page.getByRole("scrollbar", { name: "Review scroll position" });
+  await expect
+    .poll(async () => Number(await review.getAttribute("aria-valuemax")))
+    .toBeGreaterThan(0);
+  const reviewTop = await review.getAttribute("aria-valuenow");
+  await body.hover();
+  for (let tick = 0; tick < 6; tick += 1) await page.mouse.wheel(0, 100);
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(600);
+  await expect(review).toHaveAttribute("aria-valuenow", reviewTop!);
 });

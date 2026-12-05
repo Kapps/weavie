@@ -88,13 +88,11 @@ public sealed partial class HostSession {
 						_lease.Continues = kickoff.Continues && !opened;
 					}
 					if (!_promptImagesSent && owed.Refusal is { } refusal) throw new WorkflowException(refusal);
-					if (_session.Workflow.TryClaimKickoff(kickoff)) {
-						try {
-							var submission = kickoff.Submission(_promptImagesSent ? [] : owed.Images);
-							_conversation!.Submit(submission);
-							_promptImagesSent |= submission.Attachments.Count > 0;
-						} catch (Exception ex) { visit.ConversationEnded(ex.Message); }
-					}
+					_session.TrySendWorkflowTurn(kickoff, () => {
+						var submission = kickoff.Submission(_promptImagesSent ? [] : owed.Images);
+						_conversation!.Submit(submission);
+						_promptImagesSent |= submission.Attachments.Count > 0;
+					}, ex => visit.ConversationEnded(ex.Message));
 				} finally {
 					_delivery.Release();
 				}

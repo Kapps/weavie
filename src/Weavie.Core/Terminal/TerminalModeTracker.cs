@@ -56,27 +56,7 @@ public sealed class TerminalModeTracker {
 					continue;
 				}
 
-				byte b = data[i];
-				i++;
-				switch (_state) {
-					case State.Escape:
-						OnEscapeByte(b);
-						break;
-					case State.EscapeOneMore:
-						_state = State.Ground; // the charset/alignment byte itself carries no latched state
-						break;
-					case State.Csi:
-						OnCsiByte(b);
-						break;
-					case State.OscSelector:
-					case State.OscPayload:
-					case State.StringSkip:
-						OnStringByte(b);
-						break;
-					default:
-						_state = State.Ground;
-						break;
-				}
+				FeedControlByte(data[i++]);
 			}
 		}
 	}
@@ -108,6 +88,39 @@ public sealed class TerminalModeTracker {
 			}
 
 			return restore.ToArray();
+		}
+	}
+
+	// Finish a control sequence cut by the scrollback cap. A complete boundary can start replay directly.
+	internal int ConsumeSequenceTail(ReadOnlySpan<byte> data) {
+		lock (_gate) {
+			int i = 0;
+			while (_state != State.Ground && i < data.Length) {
+				FeedControlByte(data[i++]);
+			}
+			return i;
+		}
+	}
+
+	private void FeedControlByte(byte b) {
+		switch (_state) {
+			case State.Escape:
+				OnEscapeByte(b);
+				break;
+			case State.EscapeOneMore:
+				_state = State.Ground; // the charset/alignment byte itself carries no latched state
+				break;
+			case State.Csi:
+				OnCsiByte(b);
+				break;
+			case State.OscSelector:
+			case State.OscPayload:
+			case State.StringSkip:
+				OnStringByte(b);
+				break;
+			default:
+				_state = State.Ground;
+				break;
 		}
 	}
 

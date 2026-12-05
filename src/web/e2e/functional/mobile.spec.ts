@@ -578,7 +578,7 @@ test("a sideways swipe on a findings card steps it and leaves scrolling alone", 
     "bug/swipe-findings",
   );
   const card = page.locator(".agent-surface .agent-finding");
-  const title = card.locator(".agent-finding-page:not([inert]) .agent-finding-title");
+  const title = card.locator(".agent-finding-title:not([inert])");
   await expect(title).toHaveText("Finding one");
   // One finger down on `from`, through each offset in `path`, and up at the last.
   const drag = async (from: Locator, path: [number, number][], startX?: number): Promise<void> => {
@@ -620,7 +620,7 @@ test("a sideways swipe on a findings card steps it and leaves scrolling alone", 
 
   // The card follows a finger held mid-swipe, the next finding beside it; a short drag lets go of it.
   const held = fingerFrom(page, 250, (await title.boundingBox())!.y + 4);
-  const beside = card.locator(".agent-finding-page[inert] .agent-finding-title");
+  const beside = card.locator(".agent-finding-title[inert]");
   const left = async (locator: Locator) => (await locator.boundingBox())!.x;
   const rest = await left(title);
   const frame = async () => (await card.boundingBox())!;

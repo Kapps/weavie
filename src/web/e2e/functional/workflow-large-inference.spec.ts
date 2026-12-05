@@ -65,6 +65,8 @@ for (const provider of ["claude", "workflow-acp"]) {
                 ? "Weavie now asks the user:"
                 : "The model accepted the complete evidence.",
             },
+            { op: "hook", request: { hook_event_name: "UserPromptSubmit" } },
+            { op: "hook", request: { hook_event_name: "Stop" } },
           ],
         },
       });

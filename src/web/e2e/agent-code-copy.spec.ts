@@ -1,3 +1,4 @@
+import { EOL } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
@@ -87,18 +88,18 @@ test.describe("agent code block copy", () => {
     await first.hover();
     await expect(first).toHaveAttribute("title", "Copy code (Alt+C)");
     await first.click();
-    await expect.poll(() => clipboard(page)).toBe(CURL);
+    await expect.poll(() => clipboard(page)).toBe(CURL.replaceAll("\n", EOL));
     await expect(first).toHaveClass(/copied/);
     await expect(first).toHaveAttribute("title", "Copied");
     await expect(first).not.toHaveClass(/copied/);
 
     await page.locator("[data-agent-composer] textarea").focus();
     await page.keyboard.press("Alt+C");
-    await expect.poll(() => clipboard(page)).toBe(WATCH);
+    await expect.poll(() => clipboard(page)).toBe(WATCH.replaceAll("\n", EOL));
     await expect(blocks.last().locator(".agent-code-copy")).toHaveClass(/copied/);
 
     await first.focus();
     await page.keyboard.press("Alt+C");
-    await expect.poll(() => clipboard(page)).toBe(CURL);
+    await expect.poll(() => clipboard(page)).toBe(CURL.replaceAll("\n", EOL));
   });
 });

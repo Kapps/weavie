@@ -70,15 +70,14 @@ flowchart LR
   PR["open-pr flow<br/>(PrNumber > 0, forge comments)"] --> R[ReviewContext · per worktree]
   DA["diff-against &lt;ref&gt;<br/>(PrNumber 0, local only)"] --> R
   R -->|ReplaceReview| T[SessionChangeTracker]
-  T -->|turn-changes · label + files| Web[inline-diff · applied mode]
-  T -->|get-turn-diff → turn-diff · text + existence boundaries| Web
+  T -->|review.changes · label + files + diffs| Web[inline-diff · applied mode]
   R -->|review-comments · PR only| Web
   Web -->|keep-hunk / reject-hunk / … | T
 ```
 
-- The `turn-changes` push carries a `label` ("PR #12" / "vs main"), read from the active review, shown in the
+- The `review.changes` push carries a `label` ("PR #12" / "vs main"), read from the active review, shown in the
   navigator subtitle + parked bar, so the surface always names what it's diffing against. It's threaded at the
-  one push site (`PushTurnChangesToWeb`), so a plain turn just carries an empty label.
+  one push site (`PushReviewToWeb`), so a plain turn just carries an empty label.
 - **Comments are a PR-only overlay.** A PR pushes `review-comments { number, path, comments }` per file, so
   the inline diff anchors threads and shows a **Comment** button beside Keep/Revert. A local ref pushes none
   (no forge behind it → no comment affordance). Authoring a *new* comment inline is deferred (see below).

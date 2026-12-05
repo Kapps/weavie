@@ -26,7 +26,6 @@ export function installFindingSwipe(card: HTMLElement, pager: FindingPager): voi
   let side: SwipeSide = 1;
   let beside = false;
   let offset = 0;
-  let width = 0;
   let finish: (() => void) | null = null;
 
   const settle = (to: SwipeSide | 0): void => {
@@ -40,7 +39,7 @@ export function installFindingSwipe(card: HTMLElement, pager: FindingPager): voi
         to === 0 ? null : track.querySelector(":scope > .agent-finding-page[data-side]");
       return track.animate(
         {
-          transform: [`translateX(${offset}px)`, `translateX(${-to * width}px)`],
+          transform: [`translateX(${offset}px)`, `translateX(${-to * 100}%)`],
           height: [`${from}px`, `${height(landing) ?? from}px`],
         },
         { duration: reducedMotion() ? 0 : SETTLE_MS, easing: "ease-out", fill: "forwards" },
@@ -64,9 +63,6 @@ export function installFindingSwipe(card: HTMLElement, pager: FindingPager): voi
         side = toward;
         beside = pager.peek(toward);
         card.dataset.swiping = "";
-        // The title and the body are different widths; their pages sit one card apart, so they move as a sheet.
-        width = card.clientWidth;
-        card.style.setProperty("--finding-page", `${width}px`);
         return true;
       },
       move(travel) {

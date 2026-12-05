@@ -741,7 +741,7 @@ public sealed partial class SessionChangeTracker {
 	/// <paramref name="revision"/>, or <see langword="null"/> once neither holds it (a newer turn diff supersedes it).
 	/// </summary>
 	/// <param name="path">Absolute file path.</param>
-	/// <param name="revision">The revision a <see cref="ChangeMessages.TurnDiff"/> named.</param>
+	/// <param name="revision">The revision a <see cref="ChangeMessages.TurnChanges"/> diff named.</param>
 	public string? ReviewText(string path, string revision) {
 		path = NormalizePath(path);
 		ArgumentNullException.ThrowIfNull(revision);

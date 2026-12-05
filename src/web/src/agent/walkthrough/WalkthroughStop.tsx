@@ -5,6 +5,7 @@ import type {
   WalkthroughCode,
   WalkthroughFile,
 } from "../../bridge";
+import { samePath } from "../../editor/fs-path";
 import { AgentMarkdown } from "../AgentMarkdown";
 import { AgentPathLink } from "../AgentPaneLinks";
 import type { SelectionActions } from "../selection-actions";
@@ -279,7 +280,10 @@ function CodeBlock(props: {
       .on<{ changes: { path: string; kind: string }[] }>("changed", ({ changes }) => {
         const switches = (kind: string): boolean =>
           kind !== "updated" && (built === null || (kind === "deleted") !== built.deleted);
-        if (builds > 0 && changes.some((change) => change.path === path && switches(change.kind))) {
+        if (
+          builds > 0 &&
+          changes.some((change) => samePath(change.path, path) && switches(change.kind))
+        ) {
           build();
         }
       });

@@ -71,7 +71,7 @@ export function projectAgentTranscript(
       entries.push(...reached);
       sequence += 1;
     }
-    if (message.type === "reply-card") continue;
+    if (message.type === "reply-card" || rail.claims(message)) continue;
     const card = cards.get(message);
     if (card?.kind === "subagent") continue;
     if (card !== undefined) {

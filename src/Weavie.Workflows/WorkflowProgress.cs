@@ -55,16 +55,35 @@ public static class WorkflowProgress {
 		stages.SelectMany(stage => {
 			if (stage.Repeats || stage.Stages.Count == 0) return [Item(stage, run, skipped)];
 			var group = run.Visits.LastOrDefault(v => v.Stage == stage.Id && v.Kind == WorkflowVisitKind.Group);
-			return Items(stage.Stages, run, group?.State == WorkflowVisitState.Skipped ? group : skipped);
+			var items = Items(stage.Stages, run, group?.State == WorkflowVisitState.Skipped ? group : skipped).ToList();
+			return group is { State: WorkflowVisitState.Deciding or WorkflowVisitState.Asking or WorkflowVisitState.Paused } ? Holding(items, group) : items;
 		});
+
+	// A group deciding its if or then stands on its last stage visited since it started, or on its first before any.
+	private static List<WorkflowStageProgress> Holding(List<WorkflowStageProgress> items, WorkflowVisit group) {
+		int at = Math.Max(0, items.FindLastIndex(item => item.Visit > group.Id));
+		items[at] = items[at] with { State = State(group), Visit = items[at].Visit > group.Id ? items[at].Visit : group.Id };
+		return items;
+	}
 
 	private static WorkflowStageProgress Item(WorkflowStage stage, WorkflowRun run, WorkflowVisit? skipped) {
 		var visit = run.Visits.LastOrDefault(v => v.Stage == stage.Id && v.Kind is WorkflowVisitKind.Work or WorkflowVisitKind.List);
 		if (skipped is not null && (visit is null || visit.Id < skipped.Id)) return new(stage.Id, WorkflowProgressState.Skipped, "", skipped.Id, []);
 		if (visit is null) return new(stage.Id, WorkflowProgressState.Todo, "", 0, []);
 		var tasks = visit.Kind == WorkflowVisitKind.List ? Tasks(stage, visit, run) : [];
-		string outcome = visit.Summary.Length > 0 ? visit.Summary : tasks.LastOrDefault(task => task.Outcome.Length > 0)?.Outcome ?? "";
-		return new(stage.Id, State(visit), FirstLine(outcome), visit.Id, tasks);
+		return new(stage.Id, State(visit), FirstLine(Outcome(run, visit)), visit.Id, tasks);
+	}
+
+	/// <summary>
+	/// What <paramref name="visit"/> came to: its summary, or for a group or task list, which keeps none, its latest child's
+	/// outcome that says anything.
+	/// </summary>
+	public static string Outcome(WorkflowRun run, WorkflowVisit visit) {
+		ArgumentNullException.ThrowIfNull(run);
+		ArgumentNullException.ThrowIfNull(visit);
+		return visit.Summary.Length > 0 || visit.Kind is WorkflowVisitKind.Work or WorkflowVisitKind.Task
+			? visit.Summary
+			: run.Visits.Where(v => v.Parent == visit.Id).Reverse().Select(v => Outcome(run, v)).FirstOrDefault(text => text.Length > 0) ?? "";
 	}
 
 	// Every item of the list while it runs, then the tasks it made.

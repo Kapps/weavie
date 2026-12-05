@@ -5,6 +5,7 @@ import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 
 const runRow = "workflow-run";
 const visitRow = "workflow-visit";
+const runEndRow = "workflow-run-end";
 
 /** A visit's key across runs: its run, then its number. */
 export const visitKey = (run: string, visit: number): string => `${run}/${visit}`;
@@ -20,7 +21,7 @@ export function isWorkflowPrompt(message: AgentPaneUpdate): boolean {
 /**
  * One conversation's workflow rail as the transcript walks it: the run's title and each stage's row where it is first
  * reached, and which stage visit each turn belongs to. A stage in this conversation owns the turns from its own turn to
- * the next stage's; one in another conversation ends that span once the turn under way completes.
+ * the next stage's or the run's end; one in another conversation ends that span once the turn under way completes.
  */
 export class AgentWorkflowExtents {
   private readonly runs = new Map<string, AgentPaneUpdate>();
@@ -34,12 +35,32 @@ export class AgentWorkflowExtents {
   private endsWithTurn = false;
   private inTurn = false;
 
+  // The run prompt's images, which a run's turn carries but its prompt row shows.
+  private readonly images = new Map<string, AgentPaneUpdate[]>();
+  private readonly claimed = new Set<AgentPaneUpdate>();
+
   constructor(messages: readonly AgentPaneUpdate[]) {
+    const runTurns = new Map<string, string>();
     for (const message of messages) {
       if (message.type === runRow && message.run) this.runs.set(message.run.id, message);
       if (message.type === visitRow && message.visit)
         this.visits.set(visitKey(message.visit.run, message.visit.id), message);
+      const turnKey = paneTurnIdentity(message);
+      if (turnKey !== null && isWorkflowPrompt(message) && message.origin?.kind === "workflow")
+        runTurns.set(turnKey, message.origin.run);
     }
+    for (const message of messages) {
+      const run =
+        message.type === "user-image" ? runTurns.get(paneTurnIdentity(message) ?? "") : undefined;
+      if (run === undefined || (this.runs.get(run)?.run?.images.length ?? 0) === 0) continue;
+      this.images.set(run, [...(this.images.get(run) ?? []), message]);
+      this.claimed.add(message);
+    }
+  }
+
+  /** Whether `message` is drawn on its run's prompt row, not where it arrived. */
+  claims(message: AgentPaneUpdate): boolean {
+    return this.claimed.has(message);
   }
 
   /** The rows `message` reaches first: its run's title, then its stage's; and the span it opens, ends or extends. */
@@ -63,15 +84,17 @@ export class AgentWorkflowExtents {
       if (this.inTurn) this.waiting.push(message);
       else this.reach(message, sequence, opened);
     }
-    if (message.type === visitRow && message.visit) {
-      const visit = message.visit;
-      const key = visitKey(visit.run, visit.id);
-      // Another stage reached here, before or without its own turn in this conversation, ends the span at the end
-      // of the turn under way.
-      if ((visit.kind === "work" || visit.kind === "task") && key !== this.current) {
-        if (this.inTurn) this.endsWithTurn = true;
-        else this.current = null;
-      }
+    // Another stage reached here, before or without its own turn in this conversation, or the run's end, ends the span
+    // at the end of the turn under way.
+    const visit = message.type === visitRow ? message.visit : undefined;
+    if (
+      (visit &&
+        (visit.kind === "work" || visit.kind === "task") &&
+        visitKey(visit.run, visit.id) !== this.current) ||
+      (message.type === runEndRow && this.current?.startsWith(`${message.run?.id}/`))
+    ) {
+      if (this.inTurn) this.endsWithTurn = true;
+      else this.current = null;
     }
     this.turn(message);
     if (!this.inTurn) {
@@ -108,12 +131,17 @@ export class AgentWorkflowExtents {
     const row = this.runs.get(run);
     if (row === undefined || this.shown.has(row.itemId!)) return;
     this.shown.add(row.itemId!);
-    // The prompt a run was started with exists only inside its first stage's turn, which is never shown.
+    // The prompt the user started a run with exists only inside a stage's turn, which is never shown.
     if (row.run!.prompt.length > 0)
       opened.push({
         ...entry(row, sequence, "message", "user", "You", null),
         id: `${row.itemId}:prompt`,
         text: row.run!.prompt,
+      });
+    for (const image of this.images.get(run) ?? [])
+      opened.push({
+        ...entry(image, sequence, "message", "user", "Image", null),
+        turnKey: undefined,
       });
     opened.push({
       ...entry(row, sequence, "run", "system", row.run!.workflow, null),

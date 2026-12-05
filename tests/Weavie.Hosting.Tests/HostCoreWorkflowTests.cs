@@ -187,6 +187,8 @@ public sealed class HostCoreWorkflowTests {
 		var run = session.Workflow.Current!;
 		string image = Path.Combine(run.DocumentsDirectory, Assert.Single(run.Prompt.Images).File);
 		Assert.Equal(png, File.ReadAllBytes(image));
+		// The user wrote it, so the run's row shows it.
+		await Eventually(() => RunRowPrompt(host, session) == ("add a picker", 1));
 
 		Assert.True((await host.UnloadSessionAsync("wf")).Ok);
 		Assert.True((await host.InvokeCommandAsync(host.WorkspaceSession.SlotId, SessionCommands.LoadSession,
@@ -390,20 +392,30 @@ public sealed class HostCoreWorkflowTests {
 		.OrderBy(row => Array.FindIndex(RailRows(host, session), first => first.Split(':')[0] == row.Item)).Select(row => row.Row));
 
 	private static string[] RailRows(TestHost host, HostSession session) => [.. host.Bridge.PostedEvents(session.Address, "agent", "pane")
-		.Where(message => message.GetProperty("type").GetString() is "workflow-run" or "workflow-visit")
-		.Select(message => message.GetProperty("type").GetString() == "workflow-run"
-			? $"run:{message.GetProperty("run").GetProperty("state").GetString()}"
-			: $"{message.GetProperty("visit").GetProperty("stage").GetString()}:{message.GetProperty("visit").GetProperty("state").GetString()}")];
+		.Where(message => message.GetProperty("type").GetString() is "workflow-run" or "workflow-visit" or "workflow-run-end")
+		.Select(message => message.GetProperty("type").GetString() switch {
+			"workflow-run" => $"run:{message.GetProperty("run").GetProperty("state").GetString()}",
+			"workflow-run-end" => "end",
+			_ => $"{message.GetProperty("visit").GetProperty("stage").GetString()}:{message.GetProperty("visit").GetProperty("state").GetString()}",
+		})];
+
+	private static (string?, int)? RunRowPrompt(TestHost host, HostSession session) => host.Bridge.PostedEvents(session.Address, "agent", "pane")
+		.Where(message => message.GetProperty("type").GetString() == "workflow-run")
+		.Select(message => (message.GetProperty("run").GetProperty("prompt").GetString(), message.GetProperty("run").GetProperty("images").GetArrayLength()))
+		.Cast<(string?, int)?>().LastOrDefault();
 
 	[Fact]
 	public async Task TheRunKeepsARowForItselfAndEachVisitInTheConversationAndAReloadAddsNone() {
 		await using var host = await StartAsync(new DecisionStub("yes", 0.9));
 		Assert.True((await host.CreateSessionAsync(new NewSessionRequest { Branch = "wf", Base = "main", AgentProviderId = "structured" })).Ok);
 		var session = host.Session("wf");
-		Assert.True((await host.InvokeCommandAsync("wf", CoreCommands.WorkflowRun, new { workflow = "flow" }, CancellationToken.None)).Ok);
+		Assert.True((await host.InvokeCommandAsync("wf", CoreCommands.WorkflowRun, new { workflow = "flow", prompt = "the agent's words" },
+			CancellationToken.None)).Ok);
 		await WaitForEchoAsync(host, session, "write the draft");
 		await Eventually(() => RailRows(host, session).Length == 2);
 		Assert.Equal(["run:running", "draft:running"], RailRows(host, session));
+		// An agent started it, and its own call already shows the prompt, so the run's row carries none.
+		Assert.Equal(("", 0), RunRowPrompt(host, session));
 
 		// Each record reads the run as it then stands, so a state it passed through quickly may never be shown.
 		session.Workflow.CompleteStage(Json("""{"note":"v1"}"""), "Wrote it.");
@@ -429,9 +441,13 @@ public sealed class HostCoreWorkflowTests {
 		Assert.Empty(RailRows(host, reloaded));
 
 		reloaded.Workflow.CompleteStage(Json("{}"), "Polished.");
-		await Eventually(() => RailRows(host, reloaded).Contains("run:done"));
+		await Eventually(() => RailRows(host, reloaded).Contains("end"));
 		Assert.DoesNotContain("draft:done", RailRows(host, reloaded));
 		Assert.Contains("polish:done", RailRows(host, reloaded));
+		// The run's end is a row of its own, after everything the run said, so later turns belong to no stage.
+		Assert.Equal($"run:{reloaded.Workflow.Current!.Id}:end",
+			reloaded.Agent.Output.View("structured", null).Rows.Last(row => row.Type is AgentWorkflowRail.RunRow or AgentWorkflowRail.VisitRow
+				or AgentWorkflowRail.RunEndRow).ItemId);
 	}
 
 	internal static async Task<HostSession> WaitForSessionAsync(TestHost host, string slot) {

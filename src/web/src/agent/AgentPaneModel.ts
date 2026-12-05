@@ -25,7 +25,7 @@ import type { ThoughtDisplay } from "./AgentThoughtPresentation";
 import { sameItems } from "./AgentTranscriptSnapshot";
 import type { ProgressDisplay } from "./AgentUpdatePresentation";
 import { visitKey } from "./AgentWorkflowExtents";
-import { composeRail, foldableStages } from "./AgentWorkflowRail";
+import { type AgentWorkflowRailState, createWorkflowRailState } from "./AgentWorkflowRailState";
 import type { CollapsibleCard } from "./agent-cards";
 import { type AgentPlanIdentity, latestCompletedPlan } from "./agent-plan";
 import { createCardPresses } from "./card-presses";
@@ -35,7 +35,7 @@ import type { PendingRequest, PendingRequestKind } from "./turn-progress";
 
 export type { AgentSectionLabel } from "./AgentPaneTranscriptTypes";
 
-export interface AgentPaneModel {
+export interface AgentPaneModel extends Omit<AgentWorkflowRailState, "transcript"> {
   readonly cardChanges: Accessor<readonly { id: string; delta: number }[]>;
   readonly generation: Accessor<number>;
   readonly history: Accessor<readonly string[]>;
@@ -83,14 +83,6 @@ export interface AgentPaneModel {
   collapsed(entry: AgentTranscriptEntry): boolean;
   /** The live activity step with transcript item id `itemId`, in the transcript or a nested one. */
   activityStep(itemId: string): AgentActivityStep | undefined;
-  /** Opens or folds again the folded stage `visit` (`run/visit`). */
-  setStageOpen(visit: string, open: boolean): void;
-  /** Opens stage `visit` (`run/visit`) and the groups holding it, and asks the pane to show its row. */
-  revealStage(visit: string): boolean;
-  /** The stage row the pane was asked to show, once; null when none was. */
-  takeStageReveal(): string | null;
-  /** Holds back stages that become foldable while the pane is read away from its bottom, until it follows again. */
-  holdFolds(held: boolean): void;
 }
 
 /** A side conversation asked from a place in a walkthrough, about the text selected there. */
@@ -152,8 +144,6 @@ export function createAgentPaneModel(
   const [working, setWorking] = createSignal<AgentWorking | null>(null, sameWork);
   const [mainWorking, setMainWorking] = createSignal<AgentWorking | null>(null, sameWork);
   const [subagents, setSubagents] = createSignal<readonly AgentTranscriptEntry[]>([]);
-  const [openedStages, setOpenedStages] = createSignal<ReadonlySet<string>>(new Set());
-  const [stageReveal, setStageReveal] = createSignal<string | null>(null);
   // The conversations a workflow owns, which its rail draws after their stages' rows and never as cards.
   const [stageViews, setStageViews] = createSignal<readonly AgentConversationProjection[]>([], {
     equals: sameItems,
@@ -437,30 +427,8 @@ export function createAgentPaneModel(
     return (card && presses.collapsed(card)) ?? entry.asideCollapsed === true;
   };
   // The transcript as drawn: main's, with its workflow run's rail composed over it.
-  // The stages folded: every foldable one while the pane follows its bottom; while it is read further up, only those
-  // already folded, so nothing the reader sees moves until they return.
-  const [foldsHeld, setFoldsHeld] = createSignal(false);
-  const folded = createMemo<ReadonlySet<string>>((before) => {
-    if (!foldStages()) return new Set();
-    const foldable = foldableStages(main.transcript().entries);
-    const next = foldsHeld() ? new Set([...before].filter((key) => foldable.has(key))) : foldable;
-    return next.size === before.size && [...next].every((key) => before.has(key)) ? before : next;
-  }, new Set());
-  const transcript = createMemo(() => {
-    const snapshot = main.transcript();
-    return composeRail(snapshot, {
-      folded: folded(),
-      opened: openedStages(),
-      conversation: (visit) => {
-        const key = visitKey(visit.run, visit.id);
-        for (const view of stageViews()) {
-          const own = view.transcript();
-          if (own.entries.some((entry) => entry.visit === key)) return own;
-        }
-        return null;
-      },
-    });
-  });
+  const rail = createWorkflowRailState(main.transcript, foldStages, stageViews);
+  const transcript = rail.transcript;
 
   const transcriptOf = (conversationId: string | null): AgentTranscriptSnapshot | undefined =>
     conversationId === null ? main.transcript() : membership(conversationId)[0]()?.transcript();
@@ -564,49 +532,10 @@ export function createAgentPaneModel(
       }
       return undefined;
     },
-    holdFolds: setFoldsHeld,
-    revealStage(visit) {
-      const rows = new Map(
-        main
-          .transcript()
-          .entries.flatMap((entry) =>
-            entry.workflowVisit
-              ? [[visitKey(entry.workflowVisit.run, entry.workflowVisit.id), entry]]
-              : [],
-          ),
-      );
-      const row = rows.get(visit);
-      if (row === undefined) return false;
-      batch(() => {
-        setOpenedStages((before) => {
-          const after = new Set(before);
-          for (let at: AgentTranscriptEntry | undefined = row; at !== undefined; ) {
-            const key = visitKey(at.workflowVisit!.run, at.workflowVisit!.id);
-            after.add(key);
-            at =
-              at.workflowVisit!.parent === 0
-                ? undefined
-                : rows.get(visitKey(at.workflowVisit!.run, at.workflowVisit!.parent));
-          }
-          return after;
-        });
-        setStageReveal(row.id);
-      });
-      return true;
-    },
-    takeStageReveal() {
-      const id = stageReveal();
-      if (id !== null) setStageReveal(null);
-      return id;
-    },
-    setStageOpen(visit, open) {
-      setOpenedStages((before) => {
-        const after = new Set(before);
-        if (open) after.add(visit);
-        else after.delete(visit);
-        return after;
-      });
-    },
+    holdFolds: rail.holdFolds,
+    revealStage: rail.revealStage,
+    takeStageReveal: rail.takeStageReveal,
+    setStageOpen: rail.setStageOpen,
     setActivityExpanded(id, expanded) {
       for (const [key, view] of views) {
         const before = view.estimatedHeight;

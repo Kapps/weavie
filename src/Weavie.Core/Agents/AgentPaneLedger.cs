@@ -112,7 +112,7 @@ public sealed class AgentPaneLedger {
 		}
 
 		// A workflow row keeps the place its first state took, and shows its latest.
-		if (message.Type is AgentWorkflowRail.RunRow or AgentWorkflowRail.VisitRow && _itemIndexes.TryGetValue(key, out int railIndex)) {
+		if (message.Type is AgentWorkflowRail.RunRow or AgentWorkflowRail.VisitRow or AgentWorkflowRail.RunEndRow && _itemIndexes.TryGetValue(key, out int railIndex)) {
 			return Replace(railIndex, message);
 		}
 

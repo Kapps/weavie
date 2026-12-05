@@ -133,7 +133,11 @@ function fixture(held = false) {
       .entries.map((entry) =>
         entry.kind === "stage" ? `${entry.label}:${entry.railState}` : (entry.text ?? entry.kind),
       );
-  return { model, drawn, setFold };
+  const more = (updates: AgentPaneUpdate[]) => {
+    accumulator.ingestBatch("pane", updates, model.publish);
+    flush();
+  };
+  return { model, drawn, setFold, more };
 }
 
 describe("the pane model's workflow rail", () => {
@@ -154,6 +158,33 @@ describe("the pane model's workflow rail", () => {
       setFold(false);
       expect(drawn()).toEqual(["run", "change:open", "changed it", "review:live", "reviewing"]);
       expect(model.transcript().entries[2]!.railPanel).toBeUndefined();
+      dispose();
+    }));
+
+  it("folds a stage revealed while it worked once it finishes, and opens one revealed while folded", () =>
+    createRoot((dispose) => {
+      const { model, drawn, more } = fixture();
+      expect(model.revealStage("r-1/2")).toBe(true);
+      more([
+        {
+          type: "turn-completed",
+          providerId: "acp",
+          ...stageConversation,
+          turnId: "1",
+          status: "completed",
+        },
+        visit(2, "review", "done", true),
+        visit(3, "publish", "running", false),
+      ]);
+      expect(drawn()).toEqual(["run", "change:folded", "review:folded", "publish:live"]);
+      expect(model.revealStage("r-1/1")).toBe(true);
+      expect(drawn()).toEqual([
+        "run",
+        "change:opened",
+        "changed it",
+        "review:folded",
+        "publish:live",
+      ]);
       dispose();
     }));
 

@@ -10,6 +10,9 @@ public static class AgentWorkflowRail {
 	/// <summary>A visit's row type.</summary>
 	public const string VisitRow = "workflow-visit";
 
+	/// <summary>The row that marks where a finished run ended, carrying its title.</summary>
+	public const string RunEndRow = "workflow-run-end";
+
 	/// <summary>The category a stage's own conversation's start row carries.</summary>
 	public const string ConversationCategory = "workflow";
 
@@ -21,7 +24,7 @@ public static class AgentWorkflowRail {
 		ArgumentNullException.ThrowIfNull(conversation);
 		ArgumentNullException.ThrowIfNull(publish);
 		var held = conversation.Rows
-			.Where(message => message.Type is RunRow or VisitRow)
+			.Where(message => message.Type is RunRow or VisitRow or RunEndRow)
 			.ToDictionary(message => message.ItemId!, StringComparer.Ordinal);
 		foreach (var row in Rows(run, providerId)) {
 			if (!Same(row, held.GetValueOrDefault(row.ItemId!))) publish(row);
@@ -33,7 +36,7 @@ public static class AgentWorkflowRail {
 
 	/// <summary>
 	/// <paramref name="run"/>'s rows for provider <paramref name="providerId"/>: its title, then its visits in the order each
-	/// started; none for a run that keeps no visits.
+	/// started, and its end once it finished; none for a run that keeps no visits.
 	/// </summary>
 	internal static IReadOnlyList<AgentPaneMessage> Rows(WorkflowRun run, string providerId) {
 		ArgumentNullException.ThrowIfNull(run);
@@ -50,8 +53,8 @@ public static class AgentWorkflowRail {
 			},
 			run.Visits[0].Started.ToUnixTimeMilliseconds(),
 			run.IsFinished ? run.Visits.Max(visit => visit.Ended ?? visit.Started).ToUnixTimeMilliseconds() : null,
-			run.Prompt.Text,
-			[.. run.Prompt.Images.Select(image => Path.Combine(run.DocumentsDirectory, image.File))]);
+			run.Prompt.FromUser ? run.Prompt.Text : "",
+			run.Prompt.FromUser ? [.. run.Prompt.Images.Select(image => Path.Combine(run.DocumentsDirectory, image.File))] : []);
 		return [
 			new AgentPaneMessage { Type = RunRow, ProviderId = providerId, ItemId = $"run:{run.Id}", Run = title },
 			.. run.Visits.Select(visit => new AgentPaneMessage {
@@ -60,9 +63,12 @@ public static class AgentWorkflowRail {
 				ItemId = $"visit:{run.Id}/{visit.Id}",
 				Visit = new AgentWorkflowVisitRow(
 					run.Id, visit.Id, visit.Parent, visit.Stage, Camel(visit.Kind.ToString()), visit.Task, visit.Item, visit.Pass,
-					Camel(visit.State.ToString()), visit.Summary, visit.Reason, visit.Role, visit.OwnConversation,
+					Camel(visit.State.ToString()), WorkflowProgress.Outcome(run, visit), visit.Reason, visit.Role, visit.OwnConversation,
 					visit.Started.ToUnixTimeMilliseconds(), visit.Ended?.ToUnixTimeMilliseconds(), visit.Attempts),
 			}),
+			.. run.IsFinished
+				? [new AgentPaneMessage { Type = RunEndRow, ProviderId = providerId, ItemId = $"run:{run.Id}:end", Run = title }]
+				: Array.Empty<AgentPaneMessage>(),
 		];
 	}
 

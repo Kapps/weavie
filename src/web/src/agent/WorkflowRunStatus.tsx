@@ -18,8 +18,10 @@ const standing: Record<string, string> = {
 const blockTitle = (name: string, outcome: string, state: string): string =>
   `${name} · ${outcome.length > 0 ? outcome : (standing[state] ?? state)}`;
 
-/** The stage the run stands at, as the bar names it beside its blocks. */
-// `asking` is the run waiting on the user, which a question inside a group or task list leaves its block working for.
+/**
+ * The stage the run stands at, as the bar names it beside its blocks; `asking` is the run waiting on the user, which a
+ * question inside a task list leaves its block working for.
+ */
 function label(progress: SessionRunProgress, asking: boolean): string {
   if (progress.ended === "done") return "done";
   if (progress.ended === "cancelled") return "stopped";

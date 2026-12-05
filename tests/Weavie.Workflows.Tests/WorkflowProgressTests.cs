@@ -53,6 +53,29 @@ public sealed class WorkflowProgressTests : IDisposable {
 	}
 
 	[Fact]
+	public void AFinishedGroupComesToItsLatestStagesOutcome() {
+		var run = Decide(Complete(Start("basic-task"), new { kind = "bug fix", visible = "none" }, "fixed"), "yes");
+		run = Decide(Complete(run, new { open = "1" }, "1 bug open"), "fix");
+		run = Decide(Complete(Complete(run, new { }, "bug fixed"), new { open = "none" }, "All clear\nDetails."), "clean");
+
+		var group = run.Visits.Single(visit => visit.Stage == "reviewed");
+		Assert.Equal((WorkflowVisitState.Done, ""), (group.State, group.Summary));
+		Assert.Equal("All clear\nDetails.", WorkflowProgress.Outcome(run, group));
+	}
+
+	[Fact]
+	public void AGroupWaitingOnItsIfShowsOnItsFirstStage() {
+		var run = Complete(Start("basic-task"), new { kind = "bug fix", visible = "none" }, "fixed");
+		var group = run.Visits.Single(visit => visit.Stage == "reviewed");
+		Assert.Equal(WorkflowVisitState.Deciding, group.State);
+		var review = WorkflowProgress.Of(_definition, run)[1];
+		Assert.Equal((Current, group.Id), (review.State, review.Visit));
+
+		var asking = _machine.Resolve(run, new WorkflowDecisionResult.Answered("yes", 0.3), 0.8).Run;
+		Assert.Equal([("change", Done), ("review", NeedsYou), ("address", Todo)], States(asking).Take(3));
+	}
+
+	[Fact]
 	public void ASkippedGroupAndStageShowAsSkipped() {
 		var run = Decide(Complete(Start("basic-task"), new { kind = "typo", visible = "none" }, "typo fixed"), "no");
 		run = Decide(Complete(run, new { pr = "https://github.com/acme/app/pull/7" }, "opened"), "no");

@@ -1293,6 +1293,37 @@ describe("toAgentTranscript", () => {
       expect(entries[2]!.workflowVisit).toMatchObject({ stage: "change", state: "running" });
     });
 
+    it("draws the run prompt's images on its prompt row, not in the stage's turn", () => {
+      const image = {
+        type: "user-image",
+        providerId: "acp",
+        turnId: "1",
+        itemId: "img-1",
+        mediaType: "image/png",
+        mediaData: "AAAA",
+      } as AgentPaneUpdate;
+      const withImage = {
+        ...run("running"),
+        run: { ...run("running").run!, images: ["/docs/prompt/r-1/image-1.png"] },
+      } as AgentPaneUpdate;
+      const entries = toAgentTranscript([
+        kickoff("1", 1),
+        image,
+        withImage,
+        visit(1, "change"),
+        reply("1", "changed it"),
+        done("1"),
+      ]);
+
+      expect(entries.map((entry) => [entry.kind, entry.label, entry.visit])).toEqual([
+        ["message", "Image", undefined],
+        ["run", "basic-task", undefined],
+        ["stage", "change", undefined],
+        ["message", "Agent", "r-1/1"],
+      ]);
+      expect(entries[0]!.actionMessage).toBe(image);
+    });
+
     it("gives a stage the turns up to the next stage's and counts what the user said there", () => {
       const entries = toAgentTranscript([
         run(),
@@ -1384,6 +1415,45 @@ describe("toAgentTranscript", () => {
         ["no polish", undefined],
         ["answered", undefined],
       ]);
+    });
+
+    it("ends a stage's span where its run ends, with no closing turn", () => {
+      const end = { ...run("cancelled"), type: "workflow-run-end", itemId: "run:r-1:end" };
+      const later = (turnId: string, text: string) => ({
+        type: "user-message",
+        providerId: "acp",
+        turnId,
+        itemId: `u${turnId}`,
+        text,
+      });
+      const idle = toAgentTranscript([
+        run("cancelled"),
+        visit(1, "change", false, "cancelled"),
+        kickoff("1", 1),
+        reply("1", "changing"),
+        done("1"),
+        end,
+        later("2", "unrelated later question"),
+      ]);
+      const midTurn = toAgentTranscript([
+        run("done"),
+        visit(1, "change", false, "done"),
+        kickoff("1", 1),
+        end,
+        reply("1", "finished it"),
+        done("1"),
+        later("2", "unrelated later question"),
+      ]);
+
+      // The ended run folds its stage, so only the later turn is drawn, and it belongs to no stage.
+      for (const entries of [idle, midTurn]) {
+        expect(
+          entries
+            .filter((entry) => entry.kind === "message")
+            .map((entry) => [entry.text, entry.visit]),
+        ).toEqual([["unrelated later question", undefined]]);
+        expect(entries.find((entry) => entry.kind === "stage")!.fromYou).toBe(0);
+      }
     });
 
     it("gives a turn to the stage its own prompt names, though the turn's start row comes first", () => {

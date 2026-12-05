@@ -8,6 +8,9 @@ public sealed record WorkflowPrompt {
 	/// <summary>The prompt's saved images, in the order they were attached.</summary>
 	public required IReadOnlyList<WorkflowPromptImage> Images { get; init; }
 
+	/// <summary>Whether the user wrote it, rather than an agent starting the run on their behalf.</summary>
+	public bool FromUser { get; init; }
+
 	/// <summary>A run started without a prompt.</summary>
 	public static WorkflowPrompt None { get; } = new() { Text = "", Images = [] };
 }
@@ -25,6 +28,9 @@ public sealed record WorkflowPromptImage {
 public sealed record WorkflowStartPrompt(string Text, IReadOnlyList<WorkflowStartImage> Images) {
 	/// <summary>A start with no prompt.</summary>
 	public static WorkflowStartPrompt None { get; } = new("", []);
+
+	/// <summary>Whether the user wrote it, rather than an agent starting the run on their behalf.</summary>
+	public bool FromUser { get; init; }
 
 	/// <summary>Whether there is neither text nor an image.</summary>
 	public bool IsEmpty => Text.Length == 0 && Images.Count == 0;

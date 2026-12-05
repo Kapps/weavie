@@ -60,7 +60,8 @@ Acceptance: Core adapter test for the origin mapping; an ACP test that a stage t
 ## R3 Rail rows in the journal (host)
 
 - R3.1 When a run starts, the host appends a run row to main's pane journal: run id, workflow id, state, start time,
-  end time, and the user's prompt and images when the run was started with them.
+  end time, and the prompt and images when the user started the run with them. A run an agent started carries none:
+  the agent's own call shows its prompt.
 - R3.2 On each visit change the host appends a visit row carrying the whole visit. The first row for an id fixes its
   position; the last row gives its content.
 - R3.3 Rows are appended outside any turn, so they never join a running turn's items.
@@ -77,6 +78,7 @@ Acceptance: Core adapter test for the origin mapping; an ACP test that a stage t
 
   A stage's own rows (its prompts, replies and work) that a cut removes are gone for good; its visit row stays, with its
   outcome.
+- R3.8 When a run finishes, the host appends an end row once; it marks the end of the run for R4.1.
 
 Acceptance: Hosting tests assert the rows and their order for a two-stage run, that reload appends nothing, and the
 conversation marker's category. Hosting tests assert R3.7 for a rewind and a `/clear`
@@ -100,7 +102,7 @@ user message in main during it, a reused conversation split across two visits, a
 ## R5 The rail (client)
 
 - R5.1 Order in the transcript: the prompt that started the run, the run's title row, then visits at their positions.
-- R5.2 Title row: workflow id, state (running, needs you, failed, stopped, finished) and elapsed time.
+- R5.2 Title row: workflow id, state (running, needs you, paused, stopped, finished) and elapsed time.
 - R5.3 Finished visit row: stage id, first line of its summary, duration. Marks, when they apply: `2nd pass` (pass
   number above one), the role when the stage ran under a role, `N from you`, `N findings`.
 - R5.4 A skipped stage is a row reading `skipped`. It cannot be opened.
@@ -130,7 +132,7 @@ close; reload shows the same rail. The render budget tests pass.
 - R6.1 The pane header shows one block per progress item from R1.5, with sub-blocks for tasks, then the current
   stage's id. It replaces the `workflow · stage` text.
 - R6.2 Colors: done, current, todo; amber when the run needs the user, with the label `<stage> · needs you`; red when
-  failed, paused or stalled. A skipped stage's block is drawn as todo with a strike.
+  failed, paused or stalled. A skipped stage's block is a dashed outline.
 - R6.3 Pointing at a block shows its stage id and outcome.
 - R6.4 Clicking a block scrolls the transcript to that stage's latest row and opens it. It is one command that takes
   the visit id, is not listed in the palette and has no default key.

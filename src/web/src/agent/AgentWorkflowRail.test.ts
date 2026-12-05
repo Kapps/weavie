@@ -90,6 +90,11 @@ describe("foldableStages", () => {
     });
     expect([...foldableStages([ended, stage(visit(1)), stage(visit(2))])]).toEqual(["r/1", "r/2"]);
   });
+
+  it("never folds a skipped stage, which has nothing to open", () => {
+    const skipped = stage(visit(1, { state: "skipped" }));
+    expect([...foldableStages([skipped, stage(visit(2, { state: "running" }))])]).toEqual([]);
+  });
 });
 
 describe("composeRail", () => {

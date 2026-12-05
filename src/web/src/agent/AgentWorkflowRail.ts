@@ -23,7 +23,10 @@ const finished = (visit: AgentWorkflowVisitRow): boolean =>
 const leaf = (visit: AgentWorkflowVisitRow): boolean =>
   visit.kind === "work" || visit.kind === "task";
 
-/** The stages that may fold: each finished one a later stage has started after, or any finished one once its run ended. */
+/**
+ * The stages that may fold: each finished one a later stage has started after, or any finished one once its run ended.
+ * A skipped stage did no work, so it has nothing to fold.
+ */
 export function foldableStages(entries: readonly AgentTranscriptEntry[]): Set<string> {
   const ended = new Set(
     entries.flatMap((entry) =>
@@ -43,7 +46,9 @@ export function foldableStages(entries: readonly AgentTranscriptEntry[]): Set<st
     visits
       .filter(
         (visit) =>
-          finished(visit) && (ended.has(visit.run) || (latest.get(visit.run) ?? 0) > visit.id),
+          finished(visit) &&
+          visit.state !== "skipped" &&
+          (ended.has(visit.run) || (latest.get(visit.run) ?? 0) > visit.id),
       )
       .map((visit) => visitKey(visit.run, visit.id)),
   );

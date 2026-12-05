@@ -54,6 +54,7 @@ test("an agent's chart sits between its reply text, keeps its height, and update
   page,
 }) => {
   const surface = await createAcpSession(page, "agent-blocks-chart");
+  const run = surface.getByRole("button", { name: "Run", exact: true });
 
   await submitAcpDraft(surface, `block:claude:showBlock:${JSON.stringify(chart)}`);
 
@@ -61,6 +62,7 @@ test("an agent's chart sits between its reply text, keeps its height, and update
   await expect(block).toHaveCount(1);
   await expect(block.locator(".agent-block-title")).toHaveText("p95 latency");
   await expect(block.locator(".agent-chart canvas")).toBeVisible();
+  await expect(run).toBeVisible();
   expect(await block.evaluate((element) => element.getBoundingClientRect().height)).toBe(300);
   const order = await surface
     .locator(".agent-entry-message.agent-tone-assistant, .agent-entry-block")
@@ -79,6 +81,7 @@ test("an agent's chart sits between its reply text, keeps its height, and update
   await submitAcpDraft(surface, `block-parallel:codex:updateBlock:${appends.join("\n")}`);
 
   await expect(block.locator(".agent-entry-status")).toContainText("updated");
+  await expect(run).toBeVisible();
   await expect(surface.locator(".agent-entry-block")).toHaveCount(1);
   expect(await block.evaluate((element) => element.getBoundingClientRect().height)).toBe(300);
 

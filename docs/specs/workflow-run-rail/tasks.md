@@ -55,7 +55,7 @@ Each task is testable on its own. Host and wire tasks come before the client tas
 - [x] 22. Rewrite the remaining workflow e2e specs that assert the old header text or stage cards:
   `new-session-workflow`, `workflow-agent`, `workflow-shared-documents`, `workflow-step-context`,
   `workflow-nested-stages`. (R9)
-- [ ] 23. Closing summary end to end in the rail spec, and replay time measured on a fifty-task run. (R7.6, design
+- [x] 23. Closing summary end to end in the rail spec, and replay time measured on a fifty-task run. (R7.6, design
   risk: long loops)
 - [ ] 24. Delete the mockup code and files. Test: `corepack pnpm run verify`. (R9)
 - [ ] 25. Update the documents in R10.

@@ -161,6 +161,47 @@ test.describe("a stage out of view", () => {
   });
 });
 
+// Both stages complete themselves, so the run reaches done with no composer call of the harness.
+const FINISHING = `id: finishing
+description: Two stages that complete themselves, then the closing summary.
+stages:
+  - id: draft
+    run: { prompt: 'mcp:completeStage:{"outputs":{},"summary":"Drafted it."}' }
+  - id: ship
+    run: { prompt: 'mcp:completeStage:{"outputs":{},"summary":"Shipped it."}' }
+`;
+
+test("a finished run asks for its closing summary, which follows its folded stages", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "workflow-summary");
+  await writeWorkflowSource(sessionWorktrees(weavie.workspace)[0]!, "finishing", FINISHING);
+  await workflowTool(surface, "runCommand", {
+    id: "weavie.workflow.run",
+    args: { workflow: "finishing", inputs: {} },
+  });
+
+  // The summary turn is the run's own, so it shows no prompt; the agent's answer follows the rail.
+  const summary = surface.locator(".agent-virtual-row", {
+    hasText: "Summarise this run for the user",
+  });
+  await expect(summary).toHaveCount(1);
+  await expect(summary.locator(".agent-tone-user")).toHaveCount(0);
+  await expect(summary).toContainText("echo: Workflow finishing finished.");
+  await expect(summary).not.toHaveClass(/agent-row-rail-panel/);
+  await expect(surface.locator(".agent-rail-title .agent-rail-outcome")).toHaveText("finished");
+  for (const name of ["draft", "ship"])
+    await expect(stageOf(page, surface, name)).toHaveAttribute("data-rail-state", "folded");
+  await expect(surface.locator(".pane-head .pane-run-label")).toHaveText("done");
+
+  // The summary belongs to no stage, so opening one shows that stage's rows and leaves it in place.
+  await stageOf(page, surface, "ship").getByRole("button").click();
+  await expect(stageOf(page, surface, "ship")).toHaveAttribute("data-rail-state", "opened");
+  await expect(summary).toHaveCount(1);
+  await expect(summary).not.toHaveClass(/agent-row-rail-panel/);
+});
+
 // The first stage completes itself once the test releases it, so the reader can scroll up while it finishes.
 const HOLDING = `id: holding
 description: A stage that waits to be released, then one that keeps working.

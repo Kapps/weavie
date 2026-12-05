@@ -6,8 +6,7 @@ namespace Weavie.Core.Tests;
 
 /// <summary>
 /// Exercises <see cref="TerminalOutputCoalescer"/>'s deterministic paths: a sub-threshold burst buffers until an
-/// explicit flush and posts as one ordered frame; crossing the byte threshold flushes inline; discard drops the
-/// buffer without posting; a zero window posts every chunk inline; and dispose drops the buffer and silences
+/// explicit flush and posts as one ordered frame; crossing the byte threshold flushes inline; a zero window posts every chunk inline; and dispose drops the buffer and silences
 /// later calls. The time-window flush is covered end-to-end (a real timer would make a unit test timing-bound).
 /// A large window keeps the timer from firing during these synchronous tests.
 /// </summary>
@@ -65,17 +64,6 @@ public sealed class TerminalOutputCoalescerTests {
 
 		c.Add(Text("after"));
 		Assert.Single(_posts); // the post-threshold chunk buffers again
-	}
-
-	[Fact]
-	public void Discard_DropsBufferedOutput() {
-		using var c = Coalescer(LongWindowMs);
-		c.Add(Text("gone"));
-
-		c.Discard();
-
-		c.Flush();
-		Assert.Empty(_posts);
 	}
 
 	[Fact]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isWorkspaceAddress, workspaceImagePath } from "./image-address";
+import { isWorkspaceAddress, srcsetCandidates, workspaceImagePath } from "./image-address";
 
 const path = (address: string) => workspaceImagePath(address, "/repo/docs/guide.md", "/repo");
 
@@ -9,29 +9,41 @@ describe("workspace image addresses", () => {
     expect(isWorkspaceAddress("data:image/png;base64,AAAA")).toBe(false);
     expect(isWorkspaceAddress("//example.com/a.png")).toBe(false);
     expect(isWorkspaceAddress("images/a.png")).toBe(true);
-    expect(isWorkspaceAddress("C:\\repo\\a.png")).toBe(true);
   });
 
-  it("resolves a relative address against the document's folder", () => {
-    expect(path("images/app.png")).toBe("/repo/docs/images/app.png");
-    expect(path("./images/app.png")).toBe("/repo/docs/images/app.png");
-    expect(path("../assets/app.png")).toBe("/repo/assets/app.png");
+  it.each([
+    ["images/app.png", "/repo/docs/images/app.png"],
+    ["./images/app.png", "/repo/docs/images/app.png"],
+    ["../assets/app.png", "/repo/assets/app.png"],
+    ["images/my%20shot.png?raw=true#top", "/repo/docs/images/my shot.png"],
+    ["images/my shot.png", "/repo/docs/images/my shot.png"],
+    ["images/100%.png", "/repo/docs/images/100%.png"],
+    ["/docs/images/app.png", "/repo/docs/images/app.png"],
+    ["/tmp/shot.png", "/repo/tmp/shot.png"],
+    ["/docs/../images/app.png", "/repo/images/app.png"],
+    ["images//app.png", "/repo/docs/images/app.png"],
+    ["/docs//images/app.png", "/repo/docs/images/app.png"],
+  ])("reads %s as %s", (address, file) => {
+    expect(path(address)).toBe(file);
+  });
+
+  it("waits for the workspace root only when the address needs it", () => {
+    expect(workspaceImagePath("/docs/app.png", "/repo/README.md", null)).toBeNull();
     expect(workspaceImagePath("a.png", "C:\\repo\\README.md", null)).toBe("C:\\repo/a.png");
   });
 
-  it("decodes the address and drops its query and fragment", () => {
-    expect(path("images/my%20shot.png?raw=true#top")).toBe("/repo/docs/images/my shot.png");
-    expect(path("images/my shot.png")).toBe("/repo/docs/images/my shot.png");
-    expect(path("images/100%.png")).toBe("/repo/docs/images/100%.png");
-  });
-
-  it("reads a leading slash as the workspace root, and keeps a path already under it", () => {
-    expect(path("/docs/images/app.png")).toBe("/repo/docs/images/app.png");
-    expect(path("/repo/temp/shot.png")).toBe("/repo/temp/shot.png");
-    expect(workspaceImagePath("/docs/app.png", "/repo/README.md", null)).toBeNull();
-  });
-
-  it("keeps a drive path as written", () => {
-    expect(path("C:/shots/a.png")).toBe("C:/shots/a.png");
+  it("splits a srcset as HTML does, keeping commas inside an address", () => {
+    expect(srcsetCandidates("a.png 1x, dir/a,b.png 2x")).toEqual([
+      ["a.png", "1x"],
+      ["dir/a,b.png", "2x"],
+    ]);
+    expect(srcsetCandidates("a.png 1x,b.png 2x")).toEqual([
+      ["a.png", "1x"],
+      ["b.png", "2x"],
+    ]);
+    expect(srcsetCandidates("data:image/png;base64,AA 480w, b.png")).toEqual([
+      ["data:image/png;base64,AA", "480w"],
+      ["b.png"],
+    ]);
   });
 });

@@ -5,6 +5,7 @@ import { keyHint } from "../../../commands/key-hint";
 import { CommandIds } from "../../../commands/types";
 import type { BlockList } from "../block-list";
 import { ITEM_END, ITEM_START, type LineRange, type MarkdownBlock } from "../markdown-blocks";
+import { FORMULA, hydrateMath } from "../math";
 import type { BlockChange } from "./block-changes";
 import { type WordDiff, wordDiff } from "./word-diff";
 
@@ -126,6 +127,7 @@ export class ChangeMarks {
       const body = make("div", "wv-md-removed-body", "");
       label.classList.add("ui-section-label");
       body.append(label, ...old);
+      hydrateMath(body);
       removal.append(this.bar(change, state), body);
     } else {
       const chip = action("wv-md-removed-chip", "", showTitle(), () => state.onShow(change));
@@ -255,7 +257,7 @@ function ownTextNodes(unit: Element): Text[] {
         return node.data === "" ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT;
       const element = node as Element;
       const nestedList = unit.localName === "li" && /^(ul|ol)$/.test(element.localName);
-      return element.matches(`.${MARK}, svg, .math`) || nestedList
+      return element.matches(`.${MARK}, svg, .${FORMULA}`) || nestedList
         ? NodeFilter.FILTER_REJECT
         : NodeFilter.FILTER_SKIP;
     },

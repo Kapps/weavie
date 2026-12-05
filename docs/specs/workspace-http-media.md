@@ -33,13 +33,8 @@ is refused.
 
 ## Markdown preview images
 
-The Markdown file preview points each image addressed by workspace path straight at `/weavie-media` for the
-session that owns the tab; the address rules are in
-[Editable Markdown preview](markdown-editable-preview.md#images). The address is rewritten on the sanitized
-fragment, before it joins the page, so the browser never requests it from Weavie's own URL. A file keeps one
-revision per session until a file-change push names it or a sync follows a reconnect, so a rebuilt block or a
-reopened preview reuses the image the browser holds and a changed file redraws. Revisions come from the counter
-media tabs use, so no two URLs for one file ever share one.
+The Markdown preview points media a document addresses by path at `/weavie-media` for the session that owns the
+tab. A file keeps one revision per session until a file-change push names it or a sync follows a reconnect.
 
 ## Agent images
 

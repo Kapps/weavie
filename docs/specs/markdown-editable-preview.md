@@ -32,29 +32,27 @@ The unit of editing is a top-level block, or a list item's own lines (its nested
 ### Images
 
 An image, video or `<picture>` source addressed by path, in Markdown or raw HTML, loads from the owning session's
-`/weavie-media` route (see [Workspace HTTP media](workspace-http-media.md#markdown-preview-images)). The address
-is percent-decoded and its query and fragment dropped, then read as GitHub reads it:
-
-- a relative address resolves against the previewed file's folder;
-- an address opening with a slash resolves against the workspace root, unless it already names a path under that
-  root, which is kept as the absolute path an agent wrote;
-- a Windows drive path is kept as written.
-
-An address with a URL scheme (`https:`, `data:`) or a host (`//example.com/…`) is left to the browser. The media
-route serves no SVG, so an SVG addressed by path does not load.
+[media route](workspace-http-media.md). A leading slash means the workspace root, as GitHub reads it; any other
+address resolves against the previewed file's folder; no address names a path on the host. The address is
+percent-decoded and its query and fragment dropped. An address with a URL scheme (`https:`, `data:`) or a host
+(`//example.com/…`) is left to the browser. The media route serves no SVG, so an SVG addressed by path does not
+load.
 
 ### Maths
 
-`$…$` and `` $`…`$ `` render inline and `$$…$$` or a ` ```math ` fence renders on display, with KaTeX. Between
-`` $` `` and `` `$ `` the TeX is taken literally, and the form wins over a code span. The other delimiters are read
-as GitHub reads them: an opening `$` is followed by text, a closing `$` is preceded by text and not followed by a
-letter or digit, and `\$` is a literal dollar, so "$5 and $10" and "$HOME/$PATH" stay prose. The parser emits a
-`.math` placeholder holding the TeX, and `hydrateMath` renders it once KaTeX has loaded; KaTeX and its stylesheet
-are a lazy chunk fetched by the first document that holds maths. KaTeX runs with `trust` off and lengths bounded
-at 50em, and its output passes DOMPurify. A display block is structural, like a fence: a new line never ends it.
-Change review marks words around a formula and never inside one.
+`$…$` and `` $`…`$ `` render inline and `$$…$$` or a ` ```math ` fence renders on display, with KaTeX, which
+loads with the first document that holds maths. The delimiters are read as GitHub reads them:
 
-The `math` flag of a render profile turns this on. The file preview and GitHub-authored prose (pull request
+- an opening `$` is followed by text, a closing `$` is preceded by text and not followed by a letter or digit, and
+  `\$` is a literal dollar, so "$5 and $10" and "$HOME/$PATH" stay prose;
+- a formula opened in prose never closes inside a code span or an HTML tag, or past the end of a link's text;
+- between `` $` `` and `` `$ `` the TeX is literal, and the form wins over a code span.
+
+KaTeX runs with `trust` off and lengths bounded at 50em, and its output passes DOMPurify. Only the parser's own
+output is a formula: raw HTML in the document cannot pose as one. A display block is structural, like a fence: a
+new line never ends it. Change review marks words around a formula and never inside one.
+
+A render profile's `math` flag turns this on. The file preview and GitHub-authored prose (pull request
 descriptions and comments) have it, since both are written for GitHub's renderer. Agent replies do not: they are
 model prose about shells and prices, where a stray pair of dollars would garble a sentence.
 

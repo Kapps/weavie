@@ -22,6 +22,17 @@ describe("markdownBlocks", () => {
     expect(parsed.map((block) => block.code)).toEqual([false, false, true]);
   });
 
+  it("ends a multi-line <picture> at its closing tag", () => {
+    const picture = '<picture>\n  <source srcset="a.png">\n  <img src="b.png">\n</picture>';
+    expect(blocks(`${picture}\n\n# Title\n\nText\n`).map(({ start, end }) => [start, end])).toEqual(
+      [
+        [0, 4],
+        [5, 6],
+        [7, 8],
+      ],
+    );
+  });
+
   it("resolves a reference link defined in another block", () => {
     expect(blocks("[site][a]\n\n[a]: https://example.com\n")[0]?.html).toContain(
       'href="https://example.com"',

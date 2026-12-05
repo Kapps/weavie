@@ -25,7 +25,9 @@ const GUIDE = [
   "",
   "![spaced](<images/my shot.png>)",
   "",
-  '<picture><source srcset="images/app.png 1x,images/app.png 2x"><img alt="picture"></picture>',
+  "![dotted](/docs/../docs//images/app.png)",
+  "",
+  '<picture><source srcset="images/app.png 1x, images/a,b.png 2x"><img alt="picture"></picture>',
   "",
   '<video src="../landscape.webm" poster="images/app.png" preload="metadata"></video>',
   "",
@@ -39,6 +41,7 @@ test.describe("workspace images", () => {
         await mkdir(join(workspace, "docs", "images"), { recursive: true });
         await writeFile(join(workspace, "docs", "images", "app.png"), PIXEL_RED);
         await writeFile(join(workspace, "docs", "images", "my shot.png"), PIXEL_RED);
+        await writeFile(join(workspace, "docs", "images", "a,b.png"), LANDSCAPE_PNG);
         await writeFile(join(workspace, "docs", "guide.md"), GUIDE);
       },
     },
@@ -57,12 +60,16 @@ test.describe("workspace images", () => {
     });
     await openFile(page, "guide.md");
     const image = (alt: string) => preview(page).getByAltText(alt, { exact: true });
-    for (const alt of ["beside", "html", "parent", "root", "spaced", "picture"]) {
+    for (const alt of ["beside", "html", "parent", "root", "spaced", "dotted", "picture"]) {
       await expect(image(alt)).toHaveJSProperty("naturalWidth", 8);
     }
+    await expect(preview(page).locator("source")).toHaveAttribute(
+      "srcset",
+      /\/app\.png\?\S+ 1x, \S+\/a%2Cb\.png\?\S+ 2x$/,
+    );
 
     await writeFile(join(weavie.workspace, "docs", "images", "app.png"), LANDSCAPE_PNG);
-    for (const alt of ["beside", "html", "parent", "root", "picture"]) {
+    for (const alt of ["beside", "html", "parent", "root", "dotted", "picture"]) {
       await expect(image(alt)).toHaveJSProperty("naturalWidth", 1600);
     }
     await expect(image("spaced")).toHaveJSProperty("naturalWidth", 8);
@@ -103,8 +110,24 @@ test.describe("maths", () => {
     );
     await expect(preview(page).locator(".math-display .katex-display svg")).toBeVisible();
 
-    await star(page).click();
-    await expect(input(page)).toHaveValue("A $\\color{red}{\\bigstar}$ costs $5 and $10.");
+    // A click on the text after the formula lands the caret at that text in the source.
+    const costs = await preview(page)
+      .locator("p:has(.math-rendered)")
+      .first()
+      .evaluate((paragraph) => {
+        const text = [...paragraph.childNodes].find((node) =>
+          node.textContent?.startsWith(" costs"),
+        );
+        const range = document.createRange();
+        range.setStart(text as Node, 1);
+        range.setEnd(text as Node, 2);
+        const box = range.getBoundingClientRect();
+        return { x: box.left + 1, y: box.top + box.height / 2 };
+      });
+    await page.mouse.click(costs.x, costs.y);
+    const source = "A $\\color{red}{\\bigstar}$ costs $5 and $10.";
+    await expect(input(page)).toHaveValue(source);
+    await expect(input(page)).toHaveJSProperty("selectionStart", source.indexOf("costs"));
     await input(page).fill("Now $`\\color{red}{\\bigstar}`$ costs $7.");
     await page.keyboard.press("Escape");
     await expect(star(page)).toBeVisible();
@@ -122,7 +145,7 @@ test.describe("an agent's change to a paragraph holding maths", () => {
           "$\\color{red}{\\bigstar}$ costs",
           // A function, since "$`" in a replacement string means the text before the match.
           () => "$`\\color{red}{\\bigstar}`$ is priced at",
-        ),
+        ).replace("$$\n\\sqrt{x^2 + 1}\n$$\n", ""),
       ),
     },
   });
@@ -136,7 +159,12 @@ test.describe("an agent's change to a paragraph holding maths", () => {
     await preview(page).locator(".wv-md-bar").first().click();
     await expect(preview(page).locator(".wv-md-ins")).toContainText(["priced"]);
     await expect(preview(page).locator(".wv-md-del")).toContainText(["costs"]);
-    await expect(preview(page).locator(".math :is(.wv-md-ins, .wv-md-del)")).toHaveCount(0);
+    await expect(preview(page).locator(".math-rendered :is(.wv-md-ins, .wv-md-del)")).toHaveCount(
+      0,
+    );
     await expect(star(page)).toBeVisible();
+
+    await preview(page).locator(".wv-md-removed .wv-md-bar").click();
+    await expect(preview(page).locator(".wv-md-removed-body .katex-display svg")).toBeVisible();
   });
 });

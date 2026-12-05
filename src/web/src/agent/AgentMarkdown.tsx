@@ -91,7 +91,7 @@ export function AgentMarkdown(props: {
     host?.replaceChildren(...rendered.childNodes);
     const mentioned = untrack(findings);
     if (host !== undefined && mentioned !== undefined) linkFindingMentions(host, mentioned);
-    if (host !== undefined) hydrateMath(host);
+    if (host !== undefined && props.flavor === "github") hydrateMath(host);
     disposeMedia =
       host === undefined || props.session === null
         ? undefined

@@ -1,0 +1,133 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { Page } from "@playwright/test";
+import { openFile } from "../harness/actions";
+import { expect, test } from "../harness/fixtures";
+import { PIXEL_RED } from "../harness/git-workspace";
+import { LANDSCAPE_PNG, landscapeMedia } from "../harness/media-fixtures";
+import { appliedEdit } from "../harness/review";
+
+test.use({ markdownView: "preview" });
+
+const preview = (page: Page) => page.locator(".editor-preview-body");
+const input = (page: Page) => page.locator(".wv-preview-block-input");
+
+const GUIDE = [
+  "# Guide",
+  "",
+  "![beside](images/app.png)",
+  "",
+  '<img alt="html" src="./images/app.png">',
+  "",
+  "![parent](../docs/images/app.png)",
+  "",
+  "![root](/docs/images/app.png)",
+  "",
+  "![spaced](<images/my shot.png>)",
+  "",
+  '<picture><source srcset="images/app.png 1x, images/app.png 2x"><img alt="picture"></picture>',
+  "",
+  '<video src="../landscape.webm" preload="metadata"></video>',
+  "",
+].join("\n");
+
+test.describe("workspace images", () => {
+  test.use({
+    workspaceSeed: {
+      run: async (workspace: string) => {
+        await landscapeMedia.run(workspace);
+        await mkdir(join(workspace, "docs", "images"), { recursive: true });
+        await writeFile(join(workspace, "docs", "images", "app.png"), PIXEL_RED);
+        await writeFile(join(workspace, "docs", "images", "my shot.png"), PIXEL_RED);
+        await writeFile(join(workspace, "docs", "guide.md"), GUIDE);
+      },
+    },
+  });
+
+  // Every way a document addresses a workspace image loads it from the session's media route, never from the
+  // page's own URL, and a change on disk redraws it.
+  test("load from the previewed file's folder and follow the file on disk", async ({
+    page,
+    weavie,
+  }) => {
+    const stray: string[] = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname.endsWith(".png") && !pathname.startsWith("/weavie-media/")) stray.push(pathname);
+    });
+    await openFile(page, "guide.md");
+    const image = (alt: string) => preview(page).getByAltText(alt, { exact: true });
+    for (const alt of ["beside", "html", "parent", "root", "spaced", "picture"]) {
+      await expect(image(alt)).toHaveJSProperty("naturalWidth", 8);
+    }
+
+    await writeFile(join(weavie.workspace, "docs", "images", "app.png"), LANDSCAPE_PNG);
+    for (const alt of ["beside", "html", "parent", "root", "picture"]) {
+      await expect(image(alt)).toHaveJSProperty("naturalWidth", 1600);
+    }
+    await expect(image("spaced")).toHaveJSProperty("naturalWidth", 8);
+    await expect(preview(page).locator("video")).toHaveJSProperty("videoWidth", 640);
+    expect(stray).toEqual([]);
+  });
+});
+
+const MATHS = [
+  "# Maths",
+  "",
+  "A $\\color{red}{\\bigstar}$ costs $5 and $10.",
+  "",
+  "$$",
+  "\\sqrt{x^2 + 1}",
+  "$$",
+  "",
+].join("\n");
+const seedMaths = {
+  run: (workspace: string) => writeFile(join(workspace, "maths.md"), MATHS),
+};
+
+const star = (page: Page) => preview(page).locator(".math-rendered .katex-html", { hasText: "★" });
+
+test.describe("maths", () => {
+  test.use({ workspaceSeed: seedMaths });
+
+  test("renders dollar-delimited TeX, leaves prices alone, and edits as text", async ({ page }) => {
+    await openFile(page, "maths.md");
+    // KaTeX is a lazily loaded chunk, so allow a loaded CI runner time to pull it.
+    await expect(star(page)).toBeVisible({ timeout: 15_000 });
+    const glyph = star(page).locator("span", { hasText: "★" }).last();
+    expect(await glyph.evaluate((element) => getComputedStyle(element).color)).toBe(
+      "rgb(255, 0, 0)",
+    );
+    await expect(preview(page).locator("p:has(.math-rendered)").first()).toContainText(
+      "costs $5 and $10.",
+    );
+    await expect(preview(page).locator(".math-display .katex-display svg")).toBeVisible();
+
+    await star(page).click();
+    await expect(input(page)).toHaveValue("A $\\color{red}{\\bigstar}$ costs $5 and $10.");
+    await input(page).fill("Now $\\color{red}{\\bigstar}$ costs $7.");
+    await page.keyboard.press("Escape");
+    await expect(star(page)).toBeVisible();
+    await expect(preview(page)).toContainText("costs $7.");
+  });
+});
+
+test.describe("an agent's change to a paragraph holding maths", () => {
+  test.use({
+    workspaceSeed: seedMaths,
+    fakeScript: { steps: appliedEdit("maths.md", MATHS.replace("costs", "is priced at")) },
+  });
+
+  test("marks the changed words around the formula and leaves the formula whole", async ({
+    page,
+  }) => {
+    await expect(page.locator(".editor-empty-review")).toBeVisible({ timeout: 20_000 });
+    await openFile(page, "maths.md");
+    await expect(star(page)).toBeVisible({ timeout: 15_000 });
+    await preview(page).locator(".wv-md-bar").first().click();
+    await expect(preview(page).locator(".wv-md-ins")).toContainText(["priced"]);
+    await expect(preview(page).locator(".wv-md-del")).toContainText(["costs"]);
+    await expect(preview(page).locator(".math :is(.wv-md-ins, .wv-md-del)")).toHaveCount(0);
+    await expect(star(page)).toBeVisible();
+  });
+});

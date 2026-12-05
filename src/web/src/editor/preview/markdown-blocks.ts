@@ -19,7 +19,7 @@ export const ITEM_END = `data-md-${stampId}-end`;
 const UNPAIRED_TAGS = new Set(
   "area br col embed hr img input li link meta p td th tr wbr".split(" "),
 );
-const CODE_TOKENS = new Set(["fence", "code_block", "html_block", "table_open"]);
+const CODE_TOKENS = new Set(["fence", "code_block", "html_block", "table_open", "math_block"]);
 
 export const splitLines = (content: string): string[] => content.split(/\r?\n/);
 

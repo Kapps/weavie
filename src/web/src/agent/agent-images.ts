@@ -1,5 +1,5 @@
 import { type ClientSession, mediaResourceUrl, sessionResourceUrl } from "../bridge";
-import { samePath } from "../editor/fs-path";
+import { hasUrlScheme, samePath } from "../editor/fs-path";
 import { fileIndexFor } from "../files/session-file-index";
 import { createSessionOwnedResource } from "../messaging/session-owned-state";
 import { AGENT_IMAGE_HEIGHT } from "./AgentPaneEstimate";
@@ -69,7 +69,7 @@ export function hydrateAgentImages(root: HTMLElement, session: ClientSession): (
     status.textContent = "Loading image…";
     holder.replaceChildren(status);
     // Not an outcome to keep: the next render, once the root is known, loads it.
-    if (!isRemote(source) && workspacePath(session, source) === null) {
+    if (!hasUrlScheme(source) && workspacePath(session, source) === null) {
       status.textContent = "Image unavailable: the workspace folder isn't known yet.";
       continue;
     }
@@ -164,13 +164,9 @@ function imageUrl(session: ClientSession, source: string): string {
   return media;
 }
 
-function isRemote(source: string): boolean {
-  return /^[A-Za-z][A-Za-z\d+.-]*:/.test(source) && !/^[A-Za-z]:[\\/]/.test(source);
-}
-
 // The absolute workspace path a source names, or null for a remote address or before the root is known.
 function workspacePath(session: ClientSession, source: string): string | null {
-  if (isRemote(source)) return null;
+  if (hasUrlScheme(source)) return null;
   const path = decodeURI(source);
   if (/^([\\/]|[A-Za-z]:[\\/])/.test(path)) return path;
   const root = fileIndexFor(session).root;

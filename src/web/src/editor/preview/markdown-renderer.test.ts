@@ -46,6 +46,7 @@ describe("image modes", () => {
       html: "none",
       images,
       allowMermaid: false,
+      math: true,
       safeLinksOnly: true,
     }).markdown.render(content);
 

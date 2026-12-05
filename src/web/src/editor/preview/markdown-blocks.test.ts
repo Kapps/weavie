@@ -6,6 +6,7 @@ const { markdown } = createMarkdownEngine({
   html: "any",
   images: "direct",
   allowMermaid: true,
+  math: true,
   safeLinksOnly: false,
 });
 const blocks = (content: string) => markdownBlocks(markdown, content);

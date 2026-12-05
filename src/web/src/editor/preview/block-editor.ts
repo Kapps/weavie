@@ -10,6 +10,7 @@ import { buildEditBox, HINT, SHOW_ORIGINAL, toggleOriginal } from "./block-edito
 import { BlockList, type RenderedBlock } from "./block-list";
 import { markdownBlocks, splitLines } from "./markdown-blocks";
 import type { PreviewDocument } from "./preview-document";
+import type { PreviewImages } from "./preview-images";
 import { previewEngine } from "./preview-markdown";
 
 const IGNORED_CLICK = "a, button, input, summary, textarea, .wv-md-mark";
@@ -51,8 +52,9 @@ export class BlockEditor {
     private readonly document: PreviewDocument,
     private readonly review: BlockReview,
     private readonly rendered: () => void,
+    images: PreviewImages,
   ) {
-    this.list = new BlockList(body, editHint);
+    this.list = new BlockList(body, editHint, images);
     host.addEventListener("pointerdown", () => {
       this.pointerDown = true;
     });

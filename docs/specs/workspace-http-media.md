@@ -31,6 +31,16 @@ A token-authenticated media request also answers `Access-Control-Allow-Origin: *
 so a remote client can fetch an image into a same-origin blob and crop it; a cookie-only request from another origin
 is refused.
 
+## Markdown preview images
+
+The Markdown file preview points each image addressed by workspace path straight at `/weavie-media` for the
+session that owns the tab; the address rules are in
+[Editable Markdown preview](markdown-editable-preview.md#images). The address is rewritten on the sanitized
+fragment, before it joins the page, so the browser never requests it from Weavie's own URL. A file keeps one
+revision per session until a file-change push names it or a sync follows a reconnect, so a rebuilt block or a
+reopened preview reuses the image the browser holds and a changed file redraws. Revisions come from the counter
+media tabs use, so no two URLs for one file ever share one.
+
 ## Agent images
 
 Images in an agent's reply render as inert placeholders that the pane loads into same-origin blob URLs. A workspace

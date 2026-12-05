@@ -15,7 +15,9 @@ import { BlockEditor } from "./block-editor";
 import { PreviewReview } from "./changes/preview-review";
 import { installEmbedZoomAndMermaid } from "./embed-zoom";
 import HtmlPreview from "./HtmlPreview";
+import { hydrateMath } from "./math";
 import type { PreviewDocument } from "./preview-document";
+import { PreviewImages } from "./preview-images";
 import { registerPreviewPane } from "./preview-panes";
 import { previewKindOf } from "./preview-registry";
 
@@ -87,6 +89,7 @@ function DocumentPreview(props: PreviewProps): JSX.Element {
   const hydrate = (): void => {
     const gen = generation;
     installEmbedZoomAndMermaid(body, props.session(), () => gen === generation);
+    hydrateMath(body);
   };
 
   const rendered = (): void => {
@@ -96,6 +99,8 @@ function DocumentPreview(props: PreviewProps): JSX.Element {
 
   onMount(() => {
     if (previewKindOf(props.path()) === "markdown") {
+      const images = new PreviewImages(props.session, props.path);
+      createEffect(() => images.refresh(body));
       const editor = new BlockEditor(
         host,
         body,
@@ -105,6 +110,7 @@ function DocumentPreview(props: PreviewProps): JSX.Element {
           originalOf: (line) => review?.originalOf(line),
         },
         rendered,
+        images,
       );
       review = new PreviewReview(editor.list, host, body, props.document, {
         showSource: () => setViewMode(props.session(), props.path(), "source"),

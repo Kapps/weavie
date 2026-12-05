@@ -4,6 +4,7 @@ import { findContentLinks } from "../content-links";
 import { installContentNavigation } from "../content-navigation";
 import { hydrateMermaid } from "../editor/preview/diagrams";
 import { createMarkdownRenderer } from "../editor/preview/markdown-renderer";
+import { hydrateMath } from "../editor/preview/math";
 import { refLinkPrefixFor } from "../terminal/ref-link-store";
 import { onPreviewThemeChanged } from "../theme/controller";
 import { decorateAgentCodeBlocks, installAgentCodeCopy } from "./agent-code-copy";
@@ -28,12 +29,14 @@ const renderers: Record<MarkdownFlavor, (content: string) => HTMLElement> = {
     html: "none",
     images: "hosted",
     allowMermaid: true,
+    math: false,
     safeLinksOnly: true,
   }),
   github: createMarkdownRenderer({
     html: "github",
     images: "direct",
     allowMermaid: true,
+    math: true,
     safeLinksOnly: true,
   }),
 };
@@ -88,6 +91,7 @@ export function AgentMarkdown(props: {
     host?.replaceChildren(...rendered.childNodes);
     const mentioned = untrack(findings);
     if (host !== undefined && mentioned !== undefined) linkFindingMentions(host, mentioned);
+    if (host !== undefined) hydrateMath(host);
     disposeMedia =
       host === undefined || props.session === null
         ? undefined

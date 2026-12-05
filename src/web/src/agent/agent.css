@@ -366,6 +366,8 @@ div.agent-card-toggle {
   inset: 0;
   z-index: 4;
   padding: 5px 0;
+  /* A table's height follows the tab, as it follows the pane in the transcript. */
+  container-type: size;
 }
 
 .agent-task-facts {

@@ -14,6 +14,7 @@ import { cellText, describeFilters, tableLevel, visibleRowIds } from "./agent-ta
 import { tableSelection } from "./agent-table-selection";
 import type { TableLayout, TableView } from "./block-store";
 import "./agent-table.css";
+import { limitWheelStep } from "./wheel-step";
 
 export function AgentTable(props: {
   session: ClientSession;
@@ -254,7 +255,13 @@ export function AgentTable(props: {
                 >
                   {recordButton}
                 </AgentTableViewport>
-                <div class="agent-table-inspected" ref={details}>
+                <div
+                  class="agent-table-inspected"
+                  ref={(element) => {
+                    details = element;
+                    limitWheelStep(element);
+                  }}
+                >
                   <Show
                     when={activeRecord()}
                     fallback={<span>{filterSummary() ? "No matching rows" : "No rows"}</span>}

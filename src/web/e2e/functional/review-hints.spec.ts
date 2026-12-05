@@ -11,7 +11,7 @@ import { type HeadlessHost, restartAndReconnect } from "../harness/weavie-host";
 import { decodeTestWebSocketMessage } from "../harness/websocket-codec";
 
 // Inline review hints: agent findings captured from Claude's ReportFindings hook or the addReviewHint tool render as
-// a badge, wash and pill in every editor, open a popover, and send Fix prompts to the agent. See
+// a wash and pill in every editor, open a popover, and send Fix prompts to the agent. See
 // docs/specs/inline-review-hints.md.
 
 const reportFindings = (findings: Record<string, unknown>[]): FakeStep => ({
@@ -89,8 +89,7 @@ test.describe("ReportFindings", () => {
     await openFile(page, "notes.txt");
     const editor = page.locator(".editor-surface .monaco-editor").first();
 
-    await test.step("the plain tab shows the badge, wash and pill", async () => {
-      await expect(editor.locator(".weavie-hint-mark.weavie-hint-warn")).toHaveCount(1);
+    await test.step("the plain tab shows the wash and pill", async () => {
       await expect(editor.locator(".weavie-hint-line.weavie-hint-warn")).toHaveCount(1);
       await expect(editor.locator(".weavie-hint-pill")).toHaveText(
         "✦ Warning Name shadows the default export",
@@ -120,7 +119,7 @@ test.describe("ReportFindings", () => {
       );
     });
 
-    await test.step("the turn review shows it, and clicking the badge pins the popover", async () => {
+    await test.step("the turn review shows it, and clicking the pill pins the popover", async () => {
       await page.mouse.move(0, 0);
       await expect(popover(page)).toHaveCount(0);
       await page.locator(".editor-review-open").click();
@@ -130,7 +129,7 @@ test.describe("ReportFindings", () => {
       await review
         .locator(".view-line", { hasText: 'export const greeting = "hi";' })
         .click({ position: { x: 4, y: 4 } });
-      await review.locator(".weavie-hint-mark").click();
+      await review.locator(".weavie-hint-pill").click();
       await expect(popover(page).locator(".weavie-hint-title")).toHaveText(
         "Name shadows the default export",
       );
@@ -201,7 +200,7 @@ test.describe("a long title", () => {
     await page.keyboard.press("End");
     await page.keyboard.type(" // edited");
     await expect(editor.locator(".weavie-hint-line.weavie-hint-changed")).toHaveCount(1);
-    await editor.locator(".weavie-hint-mark").click();
+    await editor.locator(".weavie-hint-pill").click();
     await expect(popover(page).locator(".weavie-hint-title code")).toHaveText([
       "percent",
       "total - percent",
@@ -254,7 +253,7 @@ test.describe("addReviewHint from Claude", () => {
   }) => {
     // The hint is captured against the commit; an uncommitted change elsewhere in the file puts it in the diff.
     await openFile(page, "steps.txt");
-    await expect(page.locator(".weavie-hint-mark.weavie-hint-bug")).toHaveCount(1);
+    await expect(page.locator(".weavie-hint-line.weavie-hint-bug")).toHaveCount(1);
     await writeFile(join(weavie.workspace, "steps.txt"), STEPS.replace("two", "TWO"));
     await runCommand(page, "Diff Against HEAD");
     // The diff opens on its session overview; the file reviews inline once reopened.
@@ -286,7 +285,7 @@ test.describe("addReviewHint from Claude", () => {
       await page.keyboard.press("End");
       await page.keyboard.type(" now");
       await expect(review.locator(".weavie-hint-line.weavie-hint-changed")).toHaveCount(1);
-      await review.locator(".weavie-hint-mark").click();
+      await review.locator(".weavie-hint-pill").click();
       await expect(popover(page).locator(".weavie-hint-meta")).toContainText("Changed");
     });
   });
@@ -333,6 +332,12 @@ test.describe("PR review", () => {
       .locator(".weavie-hint-pill")
       .evaluate((el) => el.getBoundingClientRect().left);
     expect(pillLeft).toBeGreaterThanOrEqual(keepRight);
+    // The comment + shows on the hinted line too: the glyph margin is its alone, so the code never moves.
+    const code = review.locator(".view-line", { hasText: 'greet("pull request")' });
+    const codeLeft = (await code.boundingBox())?.x;
+    await code.hover();
+    await expect(review.locator(".weavie-pr-comment-add")).toBeVisible();
+    expect((await code.boundingBox())?.x).toBe(codeLeft);
     // With the cursor on the line, its blame annotation can't push the row off screen.
     await page
       .locator(".view-line", { hasText: 'greet("pull request")' })
@@ -413,8 +418,8 @@ test.describe("across files", () => {
     weavie,
   }) => {
     await openFile(page, "notes.txt");
-    const mark = page.locator(".editor-surface .weavie-hint-mark");
-    await expect(mark).toHaveCount(1);
+    const pill = page.locator(".editor-surface .weavie-hint-pill");
+    await expect(pill).toHaveCount(1);
     // FLAKE 2026-10-14 06:19Z https://github.com/Kapps/weavie/actions/runs/38519737341 (Windows shard 4/6): Next stayed
     // on notes.txt because todo.txt's hint was still being reported by the fake, so only one hint existed to walk.
     // Fixed by waiting for both reports to be acknowledged before walking.
@@ -453,15 +458,15 @@ test.describe("across files", () => {
 
     await test.step("Toggle hides and shows every hint", async () => {
       await runCommand(page, "Toggle Review Hints");
-      await expect(mark).toHaveCount(0);
+      await expect(pill).toHaveCount(0);
       await runCommand(page, "Toggle Review Hints");
-      await expect(mark).toHaveCount(1);
+      await expect(pill).toHaveCount(1);
     });
 
     await test.step("Dismiss removes the hint", async () => {
-      await mark.click();
+      await pill.click();
       await popover(page).getByRole("button", { name: "Dismiss hint" }).click();
-      await expect(mark).toHaveCount(0);
+      await expect(pill).toHaveCount(0);
       await expect(popover(page)).toHaveCount(0);
       await runCommand(page, "Next Comment or Hint");
       await expect(page.locator(".editor")).toHaveAttribute("data-active-file", /[\\/]todo\.txt$/);
@@ -505,7 +510,7 @@ test("an ACP agent's addReviewHint renders", async ({ page }) => {
   await expect(surface).toContainText("addReviewHint: Hint added at notes.txt:1.");
   await openFile(page, "notes.txt");
   await expect(page.locator(".weavie-hint-pill")).toHaveText("✦ Bug ACP finding");
-  await page.locator(".weavie-hint-mark").click();
+  await page.locator(".weavie-hint-pill").click();
   await expect(popover(page).locator(".weavie-hint-meta")).toContainText("✦ Fake ACP");
 });
 
@@ -550,7 +555,7 @@ test.describe("reconnect", () => {
       .toBe(true);
     await expect(page.locator(".footer-network-problem")).toHaveCount(0);
     await expect(pill).toHaveText("✦ Bug Survives reconnect");
-    await page.locator(".weavie-hint-mark").click();
+    await page.locator(".weavie-hint-pill").click();
     await expect(popover(page).locator(".weavie-hint-title")).toHaveText("Survives reconnect");
   });
 });

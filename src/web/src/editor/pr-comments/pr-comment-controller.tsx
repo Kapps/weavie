@@ -24,6 +24,7 @@ import { reviewItems } from "../review-items/review-items";
 import { SESSION_FILE_SCHEME, sessionUriHostPath } from "../session-uri";
 import { createZoneCards, type ZoneCard } from "../zone-cards";
 import { type AnchorMap, createAnchorMap, type ThreadPlacement, threadFixItem } from "./anchor-map";
+import { createCommentGutter } from "./comment-gutter";
 import { prefillComposer } from "./PrCommentComposer";
 import { PrDraftCard, PrThreadCard, replyDraftKey } from "./PrThreadCard";
 import {
@@ -296,6 +297,11 @@ export function createPrComments(
     });
     // Cards sit beside Monaco, so this is a click in the code: the next step starts from the cursor.
     const onMouseDown = editor.onMouseDown(() => reviewItems.clearThread(session));
+    const disposeGutter = createCommentGutter(
+      editor,
+      (line) => commentable() && anchors()?.map.headLine(line) != null,
+      (line) => comment(line, ""),
+    );
 
     return {
       commentable,
@@ -307,6 +313,7 @@ export function createPrComments(
           .find((item) => item !== null) ?? null,
       dispose: () => {
         onMouseDown.dispose();
+        disposeGutter();
         disposeCards();
         draftMark.clear();
         dispose();

@@ -135,12 +135,21 @@ test("if and then confidence overrides take precedence over the live setting", a
   await expect(run).toHaveAttribute("title", /review · waiting on you/);
   await workflowTool(surface, "setSetting", { key: "workflow.decisionConfidence", value: 0.5 });
   await reply(worktree, { accept: 0.85, revise: 0.15 });
+  const root=join(weavie.home,".weavie","workspaces");
+  const fs=await import("node:fs");
+  const file=fs.readdirSync(root).map(d=>join(root,d,"workflow-run.json")).find(f=>fs.existsSync(f))!;
+  const counts=new Map();let active=true;
+  const observe=()=>{for(let i=0;i<4;i++){let state;if(!fs.existsSync(file))state="absent";else try{const d=JSON.parse(fs.readFileSync(file,"utf8"));state=d.run?.phase+":"+d.run?.asked?.id;}catch(e){state="read-"+e.code}
+  counts.set(state,(counts.get(state)??0)+1);}if(active)setImmediate(observe)};
+  observe();
+  try {
   await complete(surface);
   await expect(run).toHaveAttribute("title", /confidence 0\.85 is below the required 0\.9/);
   const input = await workflowReceipt(worktree);
   expect(Object.keys(input).sort()).toEqual(["choices", "evidence", "question"]);
   expect(input.choices[0]).toEqual({ label: "accept", description: DESCRIPTION });
   await answerWorkflow(surface, weavie.home, "accept", "I checked the remaining criteria.");
+  } finally {active=false;console.log("ACTUAL RUN READS",JSON.stringify(Object.fromEntries(counts)))}
   await expect(run).toHaveText("confidence · accepted");
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
     "I checked the remaining criteria.",

@@ -104,3 +104,30 @@
 .agent-rail-time {
   flex: none;
 }
+
+button.agent-rail-head {
+  width: 100%;
+  border: 0;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  background: none;
+}
+
+button.agent-rail-head:hover {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.agent-rail-stage[data-rail-state="opened"] .agent-disclosure-icon > svg {
+  transform: rotate(90deg);
+}
+
+/* An opened folded stage's rows sit on a grey panel, the gap between two of them included. */
+.agent-row-rail-panel {
+  --rail-panel: color-mix(in srgb, var(--fg) 5%, var(--bg));
+  background: var(--rail-panel);
+}
+
+.agent-row-rail-panel + .agent-row-rail-panel {
+  box-shadow: 0 -12px 0 var(--rail-panel);
+}

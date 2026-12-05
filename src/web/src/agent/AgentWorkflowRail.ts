@@ -106,7 +106,13 @@ export function composeRail(
       const visit = entry.workflowVisit;
       const key = visitKey(visit.run, visit.id);
       if (hidden(key)) return;
-      const state = !finished(visit) ? "live" : folded(key) ? "folded" : "open";
+      const state = !finished(visit)
+        ? "live"
+        : folded(key)
+          ? "folded"
+          : view.folded.has(key)
+            ? "opened"
+            : "open";
       add(decorate(entry, { railDepth: depth(key), railState: state }), ownPending.has(index));
       // A stage working elsewhere brings its conversation's rows in after its own while they show.
       const conversation =

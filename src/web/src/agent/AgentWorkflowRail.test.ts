@@ -118,7 +118,7 @@ describe("composeRail", () => {
     const opened = composeRail(main, view(["r/1"], ["r/1"]));
     expect(shown(opened)).toEqual([
       "prompt",
-      "s1:open:0",
+      "s1:opened:0",
       "change work",
       "change reply",
       "s2:live:0",
@@ -189,7 +189,7 @@ describe("composeRail", () => {
       "after",
     ]);
     const opened = composeRail(transcript, view(["r/2"], ["r/2"], elsewhere));
-    expect(shown(opened)).toEqual(["review:open:0", "kickoff work", "approval", "after"]);
+    expect(shown(opened)).toEqual(["review:opened:0", "kickoff work", "approval", "after"]);
     expect(opened.entries[1]!.railPanel).toBe(true);
   });
 

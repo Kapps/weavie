@@ -147,7 +147,7 @@ describe("the pane model's workflow rail", () => {
     createRoot((dispose) => {
       const { model, drawn, setFold } = fixture();
       model.setStageOpen("r-1/1", true);
-      expect(drawn()).toEqual(["run", "change:open", "changed it", "review:live", "reviewing"]);
+      expect(drawn()).toEqual(["run", "change:opened", "changed it", "review:live", "reviewing"]);
       expect(model.transcript().entries[2]!.railPanel).toBe(true);
       model.setStageOpen("r-1/1", false);
       setFold(false);

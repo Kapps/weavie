@@ -1,7 +1,11 @@
-import { For, type JSX, Show } from "solid-js";
-import type { AgentWorkflowRunRow, AgentWorkflowVisitRow } from "../bridge";
+import { batch, For, type JSX, Show, useContext } from "solid-js";
+import type { AgentWorkflowRunRow, AgentWorkflowVisitRow, ClientSession } from "../bridge";
+import { DisclosureIcon } from "./AgentDisclosure";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import { visitKey } from "./AgentWorkflowExtents";
+import { AgentRowContext } from "./agent-row-context";
 import { liveNow } from "./live-clock";
+import { agentPaneModel } from "./pane-store";
 import { formatElapsed } from "./turn-progress";
 
 const runStates: Record<AgentWorkflowRunRow["state"], string> = {
@@ -56,8 +60,22 @@ function outcome(visit: AgentWorkflowVisitRow): string {
 }
 
 /** One stage visit on its run's rail: its name and marks, what it came to, and how long it took. */
-export function AgentStageEntry(props: { entry: AgentTranscriptEntry }): JSX.Element {
+export function AgentStageEntry(props: {
+  entry: AgentTranscriptEntry;
+  session: ClientSession;
+}): JSX.Element {
   const visit = () => props.entry.workflowVisit!;
+  const row = useContext(AgentRowContext);
+  // A folded stage opens on its panel and folds again, its row held where the reader clicked it.
+  const foldable = () => props.entry.railState === "folded" || props.entry.railState === "opened";
+  const toggle = () =>
+    batch(() => {
+      row?.read();
+      agentPaneModel(props.session)?.setStageOpen(
+        visitKey(visit().run, visit().id),
+        props.entry.railState === "folded",
+      );
+    });
   const live = () => visit().endedAtMs === null && visit().state !== "skipped";
   const now = liveNow(live);
   const marks = () =>
@@ -67,6 +85,24 @@ export function AgentStageEntry(props: { entry: AgentTranscriptEntry }): JSX.Ele
       props.entry.fromYou ? `${props.entry.fromYou} from you` : null,
       props.entry.findingCount ? plural(props.entry.findingCount, "finding") : null,
     ].filter((mark): mark is string => mark !== null);
+  const head = () => (
+    <>
+      <span class="agent-rail-node" aria-hidden="true" />
+      <Show when={foldable()}>
+        <DisclosureIcon />
+      </Show>
+      <span class="ui-row-name agent-rail-name">
+        {visit().kind === "task" ? `${visit().task} · ${visit().item}` : visit().stage}
+      </span>
+      <For each={marks()}>{(mark) => <span class="agent-rail-mark">{mark}</span>}</For>
+      <span class="ui-row-note agent-rail-outcome">{outcome(visit())}</span>
+      <Show when={visit().state !== "skipped"}>
+        <span class="ui-row-note agent-rail-time">
+          {formatElapsed((visit().endedAtMs ?? now()) - visit().startedAtMs)}
+        </span>
+      </Show>
+    </>
+  );
   return (
     <article
       class="agent-entry agent-rail-row agent-rail-stage"
@@ -74,19 +110,19 @@ export function AgentStageEntry(props: { entry: AgentTranscriptEntry }): JSX.Ele
       data-visit-state={visit().state}
       style={{ "--rail-depth": props.entry.railDepth ?? 0 }}
     >
-      <div class="ui-row ui-row-compact agent-rail-head">
-        <span class="agent-rail-node" aria-hidden="true" />
-        <span class="ui-row-name agent-rail-name">
-          {visit().kind === "task" ? `${visit().task} · ${visit().item}` : visit().stage}
-        </span>
-        <For each={marks()}>{(mark) => <span class="agent-rail-mark">{mark}</span>}</For>
-        <span class="ui-row-note agent-rail-outcome">{outcome(visit())}</span>
-        <Show when={visit().state !== "skipped"}>
-          <span class="ui-row-note agent-rail-time">
-            {formatElapsed((visit().endedAtMs ?? now()) - visit().startedAtMs)}
-          </span>
-        </Show>
-      </div>
+      <Show
+        when={foldable()}
+        fallback={<div class="ui-row ui-row-compact agent-rail-head">{head()}</div>}
+      >
+        <button
+          type="button"
+          class="ui-row ui-row-compact agent-rail-head"
+          aria-expanded={props.entry.railState === "opened"}
+          onClick={toggle}
+        >
+          {head()}
+        </button>
+      </Show>
     </article>
   );
 }

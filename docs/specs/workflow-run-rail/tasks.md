@@ -42,7 +42,7 @@ Each task is testable on its own. Host and wire tasks come before the client tas
   working line at the stage row. Test: model tests. (R5.12, R5.13, R9)
 - [x] 16. Title row and stage row components with the rail line, marks, skipped and reason states. Test: first cases
   of `e2e/functional/workflow-run-rail.spec.ts`. (R5.1 to R5.7)
-- [ ] 17. Open and close a finished stage on its panel, keeping the clicked row in place. Test: e2e. (R5.10)
+- [x] 17. Open and close a finished stage on its panel, keeping the clicked row in place. Test: e2e. (R5.10)
 - [ ] 18. Apply folds only while following the bottom. Test: e2e with a scrolled-up reader; `corepack pnpm run
   e2e:perf`. (R5.8, R5.9)
 - [ ] 19. Header bar with states, tooltips and compact layout; remove the old header text and styles. Test: rewrite

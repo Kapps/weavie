@@ -420,13 +420,12 @@ test("a long finding in a reply sent from the review scrolls under the wheel, no
   const card = page.locator("[data-inline-reply]");
   const body = card.locator(".inline-reply-body");
   await expect(card.locator(".agent-finding table")).toBeVisible();
-  // The review's own scroller sits around every card, so it must not take a wheel the card can use.
-  const review = page.locator(".unified-review-scroll-extent > *");
-  const reviewOffset = await review.evaluate((element) => (element as HTMLElement).style.transform);
+  // The review has room to scroll, so it must not take a wheel the card can use.
+  const review = page.getByRole("scrollbar", { name: "Review scroll position" });
+  expect(Number(await review.getAttribute("aria-valuemax"))).toBeGreaterThan(0);
+  const reviewTop = await review.getAttribute("aria-valuenow");
   await body.hover();
   for (let tick = 0; tick < 6; tick += 1) await page.mouse.wheel(0, 100);
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(600);
-  expect(await review.evaluate((element) => (element as HTMLElement).style.transform)).toBe(
-    reviewOffset,
-  );
+  await expect(review).toHaveAttribute("aria-valuenow", reviewTop!);
 });

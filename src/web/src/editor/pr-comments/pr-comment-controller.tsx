@@ -297,10 +297,9 @@ export function createPrComments(
     });
     // Cards sit beside Monaco, so this is a click in the code: the next step starts from the cursor.
     const onMouseDown = editor.onMouseDown(() => reviewItems.clearThread(session));
-    createCommentGutter(
+    const disposeGutter = createCommentGutter(
       editor,
-      commentable,
-      (line) => anchors()?.map.headLine(line) != null,
+      (line) => commentable() && anchors()?.map.headLine(line) != null,
       (line) => comment(line, ""),
     );
 
@@ -314,6 +313,7 @@ export function createPrComments(
           .find((item) => item !== null) ?? null,
       dispose: () => {
         onMouseDown.dispose();
+        disposeGutter();
         disposeCards();
         draftMark.clear();
         dispose();

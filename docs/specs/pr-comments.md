@@ -56,8 +56,8 @@ visible code width instead of the longest line.
 | `weavie.pullRequest.toggleComments` — hide/show inline threads and their stepping (flips `editor.reviewComments`) | — | — |
 
 Hovering a line that can take a comment shows a "+" in the glyph margin that runs the same action as
-`weavie.pullRequest.comment` for that line (`editor/pr-comments/comment-gutter.ts`). Its decoration persists a lane of
-its own, so it sits beside a review hint's mark and the gutter never resizes as the pointer moves.
+`weavie.pullRequest.comment` for that line (`editor/pr-comments/comment-gutter.ts`). Review hints keep out of the
+glyph margin, so the "+" shows on every such line without widening the gutter.
 
 Threads are stepped through with review hints by Next/Previous Comment or Hint (`$mod+alt+]` / `$mod+alt+[`), across
 files; see [review-points-of-interest](review-points-of-interest/design.md). A thread resolved on the forge (read,

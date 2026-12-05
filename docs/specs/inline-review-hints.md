@@ -13,7 +13,7 @@ flowchart LR
   MCP --> ST
   ST --> DB[(review/hints.db)]
   ST -->|SessionState reviewHints/hints| WEB[review-hint-controller per editor]
-  WEB --> DEC[badge + wash + pill]
+  WEB --> DEC[wash + pill]
   WEB --> POP[popover]
   POP -->|Fix / Fix with…| AGENT[session's agent]
 ```
@@ -48,11 +48,11 @@ anchors after reloads.
 
 ## Presentation
 
-- **Default:** a solid severity badge in the glyph margin (`!` bug, `i` otherwise), a severity wash on the line,
-  and a tinted pill after the line end (`✦ Bug <summary>`) — one content widget, ellipsized at the editor's
-  visible edge; several hints on a line sit side by side. Adds no height.
+- **Default:** a severity wash on the line and a tinted pill after the line end (`✦ Bug <summary>`) — one content widget, ellipsized at the editor's
+  visible edge; several hints on a line sit side by side. Adds no height, and leaves the glyph margin to the PR
+  comment "+".
 - **Expanded:** a Monaco content-widget popover just below the line — overlays code, never shifts it. Opens on
-  hover/click of the badge or pill, or Next/Previous Hint. Shows severity, `✦ <agent>`, full text, and
+  hover/click of the pill, or Next/Previous Hint. Shows severity, `✦ <agent>`, full text, and
   Fix, Fix with…, Comment on PR (when the file is in the session's pull request: opens the PR comment box on
   that line prefilled with the hint, which the user edits and posts), Previous, Next, Dismiss with keybinding
   tooltips from the command catalog. The popover holds only buttons; every keyboard action is a command.

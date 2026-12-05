@@ -10,7 +10,7 @@ Each task is testable on its own. Host and wire tasks come before the client tas
   `WorkflowVisitTests`. (R1.4)
 - [x] 3. Visits across pause, resume, revise, jump, cancel and a rejected completion. Test: `WorkflowVisitTests`.
   (R1.4)
-- [ ] 4. Progress items per work stage with task sub-items. Test: `WorkflowProgressTests` on both built-in workflows.
+- [x] 4. Progress items per work stage with task sub-items. Test: `WorkflowProgressTests` on both built-in workflows.
   (R1.5)
 - [ ] 5. `summary` in the schema, reader and semantics, including the reference check. Test: `WorkflowReaderTests`,
   schema tests, `BuiltInWorkflowTests` unchanged. (R7.1, R7.2, R7.7)

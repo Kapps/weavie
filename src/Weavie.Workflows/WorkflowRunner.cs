@@ -61,6 +61,13 @@ public sealed partial class WorkflowRunner : IDisposable {
 		}
 	}
 
+	/// <summary>The run's progress through its workflow as written; empty with no run or no readable definition.</summary>
+	public IReadOnlyList<WorkflowStageProgress> Progress() {
+		lock (_gate) {
+			return _run is { } run && _definition is { } definition ? WorkflowProgress.Of(definition, run) : [];
+		}
+	}
+
 	/// <summary>Why the session's saved run couldn't be loaded, until a new run starts; otherwise <see langword="null"/>.</summary>
 	public string? Problem { get; private set; }
 

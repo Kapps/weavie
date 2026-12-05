@@ -695,6 +695,18 @@ test.describe("touch on iOS", () => {
     openPanes,
   }) => {
     const { body, page } = await openPane(openPanes, "touch-pull");
+    const cdp=await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate",{rate:Number(process.env.PROBE_CPU||'1')});
+    await body.evaluate(el=>{
+      const events=[];
+      const desc=Object.getOwnPropertyDescriptor(Element.prototype,'scrollTop');
+      el.snap=(what,n)=>{const r=el.getBoundingClientRect(), prompt=el.querySelector('[data-transcript-entry="u-0"]')??[...el.querySelectorAll('pre')].find(n=>n.textContent==='Prompt 0');
+        events.push([Math.round(performance.now()),what,n,Math.round(desc.get.call(el)),el.scrollHeight-el.clientHeight,Math.round(prompt?.getBoundingClientRect().top-r.top)]);
+      };
+      Object.defineProperty(el,'scrollTop',{get(){return desc.get.call(this)},set(n){desc.set.call(this,n);this.snap('write',Math.round(n))}});
+      for(const t of ['scroll','scrollend','touchstart','touchend','keydown','keyup'])el.addEventListener(t,()=>el.snap(t),{capture:true,passive:true});
+      el.dump=()=>events;
+    });
     // Real touch input: only the browser's own scrolling shows who took the drag.
     await establishTouchEmulation(page);
     const touch = touchSession(page);
@@ -723,6 +735,8 @@ test.describe("touch on iOS", () => {
     // Flaked 2026-11-14 08:56 UTC (https://github.com/Kapps/weavie/actions/runs/43576857190, Windows): Home during the
     // swipe's momentum left the pane re-picking its anchor, so Prompt 0 stayed above view. Jumps now end the gesture.
     await body.press("Home");
+    await frames(page, 14);
+    console.log("HOME_TRACE",JSON.stringify(await body.evaluate(el=>{el.snap('final');return el.dump()})));
     await expect(page.getByText("Prompt 0", { exact: true })).toBeInViewport();
     await body.evaluate(untilStill);
     await swipeDownFrom("Answer 0");

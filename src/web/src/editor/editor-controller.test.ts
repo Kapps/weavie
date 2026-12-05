@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { ClientSession } from "../bridge";
+import { type RestoredEditor, SessionValue } from "../messaging/client-session-state";
 import { LinkDroppedError } from "../messaging/message-bus";
 import type { EditorControllerDeps } from "./editor-controller";
 import type { InlineDiff } from "./inline-diff";
@@ -9,6 +10,7 @@ const env = vi.hoisted(() => ({
   selected: null as ClientSession | null,
   installers: [] as Array<(session: ClientSession) => undefined | (() => void)>,
   reviewHistoryBinds: 0,
+  restoreEdits: vi.fn<(_session: ClientSession) => Promise<void>>().mockResolvedValue(undefined),
   inlineSets: [] as Array<{ original: string }>,
 }));
 
@@ -40,7 +42,10 @@ const stub = (fixed: object = {}): unknown =>
     },
   );
 vi.mock("./editor-host", () => ({
-  createEditorHost: () => Promise.resolve(stub({ editor: stub({ getModel: () => null }) })),
+  createEditorHost: () =>
+    Promise.resolve(
+      stub({ editor: stub({ getModel: () => null }), restoreEdits: env.restoreEdits }),
+    ),
 }));
 vi.mock("./inline-diff", () => ({
   createInlineDiff: () =>
@@ -116,7 +121,7 @@ function fakeSession(slot: string): ClientSession {
     connection: { id: "local", isLocal: true, reportError: () => {} },
     feature,
     state: {
-      editor: { current: null, subscribe: () => () => {} },
+      editor: new SessionValue<RestoredEditor | null>(null),
     },
   } as unknown as ClientSession;
 }
@@ -136,6 +141,32 @@ function dependencies(confirm: EditorControllerDeps["confirm"]): EditorControlle
     promptScratchName: () => Promise.resolve(null),
   };
 }
+
+it("restores carried edits on session sync and orders a new sync behind an unfinished restore", async () => {
+  const session = fakeSession("carried-edits");
+  env.selected = null;
+  const controller = createEditorController(dependencies(() => Promise.resolve(true)));
+  for (const install of env.installers) install(session);
+  const first = Promise.withResolvers<void>();
+  env.restoreEdits.mockClear().mockReturnValueOnce(first.promise);
+  try {
+    const container = { setAttribute: vi.fn() } as unknown as HTMLElement;
+    controller.start(container);
+    await controller.hostReady;
+    expect(env.restoreEdits).not.toHaveBeenCalled();
+    const snapshot = { revision: 1, session: { open: [], active: null } };
+    session.state.editor.set(snapshot);
+    await vi.waitFor(() => expect(env.restoreEdits).toHaveBeenCalledExactlyOnceWith(session));
+    session.state.editor.set(snapshot);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(env.restoreEdits).toHaveBeenCalledTimes(1);
+    first.resolve();
+    await vi.waitFor(() => expect(env.restoreEdits).toHaveBeenCalledTimes(2));
+  } finally {
+    first.resolve();
+    controller.dispose();
+  }
+});
 
 it("the latest reveal retains its placement while the editor has not initialized", async () => {
   const session = fakeSession("pending-reveal");

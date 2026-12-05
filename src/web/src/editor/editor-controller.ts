@@ -292,7 +292,8 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     resolveEditorHost = resolve;
     rejectEditorHost = reject;
   });
-  void editorHostReady.catch(() => undefined);
+  // Startup reports a failed load. Drafts remain stored until an editor is available.
+  const editorForDrafts = editorHostReady.catch(() => undefined);
   const editorSessions = new Set<ClientSession>();
   const pendingReconciliations = new Set<ClientSession>();
   const pendingActivations = new WeakMap<ClientSession, Promise<unknown>>();
@@ -739,7 +740,6 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         host = created;
         for (const session of editorSessions) {
           reconcileOpenFiles(session);
-          void created.restoreEdits(session);
         }
         window.addEventListener("pagehide", () => {
           for (const session of editorSessions) {
@@ -1417,6 +1417,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       reviews.overviewFor(session).files.map((file) => file.summary().path),
     );
     editorSessions.add(session);
+    let restoringEdits = Promise.resolve();
     const editor = session.feature("editor");
     const review = session.feature("review");
     const files = session.feature("files");
@@ -1509,7 +1510,13 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
           reviews.restore(session, restored.session.review);
         }
         if (restored !== null) {
-          void host?.restoreEdits(session);
+          // A reconnect can replay the session while its previous sync is still saving the draft.
+          restoringEdits = restoringEdits
+            .then(async () => {
+              const ready = await editorForDrafts;
+              if (editorSessions.has(session)) await ready?.restoreEdits(session);
+            })
+            .catch((error: unknown) => session.connection.reportError(error));
         }
         if (restored !== null && editorMounted && isSelected(session)) {
           void rebindSession(session, "restore the editor session");

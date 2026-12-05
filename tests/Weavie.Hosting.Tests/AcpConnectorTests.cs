@@ -61,6 +61,8 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		Assert.IsType<ConnectorCallSuccess>(await Call(Echo, "{}"));
 	}
 
+	// Flaked 2026-12-05 01:43 UTC (https://github.com/kapps/weavie/actions/runs/47461889266): the 1 s limit landed in a status
+	// read, not the poll delay. Fixed in 36724dd: the deadline names the last status seen, and the helper starts warm.
 	[Fact]
 	public async Task FailsAtTheDeadlineWhileStillConnecting() {
 		State("""{"server":"connecting"}""");

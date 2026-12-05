@@ -119,7 +119,8 @@ export function createReviewEditor(options: {
     if (!disposed) options.onPainted();
   };
   function measure(): void {
-    if (!geometryReady) return;
+    // Disposing clears the diff's view zones; reporting that height would re-enter this editor's teardown.
+    if (!geometryReady || disposed) return;
     const next = editor.getContentHeight();
     if (height === next) return;
     height = next;

@@ -53,6 +53,30 @@ const SHIFTED_TO_BASE: Record<string, string> = {
   "?": "/",
 };
 
+// macOS Option composes a character (Option+C types "ç"), so an Option chord there is read from its physical key,
+// as Monaco does. Only on macOS: elsewhere AltGr arrives as Ctrl+Alt and must keep typing its character.
+const CODE_TO_KEY: Record<string, string> = {
+  Backquote: "`",
+  Minus: "-",
+  Equal: "=",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Backslash: "\\",
+  Semicolon: ";",
+  Quote: "'",
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+};
+
+function eventKey(event: KeyboardEvent): string {
+  const physical =
+    IS_MAC && event.altKey
+      ? (/^(?:Key|Digit)(.)$/.exec(event.code)?.[1]?.toLowerCase() ?? CODE_TO_KEY[event.code])
+      : undefined;
+  return physical ?? normalizeKey(event.key);
+}
+
 // Folds KeyboardEvent.key's long names ("ArrowUp", "Escape", " ") and spec tokens ("Up", "Esc", "Space")
 // onto one canonical token so e.g. "$mod+Up" matches a real Ctrl+ArrowUp keydown.
 function normalizeKey(key: string): string {
@@ -138,7 +162,7 @@ function matches(chord: Chord, event: KeyboardEvent): boolean {
   if (chord.key === "") {
     return false; // modifiers-only binding never matches a keydown
   }
-  return modifiersMatch(chord, event) && normalizeKey(event.key) === chord.key;
+  return modifiersMatch(chord, event) && eventKey(event) === chord.key;
 }
 
 function bindingEnabled(binding: ResolvedKeybinding): boolean {

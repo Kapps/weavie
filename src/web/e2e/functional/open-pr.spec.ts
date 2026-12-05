@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import {
   activeSessionSlot,
   createSession,
+  createSessionInRepo,
   openCommandPalette,
   runCommand,
 } from "../harness/actions";
@@ -126,16 +127,7 @@ test("a pull request opens in the repo of the session the prompt was opened for"
 }) => {
   const infra = createInfraRepo(weavie.workspace);
   const chips = page.locator(".session-chip");
-  await page.locator(".session-rail-add").click();
-  const inbox = page.locator(".session-inbox");
-  await inbox.getByRole("combobox", { name: "Agent provider" }).selectOption("claude");
-  await inbox.getByRole("textbox", { name: "Branch for the new session" }).fill("e2e/deploy");
-  await inbox
-    .getByRole("combobox", { name: "Repository", exact: true })
-    .selectOption({ label: "Other…" });
-  const path = inbox.getByRole("textbox", { name: "Repository path" }).first();
-  await path.fill(infra);
-  await path.press("Enter");
+  await createSessionInRepo(page, { branch: "e2e/deploy", provider: "claude", repo: infra });
   await expect(chips).toHaveCount(2);
 
   const home = chips.filter({ hasText: basename(weavie.workspace) });

@@ -22,7 +22,9 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 - **A point** is a row: its mark (unverified, gap or fix), its head in emphasis, and under it the first lines of
   its text, dimmed (`agent.findings.previewLines`, 1 by default; 0 shows the head alone). Pressing a row opens it
   in place to the whole text as the agent wrote it, its place (linked: a `path:line` opens the file there) and its
-  own points, nested up to three levels. Any number of rows can be open. Agent text is only ever drawn as text.
+  own points, nested up to three levels. Opening a point collapses the other points in that finding by default. Turn off
+  `agent.findings.collapseOtherPoints` to keep several open. Pressing an open point closes it. Agent text is only
+  ever drawn as text.
 - **A call path** is the code that runs, as numbered frames in the order it runs. A frame shows what runs there
   (its token), one sentence, its file and line, and a flag on the frame the finding turns on. The picked frame
   opens to the lines around it, its own line lit and its token marked, under its path, which opens the file at

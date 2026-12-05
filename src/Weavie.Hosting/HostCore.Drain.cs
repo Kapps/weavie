@@ -156,7 +156,7 @@ public sealed partial class HostCore {
 				case SessionStatus.NeedsInput:
 					holds.Add((label, "needs-input"));
 					break;
-				// Idle to the eye, but a scheduled wakeup / background task is pending — restarting would kill it.
+				// Idle to the eye, but a wakeup, background task or workflow turn is pending — restarting would kill it.
 				case SessionStatus.Waiting:
 					holds.Add((label, "waiting-on-task"));
 					break;

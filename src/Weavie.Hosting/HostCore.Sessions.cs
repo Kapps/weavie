@@ -136,13 +136,11 @@ public sealed partial class HostCore {
 		WireFileActivity(session);
 		WireAttention(session);
 		WireActivity(session);
-		// Delivered serially by the machine, so this closure-tracked previous status can't race its own handler.
-		var previous = session.Status.Status;
-		session.Status.Changed += status => {
+		session.Status.Changed += change => {
+			var status = change.Next;
 			session.PullRequestStatus.UpdateStatus(status);
-			bool marksActive = SessionStatusMachine.MarksLastActive(previous, status);
-			bool finished = AttentionRules.Classify(previous, status) == AttentionKind.TurnComplete;
-			previous = status;
+			bool marksActive = SessionStatusMachine.MarksLastActive(change.Previous, status);
+			bool finished = AttentionRules.Classify(change) == AttentionKind.TurnComplete;
 			PostForSession(session, () => {
 				if (marksActive && OwnedSlot(session) is { } slot) {
 					slot.LastActiveAt = _time.GetUtcNow();

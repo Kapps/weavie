@@ -1,9 +1,9 @@
-import { For, type JSX, Show, useContext } from "solid-js";
+import { createMemo, For, type JSX, Show, useContext } from "solid-js";
 import type { AgentFindingPoint, ClientSession } from "../bridge";
 import { AgentLinkedText } from "./AgentPaneLinks";
 import { agentDisplay } from "./agent-display";
 import { AgentRowContext } from "./agent-row-context";
-import { findingPointOpen } from "./block-store";
+import { findingOpenPoints } from "./block-store";
 
 /**
  * A finding's points as rows: a head over a clipped preview of its text, opening in place to the whole text, its
@@ -15,6 +15,16 @@ export function AgentFindingPoints(props: {
   pinKey: string;
   session: ClientSession;
 }): JSX.Element {
+  const state = createMemo(() => findingOpenPoints(props.session, props.pinKey));
+  const open = () => state()[0]();
+  const row = useContext(AgentRowContext);
+  const toggle = (index: number) => {
+    row?.read();
+    const [read, write] = state();
+    const points = read();
+    if (points.includes(index)) write(points.filter((point) => point !== index));
+    else write(agentDisplay().findingCollapseOtherPoints ? [index] : [...points, index]);
+  };
   return (
     <ul
       class="agent-finding-points"
@@ -22,7 +32,12 @@ export function AgentFindingPoints(props: {
     >
       <For each={props.points}>
         {(point, index) => (
-          <Point point={point} pointKey={`${props.pinKey}/${index()}`} session={props.session} />
+          <Point
+            point={point}
+            open={open().includes(index())}
+            onToggle={() => toggle(index())}
+            session={props.session}
+          />
         )}
       </For>
     </ul>
@@ -31,32 +46,27 @@ export function AgentFindingPoints(props: {
 
 function Point(props: {
   point: AgentFindingPoint;
-  pointKey: string;
+  open: boolean;
+  onToggle: () => void;
   session: ClientSession;
 }): JSX.Element {
-  const [open, setOpen] = findingPointOpen(props.session, props.pointKey);
-  const row = useContext(AgentRowContext);
   return (
-    <li class="agent-finding-point" data-open={open() ? "" : undefined}>
+    <li class="agent-finding-point" data-open={props.open ? "" : undefined}>
       <button
         type="button"
         class="ui-row ui-row-stack agent-finding-point-row"
-        aria-expanded={open()}
+        aria-expanded={props.open}
         data-finding-point=""
-        onClick={() => {
-          // Opening a row grows the card under it; the reader keeps the card where it is.
-          row?.read();
-          setOpen(!open());
-        }}
+        onClick={props.onToggle}
       >
         <span class="ui-row-text">
           <PointHead point={props.point} />
-          <Show when={!open() && agentDisplay().findingPreviewLines > 0}>
+          <Show when={!props.open && agentDisplay().findingPreviewLines > 0}>
             <span class="agent-finding-point-preview">{props.point.text}</span>
           </Show>
         </span>
       </button>
-      <Show when={open()}>
+      <Show when={props.open}>
         <div class="agent-finding-point-body">
           <PointDetail point={props.point} session={props.session} />
         </div>

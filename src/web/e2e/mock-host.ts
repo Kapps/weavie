@@ -1032,6 +1032,7 @@ export const MOCK_DEVICE_SETTINGS: Record<string, unknown> = {
     progressDisplay: "all",
     tableView: "reading",
     findingPreviewLines: 1,
+    findingCollapseOtherPoints: true,
     playbackWordsPerMinute: 600,
   },
 };

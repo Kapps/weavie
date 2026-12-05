@@ -916,6 +916,7 @@ test.describe("session-addressed WebSocket transport", () => {
         tableView: "reading",
         progressDisplay: "all",
         findingPreviewLines: 1,
+        findingCollapseOtherPoints: true,
         playbackWordsPerMinute: 600,
       });
       host.publishHost("remoteAgents", "changed", {

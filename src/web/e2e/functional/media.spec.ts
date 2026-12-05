@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import WebSocket from "ws";
-import { canonicalFsPath } from "../../src/editor/fs-path";
+import { canonicalFsPath, samePath } from "../../src/editor/fs-path";
 import {
   decodeWebSocketMessage,
   encodeWebSocketMessage,
@@ -348,7 +348,7 @@ for (const name of ["pixel.png", "ignored/shot.png"]) {
     writeFileSync(path, PIXEL_RED);
     const image = page.locator(".editor-media img");
     // The host watches an open file from when it holds the tab until it holds its close.
-    const held = () => persistedOpenTabs(weavie.home).includes(canonicalFsPath(path));
+    const held = () => persistedOpenTabs(weavie.home).some((tab) => samePath(tab, path));
     await openPath(page, weavie, path, false);
     await expect(image).toHaveJSProperty("naturalWidth", 8);
     const first = await image.getAttribute("src");

@@ -9,7 +9,7 @@ import { gapInsertion, isBareMarker, nextListMarker, relocate, sourceOffset } fr
 import { buildEditBox, HINT, SHOW_ORIGINAL, toggleOriginal } from "./block-editor-box";
 import { BlockList, type RenderedBlock } from "./block-list";
 import { markdownBlocks, splitLines } from "./markdown-blocks";
-import { unrenderMath, wantMath } from "./math";
+import { unrenderMath } from "./math";
 import type { PreviewDocument } from "./preview-document";
 import type { PreviewImages } from "./preview-images";
 import { previewEngine } from "./preview-markdown";
@@ -81,7 +81,6 @@ export class BlockEditor {
   render(content: string, rebuild: boolean): void {
     this.content = content;
     if (this.writing) return;
-    wantMath(content);
     this.follow(splitLines(content));
     const open = this.open;
     const blocks = markdownBlocks(previewEngine.markdown, content).filter(

@@ -153,13 +153,17 @@ test.describe("an agent removing a document's only formula", () => {
   });
 
   // The formula sits right under a paragraph, so only the maths parser reads it as a block of its own.
-  test("marks the formula as removed and renders it when shown", async ({ page }) => {
+  test("marks the formula as removed from the first paint and renders it when shown", async ({
+    page,
+  }) => {
     await expect(page.locator(".editor-empty-review")).toBeVisible({ timeout: 20_000 });
     await openFile(page, "only.md");
-    await expect(preview(page).locator(".wv-md-removed")).toBeVisible({ timeout: 15_000 });
+    await expect(preview(page).locator(".wv-md-removed")).toBeVisible();
     await expect(preview(page).locator(".wv-md-changed")).toHaveCount(0);
     await preview(page).locator(".wv-md-removed .wv-md-bar").click();
-    await expect(preview(page).locator(".wv-md-removed-body .katex-display")).toBeVisible();
+    await expect(preview(page).locator(".wv-md-removed-body .katex-display")).toBeVisible({
+      timeout: 15_000,
+    });
   });
 });
 

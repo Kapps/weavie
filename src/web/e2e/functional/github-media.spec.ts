@@ -128,33 +128,10 @@ test("unavailable attachments report errors while other links and code stay unto
 
 // GitHub renders dollar-delimited TeX in a comment, so a comment read here does too.
 test("maths in a GitHub comment renders, and prices stay prose", async ({ page }) => {
-  let release = (): void => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(/\/katex-[^/]*\.js$/, async (route) => {
-    await held;
-    await route.continue();
-  });
   await postComment(page, "A $\\color{red}{\\bigstar}$ costs $5 and $10.");
   const comment = conversation(page).locator(".session-overview-comment").last();
-  const other = page.locator(".session-overview .agent-markdown:not(:has-text('costs'))").first();
-  await other.evaluate((block) => block.firstElementChild?.setAttribute("data-kept", ""));
-
-  // The parser arrives while the conversation is folded; unfolding shows the comment with its maths rendered.
-  const heading = conversation(page).locator(".session-overview-heading");
-  await heading.focus();
-  await page.keyboard.press("Enter");
-  await expect(comment).toHaveCount(0);
-  const arrived = page.waitForResponse(/\/katex-[^/]*\.js$/);
-  release();
-  await (await arrived).finished();
-  await page.evaluate(() => new Promise(requestAnimationFrame));
-  await page.keyboard.press("Enter");
   const glyph = comment.locator(".math-rendered .katex-html span", { hasText: "★" }).last();
   await expect(glyph).toBeVisible({ timeout: 15_000 });
-  // A block holding no maths was left as it stood.
-  await expect(other.locator("[data-kept]")).toHaveCount(1);
   expect(await glyph.evaluate((element) => getComputedStyle(element).color)).toBe("rgb(255, 0, 0)");
   await expect(comment).toContainText("costs $5 and $10.");
 });

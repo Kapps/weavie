@@ -110,14 +110,31 @@ function fixTextmateLazyImport(): Plugin {
 // so it resolves under the scheme. Workers are ES modules: the monaco-vscode-api textmate worker is a
 // code-splitting build, which Rollup cannot emit as iife/umd. Module workers are fine under a secure
 // context (both schemes qualify, as does http://localhost — see the dev server below).
+// @vscode/markdown-it-katex requires KaTeX but renders through the stand-in math.ts gives it, so its own
+// require resolves to nothing. KaTeX stays one lazy chunk, shared by math.ts and Mermaid.
+function parserWithoutKatex(): Plugin {
+  const stub = "\0weavie-no-katex";
+  return {
+    name: "weavie-parser-without-katex",
+    enforce: "pre",
+    resolveId: (source, importer) =>
+      source === "katex" && importer?.includes("markdown-it-katex") ? stub : null,
+    load: (id) => (id === stub ? "export default {};" : null),
+  };
+}
+
 export default defineConfig(({ command }) => ({
-  plugins: [fixTextmateLazyImport(), rejectEagerMonaco(), brotliAssets(), solid()],
+  plugins: [
+    fixTextmateLazyImport(),
+    parserWithoutKatex(),
+    rejectEagerMonaco(),
+    brotliAssets(),
+    solid(),
+  ],
   // Build: relative base so assets resolve under the custom scheme/virtual-host (no web root).
   // Dev (`serve`): the server hosts from the origin root, where a relative base breaks the HMR
   // client and module URLs — so use an absolute base.
   base: command === "serve" ? "/" : "./",
-  // One KaTeX: @vscode/markdown-it-katex requires the CommonJS build, which would ship beside Mermaid's ES one.
-  resolve: { alias: [{ find: /^katex$/, replacement: "katex/dist/katex.mjs" }] },
   // Hot reload: the .NET host (Debug) spawns this dev server itself and points its WebView at it — no second
   // terminal. The host assigns a *per-instance* free port via `--port N --strictPort`, so multiple worktrees /
   // Debug instances each get their own isolated server instead of colliding on (and silently reusing) one fixed

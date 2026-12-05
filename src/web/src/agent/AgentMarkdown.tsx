@@ -4,13 +4,7 @@ import { findContentLinks } from "../content-links";
 import { installContentNavigation } from "../content-navigation";
 import { hydrateMermaid } from "../editor/preview/diagrams";
 import { createMarkdownRenderer } from "../editor/preview/markdown-renderer";
-import {
-  hydrateMath,
-  mathLoaded,
-  mayHoldMath,
-  onMathReady,
-  wantMath,
-} from "../editor/preview/math";
+import { hydrateMath } from "../editor/preview/math";
 import { refLinkPrefixFor } from "../terminal/ref-link-store";
 import { onPreviewThemeChanged } from "../theme/controller";
 import { decorateAgentCodeBlocks, installAgentCodeCopy } from "./agent-code-copy";
@@ -50,7 +44,6 @@ const renderers: Record<MarkdownFlavor, (content: string) => HTMLElement> = {
 interface CachedMarkdown {
   content: string;
   includeRefs: boolean;
-  math: boolean;
   template: HTMLElement;
 }
 
@@ -98,10 +91,7 @@ export function AgentMarkdown(props: {
     host?.replaceChildren(...rendered.childNodes);
     const mentioned = untrack(findings);
     if (host !== undefined && mentioned !== undefined) linkFindingMentions(host, mentioned);
-    if (host !== undefined && props.flavor === "github") {
-      hydrateMath(host);
-      wantMath(props.content);
-    }
+    if (host !== undefined && props.flavor === "github") hydrateMath(host);
     disposeMedia =
       host === undefined || props.session === null
         ? undefined
@@ -135,14 +125,6 @@ export function AgentMarkdown(props: {
   });
 
   onMount(() => {
-    if (props.flavor === "github") {
-      // A block holding no maths keeps its nodes, and with them a playing video.
-      onCleanup(
-        onMathReady(() => {
-          if (mayHoldMath(props.content)) render();
-        }),
-      );
-    }
     if (host !== undefined) {
       onCleanup(
         installContentNavigation(
@@ -174,17 +156,11 @@ function renderCached(
   includeRefs: boolean,
 ): HTMLElement {
   let cached = renderedMarkdown.get(cacheKey);
-  const math = mathLoaded();
-  if (
-    cached === undefined ||
-    cached.content !== content ||
-    cached.includeRefs !== includeRefs ||
-    cached.math !== math
-  ) {
+  if (cached === undefined || cached.content !== content || cached.includeRefs !== includeRefs) {
     const template = renderMarkdown(content);
     linkifyText(template, includeRefs);
     decorateAgentCodeBlocks(template);
-    cached = { content, includeRefs, math, template };
+    cached = { content, includeRefs, template };
     renderedMarkdown.set(cacheKey, cached);
   }
   return cached.template.cloneNode(true) as HTMLElement;

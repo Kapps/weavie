@@ -42,8 +42,8 @@ SVG addressed by path does not load.
 
 `$…$` and `` $`…`$ `` render inline and `$$…$$` or a ` ```math ` fence renders on display, with KaTeX. The
 delimiters are parsed by `@vscode/markdown-it-katex`, the parser of VS Code's Markdown preview, so "$5 and $10"
-stays prose. That parser and KaTeX load together with the first document that holds a `$` or a math fence; until
-then the document reads as written.
+stays prose. A document parses the same way from its first render; only KaTeX loads lazily, with the first
+formula, which shows its TeX until then.
 
 KaTeX runs with `trust` off and lengths bounded at 50em, and its output passes DOMPurify. Only the parser's own
 output is a formula: raw HTML in the document cannot pose as one. A display block is structural, like a fence: a

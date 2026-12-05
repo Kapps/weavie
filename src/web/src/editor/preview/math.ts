@@ -1,7 +1,8 @@
 // Maths parsed as VS Code's Markdown preview parses it: `$…$`, $`…`$, `$$…$$` and ```math fences. The parser
-// leaves a placeholder holding the TeX, which hydrateMath renders after the sanitizer has passed it. The parser
-// and KaTeX are one lazy load, started by the first document that could hold maths.
+// leaves a placeholder holding the TeX, which hydrateMath renders after the sanitizer has passed it. Only KaTeX
+// is a lazy load, started by the first placeholder.
 
+import katexParser from "@vscode/markdown-it-katex";
 import DOMPurify from "dompurify";
 import type MarkdownIt from "markdown-it";
 
@@ -9,70 +10,50 @@ import type MarkdownIt from "markdown-it";
 export const FORMULA = `math-${crypto.randomUUID().slice(0, 8)}`;
 const DISPLAY = "math-display";
 const RENDERED = "math-rendered";
+const PENDING = `.${FORMULA}:not(.${RENDERED})`;
 
 type Katex = typeof import("katex").default;
-interface Loaded {
-  katex: Katex;
-  plugin: typeof import("@vscode/markdown-it-katex").default;
-}
-let loaded: Loaded | undefined;
-let loading: Promise<void> | undefined;
-const engines: MarkdownIt[] = [];
-const waiting = new Set<() => void>();
+type Parser = typeof katexParser;
+// A bundler hands over the CommonJS parser as its exports object, Node as the function itself.
+const parser = katexParser as Parser | { default: Parser };
 
-/** Has `markdown` parse maths from the moment the parser has loaded. */
 export function math(markdown: MarkdownIt): void {
-  engines.push(markdown);
-  if (loaded !== undefined) install(markdown, loaded);
-}
-
-function install(markdown: MarkdownIt, { katex, plugin }: Loaded): void {
-  const renderToString: Katex["renderToString"] = (tex, options) =>
-    `<span class="${FORMULA}${options?.displayMode ? ` ${DISPLAY}` : ""}">${markdown.utils.escapeHtml(tex)}</span>`;
-  markdown.use(plugin, { enableFencedBlocks: true, katex: { ...katex, renderToString } });
-}
-
-export function loadMath(): Promise<void> {
-  loading ??= Promise.all([
-    import("@vscode/markdown-it-katex"),
-    import("katex"),
-    import("katex/dist/katex.min.css"),
-  ]).then(([module, katex]) => {
-    // A bundler hands over the CommonJS plugin as its exports object, Node as the function itself.
-    const plugin = module.default as Loaded["plugin"] | { default: Loaded["plugin"] };
-    loaded = { katex: katex.default, plugin: "default" in plugin ? plugin.default : plugin };
-    for (const markdown of engines) install(markdown, loaded);
-    for (const ready of waiting) ready();
-    waiting.clear();
+  // The parser renders through the KaTeX it is given, and calls nothing but renderToString.
+  const placeholders: Pick<Katex, "renderToString"> = {
+    renderToString: (tex, options) =>
+      `<span class="${FORMULA}${options?.displayMode ? ` ${DISPLAY}` : ""}">${markdown.utils.escapeHtml(tex)}</span>`,
+  };
+  markdown.use("default" in parser ? parser.default : parser, {
+    enableFencedBlocks: true,
+    katex: placeholders as Katex,
   });
-  return loading;
 }
 
-/** Whether maths is parsed now; what a document rendered before that holds is stale. */
-export const mathLoaded = (): boolean => loaded !== undefined;
+let katex: Katex | undefined;
+let loading: Promise<Katex> | undefined;
 
-/** Whether `text` could hold maths: a dollar, or "math" after a fence marker. Sure of a no, not of a yes. */
-export const mayHoldMath = (text: string): boolean => /\$|[`~]{3}[ \t]*math/i.test(text);
-
-/** Starts loading the parser when `text` could hold maths. */
-export function wantMath(text: string): void {
-  if (loaded === undefined && mayHoldMath(text)) void loadMath();
-}
-
-/** Runs `ready` once when the parser loads after now, to render again; returns the unsubscribe. */
-export function onMathReady(ready: () => void): () => void {
-  if (loaded === undefined) waiting.add(ready);
-  return () => waiting.delete(ready);
-}
-
-/** Renders the maths placeholders under `root`. */
+/** Renders the maths placeholders under `root`: at once when KaTeX is loaded, else when it arrives. */
 export function hydrateMath(root: ParentNode): void {
-  if (loaded === undefined) return;
-  for (const node of root.querySelectorAll<HTMLElement>(`.${FORMULA}:not(.${RENDERED})`)) {
+  if (root.querySelector(PENDING) === null) return;
+  if (katex !== undefined) {
+    render(katex, root);
+    return;
+  }
+  loading ??= Promise.all([import("katex"), import("katex/dist/katex.min.css")]).then(
+    ([module]) => {
+      katex = module.default;
+      return katex;
+    },
+  );
+  void loading.then((loaded) => render(loaded, root));
+}
+
+// KaTeX's output is sanitized like the rest of the document; the formula keeps its TeX for unrenderMath.
+function render(loaded: Katex, root: ParentNode): void {
+  for (const node of root.querySelectorAll<HTMLElement>(PENDING)) {
     node.dataset.source = node.textContent ?? "";
-    // KaTeX's output is sanitized like the rest of the document.
     node.innerHTML = DOMPurify.sanitize(
-      texHtml(loaded.katex, node.dataset.source, node.classList.contains(DISPLAY)),
+      texHtml(loaded, node.dataset.source, node.classList.contains(DISPLAY)),
     );
     node.classList.add(RENDERED);
   }
@@ -85,5 +66,5 @@ export function unrenderMath(root: ParentNode): void {
 }
 
 /** KaTeX's markup for untrusted `tex`: `trust` stays off, and no length passes 50em to cover the text around it. */
-export const texHtml = (katex: Katex, tex: string, display: boolean): string =>
-  katex.renderToString(tex, { displayMode: display, throwOnError: false, maxSize: 50 });
+export const texHtml = (loaded: Katex, tex: string, display: boolean): string =>
+  loaded.renderToString(tex, { displayMode: display, throwOnError: false, maxSize: 50 });

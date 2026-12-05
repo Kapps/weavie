@@ -58,6 +58,7 @@ test("scrolling up into files whose heights arrive late keeps the visible lines 
   const firstChange = page.locator(".unified-review-file .view-line", {
     hasText: `f${FILES - 1}_7 =`,
   });
+  await expect(firstChange).toBeVisible();
   await expect(firstChange).toBeInViewport();
   const diffs = (await page.locator(".unified-review-diffs").boundingBox())!;
   await page.mouse.move(diffs.x + diffs.width / 2, diffs.y + diffs.height / 2);
@@ -70,10 +71,13 @@ test("scrolling up into files whose heights arrive late keeps the visible lines 
       if (!running) return;
       const box = viewport.getBoundingClientRect();
       const lines = new Map<string, number>();
-      for (const line of document.querySelectorAll(".unified-review-file .view-line")) {
-        const rect = line.getBoundingClientRect();
-        if (rect.top >= box.top && rect.bottom <= box.bottom)
-          lines.set(line.textContent!, rect.top);
+      for (const editor of viewport.querySelectorAll(".unified-review-editor-viewport")) {
+        if (!editor.checkVisibility({ visibilityProperty: true })) continue;
+        for (const line of editor.querySelectorAll(".view-line")) {
+          const rect = line.getBoundingClientRect();
+          if (rect.top >= box.top && rect.bottom <= box.bottom)
+            lines.set(line.textContent!, rect.top);
+        }
       }
       frames.push(lines);
       requestAnimationFrame(sample);

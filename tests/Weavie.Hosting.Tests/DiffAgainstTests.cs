@@ -32,9 +32,7 @@ public sealed class DiffAgainstTests {
 
 		// The per-file diff names the merge-base content (baseline) and the worktree file (current) by revision,
 		// reviewed through the applied engine (accepted anchor == baseline until a hunk is kept).
-		host.SessionEvent(session, "review", "showFile", new { path });
-		var diff = await Wait.ForAsync(() =>
-			host.Bridge.LastEvent(session.Address, "review", "diff"));
+		var diff = host.Bridge.LastReviewDiff(session.Address, path)!.Value;
 		string? baselineRevision = diff.GetProperty("baselineRevision").GetString();
 		Assert.Equal(TextRevision.Of("hello\n"), baselineRevision);
 		Assert.Equal(TextRevision.Of("hello\nworld\n"), diff.GetProperty("revision").GetString());
@@ -49,6 +47,21 @@ public sealed class DiffAgainstTests {
 	}
 
 	[Fact]
+	public async Task OpeningAReview_SendsEveryFilesDiffInOneChange() {
+		// PERFORMANCE CONTRACT: the page does work per review message, so a review of N files is one message, not N.
+		await using var host = await TestHost.StartAsync();
+		foreach (string name in new[] { "a.txt", "b.txt", "c.txt" }) File.WriteAllText(Path.Combine(host.RepoRoot, name), "new\n");
+		var session = host.SelectedSession;
+		host.Bridge.Clear();
+
+		await host.SessionRequestAsync<JsonElement>(session, "review", "diffAgainst", new { reference = "HEAD" });
+
+		var change = Assert.Single(host.Bridge.PostedEvents(session.Address, "review", "changes"));
+		Assert.Equal(3, change.GetProperty("files").GetArrayLength());
+		Assert.Equal(3, change.GetProperty("diffs").GetArrayLength());
+	}
+
+	[Fact]
 	public async Task AFailedReviewActionResendsTheReviewState() {
 		// The page fetches review texts by revision and waits on the next push for a superseded one, so an action
 		// that fails partway must push the review state again rather than leave a file calculating forever.
@@ -59,13 +72,12 @@ public sealed class DiffAgainstTests {
 		host.SessionEvent(session, "review", "diffAgainst", new { reference = "HEAD" });
 		await Wait.ForAsync(() => host.Bridge.LastEvent(session.Address, "review", "changes"));
 		int changesBefore = host.Bridge.PostedEvents(session.Address, "review", "changes").Count;
-		int diffsBefore = host.Bridge.PostedEvents(session.Address, "review", "diff").Count;
 		File.SetAttributes(path, FileAttributes.ReadOnly);
 		try {
 			host.SessionEvent(session, "review", "revertFile", new { path });
 
-			await Wait.UntilAsync(() => host.Bridge.PostedEvents(session.Address, "review", "diff").Count > diffsBefore);
-			Assert.True(host.Bridge.PostedEvents(session.Address, "review", "changes").Count > changesBefore);
+			await Wait.UntilAsync(() => host.Bridge.PostedEvents(session.Address, "review", "changes").Count > changesBefore);
+			Assert.Single(host.Bridge.LastEvent(session.Address, "review", "changes")!.Value.GetProperty("diffs").EnumerateArray());
 			Assert.Contains(
 				host.Bridge.PostedEvents("notifications", "show"),
 				toast => toast.GetProperty("message").GetString()!.StartsWith("Couldn't revert readme.txt", StringComparison.Ordinal));
@@ -153,9 +165,7 @@ public sealed class DiffAgainstTests {
 		Assert.False(file.GetProperty("currentExists").GetBoolean());
 		Assert.Null(host.Bridge.LastEvent(session.Address, "editor", "openFile"));
 
-		host.SessionEvent(session, "review", "showFile", new { path });
-		var diff = await Wait.ForAsync(() =>
-			host.Bridge.LastEvent(session.Address, "review", "diff"));
+		var diff = host.Bridge.LastReviewDiff(session.Address, path)!.Value;
 		Assert.Equal(TextRevision.Of("hello\n"), diff.GetProperty("baselineRevision").GetString());
 		Assert.Equal(JsonValueKind.Null, diff.GetProperty("revision").ValueKind);
 
@@ -193,10 +203,7 @@ public sealed class DiffAgainstTests {
 			.GetProperty("currentExists").GetBoolean());
 
 		// An empty file differs from no file only by existence, which a null revision carries on its own.
-		host.SessionEvent(session, "review", "showFile", new { path = added });
-		var addedDiff = await Wait.ForAsync(() => host.Bridge.PostedEvents(session.Address, "review", "diff")
-			.Select(diff => (JsonElement?)diff)
-			.LastOrDefault(diff => diff!.Value.GetProperty("path").GetString() == added));
+		var addedDiff = host.Bridge.LastReviewDiff(session.Address, added)!.Value;
 		Assert.Equal(JsonValueKind.Null, addedDiff.GetProperty("baselineRevision").ValueKind);
 		Assert.Equal(TextRevision.Of(string.Empty), addedDiff.GetProperty("revision").GetString());
 
@@ -205,25 +212,6 @@ public sealed class DiffAgainstTests {
 		Assert.True(File.Exists(deleted));
 		Assert.Equal(string.Empty, File.ReadAllText(deleted));
 		Assert.False(File.Exists(added));
-	}
-
-	[Fact]
-	public async Task GetTurnDiff_ForAnUntrackedPath_IsDropped() {
-		await using var host = await TestHost.StartAsync();
-		File.WriteAllText(Path.Combine(host.RepoRoot, "readme.txt"), "hello\nworld\n");
-		var session = host.SelectedSession;
-		host.SessionEvent(session, "review", "diffAgainst", new { reference = "HEAD" });
-		await Wait.ForAsync(() => host.Bridge.LastEvent(session.Address, "review", "changes"));
-
-		// The seeded tracker only knows the review's files, so a diff request for a path it never seeded (a
-		// switch-race leftover, or a foreign file) resolves nothing and is dropped, never rendered.
-		using var elsewhere = new TempDirectory("weavie-foreign");
-		string foreign = elsewhere.WriteFile("foreign.txt", "elsewhere\n");
-		host.Bridge.Clear();
-		host.SessionEvent(session, "review", "showFile", new { path = foreign });
-
-		await Task.Delay(300);
-		Assert.Null(host.Bridge.LastEvent(session.Address, "review", "diff"));
 	}
 
 	[Fact]

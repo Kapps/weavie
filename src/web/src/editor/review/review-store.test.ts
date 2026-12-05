@@ -7,6 +7,7 @@ import {
   createReviewStore,
   type ReviewFile,
   type ReviewFileDiff,
+  type ReviewStore,
 } from "./review-store";
 
 const firstFile: ReviewFile = {
@@ -40,6 +41,19 @@ function diff(file: ReviewFile, baseline = "before", current = "after"): ReviewF
   };
 }
 
+const setFiles = (store: ReviewStore, client: ClientSession, files: ReviewFile[], label: string) =>
+  store.apply(client, { label, files, diffs: [] });
+
+/** One file's diff changing under the list as it stands, as a save or a keep pushes it. */
+const setDiff = (store: ReviewStore, client: ClientSession, pushed: ReviewFileDiff) => {
+  const board = store.board(client);
+  return store.apply(client, {
+    label: board.label,
+    files: board.files.map((file) => file.summary()),
+    diffs: [pushed],
+  });
+};
+
 function session(): ClientSession {
   return {} as ClientSession;
 }
@@ -52,19 +66,19 @@ describe("review store", () => {
       const client = session();
       const deleted = { ...firstFile, currentExists: false };
       const deletion = diff(deleted, "removed content", "");
-      store.setFiles(client, [deleted], "vs HEAD");
-      store.setDiff(client, deletion);
+      setFiles(store, client, [deleted], "vs HEAD");
+      setDiff(store, client, deletion);
       expect(store.board(client).files[0]!.collapsed()).toBe(true);
       expect(store.board(client).files[0]!.pending()).toBe(true);
       store.setFileCollapsed(client, deleted.path, false);
-      store.setFiles(client, [deleted], "vs HEAD");
-      store.setDiff(client, deletion);
+      setFiles(store, client, [deleted], "vs HEAD");
+      setDiff(store, client, deletion);
       expect(store.board(client).files[0]!.collapsed()).toBe(false);
       const restored = createReviewStore(() => {});
       const freshClient = session();
       restored.restore(freshClient, saved.at(-1)!);
-      restored.setFiles(freshClient, [deleted], "vs HEAD");
-      restored.setDiff(freshClient, deletion);
+      setFiles(restored, freshClient, [deleted], "vs HEAD");
+      setDiff(restored, freshClient, deletion);
       expect(restored.board(freshClient).files[0]!.collapsed()).toBe(false);
       dispose();
     });
@@ -75,12 +89,12 @@ describe("review store", () => {
       const saved: ReviewResume[] = [];
       const store = createReviewStore((_session, resume) => saved.push(resume));
       const client = session();
-      store.setFiles(client, [firstFile], "PR #1");
+      setFiles(store, client, [firstFile], "PR #1");
       store.setFileCollapsed(client, firstFile.path, true);
       store.select(session());
-      store.setFiles(client, [], "PR #1");
+      setFiles(store, client, [], "PR #1");
       expect(canCloseReview(store.board(client))).toBe(true);
-      store.setFiles(client, [], "");
+      setFiles(store, client, [], "");
       expect(canCloseReview(store.board(client))).toBe(false);
       expect(saved.at(-1)).toEqual({ files: {}, collapsedSections: [] });
       store.select(client);
@@ -95,7 +109,7 @@ describe("review store", () => {
       const store = createReviewStore((_session, resume) => saved.push(resume));
       const client = session();
       store.setSectionCollapsed(client, "commits", true);
-      store.setFiles(client, [firstFile], "PR #1");
+      setFiles(store, client, [firstFile], "PR #1");
       store.reset(client);
       expect(store.board(client).collapsedSections).toEqual(["commits"]);
       const restored = createReviewStore(() => {});
@@ -117,8 +131,8 @@ describe("review store", () => {
         ...diff(firstFile, "old", "private source"),
         revision: "content-fingerprint",
       };
-      store.setFiles(client, [firstFile], "PR #1");
-      store.setDiff(client, content);
+      setFiles(store, client, [firstFile], "PR #1");
+      setDiff(store, client, content);
       store.setFileCollapsed(client, firstFile.path, true);
       const resume = saved.at(-1)!;
       expect(JSON.stringify(resume)).not.toContain("private source");
@@ -126,10 +140,10 @@ describe("review store", () => {
       const restored = createReviewStore(() => {});
       const freshClient = session();
       restored.restore(freshClient, resume);
-      restored.setFiles(freshClient, [firstFile], "PR #1");
-      restored.setDiff(freshClient, content);
+      setFiles(restored, freshClient, [firstFile], "PR #1");
+      setDiff(restored, freshClient, content);
       expect(restored.board(freshClient).files[0]!.collapsed()).toBe(true);
-      restored.setDiff(freshClient, {
+      setDiff(restored, freshClient, {
         ...content,
         revision: "new-fingerprint",
       });
@@ -143,11 +157,11 @@ describe("review store", () => {
       const store = createReviewStore(() => {});
       const client = session();
       store.select(client);
-      store.setFiles(client, [firstFile, secondFile], "vs main");
+      setFiles(store, client, [firstFile, secondFile], "vs main");
       const firstView = store.overview().files[0]!;
       const secondView = store.overview().files[1]!;
 
-      store.setDiff(client, diff(firstFile));
+      setDiff(store, client, diff(firstFile));
 
       expect(store.overview().files[0]).toBe(firstView);
       expect(store.overview().files[1]).toBe(secondView);
@@ -157,7 +171,7 @@ describe("review store", () => {
       expect(store.overview().fullyLoaded()).toBe(false);
       expect(store.overview().hasPending()).toBe(true);
 
-      store.setDiff(client, diff(secondFile));
+      setDiff(store, client, diff(secondFile));
 
       expect(store.overview().fullyLoaded()).toBe(true);
       expect(store.overview().hasPending()).toBe(true);
@@ -169,20 +183,20 @@ describe("review store", () => {
     createRoot((dispose) => {
       const store = createReviewStore(() => {});
       const client = session();
-      store.setFiles(client, [firstFile], "turn");
-      store.setDiff(client, diff(firstFile));
+      setFiles(store, client, [firstFile], "turn");
+      setDiff(store, client, diff(firstFile));
       const view = store.board(client).files[0]!;
 
       // A re-push of the same state leaves the fold the user made alone.
       store.setFileCollapsed(client, firstFile.path, true);
-      store.setDiff(client, diff(firstFile));
+      setDiff(store, client, diff(firstFile));
       expect(view.collapsed()).toBe(true);
 
       // Reviewed is a claim about one exact state: new content in the file reopens it for review.
-      store.setDiff(client, diff(firstFile, "before", "another pending version"));
+      setDiff(store, client, diff(firstFile, "before", "another pending version"));
       expect(view.collapsed()).toBe(false);
 
-      store.setDiff(client, {
+      setDiff(store, client, {
         ...diff(firstFile),
         acceptedBaselineRevision: "before",
         baselineRevision: "kept",
@@ -190,7 +204,7 @@ describe("review store", () => {
       });
       expect(view.collapsed()).toBe(true);
 
-      store.setDiff(client, {
+      setDiff(store, client, {
         ...diff(firstFile),
         acceptedBaselineRevision: "before",
         baselineRevision: "kept",
@@ -205,23 +219,18 @@ describe("review store", () => {
     createRoot((dispose) => {
       const store = createReviewStore(() => {});
       const client = session();
-      store.setDiff(client, {
+      const kept = {
         ...diff(firstFile),
         acceptedBaselineRevision: "before",
         baselineRevision: "kept",
         revision: "kept",
-      });
-      store.setFiles(client, [firstFile], "turn");
+      };
+      store.apply(client, { label: "turn", files: [firstFile], diffs: [kept] });
 
       expect(store.board(client).files[0]?.collapsed()).toBe(true);
 
       store.setFileCollapsed(client, firstFile.path, false);
-      store.setDiff(client, {
-        ...diff(firstFile),
-        acceptedBaselineRevision: "before",
-        baselineRevision: "kept",
-        revision: "kept",
-      });
+      setDiff(store, client, kept);
       expect(store.board(client).files[0]?.collapsed()).toBe(false);
       dispose();
     });
@@ -232,13 +241,13 @@ describe("review store", () => {
       const store = createReviewStore(() => {});
       const client = session();
       store.select(client);
-      store.setFiles(client, [firstFile], "turn");
+      setFiles(store, client, [firstFile], "turn");
       const view = store.board(client).files[0]!;
 
       expect(view.loaded()).toBe(false);
       expect(store.overview().fullyLoaded()).toBe(false);
 
-      store.setDiff(client, {
+      setDiff(store, client, {
         ...diff(firstFile),
         acceptedBaselineRevision: "kept",
         baselineRevision: "kept",
@@ -252,20 +261,37 @@ describe("review store", () => {
     });
   });
 
-  it("retains a diff that arrives before the review file list", () => {
+  it("applies a change's files and diffs with one save", () => {
+    createRoot((dispose) => {
+      const saved: ReviewResume[] = [];
+      const store = createReviewStore((_, resume) => saved.push(resume));
+      const client = session();
+      store.select(client);
+      const pushed = diff(firstFile);
+      store.apply(client, {
+        label: "PR #42",
+        files: [firstFile, secondFile],
+        diffs: [pushed, diff(secondFile)],
+      });
+
+      expect(saved).toHaveLength(1);
+      expect(store.overview().files[0]!.diff()).toBe(pushed);
+      expect(store.overview().fullyLoaded()).toBe(true);
+      expect(store.overview().added).toBe(4);
+      expect(store.overview().removed).toBe(1);
+      expect(store.position(client, secondFile.path)).toBe(1);
+      expect(store.position(client, "/work/src/unlisted.ts")).toBe(-1);
+      dispose();
+    });
+  });
+
+  it("forgets the diff of a file the change does not list", () => {
     createRoot((dispose) => {
       const store = createReviewStore(() => {});
       const client = session();
-      const pushed = diff(firstFile);
-      store.setDiff(client, pushed);
-      store.setFiles(client, [firstFile], "PR #42");
-      store.select(client);
+      store.apply(client, { label: "turn", files: [firstFile], diffs: [diff(secondFile)] });
 
-      const view = store.overview().files[0]!;
-      expect(view.diff()).toBe(pushed);
-      expect(store.overview().fullyLoaded()).toBe(true);
-      expect(store.overview().added).toBe(3);
-      expect(store.overview().removed).toBe(1);
+      expect(store.diffFor(client, secondFile.path)).toBeNull();
       dispose();
     });
   });
@@ -274,20 +300,20 @@ describe("review store", () => {
     createRoot((dispose) => {
       const store = createReviewStore(() => {});
       const client = session();
-      store.setFiles(client, [firstFile], "turn");
+      setFiles(store, client, [firstFile], "turn");
       const kept = { ...diff(firstFile, "anchor", "same"), baselineRevision: "same" };
-      store.setDiff(client, kept);
+      setDiff(store, client, kept);
       const view = store.board(client).files[0]!;
 
       expect(view.pending()).toBe(false);
       expect(store.diffFor(client, firstFile.path)).toBe(kept);
       expect(view.collapsed()).toBe(true);
 
-      store.setDiff(client, { ...kept, revision: "edited" });
+      setDiff(store, client, { ...kept, revision: "edited" });
       expect(view.pending()).toBe(true);
       expect(view.collapsed()).toBe(false);
 
-      store.setDiff(client, diff(firstFile, "same", "same"));
+      setDiff(store, client, diff(firstFile, "same", "same"));
       expect(store.diffFor(client, firstFile.path)).toBeNull();
       dispose();
     });
@@ -299,9 +325,9 @@ describe("review store", () => {
       const client = session();
       const deleted = { ...firstFile, added: 0, removed: 0, currentExists: false };
       store.select(client);
-      store.setFiles(client, [deleted], "vs HEAD");
+      setFiles(store, client, [deleted], "vs HEAD");
       // An empty baseline still exists, so a deleted empty file stays pending.
-      store.setDiff(client, diff(deleted, "", ""));
+      setDiff(store, client, diff(deleted, "", ""));
 
       expect(store.overview().files[0]?.diff()).not.toBeNull();
       expect(store.overview().hasPending()).toBe(true);
@@ -314,10 +340,10 @@ describe("review store", () => {
       const store = createReviewStore(() => {});
       const left = session();
       const right = session();
-      store.setFiles(left, [firstFile], "left");
-      store.setFiles(right, [secondFile], "right");
-      store.setDiff(left, diff(firstFile));
-      store.setDiff(right, diff(secondFile));
+      setFiles(store, left, [firstFile], "left");
+      setFiles(store, right, [secondFile], "right");
+      setDiff(store, left, diff(firstFile));
+      setDiff(store, right, diff(secondFile));
       store.setFileCollapsed(left, firstFile.path, true);
 
       store.select(left);
@@ -340,8 +366,8 @@ describe("review store", () => {
     createRoot((dispose) => {
       const store = createReviewStore(() => {});
       const client = session();
-      store.setFiles(client, [firstFile, secondFile], "turn");
-      store.setFiles(client, [secondFile], "turn");
+      setFiles(store, client, [firstFile, secondFile], "turn");
+      setFiles(store, client, [secondFile], "turn");
 
       store.select(client);
       store.reset(client);

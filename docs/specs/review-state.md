@@ -115,6 +115,11 @@ review closes keeps the before it captured when it started, so a file it changes
 Keep, Revert and undo reconcile only the paths they act on. Agent tool completion does no per-file work
 over a git review's list. The budgets are pinned in `GitOperationBudgetTests`.
 
+A review change reaches the page as one `review.changes` message: the file list plus the diffs of the paths the
+change touched (every path when a review opens or a page connects). The page applies it in one batch with one save,
+and its work per file doesn't grow with the number of files. Pinned by `OpeningAReview_SendsEveryFilesDiffInOneChange`
+and the path-lookup test in `editor-controller.test.ts`.
+
 ## Persistence
 
 `review.db` stores the review identity, each held path's texts, undo history, and provenance for files

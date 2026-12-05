@@ -6,6 +6,7 @@ import { expectRevealed, runCommand } from "../harness/actions";
 import { heardWords } from "../harness/agent-pane";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
+import { frames } from "../harness/render-budget";
 import { workflowTool } from "../harness/workflows";
 
 const pin = (title: string, detail?: string, change?: string): string =>
@@ -552,12 +553,14 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   const rows = surface.locator(".agent-virtual-row");
   const boxes = () =>
     rows.evaluateAll((all) => all.map((row) => JSON.stringify(row.getBoundingClientRect())));
+  await expect(surface.getByRole("button", { name: "Run", exact: true })).toBeVisible();
   await draft.fill("kept draft");
   // The card's body opens over a transition; the rows are still only once it has run.
   await expect(card.locator("[data-finding-point]")).toBeVisible();
   await card.evaluate((element) =>
     Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
   );
+  await frames(page, 2);
   const before = await boxes();
 
   const listening = heardWords(page, ".agent-finding .agent-play-band", 1500);

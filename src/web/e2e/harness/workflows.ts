@@ -120,8 +120,19 @@ export async function writeWorkflowSource(
   await writeFile(join(directory, `${id}.yaml`), source);
 }
 
+/** The latest complete receipt published by a fake inference process in this workspace. */
+export async function latestWorkflowReceipt(worktree: string): Promise<string | undefined> {
+  const files = await readdir(worktree);
+  return files
+    .filter((name) => /^inference-receipt-\d+-[a-f0-9]+\.txt$/.test(name))
+    .sort()
+    .at(-1);
+}
+
 /** Reads only the feature's input JSON from the provider's complete process receipt. */
 export async function workflowReceipt(worktree: string) {
-  const receipt = await readFile(join(worktree, "inference-receipt.txt"), "utf8");
+  const name = await latestWorkflowReceipt(worktree);
+  if (name === undefined) throw new Error(`No inference receipt in ${worktree}`);
+  const receipt = await readFile(join(worktree, name), "utf8");
   return JSON.parse(receipt.split("Input JSON:\n")[1]!.split("\n\nRespond with exactly")[0]!);
 }

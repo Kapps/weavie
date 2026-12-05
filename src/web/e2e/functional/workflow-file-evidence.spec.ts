@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator } from "@playwright/test";
@@ -7,6 +6,7 @@ import { expect, test } from "../harness/fixtures";
 import {
   answerWorkflow,
   createWorkflowSession,
+  latestWorkflowReceipt,
   workflowReceipt,
   workflowTool,
   writeWorkflow,
@@ -96,8 +96,6 @@ ${REVIEW.replace(
     };
     await answer(worktree, { accept: 0, revise: 1 });
     await complete(surface, outputs);
-    // Flaked 2026-11-14 08:54 UTC (https://github.com/Kapps/weavie/actions/runs/43576857190, Windows): the inference
-    // fake died mid-turn, likely on the inference-receipt.txt write the fakes now replace whole. Failures now carry stderr.
     await expect(run).toHaveAttribute("title", /review · waiting on you/);
     await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
       "Revise the work accordingly",
@@ -151,7 +149,7 @@ test("mixed readable and binary evidence asks the user without any model call", 
   await complete(surface, { documents: ["review.md", "clip.md"], ignored: [], directory: "." });
   await expect(run).toHaveAttribute("title", /review · needs your answer/);
   await expect(run).toHaveAttribute("title", /"clip.md": not readable text/);
-  expect(existsSync(join(worktree, "inference-receipt.txt"))).toBe(false);
+  expect(await latestWorkflowReceipt(worktree)).toBeUndefined();
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
     QUESTION,
   );
@@ -160,7 +158,7 @@ test("mixed readable and binary evidence asks the user without any model call", 
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
     "I inspected the binary evidence myself.",
   );
-  expect(existsSync(join(worktree, "inference-receipt.txt"))).toBe(false);
+  expect(await latestWorkflowReceipt(worktree)).toBeUndefined();
 });
 
 test("a file deleted after output validation escalates a later question without partial evidence", async ({
@@ -199,7 +197,7 @@ stages:
   await complete(surface, {});
   await expect(run).toHaveAttribute("title", /review · needs your answer/);
   await expect(run).toHaveAttribute("title", /"earlier.md": file no longer exists/);
-  expect(existsSync(join(worktree, "inference-receipt.txt"))).toBe(false);
+  expect(await latestWorkflowReceipt(worktree)).toBeUndefined();
   await answerWorkflow(surface, weavie.home, "yes", "Proceed with my review.");
   await expect(run).toHaveAttribute("title", /review · waiting on you/);
 });

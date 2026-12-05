@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "../harness/fixtures";
-import { installWorkflowInference, workflowReceipt } from "../harness/workflows";
+import {
+  installWorkflowInference,
+  latestWorkflowReceipt,
+  workflowReceipt,
+} from "../harness/workflows";
 
 const EVIDENCE = `BEGIN\n${"Evidence café α 🧪\n".repeat(100_000)}END`;
 const SUMMARY = `Review all ${Buffer.byteLength(EVIDENCE)} UTF-8 bytes of evidence.`;
@@ -93,8 +96,7 @@ for (const provider of ["claude", "workflow-acp"]) {
         await expect.poll(() => weavie.fakeLog()).toMatch(/input .*Collect the evidence\./);
         await writeFile(join(weavie.workspace, "complete-large-decision"), "");
 
-        const receiptPath = join(weavie.workspace, "inference-receipt.txt");
-        await expect.poll(() => existsSync(receiptPath)).toBe(true);
+        await expect.poll(() => latestWorkflowReceipt(weavie.workspace)).toBeDefined();
         if (rejects) {
           await expect(run).toHaveAttribute("title", /collect · needs your answer/);
           await expect(run).toHaveAttribute("title", /decision failed \(ProviderUnavailable:/);

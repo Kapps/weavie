@@ -21,6 +21,7 @@ const setting = deviceSetting<AgentDisplay>(
     progressDisplay: "folded",
     tableView: "reading",
     findingPreviewLines: 1,
+    findingCollapseOtherPoints: true,
     playbackWordsPerMinute: 600,
   },
 );

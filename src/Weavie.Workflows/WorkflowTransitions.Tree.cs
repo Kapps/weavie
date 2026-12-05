@@ -16,25 +16,28 @@ internal sealed partial class WorkflowTransitions {
 		}
 
 		if (stage.Repeats) {
+			run = Visit(run, frame, stage, WorkflowVisitState.Running);
 			if (!TryResolve(run, stage.Foreach!, out var list, out string missing)) return Pause(run, missing);
 			var items = list.Flat();
-			if (items.Count == 0) return Enter(Store(run, frame, stage, Repeated(stage, [], [])), frame, Following(stage));
+			if (items.Count == 0) return Enter(Store(Settle(run, stage), frame, stage, Repeated(stage, [], [])), frame, Following(stage));
 
 			run = Update(run, frame.Id, f => f with { Loops = new(f.Loops) { [stage.Id] = new() { Items = items, Results = [] } } });
 			return StartEntry(run, frame, stage, 1);
 		}
 
 		if (stage.Stages.Count > 0) {
+			run = Visit(run, frame, stage, WorkflowVisitState.Running);
 			if (Body(run, frame.Id, stage.Id) is not { } body) (run, body) = AddFrame(run, frame, stage, 0, "");
 			return Enter(run, body, stage.Stages[0].Id);
 		}
 
-		return Open(Visit(run, frame, stage), frame, stage);
+		return Open(Visit(run, frame, stage, WorkflowVisitState.Running), frame, stage);
 	}
 
 	private WorkflowStep StartEntry(WorkflowRun run, WorkflowFrame parent, WorkflowStage stage, int entry) {
 		parent = run.FrameOf(parent.Id)!;
 		(run, var frame) = AddFrame(run, parent, stage, entry, parent.Loops[stage.Id].Items[entry - 1]);
+		run = VisitTask(run, frame, stage);
 		var step = stage.Stages.Count > 0 ? Enter(run, frame, stage.Stages[0].Id) : Open(run, frame, stage);
 		return step with { Effects = [new WorkflowEffect.EnterStage(), .. step.Effects] };
 	}
@@ -61,7 +64,7 @@ internal sealed partial class WorkflowTransitions {
 
 		var parent = run.FrameOf(frame.Parent)!;
 		run = Report(run with { Frame = parent.Id, Stage = stage.Id }, stage, frame.Entry > 0 ? frame : null, parent, values, run.Summary);
-		var step = frame.Entry > 0 ? EndEntry(run, frame, values) : Advance(Store(run, parent, stage, values), parent, stage);
+		var step = frame.Entry > 0 ? EndEntry(run, frame, values) : Advance(Store(Settle(run, stage), parent, stage, values), parent, stage);
 		return step with { Effects = [new WorkflowEffect.EnterStage(), .. step.Effects] };
 	}
 
@@ -71,14 +74,14 @@ internal sealed partial class WorkflowTransitions {
 		var stage = definition.Stage(entry.Stage);
 		var loop = run.FrameOf(entry.Parent)!.Loops[stage.Id];
 		loop = loop with { Results = [.. loop.Results, values] };
-		run = Discard(run with { Frame = entry.Parent, Stage = stage.Id }, [entry.Id]);
+		run = Discard(Close(run with { Frame = entry.Parent, Stage = stage.Id }, stage, WorkflowVisitKind.Task, WorkflowVisitState.Done), [entry.Id]);
 		if (entry.Entry < loop.Items.Count) {
 			run = Update(run, entry.Parent, f => f with { Loops = new(f.Loops) { [stage.Id] = loop } });
 			return StartEntry(run, run.FrameOf(entry.Parent)!, stage, entry.Entry + 1);
 		}
 
 		run = Update(run, entry.Parent, f => f with { Loops = Without(f.Loops, stage.Id) });
-		run = Store(run, run.FrameOf(entry.Parent)!, stage, Repeated(stage, loop.Items, loop.Results));
+		run = Store(Settle(run, stage), run.FrameOf(entry.Parent)!, stage, Repeated(stage, loop.Items, loop.Results));
 		var step = Advance(run, run.FrameOf(entry.Parent)!, stage);
 		return step with { Effects = [new WorkflowEffect.EnterStage(), .. step.Effects] };
 	}

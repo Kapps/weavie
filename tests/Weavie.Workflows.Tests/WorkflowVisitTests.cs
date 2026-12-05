@@ -81,6 +81,102 @@ public sealed class WorkflowVisitTests {
 		Assert.Equal(["changed", "no findings"], run.Visits.Select(visit => visit.Summary));
 	}
 
+	private const string Shaped = """
+		id: shaped
+		description: a task list, a review loop in a group, and a skipped stage
+		stages:
+		  - id: plan
+		    run: { prompt: plan }
+		    outputs: { tasks: list }
+		  - id: implement
+		    foreach: "{{plan.tasks}}"
+		    run: { prompt: "do {{implement.item}}" }
+		  - id: reviewed
+		    if: "Is it more than docs?"
+		    stages:
+		      - id: review
+		        context: fresh
+		        run: { prompt: review }
+		        then: { ask: "Any open?", choices: { clean: done, fix: address } }
+		      - id: address
+		        run: { prompt: address }
+		      - id: recheck
+		        context: { reuse: review }
+		        run: { prompt: recheck }
+		        then: { ask: "Still open?", choices: { clean: done, fix: address } }
+		  - id: video
+		    if: "Does a user see it?"
+		    run: { prompt: video }
+		  - id: approve
+		    run: { prompt: approve }
+		    then: { ask: "Approve?", by: user, choices: { approve: done, revise: approve } }
+		""";
+
+	private WorkflowTransitions ShapedMachine() {
+		var read = WorkflowReader.Read(Shaped, "shaped");
+		return new(read.Definition ?? throw new InvalidOperationException(string.Join("\n", read.Diagnostics)),
+			TestWorkflows.Environment() with { Time = _time });
+	}
+
+	private static WorkflowRun Done(WorkflowTransitions machine, WorkflowRun run, string outputs, string summary) {
+		var completion = machine.Complete(run.Kickoff is { } kickoff ? WorkflowTransitions.Claim(run, kickoff) : run,
+			JsonDocument.Parse(outputs).RootElement, summary);
+		Assert.Empty(completion.Errors);
+		return completion.Step.Run;
+	}
+
+	private static WorkflowRun Decide(WorkflowTransitions machine, WorkflowRun run, string choice) =>
+		machine.Resolve(run, new WorkflowDecisionResult.Answered(choice, 1), 0.8).Run;
+
+	[Fact]
+	public void VisitsFollowListsGroupsLoopsAndSkips() {
+		var machine = ShapedMachine();
+		var run = Done(machine, machine.Start(TestWorkflows.Start).Run, """{"tasks":["stamp rows","header bar"]}""", "planned");
+		run = Done(machine, Done(machine, run, "{}", "rows stamped"), "{}", "bar drawn");
+		run = Decide(machine, run, "yes");
+		run = Decide(machine, Done(machine, run, "{}", "1 bug open"), "fix");
+		run = Done(machine, Done(machine, run, "{}", "bug fixed"), "{}", "1 new warn");
+		run = Decide(machine, run, "fix");
+		run = Done(machine, Done(machine, run, "{}", "warn fixed"), "{}", "none open");
+		run = Decide(machine, Decide(machine, run, "clean"), "no");
+
+		Assert.Equal([
+			(1, 0, "plan", WorkflowVisitKind.Work, 0, "", 1, WorkflowVisitState.Done, "planned"),
+			(2, 0, "implement", WorkflowVisitKind.List, 0, "", 1, WorkflowVisitState.Done, ""),
+			(3, 2, "implement", WorkflowVisitKind.Task, 1, "stamp rows", 1, WorkflowVisitState.Done, "rows stamped"),
+			(4, 2, "implement", WorkflowVisitKind.Task, 2, "header bar", 1, WorkflowVisitState.Done, "bar drawn"),
+			(5, 0, "reviewed", WorkflowVisitKind.Group, 0, "", 1, WorkflowVisitState.Done, ""),
+			(6, 5, "review", WorkflowVisitKind.Work, 0, "", 1, WorkflowVisitState.Done, "1 bug open"),
+			(7, 5, "address", WorkflowVisitKind.Work, 0, "", 1, WorkflowVisitState.Done, "bug fixed"),
+			(8, 5, "recheck", WorkflowVisitKind.Work, 0, "", 1, WorkflowVisitState.Done, "1 new warn"),
+			(9, 5, "address", WorkflowVisitKind.Work, 0, "", 2, WorkflowVisitState.Done, "warn fixed"),
+			(10, 5, "recheck", WorkflowVisitKind.Work, 0, "", 2, WorkflowVisitState.Done, "none open"),
+			(11, 0, "video", WorkflowVisitKind.Work, 0, "", 1, WorkflowVisitState.Skipped, ""),
+			(12, 0, "approve", WorkflowVisitKind.Work, 0, "", 1, WorkflowVisitState.Running, ""),
+		], run.Visits.Select(v => (v.Id, v.Parent, v.Stage, v.Kind, v.Task, v.Item, v.Pass, v.State, v.Summary)));
+		Assert.Equal([true, false, true, false], run.Visits.Skip(5).Take(4).Select(v => v.OwnConversation));
+	}
+
+	[Fact]
+	public void AVisitWaitsOnItsDecisionButItsWorkEndsAtCompletion() {
+		var machine = ShapedMachine();
+		var run = Done(machine, machine.Start(TestWorkflows.Start).Run, """{"tasks":[]}""", "nothing to do");
+		run = Decide(machine, Decide(machine, run, "no"), "no");
+		_time.Now = ManualTime.Epoch.AddMinutes(5);
+		run = Done(machine, run, "{}", "ready");
+		_time.Now = ManualTime.Epoch.AddMinutes(30);
+
+		var asking = run.Visits[^1];
+		Assert.Equal((WorkflowVisitState.Asking, ManualTime.Epoch.AddMinutes(5)), (asking.State, asking.Ended));
+
+		run = machine.Answer(run, "revise", "tighten it").Run;
+		Assert.Equal((WorkflowVisitState.Running, null, 1), (run.Visits[^1].State, run.Visits[^1].Ended, run.Visits.Count(v => v.Stage == "approve")));
+
+		run = machine.Answer(Done(machine, run, "{}", "tightened"), "approve", "").Run;
+		Assert.Equal((WorkflowPhase.Done, WorkflowVisitState.Done, "tightened"), (run.Phase, run.Visits[^1].State, run.Visits[^1].Summary));
+		Assert.Equal(WorkflowVisitState.Done, run.Visits.Single(v => v.Stage == "implement").State);
+	}
+
 	[Fact]
 	public void VisitsSurviveTheRunDocument() {
 		var run = Complete(_machine.Start(TestWorkflows.Start).Run, "changed");

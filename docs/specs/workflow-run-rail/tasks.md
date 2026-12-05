@@ -6,7 +6,7 @@ Each task is testable on its own. Host and wire tasks come before the client tas
 
 - [x] 1. Add the visit record, the run's visit list and the environment clock; open and complete a visit for a plain
   stage. Test: `WorkflowVisitTests` start and complete, with times from the fixed clock. (R1.1 to R1.3)
-- [ ] 2. Visits for `if` skip, groups, `foreach` lists and tasks, and a `then` loop's second pass. Test:
+- [x] 2. Visits for `if` skip, groups, `foreach` lists and tasks, and a `then` loop's second pass. Test:
   `WorkflowVisitTests`. (R1.4)
 - [ ] 3. Visits across pause, resume, revise, jump, cancel and a rejected completion. Test: `WorkflowVisitTests`.
   (R1.4)

@@ -3,6 +3,9 @@ import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { workflowTool, writeWorkflowSource } from "../harness/workflows";
 
+// The harness calls tools through the composer and waits for each reply row, which folding a finished stage would hide.
+test.use({ foldWorkflowStages: false });
+
 // A stage names the agent that runs it: the session's conversation switches to its model before the stage's turn,
 // says so in the transcript and the run tooltip, and returns to the session's own model for a stage naming none.
 // See docs/specs/workflow-agent-selection.md.
@@ -100,7 +103,7 @@ test("a stage runs on its agent's model and the next stage returns to the sessio
   await expect(notices.filter({ hasText: "Workflow: ship runs on Alpha" })).toHaveCount(1);
   await expect(run).toHaveAttribute("title", /^two-step · ship · /);
   await workflowTool(surface, "completeStage", { outputs: {}, summary: "Shipped." });
-  await expect(run).toBeHidden();
+  await expect(run.locator(".pane-run-label")).toHaveText("done");
 
   await submitAcpDraft(
     surface,
@@ -111,6 +114,7 @@ test("a stage runs on its agent's model and the next stage returns to the sessio
       /runCommand failed:.*runs only in other-acp sessions; this session runs fake-acp/,
     ),
   ).toBeVisible();
-  await expect(run).toBeHidden();
+  // No run started, so the finished one keeps its bar.
+  await expect(run.locator(".pane-run-label")).toHaveText("done");
   await expect(surface.getByRole("button", { name: "Model Alpha" })).toBeVisible();
 });

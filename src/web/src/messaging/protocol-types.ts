@@ -34,6 +34,8 @@ export interface SessionChip {
   activity: string | null;
   /** The session's live workflow run, or null when none is running. */
   run: SessionRun | null;
+  /** The session's latest run's progress, finished or not, until another starts; null when it has had none. */
+  runProgress: SessionRunProgress | null;
   /** Why the session's saved workflow run couldn't be loaded, or empty. */
   workflowProblem: string;
   /** When the agent last started or finished work (Unix ms), or null if it never has. */
@@ -58,6 +60,35 @@ export type SessionRunState =
   | "deciding"
   | "paused"
   | "stalled";
+
+/** Where a stage or task of a run stands. */
+export type SessionRunBlockState = "todo" | "current" | "done" | "skipped" | "needsYou" | "failed";
+
+/** One task of a task list's block, numbered from 1; `visit` is 0 before it starts. */
+export interface SessionRunTask {
+  task: number;
+  item: string;
+  state: SessionRunBlockState;
+  outcome: string;
+  visit: number;
+}
+
+/** One stage with work or task list; `outcome` is the first line of its summary, `visit` 0 before it is reached. */
+export interface SessionRunBlock {
+  stage: string;
+  state: SessionRunBlockState;
+  outcome: string;
+  visit: number;
+  tasks: SessionRunTask[];
+}
+
+/** A run's progress through its workflow as written, groups flattened; `ended` is empty while it runs. */
+export interface SessionRunProgress {
+  run: string;
+  workflow: string;
+  ended: "" | "done" | "cancelled";
+  blocks: SessionRunBlock[];
+}
 
 /** A live workflow run as the session list shows it. */
 export interface SessionRun {
@@ -93,6 +124,8 @@ export interface AgentDisplay {
   tableView: "reading" | "sheet" | "inspector";
   thoughtDisplay: "collapsed" | "all";
   progressDisplay: "folded" | "all";
+  /** Whether a workflow run's finished stages fold into one row each on its rail. */
+  foldWorkflowStages: boolean;
   /** Lines of a finding point's text shown under its head while the row is closed. */
   findingPreviewLines: number;
   findingCollapseOtherPoints: boolean;
@@ -109,11 +142,48 @@ export interface AgentProviderInfo {
   surface: "terminal" | "structured";
 }
 
-/** Who sent a prompt: the user, another session's agent, or the session's armed scripts. */
+/** Who sent a prompt: the user, another session's agent, the session's armed scripts, or its workflow run. */
 export type AgentTurnOrigin =
   | { kind: "user" }
   | { kind: "session"; id: string; title: string }
-  | { kind: "script"; names: string[] };
+  | { kind: "script"; names: string[] }
+  | {
+      kind: "workflow";
+      run: string;
+      visit: number;
+      purpose: "stage" | "revise" | "question" | "summary" | "notice";
+    };
+
+/** A workflow run's title row in the session's conversation; times are Unix ms, images are file paths. */
+export interface AgentWorkflowRunRow {
+  id: string;
+  workflow: string;
+  state: "running" | "needsYou" | "paused" | "done" | "cancelled";
+  startedAtMs: number;
+  endedAtMs: number | null;
+  prompt: string;
+  images: string[];
+}
+
+/** One visit of a run: a pass through a stage, group, task list or task; `parent` is 0 at the top level. */
+export interface AgentWorkflowVisitRow {
+  run: string;
+  id: number;
+  parent: number;
+  stage: string;
+  kind: "work" | "group" | "list" | "task";
+  task: number;
+  item: string;
+  pass: number;
+  state: "deciding" | "running" | "asking" | "paused" | "done" | "skipped" | "left" | "cancelled";
+  summary: string;
+  reason: string;
+  role: string | null;
+  ownConversation: boolean;
+  startedAtMs: number;
+  endedAtMs: number | null;
+  attempts: number;
+}
 
 export interface AgentPaneUpdate {
   type: string;
@@ -154,6 +224,10 @@ export interface AgentPaneUpdate {
   anchor?: AgentAnchor | null;
   /** Who sent a submitted prompt, when the user did not type it. */
   origin?: AgentTurnOrigin | null;
+  /** The workflow run a `workflow-run` row shows. */
+  run?: AgentWorkflowRunRow | null;
+  /** The workflow visit a `workflow-visit` row shows. */
+  visit?: AgentWorkflowVisitRow | null;
 }
 
 /** Block fields the host leaves out arrive as `null`. */

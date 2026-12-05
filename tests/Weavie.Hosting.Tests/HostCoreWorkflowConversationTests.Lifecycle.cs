@@ -7,6 +7,18 @@ namespace Weavie.Hosting.Tests;
 
 public sealed partial class HostCoreWorkflowConversationTests {
 
+	[Fact]
+	public async Task AStagesOwnConversationIsMarkedAsTheWorkflowsAndASideQuestionIsNot() {
+		await using var fixture = await ConversationFixture.StartAsync(Review.Replace("CONTEXT", "fresh", StringComparison.Ordinal));
+		string child = await fixture.StartReviewAsync();
+		fixture.Session.Agent.SideConversations!.AskAside(false, Weavie.Core.Agents.AgentTurnSubmission.Prompt("a side question"));
+		var aside = await fixture.MessageAsync(message => Type(message) == "side-conversation-started" && Conversation(message) != child);
+
+		var stage = Assert.Single(fixture.Messages, message => Type(message) == "side-conversation-started" && Conversation(message) == child);
+		Assert.Equal("workflow", stage.GetProperty("category").GetString());
+		Assert.Equal(System.Text.Json.JsonValueKind.Null, aside.GetProperty("category").ValueKind);
+	}
+
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]

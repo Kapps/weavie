@@ -21,6 +21,7 @@ import { EditLocationActions, PlanActions } from "./AgentPaneEditActions";
 import { AgentLinkedText, AgentPathLink } from "./AgentPaneLinks";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { isPendingRequest } from "./AgentPendingRequests";
+import { AgentRunEntry, AgentStageEntry } from "./AgentRailEntry";
 import { AgentThoughtEntry } from "./AgentThoughtEntry";
 import { AgentWorkflowEntry } from "./AgentWorkflowEntry";
 import { agentControlState } from "./agent-controls-store";
@@ -96,6 +97,9 @@ export function TranscriptEntry(props: {
   if (props.entry.kind === "block-added") {
     return <AgentBlockAddedEntry entry={props.entry} />;
   }
+  if (props.entry.kind === "run") return <AgentRunEntry entry={props.entry} />;
+  if (props.entry.kind === "stage")
+    return <AgentStageEntry entry={props.entry} session={props.session} />;
   if (props.entry.kind === "workflow") {
     return <AgentWorkflowEntry entry={props.entry} session={props.session} />;
   }

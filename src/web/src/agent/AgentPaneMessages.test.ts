@@ -1209,4 +1209,329 @@ describe("toAgentTranscript", () => {
     ]);
     expect(after.find((entry) => entry.id === assistantId)?.text).toBe("answer one");
   });
+
+  describe("a workflow run's rail", () => {
+    const run = (state = "running", prompt = "") =>
+      ({
+        type: "workflow-run",
+        providerId: "acp",
+        itemId: "run:r-1",
+        run: {
+          id: "r-1",
+          workflow: "basic-task",
+          state,
+          startedAtMs: 0,
+          endedAtMs: null,
+          prompt,
+          images: [],
+        },
+      }) as AgentPaneUpdate;
+    const visit = (id: number, stage: string, ownConversation = false, state = "running") =>
+      ({
+        type: "workflow-visit",
+        providerId: "acp",
+        itemId: `visit:r-1/${id}`,
+        visit: {
+          run: "r-1",
+          id,
+          parent: 0,
+          stage,
+          kind: "work",
+          task: 0,
+          item: "",
+          pass: 1,
+          state,
+          summary: "",
+          reason: "",
+          role: null,
+          ownConversation,
+          startedAtMs: 0,
+          endedAtMs: null,
+          attempts: 0,
+        },
+      }) as AgentPaneUpdate;
+    const kickoff = (turnId: string, visitId: number, purpose = "stage") =>
+      ({
+        type: "user-message",
+        providerId: "acp",
+        turnId,
+        itemId: `u${turnId}`,
+        text: `do stage ${visitId}`,
+        origin: { kind: "workflow", run: "r-1", visit: visitId, purpose },
+      }) as AgentPaneUpdate;
+    const reply = (turnId: string, text: string) => ({
+      type: "item-completed",
+      providerId: "acp",
+      turnId,
+      itemId: `a${turnId}-${text}`,
+      itemType: "agentMessage",
+      text,
+      final: true,
+    });
+    const done = (turnId: string) => ({
+      type: "turn-completed",
+      providerId: "acp",
+      turnId,
+      status: "end_turn",
+    });
+
+    it("shows a stage's row where its own turn starts, and never the turn's prompt", () => {
+      const entries = toAgentTranscript([
+        kickoff("1", 1),
+        run("running", "fix it"),
+        visit(1, "change"),
+        reply("1", "changed it"),
+        done("1"),
+      ]);
+
+      expect(entries.map((entry) => [entry.kind, entry.label, entry.text, entry.visit])).toEqual([
+        ["message", "You", "fix it", undefined],
+        ["run", "basic-task", null, undefined],
+        ["stage", "change", null, undefined],
+        ["message", "Agent", "changed it", "r-1/1"],
+      ]);
+      expect(entries[2]!.workflowVisit).toMatchObject({ stage: "change", state: "running" });
+    });
+
+    it("draws the run prompt's images on its prompt row, not in the stage's turn", () => {
+      const image = {
+        type: "user-image",
+        providerId: "acp",
+        turnId: "1",
+        itemId: "img-1",
+        mediaType: "image/png",
+        mediaData: "AAAA",
+      } as AgentPaneUpdate;
+      const withImage = {
+        ...run("running"),
+        run: { ...run("running").run!, images: ["/docs/prompt/r-1/image-1.png"] },
+      } as AgentPaneUpdate;
+      const entries = toAgentTranscript([
+        kickoff("1", 1),
+        image,
+        withImage,
+        visit(1, "change"),
+        reply("1", "changed it"),
+        done("1"),
+      ]);
+
+      expect(entries.map((entry) => [entry.kind, entry.label, entry.visit])).toEqual([
+        ["message", "Image", undefined],
+        ["run", "basic-task", undefined],
+        ["stage", "change", undefined],
+        ["message", "Agent", "r-1/1"],
+      ]);
+      expect(entries[0]!.actionMessage).toBe(image);
+    });
+
+    it("gives a stage the turns up to the next stage's and counts what the user said there", () => {
+      const entries = toAgentTranscript([
+        run(),
+        visit(1, "change"),
+        kickoff("1", 1),
+        reply("1", "changed it"),
+        done("1"),
+        {
+          type: "user-message",
+          providerId: "acp",
+          turnId: "2",
+          itemId: "u2",
+          text: "skip the docs",
+        },
+        { type: "user-steer", providerId: "acp", turnId: "2", itemId: "s2", text: "and the nit" },
+        reply("2", "noted"),
+        done("2"),
+        visit(2, "address"),
+        kickoff("3", 2),
+        reply("3", "addressed"),
+        done("3"),
+      ]);
+
+      expect(
+        entries.map((entry) => [entry.kind === "message" ? entry.text : entry.kind, entry.visit]),
+      ).toEqual([
+        ["run", undefined],
+        ["stage", undefined],
+        ["changed it", "r-1/1"],
+        ["skip the docs", "r-1/1"],
+        ["and the nit", "r-1/1"],
+        ["noted", "r-1/1"],
+        ["stage", undefined],
+        ["addressed", "r-1/2"],
+      ]);
+      expect(
+        entries.filter((entry) => entry.kind === "stage").map((entry) => entry.fromYou),
+      ).toEqual([2, 0]);
+    });
+
+    it("ends a stage's span when a stage starts elsewhere, once the turn under way completes", () => {
+      const entries = toAgentTranscript([
+        run(),
+        visit(1, "change"),
+        kickoff("1", 1),
+        visit(2, "review", true),
+        reply("1", "closing words"),
+        done("1"),
+        {
+          type: "user-message",
+          providerId: "acp",
+          turnId: "2",
+          itemId: "u2",
+          text: "while it reviews",
+        },
+        reply("2", "answer"),
+      ]);
+
+      expect(
+        entries.map((entry) => [entry.kind === "message" ? entry.text : entry.kind, entry.visit]),
+      ).toEqual([
+        ["run", undefined],
+        ["stage", undefined],
+        ["closing words", "r-1/1"],
+        ["stage", undefined],
+        ["while it reviews", undefined],
+        ["answer", undefined],
+      ]);
+    });
+
+    it("ends a stage's span when a stage is reached that has no turn here, like one its if skips", () => {
+      const entries = toAgentTranscript([
+        run(),
+        visit(1, "change"),
+        kickoff("1", 1),
+        reply("1", "changed it"),
+        visit(2, "polish", false, "deciding"),
+        done("1"),
+        { type: "user-message", providerId: "acp", turnId: "2", itemId: "u2", text: "no polish" },
+        reply("2", "answered"),
+      ]);
+
+      expect(
+        entries
+          .filter((entry) => entry.kind === "message")
+          .map((entry) => [entry.text, entry.visit]),
+      ).toEqual([
+        ["changed it", "r-1/1"],
+        ["no polish", undefined],
+        ["answered", undefined],
+      ]);
+    });
+
+    it("ends a stage's span where its run ends, with no closing turn", () => {
+      const end = { ...run("cancelled"), type: "workflow-run-end", itemId: "run:r-1:end" };
+      const later = (turnId: string, text: string) => ({
+        type: "user-message",
+        providerId: "acp",
+        turnId,
+        itemId: `u${turnId}`,
+        text,
+      });
+      const idle = toAgentTranscript([
+        run("cancelled"),
+        visit(1, "change", false, "cancelled"),
+        kickoff("1", 1),
+        reply("1", "changing"),
+        done("1"),
+        end,
+        later("2", "unrelated later question"),
+      ]);
+      const midTurn = toAgentTranscript([
+        run("done"),
+        visit(1, "change", false, "done"),
+        kickoff("1", 1),
+        end,
+        reply("1", "finished it"),
+        done("1"),
+        later("2", "unrelated later question"),
+      ]);
+
+      // The ended run folds its stage, so only the later turn is drawn, and it belongs to no stage.
+      for (const entries of [idle, midTurn]) {
+        expect(
+          entries
+            .filter((entry) => entry.kind === "message")
+            .map((entry) => [entry.text, entry.visit]),
+        ).toEqual([["unrelated later question", undefined]]);
+        expect(entries.find((entry) => entry.kind === "stage")!.fromYou).toBe(0);
+      }
+    });
+
+    it("gives a turn to the stage its own prompt names, though the turn's start row comes first", () => {
+      const started = (turnId: string) => ({ type: "turn-started", providerId: "acp", turnId });
+      const entries = toAgentTranscript([
+        run(),
+        visit(1, "review"),
+        started("1"),
+        kickoff("1", 1),
+        reply("1", "first pass"),
+        done("1"),
+        visit(3, "review"),
+        started("2"),
+        kickoff("2", 3),
+        reply("2", "second pass"),
+        done("2"),
+        started("3"),
+        kickoff("3", 0, "summary"),
+        reply("3", "summary"),
+      ]);
+
+      expect(
+        entries
+          .filter((entry) => entry.kind === "message")
+          .map((entry) => [entry.text, entry.visit]),
+      ).toEqual([
+        ["first pass", "r-1/1"],
+        ["second pass", "r-1/3"],
+        ["summary", undefined],
+      ]);
+    });
+
+    it("keeps a question in its stage and gives the summary to no stage", () => {
+      const entries = toAgentTranscript([
+        run(),
+        visit(1, "plan"),
+        kickoff("1", 1),
+        reply("1", "planned"),
+        done("1"),
+        kickoff("2", 1, "question"),
+        reply("2", "Approve the plan?"),
+        done("2"),
+        kickoff("3", 0, "summary"),
+        reply("3", "Here is what changed"),
+      ]);
+
+      expect(
+        entries
+          .filter((entry) => entry.kind === "message")
+          .map((entry) => [entry.text, entry.visit]),
+      ).toEqual([
+        ["planned", "r-1/1"],
+        ["Approve the plan?", "r-1/1"],
+        ["Here is what changed", undefined],
+      ]);
+    });
+
+    it("counts the findings pinned during a stage on its row", () => {
+      const finding = (id: string) => ({
+        type: "item-completed",
+        providerId: "acp",
+        turnId: "1",
+        itemId: `tool:${id}`,
+        itemType: "block",
+        category: "finding",
+        blockId: id,
+      });
+      const entries = toAgentTranscript([
+        run(),
+        visit(1, "change"),
+        kickoff("1", 1),
+        finding("a"),
+        finding("b"),
+        done("1"),
+      ]);
+
+      expect(entries.find((entry) => entry.kind === "stage")!.findingCount).toBe(2);
+      expect(entries.find((entry) => entry.kind === "findings")!.visit).toBe("r-1/1");
+    });
+  });
 });

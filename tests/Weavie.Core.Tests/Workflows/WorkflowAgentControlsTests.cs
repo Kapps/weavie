@@ -41,6 +41,7 @@ public sealed class WorkflowAgentControlsTests {
 		Description = "d",
 		Inputs = [],
 		Agents = [agent],
+		Summary = null,
 		SourceText = "",
 		Stages = [
 			new WorkflowStage {

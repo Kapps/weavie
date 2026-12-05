@@ -120,6 +120,10 @@ public static partial class WorkflowSchema {
 				NamePattern(), nameHint, new EnumShape("The value's type.", inputTypes)), false),
 			new("agents", new MapShape("Agents steps refer to by name.", IdPattern(), idHint, agent), false),
 			new("stages", new ListShape("The stages, run in order unless a stage's then says otherwise.", StageRef), true),
+			new("summary", new FlagOrTextShape(
+				"The closing summary the agent gives in the session's conversation once the run finishes; not when it fails or is "
+				+ "cancelled. Omit or true for the default request, false for none, or text to ask in your own words; text may "
+				+ "reference only {{run.prompt}}, {{run.documents}}, and {{inputs.name}}."), false),
 		]);
 	}
 

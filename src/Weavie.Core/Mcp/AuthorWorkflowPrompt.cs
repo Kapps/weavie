@@ -94,7 +94,10 @@ public static class AuthorWorkflowPrompt {
 			   intentional warnings. They never block saving or running. Flags identify unreferenced `files`
 			   outputs and literal/composed paths that supply no file contents. Then save with your normal edit
 			   or write tool, not a script.
-			14. Summarize the workflow's stages for the user and say where the file lives.
+			14. Once a run is done Weavie asks the agent for a closing summary for the user. Leave `summary` out for the
+			   default request; set `summary: false` when the last stage already reports to the user, or text to ask
+			   in your own words, which may reference only `{{run.prompt}}`, `{{run.documents}}` and `{{inputs.<name>}}`.
+			15. Summarize the workflow's stages for the user and say where the file lives.
 			""",
 	};
 }

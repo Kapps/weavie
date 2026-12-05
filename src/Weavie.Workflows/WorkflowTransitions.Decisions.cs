@@ -65,18 +65,21 @@ internal sealed partial class WorkflowTransitions {
 
 		if (run.Decision == WorkflowDecisionKind.If) {
 			run = run with { Decision = null, Asked = null };
-			return choice == Yes ? Begin(run, scope, stage) : Enter(run, scope, Following(stage));
+			return choice == Yes ? Begin(run, scope, stage)
+				: Enter(Close(run, stage, Kind(stage), WorkflowVisitState.Skipped), scope, Following(stage));
 		}
 
 		string target = ((WorkflowThen.Decide)stage.Then).Choices.First(c => c.Name == choice).Target;
 		if (target != stage.Id || stage.Run is null || stage.Repeats) {
-			return Enter(run, scope, target);
+			return Enter(Close(run, stage, Kind(stage), WorkflowVisitState.Done), scope, target);
 		}
+
+		run = Reopen(run, stage);
 
 		var kickoff = WorkflowKickoff.Prompt(
 			$"{answered} to \"{run.Asked?.Question ?? ""}\", so stage \"{stage.Id}\" continues."
 			+ (run.Note.Length == 0 ? "" : $" Feedback: {run.Note}")
-			+ $" Revise the work accordingly, then call {environment.Words.CompleteStage} again.");
+			+ $" Revise the work accordingly, then call {environment.Words.CompleteStage} again.") with { Purpose = WorkflowKickoffPurpose.Revise };
 		var revised = Send(run with { Phase = WorkflowPhase.Open, Decision = null, Asked = null, Attempts = 0, Note = "" }, StageTurn(run, scope, stage, kickoff));
 		return revised with { Effects = [new WorkflowEffect.ReviseStage(), .. revised.Effects] };
 	}
@@ -103,7 +106,7 @@ internal sealed partial class WorkflowTransitions {
 		// An if is asked before its stage runs, so the run's summary describes another stage.
 		string summary = kind == WorkflowDecisionKind.If ? "" : run.Summary;
 		return new WorkflowStep(
-			run with { Phase = WorkflowPhase.Deciding },
+			Deciding(run with { Phase = WorkflowPhase.Deciding }, WorkflowVisitState.Deciding),
 			[new WorkflowEffect.Decide(new WorkflowDecisionPlan(
 				rendered, [.. choices], new Dictionary<string, string>(outputs),
 				run.Note.Length == 0 ? summary : Join(summary, $"User feedback: {run.Note}"),
@@ -113,10 +116,13 @@ internal sealed partial class WorkflowTransitions {
 	// Puts the run's current question to the user through main; a non-empty reason says why the model didn't answer it.
 	// A stage whose report went to another conversation brings its position, outputs, and summary with it.
 	private WorkflowStep AskUser(WorkflowRun run, string reason) {
-		run = run with { Phase = WorkflowPhase.Asking, Asked = run.Asked! with { Reason = reason } };
+		run = Deciding(run with { Phase = WorkflowPhase.Asking, Asked = run.Asked! with { Reason = reason } }, WorkflowVisitState.Asking);
 		string context = run.Decision == WorkflowDecisionKind.Then && Scope(run).Conversation is not null
 			? ReportText(run, definition.Stage(run.Stage), null, Scope(run), Scope(run).Outputs.GetValueOrDefault(run.Stage, []), run.Summary)
 			: "";
-		return Send(run, WorkflowKickoff.Prompt(Join(context, WorkflowStageBlock.PutToUser(run, definition, environment))));
+		return Send(run, WorkflowKickoff.Prompt(Join(context, WorkflowStageBlock.PutToUser(run, definition, environment))) with {
+			Purpose = WorkflowKickoffPurpose.Question,
+			Visit = Find(run, run.Stage, Kind(definition.Stage(run.Stage)))?.Id ?? 0,
+		});
 	}
 }

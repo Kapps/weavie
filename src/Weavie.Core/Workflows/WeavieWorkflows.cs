@@ -49,6 +49,7 @@ public static class WeavieWorkflows {
 			MaxStageAttempts = () => (int)settings.RequireInt(WorkflowSettings.MaxStageAttempts),
 			OpenReviewItem = () => settings.RequireBool(WorkflowSettings.OpenReviewItem),
 			DecisionConfidence = () => settings.RequireNumber(WorkflowSettings.DecisionConfidence),
+			Time = TimeProvider.System,
 		};
 	}
 

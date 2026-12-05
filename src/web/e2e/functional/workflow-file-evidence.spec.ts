@@ -13,6 +13,9 @@ import {
   writeWorkflowSource,
 } from "../harness/workflows";
 
+// The harness calls tools through the composer and waits for each reply row, which folding a finished stage would hide.
+test.use({ foldWorkflowStages: false });
+
 const QUESTION = "Do the supplied documents satisfy the acceptance criteria?";
 const SUMMARY = "Reviewed the supplied documents.";
 const REVIEW = `  - id: review
@@ -125,7 +128,7 @@ ${REVIEW.replace(
     await expect.poll(() => readFile(join(worktree, "review.md"), "utf8")).toBe(revised);
     await answer(worktree, { accept: 1, revise: 0 });
     await complete(surface, outputs);
-    await expect(run).toHaveText("file-evidence · accepted");
+    await expect(run).toHaveText("accepted");
     const second = await workflowReceipt(worktree);
     expect(second.evidence.files).toEqual([
       { path: "review.md", text: revised },
@@ -156,7 +159,7 @@ test("mixed readable and binary evidence asks the user without any model call", 
     QUESTION,
   );
   await answerWorkflow(surface, weavie.home, "accept", "I inspected the binary evidence myself.");
-  await expect(run).toHaveText("file-evidence · accepted");
+  await expect(run).toHaveText("accepted");
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
     "I inspected the binary evidence myself.",
   );
@@ -224,7 +227,7 @@ test("literal paths, composed paths, unreferenced outputs, and document links ad
   );
   const id = await start(surface, {});
   await complete(surface, { documents: ["ignored.mp4"], ignored: [], directory: "docs" });
-  await expect(run).toHaveText("file-evidence · accepted");
+  await expect(run).toHaveText("accepted");
   expect((await workflowReceipt(worktree)).evidence.files).toEqual([]);
 
   await workflowTool(surface, "runCommand", { id: "weavie.workflow.cancel", args: { run: id } });
@@ -239,7 +242,7 @@ test("literal paths, composed paths, unreferenced outputs, and document links ad
     ignored: ["ignored.mp4"],
     directory: "docs",
   });
-  await expect(run).toHaveText("file-evidence · accepted");
+  await expect(run).toHaveText("accepted");
   expect((await workflowReceipt(worktree)).evidence.files).toEqual([
     { path: "review.md", text: "See [missing](missing.md) and https://example.com/doc.\n" },
   ]);

@@ -1433,7 +1433,9 @@ public sealed partial class HostCore {
 
 		public static WorkflowStartPrompt WorkflowPrompt(InitialSessionInput? input) => input is null
 			? WorkflowStartPrompt.None
-			: new(input.Text, [.. input.Attachments.Select(image => new WorkflowStartImage(image.Extension, image.Mime, image.Bytes))]);
+			: new(input.Text, [.. input.Attachments.Select(image => new WorkflowStartImage(image.Extension, image.Mime, image.Bytes))]) {
+				OpensSession = true,
+			};
 
 		public static InitialSessionInput? FromText(string? text) => Create(text, []);
 	}

@@ -123,6 +123,8 @@ public sealed partial class AcpAgentSession : IStructuredAgentConversations {
 				var anchor = spec.Seed.Pending.FirstOrDefault()?.Anchor;
 				if (spec.Seed.Continuation.SessionId is null) conversation.Publish(SideMarker(side, spec.Opening is ForkFromOpening ? "forking" : "opening") with {
 					Summary = conversation.Independent ? binding.Title : AsideLabel(spec.Seed.Continuation),
+					// Only a workflow owns a conversation, so the pane draws it on the run's rail and not as a card.
+					Category = conversation.Independent ? AgentWorkflowRail.ConversationCategory : null,
 					Anchor = anchor,
 				});
 				_runtime.Open(conversation, _runtime.Process!);

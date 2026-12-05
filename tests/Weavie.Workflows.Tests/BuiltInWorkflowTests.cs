@@ -45,6 +45,12 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 	public void ABuiltInWorkflowRaisesNoWarning(string id) =>
 		Assert.Empty(TestWorkflows.Catalog(_dir.Combine("worktree"), _dir.Combine("personal")).Validate(id));
 
+	[Theory]
+	[InlineData("basic-task")]
+	[InlineData("spec-driven")]
+	public void ABuiltInWorkflowAsksForTheDefaultSummary(string id) =>
+		Assert.Equal(WorkflowReader.DefaultSummary, Definition(id).Summary);
+
 	[Fact]
 	public void AnIfIsAskedWithoutTheSummaryOfTheStageBeforeIt() {
 		var drafting = Decide(Changed("typo", "none"), "no");

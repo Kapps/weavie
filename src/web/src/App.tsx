@@ -1406,7 +1406,7 @@ export default function App(): JSX.Element {
               <span class="pane-label">
                 {authenticationTerminalActive() ? "Agent sign in" : "Claude Code"}
               </span>
-              <WorkflowRunStatus session={selectedSession()} />
+              <WorkflowRunStatus session={selectedSession()} interactive={false} />
               {paneHeadEnd(kind)}
             </div>
             <div class="pane-body">
@@ -1737,6 +1737,14 @@ export default function App(): JSX.Element {
         }
         model.findingNavigation.show(entry.id);
         return true;
+      }),
+      registerCommand(CommandIds.revealWorkflowStage, (args, context) => {
+        const model = context.session === null ? null : agentPaneModel(context.session);
+        if (model == null) throw new Error("Select a session to show its workflow stage.");
+        if ((fullscreenPane() ?? AGENT_PANE_KIND) !== AGENT_PANE_KIND || compact()) {
+          focusPane(AGENT_PANE_KIND);
+        }
+        return model.revealStage(String((args as { visit?: unknown } | undefined)?.visit));
       }),
       registerCommand(CommandIds.openBackgroundItem, (args, context) => {
         if (context.session === null)

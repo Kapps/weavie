@@ -111,6 +111,16 @@ public sealed partial class AcpAgentSession {
 		}
 	}
 
+	/// <inheritdoc/>
+	public void RecordWorkflow(Weavie.Workflows.WorkflowRun run) {
+		ArgumentNullException.ThrowIfNull(run);
+		lock (_turnTransitionGate) {
+			ObjectDisposedException.ThrowIf(_disposed, this);
+			// Each row stands outside any turn, like a card's state row, so it never joins the turn being published.
+			AgentWorkflowRail.Record(Output.View(_definition.Id, null), _definition.Id, run, _primary.Publish);
+		}
+	}
+
 	private void EnsureForkSupport() {
 		if (!Forkable) {
 			throw new InvalidOperationException(

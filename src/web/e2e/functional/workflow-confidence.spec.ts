@@ -10,6 +10,9 @@ import {
   writeWorkflow,
 } from "../harness/workflows";
 
+// The harness calls tools through the composer and waits for each reply row, which folding a finished stage would hide.
+test.use({ foldWorkflowStages: false });
+
 const QUESTION = "Does the review meet its acceptance criteria?";
 const DESCRIPTION = "The supplied review satisfies every acceptance criterion.";
 const STAGES = `  - id: review
@@ -72,7 +75,7 @@ test("confidence boundaries, live settings, described choices, and human feedbac
   );
   await reply(worktree, { yes: 0.7, no: 0.3 });
   await start(surface);
-  await expect(run).toHaveText("confidence · review");
+  await expect(run).toHaveText("review");
   await expect(run).toHaveAttribute("title", /review · waiting on you/);
   const condition = await workflowReceipt(worktree);
   expect(condition.choices.map((choice: { label: string }) => choice.label)).toEqual(["yes", "no"]);
@@ -106,7 +109,7 @@ test("confidence boundaries, live settings, described choices, and human feedbac
   await workflowTool(surface, "setSetting", { key: "workflow.decisionConfidence", value: 0.69 });
   await reply(worktree, { accept: 0.69, revise: 0.31 });
   await complete(surface);
-  await expect(run).toHaveText("confidence · accepted");
+  await expect(run).toHaveText("accepted");
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
     "The review was accepted.",
   );
@@ -141,7 +144,7 @@ test("if and then confidence overrides take precedence over the live setting", a
   expect(Object.keys(input).sort()).toEqual(["choices", "evidence", "question"]);
   expect(input.choices[0]).toEqual({ label: "accept", description: DESCRIPTION });
   await answerWorkflow(surface, weavie.home, "accept", "I checked the remaining criteria.");
-  await expect(run).toHaveText("confidence · accepted");
+  await expect(run).toHaveText("accepted");
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
     "I checked the remaining criteria.",
   );

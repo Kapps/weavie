@@ -63,6 +63,7 @@ function withLiveModel(
       {} as ClientSession,
       () => "all",
       () => progress,
+      () => true,
     );
     let flush = () => {};
     const accumulator = new AgentPaneAccumulator((callback) => {

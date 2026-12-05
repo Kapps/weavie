@@ -915,6 +915,7 @@ test.describe("session-addressed WebSocket transport", () => {
         thoughtDisplay: "all",
         tableView: "reading",
         progressDisplay: "all",
+        foldWorkflowStages: true,
         findingPreviewLines: 1,
         findingCollapseOtherPoints: true,
         playbackWordsPerMinute: 600,

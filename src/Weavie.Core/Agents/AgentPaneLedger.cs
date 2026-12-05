@@ -111,6 +111,11 @@ public sealed class AgentPaneLedger {
 			return new(_ordinals[deltaIndex], _revisions[deltaIndex], message);
 		}
 
+		// A workflow row keeps the place its first state took, and shows its latest.
+		if (message.Type is AgentWorkflowRail.RunRow or AgentWorkflowRail.VisitRow or AgentWorkflowRail.RunEndRow && _itemIndexes.TryGetValue(key, out int railIndex)) {
+			return Replace(railIndex, message);
+		}
+
 		if (message.Type is "item-completed" or "item-retracted") {
 			_activeItems.Remove(key);
 			if (_itemIndexes.TryGetValue(key, out int completedIndex)) return Replace(completedIndex, message);

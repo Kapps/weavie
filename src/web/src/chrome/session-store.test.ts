@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import type { ClientSession, HostConnection, SessionRun } from "../bridge";
+import type { ClientSession, HostConnection, SessionRun, SessionRunProgress } from "../bridge";
 import type { SessionCatalogEntry } from "../messaging/host-connection";
 import type { RailSession } from "./session-store";
 
@@ -29,7 +29,11 @@ const harness = vi.hoisted(() => ({
       client: ClientSession;
       status?: (payload: { status: string }) => void;
       activity?: (payload: { activity: string | null }) => void;
-      run?: (payload: { run: SessionRun | null; problem: string }) => void;
+      run?: (payload: {
+        run: SessionRun | null;
+        progress: SessionRunProgress | null;
+        problem: string;
+      }) => void;
     }
   >(),
   selectionListeners: [] as Array<(session: ClientSession | null) => void>,
@@ -149,7 +153,11 @@ function session(
   client: ClientSession;
   status?: (payload: { status: string }) => void;
   activity?: (payload: { activity: string | null }) => void;
-  run?: (payload: { run: SessionRun | null; problem: string }) => void;
+  run?: (payload: {
+    run: SessionRun | null;
+    progress: SessionRunProgress | null;
+    problem: string;
+  }) => void;
 } {
   const key = `${backendId}\u0000${slot}`;
   const existing = harness.sessions.get(key);
@@ -160,7 +168,11 @@ function session(
     client: ClientSession;
     status?: (payload: { status: string }) => void;
     activity?: (payload: { activity: string | null }) => void;
-    run?: (payload: { run: SessionRun | null; problem: string }) => void;
+    run?: (payload: {
+      run: SessionRun | null;
+      progress: SessionRunProgress | null;
+      problem: string;
+    }) => void;
   };
   created.client = {
     connection: connection(backendId).connection,
@@ -172,7 +184,11 @@ function session(
         } else if (feature === "status" && name === "activity") {
           created.activity = handler as (payload: { activity: string | null }) => void;
         } else if (feature === "status" && name === "run") {
-          created.run = handler as (payload: { run: SessionRun | null; problem: string }) => void;
+          created.run = handler as (payload: {
+            run: SessionRun | null;
+            progress: SessionRunProgress | null;
+            problem: string;
+          }) => void;
         }
         return () => {};
       },
@@ -273,11 +289,28 @@ describe("session run", () => {
       reason: "",
       agent: "",
     };
-    session("local", "main").run?.({ run, problem: "" });
+    session("local", "main").run?.({ run, progress: null, problem: "" });
     deliverCatalog("local", ["main"]);
     expect(store.sessions().find((s) => s.id === "main")?.run).toEqual(run);
-    session("local", "main").run?.({ run: null, problem: "" });
+    session("local", "main").run?.({ run: null, progress: null, problem: "" });
     expect(store.sessions().find((s) => s.id === "main")?.run).toBeNull();
+  });
+
+  it("keeps a finished run's progress, with no live run, until the next run's arrives", () => {
+    const done: SessionRunProgress = {
+      run: "r-1",
+      workflow: "basic-task",
+      ended: "done",
+      blocks: [{ stage: "change", state: "done", outcome: "Fixed it.", visit: 1, tasks: [] }],
+    };
+    session("local", "main").run?.({ run: null, progress: done, problem: "" });
+    deliverCatalog("local", ["main"]);
+    const main = () => store.sessions().find((s) => s.id === "main");
+    expect([main()?.run, main()?.runProgress]).toEqual([null, done]);
+
+    const next: SessionRunProgress = { ...done, run: "r-2", ended: "", blocks: [] };
+    session("local", "main").run?.({ run: null, progress: next, problem: "" });
+    expect(main()?.runProgress).toEqual(next);
   });
 
   it("answers sessionInfo only for the session that owns it", () => {
@@ -291,11 +324,11 @@ describe("session run", () => {
     };
     session("local", "other");
     deliverCatalog("local", ["main", "other"]);
-    session("local", "main").run?.({ run, problem: "" });
+    session("local", "main").run?.({ run, progress: null, problem: "" });
     expect(store.sessionInfo(session("local", "main").client)?.run).toEqual(run);
     expect(store.sessionInfo(session("local", "other").client)?.run).toBeNull();
     expect(store.sessionInfo(null)).toBeUndefined();
-    session("local", "main").run?.({ run: null, problem: "" });
+    session("local", "main").run?.({ run: null, progress: null, problem: "" });
   });
 });
 
@@ -354,6 +387,7 @@ const chip = (id: string, active: boolean): RailSession => ({
   title: id,
   activity: null,
   run: null,
+  runProgress: null,
   workflowProblem: "",
   lastActiveAt: null,
   unseen: false,

@@ -96,6 +96,7 @@ test("a press in the strip the browser navigates history from starts nothing", (
   const drag = tracker();
   for (const x of [12, 380]) {
     drag.down({ x, y: 100 });
+    drag.move({ x: 195, y: 100 }, true, true);
     drag.up({ x: 195, y: 100 });
   }
   expect(log).toEqual([]);

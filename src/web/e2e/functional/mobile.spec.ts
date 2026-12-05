@@ -755,37 +755,35 @@ test("a findings card's swipe yields to a table, to another step and to a swipe 
   await releaseSlides(page);
   await expect(title).toHaveText("Finding three");
 
+  // The dot of the finding being left, pressed during the slide, keeps the card on it.
+  await holdSlides(page);
+  await drag(title, 120);
+  await expect(card).toHaveAttribute("data-swiping", "");
+  await card.getByRole("button", { name: /^Finding 3:/ }).tap();
+  await expect(card).not.toHaveAttribute("data-swiping");
+  await releaseSlides(page);
+  await expect(title).toHaveText("Finding three");
+
   // A table that fits the card still keeps a drag that starts on it, for its own cell selection.
   await drag(card.locator(".agent-table-cell").first(), -120);
   await expect(card).not.toHaveAttribute("data-swiping");
   await expect(title).toHaveText("Finding three");
 
-  // A swipe begun on the page that is sliding away lands the first swipe and is followed to its own end.
+  // A slide owns the card until it lands: a swipe begun during it is not taken, and the first one lands.
   // Between two findings of one size, so the held slide moves nothing else on the page.
   await card.getByRole("button", { name: /^Finding 1:/ }).tap();
   await expect(title).toHaveText("Finding one");
   await holdSlides(page);
   await drag(title, -120);
   await expect(card).toHaveAttribute("data-swiping", "");
-  // A point on what still shows of the page that is leaving, once the held slide has laid out.
-  const onLeaving = () =>
-    title.evaluate((leaving) => {
-      const page = leaving.getBoundingClientRect();
-      const frame = leaving.closest(".agent-finding")!.getBoundingClientRect();
-      const x = (Math.max(page.left, frame.left) + Math.min(page.right, frame.right)) / 2;
-      const y = page.top + page.height / 2;
-      return document.elementFromPoint(x, y) === leaving ? { x, y } : null;
-    });
-  await expect.poll(onLeaving).not.toBeNull();
-  const at = (await onLeaving())!;
-  const second = fingerFrom(page, at.x, at.y);
-  await second("touchStart", 0, 0);
-  for (const dx of [30, 60, 120]) await second("touchMove", dx, 0);
-  await expect(title).toHaveText("Finding two");
-  await second("touchEnd", 120, 0);
+  const during = fingerFrom(page, 195, (await card.boundingBox())!.y + 40);
+  await during("touchStart", 0, 0);
+  for (const dx of [-30, -60, -120]) await during("touchMove", dx, 0);
+  await during("touchEnd", -120, 0);
+  await expect(title).toHaveText("Finding one");
   await releaseSlides(page);
   await expect(card).not.toHaveAttribute("data-swiping");
-  await expect(title).toHaveText("Finding one");
+  await expect(title).toHaveText("Finding two");
 });
 
 test("the composer sends and interrupts with the keyboard dismissed", async ({ page }) => {
@@ -1886,8 +1884,9 @@ test("compact session inbox creates, resumes, and switches existing surfaces", a
   for (const [type, touchPoints] of [
     ["touchStart", [rest(100, 0)]],
     ["touchStart", [rest(100, 0), rest(250, 1)]],
+    // A touchEnd that lists a finger lifts that one: the first finger goes first.
+    ["touchEnd", [rest(100, 0)]],
     ["touchEnd", [rest(250, 1)]],
-    ["touchEnd", []],
   ] as const)
     await fingers.send("Input.dispatchTouchEvent", { type, touchPoints: [...touchPoints] });
   await expect(page.locator(".app.mobile-transition")).toHaveCount(0);

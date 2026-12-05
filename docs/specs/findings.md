@@ -47,8 +47,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   does a touch that lands while the pane is still coasting. A swipe that starts in a table or a chart, in any
   other part that scrolls sideways, in a text field, or in the strip at either screen edge the browser navigates
   history from, is left to that owner. Weavie's own back swipe does not start on a card. ‹ ›, the dots and the
-  keys step at once, and stepping any other way during a slide drops the slide. A swipe begun during a slide
-  lands the first one at once.
+  keys step at once, and stepping any other way during a slide drops the slide. A swipe cannot begin until the
+  slide before it has landed.
 - **Play** shows a finding, or a main-conversation reply labelled Results, one word at a time, in a band laid over
   the card's head (over the top of the reply for Results). The word sits at the card's centre, large, its fixation
   letter in the accent colour between two fixed marks; the rest of the card dims and nothing in the pane moves.

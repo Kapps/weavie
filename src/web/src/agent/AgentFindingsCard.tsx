@@ -77,8 +77,11 @@ export function AgentFindingsCard(props: {
     return beside === undefined ? [row()] : [row(), beside];
   };
   const side = (member: AgentTranscriptEntry) => (member === row() ? undefined : peek());
-  // Showing another finding changes the card's height; the reader keeps the card where it is.
+  let dropSwipe = (): void => {};
+  // Showing another finding changes the card's height; the reader keeps the card where it is. A step the user
+  // asks for outright is the one that counts, so a swipe still sliding is dropped.
   const show = (at: number): void => {
+    dropSwipe();
     context?.read();
     navigation?.select(props.entry.id);
     showFindingRow(props.session, props.entry, at);
@@ -110,8 +113,7 @@ export function AgentFindingsCard(props: {
   let selection: ReturnType<typeof installTextSelection> | undefined;
   // A card leaving the page takes its stream with it, and the keyboard the stream held.
   onCleanup(() => stopPlayingIn(card));
-  // A swipe steps from the finding it began on: the card showing another, or leaving the page, drops it.
-  let dropSwipe = (): void => {};
+  // A swipe steps from the finding it began on: the card shown another by anything else, or leaving the page, drops it.
   let swipedTo: AgentTranscriptEntry | undefined;
   createEffect(
     on(
@@ -291,7 +293,8 @@ export function AgentFindingsCard(props: {
           },
           settle: (side) =>
             batch(() => {
-              if (side !== 0) show(index() + side);
+              // The press that began the swipe chose this card; landing only shows the finding.
+              if (side !== 0) showFindingRow(props.session, props.entry, index() + side);
               swipedTo = row();
               setPeek(undefined);
               setLanding(false);

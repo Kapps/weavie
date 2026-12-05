@@ -61,8 +61,6 @@ export function installFindingSwipe(card: HTMLElement, pager: FindingPager): () 
   const touch = sidewaysTouchDrag(
     {
       start(toward) {
-        // A swipe begun during a slide starts from the finding the slide was going to.
-        finish?.(true);
         side = toward;
         beside = pager.peek(toward);
         card.dataset.swiping = "";
@@ -80,9 +78,13 @@ export function installFindingSwipe(card: HTMLElement, pager: FindingPager): () 
         settle(commit && beside && !selected ? side : 0);
       },
     },
-    // A press spent on stopping playback, a text field, a table or chart and a sideways scroller keep their drags.
+    // A slide owns the card until it lands. A press spent on stopping playback, a text field, a table or chart and
+    // a sideways scroller keep their drags.
     (target) =>
-      !pressSpent() && target.closest(DRAG_OWNERS) === null && !scrollsSideways(target, card),
+      finish === null &&
+      !pressSpent() &&
+      target.closest(DRAG_OWNERS) === null &&
+      !scrollsSideways(target, card),
   );
   card.addEventListener("touchstart", touch.touchstart, { passive: true });
   return () => {

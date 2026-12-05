@@ -25,16 +25,12 @@ export function createPreviewDocument(
     if (live === undefined) throw new Error("The previewed file is no longer open.");
     return live.model;
   };
-  const trigger = (action: "undo" | "redo"): void => {
-    connection()?.editor.trigger("preview", action, null);
+  const editableModel = () => {
+    const live = connection();
+    return live?.editor.getRawOptions().readOnly === true ? undefined : live?.model;
   };
   return {
-    editableText() {
-      const live = connection();
-      return live === undefined || live.editor.getRawOptions().readOnly === true
-        ? undefined
-        : live.model.getValue();
-    },
+    editableText: () => editableModel()?.getValue(),
     replaceLines(start, end, lines) {
       if (!Number.isInteger(start) || !Number.isInteger(end))
         throw new Error(`Invalid line range ${start}-${end}.`);
@@ -77,8 +73,8 @@ export function createPreviewDocument(
     checkpoint() {
       connection()?.model.pushStackElement();
     },
-    undo: () => trigger("undo"),
-    redo: () => trigger("redo"),
+    undo: () => editableModel()?.undo(),
+    redo: () => editableModel()?.redo(),
     uri: () => connection()?.model.uri.toString(),
     cursorLine: () => connection()?.editor.getPosition()?.lineNumber ?? 1,
     setCursor: (line) => connection()?.editor.setPosition({ lineNumber: line, column: 1 }),

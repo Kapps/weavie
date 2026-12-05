@@ -484,13 +484,18 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         const presenter = await tab.wait(signal);
         const validity = AbortSignal.any([signal, presenter.signal]);
         validity.throwIfAborted();
+        const focusPresenter = () => {
+          if (!evaluateWhen("omnibarOpen")) completeFocus?.(() => presenter.focus());
+        };
+        // A mounted preview owns focus before Monaco replaces the input beneath it.
+        if (!presenter.text) focusPresenter();
         await presenter.restore(result.placement, validity);
         validity.throwIfAborted();
         // The review bar belongs to the editor only while the tab shows it.
         inlineDiff?.refreshPresentation();
         const location = captureLocation(tab);
         if (location !== undefined) navigation.record(session, location);
-        if (!evaluateWhen("omnibarOpen")) completeFocus?.(() => presenter.focus());
+        if (presenter.text) focusPresenter();
         return editorContexts.forTab(tab);
       })(),
     );

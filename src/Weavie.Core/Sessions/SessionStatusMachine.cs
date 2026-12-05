@@ -16,6 +16,7 @@ public sealed class SessionStatusMachine {
 	private readonly Dictionary<string, SessionStatus> _conversationStatuses = new(StringComparer.Ordinal);
 	private bool _backgroundRunning;
 	private bool _workflowHandOff;
+	private bool _workflowTurnSending;
 	private bool _restingOnHandOff;
 	private long _version;
 	private long _deliveredVersion;
@@ -43,6 +44,7 @@ public sealed class SessionStatusMachine {
 	public void Observe(AgentEvent value) {
 		ArgumentNullException.ThrowIfNull(value);
 		Apply(() => {
+			if (value is AgentPromptSubmitted or AgentConversationEvent { Value: AgentPromptSubmitted }) _workflowTurnSending = false;
 			if (value is AgentConversationEvent conversation) {
 				var current = _conversationStatuses.GetValueOrDefault(conversation.ConversationId, SessionStatus.Idle);
 				_conversationStatuses[conversation.ConversationId] = NextStatus(current, conversation.Value) ?? current;
@@ -87,6 +89,12 @@ public sealed class SessionStatusMachine {
 	/// does, a session that would rest on Idle rests on Waiting: the run resumes it, so the user isn't needed yet.
 	/// </summary>
 	public void ObserveWorkflowHandOff(bool owed) => Apply(() => _workflowHandOff = owed);
+
+	/// <summary>
+	/// Feeds whether a workflow turn is being sent. Set before the run's turn is claimed, it holds the hand-off until
+	/// the agent submits the turn; clear it when the claim or the send fails.
+	/// </summary>
+	public void ObserveWorkflowTurnSending(bool sending) => Apply(() => _workflowTurnSending = sending);
 
 	/// <summary>
 	/// Feeds the user's keystrokes into the claude pane — wire to the claude terminal's input stream. No hook
@@ -146,7 +154,7 @@ public sealed class SessionStatusMachine {
 
 	private SessionStatus AggregateStatus() {
 		var settled = SettledStatus();
-		_restingOnHandOff = settled == SessionStatus.Idle && _workflowHandOff;
+		_restingOnHandOff = settled == SessionStatus.Idle && (_workflowHandOff || _workflowTurnSending);
 		return _restingOnHandOff ? SessionStatus.Waiting : settled;
 	}
 
@@ -164,7 +172,7 @@ public sealed class SessionStatusMachine {
 	// race a concurrent event between reading the status and writing its result. Delivery is version-stamped:
 	// when two transitions race (hook vs. supervisor vs. input threads), a notification that lost the race is
 	// dropped instead of delivered after the newer one, so handlers never end on a stale status. A workflow
-	// hand-off belongs to the turn that led to it, so a change out of one reports the status that entered it.
+	// hand-off belongs to the turn that led to it, so one that ends idle reports the status that entered it.
 	private void Apply(Action transition) {
 		SessionStatus next;
 		bool handOff;
@@ -188,8 +196,9 @@ public sealed class SessionStatusMachine {
 			}
 
 			_deliveredVersion = version;
-			var change = new SessionStatusChange(_handOffFrom ?? _delivered, next);
-			_handOffFrom = handOff ? change.Previous : null;
+			var origin = _handOffFrom ?? _delivered;
+			var change = new SessionStatusChange(next == SessionStatus.Idle ? origin : _delivered, next);
+			_handOffFrom = handOff ? origin : null;
 			_delivered = next;
 			Changed?.Invoke(change);
 		}

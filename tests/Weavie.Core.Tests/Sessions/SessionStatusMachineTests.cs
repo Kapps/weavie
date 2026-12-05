@@ -415,7 +415,7 @@ public sealed class SessionStatusMachineTests {
 	}
 
 	[Fact]
-	public void WorkflowHandOff_RestsOnWaiting_WithoutRaisingTurnComplete() {
+	public void WorkflowHandOff_RestsOnWaiting_UntilTheAgentTakesTheNextTurn() {
 		var machine = new SessionStatusMachine();
 		var changes = new List<SessionStatusChange>();
 		machine.Observe(new AgentPromptSubmitted(null, "stage"));
@@ -423,22 +423,30 @@ public sealed class SessionStatusMachineTests {
 		machine.Changed += changes.Add;
 
 		machine.Observe(new AgentTurnStopped(WillResume: false));
-		machine.Observe(new AgentPromptSubmitted(null, "next stage"));
+		machine.ObserveWorkflowTurnSending(sending: true);
+		machine.ObserveWorkflowHandOff(owed: false);
+		Assert.Equal(SessionStatus.Waiting, machine.Status);
+		machine.Observe(new AgentConversationEvent("stage", new AgentPromptSubmitted(null, "next stage")));
+		machine.Observe(new AgentConversationEvent("stage", new AgentTurnStopped(WillResume: false)));
 
-		Assert.Equal([new(SessionStatus.Working, SessionStatus.Waiting), new(SessionStatus.Working, SessionStatus.Working)], changes);
-		Assert.All(changes, change => Assert.Null(AttentionRules.Classify(change)));
+		Assert.Equal(
+			[new(SessionStatus.Working, SessionStatus.Waiting), new(SessionStatus.Waiting, SessionStatus.Working), new(SessionStatus.Working, SessionStatus.Idle)],
+			changes);
+		Assert.Equal([null, null, AttentionKind.TurnComplete], changes.Select(AttentionRules.Classify));
 	}
 
 	[Fact]
-	public void WorkflowHandOff_EndingWithTheSessionIdle_CompletesTheTurn() {
+	public void WorkflowTurnFailingToSend_CompletesTheTurnItHandedOffFrom() {
 		var machine = new SessionStatusMachine();
 		SessionStatusChange? last = null;
 		machine.Observe(new AgentPromptSubmitted(null, "stage"));
 		machine.ObserveWorkflowHandOff(owed: true);
 		machine.Changed += change => last = change;
 		machine.Observe(new AgentTurnStopped(WillResume: false));
-
+		machine.ObserveWorkflowTurnSending(sending: true);
 		machine.ObserveWorkflowHandOff(owed: false);
+
+		machine.ObserveWorkflowTurnSending(sending: false);
 
 		Assert.Equal(new SessionStatusChange(SessionStatus.Working, SessionStatus.Idle), last);
 		Assert.Equal(AttentionKind.TurnComplete, AttentionRules.Classify(last!.Value));

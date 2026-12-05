@@ -1,7 +1,9 @@
-using System.Text.Json;
+using Weavie.Core.Agents;
 using Weavie.Core.Hooks;
 using Weavie.Core.Sessions;
+using Weavie.Core.Workspaces;
 using Weavie.Hosting.Messaging;
+using Weavie.Workflows;
 using Xunit;
 using static Weavie.Hosting.Tests.TestHooks;
 
@@ -59,30 +61,22 @@ public sealed class SessionAttentionTests {
 	}
 
 	[Fact]
-	public async Task StageEndingIntoTheNextStage_PushesNothing_UntilTheRunStopsForTheUser() {
-		await using var host = await TestHost.StartAsync();
-		var session = host.SelectedSession;
-		Directory.CreateDirectory(Path.Combine(session.WorkspaceRoot, ".weavie", "workflows"));
-		File.WriteAllText(Path.Combine(session.WorkspaceRoot, ".weavie", "workflows", "flow.yaml"), """
-			id: flow
-			description: two stages
-			stages:
-			  - id: first
-			    run: { prompt: first }
-			  - id: second
-			    run: { prompt: second }
-			""");
-		session.Status.ObserveHook(Hook(HookEventKind.UserPromptSubmit));
-		var run = session.Workflow.Start("flow", JsonDocument.Parse("{}").RootElement);
-		Assert.True(session.Workflow.TryClaimKickoff(session.Workflow.Current!.Kickoff!));
-		session.Workflow.CompleteStage(JsonDocument.Parse("{}").RootElement, "done");
+	public async Task StageEndingIntoTheNextStage_PushesNothing_UntilTheAgentRestsOnIt() {
+		await using var host = await HostCoreWorkflowTests.StartAsync(new HostCoreWorkflowTests.DecisionStub("yes", 0.9), HostCoreWorkflowTests.CommitPromptFlow);
+		Assert.True((await host.CreateSessionAsync(new NewSessionRequest { Branch = "wf", Base = "main", AgentProviderId = "structured" })).Ok);
+		var session = host.Session("wf");
+		session.Workflow.Start(session.Workflow.Prepare("ask", HostCoreWorkflowTests.Json("{}"), null, new WorkflowStartPrompt("x", [])));
+		await HostCoreWorkflowTests.WaitForEchoAsync(host, session, "build: x");
+		session.Status.Observe(new AgentPromptSubmitted(null, "build: x"));
+		session.Workflow.CompleteStage(HostCoreWorkflowTests.Json("{}"), "built");
 
-		session.Status.ObserveHook(Stop(sessionWillResume: false));
+		session.Status.Observe(new AgentTurnStopped(WillResume: false));
+		await HostCoreWorkflowTests.WaitForEchoAsync(host, session, "prove: x");
 
 		Assert.Equal(SessionStatus.Waiting, session.Status.Status);
+		session.Status.Observe(new AgentPromptSubmitted(null, "prove: x"));
 		Assert.Empty(host.Bridge.PostedEvents(session.Address, "attention", "raised"));
-
-		session.Workflow.Cancel(run.Id);
+		session.Status.Observe(new AgentTurnStopped(WillResume: false));
 		var attention = Assert.Single(host.Bridge.PostedEvents(session.Address, "attention", "raised"));
 		Assert.Equal("turnComplete", attention.GetProperty("kind").GetString());
 	}

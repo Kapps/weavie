@@ -505,7 +505,7 @@ Run state is distinct from session status: an idle session is not a finished tas
 | `running` | a stage is open and the agent is working |
 | `waiting-on-user` | a stage is open and the agent is idle |
 | `needs-answer` | a decision waits for the user's answer |
-| `watching` | a stage is open and the session is `Waiting` on background work |
+| `watching` | a stage is open and the session is `Waiting` on background work or the run's next turn |
 | `waiting-on-children` | a `workflow` stage awaits its `wait` condition |
 | `paused` | `workflow.maxStageAttempts` or `failStage` needs the user |
 | `stalled` | the agent process ended with a stage open |

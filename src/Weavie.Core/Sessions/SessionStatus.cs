@@ -29,5 +29,8 @@ public enum SessionStatus {
 	Error,
 }
 
-/// <summary>A status change: the status the session left and the one it is in now.</summary>
+/// <summary>
+/// A status change: the status the session left and the one it is in now. A workflow hand-off that ends idle
+/// reports the status that entered it, since the hand-off belongs to the turn before it.
+/// </summary>
 public readonly record struct SessionStatusChange(SessionStatus Previous, SessionStatus Next);

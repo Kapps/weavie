@@ -391,3 +391,43 @@ test.describe("with permissions asked", () => {
     await expect(card.locator(".agent-working")).toHaveCount(0);
   });
 });
+
+test("a long finding in a reply sent from the review scrolls under the wheel, not the review", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "inline-reply-review-finding");
+  const worktree = sessionWorktrees(weavie.workspace)[0]!;
+  await submitAcpDraft(surface, `fs:${join(worktree, "notes.txt")}`);
+  await expect(surface).toContainText("fs: written through ACP");
+  await runCommand(page, "Review Changes");
+  const rows = Array.from({ length: 60 }, (_, row) => `| case ${row} | outcome ${row} |`);
+  const finding = {
+    id: "tall",
+    title: "A tall finding",
+    detail: ["| Input | Result |", "|---|---|", ...rows].join("\n"),
+  };
+  await writeFile(
+    join(worktree, "next-instruction"),
+    `block:claude:pinFinding:${JSON.stringify(finding)}`,
+  );
+  await page
+    .locator(".unified-review-file .view-line", { hasText: "written" })
+    .click({ clickCount: 3 });
+  await page.getByRole("button", { name: "Comment on Selection", exact: true }).click();
+  await page.keyboard.type("why this line");
+  await page.keyboard.press("Enter");
+  const card = page.locator("[data-inline-reply]");
+  const body = card.locator(".inline-reply-body");
+  await expect(card.locator(".agent-finding table")).toBeVisible();
+  // The review has room to scroll, so it must not take a wheel the card can use.
+  const review = page.getByRole("scrollbar", { name: "Review scroll position" });
+  await expect
+    .poll(async () => Number(await review.getAttribute("aria-valuemax")))
+    .toBeGreaterThan(0);
+  const reviewTop = await review.getAttribute("aria-valuenow");
+  await body.hover();
+  for (let tick = 0; tick < 6; tick += 1) await page.mouse.wheel(0, 100);
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(600);
+  await expect(review).toHaveAttribute("aria-valuenow", reviewTop!);
+});

@@ -13,6 +13,7 @@ import {
   requestResolutions,
 } from "./AgentPaneMessageFormat";
 import type { AgentActivityStep, AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import { AgentWorkflowExtents, isWorkflowPrompt } from "./AgentWorkflowExtents";
 import { planIdentity } from "./agent-plan";
 import { originHeading } from "./turn-origin";
 
@@ -46,6 +47,7 @@ export function projectAgentTranscript(
   const segments = new AgentActivitySegments();
   const knownTurns = new Set<string>();
   const blocks = new AgentPaneBlocks();
+  const rail = new AgentWorkflowExtents(messages);
   let activeTurn = "startup";
   let previousWasUserInput = false;
   let inSteer = false;
@@ -63,6 +65,12 @@ export function projectAgentTranscript(
           type: source.type === "agent-message-delta" ? "item-completed" : "item-started",
         }
       : source;
+    const reached = rail.enter(message, sequence);
+    if (reached.length > 0) {
+      segments.boundary();
+      entries.push(...reached);
+      sequence += 1;
+    }
     if (message.type === "reply-card") continue;
     const card = cards.get(message);
     if (card?.kind === "subagent") continue;
@@ -103,6 +111,12 @@ export function projectAgentTranscript(
     )
       blocks.boundary();
     else if (message.type === "user-steer") blocks.steer();
+    // A run's own turn is its stage's row, never a prompt; its work still starts a group of its own.
+    if (isWorkflowPrompt(message)) {
+      segments.boundary();
+      activeTurn = message.turnId ?? `turn-${sequence}`;
+      continue;
+    }
     const shown = blocks.take(message, sequence);
     if (shown !== null) {
       entries.push(...shown);
@@ -153,7 +167,9 @@ export function projectAgentTranscript(
     Object.assign(entry, projection.summary(), { detailCount: projection.count });
   }
 
-  return { segments, entries: collapseEditLocations(entries) };
+  const projected = collapseEditLocations(entries);
+  rail.stamp(projected, messages);
+  return { segments, entries: projected };
 }
 
 function durableEntry(

@@ -34,7 +34,7 @@ Each task is testable on its own. Host and wire tasks come before the client tas
 
 ## Client (`src/web/src/agent`)
 
-- [ ] 13. Projection: run and stage entries, extents, hidden workflow prompts, `from you` and findings counts. Test:
+- [x] 13. Projection: run and stage entries, extents, hidden workflow prompts, `from you` and findings counts. Test:
   `AgentPaneMessages.test.ts`. (R4)
 - [ ] 14. `composeRail`: folding, nesting depth, splicing an opened or current own-conversation stage, recomputed
   indexes. Test: `AgentWorkflowRail.test.ts`. (R5.5, R5.8, R5.10, R5.11, R5.14)

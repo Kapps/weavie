@@ -44,7 +44,7 @@ public sealed class SessionStatusMachine {
 	public void Observe(AgentEvent value) {
 		ArgumentNullException.ThrowIfNull(value);
 		Apply(() => {
-			if (value is AgentPromptSubmitted or AgentConversationEvent { Value: AgentPromptSubmitted }) _workflowTurnSending = false;
+			if (EndsTurnSending(value is AgentConversationEvent { Value: var inner } ? inner : value)) _workflowTurnSending = false;
 			if (value is AgentConversationEvent conversation) {
 				var current = _conversationStatuses.GetValueOrDefault(conversation.ConversationId, SessionStatus.Idle);
 				_conversationStatuses[conversation.ConversationId] = NextStatus(current, conversation.Value) ?? current;
@@ -55,6 +55,10 @@ public sealed class SessionStatusMachine {
 			} else _primaryStatus = NextStatus(_primaryStatus, value) ?? _primaryStatus;
 		});
 	}
+
+	// The agent took a sent turn, dropped it, or started over without it.
+	private static bool EndsTurnSending(AgentEvent value) => value is AgentPromptSubmitted or AgentSubmissionsDropped
+		or AgentConversationRemoved or AgentRuntimeFailed or AgentSessionStarted { Source: not "compact" };
 
 	private static SessionStatus? NextStatus(SessionStatus current, AgentEvent value) =>
 		current == SessionStatus.Error
@@ -92,7 +96,7 @@ public sealed class SessionStatusMachine {
 
 	/// <summary>
 	/// Feeds whether a workflow turn is being sent. Set before the run's turn is claimed, it holds the hand-off until
-	/// the agent submits the turn; clear it when the claim or the send fails.
+	/// the agent submits, drops or loses the turn; clear it when the claim or the send fails.
 	/// </summary>
 	public void ObserveWorkflowTurnSending(bool sending) => Apply(() => _workflowTurnSending = sending);
 

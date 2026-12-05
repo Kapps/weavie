@@ -451,4 +451,25 @@ public sealed class SessionStatusMachineTests {
 		Assert.Equal(new SessionStatusChange(SessionStatus.Working, SessionStatus.Idle), last);
 		Assert.Equal(AttentionKind.TurnComplete, AttentionRules.Classify(last!.Value));
 	}
+
+	public static TheoryData<AgentEvent> TurnSendingEnds => [
+		new AgentSubmissionsDropped(),
+		new AgentConversationEvent("stage", new AgentSubmissionsDropped()),
+		new AgentConversationRemoved("stage"),
+		new AgentRuntimeFailed(),
+		new AgentSessionStarted("startup"),
+	];
+
+	[Theory]
+	[MemberData(nameof(TurnSendingEnds))]
+	public void AWorkflowTurnTheAgentDropsOrLoses_EndsTheHandOff(AgentEvent ends) {
+		var machine = new SessionStatusMachine();
+		machine.Observe(new AgentSessionStarted("startup"));
+		machine.ObserveWorkflowTurnSending(sending: true);
+		Assert.Equal(SessionStatus.Waiting, machine.Status);
+
+		machine.Observe(ends);
+
+		Assert.NotEqual(SessionStatus.Waiting, machine.Status);
+	}
 }

@@ -351,3 +351,21 @@
   outline: 1px dashed color-mix(in srgb, var(--warn) 50%, transparent);
   outline-offset: -1px;
 }
+
+.weavie-pr-comment-add {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.weavie-pr-comment-add::before {
+  content: "+";
+  width: var(--font-chrome-line);
+  height: var(--font-chrome-line);
+  border-radius: 3px;
+  background: var(--accent);
+  color: var(--bg);
+  font: var(--font-chrome-badge);
+  font-weight: var(--font-weight-emphasis);
+  text-align: center;
+}

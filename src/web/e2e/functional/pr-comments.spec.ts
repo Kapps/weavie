@@ -180,3 +180,24 @@ test("commenting on a thread's line while threads are hidden shows them and repl
   await expect(thread.locator(".weavie-pr-composer-input")).toBeFocused();
   await expect(page.locator(".weavie-pr-card-draft")).toHaveCount(0);
 });
+
+test("the gutter + on a hovered line opens its comment box, and the shortcut does too", async ({
+  page,
+}) => {
+  await openCommentedFile(page);
+  const line5 = page.locator(".monaco-editor .view-line", { hasText: 'greet("pull request")' });
+  await line5.hover();
+  const add = page.locator(".weavie-pr-comment-add");
+  await expect(add).toHaveCount(1);
+  await add.hover();
+  await expect(add).toHaveAttribute("title", /^Comment on Line \(.+\)$/);
+  await add.click();
+  const input = page.locator(".weavie-pr-card-draft .weavie-pr-composer-input");
+  await expect(input).toBeFocused();
+  await input.press("Escape");
+  await expect(input).toHaveCount(0);
+
+  await goToLine(page, 5);
+  await page.keyboard.press("ControlOrMeta+Alt+KeyC");
+  await expect(input).toBeFocused();
+});

@@ -31,6 +31,8 @@ import { createEditor, monaco } from "./monaco-setup";
 import { REVEAL_SCROLL } from "./reveal-scroll";
 import { activeTabFor, type Placement, promoteFor, tabOwnerFor } from "./session-store";
 import {
+  fileFailure,
+  fileName,
   SESSION_FILE_SCHEME,
   sessionFileUri,
   sessionForUri,
@@ -156,21 +158,6 @@ function isUserFileModel(model: monaco.editor.ITextModel): boolean {
  * toast so neither strands silently. The callbacks return viewport history and Monaco-initiated destinations to
  * the controller, which owns navigation and tab state.
  */
-const fileName = (uri: monaco.Uri): string => {
-  const path = sessionUriHostPath(uri);
-  return path.split("/").pop() ?? path;
-};
-
-// "<name>: <error>", with the session URI and its encoded fragment shown in the error as the host path.
-const fileFailure = (uri: monaco.Uri, error: unknown): string => {
-  const path = sessionUriHostPath(uri);
-  const reason = [uri.toString(true), uri.toString()].reduce(
-    (text, form) => text.replaceAll(form, path),
-    String(error),
-  );
-  return `${fileName(uri)}: ${reason}`;
-};
-
 export async function createEditorHost(
   container: HTMLElement,
   onSaveError: (message: string) => void,

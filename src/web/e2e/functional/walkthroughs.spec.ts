@@ -486,8 +486,8 @@ test("More lines shows twenty lines a side of a walkthrough's code block, and a 
   await clickPoint(page, bands.last());
   await shows(10, 54);
 
-  // A question about a loaded line is answered under that line.
-  await block.locator(".view-line", { hasText: long[11]! }).scrollIntoViewIfNeeded();
+  // A question about a loaded line is answered under that line. The click scrolls to it and finds the line again
+  // when Monaco replaces its node mid-redraw.
   await block.locator(".view-line", { hasText: long[11]! }).click();
   await page.keyboard.press("Home");
   await page.keyboard.press("Shift+End");

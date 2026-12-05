@@ -229,7 +229,7 @@ mismatches are rejected, never guessed:
   values are accepted as numbers. Ranges such as workflow confidence `[0, 1]` belong to validators.
 
 Consumers read `Number` settings through `SettingsStore.RequireNumber`, which returns a `double`.
-For example, `workflow.decisionConfidence` defaults to numeric `0.8` and applies live to subsequent decisions.
+For example, `workflow.decisionConfidence` defaults to numeric `0.7` and applies live to subsequent decisions.
 
 ### Env-var override convention
 

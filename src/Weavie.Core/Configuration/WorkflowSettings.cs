@@ -33,7 +33,7 @@ public static class WorkflowSettings {
 		RegisterConfidence(registry, SuggestionConfidence, 0.7,
 			"Minimum confidence that an offered workflow fits the new-session prompt, or that none fits. The composer ranks fitting workflows separately.",
 			["workflow suggestion confidence", "composer confidence"]);
-		RegisterConfidence(registry, DecisionConfidence, 0.8,
+		RegisterConfidence(registry, DecisionConfidence, 0.7,
 			"Minimum model confidence to route a workflow decision automatically or apply a suggested role model.",
 			["workflow confidence", "decision confidence"]);
 		registry.Register(new SettingDefinition {

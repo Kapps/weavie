@@ -6,6 +6,7 @@ import { expectRevealed, runCommand } from "../harness/actions";
 import { heardWords } from "../harness/agent-pane";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
+import { workflowTool } from "../harness/workflows";
 
 const pin = (title: string, detail?: string, change?: string): string =>
   `block:claude:pinFinding:${JSON.stringify({ id: "cause", title, ...(detail ? { detail } : {}), ...(change ? { change } : {}) })}`;
@@ -58,6 +59,18 @@ test("a turn's findings are one card that shows one at a time, and a later corre
   await expect(rows.first().locator(".agent-finding-point-name")).toHaveText("Where it starts");
   await expect(rows.first().locator(".agent-finding-point-preview")).toHaveText(marked);
   await expect(rows.first().locator(".agent-finding-mark-fix")).toHaveText("fix");
+  await rows.first().click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
+  await rows.nth(1).click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "false");
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "true");
+  await rows.nth(1).press("Enter");
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "false");
+
+  await workflowTool(surface, "setSetting", {
+    key: "agent.findings.collapseOtherPoints",
+    value: false,
+  });
   await rows.first().click();
   await rows.nth(1).click();
   await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
@@ -644,4 +657,44 @@ test("playing a finding without plain sentences offers the plain-language settin
   await expect(
     page.locator(".toast", { hasText: "Agents give findings in plain language" }),
   ).toBeVisible();
+});
+
+test("in a narrow pane a collapsed point's head and preview each keep one line", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "narrow-findings");
+  const text =
+    "A sentence long enough to fill the row twice over at any narrow width the pane takes.";
+  const heads = [
+    "Start waits on each restore",
+    "Restore is slow",
+    "Nothing caches it",
+    "The fix is one await",
+  ];
+  const points = heads.map((head, i) => ({
+    head,
+    text,
+    ...(i === 1 ? { mark: "unverified" } : {}),
+  }));
+  await submitAcpDraft(
+    surface,
+    `block:claude:pinFinding:${JSON.stringify({ id: "n", title: "Narrow", points })}`,
+  );
+  const card = surface.locator(".agent-finding");
+  await expect(card.locator("[data-finding-point]")).toHaveCount(heads.length);
+  await card.evaluate((element) => {
+    (element as HTMLElement).style.width = "300px";
+  });
+
+  const lines = await card
+    .locator(".agent-finding-point-head, .agent-finding-point-preview")
+    .evaluateAll((spans) =>
+      spans.map((span) =>
+        Math.round(
+          span.getBoundingClientRect().height /
+            Number.parseFloat(getComputedStyle(span).lineHeight),
+        ),
+      ),
+    );
+  expect(lines).toEqual(heads.flatMap(() => [1, 1]));
 });

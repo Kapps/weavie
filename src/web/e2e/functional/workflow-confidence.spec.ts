@@ -41,6 +41,14 @@ async function start(surface: Locator): Promise<string> {
   return /Started run (r-[a-f0-9]+)/.exec(response)![1]!;
 }
 
+async function expectAsked(surface: Locator): Promise<void> {
+  const asked = surface.locator(".agent-entry-message.agent-tone-assistant", {
+    hasText: "Weavie now asks the user:",
+  });
+  await expect(asked).toContainText(`${QUESTION} (answers: accept, revise; question `);
+  await expect(asked).toContainText(`accept (goes to stage “accepted”): ${DESCRIPTION}`);
+}
+
 const complete = (surface: Locator) =>
   workflowTool(surface, "completeStage", {
     outputs: { result: "Acceptance criteria checked." },
@@ -62,21 +70,17 @@ test("confidence boundaries, live settings, described choices, and human feedbac
     "confidence",
     STAGES.replace("    run:", '    if: { ask: "Is the evidence ready?", by: model }\n    run:'),
   );
-  await reply(worktree, { yes: 0.8, no: 0.2 });
+  await reply(worktree, { yes: 0.7, no: 0.3 });
   await start(surface);
   await expect(run).toHaveText("confidence · review");
   await expect(run).toHaveAttribute("title", /review · waiting on you/);
   const condition = await workflowReceipt(worktree);
   expect(condition.choices.map((choice: { label: string }) => choice.label)).toEqual(["yes", "no"]);
 
-  await reply(worktree, { accept: 0.79, revise: 0.21 });
+  await reply(worktree, { accept: 0.69, revise: 0.31 });
   await complete(surface);
-  await expect(run).toHaveAttribute("title", /confidence 0\.79 is below the required 0\.8/);
-  await expect(
-    surface.locator(".agent-entry-message.agent-tone-assistant", {
-      hasText: "Weavie now asks the user:",
-    }),
-  ).toContainText(`${QUESTION} (answers: accept, revise; question `);
+  await expect(run).toHaveAttribute("title", /confidence 0\.69 is below the required 0\.7/);
+  await expectAsked(surface);
   const input = await workflowReceipt(worktree);
   expect(Object.keys(input).sort()).toEqual(["choices", "evidence", "question"]);
   expect(input).toEqual({
@@ -99,8 +103,8 @@ test("confidence boundaries, live settings, described choices, and human feedbac
       hasText: "Keep the concrete evidence in the review.",
     }),
   ).toContainText("Revise the work accordingly");
-  await workflowTool(surface, "setSetting", { key: "workflow.decisionConfidence", value: 0.79 });
-  await reply(worktree, { accept: 0.79, revise: 0.21 });
+  await workflowTool(surface, "setSetting", { key: "workflow.decisionConfidence", value: 0.69 });
+  await reply(worktree, { accept: 0.69, revise: 0.31 });
   await complete(surface);
   await expect(run).toHaveText("confidence · accepted");
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
@@ -193,10 +197,6 @@ for (const scenario of [
     await complete(surface);
     await expect(run).toHaveAttribute("title", /review · needs your answer/);
     await expect(run).toHaveAttribute("title", scenario.reason);
-    await expect(
-      surface.locator(".agent-entry-message.agent-tone-assistant", {
-        hasText: "Weavie now asks the user:",
-      }),
-    ).toContainText(`${QUESTION} (answers: accept, revise; question `);
+    await expectAsked(surface);
   });
 }

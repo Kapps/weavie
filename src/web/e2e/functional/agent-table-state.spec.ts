@@ -149,8 +149,10 @@ test("a filtered grid keeps its frame through rolling turnover and releases it o
     ["Tall", tall],
   ]);
   const block = await openTableTab(surface);
-  const height = () =>
-    block.locator(".agent-table-body").evaluate((el) => el.getBoundingClientRect().height);
+  const body = block.locator(".agent-table-body");
+  const height = () => body.evaluate((el) => el.getBoundingClientRect().height);
+  // The frame's cap follows the tab's height.
+  const cap = await body.evaluate((el) => parseFloat(getComputedStyle(el).maxHeight));
   const mode = (name: string) => block.getByRole("button", { name, exact: true }).click();
   const update = (change: object) =>
     submitAcpDraft(
@@ -161,16 +163,16 @@ test("a filtered grid keeps its frame through rolling turnover and releases it o
   const replace = (rows: string[][]) => update({ table: { columns, rows } });
   const matches = block.locator(".agent-table-filter-summary");
   const row = block.locator(".agent-table-row");
-  await expect.poll(height).toBe(270);
+  await expect.poll(height).toBeCloseTo(cap, 1);
   await filterName(block, "Short");
   await expect(row).toHaveCount(1);
-  await expect.poll(height).toBe(270);
+  await expect.poll(height).toBeCloseTo(cap, 1);
   await mode("Inspector");
   await append(["New", "New row"], 3);
   await expect(matches).toContainText("1 of 3 rows");
   await mode("Reading");
   await expect(row).toHaveCount(1);
-  await expect.poll(height).toBe(270);
+  await expect.poll(height).toBeCloseTo(cap, 1);
 
   await filterName(block, "");
   await replace([
@@ -178,10 +180,10 @@ test("a filtered grid keeps its frame through rolling turnover and releases it o
     ["Short", "Replaced"],
   ]);
   await expect(row.last()).toContainText("Replaced");
-  await expect.poll(height).toBe(270);
+  await expect.poll(height).toBeCloseTo(cap, 1);
   await filterName(block, "Short");
   await expect(row).toHaveCount(1);
-  await expect.poll(height).toBe(270);
+  await expect.poll(height).toBeCloseTo(cap, 1);
   await mode("Inspector");
   await append(["Short 2", "A single line"], 2);
   await expect(matches).toContainText("2 of 2 rows");
@@ -189,7 +191,7 @@ test("a filtered grid keeps its frame through rolling turnover and releases it o
   await expect(matches).toContainText("1 of 2 rows");
   await mode("Reading");
   await expect(row).toHaveText(/Short 2/);
-  await expect.poll(height).toBe(270);
+  await expect.poll(height).toBeCloseTo(cap, 1);
 
   await mode("Inspector");
   await replace([
@@ -201,7 +203,7 @@ test("a filtered grid keeps its frame through rolling turnover and releases it o
   await expect(block.locator(".agent-table-inspected")).toContainText("Short final");
   await mode("Reading");
   await expect(row).toHaveText(/Short final/);
-  await expect.poll(height).toBeLessThan(270);
+  await expect.poll(height).toBeLessThan(cap);
 });
 
 test("choosing another record starts at its first field", async ({ page }) => {

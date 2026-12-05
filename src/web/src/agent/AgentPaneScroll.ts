@@ -373,8 +373,10 @@ export function createAgentPaneScroll(
     observeOffset(instance: PaneVirtualizer, notify: (offset: number, scrolling: boolean) => void) {
       notifyOffset = () => notify(position, instance.isScrolling);
       return observeElementOffset(instance, (offset, scrolling) => {
+        // Not scrolling is the library's scroll-end timer repeating the last event's offset, which a write since replaced.
+        if (!scrolling) return notify(position, false);
         observed(-offset);
-        notify(Math.max(0, -offset), scrolling);
+        notify(Math.max(0, -offset), true);
       });
     },
     /** The rendered rows were mounted, measured, or changed, which can move what is below the reader. */

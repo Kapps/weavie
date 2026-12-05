@@ -12,6 +12,7 @@ import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { focusEditor } from "../harness/navigator";
 import { persistedSessions } from "../harness/persisted-sessions";
+import { expectNotchesPassNoRow, wrappedTable } from "../harness/table-wheel";
 
 const dashboard = { id: "rollout", title: "Checkout rollout" };
 const chart = (id: string) => ({
@@ -199,6 +200,28 @@ test("a lone block and a BTW open in tabs, and the BTW's reply box keeps focus w
   await expect(aside).toContainText("echo: and then?");
   await aside.getByRole("button", { name: "Reply", exact: true }).click();
   await expect(aside.getByRole("textbox", { name: "Reply to BTW" })).toBeFocused();
+});
+
+test("a table in a tab takes its height from the tab, and a large wheel notch passes no unseen row", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "card-tabs-table");
+  const block = { id: "rows", title: "long rows", table: wrappedTable(40) };
+  await submitAcpDraft(surface, `block:claude:showBlock:${JSON.stringify(block)}`);
+  await surface
+    .locator(".agent-entry-block")
+    .getByRole("button", { name: "Open", exact: true })
+    .click();
+  const view = page.locator(".agent-blocks-tab");
+  const body = view.locator(".agent-table-body");
+  await expect(body.locator(".agent-table-row").first()).toBeVisible();
+  const [height, tabHeight] = await Promise.all([
+    body.evaluate((element) => element.clientHeight),
+    view.evaluate((element) => element.clientHeight),
+  ]);
+  expect(height).toBeGreaterThan(270);
+  expect(height).toBeLessThan(tabHeight);
+  await expectNotchesPassNoRow(page, body);
 });
 
 test("a dashboard inside a BTW is the card Alt+B acts on once pressed", async ({ page }) => {

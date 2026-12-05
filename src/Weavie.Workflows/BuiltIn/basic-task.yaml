@@ -24,17 +24,20 @@ stages:
         role: reviewer
         context: fresh
         outputs:
-          report: files
+          open: text
         run:
           prompt: >
             Review the branch's changes against its base, the repository's own instructions, and the
-            task below. Write each finding to review.md under {{run.documents}} with its severity (bug,
-            warn, or nit), location, and status, or that there are none, and report that file as
-            report. Change no code.
+            task below. Write each finding to review.md under {{run.documents}} with an id, its
+            severity (bug, warn, or nit), its location, and a status of open, fixed, rejected, or
+            deferred, with a short reason, or write that there are none. Report open as the ids of
+            the findings still open, or "none". Change no code.
 
             {{run.prompt}}
         then:
-          ask: Does {{review.report}} list any finding that is still open?
+          ask: >
+            The review reports these findings still open: "{{review.open}}". Is any finding still
+            open?
           choices:
             clean: { then: done, description: "No finding is still open." }
             fix: { then: address, description: "At least one finding is still open." }
@@ -42,21 +45,26 @@ stages:
       - id: address
         run:
           prompt: >
-            Work through the open findings in {{review.report}}: fix the bugs and warns, fix the nits
-            you judge worth it, and reject any finding you disagree with, giving the evidence. Commit,
-            and set each finding's status in the report.
+            Work through the open findings in review.md under {{run.documents}}: fix the bugs and
+            warns, fix the nits you judge worth it, and reject any finding you disagree with, giving
+            the evidence. Commit, and set each finding's status to fixed, rejected, or deferred (left
+            for later, such as to the pull request), with a short reason.
 
       - id: recheck
         context: { reuse: review }
         outputs:
-          report: files
+          open: text
         run:
           prompt: >
             Read only the commits since you last looked. Confirm each fix, weigh each rejection,
             reopen what did not hold, and add a finding only where one of those commits caused it.
-            Update the report and report it again as report.
+            Give each finding a status of open, fixed, rejected, or deferred, with a short reason.
+            Update review.md, and report open as the ids of the bug and warn findings still open, or
+            "none".
         then:
-          ask: Does {{recheck.report}} list a bug or warn finding that is still open?
+          ask: >
+            The recheck reports these bug and warn findings still open: "{{recheck.open}}". Is any
+            bug or warn finding still open?
           choices:
             clean: { then: done, description: "No bug or warn finding is still open." }
             fix: { then: address, description: "At least one bug or warn finding is still open." }
@@ -67,8 +75,9 @@ stages:
       pr: pr
     run:
       prompt: >
-        Push the branch and open a draft pull request describing the change. List any review finding
-        left open or rejected, with the reason. Report it as pr.
+        Push the branch and open a draft pull request describing the change. List any finding in
+        review.md under {{run.documents}} left open, rejected, or deferred, with the reason. Report
+        it as pr.
 
   - id: video
     if: >

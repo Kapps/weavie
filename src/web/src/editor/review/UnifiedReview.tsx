@@ -290,6 +290,11 @@ export function UnifiedReview(props: {
     setControlsRevision((value) => value + 1);
     props.changed();
   };
+  const scrollToFileStart = (index: number): void => {
+    // The file anchor handles later size changes. A second target in the virtualizer would outlive user input.
+    const target = virtualizer.getOffsetForIndex(index, "start");
+    if (target !== undefined) scroll()!.setScrollTop(target[0]);
+  };
   const surface = createReviewSurface({
     active: () => isSelected(props.session) && activeTabFor(props.session) === props.tab,
     signal: props.tab.signal,
@@ -307,7 +312,7 @@ export function UnifiedReview(props: {
       props.changed();
     },
     expand: (file) => setFileCollapsed(file, false),
-    scrollToIndex: (index) => virtualizer.scrollToIndex(index, { align: "start" }),
+    scrollToIndex: scrollToFileStart,
   });
   onCleanup(() => surface.dispose());
   createEffect(() => {
@@ -340,7 +345,7 @@ export function UnifiedReview(props: {
       surface.takeControl();
       setAnchorPath(files()[index]!.summary().path);
       setVisibleFile(index);
-      virtualizer.scrollToIndex(index, { align: "start" });
+      scrollToFileStart(index);
     },
   });
   const goToFile = (path: string | undefined): boolean => {
@@ -497,8 +502,7 @@ export function UnifiedReview(props: {
     surface.takeControl();
     setAnchorPath(undefined);
     setSelectedPath(null);
-    // Through the virtualizer, so the jump replaces any scroll it is still settling toward a file.
-    virtualizer.scrollToOffset(top);
+    scroll()!.setScrollTop(top);
   }
 
   const observe = (element: HTMLElement): void => {

@@ -105,13 +105,36 @@ function fixTextmateLazyImport(): Plugin {
   };
 }
 
+// @vscode/markdown-it-katex requires KaTeX but renders through the stand-in math.ts gives it, so its own
+// require resolves to nothing. KaTeX stays one lazy chunk, shared by math.ts and Mermaid.
+function parserWithoutKatex(): Plugin {
+  const stub = "\0weavie-no-katex";
+  return {
+    name: "weavie-parser-without-katex",
+    enforce: "pre",
+    // The package's own files only, under npm's or pnpm's layout and either separator.
+    resolveId: (source, importer) =>
+      source === "katex" &&
+      /[\\/]node_modules[\\/]@vscode[\\/]markdown-it-katex[\\/]/.test(importer ?? "")
+        ? stub
+        : null,
+    load: (id) => (id === stub ? "export default {};" : null),
+  };
+}
+
 // The built app is served to the WebView through a custom scheme handler (macOS `app://`, Windows
 // `https://weavie.dev`) — no network, secure origin. `base: "./"` keeps every asset reference relative
 // so it resolves under the scheme. Workers are ES modules: the monaco-vscode-api textmate worker is a
 // code-splitting build, which Rollup cannot emit as iife/umd. Module workers are fine under a secure
 // context (both schemes qualify, as does http://localhost — see the dev server below).
 export default defineConfig(({ command }) => ({
-  plugins: [fixTextmateLazyImport(), rejectEagerMonaco(), brotliAssets(), solid()],
+  plugins: [
+    fixTextmateLazyImport(),
+    parserWithoutKatex(),
+    rejectEagerMonaco(),
+    brotliAssets(),
+    solid(),
+  ],
   // Build: relative base so assets resolve under the custom scheme/virtual-host (no web root).
   // Dev (`serve`): the server hosts from the origin root, where a relative base breaks the HMR
   // client and module URLs — so use an absolute base.

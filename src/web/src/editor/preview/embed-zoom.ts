@@ -44,9 +44,9 @@ export function stepEmbedZoom(delta: number): void {
   });
 }
 
-// Embeds worth zooming: images and rendered Mermaid diagrams.
+// Embeds worth zooming: images and rendered Mermaid diagrams. A <picture> is one embed: its <img> must stay its child.
 const zoomables = (root: ParentNode): HTMLElement[] => [
-  ...root.querySelectorAll<HTMLElement>("img, .mermaid-rendered"),
+  ...root.querySelectorAll<HTMLElement>("picture, :not(picture) > img, .mermaid-rendered"),
 ];
 
 const MAGNIFIER_SVG =
@@ -80,7 +80,7 @@ function installEmbedZoom(root: ParentNode, session: ClientSession): void {
     if (target.closest(".embed-zoom") !== null) {
       continue;
     }
-    // A Mermaid wrapper is already a block container the button can pin to; a bare <img> needs one.
+    // A Mermaid wrapper is already a block container the button can pin to; an image needs one.
     let holder = target;
     if (!target.classList.contains("mermaid-rendered")) {
       holder = document.createElement("span");

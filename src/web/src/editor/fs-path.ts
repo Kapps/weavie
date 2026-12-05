@@ -46,6 +46,16 @@ export function collapseDotSegments(path: string): string {
   return parts.join("");
 }
 
+/** The file a relative `address` written in the document at `documentPath` names. */
+export function resolveBeside(documentPath: string, address: string): string {
+  return collapseDotSegments(documentPath.replace(/[\\/][^\\/]*$/, "/") + address);
+}
+
+/** Whether `address` names a URL scheme; a Windows drive path does not. */
+export function hasUrlScheme(address: string): boolean {
+  return /^[A-Za-z][A-Za-z\d+.-]*:/.test(address) && !/^[A-Za-z]:[\\/]/.test(address);
+}
+
 /// True when both strings name the same on-disk file, ignoring drive-letter case, separators, the WSL
 /// `/mnt/<drive>/` prefix, a trailing slash, and filename case. Use for every "already open?" tab comparison.
 export function samePath(a: string, b: string): boolean {

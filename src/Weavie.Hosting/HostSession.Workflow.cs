@@ -113,6 +113,13 @@ public sealed partial class HostSession {
 		ForgetWorkflowConversations(kept => !live.Contains(kept.Scope));
 	};
 
+	// Runner changes fire under its lock, so the machine sees each run state in order; its handlers never take that lock.
+	private void WireWorkflowHandOff() {
+		void Observe() => Status.ObserveWorkflowHandOff(Workflow.Current is { Kickoff: not null } or { Phase: WorkflowPhase.Deciding });
+		Workflow.Changed += Observe;
+		Observe();
+	}
+
 	private static AgentConversationKey KeyOf(WorkflowConversationRef conversation) => new(conversation.Frame, conversation.Opener);
 
 	private HashSet<string> LiveWorkflowFrames() => Workflow.Current is { IsFinished: false } run

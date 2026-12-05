@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Weavie.Core.Hooks;
 using Weavie.Core.Sessions;
 using Weavie.Hosting.Messaging;
@@ -55,6 +56,35 @@ public sealed class SessionAttentionTests {
 		session.Status.ObserveHook(Stop(sessionWillResume: true));
 
 		Assert.Empty(host.Bridge.PostedEvents(session.Address, "attention", "raised"));
+	}
+
+	[Fact]
+	public async Task StageEndingIntoTheNextStage_PushesNothing_UntilTheRunStopsForTheUser() {
+		await using var host = await TestHost.StartAsync();
+		var session = host.SelectedSession;
+		Directory.CreateDirectory(Path.Combine(session.WorkspaceRoot, ".weavie", "workflows"));
+		File.WriteAllText(Path.Combine(session.WorkspaceRoot, ".weavie", "workflows", "flow.yaml"), """
+			id: flow
+			description: two stages
+			stages:
+			  - id: first
+			    run: { prompt: first }
+			  - id: second
+			    run: { prompt: second }
+			""");
+		session.Status.ObserveHook(Hook(HookEventKind.UserPromptSubmit));
+		var run = session.Workflow.Start("flow", JsonDocument.Parse("{}").RootElement);
+		Assert.True(session.Workflow.TryClaimKickoff(session.Workflow.Current!.Kickoff!));
+		session.Workflow.CompleteStage(JsonDocument.Parse("{}").RootElement, "done");
+
+		session.Status.ObserveHook(Stop(sessionWillResume: false));
+
+		Assert.Equal(SessionStatus.Waiting, session.Status.Status);
+		Assert.Empty(host.Bridge.PostedEvents(session.Address, "attention", "raised"));
+
+		session.Workflow.Cancel(run.Id);
+		var attention = Assert.Single(host.Bridge.PostedEvents(session.Address, "attention", "raised"));
+		Assert.Equal("turnComplete", attention.GetProperty("kind").GetString());
 	}
 
 	[Fact]

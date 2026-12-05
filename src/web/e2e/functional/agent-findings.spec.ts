@@ -663,3 +663,43 @@ test("playing a finding without plain sentences offers the plain-language settin
     page.locator(".toast", { hasText: "Agents give findings in plain language" }),
   ).toBeVisible();
 });
+
+test("in a narrow pane each collapsed point is one line: a head, then its preview clipped", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "narrow-findings");
+  const text =
+    "A sentence long enough to fill the row twice over at any narrow width the pane takes.";
+  const heads = [
+    "Start waits on each restore",
+    "Restore is slow",
+    "Nothing caches it",
+    "The fix is one await",
+  ];
+  const points = heads.map((head, i) => ({
+    head,
+    text,
+    ...(i === 1 ? { mark: "unverified" } : {}),
+  }));
+  await submitAcpDraft(
+    surface,
+    `block:claude:pinFinding:${JSON.stringify({ id: "n", title: "Narrow", points })}`,
+  );
+  const card = surface.locator(".agent-finding");
+  await expect(card.locator("[data-finding-point]")).toHaveCount(heads.length);
+  await card.evaluate((element) => {
+    (element as HTMLElement).style.width = "300px";
+  });
+
+  const lines = await card
+    .locator(".agent-finding-point-head, .agent-finding-point-preview")
+    .evaluateAll((spans) =>
+      spans.map((span) =>
+        Math.round(
+          span.getBoundingClientRect().height /
+            Number.parseFloat(getComputedStyle(span).lineHeight),
+        ),
+      ),
+    );
+  expect(lines).toEqual(heads.flatMap(() => [1, 1]));
+});

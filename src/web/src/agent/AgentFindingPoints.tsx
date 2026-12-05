@@ -49,10 +49,12 @@ function Point(props: {
           setOpen(!open());
         }}
       >
-        <PointHead point={props.point} />
-        <Show when={!open() && agentDisplay().findingPreviewLines > 0}>
-          <span class="agent-finding-point-preview">{props.point.text}</span>
-        </Show>
+        <span class="ui-row-text">
+          <PointHead point={props.point} />
+          <Show when={!open() && agentDisplay().findingPreviewLines > 0}>
+            <span class="agent-finding-point-preview">{props.point.text}</span>
+          </Show>
+        </span>
       </button>
       <Show when={open()}>
         <div class="agent-finding-point-body">

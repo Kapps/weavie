@@ -147,17 +147,21 @@ test("showing a taller finding keeps the card's top where the reader sees it", a
   const card = pane.body.locator(".agent-finding");
   await expect(card.locator(".agent-finding-dot")).toHaveCount(2);
   await card.scrollIntoViewIfNeeded();
-  await frames(page, 2);
-  const top = async () => (await card.boundingBox())!.y - (await pane.body.boundingBox())!.y;
+  // Read once the card's height transition has ended: mid-transition, layout is ahead of the pane's correction.
+  const top = async () => {
+    await expect
+      .poll(() => card.evaluate((element) => element.getAnimations({ subtree: true }).length))
+      .toBe(0);
+    await frames(page, 2);
+    return (await card.boundingBox())!.y - (await pane.body.boundingBox())!.y;
+  };
   const before = await top();
 
   await card.getByRole("button", { name: "Next Finding", exact: true }).click();
   await expect(card.locator(".agent-finding-id")).toHaveText("tall");
-  await frames(page, 3);
   expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
   await card.getByRole("button", { name: "Previous Finding", exact: true }).click();
   await expect(card.locator(".agent-finding-id")).toHaveText("short");
-  await frames(page, 3);
   expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
 });
 

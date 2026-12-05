@@ -37,9 +37,11 @@ test("a link printed under a stationary pointer becomes available until erased",
         t.element?.contains(element),
       );
       if (!term) return null;
+      // ConPTY can clear a row by printing spaces. Both forms render as blank cells.
       const text = term.buffer.active
         .getLine(term.buffer.active.viewportY + row - 1)
-        ?.translateToString(true);
+        ?.translateToString(true)
+        .replace(/ +$/, "");
       const box = element.getBoundingClientRect();
       return {
         text,

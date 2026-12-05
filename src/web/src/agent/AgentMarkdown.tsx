@@ -4,7 +4,7 @@ import { findContentLinks } from "../content-links";
 import { installContentNavigation } from "../content-navigation";
 import { hydrateMermaid } from "../editor/preview/diagrams";
 import { createMarkdownRenderer } from "../editor/preview/markdown-renderer";
-import { hydrateMath } from "../editor/preview/math";
+import { awaitMath, hydrateMath } from "../editor/preview/math";
 import { refLinkPrefixFor } from "../terminal/ref-link-store";
 import { onPreviewThemeChanged } from "../theme/controller";
 import { decorateAgentCodeBlocks, installAgentCodeCopy } from "./agent-code-copy";
@@ -91,7 +91,13 @@ export function AgentMarkdown(props: {
     host?.replaceChildren(...rendered.childNodes);
     const mentioned = untrack(findings);
     if (host !== undefined && mentioned !== undefined) linkFindingMentions(host, mentioned);
-    if (host !== undefined && props.flavor === "github") hydrateMath(host);
+    if (host !== undefined && props.flavor === "github") {
+      hydrateMath(host);
+      awaitMath(props.content, () => {
+        renderedMarkdown.delete(props.cacheKey);
+        if (host?.isConnected) render();
+      });
+    }
     disposeMedia =
       host === undefined || props.session === null
         ? undefined

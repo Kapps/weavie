@@ -40,13 +40,10 @@ SVG addressed by path does not load.
 
 ### Maths
 
-`$…$` and `` $`…`$ `` render inline and `$$…$$` or a ` ```math ` fence renders on display, with KaTeX, which
-loads with the first document that holds maths. The delimiters are read as GitHub reads them:
-
-- an opening `$` is followed by text, a closing `$` is preceded by text and not followed by a letter or digit, and
-  `\$` is a literal dollar, so "$5 and $10" and "$HOME/$PATH" stay prose;
-- a `$` inside a code span, an HTML tag or a link never closes a formula opened outside it;
-- between `` $` `` and `` `$ `` the TeX is literal, and the form wins over a code span.
+`$…$` and `` $`…`$ `` render inline and `$$…$$` or a ` ```math ` fence renders on display, with KaTeX. The
+delimiters are parsed by `@vscode/markdown-it-katex`, the parser of VS Code's Markdown preview, so "$5 and $10"
+stays prose. That parser and KaTeX load together with the first document that holds a `$` or a math fence; until
+then the document reads as written.
 
 KaTeX runs with `trust` off and lengths bounded at 50em, and its output passes DOMPurify. Only the parser's own
 output is a formula: raw HTML in the document cannot pose as one. A display block is structural, like a fence: a

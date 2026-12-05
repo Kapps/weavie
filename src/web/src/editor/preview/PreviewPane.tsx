@@ -15,7 +15,7 @@ import { BlockEditor } from "./block-editor";
 import { PreviewReview } from "./changes/preview-review";
 import { installEmbedZoomAndMermaid } from "./embed-zoom";
 import HtmlPreview from "./HtmlPreview";
-import { hydrateMath } from "./math";
+import { awaitMath, hydrateMath } from "./math";
 import type { PreviewDocument } from "./preview-document";
 import { PreviewImages } from "./preview-images";
 import { registerPreviewPane } from "./preview-panes";
@@ -85,6 +85,7 @@ function DocumentPreview(props: PreviewProps): JSX.Element {
     releaseSvg();
     body.classList.remove("editor-preview-svg");
     blocks?.render(props.content(), rebuild);
+    awaitMath(props.content(), () => blocks?.render(props.content(), false));
   };
   const hydrate = (): void => {
     const gen = generation;
@@ -137,6 +138,7 @@ function DocumentPreview(props: PreviewProps): JSX.Element {
       props.onPlaced(() => {});
       review?.clear();
       blocks?.dispose();
+      blocks = undefined;
     });
   });
   onMount(() => onCleanup(installContentNavigation(body, props.session, props.path)));

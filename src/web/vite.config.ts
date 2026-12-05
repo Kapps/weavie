@@ -116,6 +116,8 @@ export default defineConfig(({ command }) => ({
   // Dev (`serve`): the server hosts from the origin root, where a relative base breaks the HMR
   // client and module URLs — so use an absolute base.
   base: command === "serve" ? "/" : "./",
+  // One KaTeX: @vscode/markdown-it-katex requires the CommonJS build, which would ship beside Mermaid's ES one.
+  resolve: { alias: [{ find: /^katex$/, replacement: "katex/dist/katex.mjs" }] },
   // Hot reload: the .NET host (Debug) spawns this dev server itself and points its WebView at it — no second
   // terminal. The host assigns a *per-instance* free port via `--port N --strictPort`, so multiple worktrees /
   // Debug instances each get their own isolated server instead of colliding on (and silently reusing) one fixed

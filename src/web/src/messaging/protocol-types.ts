@@ -108,11 +108,17 @@ export interface AgentProviderInfo {
   surface: "terminal" | "structured";
 }
 
-/** Who sent a prompt: the user, another session's agent, or the session's armed scripts. */
+/** Who sent a prompt: the user, another session's agent, the session's armed scripts, or its workflow run. */
 export type AgentTurnOrigin =
   | { kind: "user" }
   | { kind: "session"; id: string; title: string }
-  | { kind: "script"; names: string[] };
+  | { kind: "script"; names: string[] }
+  | {
+      kind: "workflow";
+      run: string;
+      visit: number;
+      purpose: "stage" | "revise" | "question" | "summary" | "notice";
+    };
 
 export interface AgentPaneUpdate {
   type: string;

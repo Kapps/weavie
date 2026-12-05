@@ -243,7 +243,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 		if (owed.Length > 0) {
 			kickoff = kickoff with { Text = kickoff.Command.Length == 0 ? Join(owed, kickoff.Text) : Join(kickoff.Text, owed) };
 		}
-		kickoff = kickoff with { Id = run.NextTurn };
+		kickoff = kickoff with { Id = run.NextTurn, Run = run.Id };
 		return new(run with { Kickoff = kickoff, NextTurn = run.NextTurn + 1 }, [new WorkflowEffect.Kickoff(kickoff)]);
 	}
 

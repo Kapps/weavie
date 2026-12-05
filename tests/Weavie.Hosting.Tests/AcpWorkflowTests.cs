@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Weavie.Core.Agents;
+using Weavie.Core.Configuration;
 using Weavie.Core.Workflows;
 using Weavie.Workflows;
 using Xunit;
@@ -78,5 +80,20 @@ public sealed class AcpWorkflowTests {
 			fixture.Deliver(WorkflowKickoff.Prompt("look at this"), [new WorkflowTurnImage(image, "image/png")]));
 
 		Assert.Contains("does not accept image prompts", refusal.Message, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task AStageTurnIsRecordedAsTheWorkflowsAndStillCarriesTheReadersPreferences() {
+		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
+		fixture.Settings.Set(AgentSettings.PreferVisuals, JsonSerializer.SerializeToElement(true));
+
+		fixture.Deliver(WorkflowKickoff.Prompt("go") with { Run = "r-1", Visit = 3, Purpose = WorkflowKickoffPurpose.Revise }, []);
+
+		await fixture.WaitForMessageAsync(message => message.Text == "echo: go");
+		var blocks = AcpPromptAssertions.Blocks(Assert.Single(AcpPromptAssertions.Read(fixture))).ToArray();
+		Assert.Equal(("go", $"\n\n{AgentPromptPreferences.Visuals} {AgentPromptPreferences.EveryPrompt}\n\n"),
+			(blocks[0].GetProperty("text").GetString(), blocks[1].GetProperty("text").GetString()));
+		Assert.Equal(new AgentTurnOrigin.Workflow("r-1", 3, "revise"),
+			Assert.Single(fixture.Messages, message => message.Type == "user-message").Origin);
 	}
 }

@@ -194,6 +194,9 @@ public sealed record WorkflowKickoff {
 	/// <summary>The visit the turn belongs to, or 0 for a turn that belongs to none (the summary, a notice).</summary>
 	public int Visit { get; init; }
 
+	/// <summary>The id of the run that owes the turn; empty until the run numbers it.</summary>
+	public string Run { get; set; } = "";
+
 	/// <summary>An ordinary prompt within the run's current stage.</summary>
 	public static WorkflowKickoff Prompt(string text) =>
 		new() { Id = 0, Conversation = null, Continues = false, Renews = null, Text = text, Command = "", Opens = "" };

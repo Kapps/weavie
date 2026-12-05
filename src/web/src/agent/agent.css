@@ -5,7 +5,6 @@
 }
 
 .agent-body-wrap {
-  container: transcript / size;
   position: relative;
   display: flex;
   flex: 1 1 0;
@@ -117,28 +116,26 @@
 }
 
 /* In a short transcript the navigation and a card header can occupy the same row. Give them separate columns. */
-@container transcript (max-height: 100px) {
-  .agent-scroll-nav {
-    position: static;
-    flex: none;
-    justify-content: space-between;
-    opacity: 1;
-  }
+.agent-scroll-nav-short:has(button) {
+  position: static;
+  flex: none;
+  justify-content: space-between;
+  opacity: 1;
+}
 
-  .agent-scroll-nav-button {
-    pointer-events: auto;
-  }
+.agent-scroll-nav-short .agent-scroll-nav-button {
+  pointer-events: auto;
+}
 
-  .agent-scroll-nav .agent-scroll-nav-new-output {
-    width: 100%;
-    justify-content: center;
-    padding: 0;
-  }
+.agent-scroll-nav-short .agent-scroll-nav-new-output {
+  width: 100%;
+  justify-content: center;
+  padding: 0;
+}
 
-  .agent-scroll-nav-new-output > span {
-    position: absolute;
-    clip-path: inset(50%);
-  }
+.agent-scroll-nav-short :where(.agent-scroll-nav-new-output) > span {
+  position: absolute;
+  clip-path: inset(50%);
 }
 
 .agent-body {

@@ -9,8 +9,8 @@ using Weavie.Core.Processes;
 namespace Weavie.AgentClientProtocol;
 
 /// <summary>
-/// The JSON-RPC transport for one transient ACP process: launched once, never restarted, and killed as a tree on
-/// disposal. Owners decide how agent requests and notifications are answered.
+/// The JSON-RPC transport for one transient ACP process. Its process group ends with it so descendants release
+/// the pipes. Owners decide how agent requests and notifications are answered.
 /// </summary>
 internal sealed partial class AcpTransientConnection : IAsyncDisposable {
 	private const int StderrTailLines = 12;
@@ -52,7 +52,7 @@ internal sealed partial class AcpTransientConnection : IAsyncDisposable {
 		foreach (string argument in definition.Arguments) info.ArgumentList.Add(argument);
 		foreach (var entry in definition.Environment) info.Environment[entry.Key] = entry.Value;
 
-		return new AcpTransientConnection(definition, OwnedProcess.Start(info));
+		return new AcpTransientConnection(definition, OwnedProcess.StartGroup(info));
 	}
 
 	/// <summary>Stops the agent and describes <paramref name="failure"/> with the agent's own last stderr lines.</summary>

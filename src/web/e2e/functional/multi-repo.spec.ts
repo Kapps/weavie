@@ -66,7 +66,7 @@ test("a session in a second repo joins the rail, labelled by repo until it is de
       "infra",
       "Other…",
     ]);
-    expect(normalize(await repository.inputValue())).toBe(infra);
+    await expect.poll(async () => normalize(await repository.inputValue())).toBe(infra);
 
     // "From current session" branches from the session the composer was opened from, in that session's repo.
     await inbox.getByRole("combobox", { name: "Branch starting point" }).selectOption("source");

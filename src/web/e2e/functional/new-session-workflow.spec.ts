@@ -314,6 +314,7 @@ test("session controls align with inset icons that preserve native input on desk
       inbox.getByRole("textbox", { name: "Branch for the new session" }),
       workflow,
     ]) {
+      await expect(control).toBeEnabled();
       const point = await control
         .locator("..")
         .locator(".session-composer-control-icon")

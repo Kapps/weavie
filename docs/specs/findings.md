@@ -37,7 +37,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   Finding have no binding outside a focused card. Every button's tooltip shows the binding in force.
 - **Touch.** A one-finger sideways swipe on a card steps its findings: leftward to the next, rightward to the
   previous. The card's title and body follow the finger with the neighbouring finding beside them, and on
-  release slide the rest of the way, or back when the finger travelled under 48px. At the first or last finding
+  release slide the rest of the way, the card taking the new finding's height as it lands, or back when the
+  finger travelled under 48px. The card keeps its height while the finger is down. At the first or last finding
   the content gives a third of the travel and springs back. With motion reduced the release does not slide. A
   drag that sets off vertically scrolls the pane, as does a touch that lands while the pane is still coasting. A
   swipe that starts in a table or other part that scrolls sideways, in a text field, or in the strip at either

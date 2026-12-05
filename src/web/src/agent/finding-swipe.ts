@@ -17,21 +17,30 @@ export interface FindingPager {
 
 /**
  * A one-finger sideways swipe on `card` steps its findings, leftward to the next and rightward to the previous. The
- * card's tracks follow the finger with the neighbouring finding beside them, and slide the rest of the way on release.
+ * card's tracks follow the finger with the neighbouring finding beside them, and on release slide the rest of the way,
+ * taking the height of the finding they land on.
  */
 export function installFindingSwipe(card: HTMLElement, pager: FindingPager): void {
   let side: SwipeSide = 1;
   let beside = false;
   let offset = 0;
+  let width = 0;
   let finish: (() => void) | null = null;
 
+  let tracks: HTMLElement[] = [];
   const settle = (to: SwipeSide | 0): void => {
-    const slides = [...card.querySelectorAll(".agent-finding-track")].map((track) =>
-      track.animate(
-        { transform: [`translateX(${offset}px)`, `translateX(${-to * card.clientWidth}px)`] },
+    const slides = tracks.map((track) => {
+      // The card takes the height of the finding it lands on as it slides, so nothing jumps when it steps.
+      const landing = track.querySelector<HTMLElement>(":scope > .agent-finding-page[data-side]");
+      const height = to !== 0 && landing !== null ? landing.offsetHeight : track.offsetHeight;
+      return track.animate(
+        {
+          transform: [`translateX(${offset}px)`, `translateX(${-to * width}px)`],
+          height: [`${track.offsetHeight}px`, `${height}px`],
+        },
         { duration: reducedMotion() ? 0 : SETTLE_MS, easing: "ease-out", fill: "forwards" },
-      ),
-    );
+      );
+    });
     const done = (): void => {
       if (finish !== done) return;
       finish = null;
@@ -49,9 +58,11 @@ export function installFindingSwipe(card: HTMLElement, pager: FindingPager): voi
         finish?.();
         side = toward;
         beside = pager.peek(toward);
+        tracks = [...card.querySelectorAll<HTMLElement>(".agent-finding-track")];
         card.dataset.swiping = "";
         // The title and the body are different widths; their pages sit one card apart, so they move as a sheet.
-        card.style.setProperty("--finding-page", `${card.clientWidth}px`);
+        width = card.clientWidth;
+        card.style.setProperty("--finding-page", `${width}px`);
         return true;
       },
       move(travel) {

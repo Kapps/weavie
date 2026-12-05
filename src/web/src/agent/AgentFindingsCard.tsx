@@ -204,7 +204,7 @@ export function AgentFindingsCard(props: {
       }
       class="agent-entry agent-finding"
       collapsed={false}
-      headOnly={body(row()) === undefined}
+      headOnly={pages().every((member) => body(member) === undefined)}
       expandable={false}
       wrapLabel={true}
       meta={
@@ -257,7 +257,12 @@ export function AgentFindingsCard(props: {
         element.tabIndex = 0;
         element.addEventListener("keydown", onKeyDown);
         installFindingSwipe(element, {
-          peek: (side) => setPeek(side) !== undefined && rows()[index() + side] !== undefined,
+          peek(side) {
+            // The card changes height as it lands on its neighbour; the reader keeps its top where it is.
+            context?.read();
+            setPeek(side);
+            return rows()[index() + side] !== undefined;
+          },
           settle: (side) =>
             batch(() => {
               if (side !== 0) show(index() + side);

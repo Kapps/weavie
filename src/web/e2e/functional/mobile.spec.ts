@@ -623,6 +623,8 @@ test("a sideways swipe on a findings card steps it and leaves scrolling alone", 
   const beside = card.locator(".agent-finding-page[inert] .agent-finding-title");
   const left = async (locator: Locator) => (await locator.boundingBox())!.x;
   const rest = await left(title);
+  const frame = async () => (await card.boundingBox())!;
+  const whole = await frame();
   await held("touchStart", 0, 0);
   await held("touchMove", -20, 0);
   await held("touchMove", -100, 0);
@@ -631,11 +633,14 @@ test("a sideways swipe on a findings card steps it and leaves scrolling alone", 
   expect(await left(beside)).toBe(
     rest - 100 + (await card.evaluate((element) => element.clientWidth)),
   );
+  // Nothing moves up or down under a finger that is held.
+  expect(await frame()).toEqual(whole);
   await held("touchMove", -30, 0);
   await held("touchEnd", -30, 0);
   await expect(beside).toHaveCount(0);
   await expect(title).toHaveText("Finding one");
   expect(await left(title)).toBe(rest);
+  expect(await frame()).toEqual(whole);
 
   // A swipe that starts on a row steps the card and does not press the row.
   await swipe(row, -120);

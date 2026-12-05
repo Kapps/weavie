@@ -1,53 +1,69 @@
 // The "+" shown in the glyph margin of the hovered line when that line can take a PR comment; clicking it opens
 // the line's comment box, as the Comment on Line command does.
 
+import { type Accessor, createEffect, onCleanup } from "solid-js";
 import { keyHint } from "../../commands/key-hint";
+import { findCommand } from "../../commands/registry";
 import { CommandIds } from "../../commands/types";
 import { monaco } from "../monaco-setup";
 
-const CLASS = "weavie-pr-comment-add";
+const SHOWN = "weavie-pr-comment-add";
+const IDLE = "weavie-pr-comment-add-idle";
+// Pointer positions Monaco reports for a view zone (a deleted row, a card) belong to a neighbouring line.
+const ZONES = new Set([
+  monaco.editor.MouseTargetType.CONTENT_VIEW_ZONE,
+  monaco.editor.MouseTargetType.GUTTER_VIEW_ZONE,
+]);
 
+/** Runs inside the caller's reactive root; the mark lives while `enabled` holds. */
 export function createCommentGutter(
   editor: monaco.editor.IStandaloneCodeEditor,
+  enabled: Accessor<boolean>,
   commentable: (line: number) => boolean,
   comment: (line: number) => void,
-): () => void {
+): void {
+  // The mark is never removed while enabled, only hidden, so its persisted lane keeps the "+" beside other glyph
+  // marks (review hints) without the gutter resizing as the pointer moves.
   const mark = editor.createDecorationsCollection();
-  let shown: number | null = null;
-  const show = (line: number | null): void => {
-    if (line === shown) return;
-    shown = line;
-    mark.set(
-      line === null
-        ? []
-        : [{ range: new monaco.Range(line, 1, line, 1), options: { glyphMarginClassName: CLASS } }],
-    );
+  let shown = false;
+  const place = (line: number, show: boolean): void => {
+    shown = show;
+    const title = findCommand(CommandIds.prComment)!.title;
+    mark.set([
+      {
+        range: new monaco.Range(line, 1, line, 1),
+        options: {
+          glyphMarginClassName: show ? SHOWN : IDLE,
+          glyphMargin: { position: monaco.editor.GlyphMarginLane.Left, persistLane: true },
+          glyphMarginHoverMessage: show
+            ? { value: `${title}${keyHint(CommandIds.prComment)}` }
+            : null,
+          stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+        },
+      },
+    ]);
   };
-  // A line whose glyph cell already holds a mark (a review hint) keeps it; the "+" would cover it.
-  const free = (line: number): boolean =>
-    !(editor.getLineDecorations(line) ?? []).some(
-      (decoration) =>
-        decoration.options.glyphMarginClassName != null &&
-        !decoration.options.glyphMarginClassName.includes(CLASS),
-    );
-  const onAdd = (event: monaco.editor.IEditorMouseEvent): boolean =>
-    event.target.element?.classList.contains(CLASS) === true;
-  const subscriptions = [
-    editor.onMouseMove((event) => {
-      const line = event.target.position?.lineNumber ?? null;
-      show(line !== null && commentable(line) && free(line) ? line : null);
-      if (onAdd(event))
-        event.target.element!.title = `Comment on Line${keyHint(CommandIds.prComment)}`;
-    }),
-    editor.onMouseLeave(() => show(null)),
-    editor.onMouseDown((event) => {
-      if (shown === null || !onAdd(event)) return;
-      event.event.preventDefault();
-      comment(shown);
-    }),
-  ];
-  return () => {
-    for (const subscription of subscriptions) subscription.dispose();
-    mark.clear();
-  };
+  const line = (): number => mark.getRange(0)?.startLineNumber ?? 1;
+  createEffect(() => {
+    if (!enabled()) return;
+    place(1, false);
+    const subscriptions = [
+      editor.onMouseMove((event) => {
+        const target = event.target.position?.lineNumber;
+        const show = target !== undefined && !ZONES.has(event.target.type) && commentable(target);
+        if (show !== shown || (show && target !== line())) place(target ?? line(), show);
+      }),
+      editor.onMouseLeave(() => shown && place(line(), false)),
+      editor.onMouseDown((event) => {
+        if (!shown || event.target.element?.classList.contains(SHOWN) !== true) return;
+        event.event.preventDefault();
+        comment(line());
+      }),
+    ];
+    onCleanup(() => {
+      for (const subscription of subscriptions) subscription.dispose();
+      mark.clear();
+      shown = false;
+    });
+  });
 }

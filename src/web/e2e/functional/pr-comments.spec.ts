@@ -181,16 +181,22 @@ test("commenting on a thread's line while threads are hidden shows them and repl
   await expect(page.locator(".weavie-pr-card-draft")).toHaveCount(0);
 });
 
-test("the gutter + on a hovered line opens its comment box, and the shortcut does too", async ({
+test("the gutter + opens a hovered line's comment box, never for a deleted row, and the shortcut does too", async ({
   page,
 }) => {
   await openCommentedFile(page);
-  const line5 = page.locator(".monaco-editor .view-line", { hasText: 'greet("pull request")' });
-  await line5.hover();
   const add = page.locator(".weavie-pr-comment-add");
+  // A deleted row reports the line below it, which the + must not claim. The zone sits under Monaco's line
+  // layer, so the pointer goes to its box rather than the element.
+  const removed = await page.locator(".weavie-inline-removed").first().boundingBox();
+  await page.mouse.move((removed?.x ?? 0) + 40, (removed?.y ?? 0) + (removed?.height ?? 0) / 2);
+  await expect(add).toHaveCount(0);
+  await page.locator(".monaco-editor .view-line", { hasText: 'greet("pull request")' }).hover();
   await expect(add).toHaveCount(1);
   await add.hover();
-  await expect(add).toHaveAttribute("title", /^Comment on Line \(.+\)$/);
+  await expect(page.locator(".monaco-hover:visible")).toContainText(
+    /Comment on Line \(Pull Request\) \(.+\)/,
+  );
   await add.click();
   const input = page.locator(".weavie-pr-card-draft .weavie-pr-composer-input");
   await expect(input).toBeFocused();

@@ -55,6 +55,10 @@ visible code width instead of the longest line.
 | `weavie.pullRequest.cancelComment` — closes the box; its draft is kept for reopening | `Escape` | `prCommentFocused` |
 | `weavie.pullRequest.toggleComments` — hide/show inline threads and their stepping (flips `editor.reviewComments`) | — | — |
 
+Hovering a line that can take a comment shows a "+" in the glyph margin that runs the same action as
+`weavie.pullRequest.comment` for that line (`editor/pr-comments/comment-gutter.ts`). Its decoration persists a lane of
+its own, so it sits beside a review hint's mark and the gutter never resizes as the pointer moves.
+
 Threads are stepped through with review hints by Next/Previous Comment or Hint (`$mod+alt+]` / `$mod+alt+[`), across
 files; see [review-points-of-interest](review-points-of-interest/design.md). A thread resolved on the forge (read,
 never written) starts collapsed with a Resolved badge.

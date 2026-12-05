@@ -333,6 +333,15 @@ test.describe("PR review", () => {
       .locator(".weavie-hint-pill")
       .evaluate((el) => el.getBoundingClientRect().left);
     expect(pillLeft).toBeGreaterThanOrEqual(keepRight);
+    // The comment + sits in its own lane beside the hint's mark, and showing it never resizes the gutter.
+    const mark = review.locator(".weavie-hint-mark");
+    const markBox = await mark.boundingBox();
+    await page.locator(".view-line", { hasText: 'greet("pull request")' }).hover();
+    const add = review.locator(".weavie-pr-comment-add");
+    await expect(add).toBeVisible();
+    const addBox = await add.boundingBox();
+    expect((addBox?.x ?? 0) + (addBox?.width ?? 0)).toBeLessThanOrEqual(markBox?.x ?? 0);
+    expect(await mark.boundingBox()).toEqual(markBox);
     // With the cursor on the line, its blame annotation can't push the row off screen.
     await page
       .locator(".view-line", { hasText: 'greet("pull request")' })

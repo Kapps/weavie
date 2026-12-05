@@ -42,6 +42,9 @@ public sealed partial class HostCore {
 		runner.Changed += () => _workflowDocuments.Bind(session.WorkspaceRoot, session.WorkflowDocumentsDirectory);
 		runner.Changed += Publish;
 		session.Status.Changed += _ => Publish();
+		var rail = new Lock();
+		runner.Changed += () => PublishRail(session, rail);
+		PublishRail(session, rail);
 	}
 
 	private static int Question(JsonElement args) =>

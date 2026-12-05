@@ -384,6 +384,52 @@ public sealed class HostCoreWorkflowTests {
 		Assert.Equal(("Wrote the draft.", 1), (draft.GetProperty("outcome").GetString(), draft.GetProperty("visit").GetInt32()));
 	}
 
+	private static string[] RailRows(TestHost host, HostSession session) => [.. host.Bridge.PostedEvents(session.Address, "agent", "pane")
+		.Where(message => message.GetProperty("type").GetString() is "workflow-run" or "workflow-visit")
+		.Select(message => message.GetProperty("type").GetString() == "workflow-run"
+			? $"run:{message.GetProperty("run").GetProperty("state").GetString()}"
+			: $"{message.GetProperty("visit").GetProperty("stage").GetString()}:{message.GetProperty("visit").GetProperty("state").GetString()}")];
+
+	[Fact]
+	public async Task TheRunKeepsARowForItselfAndEachVisitInTheConversationAndAReloadAddsNone() {
+		await using var host = await StartAsync(new DecisionStub("yes", 0.9));
+		Assert.True((await host.CreateSessionAsync(new NewSessionRequest { Branch = "wf", Base = "main", AgentProviderId = "structured" })).Ok);
+		var session = host.Session("wf");
+		Assert.True((await host.InvokeCommandAsync("wf", CoreCommands.WorkflowRun, new { workflow = "flow" }, CancellationToken.None)).Ok);
+		await WaitForEchoAsync(host, session, "write the draft");
+		await Eventually(() => RailRows(host, session).Length == 2);
+		Assert.Equal(["run:running", "draft:running"], RailRows(host, session));
+
+		session.Workflow.CompleteStage(Json("""{"note":"v1"}"""), "Wrote it.");
+		session.Workflow.Answer(session.Workflow.Current!.Id, session.Workflow.Current.Asked!.Id, "approve", "");
+		await WaitForEchoAsync(host, session, "polish v1");
+		await Eventually(() => RailRows(host, session).Contains("polish:running"));
+		Assert.Equal(["run:running", "draft:running", "run:needsYou", "draft:asking", "run:running", "draft:done", "polish:running"],
+			RailRows(host, session));
+		var visit = host.Bridge.PostedEvents(session.Address, "agent", "pane").Last(message => message.GetProperty("type").GetString() == "workflow-visit"
+			&& message.GetProperty("visit").GetProperty("stage").GetString() == "draft");
+		Assert.Equal((session.Workflow.Current!.Id, 1, "Wrote it.", $"visit:{session.Workflow.Current.Id}/1"), (
+			visit.GetProperty("visit").GetProperty("run").GetString(), visit.GetProperty("visit").GetProperty("id").GetInt32(),
+			visit.GetProperty("visit").GetProperty("summary").GetString(), visit.GetProperty("itemId").GetString()));
+
+		var journal = session.Agent.Output.View("structured", null).Rows.Where(row => row.Type is "workflow-run" or "workflow-visit").ToList();
+		Assert.Equal(["run:", "visit:"], journal.Select(row => row.ItemId!.Split(':')[0] + ":").Distinct());
+		Assert.Equal(3, journal.Count);
+
+		Assert.True((await host.UnloadSessionAsync("wf")).Ok);
+		Assert.True((await host.CreateSessionAsync(new NewSessionRequest { Branch = "wf", Existing = true, AgentProviderId = "structured" })).Ok);
+		var reloaded = await WaitForSessionAsync(host, "wf");
+		await WaitForRunLineAsync(host, reloaded, line => line?.GetProperty("stage").GetString() == "polish");
+		await Task.Delay(200);
+		Assert.Equal(3, reloaded.Agent.Output.View("structured", null).Rows.Count(row => row.Type is "workflow-run" or "workflow-visit"));
+		Assert.Empty(RailRows(host, reloaded));
+
+		reloaded.Workflow.CompleteStage(Json("{}"), "Polished.");
+		await Eventually(() => RailRows(host, reloaded).Contains("run:done"));
+		Assert.DoesNotContain("draft:done", RailRows(host, reloaded));
+		Assert.Contains("polish:done", RailRows(host, reloaded));
+	}
+
 	internal static async Task<HostSession> WaitForSessionAsync(TestHost host, string slot) {
 		await Eventually(() => host.Core.SessionForTest(slot) is not null);
 		return host.Session(slot);

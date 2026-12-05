@@ -103,6 +103,15 @@ public interface IStructuredAgentSideConversations {
 	void StopAside(string conversationId);
 }
 
+/// <summary>The rows a workflow run keeps in a structured agent session's own conversation.</summary>
+public interface IStructuredAgentWorkflowRail {
+	/// <summary>
+	/// Records each of <paramref name="run"/>'s rows (see <see cref="AgentWorkflowRail"/>) that differs from the one the
+	/// session's conversation already holds under its item id.
+	/// </summary>
+	void RecordWorkflow(Weavie.Workflows.WorkflowRun run);
+}
+
 /// <summary>The code a structured agent session's walkthroughs recorded.</summary>
 public interface IStructuredAgentWalkthroughs {
 	/// <summary>The copy <paramref name="hash"/> names, as walkthrough <paramref name="blockId"/> recorded it.</summary>

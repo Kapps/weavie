@@ -151,6 +151,37 @@ export type AgentTurnOrigin =
       purpose: "stage" | "revise" | "question" | "summary" | "notice";
     };
 
+/** A workflow run's title row in the session's conversation; times are Unix ms, images are file paths. */
+export interface AgentWorkflowRunRow {
+  id: string;
+  workflow: string;
+  state: "running" | "needsYou" | "paused" | "done" | "cancelled";
+  startedAtMs: number;
+  endedAtMs: number | null;
+  prompt: string;
+  images: string[];
+}
+
+/** One visit of a run: a pass through a stage, group, task list or task; `parent` is 0 at the top level. */
+export interface AgentWorkflowVisitRow {
+  run: string;
+  id: number;
+  parent: number;
+  stage: string;
+  kind: "work" | "group" | "list" | "task";
+  task: number;
+  item: string;
+  pass: number;
+  state: "deciding" | "running" | "asking" | "paused" | "done" | "skipped" | "left" | "cancelled";
+  summary: string;
+  reason: string;
+  role: string | null;
+  ownConversation: boolean;
+  startedAtMs: number;
+  endedAtMs: number | null;
+  attempts: number;
+}
+
 export interface AgentPaneUpdate {
   type: string;
   providerId: string;
@@ -190,6 +221,10 @@ export interface AgentPaneUpdate {
   anchor?: AgentAnchor | null;
   /** Who sent a submitted prompt, when the user did not type it. */
   origin?: AgentTurnOrigin | null;
+  /** The workflow run a `workflow-run` row shows. */
+  run?: AgentWorkflowRunRow | null;
+  /** The workflow visit a `workflow-visit` row shows. */
+  visit?: AgentWorkflowVisitRow | null;
 }
 
 /** Block fields the host leaves out arrive as `null`. */

@@ -34,17 +34,21 @@ export function trackSidewaysDrag(drag: SidewaysDrag) {
     side = null;
     if (begun) drag.end(false);
   };
-  /** The finger moved; `free` unless another finger is down or the browser has the drag. True while the drag owns it. */
-  const move = (point: Point, free: boolean): boolean => {
+  /**
+   * The finger moved, `alone` unless another finger is down; a move that is not `cancelable` is one the browser
+   * already scrolls with. True while the drag owns the finger.
+   */
+  const move = (point: Point, alone: boolean, cancelable: boolean): boolean => {
     if (origin === null) return false;
-    if (!free) {
+    const dx = point.x - origin.x;
+    const dy = point.y - origin.y;
+    const setsOff = side === null && Math.max(Math.abs(dx), Math.abs(dy)) >= SWIPE_INTENT_DISTANCE;
+    if (!alone || ((side !== null || setsOff) && !cancelable)) {
       cancel();
       return false;
     }
-    const dx = point.x - origin.x;
-    const dy = point.y - origin.y;
     if (side === null) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_INTENT_DISTANCE) return false;
+      if (!setsOff) return false;
       const toward = dx < 0 ? 1 : -1;
       if (Math.abs(dx) <= Math.abs(dy) * HORIZONTAL_DOMINANCE || !drag.start(toward)) {
         origin = null;
@@ -65,7 +69,7 @@ export function trackSidewaysDrag(drag: SidewaysDrag) {
     /** The finger lifted at `point`. */
     up(point: Point): void {
       const from = origin;
-      if (from === null || !move(point, true)) {
+      if (from === null || !move(point, true, true)) {
         origin = null;
         return;
       }
@@ -102,7 +106,7 @@ export function sidewaysTouchDrag(
     touchmove(event: TouchEvent): void {
       const touch = event.touches[0];
       if (touch === undefined) return;
-      if (tracker.move(at(touch), event.touches.length === 1 && event.cancelable))
+      if (tracker.move(at(touch), event.touches.length === 1, event.cancelable))
         event.preventDefault();
     },
     touchend(event: TouchEvent): void {

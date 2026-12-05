@@ -146,7 +146,11 @@ export function AgentFindingsCard(props: {
       return;
     const from = event.target as HTMLElement;
     if (from !== card && !from.matches("[data-finding-point]")) return;
-    const points = [...card!.querySelectorAll<HTMLElement>("[data-finding-point]")];
+    const points = [
+      ...card!.querySelectorAll<HTMLElement>(
+        ".agent-finding-page:not([inert]) [data-finding-point]",
+      ),
+    ];
     const at = points.indexOf(from);
     const next = points[event.key === "ArrowDown" ? at + 1 : at < 0 ? points.length - 1 : at - 1];
     if (next === undefined) return;
@@ -175,7 +179,7 @@ export function AgentFindingsCard(props: {
                   </span>
                   <span class="agent-finding-id">{(member.findingUpdate ?? member.block)?.id}</span>
                   <Show when={rows().length > 1}>
-                    <span class="agent-finding-count" aria-live="polite">
+                    <span class="agent-finding-count" aria-hidden="true">
                       {rows().indexOf(member) + 1} of {rows().length}
                     </span>
                   </Show>

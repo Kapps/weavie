@@ -71,5 +71,5 @@ export function installFindingSwipe(card: HTMLElement, pager: FindingPager): voi
       !pressSpent() && target.closest(TEXT_FIELDS) === null && !scrollsSideways(target, card),
   );
   for (const [type, listener] of Object.entries(listeners))
-    card.addEventListener(type, listener as EventListener, { passive: false });
+    card.addEventListener(type, listener as EventListener, { passive: type !== "touchmove" });
 }

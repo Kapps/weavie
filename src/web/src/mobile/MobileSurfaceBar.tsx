@@ -58,7 +58,7 @@ export function MobileSurfaceBar(props: {
           event.target.setPointerCapture(event.pointerId);
         }
       }}
-      onPointerMove={(event) => drag.move(at(event), true)}
+      onPointerMove={(event) => drag.move(at(event), true, true)}
       onPointerUp={(event) => drag.up(at(event))}
       onPointerCancel={drag.cancel}
     >

@@ -38,6 +38,10 @@ export function AgentFindingSteps(props: {
   const unseen = (at: number) => unseenFindingRow(props.session, props.entry, at);
   return (
     <Show when={rows().length > 1}>
+      {/* The count each page shows is drawn again with its page; a reader hears it change here. */}
+      <span class="agent-finding-count-said" aria-live="polite">
+        {props.index + 1} of {rows().length}
+      </span>
       <span class="agent-finding-dots">
         <For each={rows()}>
           {(member, at) => (

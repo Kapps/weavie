@@ -17,6 +17,7 @@
 # Models past the large-file threshold stay unwrapped but honour hidden areas (collapsed review context), and
 # warn that tokenization is off once per model rather than once per editor.
 # The TextMate worker stops tokenizing a model disposed while its first tokenize pass awaits a lazy import.
+# xterm refreshes cached links when the hovered row is repainted. Its patch includes the published JS and source maps.
 # vscode-languageclient converts nested LSP commands through Weavie's exact-client aliases;
 # see docs/specs/lsp-over-bridge.md.
 allowBuilds:
@@ -28,4 +29,5 @@ overrides:
 patchedDependencies:
   '@codingame/monaco-vscode-api@36.2.7': patches/@codingame__monaco-vscode-api@36.2.7.patch
   '@codingame/monaco-vscode-textmate-service-override@36.2.7': patches/@codingame__monaco-vscode-textmate-service-override@36.2.7.patch
+  '@xterm/xterm@6.1.0-beta.288': patches/@xterm__xterm@6.1.0-beta.288.patch
   vscode-languageclient@9.0.1: patches/vscode-languageclient@9.0.1.patch

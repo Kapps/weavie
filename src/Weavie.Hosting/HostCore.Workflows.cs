@@ -44,6 +44,8 @@ public sealed partial class HostCore {
 		session.Status.Changed += _ => Publish();
 		var rail = new Lock();
 		runner.Changed += () => PublishRail(session, rail);
+		// A rewind or /clear cuts the conversation's rows but never the run, so the rows it cut are recorded again.
+		session.Agent.Session.HistoryCut += _ => PublishRail(session, rail);
 		PublishRail(session, rail);
 	}
 

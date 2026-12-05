@@ -68,8 +68,19 @@ Acceptance: Core adapter test for the origin mapping; an ACP test that a stage t
 - R3.5 A stage's own conversation is marked as a workflow conversation, so the client does not draw it as a card.
 - R3.6 The terminal Claude pane has no journal; nothing is published there.
 
+- R3.7 A rewind or `/clear` cuts the session's conversation but never the run:
+
+| Cut | The run | Its rows |
+| --- | --- | --- |
+| Rewind | Unchanged at its stage. Every stage conversation is closed, so a stage running in its own conversation pauses as having lost it; a stage in the session's conversation carries on. | Rows after the cut are removed with it, then recorded again after the kept history. |
+| `/clear` | Unchanged at its stage. Stage conversations end, so a stage in its own conversation pauses; a stage in the session's conversation carries on with an agent that no longer remembers it. | All rows are removed with the history, then recorded again at the start of the new conversation. |
+
+  A stage's own rows (its prompts, replies and work) that a cut removes are gone for good; its visit row stays, with its
+  outcome.
+
 Acceptance: Hosting tests assert the rows and their order for a two-stage run, that reload appends nothing, and the
-conversation marker's category.
+conversation marker's category. Hosting tests assert R3.7 for a rewind and a `/clear`
+with a stage in the session's conversation, and a `/clear` with a stage in its own conversation.
 
 ## R4 What a stage owns (client projection)
 

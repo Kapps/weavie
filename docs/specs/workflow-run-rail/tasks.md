@@ -38,7 +38,7 @@ Each task is testable on its own. Host and wire tasks come before the client tas
   `AgentPaneMessages.test.ts`. (R4)
 - [x] 14. `composeRail`: folding, nesting depth, splicing an opened or current own-conversation stage, recomputed
   indexes. Test: `AgentWorkflowRail.test.ts`. (R5.5, R5.8, R5.10, R5.11, R5.14)
-- [ ] 15. Wire the composed transcript into the pane model; stop drawing workflow conversations as cards; point the
+- [x] 15. Wire the composed transcript into the pane model; stop drawing workflow conversations as cards; point the
   working line at the stage row. Test: model tests. (R5.12, R5.13, R9)
 - [ ] 16. Title row and stage row components with the rail line, marks, skipped and reason states. Test: first cases
   of `e2e/functional/workflow-run-rail.spec.ts`. (R5.1 to R5.7)

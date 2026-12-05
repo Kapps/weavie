@@ -41,7 +41,12 @@ const prompt: AgentPaneUpdate[] = [
 ];
 function fixture() {
   const [display, setDisplay] = createSignal<ProgressDisplay>("folded");
-  const model = createAgentPaneModel({} as ClientSession, () => "collapsed", display);
+  const model = createAgentPaneModel(
+    {} as ClientSession,
+    () => "collapsed",
+    display,
+    () => true,
+  );
   let flush = () => {};
   const accumulator = new AgentPaneAccumulator((callback) => {
     flush = callback;

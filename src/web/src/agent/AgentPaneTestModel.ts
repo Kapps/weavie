@@ -16,6 +16,7 @@ export function createTestAgentPaneModel(session: ClientSession) {
     session,
     () => "all",
     () => "all",
+    () => true,
   );
   const publish = (messages: AgentPaneUpdate[], changes: AgentPaneUpdate[]): void => {
     const rows = new AgentPaneConversationRows(messages);
@@ -46,6 +47,7 @@ function projectTestConversations(
       {} as ClientSession,
       () => "all",
       () => "all",
+      () => true,
     );
     let flush = () => {};
     const accumulator = new AgentPaneAccumulator((callback) => {

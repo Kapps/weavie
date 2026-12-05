@@ -40,6 +40,7 @@ function fixture(history: number, siblings: number) {
     {} as ClientSession,
     () => "all",
     () => "all",
+    () => true,
   );
   const accumulator = new AgentPaneAccumulator((callback) => {
     flush = callback;
@@ -193,6 +194,7 @@ describe("conversation projection locality", () => {
         {} as ClientSession,
         () => "all",
         () => "all",
+        () => true,
       );
       const accumulator = new AgentPaneAccumulator((callback) => {
         flush = callback;
@@ -235,6 +237,7 @@ describe("conversation projection locality", () => {
         {} as ClientSession,
         () => "all",
         () => "all",
+        () => true,
       );
       const seen: Array<string | undefined> = [];
       createComputed(() => seen.push(model.conversation("child")?.id));

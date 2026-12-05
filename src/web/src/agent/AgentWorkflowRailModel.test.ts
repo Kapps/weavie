@@ -1,0 +1,171 @@
+import { createRoot, createSignal } from "solid-js";
+import { describe, expect, it, vi } from "vitest";
+import type { AgentPaneUpdate, ClientSession } from "../bridge";
+import { AgentPaneAccumulator } from "./AgentPaneAccumulator";
+import { createAgentPaneModel } from "./AgentPaneModel";
+
+vi.mock(
+  "solid-js",
+  async () => await vi.importActual<typeof import("solid-js")>("solid-js/dist/solid.js"),
+);
+vi.mock("../bridge", () => ({ registerSessionFeature: () => () => {} }));
+
+const visit = (
+  id: number,
+  stage: string,
+  state: string,
+  ownConversation: boolean,
+): AgentPaneUpdate => ({
+  type: "workflow-visit",
+  providerId: "acp",
+  itemId: `visit:r-1/${id}`,
+  visit: {
+    run: "r-1",
+    id,
+    parent: 0,
+    stage,
+    kind: "work",
+    task: 0,
+    item: "",
+    pass: 1,
+    state: state as "done",
+    summary: "",
+    reason: "",
+    role: null,
+    ownConversation,
+    startedAtMs: 0,
+    endedAtMs: null,
+    attempts: 0,
+  },
+});
+const kickoff = (conversationId: string | null, visitId: number): AgentPaneUpdate => ({
+  type: "user-message",
+  providerId: "acp",
+  conversationId,
+  threadId: conversationId ?? "main",
+  turnId: "1",
+  itemId: `kickoff-${visitId}`,
+  text: "do the stage",
+  origin: { kind: "workflow", run: "r-1", visit: visitId, purpose: "stage" },
+});
+const reply = (conversationId: string | null, text: string): AgentPaneUpdate => ({
+  type: "item-completed",
+  providerId: "acp",
+  conversationId,
+  threadId: conversationId ?? "main",
+  turnId: "1",
+  itemId: `reply-${text}`,
+  itemType: "agentMessage",
+  text,
+});
+const stageConversation = {
+  conversationId: "stage-2",
+  isPrimaryThread: false,
+  threadId: "stage-2",
+} as const;
+
+function fixture() {
+  const [fold, setFold] = createSignal(true);
+  const model = createAgentPaneModel(
+    {} as ClientSession,
+    () => "all",
+    () => "all",
+    fold,
+  );
+  let flush = () => {};
+  const accumulator = new AgentPaneAccumulator((callback) => {
+    flush = callback;
+  });
+  accumulator.ingestBatch(
+    "pane",
+    [
+      {
+        type: "workflow-run",
+        providerId: "acp",
+        itemId: "run:r-1",
+        run: {
+          id: "r-1",
+          workflow: "basic-task",
+          state: "running",
+          startedAtMs: 0,
+          endedAtMs: null,
+          prompt: "",
+          images: [],
+        },
+      },
+      visit(1, "change", "done", false),
+      kickoff(null, 1),
+      reply(null, "changed it"),
+      {
+        type: "turn-completed",
+        providerId: "acp",
+        threadId: "main",
+        turnId: "1",
+        status: "completed",
+      },
+      visit(2, "review", "running", true),
+      {
+        type: "side-conversation-started",
+        providerId: "acp",
+        ...stageConversation,
+        summary: "review",
+        text: "review",
+        category: "workflow",
+        status: "opening",
+      },
+      {
+        type: "turn-started",
+        providerId: "acp",
+        ...stageConversation,
+        turnId: "1",
+        startedAtMs: 7,
+      },
+      kickoff("stage-2", 2),
+      reply("stage-2", "reviewing"),
+    ],
+    model.publish,
+  );
+  flush();
+  const drawn = () =>
+    model
+      .transcript()
+      .entries.map((entry) =>
+        entry.kind === "stage" ? `${entry.label}:${entry.railState}` : (entry.text ?? entry.kind),
+      );
+  return { model, drawn, setFold };
+}
+
+describe("the pane model's workflow rail", () => {
+  it("draws a stage's own conversation after its row instead of as a card, and folds a finished stage", () =>
+    createRoot((dispose) => {
+      const { drawn } = fixture();
+      expect(drawn()).toEqual(["run", "change:folded", "review:live", "reviewing"]);
+      dispose();
+    }));
+
+  it("opens a folded stage on request and folds nothing with folding off", () =>
+    createRoot((dispose) => {
+      const { model, drawn, setFold } = fixture();
+      model.setStageOpen("r-1/1", true);
+      expect(drawn()).toEqual(["run", "change:open", "changed it", "review:live", "reviewing"]);
+      expect(model.transcript().entries[2]!.railPanel).toBe(true);
+      model.setStageOpen("r-1/1", false);
+      setFold(false);
+      expect(drawn()).toEqual(["run", "change:open", "changed it", "review:live", "reviewing"]);
+      expect(model.transcript().entries[2]!.railPanel).toBeUndefined();
+      dispose();
+    }));
+
+  it("names the working stage's row on the working line", () =>
+    createRoot((dispose) => {
+      const { model } = fixture();
+      const review = model.transcript().entries.find((entry) => entry.label === "review")!;
+      expect(model.working()).toEqual({
+        card: "review",
+        entryId: review.id,
+        pending: null,
+        startedAt: 7,
+      });
+      dispose();
+    }));
+});

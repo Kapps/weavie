@@ -22,7 +22,10 @@ import type {
   AgentTranscriptSnapshot,
 } from "./AgentPaneTranscriptTypes";
 import type { ThoughtDisplay } from "./AgentThoughtPresentation";
+import { sameItems } from "./AgentTranscriptSnapshot";
 import type { ProgressDisplay } from "./AgentUpdatePresentation";
+import { visitKey } from "./AgentWorkflowExtents";
+import { composeRail, foldableStages } from "./AgentWorkflowRail";
 import type { CollapsibleCard } from "./agent-cards";
 import { type AgentPlanIdentity, latestCompletedPlan } from "./agent-plan";
 import { createCardPresses } from "./card-presses";
@@ -80,6 +83,8 @@ export interface AgentPaneModel {
   collapsed(entry: AgentTranscriptEntry): boolean;
   /** The live activity step with transcript item id `itemId`, in the transcript or a nested one. */
   activityStep(itemId: string): AgentActivityStep | undefined;
+  /** Opens or folds again the folded stage `visit` (`run/visit`). */
+  setStageOpen(visit: string, open: boolean): void;
 }
 
 /** A side conversation asked from a place in a walkthrough, about the text selected there. */
@@ -113,6 +118,8 @@ export function createAgentPaneModel(
   session: ClientSession,
   thoughtDisplay: Accessor<ThoughtDisplay>,
   progressDisplay: Accessor<ProgressDisplay>,
+  /** Whether a workflow run's finished stages fold to their rows. */
+  foldStages: Accessor<boolean>,
 ): MutableAgentPaneModel {
   const [cardChanges, setCardChanges] = createSignal<readonly { id: string; delta: number }[]>([]);
   const [generation, setGeneration] = createSignal(0);
@@ -139,6 +146,11 @@ export function createAgentPaneModel(
   const [working, setWorking] = createSignal<AgentWorking | null>(null, sameWork);
   const [mainWorking, setMainWorking] = createSignal<AgentWorking | null>(null, sameWork);
   const [subagents, setSubagents] = createSignal<readonly AgentTranscriptEntry[]>([]);
+  const [openedStages, setOpenedStages] = createSignal<ReadonlySet<string>>(new Set());
+  // The conversations a workflow owns, which its rail draws after their stages' rows and never as cards.
+  const [stageViews, setStageViews] = createSignal<readonly AgentConversationProjection[]>([], {
+    equals: sameItems,
+  });
   const [questions, setQuestions] = createSignal<readonly WalkthroughQuestion[]>([], {
     equals: (a, b) =>
       a.length === b.length && a.every((question, index) => question.entry === b[index]!.entry),
@@ -193,8 +205,9 @@ export function createAgentPaneModel(
     const cards = new Map<AgentPaneUpdate, AgentTranscriptEntry>();
     const indexes = [...scope.indexes];
     for (const child of scope.cards) {
-      // A question asked from a walkthrough is drawn there, never in its container's transcript.
-      if (child.marker?.anchor) continue;
+      // A question asked from a walkthrough is drawn there, never in its container's transcript, and a stage's
+      // own conversation on its run's rail.
+      if (child.marker?.anchor || isStageConversation(child)) continue;
       cards.set(child.marker!, viewFor(child).linked);
       indexes.push(child.markerIndex);
     }
@@ -276,6 +289,24 @@ export function createAgentPaneModel(
     pending: PendingRequestKind | null,
   ): AgentWorking => {
     const card = viewFor(side).card()!;
+    if (isStageConversation(side)) {
+      // A stage's own conversation is named by its stage's row on the rail.
+      const visit = viewFor(side)
+        .transcript()
+        .entries.findLast((entry) => entry.visit)?.visit;
+      const stage = transcript().entries.find(
+        (entry) =>
+          entry.workflowVisit !== undefined &&
+          visitKey(entry.workflowVisit.run, entry.workflowVisit.id) === visit,
+      );
+      if (stage !== undefined)
+        return {
+          card: stage.label,
+          entryId: stage.id,
+          pending,
+          startedAt: card.asideStartedAt ?? null,
+        };
+    }
     let row = side;
     while (row.container !== null && row.container.key !== "") row = row.container;
     return {
@@ -359,6 +390,7 @@ export function createAgentPaneModel(
         for (const scope of affected) retainRequests(scope);
       }
       source.placements.clear();
+      setStageViews([...source.conversations.values()].filter(isStageConversation).map(viewFor));
       setQuestions(
         [...source.get("").cards].flatMap((scope) =>
           scope.marker?.anchor
@@ -397,6 +429,23 @@ export function createAgentPaneModel(
     const card = isCard(entry) ? (cardOf(entry) as CollapsibleCard | null) : null;
     return (card && presses.collapsed(card)) ?? entry.asideCollapsed === true;
   };
+  // The transcript as drawn: main's, with its workflow run's rail composed over it.
+  const transcript = createMemo(() => {
+    const snapshot = main.transcript();
+    return composeRail(snapshot, {
+      folded: foldStages() ? foldableStages(snapshot.entries) : new Set(),
+      opened: openedStages(),
+      conversation: (visit) => {
+        const key = visitKey(visit.run, visit.id);
+        for (const view of stageViews()) {
+          const own = view.transcript();
+          if (own.entries.some((entry) => entry.visit === key)) return own;
+        }
+        return null;
+      },
+    });
+  });
+
   const transcriptOf = (conversationId: string | null): AgentTranscriptSnapshot | undefined =>
     conversationId === null ? main.transcript() : membership(conversationId)[0]()?.transcript();
   const expandedCards = (snapshot: AgentTranscriptSnapshot): AgentTranscriptEntry[] =>
@@ -444,7 +493,7 @@ export function createAgentPaneModel(
     session,
     working,
     mainWorking,
-    transcript: main.transcript,
+    transcript,
     turnActive: () => main.transcript().turnActive,
     pendingRequestKind: () => request()?.kind ?? null,
     keyboardRequestKey: () => request()?.key ?? null,
@@ -499,6 +548,14 @@ export function createAgentPaneModel(
       }
       return undefined;
     },
+    setStageOpen(visit, open) {
+      setOpenedStages((before) => {
+        const after = new Set(before);
+        if (open) after.add(visit);
+        else after.delete(visit);
+        return after;
+      });
+    },
     setActivityExpanded(id, expanded) {
       for (const [key, view] of views) {
         const before = view.estimatedHeight;
@@ -525,4 +582,8 @@ function countPendingLegacyImages(messages: readonly AgentPaneUpdate[]): number 
     }
   }
   return count;
+}
+
+function isStageConversation(scope: ConversationRows): boolean {
+  return scope.marker?.type === "side-conversation-started" && scope.marker.category === "workflow";
 }

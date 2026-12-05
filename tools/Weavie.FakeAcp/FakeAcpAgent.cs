@@ -440,6 +440,12 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 			text = File.ReadAllText(staged);
 			File.Delete(staged);
 		}
+		// "hold-then:<prompt>" waits for the test's release-hold, then answers <prompt>, so a test can act while it waits.
+		if (text.StartsWith("hold-then:", StringComparison.Ordinal)) {
+			string release = Path.Combine(Environment.CurrentDirectory, "release-hold");
+			while (!File.Exists(release)) await Task.Delay(10, ct).ConfigureAwait(false);
+			text = text["hold-then:".Length..];
+		}
 		foreach (string? context in AssistantContext(prompt)) {
 			File.AppendAllText(StatePath("assistant-context.log"), $"{_sessionId}:{context}{Environment.NewLine}");
 		}

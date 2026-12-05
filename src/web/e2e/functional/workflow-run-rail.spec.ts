@@ -1,5 +1,7 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { createAcpSession } from "../harness/acp-session";
+import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { answerWorkflow, workflowTool, writeWorkflowSource } from "../harness/workflows";
@@ -124,4 +126,54 @@ test("a finished stage folds to its row once the next starts, and opens on its p
   await draft.getByRole("button").click();
   await expect(draft).toHaveAttribute("data-rail-state", "folded");
   await expect(draftReply).toHaveCount(0);
+});
+
+// The first stage completes itself once the test releases it, so the reader can scroll up while it finishes.
+const HOLDING = `id: holding
+description: A stage that waits to be released, then one that keeps working.
+stages:
+  - id: draft
+    run: { prompt: 'hold-then:mcp:completeStage:{"outputs":{},"summary":"Drafted it."}' }
+  - id: ship
+    run: { prompt: Ship it }
+`;
+
+test.describe("a reader scrolled up", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test("keeps a stage that finished while they read open until they return to the bottom", async ({
+    page,
+    weavie,
+  }) => {
+    const surface = await createAcpSession(page, "workflow-hold");
+    const worktree = sessionWorktrees(weavie.workspace)[0]!;
+    await writeWorkflowSource(worktree, "holding", HOLDING);
+    await submitAcpDraft(
+      surface,
+      `say:${Array.from({ length: 40 }, (_, i) => `Earlier line ${i}.`).join("\n\n")}`,
+    );
+    await expect(
+      surface.locator(".agent-tone-assistant", { hasText: "Earlier line 39." }),
+    ).toBeVisible();
+    await workflowTool(surface, "runCommand", {
+      id: "weavie.workflow.run",
+      args: { workflow: "holding", inputs: {} },
+    });
+    const draft = stageOf(page, surface, "draft");
+    await expect(draft).toHaveAttribute("data-rail-state", "live");
+    await surface.locator(".agent-transcript-scroller").hover();
+    await page.mouse.wheel(0, -300);
+    await expect(surface.locator(".agent-transcript-scroller")).toHaveJSProperty("scrollTop", -300);
+    await writeFile(join(worktree, "release-hold"), "");
+    await expect(surface.locator(".pane-head .pane-run")).toContainText("ship");
+
+    // Finished while the reader was up, it stays open until they return to the bottom.
+    await expect(draft).toHaveAttribute("data-rail-state", "open");
+
+    await page.mouse.wheel(0, 5000);
+    await expect(draft).toHaveAttribute("data-rail-state", "folded");
+    await expect(
+      surface.locator(".agent-virtual-row", { hasText: "completeStage: Complete." }),
+    ).toHaveCount(0);
+  });
 });

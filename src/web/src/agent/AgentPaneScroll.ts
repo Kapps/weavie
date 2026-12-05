@@ -63,6 +63,9 @@ export function createAgentPaneScroll(
     const frozen = held();
     return frozen === null ? model.transcript() : withLivePending(frozen, model.transcript());
   });
+  // A reader away from the bottom keeps every stage they can see open until they return to it.
+  createEffect(() => model.holdFolds(!following()));
+  onCleanup(() => model.holdFolds(false));
   const turnNavigable = createMemo(() => !shown().turnActive && shown().agentTurnStartId !== null);
   let position = saved?.offset ?? 0;
   let viewport = 0;

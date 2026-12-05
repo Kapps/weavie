@@ -64,7 +64,7 @@ const stageConversation = {
   threadId: "stage-2",
 } as const;
 
-function fixture() {
+function fixture(held = false) {
   const [fold, setFold] = createSignal(true);
   const model = createAgentPaneModel(
     {} as ClientSession,
@@ -72,6 +72,7 @@ function fixture() {
     () => "all",
     fold,
   );
+  model.holdFolds(held);
   let flush = () => {};
   const accumulator = new AgentPaneAccumulator((callback) => {
     flush = callback;
@@ -166,6 +167,17 @@ describe("the pane model's workflow rail", () => {
         pending: null,
         startedAt: 7,
       });
+      dispose();
+    }));
+
+  it("keeps a stage open that became foldable while the reader was away from the bottom, until they return", () =>
+    createRoot((dispose) => {
+      const { model, drawn } = fixture(true);
+      expect(drawn()).toEqual(["run", "change:open", "changed it", "review:live", "reviewing"]);
+      model.holdFolds(false);
+      expect(drawn()).toEqual(["run", "change:folded", "review:live", "reviewing"]);
+      model.holdFolds(true);
+      expect(drawn()).toEqual(["run", "change:folded", "review:live", "reviewing"]);
       dispose();
     }));
 });

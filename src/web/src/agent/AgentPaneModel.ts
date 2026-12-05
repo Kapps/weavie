@@ -85,6 +85,8 @@ export interface AgentPaneModel {
   activityStep(itemId: string): AgentActivityStep | undefined;
   /** Opens or folds again the folded stage `visit` (`run/visit`). */
   setStageOpen(visit: string, open: boolean): void;
+  /** Holds back stages that become foldable while the pane is read away from its bottom, until it follows again. */
+  holdFolds(held: boolean): void;
 }
 
 /** A side conversation asked from a place in a walkthrough, about the text selected there. */
@@ -430,10 +432,19 @@ export function createAgentPaneModel(
     return (card && presses.collapsed(card)) ?? entry.asideCollapsed === true;
   };
   // The transcript as drawn: main's, with its workflow run's rail composed over it.
+  // The stages folded: every foldable one while the pane follows its bottom; while it is read further up, only those
+  // already folded, so nothing the reader sees moves until they return.
+  const [foldsHeld, setFoldsHeld] = createSignal(false);
+  const folded = createMemo<ReadonlySet<string>>((before) => {
+    if (!foldStages()) return new Set();
+    const foldable = foldableStages(main.transcript().entries);
+    const next = foldsHeld() ? new Set([...before].filter((key) => foldable.has(key))) : foldable;
+    return next.size === before.size && [...next].every((key) => before.has(key)) ? before : next;
+  }, new Set());
   const transcript = createMemo(() => {
     const snapshot = main.transcript();
     return composeRail(snapshot, {
-      folded: foldStages() ? foldableStages(snapshot.entries) : new Set(),
+      folded: folded(),
       opened: openedStages(),
       conversation: (visit) => {
         const key = visitKey(visit.run, visit.id);
@@ -548,6 +559,7 @@ export function createAgentPaneModel(
       }
       return undefined;
     },
+    holdFolds: setFoldsHeld,
     setStageOpen(visit, open) {
       setOpenedStages((before) => {
         const after = new Set(before);

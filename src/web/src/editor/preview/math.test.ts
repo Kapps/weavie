@@ -18,6 +18,23 @@ describe("maths delimiters", () => {
     expect(render("$a < b$")).toBe(`<p>${inline("a &lt; b")}</p>`);
   });
 
+  it("takes the TeX between $` and `$ literally, ahead of the code span", () => {
+    expect(render("A $`\\color{red}{\\bigstar}`$ star")).toBe(
+      `<p>A ${inline("\\color{red}{\\bigstar}")} star</p>`,
+    );
+    expect(render("$`a_1 * b_2 * c`$")).toBe(`<p>${inline("a_1 * b_2 * c")}</p>`);
+    expect(render("$`a \\$ b`$x and $`5`$10")).toBe(
+      `<p>${inline("a \\$ b")}x and ${inline("5")}10</p>`,
+    );
+  });
+
+  it("leaves a code span beside a dollar as a code span", () => {
+    expect(render("`$x`")).toBe("<p><code>$x</code></p>");
+    expect(render("costs $`5`")).toBe("<p>costs $<code>5</code></p>");
+    expect(render("costs $`5` and $`6`")).toBe("<p>costs $<code>5</code> and $<code>6</code></p>");
+    expect(render("$``$")).not.toContain("math");
+  });
+
   it("keeps prices, shell variables and escaped dollars as prose", () => {
     for (const prose of [
       "$5 and $10",

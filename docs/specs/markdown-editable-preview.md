@@ -45,7 +45,8 @@ route serves no SVG, so an SVG addressed by path does not load.
 
 ### Maths
 
-`$…$` renders inline and `$$…$$` or a ` ```math ` fence renders on display, with KaTeX. The delimiters are read
+`$…$` and `` $`…`$ `` render inline and `$$…$$` or a ` ```math ` fence renders on display, with KaTeX. Between
+`` $` `` and `` `$ `` the TeX is taken literally, and the form wins over a code span. The other delimiters are read
 as GitHub reads them: an opening `$` is followed by text, a closing `$` is preceded by text and not followed by a
 letter or digit, and `\$` is a literal dollar, so "$5 and $10" and "$HOME/$PATH" stay prose. The parser emits a
 `.math` placeholder holding the TeX, and `hydrateMath` renders it once KaTeX has loaded; KaTeX and its stylesheet

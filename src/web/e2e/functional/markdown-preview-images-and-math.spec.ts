@@ -105,7 +105,7 @@ test.describe("maths", () => {
 
     await star(page).click();
     await expect(input(page)).toHaveValue("A $\\color{red}{\\bigstar}$ costs $5 and $10.");
-    await input(page).fill("Now $\\color{red}{\\bigstar}$ costs $7.");
+    await input(page).fill("Now $`\\color{red}{\\bigstar}`$ costs $7.");
     await page.keyboard.press("Escape");
     await expect(star(page)).toBeVisible();
     await expect(preview(page)).toContainText("costs $7.");
@@ -115,7 +115,16 @@ test.describe("maths", () => {
 test.describe("an agent's change to a paragraph holding maths", () => {
   test.use({
     workspaceSeed: seedMaths,
-    fakeScript: { steps: appliedEdit("maths.md", MATHS.replace("costs", "is priced at")) },
+    fakeScript: {
+      steps: appliedEdit(
+        "maths.md",
+        MATHS.replace(
+          "$\\color{red}{\\bigstar}$ costs",
+          // A function, since "$`" in a replacement string means the text before the match.
+          () => "$`\\color{red}{\\bigstar}`$ is priced at",
+        ),
+      ),
+    },
   });
 
   test("marks the changed words around the formula and leaves the formula whole", async ({

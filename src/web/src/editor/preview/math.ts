@@ -1,4 +1,4 @@
-// Maths as GitHub writes it: `$…$` inline, `$$…$$` and ```math fences on display. The parser leaves a
+// Maths as GitHub writes it: `$…$` and $`…`$ inline, `$$…$$` and ```math fences on display. The parser leaves a
 // `.math` placeholder holding the TeX; hydrateMath renders it once KaTeX, a lazy chunk, has loaded.
 
 import DOMPurify from "dompurify";
@@ -37,22 +37,24 @@ function closing(source: string, from: number, marker: string): number {
 }
 
 // As GitHub reads it: an opening `$` has text right after it, a closing `$` has text right before it and no
-// letter or digit after, so "$5 and $10" and "$HOME/$PATH" stay prose.
+// letter or digit after, so "$5 and $10" and "$HOME/$PATH" stay prose. Between $` and `$ the TeX is literal,
+// with no such rule; without its closing `$ that form is a dollar and a code span.
 function inlineMath(state: StateInline, silent: boolean): boolean {
   const { src, pos } = state;
   if (src[pos] !== "$") return false;
-  const marker = src[pos + 1] === "$" ? "$$" : "$";
-  const start = pos + marker.length;
-  const end = closing(src, start, marker);
+  const literal = src.startsWith("$`", pos) ? src.indexOf("`$", pos + 2) : -1;
+  const open = literal !== -1 ? "$`" : src[pos + 1] === "$" ? "$$" : "$";
+  const start = pos + open.length;
+  const end = literal !== -1 ? literal : closing(src, start, open);
   const content = src.slice(start, end);
   if (end === -1 || content.trim() === "") return false;
-  if (marker === "$" && (/^\s|\s$/.test(content) || /\w/.test(src[end + 1] ?? ""))) return false;
+  if (open === "$" && (/^\s|\s$/.test(content) || /\w/.test(src[end + 1] ?? ""))) return false;
   if (!silent) {
     const token = state.push("math_inline", "", 0);
-    token.markup = marker;
+    token.markup = open;
     token.content = content.trim();
   }
-  state.pos = end + marker.length;
+  state.pos = end + open.length;
   return true;
 }
 

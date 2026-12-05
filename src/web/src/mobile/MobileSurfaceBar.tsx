@@ -1,10 +1,7 @@
 import { For, type JSX } from "solid-js";
-import { startsOnBrowserEdge } from "./browser-edge";
-import { SWIPE_INTENT_DISTANCE } from "./mobile-back-swipe";
+import { type SwipeSide, trackSidewaysDrag } from "./sideways-drag";
 
 export type MobileSurface = "inbox" | "terminal:claude" | "editor" | "terminal:shell";
-
-export type MobileSwipeDirection = -1 | 1;
 
 const SURFACES: ReadonlyArray<{ id: MobileSurface; label: string }> = [
   { id: "inbox", label: "Sessions" },
@@ -19,83 +16,51 @@ export function MobileSurfaceBar(props: {
   onSelect: (surface: MobileSurface) => void;
   onSwipeCancel: () => void;
   onSwipeCommit: () => void;
-  onSwipeProgress: (
-    target: MobileSurface,
-    direction: MobileSwipeDirection,
-    progress: number,
-  ) => void;
+  onSwipeProgress: (target: MobileSurface, direction: SwipeSide, progress: number) => void;
   titleOf: (surface: MobileSurface, label: string) => string;
 }): JSX.Element {
-  let start: { x: number; y: number } | null = null;
-  let direction: MobileSwipeDirection | null = null;
+  let bar!: HTMLElement;
+  let side: SwipeSide = 1;
   let swiped = false;
 
-  const adjacent = (delta: MobileSwipeDirection): MobileSurface => {
+  const adjacent = (delta: SwipeSide): MobileSurface => {
     const current = SURFACES.findIndex((surface) => surface.id === props.active);
     return SURFACES[(current + delta + SURFACES.length) % SURFACES.length]!.id;
   };
+
+  const drag = trackSidewaysDrag({
+    start(toward) {
+      // One gesture has one destination: its history entry moves as soon as the direction is known.
+      side = toward;
+      return true;
+    },
+    move: (travel) =>
+      props.onSwipeProgress(adjacent(side), side, Math.min(1, travel / bar.clientWidth)),
+    end(commit) {
+      if (!commit) return props.onSwipeCancel();
+      swiped = true;
+      bar.focus({ preventScroll: true });
+      props.onSwipeCommit();
+    },
+  });
+  const at = (event: PointerEvent) => ({ x: event.clientX, y: event.clientY });
 
   return (
     <nav
       class="mobile-surface-bar"
       aria-label="Workspace surfaces"
       tabIndex={-1}
+      ref={bar}
       onPointerDown={(event) => {
-        start = startsOnBrowserEdge(event.clientX) ? null : { x: event.clientX, y: event.clientY };
-        direction = null;
         swiped = false;
-        if (start !== null && event.pointerId !== 0 && event.target instanceof Element) {
+        drag.down(at(event));
+        if (event.pointerId !== 0 && event.target instanceof Element) {
           event.target.setPointerCapture(event.pointerId);
         }
       }}
-      onPointerMove={(event) => {
-        if (start === null) {
-          return;
-        }
-        const dx = event.clientX - start.x;
-        const dy = event.clientY - start.y;
-        if (direction === null) {
-          if (Math.abs(dx) < SWIPE_INTENT_DISTANCE || Math.abs(dx) <= Math.abs(dy)) {
-            return;
-          }
-          // One gesture has one destination: its history entry moves as soon as the direction is known.
-          direction = dx < 0 ? 1 : -1;
-        }
-        props.onSwipeProgress(
-          adjacent(direction),
-          direction,
-          Math.min(1, Math.max(0, -direction * dx) / event.currentTarget.clientWidth),
-        );
-      }}
-      onPointerUp={(event) => {
-        if (start === null) {
-          return;
-        }
-        const dx = event.clientX - start.x;
-        const dy = event.clientY - start.y;
-        start = null;
-        direction ??= dx < 0 ? 1 : -1;
-        if (-direction * dx >= 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-          props.onSwipeProgress(
-            adjacent(direction),
-            direction,
-            Math.min(1, (-direction * dx) / event.currentTarget.clientWidth),
-          );
-          swiped = true;
-          event.currentTarget.focus({ preventScroll: true });
-          props.onSwipeCommit();
-        } else {
-          props.onSwipeCancel();
-        }
-        direction = null;
-      }}
-      onPointerCancel={() => {
-        if (start !== null) {
-          props.onSwipeCancel();
-        }
-        start = null;
-        direction = null;
-      }}
+      onPointerMove={(event) => drag.move(at(event), true)}
+      onPointerUp={(event) => drag.up(at(event))}
+      onPointerCancel={drag.cancel}
     >
       <For each={SURFACES}>
         {(surface) => (

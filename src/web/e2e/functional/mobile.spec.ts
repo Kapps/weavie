@@ -578,7 +578,7 @@ test("a sideways swipe on a findings card steps it and leaves scrolling alone", 
     "bug/swipe-findings",
   );
   const card = page.locator(".agent-surface .agent-finding");
-  const title = card.locator(".agent-finding-title");
+  const title = card.locator(".agent-finding-page:not([inert]) .agent-finding-title");
   await expect(title).toHaveText("Finding one");
   // One finger down on `from`, through each offset in `path`, and up at the last.
   const drag = async (from: Locator, path: [number, number][], startX?: number): Promise<void> => {
@@ -612,10 +612,32 @@ test("a sideways swipe on a findings card steps it and leaves scrolling alone", 
   await expect.poll(scrollTop).not.toBe(before);
   await expect(title).toHaveText("Finding one");
 
-  // A swipe that starts on a row steps the card and does not press the row.
+  // With no finding before the first, the card gives a little under the finger and springs back.
   await swipe(row, 120);
+  await expect(card).not.toHaveAttribute("data-swiping");
   await expect(title).toHaveText("Finding one");
   await expect(row).toHaveAttribute("aria-expanded", "false");
+
+  // The card follows a finger held mid-swipe, the next finding beside it; a short drag lets go of it.
+  const held = fingerFrom(page, 250, (await title.boundingBox())!.y + 4);
+  const beside = card.locator(".agent-finding-page[inert] .agent-finding-title");
+  const left = async (locator: Locator) => (await locator.boundingBox())!.x;
+  const rest = await left(title);
+  await held("touchStart", 0, 0);
+  await held("touchMove", -20, 0);
+  await held("touchMove", -100, 0);
+  await expect(beside).toHaveText("Finding two");
+  expect(await left(title)).toBe(rest - 100);
+  expect(await left(beside)).toBe(
+    rest - 100 + (await card.evaluate((element) => element.clientWidth)),
+  );
+  await held("touchMove", -30, 0);
+  await held("touchEnd", -30, 0);
+  await expect(beside).toHaveCount(0);
+  await expect(title).toHaveText("Finding one");
+  expect(await left(title)).toBe(rest);
+
+  // A swipe that starts on a row steps the card and does not press the row.
   await swipe(row, -120);
   await expect(title).toHaveText("Finding two");
 

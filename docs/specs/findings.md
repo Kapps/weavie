@@ -36,9 +36,13 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   meaning. The current card is the one last pressed, focused or stepped, else the latest. Previous and Next
   Finding have no binding outside a focused card. Every button's tooltip shows the binding in force.
 - **Touch.** A one-finger sideways swipe on a card steps its findings: leftward to the next, rightward to the
-  previous, and nothing at the first or last. A drag that sets off vertically scrolls the pane. A swipe that
-  starts in a table or other part that scrolls sideways, in a text field, or in the strip at either screen edge
-  the browser navigates history from, is left to that owner. Weavie's own back swipe does not start on a card.
+  previous. The card's title and body follow the finger with the neighbouring finding beside them, and on
+  release slide the rest of the way, or back when the finger travelled under 48px. At the first or last finding
+  the content gives a third of the travel and springs back. With motion reduced the release does not slide. A
+  drag that sets off vertically scrolls the pane, as does a touch that lands while the pane is still coasting. A
+  swipe that starts in a table or other part that scrolls sideways, in a text field, or in the strip at either
+  screen edge the browser navigates history from, is left to that owner. Weavie's own back swipe does not start
+  on a card. ‹ ›, the dots and the keys step at once.
 - **Play** shows a finding, or a main-conversation reply labelled Results, one word at a time, in a band laid over
   the card's head (over the top of the reply for Results). The word sits at the card's centre, large, its fixation
   letter in the accent colour between two fixed marks; the rest of the card dims and nothing in the pane moves.
@@ -156,6 +160,13 @@ sequenceDiagram
   the frame picked in a call path. `finding-navigation` keeps the main transcript's current card;
   `finding-target` gives the finding commands one target per card. `word-stream` holds the timing and
   `word-player` the one stream playing, which takes every key ahead of the bindings while it runs.
+
+- **Swipe.** The card's title and body are each a track of pages: the shown finding, and during a swipe its
+  neighbour, which becomes the shown page on release without being drawn again. `finding-swipe` moves the
+  tracks through a CSS variable, so a drag renders nothing. The drag itself is `trackSidewaysDrag`
+  (`src/web/src/mobile/sideways-drag.ts`), the one tracker the phone's back swipe and surface bar also use: it
+  takes the points a surface's own events report, waits 12px, keeps the side the drag set off toward, and
+  commits past 48px.
 
 A subagent's pin is discarded with a notice, as its blocks are.
 

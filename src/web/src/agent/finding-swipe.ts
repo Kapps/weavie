@@ -1,71 +1,75 @@
-import { startsOnBrowserEdge } from "../mobile/browser-edge";
-import {
-  HORIZONTAL_DOMINANCE,
-  SWIPE_INTENT_DISTANCE,
-  SWIPE_MIN_DISTANCE,
-} from "../mobile/mobile-back-swipe";
+import { type SwipeSide, sidewaysTouchDrag } from "../mobile/sideways-drag";
 import { scrollsSideways, TEXT_FIELDS } from "../mobile/touch-drag-owner";
+import { reducedMotion } from "../motion";
 import { pressSpent } from "./word-player";
 
-/** A one-finger sideways swipe on `card` steps its findings: leftward to the next, rightward to the previous. */
-export function installFindingSwipe(card: HTMLElement, step: (direction: 1 | -1) => void): void {
-  let start: { x: number; y: number } | null = null;
-  let sideways = false;
-  const travel = (touch: Touch, from: { x: number; y: number }) => {
-    const dx = touch.clientX - from.x;
-    const dy = touch.clientY - from.y;
-    return { dx, dy, sideways: Math.abs(dx) > Math.abs(dy) * HORIZONTAL_DOMINANCE };
+const SETTLE_MS = 180;
+// How much of the finger's travel the content gives where there is no finding to swipe to.
+const EDGE_RESISTANCE = 1 / 3;
+
+/** What a swipe asks of the card it is on. */
+export interface FindingPager {
+  /** Draws the finding on `side` of the shown one beside it, and says whether there is one. */
+  peek(side: SwipeSide): boolean;
+  /** The swipe ended: the card shows the finding on `side`, or with 0 the one it began on. */
+  settle(side: SwipeSide | 0): void;
+}
+
+/**
+ * A one-finger sideways swipe on `card` steps its findings, leftward to the next and rightward to the previous. The
+ * card's tracks follow the finger with the neighbouring finding beside them, and slide the rest of the way on release.
+ */
+export function installFindingSwipe(card: HTMLElement, pager: FindingPager): void {
+  let side: SwipeSide = 1;
+  let beside = false;
+  let offset = 0;
+  let finish: (() => void) | null = null;
+
+  const settle = (to: SwipeSide | 0): void => {
+    const slides = [...card.querySelectorAll(".agent-finding-track")].map((track) =>
+      track.animate(
+        { transform: [`translateX(${offset}px)`, `translateX(${-to * card.clientWidth}px)`] },
+        { duration: reducedMotion() ? 0 : SETTLE_MS, easing: "ease-out", fill: "forwards" },
+      ),
+    );
+    const done = (): void => {
+      if (finish !== done) return;
+      finish = null;
+      pager.settle(to);
+      delete card.dataset.swiping;
+      for (const slide of slides) slide.cancel();
+    };
+    finish = done;
+    void Promise.all(slides.map((slide) => slide.finished)).then(done, done);
   };
-  card.addEventListener(
-    "touchstart",
-    (event) => {
-      const touch = event.touches[0]!;
-      const target = event.target as Element;
-      sideways = false;
-      // The browser's history edges, a sideways scroller and a text field own their drags; a second finger ends one.
-      start =
-        event.touches.length === 1 &&
-        !pressSpent() &&
-        !startsOnBrowserEdge(touch.clientX) &&
-        target.closest(TEXT_FIELDS) === null &&
-        !scrollsSideways(target, card)
-          ? { x: touch.clientX, y: touch.clientY }
-          : null;
+  const listeners = sidewaysTouchDrag(
+    {
+      start(toward) {
+        // A swipe begun during a slide starts from the finding the slide was going to.
+        finish?.();
+        side = toward;
+        beside = pager.peek(toward);
+        card.dataset.swiping = "";
+        // The title and the body are different widths; their pages sit one card apart, so they move as a sheet.
+        card.style.setProperty("--finding-page", `${card.clientWidth}px`);
+        return true;
+      },
+      move(travel) {
+        offset = -side * travel * (beside ? 1 : EDGE_RESISTANCE);
+        card.style.setProperty("--finding-swipe", `${offset}px`);
+      },
+      end(commit) {
+        // A drag that selected words in the card was a selection.
+        const selection = window.getSelection();
+        const selected =
+          selection !== null && !selection.isCollapsed && card.contains(selection.anchorNode);
+        settle(commit && beside && !selected ? side : 0);
+      },
     },
-    { passive: true },
+    // A press spent on stopping playback, a text field and a sideways scroller keep their drags.
+    (target) =>
+      !pressSpent() && target.closest(TEXT_FIELDS) === null && !scrollsSideways(target, card),
   );
-  card.addEventListener(
-    "touchmove",
-    (event) => {
-      if (start === null) return;
-      const moved = travel(event.touches[0]!, start);
-      const committing =
-        !sideways && Math.max(Math.abs(moved.dx), Math.abs(moved.dy)) >= SWIPE_INTENT_DISTANCE;
-      // A second finger, a drag that sets off vertically, or one the browser already scrolls with, is not a swipe.
-      if (event.touches.length !== 1 || (committing && !(moved.sideways && event.cancelable))) {
-        start = null;
-        return;
-      }
-      sideways ||= committing;
-      if (sideways && event.cancelable) event.preventDefault();
-    },
-    { passive: false },
-  );
-  card.addEventListener("touchend", (event) => {
-    const from = start;
-    start = null;
-    if (from === null || !sideways || event.touches.length > 0) return;
-    const moved = travel(event.changedTouches[0]!, from);
-    // A drag that selected words in the card was a selection.
-    const selection = window.getSelection();
-    if (
-      Math.abs(moved.dx) >= SWIPE_MIN_DISTANCE &&
-      moved.sideways &&
-      (selection === null || selection.isCollapsed || !card.contains(selection.anchorNode))
-    )
-      step(moved.dx < 0 ? 1 : -1);
-  });
-  card.addEventListener("touchcancel", () => {
-    start = null;
-  });
+  for (const [type, listener] of Object.entries(listeners))
+    card.addEventListener(type, listener as EventListener, { passive: false });
 }

@@ -36,6 +36,37 @@
   min-width: 0;
 }
 
+/* A finding's title and body each sit in a track of pages: the shown finding, and during a swipe its neighbour. */
+.agent-finding-track {
+  display: block;
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.agent-finding[data-swiping] .agent-finding-track {
+  transform: translateX(var(--finding-swipe));
+}
+
+/* Sliding pages stay inside their own box, clear of the card's buttons. */
+.agent-finding[data-swiping] :is(.agent-card-toggle, .agent-card-body) {
+  overflow: clip;
+}
+
+.agent-finding-page[data-side] {
+  position: absolute;
+  top: 0;
+  width: 100%;
+}
+
+.agent-finding-page[data-side="1"] {
+  left: var(--finding-page);
+}
+
+.agent-finding-page[data-side="-1"] {
+  left: calc(-1 * var(--finding-page));
+}
+
 .agent-finding .agent-entry-label {
   color: var(--accent);
 }

@@ -2193,9 +2193,6 @@ export default function App(): JSX.Element {
           }}
           style={fullscreenColumn.style()}
           on:touchstart={mobileBackSwipe.touchstart}
-          on:touchmove={{ handleEvent: mobileBackSwipe.touchmove, passive: false }}
-          on:touchend={mobileBackSwipe.touchend}
-          on:touchcancel={mobileBackSwipe.touchcancel}
         >
           <LayoutView
             root={displayRoot()}

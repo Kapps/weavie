@@ -22,6 +22,7 @@ export function MobileSurfaceBar(props: {
   let bar!: HTMLElement;
   let side: SwipeSide = 1;
   let swiped = false;
+  let held: number | null = null;
 
   const adjacent = (delta: SwipeSide): MobileSurface => {
     const current = SURFACES.findIndex((surface) => surface.id === props.active);
@@ -53,14 +54,26 @@ export function MobileSurfaceBar(props: {
       ref={bar}
       onPointerDown={(event) => {
         swiped = false;
-        drag.down(at(event));
+        // A second finger ends the drag; neither finger then swipes.
+        drag.down(held === null ? at(event) : null);
+        held = event.pointerId;
         if (event.pointerId !== 0 && event.target instanceof Element) {
           event.target.setPointerCapture(event.pointerId);
         }
       }}
-      onPointerMove={(event) => drag.move(at(event), true, true)}
-      onPointerUp={(event) => drag.up(at(event))}
-      onPointerCancel={drag.cancel}
+      onPointerMove={(event) => event.pointerId === held && drag.move(at(event), true, true)}
+      onPointerUp={(event) => {
+        if (event.pointerId !== held) return;
+        held = null;
+        // A release with no move reported before it still swipes the bar.
+        drag.move(at(event), true, true);
+        drag.up(at(event));
+      }}
+      onPointerCancel={(event) => {
+        if (event.pointerId !== held) return;
+        held = null;
+        drag.cancel();
+      }}
     >
       <For each={SURFACES}>
         {(surface) => (

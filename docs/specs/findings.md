@@ -44,10 +44,11 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   finger travelled under 48px. The card keeps its height while the finger is down, and its label row, dots and
   buttons stay where they are. At the first or last finding the content gives a third of the travel and springs
   back. With motion reduced the release does not slide. A drag that sets off vertically scrolls the pane, as
-  does a touch that lands while the pane is still coasting. A swipe that starts in a table or other part that
-  scrolls sideways, in a text field, or in the strip at either screen edge the browser navigates history from,
-  is left to that owner. Weavie's own back swipe does not start on a card. ‹ ›, the dots and the keys step at
-  once.
+  does a touch that lands while the pane is still coasting. A swipe that starts in a table or a chart, in any
+  other part that scrolls sideways, in a text field, or in the strip at either screen edge the browser navigates
+  history from, is left to that owner. Weavie's own back swipe does not start on a card. ‹ ›, the dots and the
+  keys step at once, and stepping any other way during a slide drops the slide. A swipe begun during a slide
+  lands the first one at once.
 - **Play** shows a finding, or a main-conversation reply labelled Results, one word at a time, in a band laid over
   the card's head (over the top of the reply for Results). The word sits at the card's centre, large, its fixation
   letter in the accent colour between two fixed marks; the rest of the card dims and nothing in the pane moves.
@@ -174,7 +175,8 @@ sequenceDiagram
   tracks through a CSS variable, so a drag renders nothing. The drag itself is `trackSidewaysDrag`
   (`src/web/src/mobile/sideways-drag.ts`), the one tracker the phone's back swipe and surface bar also use: it
   takes the points a surface's own events report, waits 12px, keeps the side the drag set off toward, and
-  commits past 48px.
+  commits past 48px. Its touch adapter hears the rest of a touch on the element the touch began on, so a drag
+  outlives that element leaving the page.
 
 A subagent's pin is discarded with a notice, as its blocks are.
 

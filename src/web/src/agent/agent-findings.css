@@ -34,7 +34,6 @@
 }
 
 .agent-finding-title {
-  grid-column: 1 / -1;
   padding: 0 var(--row-pad-x) 8px;
   overflow-wrap: anywhere;
 }

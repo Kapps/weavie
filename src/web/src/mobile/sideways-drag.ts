@@ -66,16 +66,16 @@ export function trackSidewaysDrag(drag: SidewaysDrag) {
       origin = point !== null && !startsOnBrowserEdge(point.x) ? point : null;
     },
     move,
-    /** The finger lifted at `point`. */
+    /** The finger lifted at `point`. A lift starts no drag: only a move does. */
     up(point: Point): void {
       const from = origin;
-      if (from === null || !move(point, true, true)) {
+      if (from === null || side === null || !move(point, true, true)) {
         origin = null;
         return;
       }
       const dx = point.x - from.x;
       const commit =
-        -side! * dx >= COMMIT_DISTANCE &&
+        -side * dx >= COMMIT_DISTANCE &&
         Math.abs(dx) > Math.abs(point.y - from.y) * HORIZONTAL_DOMINANCE;
       origin = null;
       side = null;
@@ -87,33 +87,56 @@ export function trackSidewaysDrag(drag: SidewaysDrag) {
 
 const at = (touch: Touch): Point => ({ x: touch.clientX, y: touch.clientY });
 
-/** Touch listeners that follow a one-finger sideways drag begun where `accepts` lets one begin. */
+/**
+ * A `touchstart` listener that follows a one-finger sideways drag begun where `accepts` lets one begin. The rest of
+ * the touch is heard on the element it began on, which the browser keeps sending it to even once that element has
+ * left the page.
+ */
 export function sidewaysTouchDrag(
   drag: SidewaysDrag,
   accepts: (target: Element, x: number) => boolean,
 ) {
   const tracker = trackSidewaysDrag(drag);
+  let touching = new AbortController();
   return {
     touchstart(event: TouchEvent): void {
+      touching.abort();
       const touch = event.touches[0];
+      const target = event.target;
       const begins =
         event.touches.length === 1 &&
         touch !== undefined &&
-        event.target instanceof Element &&
-        accepts(event.target, touch.clientX);
+        target instanceof Element &&
+        accepts(target, touch.clientX);
       tracker.down(begins ? at(touch) : null);
+      if (!begins) return;
+      touching = new AbortController();
+      const { signal } = touching;
+      const until = (type: string, heard: (event: TouchEvent) => void): void =>
+        target.addEventListener(type, heard as EventListener, { passive: false, signal });
+      until("touchmove", (moved) => {
+        const now = moved.touches[0];
+        if (
+          now !== undefined &&
+          tracker.move(at(now), moved.touches.length === 1, moved.cancelable)
+        )
+          moved.preventDefault();
+      });
+      until("touchend", (ended) => {
+        const last = ended.changedTouches[0];
+        if (last === undefined || ended.touches.length > 0) tracker.cancel();
+        else tracker.up(at(last));
+        touching.abort();
+      });
+      until("touchcancel", () => {
+        tracker.cancel();
+        touching.abort();
+      });
     },
-    touchmove(event: TouchEvent): void {
-      const touch = event.touches[0];
-      if (touch === undefined) return;
-      if (tracker.move(at(touch), event.touches.length === 1, event.cancelable))
-        event.preventDefault();
+    /** Ends the drag in progress, if one is, without committing it. */
+    cancel(): void {
+      touching.abort();
+      tracker.cancel();
     },
-    touchend(event: TouchEvent): void {
-      const touch = event.changedTouches[0];
-      if (touch === undefined || event.touches.length > 0) tracker.cancel();
-      else tracker.up(at(touch));
-    },
-    touchcancel: tracker.cancel,
   };
 }

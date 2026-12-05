@@ -37,11 +37,11 @@ test("a drag keeps its side: travel back past the start is none, and its release
   expect(log).toEqual(["start -1", "move 30", "move 0", "move 0", "cancel"]);
 });
 
-test("a release with no move before it is still a drag", () => {
+test("a release starts no drag: only a move does", () => {
   const drag = tracker();
   drag.down({ x: 200, y: 100 });
   drag.up({ x: 300, y: 100 });
-  expect(log).toEqual(["start -1", "move 100", "commit"]);
+  expect(log).toEqual([]);
 });
 
 test("a drag that sets off vertically, or toward a refused side, never starts", () => {

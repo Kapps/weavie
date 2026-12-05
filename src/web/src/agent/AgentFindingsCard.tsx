@@ -5,6 +5,7 @@ import {
   createSignal,
   For,
   type JSX,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -109,6 +110,20 @@ export function AgentFindingsCard(props: {
   let selection: ReturnType<typeof installTextSelection> | undefined;
   // A card leaving the page takes its stream with it, and the keyboard the stream held.
   onCleanup(() => stopPlayingIn(card));
+  // A swipe steps from the finding it began on: the card showing another, or leaving the page, drops it.
+  let dropSwipe = (): void => {};
+  let swipedTo: AgentTranscriptEntry | undefined;
+  createEffect(
+    on(
+      row,
+      (shown) => {
+        if (shown !== swipedTo) dropSwipe();
+        swipedTo = undefined;
+      },
+      { defer: true },
+    ),
+  );
+  onCleanup(() => dropSwipe());
   // Focus Finding revealed this card; it takes the focus owed to it once it is on the page.
   createEffect(() => {
     if (navigation?.focusOwed() === props.entry.id && card && navigation.takeFocus(props.entry.id))
@@ -264,8 +279,11 @@ export function AgentFindingsCard(props: {
         card = element;
         element.tabIndex = 0;
         element.addEventListener("keydown", onKeyDown);
-        installFindingSwipe(element, {
-          peek: (side) => setPeek(side) !== undefined && rows()[index() + side] !== undefined,
+        dropSwipe = installFindingSwipe(element, {
+          peek(side) {
+            setPeek(side);
+            return rows()[index() + side] !== undefined;
+          },
           land() {
             // The card changes height as it lands; the reader keeps its top where it is.
             context?.read();
@@ -274,6 +292,7 @@ export function AgentFindingsCard(props: {
           settle: (side) =>
             batch(() => {
               if (side !== 0) show(index() + side);
+              swipedTo = row();
               setPeek(undefined);
               setLanding(false);
             }),

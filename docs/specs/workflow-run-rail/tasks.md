@@ -57,5 +57,5 @@ Each task is testable on its own. Host and wire tasks come before the client tas
   `workflow-nested-stages`. (R9)
 - [x] 23. Closing summary end to end in the rail spec, and replay time measured on a fifty-task run. (R7.6, design
   risk: long loops)
-- [ ] 24. Delete the mockup code and files. Test: `corepack pnpm run verify`. (R9)
+- [x] 24. Delete the mockup code and files. Test: `corepack pnpm run verify`. (R9)
 - [ ] 25. Update the documents in R10.

@@ -68,12 +68,12 @@
   background: color-mix(in srgb, var(--busy) 12%, transparent);
 }
 
-.agent-rail-stage[data-visit-state="skipped"] .agent-rail-name {
-  color: var(--dim);
-}
-
 .agent-rail-name {
   flex: none;
+}
+
+.agent-rail-stage[data-visit-state="skipped"] .agent-rail-name {
+  color: var(--dim);
 }
 
 .agent-rail-mark {

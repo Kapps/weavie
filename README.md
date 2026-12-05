@@ -4,6 +4,10 @@ Weavie is a code editor built around agents. It puts Claude Code, Codex, or any 
 
 
 
+<p align="center">
+  <img width="99%" alt="An agent turn beside the editor: the prompt, a finding open to its call path, and the result" src="docs/images/app.png" />
+</p>
+
 ## Standard Features
 
 - **Editor**: Full code editor with LSP support: completion, go to definition, refactoring, and test running for C#, TS, Go, Python, and Rust work out of the box.
@@ -14,7 +18,8 @@ Weavie is a code editor built around agents. It puts Claude Code, Codex, or any 
 - **Platforms**: Windows, Linux, and macOS, and mobile.
 
 <p align="center">
-  <img width="99%" alt="An agent turn beside the editor: the prompt, a finding open to its call path, and the result" src="docs/images/app.png" />
+  <img width="63%" alt="A pull request read as chapters, with an agent warning, a pending comment, and a question answered inline" src="docs/images/review.png" />
+  <img width="35%" alt="Weavie on a phone" src="docs/images/mobile.png" />
 </p>
 
 ## Advanced Features
@@ -29,12 +34,6 @@ Weavie is a code editor built around agents. It puts Claude Code, Codex, or any 
 - **Editor context**: The agent knows which file is open and what's selected, and can also change weavie settings, themes, and layout. For example, "Make the semantic highlighting 20% darker" works. If you run into an unrelated issue while implementing a change in a session, just highlight it and ask your agent to create a new session to fix that issue.
 
 $\color{red}{\bigstar}$ Needs weavie's own agent pane with an ACP agent. Not available with the Claude Code TUI.
-
-<p align="center">
-  <img width="63%" alt="A pull request read as chapters, with an agent warning, a pending comment, and a question answered inline" src="docs/images/review.png" />
-  <img width="35%" alt="Weavie on a phone" src="docs/images/mobile.png" />
-</p>
-
 ## Current State
 
 Weavie is my daily driver for work and personal projects. Known limits today:

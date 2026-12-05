@@ -43,27 +43,31 @@ export function embeddedMediaRevisions(session: ClientSession): (path: string) =
 registerSessionFeature((session) => {
   const files = session.feature("files");
   const renew = (paths: string[]): void => {
-    const state = embedded.get(session);
-    let retired = false;
     for (const path of paths) {
       const tab = mediaTypeOf(path) === null ? undefined : tabOwnerFor(session, path);
       if (tab !== undefined) revisions.get(tab)?.[1](++issued);
-      retired = state?.byPath.delete(normalizePath(path)) || retired;
     }
-    if (retired) state?.retired[1](undefined);
+  };
+  // An embedded image follows every change, a deletion included; a tab reports its own file's deletion.
+  const retire = (paths: string[] | undefined): void => {
+    const state = embedded.get(session);
+    const held = state?.byPath.size;
+    if (paths === undefined) state?.byPath.clear();
+    else for (const path of paths) state?.byPath.delete(normalizePath(path));
+    if (state?.byPath.size !== held) state?.retired[1](undefined);
   };
   const offChanged = files.on<{ changes: { path: string; kind: string }[] }>(
     "changed",
-    ({ changes }) =>
-      renew(changes.filter((change) => change.kind !== "deleted").map((change) => change.path)),
+    ({ changes }) => {
+      renew(changes.filter((change) => change.kind !== "deleted").map((change) => change.path));
+      retire(changes.map((change) => change.path));
+    },
   );
   // The host sends the workspace on every sync, and a tab held across a reconnect may have missed changes.
-  const offWorkspace = files.on("workspace", () =>
-    renew([
-      ...openTabsFor(session).map((entry) => entry.path),
-      ...(embedded.get(session)?.byPath.keys() ?? []),
-    ]),
-  );
+  const offWorkspace = files.on("workspace", () => {
+    renew(openTabsFor(session).map((entry) => entry.path));
+    retire(undefined);
+  });
   return () => {
     offWorkspace();
     offChanged();

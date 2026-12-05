@@ -33,10 +33,10 @@ The unit of editing is a top-level block, or a list item's own lines (its nested
 
 An image, video or `<picture>` source addressed by path, in Markdown or raw HTML, loads from the owning session's
 [media route](workspace-http-media.md). A leading slash means the workspace root, as GitHub reads it; any other
-address resolves against the previewed file's folder; no address names a path on the host. The address is
-percent-decoded and its query and fragment dropped. An address with a URL scheme (`https:`, `data:`) or a host
-(`//example.com/…`) is left to the browser. The media route serves no SVG, so an SVG addressed by path does not
-load.
+address resolves against the previewed file's folder. No address names a path on the host or climbs above the
+workspace root. The address is percent-decoded and its query and fragment dropped. An address with a URL scheme
+(`https:`, `data:`) or a host (`//example.com/…`) is left to the browser. The media route serves no SVG, so an
+SVG addressed by path does not load.
 
 ### Maths
 
@@ -45,7 +45,7 @@ loads with the first document that holds maths. The delimiters are read as GitHu
 
 - an opening `$` is followed by text, a closing `$` is preceded by text and not followed by a letter or digit, and
   `\$` is a literal dollar, so "$5 and $10" and "$HOME/$PATH" stay prose;
-- a formula opened in prose never closes inside a code span or an HTML tag, or past the end of a link's text;
+- a `$` inside a code span, an HTML tag or a link never closes a formula opened outside it;
 - between `` $` `` and `` `$ `` the TeX is literal, and the form wins over a code span.
 
 KaTeX runs with `trust` off and lengths bounded at 50em, and its output passes DOMPurify. Only the parser's own

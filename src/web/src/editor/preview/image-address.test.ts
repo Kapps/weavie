@@ -23,6 +23,9 @@ describe("workspace image addresses", () => {
     ["/docs/../images/app.png", "/repo/images/app.png"],
     ["images//app.png", "/repo/docs/images/app.png"],
     ["/docs//images/app.png", "/repo/docs/images/app.png"],
+    ["/../art/img.png", "/repo/art/img.png"],
+    ["../../../art/img.png", "/repo/art/img.png"],
+    ["\\tmp.png", "/repo/docs/\\tmp.png"],
   ])("reads %s as %s", (address, file) => {
     expect(path(address)).toBe(file);
   });

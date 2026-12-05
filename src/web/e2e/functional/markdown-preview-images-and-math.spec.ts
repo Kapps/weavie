@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { openFile } from "../harness/actions";
@@ -73,6 +73,8 @@ test.describe("workspace images", () => {
       await expect(image(alt)).toHaveJSProperty("naturalWidth", 1600);
     }
     await expect(image("spaced")).toHaveJSProperty("naturalWidth", 8);
+    await rm(join(weavie.workspace, "docs", "images", "my shot.png"));
+    await expect(image("spaced")).toHaveJSProperty("naturalWidth", 0);
     await expect(preview(page).locator("video")).toHaveJSProperty("videoWidth", 640);
     expect(stray).toEqual([]);
   });
@@ -82,6 +84,8 @@ const MATHS = [
   "# Maths",
   "",
   "A $\\color{red}{\\bigstar}$ costs $5 and $10.",
+  "",
+  "Say $a + x$ x and $\\notacommand$ y.",
   "",
   "$$",
   "\\sqrt{x^2 + 1}",
@@ -110,24 +114,29 @@ test.describe("maths", () => {
     );
     await expect(preview(page).locator(".math-display .katex-display svg")).toBeVisible();
 
-    // A click on the text after the formula lands the caret at that text in the source.
-    const costs = await preview(page)
-      .locator("p:has(.math-rendered)")
-      .first()
-      .evaluate((paragraph) => {
-        const text = [...paragraph.childNodes].find((node) =>
-          node.textContent?.startsWith(" costs"),
-        );
-        const range = document.createRange();
-        range.setStart(text as Node, 1);
-        range.setEnd(text as Node, 2);
-        const box = range.getBoundingClientRect();
-        return { x: box.left + 1, y: box.top + box.height / 2 };
-      });
-    await page.mouse.click(costs.x, costs.y);
-    const source = "A $\\color{red}{\\bigstar}$ costs $5 and $10.";
-    await expect(input(page)).toHaveValue(source);
-    await expect(input(page)).toHaveJSProperty("selectionStart", source.indexOf("costs"));
+    // A click after text a formula also holds, or after a formula KaTeX refuses, lands there in the source.
+    const source = "Say $a + x$ x and $\\notacommand$ y.";
+    for (const [text, caret] of [
+      [" x and ", "Say $a + x$ x".length],
+      [" y.", source.length - 1],
+    ] as const) {
+      const point = await preview(page)
+        .locator("p", { hasText: "Say" })
+        .evaluate((paragraph, start) => {
+          const node = [...paragraph.childNodes].find((child) => child.textContent === start);
+          const range = document.createRange();
+          range.setStart(node as Node, 1);
+          range.setEnd(node as Node, 2);
+          const box = range.getBoundingClientRect();
+          return { x: box.right - 1, y: box.top + box.height / 2 };
+        }, text);
+      await page.mouse.click(point.x, point.y);
+      await expect(input(page)).toHaveValue(source);
+      await expect(input(page)).toHaveJSProperty("selectionStart", caret);
+      await page.keyboard.press("Escape");
+    }
+
+    await star(page).click();
     await input(page).fill("Now $`\\color{red}{\\bigstar}`$ costs $7.");
     await page.keyboard.press("Escape");
     await expect(star(page)).toBeVisible();

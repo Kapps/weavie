@@ -1,4 +1,4 @@
-import { collapseDotSegments, hasUrlScheme, resolveBeside } from "../fs-path";
+import { hasUrlScheme, isUnderRoot, resolveBeside } from "../fs-path";
 
 /** Whether an image address names a workspace file; the browser loads every other address itself. */
 export const isWorkspaceAddress = (address: string): boolean =>
@@ -10,9 +10,23 @@ export function workspaceImagePath(
   documentPath: string,
   root: string | null,
 ): string | null {
-  const path = decoded(address.replace(/[?#].*$/, "")).replace(/[\\/]{2,}/g, "/");
-  if (!/^[\\/]/.test(path)) return resolveBeside(documentPath, path);
-  return root === null ? null : collapseDotSegments(root.replace(/[\\/]$/, "") + path);
+  let path = decoded(address.replace(/[?#].*$/, "")).replace(/\/{2,}/g, "/");
+  const base = root?.replace(/[\\/]$/, "");
+  if (!path.startsWith("/")) {
+    if (base === undefined || !isUnderRoot(documentPath, base))
+      return resolveBeside(documentPath, path);
+    path = `${documentPath
+      .slice(base.length)
+      .replace(/\\/g, "/")
+      .replace(/\/[^/]*$/, "")}/${path}`;
+  } else if (base === undefined) return null;
+  // Dot segments resolve inside the workspace, so no address climbs above its root.
+  const kept: string[] = [];
+  for (const part of path.split("/")) {
+    if (part === "..") kept.pop();
+    else if (part !== "." && part !== "") kept.push(part);
+  }
+  return [base, ...kept].join("/");
 }
 
 // A name holding a bare `%` is not percent-encoded, so it is read as written.

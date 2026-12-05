@@ -12,18 +12,20 @@ namespace Weavie.Core.Tests;
 public sealed class ScrollbackLogTests : IDisposable {
 	private readonly TempDirectory _dir = new("weavie-scrollback-tests");
 
+	private readonly TerminalModeTracker _modes = new();
+
 	private string LogPath => _dir.Combine("shell.log");
 
 	public void Dispose() => _dir.Dispose();
 
 	private static byte[] Bytes(string s) => Encoding.UTF8.GetBytes(s);
 
-	private static string Text(byte[] b) => Encoding.UTF8.GetString(b);
+	private static string Text(byte[]? bytes) => Encoding.UTF8.GetString(Assert.IsType<byte[]>(bytes));
 
 	[Fact]
 	public void EmptyLog_BuildReplay_IsEmpty() {
 		using var log = new ScrollbackLog(LogPath, 4096);
-		Assert.Empty(log.BuildReplay());
+		Assert.Empty(Assert.IsType<byte[]>(log.BuildReplay(_modes)));
 	}
 
 	[Fact]
@@ -33,7 +35,7 @@ public sealed class ScrollbackLogTests : IDisposable {
 		log.Append(Bytes("hello\r\n"));
 
 		// Boundary 0 → no faded region, no dim prefix/separator: live bytes verbatim.
-		Assert.Equal("hello\r\n", Text(log.BuildReplay()));
+		Assert.Equal("hello\r\n", Text(log.BuildReplay(_modes)));
 	}
 
 	[Fact]
@@ -43,7 +45,7 @@ public sealed class ScrollbackLogTests : IDisposable {
 		log.MarkBoundary();               // new process starts
 		log.Append(Bytes("new-run\r\n")); // live output
 
-		string replay = Text(log.BuildReplay());
+		string replay = Text(log.BuildReplay(_modes));
 
 		Assert.Contains("old-run", replay);
 		Assert.Contains("new-run", replay);
@@ -64,7 +66,7 @@ public sealed class ScrollbackLogTests : IDisposable {
 		log.MarkBoundary();
 		log.Append(Bytes("live"));
 
-		string replay = Text(log.BuildReplay());
+		string replay = Text(log.BuildReplay(_modes));
 
 		Assert.Contains("red", replay);          // text survives
 		Assert.DoesNotContain("[31m", replay);   // inner color escape stripped (would override the dim)
@@ -102,10 +104,33 @@ public sealed class ScrollbackLogTests : IDisposable {
 		long size = new FileInfo(LogPath).Length;
 		Assert.True(size <= 2 * cap, $"file should stay within twice the cap ({2 * cap}), was {size}");
 
-		string remaining = Text(log.BuildReplay());
+		string remaining = Text(log.BuildReplay(_modes));
 		Assert.Contains("line-0099", remaining);       // newest kept
 		Assert.DoesNotContain("line-0000", remaining); // oldest trimmed
 		Assert.StartsWith("line-", remaining);         // cut landed on a line boundary
+	}
+
+	[Fact]
+	public void TrimmedModesPrecedeRetainedBytesAndEndAtTheProcessBoundary() {
+		using var log = new ScrollbackLog(LogPath, 32);
+		byte[] output = Bytes("\x1b[?2004h" + new string('a', 64) + "\nkept\x1b[");
+		_modes.Feed(output);
+		log.Append(output);
+		Assert.Equal("\x1b[?2004hkept\x1b[", Text(log.BuildReplay(_modes)));
+
+		log.MarkBoundary();
+		log.Append(Bytes("next"));
+		Assert.DoesNotContain("\x1b[?2004h", Text(log.BuildReplay(_modes)));
+	}
+
+	[Fact]
+	public void ModesSurviveATrimInsideTheirControlSequence() {
+		using var log = new ScrollbackLog(LogPath, 12);
+		byte[] output = Bytes(new string('x', 16) + "\x1b[?2004habcdefgh");
+		_modes.Feed(output);
+		log.Append(output);
+
+		Assert.StartsWith("\x1b[?2004h", Text(log.BuildReplay(_modes)));
 	}
 
 	[Fact]
@@ -118,7 +143,7 @@ public sealed class ScrollbackLogTests : IDisposable {
 		// A fresh log over the same path starts its boundary at the existing length,
 		// so prior content is faded until the next MarkBoundary.
 		using var reopened = new ScrollbackLog(LogPath, 4096);
-		string replay = Text(reopened.BuildReplay());
+		string replay = Text(reopened.BuildReplay(_modes));
 
 		Assert.Contains("from-previous-boot", replay);
 		Assert.Contains("[90m", replay);      // faded
@@ -134,6 +159,6 @@ public sealed class ScrollbackLogTests : IDisposable {
 		log.MarkBoundary();
 		log.Append(Bytes("nothing"));
 
-		Assert.Empty(log.BuildReplay()); // no crash, no content
+		Assert.Null(log.BuildReplay(_modes));
 	}
 }

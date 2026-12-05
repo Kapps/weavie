@@ -39,7 +39,7 @@ test("a link printed under a stationary pointer becomes available until erased",
       if (!term) return null;
       const text = term.buffer.active
         .getLine(term.buffer.active.viewportY + row - 1)
-        ?.translateToString(true);
+        ?.translateToString(true).trimEnd();
       const box = element.getBoundingClientRect();
       return {
         text,

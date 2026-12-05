@@ -12,23 +12,25 @@ Weavie is a code editor built around agents. It puts Claude Code, Codex, or any 
 
 ## Features
 
-- **Editor**: Monaco with LSP: completion, go to definition, refactoring, and test running. C#, JS/TS, Go, Python, and Rust work out of the box.
-- **Sessions**: each session is a git worktree with its own agent, terminal, and branch. Run several at once, across more than one repo.
-- **Remote**: a session runs on your machine or on a remote runner, and behaves the same either way. Copy/paste, image paste, and opening URLs all work remotely.
-- **Mobile**: the runner serves the same app to a browser, and it installs as a PWA (tested mostly on iOS).
-- **Any agent**: use the Claude Code TUI, or weavie's own agent pane with any ACP agent.
-- **Platforms**: Windows, Linux, and macOS.
+- **Editor**: Full code editor with LSP support: completion, go to definition, refactoring, and test running for C#, TS, Go, Python, and Rust work out of the box.
+- **Sessions**: Each session is a git worktree with its own agent, terminal, and branch. Run several at once, across more than one repo.
+- **Remote**: A session runs on your machine or on a remote runner, and behaves the same either way. Copy/paste, image paste, and opening URLs all work remotely.
+- **Mobile** $\color{red}{\bigstar}$: The remote backend serves the same app to a browser with a UI designed for touch, allowing you to access your sessions from all your devices.
+- **Any agent**: Use the Claude Code TUI, or weavie's own agent pane with any ACP agent.
+- **Platforms**: Windows, Linux, and macOS, and mobile.
 
 ## Advanced Features
 
-- **Findings**: the agent pins what it learns as it works, so a long turn doesn't end in a wall of text. Each finding is a one-sentence card that opens to its evidence: a call path, a chart, or a table.
-- **Workflows**: a YAML file lists the stages a task goes through, such as plan, change, review, and test. Weavie holds the order, the loops, and the approvals, and stages can use different models. Two are built in, and your agent can write more.
-- **Review**: everything the agent changed in a turn is one page of diffs, each a live editor. GitHub review comments show inline. A large review can be read as chapters, grouped and ordered for reading.
-- **Charts and dashboards**: the agent can draw a chart or table in the conversation, update it in place, and group several into a dashboard tab.
-- **Code walkthroughs**: ask how something works and get the real functions from your files, in the order they run, with notes. Select any part to ask about it.
+- **Findings** $\color{red}{\bigstar}$: The agent pins what it learns as it works, so a long turn doesn't end in a wall of text. Each finding is a one-sentence card that opens to its evidence, and appears as the agent works so you spend less time waiting for a response.
+- **Workflows**: Set up custom workflows for your agents to use. For example, the built-in basic task workflow can have a more powerful agent plan and review your changes while a cheaper agent handles the implementation, testing, and video recording, before creating a draft PR once everything is ready. Ask your agent to create a workflow that fits the way you work.
+- **Review**: Review your changes as well as other PRs in the same inline review UI, including viewing and posting comments, while your agent provides review hints directly inside the editor.
+- **Charts and dashboards** $\color{red}{\bigstar}$: the agent can draw a chart or table in the conversation, update it in place, and group several into a dashboard tab.
+- **Code walkthroughs** $\color{red}{\bigstar}$: ask how something works and get the real functions from your files, in the order they run, with notes. Select any part to ask about it.
 - **Armed scripts**: the agent can leave a shell script on a timer, to watch CI for example. It uses no tokens and wakes the agent only when there's something to do.
 - **Agents that talk to each other**: a session can read and message your other sessions, or ask another model for a second opinion.
 - **Editor context**: the agent knows which file is open and what's selected, and can change settings, themes, and layout. "Make the semantic highlighting 20% darker" works.
+
+$\color{red}{\bigstar}$ Needs weavie's own agent pane with an ACP agent. Not available with the Claude Code TUI.
 
 ## Current State
 

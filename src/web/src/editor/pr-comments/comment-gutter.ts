@@ -26,18 +26,17 @@ export function createCommentGutter(
   // marks (review hints) without the gutter resizing as the pointer moves.
   const mark = editor.createDecorationsCollection();
   let shown = false;
-  const place = (line: number, show: boolean): void => {
-    shown = show;
-    const title = findCommand(CommandIds.prComment)!.title;
+  // The "+" is offered once the command it runs is in the catalog, and is titled by it.
+  const place = (line: number, title: string | null): void => {
+    shown = title !== null;
     mark.set([
       {
         range: new monaco.Range(line, 1, line, 1),
         options: {
-          glyphMarginClassName: show ? SHOWN : IDLE,
+          glyphMarginClassName: title !== null ? SHOWN : IDLE,
           glyphMargin: { position: monaco.editor.GlyphMarginLane.Left, persistLane: true },
-          glyphMarginHoverMessage: show
-            ? { value: `${title}${keyHint(CommandIds.prComment)}` }
-            : null,
+          glyphMarginHoverMessage:
+            title !== null ? { value: `${title}${keyHint(CommandIds.prComment)}` } : null,
           stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
         },
       },
@@ -46,14 +45,18 @@ export function createCommentGutter(
   const line = (): number => mark.getRange(0)?.startLineNumber ?? 1;
   createEffect(() => {
     if (!enabled()) return;
-    place(1, false);
+    place(1, null);
     const subscriptions = [
       editor.onMouseMove((event) => {
         const target = event.target.position?.lineNumber;
-        const show = target !== undefined && !ZONES.has(event.target.type) && commentable(target);
-        if (show !== shown || (show && target !== line())) place(target ?? line(), show);
+        const title =
+          target !== undefined && !ZONES.has(event.target.type) && commentable(target)
+            ? (findCommand(CommandIds.prComment)?.title ?? null)
+            : null;
+        if ((title !== null) !== shown || (title !== null && target !== line()))
+          place(target ?? line(), title);
       }),
-      editor.onMouseLeave(() => shown && place(line(), false)),
+      editor.onMouseLeave(() => shown && place(line(), null)),
       editor.onMouseDown((event) => {
         if (!shown || event.target.element?.classList.contains(SHOWN) !== true) return;
         event.event.preventDefault();

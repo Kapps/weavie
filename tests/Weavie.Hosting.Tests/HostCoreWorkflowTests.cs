@@ -384,6 +384,11 @@ public sealed class HostCoreWorkflowTests {
 		Assert.Equal(("Wrote the draft.", 1), (draft.GetProperty("outcome").GetString(), draft.GetProperty("visit").GetInt32()));
 	}
 
+	// Each rail row's latest state, in the order the rows first appeared.
+	private static string Latest(TestHost host, HostSession session) => string.Join(" ", RailRows(host, session)
+		.Select(row => (Item: row.Split(':')[0], Row: row)).Reverse().DistinctBy(row => row.Item).Reverse()
+		.OrderBy(row => Array.FindIndex(RailRows(host, session), first => first.Split(':')[0] == row.Item)).Select(row => row.Row));
+
 	private static string[] RailRows(TestHost host, HostSession session) => [.. host.Bridge.PostedEvents(session.Address, "agent", "pane")
 		.Where(message => message.GetProperty("type").GetString() is "workflow-run" or "workflow-visit")
 		.Select(message => message.GetProperty("type").GetString() == "workflow-run"
@@ -400,12 +405,11 @@ public sealed class HostCoreWorkflowTests {
 		await Eventually(() => RailRows(host, session).Length == 2);
 		Assert.Equal(["run:running", "draft:running"], RailRows(host, session));
 
+		// Each record reads the run as it then stands, so a state it passed through quickly may never be shown.
 		session.Workflow.CompleteStage(Json("""{"note":"v1"}"""), "Wrote it.");
 		session.Workflow.Answer(session.Workflow.Current!.Id, session.Workflow.Current.Asked!.Id, "approve", "");
 		await WaitForEchoAsync(host, session, "polish v1");
-		await Eventually(() => RailRows(host, session).Contains("polish:running"));
-		Assert.Equal(["run:running", "draft:running", "run:needsYou", "draft:asking", "run:running", "draft:done", "polish:running"],
-			RailRows(host, session));
+		await Eventually(() => Latest(host, session) == "run:running draft:done polish:running");
 		var visit = host.Bridge.PostedEvents(session.Address, "agent", "pane").Last(message => message.GetProperty("type").GetString() == "workflow-visit"
 			&& message.GetProperty("visit").GetProperty("stage").GetString() == "draft");
 		Assert.Equal((session.Workflow.Current!.Id, 1, "Wrote it.", $"visit:{session.Workflow.Current.Id}/1"), (

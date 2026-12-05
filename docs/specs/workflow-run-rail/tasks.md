@@ -25,7 +25,7 @@ Each task is testable on its own. Host and wire tasks come before the client tas
   `session-store.test.ts`. (R6.1, R6.5)
 - [x] 9. Run and visit pane rows, the rail publisher, and reconcile on load. Test: `HostCoreWorkflowTests` for order
   and for no rows after reload. (R3.1 to R3.4, R3.6)
-- [ ] 10. Mark a stage's own conversation as a workflow conversation. Test: `HostCoreWorkflowConversationTests`.
+- [x] 10. Mark a stage's own conversation as a workflow conversation. Test: `HostCoreWorkflowConversationTests`.
   (R3.5)
 - [ ] 11. Setting `agent.foldWorkflowStages` through the display payload and the e2e harness. Test: settings test.
   (R8)

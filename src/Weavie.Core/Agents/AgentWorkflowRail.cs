@@ -10,6 +10,9 @@ public static class AgentWorkflowRail {
 	/// <summary>A visit's row type.</summary>
 	public const string VisitRow = "workflow-visit";
 
+	/// <summary>The category a stage's own conversation's start row carries.</summary>
+	public const string ConversationCategory = "workflow";
+
 	/// <summary>
 	/// Publishes each of <paramref name="run"/>'s rows that differs from the one <paramref name="conversation"/>, the session's
 	/// own, holds under its item id; on load nothing has changed, so nothing is published.

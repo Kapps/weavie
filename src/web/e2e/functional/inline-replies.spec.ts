@@ -422,7 +422,9 @@ test("a long finding in a reply sent from the review scrolls under the wheel, no
   await expect(card.locator(".agent-finding table")).toBeVisible();
   // The review has room to scroll, so it must not take a wheel the card can use.
   const review = page.getByRole("scrollbar", { name: "Review scroll position" });
-  expect(Number(await review.getAttribute("aria-valuemax"))).toBeGreaterThan(0);
+  await expect
+    .poll(async () => Number(await review.getAttribute("aria-valuemax")))
+    .toBeGreaterThan(0);
   const reviewTop = await review.getAttribute("aria-valuenow");
   await body.hover();
   for (let tick = 0; tick < 6; tick += 1) await page.mouse.wheel(0, 100);

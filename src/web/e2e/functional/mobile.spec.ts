@@ -380,12 +380,15 @@ test.describe("re-suggesting a branch", () => {
 });
 
 test.describe("failed branch inference", () => {
-  test.use({ inference: "failure", automaticInference: true });
+  test.use({
+    inference: "failure",
+    automaticInference: true,
+    // Terminal Claude needs a role-free workflow in the catalog to request a suggestion.
+    workspaceSeed: { run: offerTinyWorkflow },
+  });
 
-  test("leaves the branch blank and requires manual input", async ({ page, weavie }) => {
+  test("leaves the branch blank and requires manual input", async ({ page }) => {
     const inbox = page.locator(".session-inbox");
-    // Terminal Claude can start no built-in workflow, so the suggestion has this one to fail over.
-    await offerTinyWorkflow(weavie.workspace);
     await inbox.getByRole("combobox", { name: "Agent provider" }).selectOption("claude");
     await inbox.getByRole("textbox", { name: "Prompt for a new session" }).fill(NAMEABLE_DRAFT);
 

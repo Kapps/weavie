@@ -34,7 +34,7 @@ public sealed class HostCoreAgentDefaultTests {
 	[Fact]
 	public async Task AgentDisplay_IsInjectedSentInTheHelloAndRepushedOnChange() {
 		await using var host = await TestHost.StartAsync();
-		const string defaults = "{\"replyStartOffset\":0.5,\"thoughtDisplay\":\"collapsed\",\"progressDisplay\":\"folded\",\"foldWorkflowStages\":true,\"tableView\":\"reading\",\"findingPreviewLines\":1,\"playbackWordsPerMinute\":600}";
+		const string defaults = "{\"replyStartOffset\":0.5,\"thoughtDisplay\":\"collapsed\",\"progressDisplay\":\"folded\",\"foldWorkflowStages\":true,\"tableView\":\"reading\",\"findingPreviewLines\":1,\"findingCollapseOtherPoints\":true,\"playbackWordsPerMinute\":600}";
 		Assert.Contains($"window.__WEAVIE_AGENT_DISPLAY__ = {defaults};", host.Core.BuildBootstrap());
 		var hello = await host.HostRequestAsync<JsonElement>("connection", "hello", new { });
 		Assert.Equal(defaults, hello.GetProperty("home").GetProperty("deviceSettings").GetProperty("agentDisplay").GetRawText());
@@ -47,6 +47,7 @@ public sealed class HostCoreAgentDefaultTests {
 			(AgentSettings.FoldWorkflowStages, "foldWorkflowStages", false),
 			(AgentSettings.TableView, "tableView", "sheet"),
 			(AgentSettings.FindingPreviewLines, "findingPreviewLines", 2),
+			(AgentSettings.FindingCollapseOtherPoints, "findingCollapseOtherPoints", false),
 			(AgentSettings.PlaybackWordsPerMinute, "playbackWordsPerMinute", 700),
 		];
 		foreach (var (key, property, value) in changes) {

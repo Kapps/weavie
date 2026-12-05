@@ -18,7 +18,7 @@ public sealed class AttentionRulesTests {
 	[InlineData(SessionStatus.Starting, SessionStatus.Error, AttentionKind.Failed)]
 	[InlineData(SessionStatus.Waiting, SessionStatus.Error, AttentionKind.Failed)]
 	public void AttentionTransitions_Classify(SessionStatus previous, SessionStatus next, AttentionKind expected) =>
-		Assert.Equal(expected, AttentionRules.Classify(previous, next));
+		Assert.Equal(expected, AttentionRules.Classify(new(previous, next)));
 
 	[Theory]
 	[InlineData(SessionStatus.Starting, SessionStatus.Idle)]   // claude booted — nothing finished
@@ -31,7 +31,7 @@ public sealed class AttentionRulesTests {
 	[InlineData(SessionStatus.Idle, SessionStatus.Working)]
 	[InlineData(SessionStatus.Error, SessionStatus.Starting)]  // post-crash restart
 	public void QuietTransitions_ClassifyAsNull(SessionStatus previous, SessionStatus next) =>
-		Assert.Null(AttentionRules.Classify(previous, next));
+		Assert.Null(AttentionRules.Classify(new(previous, next)));
 
 	[Theory]
 	[InlineData(AttentionKind.TurnComplete, "turnComplete", "Turn complete — waiting on you.")]

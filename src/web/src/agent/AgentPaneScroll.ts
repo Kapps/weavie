@@ -249,7 +249,7 @@ export function createAgentPaneScroll(
     jump(() => {
       setMode("reading");
       place(startOf(row));
-      anchor.reveal(row, position);
+      anchor.hold(row, position, true);
       notifyOffset();
     }, keepAnchor);
   };
@@ -342,7 +342,7 @@ export function createAgentPaneScroll(
       if (row === undefined) return;
       wheel.cancel();
       setMode("reading");
-      anchor.reveal(row, position);
+      anchor.hold(row, position, false);
     },
     /** Whether entry `id` is owed a play; taking it clears the debt. */
     takePlay(id: string): boolean {
@@ -376,8 +376,9 @@ export function createAgentPaneScroll(
     observeOffset(instance: PaneVirtualizer, notify: (offset: number, scrolling: boolean) => void) {
       notifyOffset = () => notify(position, instance.isScrolling);
       return observeElementOffset(instance, (offset, scrolling) => {
-        observed(-offset);
-        notify(Math.max(0, -offset), scrolling);
+        // The idle callback repeats the last event's offset, which may predate a layout correction.
+        if (scrolling) observed(-offset);
+        notify(position, scrolling);
       });
     },
     /** The rendered rows were mounted, measured, or changed, which can move what is below the reader. */
@@ -387,10 +388,11 @@ export function createAgentPaneScroll(
      * that a reply placed to be read from its start stays on its start line.
      */
     onResize(height: number): void {
+      const resized = height !== viewport;
       const shrunk = height < viewport;
       viewport = height;
       measureLineHeight();
-      if (mode() === "reading" && !anchor.keepStart(startLine())) pickAnchor();
+      if (resized && mode() === "reading" && !anchor.keepStart(startLine())) pickAnchor();
       // A remount shows the transcript as the reader left it, then applies what arrived once the viewport is known.
       syncHold();
       settle(shrunk);

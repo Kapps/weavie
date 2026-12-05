@@ -53,7 +53,8 @@ as title and detail.
    the first N lines of its text, dimmed and clipped. N is `agent.findings.previewLines`.
 2. Pressing a row opens it in place: the full text as the agent wrote it, in one block, quieter than the head;
    the point's `where` on its own line, linked the way file references in replies are; then its sub-points.
-3. Pressing an open row closes it. Any number of rows can be open.
+3. Pressing an open row closes it. Opening a row collapses the others in the finding by default. With
+   `agent.findings.collapseOtherPoints` off, any number of rows can be open.
 4. A sub-point shows its head and full text, and its own sub-points, to three levels.
 5. Which rows are open is remembered per finding state, so a correction starts with its rows closed.
 6. With N = 0 a closed row is its head only.
@@ -129,6 +130,7 @@ an unknown mark, or 21 points at one level is refused.
 | Key | Owner | Default | Range | Applies |
 |---|---|---|---|---|
 | `agent.findings.previewLines` | device | 1 | 0–3 | at once |
+| `agent.findings.collapseOtherPoints` | device | on | on/off | next point opened |
 | `agent.playback.wordsPerMinute` | device | 600 | 200–1000 | next Play |
 | `agent.findings.plainLanguage` | machine | off | on/off | new sessions |
 
@@ -141,7 +143,7 @@ is remembered like any suggestion.
 ## 9. Phone
 
 The same card. Tapping a row, a dot, a chevron or Play does what a press does; a tap anywhere stops playing.
-No swipe gestures ([#1347](https://github.com/Kapps/weavie/issues/1347)).
+A sideways swipe steps the findings ([Touch](../findings.md#what-the-user-sees)).
 
 ## 10. The tool-shape check
 

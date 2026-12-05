@@ -19,12 +19,18 @@ public enum SessionStatus {
 
 	/// <summary>
 	/// The last turn ended, but the session will resume itself: it armed a self-continuation (a scheduled
-	/// wakeup or a detached background task) that hasn't fired yet. Idle to the eye, but not done — the update
-	/// drain holds for it so an auto-update never restarts away a pending overnight step. See
-	/// docs/specs/runner-auto-update.md.
+	/// wakeup or a detached background task) or its workflow run owes the next turn, and that hasn't fired yet.
+	/// Idle to the eye, but not done — the update drain holds for it so an auto-update never restarts away a
+	/// pending overnight step. See docs/specs/runner-auto-update.md.
 	/// </summary>
 	Waiting,
 
 	/// <summary>Claude's process crashed or crash-looped (reported by the supervisor).</summary>
 	Error,
 }
+
+/// <summary>
+/// A status change: the status the session left and the one it is in now. A workflow hand-off that ends idle
+/// reports the status that entered it, since the hand-off belongs to the turn before it.
+/// </summary>
+public readonly record struct SessionStatusChange(SessionStatus Previous, SessionStatus Next);

@@ -42,7 +42,7 @@ public sealed class HostCoreWorkflowTests {
 		TempGitRepo.Run(repo, "commit", "-m", "flow");
 	}
 
-	private static void CommitPromptFlow(string repo) {
+	internal static void CommitPromptFlow(string repo) {
 		Directory.CreateDirectory(Path.Combine(repo, ".weavie", "workflows"));
 		File.WriteAllText(Path.Combine(repo, ".weavie", "workflows", "ask.yaml"), """
 			id: ask

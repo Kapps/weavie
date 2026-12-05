@@ -128,6 +128,7 @@ export interface AgentDisplay {
   foldWorkflowStages: boolean;
   /** Lines of a finding point's text shown under its head while the row is closed. */
   findingPreviewLines: number;
+  findingCollapseOtherPoints: boolean;
   /** How fast Play shows a card one word at a time. */
   playbackWordsPerMinute: number;
 }

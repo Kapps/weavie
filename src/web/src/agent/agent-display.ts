@@ -22,6 +22,7 @@ const setting = deviceSetting<AgentDisplay>(
     foldWorkflowStages: true,
     tableView: "reading",
     findingPreviewLines: 1,
+    findingCollapseOtherPoints: true,
     playbackWordsPerMinute: 600,
   },
 );

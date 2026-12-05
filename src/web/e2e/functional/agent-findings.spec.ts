@@ -6,6 +6,7 @@ import { expectRevealed, runCommand } from "../harness/actions";
 import { heardWords } from "../harness/agent-pane";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
+import { workflowTool } from "../harness/workflows";
 
 const pin = (title: string, detail?: string, change?: string): string =>
   `block:claude:pinFinding:${JSON.stringify({ id: "cause", title, ...(detail ? { detail } : {}), ...(change ? { change } : {}) })}`;
@@ -59,6 +60,18 @@ test("a turn's findings are one card that shows one at a time, and a later corre
   await expect(rows.first().locator(".agent-finding-point-preview")).toHaveText(marked);
   await expect(rows.first().locator(".agent-finding-mark-fix")).toHaveText("fix");
   await rows.first().click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
+  await rows.nth(1).click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "false");
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "true");
+  await rows.nth(1).press("Enter");
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "false");
+
+  await workflowTool(surface, "setSetting", {
+    key: "agent.findings.collapseOtherPoints",
+    value: false,
+  });
+  await rows.first().click();
   await rows.nth(1).click();
   await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
   await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "true");
@@ -98,6 +111,52 @@ test("a turn's findings are one card that shows one at a time, and a later corre
   await expect(mark).toHaveCount(1);
   await submitAcpDraft(surface, "and now?");
   await expect(mark).toHaveCount(0);
+});
+
+test("finding controls share the label row and stay in place when the title wraps", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "finding-navigation-layout");
+  const short = { id: "short", title: "One line" };
+  const long = {
+    id: "long",
+    title: "Replace the reset/ready handshake with a replay that updates only the requesting pane.",
+  };
+  await submitAcpDraft(
+    surface,
+    `block-parallel:claude:pinFinding:${JSON.stringify(long)}\n${JSON.stringify(short)}`,
+  );
+  const card = surface.locator(".agent-finding");
+  const title = card.locator(".agent-finding-title");
+  const next = card.getByRole("button", { name: "Next Finding", exact: true });
+  const previous = card.getByRole("button", { name: "Previous Finding", exact: true });
+  const toolbar = card.locator(
+    ".agent-finding-labels, .agent-finding-dot, .agent-card-head button svg",
+  );
+  const positions = () =>
+    toolbar.evaluateAll((items) =>
+      items.map((item) => {
+        const { x, y, width, height } = item.getBoundingClientRect();
+        return { x: x + width / 2, y: y + height / 2, bottom: y + height };
+      }),
+    );
+
+  await expect(title).toHaveText(short.title);
+  await expect(toolbar).toHaveCount(7); // Label row, two dots, and four action icons
+  const before = await positions();
+  const [label, ...controls] = before;
+  for (const control of controls) expect(Math.abs(control.y - label!.y)).toBeLessThanOrEqual(1);
+  const shortBox = (await title.boundingBox())!;
+  expect(shortBox.y).toBeGreaterThanOrEqual(Math.max(...before.map((item) => item.bottom)));
+  expect(shortBox.x + shortBox.width).toBeGreaterThan(controls.at(-1)!.x);
+
+  await next.click();
+  await expect(title).toHaveText(long.title);
+  expect((await title.boundingBox())!.height).toBeGreaterThan(shortBox.height);
+  await expect.poll(async () => (await positions()).slice(1)).toEqual(controls);
+  await previous.click();
+  await expect(title).toHaveText(short.title);
+  await expect.poll(positions).toEqual(before);
 });
 
 test("Alt+F puts the keys in the card: the arrows step findings and rows, and Ctrl+1 returns to the draft", async ({

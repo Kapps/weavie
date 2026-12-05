@@ -321,6 +321,16 @@ public static class CoreSettings {
 		});
 
 		registry.Register(new SettingDefinition {
+			Key = AgentSettings.FindingCollapseOtherPoints,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Device,
+			Description = "When you open a point in a finding, collapse the other points in that finding. Turn off to keep several points open.",
+			Aliases = ["collapse other finding rows", "one finding point at a time"],
+			Apply = ApplyMode.Live,
+			Default = true,
+		});
+
+		registry.Register(new SettingDefinition {
 			Key = AgentSettings.PlaybackWordsPerMinute,
 			Kind = SettingKind.Int,
 			Owner = SettingOwner.Device,

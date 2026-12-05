@@ -54,7 +54,7 @@ public sealed class SessionStatusMachineTests {
 	public void UserPromptSubmit_GoesWorking_AndRaisesChanged() {
 		var machine = new SessionStatusMachine();
 		SessionStatus? seen = null;
-		machine.Changed += s => seen = s;
+		machine.Changed += s => seen = s.Next;
 
 		machine.Observe(Hook(HookEventKind.UserPromptSubmit));
 
@@ -412,5 +412,64 @@ public sealed class SessionStatusMachineTests {
 
 		machine.Observe(new AgentBackgroundChanged(Running: false));
 		Assert.Equal(SessionStatus.Idle, machine.Status);
+	}
+
+	[Fact]
+	public void WorkflowHandOff_RestsOnWaiting_UntilTheAgentTakesTheNextTurn() {
+		var machine = new SessionStatusMachine();
+		var changes = new List<SessionStatusChange>();
+		machine.Observe(new AgentPromptSubmitted(null, "stage"));
+		machine.ObserveWorkflowHandOff(owed: true);
+		machine.Changed += changes.Add;
+
+		machine.Observe(new AgentTurnStopped(WillResume: false));
+		machine.ObserveWorkflowTurnSending(sending: true);
+		machine.ObserveWorkflowHandOff(owed: false);
+		Assert.Equal(SessionStatus.Waiting, machine.Status);
+		machine.Observe(new AgentConversationEvent("stage", new AgentPromptSubmitted(null, "next stage")));
+		machine.Observe(new AgentConversationEvent("stage", new AgentTurnStopped(WillResume: false)));
+
+		Assert.Equal(
+			[new(SessionStatus.Working, SessionStatus.Waiting), new(SessionStatus.Waiting, SessionStatus.Working), new(SessionStatus.Working, SessionStatus.Idle)],
+			changes);
+		Assert.Equal([null, null, AttentionKind.TurnComplete], changes.Select(AttentionRules.Classify));
+	}
+
+	[Fact]
+	public void WorkflowTurnFailingToSend_CompletesTheTurnItHandedOffFrom() {
+		var machine = new SessionStatusMachine();
+		SessionStatusChange? last = null;
+		machine.Observe(new AgentPromptSubmitted(null, "stage"));
+		machine.ObserveWorkflowHandOff(owed: true);
+		machine.Changed += change => last = change;
+		machine.Observe(new AgentTurnStopped(WillResume: false));
+		machine.ObserveWorkflowTurnSending(sending: true);
+		machine.ObserveWorkflowHandOff(owed: false);
+
+		machine.ObserveWorkflowTurnSending(sending: false);
+
+		Assert.Equal(new SessionStatusChange(SessionStatus.Working, SessionStatus.Idle), last);
+		Assert.Equal(AttentionKind.TurnComplete, AttentionRules.Classify(last!.Value));
+	}
+
+	public static TheoryData<AgentEvent> TurnSendingEnds => [
+		new AgentSubmissionsDropped(),
+		new AgentConversationEvent("stage", new AgentSubmissionsDropped()),
+		new AgentConversationRemoved("stage"),
+		new AgentRuntimeFailed(),
+		new AgentSessionStarted("startup"),
+	];
+
+	[Theory]
+	[MemberData(nameof(TurnSendingEnds))]
+	public void AWorkflowTurnTheAgentDropsOrLoses_EndsTheHandOff(AgentEvent ends) {
+		var machine = new SessionStatusMachine();
+		machine.Observe(new AgentSessionStarted("startup"));
+		machine.ObserveWorkflowTurnSending(sending: true);
+		Assert.Equal(SessionStatus.Waiting, machine.Status);
+
+		machine.Observe(ends);
+
+		Assert.NotEqual(SessionStatus.Waiting, machine.Status);
 	}
 }

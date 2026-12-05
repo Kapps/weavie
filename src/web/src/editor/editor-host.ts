@@ -22,6 +22,7 @@ import {
 import { type ClientSession, isSelected, log } from "../bridge";
 import { startLanguageServices } from "../lsp/lsp-client";
 import { installReferenceCommands } from "../lsp/reference-commands";
+import { nextPaint } from "../next-paint";
 import { installTestLenses } from "../tests/test-lens";
 import { setDirtyPath } from "./dirty-store";
 import { editorContexts } from "./editor-context";
@@ -68,13 +69,6 @@ declare global {
   interface Window {
     __WEAVIE_EDITOR_REFS__?: Map<string, ModelRef>;
   }
-}
-
-/** Resolves after two animation frames — enough for Monaco to lay out and paint its first frame. */
-function nextPaint(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-  });
 }
 
 export type EditorShowResult =

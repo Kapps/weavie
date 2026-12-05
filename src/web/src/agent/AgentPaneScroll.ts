@@ -14,6 +14,7 @@ import { isAutoscrolling } from "../chrome/middle-click-autoscroll";
 import { registerCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { onFontsChanged } from "../fonts";
+import { nextPaint } from "../next-paint";
 import { createReadingAnchor } from "./AgentPaneAnchor";
 import { createAgentPaneGesture } from "./AgentPaneGesture";
 import type { createAgentPaneLayout } from "./AgentPaneLayout";
@@ -210,13 +211,13 @@ export function createAgentPaneScroll(
     updateTurnStartAbove();
   };
 
-  // iOS ignores scroll writes during momentum. Suspend it for a frame, then reapply the current position.
+  // Keep overflow hidden through a paint so the compositor stops the fling before scrolling resumes.
   const jump = (move: () => void): void => {
     if (gesture.touching() && !stoppingMomentum) {
       const scroller = element();
       stoppingMomentum = true;
       scroller.style.overflowY = "hidden";
-      requestAnimationFrame(() => {
+      void nextPaint().then(() => {
         scroller.style.overflowY = "";
         stoppingMomentum = false;
         if (scroller.isConnected) place(position);

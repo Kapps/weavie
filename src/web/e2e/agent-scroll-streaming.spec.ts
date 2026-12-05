@@ -724,8 +724,18 @@ test.describe("touch on iOS", () => {
       const end = await swipeDownFrom("Answer 29");
       await expect.poll(() => fromBottom(body)).toBeGreaterThan(50);
       await expect(hint).toHaveCount(0);
+      // Deliver the key at lift, while the compositor still owns the swipe.
+      await body.evaluate((element, key) => {
+        element.addEventListener(
+          "touchend",
+          () =>
+            element.dispatchEvent(
+              new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+            ),
+          { once: true },
+        );
+      }, key);
       await end("touchEnd");
-      await body.press(key);
       await body.evaluate(untilStill);
     };
 

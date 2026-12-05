@@ -24,6 +24,9 @@ public sealed record AgentRuntimeFailed : AgentEvent;
 /// <summary>A user prompt entered the agentic loop; <paramref name="Prompt"/> is its text when the provider reports one.</summary>
 public sealed record AgentPromptSubmitted(string? SessionId, string? Prompt) : AgentEvent;
 
+/// <summary>The agent discarded submissions it had accepted, before they became prompts.</summary>
+public sealed record AgentSubmissionsDropped : AgentEvent;
+
 /// <summary>The agent turn stopped, optionally with a pending self-resumption.</summary>
 public sealed record AgentTurnStopped(bool WillResume) : AgentEvent;
 

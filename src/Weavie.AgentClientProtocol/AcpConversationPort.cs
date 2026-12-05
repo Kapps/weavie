@@ -63,7 +63,11 @@ internal abstract class AcpConversationPort(Lock transitionGate, ConversationVie
 
 	/// <summary>Reports accepted submissions discarded before delivery.</summary>
 	public void SubmissionsDropped(IReadOnlyList<AgentTurnSubmission> dropped) {
-		lock (transitionGate) if (Publishing && dropped.Count > 0) OnSubmissionsDropped(dropped);
+		lock (transitionGate) {
+			if (!Publishing || dropped.Count == 0) return;
+			OnObserve(new AgentSubmissionsDropped());
+			OnSubmissionsDropped(dropped);
+		}
 	}
 
 	/// <summary>Reports that the conversation has no work left; <paramref name="terminal"/> when it cannot continue.</summary>

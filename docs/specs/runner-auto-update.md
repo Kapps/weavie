@@ -177,6 +177,8 @@ across the swap.
      backgrounded command are announced as tasks, and a cron, one-shot or recurring, fires again after
      `session/load`. A `ScheduleWakeup` is announced by nothing and never fires after a reload, so Weavie
      holds it as a task itself.
+     A session whose workflow run owes the agent its next turn, or is deciding where to go, also rests on
+     `Waiting` until the agent takes that turn or the run stops for the user.
    - **Background shell jobs** (`&`, `nohup`) are invisible to the foreground check and die at
      restart; the pending indicator says so.
    - Terminal-generated device-query replies do not count as user input. Programmatic composer prefill

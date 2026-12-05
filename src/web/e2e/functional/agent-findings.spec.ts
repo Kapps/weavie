@@ -664,7 +664,7 @@ test("playing a finding without plain sentences offers the plain-language settin
   ).toBeVisible();
 });
 
-test("in a narrow pane each collapsed point is one line: a head, then its preview clipped", async ({
+test("in a narrow pane a collapsed point's head and preview each keep one line", async ({
   page,
 }) => {
   const surface = await createAcpSession(page, "narrow-findings");

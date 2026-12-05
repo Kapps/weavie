@@ -50,6 +50,9 @@ public static class AgentSettings {
 	/// <summary>Whether earlier agent updates are folded behind a disclosure.</summary>
 	public const string ProgressDisplay = "agent.progressDisplay";
 
+	/// <summary>Whether a workflow run's finished stages fold into one row each on the run's rail.</summary>
+	public const string FoldWorkflowStages = "agent.foldWorkflowStages";
+
 	/// <summary>Asks the agent to publish a walkthrough of the code it is about to change, before editing it.</summary>
 	public const string WalkthroughBeforeEditing = "agent.walkthrough.beforeEditing";
 
@@ -57,7 +60,9 @@ public static class AgentSettings {
 	public static readonly IReadOnlyList<string> Keys = [DefaultProvider, CoreSettings.ClaudePath];
 
 	/// <summary>The keys of the agent display device group.</summary>
-	public static readonly IReadOnlyList<string> DisplayKeys = [ReplyStartOffset, ThoughtDisplay, ProgressDisplay, TableView, FindingPreviewLines, PlaybackWordsPerMinute];
+	public static readonly IReadOnlyList<string> DisplayKeys = [
+		ReplyStartOffset, ThoughtDisplay, ProgressDisplay, FoldWorkflowStages, TableView, FindingPreviewLines, PlaybackWordsPerMinute,
+	];
 
 	/// <summary>Builds the resolved agent defaults for the web (the bootstrap global or the change push).</summary>
 	public static string BuildJson(SettingsStore store, IReadOnlyList<AgentProviderInfo> providers) {
@@ -91,6 +96,7 @@ public static class AgentSettings {
 			writer.WriteNumber("replyStartOffset", store.RequireNumber(ReplyStartOffset));
 			writer.WriteString("thoughtDisplay", store.RequireString(ThoughtDisplay));
 			writer.WriteString("progressDisplay", store.RequireString(ProgressDisplay));
+			writer.WriteBoolean("foldWorkflowStages", store.RequireBool(FoldWorkflowStages));
 			writer.WriteString("tableView", store.RequireString(TableView));
 			writer.WriteNumber("findingPreviewLines", store.RequireInt(FindingPreviewLines));
 			writer.WriteNumber("playbackWordsPerMinute", store.RequireInt(PlaybackWordsPerMinute));

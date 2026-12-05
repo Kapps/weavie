@@ -19,6 +19,7 @@ const setting = deviceSetting<AgentDisplay>(
     replyStartOffset: 0.5,
     thoughtDisplay: "collapsed",
     progressDisplay: "folded",
+    foldWorkflowStages: true,
     tableView: "reading",
     findingPreviewLines: 1,
     playbackWordsPerMinute: 600,

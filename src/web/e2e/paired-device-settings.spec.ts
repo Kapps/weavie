@@ -14,6 +14,7 @@ const options: LaunchOptions = {
   setupCompleted: true,
   markdownView: "source",
   progressDisplay: "all",
+  foldWorkflowStages: true,
   reviewScreensAhead: 2,
   workspaceSeed: null,
 };

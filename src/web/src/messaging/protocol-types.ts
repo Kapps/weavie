@@ -124,6 +124,8 @@ export interface AgentDisplay {
   tableView: "reading" | "sheet" | "inspector";
   thoughtDisplay: "collapsed" | "all";
   progressDisplay: "folded" | "all";
+  /** Whether a workflow run's finished stages fold into one row each on its rail. */
+  foldWorkflowStages: boolean;
   /** Lines of a finding point's text shown under its head while the row is closed. */
   findingPreviewLines: number;
   /** How fast Play shows a card one word at a time. */

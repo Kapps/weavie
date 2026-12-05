@@ -113,11 +113,10 @@ internal sealed partial class WorkflowTransitions {
 	// Puts the run's current question to the user through main; a non-empty reason says why the model didn't answer it.
 	// A stage whose report went to another conversation brings its position, outputs, and summary with it.
 	private WorkflowStep AskUser(WorkflowRun run, string reason) {
-		var asked = run.Asked! with { Reason = reason };
+		run = run with { Phase = WorkflowPhase.Asking, Asked = run.Asked! with { Reason = reason } };
 		string context = run.Decision == WorkflowDecisionKind.Then && Scope(run).Conversation is not null
 			? ReportText(run, definition.Stage(run.Stage), null, Scope(run), Scope(run).Outputs.GetValueOrDefault(run.Stage, []), run.Summary)
 			: "";
-		var kickoff = WorkflowKickoff.Prompt(Join(context, WorkflowStageBlock.PutToUser(asked, environment)));
-		return Send(run with { Phase = WorkflowPhase.Asking, Asked = asked }, kickoff);
+		return Send(run, WorkflowKickoff.Prompt(Join(context, WorkflowStageBlock.PutToUser(run, definition, environment))));
 	}
 }

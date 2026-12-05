@@ -279,17 +279,25 @@ test.describe("a decorated multi-file review", () => {
     expect(await created.jsonValue()).toHaveLength(0);
   });
 
-  // Load only widens the gaps between editors, so a slow machine cannot fail the first assertion.
-  test("a jump from rest builds only the files at hand, then the files ahead @perf", async ({
-    page,
-  }) => {
-    await hoverReview(page);
-    const created = await createdEditors(page);
-    await page.locator(".unified-review-tree-row", { hasText: names[8]! }).click();
-    // The file jumped to and one either side, then two more each side as the review rests.
-    await expect.poll(() => created.evaluate((times) => times.length)).toBe(7);
-    const times = await created.jsonValue();
-    expect(times.filter((time) => time - times[0]! < JUMP_BURST_MS).length).toBeLessThanOrEqual(3);
+  test.describe("with one screen mounted ahead", () => {
+    // Two neighboring files cover one screen at both their estimated and measured heights.
+    test.use({ reviewScreensAhead: 1 });
+
+    test("a jump from rest builds only the files at hand, then the files ahead @perf", async ({
+      page,
+    }) => {
+      await hoverReview(page);
+      const created = await createdEditors(page);
+      await page.locator(".unified-review-tree-row", { hasText: names[8]! }).click();
+      // The file jumped to and one either side, then two more each side as the review rests.
+      await expect(page.locator(".unified-review-file .monaco-editor")).toHaveCount(7);
+      await settle(page);
+      const times = await created.jsonValue();
+      expect(times).toHaveLength(7);
+      expect(times.filter((time) => time - times[0]! < JUMP_BURST_MS).length).toBeLessThanOrEqual(
+        3,
+      );
+    });
   });
 
   test("typing on a decorated line re-adds no widget @perf", async ({ page }) => {

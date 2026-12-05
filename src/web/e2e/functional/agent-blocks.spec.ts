@@ -121,6 +121,19 @@ test("an agent's table sorts, filters, and offers dragged cells to attach", asyn
 
   // Sheet keeps three single-line rows compact, and a filter leaves the transcript in place.
   await block.getByRole("button", { name: "Sheet", exact: true }).click();
+  const sheetRows = block.locator('.agent-table[data-mode="sheet"] .agent-table-rows');
+  await expect
+    .poll(() =>
+      sheetRows.evaluate((rows) => {
+        const items = [...rows.children];
+        const measured = items.reduce(
+          (height, item) => height + item.getBoundingClientRect().height,
+          0,
+        );
+        return items.length === 3 && rows.getBoundingClientRect().height === measured;
+      }),
+    )
+    .toBe(true);
   const height = (await block.boundingBox())!.height;
   expect(height).toBeLessThan(200);
   await block.getByRole("button", { name: "Filter message" }).click();

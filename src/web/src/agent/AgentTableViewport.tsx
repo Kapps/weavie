@@ -3,6 +3,7 @@ import { createEffect, createSignal, For, type JSX, onCleanup } from "solid-js";
 import type { AgentDisplay, AgentTable } from "../bridge";
 import { observedRowHeight } from "./AgentPaneLayout";
 import type { TableLayout } from "./block-store";
+import { limitWheelStep } from "./wheel-step";
 
 export interface TableNavigation {
   firstVisible(): number;
@@ -99,7 +100,10 @@ export function AgentTableViewport(props: {
   return (
     <div
       class="agent-table-body"
-      ref={scroller}
+      ref={(element) => {
+        scroller = element;
+        limitWheelStep(element);
+      }}
       style={{
         "--agent-table-header-height": `${headerHeight()}px`,
         "--agent-table-unfiltered-height": reserve(),

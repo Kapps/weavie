@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
-import { type AgentPane, agentTurns, test, untilStill, wheelUp } from "./harness/agent-pane";
+import { type AgentPane, agentTurns, test, wheelUp } from "./harness/agent-pane";
 import { frames } from "./harness/render-budget";
+import { expectNotchesPassNoRow, wrappedTable } from "./harness/table-wheel";
 
 const turn = { providerId: "acp", turnId: "live" };
 
@@ -166,37 +167,9 @@ test("a finding's table fills more of a tall pane, and a large wheel notch passe
 }) => {
   await page.setViewportSize({ width: 1280, height: 1600 });
   const pane = await openPanes({ table: [] });
-  const note = "a long evidence sentence that wraps across lines ".repeat(3);
-  const rows = Array.from({ length: 40 }, (_, n) => [String(n), note]);
-  const columns = [
-    { name: "Row", type: "text" },
-    { name: "Note", type: "text" },
-  ];
-  pin(pane, "evidence", { table: { replacementCount: 0, firstRowId: 0, columns, rows } });
+  pin(pane, "evidence", { table: { replacementCount: 0, firstRowId: 0, ...wrappedTable(40) } });
   const body = pane.body.locator(".agent-table-body");
   await expect(body.locator(".agent-table-row").first()).toBeVisible();
   expect(await body.evaluate((element) => element.clientHeight)).toBeGreaterThan(270);
-  const shown = () =>
-    body.evaluate((element) => {
-      const top = element.querySelector(".agent-table-head")!.getBoundingClientRect().bottom;
-      const bottom = element.getBoundingClientRect().bottom;
-      return [...element.querySelectorAll<HTMLElement>(".agent-table-item")]
-        .filter((item) => {
-          const box = item.getBoundingClientRect();
-          return box.bottom > top && box.top < bottom;
-        })
-        .map((item) => Number(item.dataset.index))
-        .sort((a, b) => a - b);
-    });
-
-  await body.hover();
-  for (const notch of [2000, -2000]) {
-    const before = await shown();
-    await page.mouse.wheel(0, notch);
-    await body.evaluate(untilStill);
-    const after = await shown();
-    expect(after).not.toEqual(before);
-    if (notch > 0) expect(after[0]).toBeLessThanOrEqual(before.at(-1)!);
-    else expect(after.at(-1)).toBeGreaterThanOrEqual(before[0]!);
-  }
+  await expectNotchesPassNoRow(page, body);
 });

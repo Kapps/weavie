@@ -309,6 +309,12 @@ test.describe("a file changes while its walkthrough source is loading", () => {
 
   test("the replacement editor owns its keyboard context", async ({ page, weavie }) => {
     const { card, worktree } = await publish(page, weavie, "walkthrough-overlap");
+    // Deletions are reported for indexed files. Publishing needs only the file on disk.
+    const search = page.locator(".tb-omnibar-input");
+    await search.click();
+    await search.fill("claims.ts");
+    await expect(page.locator(".tb-omnibar-row", { hasText: "claims.ts" })).toBeVisible();
+    await search.press("Escape");
     const collisions: string[] = [];
     page.on("console", (message) => {
       if (message.text().includes("Element already has context attribute: walkthrough-editor"))

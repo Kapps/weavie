@@ -105,11 +105,6 @@ function fixTextmateLazyImport(): Plugin {
   };
 }
 
-// The built app is served to the WebView through a custom scheme handler (macOS `app://`, Windows
-// `https://weavie.dev`) — no network, secure origin. `base: "./"` keeps every asset reference relative
-// so it resolves under the scheme. Workers are ES modules: the monaco-vscode-api textmate worker is a
-// code-splitting build, which Rollup cannot emit as iife/umd. Module workers are fine under a secure
-// context (both schemes qualify, as does http://localhost — see the dev server below).
 // @vscode/markdown-it-katex requires KaTeX but renders through the stand-in math.ts gives it, so its own
 // require resolves to nothing. KaTeX stays one lazy chunk, shared by math.ts and Mermaid.
 function parserWithoutKatex(): Plugin {
@@ -117,12 +112,21 @@ function parserWithoutKatex(): Plugin {
   return {
     name: "weavie-parser-without-katex",
     enforce: "pre",
+    // The package's own files only, under npm's or pnpm's layout and either separator.
     resolveId: (source, importer) =>
-      source === "katex" && importer?.includes("markdown-it-katex") ? stub : null,
+      source === "katex" &&
+      /[\\/]node_modules[\\/]@vscode[\\/]markdown-it-katex[\\/]/.test(importer ?? "")
+        ? stub
+        : null,
     load: (id) => (id === stub ? "export default {};" : null),
   };
 }
 
+// The built app is served to the WebView through a custom scheme handler (macOS `app://`, Windows
+// `https://weavie.dev`) — no network, secure origin. `base: "./"` keeps every asset reference relative
+// so it resolves under the scheme. Workers are ES modules: the monaco-vscode-api textmate worker is a
+// code-splitting build, which Rollup cannot emit as iife/umd. Module workers are fine under a secure
+// context (both schemes qualify, as does http://localhost — see the dev server below).
 export default defineConfig(({ command }) => ({
   plugins: [
     fixTextmateLazyImport(),

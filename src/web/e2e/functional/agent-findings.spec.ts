@@ -6,6 +6,7 @@ import { expectRevealed, runCommand } from "../harness/actions";
 import { heardWords } from "../harness/agent-pane";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
+import { frames } from "../harness/render-budget";
 
 const pin = (title: string, detail?: string, change?: string): string =>
   `block:claude:pinFinding:${JSON.stringify({ id: "cause", title, ...(detail ? { detail } : {}), ...(change ? { change } : {}) })}`;
@@ -98,6 +99,40 @@ test("a turn's findings are one card that shows one at a time, and a later corre
   await expect(mark).toHaveCount(1);
   await submitAcpDraft(surface, "and now?");
   await expect(mark).toHaveCount(0);
+});
+
+test("finding navigation buttons stay in place when a title wraps", async ({ page }) => {
+  const surface = await createAcpSession(page, "finding-navigation-layout");
+  const short = { id: "short", title: "One line" };
+  const long = {
+    id: "long",
+    title: "Replace the reset/ready handshake with a replay that updates only the requesting pane.",
+  };
+  await submitAcpDraft(
+    surface,
+    `block-parallel:claude:pinFinding:${JSON.stringify(long)}\n${JSON.stringify(short)}`,
+  );
+  const card = surface.locator(".agent-finding");
+  const title = card.locator(".agent-finding-title");
+  const next = card.getByRole("button", { name: "Next Finding", exact: true });
+  const previous = card.getByRole("button", { name: "Previous Finding", exact: true });
+  const buttons = async () => {
+    // The transcript's resize observer anchors the card after its header changes height.
+    await frames(page, 2);
+    return Promise.all([previous.boundingBox(), next.boundingBox()]);
+  };
+
+  await expect(title).toHaveText(short.title);
+  await expect(next).toBeVisible();
+  const height = (await title.boundingBox())!.height;
+  const before = await buttons();
+  await next.click();
+  await expect(title).toHaveText(long.title);
+  expect((await title.boundingBox())!.height).toBeGreaterThan(height);
+  expect(await buttons()).toEqual(before);
+  await previous.click();
+  await expect(title).toHaveText(short.title);
+  expect(await buttons()).toEqual(before);
 });
 
 test("Alt+F puts the keys in the card: the arrows step findings and rows, and Ctrl+1 returns to the draft", async ({

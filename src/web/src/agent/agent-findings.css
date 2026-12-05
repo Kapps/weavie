@@ -182,11 +182,6 @@
   font: var(--font-chrome-mono);
 }
 
-/* Previous and Next: one unboxed grey pair before the boxed cells, centred on the head as their icons are. */
-.agent-finding > .agent-card-head > .agent-card-meta {
-  align-self: center;
-}
-
 .agent-finding .agent-card-meta > .ui-icon-button:not(:disabled):is(:hover, :focus-visible) {
   color: var(--fg);
 }

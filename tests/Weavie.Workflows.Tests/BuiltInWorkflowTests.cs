@@ -9,17 +9,18 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 	private const string Pr = "https://github.com/acme/app/pull/7";
 
 	private readonly TempDirectory _dir = new("weavie-built-in-workflows");
-	private readonly string _report;
 	private WorkflowTransitions _machine;
 
 	public BuiltInWorkflowTests() {
 		_machine = Machine("basic-task");
-		_report = _dir.WriteFile("documents/review.md", "- bug: open");
 	}
 
-	private WorkflowTransitions Machine(string id) => new(
-		TestWorkflows.Catalog(_dir.Combine("worktree"), _dir.Combine("personal")).List().Single(entry => entry.Id == id).Definition!,
-		TestWorkflows.Environment(_dir.Combine("worktree"), _dir.Combine("documents")));
+	private WorkflowTransitions Machine(string id) => new(Definition(id), Environment());
+
+	private WorkflowEnvironment Environment() => TestWorkflows.Environment(_dir.Combine("worktree"), _dir.Combine("documents"));
+
+	private WorkflowDefinition Definition(string id) =>
+		TestWorkflows.Catalog(_dir.Combine("worktree"), _dir.Combine("personal")).List().Single(entry => entry.Id == id).Definition!;
 
 	public void Dispose() => _dir.Dispose();
 
@@ -71,25 +72,40 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 		Assert.Equal(("review", "reviewed › review"), (run.Stage, run.Path()));
 		Assert.Contains(Task, run.Kickoff!.Text, StringComparison.Ordinal);
 
-		run = Decide(Complete(run, new { report = new[] { _report } }), "clean");
+		run = Decide(Complete(run, new { open = "1" }), "clean");
 		Assert.Equal("draft-pr", run.Stage);
 		Assert.Equal("video", Decide(Complete(run, new { pr = Pr }), "yes").Stage);
 	}
 
 	[Fact]
 	public void ABugOrWarnGetsOneMoreFixAndOnlyOneStillOpenAfterThatAsksTheUser() {
-		var run = Decide(Complete(Decide(Changed("bug fix", "none"), "yes"), new { report = new[] { _report } }), "fix");
+		var run = Decide(Complete(Decide(Changed("bug fix", "none"), "yes"), new { open = "1" }), "fix");
 		Assert.Equal("address", run.Stage);
-		run = Decide(Complete(Complete(run, new { }), new { report = new[] { _report } }), "fix");
+		run = Decide(Complete(Complete(run, new { }), new { open = "1" }), "fix");
 		Assert.Equal(("address", null), (run.Stage, run.Asked));
 
-		var rechecked = Complete(Complete(run, new { }), new { report = new[] { _report } });
+		var rechecked = Complete(Complete(run, new { }), new { open = "1" });
 		var clean = Decide(rechecked, "clean");
 		Assert.Equal(("draft-pr", null), (clean.Stage, clean.Asked));
 
 		var open = Decide(rechecked, "fix");
 		Assert.Equal(["clean", "fix"], open.Asked!.Choices);
 		Assert.Equal("draft-pr", _machine.Answer(open, "clean", "").Run.Stage);
+	}
+
+	[Fact]
+	public void AnUnsureRecheckTellsTheUserWhyWhichStageAsksAndWhereEachAnswerLeads() {
+		var run = Decide(Complete(Decide(Changed("bug fix", "none"), "yes"), new { open = "1" }), "fix");
+		var asked = _machine.Resolve(Complete(Complete(run, new { }), new { open = "none" }),
+			new WorkflowDecisionResult.Answered("clean", 0.6), 0.7).Run;
+
+		string text = asked.Kickoff!.Text;
+		Assert.Contains("still open: \"none\"", text, StringComparison.Ordinal);
+		Assert.Contains("from stage \"recheck\", inside \"reviewed\"", text, StringComparison.Ordinal);
+		Assert.Contains("normally decides this itself, but the decision confidence 0.6 is below the required 0.7.", text, StringComparison.Ordinal);
+		Assert.Contains("- clean (finishes \"reviewed\" and moves on): No bug or warn finding is still open.", text, StringComparison.Ordinal);
+		Assert.Contains("- fix (goes to stage \"address\"): At least one bug or warn finding is still open.", text, StringComparison.Ordinal);
+		Assert.Contains("Open with one line saying why the user is being asked", text, StringComparison.Ordinal);
 	}
 
 	[Fact]
@@ -101,16 +117,19 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 
 		run = Complete(run, new { design = new[] { design }, requirements = new[] { requirements }, tasks = new[] { "model", "view" }, visible = "none" });
 		Assert.Equal(["approve", "revise", "rethink"], run.Asked!.Choices);
+		string put = WorkflowStageBlock.PutToUser(run, Definition("spec-driven"), Environment());
+		Assert.Contains("The workflow always asks the user this.\n- approve (goes to stage \"implement\")\n- revise (reopens this stage)\n", put, StringComparison.Ordinal);
+		Assert.DoesNotContain("Open with one line", put, StringComparison.Ordinal);
 		run = _machine.Answer(run, "approve", "").Run;
 		Assert.Equal("implement 1/2", run.Path());
 
 		run = Complete(Complete(run, new { }), new { });
 		Assert.Equal("review", run.Stage);
-		run = Decide(Complete(run, new { report = new[] { _report } }), "fix");
+		run = Decide(Complete(run, new { open = "1" }), "fix");
 		Assert.Equal("address", run.Stage);
 		run = Complete(run, new { });
 		Assert.Equal("recheck", run.Stage);
-		run = Decide(Complete(run, new { report = new[] { _report } }), "clean");
+		run = Decide(Complete(run, new { open = "1" }), "clean");
 		Assert.Equal(("draft-pr", null), (run.Stage, run.Asked));
 		Assert.Equal("watch", Decide(Complete(run, new { pr = Pr }), "no").Stage);
 	}

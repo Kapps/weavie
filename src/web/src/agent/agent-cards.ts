@@ -88,6 +88,8 @@ export interface OwnedCard {
   card: AgentCardRef;
   /** Collapses or expands the card; null for one that has no collapsed state, a lone block. */
   toggle: (() => void) | null;
+  /** Plays the card's results where it shows a Play for them now; null for a card that never has one. */
+  play: (() => boolean) | null;
 }
 
 export const cardFocusContext = "agentCardFocused";

@@ -134,3 +134,22 @@ export function anchorMovement(element: HTMLElement, anchor: { id: string; top: 
   if (row === null) throw new Error(`Anchored row ${anchor.id} is no longer mounted`);
   return row.getBoundingClientRect().top - element.getBoundingClientRect().top - anchor.top;
 }
+
+/** Every word the play band at `selector` shows over the next `ms`, in order; start it before the press that plays. */
+export function heardWords(page: Page, selector: string, ms: number): Promise<string[]> {
+  return page.evaluate(
+    ({ selector, ms }) =>
+      new Promise<string[]>((resolve) => {
+        const seen: string[] = [];
+        const timer = setInterval(() => {
+          const word = document.querySelector(selector)?.textContent ?? "";
+          if (word && seen.at(-1) !== word) seen.push(word);
+        }, 5);
+        setTimeout(() => {
+          clearInterval(timer);
+          resolve(seen);
+        }, ms);
+      }),
+    { selector, ms },
+  );
+}

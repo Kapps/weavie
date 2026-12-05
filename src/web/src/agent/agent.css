@@ -331,7 +331,8 @@ div.agent-card-toggle {
 .agent-aside {
   margin: 10px 14px;
   border-color: color-mix(in srgb, var(--border) 78%, var(--accent));
-  background: color-mix(in srgb, var(--bar) 94%, var(--accent));
+  --agent-aside-bg: color-mix(in srgb, var(--bar) 94%, var(--accent));
+  background: var(--agent-aside-bg);
 }
 
 .editor-agent-view {
@@ -373,8 +374,22 @@ div.agent-card-toggle {
   padding: 4px 2px;
 }
 
-.agent-aside-reply-button {
-  margin: 6px 10px 10px;
+.agent-aside-reply-row {
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px 10px;
+}
+
+/* Play is the row's last cell, on the card's edge: as tall as Reply, its icon centred under the head's icons. */
+.agent-aside-reply-row > .ui-icon-button {
+  width: auto;
+  height: var(--control-height);
+  margin: 0 -10px 0 auto;
+  padding: 0 10px;
+}
+
+.agent-aside-reply-row > .ui-icon-button > .ui-icon {
+  align-self: center;
 }
 
 .agent-aside-reply {

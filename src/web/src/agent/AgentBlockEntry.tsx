@@ -43,7 +43,7 @@ export function AgentBlockEntry(props: {
   // A lone block has no collapsed state; Alt+B over it acts on the card around it, a BTW's.
   const enclosing = useContext(AgentCardToggleContext);
   const ownCard = ownCardOnFocus(() =>
-    card === null ? null : { session: props.session, card, toggle: enclosing ?? null },
+    card === null ? null : { session: props.session, card, toggle: enclosing ?? null, play: null },
   );
   const press = (event: Event): void => {
     own(event);

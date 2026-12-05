@@ -136,3 +136,17 @@ export function playReply(entry: HTMLElement, wordsPerMinute: number): boolean {
   const main = entry.querySelector<HTMLElement>(".agent-entry-main");
   return main !== null && playText(entry, main, proseText(main), wordsPerMinute);
 }
+
+/** Plays the nearest rendered nested reply `entryId`, its prose only, in a band over `row`, where its Play is. */
+export function playNestedReply(
+  row: HTMLElement,
+  entryId: string,
+  wordsPerMinute: number,
+): boolean {
+  const selector = `[data-agent-entry="${CSS.escape(entryId)}"] .agent-entry-main`;
+  for (let at = row.parentElement; at !== null; at = at.parentElement) {
+    const main = at.querySelector(selector);
+    if (main !== null) return playText(row, row, proseText(main), wordsPerMinute);
+  }
+  return false;
+}

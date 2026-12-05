@@ -21,6 +21,8 @@ import type { AgentPaneModel } from "./AgentPaneModel";
 import type { AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { createAgentPaneWheel } from "./AgentPaneWheel";
 import { holdTranscript, withLivePending } from "./AgentTranscriptSnapshot";
+import { cardFocusContext, type OwnedCard } from "./agent-cards";
+import { ownedTarget } from "./agent-command-owner";
 import { agentDisplay } from "./agent-display";
 
 type PaneVirtualizer = Virtualizer<HTMLDivElement, HTMLDivElement>;
@@ -312,6 +314,9 @@ export function createAgentPaneScroll(
     register(CommandIds.agentJumpToTurn, jumpToTurn);
     register(CommandIds.agentJumpToLatest, jumpToLatest);
     register(CommandIds.playAgentResults, () => {
+      // The side conversation the user is in plays its own reply; with none to play, Results does.
+      const owned = ownedTarget<OwnedCard>(cardFocusContext);
+      if (owned?.session === model.session && owned.play?.()) return true;
       const { entries, latestResultIndex } = model.transcript();
       const id = latestResultIndex === null ? null : entries[latestResultIndex]!.id;
       if (id === null) return false;

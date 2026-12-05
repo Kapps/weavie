@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { expectRevealed, runCommand } from "../harness/actions";
+import { heardWords } from "../harness/agent-pane";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
@@ -538,27 +539,15 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   const rows = surface.locator(".agent-virtual-row");
   const boxes = () =>
     rows.evaluateAll((all) => all.map((row) => JSON.stringify(row.getBoundingClientRect())));
-  // Every word a band shows, in order, sampled from before the press that starts it.
-  const listen = (selector: string, ms: number) =>
-    page.evaluate(
-      ({ selector, ms }) =>
-        new Promise<string[]>((resolve) => {
-          const seen: string[] = [];
-          const timer = setInterval(() => {
-            const word = document.querySelector(selector)?.textContent ?? "";
-            if (word && seen.at(-1) !== word) seen.push(word);
-          }, 5);
-          setTimeout(() => {
-            clearInterval(timer);
-            resolve(seen);
-          }, ms);
-        }),
-      { selector, ms },
-    );
   await draft.fill("kept draft");
+  // The card's body opens over a transition; the rows are still only once it has run.
+  await expect(card.locator("[data-finding-point]")).toBeVisible();
+  await card.evaluate((element) =>
+    Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+  );
   const before = await boxes();
 
-  const listening = listen(".agent-finding .agent-play-band", 1500);
+  const listening = heardWords(page, ".agent-finding .agent-play-band", 1500);
   await card.getByRole("button", { name: "Play Finding", exact: true }).click();
   await expect(card).toHaveAttribute("data-playing", "");
   await expect(band).not.toHaveText("");
@@ -601,7 +590,7 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   );
   const results = surface.locator(".agent-entry-result").last();
   await expect(results.locator("table")).toBeVisible();
-  const hearing = listen(".agent-entry-result .agent-play-band", 3000);
+  const hearing = heardWords(page, ".agent-entry-result .agent-play-band", 3000);
   await results.getByRole("button", { name: "Play Results", exact: true }).click();
   await expect(results.locator(".agent-play-band")).toHaveCount(1);
   const heard = await hearing;
@@ -618,6 +607,20 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   await expect(resultBand).toHaveCount(1);
   await page.keyboard.press("x");
   await expect(resultBand).toHaveCount(0);
+});
+
+test("Play reads a finding's detail after its title, without its code", async ({ page }) => {
+  const surface = await createAcpSession(page, "play-detail");
+  const card = surface.locator(".agent-finding");
+  const finding = { id: "detail", title: "Short title.", detail: "- Evidence `coded` follows." };
+  await submitAcpDraft(surface, `block:claude:pinFinding:${JSON.stringify(finding)}`);
+  await expect(card.locator(".agent-markdown li")).toBeVisible();
+  const hearing = heardWords(page, ".agent-finding .agent-play-band", 3000);
+  await card.getByRole("button", { name: "Play Finding", exact: true }).click();
+  const heard = await hearing;
+  expect(heard.indexOf("Short")).toBeGreaterThanOrEqual(0);
+  expect(heard.indexOf("Evidence")).toBeGreaterThan(heard.indexOf("Short"));
+  expect(heard).not.toContain("coded");
 });
 
 test("playing a finding without plain sentences offers the plain-language setting, and Turn on sets it", async ({

@@ -46,7 +46,7 @@ slower than reading, which is why it is a button and not the default way to read
 | Old view kept beside the new one? | No. One card only. | Two views means two sets of bugs for a worse experience. |
 | Does a steer start a new card? | No. A steer is the same turn. The first finding after a steer gets a marked dot, so the dots show where you steered. | The card stays one per turn, and the steer is still visible. |
 | A finding corrected again in the same turn | Updates in place and reads Updated. | A second entry would show the same finding twice in one card. |
-| Play on a `/btw`'s results | Deferred. | A side conversation has no Results label to hang the button on, and adding one is extra surface. |
+| Play on a `/btw`'s results | On the right of its Reply row, under the head's icons. | The reader of a side conversation is at its end, which may be several turns below the card's head; a Results label would be extra surface. |
 | Toggle Finding Evidence (`Alt+Shift+Enter`) | Removed. | The card is always open. |
 | Shortcuts | `Alt+F` (Option+F on a Mac) focuses the card; `←` `→` step once you are in it; `Ctrl+1` goes back to the prompt box. No chord steps findings from the prompt box. | `Option+Shift+Left/Right` selects by word in a Mac text box, and one rule on every platform is simpler than two. |
 | `Space` on a card already played | Plays that card again. | One key, one meaning. You may revisit this. |

@@ -30,7 +30,7 @@ export function WalkthroughCard(props: {
   const walkthrough = () => agentBlock(props.session, props.entry.block.key)?.block.walkthrough;
   const collapsed = () => cardCollapsed(props.session, props.entry);
   const toggle = () => setCardCollapsed(props.session, card, !collapsed());
-  const own = ownCardOnFocus(() => ({ session: props.session, card, toggle }));
+  const own = ownCardOnFocus(() => ({ session: props.session, card, toggle, play: null }));
   // A question asked here that waits on the user, for the row that opens the tab at its card.
   const waiting = () =>
     walkthroughQuestions(props.session, card.conversationId, blockId).find(({ entry }) =>

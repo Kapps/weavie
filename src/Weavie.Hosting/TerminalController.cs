@@ -154,7 +154,7 @@ public sealed class TerminalController : IDisposable {
 		lock (_replayGate) {
 			// Deliver pending bytes to every viewer before replacing the requesting peer's buffer.
 			_coalescer.Flush();
-			if (_scrollback?.BuildReplay(_modes) is { } history) {
+			if (_scrollback?.BuildReplay() is { } history) {
 				PublishData(target, "snapshot", history);
 			} else if (_terminal is not null && _modes.BuildRestore() is { Length: > 0 } modes) {
 				PublishData(target, "modes", modes);

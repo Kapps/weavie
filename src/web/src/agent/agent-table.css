@@ -1,5 +1,5 @@
 .agent-table {
-  --agent-table-viewport: max(270px, 60cqh);
+  --agent-table-viewport: max(270px, 85cqh);
   --agent-table-row-padding: 3px;
   --agent-table-single-line: calc(
     max(1lh, var(--icon-button-size)) +

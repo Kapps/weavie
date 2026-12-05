@@ -20,6 +20,7 @@ internal sealed partial class AcpTransientConnection : IAsyncDisposable {
 	private readonly OwnedProcess _process;
 	private readonly Task _stderrDrained;
 	private long _nextId;
+	private readonly SemaphoreSlim _writes = new(1, 1);
 	private volatile bool _disposed;
 
 	private AcpTransientConnection(AcpAgentDefinition definition, OwnedProcess process) {
@@ -126,9 +127,14 @@ internal sealed partial class AcpTransientConnection : IAsyncDisposable {
 	}
 
 	private async Task WriteAsync(string line) {
-		ObjectDisposedException.ThrowIf(_disposed, this);
-		await _process.StandardInput.WriteLineAsync(line).ConfigureAwait(false);
-		await _process.StandardInput.FlushAsync().ConfigureAwait(false);
+		await _writes.WaitAsync().ConfigureAwait(false);
+		try {
+			ObjectDisposedException.ThrowIf(_disposed, this);
+			await _process.StandardInput.WriteLineAsync(line).ConfigureAwait(false);
+			await _process.StandardInput.FlushAsync().ConfigureAwait(false);
+		} finally {
+			_writes.Release();
+		}
 	}
 
 	private async Task ReadStdoutAsync(Action<long, string, JsonElement> onRequest, Action<string, JsonElement> onNotification) {
@@ -211,7 +217,12 @@ internal sealed partial class AcpTransientConnection : IAsyncDisposable {
 		} catch (InvalidOperationException) {
 			// The handle is already gone.
 		} finally {
-			_process.Dispose();
+			await _writes.WaitAsync().ConfigureAwait(false);
+			try {
+				_process.Dispose();
+			} finally {
+				_writes.Release();
+			}
 		}
 	}
 }

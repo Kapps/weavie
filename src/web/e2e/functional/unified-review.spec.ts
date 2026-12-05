@@ -313,7 +313,7 @@ test.describe("Review Changes tab — file tree", () => {
     );
     await expect(rows.nth(1)).toHaveAttribute("aria-selected", "true");
 
-    const hello = page.locator(".unified-review-file", { hasText: "src/long.txt" });
+    const hello = sectionFor(page, join("src", "long.txt"));
     await hello.locator(".unified-review-file-action.keep").click();
     await expect(rows.filter({ hasText: /^long\.txt/ }).getByRole("img")).toHaveAccessibleName(
       "Reviewed",
@@ -494,7 +494,7 @@ test.describe("Review Changes tab — large file set", () => {
     await expect(overview).toBeVisible();
     await expect(targetSection).toBeVisible();
 
-    await page.locator(".editor-tab", { hasText: targetName }).click();
+    await page.locator(".editor-tab-main", { hasText: targetName }).click();
     await expect(page.locator(".editor-tab.active", { hasText: targetName })).toBeVisible();
   });
 });

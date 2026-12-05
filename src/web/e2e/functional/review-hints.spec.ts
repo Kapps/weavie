@@ -369,12 +369,6 @@ test.describe("PR review", () => {
 
     await test.step("a live thread's Fix sends it to the agent", async () => {
       await thread.getByRole("button", { name: "Fix", exact: true }).click();
-      // FLAKE 2026-10-11 05:47Z https://github.com/Kapps/weavie/actions/runs/38115271712 (shard 4/6): the log is
-      // line-incremental, so asserting the quoted thread line once the header line landed raced the rest of the paste.
-      // Fixed by polling every line of the prompt instead of only the first.
-      // FLAKE 2026-10-13 16:00Z https://github.com/Kapps/weavie/actions/runs/38424452181 (Windows shard 4/6): the fake
-      // logged the paste as one line with neither ESC[200~ nor its newlines, i.e. ConPTY parsed the bytes as
-      // keystrokes. Not fixed yet: the fake's console input mode when the paste lands is still unexplained.
       await expect.poll(() => weavie.fakeLog()).toMatch(fixPrompt("hello.ts:2"));
       await expect.poll(() => weavie.fakeLog()).toMatch(/^input bob: Why change this greeting\?/m);
     });

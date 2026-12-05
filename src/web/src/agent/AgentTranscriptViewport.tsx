@@ -70,7 +70,9 @@ function AgentScrollNavigationButton(props: {
         }
       }}
     >
-      <Show when={props.newOutput}>New output</Show>
+      <Show when={props.newOutput}>
+        <span>New output</span>
+      </Show>
       <Show
         when={props.edge === "start"}
         fallback={<ArrowDown class="agent-scroll-nav-icon" aria-hidden="true" />}

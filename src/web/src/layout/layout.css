@@ -247,6 +247,17 @@
   background: color-mix(in srgb, var(--fg) 18%, transparent);
 }
 
+button.pane-run-block {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+button.pane-run-block:hover {
+  outline: 1.5px solid var(--fg);
+  outline-offset: 1px;
+}
+
 .pane-run-tasks .pane-run-block {
   width: 6px;
 }

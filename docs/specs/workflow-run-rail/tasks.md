@@ -47,7 +47,7 @@ Each task is testable on its own. Host and wire tasks come before the client tas
   e2e:perf`. (R5.8, R5.9)
 - [x] 19. Header bar with states, tooltips and compact layout; remove the old header text and styles. Test: rewrite
   `workflow-status-line.spec.ts`. (R6.1 to R6.3, R6.5, R6.7)
-- [ ] 20. The reveal command and click-to-jump. Test: e2e. (R6.4)
+- [x] 20. The reveal command and click-to-jump. Test: e2e. (R6.4)
 - [ ] 21. The bar in the terminal Claude pane header. Test: `workflow-large-inference.spec.ts`. (R6.6)
 
 ## Finish

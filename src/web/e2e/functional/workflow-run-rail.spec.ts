@@ -128,6 +128,39 @@ test("a finished stage folds to its row once the next starts, and opens on its p
   await expect(draftReply).toHaveCount(0);
 });
 
+test.describe("a stage out of view", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test("clicking its block in the header scrolls to its row, opened", async ({ page, weavie }) => {
+    const surface = await createAcpSession(page, "workflow-reveal");
+    await writeWorkflowSource(sessionWorktrees(weavie.workspace)[0]!, "folding", FOLDING);
+    await workflowTool(surface, "runCommand", {
+      id: "weavie.workflow.run",
+      args: { workflow: "folding", inputs: {} },
+    });
+    const draft = stageOf(page, surface, "draft");
+    await expect(draft).toHaveAttribute("data-rail-state", "folded");
+    const blocks = surface.locator(".pane-head .pane-run-block");
+    await expect(blocks).toHaveCount(2);
+    await expect(blocks.first()).toHaveAttribute("title", "draft · Drafted it.");
+    await submitAcpDraft(
+      surface,
+      `say:${Array.from({ length: 40 }, (_, i) => `Later line ${i}.`).join("\n\n")}`,
+    );
+    await expect(
+      surface.locator(".agent-tone-assistant", { hasText: "Later line 39." }),
+    ).toBeVisible();
+    await expect(draft).not.toBeInViewport();
+
+    await blocks.first().click();
+    await expect(draft).toHaveAttribute("data-rail-state", "opened");
+    await expect(draft).toBeInViewport();
+    await expect(
+      surface.locator(".agent-virtual-row", { hasText: "completeStage: Complete." }),
+    ).toHaveClass(/agent-row-rail-panel/);
+  });
+});
+
 // The first stage completes itself once the test releases it, so the reader can scroll up while it finishes.
 const HOLDING = `id: holding
 description: A stage that waits to be released, then one that keeps working.

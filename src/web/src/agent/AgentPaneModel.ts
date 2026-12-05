@@ -85,6 +85,10 @@ export interface AgentPaneModel {
   activityStep(itemId: string): AgentActivityStep | undefined;
   /** Opens or folds again the folded stage `visit` (`run/visit`). */
   setStageOpen(visit: string, open: boolean): void;
+  /** Opens stage `visit` (`run/visit`) and the groups holding it, and asks the pane to show its row. */
+  revealStage(visit: string): boolean;
+  /** The stage row the pane was asked to show, once; null when none was. */
+  takeStageReveal(): string | null;
   /** Holds back stages that become foldable while the pane is read away from its bottom, until it follows again. */
   holdFolds(held: boolean): void;
 }
@@ -149,6 +153,7 @@ export function createAgentPaneModel(
   const [mainWorking, setMainWorking] = createSignal<AgentWorking | null>(null, sameWork);
   const [subagents, setSubagents] = createSignal<readonly AgentTranscriptEntry[]>([]);
   const [openedStages, setOpenedStages] = createSignal<ReadonlySet<string>>(new Set());
+  const [stageReveal, setStageReveal] = createSignal<string | null>(null);
   // The conversations a workflow owns, which its rail draws after their stages' rows and never as cards.
   const [stageViews, setStageViews] = createSignal<readonly AgentConversationProjection[]>([], {
     equals: sameItems,
@@ -560,6 +565,40 @@ export function createAgentPaneModel(
       return undefined;
     },
     holdFolds: setFoldsHeld,
+    revealStage(visit) {
+      const rows = new Map(
+        main
+          .transcript()
+          .entries.flatMap((entry) =>
+            entry.workflowVisit
+              ? [[visitKey(entry.workflowVisit.run, entry.workflowVisit.id), entry]]
+              : [],
+          ),
+      );
+      const row = rows.get(visit);
+      if (row === undefined) return false;
+      batch(() => {
+        setOpenedStages((before) => {
+          const after = new Set(before);
+          for (let at: AgentTranscriptEntry | undefined = row; at !== undefined; ) {
+            const key = visitKey(at.workflowVisit!.run, at.workflowVisit!.id);
+            after.add(key);
+            at =
+              at.workflowVisit!.parent === 0
+                ? undefined
+                : rows.get(visitKey(at.workflowVisit!.run, at.workflowVisit!.parent));
+          }
+          return after;
+        });
+        setStageReveal(row.id);
+      });
+      return true;
+    },
+    takeStageReveal() {
+      const id = stageReveal();
+      if (id !== null) setStageReveal(null);
+      return id;
+    },
     setStageOpen(visit, open) {
       setOpenedStages((before) => {
         const after = new Set(before);

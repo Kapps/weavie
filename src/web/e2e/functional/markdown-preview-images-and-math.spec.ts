@@ -25,9 +25,9 @@ const GUIDE = [
   "",
   "![spaced](<images/my shot.png>)",
   "",
-  '<picture><source srcset="images/app.png 1x, images/app.png 2x"><img alt="picture"></picture>',
+  '<picture><source srcset="images/app.png 1x,images/app.png 2x"><img alt="picture"></picture>',
   "",
-  '<video src="../landscape.webm" preload="metadata"></video>',
+  '<video src="../landscape.webm" poster="images/app.png" preload="metadata"></video>',
   "",
 ].join("\n");
 

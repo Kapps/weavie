@@ -35,10 +35,14 @@ registerSessionFeature((session) => {
 });
 
 const ADDRESSED = "img, video, source";
-// `src` is one address; `srcset` is a comma-separated list of `address descriptor`.
+// `src` and `poster` are one address; `srcset` is a list of `address descriptor`, split by a comma that a
+// space follows or a descriptor precedes.
+const one = (value: string): string[][] => [[value.trim()]];
 const CANDIDATES: Record<string, (value: string) => string[][]> = {
-  src: (value) => [[value.trim()]],
-  srcset: (value) => value.split(/,\s+/).map((candidate) => candidate.trim().split(/\s+/)),
+  src: one,
+  poster: one,
+  srcset: (value) =>
+    value.split(/,\s+|(?<=\s\S+),/).map((candidate) => candidate.trim().split(/\s+/)),
 };
 
 /** Loads the media a previewed document addresses by workspace path from its session's media route. */

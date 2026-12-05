@@ -2,7 +2,7 @@ import katex from "katex";
 import MarkdownIt from "markdown-it";
 import { describe, expect, it } from "vitest";
 import { markdownBlocks } from "./markdown-blocks";
-import { math } from "./math";
+import { math, texHtml } from "./math";
 
 const markdown = new MarkdownIt({ html: true, typographer: true }).use(math);
 const render = (content: string): string => markdown.render(content).trim();
@@ -24,6 +24,7 @@ describe("maths delimiters", () => {
       "between $5 and $10, or $20",
       "costs $5-$10",
       "$HOME and $PATH",
+      "$HOME/$PATH",
       "5$ to 10$",
       "\\$x\\$",
       "$ x$",
@@ -49,6 +50,10 @@ describe("maths delimiters", () => {
     expect(render("$$\nx^2\n\nmore")).not.toContain("math");
   });
 
+  it("reads two display formulas on one line as two", () => {
+    expect(render("$$a$$ and $$b$$")).toBe(`<p>${display("a")} and ${display("b")}</p>`);
+  });
+
   it("keeps a display block as one structural block with its lines", () => {
     expect(markdownBlocks(markdown, "one\n\n$$\nx\n$$\n\ntwo\n")[1]).toMatchObject({
       start: 2,
@@ -60,13 +65,13 @@ describe("maths delimiters", () => {
 
 describe("KaTeX output", () => {
   it("renders the red star as coloured maths", () => {
-    const html = katex.renderToString("\\color{red}{\\bigstar}", { throwOnError: false });
+    const html = texHtml(katex, "\\color{red}{\\bigstar}", false);
     expect(html).toContain("color:red");
     expect(html).toContain("★");
   });
 
-  it("refuses commands that would reach outside the formula", () => {
-    const html = katex.renderToString("\\href{javascript:alert(1)}{x}", { throwOnError: false });
-    expect(html).not.toContain("href=");
+  it("refuses a link and bounds a length", () => {
+    expect(texHtml(katex, "\\href{javascript:alert(1)}{x}", false)).not.toContain("href=");
+    expect(texHtml(katex, "\\rule{500em}{500em}", true)).toContain("border-top-width:50em");
   });
 });

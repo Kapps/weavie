@@ -45,13 +45,13 @@ route serves no SVG, so an SVG addressed by path does not load.
 
 ### Maths
 
-`$…$` renders inline and `$$…$$` or a ` ```math ` fence renders on display, with KaTeX. The delimiters follow
-Pandoc's rule, as GitHub does: an opening `$` is followed by text, a closing `$` is preceded by text and not
-followed by a digit, and `\$` is a literal dollar, so "$5 and $10" stays prose. The parser emits a `.math`
-placeholder holding the TeX, and `hydrateMath` renders it once KaTeX has loaded; KaTeX and its stylesheet are a
-lazy chunk fetched by the first document that holds maths. KaTeX runs with `trust` off and its output passes
-DOMPurify. A display block is structural, like a fence: a new line never ends it. Change review marks words around
-a formula and never inside one.
+`$…$` renders inline and `$$…$$` or a ` ```math ` fence renders on display, with KaTeX. The delimiters are read
+as GitHub reads them: an opening `$` is followed by text, a closing `$` is preceded by text and not followed by a
+letter or digit, and `\$` is a literal dollar, so "$5 and $10" and "$HOME/$PATH" stay prose. The parser emits a
+`.math` placeholder holding the TeX, and `hydrateMath` renders it once KaTeX has loaded; KaTeX and its stylesheet
+are a lazy chunk fetched by the first document that holds maths. KaTeX runs with `trust` off and lengths bounded
+at 50em, and its output passes DOMPurify. A display block is structural, like a fence: a new line never ends it.
+Change review marks words around a formula and never inside one.
 
 The `math` flag of a render profile turns this on. The file preview and GitHub-authored prose (pull request
 descriptions and comments) have it, since both are written for GitHub's renderer. Agent replies do not: they are

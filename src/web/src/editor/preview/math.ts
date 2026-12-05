@@ -36,8 +36,8 @@ function closing(source: string, from: number, marker: string): number {
   return -1;
 }
 
-// Pandoc's rule, which GitHub follows: an opening `$` has text right after it, a closing `$` has text right
-// before it and no digit after, so "$5 and $10" stays prose.
+// As GitHub reads it: an opening `$` has text right after it, a closing `$` has text right before it and no
+// letter or digit after, so "$5 and $10" and "$HOME/$PATH" stay prose.
 function inlineMath(state: StateInline, silent: boolean): boolean {
   const { src, pos } = state;
   if (src[pos] !== "$") return false;
@@ -46,7 +46,7 @@ function inlineMath(state: StateInline, silent: boolean): boolean {
   const end = closing(src, start, marker);
   const content = src.slice(start, end);
   if (end === -1 || content.trim() === "") return false;
-  if (marker === "$" && (/^\s|\s$/.test(content) || /\d/.test(src[end + 1] ?? ""))) return false;
+  if (marker === "$" && (/^\s|\s$/.test(content) || /\w/.test(src[end + 1] ?? ""))) return false;
   if (!silent) {
     const token = state.push("math_inline", "", 0);
     token.markup = marker;
@@ -56,7 +56,7 @@ function inlineMath(state: StateInline, silent: boolean): boolean {
   return true;
 }
 
-// `$$` opening a line, up to the `$$` that ends a line; a blank line in between leaves it as prose.
+// `$$` opening a line, up to a `$$` that ends a line; a blank line or text after that `$$` leaves it as prose.
 function blockMath(
   state: StateBlock,
   startLine: number,
@@ -68,15 +68,18 @@ function blockMath(
   if ((state.sCount[startLine] ?? 0) - state.blkIndent >= 4 || !text(startLine).startsWith("$$"))
     return false;
   let line = startLine;
-  let body = text(line).slice(2).trimEnd();
-  while (!body.endsWith("$$")) {
+  let body = text(line).slice(2);
+  let end = closing(body, 0, "$$");
+  while (end === -1) {
     line += 1;
     if (line >= endLine || state.isEmpty(line) || (state.sCount[line] ?? 0) < state.blkIndent)
       return false;
-    body += `\n${text(line).trimEnd()}`;
+    const from = body.length;
+    body += `\n${text(line)}`;
+    end = closing(body, from, "$$");
   }
-  const content = body.slice(0, -2).trim();
-  if (content === "") return false;
+  const content = body.slice(0, end).trim();
+  if (content === "" || body.slice(end + 2).trim() !== "") return false;
   if (!silent) {
     const token = state.push("math_block", "", 0);
     token.block = true;
@@ -90,13 +93,13 @@ function blockMath(
 type Katex = typeof import("katex").default;
 let katex: Katex | undefined;
 let loading: Promise<Katex> | undefined;
+const PENDING = `.math:not(.${RENDERED})`;
 
 /** Renders the maths placeholders under `root`: at once when KaTeX is loaded, else when it arrives. */
 export function hydrateMath(root: ParentNode): void {
-  const pending = [...root.querySelectorAll<HTMLElement>(`.math:not(.${RENDERED})`)];
-  if (pending.length === 0) return;
+  if (root.querySelector(PENDING) === null) return;
   if (katex !== undefined) {
-    render(katex, pending);
+    render(katex, root);
     return;
   }
   loading ??= Promise.all([import("katex"), import("katex/dist/katex.min.css")]).then(
@@ -105,18 +108,21 @@ export function hydrateMath(root: ParentNode): void {
       return katex;
     },
   );
-  void loading.then((loaded) => render(loaded, pending));
+  void loading.then((loaded) => render(loaded, root));
 }
 
-// The TeX is untrusted document text: KaTeX runs untrusted (its default), and its output is sanitized like the
-// rest of the document. A formula KaTeX can't parse renders as its source in the error colour.
-function render(loaded: Katex, pending: HTMLElement[]): void {
-  for (const node of pending) {
+/**
+ * KaTeX's markup for `tex`, which is untrusted document text: `trust` stays off, and no length passes 50em, so
+ * a formula can't cover the text around it. One KaTeX can't parse renders as its source in the error colour.
+ */
+export const texHtml = (loaded: Katex, tex: string, display: boolean): string =>
+  loaded.renderToString(tex, { displayMode: display, throwOnError: false, maxSize: 50 });
+
+// KaTeX's output is sanitized like the rest of the document.
+function render(loaded: Katex, root: ParentNode): void {
+  for (const node of root.querySelectorAll<HTMLElement>(PENDING)) {
     node.innerHTML = DOMPurify.sanitize(
-      loaded.renderToString(node.textContent ?? "", {
-        displayMode: node.classList.contains(DISPLAY),
-        throwOnError: false,
-      }),
+      texHtml(loaded, node.textContent ?? "", node.classList.contains(DISPLAY)),
     );
     node.classList.add(RENDERED);
   }

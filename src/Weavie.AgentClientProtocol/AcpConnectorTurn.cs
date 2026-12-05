@@ -91,8 +91,8 @@ internal sealed class AcpConnectorTurn {
 	public static async Task ReadyAsync(AcpConnectorProfile profile, ConnectorCallRequest request,
 		Func<CancellationToken, Task<IReadOnlyList<ConnectorServer>>> status, CancellationToken limit, CancellationToken caller) {
 		string name = profile.AgentName;
+		var servers = await status(limit).ConfigureAwait(false);
 		while (true) {
-			var servers = await status(limit).ConfigureAwait(false);
 			var server = servers.Where(candidate => request.Tool.StartsWith(candidate.ToolPrefix, StringComparison.Ordinal))
 				.MaxBy(candidate => candidate.ToolPrefix.Length);
 			switch (server?.State) {
@@ -103,7 +103,8 @@ internal sealed class AcpConnectorTurn {
 			}
 			try {
 				await Task.Delay(Poll, limit).ConfigureAwait(false);
-			} catch (OperationCanceledException) {
+				servers = await status(limit).ConfigureAwait(false);
+			} catch (OperationCanceledException) when (limit.IsCancellationRequested) {
 				caller.ThrowIfCancellationRequested();
 				throw new ConnectorException(server is null
 					? $"No connector serves '{request.Tool}' after {Seconds(request.TimeLimit)} s. Connected: "

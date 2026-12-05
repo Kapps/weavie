@@ -2,7 +2,7 @@ import katex from "katex";
 import MarkdownIt from "markdown-it";
 import { beforeAll, describe, expect, it } from "vitest";
 import { markdownBlocks } from "./markdown-blocks";
-import { FORMULA, loadMath, math, texHtml } from "./math";
+import { FORMULA, loadMath, math, mayHoldMath, onMathReady, texHtml, wantMath } from "./math";
 
 const markdown = new MarkdownIt({ html: true, typographer: true });
 math(markdown);
@@ -14,6 +14,23 @@ const display = (tex: string): string =>
 describe("maths", () => {
   it("is prose until the parser has loaded", () => {
     expect(render("$x$")).toBe("<p>$x$</p>");
+  });
+
+  it("spots a dollar or a math fence anywhere, in linear time", () => {
+    for (const text of ["a $ b", "```MATH\nx\n```", "> ```math\n> x", "- ~~~ math"])
+      expect(mayHoldMath(text)).toBe(true);
+    expect(mayHoldMath("plain `code` and ```ts\nmaths\n```")).toBe(false);
+    const started = performance.now();
+    expect(mayHoldMath("\n".repeat(2_000_000))).toBe(false);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it("tells a subscriber once, however often maths is wanted while it loads", async () => {
+    let told = 0;
+    onMathReady(() => told++);
+    for (let asked = 0; asked < 5; asked += 1) wantMath("$x$");
+    await loadMath();
+    expect(told).toBe(1);
   });
 
   describe("once loaded", () => {

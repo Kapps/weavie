@@ -14,6 +14,7 @@ import {
   markdownUnits,
   splitLines,
 } from "../markdown-blocks";
+import { wantMath } from "../math";
 import type { PreviewDocument } from "../preview-document";
 import { previewEngine } from "../preview-markdown";
 import { type BlockChange, blockChanges, mostlyRewritten } from "./block-changes";
@@ -59,7 +60,7 @@ export class PreviewReview {
 
   group(markers: DiffMarkers, original: string, model: monaco.editor.ITextModel): DiffHunk[] {
     const current = side(model.getValue());
-    if (this.baseline.text !== original) this.baseline = { text: original, ...side(original) };
+    if (this.baseline.text !== original) this.rebase(original);
     const found = blockChanges(markers.hunks, current, this.baseline);
     const marked = found.reduce((sum, c) => sum + c.modified.length + c.added.length, 0);
     this.rewritten = !mostlyRewritten(found, current.units.length, markers.isNewFile)
@@ -121,6 +122,16 @@ export class PreviewReview {
   originalOf(line: number): string | undefined {
     const pair = this.changes.flatMap((c) => c.modified).find((m) => m.current.start === line);
     return pair && this.baseline.lines.slice(pair.baseline.start, pair.baseline.end).join("\n");
+  }
+
+  /** Parses the baseline again, as the maths parser arriving changes how it reads. */
+  reparse(): void {
+    this.rebase(this.baseline.text);
+  }
+
+  private rebase(text: string): void {
+    wantMath(text);
+    this.baseline = { text, ...side(text) };
   }
 
   /** Repaints the marks for the page as rendered now; a block open for editing keeps the page as it is. */

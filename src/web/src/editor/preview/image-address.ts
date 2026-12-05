@@ -4,25 +4,22 @@ import { hasUrlScheme, isUnderRoot, resolveBeside } from "../fs-path";
 export const isWorkspaceAddress = (address: string): boolean =>
   !hasUrlScheme(address) && !address.startsWith("//");
 
-/** The file a workspace image address names: under `root` after a slash (null until it is known), else beside the document. */
+/** The file a workspace image address names: under `root` after a slash, else beside the document. Null until the root is known. */
 export function workspaceImagePath(
   address: string,
   documentPath: string,
   root: string | null,
 ): string | null {
-  let path = decoded(address.replace(/[?#].*$/, "")).replace(/\/{2,}/g, "/");
-  const base = root?.replace(/[\\/]$/, "");
+  if (root === null) return null;
+  let path = decoded(address.replace(/[?#].*$/, ""));
+  const base = root.replace(/[\\/]$/, "");
   if (!path.startsWith("/")) {
-    if (base === undefined || !isUnderRoot(documentPath, base))
-      return resolveBeside(documentPath, path);
-    path = `${documentPath
-      .slice(base.length)
-      .replace(/\\/g, "/")
-      .replace(/\/[^/]*$/, "")}/${path}`;
-  } else if (base === undefined) return null;
+    if (!isUnderRoot(documentPath, base)) return resolveBeside(documentPath, path);
+    path = `${documentPath.slice(base.length).replace(/[\\/][^\\/]*$/, "")}/${path}`;
+  }
   // Dot segments resolve inside the workspace, so no address climbs above its root.
   const kept: string[] = [];
-  for (const part of path.split("/")) {
+  for (const part of path.split(/[\\/]/)) {
     if (part === "..") kept.pop();
     else if (part !== "." && part !== "") kept.push(part);
   }

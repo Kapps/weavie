@@ -144,6 +144,24 @@ test.describe("maths", () => {
   });
 });
 
+test.describe("an agent removing a document's only formula", () => {
+  test.use({
+    workspaceSeed: {
+      run: (workspace) => writeFile(join(workspace, "only.md"), "Text.\n\n$$\nx^2\n$$\n"),
+    },
+    fakeScript: { steps: appliedEdit("only.md", "Text.\n") },
+  });
+
+  test("renders the removed formula when its removal is shown", async ({ page }) => {
+    await expect(page.locator(".editor-empty-review")).toBeVisible({ timeout: 20_000 });
+    await openFile(page, "only.md");
+    await preview(page).locator(".wv-md-removed .wv-md-bar").click();
+    await expect(preview(page).locator(".wv-md-removed-body .katex-display")).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+});
+
 test.describe("an agent's change to a paragraph holding maths", () => {
   test.use({
     workspaceSeed: seedMaths,

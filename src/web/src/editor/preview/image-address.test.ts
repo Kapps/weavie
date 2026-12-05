@@ -25,14 +25,21 @@ describe("workspace image addresses", () => {
     ["/docs//images/app.png", "/repo/docs/images/app.png"],
     ["/../art/img.png", "/repo/art/img.png"],
     ["../../../art/img.png", "/repo/art/img.png"],
-    ["\\tmp.png", "/repo/docs/\\tmp.png"],
+    ["\\tmp.png", "/repo/docs/tmp.png"],
   ])("reads %s as %s", (address, file) => {
     expect(path(address)).toBe(file);
   });
 
-  it("waits for the workspace root only when the address needs it", () => {
+  it("names no file until the workspace root is known", () => {
     expect(workspaceImagePath("/docs/app.png", "/repo/README.md", null)).toBeNull();
-    expect(workspaceImagePath("a.png", "C:\\repo\\README.md", null)).toBe("C:\\repo/a.png");
+    expect(workspaceImagePath("../../x.png", "/repo/d/a.md", null)).toBeNull();
+  });
+
+  it("clamps backslash segments at the root, and resolves beside a document outside it", () => {
+    expect(workspaceImagePath("..%5C..%5Cx.png", "C:/repo/d/a.md", "C:/repo")).toBe(
+      "C:/repo/x.png",
+    );
+    expect(workspaceImagePath("../x.png", "/notes/d/a.md", "/repo")).toBe("/notes/x.png");
   });
 
   it("splits a srcset as HTML does, keeping commas inside an address", () => {

@@ -18,6 +18,7 @@ interface Loaded {
 let loaded: Loaded | undefined;
 let loading: Promise<void> | undefined;
 const engines: MarkdownIt[] = [];
+const waiting = new Set<() => void>();
 
 /** Has `markdown` parse maths from the moment the parser has loaded. */
 export function math(markdown: MarkdownIt): void {
@@ -41,13 +42,24 @@ export function loadMath(): Promise<void> {
     const plugin = module.default as Loaded["plugin"] | { default: Loaded["plugin"] };
     loaded = { katex: katex.default, plugin: "default" in plugin ? plugin.default : plugin };
     for (const markdown of engines) install(markdown, loaded);
+    for (const ready of waiting) ready();
+    waiting.clear();
   });
   return loading;
 }
 
-/** Loads the parser when `content` could hold maths and it isn't loaded; `ready` runs once it is, to render again. */
-export function awaitMath(content: string, ready: () => void): void {
-  if (loaded === undefined && /\$|^\s*[`~]{3,}\s*math/m.test(content)) void loadMath().then(ready);
+/** Whether `text` could hold maths: a dollar, or "math" after a fence marker. Sure of a no, not of a yes. */
+export const mayHoldMath = (text: string): boolean => /\$|[`~]{3}[ \t]*math/i.test(text);
+
+/** Starts loading the parser when `text` could hold maths. */
+export function wantMath(text: string): void {
+  if (loaded === undefined && mayHoldMath(text)) void loadMath();
+}
+
+/** Runs `ready` once when the parser loads after now, to render again; returns the unsubscribe. */
+export function onMathReady(ready: () => void): () => void {
+  if (loaded === undefined) waiting.add(ready);
+  return () => waiting.delete(ready);
 }
 
 /** Renders the maths placeholders under `root`. */

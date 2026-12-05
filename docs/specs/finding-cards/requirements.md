@@ -143,7 +143,7 @@ is remembered like any suggestion.
 ## 9. Phone
 
 The same card. Tapping a row, a dot, a chevron or Play does what a press does; a tap anywhere stops playing.
-No swipe gestures ([#1347](https://github.com/Kapps/weavie/issues/1347)).
+A sideways swipe steps the findings ([Touch](../findings.md#what-the-user-sees)).
 
 ## 10. The tool-shape check
 

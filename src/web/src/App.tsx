@@ -200,13 +200,14 @@ import { ToolPanel } from "./layout/ToolPanel";
 import { createToolPanels } from "./layout/tool-panels";
 import { isTool, type LayoutNode } from "./layout/types";
 import { requireSessionAddress } from "./messaging/message-envelope";
-import type { MobileSurface, MobileSwipeDirection } from "./mobile/MobileSurfaceBar";
+import type { MobileSurface } from "./mobile/MobileSurfaceBar";
 import { MobileWorkspace } from "./mobile/MobileWorkspace";
 import { createMobileBackSwipe } from "./mobile/mobile-back-swipe";
 import { createMobileCommandPull } from "./mobile/mobile-command-pull";
 import { createMobileHistory, type MobilePreview } from "./mobile/mobile-history";
 import { createMobileVisualViewportStyle } from "./mobile/mobile-visual-viewport";
 import { createSessionsOpening } from "./mobile/sessions-opening";
+import type { SwipeSide } from "./mobile/sideways-drag";
 import { useCompactMode } from "./mobile/useCompactMode";
 import { reducedMotion } from "./motion";
 // Session-attention intake (sounds + OS notifications): module-load side effect, like the session store.
@@ -248,7 +249,7 @@ const AGENT_PANE_KIND = "terminal:claude";
 const paneOf = (kind: string): TermSession => (kind === AGENT_PANE_KIND ? "claude" : "shell");
 
 interface MobileTransition {
-  direction: MobileSwipeDirection;
+  direction: SwipeSide;
   gesture: "back" | "bar";
   move: MobilePreview;
   phase: "tracking" | "canceling" | "committing";
@@ -331,7 +332,7 @@ export default function App(): JSX.Element {
   });
   const previewMobileSurface = (
     target: MobileSurface,
-    direction: MobileSwipeDirection,
+    direction: SwipeSide,
     progress: number,
   ): void => {
     const transition = mobileTransition();
@@ -2191,10 +2192,7 @@ export default function App(): JSX.Element {
             fullscreen: desktopFullscreen(),
           }}
           style={fullscreenColumn.style()}
-          on:touchstart={mobileBackSwipe.onTouchStart}
-          on:touchmove={{ handleEvent: mobileBackSwipe.onTouchMove, passive: false }}
-          on:touchend={mobileBackSwipe.onTouchEnd}
-          on:touchcancel={mobileBackSwipe.onTouchCancel}
+          on:touchstart={mobileBackSwipe.touchstart}
         >
           <LayoutView
             root={displayRoot()}

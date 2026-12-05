@@ -34,9 +34,44 @@
 }
 
 .agent-finding-title {
-  grid-column: 1 / -1;
   padding: 0 var(--row-pad-x) 8px;
   overflow-wrap: anywhere;
+}
+
+/* A finding's title and body each sit in a track of pages: the shown finding, and during a swipe its neighbour. */
+.agent-finding-track {
+  display: block;
+  position: relative;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.agent-finding-page {
+  display: block;
+}
+
+.agent-finding[data-swiping] .agent-finding-track {
+  transform: translateX(var(--finding-swipe));
+}
+
+/* A neighbour taller than the shown finding shows as much as the shown one takes, until the card lands on it. */
+.agent-finding[data-swiping] :is(.agent-card-head, .agent-card-body) {
+  overflow: clip;
+}
+
+.agent-finding-page[data-side] {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.agent-finding-page[data-side="1"] {
+  left: 100%;
+}
+
+.agent-finding-page[data-side="-1"] {
+  right: 100%;
 }
 
 .agent-finding .agent-entry-label {

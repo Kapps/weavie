@@ -38,7 +38,7 @@ public sealed record AgentFinding {
 	/// <summary>The finding in plain spoken sentences.</summary>
 	public string? Say { get; init; }
 
-	/// <summary>What stands behind the title, each a row the user opens.</summary>
+	/// <summary>The rest of what there is to know about the finding, each a row the user opens.</summary>
 	public IReadOnlyList<AgentFindingPoint>? Points { get; init; }
 
 	/// <summary>The evidence behind the finding, as markdown; closed until the user opens it.</summary>
@@ -276,7 +276,7 @@ public sealed record AgentFindingRequest {
 	/// <summary>The finding in plain spoken sentences.</summary>
 	public string? Say { get; init; }
 
-	/// <summary>What stands behind it.</summary>
+	/// <summary>The rest of what there is to know about it.</summary>
 	public IReadOnlyList<AgentFindingPoint?>? Points { get; init; }
 
 	/// <summary>The evidence behind it, as markdown.</summary>

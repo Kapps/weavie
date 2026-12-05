@@ -58,8 +58,10 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
 - [x] 14. **The tool-shape check** with real Claude and Codex, reported in the PR (§10).
   *Result:* with the first wording ("points are separate things to know") Claude folded separate findings into
   points on the catch-up question: 6.8 findings a run against the old tool's 9.3 on the same day, with four key
-  findings carried nowhere. The tool now says what points are for (what stands behind the title) and that a point
-  shows as a few words until opened. With it Claude pins 10.0 a run and one finding of 56 is carried nowhere,
+  findings carried nowhere. A wording that said what points are for (what stands behind the title) and that a point
+  shows as a few words until opened brought it back: with it Claude pins 10.0 a run and one finding of 56 is carried nowhere,
   Codex is unchanged (8.5 against 7.5), and Claude loses nothing on the numbers and code questions. The catch-up
   question is date-bound ("two weeks") and one arm's runs spread from 3 to 11 findings, so its arms are compared
-  over six to eight runs each, made on one day.
+  over six to eight runs each, made on one day. The shipped tool keeps that last sentence and calls points the rest of what there is to know
+  about the finding, which was not run again. On three implementation questions (#1324, #1308, #1292) no wording, and
+  no finding tool at all, changed how many of the merged change's details the agents left out.

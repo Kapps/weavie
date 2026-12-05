@@ -21,7 +21,7 @@ Each task is testable on its own. Host and wire tasks come before the client tas
 
 - [x] 7. `AgentTurnOrigin.Workflow`, set on kickoff submissions; preferences still sent; no terminal prefix. Test:
   `WorkflowAdapterTests`, `AcpWorkflowTests`. (R2)
-- [ ] 8. Blocks on the session's run wire, kept for a finished run; TypeScript types. Test: `HostCoreWorkflowTests`,
+- [x] 8. Blocks on the session's run wire, kept for a finished run; TypeScript types. Test: `HostCoreWorkflowTests`,
   `session-store.test.ts`. (R6.1, R6.5)
 - [ ] 9. Run and visit pane rows, the rail publisher, and reconcile on load. Test: `HostCoreWorkflowTests` for order
   and for no rows after reload. (R3.1 to R3.4, R3.6)

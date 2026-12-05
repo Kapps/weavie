@@ -34,6 +34,8 @@ export interface SessionChip {
   activity: string | null;
   /** The session's live workflow run, or null when none is running. */
   run: SessionRun | null;
+  /** The session's latest run's progress, finished or not, until another starts; null when it has had none. */
+  runProgress: SessionRunProgress | null;
   /** Why the session's saved workflow run couldn't be loaded, or empty. */
   workflowProblem: string;
   /** When the agent last started or finished work (Unix ms), or null if it never has. */
@@ -58,6 +60,35 @@ export type SessionRunState =
   | "deciding"
   | "paused"
   | "stalled";
+
+/** Where a stage or task of a run stands. */
+export type SessionRunBlockState = "todo" | "current" | "done" | "skipped" | "needsYou" | "failed";
+
+/** One task of a task list's block, numbered from 1; `visit` is 0 before it starts. */
+export interface SessionRunTask {
+  task: number;
+  item: string;
+  state: SessionRunBlockState;
+  outcome: string;
+  visit: number;
+}
+
+/** One stage with work or task list; `outcome` is the first line of its summary, `visit` 0 before it is reached. */
+export interface SessionRunBlock {
+  stage: string;
+  state: SessionRunBlockState;
+  outcome: string;
+  visit: number;
+  tasks: SessionRunTask[];
+}
+
+/** A run's progress through its workflow as written, groups flattened; `ended` is empty while it runs. */
+export interface SessionRunProgress {
+  run: string;
+  workflow: string;
+  ended: "" | "done" | "cancelled";
+  blocks: SessionRunBlock[];
+}
 
 /** A live workflow run as the session list shows it. */
 export interface SessionRun {

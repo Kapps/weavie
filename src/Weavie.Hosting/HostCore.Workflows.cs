@@ -70,7 +70,17 @@ public sealed partial class HostCore {
 			WorkflowRunSummary.From(session.Workflow.Current, session.Status.Status) is { } summary
 				? new SessionRunWire(summary.RunId, summary.Workflow, summary.Stage, summary.State, summary.Reason, summary.Agent)
 				: null,
+			session.Workflow.Current is { } run ? new SessionRunProgressWire(
+				run.Id,
+				run.WorkflowId,
+				run.Phase switch { WorkflowPhase.Done => "done", WorkflowPhase.Cancelled => "cancelled", _ => "" },
+				[.. session.Workflow.Progress().Select(stage => new SessionRunBlock(
+					stage.Stage, Named(stage.State), stage.Outcome, stage.Visit,
+					[.. stage.Tasks.Select(task => new SessionRunTask(task.Task, task.Item, Named(task.State), task.Outcome, task.Visit))]))])
+				: null,
 			session.Workflow.Problem ?? "");
+
+	private static string Named(WorkflowProgressState state) => JsonNamingPolicy.CamelCase.ConvertName(state.ToString());
 
 	private static void PostSessionRun(MessageTarget target, SessionRunChanged line) =>
 		target.Feature("status").Publish("run", WireJson.Default.SessionRunChanged, line);
@@ -83,7 +93,23 @@ public sealed partial class HostCore {
 internal sealed record SessionRunWire(string Id, string Workflow, string Stage, WorkflowRunState State, string Reason, string Agent);
 
 /// <summary>
-/// A session's run line changed: its live run (<see langword="null"/> when none) and why its saved run couldn't be
-/// loaded (empty when it could).
+/// A session's run line changed: its live run (<see langword="null"/> when none), its latest run's progress, finished
+/// or not, until another starts (<see langword="null"/> when it has had none), and why its saved run couldn't be loaded
+/// (empty when it could).
 /// </summary>
-internal sealed record SessionRunChanged(SessionRunWire? Run, string Problem);
+internal sealed record SessionRunChanged(SessionRunWire? Run, SessionRunProgressWire? Progress, string Problem);
+
+/// <summary>
+/// A run's progress through its workflow as written: <c>Ended</c> is empty while it runs, then <c>done</c> or
+/// <c>cancelled</c>; one block per stage with work or task list, groups flattened.
+/// </summary>
+internal sealed record SessionRunProgressWire(string Run, string Workflow, string Ended, IReadOnlyList<SessionRunBlock> Blocks);
+
+/// <summary>
+/// One stage's block: <c>State</c> is todo, current, done, skipped, needsYou, or failed; <c>Outcome</c> the first line of its
+/// summary; <c>Visit</c> its latest visit (0 before it is reached); <c>Tasks</c> a task list's tasks once known.
+/// </summary>
+internal sealed record SessionRunBlock(string Stage, string State, string Outcome, int Visit, IReadOnlyList<SessionRunTask> Tasks);
+
+/// <summary>One task of a task list's block, numbered from 1.</summary>
+internal sealed record SessionRunTask(int Task, string Item, string State, string Outcome, int Visit);

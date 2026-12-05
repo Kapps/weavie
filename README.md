@@ -1,4 +1,4 @@
-# weavie
+# Weavie
 
 Weavie is a code editor built around agents. It puts Claude Code, Codex, or any other ACP agent beside a real editor and terminal, so the agent can do the work while you still read, review, and change the code yourself.
 
@@ -18,8 +18,8 @@ Weavie is a code editor built around agents. It puts Claude Code, Codex, or any 
 - **Editor**: Full code editor with LSP support: completion, go to definition, refactoring, and test running for C#, TS, Go, Python, and Rust work out of the box.
 - **Sessions**: Each session is a git worktree with its own agent, terminal, and branch. Run several at once, across more than one repo.
 - **Remote**: A session runs on your machine or on a remote runner, and behaves the same either way. Copy/paste, image paste, and opening URLs all work remotely.
-- **Mobile**$\color{red}{\bigstar}$: The remote backend serves the same app to a browser with a UI designed for touch, allowing you to access your sessions from all your devices.
-- **Any agent**: Use Claude Code's TUI or weavie's own agent pane with any ACP agent.
+- **Mobile**$\color{red}{\bigstar}$: The remote runner serves the same app to a browser with a UI designed for touch, allowing you to access your sessions from all your devices.
+- **Any agent**: Use Claude Code's TUI or Weavie's own agent pane with any ACP agent.
 - **Platforms**: Windows, Linux, and macOS, and mobile.
 
 ## Advanced Features
@@ -29,9 +29,9 @@ Weavie is a code editor built around agents. It puts Claude Code, Codex, or any 
 - **Review**: Review your changes as well as other PRs in the same inline review UI, including viewing and posting comments, while your agent provides review hints directly inside the editor.
 - **Charts and Dashboards**$\color{red}{\bigstar}$: The agent can draw a chart or table in the conversation, update it in place, and group several into a dashboard tab. Great for viewing metrics after a deploy, and having your agent point out anomalies.
 - **Agent Communication**: A session can read and message your other sessions, or ask another model for a second opinion. Great to prevent multiple agents conflicting if running services locally, or with dependent branches.
-- **Editor Context**: The agent knows which file is open and what's selected, and can also change weavie settings or run commands. For example, "Make the semantic highlighting 20% darker" or "Create a new session to fix this" works.
+- **Editor Context**: The agent knows which file is open and what's selected, and can also change Weavie settings or run commands. For example, "Make the semantic highlighting 20% darker" or "Create a new session to fix this" work.
 
-$\color{red}{\bigstar}$ Needs weavie's own agent pane with an ACP agent. Not available with the Claude Code TUI.
+$\color{red}{\bigstar}$ Needs Weavie's own agent pane with an ACP agent. Not available with the Claude Code TUI.
 ## Current State
 
 Weavie is my daily driver for work and personal projects. Known limits today:
@@ -54,7 +54,7 @@ Then:
 
 - Open the command palette with `Ctrl+Shift+P`.
 - Run **Select Color Theme…** to pick a theme. `Ctrl+Shift+M` toggles dark mode.
-- Ask your agent "What can I do in weavie?" or "Make the editor font bigger."
+- Ask your agent "What can I do in Weavie?" or "Make the editor font bigger."
 
 ### Codex and Other ACP Agents
 

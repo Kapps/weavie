@@ -2,13 +2,7 @@
 
 Weavie is a code editor built around agents. It puts Claude Code, Codex, or any other ACP agent beside a real editor and terminal, so the agent can do the work while you still read, review, and change the code yourself.
 
-<p align="center">
-  <img width="99%" alt="An agent turn beside the editor: the prompt, a finding open to its call path, and the result" src="docs/images/app.png" />
-</p>
-<p align="center">
-  <img width="63%" alt="A pull request read as chapters, with an agent warning, a pending comment, and a question answered inline" src="docs/images/review.png" />
-  <img width="35%" alt="Weavie on a phone" src="docs/images/mobile.png" />
-</p>
+
 
 ## Standard Features
 
@@ -18,6 +12,10 @@ Weavie is a code editor built around agents. It puts Claude Code, Codex, or any 
 - **Mobile** $\color{red}{\bigstar}$: The remote backend serves the same app to a browser with a UI designed for touch, allowing you to access your sessions from all your devices.
 - **Any agent**: Use Claude Code's TUI or weavie's own agent pane with any ACP agent.
 - **Platforms**: Windows, Linux, and macOS, and mobile.
+
+<p align="center">
+  <img width="99%" alt="An agent turn beside the editor: the prompt, a finding open to its call path, and the result" src="docs/images/app.png" />
+</p>
 
 ## Advanced Features
 
@@ -31,6 +29,11 @@ Weavie is a code editor built around agents. It puts Claude Code, Codex, or any 
 - **Editor context**: The agent knows which file is open and what's selected, and can also change weavie settings, themes, and layout. For example, "Make the semantic highlighting 20% darker" works. If you run into an unrelated issue while implementing a change in a session, just highlight it and ask your agent to create a new session to fix that issue.
 
 $\color{red}{\bigstar}$ Needs weavie's own agent pane with an ACP agent. Not available with the Claude Code TUI.
+
+<p align="center">
+  <img width="63%" alt="A pull request read as chapters, with an agent warning, a pending comment, and a question answered inline" src="docs/images/review.png" />
+  <img width="35%" alt="Weavie on a phone" src="docs/images/mobile.png" />
+</p>
 
 ## Current State
 

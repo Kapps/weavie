@@ -122,9 +122,14 @@
     position: static;
     flex: none;
     justify-content: space-between;
+    opacity: 1;
   }
 
-  .agent-scroll-nav-new-output {
+  .agent-scroll-nav-button {
+    pointer-events: auto;
+  }
+
+  .agent-scroll-nav .agent-scroll-nav-new-output {
     width: 100%;
     justify-content: center;
     padding: 0;
@@ -749,7 +754,7 @@ a:has(> .agent-path-dir) {
   display: grid;
   grid-template-rows: 1fr;
   transition:
-    grid-template-rows 120ms ease-out,
+    grid-template-rows var(--agent-fold-duration, 120ms) ease-out,
     visibility 0s;
 }
 
@@ -757,8 +762,8 @@ a:has(> .agent-path-dir) {
   grid-template-rows: 0fr;
   visibility: hidden;
   transition:
-    grid-template-rows 120ms ease-out,
-    visibility 0s 120ms;
+    grid-template-rows var(--agent-fold-duration, 120ms) ease-out,
+    visibility 0s var(--agent-fold-duration, 120ms);
 }
 
 .agent-card-content > div {

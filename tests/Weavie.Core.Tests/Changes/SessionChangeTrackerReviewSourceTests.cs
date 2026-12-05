@@ -155,7 +155,7 @@ public sealed class SessionChangeTrackerReviewSourceTests {
 
 		Assert.Equal(EmptyReviewListing.FilesChanged, tracker.FinishEmptyListing(Review, request));
 		Assert.Equal(Review, tracker.Review);
-		Assert.Equal(EmptyReviewListing.Empty, tracker.FinishEmptyListing(Review, request));
+		Assert.Equal(EmptyReviewListing.Closed, tracker.FinishEmptyListing(Review, request));
 		Assert.Null(tracker.Review);
 	}
 

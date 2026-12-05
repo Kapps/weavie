@@ -22,13 +22,13 @@ import { appliedEdit } from "../harness/review";
 const FILES = 12;
 const LINES = 120;
 const STRIDE = 30;
+const NOTCHES = 160;
 const KEYS = 20;
 const ENTERS = 5;
 // Budgets sit 20% over the measured counts; one read per visible row per frame adds thousands. `deferred` is
 // reads from debounced and observer callbacks.
 
-// Scrolling reads layout only to mount a file: the notches bring 4 files in at 40 reads (+21 deferred) each, and
-// 3 on the way back at 38 (+15).
+// Each new file costs 40 reads (+21 deferred) on the way down and 38 (+15) on the way back.
 const FILE_MOUNT = { reads: 48, deferred: 26 };
 
 // A rest mounts the files ahead, so the notches that carry the review from its first file into its third build
@@ -179,29 +179,21 @@ test.describe("a decorated multi-file review", () => {
     await settle(page);
   }
 
-  // Wheel until the same number of files has mounted on each platform, measuring every frame of the journey.
-  async function expectScrollWithin(page: Page, deltaY: number, count: number): Promise<void> {
-    const mounted = await page.evaluateHandle(() => {
-      const files: string[] = [];
-      window.__WEAVIE_MONACO__!.editor.onDidCreateEditor((editor) => {
-        const section = editor.getContainerDomNode().closest<HTMLElement>(".unified-review-file");
-        if (section === null) throw new Error("Expected a review editor");
-        files.push(section.dataset.index!);
-      });
-      return files;
-    });
-    const sample = await measureRender(page, 1, count * FILE_MOUNT.reads, async () => {
-      while ((await mounted.evaluate((files) => files.length)) < count) {
-        await page.mouse.wheel(0, deltaY);
-        await frames(page, 1);
-      }
+  // Wheel travel varies by platform. The range that entered the viewport determines exactly which files must mount.
+  async function expectScrollWithin(page: Page, deltaY: number): Promise<void> {
+    const sections = page.locator(".unified-review-file");
+    const edge = deltaY > 0 ? sections.last() : sections.first();
+    const from = Number(await edge.getAttribute("data-index"));
+    const created = await createdEditors(page);
+    const sample = await measureRender(page, NOTCHES, FILES * FILE_MOUNT.reads, async () => {
+      await page.mouse.wheel(0, deltaY);
+      await frames(page, 1);
     });
     const report = describeSample(sample);
-    // An editor built twice for one file would otherwise raise its own budget.
-    const files = await mounted.jsonValue();
-    expect(files, report).toHaveLength(new Set(files).size);
-    expect(files, report).toHaveLength(count);
-    expectWithin(sample, files.length, FILE_MOUNT);
+    const files = (Number(await edge.getAttribute("data-index")) - from) * Math.sign(deltaY);
+    expect(files, report).toBeGreaterThanOrEqual(2);
+    expect(await created.jsonValue(), report).toHaveLength(files);
+    expectWithin(sample, files, FILE_MOUNT);
     // A renamed bundle would drive the count to zero, passing while measuring nothing.
     expect(sample.reads, `the probe must still see Weavie's frames\n${report}`).toBeGreaterThan(0);
     // Rows are added once as their editors mount.
@@ -227,9 +219,9 @@ test.describe("a decorated multi-file review", () => {
       page,
     }) => {
       await hoverReview(page);
-      await expectScrollWithin(page, 120, 4);
+      await expectScrollWithin(page, 120);
       await settle(page);
-      await expectScrollWithin(page, -120, 3);
+      await expectScrollWithin(page, -120);
     });
   });
 

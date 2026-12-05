@@ -175,15 +175,8 @@ public sealed partial class HostCore {
 				if (moved) return Listed.HeadMoved;
 
 				if (seeds.Count == 0) {
-					var empty = await _ui.InvokeAsync(() => {
-						bool open = session.Changes.Review?.SameSource(review) == true;
-						var result = session.Changes.FinishEmptyListing(review, request);
-						if (result == EmptyReviewListing.Empty) {
-							if (open) PushReviewActionToWeb(session, []);
-							Notify(session, "info", $"No changes against '{review.Target}'.");
-						}
-						return Task.FromResult(result);
-					}, ct).ConfigureAwait(false);
+					var empty = await _ui.InvokeAsync(() => Task.FromResult(FinishEmptyReviewOnUi(session, review, request)), ct)
+						.ConfigureAwait(false);
 					if (empty == EmptyReviewListing.FilesChanged) continue;
 					return Listed.NotReplaced;
 				}
@@ -198,6 +191,13 @@ public sealed partial class HostCore {
 			// A failed listing settles what it set out to cover, so a persistent failure isn't retried in a loop.
 			if (!finished) session.ReviewListing.Finish(start, true);
 		}
+	}
+
+	private EmptyReviewListing FinishEmptyReviewOnUi(HostSession session, ReviewContext review, ReviewRequest request) {
+		var result = session.Changes.FinishEmptyListing(review, request);
+		if (result == EmptyReviewListing.Closed) PushReviewActionToWeb(session, []);
+		if (result is EmptyReviewListing.Closed or EmptyReviewListing.Empty) Notify(session, "info", $"No changes against '{review.Target}'.");
+		return result;
 	}
 
 	private IReadOnlyCollection<string>? ReplaceReviewOnUi(

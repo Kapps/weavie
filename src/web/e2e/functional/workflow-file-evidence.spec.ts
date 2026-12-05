@@ -153,7 +153,7 @@ test("mixed readable and binary evidence asks the user without any model call", 
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
     QUESTION,
   );
-  await answerWorkflow(surface, weavie.home, "accept", "I inspected the binary evidence myself.");
+  await answerWorkflow(surface, "accept", "I inspected the binary evidence myself.");
   await expect(run).toHaveText("file-evidence · accepted");
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
     "I inspected the binary evidence myself.",
@@ -198,7 +198,7 @@ stages:
   await expect(run).toHaveAttribute("title", /review · needs your answer/);
   await expect(run).toHaveAttribute("title", /"earlier.md": file no longer exists/);
   expect(await latestWorkflowReceipt(worktree)).toBeUndefined();
-  await answerWorkflow(surface, weavie.home, "yes", "Proceed with my review.");
+  await answerWorkflow(surface, "yes", "Proceed with my review.");
   await expect(run).toHaveAttribute("title", /review · waiting on you/);
 });
 

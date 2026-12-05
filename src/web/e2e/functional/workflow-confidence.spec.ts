@@ -96,7 +96,7 @@ test("confidence boundaries, live settings, described choices, and human feedbac
     },
   });
 
-  await answerWorkflow(surface, weavie.home, "revise", "Keep the concrete evidence in the review.");
+  await answerWorkflow(surface, "revise", "Keep the concrete evidence in the review.");
   await expect(run).toHaveAttribute("title", /review · waiting on you/);
   await expect(
     surface.locator(".agent-entry-message.agent-tone-assistant", {
@@ -140,7 +140,7 @@ test("if and then confidence overrides take precedence over the live setting", a
   const input = await workflowReceipt(worktree);
   expect(Object.keys(input).sort()).toEqual(["choices", "evidence", "question"]);
   expect(input.choices[0]).toEqual({ label: "accept", description: DESCRIPTION });
-  await answerWorkflow(surface, weavie.home, "accept", "I checked the remaining criteria.");
+  await answerWorkflow(surface, "accept", "I checked the remaining criteria.");
   await expect(run).toHaveText("confidence · accepted");
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
     "I checked the remaining criteria.",

@@ -6,7 +6,7 @@ import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { activeSessionSlot, createSession, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
-import { answerArgs, savedRun } from "../harness/workflows";
+import { answerWorkflow } from "../harness/workflows";
 
 // A session running a workflow shows its stage and run state in the session list's status line and its pane header,
 // and a question awaiting the user's answer moves the session under "Needs you". See docs/specs/workflows.md.
@@ -40,12 +40,6 @@ const VIDEOS = Array.from(
 const line = (branch: string, text: string): RegExp => new RegExp(`^${branch} — ${text}(?: \\(|$)`);
 
 const tool = (name: string, args: unknown): string => `mcp:${name}:${JSON.stringify(args)}`;
-
-// The answer to the question the saved run is asking.
-async function answerFor(home: string, choice: string) {
-  const run = await savedRun(home);
-  return answerArgs(run.id, run.asked!.id, choice, "");
-}
 
 // Writes TWO_STEP into `dir`'s workflows under `workflow`, its id and file name.
 async function writeWorkflow(dir: string, workflow: string): Promise<void> {
@@ -113,7 +107,7 @@ test("the session line follows the run through a user's answer to done", async (
   );
   await runCommand(page, "Pin Session Panel");
 
-  await submitAcpDraft(surface, tool("runCommand", await answerFor(weavie.home, "approve")));
+  await answerWorkflow(surface, "approve", "");
   await expect(chip).toHaveAttribute("title", line(branch, "ship · waiting on you"));
 
   await submitAcpDraft(surface, tool("completeStage", { outputs: {}, summary: "shipped" }));
@@ -179,7 +173,7 @@ test("the pane header shows the session's own run until it ends", async ({ page,
   await page.reload();
   await expect(run).toHaveText("two-step · implement");
 
-  await submitAcpDraft(surface, tool("runCommand", await answerFor(weavie.home, "approve")));
+  await answerWorkflow(surface, "approve", "");
   await expect(run).toHaveText("two-step · ship");
   await expect(run).toHaveAttribute("title", "two-step · ship · waiting on you");
 

@@ -180,10 +180,8 @@ test("an agent's table sorts, filters, and offers dragged cells to attach", asyn
   await expect(chip).toHaveCount(1);
   await expect(chip).toContainText("Recent errors · rows 1-2");
 
-  // A second gesture stacks a second chip; scrolled to first, as a click's own scroll would close its actions.
-  const gutter = block.locator('[data-cell="2"]');
-  await gutter.scrollIntoViewIfNeeded();
-  await gutter.click();
+  // A second gesture stacks a second chip.
+  await block.locator('[data-cell="2"]').click();
   await attach.click();
   await expect(chip).toHaveCount(2);
   await expect(chip.nth(1)).toContainText("Recent errors · row 3");

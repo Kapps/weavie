@@ -263,11 +263,25 @@ test("a BTW finding update wraps its title and keeps comments and evidence in it
   await expect(inlineTitle).toBeVisible();
   expect(await inlineTitle.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
-  // Scrolled to first: a click's own scroll into view would close the actions it opens.
   const cell = update.locator(".agent-table-cell");
-  await cell.scrollIntoViewIfNeeded();
+  await expect(aside.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
+  const attach = page.getByRole("button", { name: "Attach Selection to Prompt", exact: true });
   await cell.click();
-  await page.getByRole("button", { name: "Attach Selection to Prompt", exact: true }).click();
+  await expect(attach).toBeVisible();
+  // Scrolling the selected cell to the edge dismisses its toolbar. Selecting it again opens a new one.
+  const clipped = await cell.evaluate((el) => {
+    const scroller = el.closest<HTMLElement>(".agent-transcript-scroller")!;
+    const edge = scroller.getBoundingClientRect().bottom;
+    scroller.scrollBy(0, el.getBoundingClientRect().top - edge + 1);
+    const { top, bottom } = el.getBoundingClientRect();
+    return top < edge && bottom > edge;
+  });
+  expect(clipped).toBe(true);
+  await expect(attach).toBeHidden();
+  await cell.click();
+  await frames(page, 2);
+  await expect(attach).toBeVisible();
+  await attach.click();
   const chips = aside.locator(".agent-attachment-selection");
   await expect(chips).toHaveCount(1);
   await expect(reply).toBeVisible();

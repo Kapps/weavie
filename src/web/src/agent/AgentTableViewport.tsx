@@ -6,6 +6,7 @@ import type { TableLayout } from "./block-store";
 import { limitWheelStep } from "./wheel-step";
 
 export interface TableNavigation {
+  readonly scroller: HTMLElement;
   firstVisible(): number;
   reveal(index: number): void;
 }
@@ -81,6 +82,9 @@ export function AgentTableViewport(props: {
     else props.layout.anchor = id;
   });
   const navigation: TableNavigation = {
+    get scroller() {
+      return scroller;
+    },
     firstVisible: () => firstAt(scroller.scrollTop),
     reveal: (index) => virtualizer.scrollToIndex(index, { align: "start", behavior: "instant" }),
   };

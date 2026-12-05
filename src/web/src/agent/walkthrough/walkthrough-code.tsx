@@ -24,7 +24,7 @@ import { createDiffPaint } from "../../editor/review/diff-zones";
 import { selectionExcerpt, selectionQuote } from "../../editor/selection-excerpt";
 import { watchSelectionGestures } from "../../editor/selection-gestures";
 import { createZoneCards, type ZoneCard } from "../../editor/zone-cards";
-import type { SelectionActions } from "../selection-actions";
+import type { SelectionActions, SelectionPoint } from "../selection-actions";
 
 const HIDDEN_AREAS_SOURCE = "weavie.walkthrough";
 
@@ -72,7 +72,7 @@ interface WalkthroughCodeOptions {
   questions: Accessor<readonly QuestionCard[]>;
   actions: Pick<SelectionActions, "clear" | "moved">;
   /** The reader selected `text`, ending on `line` of the recorded copy. */
-  onSelect: (text: string, quote: string, line: number, point: { x: number; y: number }) => void;
+  onSelect: (text: string, quote: string, line: number, point: SelectionPoint) => void;
   onNotices: (notices: readonly string[]) => void;
 }
 

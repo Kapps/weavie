@@ -8,7 +8,7 @@ import type {
 import { samePath } from "../../editor/fs-path";
 import { AgentMarkdown } from "../AgentMarkdown";
 import { AgentPathLink } from "../AgentPaneLinks";
-import type { SelectionActions } from "../selection-actions";
+import type { SelectionActions, SelectionPoint } from "../selection-actions";
 import {
   type BlockModel,
   type BuiltBlock,
@@ -97,12 +97,7 @@ export interface StopContext {
   revealed: (stopId: string) => boolean;
   reveal: (stopId: string) => void;
   actions: Pick<SelectionActions, "clear" | "moved">;
-  onCodeSelect: (
-    place: string,
-    text: string,
-    quote: string,
-    point: { x: number; y: number },
-  ) => void;
+  onCodeSelect: (place: string, text: string, quote: string, point: SelectionPoint) => void;
 }
 
 /** One stop: its heading, lead, code, the example after it, why, and a prediction. */

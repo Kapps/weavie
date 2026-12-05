@@ -15,6 +15,13 @@ import {
 } from "./composer-store";
 import "./selection-actions.css";
 
+/** The screen position of a selection and the source that scrolls it. */
+export interface SelectionPoint {
+  x: number;
+  y: number;
+  source: Node;
+}
+
 let releaseCurrent: (() => void) | null = null;
 
 /** Where Send takes a selection and its comment. */
@@ -28,7 +35,6 @@ export type SelectionActions = ReturnType<typeof createSelectionActions>;
  * Send can't go where the surface sends, or null when it can; `held` hears the toolbar or comment box open and close.
  */
 export function createSelectionActions(
-  host: HTMLElement,
   { session, attachSelection, unavailable }: ConversationSelections,
   blocked: () => string | null,
   held: (open: boolean) => void,
@@ -47,7 +53,7 @@ export function createSelectionActions(
    */
   const open = (
     selection: AgentSelection,
-    point: { x: number; y: number },
+    point: SelectionPoint,
     deliver: SelectionSend,
     whole: string | null,
   ): boolean => {
@@ -58,6 +64,16 @@ export function createSelectionActions(
     }
     if (session.closed || modalActive() || unavailable() !== null) return false;
     releaseCurrent?.();
+    // A queued scroll can arrive after the toolbar opens. Only an offset changed since opening moved it.
+    const scrollOffsets = new Map<Element, { left: number; top: number }>();
+    for (
+      let node: Node | null = whole === null ? point.source : null;
+      node !== null;
+      node = node.parentNode
+    ) {
+      if (node instanceof Element)
+        scrollOffsets.set(node, { left: node.scrollLeft, top: node.scrollTop });
+    }
     const above = point.y > window.innerHeight / 2;
     const inset = Math.max(8, above ? window.innerHeight - point.y + 24 : point.y + 4);
     const previousFocus = document.activeElement;
@@ -203,11 +219,11 @@ export function createSelectionActions(
       clear();
     };
     const onScroll = (event: Event): void => {
-      if (
-        event.target instanceof Node &&
-        (host.contains(event.target) || event.target.contains(host))
-      )
-        moved();
+      if (commentOpen()) return;
+      const node = event.target === document ? document.scrollingElement : event.target;
+      if (!(node instanceof Element)) return;
+      const offset = scrollOffsets.get(node);
+      if (offset && (node.scrollLeft !== offset.left || node.scrollTop !== offset.top)) clear();
     };
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
@@ -245,13 +261,13 @@ export function createSelectionActions(
   session.signal.addEventListener("abort", clear);
   return {
     /** The toolbar for a completed selection. */
-    show: (selection: AgentSelection, point: { x: number; y: number }, deliver: SelectionSend) =>
+    show: (selection: AgentSelection, point: SelectionPoint, deliver: SelectionSend) =>
       open(selection, point, deliver, null),
     /** The comment box named `name`, for something picked whole. */
     comment: (
       name: string,
       selection: AgentSelection,
-      point: { x: number; y: number },
+      point: SelectionPoint,
       deliver: SelectionSend,
     ) => open(selection, point, deliver, name),
     clear,

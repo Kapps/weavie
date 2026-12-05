@@ -14,12 +14,13 @@ public enum AttentionKind {
 
 /// <summary>
 /// Classifies <see cref="SessionStatus"/> transitions into attention events. Booting to Idle and settling
-/// to Waiting (the session resumes itself) are deliberately not events. See docs/specs/session-attention.md.
+/// to Waiting (the session resumes itself) are deliberately not events; a turn that rests on a workflow
+/// hand-off completes when the run stops for the user. See docs/specs/session-attention.md.
 /// </summary>
 public static class AttentionRules {
-	/// <summary>The attention event for the <paramref name="previous"/> → <paramref name="next"/> transition, or <c>null</c> when it warrants none.</summary>
-	public static AttentionKind? Classify(SessionStatus previous, SessionStatus next) => next switch {
-		SessionStatus.Idle when previous == SessionStatus.Working => AttentionKind.TurnComplete,
+	/// <summary>The attention event for <paramref name="change"/>, or <c>null</c> when it warrants none.</summary>
+	public static AttentionKind? Classify(SessionStatusChange change) => change.Next switch {
+		SessionStatus.Idle when change.Previous == SessionStatus.Working => AttentionKind.TurnComplete,
 		SessionStatus.NeedsInput => AttentionKind.NeedsInput,
 		SessionStatus.Error => AttentionKind.Failed,
 		_ => null,

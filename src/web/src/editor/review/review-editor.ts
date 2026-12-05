@@ -81,8 +81,8 @@ export function createReviewEditor(options: {
     (dimension) => {
       view = createCodeView({
         mount,
-        // Fixed widgets must escape the transformed scroll content; each editor owns its widget focus.
-        widgetsParent: options.scroller.element,
+        // Keep fixed popovers outside the clipped diff viewport so they can extend over the footer.
+        widgetsParent: options.scroller.element.parentElement!,
         model,
         dimension,
         overrides: {

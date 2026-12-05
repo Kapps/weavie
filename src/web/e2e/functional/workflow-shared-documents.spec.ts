@@ -25,7 +25,7 @@ test("workflow documents cross worktrees, open and save in the editor, survive r
     "feature-plan",
     `  - id: draft
     run:
-      prompt: "Shared documents: {{run.documents}}"
+      prompt: "Shared documents: \`{{run.documents}}\`"
     outputs: { monitoring: files }
 `,
   );
@@ -33,7 +33,7 @@ test("workflow documents cross worktrees, open and save in the editor, survive r
     parentWorktree,
     "feature-task",
     `  - id: implement
-    run: { prompt: "Read and update {{run.documents}}/monitoring.md" }
+    run: { prompt: "Read and update \`{{run.documents}}/monitoring.md\`" }
     outputs: { monitoring: files }
 `,
   );
@@ -46,7 +46,7 @@ test("workflow documents cross worktrees, open and save in the editor, survive r
     hasText: "echo: Shared documents:",
   });
   await expect(declaration).toBeVisible();
-  const documents = (await declaration.textContent())!.split("Shared documents: ")[1]!.trim();
+  const documents = await declaration.locator("code").innerText();
   const monitoring = join(documents, "monitoring.md");
   await submitAcpDraft(surface, `fs:${monitoring}`);
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(

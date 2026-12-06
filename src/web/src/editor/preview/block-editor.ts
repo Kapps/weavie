@@ -86,7 +86,15 @@ export class BlockEditor {
         block.start >= open.start + open.lines.length ||
         block.end <= open.start,
     );
+    const focused = document.activeElement;
+    const focusedLine =
+      focused instanceof HTMLElement && this.body.contains(focused) && this.list.isUnit(focused)
+        ? this.list.lines(focused)[0]
+        : undefined;
     this.list.reconcile(blocks, open?.block, rebuild);
+    if (focusedLine !== undefined && document.activeElement === document.body) {
+      (this.list.unitAt(focusedLine) ?? this.host).focus({ preventScroll: true });
+    }
     this.rendered();
   }
 

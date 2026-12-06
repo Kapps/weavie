@@ -141,8 +141,13 @@ test("unsaved text carried for a file that no longer exists is dropped, and the 
   const slot = await activeSessionSlot(page);
   const key = `weavie-session-draft:editor-edits:local:${slot}`;
   const edits = { [join(weavie.workspace, "gone.txt")]: "lost" };
+  // Seed storage at pagehide so the outgoing editor cannot consume the draft before reload.
   await page.evaluate(
-    ([k, v]) => window.sessionStorage.setItem(k, v),
+    ([k, v]) => {
+      window.addEventListener("pagehide", () => window.sessionStorage.setItem(k, v), {
+        once: true,
+      });
+    },
     [key, JSON.stringify(edits)],
   );
 

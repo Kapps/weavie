@@ -18,6 +18,11 @@ export const SESSION_GROUPS: { id: SessionGroup; title: string }[] = [
   { id: "parked", title: "Parked" },
 ];
 
+/** The same session row across catalog updates, including sessions on different backends. */
+export function sessionRowKey(session: RailSession): string {
+  return `${session.backendId} ${session.id}`;
+}
+
 /** Which panel section a session belongs in. */
 export function sessionGroup(session: RailSession): SessionGroup {
   if (!session.loaded) {

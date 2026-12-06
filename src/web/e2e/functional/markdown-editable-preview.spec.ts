@@ -59,7 +59,7 @@ test("enter adds a block and an abandoned one disappears", async ({ page }) => {
 });
 
 // The block edit is one undo step on the same working copy, reachable from the rendered view.
-test("undo from the preview reverts a block edit", async ({ page }) => {
+test("undo and redo from the preview act on the edited block", async ({ page }) => {
   await openFile(page, "README.md");
   await preview(page).locator("strong").click();
   await input(page).press("End");
@@ -70,6 +70,13 @@ test("undo from the preview reverts a block edit", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+z");
   await expect(preview(page)).not.toContainText("undone");
   await expect(preview(page).locator("strong")).toHaveText("world");
+  await expect(
+    preview(page)
+      .locator(".md-unit")
+      .filter({ has: page.locator("strong") }),
+  ).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(preview(page)).toContainText("undone");
 });
 
 // The Source toggle is per-file and wins over the default.

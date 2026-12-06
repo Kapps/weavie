@@ -1,9 +1,8 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "../harness/fixtures";
-import { installWorkflowInference, workflowReceipt } from "../harness/workflows";
+import { latestWorkflowReceipt, workflowProviders, workflowReceipt } from "../harness/workflows";
 
 const EVIDENCE = `BEGIN\n${"Evidence café α 🧪\n".repeat(100_000)}END`;
 const SUMMARY = `Review all ${Buffer.byteLength(EVIDENCE)} UTF-8 bytes of evidence.`;
@@ -31,21 +30,15 @@ stages:
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
-for (const provider of ["claude", "workflow-acp"]) {
+for (const provider of ["claude", "workflow-acp"] as const) {
   for (const rejects of [false, true]) {
     test.describe(`${provider} ${rejects ? "provider rejection" : "successful routing"}`, () => {
       test.use({
-        inference: "workflow",
+        ...workflowProviders("claude", provider),
         fakeScript: {
           steps: [
             { op: "hook", request: { hook_event_name: "SessionStart", source: "startup" } },
             { op: "waitFile", path: "start-large-decision" },
-            { op: "mcp", tool: "setSetting", args: { key: "inference.enabled", value: true } },
-            {
-              op: "mcp",
-              tool: "setSetting",
-              args: { key: "inference.defaultProvider", value: provider },
-            },
             {
               op: "mcp",
               tool: "runCommand",
@@ -75,10 +68,6 @@ for (const provider of ["claude", "workflow-acp"]) {
         page,
         weavie,
       }, testInfo) => {
-        if (provider === "workflow-acp") {
-          await installWorkflowInference(page, weavie.home);
-        }
-
         const workflows = join(weavie.workspace, ".weavie", "workflows");
         await mkdir(workflows, { recursive: true });
         await writeFile(join(workflows, "large-evidence.yaml"), WORKFLOW);
@@ -95,8 +84,7 @@ for (const provider of ["claude", "workflow-acp"]) {
         await expect.poll(() => weavie.fakeLog()).toMatch(/input .*Collect the evidence\./);
         await writeFile(join(weavie.workspace, "complete-large-decision"), "");
 
-        const receiptPath = join(weavie.workspace, "inference-receipt.txt");
-        await expect.poll(() => existsSync(receiptPath)).toBe(true);
+        await expect.poll(() => latestWorkflowReceipt(weavie.workspace)).toBeDefined();
         if (rejects) {
           await expect(run).toHaveAttribute("title", /collect · needs your answer/);
           await expect(run).toHaveAttribute("title", /decision failed \(ProviderUnavailable:/);

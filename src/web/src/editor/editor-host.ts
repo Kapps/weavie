@@ -3,7 +3,6 @@ import {
   FileOperationError,
   FileOperationResult,
 } from "@codingame/monaco-vscode-api/vscode/vs/platform/files/common/files";
-import { evaluateWhen } from "../commands/context";
 import { carriedEdits, sessionNeedsReload, storeCarriedEdits } from "./carried-edits";
 import type { TextEditorConnection } from "./editor-context";
 // Monaco + the monaco-vscode-api service layer are the heaviest code in the app, so this module is dynamically
@@ -22,6 +21,7 @@ import {
 import { type ClientSession, isSelected, log } from "../bridge";
 import { startLanguageServices } from "../lsp/lsp-client";
 import { installReferenceCommands } from "../lsp/reference-commands";
+import { nextPaint } from "../next-paint";
 import { installTestLenses } from "../tests/test-lens";
 import { setDirtyPath } from "./dirty-store";
 import { editorContexts } from "./editor-context";
@@ -68,13 +68,6 @@ declare global {
   interface Window {
     __WEAVIE_EDITOR_REFS__?: Map<string, ModelRef>;
   }
-}
-
-/** Resolves after two animation frames — enough for Monaco to lay out and paint its first frame. */
-function nextPaint(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-  });
 }
 
 export type EditorShowResult =
@@ -429,7 +422,7 @@ export async function createEditorHost(
   const showFile = async (
     uri: monaco.Uri,
     placement:
-      | { line: number; column?: number; focus?: boolean }
+      | { line: number; column?: number }
       | { selection: monaco.IRange }
       | { viewState: monaco.editor.ICodeEditorViewState | null },
     signal: AbortSignal,
@@ -448,16 +441,9 @@ export async function createEditorHost(
         const position = { lineNumber: placement.line, column: placement.column ?? 1 };
         editor.revealPositionInCenter(position, REVEAL_SCROLL);
         editor.setPosition(position);
-        // focus: false = reveal only (the search panel's live preview keeps typing in its own input).
-        if (placement.focus !== false && !evaluateWhen("omnibarOpen")) {
-          editor.focus();
-        }
       } else if ("selection" in placement) {
         editor.setSelection(placement.selection);
         editor.revealRangeInCenterIfOutsideViewport(placement.selection, REVEAL_SCROLL);
-        if (!evaluateWhen("omnibarOpen")) {
-          editor.focus();
-        }
       } else if (placement.viewState !== null) {
         editor.restoreViewState(placement.viewState);
       }

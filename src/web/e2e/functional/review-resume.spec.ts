@@ -11,7 +11,7 @@ import {
 } from "../harness/actions";
 import { writeFakeScript } from "../harness/fake-claude";
 import { expect, test } from "../harness/fixtures";
-import { appliedEdit, jumpToReviewFile, reviewFileSegment } from "../harness/review";
+import { appliedEdit, jumpToReviewFile } from "../harness/review";
 import { type HeadlessHost, restartAndReconnect } from "../harness/weavie-host";
 import type { WeavieWindow } from "../harness/weavie-window";
 import { decodeTestWebSocketMessage } from "../harness/websocket-codec";
@@ -33,13 +33,9 @@ const section = (page: Page, name: string): Locator =>
     has: page.locator(".unified-review-file-name", { hasText: name }),
   });
 
-// A line number opens its file review; a reviewed file starts collapsed, so expand it first.
 async function openInFileReview(page: Page, name: string, line: RegExp): Promise<void> {
-  const file = section(page, name);
-  const toggle = file.locator(".unified-review-file-toggle");
-  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
-  await reviewFileSegment(page, name).click();
-  await file.locator(".line-numbers", { hasText: line }).first().click();
+  await jumpToReviewFile(page, name);
+  await section(page, name).locator(".line-numbers", { hasText: line }).first().click();
 }
 
 async function openPr(page: Page): Promise<void> {
@@ -91,7 +87,7 @@ test.describe("durable applied review", () => {
       "aria-expanded",
       "false",
     );
-    await hello.locator(".unified-review-file-toggle").click();
+    await jumpToReviewFile(page, "hello.ts");
     await expect(hello.locator(".unified-review-rejection pre")).toHaveText(
       "console.warn(message);",
     );
@@ -213,8 +209,6 @@ test.describe("durable pull-request review", () => {
       "aria-expanded",
       "false",
     );
-    // Jumping to the file from the overview's tree expands it.
-    await jumpToReviewFile(page, "hello.ts");
     await openInFileReview(page, "hello.ts", /^\d+$/);
     await expect(page.locator(".weavie-inline-accepted")).toHaveCount(2);
     await expect(

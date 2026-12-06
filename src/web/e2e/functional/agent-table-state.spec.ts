@@ -77,6 +77,29 @@ test("live appends retain the same duplicate record and replacements retire it",
   await expect(block.locator(".agent-table-inspected")).toContainText("Replacement");
 });
 
+test("a table selection stays open until its own view scrolls", async ({ page }) => {
+  const { surface, block } = await showTable(page, "table-selection-scroll", records);
+  const tab = await openTableTab(surface);
+  await tab.locator('[data-cell="0:0"]').click();
+  const toolbar = page.getByRole("toolbar", { name: "Selection actions" });
+  await expect(toolbar).toBeVisible();
+
+  const scrollPage = async (view: Locator) => {
+    await view.locator(".agent-table-body").evaluate(
+      (body) =>
+        new Promise<void>((scrolled) => {
+          body.addEventListener("scroll", () => scrolled(), { once: true });
+          body.scrollBy(0, body.clientHeight);
+        }),
+    );
+    await expect.poll(() => firstVisible(view)).toBeGreaterThan(0);
+  };
+  await scrollPage(block);
+  await expect(toolbar).toBeVisible();
+  await scrollPage(tab);
+  await expect(toolbar).toBeHidden();
+});
+
 test("view switches anchor a record and the row-details command reveals its target", async ({
   page,
 }) => {

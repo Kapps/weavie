@@ -586,7 +586,11 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		} else if (text == "image") Message("image=" + prompt.EnumerateArray().Any(
 			  block => AcpJson.OptionalString(block, "type") == "image"));
 		else if (text.StartsWith(WeavieToolPrefix, StringComparison.Ordinal)) {
-			await CallWeavieToolAsync(text[WeavieToolPrefix.Length..], ct).ConfigureAwait(false);
+			string call = text[WeavieToolPrefix.Length..];
+			int colon = call.IndexOf(':', StringComparison.Ordinal);
+			await CallWeavieToolAsync(call[..colon], call[(colon + 1)..], ct).ConfigureAwait(false);
+		} else if (text.StartsWith(WorkflowAnswerPrefix, StringComparison.Ordinal)) {
+			await AnswerWorkflowAsync(prompt, text[WorkflowAnswerPrefix.Length..], ct).ConfigureAwait(false);
 		} else if (text == "crash") Environment.Exit(19);
 		else {
 			File.AppendAllText(TranscriptPath(_sessionId!), JsonSerializer.Serialize(prompt) + Environment.NewLine);

@@ -26,35 +26,45 @@ public sealed class WorkflowProgressTests : IDisposable {
 		return completion.Step.Run;
 	}
 
+	// basic-task at its change stage: the investigation left nothing for the user to decide.
+	private WorkflowRun AtChange() => Complete(Start("basic-task"), new { decisions = Array.Empty<string>() }, "nothing to decide");
+
 	private WorkflowRun Decide(WorkflowRun run, string choice) => _machine.Resolve(run, new WorkflowDecisionResult.Answered(choice, 1), 0.8).Run;
 
 	private IEnumerable<(string, WorkflowProgressState)> States(WorkflowRun run) =>
 		WorkflowProgress.Of(_definition, run).Select(item => (item.Stage, item.State));
 
 	[Fact]
+	public void AnEmptyTaskListEndsWithoutAskingItsThen() {
+		var run = AtChange();
+
+		Assert.Equal([("investigate", Done), ("propose", Done), ("change", Current)], States(run).Take(3));
+	}
+
+	[Fact]
 	public void BasicTaskListsEachStageWithWorkWithTheGroupFlattened() {
 		var run = Start("basic-task");
 
-		Assert.Equal([("change", Current), ("review", Todo), ("address", Todo), ("recheck", Todo), ("draft-pr", Todo), ("video", Todo), ("watch", Todo)],
+		Assert.Equal([("investigate", Current), ("propose", Todo), ("change", Todo), ("review", Todo), ("address", Todo), ("recheck", Todo), ("draft-pr", Todo), ("video", Todo), ("watch", Todo)],
 			States(run));
 	}
 
 	[Fact]
 	public void BasicTaskShowsOutcomesAndTheLatestPassOfALoop() {
-		var run = Decide(Complete(Start("basic-task"), new { kind = "bug fix", visible = "none" }, "Fixed in the status machine.\nDetails follow."), "yes");
+		var run = Decide(Complete(AtChange(), new { kind = "bug fix", visible = "none", decisions = "none" }, "Fixed in the status machine.\nDetails follow."), "yes");
 		run = Decide(Complete(run, new { open = "1" }, "1 bug open"), "fix");
 		run = Decide(Complete(Complete(run, new { }, "bug fixed"), new { open = "2" }, "1 new warn"), "fix");
 
 		var progress = WorkflowProgress.Of(_definition, run);
-		Assert.Equal([("change", Done), ("review", Done), ("address", Current), ("recheck", Done), ("draft-pr", Todo), ("video", Todo), ("watch", Todo)],
+		Assert.Equal([("investigate", Done), ("propose", Done), ("change", Done), ("review", Done), ("address", Current), ("recheck", Done), ("draft-pr", Todo), ("video", Todo), ("watch", Todo)],
 			progress.Select(item => (item.Stage, item.State)));
-		Assert.Equal(("Fixed in the status machine.", 1), (progress[0].Outcome, progress[0].Visit));
-		Assert.Equal(run.Visits[^1].Id, progress[2].Visit);
+		Assert.Equal(("Fixed in the status machine.", 3), (progress[2].Outcome, progress[2].Visit));
+		Assert.Equal(run.Visits[^1].Id, progress[4].Visit);
 	}
 
 	[Fact]
 	public void AFinishedGroupComesToItsLatestStagesOutcome() {
-		var run = Decide(Complete(Start("basic-task"), new { kind = "bug fix", visible = "none" }, "fixed"), "yes");
+		var run = Decide(Complete(AtChange(), new { kind = "bug fix", visible = "none", decisions = "none" }, "fixed"), "yes");
 		run = Decide(Complete(run, new { open = "1" }, "1 bug open"), "fix");
 		run = Decide(Complete(Complete(run, new { }, "bug fixed"), new { open = "none" }, "All clear\nDetails."), "clean");
 
@@ -65,14 +75,14 @@ public sealed class WorkflowProgressTests : IDisposable {
 
 	[Fact]
 	public void AGroupWaitingOnItsIfShowsOnItsFirstStage() {
-		var run = Complete(Start("basic-task"), new { kind = "bug fix", visible = "none" }, "fixed");
+		var run = Complete(AtChange(), new { kind = "bug fix", visible = "none", decisions = "none" }, "fixed");
 		var group = run.Visits.Single(visit => visit.Stage == "reviewed");
 		Assert.Equal(WorkflowVisitState.Deciding, group.State);
-		var review = WorkflowProgress.Of(_definition, run)[1];
+		var review = WorkflowProgress.Of(_definition, run)[3];
 		Assert.Equal((Current, group.Id), (review.State, review.Visit));
 
 		var asking = _machine.Resolve(run, new WorkflowDecisionResult.Answered("yes", 0.3), 0.8).Run;
-		Assert.Equal([("change", Done), ("review", NeedsYou), ("address", Todo)], States(asking).Take(3));
+		Assert.Equal([("change", Done), ("review", NeedsYou), ("address", Todo)], States(asking).Skip(2).Take(3));
 	}
 
 	[Fact]
@@ -104,13 +114,13 @@ public sealed class WorkflowProgressTests : IDisposable {
 
 	[Fact]
 	public void ASkippedGroupAndStageShowAsSkipped() {
-		var run = Decide(Complete(Start("basic-task"), new { kind = "typo", visible = "none" }, "typo fixed"), "no");
+		var run = Decide(Complete(AtChange(), new { kind = "typo", visible = "none", decisions = "none" }, "typo fixed"), "no");
 		run = Decide(Complete(run, new { pr = "https://github.com/acme/app/pull/7" }, "opened"), "no");
 
-		Assert.Equal([("change", Done), ("review", Skipped), ("address", Skipped), ("recheck", Skipped), ("draft-pr", Done), ("video", Skipped), ("watch", Current)],
+		Assert.Equal([("investigate", Done), ("propose", Done), ("change", Done), ("review", Skipped), ("address", Skipped), ("recheck", Skipped), ("draft-pr", Done), ("video", Skipped), ("watch", Current)],
 			States(run));
 		var group = run.Visits.Single(visit => visit.Stage == "reviewed");
-		Assert.All(WorkflowProgress.Of(_definition, run).Skip(1).Take(3), item => Assert.Equal(group.Id, item.Visit));
+		Assert.All(WorkflowProgress.Of(_definition, run).Skip(3).Take(3), item => Assert.Equal(group.Id, item.Visit));
 	}
 
 	[Fact]

@@ -19,7 +19,11 @@ internal sealed partial class WorkflowTransitions {
 			run = Visit(run, frame, stage, WorkflowVisitState.Running);
 			if (!TryResolve(run, stage.Foreach!, out var list, out string missing)) return Pause(run, missing);
 			var items = list.Flat();
-			if (items.Count == 0) return Enter(Store(Settle(run, stage), frame, stage, Repeated(stage, [], [])), frame, Following(stage));
+			// With nothing to repeat there is no then to ask, so the list's visit ends here whatever its then would decide.
+			if (items.Count == 0) {
+				run = Close(run, stage, WorkflowVisitKind.List, WorkflowVisitState.Done);
+				return Enter(Store(run, frame, stage, Repeated(stage, [], [])), frame, Following(stage));
+			}
 
 			run = Update(run, frame.Id, f => f with { Loops = new(f.Loops) { [stage.Id] = new() { Items = items, Results = [] } } });
 			return StartEntry(run, frame, stage, 1);

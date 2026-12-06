@@ -1797,6 +1797,37 @@ test.describe("ACP composer", () => {
     ).toContainText("Results");
   });
 
+  test("exhausted quota fills the context circle until the quota resets", async ({ page }) => {
+    const now = new Date("2026-01-01T00:00:00Z");
+    await page.clock.install({ time: now });
+    await mountAgent(page);
+    host.publishSession(agentSession.address, "agent", "usage", {
+      state: {
+        contextWindow: { usedTokens: 3, capacityTokens: 100 },
+        limits: [
+          { id: "seven_day", status: "warning", usedPercent: 95, resetsAtMs: null },
+          {
+            id: "five_hour",
+            status: "exhausted",
+            usedPercent: null,
+            resetsAtMs: now.getTime() + 60_000,
+          },
+        ],
+      },
+    });
+    const usage = page.getByRole("button", { name: /^Context window 3% used/ });
+    const circle = usage.locator(".agent-usage-circle");
+    await expect(usage).toHaveAccessibleName(/5-hour limit: Limit reached/);
+    await expect(circle).toHaveCSS("background-image", /conic-gradient\(.+ 100%,/);
+    const red = await circle.evaluate((el) => getComputedStyle(el).color);
+    await page.clock.fastForward(60_000);
+    await expect(usage).toHaveAccessibleName(
+      "Context window 3% used, Weekly limit: 95% used · approaching limit",
+    );
+    await expect(circle).toHaveCSS("background-image", /conic-gradient\(.+ 3%,/);
+    await expect(circle).toHaveCSS("color", red);
+  });
+
   for (const width of [900, 390]) {
     test(`overflowing controls ${width < 760 ? "scroll" : "wrap"} and stay keyboard reachable at ${width}px`, async ({
       page,

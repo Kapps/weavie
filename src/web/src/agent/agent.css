@@ -1335,19 +1335,12 @@ a:has(> .agent-path-dir) {
 }
 
 .agent-usage-circle {
+  --agent-usage-red: oklch(from var(--bad) l calc(c * 1.5) h);
   width: 12px;
   height: 12px;
-  border: 1px solid currentColor;
+  border: 2px solid currentColor;
   border-radius: 50%;
-  background: conic-gradient(
-    currentColor var(--agent-usage-percent),
-    color-mix(in srgb, var(--dim) 20%, transparent) 0
-  );
-}
-
-.agent-usage-alert {
-  outline: 1px solid currentColor;
-  outline-offset: 1px;
+  background: conic-gradient(currentColor var(--agent-usage-percent), var(--bg) 0);
 }
 
 .agent-usage-tooltip {

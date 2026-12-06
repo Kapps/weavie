@@ -20,20 +20,31 @@ export function observeLiveLimits(
   return () => clearTimeout(timer);
 }
 
-// The orange stop matches a status-only warning when the provider omits utilization.
-const orangeAt = 80;
+const amberAt = 75;
+const redAt = 95;
+const red = "var(--agent-usage-red)";
 
-export function usageQuotaColor(limits: readonly AgentUsageLimit[]): string {
-  if (limits.length === 0) return "var(--accent)";
+export function usageCircle(
+  limits: readonly AgentUsageLimit[],
+  contextPercent: number,
+): { color: string; fillPercent: number } {
+  if (limits.length === 0) return { color: "var(--accent)", fillPercent: contextPercent };
   let used = 0;
   for (const limit of limits) {
-    if (limit.status === "exhausted") return "var(--bad)";
-    used = Math.max(used, limit.usedPercent ?? (limit.status === "warning" ? orangeAt : 0));
+    const percent = limit.usedPercent ?? 0;
+    if (limit.status === "exhausted" || percent >= 100) {
+      return { color: red, fillPercent: 100 };
+    }
+    used = Math.max(used, percent, limit.status === "warning" ? amberAt : 0);
   }
+  return { color: quotaColor(used), fillPercent: contextPercent };
+}
+
+function quotaColor(used: number): string {
   if (used === 0) return "var(--ok)";
-  if (used === orangeAt) return "var(--warn)";
-  if (used >= 100) return "var(--bad)";
-  return used < orangeAt
-    ? `color-mix(in oklab, var(--ok), var(--warn) ${(used / orangeAt) * 100}%)`
-    : `color-mix(in oklab, var(--warn), var(--bad) ${((used - orangeAt) / (100 - orangeAt)) * 100}%)`;
+  if (used === amberAt) return "var(--warn)";
+  if (used >= redAt) return red;
+  return used < amberAt
+    ? `color-mix(in oklab, var(--ok), var(--warn) ${(used / amberAt) * 100}%)`
+    : `color-mix(in oklab, var(--warn), ${red} ${((used - amberAt) / (redAt - amberAt)) * 100}%)`;
 }

@@ -18,7 +18,7 @@ import {
   formatTokenCount,
 } from "./AgentUsageFormat";
 import { agentUsage } from "./agent-usage-store";
-import { observeLiveLimits, usageQuotaColor } from "./live-usage-limits";
+import { observeLiveLimits, usageCircle } from "./live-usage-limits";
 
 export function AgentUsageIndicator(props: { session: ClientSession | null }): JSX.Element {
   const usage = () => agentUsage(props.session);
@@ -26,7 +26,6 @@ export function AgentUsageIndicator(props: { session: ClientSession | null }): J
   const [anchor, setAnchor] = createSignal<DOMRect | null>(null);
   const [liveLimits, setLiveLimits] = createSignal<AgentUsageLimit[]>([]);
   createEffect(() => onCleanup(observeLiveLimits(usage()?.limits ?? [], setLiveLimits)));
-  const quotaColor = createMemo(() => usageQuotaColor(liveLimits()));
   const quotaLabel = createMemo(() =>
     liveLimits()
       .map((limit) => `${formatLimitLabel(limit.id)}: ${formatLimitValue(limit)}`)
@@ -42,6 +41,7 @@ export function AgentUsageIndicator(props: { session: ClientSession | null }): J
     <Show when={usage()?.contextWindow}>
       {(context) => {
         const used = () => contextUsedPercent(context());
+        const circle = createMemo(() => usageCircle(liveLimits(), used()));
         return (
           <button
             type="button"
@@ -60,10 +60,10 @@ export function AgentUsageIndicator(props: { session: ClientSession | null }): J
             <span class="ui-icon" aria-hidden="true">
               <span
                 class="agent-usage-circle"
-                classList={{
-                  "agent-usage-alert": liveLimits().some((limit) => limit.status !== "allowed"),
+                style={{
+                  color: circle().color,
+                  "--agent-usage-percent": `${circle().fillPercent}%`,
                 }}
-                style={{ color: quotaColor(), "--agent-usage-percent": `${used()}%` }}
               />
             </span>
             <Show when={anchor() !== null}>

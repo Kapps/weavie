@@ -16,7 +16,7 @@ public sealed partial class McpServer {
 	private static string FindingTool(bool say) {
 		var properties = new JsonObject {
 			["id"] = Described(Text(), AgentBlockRules.IdRule + "."),
-			["title"] = Described(Text(), "One sentence that states the finding. Always visible."),
+			["title"] = Described(Text(), "One sentence that states the finding: what the user takes away before opening any row. Always visible."),
 		};
 		if (say) {
 			properties["say"] = Described(Text(), "The finding as you would say it aloud to the user in a few plain sentences: what it is and what it means for them. "
@@ -25,7 +25,7 @@ public sealed partial class McpServer {
 		}
 		properties["points"] = Described(Points(1), "The rest of what there is to know about this one finding, each a row the user opens: what it means, what to do about it, its exceptions, how you know it. "
 			+ "A thing you learned that the title does not state is a finding of its own, not a point. "
-			+ $"A point has a 'head' the user scans, the 'text' they read when they open it, and points under it, up to {AgentBlockLimits.FindingDepth} levels.");
+			+ $"A point has a 'head' the user scans, the 'text' whose first line shows under it and which opening the row shows whole, and points under it, up to {AgentBlockLimits.FindingDepth} levels.");
 		properties["detail"] = Described(Text(), "Markdown, for what reads better as running text or fits no other part.");
 		properties["change"] = Described(Text(), "For an id that is already pinned, and required then: one sentence saying what this pin changes.");
 		properties["path"] = Described(Object(new JsonObject {
@@ -61,8 +61,8 @@ public sealed partial class McpServer {
 	// Each level is spelled out, since agents read a schema that refers to itself poorly.
 	private static JsonObject Points(int level) {
 		var point = new JsonObject {
-			["head"] = Described(Text(), "Two to six words that name this point. It is the row the user scans; the text shows when they open the row."),
-			["text"] = Described(Text(), "The point in full."),
+			["head"] = Described(Text(), "Two to six words that state this point. They stay visible on the row even with previews off; under them the row previews the first line of the text."),
+			["text"] = Described(Text(), "The point in full: its first line is previewed on the row, and opening the row shows all of it."),
 			["where"] = Described(Text(), "When the point is about a place: path:line, a command, or a doc. Weavie links it."),
 			["mark"] = Described(Enum(AgentBlockRules.FindingMarks), "unverified: you inferred it and did not see it. gap: something you did not check. fix: what to change."),
 		};

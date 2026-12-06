@@ -64,4 +64,6 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
   question is date-bound ("two weeks") and one arm's runs spread from 3 to 11 findings, so its arms are compared
   over six to eight runs each, made on one day. The shipped tool keeps that last sentence and calls points the rest of what there is to know
   about the finding, which was not run again. On three implementation questions (#1324, #1308, #1292) no wording, and
-  no finding tool at all, changed how many of the merged change's details the agents left out.
+  no finding tool at all, changed how many of the merged change's details the agents left out. The title is described as
+  what the user takes away before opening any row and a point's head as stating the point, which on a design question
+  (two runs each) gave Claude shorter titles and heads that say the point; Codex's heads stayed labels.

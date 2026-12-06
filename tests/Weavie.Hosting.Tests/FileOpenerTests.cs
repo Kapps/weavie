@@ -89,6 +89,17 @@ public sealed class FileOpenerTests {
 	}
 
 	[Fact]
+	public async Task DriveMountReference_OpensWithItsHostNativePath() {
+		const string reference = "/mnt/c/ws/Release.txt";
+		string native = OperatingSystem.IsWindows() ? @"C:\ws\Release.txt" : reference;
+		var (opener, bridge, fs) = New();
+		fs.WriteAllText(native, "Desktop rollout");
+
+		Assert.True(await opener.OpenAsync(reference, line: 3, preview: false, scratch: false, EditorOpenIntent.Navigation));
+		Assert.Equal(native, bridge.LastEvent("editor", "openFile")!.Value.GetProperty("path").GetString());
+	}
+
+	[Fact]
 	public async Task RelativePath_ResolvesAgainstTheWorkspace() {
 		var (opener, bridge, fs) = New();
 		fs.WriteAllText(Path.Combine(Workspace, "a.cs"), "hello");

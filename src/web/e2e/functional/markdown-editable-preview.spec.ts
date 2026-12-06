@@ -9,6 +9,50 @@ test.use({ markdownView: "preview" });
 const preview = (page: Page) => page.locator(".editor-preview-body");
 const input = (page: Page) => page.locator(".wv-preview-block-input");
 
+test("a table of contents jumps to the requested repeated heading after an edit", async ({
+  page,
+  weavie,
+}) => {
+  const text =
+    "[Installation details](#installation-1)\n\n## Installation\n\n" +
+    Array.from({ length: 40 }, (_, index) => `Prerequisite ${index}\n\n`).join("") +
+    "## Setup\n";
+  await writeFile(join(weavie.workspace, "guide.md"), text);
+  await openFile(page, "guide.md");
+  const body = preview(page);
+  await body.getByRole("heading", { name: "Setup" }).click();
+  await input(page).fill("## Installation");
+  await input(page).press("Escape");
+  const link = body.getByRole("link", { name: "Installation details" });
+  await link.scrollIntoViewIfNeeded();
+  const destination = body.getByRole("heading", { name: "Installation", exact: true }).nth(1);
+  await expect(destination).not.toBeInViewport();
+  await link.click();
+  await expect(destination).toBeInViewport();
+});
+
+test("continuing a parent list item preserves its nested tasks and the next sibling", async ({
+  page,
+  weavie,
+}) => {
+  const path = join(weavie.workspace, "release.md");
+  const tasks = "- Ship desktop\n  - Sign installer\n  - Publish notes\n- Ship mobile\n";
+  await writeFile(path, tasks);
+  await openFile(page, "release.md");
+  const desktop = preview(page).locator("li").first();
+  await desktop.click({ position: { x: 12, y: 8 } });
+  await expect(input(page)).toHaveValue("- Ship desktop");
+  await input(page).press("End");
+  await input(page).press("Enter");
+  await expect(input(page)).toHaveValue("- ");
+  await page.keyboard.type("Update website");
+  await input(page).press("Escape");
+  await expect(desktop.locator("li")).toHaveText(["Sign installer", "Publish notes"]);
+  await expect
+    .poll(() => readFile(path, "utf8"))
+    .toBe(tasks.replace("- Ship mobile", "- Update website\n- Ship mobile"));
+});
+
 // Markdown opens rendered; a clicked block shows its source in place and writes straight to the working copy.
 test("markdown opens as a preview whose blocks edit in place", async ({ page }) => {
   await openFile(page, "README.md");

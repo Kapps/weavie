@@ -113,6 +113,10 @@ test("a finished stage folds to its row once the next starts, and opens on its p
   await expect(stageOf(page, surface, "ship")).toHaveAttribute("data-rail-state", "live");
   await expect(draft).toHaveAttribute("data-rail-state", "folded");
   await expect(draftReply).toHaveCount(0);
+  // Flake 2026-12-06 23:48 UTC, https://github.com/Kapps/weavie/actions/runs/47717391690 — top was read before ship's
+  // reply landed; that reply then took the Results header from the runCommand row above, moving draft up 36px. Fix:
+  // measure once ship's reply is in.
+  await expect(surface.getByText("echo: Ship it")).toBeVisible();
 
   const top = (await draft.boundingBox())!.y;
   await draft.getByRole("button").click();

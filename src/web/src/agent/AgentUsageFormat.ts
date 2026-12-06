@@ -41,8 +41,18 @@ export function formatLimitValue(limit: AgentUsageLimit): string {
   if (limit.usedPercent === null) {
     return limit.status === "warning" ? "Approaching limit" : "Within limits";
   }
-  const used = `${percent.format(limit.usedPercent)}% used`;
+  const used = formatPercentUsed(limit.usedPercent);
   return limit.status === "warning" ? `${used} · approaching limit` : used;
+}
+
+function formatPercentUsed(value: number): string {
+  return `${percent.format(value)}% used`;
+}
+
+export function formatLimitAlert(limit: AgentUsageLimit): string {
+  const label = formatLimitLabel(limit.id);
+  if (limit.status === "exhausted") return `${label} reached`;
+  return `${label} · ${limit.usedPercent === null ? "approaching limit" : formatPercentUsed(limit.usedPercent)}`;
 }
 
 export function formatResetTime(value: number): string {

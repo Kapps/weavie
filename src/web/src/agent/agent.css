@@ -1299,16 +1299,7 @@ a:has(> .agent-path-dir) {
 }
 
 .agent-status-usage {
-  display: inline-grid;
-  width: 18px;
-  height: 18px;
-  padding: 3px;
-  border: 0;
-  border-radius: 50%;
-  color: inherit;
-  background: transparent;
   cursor: help;
-  place-items: center;
 }
 
 .agent-status-usage:focus-visible {
@@ -1368,11 +1359,11 @@ a:has(> .agent-path-dir) {
   white-space: nowrap;
 }
 
-.agent-usage-tooltip-value[data-status="warning"] {
+.agent-usage-value[data-status="warning"] {
   color: var(--warn);
 }
 
-.agent-usage-tooltip-value[data-status="exhausted"] {
+.agent-usage-value[data-status="exhausted"] {
   color: var(--bad);
 }
 

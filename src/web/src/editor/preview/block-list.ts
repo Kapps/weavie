@@ -88,11 +88,16 @@ export class BlockList {
     return this.units().find((unit) => this.lines(unit)[0] === line);
   }
 
-  /** The first line after the whole list item at `line`, including its nested content. */
-  itemEndAt(line: number): number | undefined {
-    const unit = this.unitAt(line);
-    if (unit === undefined || !unit.matches(ITEM)) return undefined;
-    return this.blockOf(unit)!.start + Number(unit.getAttribute(ITEM_FULL_END));
+  /** The innermost list item containing `line`, including its nested content. */
+  itemContaining(line: number): { start: number; end: number } | undefined {
+    const block = this.items.find((item) => item.start <= line && line < item.end);
+    if (block === undefined) return undefined;
+    for (const unit of [...block.node.querySelectorAll(ITEM)].reverse()) {
+      const start = block.start + Number(unit.getAttribute(ITEM_START));
+      const end = block.start + Number(unit.getAttribute(ITEM_FULL_END));
+      if (start <= line && line < end) return { start, end };
+    }
+    return undefined;
   }
 
   /** The innermost unit holding `line`, or the last one before it. */

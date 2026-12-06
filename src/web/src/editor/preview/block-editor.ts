@@ -300,13 +300,15 @@ export class BlockEditor {
       this.insertBlock(open.start);
       return;
     }
-    const after = this.list.itemEndAt(open.start);
-    if (after === undefined) {
-      this.insertBlock(open.start + open.lines.length);
+    const afterEdit = open.start + open.lines.length;
+    const item = this.list.itemContaining(afterEdit - 1);
+    if (item === undefined) {
+      this.insertBlock(afterEdit);
       return;
     }
-    this.document.replaceLines(after, after, [nextListMarker(open.lines[0] ?? "")]);
-    const next = this.list.unitAt(after);
+    const marker = nextListMarker(splitLines(this.content)[item.start] as string);
+    this.document.replaceLines(item.end, item.end, [marker]);
+    const next = this.list.unitAt(item.end);
     if (next !== undefined) this.mount(next, Number.POSITIVE_INFINITY, true);
   }
 

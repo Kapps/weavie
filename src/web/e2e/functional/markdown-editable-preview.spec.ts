@@ -53,6 +53,23 @@ test("continuing a parent list item preserves its nested tasks and the next sibl
     .toBe(tasks.replace("- Ship mobile", "- Update website\n- Ship mobile"));
 });
 
+test("Enter continues the last list item typed in a multiline edit", async ({ page, weavie }) => {
+  const path = join(weavie.workspace, "rollout.md");
+  await writeFile(path, "1. Build\n2. Archive\n");
+  await openFile(page, "rollout.md");
+  await preview(page).getByText("Build", { exact: true }).click();
+  await input(page).press("End");
+  await input(page).press("Shift+Enter");
+  await input(page).pressSequentially("2. Publish");
+  await input(page).press("Enter");
+  await expect(input(page)).toHaveValue("3. ");
+  await input(page).pressSequentially("Announce");
+  await input(page).press("Escape");
+  await expect
+    .poll(() => readFile(path, "utf8"))
+    .toBe("1. Build\n2. Publish\n3. Announce\n2. Archive\n");
+});
+
 // Markdown opens rendered; a clicked block shows its source in place and writes straight to the working copy.
 test("markdown opens as a preview whose blocks edit in place", async ({ page }) => {
   await openFile(page, "README.md");

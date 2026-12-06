@@ -77,8 +77,8 @@ public sealed class FileOpener : IAsyncDisposable {
 		CancellationToken ct) {
 		ct.ThrowIfCancellationRequested();
 		string resolved = ResolvePath(path);
-		if (_files.CanRead(resolved)) {
-			PostOpen(resolved, line, preview, rendered, scratch, intent);
+		if (_files.ExistingFilePath(resolved) is { } existing) {
+			PostOpen(existing, line, preview, rendered, scratch, intent);
 			return true;
 		}
 

@@ -20,16 +20,20 @@ export function observeLiveLimits(
   return () => clearTimeout(timer);
 }
 
-export function mostUrgentLimit(limits: readonly AgentUsageLimit[]): AgentUsageLimit | undefined {
-  let warning: AgentUsageLimit | undefined;
+// The orange stop matches a status-only warning when the provider omits utilization.
+const orangeAt = 80;
+
+export function usageQuotaColor(limits: readonly AgentUsageLimit[]): string {
+  if (limits.length === 0) return "var(--accent)";
+  let used = 0;
   for (const limit of limits) {
-    if (limit.status === "exhausted") return limit;
-    if (
-      limit.status === "warning" &&
-      (!warning || (limit.usedPercent ?? -1) > (warning.usedPercent ?? -1))
-    ) {
-      warning = limit;
-    }
+    if (limit.status === "exhausted") return "var(--bad)";
+    used = Math.max(used, limit.usedPercent ?? (limit.status === "warning" ? orangeAt : 0));
   }
-  return warning;
+  if (used === 0) return "var(--ok)";
+  if (used === orangeAt) return "var(--warn)";
+  if (used >= 100) return "var(--bad)";
+  return used < orangeAt
+    ? `color-mix(in oklab, var(--ok), var(--warn) ${(used / orangeAt) * 100}%)`
+    : `color-mix(in oklab, var(--warn), var(--bad) ${((used - orangeAt) / (100 - orangeAt)) * 100}%)`;
 }

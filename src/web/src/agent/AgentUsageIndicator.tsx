@@ -12,14 +12,13 @@ import { Portal } from "solid-js/web";
 import type { AgentUsageLimit, ClientSession } from "../bridge";
 import {
   contextUsedPercent,
-  formatLimitAlert,
   formatLimitLabel,
   formatLimitValue,
   formatResetTime,
   formatTokenCount,
 } from "./AgentUsageFormat";
 import { agentUsage } from "./agent-usage-store";
-import { mostUrgentLimit, observeLiveLimits } from "./live-usage-limits";
+import { observeLiveLimits, usageQuotaColor } from "./live-usage-limits";
 
 export function AgentUsageIndicator(props: { session: ClientSession | null }): JSX.Element {
   const usage = () => agentUsage(props.session);
@@ -27,7 +26,12 @@ export function AgentUsageIndicator(props: { session: ClientSession | null }): J
   const [anchor, setAnchor] = createSignal<DOMRect | null>(null);
   const [liveLimits, setLiveLimits] = createSignal<AgentUsageLimit[]>([]);
   createEffect(() => onCleanup(observeLiveLimits(usage()?.limits ?? [], setLiveLimits)));
-  const alert = createMemo(() => mostUrgentLimit(liveLimits()));
+  const quotaColor = createMemo(() => usageQuotaColor(liveLimits()));
+  const quotaLabel = createMemo(() =>
+    liveLimits()
+      .map((limit) => `${formatLimitLabel(limit.id)}: ${formatLimitValue(limit)}`)
+      .join(", "),
+  );
   let tooltip: HTMLDivElement | undefined;
   const open = (element: HTMLElement): void => {
     const bounds = element.getBoundingClientRect();
@@ -42,7 +46,8 @@ export function AgentUsageIndicator(props: { session: ClientSession | null }): J
           <button
             type="button"
             class="ui-link-button agent-status-segment agent-status-usage"
-            aria-describedby={tooltipId}
+            aria-label={[`Context window ${used()}% used`, quotaLabel()].filter(Boolean).join(", ")}
+            aria-describedby={anchor() ? tooltipId : undefined}
             onPointerEnter={(event) => open(event.currentTarget)}
             onPointerLeave={() => setAnchor(null)}
             onFocus={(event) => open(event.currentTarget)}
@@ -52,16 +57,15 @@ export function AgentUsageIndicator(props: { session: ClientSession | null }): J
               if (event.key === "Escape") setAnchor(null);
             }}
           >
-            <span class="ui-icon" role="img" aria-label={`Context window ${used()}% used`}>
-              <span class="agent-usage-circle" style={`--agent-usage-percent: ${used()}%`} />
+            <span class="ui-icon" aria-hidden="true">
+              <span
+                class="agent-usage-circle"
+                classList={{
+                  "agent-usage-alert": liveLimits().some((limit) => limit.status !== "allowed"),
+                }}
+                style={{ color: quotaColor(), "--agent-usage-percent": `${used()}%` }}
+              />
             </span>
-            <Show when={alert()}>
-              {(limit) => (
-                <span class="agent-usage-value" data-status={limit().status}>
-                  {formatLimitAlert(limit())}
-                </span>
-              )}
-            </Show>
             <Show when={anchor() !== null}>
               <Portal>
                 <div id={tooltipId} ref={tooltip} class="agent-usage-tooltip" role="tooltip">
@@ -103,7 +107,7 @@ function UsageRow(props: {
   return (
     <div class="agent-usage-tooltip-section">
       <span class="agent-usage-tooltip-title">{props.title}</span>
-      <span class="agent-usage-tooltip-value agent-usage-value" data-status={props.status}>
+      <span class="agent-usage-tooltip-value" data-status={props.status}>
         {props.value}
       </span>
       <Show when={props.detail}>

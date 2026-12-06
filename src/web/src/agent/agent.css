@@ -1299,6 +1299,8 @@ a:has(> .agent-path-dir) {
 }
 
 .agent-status-usage {
+  align-self: center;
+  flex: none;
   cursor: help;
 }
 
@@ -1310,12 +1312,17 @@ a:has(> .agent-path-dir) {
 .agent-usage-circle {
   width: 12px;
   height: 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 62%, var(--border));
+  border: 1px solid currentColor;
   border-radius: 50%;
   background: conic-gradient(
-    var(--accent) var(--agent-usage-percent),
+    currentColor var(--agent-usage-percent),
     color-mix(in srgb, var(--dim) 20%, transparent) 0
   );
+}
+
+.agent-usage-alert {
+  outline: 1px solid currentColor;
+  outline-offset: 1px;
 }
 
 .agent-usage-tooltip {
@@ -1359,11 +1366,11 @@ a:has(> .agent-path-dir) {
   white-space: nowrap;
 }
 
-.agent-usage-value[data-status="warning"] {
+.agent-usage-tooltip-value[data-status="warning"] {
   color: var(--warn);
 }
 
-.agent-usage-value[data-status="exhausted"] {
+.agent-usage-tooltip-value[data-status="exhausted"] {
   color: var(--bad);
 }
 

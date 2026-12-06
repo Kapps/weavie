@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { AgentUsageLimit } from "../bridge";
-import { formatLimitAlert } from "./AgentUsageFormat";
-import { mostUrgentLimit, observeLiveLimits } from "./live-usage-limits";
+import { observeLiveLimits, usageQuotaColor } from "./live-usage-limits";
 
 const weekly: AgentUsageLimit = {
   id: "seven_day",
@@ -16,16 +15,18 @@ const fiveHour: AgentUsageLimit = {
   resetsAtMs: null,
 };
 
-it("shows the reached limit, then the fullest warning, and stays quiet for allowed windows", () => {
-  const allowed: AgentUsageLimit = { ...weekly, status: "allowed", usedPercent: 99 };
-  const unknown = { ...weekly, usedPercent: null };
-  expect(mostUrgentLimit([allowed])).toBeUndefined();
-  expect(mostUrgentLimit([unknown])).toBe(unknown);
-  expect(mostUrgentLimit([allowed, unknown, weekly])).toBe(weekly);
-  expect(mostUrgentLimit([weekly, fiveHour])).toBe(fiveHour);
-  expect(formatLimitAlert(weekly)).toBe("Weekly limit · 95% used");
-  expect(formatLimitAlert(unknown)).toBe("Weekly limit · approaching limit");
-  expect(formatLimitAlert(fiveHour)).toBe("5-hour limit reached");
+it("colors the circle from the fullest live quota, independently of context usage", () => {
+  expect(usageQuotaColor([])).toBe("var(--accent)");
+  expect(usageQuotaColor([{ ...weekly, status: "allowed", usedPercent: null }])).toBe("var(--ok)");
+  expect(usageQuotaColor([{ ...weekly, usedPercent: 40 }])).toBe(
+    "color-mix(in oklab, var(--ok), var(--warn) 50%)",
+  );
+  expect(usageQuotaColor([{ ...weekly, usedPercent: null }])).toBe("var(--warn)");
+  expect(usageQuotaColor([{ ...weekly, usedPercent: 80 }, weekly])).toBe(
+    "color-mix(in oklab, var(--warn), var(--bad) 75%)",
+  );
+  expect(usageQuotaColor([weekly, fiveHour])).toBe("var(--bad)");
+  expect(usageQuotaColor([{ ...weekly, usedPercent: 100 }])).toBe("var(--bad)");
 });
 
 afterEach(() => vi.useRealTimers());

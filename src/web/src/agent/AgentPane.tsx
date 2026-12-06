@@ -94,7 +94,7 @@ export function AgentPane(props: {
         <Show when={props.compact}>
           <AgentStatusLine compact session={props.model.session} />
         </Show>
-        <WorkflowRunStatus session={props.model.session} />
+        <WorkflowRunStatus session={props.model.session} interactive={true} />
         {props.headEnd}
       </div>
       <AgentImagePresentation.Provider

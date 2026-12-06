@@ -22,6 +22,7 @@ export const test = base.extend<{
       setupCompleted: true,
       markdownView: "source",
       progressDisplay: "all",
+      foldWorkflowStages: true,
       reviewScreensAhead: 2,
     });
     const logPath = info.outputPath("desktop.log");

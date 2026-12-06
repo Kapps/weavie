@@ -4,7 +4,9 @@ import type { AgentPaneUpdate, ClientSession } from "../bridge";
 import { AgentPaneAccumulator } from "./AgentPaneAccumulator";
 import * as projection from "./AgentPaneMessages";
 import { createAgentPaneModel } from "./AgentPaneModel";
-import type { ProgressDisplay } from "./AgentUpdatePresentation";
+import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import { emptyTranscript } from "./AgentTranscriptSnapshot";
+import { type ProgressDisplay, presentUpdates } from "./AgentUpdatePresentation";
 
 vi.mock("solid-js", async () => await vi.importActual("solid-js/dist/solid.js"));
 vi.mock("../bridge", () => ({ registerSessionFeature: () => () => {} }));
@@ -41,7 +43,12 @@ const prompt: AgentPaneUpdate[] = [
 ];
 function fixture() {
   const [display, setDisplay] = createSignal<ProgressDisplay>("folded");
-  const model = createAgentPaneModel({} as ClientSession, () => "collapsed", display);
+  const model = createAgentPaneModel(
+    {} as ClientSession,
+    () => "collapsed",
+    display,
+    () => true,
+  );
   let flush = () => {};
   const accumulator = new AgentPaneAccumulator((callback) => {
     flush = callback;
@@ -377,3 +384,41 @@ it("opens a subagent's work line in its transcript and measures it", () =>
     expect(child.conversation!.estimatedHeight).toBe(height);
     dispose();
   }));
+
+it("never puts two workflow stages' work behind one line", () => {
+  const work = (id: string, visit: string): AgentTranscriptEntry => ({
+    id,
+    visit,
+    turnKey: "turn",
+    kind: "activity",
+    label: "Working",
+    tone: "activity",
+    actionMessage: null,
+    detailCount: 1,
+    details: [],
+    status: null,
+    streaming: false,
+    summary: id,
+    text: null,
+  });
+  const lines = presentUpdates(
+    { ...emptyTranscript, entries: [work("a", "r/1"), work("b", "r/2")] },
+    "folded",
+    new Set(),
+  ).entries;
+
+  expect(lines.map((line) => [line.kind, line.visit])).toEqual([
+    ["updates", "r/1"],
+    ["updates", "r/2"],
+  ]);
+
+  // A BTW card asked mid-turn belongs to no stage, but it doesn't split its stage's line.
+  const { visit: _visit, turnKey: _turn, ...card } = work("btw", "r/1");
+  const aside: AgentTranscriptEntry = { ...card, kind: "aside" };
+  const withAside = presentUpdates(
+    { ...emptyTranscript, entries: [work("a", "r/1"), aside, work("b", "r/1")] },
+    "folded",
+    new Set(),
+  ).entries;
+  expect(withAside.map((line) => line.kind)).toEqual(["aside", "updates"]);
+});

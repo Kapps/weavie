@@ -7,6 +7,7 @@ namespace Weavie.Core.Agents;
 [JsonDerivedType(typeof(User), "user")]
 [JsonDerivedType(typeof(Session), "session")]
 [JsonDerivedType(typeof(Script), "script")]
+[JsonDerivedType(typeof(Workflow), "workflow")]
 public abstract record AgentTurnOrigin {
 	private AgentTurnOrigin() { }
 
@@ -22,6 +23,12 @@ public abstract record AgentTurnOrigin {
 		[JsonIgnore]
 		public string Label => string.Join(", ", Names);
 	}
+
+	/// <summary>
+	/// Workflow run <paramref name="Run"/> sent it for visit <paramref name="Visit"/> (0 for none), as its
+	/// <paramref name="Purpose"/>: stage, revise, question, summary, or notice.
+	/// </summary>
+	public sealed record Workflow(string Run, int Visit, string Purpose) : AgentTurnOrigin;
 
 	/// <summary>The origin a pane row or transcript entry records: null for a prompt the user typed.</summary>
 	[JsonIgnore]

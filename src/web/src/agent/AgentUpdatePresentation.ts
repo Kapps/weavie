@@ -9,6 +9,7 @@ import {
   latestResultIndex,
   shareTranscript,
 } from "./AgentTranscriptSnapshot";
+import { isUnowned } from "./AgentWorkflowExtents";
 
 export type ProgressDisplay = AgentDisplay["progressDisplay"];
 
@@ -49,10 +50,18 @@ export function presentUpdates(
   let start = 0;
   let turn: string | undefined;
   let prompt: string | undefined;
+  let stage: string | undefined;
   for (let index = 0; index <= source.entries.length; index++) {
     const entry = source.entries[index];
-    const boundary = entry?.turnKey !== undefined && turn !== undefined && entry.turnKey !== turn;
+    // A workflow stage's span is a boundary too, so one line never holds two stages' work; rows that are never in a
+    // stage, such as a BTW card asked mid-turn, sit inside a span without ending it.
+    const spanned = entry !== undefined && !isUnowned(entry);
+    const boundary =
+      entry !== undefined &&
+      ((entry.turnKey !== undefined && turn !== undefined && entry.turnKey !== turn) ||
+        (spanned && entry.visit !== stage));
     if (entry?.turnKey !== undefined) turn = entry.turnKey;
+    if (spanned) stage = entry.visit;
     const promptRow = entry?.tone === "user" && entry.steer !== true ? entry : null;
     if (entry !== undefined && promptRow === null && !boundary) continue;
     const span = source.entries.slice(start, index);
@@ -172,8 +181,12 @@ export function workLine(
   open: boolean,
 ): AgentTranscriptEntry {
   const latest = work.at(-1);
+  // Its work is all in one stage's span, so the line is in that span too and folds with it.
+  const visit = latest?.visit;
   return {
     id: line.id,
+    ...(visit === undefined ? {} : { visit }),
+    ...(latest?.railPanel ? { railPanel: true } : {}),
     kind: "updates",
     label: line.live ? "Working" : "Worked",
     tone: "system",

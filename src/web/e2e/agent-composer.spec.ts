@@ -1898,12 +1898,15 @@ test.describe("ACP composer", () => {
         .toBe(0);
       const buttons = bar.locator(".agent-status-axis");
       await expect(buttons).toHaveCount(4);
-      expect(
-        await buttons.evaluateAll(
-          (elements) =>
-            new Set(elements.map((element) => element.getBoundingClientRect().top)).size,
-        ),
-      ).toBe(1);
+      // The short labels render after the publish, so wait for them to share one row.
+      await expect
+        .poll(() =>
+          buttons.evaluateAll(
+            (elements) =>
+              new Set(elements.map((element) => element.getBoundingClientRect().top)).size,
+          ),
+        )
+        .toBe(1);
     });
   }
 

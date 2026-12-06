@@ -61,6 +61,13 @@ public sealed partial class WorkflowRunner : IDisposable {
 		}
 	}
 
+	/// <summary>The run's progress through its workflow as written; empty with no run or no readable definition.</summary>
+	public IReadOnlyList<WorkflowStageProgress> Progress() {
+		lock (_gate) {
+			return _run is { } run && _definition is { } definition ? WorkflowProgress.Of(definition, run) : [];
+		}
+	}
+
 	/// <summary>Why the session's saved run couldn't be loaded, until a new run starts; otherwise <see langword="null"/>.</summary>
 	public string? Problem { get; private set; }
 
@@ -159,6 +166,7 @@ public sealed partial class WorkflowRunner : IDisposable {
 			if (prompt.Images.Count > 0) Directory.CreateDirectory(Path.Combine(documents, folder));
 			return new WorkflowPrompt {
 				Text = prompt.Text,
+				OpensSession = prompt.OpensSession,
 				Images = [.. prompt.Images.Select((image, i) => {
 					string file = Path.Combine(folder, $"image-{i + 1}{image.Extension}");
 					File.WriteAllBytes(Path.Combine(documents, file), image.Bytes);
@@ -194,6 +202,8 @@ public sealed partial class WorkflowRunner : IDisposable {
 
 			return _run!.Phase switch {
 				WorkflowPhase.Asking => $"Complete. {WorkflowStageBlock.PutToUser(_run, _definition!, _environment)}",
+				WorkflowPhase.Done when _run.Kickoff?.Purpose == WorkflowKickoffPurpose.Summary =>
+					"Complete. The workflow is finished; end your turn now. The next turn asks for its closing summary.",
 				WorkflowPhase.Done => "Complete. The workflow is finished.",
 				_ => "Complete. The next stage starts after this turn — end your turn now.",
 			};
@@ -246,7 +256,7 @@ public sealed partial class WorkflowRunner : IDisposable {
 	public void Jump(string runId, string stage) => Mutate(runId, run => Transitions().Jump(run, stage));
 
 	/// <summary>The user cancels run <paramref name="runId"/>, even one whose saved definition no longer reads.</summary>
-	public void Cancel(string runId) => Mutate(runId, WorkflowTransitions.Cancel);
+	public void Cancel(string runId) => Mutate(runId, run => WorkflowTransitions.Cancel(run, _environment.Time.GetUtcNow()));
 
 	/// <summary>
 	/// The agent that runs stage <paramref name="stage"/> of the run's definition: its pinned agent or its role's, or

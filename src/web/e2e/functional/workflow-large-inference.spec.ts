@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { Locator } from "@playwright/test";
 import { expect, test } from "../harness/fixtures";
 import { latestWorkflowReceipt, workflowProviders, workflowReceipt } from "../harness/workflows";
 
@@ -27,6 +28,15 @@ stages:
     run:
       prompt: The model rejected the evidence.
 `;
+
+// The terminal header's run bar: the stage it names, and each block's state; it has no rail, so no block is a button.
+async function expectBar(run: Locator, label: string, states: string[]): Promise<void> {
+  await expect(run.locator(".pane-run-label")).toHaveText(label);
+  await expect(run.locator(".pane-run-block")).toHaveCount(states.length);
+  for (const [index, state] of states.entries())
+    await expect(run.locator(".pane-run-block").nth(index)).toHaveAttribute("data-state", state);
+  await expect(run.locator("button")).toHaveCount(0);
+}
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -80,18 +90,19 @@ for (const provider of ["claude", "workflow-acp"] as const) {
         }
         await writeFile(join(weavie.workspace, "start-large-decision"), "");
         const run = page.locator(".agent-terminal-surface .pane-head .pane-run");
-        await expect(run).toHaveText("large-evidence · collect");
+        await expectBar(run, "collect", ["current", "todo", "todo"]);
         await expect.poll(() => weavie.fakeLog()).toMatch(/input .*Collect the evidence\./);
         await writeFile(join(weavie.workspace, "complete-large-decision"), "");
 
         await expect.poll(() => latestWorkflowReceipt(weavie.workspace)).toBeDefined();
         if (rejects) {
           await expect(run).toHaveAttribute("title", /collect · needs your answer/);
+          await expectBar(run, "collect · needs you", ["needsYou", "todo", "todo"]);
           await expect(run).toHaveAttribute("title", /decision failed \(ProviderUnavailable:/);
           await expect.poll(() => weavie.fakeLog()).toContain("Weavie now asks the user:");
           await expect.poll(() => weavie.fakeLog()).toContain(QUESTION);
         } else {
-          await expect(run).toHaveText("large-evidence · accepted");
+          await expectBar(run, "accepted", ["done", "current", "todo"]);
           await expect
             .poll(() => weavie.fakeLog())
             .toMatch(/input .*The model accepted the complete evidence\./);

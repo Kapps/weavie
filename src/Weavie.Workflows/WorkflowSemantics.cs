@@ -22,9 +22,21 @@ internal static class WorkflowSemantics {
 			}
 		}
 
+		CheckSummary(definition, check);
 		if (!unique) return;
 		foreach (var (stage, path) in Paths(definition.Stages, "stages")) {
 			CheckStage(definition, stage, path, check);
+		}
+	}
+
+	// The summary is asked once the run is done, when a skipped stage's value is missing and nothing is left to pause.
+	private static void CheckSummary(WorkflowDefinition definition, WorkflowCheck check) {
+		foreach (var reference in definition.Summary?.References ?? []) {
+			if (!reference.IsRunValue) {
+				check.Add("summary", $"{reference} isn't a run or input value; the summary reads only {{{{run.prompt}}}}, {{{{run.documents}}}}, and {{{{inputs.…}}}}");
+			} else if (reference.IsInput && WorkflowReferences.TypeOf(definition, reference) is null) {
+				check.Add("summary", $"{reference} names no declared input");
+			}
 		}
 	}
 

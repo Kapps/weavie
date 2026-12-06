@@ -1030,6 +1030,7 @@ export const MOCK_DEVICE_SETTINGS: Record<string, unknown> = {
     replyStartOffset: 0.5,
     thoughtDisplay: "collapsed",
     progressDisplay: "all",
+    foldWorkflowStages: true,
     tableView: "reading",
     findingPreviewLines: 1,
     findingCollapseOtherPoints: true,

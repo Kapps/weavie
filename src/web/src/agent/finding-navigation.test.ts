@@ -34,6 +34,7 @@ function withModel(
       session,
       () => "all",
       () => "all",
+      () => true,
     );
     const rows = new AgentPaneConversationRows(messages);
     for (const index of rows.messages.keys()) rows.register(index);

@@ -1323,8 +1323,8 @@ a:has(> .agent-path-dir) {
   color: color-mix(in srgb, var(--fg) 72%, var(--dim));
 }
 
+/* Its icon box carries a baseline, so it sits on the first row when the controls wrap. */
 .agent-status-usage {
-  align-self: center;
   flex: none;
   cursor: help;
 }

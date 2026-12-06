@@ -55,6 +55,8 @@ internal static class WorkflowReader {
 				})]
 				: [],
 			Stages = [.. root["stages"]!.AsArray().Select((stage, i) => ReadStage(stage!.AsObject(), $"stages[{i}]", check))],
+			Summary = root["summary"] is not { } summary ? DefaultSummary
+				: Text(summary) switch { "false" => null, "true" => DefaultSummary, _ => Template(summary, "summary", check) },
 			SourceText = text,
 		};
 		definition = definition with { Stages = Resolve(definition.Stages) };
@@ -155,6 +157,11 @@ internal static class WorkflowReader {
 	}
 
 	private static string Text(JsonNode? node) => node!.GetValue<string>();
+
+	/// <summary>The closing summary's prompt when a workflow sets none of its own.</summary>
+	internal static WorkflowTemplate DefaultSummary { get; } = WorkflowTemplate.TryParse(
+		"Summarise this run for the user: what changed and what a user now sees or does differently, what review found and "
+		+ "anything left open, and links to what the run produced.", out var template, out _) ? template : throw new InvalidOperationException();
 
 	private static WorkflowReadResult Failed(IReadOnlyList<WorkflowDiagnostic> diagnostics) =>
 		new() { Definition = null, Diagnostics = diagnostics };

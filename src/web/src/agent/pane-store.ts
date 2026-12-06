@@ -37,6 +37,7 @@ const models = createSessionOwnedResource(
         session,
         () => agentDisplay().thoughtDisplay,
         () => agentDisplay().progressDisplay,
+        () => agentDisplay().foldWorkflowStages,
       ),
       dispose,
     })),

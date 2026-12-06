@@ -125,6 +125,7 @@ export const CommandIds = {
   notePlayWithoutPlainLanguage: "weavie.agent.notePlayWithoutPlainLanguage",
   enablePlainLanguageFindings: "weavie.agent.enablePlainLanguageFindings",
   showAgentFinding: "weavie.agent.showFinding",
+  revealWorkflowStage: "weavie.workflow.revealStage",
   toggleAgentToolOutput: "weavie.agent.toggleToolOutput",
   viewAgentImage: "weavie.agent.viewImage",
   toggleAgentMermaidPreview: "weavie.agent.toggleMermaidPreview",

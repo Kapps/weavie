@@ -64,6 +64,14 @@ async function startTwoStep(page: Page, workspace: string, branch: string, workf
   return { surface, worktree };
 }
 
+// The header bar: the stage it names, and each block's state in written order.
+async function expectBar(run: Locator, label: string, states: string[]): Promise<void> {
+  await expect(run.locator(".pane-run-label")).toHaveText(label);
+  await expect(run.locator(".pane-run-block")).toHaveCount(states.length);
+  for (const [index, state] of states.entries())
+    await expect(run.locator(".pane-run-block").nth(index)).toHaveAttribute("data-state", state);
+}
+
 // A theme token as the browser resolves it, to compare against computed colors.
 const tokenColor = (page: Page, token: string): Promise<string> =>
   page.evaluate((name) => {
@@ -122,7 +130,11 @@ test("the pane header shows the session's own run until it ends", async ({ page,
   const sessionDot = page.locator(".session-chip.active .session-status");
   const footerDot = page.locator('.terminal-surface[data-kind="terminal:shell"] .session-status');
 
-  await expect(run).toHaveText("two-step · implement");
+  await expectBar(run, "implement", ["current", "todo"]);
+  await expect(run.locator(".pane-run-block").nth(1)).toHaveAttribute(
+    "title",
+    "ship · not started",
+  );
   await expect(run).toHaveAttribute("title", "two-step · implement · working");
   await expect(dot).toHaveCSS("background-color", await tokenColor(page, "--busy"));
   await expect(sessionDot).toHaveCSS("background-color", await tokenColor(page, "--busy"));
@@ -164,21 +176,28 @@ test("the pane header shows the session's own run until it ends", async ({ page,
   await expect(footerDot).toHaveCSS("background-color", await tokenColor(page, "--warn"));
   await expect(footerDot.locator("..")).toHaveText("Needs input");
   await expect(dot).toHaveCSS("box-shadow", "none");
+  await expectBar(run, "implement · needs you", ["needsYou", "todo"]);
+  await expect(run.locator(".pane-run-block").first()).toHaveCSS(
+    "background-color",
+    await tokenColor(page, "--warn"),
+  );
 
   await createAcpSession(page, "workflow-header-other");
   await expect(run).toHaveCount(0);
   await page.locator(`.session-chip[title^="${branch} —"]`).click();
-  await expect(run).toHaveText("two-step · implement");
+  await expectBar(run, "implement · needs you", ["needsYou", "todo"]);
 
   await page.reload();
-  await expect(run).toHaveText("two-step · implement");
+  await expectBar(run, "implement · needs you", ["needsYou", "todo"]);
 
   await answerWorkflow(surface, "approve", "");
-  await expect(run).toHaveText("two-step · ship");
+  await expectBar(run, "ship", ["done", "current"]);
+  await expect(run.locator(".pane-run-block").first()).toHaveAttribute("title", "implement · held");
   await expect(run).toHaveAttribute("title", "two-step · ship · waiting on you");
 
+  // A finished run keeps its bar, every block done, until another run starts.
   await submitAcpDraft(surface, tool("completeStage", { outputs: {}, summary: "shipped" }));
-  await expect(run).toHaveCount(0);
+  await expectBar(run, "done", ["done", "done"]);
   await expect(sessionDot).toHaveCSS("background-color", await tokenColor(page, "--dim"));
 });
 
@@ -241,7 +260,7 @@ for (const state of ["needs your answer", "paused"] as const) {
 const truncated = (locator: Locator): Promise<boolean> =>
   locator.evaluate((element) => element.scrollWidth > element.clientWidth);
 
-test("the header run line keeps its place and its stage as space runs out", async ({
+test("the header bar keeps its place and its blocks as space runs out", async ({
   page,
   weavie,
 }) => {
@@ -257,7 +276,7 @@ test("the header run line keeps its place and its stage as space runs out", asyn
   const style = (property: "columnGap" | "paddingRight") =>
     head.evaluate((element, name) => parseFloat(getComputedStyle(element)[name]), property);
   const contentEdge = async () => (await right(head)) - (await style("paddingRight"));
-  await expect(run).toHaveText(`${workflow} · implement`);
+  await expectBar(run, "implement", ["current", "todo"]);
 
   await expect(badge).toBeVisible();
   // Wider than the line needs, so free space would split between two auto margins.
@@ -270,12 +289,13 @@ test("the header run line keeps its place and its stage as space runs out", asyn
   expect(Math.abs((await right(badge)) - (await contentEdge()))).toBeLessThan(2);
 
   const labelBox = await box(label);
+  // The stage's name gives way first; every block keeps its width.
   for (const width of ["320px", "150px"]) {
     await head.evaluate((element, value) => {
       element.style.width = value;
     }, width);
-    await expect.poll(() => truncated(run.locator(".pane-run-workflow"))).toBe(true);
-    expect(await truncated(run.locator(".pane-run-stage"))).toBe(width === "150px");
+    await expect.poll(() => truncated(run.locator(".pane-run-label"))).toBe(width === "150px");
+    expect((await box(run.locator(".pane-run-block").first())).width).toBe(14);
     expect(await box(label)).toMatchObject({ width: labelBox.width, height: labelBox.height });
   }
   await head.evaluate((element) => {
@@ -299,7 +319,7 @@ test("the header run line keeps its place and its stage as space runs out", asyn
   await expect(page.locator(".app.compact")).toHaveCount(1);
   await page.getByRole("button", { name: "Agent", exact: true }).click();
   await expect(head).toBeVisible();
-  await expect(run).toHaveCSS("display", "none");
+  await expect(run.locator(".pane-run-block").first()).toBeVisible();
   await expect(label).toBeVisible();
 });
 
@@ -323,13 +343,13 @@ test.describe("terminal Claude", () => {
     const mainSlot = await activeSessionSlot(page);
     await writeWorkflow(weavie.workspace, "two-step");
     await writeFile(join(weavie.workspace, "start-two-step"), "");
-    await expect(run).toHaveText("two-step · implement");
+    await expectBar(run, "implement", ["current", "todo"]);
 
     await createSession(page, { branch: "workflow-terminal-other", provider: "claude" });
     await expect(page.locator(".agent-terminal-surface")).toBeVisible();
     await expect(run).toHaveCount(0);
 
     await page.locator(`.session-chip[data-session-slot="${mainSlot}"]`).click();
-    await expect(run).toHaveText("two-step · implement");
+    await expectBar(run, "implement", ["current", "todo"]);
   });
 });

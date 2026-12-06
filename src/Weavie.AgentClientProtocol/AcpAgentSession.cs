@@ -10,6 +10,7 @@ public sealed partial class AcpAgentSession :
 	IStructuredAgentUsage,
 	IStructuredAgentSideConversations,
 	IStructuredAgentCards,
+	IStructuredAgentWorkflowRail,
 	IStructuredAgentWalkthroughs,
 	IStructuredAgentBackgroundWork {
 	private readonly AgentSessionContext _context;

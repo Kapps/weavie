@@ -12,5 +12,6 @@ export function transcriptRowClasses(
     "agent-row-assistant-pair": isAssistantMessage(entry) && isAssistantMessage(previous),
     "agent-row-first": previous === undefined,
     "agent-row-user": entry.kind === "message" && entry.tone === "user",
+    "agent-row-rail-panel": entry.railPanel === true,
   };
 }

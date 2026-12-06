@@ -183,6 +183,10 @@ export function AgentTranscriptViewport(props: {
         scroll.revealFinding(asked);
       });
   });
+  createEffect(() => {
+    const id = props.model.takeStageReveal();
+    if (id !== null) untrack(() => scroll.revealEntry(id));
+  });
   onCleanup(() => setContext("agentTurnNavigable", false));
   onMount(() => {
     const element = body!;

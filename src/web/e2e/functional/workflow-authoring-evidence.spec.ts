@@ -10,6 +10,8 @@ import {
 } from "../harness/workflows";
 
 const test = workflowTest("claude");
+// The harness calls tools through the composer and waits for each reply row, which folding a finished stage would hide.
+test.use({ foldWorkflowStages: false });
 
 const SOURCE = `id: advisory-evidence
 description: Warnings remain an authoring judgment.
@@ -49,7 +51,7 @@ test("evidence warnings allow saving and running, and an explicit files referenc
     outputs: { document: ["README.md"], directory: "." },
     summary: "The release checklist is complete.",
   });
-  await expect(run).toHaveText("advisory-evidence · accepted");
+  await expect(run).toHaveText("accepted");
   expect((await workflowReceipt(worktree)).evidence.files).toEqual([]);
   await workflowTool(surface, "runCommand", {
     id: "weavie.workflow.cancel",
@@ -68,7 +70,7 @@ test("evidence warnings allow saving and running, and an explicit files referenc
     outputs: { document: ["README.md"], directory: "." },
     summary: "The release checklist is complete.",
   });
-  await expect(run).toHaveText("advisory-evidence · accepted");
+  await expect(run).toHaveText("accepted");
   expect((await workflowReceipt(worktree)).evidence.files).toEqual([
     { path: "README.md", text: CONTENTS },
   ]);

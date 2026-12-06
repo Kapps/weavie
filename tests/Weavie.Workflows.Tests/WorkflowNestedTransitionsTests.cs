@@ -416,4 +416,21 @@ public sealed class WorkflowNestedTransitionsTests {
 		Assert.Equal(("each", "Read noted a and ."), (run.Stage, run.Kickoff!.Text));
 		Assert.Empty(run.Frames[0].Outputs["skipped"]["result"].Entries!);
 	}
+
+	[Fact]
+	public void TurnsInTasksAndOwnConversationsNameTheirVisitAndTheRunEndsWithTheSummaryInMain() {
+		var run = Complete(Complete(Machine.Start(TestWorkflows.Start).Run, """{"groups":["auth"]}"""), """{"tasks":["schema"]}""");
+		var task = run.Visits.Single(visit => visit.Kind == WorkflowVisitKind.Task && visit.Stage == "task");
+		Assert.Equal((task.Id, "schema"), (run.Kickoff!.Visit, task.Item));
+
+		run = Complete(run, """{"notes":"added"}""");
+		var review = run.Visits[^1];
+		Assert.Equal(("review", true, review.Id), (review.Stage, review.OwnConversation, run.Kickoff!.Visit));
+
+		run = Decide(Complete(run, """{"verdict":"clean"}"""), "clean");
+		run = Machine.Answer(Claimed(Complete(run, """{"pr":"https://example.com/pr/1"}""")), "ready", "").Run;
+		run = Complete(run, "{}");
+
+		Assert.Equal((WorkflowPhase.Done, WorkflowKickoffPurpose.Summary, null), (run.Phase, run.Kickoff!.Purpose, run.Kickoff.Conversation));
+	}
 }

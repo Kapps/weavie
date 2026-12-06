@@ -105,6 +105,21 @@ function fixTextmateLazyImport(): Plugin {
   };
 }
 
+// KaTeX's stylesheet names each font as WOFF2, WOFF and TrueType; only WOFF2 ships, as every WebView reads it.
+function katexWoff2Only(): Plugin {
+  return {
+    name: "weavie-katex-woff2-only",
+    enforce: "pre",
+    transform(code, id) {
+      if (!/[\\/]katex[\\/]dist[\\/]katex\.min\.css(\?|$)/.test(id)) return null;
+      const css = code.replace(/,url\([^)]*\.(?:woff|ttf)\) format\("(?:woff|truetype)"\)/g, "");
+      if (css === code || /\.(?:woff|ttf)\)/.test(css))
+        throw new Error("katex.min.css names its fonts differently now; update katexWoff2Only.");
+      return { code: css, map: null };
+    },
+  };
+}
+
 // @vscode/markdown-it-katex requires KaTeX but renders through the stand-in math.ts gives it, so its own
 // require resolves to nothing. KaTeX stays one lazy chunk, shared by math.ts and Mermaid.
 function parserWithoutKatex(): Plugin {
@@ -131,6 +146,7 @@ export default defineConfig(({ command }) => ({
   plugins: [
     fixTextmateLazyImport(),
     parserWithoutKatex(),
+    katexWoff2Only(),
     rejectEagerMonaco(),
     brotliAssets(),
     solid(),

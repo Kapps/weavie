@@ -105,6 +105,7 @@ test.describe("maths", () => {
     await openFile(page, "maths.md");
     // KaTeX is a lazily loaded chunk, so allow a loaded CI runner time to pull it.
     await expect(star(page)).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => page.evaluate(() => document.fonts.check("1em KaTeX_Main"))).toBe(true);
     const glyph = star(page).locator("span", { hasText: "★" }).last();
     expect(await glyph.evaluate((element) => getComputedStyle(element).color)).toBe(
       "rgb(255, 0, 0)",

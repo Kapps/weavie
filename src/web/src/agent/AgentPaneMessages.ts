@@ -340,8 +340,14 @@ function collapseEditLocations(entries: AgentTranscriptEntry[]): AgentTranscript
   const output: AgentTranscriptEntry[] = [];
   let edits: AgentTranscriptEntry[] = [];
   for (const entry of entries) {
-    if (isEditLocation(entry)) {
+    // A run of edits groups only within one workflow stage's span, so the group keeps that stage.
+    if (isEditLocation(entry) && (edits.length === 0 || edits[0]!.visit === entry.visit)) {
       edits.push(entry);
+      continue;
+    }
+    if (isEditLocation(entry)) {
+      flushEdits(output, edits);
+      edits = [entry];
       continue;
     }
 
@@ -370,6 +376,7 @@ function flushEdits(output: AgentTranscriptEntry[], edits: AgentTranscriptEntry[
     details: edits.map((entry) => editStep(entry)),
     id: `edits-${edits[0]?.id ?? "empty"}`,
     turnKey: edits[0]?.turnKey,
+    ...(edits[0]!.visit === undefined ? {} : { visit: edits[0]!.visit }),
     kind: "activity",
     label: "Edits",
     status: null,

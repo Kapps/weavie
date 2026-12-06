@@ -9,6 +9,10 @@ const runEndRow = "workflow-run-end";
 
 const leaf = (visit: { kind: string }): boolean => visit.kind === "work" || visit.kind === "task";
 
+/** Whether `row` is never in a workflow stage: the rail's own rows, and a BTW card, which is the user's own aside. */
+export const isUnowned = (row: AgentTranscriptEntry): boolean =>
+  row.kind === "stage" || row.kind === "run" || row.kind === "aside";
+
 /** A visit's key across runs: its run, then its number. */
 export const visitKey = (run: string, visit: number): string => `${run}/${visit}`;
 
@@ -116,11 +120,9 @@ export class AgentWorkflowExtents {
     return opened;
   }
 
-  /** Puts `row` in the span the walk is in; a BTW card is the user's own aside, so it belongs to no stage. */
+  /** Puts `row` in the span the walk is in, unless it is never in a stage. */
   own(row: AgentTranscriptEntry): void {
-    if (this.span === null || row.kind === "stage" || row.kind === "run" || row.kind === "aside")
-      return;
-    row.visit = this.span;
+    if (this.span !== null && !isUnowned(row)) row.visit = this.span;
   }
 
   /** Counts `message` on the row of the stage whose span it falls in when it is the user's own words. */

@@ -1515,6 +1515,36 @@ describe("toAgentTranscript", () => {
         ]);
       });
 
+      it("keeps a group of edits in its stage, and never groups edits across two stages", () => {
+        const edit = (turnId: string, itemId: string) => ({
+          type: "edit-location",
+          providerId: "acp",
+          turnId,
+          itemId,
+          text: `${itemId}.ts:1`,
+        });
+        const entries = projectAgentTranscript(
+          [
+            run(),
+            visit(1, "change"),
+            kickoff("1", 1),
+            edit("1", "a"),
+            edit("1", "b"),
+            done("1"),
+            visit(2, "ship"),
+            kickoff("2", 2),
+            edit("2", "c"),
+            edit("2", "d"),
+          ] as AgentPaneUpdate[],
+          new Map(),
+          false,
+        ).entries.filter((entry) => entry.label === "Edits");
+        expect(entries.map((entry) => [entry.summary, entry.visit])).toEqual([
+          ["edited 2 files", "r-1/1"],
+          ["edited 2 files", "r-1/2"],
+        ]);
+      });
+
       it("gives a question about a stage that works elsewhere only its own turn here", () => {
         expect(
           owners([

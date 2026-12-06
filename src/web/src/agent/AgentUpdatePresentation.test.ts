@@ -405,4 +405,14 @@ it("never puts two workflow stages' work behind one line", () => {
     ["updates", "r/1"],
     ["updates", "r/2"],
   ]);
+
+  // A BTW card asked mid-turn belongs to no stage, but it doesn't split its stage's line.
+  const { visit: _visit, turnKey: _turn, ...card } = work("btw", "r/1");
+  const aside: AgentTranscriptEntry = { ...card, kind: "aside" };
+  const withAside = presentUpdates(
+    { ...emptyTranscript, entries: [work("a", "r/1"), aside, work("b", "r/1")] },
+    "folded",
+    new Set(),
+  ).entries;
+  expect(withAside.map((line) => line.kind)).toEqual(["aside", "updates"]);
 });

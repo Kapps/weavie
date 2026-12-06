@@ -9,6 +9,7 @@ import {
   latestResultIndex,
   shareTranscript,
 } from "./AgentTranscriptSnapshot";
+import { isUnowned } from "./AgentWorkflowExtents";
 
 export type ProgressDisplay = AgentDisplay["progressDisplay"];
 
@@ -52,13 +53,15 @@ export function presentUpdates(
   let stage: string | undefined;
   for (let index = 0; index <= source.entries.length; index++) {
     const entry = source.entries[index];
-    // A workflow stage's span is a boundary too, so one line never holds two stages' work.
+    // A workflow stage's span is a boundary too, so one line never holds two stages' work; rows that are never in a
+    // stage, such as a BTW card asked mid-turn, sit inside a span without ending it.
+    const spanned = entry !== undefined && !isUnowned(entry);
     const boundary =
       entry !== undefined &&
       ((entry.turnKey !== undefined && turn !== undefined && entry.turnKey !== turn) ||
-        entry.visit !== stage);
+        (spanned && entry.visit !== stage));
     if (entry?.turnKey !== undefined) turn = entry.turnKey;
-    if (entry !== undefined) stage = entry.visit;
+    if (spanned) stage = entry.visit;
     const promptRow = entry?.tone === "user" && entry.steer !== true ? entry : null;
     if (entry !== undefined && promptRow === null && !boundary) continue;
     const span = source.entries.slice(start, index);

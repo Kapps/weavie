@@ -205,8 +205,12 @@ for (const switchDuringStartup of [false, true]) {
     await expect(surface.locator(".agent-working")).toHaveCount(0);
 
     // The agent reported 123 of 4096 context tokens; the circle renders that share.
-    const usage = surface.getByRole("button", { name: "Context window 3% used" });
-    await expect(usage.locator(".agent-usage-circle")).toBeVisible();
+    const usage = surface.getByRole("button", {
+      name: "Context window 3% used, Weekly limit: 62% used · approaching limit",
+      exact: true,
+    });
+    await expect(usage).toHaveText("");
+    await expect(usage.locator(".agent-usage-circle")).toHaveCSS("outline-style", "solid");
     await usage.hover();
     const tooltip = page.getByRole("tooltip");
     // The grouping separator follows the browser locale; the token counts do not.

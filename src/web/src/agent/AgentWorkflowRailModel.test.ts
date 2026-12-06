@@ -238,6 +238,43 @@ describe("the pane model's workflow rail", () => {
       dispose();
     }));
 
+  const subagent = (id: string, parent: string | null): AgentPaneUpdate => ({
+    type: "subagent-started",
+    providerId: "acp",
+    conversationId: id,
+    parentItemId: parent,
+    anchorTurnId: "1",
+    summary: id,
+    text: id,
+  });
+  const workLines = (model: ReturnType<typeof fixture>["model"]) =>
+    model.turns
+      .transcript()
+      .entries.flatMap((entry) =>
+        entry.turnWork ? [`${entry.id} ${entry.label} ${entry.turnWork.agents}`] : [],
+      );
+
+  it("draws no work line for a folded stage's subagent", () =>
+    createRoot((dispose) => {
+      const { model, more } = fixture();
+      more([subagent("sub-1", null)]);
+      expect(workLines(model)).toEqual(["turn-work:r-1/2:1 Working 0"]);
+      model.setStageOpen("r-1/1", true);
+      expect(workLines(model)).toEqual([
+        "turn-work:1 Background work 1",
+        "turn-work:r-1/2:1 Working 0",
+      ]);
+      dispose();
+    }));
+
+  it("counts a subagent on the line of the stage whose own conversation started it", () =>
+    createRoot((dispose) => {
+      const { model, more } = fixture();
+      more([subagent("sub-2", "stage-2")]);
+      expect(workLines(model)).toEqual(["turn-work:r-1/2:1 Working 1"]);
+      dispose();
+    }));
+
   it("keeps a stage open that became foldable while the reader was away from the bottom, until they return", () =>
     createRoot((dispose) => {
       const { model, drawn } = fixture(true);

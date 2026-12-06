@@ -81,6 +81,8 @@ export function createTurnPresentation(
       const id = `turn-work:${turnId}`;
       const expanded = open.has(id);
       if (mode === "all" && !turn.working && !turn.agents.length && !expanded) continue;
+      // A turn with none of its rows drawn, such as a folded stage's, has no line for its subagents.
+      if (!turn.entries.length && !turn.requests.length && !turn.working) continue;
       const {
         work,
         shown: visible,

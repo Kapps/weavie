@@ -25,7 +25,7 @@ import type { ThoughtDisplay } from "./AgentThoughtPresentation";
 import { sameItems } from "./AgentTranscriptSnapshot";
 import { createTurnPresentation } from "./AgentTurnPresentation";
 import type { ProgressDisplay } from "./AgentUpdatePresentation";
-import { visitKey } from "./AgentWorkflowExtents";
+import { isWorkflowPrompt, visitKey } from "./AgentWorkflowExtents";
 import { stageTurn } from "./AgentWorkflowRail";
 import { type AgentWorkflowRailState, createWorkflowRailState } from "./AgentWorkflowRailState";
 import type { CollapsibleCard } from "./agent-cards";
@@ -191,7 +191,7 @@ export function createAgentPaneModel(
       view = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay);
       views.set(scope.key, view);
     }
-    view.bind(scope.marker);
+    view.bind(scope.marker, () => anchorTurn(scope));
     if (scope.marker?.conversationId) {
       const cell = membership(scope.marker.conversationId);
       if (cell[0]() !== view) {
@@ -286,6 +286,23 @@ export function createAgentPaneModel(
     for (let side = scope; side !== null; side = side.parent)
       if (side.marker?.type === "side-conversation-started") return side;
     return null;
+  };
+
+  // The turn a card's line is drawn in: a stage's own conversation's turn for its subagents, else the anchor in main.
+  const anchorTurn = (scope: ConversationRows): string | undefined => {
+    const side = sideOf(scope);
+    if (side !== null && side !== scope && isStageConversation(side)) {
+      const before = side.indexes
+        .filter((index) => index < scope.markerIndex)
+        .map((index) => source.messages[index]!);
+      const origin = before.findLast(isWorkflowPrompt)?.origin;
+      if (origin?.kind === "workflow")
+        return stageTurn(
+          visitKey(origin.run, origin.visit),
+          before.findLast((message) => message.turnId)?.turnId ?? undefined,
+        );
+    }
+    return scope.marker?.anchorTurnId ?? undefined;
   };
 
   const cardWorking = (

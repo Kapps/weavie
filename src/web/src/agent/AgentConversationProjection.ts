@@ -128,12 +128,12 @@ export class AgentConversationProjection {
     };
   }
 
-  bind(marker: AgentPaneUpdate | null): void {
+  bind(marker: AgentPaneUpdate | null, turnId: () => string | undefined): void {
     if (marker === null || this.identity !== null) return;
     const kind = marker.type === "subagent-started" ? "subagent" : "aside";
     this.identity = {
       id: `${kind}-${marker.conversationId}`,
-      turnId: marker.anchorTurnId ?? undefined,
+      turnId: turnId(),
       kind,
       conversationId: marker.conversationId!,
     };

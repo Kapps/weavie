@@ -856,9 +856,12 @@ a:has(> .agent-path-dir) {
   color: inherit;
 }
 
+/* One line: the preview gives up its width first, then the counts. */
 .agent-turn-summary {
-  white-space: normal;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .agent-thought-label {
@@ -872,7 +875,7 @@ a:has(> .agent-path-dir) {
 }
 
 .agent-turn-toggle .agent-thought-preview {
-  flex: 0 1 auto;
+  flex: 0 9999 auto;
   white-space: nowrap;
 }
 

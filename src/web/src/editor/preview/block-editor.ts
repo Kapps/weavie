@@ -9,7 +9,9 @@ import { gapInsertion, isBareMarker, nextListMarker, relocate, sourceOffset } fr
 import { buildEditBox, HINT, SHOW_ORIGINAL, toggleOriginal } from "./block-editor-box";
 import { BlockList, type RenderedBlock } from "./block-list";
 import { markdownBlocks, splitLines } from "./markdown-blocks";
+import { unrenderMath } from "./math";
 import type { PreviewDocument } from "./preview-document";
+import type { PreviewImages } from "./preview-images";
 import { previewEngine } from "./preview-markdown";
 
 const IGNORED_CLICK = "a, button, input, summary, textarea, .wv-md-mark";
@@ -51,8 +53,9 @@ export class BlockEditor {
     private readonly document: PreviewDocument,
     private readonly review: BlockReview,
     private readonly rendered: () => void,
+    images: PreviewImages,
   ) {
-    this.list = new BlockList(body, editHint);
+    this.list = new BlockList(body, editHint, images);
     host.addEventListener("pointerdown", () => {
       this.pointerDown = true;
     });
@@ -371,6 +374,7 @@ function renderedPrefix(unit: HTMLElement, event: MouseEvent): string {
   range.setEnd(point.node, point.offset);
   const before = range.cloneContents();
   for (const mark of before.querySelectorAll(".wv-md-mark")) mark.remove();
+  unrenderMath(before);
   return before.textContent ?? "";
 }
 

@@ -45,9 +45,13 @@ export class AgentConversationProjection {
   entryIndexes = new Map<string, number>();
   readonly linked: AgentTranscriptEntry;
   private identity:
-    | (Required<Pick<AgentTranscriptEntry, "id" | "kind" | "conversationId">> &
-        Pick<AgentTranscriptEntry, "turnId">)
+    | (Required<Pick<AgentTranscriptEntry, "id" | "kind" | "conversationId">> & {
+        turnId: () => string | undefined;
+      })
     | null = null;
+  private readonly overtaken = createSignal<string | null>(null);
+  /** This conversation's last reply once a later turn of it has started, which no longer reads from its start. */
+  readonly overtakenReply = this.overtaken[0];
   request: ReturnType<typeof pendingRequest> = null;
   active = false;
   estimatedHeight = 76;
@@ -74,7 +78,7 @@ export class AgentConversationProjection {
         return view.identity!.kind;
       },
       get turnId() {
-        return view.identity!.turnId;
+        return view.identity!.turnId();
       },
       get conversationId() {
         return view.identity!.conversationId;
@@ -133,7 +137,7 @@ export class AgentConversationProjection {
     const kind = marker.type === "subagent-started" ? "subagent" : "aside";
     this.identity = {
       id: `${kind}-${marker.conversationId}`,
-      turnId: turnId(),
+      turnId,
       kind,
       conversationId: marker.conversationId!,
     };
@@ -201,6 +205,10 @@ export class AgentConversationProjection {
       project(rows);
       this.caption[1](null);
     }
+    const turn = rows.findLast((row) => row.type === "turn-started")?.turnId;
+    const { entries, latestResultIndex: at } = this.state[0]();
+    const last = at === null ? undefined : entries[at];
+    this.overtaken[1](turn && last?.turnId && last.turnId !== turn ? last.id : null);
     this.measure();
     this.projected[1]();
   }

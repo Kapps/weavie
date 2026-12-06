@@ -25,7 +25,7 @@ import type { ThoughtDisplay } from "./AgentThoughtPresentation";
 import { sameItems } from "./AgentTranscriptSnapshot";
 import { createTurnPresentation } from "./AgentTurnPresentation";
 import type { ProgressDisplay } from "./AgentUpdatePresentation";
-import { isWorkflowPrompt, visitKey } from "./AgentWorkflowExtents";
+import { visitKey } from "./AgentWorkflowExtents";
 import { stageTurn } from "./AgentWorkflowRail";
 import { type AgentWorkflowRailState, createWorkflowRailState } from "./AgentWorkflowRailState";
 import type { CollapsibleCard } from "./agent-cards";
@@ -63,6 +63,8 @@ export interface AgentPaneModel extends Omit<AgentWorkflowRailState, "transcript
   readonly working: Accessor<AgentWorking | null>;
   /** Main's turn alone, for a surface that main answers. */
   readonly mainWorking: Accessor<AgentWorking | null>;
+  /** Whether reply `id` is a conversation's last from before the turn it now works on. */
+  overtakenReply(id: string): boolean;
   conversation(id: string): AgentTranscriptEntry | undefined;
   /** Dashboard `dashboardId`'s card in one conversation, tracked reactively. */
   dashboard(conversationId: string | null, dashboardId: string): AgentTranscriptEntry | undefined;
@@ -288,19 +290,30 @@ export function createAgentPaneModel(
     return null;
   };
 
-  // The turn a card's line is drawn in: a stage's own conversation's turn for its subagents, else the anchor in main.
+  // The latest row of stage conversation `side` that is in a stage, of turn `turn` when given.
+  const stageRow = (side: ConversationRows, turn: string | undefined) =>
+    viewFor(side)
+      .rawTranscript()
+      .entries.findLast(
+        (entry) => entry.visit !== undefined && (turn === undefined || entry.turnId === turn),
+      );
+
+  // The turn a card's line is drawn in: for a stage conversation's subagent the stage's turn that started it, else
+  // its anchor in main.
   const anchorTurn = (scope: ConversationRows): string | undefined => {
     const side = sideOf(scope);
     if (side !== null && side !== scope && isStageConversation(side)) {
-      const before = side.indexes
-        .filter((index) => index < scope.markerIndex)
-        .map((index) => source.messages[index]!);
-      const origin = before.findLast(isWorkflowPrompt)?.origin;
-      if (origin?.kind === "workflow")
-        return stageTurn(
-          visitKey(origin.run, origin.visit),
-          before.findLast((message) => message.turnId)?.turnId ?? undefined,
-        );
+      let low = 0;
+      let high = side.indexes.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (side.indexes[middle]! < scope.markerIndex) low = middle + 1;
+        else high = middle;
+      }
+      while (low > 0 && !source.messages[side.indexes[low - 1]!]!.turnId) low -= 1;
+      const row =
+        low > 0 ? stageRow(side, source.messages[side.indexes[low - 1]!]!.turnId!) : undefined;
+      if (row !== undefined) return stageTurn(row.visit!, row.turnId);
     }
     return scope.marker?.anchorTurnId ?? undefined;
   };
@@ -312,9 +325,7 @@ export function createAgentPaneModel(
     const card = viewFor(side).card()!;
     if (isStageConversation(side)) {
       // A stage's own conversation is named by its stage's row on the rail.
-      const last = viewFor(side)
-        .rawTranscript()
-        .entries.findLast((entry) => entry.visit);
+      const last = stageRow(side, undefined);
       const visit = last?.visit;
       const stage = transcript().entries.find(
         (entry) =>
@@ -507,6 +518,8 @@ export function createAgentPaneModel(
     session,
     working,
     mainWorking,
+    overtakenReply: (id) =>
+      main.overtakenReply() === id || stageViews().some((view) => view.overtakenReply() === id),
     transcript,
     turnActive: () => main.transcript().turnActive,
     pendingRequestKind: () => request()?.kind ?? null,

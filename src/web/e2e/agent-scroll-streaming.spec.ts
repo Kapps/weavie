@@ -276,20 +276,16 @@ test("a new turn starting under a short live reply keeps following", async ({
     await expect(page.getByText(`Short reply ${turnId}`, { exact: true })).toBeVisible();
   };
   await turn("first");
-  // A pane short enough that the reply sits just below its start line.
+  // The start line sits just above a reply this short, so one more row under it would carry it past.
   const reply = await page
     .locator(".agent-virtual-row", { hasText: "Short reply first" })
     .evaluate((row) => row.getBoundingClientRect().height);
-  const target = 2 * reply + 30;
-  for (let height = 800, tries = 0; tries < 12; tries++) {
-    const body = await pane.body.evaluate((element) => element.clientHeight);
-    if (Math.abs(body - target) <= 6) break;
-    height -= Math.round(body - target);
-    await page.setViewportSize({ width: 1280, height });
-  }
-  expect(
-    Math.abs((await pane.body.evaluate((element) => element.clientHeight)) - target),
-  ).toBeLessThanOrEqual(6);
+  const height = await pane.body.evaluate((element) => element.clientHeight);
+  const display = await page.evaluate(() => window.__WEAVIE_AGENT_DISPLAY__);
+  pane.host.publishHost("settings", "agentDisplay", {
+    ...display,
+    replyStartOffset: 1 - (reply + 10) / height,
+  });
   await turn("second");
   expect(await scrollTop(pane.body)).toBe(0);
 

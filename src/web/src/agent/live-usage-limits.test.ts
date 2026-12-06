@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { AgentUsageLimit } from "../bridge";
-import { observeLiveLimits, usageQuotaColor } from "./live-usage-limits";
+import { observeLiveLimits, usageCircle } from "./live-usage-limits";
 
 const weekly: AgentUsageLimit = {
   id: "seven_day",
@@ -15,18 +15,35 @@ const fiveHour: AgentUsageLimit = {
   resetsAtMs: null,
 };
 
-it("colors the circle from the fullest live quota, independently of context usage", () => {
-  expect(usageQuotaColor([])).toBe("var(--accent)");
-  expect(usageQuotaColor([{ ...weekly, status: "allowed", usedPercent: null }])).toBe("var(--ok)");
-  expect(usageQuotaColor([{ ...weekly, usedPercent: 40 }])).toBe(
-    "color-mix(in oklab, var(--ok), var(--warn) 50%)",
-  );
-  expect(usageQuotaColor([{ ...weekly, usedPercent: null }])).toBe("var(--warn)");
-  expect(usageQuotaColor([{ ...weekly, usedPercent: 80 }, weekly])).toBe(
-    "color-mix(in oklab, var(--warn), var(--bad) 75%)",
-  );
-  expect(usageQuotaColor([weekly, fiveHour])).toBe("var(--bad)");
-  expect(usageQuotaColor([{ ...weekly, usedPercent: 100 }])).toBe("var(--bad)");
+it("keeps the context slice while the fullest live quota changes its color", () => {
+  const allowed = { ...weekly, status: "allowed" } as const;
+  for (const [limits, color] of [
+    [[], "var(--accent)"],
+    [[{ ...allowed, usedPercent: null }], "var(--ok)"],
+    [[{ ...allowed, usedPercent: 37.5 }], "color-mix(in oklab, var(--ok), var(--warn) 50%)"],
+    [[{ ...weekly, usedPercent: null }], "var(--warn)"],
+    [[{ ...weekly, usedPercent: 62 }], "var(--warn)"],
+    [
+      [{ ...weekly, usedPercent: 85 }],
+      "color-mix(in oklab, var(--warn), var(--agent-usage-red) 50%)",
+    ],
+    [[weekly, { ...allowed, usedPercent: 80 }], "var(--agent-usage-red)"],
+  ] as const) {
+    expect(usageCircle(limits, 3)).toEqual({ color, fillPercent: 3 });
+  }
+});
+
+it("fills the entire circle when any live quota is exhausted or reports 100% or more", () => {
+  for (const limit of [
+    fiveHour,
+    { ...weekly, usedPercent: 100 },
+    { ...weekly, usedPercent: 101 },
+  ]) {
+    expect(usageCircle([weekly, limit], 0)).toEqual({
+      color: "var(--agent-usage-red)",
+      fillPercent: 100,
+    });
+  }
 });
 
 afterEach(() => vi.useRealTimers());

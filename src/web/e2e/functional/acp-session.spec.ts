@@ -210,7 +210,9 @@ for (const switchDuringStartup of [false, true]) {
       exact: true,
     });
     await expect(usage).toHaveText("");
-    await expect(usage.locator(".agent-usage-circle")).toHaveCSS("outline-style", "solid");
+    const circle = usage.locator(".agent-usage-circle");
+    await expect(circle).toHaveCSS("outline-style", "none");
+    await expect(circle).toHaveCSS("--agent-usage-percent", "3%");
     await usage.hover();
     const tooltip = page.getByRole("tooltip");
     // The grouping separator follows the browser locale; the token counts do not.

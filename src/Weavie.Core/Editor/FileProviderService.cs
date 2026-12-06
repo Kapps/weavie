@@ -42,11 +42,36 @@ public sealed class FileProviderService {
 	}
 
 	/// <summary>
-	/// Whether an open of <paramref name="path"/> may proceed. The existence gate <c>FileOpener</c> checks before
-	/// pushing an <c>open-file</c> — the content itself is read later by the working copy (or the media pane)
-	/// through the fs-read messages above.
+	/// The existing file's path with stored entry names, preserving symlinks. Returns null for a missing file.
 	/// </summary>
-	public bool CanRead(string path) => _fileSystem.FileExists(path);
+	public string? ExistingFilePath(string path) {
+		if (!_fileSystem.FileExists(path)) return null;
+		string absolute = Path.GetFullPath(path);
+		string current = Path.GetPathRoot(absolute)!;
+		try {
+			foreach (string segment in absolute[current.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)) {
+				current = Path.Combine(current, StoredName(current, segment));
+			}
+		} catch (IOException) {
+			return null;
+		}
+		return current;
+	}
+
+	private string StoredName(string directory, string segment) {
+		// An ASCII name whose alternate case is absent already has its stored spelling.
+		if (System.Text.Ascii.IsValid(segment)) {
+			string other = segment.ToUpperInvariant();
+			if (other == segment) other = segment.ToLowerInvariant();
+			if (other == segment || !_fileSystem.TryGetStat(Path.Combine(directory, other), out _)) return segment;
+		}
+		try {
+			return PhysicalPath.StoredName(segment, _fileSystem.EnumerateDirectory(directory).Select(entry => entry.Name));
+		} catch (UnauthorizedAccessException) {
+			// Search-only directories allow opening a known child but withhold its directory entry.
+			return segment;
+		}
+	}
 
 	/// <summary>Reads a file's text, or <c>null</c> for a missing or unreadable path.</summary>
 	public string? ReadText(string path) {

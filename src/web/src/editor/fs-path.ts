@@ -20,19 +20,16 @@ export function uriHostPath(uri: { authority: string; path: string }): string {
   return uri.path;
 }
 
-// A looser identity key for "same file?" comparison only — never to open, read, display, or persist. Folds
-// the WSL `/mnt/<drive>/` mount onto `<drive>:`, unifies separators, drops a trailing slash, and lowercases.
+function normalizedSeparators(path: string): string {
+  // A single leading slash is POSIX, where a backslash belongs to the filename.
+  if (!path.startsWith("/") || path.startsWith("//")) path = path.replaceAll("\\", "/");
+  return path.replace(/\/+$/, "");
+}
+
+/** Identity of a host-native path. Only Windows drive and UNC paths fold filename case. */
 export function normalizePath(path: string): string {
-  return (
-    path
-      .replace(/\\/g, "/")
-      // WSL drive mount: `/mnt/c/Users/...` ⇒ `c:/Users/...`. The lookahead keeps a real directory like
-      // `/mnt/claude` (letters past the first) from being mistaken for a drive mount.
-      .replace(/^\/mnt\/([a-zA-Z])(?=\/|$)/, (_match, drive: string) => `${drive}:`)
-      // A file path never ends in a slash; fold `C:\foo\` onto `C:\foo`.
-      .replace(/\/+$/, "")
-      .toLowerCase()
-  );
+  const key = normalizedSeparators(path);
+  return /^(?:[A-Za-z]:|\/\/)/.test(key) ? key.toLowerCase() : key;
 }
 
 /** Collapses `.` and `..` segments, as a link relative to a document produces. */
@@ -56,8 +53,7 @@ export function hasUrlScheme(address: string): boolean {
   return /^[A-Za-z][A-Za-z\d+.-]*:/.test(address) && !/^[A-Za-z]:[\\/]/.test(address);
 }
 
-/// True when both strings name the same on-disk file, ignoring drive-letter case, separators, the WSL
-/// `/mnt/<drive>/` prefix, a trailing slash, and filename case. Use for every "already open?" tab comparison.
+/** Whether the two host paths name the same file. */
 export function samePath(a: string, b: string): boolean {
   return normalizePath(a) === normalizePath(b);
 }
@@ -98,10 +94,7 @@ export function extensionOf(path: string): string {
   return dot === -1 ? "" : name.slice(dot + 1).toLowerCase();
 }
 
-/// Path of `path` relative to workspace `root`, keeping the original separators and casing (the prefix is
-/// matched case- and separator-insensitively). Returns the file name when they're the same path and the
-/// untouched `path` when it lies outside the root — a file with no place under the repo has no repo-relative
-/// form, so its own path is the honest answer.
+/** The repo-relative spelling, the root's own name, or the original path if it lies outside the repo. */
 export function repoRelativePath(root: string, path: string): string {
   const rest = pathBelow(root, path);
   return rest === null ? path : rest === "" ? basename(path) : rest.slice(1);
@@ -116,12 +109,9 @@ export function displayPath(path: string, root: string | null, home: string | nu
 
 // What follows `root` in `path` from its separator on ("" for `root` itself), or null when it lies outside.
 function pathBelow(root: string, path: string): string | null {
-  const normalize = (value: string): string =>
-    value.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
-  const normalizedRoot = normalize(root);
-  const normalizedPath = normalize(path);
+  const normalizedRoot = normalizePath(root);
+  const normalizedPath = normalizePath(path);
   if (normalizedPath === normalizedRoot) return "";
-  return normalizedPath.startsWith(`${normalizedRoot}/`)
-    ? path.slice(root.replace(/[\\/]+$/, "").length)
-    : null;
+  if (!normalizedPath.startsWith(`${normalizedRoot}/`)) return null;
+  return path.slice(normalizedSeparators(root).length);
 }

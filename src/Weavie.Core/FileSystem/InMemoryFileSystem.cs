@@ -8,18 +8,27 @@ namespace Weavie.Core.FileSystem;
 /// the same file collide as expected.
 /// </summary>
 public sealed class InMemoryFileSystem : IFileSystem {
-	private readonly ConcurrentDictionary<string, byte[]> _files = new(StringComparer.Ordinal);
+	private readonly ConcurrentDictionary<string, byte[]> _files;
+	private readonly StringComparison _comparison;
 	// Logical mtimes: a monotonic write counter (not wall-clock), bumped per write so TryGetStat's mtime
 	// changes on every content change — the etag contract the file:// provider needs.
-	private readonly ConcurrentDictionary<string, long> _mtimes = new(StringComparer.Ordinal);
+	private readonly ConcurrentDictionary<string, long> _mtimes;
 	private long _clock;
 
 	/// <summary>Creates an empty in-memory filesystem.</summary>
-	public InMemoryFileSystem() {
+	public InMemoryFileSystem() : this(StringComparison.Ordinal) {
+	}
+
+	/// <summary>Creates a filesystem whose lookups use the supplied name comparison.</summary>
+	public InMemoryFileSystem(StringComparison comparison) {
+		_comparison = comparison;
+		var comparer = StringComparer.FromComparison(comparison);
+		_files = new(comparer);
+		_mtimes = new(comparer);
 	}
 
 	/// <summary>Creates an in-memory filesystem pre-populated from <paramref name="seed"/> (path -&gt; contents).</summary>
-	public InMemoryFileSystem(IEnumerable<KeyValuePair<string, string>> seed) {
+	public InMemoryFileSystem(IEnumerable<KeyValuePair<string, string>> seed) : this() {
 		ArgumentNullException.ThrowIfNull(seed);
 		foreach (var (path, contents) in seed) {
 			string normalized = Normalize(path);
@@ -34,7 +43,7 @@ public sealed class InMemoryFileSystem : IFileSystem {
 	/// <inheritdoc/>
 	public bool DirectoryExists(string path) {
 		string prefix = WithTrailingSeparator(Normalize(path));
-		return _files.Keys.Any(key => key.StartsWith(prefix, StringComparison.Ordinal));
+		return _files.Keys.Any(key => key.StartsWith(prefix, _comparison));
 	}
 
 	/// <inheritdoc/>
@@ -58,10 +67,10 @@ public sealed class InMemoryFileSystem : IFileSystem {
 	/// <inheritdoc/>
 	public IReadOnlyList<DirectoryEntry> EnumerateDirectory(string path) {
 		string prefix = WithTrailingSeparator(Normalize(path));
-		var subdirs = new HashSet<string>(StringComparer.Ordinal);
-		var files = new HashSet<string>(StringComparer.Ordinal);
+		var subdirs = new HashSet<string>(_files.Comparer);
+		var files = new HashSet<string>(_files.Comparer);
 		foreach (string key in _files.Keys) {
-			if (!key.StartsWith(prefix, StringComparison.Ordinal)) {
+			if (!key.StartsWith(prefix, _comparison)) {
 				continue;
 			}
 

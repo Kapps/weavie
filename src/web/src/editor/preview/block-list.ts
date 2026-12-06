@@ -1,4 +1,4 @@
-import { ITEM_END, ITEM_START, type MarkdownBlock } from "./markdown-blocks";
+import { ITEM_END, ITEM_FULL_END, ITEM_START, type MarkdownBlock } from "./markdown-blocks";
 import type { PreviewImages } from "./preview-images";
 import { previewEngine } from "./preview-markdown";
 
@@ -95,6 +95,18 @@ export class BlockList {
 
   unitAt(line: number): HTMLElement | undefined {
     return this.units().find((unit) => this.lines(unit)[0] === line);
+  }
+
+  /** The innermost list item containing `line`, including its nested content. */
+  itemContaining(line: number): { start: number; end: number } | undefined {
+    const block = this.items.find((item) => item.start <= line && line < item.end);
+    if (block === undefined) return undefined;
+    for (const unit of [...block.node.querySelectorAll(ITEM)].reverse()) {
+      const start = block.start + Number(unit.getAttribute(ITEM_START));
+      const end = block.start + Number(unit.getAttribute(ITEM_FULL_END));
+      if (start <= line && line < end) return { start, end };
+    }
+    return undefined;
   }
 
   /** The innermost unit holding `line`, or the last one before it. */

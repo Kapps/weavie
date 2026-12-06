@@ -298,16 +298,20 @@ export class BlockEditor {
   // Enter at the end of a block: the next list item, or a new block below. A bare new item ends its list.
   private continueAfter(): void {
     const open = this.open as OpenBlock;
-    const after = open.start + open.lines.length;
-    const item = open.unit.matches("li");
-    const endsList = item && open.created;
     this.closeOpen(false);
-    if (!item || endsList) {
-      this.insertBlock(endsList ? open.start : after);
+    if (open.created) {
+      this.insertBlock(open.start);
       return;
     }
-    this.document.replaceLines(after, after, [nextListMarker(open.lines[0] ?? "")]);
-    const next = this.list.unitAt(after);
+    const afterEdit = open.start + open.lines.length;
+    const item = this.list.itemContaining(afterEdit - 1);
+    if (item === undefined) {
+      this.insertBlock(afterEdit);
+      return;
+    }
+    const marker = nextListMarker(splitLines(this.content)[item.start] as string);
+    this.document.replaceLines(item.end, item.end, [marker]);
+    const next = this.list.unitAt(item.end);
     if (next !== undefined) this.mount(next, Number.POSITIVE_INFINITY, true);
   }
 

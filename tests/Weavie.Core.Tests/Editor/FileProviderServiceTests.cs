@@ -6,7 +6,7 @@ namespace Weavie.Core.Tests.Editor;
 
 /// <summary>
 /// <see cref="FileProviderService"/> shapes text reads and writes for the bridge, and
-/// <see cref="FileProviderService.CanRead"/> gates opens on existence without reading content.
+/// <see cref="FileProviderService.ExistingFilePath"/> gates opens on existence without reading content.
 /// </summary>
 public sealed class FileProviderServiceTests {
 	private static readonly string Workspace = OperatingSystem.IsWindows() ? @"C:\ws" : "/ws";
@@ -31,16 +31,27 @@ public sealed class FileProviderServiceTests {
 	}
 
 	[Fact]
-	public void CanRead_TracksExistenceWhereverTheFileLives() {
+	public void ExistingFilePath_TracksExistenceWhereverTheFileLives() {
 		var (service, fs) = New();
 		string inside = Path.Combine(Workspace, "a.cs");
 		string outside = OperatingSystem.IsWindows() ? @"C:\other\a.cs" : "/other/a.cs";
 		fs.WriteAllText(inside, "x");
 		fs.WriteAllText(outside, "x");
 
-		Assert.True(service.CanRead(inside));
-		Assert.True(service.CanRead(outside)); // outside the worktree, but the user can still open it
-		Assert.False(service.CanRead(Path.Combine(Workspace, "ghost.cs")));
+		Assert.Equal(inside, service.ExistingFilePath(inside));
+		Assert.Equal(outside, service.ExistingFilePath(outside));
+		Assert.Null(service.ExistingFilePath(Path.Combine(Workspace, "ghost.cs")));
+	}
+
+	[Fact]
+	public void CaseDistinctEntriesKeepTheirOwnPaths() {
+		var (service, fs) = New();
+		string lower = Path.Combine(Workspace, "readme.md");
+		string upper = Path.Combine(Workspace, "README.MD");
+		fs.WriteAllText(lower, "Mobile release");
+		fs.WriteAllText(upper, "Desktop release");
+		Assert.Equal(lower, service.ExistingFilePath(lower));
+		Assert.Equal(upper, service.ExistingFilePath(upper));
 	}
 
 	[Fact]

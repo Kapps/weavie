@@ -1,8 +1,10 @@
-import { mkdir, rename, rmdir, unlink, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, rename, rmdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   activeSessionSlot,
   awaitEditorReady,
+  clickIntoEditor,
   createSession,
   runCommand,
   waitForSessionSwitch,
@@ -10,6 +12,32 @@ import {
 import { expect, test } from "../harness/fixtures";
 import { gateFor, inboundGate } from "../harness/inbound-gate";
 import { decodeTestWebSocketMessage, encodeTestWebSocketMessage } from "../harness/websocket-codec";
+
+test("case-distinct files open and save in their own tabs", async ({ page, weavie }) => {
+  const desktop = join(weavie.workspace, "Release.txt");
+  const mobile = join(weavie.workspace, "release.txt");
+  await writeFile(desktop, "Desktop rollout");
+  test.skip(existsSync(mobile), "This filesystem cannot store both case-distinct filenames.");
+  await writeFile(mobile, "Mobile rollout");
+  await runCommand(page, "Toggle File Browser");
+  const row = (name: string) =>
+    page.locator(".browser-row").filter({ has: page.getByText(name, { exact: true }) });
+  const tab = (name: string) =>
+    page.locator(".editor-tab").filter({ has: page.getByText(name, { exact: true }) });
+  await row("Release.txt").click();
+  await expect(page.locator(".view-lines")).toContainText("Desktop rollout");
+  await tab("Release.txt").dblclick();
+  await row("release.txt").click();
+  await expect(page.locator(".view-lines")).toContainText("Mobile rollout");
+  await expect(page.locator(".browser-row.active")).toHaveText("release.txt");
+  await clickIntoEditor(page);
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Tuesday");
+  await expect.poll(() => readFile(mobile, "utf8")).toBe("Mobile rollout Tuesday");
+  await tab("Release.txt").click();
+  await expect(page.locator(".view-lines")).toContainText("Desktop rollout");
+  expect(await readFile(desktop, "utf8")).toBe("Desktop rollout");
+});
 
 test("Filter Files opens on first use, searches collapsed paths and preserves the tree", async ({
   page,

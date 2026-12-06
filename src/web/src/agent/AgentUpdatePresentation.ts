@@ -145,8 +145,11 @@ function workLine(
   open: boolean,
 ): AgentTranscriptEntry {
   const latest = work.at(-1)!;
+  // The work is one turn's, so the line belongs to that turn's workflow stage and folds with it.
+  const visit = work.find((entry) => entry.visit !== undefined)?.visit;
   return {
     id: line.id,
+    ...(visit === undefined ? {} : { visit }),
     kind: "updates",
     label: line.live ? "Working" : "Worked",
     tone: "system",

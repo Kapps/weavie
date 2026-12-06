@@ -112,6 +112,15 @@ describe("foldableStages", () => {
     const skipped = stage(visit(1, { state: "skipped" }));
     expect([...foldableStages([skipped, stage(visit(2, { state: "running" }))])]).toEqual([]);
   });
+
+  it("folds a skipped stage that holds the question and answer that skipped it", () => {
+    const entries = [
+      stage(visit(1, { state: "skipped" })),
+      row("question", { visit: "r/1" }),
+      stage(visit(2, { state: "running" })),
+    ];
+    expect([...foldableStages(entries)]).toEqual(["r/1"]);
+  });
 });
 
 describe("composeRail", () => {

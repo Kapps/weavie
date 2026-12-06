@@ -64,12 +64,12 @@ const stageConversation = {
   threadId: "stage-2",
 } as const;
 
-function fixture(held = false) {
+function fixture(held = false, progress: "all" | "folded" = "all") {
   const [fold, setFold] = createSignal(true);
   const model = createAgentPaneModel(
     {} as ClientSession,
     () => "all",
-    () => "all",
+    () => progress,
     fold,
   );
   model.holdFolds(held);
@@ -96,6 +96,17 @@ function fixture(held = false) {
       },
       visit(1, "change", "done", false),
       kickoff(null, 1),
+      {
+        type: "item-completed",
+        providerId: "acp",
+        threadId: "main",
+        turnId: "1",
+        itemId: "tool-1",
+        itemType: "tool",
+        category: "execute",
+        summary: "ls",
+        status: "completed",
+      },
       reply(null, "changed it"),
       {
         type: "turn-completed",
@@ -152,11 +163,25 @@ describe("the pane model's workflow rail", () => {
     createRoot((dispose) => {
       const { model, drawn, setFold } = fixture();
       model.setStageOpen("r-1/1", true);
-      expect(drawn()).toEqual(["run", "change:opened", "changed it", "review:live", "reviewing"]);
+      expect(drawn()).toEqual([
+        "run",
+        "change:opened",
+        "activity",
+        "changed it",
+        "review:live",
+        "reviewing",
+      ]);
       expect(model.transcript().entries[2]!.railPanel).toBe(true);
       model.setStageOpen("r-1/1", false);
       setFold(false);
-      expect(drawn()).toEqual(["run", "change:open", "changed it", "review:live", "reviewing"]);
+      expect(drawn()).toEqual([
+        "run",
+        "change:open",
+        "activity",
+        "changed it",
+        "review:live",
+        "reviewing",
+      ]);
       expect(model.transcript().entries[2]!.railPanel).toBeUndefined();
       dispose();
     }));
@@ -181,10 +206,20 @@ describe("the pane model's workflow rail", () => {
       expect(drawn()).toEqual([
         "run",
         "change:opened",
+        "activity",
         "changed it",
         "review:folded",
         "publish:live",
       ]);
+      dispose();
+    }));
+
+  it("folds a stage's work line with it when progress is folded", () =>
+    createRoot((dispose) => {
+      const { model, drawn } = fixture(false, "folded");
+      expect(drawn()).toEqual(["run", "change:folded", "review:live", "reviewing"]);
+      model.setStageOpen("r-1/1", true);
+      expect(model.transcript().entries.map((entry) => entry.kind)).toContain("updates");
       dispose();
     }));
 
@@ -204,7 +239,14 @@ describe("the pane model's workflow rail", () => {
   it("keeps a stage open that became foldable while the reader was away from the bottom, until they return", () =>
     createRoot((dispose) => {
       const { model, drawn } = fixture(true);
-      expect(drawn()).toEqual(["run", "change:open", "changed it", "review:live", "reviewing"]);
+      expect(drawn()).toEqual([
+        "run",
+        "change:open",
+        "activity",
+        "changed it",
+        "review:live",
+        "reviewing",
+      ]);
       model.holdFolds(false);
       expect(drawn()).toEqual(["run", "change:folded", "review:live", "reviewing"]);
       model.holdFolds(true);

@@ -25,7 +25,7 @@ const leaf = (visit: AgentWorkflowVisitRow): boolean =>
 
 /**
  * The stages that may fold: each finished one a later stage has started after, a group deciding its `if` included, or
- * any finished one once its run ended. A skipped stage did no work, so it has nothing to fold.
+ * any finished one once its run ended. A skipped stage folds only the question and answer that skipped it, when it had one.
  */
 export function foldableStages(entries: readonly AgentTranscriptEntry[]): Set<string> {
   const ended = new Set(
@@ -38,6 +38,9 @@ export function foldableStages(entries: readonly AgentTranscriptEntry[]): Set<st
   );
   const visits = entries.flatMap((entry) =>
     entry.kind === "stage" && entry.workflowVisit ? [entry.workflowVisit] : [],
+  );
+  const stamped = new Set(
+    entries.flatMap((entry) => (entry.visit === undefined ? [] : [entry.visit])),
   );
   // A visit's descendants come right after it, so a stage started later is any visit past its last descendant.
   const last = new Map<string, number>();
@@ -54,7 +57,7 @@ export function foldableStages(entries: readonly AgentTranscriptEntry[]): Set<st
       .filter(
         (visit) =>
           finished(visit) &&
-          visit.state !== "skipped" &&
+          (visit.state !== "skipped" || stamped.has(visitKey(visit.run, visit.id))) &&
           (ended.has(visit.run) ||
             (latest.get(visit.run) ?? 0) > last.get(visitKey(visit.run, visit.id))!),
       )

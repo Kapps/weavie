@@ -128,6 +128,44 @@ test("a finished stage folds to its row once the next starts, and opens on its p
   await expect(draftReply).toHaveCount(0);
 });
 
+test.describe("with progress folded, as the app ships", () => {
+  test.use({ progressDisplay: "folded" });
+
+  test("a folded stage hides its turn's work line with it", async ({ page, weavie }) => {
+    const surface = await createAcpSession(page, "workflow-fold-work");
+    await writeWorkflowSource(
+      sessionWorktrees(weavie.workspace)[0]!,
+      "working",
+      `id: working
+description: A stage that uses tools, then one that keeps working.
+stages:
+  - id: draft
+    run: { prompt: rich }
+  - id: ship
+    run: { prompt: Ship it }
+`,
+    );
+    await workflowTool(surface, "runCommand", {
+      id: "weavie.workflow.run",
+      args: { workflow: "working", inputs: {} },
+    });
+    const draft = stageOf(page, surface, "draft");
+    const workLines = surface.locator(".agent-entry-updates");
+    await expect(workLines).not.toHaveCount(0);
+
+    // Sent without waiting on its reply, which folds away with the stage it completes.
+    await submitAcpDraft(
+      surface,
+      `mcp:completeStage:${JSON.stringify({ outputs: {}, summary: "Drafted it." })}`,
+    );
+    await expect(stageOf(page, surface, "ship")).toHaveAttribute("data-rail-state", "live");
+    await expect(draft).toHaveAttribute("data-rail-state", "folded");
+    await expect(workLines).toHaveCount(0);
+    await draft.getByRole("button").click();
+    await expect(workLines).not.toHaveCount(0);
+  });
+});
+
 test.describe("a stage out of view", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 

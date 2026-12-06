@@ -4,6 +4,7 @@ import type StateCore from "markdown-it/lib/rules_core/state_core.mjs";
 import { isFileLineReference } from "../../content-links";
 import { sanitizeGithubHtml } from "./github-html";
 import { highlightFence } from "./highlight";
+import { math } from "./math";
 
 const DRIVE_PATH = /^[A-Za-z]:[\\/]/;
 
@@ -13,6 +14,8 @@ export interface MarkdownProfile {
   /** Images: loaded directly, or left as inert `.agent-image` placeholders the host loads. */
   images: "direct" | "hosted";
   allowMermaid: boolean;
+  /** `$…$` and `$$…$$` render as maths, as GitHub renders a document. */
+  math: boolean;
   safeLinksOnly: boolean;
 }
 
@@ -44,6 +47,10 @@ export function createMarkdownEngine(profile: MarkdownProfile): MarkdownEngine {
         ? `<pre class="mermaid-pending">${markdown.utils.escapeHtml(code)}</pre>`
         : highlightFence(code, lang),
   });
+
+  if (profile.math) {
+    markdown.use(math);
+  }
 
   if (profile.images === "hosted") {
     markdown.renderer.rules.image = (tokens, index) => {

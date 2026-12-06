@@ -116,6 +116,12 @@
   vertical-align: -0.1em;
 }
 
+/* A formula wider than the page scrolls inside its own line. */
+:is(.editor-preview-body, .agent-markdown) .math-display {
+  display: block;
+  overflow-x: auto;
+}
+
 /* Mermaid diagram, rendered async into the placeholder by hydrateMermaid. */
 .editor-preview-body .mermaid-rendered {
   margin: 1em 0;

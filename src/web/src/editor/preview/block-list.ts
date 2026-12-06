@@ -1,4 +1,5 @@
-import { ITEM_END, ITEM_START, type MarkdownBlock } from "./markdown-blocks";
+import { ITEM_END, ITEM_FULL_END, ITEM_START, type MarkdownBlock } from "./markdown-blocks";
+import type { PreviewImages } from "./preview-images";
 import { previewEngine } from "./preview-markdown";
 
 const ITEM = `li[${ITEM_START}]`;
@@ -19,7 +20,15 @@ export class BlockList {
   constructor(
     private readonly body: HTMLElement,
     private readonly title: () => string,
+    private readonly images: PreviewImages,
   ) {}
+
+  /** `html` sanitized as every preview block is, with its workspace images pointed at their files. */
+  fragment(html: string): DocumentFragment {
+    const fragment = previewEngine.sanitize(html);
+    this.images.adopt(fragment);
+    return fragment;
+  }
 
   /** Shows `blocks` plus `held`, reusing every node whose HTML is unchanged (none when `rebuild`). */
   reconcile(blocks: MarkdownBlock[], held: RenderedBlock | undefined, rebuild: boolean): void {
@@ -88,6 +97,18 @@ export class BlockList {
     return this.units().find((unit) => this.lines(unit)[0] === line);
   }
 
+  /** The innermost list item containing `line`, including its nested content. */
+  itemContaining(line: number): { start: number; end: number } | undefined {
+    const block = this.items.find((item) => item.start <= line && line < item.end);
+    if (block === undefined) return undefined;
+    for (const unit of [...block.node.querySelectorAll(ITEM)].reverse()) {
+      const start = block.start + Number(unit.getAttribute(ITEM_START));
+      const end = block.start + Number(unit.getAttribute(ITEM_FULL_END));
+      if (start <= line && line < end) return { start, end };
+    }
+    return undefined;
+  }
+
   /** The innermost unit holding `line`, or the last one before it. */
   unitNear(line: number): HTMLElement | undefined {
     return this.units().findLast((unit) => this.lines(unit)[0] <= line);
@@ -105,7 +126,7 @@ export class BlockList {
 
   private create(block: MarkdownBlock): RenderedBlock {
     const node = document.createElement("div");
-    node.append(previewEngine.sanitize(block.html));
+    node.append(this.fragment(block.html));
     node.toggleAttribute("data-md-code", block.code);
     const title = this.title();
     for (const unit of [node, ...node.querySelectorAll<HTMLElement>(ITEM)]) {

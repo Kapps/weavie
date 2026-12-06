@@ -77,9 +77,9 @@ public sealed class FileOpener : IAsyncDisposable {
 		CancellationToken ct) {
 		ct.ThrowIfCancellationRequested();
 		path = WorkspacePaths.ExpandHome(path);
-		string resolved = Path.GetFullPath(path, _workspaceRoot);
-		if (_files.CanRead(resolved)) {
-			PostOpen(resolved, line, preview, rendered, scratch, intent);
+		string resolved = ResolvePath(path);
+		if (_files.ExistingFilePath(resolved) is { } existing) {
+			PostOpen(existing, line, preview, rendered, scratch, intent);
 			return true;
 		}
 
@@ -98,6 +98,19 @@ public sealed class FileOpener : IAsyncDisposable {
 		}
 
 		return false;
+	}
+
+	private string ResolvePath(string path) {
+		if (Path.IsPathFullyQualified(path)) {
+			return path;
+		}
+
+		// A terminal running WSL can give its Windows host a drive path spelled /mnt/c/….
+		if (OperatingSystem.IsWindows() && path is ['/', 'm', 'n', 't', '/', var drive, '/', ..] && char.IsAsciiLetter(drive)) {
+			path = $"{char.ToUpperInvariant(drive)}:{path[6..]}";
+		}
+
+		return Path.GetFullPath(path, _workspaceRoot);
 	}
 
 	/// <summary>

@@ -22,6 +22,7 @@ describe("agent Markdown link policy", () => {
       html: "none",
       images: "hosted",
       allowMermaid: false,
+      math: false,
       safeLinksOnly: true,
     });
     const href = /href="([^"]+)"/.exec(markdown.renderInline(`[notes](<${target}>)`))![1]!;
@@ -68,6 +69,7 @@ describe("image modes", () => {
       html: "none",
       images,
       allowMermaid: false,
+      math: true,
       safeLinksOnly: true,
     }).markdown.render(content);
 

@@ -201,7 +201,7 @@ public sealed partial class AcpAgentSession {
 
 		protected override void OnRestartProcess(AcpConversation conversation) => owner.Restart(clearSubmissions: false);
 
-		protected override IReadOnlyDictionary<string, string> OnControlDefaults() => runtime.ControlDefaults.Resolve(runtime.Definition.Id);
+		protected override IReadOnlyDictionary<string, string> OnControlDefaults() => runtime.SavedControls;
 
 		protected override void OnRememberControl(string axis, string value) => runtime.ControlDefaults.Set(runtime.Definition.Id, axis, value);
 

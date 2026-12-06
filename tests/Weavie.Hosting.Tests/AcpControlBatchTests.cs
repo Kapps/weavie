@@ -96,6 +96,29 @@ public sealed class AcpControlBatchTests {
 	}
 
 	[Fact]
+	public async Task CodexStartsOnTheSavedModelSoOpeningNeverSwitchesIt() {
+		await using var fixture = AcpAgentSessionFixture.CreateCodex();
+		fixture.ControlDefaults.Set("codex-acp", "model", "beta");
+
+		await fixture.StartAsync();
+
+		await ExpectStateAsync(fixture, "beta/default/False");
+		Assert.False(File.Exists(Path.Combine(fixture.Workspace, "control-started")));
+	}
+
+	[Fact]
+	public async Task CodexStartsOnTheModelItsWorkflowStageHolds() {
+		await using var fixture = AcpAgentSessionFixture.CreateCodex();
+		fixture.ControlDefaults.Set("codex-acp", "model", "alpha");
+		fixture.ControlHold.Held["model"] = "beta";
+
+		await fixture.StartAsync();
+
+		await ExpectStateAsync(fixture, "beta/default/False");
+		Assert.False(File.Exists(Path.Combine(fixture.Workspace, "control-started")));
+	}
+
+	[Fact]
 	public async Task ANoticeJoinsTheSavedTranscript() {
 		await using var fixture = AcpAgentSessionFixture.Create(allowAllPermissions: true, persistedSessionId: null);
 		await fixture.StartAsync();

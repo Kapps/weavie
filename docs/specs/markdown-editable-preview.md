@@ -55,9 +55,9 @@ model prose about shells and prices, where a stray pair of dollars would garble 
 
 ## Other writers
 
-An agent can write while a block is open. Every render re-locates the block's exact lines (`relocate`): if they
-moved the editor follows; if they're gone the editor closes with a toast, because the other writer's text is
-what's on disk. The block's own keystrokes skip rendering entirely.
+An agent can write while a block is open. The editor follows a uniquely identifiable block when it moves.
+For repeated text it maps the open occurrence through the document changes. If that occurrence is replaced
+or cannot be placed, the editor closes with a toast. The block's own keystrokes skip rendering entirely.
 
 ## Keyboard
 

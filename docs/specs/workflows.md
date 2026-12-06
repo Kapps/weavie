@@ -573,8 +573,11 @@ through `runPrompt`; "workflow" means only this feature.
 
 ### basic-task
 
-The shipped text is [`src/Weavie.Workflows/BuiltIn/basic-task.yaml`](../../src/Weavie.Workflows/BuiltIn/basic-task.yaml): change, review unless
-trivial, address and recheck, draft PR, a video when the change is one a user would notice, then watch the checks.
+The shipped [basic-task workflow](../../src/Weavie.Workflows/BuiltIn/basic-task.yaml) investigates the request before implementation.
+Any outstanding user decisions, including a requested mockup, go through proposal and user approval in the main conversation.
+With no pending decisions the change starts immediately. The independent reviewer receives the agreed choices and artifact paths.
+After review and any fixes, the workflow opens a draft PR, records a video for visible changes, and watches the checks.
+Trivial changes skip review.
 Each review finding carries an id and a status of `open`, `fixed`, `rejected` or `deferred` with a short reason.
 Review and recheck report an `open` text output, the ids of the findings their decision is about or `none`, and the
 decision asks over that output, not review.md in the run's documents, which stays for people to read. `spec-driven`

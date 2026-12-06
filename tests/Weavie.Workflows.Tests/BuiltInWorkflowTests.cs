@@ -37,7 +37,36 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 
 	private WorkflowRun Started() => _machine.Start(TestWorkflows.Start with { Prompt = new WorkflowPrompt { Text = Task, Images = [] } }).Run;
 
-	private WorkflowRun Changed(string kind, string visible) => Complete(Started(), new { kind, visible });
+	private WorkflowRun Changed(string kind, string visible) {
+		var ready = Complete(Started(), new { decisions = Array.Empty<string>() });
+		Assert.Equal("change", ready.Stage);
+		return Complete(ready, new { kind, visible, decisions = "none" });
+	}
+
+	[Fact]
+	public void APendingDesignDecisionWaitsForApprovalOfTheRevisedProposal() {
+		var run = Complete(Started(), new { decisions = new[] { "Choose the status indicator" } });
+		Assert.Equal("propose", run.Stage);
+		run = Complete(run, new { proposal = "Inline quota label" });
+		Assert.Equal(WorkflowPhase.Asking, run.Phase);
+		Assert.Contains("Inline quota label", run.Asked!.Question, StringComparison.Ordinal);
+
+		run = _machine.Answer(run, "revise", "Use the existing circle").Run;
+		Assert.Equal("propose", run.Stage);
+		Assert.Contains("Use the existing circle", run.Kickoff!.Text, StringComparison.Ordinal);
+		run = Complete(run, new { proposal = "Color the usage circle" });
+		Assert.Equal(["approve", "revise"], run.Asked!.Choices);
+		Assert.DoesNotContain("Inline quota label", run.Asked.Question, StringComparison.Ordinal);
+		Assert.Contains("Color the usage circle", run.Asked.Question, StringComparison.Ordinal);
+		run = _machine.Answer(run, "approve", "Center it vertically").Run;
+		Assert.Equal("change", run.Stage);
+		Assert.Contains("Color the usage circle", run.Kickoff!.Text, StringComparison.Ordinal);
+		Assert.Contains("Center it vertically", run.Kickoff.Text, StringComparison.Ordinal);
+
+		const string agreed = "Use the colored circle, centered vertically";
+		var review = Decide(Complete(run, new { kind = "feature", visible = "quota color", decisions = agreed }), "yes");
+		Assert.Contains(agreed, review.Kickoff!.Text, StringComparison.Ordinal);
+	}
 
 	[Theory]
 	[InlineData("basic-task")]

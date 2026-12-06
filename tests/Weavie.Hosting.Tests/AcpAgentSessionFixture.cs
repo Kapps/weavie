@@ -100,6 +100,16 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			failSessionPersistence: false);
 	}
 
+	/// <summary>The fake under Codex's provider id, which takes its launch model as Codex does.</summary>
+	public static AcpAgentSessionFixture CreateCodex() => Create(
+		"codex-acp",
+		"Codex",
+		ExecutablePath("tools", "Weavie.FakeAcp", "weavie-fake-acp"),
+		new Dictionary<string, string>(StringComparer.Ordinal),
+		allowAllPermissions: true,
+		persistedSessionId: null,
+		failSessionPersistence: false);
+
 	public static AcpAgentSessionFixture CreateWithFailingPersistence(bool allowAllPermissions) => Create(
 		"fake",
 		"Fake ACP",

@@ -128,6 +128,7 @@ export function projectAgentTranscript(
     if (isUserInput(message) || message.type === "turn-completed") segments.boundary();
     const durable = durableEntry(message, resolved, reportedTurnErrors, sequence);
     if (durable !== null) {
+      rail.place(durable);
       if (workInOrder && (durable.kind === "thought" || durable.tone === "assistant"))
         segments.boundary();
       if (startsTurn) {

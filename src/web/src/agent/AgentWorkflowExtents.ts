@@ -104,6 +104,11 @@ export class AgentWorkflowExtents {
     return opened;
   }
 
+  /** Gives a row that is in no turn, such as the agent's process failing, to the stage whose span it falls in. */
+  place(row: AgentTranscriptEntry): void {
+    if (row.turnKey === undefined && this.current !== null) row.visit = this.current;
+  }
+
   private reach(row: AgentPaneUpdate, sequence: number, opened: AgentTranscriptEntry[]): void {
     this.title(row.run?.id ?? row.visit!.run, sequence, opened);
     if (row.visit) this.stage(visitKey(row.visit.run, row.visit.id), sequence, opened);

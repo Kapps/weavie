@@ -1394,6 +1394,30 @@ describe("toAgentTranscript", () => {
       ]);
     });
 
+    it("gives a row in no turn, like the agent's process failing, to the stage whose span it falls in", () => {
+      const failure = (itemId: string) => ({
+        type: "error",
+        providerId: "acp",
+        itemId,
+        text: "ACP agent closed stdout while it was still running.",
+      });
+      const entries = toAgentTranscript([
+        run(),
+        visit(1, "change"),
+        kickoff("1", 1),
+        reply("1", "changing"),
+        done("1"),
+        failure("e1"),
+        visit(2, "ship"),
+        kickoff("2", 2, "summary"),
+        failure("e2"),
+      ]);
+
+      expect(entries.filter((entry) => entry.tone === "error").map((entry) => entry.visit)).toEqual(
+        ["r-1/1", undefined],
+      );
+    });
+
     it("ends a stage's span when a stage is reached that has no turn here, like one its if skips", () => {
       const entries = toAgentTranscript([
         run(),

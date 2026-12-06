@@ -12,6 +12,7 @@ import type { ClientSession } from "../bridge";
 import { findContentLinks } from "../content-links";
 import { installContentNavigation } from "../content-navigation";
 import { createMarkdownRenderer } from "../editor/preview/markdown-renderer";
+import { hydrateMath } from "../editor/preview/math";
 import { refLinkPrefixFor } from "../terminal/ref-link-store";
 import { AgentImagePresentation } from "./AgentImage";
 import { decorateAgentCodeBlocks, installAgentCodeCopy } from "./agent-code-copy";
@@ -36,12 +37,14 @@ const renderers: Record<MarkdownFlavor, (content: string) => HTMLElement> = {
     html: "none",
     images: "hosted",
     allowMermaid: true,
+    math: false,
     safeLinksOnly: true,
   }),
   github: createMarkdownRenderer({
     html: "github",
     images: "direct",
     allowMermaid: true,
+    math: true,
     safeLinksOnly: true,
   }),
 };
@@ -83,6 +86,7 @@ export function AgentMarkdown(props: {
     root.replaceChildren(...rendered.childNodes);
     const mentioned = untrack(findings);
     if (mentioned !== undefined) linkFindingMentions(root, mentioned);
+    if (props.flavor === "github") hydrateMath(root);
     mountAgentMermaid(root, renderMermaid);
     createEffect(() => {
       if (props.session === null) return;

@@ -1,4 +1,5 @@
 import { ITEM_END, ITEM_FULL_END, ITEM_START, type MarkdownBlock } from "./markdown-blocks";
+import type { PreviewImages } from "./preview-images";
 import { previewEngine } from "./preview-markdown";
 
 const ITEM = `li[${ITEM_START}]`;
@@ -19,7 +20,15 @@ export class BlockList {
   constructor(
     private readonly body: HTMLElement,
     private readonly title: () => string,
+    private readonly images: PreviewImages,
   ) {}
+
+  /** `html` sanitized as every preview block is, with its workspace images pointed at their files. */
+  fragment(html: string): DocumentFragment {
+    const fragment = previewEngine.sanitize(html);
+    this.images.adopt(fragment);
+    return fragment;
+  }
 
   /** Shows `blocks` plus `held`, reusing every node whose HTML is unchanged (none when `rebuild`). */
   reconcile(blocks: MarkdownBlock[], held: RenderedBlock | undefined, rebuild: boolean): void {
@@ -117,7 +126,7 @@ export class BlockList {
 
   private create(block: MarkdownBlock): RenderedBlock {
     const node = document.createElement("div");
-    node.append(previewEngine.sanitize(block.html));
+    node.append(this.fragment(block.html));
     node.toggleAttribute("data-md-code", block.code);
     const title = this.title();
     for (const unit of [node, ...node.querySelectorAll<HTMLElement>(ITEM)]) {

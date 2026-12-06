@@ -43,6 +43,16 @@ export function collapseDotSegments(path: string): string {
   return parts.join("");
 }
 
+/** The file a relative `address` written in the document at `documentPath` names. */
+export function resolveBeside(documentPath: string, address: string): string {
+  return collapseDotSegments(documentPath.replace(/[\\/][^\\/]*$/, "/") + address);
+}
+
+/** Whether `address` names a URL scheme; a Windows drive path does not. */
+export function hasUrlScheme(address: string): boolean {
+  return /^[A-Za-z][A-Za-z\d+.-]*:/.test(address) && !/^[A-Za-z]:[\\/]/.test(address);
+}
+
 /** Whether the two host paths name the same file. */
 export function samePath(a: string, b: string): boolean {
   return normalizePath(a) === normalizePath(b);

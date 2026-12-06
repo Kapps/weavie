@@ -19,9 +19,9 @@ export const ITEM_FULL_END = `data-md-${stampId}-full-end`;
 
 // Elements that never open a nesting level, by being void or having an optional end tag.
 const UNPAIRED_TAGS = new Set(
-  "area br col embed hr img input li link meta p td th tr wbr".split(" "),
+  "area base br col embed hr img input li link meta p param source td th tr track wbr".split(" "),
 );
-const CODE_TOKENS = new Set(["fence", "code_block", "html_block", "table_open"]);
+const CODE_TOKENS = new Set(["fence", "code_block", "html_block", "table_open", "math_block"]);
 
 export const splitLines = (content: string): string[] => content.split(/\r?\n/);
 

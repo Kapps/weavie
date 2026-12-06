@@ -1,9 +1,8 @@
 import { createEffect, createMemo, type JSX, on, onCleanup } from "solid-js";
 import { setContext } from "../commands/context";
-
+import { AgentBackgroundRoster } from "./AgentBackgroundRoster";
 import { AgentComposer } from "./AgentComposer";
 import { AgentStrip } from "./AgentStrip";
-import { AgentSubagents } from "./AgentSubagents";
 import { AgentTranscriptViewport } from "./AgentTranscriptViewport";
 import { agentBackground, backgroundRunning } from "./agent-background-store";
 import { agentControlState } from "./agent-controls-store";
@@ -54,7 +53,7 @@ export function AgentPaneBody(props: {
   return (
     <>
       {viewport()}
-      <AgentSubagents model={props.model} />
+      <AgentBackgroundRoster model={props.model} />
       <AgentStrip session={props.model.session} cards={props.model.cards()} />
       <AgentComposer
         compact={props.compact}
@@ -67,7 +66,6 @@ export function AgentPaneBody(props: {
         pendingLegacyImageCount={props.model.pendingLegacyImageCount()}
         session={props.model.session}
         turnActive={props.model.turnActive()}
-        working={props.model.working()}
         onSubmitted={() => jumpToLatest()}
       />
     </>

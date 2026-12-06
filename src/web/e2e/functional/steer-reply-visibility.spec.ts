@@ -88,7 +88,8 @@ for (const mode of ["all", "collapsed"]) {
       hasText: "I’m running the build directly in this session.",
     });
     await expect(reply.locator(".agent-markdown")).toBeVisible();
-    await expect(surface.locator(".agent-entry-activity")).toHaveCount(2);
+    await expect(surface.locator(".agent-entry-activity")).toHaveCount(1);
+    await expect(surface.locator(".agent-turn-toggle")).toContainText("1 step");
     await writeFile(join(workspace, "release-steer-finish"), "");
     await expect(surface.locator(".agent-entry-result").last()).toContainText("Build verified.");
     await expect(reply.locator(".agent-markdown")).toBeVisible();

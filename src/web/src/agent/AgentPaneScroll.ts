@@ -21,6 +21,7 @@ import type { createAgentPaneLayout } from "./AgentPaneLayout";
 import type { AgentPaneModel } from "./AgentPaneModel";
 import type { AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { createAgentPaneWheel } from "./AgentPaneWheel";
+import { ownsPendingRequest } from "./AgentPendingRequests";
 import { holdTranscript, withLivePending } from "./AgentTranscriptSnapshot";
 import { cardFocusContext, type OwnedCard } from "./agent-cards";
 import { ownedTarget } from "./agent-command-owner";
@@ -62,7 +63,9 @@ export function createAgentPaneScroll(
   const [turnStartAbove, setTurnStartAbove] = createSignal(false);
   const shown = createMemo(() => {
     const frozen = held();
-    return frozen === null ? model.transcript() : withLivePending(frozen, model.transcript());
+    return frozen === null
+      ? model.turns.transcript()
+      : withLivePending(frozen, model.turns.transcript());
   });
   // A reader away from the bottom keeps every stage they can see open until they return to it.
   createEffect(() => model.holdFolds(!following()));
@@ -176,9 +179,27 @@ export function createAgentPaneScroll(
     setTurnStartAbove(turnNavigable() && row !== undefined && row.end > position + viewport + 1);
   };
 
-  // After the measured transcript changed: a reader who isn't following stays still; a long live reply pins.
+  let pendingReveal: string | null = null;
+  let pinnedRequest: string | null = null;
+  // After measurement keep the reader still, or bring a followed request or reply into view.
   const settle = (shrunk: boolean): void => {
     if (viewport === 0 || !element().isConnected) return;
+    if (pendingReveal !== null && following() && !driving()) {
+      const snapshot = shown();
+      const owner = snapshot.pendingRowIndexes.find((index) =>
+        ownsPendingRequest(snapshot.entries[index]!, pendingReveal!),
+      );
+      const row = layout().rowAt(owner ?? null);
+      if (row !== undefined && row.key === snapshot.entries[owner!]!.id) {
+        pendingReveal = null;
+        if (row.start >= position + viewport || row.end <= position) {
+          pinnedRequest = String(row.key);
+          setMode({ pinnedRow: pinnedRequest });
+          place(startOf(row));
+          notifyOffset();
+        }
+      }
+    }
     const reading = mode();
     if (typeof reading === "object") {
       const row = layout().rowOf(reading.pinnedRow);
@@ -301,7 +322,12 @@ export function createAgentPaneScroll(
   // A request needs the user, so it releases the automatic pin; a position the reader chose is kept.
   createEffect(
     on(model.keyboardRequestKey, (key) => {
-      if (key !== null && typeof mode() === "object") jumpToLatest();
+      const reading = mode();
+      if (typeof reading === "object" && (key !== null || reading.pinnedRow === pinnedRequest))
+        jumpToLatest();
+      pinnedRequest = null;
+      pendingReveal = following() ? key : null;
+      if (pendingReveal !== null && viewport > 0) settle(false);
     }),
   );
 
@@ -320,7 +346,7 @@ export function createAgentPaneScroll(
       // The side conversation the user is in plays its own reply; with none to play, Results does.
       const owned = ownedTarget<OwnedCard>(cardFocusContext);
       if (owned?.session === model.session && owned.play?.()) return true;
-      const { entries, latestResultIndex } = model.transcript();
+      const { entries, latestResultIndex } = model.turns.transcript();
       const id = latestResultIndex === null ? null : entries[latestResultIndex]!.id;
       if (id === null) return false;
       revealEntry(id);

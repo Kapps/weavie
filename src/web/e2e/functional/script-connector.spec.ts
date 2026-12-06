@@ -61,8 +61,8 @@ test("a script pipes a connector call into a block, and its tab shows what the c
     "prompt s1 model=haiku",
   );
 
-  await surface.getByRole("button", { name: "Expand Subagents", exact: true }).click();
-  const row = surface.locator("[data-agent-subagents] [data-script]");
+  await surface.getByRole("button", { name: "Expand Background Work", exact: true }).click();
+  const row = surface.locator("[data-agent-background-work] [data-script]");
   await expect(row).toHaveAttribute("data-state", "done");
   await row.locator(".agent-subagent-select").click();
   const run = page.locator('.editor-agent-view [data-agent-script] [data-script-run="succeeded"]');

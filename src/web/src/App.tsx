@@ -33,6 +33,7 @@ import {
 } from "./agent/pane-store";
 import { registerScriptCommands } from "./agent/script-commands";
 import { scriptPicker } from "./agent/script-picker";
+import { viewAgentImage } from "./agent/view-agent-image";
 import { WorkflowRunStatus } from "./agent/WorkflowRunStatus";
 import { walkthroughFocusContext } from "./agent/walkthrough/walkthrough-page";
 import {
@@ -1760,6 +1761,7 @@ export default function App(): JSX.Element {
         editor.openAgentTab(session, "script", path, "navigation"),
       ),
       registerCommand(CommandIds.toggleAgentToolOutput, toggleAgentToolOutput),
+      registerCommand(CommandIds.viewAgentImage, (_args, { session }) => viewAgentImage(session)),
       registerCommand(CommandIds.toggleAgentMermaidPreview, () => toggleActiveAgentMermaid()),
       registerCommand(CommandIds.copyAgentCodeBlock, () => copyActiveAgentCodeBlock()),
       registerCommand(CommandIds.toggleFileBrowser, () => toggleBrowser()),

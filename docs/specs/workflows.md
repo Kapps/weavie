@@ -551,8 +551,9 @@ decisions are in [workflow-run-rail](workflow-run-rail/design.md); the behaviors
   working, needing the user or paused, then the stage it stands at; each block's tooltip names its stage and outcome,
   and clicking one shows its row (`weavie.workflow.revealStage`). A finished run keeps its bar until another starts.
   The terminal Claude header shows the same bar without the click.
-- **Working line** — while main is idle and a stage works in its own conversation, the line above the composer names
-  that stage and jumps to its row on the rail.
+- **Working line** — while main is idle and a stage works in its own conversation, the turn activity line in the
+  transcript, under that stage's row on the rail, names the stage; the name jumps to its row. Any side conversation
+  gets the same line, naming its card.
 - **Closing summary** — once a run is done, Weavie asks for a summary in the session's conversation unless the workflow
   sets `summary: false`; its text replaces the default request. A cancelled or paused run asks for none.
 

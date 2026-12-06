@@ -513,6 +513,20 @@ div.agent-card-toggle {
   max-width: 100%;
 }
 
+.agent-image-zoom {
+  display: block;
+  max-width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.agent-image-zoom:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .agent-entry-media {
   display: block;
   max-width: min(100%, 720px);
@@ -828,6 +842,25 @@ a:has(> .agent-path-dir) {
   padding: 0 var(--row-pad-x);
 }
 
+.agent-turn-head {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.agent-turn-head .agent-turn-toggle {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  flex: 0 1 auto;
+  color: inherit;
+}
+
+.agent-turn-summary {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .agent-thought-label {
   flex: none;
 }
@@ -836,6 +869,11 @@ a:has(> .agent-path-dir) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.agent-turn-toggle .agent-thought-preview {
+  flex: 0 1 auto;
+  white-space: nowrap;
 }
 
 .agent-activity-summary {
@@ -936,6 +974,11 @@ a:has(> .agent-path-dir) {
   border-color: var(--bad);
 }
 
+.agent-attachment .agent-image-zoom {
+  width: 100%;
+  height: 100%;
+}
+
 .agent-attachment img {
   width: 100%;
   height: 100%;
@@ -977,7 +1020,7 @@ a:has(> .agent-path-dir) {
   white-space: nowrap;
 }
 
-.agent-attachment button {
+.agent-attachment > .ui-icon-button {
   position: absolute;
   inset: 1px 1px auto auto;
   width: 17px;
@@ -1056,35 +1099,13 @@ a:has(> .agent-path-dir) {
   white-space: nowrap;
 }
 
-/* Drawn, since the mono face sets its middle dot off the line's centre. */
-.agent-working-dot,
-.agent-working-hint::before {
-  flex: 0 0 auto;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: currentColor;
+.agent-turn-head .agent-working-card {
+  flex: 0 1 auto;
 }
 
-/* In a narrow pane the hint gives way first, then the card's name. */
 .agent-working-label,
 .agent-working-time {
   flex: 0 0 auto;
-}
-
-.agent-working-hint {
-  flex: 0 1000 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--dim);
-  white-space: nowrap;
-}
-
-.agent-working-hint::before {
-  content: "";
-  display: inline-block;
-  margin-right: 7px;
-  vertical-align: middle;
 }
 
 /* Blocked on the user (pending approval/answer): amber, spinner slowed — alive but not running. */
@@ -1192,6 +1213,10 @@ a:has(> .agent-path-dir) {
   /* Keep focus outlines and fractional-width controls inside the integer scroll extent. */
   padding: 2px;
   scroll-padding-inline: 2px;
+}
+
+.agent-status-line:not(.agent-status-line-compact):not(.agent-strip) .agent-status-scroll {
+  flex-wrap: wrap;
 }
 
 .agent-status-scroll > * {

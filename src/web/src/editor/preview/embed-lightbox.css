@@ -9,9 +9,22 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
+  touch-action: none;
+}
+
+.embed-lightbox-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .embed-lightbox-body {
+  position: relative;
+  pointer-events: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -19,8 +32,6 @@
   height: 88vh;
   /* A wheel-zoomed embed scales past the frame; clip it so the hint row below stays readable. */
   overflow: hidden;
-  /* Pinch and drag drive the pan/zoom (pan-zoom.ts), not page scrolling or browser zoom. */
-  touch-action: none;
 }
 
 /* The transformed layer: wheel zoom + drag pan apply here as translate/scale (EmbedLightbox.tsx). */
@@ -30,6 +41,10 @@
   justify-content: center;
   width: 100%;
   height: 100%;
+}
+
+.embed-lightbox-zoom > * {
+  pointer-events: auto;
 }
 
 .embed-lightbox-body.zoomed {
@@ -59,5 +74,7 @@
 }
 
 .embed-lightbox-count {
+  position: relative;
+  pointer-events: none;
   color: rgba(255, 255, 255, 0.85);
 }

@@ -23,8 +23,10 @@ import type {
 } from "./AgentPaneTranscriptTypes";
 import type { ThoughtDisplay } from "./AgentThoughtPresentation";
 import { sameItems } from "./AgentTranscriptSnapshot";
+import { createTurnPresentation } from "./AgentTurnPresentation";
 import type { ProgressDisplay } from "./AgentUpdatePresentation";
 import { visitKey } from "./AgentWorkflowExtents";
+import { stageTurn } from "./AgentWorkflowRail";
 import { type AgentWorkflowRailState, createWorkflowRailState } from "./AgentWorkflowRailState";
 import type { CollapsibleCard } from "./agent-cards";
 import { type AgentPlanIdentity, latestCompletedPlan } from "./agent-plan";
@@ -35,7 +37,7 @@ import type { PendingRequest, PendingRequestKind } from "./turn-progress";
 
 export type { AgentSectionLabel } from "./AgentPaneTranscriptTypes";
 
-export interface AgentPaneModel extends Omit<AgentWorkflowRailState, "transcript"> {
+export interface AgentPaneModel extends Omit<AgentWorkflowRailState, "transcript" | "raw"> {
   readonly cardChanges: Accessor<readonly { id: string; delta: number }[]>;
   readonly generation: Accessor<number>;
   readonly history: Accessor<readonly string[]>;
@@ -55,6 +57,7 @@ export interface AgentPaneModel extends Omit<AgentWorkflowRailState, "transcript
   readonly pendingRequestKind: Accessor<PendingRequestKind | null>;
   readonly session: ClientSession;
   readonly transcript: Accessor<AgentTranscriptSnapshot>;
+  readonly turns: ReturnType<typeof createTurnPresentation>;
   readonly turnActive: Accessor<boolean>;
   /** What is working: main's turn, or the newest working side conversation when main is idle. */
   readonly working: Accessor<AgentWorking | null>;
@@ -104,6 +107,7 @@ export interface MutableAgentPaneModel extends AgentPaneModel {
 
 /** Work in progress in a pane; `card` names the side conversation doing it, null for main's turn. */
 export interface AgentWorking {
+  readonly turnId: string | null;
   readonly card: string | null;
   /** The main transcript's row holding that card. */
   readonly entryId: string | null;
@@ -136,6 +140,7 @@ export function createAgentPaneModel(
       a === b ||
       (a !== null &&
         b !== null &&
+        a.turnId === b.turnId &&
         a.card === b.card &&
         a.entryId === b.entryId &&
         a.pending === b.pending &&
@@ -155,6 +160,7 @@ export function createAgentPaneModel(
   const expanded = new Set<string>();
   const presses = createCardPresses();
   const main = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay);
+  let primaryTurn: string | null = null;
   const findingNavigation = createFindingNavigation(session, main.transcript);
   const views = new Map<string, AgentConversationProjection>([["", main]]);
   onCleanup(() => {
@@ -242,6 +248,7 @@ export function createAgentPaneModel(
     if (view.active || view.card()?.asideActive === true) active.add(scope.key);
     else active.delete(scope.key);
     if (scope.key === "") {
+      primaryTurn = rows.findLast((message) => message.type === "turn-started")?.turnId ?? null;
       setHistory(submittedPrompts(rows));
       setLatestPlan(latestCompletedPlan(rows));
       setPendingLegacyImageCount(countPendingLegacyImages(rows));
@@ -288,9 +295,10 @@ export function createAgentPaneModel(
     const card = viewFor(side).card()!;
     if (isStageConversation(side)) {
       // A stage's own conversation is named by its stage's row on the rail.
-      const visit = viewFor(side)
-        .transcript()
-        .entries.findLast((entry) => entry.visit)?.visit;
+      const last = viewFor(side)
+        .rawTranscript()
+        .entries.findLast((entry) => entry.visit);
+      const visit = last?.visit;
       const stage = transcript().entries.find(
         (entry) =>
           entry.workflowVisit !== undefined &&
@@ -298,6 +306,7 @@ export function createAgentPaneModel(
       );
       if (stage !== undefined)
         return {
+          turnId: stageTurn(visit!, last!.turnId),
           card: stage.label,
           entryId: stage.id,
           pending,
@@ -307,6 +316,7 @@ export function createAgentPaneModel(
     let row = side;
     while (row.container !== null && row.container.key !== "") row = row.container;
     return {
+      turnId: side.marker?.anchorTurnId ?? null,
       card: card.label,
       entryId: viewFor(row).linked.id,
       pending,
@@ -324,6 +334,7 @@ export function createAgentPaneModel(
     const kind = asked?.[1].request.kind ?? null;
     const own = main.active
       ? {
+          turnId: primaryTurn,
           card: null,
           entryId: null,
           pending: asker === null ? kind : null,
@@ -426,9 +437,10 @@ export function createAgentPaneModel(
     const card = isCard(entry) ? (cardOf(entry) as CollapsibleCard | null) : null;
     return (card && presses.collapsed(card)) ?? entry.asideCollapsed === true;
   };
-  // The transcript as drawn: main's, with its workflow run's rail composed over it.
-  const rail = createWorkflowRailState(main.transcript, foldStages, stageViews);
+  // The transcript as drawn: main's, with its workflow run's rail composed over it, then each turn's work behind its line.
+  const rail = createWorkflowRailState(main, foldStages, stageViews);
   const transcript = rail.transcript;
+  const turns = createTurnPresentation(rail.raw, progressDisplay, subagents, working);
 
   const transcriptOf = (conversationId: string | null): AgentTranscriptSnapshot | undefined =>
     conversationId === null ? main.transcript() : membership(conversationId)[0]()?.transcript();
@@ -456,6 +468,7 @@ export function createAgentPaneModel(
   );
   const model: MutableAgentPaneModel = {
     findings,
+    turns,
     findingNavigation,
     findingUpdated(entry) {
       if (entry.block?.kind !== "finding") return false;
@@ -522,6 +535,7 @@ export function createAgentPaneModel(
     reset() {
       presses.forget();
       expanded.clear();
+      turns.reset();
       apply(new AgentPaneConversationRows([]), [], false);
       clearAgentInputDrafts(session);
       setGeneration((value) => value + 1);

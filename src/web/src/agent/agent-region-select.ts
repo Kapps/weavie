@@ -11,7 +11,16 @@ const minimumBox = 8;
  * picture's own resolution and handed to `attach`.
  */
 export function installRegionSelect(host: HTMLElement, attach: (png: Blob) => void): () => void {
+  let dragged = false;
+  const suppressDragClick = (event: MouseEvent): void => {
+    if (event.detail > 0 && dragged) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    dragged = false;
+  };
   const onPointerDown = (event: PointerEvent): void => {
+    dragged = false;
     const target = (event.target as Element | null)?.closest<HTMLImageElement | SVGSVGElement>(
       "span.agent-image img, .agent-mermaid-block svg",
     );
@@ -25,6 +34,7 @@ export function installRegionSelect(host: HTMLElement, attach: (png: Blob) => vo
     document.body.append(box);
     const start = { x: event.clientX, y: event.clientY };
     const rect = (x: number, y: number): DOMRect => {
+      dragged ||= Math.max(Math.abs(x - start.x), Math.abs(y - start.y)) >= minimumBox;
       const left = Math.max(bounds.left, Math.min(start.x, x));
       const top = Math.max(bounds.top, Math.min(start.y, y));
       const right = Math.min(bounds.right, Math.max(start.x, x));
@@ -69,7 +79,11 @@ export function installRegionSelect(host: HTMLElement, attach: (png: Blob) => vo
     window.addEventListener("pointercancel", stop);
   };
   host.addEventListener("pointerdown", onPointerDown);
-  return () => host.removeEventListener("pointerdown", onPointerDown);
+  host.addEventListener("click", suppressDragClick, true);
+  return () => {
+    host.removeEventListener("pointerdown", onPointerDown);
+    host.removeEventListener("click", suppressDragClick, true);
+  };
 }
 
 async function cropDiagram(svg: SVGSVGElement, bounds: DOMRect, area: DOMRect): Promise<Blob> {

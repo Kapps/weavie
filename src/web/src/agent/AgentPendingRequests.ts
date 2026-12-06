@@ -9,6 +9,14 @@ export function hasPendingRequest(entry: AgentTranscriptEntry): boolean {
   return isPendingRequest(entry) || (entry.pendingEntries?.length ?? 0) > 0;
 }
 
+/** A retained transcript row can own the keyboard request directly or through a nested conversation. */
+export function ownsPendingRequest(entry: AgentTranscriptEntry, key: string): boolean {
+  return (
+    entry.id === key ||
+    entry.pendingEntries?.some((child) => ownsPendingRequest(child, key)) === true
+  );
+}
+
 export function orderPendingRequests(source: readonly AgentTranscriptEntry[]): {
   entries: AgentTranscriptEntry[];
   pendingRowIndexes: number[];

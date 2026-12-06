@@ -528,6 +528,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		} else if (text == "malformed-update") {
 			Connection().Notify("session/update", new JsonObject { ["sessionId"] = _sessionId });
 		} else if (text == "plan-document") PlanDocument("live-plan", "# Implementation plan");
+		else if (text.StartsWith("plan-document:", StringComparison.Ordinal)) PlanDocument("live-plan", text["plan-document:".Length..]);
 		else if (text == "full-plan") PlanDocument("live-plan", FullPlanMarkdown);
 		else if (text == "full-plan-revision") PlanDocument("live-plan", FullPlanMarkdown + "\n\n## Final revision\n\nPreserve the complete revised document.");
 		else if (text == "exit-plan-mode") await ExitPlanModeAsync(ct).ConfigureAwait(false);

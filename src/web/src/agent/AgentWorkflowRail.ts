@@ -65,6 +65,10 @@ export function foldableStages(entries: readonly AgentTranscriptEntry[]): Set<st
   );
 }
 
+/** A turn of stage `visit`'s own conversation, kept apart from main's turns, whose ids it may share. */
+export const stageTurn = (visit: string, turnId: string | undefined): string =>
+  `${visit}:${turnId ?? ""}`;
+
 // A decorated copy per entry and decoration, so a row keeps its identity while it is drawn the same way.
 const decorated = new WeakMap<AgentTranscriptEntry, Map<string, AgentTranscriptEntry>>();
 
@@ -139,7 +143,13 @@ export function composeRail(
       const waiting = new Set(conversation.pendingRowIndexes);
       conversation.entries.forEach((row, at) => {
         if (row.visit === key)
-          add(view.folded.has(key) ? decorate(row, { railPanel: true }) : row, waiting.has(at));
+          add(
+            decorate(row, {
+              turnId: stageTurn(key, row.turnId),
+              ...(view.folded.has(key) ? { railPanel: true } : {}),
+            }),
+            waiting.has(at),
+          );
       });
       return;
     }

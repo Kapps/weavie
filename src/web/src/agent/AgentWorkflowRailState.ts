@@ -7,8 +7,10 @@ import { composeRail, foldableStages } from "./AgentWorkflowRail";
 
 /** A pane's workflow rail: which stages are folded and opened, and main's transcript with the rail drawn over it. */
 export interface AgentWorkflowRailState {
-  /** Main's transcript as drawn. */
+  /** Main's transcript as drawn, each turn's work behind its line. */
   transcript: Accessor<AgentTranscriptSnapshot>;
+  /** Main's rows as projected, before work is put behind lines, with the rail drawn over them. */
+  raw: Accessor<AgentTranscriptSnapshot>;
   /** Holds back stages that become foldable while the pane is read away from its bottom, until it follows again. */
   holdFolds(held: boolean): void;
   /** Opens stage `visit` (`run/visit`) and the groups holding it, and asks the pane to show its row. */
@@ -19,9 +21,12 @@ export interface AgentWorkflowRailState {
   setStageOpen(visit: string, open: boolean): void;
 }
 
+/** The views a rail composes over: each conversation's rows with each turn's work behind a line, and as projected. */
+type RailSide = "transcript" | "rawTranscript";
+
 /** The rail over `main`, folding finished stages while `foldStages` holds and drawing each of `stageViews` after its stage. */
 export function createWorkflowRailState(
-  main: Accessor<AgentTranscriptSnapshot>,
+  main: AgentConversationProjection,
   foldStages: Accessor<boolean>,
   stageViews: Accessor<readonly AgentConversationProjection[]>,
 ): AgentWorkflowRailState {
@@ -32,24 +37,27 @@ export function createWorkflowRailState(
   const [foldsHeld, setFoldsHeld] = createSignal(false);
   const folded = createMemo<ReadonlySet<string>>((before) => {
     if (!foldStages()) return new Set();
-    const foldable = foldableStages(main().entries);
+    const foldable = foldableStages(main.rawTranscript().entries);
     const next = foldsHeld() ? new Set([...before].filter((key) => foldable.has(key))) : foldable;
     return next.size === before.size && [...next].every((key) => before.has(key)) ? before : next;
   }, new Set());
-  const transcript = createMemo(() =>
-    composeRail(main(), {
-      folded: folded(),
-      opened: opened(),
-      conversation: (visit) => {
-        const key = visitKey(visit.run, visit.id);
-        for (const view of stageViews()) {
-          const own = view.transcript();
-          if (own.entries.some((entry) => entry.visit === key)) return own;
-        }
-        return null;
-      },
-    }),
-  );
+  const compose = (side: RailSide) =>
+    createMemo(() =>
+      composeRail(main[side](), {
+        folded: folded(),
+        opened: opened(),
+        conversation: (visit) => {
+          const key = visitKey(visit.run, visit.id);
+          for (const view of stageViews()) {
+            const own = view[side]();
+            if (own.entries.some((entry) => entry.visit === key)) return own;
+          }
+          return null;
+        },
+      }),
+    );
+  const transcript = compose("transcript");
+  const raw = compose("rawTranscript");
   const toggle = (keys: readonly string[], open: boolean) =>
     setOpened((before) => {
       const after = new Set(before);
@@ -62,14 +70,17 @@ export function createWorkflowRailState(
 
   return {
     transcript,
+    raw,
     holdFolds: setFoldsHeld,
     revealStage(visit) {
       const rows = new Map(
-        main().entries.flatMap((entry) =>
-          entry.workflowVisit
-            ? [[visitKey(entry.workflowVisit.run, entry.workflowVisit.id), entry]]
-            : [],
-        ),
+        main
+          .rawTranscript()
+          .entries.flatMap((entry) =>
+            entry.workflowVisit
+              ? [[visitKey(entry.workflowVisit.run, entry.workflowVisit.id), entry]]
+              : [],
+          ),
       );
       const row = rows.get(visit);
       if (row === undefined) return false;

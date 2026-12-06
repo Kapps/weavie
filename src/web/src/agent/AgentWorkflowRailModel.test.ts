@@ -227,7 +227,9 @@ describe("the pane model's workflow rail", () => {
     createRoot((dispose) => {
       const { model } = fixture();
       const review = model.transcript().entries.find((entry) => entry.label === "review")!;
+      // The working line sits in the stage conversation's own turn, kept apart from main's turns.
       expect(model.working()).toEqual({
+        turnId: "r-1/2:1",
         card: "review",
         entryId: review.id,
         pending: null,

@@ -1,13 +1,13 @@
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { expect, test } from "../harness/fixtures";
 
-test("selecting subagents and tasks in the roster opens their transcripts and results", async ({
+test("selecting a turn’s subagent or a background task opens its transcript or result", async ({
   page,
 }) => {
   const surface = await createAcpSession(page, "acp-background-tabs");
-  const rows = surface.locator("[data-agent-subagents] [data-background-item]");
+  const rows = surface.locator("[data-agent-background-work] [data-background-item]");
   await submitAcpDraft(surface, "subagent-held");
-  await surface.getByRole("button", { name: "Expand Subagents", exact: true }).click();
+  await surface.locator(".agent-turn-toggle").click();
   const subagent = surface
     .locator("[data-agent-subagent]")
     .getByRole("button", { name: "Explore", exact: true });
@@ -16,11 +16,14 @@ test("selecting subagents and tasks in the roster opens their transcripts and re
   await expect(page.locator(".editor-tab", { hasText: "Subagent · Explore" })).toBeVisible();
   await expect(page.locator(".editor-agent-view")).toContainText("counting");
 
+  await submitAcpDraft(surface, "task-held");
+  await surface.getByRole("button", { name: "Expand Background Work", exact: true }).click();
+  await expect(rows).toHaveAttribute("data-state", "running");
   await submitAcpDraft(surface, "task-failed");
   const task = rows.filter({ hasText: "Consult Astra" });
   await expect(task).toHaveAttribute("data-state", "failed");
   // "running" and "failed" start at one x and their times end at one x, whatever their lengths.
-  const edges = await surface.locator("[data-agent-subagents]").evaluate((roster) => {
+  const edges = await surface.locator("[data-agent-background-work]").evaluate((roster) => {
     const of = (selector: string, side: "left" | "right") =>
       [...roster.querySelectorAll(selector)].map((cell) => cell.getBoundingClientRect()[side]);
     return {

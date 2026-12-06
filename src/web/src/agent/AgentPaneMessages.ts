@@ -46,7 +46,7 @@ export function projectAgentTranscript(
   const segments = new AgentActivitySegments();
   const knownTurns = new Set<string>();
   const blocks = new AgentPaneBlocks();
-  let activeTurn = "startup";
+  let activeTurn: string | undefined;
   let previousWasUserInput = false;
   let inSteer = false;
   let sequence = 0;
@@ -112,6 +112,7 @@ export function projectAgentTranscript(
 
     // Work after the user speaks or the turn ends is a group of its own.
     if (isUserInput(message) || message.type === "turn-completed") segments.boundary();
+    if (message.type === "turn-started" && message.turnId) activeTurn = message.turnId;
     const durable = durableEntry(message, resolved, reportedTurnErrors, sequence);
     if (durable !== null) {
       if (workInOrder && (durable.kind === "thought" || durable.tone === "assistant"))
@@ -127,10 +128,12 @@ export function projectAgentTranscript(
         (state === "collapsed" || state === "dismissed")
       )
         durable.replyCard = state;
-      entries.push(durable);
       if (message.type === "user-message" || message.type === "user-command") {
-        activeTurn = message.turnId ?? `turn-${sequence}`;
+        activeTurn = message.turnId ?? durable.id;
       }
+      // Unscoped requests keep the turn they arrived in when pending rows move to the end.
+      durable.turnId ??= activeTurn;
+      entries.push(durable);
       sequence += 1;
       continue;
     }
@@ -139,7 +142,7 @@ export function projectAgentTranscript(
       continue;
     }
 
-    const segment = segments.add(message, activeTurn);
+    const segment = segments.add(message, activeTurn ?? "startup");
     // A new step puts its group after every entry that preceded the step.
     if (segment.projection.starts(message) && entries.at(-1) !== segment.entry) {
       const at = entries.lastIndexOf(segment.entry);

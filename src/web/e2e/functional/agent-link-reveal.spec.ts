@@ -20,7 +20,7 @@ test("transcript file references open the file at their line", async ({ page, we
   await composer.click();
   const absolute = join(weavie.workspace, "long.ts").replaceAll("\\", "/");
   await composer.fill(
-    `\`hello.ts:3\`, long.ts:42, \`long.ts:96-120\`, [the rest](long.ts:130), [absolute](<${absolute}:151>), \`~/notes\``,
+    `\`hello.ts:3\`, long.ts:42, \`long.ts:96-120\`, [the rest](long.ts:130), [absolute](<${absolute}:151>), and "~/notes".`,
   );
   await composer.press("Enter");
   const message = surface.locator(".agent-entry-message.agent-tone-assistant").last();

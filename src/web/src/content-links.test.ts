@@ -42,6 +42,17 @@ describe("findContentLinks", () => {
     ]);
   });
 
+  it.each([
+    ["“~/notes.txt”.", "~/notes.txt"],
+    ["‘~/résumé.txt:3’", "~/résumé.txt:3"],
+    ["«~/foo+bar»", "~/foo+bar"],
+    ["‘~/O’Brien.txt’", "~/O’Brien.txt"],
+  ])("keeps the surrounding quotes outside %s", (text, path) => {
+    expect(findContentLinks(text, false)).toEqual([
+      { start: 1, end: 1 + path.length, text: path, kind: "file" },
+    ]);
+  });
+
   it("links a line range as one reference, not just its first line", () => {
     expect(findContentLinks("see processor.go:46-96 and a.ts:4:2-9:8", false)).toEqual([
       { start: 4, end: 22, text: "processor.go:46-96", kind: "file" },

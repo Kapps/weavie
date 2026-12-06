@@ -12,7 +12,10 @@ const PATH = String.raw`(?:[A-Za-z]:)?(?:[~.]{0,2}[\\/])?[\w.\\/@-]+\.[A-Za-z0-9
 // reference underlines as one link, and a click reveals its named first line.
 const LINE = String.raw`:(?<line>\d+)(?::\d+)?(?:-\d+(?::\d+)?)?`;
 // A home prefix identifies a file reference even when its name has no extension.
-const HOME_PATH = new RegExp(String.raw`~[\\/][^\s\x60"'<>()[\]{},;:!?]+(?<!\.)(?:${LINE})?`, "g");
+const HOME_PATH = new RegExp(
+  String.raw`~[\\/][^\s\x60"'<>()[\]{},;:!?]+(?<![.\p{Pi}\p{Pf}])(?:${LINE})?`,
+  "gu",
+);
 const FILE_LINE = new RegExp(`${PATH}${LINE}`, "g");
 const TRAILING_LINE = new RegExp(`^(.*?)${LINE}$`);
 const FILE_LINE_EXACT = new RegExp(`^${PATH}${LINE}$`);

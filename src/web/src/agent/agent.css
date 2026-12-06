@@ -1324,7 +1324,6 @@ a:has(> .agent-path-dir) {
 }
 
 .agent-status-usage {
-  align-self: center;
   flex: none;
   cursor: help;
 }

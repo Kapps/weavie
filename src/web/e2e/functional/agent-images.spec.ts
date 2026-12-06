@@ -157,6 +157,29 @@ test("View Agent Image explains an empty pane and ignores a folded walkthrough",
   await expect(page.getByRole("dialog", { name: "Zoomed embed" })).toHaveCount(0);
 });
 
+test("the agent receives success only when View Agent Image opens the viewer", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "agent-image-command-result");
+  const command = 'mcp:runCommand:{"id":"weavie.agent.viewImage"}';
+  const viewer = page.getByRole("dialog", { name: "Zoomed embed" });
+  await submitAcpDraft(surface, command);
+  await expect(surface.locator(".agent-entry-result").last()).toContainText(
+    /runCommand failed:.*declined the request/,
+  );
+  await expect(viewer).toHaveCount(0);
+
+  await writeFile(join(sessionWorktrees(weavie.workspace)[0]!, "shot.png"), PNG);
+  await submitAcpDraft(surface, "![Diagram](shot.png)");
+  await expect(surface.getByAltText("Diagram")).toHaveJSProperty("naturalWidth", 2);
+  await submitAcpDraft(surface, command);
+  await expect(viewer.locator("img")).toHaveAttribute("alt", "Diagram");
+  await expect(surface.locator(".agent-entry-result").last()).toContainText(
+    "runCommand: Ran weavie.agent.viewImage.",
+  );
+});
+
 test("a linked image in the plan editor opens its authored destination", async ({
   page,
   weavie,

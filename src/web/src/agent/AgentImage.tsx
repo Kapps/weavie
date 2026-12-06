@@ -1,9 +1,8 @@
 import { createContext, useContext } from "solid-js";
-import { type ClientSession, isSelected } from "../bridge";
+import type { ClientSession } from "../bridge";
 import { keyHint } from "../commands/key-hint";
 import { CommandIds } from "../commands/types";
 import { openEmbedZoom } from "../editor/preview/embed-zoom";
-import { notify } from "../notify/notify";
 
 export type PresentAgentImage = (
   image: HTMLImageElement,
@@ -46,41 +45,4 @@ export function AgentImage(props: { src: string; alt: string; class?: string }):
   const image = (<img src={props.src} alt={props.alt} class={props.class} />) as HTMLImageElement;
   const presentImage = useContext(AgentImagePresentation);
   return presentImage(image, null);
-}
-
-/** Snapshot browser clipping on demand, including scroll containers within the pane. */
-function visibleImages(): Promise<HTMLImageElement[]> {
-  const images = document.querySelectorAll<HTMLImageElement>(
-    ".agent-surface img[data-agent-zoom-image]",
-  );
-  if (images.length === 0) return Promise.resolve([]);
-  return new Promise((resolve) => {
-    const observer = new IntersectionObserver((entries) => {
-      observer.disconnect();
-      resolve(
-        entries.flatMap(({ target, intersectionRect }) =>
-          target instanceof HTMLImageElement &&
-          intersectionRect.width > 0 &&
-          intersectionRect.height > 0 &&
-          target.isConnected &&
-          target.naturalWidth > 0 &&
-          !target.closest("[inert]") &&
-          target.checkVisibility({ visibilityProperty: true, opacityProperty: true })
-            ? [target]
-            : [],
-        ),
-      );
-    });
-    for (const image of images) observer.observe(image);
-  });
-}
-
-export async function viewAgentImage(session: ClientSession | null): Promise<void> {
-  if (session === null || !isSelected(session)) return;
-  const images = await visibleImages();
-  if (!isSelected(session)) return;
-  const target =
-    images.find((image) => image.closest("button, a") === document.activeElement) ?? images.at(-1);
-  if (target) openEmbedZoom(session, [target], 0);
-  else notify("info", "No image is visible in the agent pane.", "agent-image");
 }

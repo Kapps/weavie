@@ -12,7 +12,6 @@ import {
   Show,
   Suspense,
 } from "solid-js";
-import { viewAgentImage } from "./agent/AgentImage";
 import { AgentPane } from "./agent/AgentPane";
 import { toggleAgentToolOutput } from "./agent/AgentToolOutput";
 import { agentBackground, runningLocalBackground } from "./agent/agent-background-store";
@@ -34,6 +33,7 @@ import {
 } from "./agent/pane-store";
 import { registerScriptCommands } from "./agent/script-commands";
 import { scriptPicker } from "./agent/script-picker";
+import { viewAgentImage } from "./agent/view-agent-image";
 import { WorkflowRunStatus } from "./agent/WorkflowRunStatus";
 import { walkthroughFocusContext } from "./agent/walkthrough/walkthrough-page";
 import {

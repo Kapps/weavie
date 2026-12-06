@@ -62,13 +62,8 @@ describe("normalizePath", () => {
     expect(normalizePath("C:\\Src\\Foo.TS")).toBe("c:/src/foo.ts");
   });
 
-  it("maps a WSL /mnt/<drive>/ mount onto <drive>:", () => {
-    expect(normalizePath("/mnt/c/Users/foo")).toBe("c:/users/foo");
-  });
-
-  it("does not mistake a real directory like /mnt/claude for a drive mount", () => {
-    // The lookahead requires the segment after /mnt/ to be a single char, so multi-letter names are kept.
-    expect(normalizePath("/mnt/claude/work")).toBe("/mnt/claude/work");
+  it("keeps the exact spelling of POSIX paths including /mnt/<drive>", () => {
+    expect(normalizePath("/mnt/c/Users/Foo")).toBe("/mnt/c/Users/Foo");
   });
 
   it("drops a trailing slash", () => {
@@ -99,6 +94,11 @@ describe("repoRelativePath", () => {
     expect(repoRelativePath("c:/proj", "C:\\Proj\\src\\App.cs")).toBe("src\\App.cs");
   });
 
+  it("keeps POSIX sibling directories with different casing outside the repo", () => {
+    expect(repoRelativePath("/Work", "/work/app.ts")).toBe("/work/app.ts");
+    expect(repoRelativePath("/work/folder\\", "/work/folder\\/app.ts")).toBe("app.ts");
+  });
+
   it("tolerates a trailing slash on the root", () => {
     expect(repoRelativePath("/home/user/proj/", "/home/user/proj/a.ts")).toBe("a.ts");
   });
@@ -113,12 +113,17 @@ describe("repoRelativePath", () => {
 });
 
 describe("samePath", () => {
-  it("treats drive-letter case, separators, and filename case as the same file", () => {
-    expect(samePath("C:\\Foo\\Bar.ts", "c:/foo/bar.ts")).toBe(true);
+  it("keeps different POSIX filenames distinct, including literal backslashes", () => {
+    expect(samePath("/work/Release.txt", "/work/release.txt")).toBe(false);
+    expect(samePath("/work/a\\b", "/work/a/b")).toBe(false);
   });
 
-  it("folds the WSL mount onto the Windows drive spelling", () => {
-    expect(samePath("/mnt/c/proj/app.ts", "C:\\proj\\app.ts")).toBe(true);
+  it("folds case and separators for UNC paths", () => {
+    expect(samePath("\\\\server\\Share\\File.txt", "//SERVER/share/file.txt")).toBe(true);
+  });
+
+  it("treats drive-letter case, separators, and filename case as the same file", () => {
+    expect(samePath("C:\\Foo\\Bar.ts", "c:/foo/bar.ts")).toBe(true);
   });
 
   it("distinguishes genuinely different files", () => {

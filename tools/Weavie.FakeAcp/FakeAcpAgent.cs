@@ -18,7 +18,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 	private TaskCompletionSource<string>? _heldPrompt;
 	private string _mode = "default";
 	private string _permissionMode = "read-only";
-	private string _model = "alpha";
+	private string _model = CodexConfigModel() ?? "alpha";
 	private string _effort = "low";
 	private bool _fast;
 	private bool _cancelFails;
@@ -1246,6 +1246,13 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		}
 		_mode = AcpJson.RequiredString(parameters, "modeId", "session/set_mode");
 		return Setup();
+	}
+
+	// codex-acp starts its sessions on the model its CODEX_CONFIG names.
+	private static string? CodexConfigModel() {
+		if (Environment.GetEnvironmentVariable("CODEX_CONFIG") is not { } config) return null;
+		using var document = JsonDocument.Parse(config);
+		return document.RootElement.TryGetProperty("model", out var model) ? model.GetString() : null;
 	}
 
 	private async Task<JsonObject> SetConfigAsync(JsonElement parameters, CancellationToken ct) {

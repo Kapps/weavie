@@ -17,9 +17,10 @@ public sealed class FileOpenerTests {
 	private static readonly string Workspace = OperatingSystem.IsWindows() ? @"C:\ws" : "/ws";
 	private static readonly string Scratch = OperatingSystem.IsWindows() ? @"C:\scratch" : "/scratch";
 
-	private static (FileOpener opener, FakeHostBridge bridge, InMemoryFileSystem fs) New() {
+	private static (FileOpener opener, FakeHostBridge bridge, InMemoryFileSystem fs) New() => New(new InMemoryFileSystem());
+
+	private static (FileOpener opener, FakeHostBridge bridge, InMemoryFileSystem fs) New(InMemoryFileSystem fs) {
 		var bridge = new FakeHostBridge();
-		var fs = new InMemoryFileSystem();
 		var files = new FileProviderService(fs);
 		return (
 			new FileOpener(
@@ -86,6 +87,28 @@ public sealed class FileOpenerTests {
 		Assert.Equal(
 			JsonValueKind.Null,
 			bridge.LastEvent("editor", "openFile")!.Value.GetProperty("line").ValueKind);
+	}
+
+	[Fact]
+	public async Task DriveMountReference_OpensWithItsHostNativePath() {
+		const string reference = "/mnt/c/ws/Release.txt";
+		string native = OperatingSystem.IsWindows() ? @"C:\ws\Release.txt" : reference;
+		var (opener, bridge, fs) = New();
+		fs.WriteAllText(native, "Desktop rollout");
+
+		Assert.True(await opener.OpenAsync(reference, line: 3, preview: false, scratch: false, EditorOpenIntent.Navigation));
+		Assert.Equal(native, bridge.LastEvent("editor", "openFile")!.Value.GetProperty("path").GetString());
+	}
+
+	[Fact]
+	public async Task CaseInsensitiveVolume_OpensAlternateFileAndFolderSpellingsAtTheStoredPath() {
+		var (opener, bridge, fs) = New(new InMemoryFileSystem(StringComparison.OrdinalIgnoreCase));
+		string stored = Path.Combine(Workspace, "Guides", "Rollout.md");
+		fs.WriteAllText(stored, "Deployment steps");
+		foreach (string reference in new[] { Path.Combine("guides", "rollout.md"), stored }) {
+			Assert.True(await opener.OpenAsync(reference, line: 7, preview: false, scratch: false, EditorOpenIntent.Navigation));
+			Assert.Equal(stored, bridge.LastEvent("editor", "openFile")!.Value.GetProperty("path").GetString());
+		}
 	}
 
 	[Fact]

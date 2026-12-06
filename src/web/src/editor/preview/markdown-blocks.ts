@@ -1,3 +1,4 @@
+import GithubSlugger from "github-slugger";
 import type MarkdownIt from "markdown-it";
 import type Token from "markdown-it/lib/token.mjs";
 
@@ -14,12 +15,13 @@ export interface MarkdownBlock {
 const stampId = crypto.randomUUID().slice(0, 8);
 export const ITEM_START = `data-md-${stampId}-start`;
 export const ITEM_END = `data-md-${stampId}-end`;
+export const ITEM_FULL_END = `data-md-${stampId}-full-end`;
 
 // Elements that never open a nesting level, by being void or having an optional end tag.
 const UNPAIRED_TAGS = new Set(
-  "area br col embed hr img input li link meta p td th tr wbr".split(" "),
+  "area base br col embed hr img input li link meta p param source td th tr track wbr".split(" "),
 );
-const CODE_TOKENS = new Set(["fence", "code_block", "html_block", "table_open"]);
+const CODE_TOKENS = new Set(["fence", "code_block", "html_block", "table_open", "math_block"]);
 
 export const splitLines = (content: string): string[] => content.split(/\r?\n/);
 
@@ -31,7 +33,18 @@ export const splitLines = (content: string): string[] => content.split(/\r?\n/);
 export function markdownBlocks(markdown: MarkdownIt, content: string): MarkdownBlock[] {
   const env = {};
   const lines = splitLines(content);
-  return runs(markdown.parse(content, env)).map((run) => renderRun(markdown, run, lines, env));
+  const tokens = markdown.parse(content, env);
+  const slugs = new GithubSlugger();
+  for (const [index, token] of tokens.entries()) {
+    if (token.type !== "heading_open") continue;
+    let title = "";
+    for (const part of tokens[index + 1]?.children ?? []) {
+      if (part.type === "text" || part.type === "code_inline") title += part.content;
+      else if (part.type === "softbreak" || part.type === "hardbreak") title += " ";
+    }
+    token.attrSet("data-md-heading", slugs.slug(title.trim()));
+  }
+  return runs(tokens).map((run) => renderRun(markdown, run, lines, env));
 }
 
 /** The editable units of `content` — each list item's own lines, else each top-level block — parsed only. */
@@ -93,6 +106,7 @@ function renderRun(
     if (token.type !== "list_item_open" || token.map === null) continue;
     token.attrSet(ITEM_START, String(token.map[0] - start));
     token.attrSet(ITEM_END, String(ownEnd(run, index, lines) - start));
+    token.attrSet(ITEM_FULL_END, String(trimBlank(lines, ...token.map) - start));
   }
   return {
     start,

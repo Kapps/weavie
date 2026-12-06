@@ -26,7 +26,7 @@ public sealed class WorkflowCatalogTests : IDisposable {
 		Assert.Equal(["basic-task", "spec-driven"], builtIns.Select(e => e.Id));
 		Assert.All(builtIns, entry => Assert.True(entry.Definition is not null, string.Join("\n", entry.Diagnostics)));
 		Assert.All(builtIns, entry => Assert.Equal($"built-in:{entry.Id}.yaml", entry.Path));
-		Assert.Equal([["reviewer"], ["planner", "builder", "reviewer"]], builtIns.Select(entry => entry.Definition!.Roles));
+		Assert.Equal([["planner", "reviewer"], ["planner", "builder", "reviewer"]], builtIns.Select(entry => entry.Definition!.Roles));
 	}
 
 	[Fact]

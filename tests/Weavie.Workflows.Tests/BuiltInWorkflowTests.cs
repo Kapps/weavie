@@ -34,16 +34,37 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 	private WorkflowRun Decide(WorkflowRun run, string choice) => _machine.Resolve(run, new WorkflowDecisionResult.Answered(choice, 1), 0.8).Run;
 
 	private const string Task = "make the tab strip scroll";
+	private const string Approach = "Allow horizontal overflow on the tab strip and test with a narrow window.";
 
 	private WorkflowRun Started() => _machine.Start(TestWorkflows.Start with { Prompt = new WorkflowPrompt { Text = Task, Images = [] } }).Run;
 
-	private WorkflowRun Changed(string kind, string visible) => Complete(Started(), new { kind, visible });
+	private WorkflowRun Planned(WorkflowRun run) => Complete(run, new { approach = Approach });
+
+	private WorkflowRun Changed(string kind, string visible) => Complete(Planned(Started()), new { kind, visible });
 
 	[Theory]
 	[InlineData("basic-task")]
 	[InlineData("spec-driven")]
 	public void ABuiltInWorkflowRaisesNoWarning(string id) =>
 		Assert.Empty(TestWorkflows.Catalog(_dir.Combine("worktree"), _dir.Combine("personal")).Validate(id));
+
+	[Fact]
+	public void BasicTaskHandsThePlannersApproachToTheSessionAgent() {
+		var workflow = Definition("basic-task");
+		var planning = Started();
+		Assert.Equal("plan", planning.Stage);
+		Assert.Equal("planner", workflow.Stage(planning.Stage).Role);
+		Assert.Contains(Task, planning.Kickoff!.Text, StringComparison.Ordinal);
+
+		var changing = Planned(planning);
+		Assert.Equal("change", changing.Stage);
+		var stage = workflow.Stage(changing.Stage);
+		Assert.Null(stage.Role);
+		Assert.Null(stage.Agent);
+		Assert.Null(changing.Kickoff!.Conversation);
+		Assert.Contains(Task, changing.Kickoff.Text, StringComparison.Ordinal);
+		Assert.Contains(Approach, changing.Kickoff.Text, StringComparison.Ordinal);
+	}
 
 	[Fact]
 	public void AnIfIsAskedWithoutTheSummaryOfTheStageBeforeIt() {

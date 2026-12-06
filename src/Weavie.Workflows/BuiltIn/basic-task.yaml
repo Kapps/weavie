@@ -1,19 +1,33 @@
 id: basic-task
-description: A concrete change to the project, including bug reports, confusing behavior, small features, docs and chores. Investigates and implements the change, gets it reviewed unless trivial, and opens a draft PR with green checks.
+description: A concrete change to the project, including bug reports, confusing behavior, small features, docs and chores. Plans and implements the change, gets it reviewed unless trivial, and opens a draft PR with green checks.
 stages:
+  - id: plan
+    role: planner
+    outputs:
+      approach: text
+    run:
+      prompt: >
+        Investigate the task below without editing files. If the task is ambiguous or the code shows
+        it can't be done as asked, stop and ask the user. Report a short implementation plan as
+        approach, including where to make the change and which tests cover it.
+
+        {{run.prompt}}
+
   - id: change
     outputs:
       kind: text
       visible: text
     run:
       prompt: >
-        Do this task. Investigate first, change it at the cause, run the tests that cover it, and commit.
-        If the task is ambiguous, or the code shows it can't be done as asked, stop and ask before
-        changing anything. Report kind as one of typo, comment, formatting, docs, CI configuration,
-        test, refactor, bug fix, or feature, and visible as what a user now sees or does differently,
-        or "none".
+        Implement the task using the plan, adjusting it if the code or tests show a better approach.
+        If the task is ambiguous or can't be done as asked, stop and ask before changing anything.
+        Change it at the cause, run the tests that cover it, and commit. Report kind as one of typo,
+        comment, formatting, docs, CI configuration, test, refactor, bug fix, or feature, and visible
+        as what a user now sees or does differently, or "none".
 
-        {{run.prompt}}
+        Task: {{run.prompt}}
+
+        Plan: {{plan.approach}}
 
   - id: reviewed
     if: >

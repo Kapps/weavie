@@ -27,7 +27,7 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 		_backgroundChanged = backgroundChanged;
 		_definitionSource = definition;
 		Definition = definition() ?? throw new InvalidOperationException("The ACP agent definition is unavailable.");
-		_connection = new AcpJsonRpcConnection(ResolveDefinition, context.Workspace, log);
+		_connection = new AcpJsonRpcConnection(LaunchDefinition, context.Workspace, log);
 		_host = new AcpConversationHost(context, () => Definition, log, TransitionGate, Remove);
 		_connection.ProcessStarted += OnProcessStarted;
 		_connection.ProcessStateChanged += change => {
@@ -186,6 +186,13 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 		var definition = _definitionSource() ?? throw new InvalidOperationException("The ACP agent definition is unavailable.");
 		if (definition.Id != Definition.Id) throw new InvalidOperationException("An ACP agent definition cannot change provider identity.");
 		return Definition = definition;
+	}
+
+	// The process starts on the controls its opening conversation restores, for the agents that take them at launch.
+	private AcpAgentDefinition LaunchDefinition() {
+		var definition = ResolveDefinition();
+		var defaults = ControlDefaults.Resolve(definition.Id);
+		return AcpLaunchControls.Apply(definition, Volatile.Read(ref _ingress)?.RestoredControls(defaults) ?? defaults);
 	}
 
 	private void OnProcessStarted(AcpProcessGeneration started) {

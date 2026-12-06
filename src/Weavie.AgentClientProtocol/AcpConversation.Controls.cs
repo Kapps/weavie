@@ -8,8 +8,7 @@ namespace Weavie.AgentClientProtocol;
 internal sealed partial class AcpConversation {
 	private async Task RestoreControlDefaultsAsync() {
 		var held = _binding.ControlHold.Values();
-		var pending = new Dictionary<string, string>(_port.ControlDefaults(), StringComparer.Ordinal);
-		foreach (var (axis, value) in held) pending[axis] = value;
+		var pending = RestoredControls(_port.ControlDefaults());
 		while (pending.Count > 0) {
 			AcpControlMutation? mutation = null;
 			AcpControlMutation? stale = null;
@@ -46,6 +45,13 @@ internal sealed partial class AcpConversation {
 			}
 			await DeliverControlMutationAsync(mutation, persist: false).ConfigureAwait(false);
 		}
+	}
+
+	// The values an opening restores: the held ones over the saved <paramref name="defaults"/>.
+	internal Dictionary<string, string> RestoredControls(IReadOnlyDictionary<string, string> defaults) {
+		var controls = new Dictionary<string, string>(defaults, StringComparer.Ordinal);
+		foreach (var (axis, value) in _binding.ControlHold.Values()) controls[axis] = value;
+		return controls;
 	}
 
 	private void ReadControlResultLocked(JsonElement result) {

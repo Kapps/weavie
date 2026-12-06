@@ -94,6 +94,10 @@ conversation faults it. A conversation opens on the user's defaults overlaid wit
 never forgets the user's default. Independently owned opening requires every supplied control to succeed before
 returning a handle.
 
+An agent that takes a control at launch also starts on it (`AcpLaunchControls`): Codex resumes a saved session on
+the model in its `CODEX_CONFIG` and warns in the transcript when that is not the recorded one, so its process
+launches on the model its opening conversation restores.
+
 ## Locking
 
 The order is transition gate → owner gate → conversation gate, and the transition gate comes before a workflow

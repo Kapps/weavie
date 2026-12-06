@@ -12,6 +12,7 @@ import {
   Show,
   Suspense,
 } from "solid-js";
+import { viewAgentImage } from "./agent/AgentImage";
 import { AgentPane } from "./agent/AgentPane";
 import { toggleAgentToolOutput } from "./agent/AgentToolOutput";
 import { agentBackground, runningLocalBackground } from "./agent/agent-background-store";
@@ -1752,6 +1753,7 @@ export default function App(): JSX.Element {
         editor.openAgentTab(session, "script", path, "navigation"),
       ),
       registerCommand(CommandIds.toggleAgentToolOutput, toggleAgentToolOutput),
+      registerCommand(CommandIds.viewAgentImage, (_args, { session }) => viewAgentImage(session)),
       registerCommand(CommandIds.toggleAgentMermaidPreview, () => toggleActiveAgentMermaid()),
       registerCommand(CommandIds.copyAgentCodeBlock, () => copyActiveAgentCodeBlock()),
       registerCommand(CommandIds.toggleFileBrowser, () => toggleBrowser()),

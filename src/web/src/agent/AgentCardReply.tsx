@@ -49,6 +49,7 @@ export function AgentCardReply(props: {
     <div class="agent-aside-reply">
       <Show when={composer().state().attachments.length > 0}>
         <AgentAttachmentStrip
+          session={props.session}
           attachments={composer().state().attachments}
           onRemove={(id) => composer().removeAttachment(id)}
         />

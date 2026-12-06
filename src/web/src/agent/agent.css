@@ -513,6 +513,20 @@ div.agent-card-toggle {
   max-width: 100%;
 }
 
+.agent-image-zoom {
+  display: block;
+  max-width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.agent-image-zoom:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .agent-entry-media {
   display: block;
   max-width: min(100%, 720px);
@@ -936,6 +950,11 @@ a:has(> .agent-path-dir) {
   border-color: var(--bad);
 }
 
+.agent-attachment .agent-image-zoom {
+  width: 100%;
+  height: 100%;
+}
+
 .agent-attachment img {
   width: 100%;
   height: 100%;
@@ -977,7 +996,7 @@ a:has(> .agent-path-dir) {
   white-space: nowrap;
 }
 
-.agent-attachment button {
+.agent-attachment > .ui-icon-button {
   position: absolute;
   inset: 1px 1px auto auto;
   width: 17px;

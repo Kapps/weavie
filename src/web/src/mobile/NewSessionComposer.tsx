@@ -271,7 +271,11 @@ export function NewSessionComposer(props: {
         />
       </label>
       <Show when={attachments().length > 0}>
-        <AgentAttachmentStrip attachments={attachments()} onRemove={attachmentStore.remove} />
+        <AgentAttachmentStrip
+          session={null}
+          attachments={attachments()}
+          onRemove={attachmentStore.remove}
+        />
       </Show>
       <Show when={attachments().find((attachment) => attachment.error !== null)}>
         {(attachment) => (

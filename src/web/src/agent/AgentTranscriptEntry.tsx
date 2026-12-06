@@ -13,6 +13,7 @@ import { AgentBlockEntry } from "./AgentBlockEntry";
 import { AgentDashboardEntry } from "./AgentDashboardEntry";
 import { DISCLOSURE_ROW, Disclosure, DisclosureIcon } from "./AgentDisclosure";
 import { AgentFindingsCard } from "./AgentFindingsCard";
+import { AgentImage } from "./AgentImage";
 import { InputRequestActions } from "./AgentInputActions";
 import { ResolvedInputSummary } from "./AgentInputSummary";
 import { AgentMarkdown } from "./AgentMarkdown";
@@ -343,9 +344,10 @@ function AgentMedia(props: {
   return (
     <>
       <Show when={source() !== null && props.message?.mediaType?.startsWith("image/")}>
-        <img
+        <AgentImage
           class="agent-entry-media"
           src={source() ?? ""}
+          session={props.session}
           alt={props.message?.type === "user-image" ? "Attached image" : "Agent-provided content"}
         />
       </Show>

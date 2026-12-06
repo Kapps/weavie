@@ -98,6 +98,83 @@ test("clicking a reply image opens its displayed pixels and dragging attaches a 
   await expect(page.locator(".editor-tab", { hasText: "notes.txt" })).toHaveCount(0);
 });
 
+test("View Agent Image follows the transcript viewport", async ({ page, weavie }) => {
+  const surface = await createAcpSession(page, "agent-image-viewport");
+  await writeFile(join(sessionWorktrees(weavie.workspace)[0]!, "shot.png"), PNG);
+  const spacer = Array.from({ length: 40 }, (_, i) => `Paragraph ${i + 1}`).join("\n\n");
+  await submitAcpDraft(surface, `say:![First](shot.png)\n\n${spacer}\n\n![Last](shot.png)`);
+  const first = surface.getByAltText("First");
+  const last = surface.getByAltText("Last");
+  await expect(last).toHaveJSProperty("naturalWidth", 2);
+  await first.scrollIntoViewIfNeeded();
+  await expect(first).toBeInViewport();
+  await expect(last).not.toBeInViewport();
+  await runCommand(page, "View Agent Image");
+  await expect(page.getByRole("dialog", { name: "Zoomed embed" }).locator("img")).toHaveAttribute(
+    "alt",
+    "First",
+  );
+});
+
+test("View Agent Image explains an empty pane and ignores a folded walkthrough", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "agent-image-folded");
+  const toast = page.locator(".toast", { hasText: "No image is visible in the agent pane." });
+  await surface.locator("[data-agent-composer] textarea").focus();
+  await runCommand(page, "View Agent Image");
+  await expect(toast).toBeVisible();
+  await toast.getByRole("button", { name: "Dismiss" }).click();
+  await expect(toast).toHaveCount(0);
+
+  await writeFile(join(sessionWorktrees(weavie.workspace)[0]!, "shot.png"), PNG);
+  const walkthrough = {
+    id: "thumbnail",
+    title: "Thumbnail",
+    problem: "Which image is visible?",
+    gist: "![Walkthrough image](shot.png)",
+    example: "A thumbnail",
+    stops: [
+      {
+        id: "preview",
+        name: "Preview",
+        title: "Preview",
+        lead: "Read the note.",
+        code: [{ path: "notes.txt", from: 1, to: 1 }],
+      },
+    ],
+  };
+  await submitAcpDraft(surface, `block:claude:publishWalkthrough:${JSON.stringify(walkthrough)}`);
+  const card = surface.locator('[data-agent-walkthrough="thumbnail"]');
+  const image = card.getByAltText("Walkthrough image");
+  await expect(image).toHaveJSProperty("naturalWidth", 2);
+  await card.locator(".agent-card-toggle").click();
+  await expect(card.locator("[inert] img")).toHaveCount(1);
+  await surface.locator("[data-agent-composer] textarea").focus();
+  await runCommand(page, "View Agent Image");
+  await expect(toast).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Zoomed embed" })).toHaveCount(0);
+});
+
+test("a linked image in the plan editor opens its authored destination", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "agent-plan-image-link");
+  await writeFile(join(sessionWorktrees(weavie.workspace)[0]!, "shot.png"), PNG);
+  await submitAcpDraft(surface, "plan-document:[![Diagram](shot.png)](notes.txt)");
+  await surface.locator(".agent-entry-plan").getByRole("button", { name: "Open plan" }).click();
+  const image = page
+    .locator(".editor-plan")
+    .getByRole("link", { name: "Diagram" })
+    .getByRole("img");
+  await expect(image).toHaveJSProperty("naturalWidth", 2);
+  await image.click();
+  await expect(page.locator(".editor-tab.active")).toContainText("notes.txt");
+  await expect(page.getByRole("dialog", { name: "Zoomed embed" })).toHaveCount(0);
+});
+
 test("a remote image says why it didn't load when remote images are off", async ({ page }) => {
   const surface = await createAcpSession(page, "agent-remote-images");
   await submitAcpDraft(surface, 'mcp:setSetting:{"key":"agent.remoteImages","value":false}');

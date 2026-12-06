@@ -173,7 +173,6 @@ export function AgentRichContent(props: {
               <AgentImage
                 class="agent-entry-media"
                 src={source ?? ""}
-                session={props.session}
                 alt={content.name ?? "Agent tool output"}
               />
             </Show>

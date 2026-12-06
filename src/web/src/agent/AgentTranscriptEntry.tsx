@@ -347,7 +347,6 @@ function AgentMedia(props: {
         <AgentImage
           class="agent-entry-media"
           src={source() ?? ""}
-          session={props.session}
           alt={props.message?.type === "user-image" ? "Attached image" : "Agent-provided content"}
         />
       </Show>

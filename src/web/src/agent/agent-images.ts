@@ -3,7 +3,7 @@ import { samePath } from "../editor/fs-path";
 import { fileIndexFor } from "../files/session-file-index";
 import { createImageUrl, releaseImageUrl, retainImageUrl } from "../image-object-url";
 import { createSessionOwnedResource } from "../messaging/session-owned-state";
-import { viewableImage } from "./AgentImage";
+import type { PresentAgentImage } from "./AgentImage";
 import { AGENT_IMAGE_HEIGHT } from "./AgentPaneEstimate";
 import { cropPng, type Rect, sourceRect } from "./agent-crop";
 
@@ -43,7 +43,11 @@ const loaded = createSessionOwnedResource<SessionImages>(
 );
 
 /** Loads the `.agent-image` placeholders a hosted-image reply rendered; returns a function that stops it. */
-export function hydrateAgentImages(root: HTMLElement, session: ClientSession): () => void {
+export function hydrateAgentImages(
+  root: HTMLElement,
+  session: ClientSession,
+  presentImage: PresentAgentImage,
+): () => void {
   let live = true;
   const urls: string[] = [];
   const images = loaded.get(session);
@@ -62,7 +66,7 @@ export function hydrateAgentImages(root: HTMLElement, session: ClientSession): (
       const image = document.createElement("img");
       image.alt = holder.dataset.alt ?? "";
       image.src = url;
-      holder.replaceChildren(viewableImage(session, image, holder.closest("a")));
+      holder.replaceChildren(presentImage(image, holder.closest("a")));
     };
     const cached = images.loads.get(source);
     if (cached?.url != null) {

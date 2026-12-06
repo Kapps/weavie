@@ -470,7 +470,6 @@ export function AgentComposer(props: {
       </Show>
       <Show when={composer().attachments.length > 0}>
         <AgentAttachmentStrip
-          session={props.session}
           attachments={composer().attachments}
           onRemove={(id) => {
             if (props.session !== null) {

@@ -13,6 +13,7 @@ import { findContentLinks } from "../content-links";
 import { installContentNavigation } from "../content-navigation";
 import { createMarkdownRenderer } from "../editor/preview/markdown-renderer";
 import { refLinkPrefixFor } from "../terminal/ref-link-store";
+import { AgentImagePresentation } from "./AgentImage";
 import { decorateAgentCodeBlocks, installAgentCodeCopy } from "./agent-code-copy";
 import { hydrateAgentImages } from "./agent-images";
 import { mountAgentMermaid } from "./agent-mermaid";
@@ -63,6 +64,7 @@ export function AgentMarkdown(props: {
   renderMermaid: boolean;
   session: ClientSession | null;
 }): JSX.Element {
+  const presentImage = useContext(AgentImagePresentation);
   const row = useContext(AgentRowContext);
   let host: HTMLDivElement | undefined;
   const mentions = useContext(FindingMentions);
@@ -87,7 +89,7 @@ export function AgentMarkdown(props: {
       onCleanup(
         props.flavor === "github"
           ? hydrateGithubMedia(root, props.session)
-          : hydrateAgentImages(root, props.session),
+          : hydrateAgentImages(root, props.session, presentImage),
       );
     });
   });

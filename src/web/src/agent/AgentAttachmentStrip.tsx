@@ -1,6 +1,5 @@
 import { Quote, X } from "lucide-solid";
 import { For, type JSX, Match, Show, Switch } from "solid-js";
-import type { ClientSession } from "../bridge";
 import { AgentImage } from "./AgentImage";
 
 export type AgentAttachmentViewStatus = "reading" | "transferring" | "ready" | "failed";
@@ -25,7 +24,6 @@ export type AgentAttachmentView = AgentImageView | AgentSelectionView;
 
 /** Shared attachment chips for active and not-yet-created agent sessions. */
 export function AgentAttachmentStrip(props: {
-  session: ClientSession | null;
   attachments: AgentAttachmentView[];
   onRemove: (id: string) => void;
 }): JSX.Element {
@@ -52,11 +50,7 @@ export function AgentAttachmentStrip(props: {
                   classList={{ failed: image().status === "failed" }}
                   title={image().error ?? attachmentLabel(image().status)}
                 >
-                  <AgentImage
-                    src={image().previewUrl}
-                    alt="Pasted attachment"
-                    session={props.session}
-                  />
+                  <AgentImage src={image().previewUrl} alt="Pasted attachment" />
                   <Show when={image().status !== "ready"}>
                     <span>{attachmentLabel(image().status)}</span>
                   </Show>

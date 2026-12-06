@@ -105,12 +105,18 @@ it("folds a turn's thoughts, tools and narration into one line above the reply t
 
 it("puts the line under what the turn showed after its work, above the reply that follows", () =>
   createRoot((dispose) => {
-    const { send, rows } = fixture();
+    const { model, send, rows } = fixture();
     const warning = { ...base, type: "warning", itemId: "warn", summary: "Slow disk" };
     send(...prompt, tool("read", "completed"), warning);
     expect(rows()).toEqual(["notice", "Working · 1 step"]);
     send(final("done", "Built"));
     expect(rows()).toEqual(["notice", "Working · 1 step", "Built"]);
+    expect(model.turns.transcript().entries.map((entry) => entry.kind)).toEqual([
+      "message",
+      "notice",
+      "turn-work",
+      "message",
+    ]);
     dispose();
   }));
 

@@ -193,8 +193,11 @@ public static partial class CoreCommands {
 	/// <summary>Plays the latest reply of the focused side conversation, or else the main conversation's latest Results reply, one word at a time.</summary>
 	public const string PlayAgentResults = "weavie.agent.playResults";
 
-	/// <summary>Expand or collapse the subagent roster.</summary>
-	public const string ToggleSubagents = "weavie.agent.toggleSubagents";
+	/// <summary>Expand or collapse activity in a turn.</summary>
+	public const string ToggleTurnWork = "weavie.agent.toggleTurnWork";
+
+	/// <summary>Expand or collapse the session's background tasks and scripts.</summary>
+	public const string ToggleBackgroundWork = "weavie.agent.toggleBackgroundWork";
 
 	/// <summary>Moves focus to the strip of expanded cards above the focused agent's composer.</summary>
 	public const string FocusAgentStrip = "weavie.agent.focusStrip";
@@ -1381,13 +1384,24 @@ public static partial class CoreCommands {
 		});
 
 		registry.Register(new CommandDefinition {
-			Id = ToggleSubagents,
-			Title = "Expand or Collapse Subagents",
+			Id = ToggleTurnWork,
+			Title = "Expand or Collapse Turn Activity",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Show or hide the subagents and background tasks listed above the composer.",
+			Description = "Toggle the given turn activity row, or the latest one, including its subagents.",
+			Aliases = ["subagents", "working", "turn steps"],
+			When = "agentTurnWorkAvailable",
+			ArgsSchemaJson = """{"rowId":{"type":"string","description":"Turn activity row to toggle; omit for the latest turn."}}""",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = ToggleBackgroundWork,
+			Title = "Expand or Collapse Background Work",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Show or hide the session’s background tasks and armed scripts.",
 			Aliases = ["background tasks", "running work", "show background work"],
-			When = "agentSubagentsAvailable",
+			When = "agentBackgroundRosterAvailable",
 		});
 
 		registry.Register(new CommandDefinition {

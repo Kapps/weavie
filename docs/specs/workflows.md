@@ -540,7 +540,7 @@ A workflow must not take over the standard session experience.
   gives stage and state. There is no stage count, since `if` skips and `then` loops make one misleading. It is display
   only: there is no expandable run header or run view, and opening an editor tab to see run state was rejected as too
   much friction. See [workflow-header-status](workflow-header-status/brief.md).
-- **Working line** — while main is idle and a step works in its card, the line above the composer names that card
+- **Working line** — while main is idle and a step works in its card, the turn activity line in the transcript names that card
   (`Working · reviewed › review · 2m 10s`), since the card can sit above main's closing reply. The name is a button
   that runs **Jump to Working Card**, which scrolls the pane to it. Any side conversation gets the same line.
 

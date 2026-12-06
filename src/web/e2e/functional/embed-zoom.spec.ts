@@ -49,7 +49,8 @@ test("preview embeds zoom into the full-app lightbox (magnifier, arrows, Escape,
   await page.keyboard.press("Escape");
   await expect(lightbox).toHaveCount(0);
 
-  await page.locator(".editor-preview").click();
+  await preview.getByRole("heading", { name: "Zoomables" }).click();
+  await expect(preview.locator(".wv-preview-block-input")).toBeFocused();
   await runCommand(page, "Zoom Embed");
   await expect(count).toHaveText("1 / 2 (←/→)");
   await page.keyboard.press("ArrowRight");

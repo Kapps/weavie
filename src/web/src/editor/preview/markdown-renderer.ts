@@ -55,15 +55,13 @@ export function createMarkdownEngine(profile: MarkdownProfile): MarkdownEngine {
 
   if (profile.safeLinksOnly) {
     markdown.validateLink = isSafeAgentLink;
-    // Escape a scheme-like leading colon in file references (hello.ts:42, C:/src/app.ts:1).
-    // The click handler decodes authored URLs before resolving their filesystem paths.
     const normalize = markdown.normalizeLink.bind(markdown);
-    markdown.normalizeLink = (url) =>
-      normalize(
-        DRIVE_PATH.test(url) || isFileLineReference(url)
-          ? url.replace(/^([^:/\\]+):/, "$1%3A")
-          : url,
-      );
+    markdown.normalizeLink = (url) => {
+      if (DRIVE_PATH.test(url)) return normalize(url.replace(":", "%3A"));
+      // A bare name like notes.ts:3 needs a relative href to survive URI scheme filtering.
+      if (!isSafeAgentLink(url) && isFileLineReference(url)) return normalize(`./${url}`);
+      return normalize(url);
+    };
   }
 
   return {

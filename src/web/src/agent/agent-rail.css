@@ -79,10 +79,11 @@ div.agent-rail-head {
 }
 
 .agent-rail-stage .agent-rail-head {
+  --rail-time-width: 8ch;
   display: grid;
   grid-template-columns: var(--icon-size-sm) clamp(90px, 15cqi, 126px) minmax(0, 1fr) fit-content(
       34%
-    ) max-content;
+    ) var(--rail-time-width);
   grid-template-areas: "toggle name outcome marks time";
   row-gap: 0;
   white-space: nowrap;
@@ -99,6 +100,7 @@ div.agent-rail-head {
 
 .agent-rail-mark {
   grid-area: marks;
+  text-align: right;
 }
 
 .agent-rail-outcome {
@@ -121,7 +123,7 @@ div.agent-rail-head {
 
 .agent-rail-stage[data-rail-state="opened"]
   :is(.agent-rail-name, .agent-rail-outcome, .agent-rail-mark) {
-  white-space: normal;
+  white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
@@ -141,15 +143,19 @@ div.agent-rail-head {
 }
 
 @container (max-width: 620px) {
+  .agent-rail-mark {
+    text-align: left;
+  }
+
   .agent-rail-stage .agent-rail-head {
-    grid-template-columns: var(--icon-size-sm) 94px minmax(0, 1fr) max-content;
+    grid-template-columns: var(--icon-size-sm) 94px minmax(0, 1fr) var(--rail-time-width);
     grid-template-areas: "toggle name outcome time" ". . marks .";
   }
 }
 
 @container (max-width: 450px) {
   .agent-rail-stage .agent-rail-head {
-    grid-template-columns: var(--icon-size-sm) minmax(0, 1fr) max-content;
+    grid-template-columns: var(--icon-size-sm) minmax(0, 1fr) var(--rail-time-width);
     grid-template-areas: "toggle name time" ". outcome outcome" ". marks marks";
   }
 }

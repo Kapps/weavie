@@ -71,6 +71,12 @@ test.describe("with folding off", () => {
       "skipped · you answered no",
     );
     await expect(stage(page, "polish").locator(".agent-rail-time")).toHaveCount(0);
+    await surface.locator(".pane-fullscreen").click();
+    const timeColumn = (name: string) =>
+      stage(page, name)
+        .locator(".agent-rail-head")
+        .evaluate((head) => getComputedStyle(head).gridTemplateColumns.split(" ").at(-1));
+    expect(await timeColumn("polish")).toBe(await timeColumn("change"));
     await expect(surface.locator(".agent-rail-row .agent-rail-name")).toHaveText([
       "rail",
       "change",
@@ -92,7 +98,7 @@ const folding = (summary: string) => `id: folding
 description: A stage that completes itself, then one that keeps working.
 stages:
   - id: draft
-    run: { prompt: 'mcp:completeStage:{"outputs":{},"summary":"${summary}"}' }
+    run: { prompt: 'mcp:completeStage:{"outputs":{},"summary":${JSON.stringify(summary)}}' }
   - id: ship
     run: { prompt: Ship it }
 `;
@@ -103,7 +109,7 @@ test("a finished stage folds to its row once the next starts, and opens on its p
 }) => {
   const surface = await createAcpSession(page, "workflow-fold");
   const summary =
-    "Traced the model warning to four saved sessions. Each time a session resumed, it replayed a stored warning even when the selected model already matched.";
+    "Traced the model warning to four saved sessions. Each time a session resumed, it replayed a stored warning even when the selected model already matched.\nThe final session resumed without replaying the warning.";
   await writeWorkflowSource(sessionWorktrees(weavie.workspace)[0]!, "folding", folding(summary));
   await workflowTool(surface, "runCommand", {
     id: "weavie.workflow.run",
@@ -123,6 +129,7 @@ test("a finished stage folds to its row once the next starts, and opens on its p
     );
   }
   const outcome = draft.locator(".agent-rail-outcome");
+  await expect(outcome).toHaveText(summary.split("\n")[0]!);
   const foldedHeight = (await outcome.boundingBox())!.height;
   expect(await outcome.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
 

@@ -40,10 +40,10 @@ const ordinal = (count: number): string =>
 const plural = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
 
 /** What a stage's row says it came to: its summary's first line, or where it stands while it has none. */
-function outcome(visit: AgentWorkflowVisitRow): string {
+function outcome(visit: AgentWorkflowVisitRow, expanded: boolean): string {
   switch (visit.state) {
     case "done":
-      return visit.summary.split("\n")[0] ?? "";
+      return expanded ? visit.summary : (visit.summary.split("\n", 1)[0] ?? "");
     case "skipped":
       return visit.reason.length > 0 ? `skipped · ${visit.reason}` : "skipped";
     case "paused":
@@ -80,7 +80,7 @@ export function AgentStageEntry(props: {
   const now = liveNow(live);
   const name = () =>
     visit().kind === "task" ? `${visit().task} · ${visit().item}` : visit().stage;
-  const description = () => outcome(visit());
+  const description = () => outcome(visit(), props.entry.railState === "opened");
   const marks = () =>
     [
       visit().pass > 1 ? `${ordinal(visit().pass)} pass` : null,

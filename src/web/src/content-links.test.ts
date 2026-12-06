@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { findContentLinks, isFileLineReference, parseFileReference } from "./content-links";
+import {
+  findContentLinks,
+  isFileLineReference,
+  isWebContentLink,
+  parseFileReference,
+} from "./content-links";
 
 describe("findContentLinks", () => {
   it("finds web, file, and forge references without overlapping them", () => {
@@ -29,6 +34,8 @@ describe("findContentLinks", () => {
     "~/.profile",
     "~/docs/note.md:12",
     "~/Makefile:3-7",
+    "~/résumé.txt:3",
+    "~/foo+bar.ts:8",
   ])("keeps the entire home-relative path %s", (path) => {
     expect(findContentLinks(`See ${path}.`, false)).toEqual([
       { start: 4, end: 4 + path.length, text: path, kind: "file" },
@@ -64,6 +71,12 @@ describe("isFileLineReference", () => {
     expect(isFileLineReference("see hello.ts:42 now")).toBe(false);
   });
 });
+
+it.each([
+  "//cdn.example.com/src/app.js",
+  "//host:8443/src/app.js:2",
+  "https://host/share/app.ts:3",
+])("keeps %s as a web link", (url) => expect(isWebContentLink(url)).toBe(true));
 
 describe("parseFileReference", () => {
   it("keeps the Windows drive colon and discards the optional column", () => {

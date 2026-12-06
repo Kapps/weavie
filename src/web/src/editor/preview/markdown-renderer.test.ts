@@ -1,5 +1,6 @@
 import MarkdownIt from "markdown-it";
 import { describe, expect, it } from "vitest";
+import { isWebContentLink, parseFileReference } from "../../content-links";
 import { createMarkdownEngine, isSafeAgentLink, taskLists } from "./markdown-renderer";
 
 describe("agent Markdown link policy", () => {
@@ -10,20 +11,24 @@ describe("agent Markdown link policy", () => {
   });
 
   it.each([
-    "/tmp/my notes.html:1",
-    "~/docs/notes.html:8",
-    "C:/my docs/notes.html:2",
-    "notes.html:3",
-  ])("preserves the filesystem target of an authored link to %s", (target) => {
+    ["/tmp/my notes.html:1", "/tmp/my notes.html", 1],
+    ["~/docs/notes.html:8", "~/docs/notes.html", 8],
+    ["C:/my docs/notes.html:2", "C:/my docs/notes.html", 2],
+    ["notes.html:3", "./notes.html", 3],
+    ["run%3A12", "run:12", undefined],
+    ["//server/share/app.ts:7", "//server/share/app.ts", 7],
+  ] as const)("keeps the authored path and line for %s", (target, file, line) => {
     const { markdown } = createMarkdownEngine({
       html: "none",
       images: "hosted",
       allowMermaid: false,
       safeLinksOnly: true,
     });
-    const html = markdown.renderInline(`[notes](<${target}>)`);
-    const href = /href="([^"]+)"/.exec(html)?.[1];
-    expect(decodeURIComponent(href!)).toBe(target);
+    const href = /href="([^"]+)"/.exec(markdown.renderInline(`[notes](<${target}>)`))![1]!;
+    expect(isWebContentLink(href)).toBe(false);
+    const reference = parseFileReference(href);
+    expect(decodeURIComponent(reference.path)).toBe(file);
+    expect(reference.line).toBe(line);
   });
 
   it("rejects executable, embedded-data, and direct file schemes", () => {

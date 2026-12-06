@@ -12,7 +12,7 @@ const PATH = String.raw`(?:[A-Za-z]:)?(?:[~.]{0,2}[\\/])?[\w.\\/@-]+\.[A-Za-z0-9
 // reference underlines as one link, and a click reveals its named first line.
 const LINE = String.raw`:(?<line>\d+)(?::\d+)?(?:-\d+(?::\d+)?)?`;
 // A home prefix identifies a file reference even when its name has no extension.
-const HOME_PATH = new RegExp(String.raw`~[\\/][\w.\\/@-]*[\w@-](?:${LINE})?`, "g");
+const HOME_PATH = new RegExp(String.raw`~[\\/][^\s\x60"'<>()[\]{},;:!?]+(?<!\.)(?:${LINE})?`, "g");
 const FILE_LINE = new RegExp(`${PATH}${LINE}`, "g");
 const TRAILING_LINE = new RegExp(`^(.*?)${LINE}$`);
 const FILE_LINE_EXACT = new RegExp(`^${PATH}${LINE}$`);
@@ -41,6 +41,12 @@ export function findContentLinks(text: string, includeRefs: boolean): ContentLin
 /** True when the value is exactly a `path:line` reference — the shape a URI parser misreads as a scheme. */
 export function isFileLineReference(value: string): boolean {
   return FILE_LINE_EXACT.test(value);
+}
+
+/** A network-path URL is a web link unless it names a UNC share file with an explicit line. */
+export function isWebContentLink(target: string): boolean {
+  if (!target.startsWith("//")) return /^https?:\/\//i.test(target);
+  return !(/^\/\/[^/?#:]+\/[^/?#:]+\/[^?#]+$/.test(target) && TRAILING_LINE.test(target));
 }
 
 /** Splits a file reference into its path and its 1-based line — undefined when the reference carries none. */

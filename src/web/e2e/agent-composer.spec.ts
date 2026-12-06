@@ -1814,6 +1814,19 @@ test.describe("ACP composer", () => {
           })),
         },
       });
+      host.publishSession(agentSession.address, "agent", "usage", {
+        state: {
+          contextWindow: { usedTokens: 34, capacityTokens: 100 },
+          limits: [{ id: "seven_day", status: "warning", usedPercent: 95, resetsAtMs: null }],
+        },
+      });
+      const circle = page.locator(".agent-usage-circle");
+      await expect(circle).toBeVisible();
+      const initialCircle = (await circle.boundingBox())!;
+      const model = (await page.locator(".agent-status-value").first().boundingBox())!;
+      expect(
+        Math.abs(initialCircle.y + initialCircle.height / 2 - (model.y + model.height / 2)),
+      ).toBeLessThanOrEqual(0.5);
       const bar = page.locator(".agent-status-scroll");
       await expect
         .poll(() => bar.evaluate((element) => element.scrollWidth - element.clientWidth))
@@ -1858,6 +1871,8 @@ test.describe("ACP composer", () => {
       await page.keyboard.press("Tab");
       await expect(last).toBeFocused();
       await expect(last).toBeInViewport({ ratio: 1 });
+      await expect(circle).toBeInViewport({ ratio: 1 });
+      expect((await circle.boundingBox())!.x).toBe(initialCircle.x);
       await page.keyboard.press("Enter");
       const option = page.getByRole("option", { name: "Plan", exact: true });
       await expect(option).toBeInViewport({ ratio: 1 });

@@ -66,17 +66,26 @@ test("zooming via the keybindings does not spawn empty toasts", async ({ page })
   await expect(line).toBeVisible();
   await line.click(); // focus the editor — the bug fired on the chord with the editor focused
 
+  const sawEmptyToast = await page.locator(".toasts").evaluateHandle((stack) => {
+    let empty = false;
+    const observer = new MutationObserver(() => {
+      empty ||= Array.from(stack.querySelectorAll(".toast-msg")).some(
+        (msg) => !msg.textContent?.trim(),
+      );
+    });
+    observer.observe(stack, { childList: true, subtree: true, characterData: true });
+    return () => {
+      observer.disconnect();
+      return empty;
+    };
+  });
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press("ControlOrMeta+="); // Increase Font Size
   }
+  await expect(line).toHaveCSS("font-size", "22px");
   await page.keyboard.press("ControlOrMeta+-"); // Decrease Font Size
+  await expect(line).toHaveCSS("font-size", "21px");
   await page.keyboard.press("ControlOrMeta+0"); // Reset Font Size (silent success)
-
-  // After the dust settles, no toast on screen may be empty: an empty `.toast-msg` (the broken box with only
-  // the ✕) is the regression. Reads every toast's message text directly rather than relying on `hasText`,
-  // which can't distinguish a message-less node from an absent one.
-  await expect(async () => {
-    const messages = await page.locator(".toast .toast-msg").allTextContents();
-    expect(messages.filter((m) => m.trim() === "")).toEqual([]);
-  }).toPass({ timeout: 3000 });
+  await expect(line).toHaveCSS("font-size", "16px");
+  expect(await sawEmptyToast.evaluate((finish) => finish())).toBe(false);
 });

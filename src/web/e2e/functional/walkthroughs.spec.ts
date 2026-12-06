@@ -6,6 +6,7 @@ import { clickPoint, openFile } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { deferredPhase, describeSample, frames, measureRender } from "../harness/render-budget";
+import { decodeTestWebSocketMessage } from "../harness/websocket-codec";
 
 // Scrolling a twelve-block walkthrough top to bottom: layout is read to mount blocks and find the current stop.
 const NOTCHES = 60;
@@ -274,6 +275,70 @@ test("a question about code sits under the line it was asked about", async ({ pa
       }),
     )
     .toBe(true);
+});
+
+test.describe("a file changes while its walkthrough source is loading", () => {
+  let sources: (() => void)[];
+  let hold: boolean;
+  let changes: string[];
+  test.use({
+    preNavigate: {
+      async run(page) {
+        sources = [];
+        changes = [];
+        hold = true;
+        await page.routeWebSocket("**/*", (socket) => {
+          const server = socket.connectToServer();
+          server.onMessage((data) => {
+            const message = JSON.parse(decodeTestWebSocketMessage(data));
+            if (hold && message.feature === "agent" && message.name === "walkthroughSource") {
+              sources.push(() => socket.send(data));
+              return;
+            }
+            socket.send(data);
+            if (message.feature === "files" && message.name === "changed") {
+              for (const change of message.payload.changes) {
+                if (change.path.endsWith("claims.ts")) changes.push(change.kind);
+              }
+            }
+          });
+        });
+      },
+    },
+  });
+
+  test("the replacement editor owns its keyboard context", async ({ page, weavie }) => {
+    const { card, worktree } = await publish(page, weavie, "walkthrough-overlap");
+    // Deletions are reported for indexed files. Publishing needs only the file on disk.
+    const search = page.locator(".tb-omnibar-input");
+    await search.click();
+    await search.fill("claims.ts");
+    await expect(page.locator(".tb-omnibar-row", { hasText: "claims.ts" })).toBeVisible();
+    await search.press("Escape");
+    const collisions: string[] = [];
+    page.on("console", (message) => {
+      if (message.text().includes("Element already has context attribute: walkthrough-editor"))
+        collisions.push(message.text());
+    });
+    await card.getByRole("button", { name: "Open", exact: true }).click();
+    await expect.poll(() => sources.length).toBeGreaterThan(0);
+    const file = join(worktree, "claims.ts");
+    await rm(file);
+    await expect.poll(() => changes).toContain("deleted");
+    const afterDelete = changes.length;
+    await writeFile(file, claims);
+    await expect.poll(() => changes.slice(afterDelete)).toContain("added");
+    hold = false;
+    for (const deliver of sources) deliver();
+
+    const block = tab(page).locator(".walkthrough-code").first();
+    await expect.poll(() => marked(block)).toBe("Math.random()}");
+    await block.locator(".view-line", { hasText: "const token" }).click();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+End");
+    await expect(page.getByRole("button", { name: "Comment on Selection" })).toBeVisible();
+    expect(collisions).toEqual([]);
+  });
 });
 
 test("a BTW card's Stop ends its turn and leaves the main conversation alone", async ({ page }) => {

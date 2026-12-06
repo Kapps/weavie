@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, type JSX, Show } from "solid-js";
 import { ContextMenu, type ContextMenuState } from "../chrome/ContextMenu";
 import { sessionMenuAt } from "../chrome/session-menu";
 import type { RailSession } from "../chrome/session-store";
-import { panelOrder, SESSION_GROUPS, sessionsIn } from "../chrome/session-summary";
+import { panelOrder, SESSION_GROUPS, sessionRowKey, sessionsIn } from "../chrome/session-summary";
 import { captureCommandRunner } from "../commands/registry";
 import { holdToOpen } from "./long-press";
 import { SessionInboxRow } from "./SessionInboxRow";
@@ -16,7 +16,7 @@ export function SessionInboxList(props: {
   const openSessionMenu = (session: RailSession, x: number, y: number): void => {
     setSessionMenu(sessionMenuAt(session, x, y, captureCommandRunner()));
   };
-  // The list owns the gesture so a catalog update rebuilding a row cannot drop a hold in progress.
+  // The list owns the gesture so a row moving between groups cannot drop a hold in progress.
   const holdRow = holdToOpen((x, y, pressed) => {
     const row = pressed instanceof Element ? pressed.closest("[data-session-id]") : null;
     if (row === null) return false;
@@ -41,18 +41,30 @@ export function SessionInboxList(props: {
         >
           <For each={SESSION_GROUPS}>
             {(group) => {
-              const members = createMemo(() => sessionsIn(group.id, ordered()));
+              const members = createMemo(
+                () =>
+                  new Map(
+                    sessionsIn(group.id, ordered()).map((session) => [
+                      sessionRowKey(session),
+                      session,
+                    ]),
+                  ),
+              );
               return (
-                <Show when={members().length > 0}>
+                <Show when={members().size > 0}>
                   <section class="session-inbox-group" aria-label={group.title}>
                     <h2 class="session-inbox-group-title ui-section-label">{group.title}</h2>
-                    <For each={members()}>
-                      {(session) => (
-                        <SessionInboxRow
-                          session={session}
-                          onOpen={props.onOpen}
-                          onManage={openSessionMenu}
-                        />
+                    <For each={[...members().keys()]}>
+                      {(key) => (
+                        <Show when={members().get(key)}>
+                          {(session) => (
+                            <SessionInboxRow
+                              session={session()}
+                              onOpen={props.onOpen}
+                              onManage={openSessionMenu}
+                            />
+                          )}
+                        </Show>
                       )}
                     </For>
                   </section>

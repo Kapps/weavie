@@ -14,6 +14,7 @@ import { isAutoscrolling } from "../chrome/middle-click-autoscroll";
 import { registerCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { onFontsChanged } from "../fonts";
+import { nextPaint } from "../next-paint";
 import { createReadingAnchor } from "./AgentPaneAnchor";
 import { createAgentPaneGesture } from "./AgentPaneGesture";
 import type { createAgentPaneLayout } from "./AgentPaneLayout";
@@ -68,6 +69,7 @@ export function createAgentPaneScroll(
   onCleanup(() => model.holdFolds(false));
   const turnNavigable = createMemo(() => !shown().turnActive && shown().agentTurnStartId !== null);
   let position = saved?.offset ?? 0;
+  let stoppingMomentum = false;
   let viewport = 0;
   let lineHeight = 0;
   // The latest reply the pin watches; one that arrives live while following starts with its top seen.
@@ -76,13 +78,13 @@ export function createAgentPaneScroll(
   let notifyOffset = (): void => {};
 
   const element = (): HTMLDivElement => body()!;
-  const anchor = createReadingAnchor(virtualizer, (id) => layout().rowOf(id));
   const maxPosition = (): number => Math.max(0, virtualizer().getTotalSize() - viewport);
   const clamped = (to: number): number => Math.max(0, Math.min(maxPosition(), to));
   const nearBottom = (): boolean => position <= Math.ceil(lineHeight * 3);
   // Where a row read from its start is placed: below the viewport top, so what came before shows above it.
   const startLine = (): number => viewport * (1 - agentDisplay().replyStartOffset);
   const startOf = (row: VirtualItem): number => clamped(row.end - startLine());
+  const anchor = createReadingAnchor(virtualizer, (id) => layout().rowOf(id), startOf);
   // The reader is moving the pane, so the pane doesn't write over them.
   const driving = (): boolean =>
     gesture.touching() || wheel.isActive() || isAutoscrolling(element());
@@ -196,6 +198,8 @@ export function createAgentPaneScroll(
 
   // A scroll the pane didn't write is the reader moving: wheel, keys, touch, scrollbar, focus, or find.
   const observed = (to: number): void => {
+    // The compositor can still report the interrupted fling after the jump placed its anchor.
+    if (stoppingMomentum) return;
     // Layout only ever clamps toward the bottom, onto the top edge; a finger's scroll toward it can't land there.
     gesture.scrolled(
       () =>
@@ -210,35 +214,31 @@ export function createAgentPaneScroll(
     updateTurnStartAbove();
   };
 
-  // A jump takes the position from any wheel or touch momentum. iOS ignores scroll writes during momentum, so
-  // scrolling is suspended for a frame to stop it, then `resume` reapplies the jump.
-  const jump = (move: () => void, resume: () => void): void => {
-    const momentum = gesture.touching();
+  // Keep overflow hidden through a paint so the compositor stops the fling before scrolling resumes.
+  const jump = (move: () => void): void => {
+    if (gesture.touching() && !stoppingMomentum) {
+      const scroller = element();
+      stoppingMomentum = true;
+      scroller.style.overflowY = "hidden";
+      void nextPaint().then(() => {
+        scroller.style.overflowY = "";
+        stoppingMomentum = false;
+        if (scroller.isConnected) place(position);
+      });
+    }
     wheel.cancel();
     gesture.reset();
     move();
-    if (!momentum) return;
-    const scroller = element();
-    scroller.style.overflowY = "hidden";
-    requestAnimationFrame(() => {
-      scroller.style.overflowY = "";
-      if (scroller.isConnected) resume();
-    });
   };
 
   const jumpToLatest = (): boolean => {
     // Asking for the latest output stops a reply already in view from pinning at its top.
     topSeen = false;
     if (following() && nearBottom()) return false;
-    jump(
-      () => {
-        setMode("following");
-        moveTo(0);
-      },
-      () => {
-        if (following()) moveTo(0);
-      },
-    );
+    jump(() => {
+      setMode("following");
+      moveTo(0);
+    });
     return true;
   };
 
@@ -251,7 +251,7 @@ export function createAgentPaneScroll(
       place(startOf(row));
       anchor.hold(row, position, true);
       notifyOffset();
-    }, keepAnchor);
+    });
   };
 
   const revealEntry = (id: string): void => {
@@ -392,7 +392,7 @@ export function createAgentPaneScroll(
       const shrunk = height < viewport;
       viewport = height;
       measureLineHeight();
-      if (resized && mode() === "reading" && !anchor.keepStart(startLine())) pickAnchor();
+      if (resized && mode() === "reading" && !anchor.placed()) pickAnchor();
       // A remount shows the transcript as the reader left it, then applies what arrived once the viewport is known.
       syncHold();
       settle(shrunk);

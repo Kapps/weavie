@@ -246,37 +246,41 @@ test("Open in Weavie on a terminal link opens in that terminal's session", async
   const { showFirst, showSecond } = await twoSessions(page, "e2e/url-terminal");
   await showFirst("click");
 
-  const screen = page.locator(
-    '.terminal-surface[data-kind="terminal:shell"] .term-host:not(.hidden) .xterm-screen',
-  );
-  await screen.click();
+  const shell = page.locator('.terminal-surface[data-kind="terminal:shell"]');
+  const host = shell.locator(".term-host:not(.hidden)");
+  const screen = host.locator(".xterm-screen");
+  await shell.locator(".shell-tab-main").click();
   await page.keyboard.type(`echo ${url}\n`);
   const cell = () =>
-    page.evaluate((needle) => {
-      for (const term of Object.values(window.__WEAVIE_TERMINALS__ ?? {})) {
-        const buffer = term.buffer.active;
-        for (let row = buffer.length - 1; row >= 0; row--) {
-          const line = buffer.getLine(row)?.translateToString(true) ?? "";
-          if (line.startsWith(needle)) {
-            return { row: row - buffer.viewportY, col: 0, cols: term.cols, rows: term.rows };
-          }
+    screen.evaluate((element, needle) => {
+      const term = Object.values(window.__WEAVIE_TERMINALS__ ?? {}).find((t) =>
+        t.element?.contains(element),
+      );
+      if (!term) return null;
+      const buffer = term.buffer.active;
+      for (let row = 0; row < term.rows; row++) {
+        if (
+          buffer
+            .getLine(buffer.viewportY + row)
+            ?.translateToString(true)
+            .startsWith(needle)
+        ) {
+          const box = element.getBoundingClientRect();
+          return {
+            x: box.x + (needle.length / 2) * (box.width / term.cols),
+            y: box.y + (row + 0.5) * (box.height / term.rows),
+          };
         }
       }
       return null;
     }, url);
   await expect.poll(cell).not.toBeNull();
   const at = await cell();
-  const box = await screen.boundingBox();
-  if (at === null || box === null) throw new Error("The echoed link is not on screen.");
-  const x = box.x + (at.col + url.length / 2) * (box.width / at.cols);
-  const y = box.y + (at.row + 0.5) * (box.height / at.rows);
+  if (at === null) throw new Error("The echoed link is not on screen.");
+  const { x, y } = at;
   await page.mouse.move(x, y);
   // xterm marks a hovered link with this class in the same step that hands its URL to the menu.
-  await expect(
-    page.locator(
-      '.terminal-surface[data-kind="terminal:shell"] .term-host:not(.hidden) .xterm-cursor-pointer',
-    ),
-  ).toHaveCount(1);
+  await expect(host.locator(".xterm-cursor-pointer")).toHaveCount(1);
   await page.mouse.click(x, y, { button: "right" });
   const item = page.locator(".context-menu-item", { hasText: "Open in Weavie" });
   await expect(item).toBeVisible();

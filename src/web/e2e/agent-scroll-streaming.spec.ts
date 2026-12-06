@@ -698,8 +698,11 @@ test.describe("touch on iOS", () => {
     // Real touch input: only the browser's own scrolling shows who took the drag.
     await establishTouchEmulation(page);
     const touch = touchSession(page);
+    // Chromium derives fling velocity from the touch timestamps. Give it a swipe at 60 Hz.
+    const frame = 1 / 60;
     const swipeDownFrom = async (text: string) => {
       const box = (await page.getByText(text, { exact: true }).boundingBox())!;
+      let timestamp = Date.now() / 1000;
       for (const [type, dy] of [
         ["touchStart", 0],
         ["touchMove", 24],
@@ -708,24 +711,40 @@ test.describe("touch on iOS", () => {
       ] as const) {
         await touch.send("Input.dispatchTouchEvent", {
           type,
+          timestamp,
           touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 + dy }],
         });
+        timestamp += frame;
       }
+      return (type: "touchCancel" | "touchEnd") =>
+        touch.send("Input.dispatchTouchEvent", { type, timestamp, touchPoints: [] });
     };
-    const end = (type: "touchCancel" | "touchEnd") =>
-      touch.send("Input.dispatchTouchEvent", { type, touchPoints: [] });
     const hint = page.locator(".mobile-command-pull");
+    const jumpDuringSwipe = async (key: "Home" | "End") => {
+      const end = await swipeDownFrom("Answer 29");
+      await expect.poll(() => fromBottom(body)).toBeGreaterThan(50);
+      await expect(hint).toHaveCount(0);
+      // Deliver the key at lift, while the compositor still owns the swipe.
+      await body.evaluate((element, key) => {
+        element.addEventListener(
+          "touchend",
+          () =>
+            element.dispatchEvent(
+              new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+            ),
+          { once: true },
+        );
+      }, key);
+      await end("touchEnd");
+      await body.evaluate(untilStill);
+    };
 
-    await swipeDownFrom("Answer 29");
-    await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeLessThan(-50);
-    await expect(hint).toHaveCount(0);
-    await end("touchEnd");
-    // Flaked 2026-11-14 08:56 UTC (https://github.com/Kapps/weavie/actions/runs/43576857190, Windows): Home during the
-    // swipe's momentum left the pane re-picking its anchor, so Prompt 0 stayed above view. Jumps now end the gesture.
-    await body.press("Home");
+    await jumpDuringSwipe("End");
+    expect(await fromBottom(body)).toBeLessThanOrEqual(1);
+    await expect(jumpToLatest(page)).toHaveCount(0);
+    await jumpDuringSwipe("Home");
     await expect(page.getByText("Prompt 0", { exact: true })).toBeInViewport();
-    await body.evaluate(untilStill);
-    await swipeDownFrom("Answer 0");
+    const end = await swipeDownFrom("Answer 0");
     await expect(hint).toHaveText("Release for commands");
     // Cancelled, so the mock host is never asked for the command.
     await end("touchCancel");

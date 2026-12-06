@@ -1,14 +1,15 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { submitAcpDraft } from "../harness/acp-session";
-import { expect, test } from "../harness/fixtures";
+import { expect } from "../harness/fixtures";
 import {
-  createWorkflowSession,
   workflowReceipt,
+  workflowTest,
   workflowTool,
   writeWorkflowSource,
 } from "../harness/workflows";
 
+const test = workflowTest("claude");
 // The harness calls tools through the composer and waits for each reply row, which folding a finished stage would hide.
 test.use({ foldWorkflowStages: false });
 
@@ -29,18 +30,9 @@ stages:
 `;
 const CONTENTS = "# Release notes\nThe release checklist is complete.\n";
 
-test.use({ inference: "workflow" });
-
 test("evidence warnings allow saving and running, and an explicit files reference removes them", async ({
-  page,
-  weavie,
+  workflow: { surface, worktree, run },
 }) => {
-  const { surface, worktree, run } = await createWorkflowSession(
-    page,
-    weavie.home,
-    weavie.workspace,
-    "claude",
-  );
   await writeFile(join(worktree, "README.md"), CONTENTS);
   const validation = await workflowTool(surface, "validateWorkflow", { text: SOURCE });
   expect(validation).toContain("Valid.");
@@ -85,15 +77,8 @@ test("evidence warnings allow saving and running, and an explicit files referenc
 });
 
 test("model if and composed paths warn, user decisions do not, and structural errors block runs", async ({
-  page,
-  weavie,
+  workflow: { surface, worktree, run },
 }) => {
-  const { surface, worktree, run } = await createWorkflowSession(
-    page,
-    weavie.home,
-    weavie.workspace,
-    "claude",
-  );
   const composed = await workflowTool(surface, "validateWorkflow", {
     text: SOURCE.replace("README.md", "{{review.directory}}/README.md"),
   });
@@ -134,10 +119,8 @@ test("model if and composed paths warn, user decisions do not, and structural er
 });
 
 test("live authoring prompt and schema describe observable decisions and advisory evidence warnings", async ({
-  page,
-  weavie,
+  workflow: { surface },
 }) => {
-  const { surface } = await createWorkflowSession(page, weavie.home, weavie.workspace, "claude");
   const guidance = await workflowTool(surface, "runPrompt", { name: "author-workflow" });
   for (const rule of [
     /observable criteria/i,

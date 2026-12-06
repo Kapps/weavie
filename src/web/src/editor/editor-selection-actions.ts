@@ -13,7 +13,6 @@ export function connectSelectionActions(connection: TextEditorConnection): () =>
   const { editor, model, session } = connection;
   const target = conversationSelections(session, undefined);
   const actions = createSelectionActions(
-    editor.getDomNode()!,
     target,
     () => null,
     () => {},

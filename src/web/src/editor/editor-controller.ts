@@ -101,6 +101,8 @@ import { SESSION_FILE_SCHEME, sessionUriHostPath } from "./session-uri-owner";
 const EDITOR_INIT_MS = 60_000;
 
 export interface EditorControllerDeps {
+  /** Captures an activation's claim to focus before its presenter starts restoring. */
+  captureFocus: (session: ClientSession) => (focus: () => void) => void;
   /** Surface a debounced save that failed to reach disk. */
   onSaveError: (message: string) => void;
   /** Surface a file that couldn't be opened (read), so a failed open errors loudly instead of a blank tab. */
@@ -293,7 +295,8 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     resolveEditorHost = resolve;
     rejectEditorHost = reject;
   });
-  void editorHostReady.catch(() => undefined);
+  // Startup reports a failed load. Drafts remain stored until an editor is available.
+  const editorForDrafts = editorHostReady.catch(() => undefined);
   const editorSessions = new Set<ClientSession>();
   const pendingReconciliations = new Set<ClientSession>();
   const pendingActivations = new WeakMap<ClientSession, Promise<unknown>>();
@@ -473,6 +476,8 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     if (tab === undefined) return Promise.resolve(undefined);
     deps.onCurrentFileChanged(isFileTab(tab.entry) ? tab.entry.path : null);
     const signal = navigation.signal(session);
+    const focus = !("focus" in result.placement) || result.placement.focus !== false;
+    const completeFocus = focus ? deps.captureFocus(session) : undefined;
     return trackActivation(
       session,
       signal,
@@ -480,15 +485,18 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         const presenter = await tab.wait(signal);
         const validity = AbortSignal.any([signal, presenter.signal]);
         validity.throwIfAborted();
+        const focusPresenter = () => {
+          if (!evaluateWhen("omnibarOpen")) completeFocus?.(() => presenter.focus());
+        };
+        // A mounted preview owns focus before Monaco replaces the input beneath it.
+        if (!presenter.text) focusPresenter();
         await presenter.restore(result.placement, validity);
         validity.throwIfAborted();
         // The review bar belongs to the editor only while the tab shows it.
         inlineDiff?.refreshPresentation();
         const location = captureLocation(tab);
         if (location !== undefined) navigation.record(session, location);
-        // An activation can land long after it began; the keyboard stays with a palette opened meanwhile.
-        const focus = !("focus" in result.placement) || result.placement.focus !== false;
-        if (focus && !evaluateWhen("omnibarOpen")) presenter.focus();
+        if (presenter.text) focusPresenter();
         return editorContexts.forTab(tab);
       })(),
     );
@@ -740,7 +748,6 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         host = created;
         for (const session of editorSessions) {
           reconcileOpenFiles(session);
-          void created.restoreEdits(session);
         }
         window.addEventListener("pagehide", () => {
           for (const session of editorSessions) {
@@ -1412,6 +1419,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       reviews.overviewFor(session).files.map((file) => file.summary().path),
     );
     editorSessions.add(session);
+    let restoringEdits = Promise.resolve();
     const editor = session.feature("editor");
     const review = session.feature("review");
     const files = session.feature("files");
@@ -1501,7 +1509,13 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
           reviews.restore(session, restored.session.review);
         }
         if (restored !== null) {
-          void host?.restoreEdits(session);
+          // A reconnect can replay the session while its previous sync is still saving the draft.
+          restoringEdits = restoringEdits
+            .then(async () => {
+              const ready = await editorForDrafts;
+              if (editorSessions.has(session)) await ready?.restoreEdits(session);
+            })
+            .catch((error: unknown) => session.connection.reportError(error));
         }
         if (restored !== null && editorMounted && isSelected(session)) {
           void rebindSession(session, "restore the editor session");

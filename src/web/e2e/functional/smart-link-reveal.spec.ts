@@ -11,6 +11,24 @@ import { expect, test } from "../harness/fixtures";
 // sees: canvas link click → reveal-file → recovery → open-file / focus-omnibar → omnibar preload+selection.
 
 test.use({
+  workspaceSeed: {
+    async run(workspace) {
+      // Suffix links resolve through the workspace index, so seed their targets before it loads.
+      const src = join(workspace, "src");
+      await mkdir(join(src, "services"), { recursive: true });
+      await writeFile(
+        join(src, "services", "payment.ts"),
+        Array.from({ length: 10 }, (_, i) => `export const line${i + 1} = ${i + 1};`).join("\n"),
+      );
+      for (const dir of ["client", "server"]) {
+        await mkdir(join(src, dir), { recursive: true });
+        await writeFile(
+          join(src, dir, "config.ts"),
+          `// ${dir} config\n// settings\nexport const ${dir} = 1;\n`,
+        );
+      }
+    },
+  },
   fakeScript: {
     // Short lines: the claude pane is ~50 cols, and a soft-wrapped link can't be clicked as one row.
     steps: [
@@ -69,12 +87,6 @@ test("a link missing its leading folders opens the unique suffix match at its li
   page,
   weavie,
 }) => {
-  // The workspace file the link under-specifies: `services/payment.ts` for src/services/payment.ts.
-  await mkdir(join(weavie.workspace, "src", "services"), { recursive: true });
-  await writeFile(
-    join(weavie.workspace, "src", "services", "payment.ts"),
-    Array.from({ length: 10 }, (_, i) => `export const line${i + 1} = ${i + 1};`).join("\n"),
-  );
   await awaitEditorReady(page);
   await showClaudeLinks(weavie.workspace);
 
@@ -88,13 +100,6 @@ test("an ambiguous bare filename opens Go-to-File preloaded with the term and li
   page,
   weavie,
 }) => {
-  for (const dir of ["client", "server"]) {
-    await mkdir(join(weavie.workspace, "src", dir), { recursive: true });
-    await writeFile(
-      join(weavie.workspace, "src", dir, "config.ts"),
-      `// ${dir} config\n// settings\nexport const ${dir} = 1;\n`,
-    );
-  }
   await awaitEditorReady(page);
   await showClaudeLinks(weavie.workspace);
 

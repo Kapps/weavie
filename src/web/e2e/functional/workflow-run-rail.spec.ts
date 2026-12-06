@@ -57,7 +57,7 @@ test.describe("with folding off", () => {
       outputs: { kind: "bug" },
       summary: "Changed the thing.\nIn detail.",
     });
-    await answerWorkflow(surface, weavie.home, "no", "");
+    await answerWorkflow(surface, "no", "");
 
     await expect(stage(page, "ship")).toHaveAttribute("data-rail-state", "live");
     await expect(stage(page, "change")).toHaveAttribute("data-visit-state", "done");

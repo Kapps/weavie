@@ -75,11 +75,11 @@ stages:
   await expect(mainRows.filter({ hasText: "echo: main remains usable" })).toHaveCount(1);
 
   // A revision continues the same visit in the same conversation.
-  await answerWorkflow(surface, weavie.home, "revise", "Include shutdown");
+  await answerWorkflow(surface, "revise", "Include shutdown");
   await expect(completed).toHaveCount(2);
   await expect(review).toHaveCount(1);
   await expect(run).toHaveAttribute("title", /needs your answer/);
-  await answerWorkflow(surface, weavie.home, "approve", "");
+  await answerWorkflow(surface, "approve", "");
   await expect(
     mainRows.filter({ hasText: "echo: Publish after cancellation checked" }),
   ).toHaveCount(1);
@@ -88,7 +88,7 @@ stages:
       outputs: {},
       summary: "Published after review",
     });
-    await answerWorkflow(surface, weavie.home, choice, "");
+    await answerWorkflow(surface, choice, "");
   };
 
   // Returning to the stage is its second pass, its rows under its own row.
@@ -106,7 +106,7 @@ stages:
     "completeStage: Complete. The main conversation receives the result",
   );
   await expect(run).toHaveAttribute("title", /needs your answer/);
-  await answerWorkflow(surface, weavie.home, "approve", "");
+  await answerWorkflow(surface, "approve", "");
   await expect(mainRows.last()).toContainText("echo: Publish after cancellation checked");
   await publish("finish");
   await expect(run.locator(".pane-run-label")).toHaveText("done");

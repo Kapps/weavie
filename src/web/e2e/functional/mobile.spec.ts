@@ -380,12 +380,15 @@ test.describe("re-suggesting a branch", () => {
 });
 
 test.describe("failed branch inference", () => {
-  test.use({ inference: "failure", automaticInference: true });
+  test.use({
+    inference: "failure",
+    automaticInference: true,
+    // Terminal Claude needs a role-free workflow in the catalog to request a suggestion.
+    workspaceSeed: { run: offerTinyWorkflow },
+  });
 
-  test("leaves the branch blank and requires manual input", async ({ page, weavie }) => {
+  test("leaves the branch blank and requires manual input", async ({ page }) => {
     const inbox = page.locator(".session-inbox");
-    // Terminal Claude can start no built-in workflow, so the suggestion has this one to fail over.
-    await offerTinyWorkflow(weavie.workspace);
     await inbox.getByRole("combobox", { name: "Agent provider" }).selectOption("claude");
     await inbox.getByRole("textbox", { name: "Prompt for a new session" }).fill(NAMEABLE_DRAFT);
 
@@ -1184,10 +1187,13 @@ test.describe("compact session status groups", () => {
     await expect(headings).toHaveText(["Needs you", "Working", "Idle", "Parked"]);
     await expect(titles("Needs you")).toHaveText(["status approval"]);
 
+    const parkedActions = parked.getByRole("button", { name: /^Manage / });
+    await parkedActions.focus();
     await writeFile(join(firstWorking, "release-hold"), "");
     await expect(headings).toHaveText(["Needs you", "Working", "Finished", "Idle", "Parked"]);
     await expect(titles("Working")).toHaveText(["status second"]);
     await expect(titles("Finished")).toHaveText(["status first"]);
+    await expect(parkedActions).toBeFocused();
 
     await group("Finished").locator(".session-inbox-open").click();
     await expect(inbox).toBeHidden();
@@ -1210,8 +1216,10 @@ test("a compact session row manages its session from a hold and its actions butt
   page,
 }) => {
   const inbox = page.locator(".session-inbox");
-  const rowSelector = ".session-inbox .session-inbox-row";
-  const row = page.locator(rowSelector).first();
+  const row = inbox.locator(".session-inbox-row");
+  const idleRow = inbox
+    .getByRole("region", { name: "Idle", exact: true })
+    .locator(".session-inbox-row");
   const menu = page.locator(".context-menu");
   const manage = row.getByRole("button", { name: /^Manage / });
   const dismissSessionNotice = (text: string) =>
@@ -1219,22 +1227,21 @@ test("a compact session row manages its session from a hold and its actions butt
       .locator(".toast", { hasText: text })
       .getByRole("button", { name: "Dismiss", exact: true })
       .click();
-  await expect(row).toBeVisible();
+  // The startup session moves from Working to Idle, which mounts its row in a different group.
+  await expect(idleRow).toBeVisible();
 
   const touch = touchSession(page);
   const startTouch = async () => {
     await row.scrollIntoViewIfNeeded();
-    // Query and measure together: catalog updates replace rows, and each gesture can move the list.
-    const point = await page.evaluate((selector) => {
-      const element = document.querySelector(selector);
-      if (element === null) throw new Error("No session row to touch");
+    // Measure for each gesture because scrolling the list can move the touch target.
+    const point = await row.evaluate((element) => {
       const bounds = element.getBoundingClientRect();
       const point = { x: bounds.x + 60, y: bounds.y + bounds.height / 2 };
       if (!element.contains(document.elementFromPoint(point.x, point.y))) {
         throw new Error(`Session row touch point is obstructed: ${JSON.stringify(point)}`);
       }
       return point;
-    }, rowSelector);
+    });
     await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
     return point;
   };
@@ -1294,6 +1301,7 @@ test("a compact session row manages its session from a hold and its actions butt
     "Delete…",
   ]);
   await menu.locator(".context-menu-item", { hasText: "Load session" }).click();
+  await expect(idleRow).toBeVisible();
   await expect(row.locator(".session-status")).not.toHaveClass(/\bstatus-unloaded\b/);
   await dismissSessionNotice("Loaded session");
 

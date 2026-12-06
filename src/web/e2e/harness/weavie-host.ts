@@ -51,7 +51,7 @@ export async function restartAndReconnect(page: Page, weavie: HeadlessHost): Pro
 }
 
 export interface WorkspaceSeed {
-  run(workspace: string): Promise<void>;
+  run(workspace: string, host: Pick<FakeScaffold, "home" | "env">): Promise<void>;
 }
 
 export interface LaunchOptions {
@@ -305,7 +305,7 @@ export async function prepareFake(options: LaunchOptions): Promise<FakeScaffold>
     cleanup: () => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
   };
   try {
-    if (options.workspaceSeed !== null) await options.workspaceSeed.run(workspace);
+    if (options.workspaceSeed !== null) await options.workspaceSeed.run(workspace, scaffold);
     return scaffold;
   } catch (error) {
     await scaffold.cleanup();

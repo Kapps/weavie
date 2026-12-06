@@ -75,7 +75,7 @@ public sealed record WorkflowVisit {
 	/// <summary>The summary the agent gave when it completed the stage, or empty.</summary>
 	public required string Summary { get; init; }
 
-	/// <summary>Why the run paused in it, or empty.</summary>
+	/// <summary>Why the run paused in it, who said no to it when its <c>if</c> skipped it, or empty.</summary>
 	public required string Reason { get; init; }
 
 	/// <summary>The role the stage ran under, or <see langword="null"/> for the session's own agent.</summary>

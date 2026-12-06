@@ -45,7 +45,7 @@ function outcome(visit: AgentWorkflowVisitRow): string {
     case "done":
       return visit.summary.split("\n")[0] ?? "";
     case "skipped":
-      return "skipped";
+      return visit.reason.length > 0 ? `skipped · ${visit.reason}` : "skipped";
     case "paused":
       return visit.reason;
     case "asking":

@@ -7,6 +7,8 @@ const runRow = "workflow-run";
 const visitRow = "workflow-visit";
 const runEndRow = "workflow-run-end";
 
+const leaf = (visit: { kind: string }): boolean => visit.kind === "work" || visit.kind === "task";
+
 /** A visit's key across runs: its run, then its number. */
 export const visitKey = (run: string, visit: number): string => `${run}/${visit}`;
 
@@ -19,17 +21,18 @@ export function isWorkflowPrompt(message: AgentPaneUpdate): boolean {
 }
 
 /**
- * One conversation's workflow rail as the transcript walks it: the run's title and each stage's row where it is first
- * reached, and which stage visit each turn belongs to. A stage in this conversation owns the turns from its own turn to
- * the next stage's or the run's end; one in another conversation ends that span once the turn under way completes.
+ * One conversation's workflow rail as the transcript walks it in journal order: the run's title and each stage's row
+ * where it is first reached, and the span every row falls in. A stage in this conversation owns every row from its own
+ * turn to the next stage's or the run's end; a boundary inside a turn waits for the turn's end, so a turn is never split.
+ * Rows are owned by where they fall, not by what they are, so a new kind of row folds with its stage by construction.
  */
 export class AgentWorkflowExtents {
   private readonly runs = new Map<string, AgentPaneUpdate>();
   private readonly visits = new Map<string, AgentPaneUpdate>();
   private readonly shown = new Set<string>();
-  private readonly turnVisits = new Map<string, string>();
   private readonly stages = new Map<string, AgentTranscriptEntry>();
-  private current: string | null = null;
+  /** The visit (`run/visit`) whose span the walk is in, or null outside every stage. */
+  span: string | null = null;
   // Rows reached during a turn, shown once it completes so they never split its prompt from its reply.
   private waiting: AgentPaneUpdate[] = [];
   private endsWithTurn = false;
@@ -63,7 +66,7 @@ export class AgentWorkflowExtents {
     return this.claimed.has(message);
   }
 
-  /** The rows `message` reaches first: its run's title, then its stage's; and the span it opens, ends or extends. */
+  /** The rows `message` reaches before its own: its run's title, then its stage's; and the span it opens or ends. */
   enter(message: AgentPaneUpdate, sequence: number): AgentTranscriptEntry[] {
     const opened: AgentTranscriptEntry[] = [];
     const origin = message.origin?.kind === "workflow" ? message.origin : null;
@@ -71,12 +74,11 @@ export class AgentWorkflowExtents {
       this.title(origin.run, sequence, opened);
       const key = origin.visit > 0 ? visitKey(origin.run, origin.visit) : null;
       if (origin.purpose === "stage" && key !== null) this.stage(key, sequence, opened);
-      this.current = origin.purpose === "summary" || origin.purpose === "notice" ? null : key;
-      this.endsWithTurn = false;
-      // The run's own turn belongs to its visit, though the turn's start row came first and was given the one before.
-      const turnKey = paneTurnIdentity(message);
-      if (turnKey !== null && this.current !== null) this.turnVisits.set(turnKey, this.current);
-      else if (turnKey !== null) this.turnVisits.delete(turnKey);
+      this.span = origin.purpose === "summary" || origin.purpose === "notice" ? null : key;
+      // A question asked here about a stage that works elsewhere owns only its own turn here.
+      const asked = key === null ? null : (this.visits.get(key)?.visit ?? null);
+      this.endsWithTurn =
+        origin.purpose === "question" && asked !== null && asked.ownConversation && leaf(asked);
     } else if (
       (message.type === runRow && message.run) ||
       (message.type === visitRow && message.visit)
@@ -84,43 +86,14 @@ export class AgentWorkflowExtents {
       if (this.inTurn) this.waiting.push(message);
       else this.reach(message, sequence, opened);
     }
-    // Another stage reached here, before or without its own turn in this conversation, or the run's end, ends the span
-    // at the end of the turn under way.
+    // Another stage reached here, before or without its own turn in this conversation, or the run's end, ends the span.
     const visit = message.type === visitRow ? message.visit : undefined;
     if (
-      (visit &&
-        (visit.kind === "work" || visit.kind === "task") &&
-        visitKey(visit.run, visit.id) !== this.current) ||
-      (message.type === runEndRow && this.current?.startsWith(`${message.run?.id}/`))
+      (visit && leaf(visit) && visitKey(visit.run, visit.id) !== this.span) ||
+      (message.type === runEndRow && this.span?.startsWith(`${message.run?.id}/`))
     ) {
       if (this.inTurn) this.endsWithTurn = true;
-      else this.current = null;
-    }
-    this.turn(message);
-    if (!this.inTurn) {
-      for (const row of this.waiting) this.reach(row, sequence, opened);
-      this.waiting = [];
-    }
-    return opened;
-  }
-
-  /** Gives a row that is in no turn, such as the agent's process failing, to the stage whose span it falls in. */
-  place(row: AgentTranscriptEntry): void {
-    if (row.turnKey === undefined && this.current !== null) row.visit = this.current;
-  }
-
-  private reach(row: AgentPaneUpdate, sequence: number, opened: AgentTranscriptEntry[]): void {
-    this.title(row.run?.id ?? row.visit!.run, sequence, opened);
-    if (row.visit) this.stage(visitKey(row.visit.run, row.visit.id), sequence, opened);
-  }
-
-  private turn(message: AgentPaneUpdate): void {
-    const turnKey = paneTurnIdentity(message);
-    if (message.type === "turn-completed") {
-      this.inTurn = false;
-      if (this.endsWithTurn) this.current = null;
-      this.endsWithTurn = false;
-      return;
+      else this.span = null;
     }
     if (
       message.type === "turn-started" ||
@@ -128,8 +101,46 @@ export class AgentWorkflowExtents {
       message.type === "user-command"
     )
       this.inTurn = true;
-    if (turnKey !== null && this.current !== null && !this.turnVisits.has(turnKey))
-      this.turnVisits.set(turnKey, this.current);
+    return opened;
+  }
+
+  /** The rows `message` reaches after its own: at a turn's end, the boundary and the rows it held back. */
+  after(message: AgentPaneUpdate, sequence: number): AgentTranscriptEntry[] {
+    if (message.type !== "turn-completed") return [];
+    this.inTurn = false;
+    if (this.endsWithTurn) this.span = null;
+    this.endsWithTurn = false;
+    const opened: AgentTranscriptEntry[] = [];
+    for (const row of this.waiting) this.reach(row, sequence, opened);
+    this.waiting = [];
+    return opened;
+  }
+
+  /** Puts `row` in the span the walk is in; a BTW card is the user's own aside, so it belongs to no stage. */
+  own(row: AgentTranscriptEntry): void {
+    if (this.span === null || row.kind === "stage" || row.kind === "run" || row.kind === "aside")
+      return;
+    row.visit = this.span;
+  }
+
+  /** Counts `message` on the row of the stage whose span it falls in when it is the user's own words. */
+  heard(message: AgentPaneUpdate): void {
+    const stage = this.span === null ? undefined : this.stages.get(this.span);
+    if (stage !== undefined && isUserWords(message)) stage.fromYou! += 1;
+  }
+
+  /** Counts on each stage's row the findings pinned in its span. */
+  finish(entries: readonly AgentTranscriptEntry[]): void {
+    for (const item of entries) {
+      const stage = item.visit === undefined ? undefined : this.stages.get(item.visit);
+      if (stage !== undefined && item.kind === "findings")
+        stage.findingCount! += item.findingRows?.length ?? 0;
+    }
+  }
+
+  private reach(row: AgentPaneUpdate, sequence: number, opened: AgentTranscriptEntry[]): void {
+    this.title(row.run?.id ?? row.visit!.run, sequence, opened);
+    if (row.visit) this.stage(visitKey(row.visit.run, row.visit.id), sequence, opened);
   }
 
   private title(run: string, sequence: number, opened: AgentTranscriptEntry[]): void {
@@ -166,25 +177,6 @@ export class AgentWorkflowExtents {
     };
     this.stages.set(key, stage);
     opened.push(stage);
-  }
-
-  /** Marks each entry with the visit its turn belongs to, and counts on each stage's row what the user said and pinned there. */
-  stamp(entries: readonly AgentTranscriptEntry[], messages: readonly AgentPaneUpdate[]): void {
-    if (this.turnVisits.size === 0) return;
-    for (const item of entries) {
-      const visit = item.turnKey === undefined ? undefined : this.turnVisits.get(item.turnKey);
-      if (visit === undefined || item.kind === "stage" || item.kind === "run") continue;
-      item.visit = visit;
-      const stage = this.stages.get(visit);
-      if (stage !== undefined && item.kind === "findings")
-        stage.findingCount! += item.findingRows?.length ?? 0;
-    }
-    for (const message of messages) {
-      const turnKey = paneTurnIdentity(message);
-      const stage =
-        turnKey === null ? undefined : this.stages.get(this.turnVisits.get(turnKey) ?? "");
-      if (stage !== undefined && isUserWords(message)) stage.fromYou! += 1;
-    }
   }
 }
 

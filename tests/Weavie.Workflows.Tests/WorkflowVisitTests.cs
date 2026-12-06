@@ -155,6 +155,8 @@ public sealed class WorkflowVisitTests {
 			(12, 0, "approve", WorkflowVisitKind.Work, 0, "", 1, WorkflowVisitState.Running, ""),
 		], run.Visits.Select(v => (v.Id, v.Parent, v.Stage, v.Kind, v.Task, v.Item, v.Pass, v.State, v.Summary)));
 		Assert.Equal([true, false, true, false], run.Visits.Skip(5).Take(4).Select(v => v.OwnConversation));
+		// The decision model said no to the video, and the row says who did.
+		Assert.Equal("Host decided no", run.Visits[10].Reason);
 	}
 
 	[Fact]

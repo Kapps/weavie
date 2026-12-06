@@ -88,13 +88,17 @@ with a stage in the session's conversation, and a `/clear` with a stage in its o
 
 - R4.1 A stage that runs in main owns main's rows from its stage kickoff to the next boundary: a later stage kickoff
   in main, the first row of a visit that has no kickoff in main, a summary or notice kickoff, or the end of the run.
-  A boundary inside a turn moves to that turn's end.
+  A boundary inside a turn moves to that turn's end, after any row the turn's end itself reports.
 - R4.2 A stage that runs in its own conversation owns that conversation's rows from its kickoff to the next kickoff
   there. Main rows during it belong to no stage.
 - R4.3 Workflow-origin prompt rows are never drawn as prompts.
 - R4.4 A user message inside a main stage's extent belongs to that stage. The count of such messages is the row's
   `N from you` mark.
 - R4.5 Findings pinned inside an extent belong to the stage; the row shows `N findings`. BTW cards belong to no stage.
+- R4.6 A row belongs to a stage by where it falls as the journal is read in order, whatever kind of row it is: tools,
+  replies, thoughts, errors, warnings, cards and the grouped work line alike. It keeps that stage when a later step
+  moves it for display, such as a pending approval drawn last, and no grouped work line spans two stages.
+- R4.7 A question asked in main about a stage that works in its own conversation owns only its own turn in main.
 
 Acceptance: vitest over recorded event sequences: a continue stage with a mid-stage user message, a fresh stage with a
 user message in main during it, a reused conversation split across two visits, and a boundary landing mid-turn.
@@ -105,7 +109,8 @@ user message in main during it, a reused conversation split across two visits, a
 - R5.2 Title row: workflow id, state (running, needs you, paused, stopped, finished) and elapsed time.
 - R5.3 Finished visit row: stage id, first line of its summary, duration. Marks, when they apply: `2nd pass` (pass
   number above one), the role when the stage ran under a role, `N from you`, `N findings`.
-- R5.4 A skipped stage is a row reading `skipped`. It cannot be opened.
+- R5.4 A skipped stage is a row reading `skipped` and who said no (`skipped · you answered no`). It opens only when it
+  holds rows, such as the question and answer that skipped it.
 - R5.5 A group, task list or task is a row. While it is open its children are indented one step under it. When it
   finishes it is one row whose outcome is its last child's.
 - R5.6 The current stage is a highlighted row. Its rows follow it at full width with no panel. A stage that is asking,

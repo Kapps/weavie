@@ -57,7 +57,8 @@ export function projectAgentTranscript(
   let previousTurnKey: string | null = null;
   let hasPreviousTurn = false;
 
-  for (const source of messages) {
+  let span: string | null = null;
+  const walk = (source: AgentPaneUpdate): void => {
     const message = isAgentPaneDelta(source)
       ? {
           ...source,
@@ -65,19 +66,25 @@ export function projectAgentTranscript(
           type: source.type === "agent-message-delta" ? "item-completed" : "item-started",
         }
       : source;
+    // The run's own rows are reached before the message, outside every span.
     const reached = rail.enter(message, sequence);
     if (reached.length > 0) {
       segments.boundary();
       entries.push(...reached);
       sequence += 1;
     }
-    if (message.type === "reply-card" || rail.claims(message)) continue;
+    // Work in a new span is a group of its own, so a group never holds two stages' work.
+    if (rail.span !== span) segments.boundary();
+    span = rail.span;
+    rail.heard(message);
+    if (message.type === "reply-card" || rail.claims(message)) return;
     const card = cards.get(message);
-    if (card?.kind === "subagent") continue;
+    if (card?.kind === "subagent") return;
     if (card !== undefined) {
+      rail.own(card);
       entries.push(card);
       sequence += 1;
-      continue;
+      return;
     }
     const turnKey: string | null =
       hasPreviousTurn && message.threadId === previousThreadId && message.turnId === previousTurnId
@@ -115,20 +122,21 @@ export function projectAgentTranscript(
     if (isWorkflowPrompt(message)) {
       segments.boundary();
       activeTurn = message.turnId ?? `turn-${sequence}`;
-      continue;
+      return;
     }
     const shown = blocks.take(message, sequence);
     if (shown !== null) {
+      for (const row of shown) rail.own(row);
       entries.push(...shown);
       sequence += 1;
-      continue;
+      return;
     }
 
     // Work after the user speaks or the turn ends is a group of its own.
     if (isUserInput(message) || message.type === "turn-completed") segments.boundary();
     const durable = durableEntry(message, resolved, reportedTurnErrors, sequence);
     if (durable !== null) {
-      rail.place(durable);
+      rail.own(durable);
       if (workInOrder && (durable.kind === "thought" || durable.tone === "assistant"))
         segments.boundary();
       if (startsTurn) {
@@ -147,14 +155,16 @@ export function projectAgentTranscript(
         activeTurn = message.turnId ?? `turn-${sequence}`;
       }
       sequence += 1;
-      continue;
+      return;
     }
 
     if (!isAgentActivity(message)) {
-      continue;
+      return;
     }
 
+    const known = segments.find(message, activeTurn);
     const segment = segments.add(message, activeTurn);
+    if (known === undefined) rail.own(segment.entry);
     // A new step puts its group after every entry that preceded the step.
     if (segment.projection.starts(message) && entries.at(-1) !== segment.entry) {
       const at = entries.lastIndexOf(segment.entry);
@@ -162,14 +172,22 @@ export function projectAgentTranscript(
       entries.push(segment.entry);
     }
     segments.upsert(segment, message);
+  };
+  for (const source of messages) {
+    walk(source);
+    const closed = rail.after(source, sequence);
+    if (closed.length > 0) {
+      segments.boundary();
+      entries.push(...closed);
+      sequence += 1;
+    }
   }
-
   for (const { entry, projection } of segments.groups.values()) {
     Object.assign(entry, projection.summary(), { detailCount: projection.count });
   }
 
   const projected = collapseEditLocations(entries);
-  rail.stamp(projected, messages);
+  rail.finish(projected);
   return { segments, entries: projected };
 }
 

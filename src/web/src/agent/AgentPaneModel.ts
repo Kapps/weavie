@@ -510,7 +510,8 @@ export function createAgentPaneModel(
       }
       return undefined;
     },
-    cards: () => expandedCards(main.transcript()),
+    // The strip lists the cards the reader can see, so none from a folded stage.
+    cards: () => expandedCards(transcript()),
     setHistoryComplete(complete) {
       batch(() => {
         setHistoryComplete(complete);

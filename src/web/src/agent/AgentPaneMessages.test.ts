@@ -1418,6 +1418,126 @@ describe("toAgentTranscript", () => {
       );
     });
 
+    describe("owns rows by where they fall in the journal", () => {
+      const owners = (messages: unknown[]) =>
+        projectAgentTranscript(messages as AgentPaneUpdate[], new Map(), false)
+          .entries.filter((entry) => entry.kind !== "stage" && entry.kind !== "run")
+          .map((entry) => [
+            entry.kind === "activity" ? "work" : (entry.text ?? entry.kind),
+            entry.visit,
+          ]);
+      const tool = (turnId: string, itemId: string, type = "item-completed") => ({
+        type,
+        providerId: "acp",
+        turnId,
+        itemId,
+        itemType: "tool",
+        category: "execute",
+        summary: "ls",
+        status: type === "item-completed" ? "completed" : "inProgress",
+      });
+
+      it("keeps the error a turn's end reports in the stage that turn belonged to", () => {
+        expect(
+          owners([
+            run(),
+            visit(1, "change"),
+            kickoff("1", 1),
+            visit(2, "ship"),
+            {
+              type: "turn-completed",
+              providerId: "acp",
+              turnId: "1",
+              status: "failed",
+              text: "agent crashed",
+            },
+            { type: "user-message", providerId: "acp", turnId: "2", itemId: "u2", text: "later" },
+          ]),
+        ).toEqual([
+          ["agent crashed", "r-1/1"],
+          ["later", undefined],
+        ]);
+      });
+
+      it("keeps a tool that completes after the stage moved on in the stage it started in", () => {
+        expect(
+          owners([
+            run(),
+            visit(1, "change"),
+            kickoff("1", 1),
+            tool("1", "t1", "item-started"),
+            done("1"),
+            visit(2, "ship"),
+            kickoff("2", 2),
+            tool("1", "t1"),
+            tool("2", "t2"),
+          ]),
+        ).toEqual([
+          ["work", "r-1/1"],
+          ["work", "r-1/2"],
+        ]);
+      });
+
+      it("leaves a BTW card asked inside a stage to no stage, and a dashboard card to the stage", () => {
+        const card = (kind: "aside" | "dashboard") => ({
+          id: kind,
+          kind,
+          label: kind,
+          tone: "system" as const,
+          actionMessage: null,
+          detailCount: 0,
+          details: [],
+          status: null,
+          streaming: false,
+          summary: null,
+          text: kind,
+        });
+        const btw = { type: "side-conversation-started", providerId: "acp", conversationId: "b" };
+        const board = { type: "item-completed", providerId: "acp", turnId: "1", itemId: "d" };
+        const messages = [
+          run(),
+          visit(1, "change"),
+          kickoff("1", 1),
+          btw,
+          board,
+        ] as AgentPaneUpdate[];
+        const cards = new Map([
+          [messages[3]!, card("aside")],
+          [messages[4]!, card("dashboard")],
+        ]);
+        expect(
+          projectAgentTranscript(messages, cards, false)
+            .entries.filter((entry) => entry.kind === "aside" || entry.kind === "dashboard")
+            .map((entry) => [entry.kind, entry.visit]),
+        ).toEqual([
+          ["aside", undefined],
+          ["dashboard", "r-1/1"],
+        ]);
+      });
+
+      it("gives a question about a stage that works elsewhere only its own turn here", () => {
+        expect(
+          owners([
+            run(),
+            visit(1, "review", true, "asking"),
+            kickoff("1", 1, "question"),
+            reply("1", "Review it?"),
+            done("1"),
+            {
+              type: "user-message",
+              providerId: "acp",
+              turnId: "2",
+              itemId: "u2",
+              text: "meanwhile",
+            },
+          ]),
+        ).toEqual([
+          ["Review it?", "r-1/1"],
+          ["meanwhile", undefined],
+        ]);
+      });
+    });
+
     it("ends a stage's span when a stage is reached that has no turn here, like one its if skips", () => {
       const entries = toAgentTranscript([
         run(),

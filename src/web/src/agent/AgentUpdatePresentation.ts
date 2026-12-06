@@ -49,10 +49,16 @@ export function presentUpdates(
   let start = 0;
   let turn: string | undefined;
   let prompt: string | undefined;
+  let stage: string | undefined;
   for (let index = 0; index <= source.entries.length; index++) {
     const entry = source.entries[index];
-    const boundary = entry?.turnKey !== undefined && turn !== undefined && entry.turnKey !== turn;
+    // A workflow stage's span is a boundary too, so one line never holds two stages' work.
+    const boundary =
+      entry !== undefined &&
+      ((entry.turnKey !== undefined && turn !== undefined && entry.turnKey !== turn) ||
+        entry.visit !== stage);
     if (entry?.turnKey !== undefined) turn = entry.turnKey;
+    if (entry !== undefined) stage = entry.visit;
     const promptRow = entry?.tone === "user" && entry.steer !== true ? entry : null;
     if (entry !== undefined && promptRow === null && !boundary) continue;
     const span = source.entries.slice(start, index);
@@ -145,8 +151,8 @@ function workLine(
   open: boolean,
 ): AgentTranscriptEntry {
   const latest = work.at(-1)!;
-  // The work is one turn's, so the line belongs to that turn's workflow stage and folds with it.
-  const visit = work.find((entry) => entry.visit !== undefined)?.visit;
+  // Its work is all in one stage's span, so the line is in that span too and folds with it.
+  const visit = latest.visit;
   return {
     id: line.id,
     ...(visit === undefined ? {} : { visit }),

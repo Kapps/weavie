@@ -12,7 +12,7 @@ internal sealed partial class WorkflowTransitions {
 			throw new WorkflowException($"\"{choice}\" isn't an answer to this question; answer one of {string.Join(", ", run.Asked.Choices)}.");
 		}
 
-		return Route(run with { Frames = [.. run.Frames.Select(frame => frame with { Streaks = [] })] }, choice, $"The user answered \"{choice}\"", feedback);
+		return Route(run with { Frames = [.. run.Frames.Select(frame => frame with { Streaks = [] })] }, choice, true, feedback);
 	}
 
 	/// <summary>The model's answer to the decision in flight (or why there is none).</summary>
@@ -52,11 +52,12 @@ internal sealed partial class WorkflowTransitions {
 			};
 		}
 
-		return Route(run, choice, $"{environment.Words.Host} decided \"{choice}\"", "");
+		return Route(run, choice, false, "");
 	}
 
 	// Where an answer leads. Back to a stage with work reopens it with a short turn; anywhere else enters that stage.
-	private WorkflowStep Route(WorkflowRun run, string choice, string answered, string feedback) {
+	private WorkflowStep Route(WorkflowRun run, string choice, bool byUser, string feedback) {
+		string answered = byUser ? $"The user answered \"{choice}\"" : $"{environment.Words.Host} decided \"{choice}\"";
 		var stage = definition.Stage(run.Stage);
 		var scope = Scope(run);
 		if (feedback.Length > 0) {
@@ -66,7 +67,7 @@ internal sealed partial class WorkflowTransitions {
 		if (run.Decision == WorkflowDecisionKind.If) {
 			run = run with { Decision = null, Asked = null };
 			return choice == Yes ? Begin(run, scope, stage)
-				: Enter(Close(run, stage, Kind(stage), WorkflowVisitState.Skipped), scope, Following(stage));
+				: Enter(Skipped(run, stage, byUser ? "you answered no" : $"{environment.Words.Host} decided no"), scope, Following(stage));
 		}
 
 		string target = ((WorkflowThen.Decide)stage.Then).Choices.First(c => c.Name == choice).Target;

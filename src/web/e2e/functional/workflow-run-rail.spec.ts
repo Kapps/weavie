@@ -67,7 +67,9 @@ test.describe("with folding off", () => {
     // The completeStage call above went through the composer, so the change stage heard from the user.
     await expect(stage(page, "change").locator(".agent-rail-mark")).toHaveText(["1 from you"]);
     await expect(stage(page, "polish")).toHaveAttribute("data-visit-state", "skipped");
-    await expect(stage(page, "polish").locator(".agent-rail-outcome")).toHaveText("skipped");
+    await expect(stage(page, "polish").locator(".agent-rail-outcome")).toHaveText(
+      "skipped · you answered no",
+    );
     await expect(stage(page, "polish").locator(".agent-rail-time")).toHaveCount(0);
     await expect(surface.locator(".agent-rail-row .agent-rail-name")).toHaveText([
       "rail",

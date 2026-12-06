@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Weavie.AgentClientProtocol;
@@ -12,11 +13,20 @@ internal static class AcpLaunchControls {
 	/// <summary>Returns <paramref name="definition"/> launching on the value <paramref name="controls"/> holds for its seeded axis.</summary>
 	public static AcpAgentDefinition Apply(AcpAgentDefinition definition, IReadOnlyDictionary<string, string> controls) {
 		if (!Seeds.TryGetValue(definition.Id, out var seed) || !controls.TryGetValue(seed.Axis, out string? value)) return definition;
-		var config = JsonNode.Parse(definition.Environment.GetValueOrDefault(seed.Variable, "{}")) as JsonObject
-			?? throw new InvalidOperationException($"The {definition.Name} launch recipe's {seed.Variable} is not a JSON object.");
+		// An empty recipe value is unset to the agent, and one that is not a JSON object is the agent's to reject.
+		string declared = definition.Environment.GetValueOrDefault(seed.Variable, "");
+		if (Parse(declared.Length == 0 ? "{}" : declared) is not { } config) return definition;
 		config[seed.Key] = value;
 		return definition with {
 			Environment = new Dictionary<string, string>(definition.Environment, StringComparer.Ordinal) { [seed.Variable] = config.ToJsonString() },
 		};
+	}
+
+	private static JsonObject? Parse(string json) {
+		try {
+			return JsonNode.Parse(json) as JsonObject;
+		} catch (JsonException) {
+			return null;
+		}
 	}
 }

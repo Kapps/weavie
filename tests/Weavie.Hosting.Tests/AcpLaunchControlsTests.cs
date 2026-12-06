@@ -32,6 +32,22 @@ public sealed class AcpLaunchControlsTests {
 	}
 
 	[Fact]
+	public void AnEmptyDeclaredConfigIsUnset() {
+		var launch = AcpLaunchControls.Apply(Definition("codex-acp", new() { ["CODEX_CONFIG"] = "" }), Controls("model", "gpt-new"));
+
+		Assert.Equal("""{"model":"gpt-new"}""", launch.Environment["CODEX_CONFIG"]);
+	}
+
+	[Theory]
+	[InlineData("{not json")]
+	[InlineData("[]")]
+	public void ADeclaredConfigCodexWouldRejectIsLeftForItToReject(string declared) {
+		var definition = Definition("codex-acp", new() { ["CODEX_CONFIG"] = declared });
+
+		Assert.Same(definition, AcpLaunchControls.Apply(definition, Controls("model", "gpt-new")));
+	}
+
+	[Fact]
 	public void CodexWithNoModelToRestoreIsUntouched() {
 		var definition = Definition("codex-acp", []);
 

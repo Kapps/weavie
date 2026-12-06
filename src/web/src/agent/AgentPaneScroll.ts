@@ -162,6 +162,9 @@ export function createAgentPaneScroll(
       topSeen = reply.id === model.liveReplyId();
     }
     if (!model.live() || model.keyboardRequestKey() !== null || driving()) return;
+    // A later turn's rows land under its reply; only the working turn's reply is read from its start.
+    const turn = model.mainWorking()?.turnId ?? null;
+    if (turn !== null && shown().entries[reply.index]!.turnId !== turn) return;
     const start = startOf(row);
     if (start <= position) {
       if (row.end > position) topSeen = true;

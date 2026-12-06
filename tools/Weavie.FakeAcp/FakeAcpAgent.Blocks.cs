@@ -21,7 +21,11 @@ internal sealed partial class FakeAcpAgent {
 			for (int index = 0; index < calls.Length; index++) Start(_sessionId!, ids[index], parts[1], parts[2], calls[index]);
 			var results = new List<(string Text, bool Failed)>();
 			foreach (string call in calls) results.Add(await PostWeavieToolAsync(parts[2], call, ct).ConfigureAwait(false));
-			for (int index = calls.Length - 1; index >= 0; index--) Report(_sessionId!, ids[index], parts[1], results[index]);
+			for (int index = calls.Length - 1; index >= 0; index--) {
+				// A test opts into catching the turn with its last result still to come by creating hold-block.
+				if (index == 0) await HoldOnceAsync("block", ct).ConfigureAwait(false);
+				Report(_sessionId!, ids[index], parts[1], results[index]);
+			}
 		} else {
 			await NarratedCallAsync(_sessionId!, parts[1], parts[2], parts[3], ct).ConfigureAwait(false);
 		}

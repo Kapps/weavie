@@ -95,7 +95,9 @@ internal static class AgentPaneProtocol {
 			message.PlanPath,
 			message.BlockId,
 			message.Anchor,
-			message.Origin);
+			message.Origin,
+			message.Run,
+			message.Visit);
 	}
 }
 
@@ -139,7 +141,9 @@ internal sealed record AgentPaneWire(
 	string? PlanPath,
 	string? BlockId,
 	AgentAnchor? Anchor,
-	AgentTurnOrigin? Origin);
+	AgentTurnOrigin? Origin,
+	AgentWorkflowRunRow? Run,
+	AgentWorkflowVisitRow? Visit);
 
 /// <summary>A block's latest state; the pane draws it in the row whose <c>blockId</c> names it.</summary>
 internal sealed record AgentBlockWire(long Generation, long Revision, string ProviderId, string? ConversationId, AgentBlock Block);

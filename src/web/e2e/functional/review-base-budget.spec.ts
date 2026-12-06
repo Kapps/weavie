@@ -19,6 +19,8 @@ interface Budget {
   deferred: number;
   texts: number;
   editors: number;
+  /** `review.changes` messages received: one per change to the review, however many files it has. */
+  changes: number;
 }
 
 // PERFORMANCE CONTRACT: raising any budget below noticeably requires the user's explicit approval — never raise one
@@ -26,8 +28,8 @@ interface Budget {
 // Switching a whole-branch review down to the uncommitted files (measured 73 reads, +146 deferred), then back up to
 // every file (137, +79). Read budgets sit ~30% over; the counts are exact. Every file's text is fetched, on screen
 // or not, so `texts` is one per file.
-const TO_FEW: Budget = { reads: 95, deferred: 190, texts: UNCOMMITTED, editors: 3 };
-const TO_MANY: Budget = { reads: 180, deferred: 105, texts: FILES, editors: 3 };
+const TO_FEW: Budget = { reads: 95, deferred: 190, texts: UNCOMMITTED, editors: 3, changes: 1 };
+const TO_MANY: Budget = { reads: 180, deferred: 105, texts: FILES, editors: 3, changes: 1 };
 
 const names = Array.from({ length: FILES }, (_, index) => `area${index % 4}/file${index}.ts`);
 // Distinct per file: review texts are content-addressed, so identical files would share one fetch.
@@ -44,8 +46,10 @@ const git = (cwd: string, ...args: string[]): void => {
 const writeAll = (workspace: string, files: string[], label: string) =>
   Promise.all(files.map((name) => writeFile(join(workspace, name), version(name, label))));
 
-// The paths of the review texts the page asks for, recorded from the first socket on.
+// The paths of the review texts the page asks for, and the `review.changes` messages it receives, recorded from
+// the first socket on.
 const texts: string[] = [];
+let changes = 0;
 
 test.describe.configure({ timeout: 180_000 });
 test.use({
@@ -55,7 +59,11 @@ test.use({
   preNavigate: {
     run: async (page) => {
       await deferredPhase.run(page);
-      page.on("websocket", (socket) =>
+      page.on("websocket", (socket) => {
+        socket.on("framereceived", ({ payload }) => {
+          const message = parseEnvelope(decodeTestWebSocketMessage(payload));
+          if (message?.feature === "review" && message.name === "changes") changes++;
+        });
         socket.on("framesent", ({ payload }) => {
           const message = parseEnvelope(decodeTestWebSocketMessage(payload));
           if (
@@ -64,8 +72,8 @@ test.use({
             message.name === "text"
           )
             texts.push((message.payload as { path: string }).path);
-        }),
-      );
+        });
+      });
     },
   },
   workspaceSeed: {
@@ -93,6 +101,7 @@ async function diffAgainst(page: Page, reference: string): Promise<void> {
 // Switches the open review to `reference` and checks what the redraw cost.
 async function expectSwitchWithin(page: Page, reference: string, files: string[], budget: Budget) {
   texts.length = 0;
+  changes = 0;
   const sample = await measureRender(page, 1, budget.reads, async () => {
     await diffAgainst(page, reference);
     await awaitReviewSet(
@@ -103,12 +112,13 @@ async function expectSwitchWithin(page: Page, reference: string, files: string[]
     await settle(page);
   });
   const editors = await page.evaluate(() => window.__WEAVIE_MONACO__!.editor.getEditors().length);
-  const report = `switch to ${reference}: ${describeSample(sample)}\nreview texts fetched: ${texts.length}\n  ${texts.join("\n  ")}\nlive editors: ${editors}`;
+  const report = `switch to ${reference}: ${describeSample(sample)}\nreview texts fetched: ${texts.length}\n  ${texts.join("\n  ")}\nlive editors: ${editors}\nreview.changes received: ${changes}`;
   console.log(report);
   expect(sample.reads, report).toBeLessThanOrEqual(budget.reads);
   expect(sample.deferred, report).toBeLessThanOrEqual(budget.deferred);
   expect(texts.length, report).toBeLessThanOrEqual(budget.texts);
   expect(editors, report).toBeLessThanOrEqual(budget.editors);
+  expect(changes, report).toBeLessThanOrEqual(budget.changes);
 }
 
 test("changing the review base redraws within its budget @perf", async ({ page }) => {

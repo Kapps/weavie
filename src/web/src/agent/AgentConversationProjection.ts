@@ -25,6 +25,7 @@ import { activeTurnStartedAt, hasActiveTurn, pendingRequest } from "./turn-progr
 /** One projection over indexed rows. Nested cards hold this view, never a copied child history. */
 export class AgentConversationProjection {
   private readonly state = createSignal(emptyTranscript);
+  readonly rawTranscript = this.state[0];
   private readonly caption = createSignal<AgentTranscriptEntry | null>(null);
   private readonly projected = createSignal(undefined, { equals: false });
   private segments = new AgentActivitySegments();
@@ -43,8 +44,10 @@ export class AgentConversationProjection {
   readonly pendingCards = new Set<string>();
   entryIndexes = new Map<string, number>();
   readonly linked: AgentTranscriptEntry;
-  private identity: Required<Pick<AgentTranscriptEntry, "id" | "kind" | "conversationId">> | null =
-    null;
+  private identity:
+    | (Required<Pick<AgentTranscriptEntry, "id" | "kind" | "conversationId">> &
+        Pick<AgentTranscriptEntry, "turnId">)
+    | null = null;
   request: ReturnType<typeof pendingRequest> = null;
   active = false;
   estimatedHeight = 76;
@@ -69,6 +72,9 @@ export class AgentConversationProjection {
       },
       get kind() {
         return view.identity!.kind;
+      },
+      get turnId() {
+        return view.identity!.turnId;
       },
       get conversationId() {
         return view.identity!.conversationId;
@@ -127,6 +133,7 @@ export class AgentConversationProjection {
     const kind = marker.type === "subagent-started" ? "subagent" : "aside";
     this.identity = {
       id: `${kind}-${marker.conversationId}`,
+      turnId: marker.anchorTurnId ?? undefined,
       kind,
       conversationId: marker.conversationId!,
     };

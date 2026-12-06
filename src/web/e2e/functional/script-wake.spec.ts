@@ -27,8 +27,8 @@ test("a failing script wakes the agent with one turn headed by its name, and its
   );
   await expect(prompts).toHaveCount(before + 2);
 
-  await surface.getByRole("button", { name: "Expand Subagents", exact: true }).click();
-  const row = surface.locator("[data-agent-subagents] [data-script]");
+  await surface.getByRole("button", { name: "Expand Background Work", exact: true }).click();
+  const row = surface.locator("[data-agent-background-work] [data-script]");
   await expect(row).toHaveAttribute("data-state", "failed");
   await expect(row).toContainText("once");
   await row.locator(".agent-subagent-select").click();

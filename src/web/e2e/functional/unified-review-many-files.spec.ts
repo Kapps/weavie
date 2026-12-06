@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "../harness/fixtures";
 
 // The file map draws one segment per file; with hundreds of files it once outgrew the pane, widening the review's
-// column so the toolbar centred off-screen and every row's right edge was clipped.
+// column so the toolbar centred off-screen and every row's right edge was clipped. Past 200 files it isn't drawn.
 test("a review of hundreds of files stays as wide as its pane", async ({ page, weavie }) => {
   const git = (...args: string[]) =>
     execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd: weavie.workspace });
@@ -18,19 +18,17 @@ test("a review of hundreds of files stays as wide as its pane", async ({ page, w
   await page.getByRole("button", { name: /^Review Branch\b/ }).click();
   const toolbar = page.locator(".unified-review-controls > .weavie-inline-toolbar");
   await expect(toolbar).toBeVisible();
-  await expect(page.locator(".unified-review-map-file")).toHaveCount(300);
+  await expect(page.locator(".unified-review-tree-row:not(.dir)")).toHaveCount(300);
+  await expect(page.locator(".unified-review-map")).toHaveCount(0);
   const geometry = await page.evaluate(() => {
     const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
     const review = box(".unified-review");
     const bar = box(".unified-review-controls > .weavie-inline-toolbar");
-    const files = document.querySelectorAll(".unified-review-map-file");
     return {
       overflow: document.querySelector(".unified-review")!.scrollWidth - review.width,
       offCentre: Math.abs(bar.left + bar.width / 2 - (review.left + review.width / 2)),
-      mapEnd: files[files.length - 1]!.getBoundingClientRect().right - review.right,
     };
   });
   expect(geometry.overflow).toBeLessThanOrEqual(1);
   expect(geometry.offCentre).toBeLessThanOrEqual(1);
-  expect(geometry.mapEnd).toBeLessThanOrEqual(1);
 });

@@ -26,6 +26,7 @@ export function tableSelection(
   },
   rows: Accessor<AgentTable["rows"]>,
   filters: Accessor<ReadonlyMap<string, ColumnFilter>>,
+  source: () => HTMLElement,
 ) {
   let root!: HTMLDivElement;
   const [anchor, setAnchor] = createSignal<Cell | null>(null);
@@ -88,7 +89,8 @@ export function tableSelection(
   const end = (event: PointerEvent): void => {
     if (!dragging()) return;
     const box = area();
-    if (box !== null) props.onSelect(selectionOf(box), { x: event.clientX, y: event.clientY });
+    if (box !== null)
+      props.onSelect(selectionOf(box), { x: event.clientX, y: event.clientY, source: source() });
     stop();
   };
   // A highlight is drawn by position, which rows that move no longer match.

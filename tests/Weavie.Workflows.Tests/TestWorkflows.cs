@@ -23,6 +23,7 @@ internal static class TestWorkflows {
 		MaxStageAttempts = () => 3,
 		OpenReviewItem = () => true,
 		DecisionConfidence = () => 0.8,
+		Time = new ManualTime(),
 	};
 
 	public static WorkflowRunStart Start => new() {
@@ -50,6 +51,15 @@ internal static class TestWorkflows {
 
 	public static WorkflowLaunch Prepare(this WorkflowCatalog catalog, string id, System.Text.Json.JsonElement inputs) =>
 		catalog.Prepare(id, inputs, null, WorkflowStartPrompt.None, NoRoles);
+}
+
+/// <summary>A clock that reads <see cref="Epoch"/> until a test moves it.</summary>
+internal sealed class ManualTime : TimeProvider {
+	public static DateTimeOffset Epoch { get; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+	public DateTimeOffset Now { get; set; } = Epoch;
+
+	public override DateTimeOffset GetUtcNow() => Now;
 }
 
 /// <summary>Fills each role from <paramref name="agents"/>; a role none of them names is refused.</summary>

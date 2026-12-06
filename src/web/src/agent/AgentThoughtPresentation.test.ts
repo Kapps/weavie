@@ -52,7 +52,12 @@ function fixture() {
   return createRoot((dispose) => {
     disposers.push(dispose);
     const [display, setDisplay] = createSignal<ThoughtDisplay>("collapsed");
-    const model = createAgentPaneModel({} as ClientSession, display, () => "all");
+    const model = createAgentPaneModel(
+      {} as ClientSession,
+      display,
+      () => "all",
+      () => true,
+    );
     let flush = () => {};
     const accumulator = new AgentPaneAccumulator((callback) => {
       flush = callback;

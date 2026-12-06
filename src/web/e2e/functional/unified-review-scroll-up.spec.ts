@@ -3,8 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../harness/fixtures";
-import { appliedEdit } from "../harness/review";
-import { scrollReview } from "../harness/review-scroll";
+import { appliedEdit, jumpToReviewFile } from "../harness/review";
 
 // Scattered one-line edits give each file twenty hunks, each with its own context and gap band, so its real height
 // is several screens past the estimate its section reserves before its editor reports one.
@@ -52,10 +51,15 @@ test.use({
 test("scrolling up into files whose heights arrive late keeps the visible lines in place", async ({
   page,
 }) => {
-  await page.locator(".editor-empty-review").click();
-  await expect(page.locator(".unified-review-file .view-line").first()).toBeVisible();
-  await scrollReview(page, "end");
-  await expect(page.locator(".unified-review-file .view-line").first()).toBeVisible();
+  const review = page.locator(".editor-empty-review");
+  await expect(review).toContainText(`${FILES}`);
+  await review.click();
+  await jumpToReviewFile(page, names[FILES - 1]!);
+  const firstChange = page.locator(".unified-review-file .view-line", {
+    hasText: `f${FILES - 1}_7 =`,
+  });
+  await expect(firstChange).toBeVisible();
+  await expect(firstChange).toBeInViewport();
   const diffs = (await page.locator(".unified-review-diffs").boundingBox())!;
   await page.mouse.move(diffs.x + diffs.width / 2, diffs.y + diffs.height / 2);
 
@@ -67,10 +71,13 @@ test("scrolling up into files whose heights arrive late keeps the visible lines 
       if (!running) return;
       const box = viewport.getBoundingClientRect();
       const lines = new Map<string, number>();
-      for (const line of document.querySelectorAll(".unified-review-file .view-line")) {
-        const rect = line.getBoundingClientRect();
-        if (rect.top >= box.top && rect.bottom <= box.bottom)
-          lines.set(line.textContent!, rect.top);
+      for (const editor of viewport.querySelectorAll(".unified-review-editor-viewport")) {
+        if (!editor.checkVisibility({ visibilityProperty: true })) continue;
+        for (const line of editor.querySelectorAll(".view-line")) {
+          const rect = line.getBoundingClientRect();
+          if (rect.top >= box.top && rect.bottom <= box.bottom)
+            lines.set(line.textContent!, rect.top);
+        }
       }
       frames.push(lines);
       requestAnimationFrame(sample);
@@ -78,7 +85,7 @@ test("scrolling up into files whose heights arrive late keeps the visible lines 
     requestAnimationFrame(sample);
     return {
       // The largest frame-to-frame move of a line on screen in both frames, and frames that share no line at all.
-      finish: () => {
+      finish: (fileMarker: string) => {
         running = false;
         let largest = 0;
         let teleports = 0;
@@ -95,7 +102,10 @@ test("scrolling up into files whose heights arrive late keeps the visible lines 
           }
           if (shared === 0) teleports++;
         }
-        return { largest, teleports, frames: frames.length };
+        const crossedFile = frames.some((lines) =>
+          [...lines.keys()].some((text) => text.includes(fileMarker)),
+        );
+        return { largest, teleports, crossedFile, frames: frames.length };
       },
     };
   });
@@ -107,8 +117,12 @@ test("scrolling up into files whose heights arrive late keeps the visible lines 
   }
   await page.waitForTimeout(1_000);
   slow.get(page)!(false);
-  const result = await track.evaluate((tracker) => tracker.finish());
+  const result = await track.evaluate(
+    (tracker, marker) => tracker.finish(marker),
+    `f${FILES - 2}_`,
+  );
 
+  expect(result.crossedFile).toBe(true);
   expect(result.frames).toBeGreaterThan(30);
   // A wheel glide moves lines well under a viewport per frame; a missed height correction moves them by the
   // whole correction, often off screen entirely.

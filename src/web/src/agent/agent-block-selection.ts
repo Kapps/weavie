@@ -1,9 +1,10 @@
 import { createSignal } from "solid-js";
 import type { AgentBlock, AgentBlockValue, AgentChart } from "../bridge";
 import type { AgentSelection } from "./composer-state";
+import type { SelectionPoint } from "./selection-actions";
 
 /** A finished selection in a chart or table, and the screen point its actions open at. */
-export type BlockSelect = (selection: AgentSelection, point: { x: number; y: number }) => void;
+export type BlockSelect = (selection: AgentSelection, point: SelectionPoint) => void;
 
 /** Why a row is held: a gesture in progress on it, or its selection actions being open. */
 export type RowHold = "gesture" | "comment";

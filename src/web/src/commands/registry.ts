@@ -42,16 +42,17 @@ const TRACKED_LIFECYCLE = new Set(
   ),
 );
 
-// A web command handler. Return `false` to decline (let a keybinding's keystroke fall through);
-// anything else, including a Promise or undefined, consumes the event.
 export interface CommandContext {
   session: ClientSession | null;
 }
 
+type WithHandledFlag<T> = T | boolean;
+
+/** Returning or resolving to false declines the command. Only a synchronous decline passes a keystroke through. */
 export type CommandHandler = (
   args: unknown,
   context: CommandContext,
-) => void | boolean | Promise<void>;
+) => WithHandledFlag<void> | Promise<WithHandledFlag<void>>;
 
 interface CommandCatalog {
   commands: CommandInfo[];

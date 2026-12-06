@@ -33,6 +33,7 @@ import {
 } from "./agent/pane-store";
 import { registerScriptCommands } from "./agent/script-commands";
 import { scriptPicker } from "./agent/script-picker";
+import { viewAgentImage } from "./agent/view-agent-image";
 import { WorkflowRunStatus } from "./agent/WorkflowRunStatus";
 import { walkthroughFocusContext } from "./agent/walkthrough/walkthrough-page";
 import {
@@ -200,13 +201,14 @@ import { ToolPanel } from "./layout/ToolPanel";
 import { createToolPanels } from "./layout/tool-panels";
 import { isTool, type LayoutNode } from "./layout/types";
 import { requireSessionAddress } from "./messaging/message-envelope";
-import type { MobileSurface, MobileSwipeDirection } from "./mobile/MobileSurfaceBar";
+import type { MobileSurface } from "./mobile/MobileSurfaceBar";
 import { MobileWorkspace } from "./mobile/MobileWorkspace";
 import { createMobileBackSwipe } from "./mobile/mobile-back-swipe";
 import { createMobileCommandPull } from "./mobile/mobile-command-pull";
 import { createMobileHistory, type MobilePreview } from "./mobile/mobile-history";
 import { createMobileVisualViewportStyle } from "./mobile/mobile-visual-viewport";
 import { createSessionsOpening } from "./mobile/sessions-opening";
+import type { SwipeSide } from "./mobile/sideways-drag";
 import { useCompactMode } from "./mobile/useCompactMode";
 import { reducedMotion } from "./motion";
 // Session-attention intake (sounds + OS notifications): module-load side effect, like the session store.
@@ -248,7 +250,7 @@ const AGENT_PANE_KIND = "terminal:claude";
 const paneOf = (kind: string): TermSession => (kind === AGENT_PANE_KIND ? "claude" : "shell");
 
 interface MobileTransition {
-  direction: MobileSwipeDirection;
+  direction: SwipeSide;
   gesture: "back" | "bar";
   move: MobilePreview;
   phase: "tracking" | "canceling" | "committing";
@@ -331,7 +333,7 @@ export default function App(): JSX.Element {
   });
   const previewMobileSurface = (
     target: MobileSurface,
-    direction: MobileSwipeDirection,
+    direction: SwipeSide,
     progress: number,
   ): void => {
     const transition = mobileTransition();
@@ -714,6 +716,7 @@ export default function App(): JSX.Element {
 
   // The Monaco editor + all diff/review orchestration; App feeds it host messages and commands.
   const editor = createEditorController({
+    captureFocus: (session) => deferredFocus.capture(session),
     onEditorContextMenu: (connection, x, y) => editorCommands.openMenu(connection, x, y),
     onSaveError: (message) => addToast("error", message),
     onOpenError: (message) => addToast("warn", message),
@@ -1405,7 +1408,7 @@ export default function App(): JSX.Element {
               <span class="pane-label">
                 {authenticationTerminalActive() ? "Agent sign in" : "Claude Code"}
               </span>
-              <WorkflowRunStatus session={selectedSession()} />
+              <WorkflowRunStatus session={selectedSession()} interactive={false} />
               {paneHeadEnd(kind)}
             </div>
             <div class="pane-body">
@@ -1737,6 +1740,14 @@ export default function App(): JSX.Element {
         model.findingNavigation.show(entry.id);
         return true;
       }),
+      registerCommand(CommandIds.revealWorkflowStage, (args, context) => {
+        const model = context.session === null ? null : agentPaneModel(context.session);
+        if (model == null) throw new Error("Select a session to show its workflow stage.");
+        if ((fullscreenPane() ?? AGENT_PANE_KIND) !== AGENT_PANE_KIND || compact()) {
+          focusPane(AGENT_PANE_KIND);
+        }
+        return model.revealStage(String((args as { visit?: unknown } | undefined)?.visit));
+      }),
       registerCommand(CommandIds.openBackgroundItem, (args, context) => {
         if (context.session === null)
           throw new Error("Select a session to open its background work.");
@@ -1750,6 +1761,7 @@ export default function App(): JSX.Element {
         editor.openAgentTab(session, "script", path, "navigation"),
       ),
       registerCommand(CommandIds.toggleAgentToolOutput, toggleAgentToolOutput),
+      registerCommand(CommandIds.viewAgentImage, (_args, { session }) => viewAgentImage(session)),
       registerCommand(CommandIds.toggleAgentMermaidPreview, () => toggleActiveAgentMermaid()),
       registerCommand(CommandIds.copyAgentCodeBlock, () => copyActiveAgentCodeBlock()),
       registerCommand(CommandIds.toggleFileBrowser, () => toggleBrowser()),
@@ -2191,10 +2203,7 @@ export default function App(): JSX.Element {
             fullscreen: desktopFullscreen(),
           }}
           style={fullscreenColumn.style()}
-          on:touchstart={mobileBackSwipe.onTouchStart}
-          on:touchmove={{ handleEvent: mobileBackSwipe.onTouchMove, passive: false }}
-          on:touchend={mobileBackSwipe.onTouchEnd}
-          on:touchcancel={mobileBackSwipe.onTouchCancel}
+          on:touchstart={mobileBackSwipe.touchstart}
         >
           <LayoutView
             root={displayRoot()}

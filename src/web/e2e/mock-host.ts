@@ -1002,7 +1002,7 @@ function sameAddress(left: SessionAddress | null, right: SessionAddress | null):
     : left.slot === right.slot && left.incarnation === right.incarnation;
 }
 
-const FONT_SPEC = { family: "monospace", size: 13, weight: "normal" };
+const FONT_SPEC = { family: '"Go Mono", monospace', size: 13, weight: "normal" };
 export function mockEditorOptions(overrides: Partial<EditorOptionsSpec>): EditorOptionsSpec {
   return { ...DEFAULT_EDITOR_OPTIONS, gitBlame: "off", spellCheck: false, ...overrides };
 }
@@ -1030,6 +1030,7 @@ export const MOCK_DEVICE_SETTINGS: Record<string, unknown> = {
     replyStartOffset: 0.5,
     thoughtDisplay: "collapsed",
     progressDisplay: "all",
+    foldWorkflowStages: true,
     tableView: "reading",
     findingPreviewLines: 1,
     findingCollapseOtherPoints: true,

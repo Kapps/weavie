@@ -1,6 +1,13 @@
-import type { AgentAnchor, AgentPaneUpdate } from "../bridge";
+import type {
+  AgentAnchor,
+  AgentPaneUpdate,
+  AgentWorkflowRunRow,
+  AgentWorkflowVisitRow,
+} from "../bridge";
 import type { ActivityDetailsSource } from "./AgentActivityDetailsSource";
 import type { AgentConversationProjection } from "./AgentConversationProjection";
+import type { RequestKind } from "./AgentPaneMessageFormat";
+import type { AgentWorking } from "./AgentPaneModel";
 
 export type AgentTranscriptTone =
   | "activity"
@@ -29,6 +36,8 @@ export interface AgentTranscriptEntry {
   activityRevision?: number;
   id: string;
   kind:
+    | "turn-work"
+    | "turn-steps"
     | "updates"
     | "activity"
     | "aside"
@@ -44,7 +53,9 @@ export interface AgentTranscriptEntry {
     | "plan"
     | "request"
     | "subagent"
-    | "workflow";
+    | "workflow"
+    | "run"
+    | "stage";
   label: string;
   status: string | null;
   streaming: boolean;
@@ -52,6 +63,14 @@ export interface AgentTranscriptEntry {
   text: string | null;
   tone: AgentTranscriptTone;
   updatesOpen?: boolean;
+  turnId?: string | undefined;
+  turnWork?: {
+    working: AgentWorking | null;
+    folded: boolean;
+    agents: number;
+    pending: RequestKind | null;
+  };
+
   /** An agent message the agent stopped on, which never folds into its turn's work. */
   final?: true;
   /** A row of something the user sent into a running turn. */
@@ -94,6 +113,22 @@ export interface AgentTranscriptEntry {
   afterSteer?: true;
   /** The dashboard a dashboard card shows, a block belongs to, or a block-added line points at. */
   dashboardId?: string;
+  /** The workflow run a run's title row shows. */
+  workflowRun?: AgentWorkflowRunRow;
+  /** The visit a stage's row shows. */
+  workflowVisit?: AgentWorkflowVisitRow;
+  /** The workflow visit (`run/visit`) whose turns this entry belongs to. */
+  visit?: string;
+  /** On a stage's row: the prompts and steers the user sent during it. */
+  fromYou?: number;
+  /** On a stage's row: the findings pinned during it. */
+  findingCount?: number;
+  /** On a stage's row: how many groups or task lists hold it on the rail. */
+  railDepth?: number;
+  /** On a stage's row: working (its rows follow it), finished and open, folded to the row alone, or folded and opened. */
+  railState?: "live" | "open" | "folded" | "opened";
+  /** A row of a folded stage the user opened, drawn on the stage's panel. */
+  railPanel?: true;
 }
 
 /** A chart, table or finding entry. */

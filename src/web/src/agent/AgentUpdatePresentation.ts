@@ -9,6 +9,7 @@ import {
   latestResultIndex,
   shareTranscript,
 } from "./AgentTranscriptSnapshot";
+import { isUnowned } from "./AgentWorkflowExtents";
 
 export type ProgressDisplay = AgentDisplay["progressDisplay"];
 
@@ -49,10 +50,18 @@ export function presentUpdates(
   let start = 0;
   let turn: string | undefined;
   let prompt: string | undefined;
+  let stage: string | undefined;
   for (let index = 0; index <= source.entries.length; index++) {
     const entry = source.entries[index];
-    const boundary = entry?.turnKey !== undefined && turn !== undefined && entry.turnKey !== turn;
+    // A workflow stage's span is a boundary too, so one line never holds two stages' work; rows that are never in a
+    // stage, such as a BTW card asked mid-turn, sit inside a span without ending it.
+    const spanned = entry !== undefined && !isUnowned(entry);
+    const boundary =
+      entry !== undefined &&
+      ((entry.turnKey !== undefined && turn !== undefined && entry.turnKey !== turn) ||
+        (spanned && entry.visit !== stage));
     if (entry?.turnKey !== undefined) turn = entry.turnKey;
+    if (spanned) stage = entry.visit;
     const promptRow = entry?.tone === "user" && entry.steer !== true ? entry : null;
     if (entry !== undefined && promptRow === null && !boundary) continue;
     const span = source.entries.slice(start, index);
@@ -70,19 +79,28 @@ export function presentUpdates(
     } else if (boundary) prompt = undefined;
     start = index + (promptRow === null ? 0 : 1);
   }
+  return visibleTranscript(source, entries, pending);
+}
+
+/** Re-index the visible rows after a presentation has folded work or inserted its owners. */
+export function visibleTranscript(
+  source: AgentTranscriptSnapshot,
+  entries: AgentTranscriptEntry[],
+  pending: ReadonlySet<string>,
+): AgentTranscriptSnapshot {
   const entryIndexes = new Map(entries.map((entry, index) => [entry.id, index]));
-  const turnStart = latestAgentTurnStartId(entries);
+  const start = latestAgentTurnStartId(entries);
+  const result =
+    source.latestResultIndex === null ? undefined : source.entries[source.latestResultIndex];
   return {
     ...source,
     entries,
     entryIndexes,
     cardIndexes: cardIndexes(entries),
-    agentTurnStartId: turnStart,
-    agentTurnStartIndex: turnStart === null ? null : (entryIndexes.get(turnStart) ?? null),
-    latestResultIndex: latestResultIndex(entries),
-    pendingRowIndexes: source.pendingRowIndexes.map(
-      (index) => entryIndexes.get(source.entries[index]!.id)!,
-    ),
+    agentTurnStartId: start,
+    agentTurnStartIndex: start === null ? null : entryIndexes.get(start)!,
+    latestResultIndex: (result && entryIndexes.get(result.id)) ?? latestResultIndex(entries),
+    pendingRowIndexes: entries.flatMap((entry, index) => (pending.has(entry.id) ? [index] : [])),
     sectionLabels: computeSectionLabels(entries, source.turnActive),
   };
 }
@@ -94,18 +112,11 @@ function foldTurn(
   expanded: ReadonlySet<string>,
   output: AgentTranscriptEntry[],
 ): void {
-  const shown = shownEntries(source, line.pending);
-  const work = source.filter((_, index) => !shown.has(index));
+  const { shown, work, at } = turnLayout(source, line.pending, line.live, "folded");
   if (work.length === 0) {
     output.push(...source);
     return;
   }
-  const last = source.findLastIndex((_, index) => !shown.has(index));
-  const next = source.findIndex(
-    (entry, index) => index > last && (isReply(entry) || line.pending.has(entry.id)),
-  );
-  // With no reply after it, a running turn's line is its last row and a stopped turn's stays by its work.
-  const at = next >= 0 ? next : line.live ? source.length : last + 1;
   const open = expanded.has(line.id);
   const lines = [workLine(work, line, open), ...(open ? work : [])];
   for (let index = 0; index <= source.length; index++) {
@@ -113,6 +124,31 @@ function foldTurn(
     const entry = shown.get(index);
     if (entry !== undefined) output.push(entry);
   }
+}
+
+/** The work, the rows around it, and the insertion point of the disclosure within the source. */
+export function turnLayout(
+  source: readonly AgentTranscriptEntry[],
+  pending: ReadonlySet<string>,
+  live: boolean,
+  mode: ProgressDisplay,
+) {
+  const latestActivity = source.findLastIndex((entry) => entry.kind === "activity");
+  const shown =
+    mode === "folded"
+      ? shownEntries(source, pending)
+      : new Map(
+          source.flatMap((entry, index) =>
+            index === latestActivity ? [] : [[index, entry] as const],
+          ),
+        );
+  const work = source.filter((_, index) => !shown.has(index));
+  const last = source.findLastIndex((_, index) => !shown.has(index));
+  const next = source.findIndex(
+    (entry, index) => index > last && (isReply(entry) || pending.has(entry.id)),
+  );
+  const at = last === -1 ? source.length : next >= 0 ? next : live ? source.length : last + 1;
+  return { shown, work, at };
 }
 
 /** The entries a turn shows outside its work line, by index: all but its work, with a steer's answer in full. */
@@ -139,14 +175,18 @@ function shownEntries(
   return shown;
 }
 
-function workLine(
+export function workLine(
   work: readonly AgentTranscriptEntry[],
   line: { id: string; live: boolean },
   open: boolean,
 ): AgentTranscriptEntry {
-  const latest = work.at(-1)!;
+  const latest = work.at(-1);
+  // Its work is all in one stage's span, so the line is in that span too and folds with it.
+  const visit = latest?.visit;
   return {
     id: line.id,
+    ...(visit === undefined ? {} : { visit }),
+    ...(latest?.railPanel ? { railPanel: true } : {}),
     kind: "updates",
     label: line.live ? "Working" : "Worked",
     tone: "system",
@@ -166,11 +206,12 @@ function workLine(
     ]
       .filter((part) => part !== null)
       .join(" · "),
-    text: line.live
-      ? latest.kind === "activity"
-        ? latest.summary
-        : thoughtPreview(latest.text ?? "")
-      : null,
+    text:
+      line.live && latest !== undefined
+        ? latest.kind === "activity"
+          ? latest.summary
+          : thoughtPreview(latest.text ?? "")
+        : null,
     updatesOpen: open,
   };
 }

@@ -6,6 +6,7 @@ import type { AgentPaneConversationRows } from "./AgentPaneConversationRows";
 import * as messages from "./AgentPaneMessages";
 import { createAgentPaneModel } from "./AgentPaneModel";
 import { holdTranscript, withLivePending } from "./AgentTranscriptSnapshot";
+import * as presentation from "./AgentUpdatePresentation";
 
 vi.mock(
   "solid-js",
@@ -40,6 +41,7 @@ function fixture(history: number, siblings: number) {
     {} as ClientSession,
     () => "all",
     () => "all",
+    () => true,
   );
   const accumulator = new AgentPaneAccumulator((callback) => {
     flush = callback;
@@ -158,6 +160,40 @@ describe("conversation projection locality", () => {
     expect(measure(20_000, 200)).toEqual(measure(20, 2));
   });
 
+  it("keeps child streaming out of the turn projection and puts a late request under its own turn", () =>
+    createRoot((dispose) => {
+      const { model, append } = fixture(1, 0);
+      append(
+        { ...marker("review", null), anchorTurnId: "1" },
+        { ...answer(null, "next", "Second turn"), type: "user-message", turnId: "2" },
+        { ...answer(null, "start", ""), type: "turn-started", turnId: "2" },
+      );
+      const layout = vi.spyOn(presentation, "turnLayout");
+      append(answer("review", "progress", "Still reading"));
+      expect(layout).not.toHaveBeenCalled();
+      layout.mockRestore();
+      append({
+        ...answer("review", "allow", "Run tests?"),
+        type: "approval-requested",
+        requestId: "allow",
+        status: "pending",
+      });
+      const visible = model.turns.transcript();
+      const child = model.conversation("review")!;
+      const index = visible.entryIndexes.get(child.id)!;
+      expect(visible.pendingRowIndexes).toContain(index);
+      expect(visible.entries[index - 1]).toMatchObject({
+        id: "turn-work:1",
+        updatesOpen: false,
+        turnWork: { pending: "approval" },
+      });
+      expect(visible.entries.find((entry) => entry.id === "turn-work:2")).toMatchObject({
+        turnWork: { pending: null },
+      });
+      expect(model.keyboardApprovalId()).toBe("allow");
+      dispose();
+    }));
+
   it("registers live descendants before their parent projects pending forms", () =>
     createRoot((dispose) => {
       const { model, append } = fixture(20, 2);
@@ -193,6 +229,7 @@ describe("conversation projection locality", () => {
         {} as ClientSession,
         () => "all",
         () => "all",
+        () => true,
       );
       const accumulator = new AgentPaneAccumulator((callback) => {
         flush = callback;
@@ -235,6 +272,7 @@ describe("conversation projection locality", () => {
         {} as ClientSession,
         () => "all",
         () => "all",
+        () => true,
       );
       const seen: Array<string | undefined> = [];
       createComputed(() => seen.push(model.conversation("child")?.id));
@@ -307,6 +345,7 @@ it("keeps child opening, text, and authentication activity separate from the mai
     expect(model.interruptible()).toBe(true);
     expect(model.turnActive()).toBe(false);
     expect(model.working()).toEqual({
+      turnId: null,
       card: "btw",
       entryId: "aside-btw",
       pending: null,
@@ -314,15 +353,23 @@ it("keeps child opening, text, and authentication activity separate from the mai
     });
     append({ ...side("turn-started"), startedAtMs: 5 });
     expect(model.working()).toEqual({
+      turnId: null,
       card: "btw",
       entryId: "aside-btw",
       pending: null,
       startedAt: 5,
     });
     append({ ...answer(null, "main", ""), type: "turn-started", startedAtMs: 9 });
-    expect(model.working()).toEqual({ card: null, entryId: null, pending: null, startedAt: 9 });
+    expect(model.working()).toEqual({
+      turnId: "1",
+      card: null,
+      entryId: null,
+      pending: null,
+      startedAt: 9,
+    });
     append({ ...answer(null, "main", ""), type: "turn-completed", status: "completed" });
     expect(model.working()).toEqual({
+      turnId: null,
       card: "btw",
       entryId: "aside-btw",
       pending: null,
@@ -344,13 +391,20 @@ it("keeps child opening, text, and authentication activity separate from the mai
     append({ ...answer(null, "main", ""), type: "turn-started", startedAtMs: 12 });
     expect(model.working()).toMatchObject({ card: "btw", pending: "approval" });
     expect(model.mainWorking()).toEqual({
+      turnId: "1",
       card: null,
       entryId: null,
       pending: null,
       startedAt: 12,
     });
     append({ ...ask, type: "approval-resolved", status: "accepted" });
-    expect(model.working()).toEqual({ card: null, entryId: null, pending: null, startedAt: 12 });
+    expect(model.working()).toEqual({
+      turnId: "1",
+      card: null,
+      entryId: null,
+      pending: null,
+      startedAt: 12,
+    });
     append({ ...answer(null, "main", ""), type: "turn-completed", status: "completed" });
     append(side("side-conversation-failed"));
     expect(model.interruptible()).toBe(false);

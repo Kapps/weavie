@@ -79,7 +79,7 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 	// Emits a deterministic, persistable turn (a user echo + a completed agent message) so the transcript store
 	// has real content to persist and replay. Keeps everything synchronous for race-free tests.
 	private sealed class FakeStructuredAgentSession(IAgentEventSink events, ConversationOutput output, List<AgentPaneMessage> transcript, ConcurrentQueue<string> controlChanges)
-		: IStructuredAgentSession, IStructuredAgentControls, IStructuredAgentBackgroundWork {
+		: IStructuredAgentSession, IStructuredAgentControls, IStructuredAgentBackgroundWork, IStructuredAgentWorkflowRail {
 		private bool _started;
 		private int _turns;
 
@@ -104,6 +104,9 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 		public event Action<IReadOnlyList<AgentTurnSubmission>>? SubmissionsDropped { add { } remove { } }
 
 		public IReadOnlyList<AgentTurnSubmission> QueuedSubmissions => [];
+
+		public void RecordWorkflow(Weavie.Workflows.WorkflowRun run) =>
+			AgentWorkflowRail.Record(output.View("structured", null), "structured", run, Emit);
 
 		// Every replayable record the provider emits, so a reload can hand back the same conversation.
 		private void Emit(AgentPaneMessage message) => output.Write(message, () => transcript.Add(message));

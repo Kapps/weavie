@@ -1,5 +1,6 @@
 import { type ClientSession, registerSessionFeature } from "../bridge";
 import { captureCommandUsage, slashUsageId } from "../commands/usage-store";
+import { createImageUrl, releaseImageUrl } from "../image-object-url";
 import { persistSessionDraft, sessionDraft } from "../messaging/session-drafts";
 import {
   createSessionOwnedMap,
@@ -266,7 +267,7 @@ export function prepareSubmission(
 export function uploadAgentImage(owner: ComposerOwner, blob: Blob): void {
   if (!isLive(owner)) return;
   const id = nextId("attachment");
-  const previewUrl = URL.createObjectURL(blob);
+  const previewUrl = createImageUrl(blob);
   addAttachment(owner, {
     kind: "image",
     id,
@@ -286,7 +287,7 @@ export function uploadAgentImage(owner: ComposerOwner, blob: Blob): void {
         status: "transferring",
         error: null,
       });
-      URL.revokeObjectURL(previewUrl);
+      releaseImageUrl(previewUrl);
       publishAgent(owner, "uploadAttachment", { id, mime, dataB64 });
     },
     (error: unknown) => {
@@ -461,6 +462,6 @@ function isLive(owner: ComposerOwner): boolean {
 
 function revoke(attachment: AgentComposerAttachment): void {
   if (attachment.kind === "image" && attachment.previewUrl.startsWith("blob:")) {
-    URL.revokeObjectURL(attachment.previewUrl);
+    releaseImageUrl(attachment.previewUrl);
   }
 }

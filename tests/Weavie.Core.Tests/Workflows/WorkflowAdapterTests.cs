@@ -2,6 +2,7 @@ using System.Text.Json;
 using Weavie.Core.Agents;
 using Weavie.Core.Configuration;
 using Weavie.Core.FileSystem;
+using Weavie.Core.Mcp;
 using Weavie.Core.Sessions;
 using Weavie.Core.Workflows;
 using Weavie.Workflows;
@@ -181,5 +182,18 @@ public sealed class WorkflowAdapterTests : IDisposable {
 		}
 
 		public string? Refusal(WorkflowLaunch launch) => null;
+	}
+
+	[Theory]
+	[InlineData(WorkflowKickoffPurpose.Stage, "stage")]
+	[InlineData(WorkflowKickoffPurpose.Question, "question")]
+	[InlineData(WorkflowKickoffPurpose.Summary, "summary")]
+	public void AKickoffIsSentAsItsRunsTurnAndTheTerminalAgentGetsNoPrefix(WorkflowKickoffPurpose purpose, string named) {
+		var turn = (WorkflowKickoff.Prompt("go") with { Run = "r-1", Visit = 4, Purpose = purpose }).Submission([]);
+
+		Assert.Equal(new AgentTurnOrigin.Workflow("r-1", 4, named), turn.Origin);
+		Assert.Equal(turn.Origin, turn.Origin.Recorded);
+		Assert.Null(EmbeddedAgentGuidance.TurnOrigin(turn.Origin));
+		Assert.Equal(["go"], turn.TerminalParts());
 	}
 }

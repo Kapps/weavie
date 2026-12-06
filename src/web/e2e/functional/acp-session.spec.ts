@@ -128,7 +128,7 @@ test("ACP side replies survive session switches and run alongside the primary tu
 
   await submitAcpDraft(surface, "finish while the side question waits");
   await expect(surface).toContainText("steered: finish while the side question waits");
-  const working = surface.locator("[data-agent-composer] .agent-working");
+  const working = surface.locator("[data-agent-turn-work] .agent-working");
   await expect(working.locator(".agent-working-label")).toHaveText("Waiting on your answer");
   await expect(working.locator(".agent-working-card")).toHaveText("BTW");
   await expect(composer).toHaveAttribute(
@@ -205,8 +205,14 @@ for (const switchDuringStartup of [false, true]) {
     await expect(surface.locator(".agent-working")).toHaveCount(0);
 
     // The agent reported 123 of 4096 context tokens; the circle renders that share.
-    const usage = surface.getByRole("button", { name: "Context window 3% used" });
-    await expect(usage.locator(".agent-usage-circle")).toBeVisible();
+    const usage = surface.getByRole("button", {
+      name: "Context window 3% used, Weekly limit: 62% used · approaching limit",
+      exact: true,
+    });
+    await expect(usage).toHaveText("");
+    const circle = usage.locator(".agent-usage-circle");
+    await expect(circle).toHaveCSS("outline-style", "none");
+    await expect(circle).toHaveCSS("--agent-usage-percent", "3%");
     await usage.hover();
     const tooltip = page.getByRole("tooltip");
     // The grouping separator follows the browser locale; the token counts do not.
@@ -336,7 +342,7 @@ test("ACP steering and background completion return the session to idle @cross",
   await expect(surface.locator(".agent-working")).toHaveCount(0);
 
   await submitAcpDraft(surface, "background");
-  const subagentActivity = surface.locator(".agent-entry-activity", {
+  const subagentActivity = surface.locator(".agent-turn-toggle", {
     hasText: "execute: Background agent",
   });
   await expect(subagentActivity).toContainText("running");

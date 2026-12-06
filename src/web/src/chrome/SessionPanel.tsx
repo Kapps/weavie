@@ -27,6 +27,7 @@ import {
   panelOrder,
   SESSION_GROUPS,
   sessionName,
+  sessionRowKey,
   sessionsIn,
   switchShortcut,
 } from "./session-summary";
@@ -56,9 +57,9 @@ export function SessionPanel(props: {
   });
   // Rows key on session identity, not object identity: chips are rebuilt on every status or activity push, and
   // re-creating a row would drop keyboard focus mid-navigation.
-  const keyOf = (session: RailSession): string => `${session.backendId} ${session.id}`;
   const byKey = createMemo(
-    () => new Map(props.sessions.map((session, index) => [keyOf(session), { session, index }])),
+    () =>
+      new Map(props.sessions.map((session, index) => [sessionRowKey(session), { session, index }])),
   );
   const ordered = createMemo(() => panelOrder(props.sessions));
   let panel: HTMLElement | undefined;
@@ -211,9 +212,13 @@ export function SessionPanel(props: {
         </div>
         <For each={SESSION_GROUPS}>
           {(group) => {
-            const members = createMemo(() => sessionsIn(group.id, ordered()).map(keyOf), [], {
-              equals: (a, b) => a.length === b.length && a.every((key, i) => key === b[i]),
-            });
+            const members = createMemo(
+              () => sessionsIn(group.id, ordered()).map(sessionRowKey),
+              [],
+              {
+                equals: (a, b) => a.length === b.length && a.every((key, i) => key === b[i]),
+              },
+            );
             return (
               <Show when={members().length > 0}>
                 <Show

@@ -86,11 +86,7 @@ export function InlineReplyCard(props: {
             <small class="inline-reply-error">Not sent</small>
           </Match>
           <Match when={answer()?.working}>
-            <AgentWorkingStatus
-              compact={false}
-              interruptHint={false}
-              working={pane()?.mainWorking() ?? null}
-            />
+            <AgentWorkingStatus working={pane()?.mainWorking() ?? null} />
           </Match>
           <Match when={queued()}>
             <small>Queued</small>

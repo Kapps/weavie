@@ -18,6 +18,7 @@ test("a relative data root keeps Claude's configuration readable from its worksp
     setupCompleted: true,
     markdownView: "source",
     progressDisplay: "all",
+    foldWorkflowStages: true,
     reviewScreensAhead: 2,
   });
   const proc = spawn(headlessProgram.command, headlessProgram.args, {

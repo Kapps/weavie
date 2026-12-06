@@ -107,6 +107,12 @@ public sealed record AgentPaneMessage {
 	/// <summary>Who sent a submitted prompt, when the user did not type it.</summary>
 	public AgentTurnOrigin? Origin { get; init; }
 
+	/// <summary>The workflow run a <c>workflow-run</c> row shows.</summary>
+	public AgentWorkflowRunRow? Run { get; init; }
+
+	/// <summary>The workflow visit a <c>workflow-visit</c> row shows.</summary>
+	public AgentWorkflowVisitRow? Visit { get; init; }
+
 }
 
 /// <summary>One ordered rich-content block rendered from an agent tool result.</summary>

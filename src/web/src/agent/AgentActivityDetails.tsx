@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import type { AgentPaneUpdate, ClientSession } from "../bridge";
 import { RowDisclosure } from "./AgentDisclosure";
+import { AgentImage } from "./AgentImage";
 import { EditLocationActions } from "./AgentPaneEditActions";
 import { deferredToolOutput } from "./AgentPaneHistoryAccumulator";
 import { AgentLinkedText } from "./AgentPaneLinks";
@@ -26,12 +27,6 @@ export function ActivityDetails(props: {
   session: ClientSession;
   steps: AgentActivityStep[];
 }): JSX.Element {
-  const source = createMemo(() => (props.expanded ? props.entry.activityDetails : undefined));
-  const reader = createMemo(() => {
-    const next = source()?.retain();
-    if (next !== undefined) onCleanup(next.release);
-    return next;
-  });
   return (
     <RowDisclosure
       label={
@@ -42,33 +37,47 @@ export function ActivityDetails(props: {
       open={props.expanded}
       onToggle={props.onToggle}
     >
-      <div class="agent-activity-list">
-        <ForEachId each={reader()?.steps() ?? props.steps}>
-          {(step) => (
-            <div class={`agent-activity-step agent-step-${step().tone}`}>
-              <span class="agent-step-status">{step().status ?? "done"}</span>
-              <span class="agent-step-label" title={step().label}>
-                {step().label}
-              </span>
-              <Show when={hasReviewTarget(step())}>
-                <span class="agent-step-actions">
-                  <Show when={step().actionMessage}>
-                    {(message) => (
-                      <EditLocationActions session={props.session} message={message()} />
-                    )}
-                  </Show>
-                </span>
-              </Show>
-              <Show when={hasOutput(step())}>
-                <AgentToolOutput
-                  renderOutput={() => <ActivityStepOutput session={props.session} step={step()} />}
-                />
-              </Show>
-            </div>
-          )}
-        </ForEachId>
-      </div>
+      <ActivityStepList entry={props.entry} session={props.session} steps={props.steps} />
     </RowDisclosure>
+  );
+}
+
+export function ActivityStepList(props: {
+  entry: AgentTranscriptEntry;
+  session: ClientSession;
+  steps: AgentActivityStep[];
+}): JSX.Element {
+  const source = createMemo(() => props.entry.activityDetails);
+  const reader = createMemo(() => {
+    const next = source()?.retain();
+    if (next !== undefined) onCleanup(next.release);
+    return next;
+  });
+  return (
+    <div class="agent-activity-list">
+      <ForEachId each={reader()?.steps() ?? props.steps}>
+        {(step) => (
+          <div class={`agent-activity-step agent-step-${step().tone}`}>
+            <span class="agent-step-status">{step().status ?? "done"}</span>
+            <span class="agent-step-label" title={step().label}>
+              {step().label}
+            </span>
+            <Show when={hasReviewTarget(step())}>
+              <span class="agent-step-actions">
+                <Show when={step().actionMessage}>
+                  {(message) => <EditLocationActions session={props.session} message={message()} />}
+                </Show>
+              </span>
+            </Show>
+            <Show when={hasOutput(step())}>
+              <AgentToolOutput
+                renderOutput={() => <ActivityStepOutput session={props.session} step={step()} />}
+              />
+            </Show>
+          </div>
+        )}
+      </ForEachId>
+    </div>
   );
 }
 
@@ -169,7 +178,7 @@ export function AgentRichContent(props: {
               </pre>
             </Show>
             <Show when={source !== null && content.mediaType?.startsWith("image/")}>
-              <img
+              <AgentImage
                 class="agent-entry-media"
                 src={source ?? ""}
                 alt={content.name ?? "Agent tool output"}

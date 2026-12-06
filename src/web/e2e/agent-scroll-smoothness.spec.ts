@@ -1,4 +1,5 @@
 import { expect, type JSHandle, type Locator, type Page } from "@playwright/test";
+import { awaitFontsSettled } from "./harness/actions";
 import { anchorMovement, iPhone, readAnchor, test } from "./harness/agent-pane";
 import { mockEditorOptions } from "./mock-host";
 
@@ -77,6 +78,7 @@ test.describe("native wheel scrolling", () => {
       });
       host.publishHost("settings", "editorOptions", mockEditorOptions({ smoothScrolling }));
       await expect(page.getByText("Answer 149", { exact: true })).toBeVisible();
+      await awaitFontsSettled(page);
       const paint = await pauseAnimationClock(page);
       await page.clock.runFor(500);
       await paint.evaluate((afterPaint) => afterPaint());

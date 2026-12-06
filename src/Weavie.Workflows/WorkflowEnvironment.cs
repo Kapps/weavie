@@ -19,4 +19,7 @@ public sealed record WorkflowEnvironment {
 
 	/// <summary>The model confidence a decision needs to route without the user, unless its question sets its own.</summary>
 	public required Func<double> DecisionConfidence { get; init; }
+
+	/// <summary>The clock stamping each visit's start and end.</summary>
+	public required TimeProvider Time { get; init; }
 }

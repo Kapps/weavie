@@ -6,27 +6,33 @@ import { runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { displayPath } from "../editor/fs-path";
 import { fileIndexFor } from "../files/session-file-index";
-import { ActivityDetails, AgentRichContent } from "./AgentActivityDetails";
+import { ActivityDetails, ActivityStepList, AgentRichContent } from "./AgentActivityDetails";
 import { AsideEntry } from "./AgentAsideEntry";
 import { AgentBlockAddedEntry } from "./AgentBlockAddedEntry";
 import { AgentBlockEntry } from "./AgentBlockEntry";
 import { AgentDashboardEntry } from "./AgentDashboardEntry";
 import { DISCLOSURE_ROW, Disclosure, DisclosureIcon } from "./AgentDisclosure";
 import { AgentFindingsCard } from "./AgentFindingsCard";
+import { AgentImage } from "./AgentImage";
 import { InputRequestActions } from "./AgentInputActions";
 import { ResolvedInputSummary } from "./AgentInputSummary";
 import { AgentMarkdown } from "./AgentMarkdown";
+import { NestedTranscript } from "./AgentNestedCard";
 import { ApprovalActions, AuthenticationActions } from "./AgentPaneActions";
 import { EditLocationActions, PlanActions } from "./AgentPaneEditActions";
 import { AgentLinkedText, AgentPathLink } from "./AgentPaneLinks";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { isPendingRequest } from "./AgentPendingRequests";
+import { AgentRunEntry, AgentStageEntry } from "./AgentRailEntry";
+import { SubagentRow, subagentRunning } from "./AgentRosterRows";
 import { AgentThoughtEntry } from "./AgentThoughtEntry";
+import { AgentTurnWork } from "./AgentTurnWork";
 import { AgentWorkflowEntry } from "./AgentWorkflowEntry";
 import { agentControlState } from "./agent-controls-store";
 import { agentDisplay } from "./agent-display";
 import { type ConciseToolInput, conciseToolInput, formattedToolInput } from "./approval-input";
 import { isStructuredInput } from "./input-questions";
+import { liveNow } from "./live-clock";
 import { PlayResults } from "./PlayResults";
 import type { AgentSectionLabel } from "./pane-store";
 import { WalkthroughCard } from "./walkthrough/WalkthroughCard";
@@ -44,6 +50,36 @@ export function TranscriptEntry(props: {
   sectionLabel: AgentSectionLabel | null;
   session: ClientSession;
 }): JSX.Element {
+  if (props.entry.kind === "turn-work") return <AgentTurnWork entry={props.entry} />;
+  if (props.entry.kind === "turn-steps")
+    return (
+      <div class="agent-disclosure-body">
+        <ActivityStepList entry={props.entry} session={props.session} steps={props.entry.details} />
+      </div>
+    );
+  if (props.entry.kind === "subagent") {
+    const now = liveNow(() => subagentRunning(props.entry));
+    return (
+      <div class="agent-subagents-list">
+        <SubagentRow
+          entry={props.entry}
+          session={props.session}
+          now={now()}
+          pending={
+            <NestedTranscript
+              entries={props.entry.pendingEntries!}
+              pendingOnly={true}
+              expandedDetails={props.expandedDetails}
+              keyboardRequestKey={props.keyboardRequestKey}
+              onDetailsToggle={props.onDetailsToggle}
+              onUpdatesToggle={props.onUpdatesToggle}
+              session={props.session}
+            />
+          }
+        />
+      </div>
+    );
+  }
   if (props.entry.kind === "thought") {
     return <AgentThoughtEntry {...props} />;
   }
@@ -96,6 +132,9 @@ export function TranscriptEntry(props: {
   if (props.entry.kind === "block-added") {
     return <AgentBlockAddedEntry entry={props.entry} />;
   }
+  if (props.entry.kind === "run") return <AgentRunEntry entry={props.entry} />;
+  if (props.entry.kind === "stage")
+    return <AgentStageEntry entry={props.entry} session={props.session} />;
   if (props.entry.kind === "workflow") {
     return <AgentWorkflowEntry entry={props.entry} session={props.session} />;
   }
@@ -343,7 +382,7 @@ function AgentMedia(props: {
   return (
     <>
       <Show when={source() !== null && props.message?.mediaType?.startsWith("image/")}>
-        <img
+        <AgentImage
           class="agent-entry-media"
           src={source() ?? ""}
           alt={props.message?.type === "user-image" ? "Attached image" : "Agent-provided content"}

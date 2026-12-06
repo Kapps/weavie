@@ -1,6 +1,7 @@
 import { runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { focusEditor, navChord, stepIntoReview, walkToChangedFile } from "../harness/navigator";
+import { prCard } from "../harness/pull-request";
 
 // Probes the PR-review surface across SESSION SWITCHES (the suspected bug nest). The prScenario fixture stubs
 // one PR (#101: feature.ts added + hello.ts modified) over a local "origin", with a seeded comment on hello.ts.
@@ -59,9 +60,8 @@ test("S4: replying to a PR comment after a round-trip switch still posts and ref
 
   // Walk to hello.ts (the commented file).
   await walkToChangedFile(page, "hello.ts");
-  await expect(
-    page.locator(".weavie-pr-comment-body", { hasText: "Why change this greeting?" }),
-  ).toBeVisible({ timeout: 10_000 });
+  const thread = prCard(page, "Why change this greeting?");
+  await expect(thread).toBeVisible({ timeout: 10_000 });
 
   // Switch away to the workspace session and back to the PR.
   await page.locator(chips).first().click();
@@ -73,12 +73,11 @@ test("S4: replying to a PR comment after a round-trip switch still posts and ref
   await walkToChangedFile(page, "hello.ts");
 
   // Reply in the thread → it must round-trip through the (correct) PR's comment store.
-  const thread = page.locator(".weavie-pr-card").first();
   await thread.locator(".weavie-pr-reply-stub").click();
   await thread.locator(".weavie-pr-composer-input").fill("Reply after switching back.");
   await thread.locator(".weavie-pr-button.ui-button-primary").click();
   await expect(
-    page.locator(".weavie-pr-comment-body", { hasText: "Reply after switching back." }),
+    thread.locator(".weavie-pr-comment-body", { hasText: "Reply after switching back." }),
   ).toBeVisible({ timeout: 10_000 });
 });
 

@@ -6,7 +6,7 @@ import { sessionWorktrees } from "../harness/git-workspace";
 
 test.use({ progressDisplay: "folded" });
 
-test("settled tools fold while an answered question stays and subagents remain accessible in the roster", async ({
+test("a folded turn keeps its answered question visible and opens to its subagents and tools", async ({
   page,
   weavie,
 }) => {
@@ -16,10 +16,8 @@ test("settled tools fold while an answered question stays and subagents remain a
   await writeFile(join(workspace, "hold-activity-question"), "");
   await writeFile(join(workspace, "hold-activity-subagent"), "");
   await submitAcpDraft(surface, "activity-mixed");
-  const earlier = surface.locator(
-    ".agent-transcript > .agent-virtual-row > .agent-entry-updates .agent-updates-toggle",
-  );
-  await expect(earlier).toHaveAttribute("aria-expanded", "false");
+  const turn = surface.locator(".agent-transcript .agent-turn-toggle");
+  await expect(turn).toHaveAttribute("aria-expanded", "false");
   await expect(surface.locator(".agent-entry-activity")).toHaveCount(0);
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant")).toHaveCount(0);
 
@@ -27,25 +25,29 @@ test("settled tools fold while an answered question stays and subagents remain a
   const question = surface.locator(".agent-entry-question");
   await expect(question).toHaveClass(/agent-entry-waiting/);
   await question.locator(".agent-choice-row").first().click();
-  await surface.getByRole("button", { name: "Expand Subagents", exact: true }).click();
+  await turn.click();
   const child = surface.locator("[data-agent-subagent]");
   await expect(child).toHaveAttribute("data-state", "running");
   await expect(child).toContainText("Explore");
   await writeFile(join(workspace, "release-activity-subagent"), "");
   await expect(surface.locator(".agent-entry-result")).toHaveText(/Ready for review/);
-  await expect(earlier).toHaveCount(1);
-  await expect(surface.locator(".agent-entry-activity")).toHaveCount(0);
+  await expect(turn).toContainText("2 steps");
+  await expect(turn).toContainText("1 subagent");
+  await expect(turn).toHaveAttribute("aria-expanded", "true");
   await expect(question).not.toHaveClass(/agent-entry-waiting/);
   await expect(child).toHaveAttribute("data-state", "completed");
   await expect(surface.locator(".agent-tone-error")).toHaveCount(0);
 
-  await earlier.click();
+  await turn.click();
+  await expect(child).toHaveCount(0);
+  await expect(surface.locator(".agent-entry-activity")).toHaveCount(0);
   await question.getByText("show prompt and options", { exact: true }).click();
   await expect(question.locator(".agent-input-choice.chosen")).toContainText(
     "Latest reasoning summary",
   );
   await expect(question).not.toHaveClass(/agent-entry-waiting/);
   await question.getByText("hide prompt", { exact: true }).click();
+  await turn.click();
   await expect(child).toHaveAttribute("data-state", "completed");
   const trailing = surface.locator(".agent-entry-activity").last();
   await expect(trailing).not.toHaveClass(/agent-tone-error/);
@@ -66,5 +68,5 @@ test("settled tools fold while an answered question stays and subagents remain a
   await expect(tabActivity.locator(".agent-tool-output")).toContainText(
     "Build output: 12 checks passed.",
   );
-  await expect(surface.locator(".agent-transcript [data-agent-subagent]")).toHaveCount(0);
+  await expect(surface.locator(".agent-transcript [data-agent-subagent]")).toHaveCount(1);
 });

@@ -160,8 +160,8 @@ invocation with `path` and `line` opens that exact location in file review.
   turn changes.
 - **Open-file-and-jump** — `EditorController.openFile(path, line)` plus the inline hunk nav already do
   "open this file and land on a change."
-- **Host↔web turn messages** — `turn-changes` (the review file list, gated to auto-apply modes),
-  `turn-diff` (per file), `turn-reset`, and `get-turn-diff`, built centrally in `ChangeMessages.cs`.
+- **Host↔web turn messages** — `review.changes` (the review file list with the diffs of the files a change
+  touched) and `turn-reset`, built centrally in `ChangeMessages.cs`.
 
 ## The model
 
@@ -345,8 +345,7 @@ Built in `ChangeMessages.cs` so both hosts emit identical payloads.
 
 | type | when | payload |
 |---|---|---|
-| `turn-changes` | review set updates / turn end, auto-apply modes only | `{ files: [{ path, name, added, removed, line, currentExists }] }` (a file stays in the set while only faded hunks remain, across turns and restarts) |
-| `turn-diff` | per file, on change and after a keep/revert/un-keep | `{ path, name, acceptedBaselineRevision, baselineRevision, revision, rejected }` — SHA-256 revisions of the three boundaries, `null` where that version of the file doesn't exist, so one comparison covers content and existence. No text: current is the live model, and the page fetches each baseline once by revision |
+| `review.changes` | every change to the review | `{ label, files: [{ path, name, added, removed, line, pendingLines, currentExists }], diffs }` (a file stays in the set while only faded hunks remain, across turns and restarts). `diffs` holds one `{ path, name, acceptedBaselineRevision, baselineRevision, revision, rejected }` per path the change touched: SHA-256 revisions of the three boundaries, `null` where that version of the file doesn't exist, so one comparison covers content and existence. No text: current is the live model, and the page fetches each baseline once by revision |
 | `turn-reset` | the whole set was committed (`accept-turn`) | `{}` |
 | `review-history` | after every review op + switch-in | `{ canUndo, canUndoKeep, canUndoRevert, canRedo }` |
 
@@ -354,8 +353,7 @@ Built in `ChangeMessages.cs` so both hosts emit identical payloads.
 
 | type | when | payload |
 |---|---|---|
-| `get-turn-diff` | the walk opens a file | `{ path }` → host replies `turn-diff` |
-| `review.text` | rendering needs a baseline revision the page hasn't cached | `{ path, revision }` → `{ text }`, or `{ text: null }` once superseded (a newer `turn-diff` follows) |
+| `review.text` | rendering needs a baseline revision the page hasn't cached | `{ path, revision }` → `{ text }`, or `{ text: null }` once superseded (a newer `review.changes` follows) |
 | `keep-hunk` | user keeps a hunk | `{ path, baselineRevision, baselineStart, baselineEndExclusive, currentStart, currentEndExclusive, guardText }` → host advances `_reviewBaseline` over it (no disk write; the hunk goes faded; reuses `SessionChangeTracker.KeepHunk`) |
 | `unkeep-hunk` | user un-keeps a faded hunk (inline ↶ undo) | `{ path, acceptedStart, acceptedEndExclusive, reviewStart, reviewEndExclusive, acceptedGuardText, guardText }` → host splices the accepted anchor's lines back into `_reviewBaseline` (no disk write; the hunk goes bright; `SessionChangeTracker.UnkeepHunk`). Both sides are guarded: a moved review baseline OR a moved anchor (a turn boundary committed it mid-flight) aborts. |
 | `reject-hunk` | user reverts a hunk | `{ path, baselineRevision, baselineStart, baselineEndExclusive, currentStart, currentEndExclusive, guardText }` — `baselineRevision` names the review baseline the ranges were diffed against; keep and revert refuse once it has moved on, since a baseline range means nothing in another baseline |

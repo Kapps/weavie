@@ -1445,6 +1445,7 @@ test.describe("ACP composer", () => {
         { path: "/workspace/one.ts", name: "one.ts", added: 7, removed: 1, line: 2 },
         { path: "/workspace/two.ts", name: "two.ts", added: 5, removed: 3, line: 4 },
       ],
+      diffs: [],
     });
     host.publishSession(agentSession.address, "git", "status", {
       branch: "main",
@@ -1480,7 +1481,11 @@ test.describe("ACP composer", () => {
     );
     expect(diffAgainst.payload).toMatchObject({ reference: "HEAD" });
 
-    host.publishSession(agentSession.address, "review", "changes", { label: "", files: [] });
+    host.publishSession(agentSession.address, "review", "changes", {
+      label: "",
+      files: [],
+      diffs: [],
+    });
     await expect(counts).toHaveText("+3/-8");
     host.publishSession(agentSession.address, "git", "status", {
       branch: "main",
@@ -1792,8 +1797,39 @@ test.describe("ACP composer", () => {
     ).toContainText("Results");
   });
 
+  test("exhausted quota fills the context circle until the quota resets", async ({ page }) => {
+    const now = new Date("2026-01-01T00:00:00Z");
+    await page.clock.install({ time: now });
+    await mountAgent(page);
+    host.publishSession(agentSession.address, "agent", "usage", {
+      state: {
+        contextWindow: { usedTokens: 3, capacityTokens: 100 },
+        limits: [
+          { id: "seven_day", status: "warning", usedPercent: 95, resetsAtMs: null },
+          {
+            id: "five_hour",
+            status: "exhausted",
+            usedPercent: null,
+            resetsAtMs: now.getTime() + 60_000,
+          },
+        ],
+      },
+    });
+    const usage = page.getByRole("button", { name: /^Context window 3% used/ });
+    const circle = usage.locator(".agent-usage-circle");
+    await expect(usage).toHaveAccessibleName(/5-hour limit: Limit reached/);
+    await expect(circle).toHaveCSS("background-image", /conic-gradient\(.+ 100%,/);
+    const red = await circle.evaluate((el) => getComputedStyle(el).color);
+    await page.clock.fastForward(60_000);
+    await expect(usage).toHaveAccessibleName(
+      "Context window 3% used, Weekly limit: 95% used · approaching limit",
+    );
+    await expect(circle).toHaveCSS("background-image", /conic-gradient\(.+ 3%,/);
+    await expect(circle).toHaveCSS("color", red);
+  });
+
   for (const width of [900, 390]) {
-    test(`overflowing controls scroll and stay keyboard reachable at ${width}px`, async ({
+    test(`overflowing controls ${width < 760 ? "scroll" : "wrap"} and stay keyboard reachable at ${width}px`, async ({
       page,
     }) => {
       await mountAgent(page);
@@ -1809,23 +1845,35 @@ test.describe("ACP composer", () => {
           })),
         },
       });
+      host.publishSession(agentSession.address, "agent", "usage", {
+        state: {
+          contextWindow: { usedTokens: 34, capacityTokens: 100 },
+          limits: [{ id: "seven_day", status: "warning", usedPercent: 95, resetsAtMs: null }],
+        },
+      });
+      const circle = page.locator(".agent-usage-circle");
+      await expect(circle).toBeVisible();
+      const initialCircle = (await circle.boundingBox())!;
+      const model = (await page.locator(".agent-status-value").first().boundingBox())!;
+      expect(
+        Math.abs(initialCircle.y + initialCircle.height / 2 - (model.y + model.height / 2)),
+      ).toBeLessThanOrEqual(0.5);
       const bar = page.locator(".agent-status-scroll");
-      await expect
-        .poll(() => bar.evaluate((element) => element.scrollWidth - element.clientWidth))
-        .toBeGreaterThan(0);
-      await bar.hover();
-      await page.mouse.wheel(150, 0);
-      await expect.poll(() => bar.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
-      const horizontalPosition = await bar.evaluate((element) => element.scrollLeft);
-      await bar.hover();
-      await page.mouse.wheel(0, 150);
-      await expect
-        .poll(() => bar.evaluate((element) => element.scrollLeft))
-        .toBeGreaterThan(horizontalPosition);
-
       const first = page.getByRole("button", { name: /^Model / });
       const last = page.getByRole("button", { name: /^Mode / });
       if (width < 760) {
+        await expect
+          .poll(() => bar.evaluate((element) => element.scrollWidth - element.clientWidth))
+          .toBeGreaterThan(0);
+        await bar.hover();
+        await page.mouse.wheel(150, 0);
+        await expect.poll(() => bar.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+        const horizontalPosition = await bar.evaluate((element) => element.scrollLeft);
+        await bar.hover();
+        await page.mouse.wheel(0, 150);
+        await expect
+          .poll(() => bar.evaluate((element) => element.scrollLeft))
+          .toBeGreaterThan(horizontalPosition);
         // Compact controls are touch targets spanning the pane head, on the label's baseline.
         const head = page.locator(".agent-surface .pane-head");
         expect((await head.boundingBox())?.height).toBe(44);
@@ -1842,6 +1890,15 @@ test.describe("ACP composer", () => {
         expect(await textBottom(".agent-status-axis .agent-status-value")).toBe(
           await textBottom(".pane-label"),
         );
+      } else {
+        await expect
+          .poll(() => bar.evaluate((element) => element.scrollWidth - element.clientWidth))
+          .toBe(0);
+        const firstRow = (await first.boundingBox())!.y;
+        const lastRow = (await last.boundingBox())!.y;
+        expect(lastRow).toBeGreaterThan(firstRow);
+        await expect(first).toBeInViewport({ ratio: 1 });
+        await expect(last).toBeInViewport({ ratio: 1 });
       }
       // Fractional text widths must stay fully visible at the browser's integer scroll limit.
       await last.evaluate((element) => {
@@ -1853,6 +1910,8 @@ test.describe("ACP composer", () => {
       await page.keyboard.press("Tab");
       await expect(last).toBeFocused();
       await expect(last).toBeInViewport({ ratio: 1 });
+      await expect(circle).toBeInViewport({ ratio: 1 });
+      expect((await circle.boundingBox())!.x).toBe(initialCircle.x);
       await page.keyboard.press("Enter");
       const option = page.getByRole("option", { name: "Plan", exact: true });
       await expect(option).toBeInViewport({ ratio: 1 });
@@ -1870,12 +1929,15 @@ test.describe("ACP composer", () => {
         .toBe(0);
       const buttons = bar.locator(".agent-status-axis");
       await expect(buttons).toHaveCount(4);
-      expect(
-        await buttons.evaluateAll(
-          (elements) =>
-            new Set(elements.map((element) => element.getBoundingClientRect().top)).size,
-        ),
-      ).toBe(1);
+      // The short labels render after the publish, so wait for them to share one row.
+      await expect
+        .poll(() =>
+          buttons.evaluateAll(
+            (elements) =>
+              new Set(elements.map((element) => element.getBoundingClientRect().top)).size,
+          ),
+        )
+        .toBe(1);
     });
   }
 

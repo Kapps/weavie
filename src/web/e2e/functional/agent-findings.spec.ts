@@ -6,6 +6,7 @@ import { expectRevealed, runCommand } from "../harness/actions";
 import { heardWords } from "../harness/agent-pane";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
+import { frames } from "../harness/render-budget";
 import { workflowTool } from "../harness/workflows";
 
 const pin = (title: string, detail?: string, change?: string): string =>
@@ -111,6 +112,52 @@ test("a turn's findings are one card that shows one at a time, and a later corre
   await expect(mark).toHaveCount(1);
   await submitAcpDraft(surface, "and now?");
   await expect(mark).toHaveCount(0);
+});
+
+test("finding controls share the label row and stay in place when the title wraps", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "finding-navigation-layout");
+  const short = { id: "short", title: "One line" };
+  const long = {
+    id: "long",
+    title: "Replace the reset/ready handshake with a replay that updates only the requesting pane.",
+  };
+  await submitAcpDraft(
+    surface,
+    `block-parallel:claude:pinFinding:${JSON.stringify(long)}\n${JSON.stringify(short)}`,
+  );
+  const card = surface.locator(".agent-finding");
+  const title = card.locator(".agent-finding-title");
+  const next = card.getByRole("button", { name: "Next Finding", exact: true });
+  const previous = card.getByRole("button", { name: "Previous Finding", exact: true });
+  const toolbar = card.locator(
+    ".agent-finding-labels, .agent-finding-dot, .agent-card-head button svg",
+  );
+  const positions = () =>
+    toolbar.evaluateAll((items) =>
+      items.map((item) => {
+        const { x, y, width, height } = item.getBoundingClientRect();
+        return { x: x + width / 2, y: y + height / 2, bottom: y + height };
+      }),
+    );
+
+  await expect(title).toHaveText(short.title);
+  await expect(toolbar).toHaveCount(7); // Label row, two dots, and four action icons
+  const before = await positions();
+  const [label, ...controls] = before;
+  for (const control of controls) expect(Math.abs(control.y - label!.y)).toBeLessThanOrEqual(1);
+  const shortBox = (await title.boundingBox())!;
+  expect(shortBox.y).toBeGreaterThanOrEqual(Math.max(...before.map((item) => item.bottom)));
+  expect(shortBox.x + shortBox.width).toBeGreaterThan(controls.at(-1)!.x);
+
+  await next.click();
+  await expect(title).toHaveText(long.title);
+  expect((await title.boundingBox())!.height).toBeGreaterThan(shortBox.height);
+  await expect.poll(async () => (await positions()).slice(1)).toEqual(controls);
+  await previous.click();
+  await expect(title).toHaveText(short.title);
+  await expect.poll(positions).toEqual(before);
 });
 
 test("Alt+F puts the keys in the card: the arrows step findings and rows, and Ctrl+1 returns to the draft", async ({
@@ -262,11 +309,25 @@ test("a BTW finding update wraps its title and keeps comments and evidence in it
   await expect(inlineTitle).toBeVisible();
   expect(await inlineTitle.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
-  // Scrolled to first: a click's own scroll into view would close the actions it opens.
   const cell = update.locator(".agent-table-cell");
-  await cell.scrollIntoViewIfNeeded();
+  await expect(aside.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
+  const attach = page.getByRole("button", { name: "Attach Selection to Prompt", exact: true });
   await cell.click();
-  await page.getByRole("button", { name: "Attach Selection to Prompt", exact: true }).click();
+  await expect(attach).toBeVisible();
+  // Scrolling the selected cell to the edge dismisses its toolbar. Selecting it again opens a new one.
+  const clipped = await cell.evaluate((el) => {
+    const scroller = el.closest<HTMLElement>(".agent-transcript-scroller")!;
+    const edge = scroller.getBoundingClientRect().bottom;
+    scroller.scrollBy(0, el.getBoundingClientRect().top - edge + 1);
+    const { top, bottom } = el.getBoundingClientRect();
+    return top < edge && bottom > edge;
+  });
+  expect(clipped).toBe(true);
+  await expect(attach).toBeHidden();
+  await cell.click();
+  await frames(page, 2);
+  await expect(attach).toBeVisible();
+  await attach.click();
   const chips = aside.locator(".agent-attachment-selection");
   await expect(chips).toHaveCount(1);
   await expect(reply).toBeVisible();
@@ -552,12 +613,14 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   const rows = surface.locator(".agent-virtual-row");
   const boxes = () =>
     rows.evaluateAll((all) => all.map((row) => JSON.stringify(row.getBoundingClientRect())));
+  await expect(surface.getByRole("button", { name: "Run", exact: true })).toBeVisible();
   await draft.fill("kept draft");
   // The card's body opens over a transition; the rows are still only once it has run.
   await expect(card.locator("[data-finding-point]")).toBeVisible();
   await card.evaluate((element) =>
     Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
   );
+  await frames(page, 2);
   const before = await boxes();
 
   const listening = heardWords(page, ".agent-finding .agent-play-band", 1500);

@@ -163,7 +163,7 @@ public sealed class WorkflowTransitionsTests {
 		var asking = machine.Complete(machine.Start(TestWorkflows.Start).Run, Json("{}"), "s").Step.Run;
 		var next = machine.Answer(asking, "yes", "");
 		Assert.Contains("really?", next.Run.Kickoff!.Text);
-		Assert.Null(WorkflowTransitions.Cancel(next.Run).Run.Kickoff);
+		Assert.Null(WorkflowTransitions.Cancel(next.Run, ManualTime.Epoch).Run.Kickoff);
 	}
 
 	[Fact]
@@ -215,7 +215,7 @@ public sealed class WorkflowTransitionsTests {
 	public void JumpOpensAStageRegardlessOfItsIfAndCancelEnds() {
 		var jumped = Machine.Jump(Started().Run, "plan");
 		Assert.Equal(("plan", WorkflowPhase.Open), (jumped.Run.Stage, jumped.Run.Phase));
-		Assert.Equal(WorkflowPhase.Cancelled, WorkflowTransitions.Cancel(jumped.Run).Run.Phase);
+		Assert.Equal(WorkflowPhase.Cancelled, WorkflowTransitions.Cancel(jumped.Run, ManualTime.Epoch).Run.Phase);
 		Assert.Throws<WorkflowException>(() => Machine.Jump(jumped.Run, "nope"));
 	}
 
@@ -225,7 +225,7 @@ public sealed class WorkflowTransitionsTests {
 		Assert.Throws<WorkflowException>(() => Machine.Answer(open, "yes", ""));
 		Assert.Throws<WorkflowException>(() => Machine.Resume(open));
 		Assert.Throws<WorkflowException>(() => Machine.Resolve(open, new WorkflowDecisionResult.Answered("yes", 1), 0.8));
-		Assert.Throws<WorkflowException>(() => WorkflowTransitions.Cancel(WorkflowTransitions.Cancel(open).Run));
+		Assert.Throws<WorkflowException>(() => WorkflowTransitions.Cancel(WorkflowTransitions.Cancel(open, ManualTime.Epoch).Run, ManualTime.Epoch));
 	}
 
 	[Fact]
@@ -255,5 +255,61 @@ public sealed class WorkflowTransitionsTests {
 			WorkflowTransitions.ReadInputs(Definition, Json("""{"bogus":1}"""), TestWorkflows.Files(Path.GetTempPath())));
 		Assert.Contains("missing input \"task\"", ex.Message);
 		Assert.Contains("unknown input \"bogus\"", ex.Message);
+	}
+
+	private static WorkflowKickoff Turn(WorkflowStep step) => Assert.Single(step.Effects.OfType<WorkflowEffect.Kickoff>()).Turn;
+
+	[Fact]
+	public void AStagesTurnsNameTheirPurposeAndItsVisit() {
+		var opened = OpenPlan();
+		int plan = opened.Run.Visits.Single(visit => visit.Stage == "plan").Id;
+		Assert.Equal((WorkflowKickoffPurpose.Stage, plan), (Turn(opened).Purpose, Turn(opened).Visit));
+
+		var revised = Machine.Answer(Complete(opened.Run, """{"dir":"src"}""").Step.Run, "revise", "smaller");
+		Assert.Equal((WorkflowKickoffPurpose.Revise, plan), (Turn(revised).Purpose, Turn(revised).Visit));
+	}
+
+	[Fact]
+	public void AQuestionTheModelHandsToTheUserNamesTheVisitItDecides() {
+		var deciding = Complete(OpenBuild().Run, "{}").Step.Run;
+		int build = deciding.Visits.Single(visit => visit.Stage == "build").Id;
+
+		var asked = Machine.Resolve(deciding, new WorkflowDecisionResult.Answered("yes", 0.1), 0.8);
+
+		Assert.Equal((WorkflowKickoffPurpose.Question, build), (Turn(asked).Purpose, Turn(asked).Visit));
+	}
+
+	[Fact]
+	public void ReachingDoneAsksForTheSummaryInTheSessionsConversation() {
+		var done = Machine.Resolve(Complete(OpenBuild().Run, "{}").Step.Run, new WorkflowDecisionResult.Answered("no", 1), 0.8);
+
+		Assert.Equal(WorkflowPhase.Done, done.Run.Phase);
+		var summary = Turn(done);
+		Assert.Equal((WorkflowKickoffPurpose.Summary, 0, null, "", ""), (summary.Purpose, summary.Visit, summary.Conversation, summary.Command, summary.Opens));
+		Assert.StartsWith("Workflow flow finished.\n\nSummarise this run for the user", summary.Text, StringComparison.Ordinal);
+		Assert.DoesNotContain(done.Effects, effect => effect is WorkflowEffect.Notify);
+	}
+
+	[Fact]
+	public void JumpingToDoneAsksForTheSummaryInTheWorkflowsOwnWords() {
+		var read = WorkflowReader.Read(Flow.Replace("stages:", "summary: \"Recap {{inputs.task}}.\"\nstages:", StringComparison.Ordinal), "flow");
+		var machine = new WorkflowTransitions(read.Definition!, TestWorkflows.Environment());
+		var started = machine.Start(TestWorkflows.Start with {
+			Inputs = WorkflowTransitions.ReadInputs(read.Definition!, Json("""{"task":"auth"}"""), TestWorkflows.Files(Path.GetTempPath())),
+		});
+
+		var done = machine.Jump(started.Run, "done");
+
+		Assert.Equal((WorkflowKickoffPurpose.Summary, "Workflow flow finished.\n\nRecap auth."), (Turn(done).Purpose, Turn(done).Text));
+	}
+
+	[Fact]
+	public void ACancelledOrPausedRunAsksForNoSummary() {
+		var open = OpenBuild();
+
+		Assert.DoesNotContain(WorkflowTransitions.Cancel(open.Run, ManualTime.Epoch).Effects, effect => effect is WorkflowEffect.Kickoff);
+		var paused = Machine.Fail(open.Run, "stuck");
+		Assert.Equal((WorkflowPhase.Paused, null), (paused.Run.Phase, paused.Run.Kickoff));
+		Assert.DoesNotContain(paused.Effects, effect => effect is WorkflowEffect.Kickoff);
 	}
 }

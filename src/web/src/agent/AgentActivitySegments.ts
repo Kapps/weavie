@@ -39,6 +39,7 @@ export class AgentActivitySegments {
       projection: new ProjectedAgentActivity(),
       entry: {
         id,
+        turnId: message.turnId ?? undefined,
         turnKey: turn,
         kind: "activity",
         label: "Working",

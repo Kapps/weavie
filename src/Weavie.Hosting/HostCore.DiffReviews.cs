@@ -12,6 +12,8 @@ namespace Weavie.Hosting;
 // "diff against <ref>" command; every start and re-list replaces the review with git's answer. See
 // docs/specs/review-state.md.
 public sealed partial class HostCore {
+	// More files than anyone reads in one review; a git review past it closes, so none is ever partial.
+	internal const int MaxReviewFiles = 999;
 
 	/// <summary>
 	/// Starts a "diff against &lt;ref&gt;" review on its owning session: resolves the ref, then lists the working tree
@@ -155,11 +157,12 @@ public sealed partial class HostCore {
 			var git = new GitService();
 			while (true) {
 				var changes = await git.DiffWorktreeAsync(review.Worktree, review.MergeBase, ct).ConfigureAwait(false);
-				var befores = await git
+				bool oversized = changes.Count > MaxReviewFiles;
+				var befores = oversized ? [] : await git
 					.ReadFilesAtRefsAsync(review.Worktree, [.. changes.Select(change => (review.MergeBase, change.Path))], ct)
 					.ConfigureAwait(false);
-				var seeds = new List<ReviewSeed>(changes.Count);
-				for (int i = 0; i < changes.Count; i++) {
+				var seeds = new List<ReviewSeed>(befores.Count);
+				for (int i = 0; i < befores.Count; i++) {
 					string absolute = Path.GetFullPath(Path.Combine(review.Worktree, changes[i].Path));
 					bool exists = session.FileSystem.FileExists(absolute);
 					string current = string.Empty;
@@ -169,10 +172,16 @@ public sealed partial class HostCore {
 				}
 
 				bool moved = session.ReviewListing.HeadMovedSince(start);
+				// A refused listing leaves another source's open review as it is, with its pending files still to join.
+				bool leavesOpen = oversized && !(session.Changes.Review is { } open && open.SameSource(review));
 				// Finished before the replace announces the review, so following it never re-lists what was just read.
-				session.ReviewListing.Finish(start, !moved);
+				session.ReviewListing.Finish(start, !moved && !leavesOpen);
 				finished = true;
 				if (moved) return Listed.HeadMoved;
+				if (oversized) {
+					await InvokeForSessionAsync(() => RefuseOversizedReviewOnUi(session, review, changes.Count)).ConfigureAwait(false);
+					return Listed.NotReplaced;
+				}
 
 				if (seeds.Count == 0) {
 					var empty = await _ui.InvokeAsync(() => Task.FromResult(FinishEmptyReviewOnUi(session, review, request)), ct)
@@ -193,6 +202,16 @@ public sealed partial class HostCore {
 		}
 	}
 
+	// A review of the same source that grew past the limit closes; another open review is left alone.
+	private void RefuseOversizedReviewOnUi(HostSession session, ReviewContext review, int files) {
+		if (session.Changes.Review is { } open && open.SameSource(review) && session.Changes.RetireReview(open))
+			PushReviewActionToWeb(session, []);
+		Notify(session, "warn", OversizedReviewNotice(review, files));
+	}
+
+	internal static string OversizedReviewNotice(ReviewContext review, int files) =>
+		$"{review.Label} changes {files:N0} files. Weavie reviews up to {MaxReviewFiles}" + (review.PrNumber > 0 ? "; open it on GitHub." : ".");
+
 	private EmptyReviewListing FinishEmptyReviewOnUi(HostSession session, ReviewContext review, ReviewRequest request) {
 		var result = session.Changes.FinishEmptyListing(review, request);
 		if (result == EmptyReviewListing.Closed) PushReviewActionToWeb(session, []);
@@ -212,11 +231,9 @@ public sealed partial class HostCore {
 			throw;
 		}
 		if (joined is null) return null;
-		PushTurnChangesToWeb(session);
-		StartReviewChapters(session);
 		PushReviewHistoryToWeb(session);
-		foreach (string path in prior.Union(session.Changes.TurnChanges().Select(change => change.Path), PathIdentity.Comparer))
-			PushTurnDiffToWeb(session, path);
+		PushReviewToWeb(session, prior.Union(session.Changes.TurnChanges().Select(change => change.Path), PathIdentity.Comparer));
+		StartReviewChapters(session);
 		return [.. joined];
 	}
 

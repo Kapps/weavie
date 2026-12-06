@@ -33,8 +33,10 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
   `limit` reached, puts the same question to the user. The agent puts every question to the user with the asking stage
   and where each answer leads, opening the main item it is about unless `workflow.openReviewItem` is off.
 - **UI** — the session list's status line shows `<stage> · <activity or run state>`; a run waiting on the user's
-  reply or decision, or a paused run, sits under *Needs you*. The agent pane header shows `● <workflow> · <stage>`.
-  Inside nested stages the stage is a path with each repeat's entry: `group 2/5 › review`.
+  reply or decision, or a paused run, sits under *Needs you*. Inside nested stages the stage is a path with each repeat's
+  entry: `group 2/5 › review`. The agent pane draws the run as a rail in its conversation, a row per stage visit that
+  folds once the next starts, and its header as a bar of a block per stage; a finished run ends with a closing summary.
+  See [workflow-run-rail](workflow-run-rail/design.md).
 
 - **Starting from the composer** — the new-session composer's workflow field, suggested from the prompt by the
   decision provider, at Start if not before, and started with the prompt and its images. See
@@ -184,6 +186,7 @@ inputs: { <name>: <type> }       # `?` suffix marks optional; a workflow the com
 milestones: [<name>]             # optional; points a parent can wait for
 agents: { <name>: <agent> }      # optional; `{ provider, model, options }`, all provider-native
 stages: [<stage>]
+summary: true | false | <text>   # optional; the closing summary asked for once the run is done (default true)
 ```
 
 **Stage**
@@ -217,7 +220,7 @@ per entry, rendered as one labelled block each and read as one flat list by `for
 | Field | Meaning |
 | --- | --- |
 | `ask` | the question; may reference values |
-| `choices` | each answer and the stage (or `done`) it leads to; an answer leading back to the current stage reopens it with a short turn carrying the answer and any feedback. Feedback toward another stage travels with the run until a stage opens (a model `if` on the way sees it too); with no stage left it appears in the finished notice. |
+| `choices` | each answer and the stage (or `done`) it leads to; an answer leading back to the current stage reopens it with a short turn carrying the answer and any feedback. Feedback toward another stage travels with the run until a stage opens (a model `if` on the way sees it too); with no stage left it opens the closing summary's turn, or the finished notice when the workflow asks for no summary. |
 | `limit` | how many times in a row the model may answer this decision before an answer that leads back to it, with no other decision on the way, puts the question to the user instead; an answer that leaves the loop is always taken. The count restarts when the user answers any decision or another stage's `then` decision is answered, so it caps every loop through this decision (alternating answers included) without accumulating across separate passes. Model-answered decisions only; on `by: user` it is an error. |
 | `by` | `model` (default) or `user` |
 
@@ -251,8 +254,8 @@ history. `fresh` is for deliberate independence (a reviewer that must not inheri
   first visit, and continues it on every later visit, however the run arrives.
 - `{ reuse: <stage> }` continues the conversation that stage last opened, on that stage's agent, for a return with
   its own prompt or `limit`. Arriving first, it opens one as that stage would.
-- Forked and fresh steps appear as conversation cards titled by their place in the run (`group 2 › task 3`), with
-  replies and visible approvals. A conversation stays open between visits, takes the user's replies, and closes when
+- A forked or fresh step's conversation is drawn on the run's rail after its stage's row, never as a card, with its
+  approvals visible under the row; nobody types into it. A conversation stays open between visits and closes when
   the record that owns it ends: an entry of a repeated stage when the entry finishes, any other when the run ends. Each visit runs in main's
   permission mode, and a turn that continues earlier work says so in its stage block. Losing it during a visit
   pauses the run; Resume restores it after an agent restart or reload. One that can't be continued is replaced by a
@@ -271,8 +274,8 @@ Ask whether later steps — and the user — need *how* the step did its work, o
 | `fresh` | the step must not inherit the author's assumptions, or its inputs fully describe it | an independent review, one `foreach` item whose context is on disk |
 | `{ reuse: <stage> }` | a later step checks or extends that stage's own work | re-check fixes against the review that found them |
 
-The user can reply in an independent step's card. Prefer `continue` when that conversation's reasoning belongs
-in main's continuing context.
+The user talks only to main, so a step the user converses in needs `continue`; prefer it too when the step's reasoning
+belongs in main's continuing context.
 
 A model decision runs with no tools. It sees its rendered `ask`, explicitly referenced file contents, the stage's
 output values, and the completion summary with user feedback. An `if` is asked before its stage runs, so it sees no
@@ -527,7 +530,9 @@ Every run command takes an explicit run id, so a command never acts on whichever
 
 ## Visualizing a run
 
-A workflow must not take over the standard session experience.
+A run reads as one thing in the session's own conversation, not as a log of the turns Weavie sends. The design and its
+decisions are in [workflow-run-rail](workflow-run-rail/design.md); the behaviors in its
+[requirements](workflow-run-rail/requirements.md).
 
 - **Session list** — no new rows, nesting, or indentation. A session in a run uses its existing status line for the
   run's stage and state (`review · needs your answer` instead of `idle · 5m ago`); the full pause reason is its
@@ -535,19 +540,28 @@ A workflow must not take over the standard session experience.
 - **Questions for the user are a conversation, not cards.** The agent asks in its own words, the user replies however
   they like, and the agent relays the chosen answer and any feedback through `weavie.workflow.answer`. The stage
   block tells the agent never to answer for the user.
-- **Agent pane header** — a live run shows as `● <workflow> · <stage>` right-aligned in the header, its dot colored by
-  run state and its tooltip spelling out the state and any reason. The compact layout omits it, since the session inbox
-  gives stage and state. There is no stage count, since `if` skips and `then` loops make one misleading. It is display
-  only: there is no expandable run header or run view, and opening an editor tab to see run state was rejected as too
-  much friction. See [workflow-header-status](workflow-header-status/brief.md).
-- **Working line** — while main is idle and a step works in its card, the line above the composer names that card
-  (`Working · reviewed › review · 2m 10s`), since the card can sit above main's closing reply. The name is a button
-  that runs **Jump to Working Card**, which scrolls the pane to it. Any side conversation gets the same line.
+- **Rail** — after the prompt that started it, the run is a title row and a row per stage visit on one line: the stage,
+  what it came to (the first line of its completion summary, skipped, or why it paused) and how long it took, nested
+  under the groups and task lists holding it. The turns Weavie sends are never drawn as prompts, and a stage in its own
+  conversation is drawn after its row instead of as a card. A finished stage folds to its row once a later stage
+  starts, unless the reader is scrolled away from the bottom; clicking opens it on a grey panel.
+  `agent.foldWorkflowStages` turns folding off. Rewind and `/clear` cut the conversation, never the run, whose rows are
+  recorded again after the cut.
+- **Agent pane header** — a bar of a block per stage with work (a task list's tasks as smaller blocks), coloured done,
+  working, needing the user or paused, then the stage it stands at; each block's tooltip names its stage and outcome,
+  and clicking one shows its row (`weavie.workflow.revealStage`). A finished run keeps its bar until another starts.
+  The terminal Claude header shows the same bar without the click.
+- **Working line** — while main is idle and a stage works in its own conversation, the turn activity line in the
+  transcript, under that stage's row on the rail, names the stage; the name jumps to its row. Any side conversation
+  gets the same line, naming its card.
+- **Closing summary** — once a run is done, Weavie asks for a summary in the session's conversation unless the workflow
+  sets `summary: false`; its text replaces the default request. A cancelled or paused run asks for none.
 
 ## Run history and suggestions
 
-Every run records per-stage duration, attempts, loop counts, the user's answers with feedback, decisions with
-confidence, and cost. **Improve This Workflow** prefills that history into the session's agent to propose YAML edits — Weavie stores
+Every run keeps a visit log: each pass through a stage, group, task list or task, with its state, completion summary,
+times, and rejected attempts; the rail draws it. Loop counts, the user's answers with feedback, decisions with
+confidence, and cost are recorded for history. **Improve This Workflow** prefills that history into the session's agent to propose YAML edits — Weavie stores
 the signal, the agent reasons ([learn-from-corrections.md](learn-from-corrections.md)).
 
 Two suggestion cards ([suggestions.md](../concepts/suggestions.md)): a workspace with no personal or repository
@@ -573,8 +587,11 @@ through `runPrompt`; "workflow" means only this feature.
 
 ### basic-task
 
-The shipped text is [`src/Weavie.Workflows/BuiltIn/basic-task.yaml`](../../src/Weavie.Workflows/BuiltIn/basic-task.yaml): change, review unless
-trivial, address and recheck, draft PR, a video when the change is one a user would notice, then watch the checks.
+The shipped [basic-task workflow](../../src/Weavie.Workflows/BuiltIn/basic-task.yaml) investigates the request before implementation.
+Any outstanding user decisions, including a requested mockup, go through proposal and user approval in the main conversation.
+With no pending decisions the change starts immediately. The independent reviewer receives the agreed choices and artifact paths.
+After review and any fixes, the workflow opens a draft PR, records a video for visible changes, and watches the checks.
+Trivial changes skip review.
 Each review finding carries an id and a status of `open`, `fixed`, `rejected` or `deferred` with a short reason.
 Review and recheck report an `open` text output, the ids of the findings their decision is about or `none`, and the
 decision asks over that output, not review.md in the run's documents, which stays for people to read. `spec-driven`

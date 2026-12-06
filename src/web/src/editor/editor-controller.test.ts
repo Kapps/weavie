@@ -1,5 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { ClientSession } from "../bridge";
+import { DeferredFocus } from "../chrome/deferred-focus";
+import { type RestoredEditor, SessionValue } from "../messaging/client-session-state";
 import { LinkDroppedError } from "../messaging/message-bus";
 import type { EditorControllerDeps } from "./editor-controller";
 import type { InlineDiff } from "./inline-diff";
@@ -9,8 +11,22 @@ const env = vi.hoisted(() => ({
   selected: null as ClientSession | null,
   installers: [] as Array<(session: ClientSession) => undefined | (() => void)>,
   reviewHistoryBinds: 0,
+  restoreEdits: vi.fn<(_session: ClientSession) => Promise<void>>().mockResolvedValue(undefined),
   inlineSets: [] as Array<{ original: string }>,
+  pathComparisons: 0,
 }));
+
+// Every path lookup or comparison counts, so a pass over the whole review per file shows as N² of them.
+vi.mock("./fs-path", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./fs-path")>();
+  const counted = <A extends unknown[], R>(fn: (...args: A) => R) => {
+    return (...args: A): R => {
+      env.pathComparisons++;
+      return fn(...args);
+    };
+  };
+  return { ...real, normalizePath: counted(real.normalizePath), samePath: counted(real.samePath) };
+});
 
 vi.mock("../bridge", () => ({
   LOCAL_BACKEND_ID: "local",
@@ -40,7 +56,10 @@ const stub = (fixed: object = {}): unknown =>
     },
   );
 vi.mock("./editor-host", () => ({
-  createEditorHost: () => Promise.resolve(stub({ editor: stub({ getModel: () => null }) })),
+  createEditorHost: () =>
+    Promise.resolve(
+      stub({ editor: stub({ getModel: () => null }), restoreEdits: env.restoreEdits }),
+    ),
 }));
 vi.mock("./inline-diff", () => ({
   createInlineDiff: () =>
@@ -116,13 +135,14 @@ function fakeSession(slot: string): ClientSession {
     connection: { id: "local", isLocal: true, reportError: () => {} },
     feature,
     state: {
-      editor: { current: null, subscribe: () => () => {} },
+      editor: new SessionValue<RestoredEditor | null>(null),
     },
   } as unknown as ClientSession;
 }
 
 function dependencies(confirm: EditorControllerDeps["confirm"]): EditorControllerDeps {
   return {
+    captureFocus: () => (focus) => focus(),
     confirm,
     confirmDiscard: () => Promise.resolve(true),
     onEditorContextMenu: () => {},
@@ -136,6 +156,32 @@ function dependencies(confirm: EditorControllerDeps["confirm"]): EditorControlle
     promptScratchName: () => Promise.resolve(null),
   };
 }
+
+it("restores carried edits on session sync and orders a new sync behind an unfinished restore", async () => {
+  const session = fakeSession("carried-edits");
+  env.selected = null;
+  const controller = createEditorController(dependencies(() => Promise.resolve(true)));
+  for (const install of env.installers) install(session);
+  const first = Promise.withResolvers<void>();
+  env.restoreEdits.mockClear().mockReturnValueOnce(first.promise);
+  try {
+    const container = { setAttribute: vi.fn() } as unknown as HTMLElement;
+    controller.start(container);
+    await controller.hostReady;
+    expect(env.restoreEdits).not.toHaveBeenCalled();
+    const snapshot = { revision: 1, session: { open: [], active: null } };
+    session.state.editor.set(snapshot);
+    await vi.waitFor(() => expect(env.restoreEdits).toHaveBeenCalledExactlyOnceWith(session));
+    session.state.editor.set(snapshot);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(env.restoreEdits).toHaveBeenCalledTimes(1);
+    first.resolve();
+    await vi.waitFor(() => expect(env.restoreEdits).toHaveBeenCalledTimes(2));
+  } finally {
+    first.resolve();
+    controller.dispose();
+  }
+});
 
 it("the latest reveal retains its placement while the editor has not initialized", async () => {
   const session = fakeSession("pending-reveal");
@@ -164,6 +210,46 @@ it("the latest reveal retains its placement while the editor has not initialized
     expect(restore).toHaveBeenCalledExactlyOnceWith({ line: 3 }, expect.any(AbortSignal)),
   );
   expect(onOpenError).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("tab restoration respects intervening focus (%s)", async (moveFocus) => {
+  const session = fakeSession("tab-focus");
+  env.selected = session;
+  const input = new EventTarget();
+  const focus = new DeferredFocus(() => env.selected, { request: vi.fn(), cancel: vi.fn() }, input);
+  const restored = Promise.withResolvers<void>();
+  const completed = Promise.withResolvers<void>();
+  const controller = createEditorController({
+    ...dependencies(() => Promise.resolve(true)),
+    captureFocus: (owner) => {
+      const finish = focus.capture(owner);
+      return (action) => {
+        finish(action);
+        completed.resolve();
+      };
+    },
+  });
+  try {
+    for (const install of env.installers) install(session);
+    controller.openFile(session, "/work/notes.txt", 2);
+    const restore = vi.fn(() => restored.promise);
+    const focusEditor = vi.fn();
+    tabOwnerFor(session, "/work/notes.txt")!.mount({
+      text: true,
+      capture: () => ({ state: null, text: null }),
+      restore,
+      focus: focusEditor,
+      actions: () => undefined,
+    });
+    await vi.waitFor(() => expect(restore).toHaveBeenCalledOnce());
+    if (moveFocus) input.dispatchEvent(new Event("focusin"));
+    restored.resolve();
+    await completed.promise;
+    expect(focusEditor).toHaveBeenCalledTimes(moveFocus ? 0 : 1);
+  } finally {
+    focus.dispose();
+    controller.dispose();
+  }
 });
 
 it("a restored tab superseded during editor init still renders review state, without a load failure", async () => {
@@ -260,14 +346,19 @@ it("reverts an unfocused review board through its exact session", async () => {
     line: 2,
     currentExists: true,
   };
-  review.emit("changes", { label: "owner", files: [file, unloaded] });
-  review.emit("diff", {
-    path: file.path,
-    name: file.name,
-    rejected: [],
-    acceptedBaselineRevision: "before",
-    baselineRevision: "before",
-    revision: "after",
+  review.emit("changes", {
+    label: "owner",
+    files: [file, unloaded],
+    diffs: [
+      {
+        path: file.path,
+        name: file.name,
+        rejected: [],
+        acceptedBaselineRevision: "before",
+        baselineRevision: "before",
+        revision: "after",
+      },
+    ],
   });
 
   expect(controller.review.revert(owner)).toBe(true);
@@ -294,13 +385,13 @@ it("keeps a deleted ref entry until the authoritative review change list removes
     line: 1,
     currentExists: false,
   };
-  review.emit("changes", { label: "vs HEAD", files: [deleted] });
+  review.emit("changes", { label: "vs HEAD", files: [deleted], diffs: [] });
 
   files.emit("changed", { changes: [{ path: deleted.path, kind: "deleted" }] });
 
   expect(controller.review.overview().files.map((file) => file.summary())).toEqual([deleted]);
 
-  review.emit("changes", { label: "vs HEAD", files: [] });
+  review.emit("changes", { label: "vs HEAD", files: [], diffs: [] });
   expect(controller.review.overview().files).toHaveLength(0);
 });
 
@@ -321,7 +412,7 @@ it("opens unified review explicitly as a tab while files and proposals use norma
     line: 3,
     currentExists: true,
   };
-  review.emit("changes", { label: "turn", files: [file] });
+  review.emit("changes", { label: "turn", files: [file], diffs: [] });
   expect(openTabsFor(session)).toHaveLength(0);
   expect(controller.openReview(session, undefined, undefined)).toBe(true);
   expect(activePathFor(session)).toBe("weavie:review");
@@ -375,9 +466,8 @@ it("never applies review texts resolved for a diff a newer push replaced", async
     baselineRevision,
     revision: "current",
   });
-  review.emit("diff", diff("old"));
-  review.emit("changes", { label: "turn", files: [file] });
-  review.emit("diff", diff("new"));
+  review.emit("changes", { label: "turn", files: [file], diffs: [diff("old")] });
+  review.emit("changes", { label: "turn", files: [file], diffs: [diff("new")] });
   const answer = (revision: string, text: string): void => {
     for (const request of review.requests)
       if ((request.payload as { revision: string }).revision === revision)
@@ -442,4 +532,49 @@ it.each([
   if (reported) expect(fail).toHaveBeenCalledWith(failure);
   else expect(fail).not.toHaveBeenCalled();
   expect(onOpenError).not.toHaveBeenCalled();
+});
+
+// PERFORMANCE CONTRACT: opening a review costs the same number of path lookups per file, however many files it
+// has. Lookups that more than double when the files double are a pass over the whole review per file.
+it("opens a review with path lookups that grow in step with its files", async () => {
+  const controller = createEditorController(dependencies(() => Promise.resolve(true)));
+  const container = { setAttribute: vi.fn() } as unknown as HTMLElement;
+  controller.start(container);
+  await vi.waitFor(() => expect(container.setAttribute).toHaveBeenCalledWith("data-ready", "true"));
+  const lookupsToOpen = async (count: number): Promise<number> => {
+    const session = fakeSession(`files-${count}`);
+    env.selected = session;
+    env.inlineSets.length = 0;
+    for (const install of env.installers) install(session);
+    const review = session.feature("review") as unknown as FakeFeature;
+    const files = Array.from({ length: count }, (_, index) => ({
+      path: `/work/dir${index % 20}/file${index}.ts`,
+      name: `file${index}.ts`,
+      added: 1,
+      removed: 1,
+      pendingLines: 2,
+      line: 1,
+      currentExists: true,
+    }));
+    const diffs = files.map((file, index) => ({
+      path: file.path,
+      name: file.name,
+      rejected: [],
+      acceptedBaselineRevision: `base${index}`,
+      baselineRevision: `base${index}`,
+      revision: `current${index}`,
+    }));
+    env.pathComparisons = 0;
+    review.emit("changes", { label: "vs main", files, diffs });
+    for (const request of review.requests) request.resolve({ text: "before" });
+    await vi.waitFor(() => expect(env.inlineSets).toHaveLength(count));
+    return env.pathComparisons;
+  };
+
+  const small = await lookupsToOpen(200);
+  const large = await lookupsToOpen(400);
+
+  expect(small).toBeGreaterThan(0);
+  expect(large).toBeLessThanOrEqual(2 * small);
+  controller.dispose();
 });

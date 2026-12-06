@@ -71,6 +71,7 @@ public sealed partial class AgentSessionHost : IAsyncDisposable {
 		}
 		SideConversations = Session as IStructuredAgentSideConversations;
 		Cards = Session as IStructuredAgentCards;
+		WorkflowRail = Session as IStructuredAgentWorkflowRail;
 		Walkthroughs = Session as IStructuredAgentWalkthroughs;
 		Rewind = Session as IStructuredAgentRewind;
 	}
@@ -107,6 +108,9 @@ public sealed partial class AgentSessionHost : IAsyncDisposable {
 
 	/// <summary>The transcript's collapsible cards, when the structured agent has them.</summary>
 	public IStructuredAgentCards? Cards { get; }
+
+	/// <summary>Where a workflow run keeps its rows, or <see langword="null"/> for an agent with no conversation of Weavie's.</summary>
+	public IStructuredAgentWorkflowRail? WorkflowRail { get; }
 
 	/// <summary>The code its walkthroughs recorded, when the structured agent can publish them.</summary>
 	public IStructuredAgentWalkthroughs? Walkthroughs { get; }

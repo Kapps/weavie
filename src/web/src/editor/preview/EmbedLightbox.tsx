@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, type JSX, onCleanup, Show } fro
 import { Portal } from "solid-js/web";
 import { isSelected } from "../../bridge";
 import { modalActive, requestModal } from "../../chrome/modal-state";
+import { releaseImageUrl, retainImageUrl } from "../../image-object-url";
 import { createPanZoom } from "../pan-zoom";
 import type { EmbedZoomState } from "./embed-zoom";
 
@@ -116,7 +117,7 @@ export function EmbedLightbox(props: {
             data-kind="editor"
             data-surface="editor"
             tabindex="0"
-            onPointerDown={() => props.onClose()}
+            {...zoom.handlers}
             ref={(el) => {
               dialog = el;
               el.addEventListener("wheel", zoom.onWheel, { passive: false });
@@ -127,17 +128,18 @@ export function EmbedLightbox(props: {
               });
             }}
           >
+            <button
+              type="button"
+              class="embed-lightbox-backdrop"
+              aria-label="Close image viewer"
+              tabindex="-1"
+              onClick={props.onClose}
+            />
             <div
               class="embed-lightbox-body"
               role="application"
               classList={{ zoomed: zoom.scale() > 1, panning: zoom.panning() }}
               ref={frame}
-              {...zoom.handlers}
-              onPointerDown={(event) => {
-                // Clicks inside never dismiss via the backdrop.
-                event.stopPropagation();
-                zoom.handlers.onPointerDown(event);
-              }}
             >
               {/* String-valued style: the style-object form compiles to setStyleProperty, which this
                 solid-js runtime doesn't export (version skew with the JSX transform). */}
@@ -159,6 +161,14 @@ export function EmbedLightbox(props: {
 // A display clone of the embed, stripped of the in-preview dressing: the magnifier button (a Mermaid
 // wrapper carries it as a child) and Mermaid's inline size caps, so the vector can fill the lightbox.
 function zoomClone(target: HTMLElement): HTMLElement {
+  if (target instanceof HTMLImageElement) {
+    const image = new Image();
+    image.alt = target.alt;
+    const src = retainImageUrl(target.currentSrc || target.src);
+    onCleanup(() => releaseImageUrl(src));
+    image.src = src;
+    return image;
+  }
   const clone = target.cloneNode(true) as HTMLElement;
   clone.classList.remove("embed-zoom");
   clone.querySelector(".embed-zoom-btn")?.remove();

@@ -202,6 +202,9 @@ public static partial class CoreCommands {
 	/// <summary>Toggles output for the focused or newest tool call in expanded structured-agent history.</summary>
 	public const string ToggleAgentToolOutput = "weavie.agent.toggleToolOutput";
 
+	/// <summary>Views an agent-pane image in the full-window lightbox.</summary>
+	public const string ViewAgentImage = "weavie.agent.viewImage";
+
 	/// <summary>Toggles the focused or newest Mermaid block in structured-agent output; bound to <c>Alt+M</c>.</summary>
 	public const string ToggleAgentMermaidPreview = "weavie.agent.toggleMermaidPreview";
 
@@ -1408,6 +1411,15 @@ public static partial class CoreCommands {
 			DefaultKeybindings = [new CommandKeybinding { Key = "alt+o" }],
 			When = "agentFocused && agentToolOutputAvailable",
 			ArgsSchemaJson = "{\"outputId\":{\"type\":\"string\",\"description\":\"Visible tool output disclosure to toggle; omit to use the focused or newest one\"}}",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = ViewAgentImage,
+			Title = "View Agent Image",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Open the focused image or the latest displayed agent-pane image in the full-window viewer.",
+			When = "agentFocused",
 		});
 
 		registry.Register(new CommandDefinition {

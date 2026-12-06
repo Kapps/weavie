@@ -1,6 +1,7 @@
 import { type JSX, lazy, Show } from "solid-js";
 import { agentProviders } from "../chrome/agent-default";
 import { hasTextSelection } from "../commands/context";
+import { AgentImagePresentation, viewableImage } from "./AgentImage";
 import { AgentStatusLine } from "./AgentStatusLine";
 import { AgentWorkingStatus } from "./AgentWorkingStatus";
 import type { AgentPaneModel } from "./pane-store";
@@ -98,12 +99,16 @@ export function AgentPane(props: {
         <WorkflowRunStatus session={props.model.session} />
         {props.headEnd}
       </div>
-      <AgentPaneBody
-        compact={props.compact}
-        inputProtocol={props.inputProtocol}
-        model={props.model}
-        providerName={providerName()}
-      />
+      <AgentImagePresentation.Provider
+        value={(image, link) => viewableImage(props.model.session, image, link)}
+      >
+        <AgentPaneBody
+          compact={props.compact}
+          inputProtocol={props.inputProtocol}
+          model={props.model}
+          providerName={providerName()}
+        />
+      </AgentImagePresentation.Provider>
       <Show when={!props.compact}>
         <AgentStatusLine compact={false} session={props.model.session} />
       </Show>

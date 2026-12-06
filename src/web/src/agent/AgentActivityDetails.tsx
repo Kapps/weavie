@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import type { AgentPaneUpdate, ClientSession } from "../bridge";
 import { RowDisclosure } from "./AgentDisclosure";
+import { AgentImage } from "./AgentImage";
 import { EditLocationActions } from "./AgentPaneEditActions";
 import { deferredToolOutput } from "./AgentPaneHistoryAccumulator";
 import { AgentLinkedText } from "./AgentPaneLinks";
@@ -169,7 +170,7 @@ export function AgentRichContent(props: {
               </pre>
             </Show>
             <Show when={source !== null && content.mediaType?.startsWith("image/")}>
-              <img
+              <AgentImage
                 class="agent-entry-media"
                 src={source ?? ""}
                 alt={content.name ?? "Agent tool output"}

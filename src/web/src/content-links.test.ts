@@ -24,6 +24,17 @@ describe("findContentLinks", () => {
     ]);
   });
 
+  it.each([
+    "~/foo",
+    "~/.profile",
+    "~/docs/note.md:12",
+    "~/Makefile:3-7",
+  ])("keeps the entire home-relative path %s", (path) => {
+    expect(findContentLinks(`See ${path}.`, false)).toEqual([
+      { start: 4, end: 4 + path.length, text: path, kind: "file" },
+    ]);
+  });
+
   it("links a line range as one reference, not just its first line", () => {
     expect(findContentLinks("see processor.go:46-96 and a.ts:4:2-9:8", false)).toEqual([
       { start: 4, end: 22, text: "processor.go:46-96", kind: "file" },

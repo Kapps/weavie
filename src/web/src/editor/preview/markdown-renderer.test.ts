@@ -9,6 +9,23 @@ describe("agent Markdown link policy", () => {
     expect(isSafeAgentLink("C:\\repo\\app.cs:7")).toBe(true);
   });
 
+  it.each([
+    "/tmp/my notes.html:1",
+    "~/docs/notes.html:8",
+    "C:/my docs/notes.html:2",
+    "notes.html:3",
+  ])("preserves the filesystem target of an authored link to %s", (target) => {
+    const { markdown } = createMarkdownEngine({
+      html: "none",
+      images: "hosted",
+      allowMermaid: false,
+      safeLinksOnly: true,
+    });
+    const html = markdown.renderInline(`[notes](<${target}>)`);
+    const href = /href="([^"]+)"/.exec(html)?.[1];
+    expect(decodeURIComponent(href!)).toBe(target);
+  });
+
   it("rejects executable, embedded-data, and direct file schemes", () => {
     expect(isSafeAgentLink("javascript:alert(1)")).toBe(false);
     expect(isSafeAgentLink("data:text/html,hello")).toBe(false);

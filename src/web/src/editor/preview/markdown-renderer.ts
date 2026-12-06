@@ -5,6 +5,8 @@ import { isFileLineReference } from "../../content-links";
 import { sanitizeGithubHtml } from "./github-html";
 import { highlightFence } from "./highlight";
 
+const DRIVE_PATH = /^[A-Za-z]:[\\/]/;
+
 export interface MarkdownProfile {
   /** Raw HTML: dropped, kept to GitHub's user-content allowlist, or kept to DOMPurify's broad defaults. */
   html: "none" | "github" | "any";
@@ -53,10 +55,15 @@ export function createMarkdownEngine(profile: MarkdownProfile): MarkdownEngine {
 
   if (profile.safeLinksOnly) {
     markdown.validateLink = isSafeAgentLink;
-    // `hello.ts:42` reads as a `hello.ts:` URI scheme to the link policies here and in DOMPurify, which then
-    // drop the href and leave a dead link. Marking it explicitly relative keeps an authored file link whole.
+    // Escape a scheme-like leading colon in file references (hello.ts:42, C:/src/app.ts:1).
+    // The click handler decodes authored URLs before resolving their filesystem paths.
     const normalize = markdown.normalizeLink.bind(markdown);
-    markdown.normalizeLink = (url) => normalize(isFileLineReference(url) ? `./${url}` : url);
+    markdown.normalizeLink = (url) =>
+      normalize(
+        DRIVE_PATH.test(url) || isFileLineReference(url)
+          ? url.replace(/^([^:/\\]+):/, "$1%3A")
+          : url,
+      );
   }
 
   return {
@@ -106,7 +113,7 @@ function renderTaskLists(state: StateCore): void {
 }
 
 export function isSafeAgentLink(url: string): boolean {
-  if (/^https?:\/\//i.test(url) || /^\.?\.?[\\/]/.test(url) || /^[A-Za-z]:[\\/]/.test(url)) {
+  if (/^https?:\/\//i.test(url) || /^\.?\.?[\\/]/.test(url) || DRIVE_PATH.test(url)) {
     return true;
   }
 

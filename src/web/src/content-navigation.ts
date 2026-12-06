@@ -35,12 +35,12 @@ export function installContentNavigation(
             .querySelector(`#${CSS.escape(decodeURIComponent(target.slice(1)))}`)
             ?.scrollIntoView();
       } else if (target.length > 0 && (kind === "file" || isSafeAgentLink(target))) {
-        let { path, line } = parseFileReference(target);
+        let { path, line } = parseFileReference(
+          kind === "file" ? target : decodeURIComponent(target),
+        );
         const source = documentPath();
         if (source !== null && !/^(?:[A-Za-z]:|[\\/]|~)/.test(path)) {
-          path = collapseDotSegments(
-            source.replace(/[\\/][^\\/]*$/, "/") + decodeURIComponent(path),
-          );
+          path = collapseDotSegments(source.replace(/[\\/][^\\/]*$/, "/") + path);
         }
         revealFileIn(session(), path, line, true);
       }

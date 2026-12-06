@@ -178,7 +178,7 @@ function isRemote(source: string): boolean {
 // The absolute workspace path a source names, or null for a remote address or before the root is known.
 function workspacePath(session: ClientSession, source: string): string | null {
   if (isRemote(source)) return null;
-  const path = decodeURI(source);
+  const path = decodeURIComponent(source);
   if (/^([\\/]|[A-Za-z]:[\\/])/.test(path)) return path;
   const root = fileIndexFor(session).root;
   return root === null ? null : `${root}/${path.replace(/^\.\//, "")}`;

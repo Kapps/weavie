@@ -11,6 +11,8 @@ const PATH = String.raw`(?:[A-Za-z]:)?(?:[~.]{0,2}[\\/])?[\w.\\/@-]+\.[A-Za-z0-9
 // `:line`, `:line:col`, and the range form agents print for a hunk (`:46-96`, `:46:2-96:8`) — the whole
 // reference underlines as one link, and a click reveals its named first line.
 const LINE = String.raw`:(?<line>\d+)(?::\d+)?(?:-\d+(?::\d+)?)?`;
+// A home prefix identifies a file reference even when its name has no extension.
+const HOME_PATH = new RegExp(String.raw`~[\\/][\w.\\/@-]*[\w@-](?:${LINE})?`, "g");
 const FILE_LINE = new RegExp(`${PATH}${LINE}`, "g");
 const TRAILING_LINE = new RegExp(`^(.*?)${LINE}$`);
 const FILE_LINE_EXACT = new RegExp(`^${PATH}${LINE}$`);
@@ -29,6 +31,7 @@ export function findContentLinks(text: string, includeRefs: boolean): ContentLin
   if (includeRefs) {
     collect(text, REF_RE, "ref", matches, claimed);
   }
+  collect(text, HOME_PATH, "file", matches, claimed);
   collect(text, FILE_LINE, "file", matches, claimed);
   collect(text, TOOL_PATH, "file", matches, claimed);
   collect(text, BARE_PATH, "file", matches, claimed);

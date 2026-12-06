@@ -148,7 +148,7 @@ stages:
     id: "weavie.workflow.run",
     args: { workflow: "held-review", inputs: {} },
   });
-  const working = surface.locator("[data-agent-composer] .agent-working");
+  const working = surface.locator("[data-agent-turn-work] .agent-working");
   await expect(working.locator(".agent-working-label")).toHaveText("Working");
   await expect(working.getByRole("button", { name: "review" })).toBeVisible();
   await expect(surface.locator("[data-agent-composer] textarea")).toHaveAttribute(

@@ -465,7 +465,7 @@ The path mirrors `openFile`: presenter → `HostSession.OpenEditorOverlay(path, 
 - The strip is one roving-focus toolbar over `model.cards()`: a memo over `transcript().cardIndexes` filtered by
   `asideCollapsed !== true`. An expanded `/btw` is followed by the expanded dashboards inside it. `cardIndexes` is
   computed in the projection pass and joins `shareTranscript`'s unchanged check, so the memo costs O(cards) per
-  flush. Background tasks are listed in the Subagents roster ([background work](../background-work.md)).
+  flush. Background tasks are listed in the Background Work roster ([background work](../background-work.md)).
 - A card entry is a pill that runs `openCard` with the explicit ref, and a ✕ that runs `toggleAside` with
   `{ …ref, collapsed: true }`.
 - The strip shows while a card is expanded, and `AgentPaneBody` sets `agentStripActive` to match.

@@ -140,8 +140,11 @@ export async function awaitEditorLaidOut(page: Page): Promise<void> {
 }
 
 export async function openCommandPalette(page: Page): Promise<void> {
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".tb-omnibar-box")).not.toHaveClass(/\bopen\b/);
+  // Escape outside an open palette can interrupt the running agent.
+  if (await page.locator(".tb-omnibar-box.open").isVisible()) {
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".tb-omnibar-box")).not.toHaveClass(/\bopen\b/);
+  }
   await page.keyboard.press("ControlOrMeta+Shift+p");
   await expect(page.locator(".tb-omnibar-box")).toHaveClass(/\bopen\b/, { timeout: 1000 });
   await expect(page.locator(".tb-omnibar-input")).toBeFocused();

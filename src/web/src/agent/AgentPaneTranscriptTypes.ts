@@ -1,6 +1,8 @@
 import type { AgentAnchor, AgentPaneUpdate } from "../bridge";
 import type { ActivityDetailsSource } from "./AgentActivityDetailsSource";
 import type { AgentConversationProjection } from "./AgentConversationProjection";
+import type { RequestKind } from "./AgentPaneMessageFormat";
+import type { AgentWorking } from "./AgentPaneModel";
 
 export type AgentTranscriptTone =
   | "activity"
@@ -29,6 +31,8 @@ export interface AgentTranscriptEntry {
   activityRevision?: number;
   id: string;
   kind:
+    | "turn-work"
+    | "turn-steps"
     | "updates"
     | "activity"
     | "aside"
@@ -52,6 +56,14 @@ export interface AgentTranscriptEntry {
   text: string | null;
   tone: AgentTranscriptTone;
   updatesOpen?: boolean;
+  turnId?: string | undefined;
+  turnWork?: {
+    working: AgentWorking | null;
+    folded: boolean;
+    agents: number;
+    pending: RequestKind | null;
+  };
+
   /** An agent message the agent stopped on, which never folds into its turn's work. */
   final?: true;
   /** A row of something the user sent into a running turn. */

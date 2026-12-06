@@ -37,8 +37,8 @@ test("an armed script changes a block with no turn, and its row and tab follow i
   await expect(surface.locator(".agent-entry-block")).toHaveCount(1);
   expect({ prompts: await prompts.count(), replies: await replies.count() }).toEqual(turns);
 
-  await surface.getByRole("button", { name: "Expand Subagents", exact: true }).click();
-  const row = surface.locator("[data-agent-subagents] [data-script]");
+  await surface.getByRole("button", { name: "Expand Background Work", exact: true }).click();
+  const row = surface.locator("[data-agent-background-work] [data-script]");
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("ticker");
   await expect(row).toContainText("every 1s");

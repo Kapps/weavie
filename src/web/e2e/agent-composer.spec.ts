@@ -1798,7 +1798,7 @@ test.describe("ACP composer", () => {
   });
 
   for (const width of [900, 390]) {
-    test(`overflowing controls scroll and stay keyboard reachable at ${width}px`, async ({
+    test(`overflowing controls ${width < 760 ? "scroll" : "wrap"} and stay keyboard reachable at ${width}px`, async ({
       page,
     }) => {
       await mountAgent(page);
@@ -1815,22 +1815,21 @@ test.describe("ACP composer", () => {
         },
       });
       const bar = page.locator(".agent-status-scroll");
-      await expect
-        .poll(() => bar.evaluate((element) => element.scrollWidth - element.clientWidth))
-        .toBeGreaterThan(0);
-      await bar.hover();
-      await page.mouse.wheel(150, 0);
-      await expect.poll(() => bar.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
-      const horizontalPosition = await bar.evaluate((element) => element.scrollLeft);
-      await bar.hover();
-      await page.mouse.wheel(0, 150);
-      await expect
-        .poll(() => bar.evaluate((element) => element.scrollLeft))
-        .toBeGreaterThan(horizontalPosition);
-
       const first = page.getByRole("button", { name: /^Model / });
       const last = page.getByRole("button", { name: /^Mode / });
       if (width < 760) {
+        await expect
+          .poll(() => bar.evaluate((element) => element.scrollWidth - element.clientWidth))
+          .toBeGreaterThan(0);
+        await bar.hover();
+        await page.mouse.wheel(150, 0);
+        await expect.poll(() => bar.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+        const horizontalPosition = await bar.evaluate((element) => element.scrollLeft);
+        await bar.hover();
+        await page.mouse.wheel(0, 150);
+        await expect
+          .poll(() => bar.evaluate((element) => element.scrollLeft))
+          .toBeGreaterThan(horizontalPosition);
         // Compact controls are touch targets spanning the pane head, on the label's baseline.
         const head = page.locator(".agent-surface .pane-head");
         expect((await head.boundingBox())?.height).toBe(44);
@@ -1847,6 +1846,15 @@ test.describe("ACP composer", () => {
         expect(await textBottom(".agent-status-axis .agent-status-value")).toBe(
           await textBottom(".pane-label"),
         );
+      } else {
+        await expect
+          .poll(() => bar.evaluate((element) => element.scrollWidth - element.clientWidth))
+          .toBe(0);
+        const firstRow = (await first.boundingBox())!.y;
+        const lastRow = (await last.boundingBox())!.y;
+        expect(lastRow).toBeGreaterThan(firstRow);
+        await expect(first).toBeInViewport({ ratio: 1 });
+        await expect(last).toBeInViewport({ ratio: 1 });
       }
       // Fractional text widths must stay fully visible at the browser's integer scroll limit.
       await last.evaluate((element) => {

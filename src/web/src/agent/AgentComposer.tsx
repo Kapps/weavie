@@ -19,9 +19,7 @@ import { MobileActionLabel } from "../mobile/MobileActionLabel";
 import { notify } from "../notify/notify";
 import { sendPastedImage, sendPastedImagesFromClipboard } from "../terminal/paste-image";
 import { AgentAttachmentStrip } from "./AgentAttachmentStrip";
-import type { AgentWorking } from "./AgentPaneModel";
 import { AgentSlashMenu } from "./AgentSlashMenu";
-import { AgentWorkingStatus } from "./AgentWorkingStatus";
 import { agentControlForCommand } from "./agent-control-commands";
 import { agentControlState, openControlPicker, setAgentControl } from "./agent-controls-store";
 import {
@@ -73,7 +71,6 @@ export function AgentComposer(props: {
   pendingLegacyImageCount: number;
   session: ClientSession | null;
   turnActive: boolean;
-  working: AgentWorking | null;
   onSubmitted: () => void;
 }): JSX.Element {
   let textareaRef: HTMLTextAreaElement | undefined;
@@ -453,9 +450,6 @@ export function AgentComposer(props: {
         void dispatchCommand(CommandIds.agentSubmit);
       }}
     >
-      <Show when={!props.compact}>
-        <AgentWorkingStatus compact={false} interruptHint working={props.working} />
-      </Show>
       <Show when={queued().length > 0}>
         <div class="agent-compose-queued">
           <span>Queued</span>

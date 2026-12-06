@@ -2,7 +2,6 @@ import { type JSX, lazy, Show } from "solid-js";
 import { agentProviders } from "../chrome/agent-default";
 import { hasTextSelection } from "../commands/context";
 import { AgentStatusLine } from "./AgentStatusLine";
-import { AgentWorkingStatus } from "./AgentWorkingStatus";
 import type { AgentPaneModel } from "./pane-store";
 import { WorkflowRunStatus } from "./WorkflowRunStatus";
 
@@ -92,7 +91,6 @@ export function AgentPane(props: {
       <div class="pane-head" role="toolbar">
         <span class="pane-label">{providerName()}</span>
         <Show when={props.compact}>
-          <AgentWorkingStatus compact interruptHint={false} working={props.model.working()} />
           <AgentStatusLine compact session={props.model.session} />
         </Show>
         <WorkflowRunStatus session={props.model.session} />

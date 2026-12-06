@@ -128,7 +128,7 @@ test("ACP side replies survive session switches and run alongside the primary tu
 
   await submitAcpDraft(surface, "finish while the side question waits");
   await expect(surface).toContainText("steered: finish while the side question waits");
-  const working = surface.locator("[data-agent-composer] .agent-working");
+  const working = surface.locator("[data-agent-turn-work] .agent-working");
   await expect(working.locator(".agent-working-label")).toHaveText("Waiting on your answer");
   await expect(working.locator(".agent-working-card")).toHaveText("BTW");
   await expect(composer).toHaveAttribute(
@@ -336,7 +336,7 @@ test("ACP steering and background completion return the session to idle @cross",
   await expect(surface.locator(".agent-working")).toHaveCount(0);
 
   await submitAcpDraft(surface, "background");
-  const subagentActivity = surface.locator(".agent-entry-activity", {
+  const subagentActivity = surface.locator(".agent-turn-toggle", {
     hasText: "execute: Background agent",
   });
   await expect(subagentActivity).toContainText("running");

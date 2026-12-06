@@ -6,7 +6,7 @@ import { runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { displayPath } from "../editor/fs-path";
 import { fileIndexFor } from "../files/session-file-index";
-import { ActivityDetails, AgentRichContent } from "./AgentActivityDetails";
+import { ActivityDetails, ActivityStepList, AgentRichContent } from "./AgentActivityDetails";
 import { AsideEntry } from "./AgentAsideEntry";
 import { AgentBlockAddedEntry } from "./AgentBlockAddedEntry";
 import { AgentBlockEntry } from "./AgentBlockEntry";
@@ -16,17 +16,21 @@ import { AgentFindingsCard } from "./AgentFindingsCard";
 import { InputRequestActions } from "./AgentInputActions";
 import { ResolvedInputSummary } from "./AgentInputSummary";
 import { AgentMarkdown } from "./AgentMarkdown";
+import { NestedTranscript } from "./AgentNestedCard";
 import { ApprovalActions, AuthenticationActions } from "./AgentPaneActions";
 import { EditLocationActions, PlanActions } from "./AgentPaneEditActions";
 import { AgentLinkedText, AgentPathLink } from "./AgentPaneLinks";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { isPendingRequest } from "./AgentPendingRequests";
+import { SubagentRow, subagentRunning } from "./AgentRosterRows";
 import { AgentThoughtEntry } from "./AgentThoughtEntry";
+import { AgentTurnWork } from "./AgentTurnWork";
 import { AgentWorkflowEntry } from "./AgentWorkflowEntry";
 import { agentControlState } from "./agent-controls-store";
 import { agentDisplay } from "./agent-display";
 import { type ConciseToolInput, conciseToolInput, formattedToolInput } from "./approval-input";
 import { isStructuredInput } from "./input-questions";
+import { liveNow } from "./live-clock";
 import { PlayResults } from "./PlayResults";
 import type { AgentSectionLabel } from "./pane-store";
 import { WalkthroughCard } from "./walkthrough/WalkthroughCard";
@@ -44,6 +48,36 @@ export function TranscriptEntry(props: {
   sectionLabel: AgentSectionLabel | null;
   session: ClientSession;
 }): JSX.Element {
+  if (props.entry.kind === "turn-work") return <AgentTurnWork entry={props.entry} />;
+  if (props.entry.kind === "turn-steps")
+    return (
+      <div class="agent-disclosure-body">
+        <ActivityStepList entry={props.entry} session={props.session} steps={props.entry.details} />
+      </div>
+    );
+  if (props.entry.kind === "subagent") {
+    const now = liveNow(() => subagentRunning(props.entry));
+    return (
+      <div class="agent-subagents-list">
+        <SubagentRow
+          entry={props.entry}
+          session={props.session}
+          now={now()}
+          pending={
+            <NestedTranscript
+              entries={props.entry.pendingEntries!}
+              pendingOnly={true}
+              expandedDetails={props.expandedDetails}
+              keyboardRequestKey={props.keyboardRequestKey}
+              onDetailsToggle={props.onDetailsToggle}
+              onUpdatesToggle={props.onUpdatesToggle}
+              session={props.session}
+            />
+          }
+        />
+      </div>
+    );
+  }
   if (props.entry.kind === "thought") {
     return <AgentThoughtEntry {...props} />;
   }

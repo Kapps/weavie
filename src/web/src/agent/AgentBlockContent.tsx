@@ -1,4 +1,4 @@
-import { createSignal, type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
+import { createSignal, type JSX, onCleanup, Show, useContext } from "solid-js";
 import type { AgentChart as ChartData, ClientSession, AgentTable as TableData } from "../bridge";
 import { notify } from "../notify/notify";
 import { AgentChart } from "./AgentChart";
@@ -28,21 +28,17 @@ export function AgentBlockContent(props: {
   const selecting = (active: boolean): void => {
     if (row !== undefined) holdRow("gesture", row.rowId, active);
   };
-  let host!: HTMLDivElement;
-  let actions: ReturnType<typeof rowSelectionActions> | undefined;
   // A table's selection stays drawn while its actions are open.
   const [open, setOpen] = createSignal(false);
-  onMount(() => {
-    actions = rowSelectionActions(host, props.selections, row, setOpen);
-    onCleanup(() => actions?.dispose());
-  });
+  const actions = rowSelectionActions(props.selections, row, setOpen);
+  onCleanup(actions.dispose);
   const select: BlockSelect = (selection, point) => {
     const reason = props.selections.unavailable();
     if (reason !== null) notify("warn", reason);
-    else actions?.show(selection, point);
+    else actions.show(selection, point);
   };
   return (
-    <div class="agent-block-content" ref={host}>
+    <div class="agent-block-content">
       <Show when={props.chart}>
         {(chart) => (
           <AgentChart

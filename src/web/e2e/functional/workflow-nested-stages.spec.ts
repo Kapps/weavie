@@ -85,7 +85,7 @@ test("a repeated group runs each entry in its own conversation and asks its ques
         hasText: new RegExp(`inside .group. [(]entry ${index + 1} of 2: .${item}.[)]`),
       }),
     ).not.toHaveCount(0);
-    await answerWorkflow(surface, weavie.home, "ship", "");
+    await answerWorkflow(surface, "ship", "");
     await expect(task.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
     await expect(group.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
   }

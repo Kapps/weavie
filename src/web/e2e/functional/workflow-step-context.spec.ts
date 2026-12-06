@@ -74,7 +74,7 @@ stages:
     "Accept cancellation checked?",
   );
   await expect(mainRows.filter({ hasText: "Summary: No blocking findings" })).toHaveCount(1);
-  await answerWorkflow(surface, weavie.home, "revise", "Include shutdown");
+  await answerWorkflow(surface, "revise", "Include shutdown");
   await scrollToChild();
   await expect(child).toHaveAttribute("data-agent-aside", identity!);
   await expect(child).toContainText("Include shutdown");
@@ -84,7 +84,7 @@ stages:
     /needs your answer/,
   );
   await followMain();
-  await answerWorkflow(surface, weavie.home, "approve", "");
+  await answerWorkflow(surface, "approve", "");
   await expect(
     mainRows.filter({ hasText: "echo: Publish after cancellation checked" }),
   ).toHaveCount(1);
@@ -103,7 +103,7 @@ stages:
       outputs: {},
       summary: "Published after review",
     });
-    await answerWorkflow(surface, weavie.home, choice, "");
+    await answerWorkflow(surface, choice, "");
   };
 
   // Returning to the stage continues the same conversation in the same card.
@@ -118,7 +118,7 @@ stages:
     "title",
     /needs your answer/,
   );
-  await answerWorkflow(surface, weavie.home, "approve", "");
+  await answerWorkflow(surface, "approve", "");
   await followMain();
   await expect(mainRows.last()).toContainText("echo: Publish after cancellation checked");
   await publish("finish");

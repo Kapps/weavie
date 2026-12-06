@@ -6,7 +6,13 @@ import { createReviewSurface } from "./review-surface";
 vi.mock("../../notify/notify", () => ({ notify: vi.fn() }));
 
 function fixture() {
-  const state = { index: 0, active: true, pending: [true, true, true], collapsed: false };
+  const state = {
+    index: 0,
+    active: true,
+    pending: [true, true, true],
+    collapsed: false,
+    overview: false,
+  };
   const files: ReviewFileView[] = state.pending.map((_, index) => ({
     summary: () => ({
       path: `/work/${index}.ts`,
@@ -39,11 +45,11 @@ function fixture() {
     active: () => state.active,
     changed: vi.fn(),
     clear: vi.fn(),
-    getScrollTop: () => 0,
+    getScrollTop: () => 50,
     setScrollTop: vi.fn(),
     files: () => files,
     currentIndex: () => state.index,
-    selectedIndex: () => state.index,
+    selectedIndex: () => (state.overview ? undefined : state.index),
     select,
     expand: vi.fn(),
     scrollToIndex: vi.fn(),
@@ -102,6 +108,15 @@ describe("unified review completion navigation", () => {
 
 describe("pending review navigation ownership", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the overview scroll offset when the first diff is visible below it", () => {
+    const { surface, state } = fixture();
+    state.overview = true;
+    const view = surface.capture();
+    expect(view.text?.path).toBe("/work/0.ts");
+    expect(view.state).toEqual({ location: null, scrollTop: 50 });
+    surface.dispose();
+  });
 
   function painting() {
     const frames: FrameRequestCallback[] = [];

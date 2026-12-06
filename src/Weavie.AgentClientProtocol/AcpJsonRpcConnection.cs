@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -209,14 +210,22 @@ public sealed partial class AcpJsonRpcConnection : IAsyncDisposable {
 		}
 		FailPending(new IOException("ACP agent stopped."));
 		try {
-			if (!process.HasExited) {
-				process.Kill(entireProcessTree: true);
-			}
-		} catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException) {
-			_log($"[acp:{_providerId}] stop failed: {ex.Message}");
+			TryTerminateProcess(process);
 		} finally {
 			process.Dispose();
 		}
+	}
+
+	private Exception? TryTerminateProcess(OwnedProcess process) {
+		try {
+			process.Kill(entireProcessTree: true);
+		} catch (ArgumentException) {
+			// The native child exited before its PID could be opened.
+		} catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or Win32Exception or AggregateException) {
+			_log($"[acp:{_providerId}] stop failed: {ex.Message}");
+			return ex;
+		}
+		return null;
 	}
 
 	private async Task WriteRequestAsync(

@@ -50,14 +50,14 @@ export function AgentTable(props: {
   const tracks = createMemo(() =>
     mode() === "inspector" ? undefined : props.view.columns.tracks(props.table, mode() === "sheet"),
   );
-  const selection = tableSelection(props, rows, filters);
+  let navigation!: TableNavigation;
+  const selection = tableSelection(props, rows, filters, () => navigation.scroller);
   const [focused, setFocused] = createSignal<number | null>(null);
   const activeId = createMemo(() => {
     const picked = inspected();
     return picked !== null && ids().includes(picked) ? picked : ids()[0];
   });
   const activeRecord = () => (activeId() === undefined ? undefined : record(activeId()!));
-  let navigation!: TableNavigation;
   let details: HTMLDivElement | undefined;
   let modes!: HTMLFieldSetElement;
   createEffect(

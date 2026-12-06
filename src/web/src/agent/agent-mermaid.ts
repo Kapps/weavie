@@ -1,7 +1,9 @@
+import { type Accessor, createEffect, onCleanup } from "solid-js";
 import { keyHint } from "../commands/key-hint";
 import { dispatchCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
-import type { MermaidHydration } from "../editor/preview/diagrams";
+import { hydrateMermaid, type MermaidHydration } from "../editor/preview/diagrams";
+import { onPreviewThemeChanged } from "../theme/controller";
 
 const PREVIEW_ICON =
   '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" ' +
@@ -23,8 +25,37 @@ function labelToggle(
   button.innerHTML = icon;
 }
 
-/** Adds Source/Preview controls to hydrated Mermaid blocks in an agent response. */
-export function installAgentMermaid(blocks: readonly MermaidHydration[]): void {
+/** Hydrates just the diagram fences as a reply completes or the palette changes. */
+export function mountAgentMermaid(root: HTMLElement, enabled: Accessor<boolean>): void {
+  const sources = Array.from(root.querySelectorAll("pre.mermaid-pending"));
+  if (sources.length === 0) return;
+  createEffect(() => {
+    if (!enabled()) return;
+    let mounted = sources;
+    let generation = 0;
+    const replace = (next: Element[]): void => {
+      for (const [index, element] of mounted.entries()) element.replaceWith(next[index]!);
+      mounted = next;
+    };
+    const render = async (): Promise<void> => {
+      const current = ++generation;
+      const diagrams = document.createElement("div");
+      diagrams.append(...sources.map((source) => source.cloneNode(true)));
+      const blocks = await hydrateMermaid(diagrams, () => current === generation);
+      if (current !== generation) return;
+      installAgentMermaid(blocks);
+      replace(Array.from(diagrams.children));
+    };
+    void render();
+    onCleanup(onPreviewThemeChanged(() => void render()));
+    onCleanup(() => {
+      generation++;
+      if (mounted !== sources) replace(sources);
+    });
+  });
+}
+
+function installAgentMermaid(blocks: readonly MermaidHydration[]): void {
   for (const block of blocks) {
     const holder = document.createElement("div");
     holder.className = "agent-mermaid-block";

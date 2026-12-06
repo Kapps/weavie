@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { JSHandle, Page } from "@playwright/test";
 import type { FakeStep } from "../harness/fake-claude";
@@ -57,6 +57,7 @@ const names = Array.from(
   (_, index) => `budget${String(index).padStart(2, "0")}.ts`,
 );
 const addedLines = edited.flatMap((line, index) => (line.includes("added") ? [index + 1] : []));
+const editedText = edited.join("\n");
 const blameEveryLine: FakeStep = {
   op: "mcp",
   tool: "setSetting",
@@ -150,15 +151,15 @@ test.describe("a decorated multi-file review", () => {
       },
     },
     fakeScript: {
-      steps: [
-        blameEveryLine,
-        ...names.flatMap((name) => appliedEdit(name, edited.join("\n"))),
-        findings,
-      ],
+      steps: [blameEveryLine, ...names.flatMap((name) => appliedEdit(name, editedText)), findings],
     },
   });
 
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, weavie }) => {
+    // The agent writes one file per hook pair. Wait for the edits before checking their delivery to the review.
+    for (const name of names) {
+      await expect.poll(() => readFile(join(weavie.workspace, name), "utf8")).toBe(editedText);
+    }
     await awaitReviewSet(page, names);
     await page.locator(".editor-empty-review").click();
     await expect(page.locator(".unified-review-file .weavie-hint-pill").first()).toBeVisible();
@@ -278,17 +279,25 @@ test.describe("a decorated multi-file review", () => {
     expect(await created.jsonValue()).toHaveLength(0);
   });
 
-  // Load only widens the gaps between editors, so a slow machine cannot fail the first assertion.
-  test("a jump from rest builds only the files at hand, then the files ahead @perf", async ({
-    page,
-  }) => {
-    await hoverReview(page);
-    const created = await createdEditors(page);
-    await page.locator(".unified-review-tree-row", { hasText: names[8]! }).click();
-    // The file jumped to and one either side, then two more each side as the review rests.
-    await expect.poll(() => created.evaluate((times) => times.length)).toBe(7);
-    const times = await created.jsonValue();
-    expect(times.filter((time) => time - times[0]! < JUMP_BURST_MS).length).toBeLessThanOrEqual(3);
+  test.describe("with one screen mounted ahead", () => {
+    // Two neighboring files cover one screen at both their estimated and measured heights.
+    test.use({ reviewScreensAhead: 1 });
+
+    test("a jump from rest builds only the files at hand, then the files ahead @perf", async ({
+      page,
+    }) => {
+      await hoverReview(page);
+      const created = await createdEditors(page);
+      await page.locator(".unified-review-tree-row", { hasText: names[8]! }).click();
+      // The file jumped to and one either side, then two more each side as the review rests.
+      await expect(page.locator(".unified-review-file .monaco-editor")).toHaveCount(7);
+      await settle(page);
+      const times = await created.jsonValue();
+      expect(times).toHaveLength(7);
+      expect(times.filter((time) => time - times[0]! < JUMP_BURST_MS).length).toBeLessThanOrEqual(
+        3,
+      );
+    });
   });
 
   test("typing on a decorated line re-adds no widget @perf", async ({ page }) => {

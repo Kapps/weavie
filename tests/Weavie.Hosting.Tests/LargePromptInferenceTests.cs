@@ -39,7 +39,8 @@ public sealed class LargePromptInferenceTests : IDisposable {
 
 		var result = await provider.QueryInferenceAsync(request, CancellationToken.None);
 
-		string received = await File.ReadAllTextAsync(_dir.Combine("inference-receipt.txt"));
+		string receipt = Assert.Single(Directory.EnumerateFiles(_dir.Path, "inference-receipt-*.txt"));
+		string received = await File.ReadAllTextAsync(receipt);
 		if (acp) {
 			Assert.StartsWith(prompt, received, StringComparison.Ordinal);
 			Assert.EndsWith(request.OutputSchemaJson, received, StringComparison.Ordinal);
@@ -76,7 +77,7 @@ public sealed class LargePromptInferenceTests : IDisposable {
 			process.stdin.setEncoding('utf8');
 			let prompt = '';
 			for await (const chunk of process.stdin) prompt += chunk;
-			writeFileSync('inference-receipt.txt', prompt, 'utf8');
+			writeFileSync('inference-receipt-claude.txt', prompt, 'utf8');
 			if (existsSync('inference-reject')) process.exitCode = 7;
 			else console.log(JSON.stringify({ is_error: false, structured_output: { accept: 1, revise: 0 } }));
 			""");

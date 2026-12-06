@@ -56,7 +56,10 @@ export function AgentChart(props: {
         const range = (event as { areas: { coordRange?: number[] }[] }).areas[0]?.coordRange;
         mounted.dispatchAction({ type: "brush", areas: [] });
         if (range?.length === 2)
-          props.onSelect(chartRangeSelection(block(), props.chart, range[0]!, range[1]!), pointer);
+          props.onSelect(chartRangeSelection(block(), props.chart, range[0]!, range[1]!), {
+            ...pointer,
+            source: mounted.getDom(),
+          });
       });
       mounted.on("click", (point) => {
         if (point.seriesName === undefined || !Array.isArray(point.value)) return;
@@ -67,7 +70,7 @@ export function AgentChart(props: {
             point.seriesName,
             point.value as [AgentBlockValue, AgentBlockValue],
           ),
-          pointer,
+          { ...pointer, source: mounted.getDom() },
         );
       });
     };

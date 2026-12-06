@@ -1,14 +1,17 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator } from "@playwright/test";
-import { expect, test } from "../harness/fixtures";
+import { expect } from "../harness/fixtures";
 import {
   answerWorkflow,
-  createWorkflowSession,
   workflowReceipt,
+  workflowTest,
   workflowTool,
   writeWorkflow,
 } from "../harness/workflows";
+
+const test = workflowTest("claude");
+const testWithAcp = workflowTest("workflow-acp");
 
 const QUESTION = "Does the review meet its acceptance criteria?";
 const DESCRIPTION = "The supplied review satisfies every acceptance criterion.";
@@ -26,8 +29,6 @@ const STAGES = `  - id: review
     run:
       prompt: The review was accepted.
 `;
-
-test.use({ inference: "workflow" });
 
 async function reply(worktree: string, probabilities: Record<string, number>): Promise<void> {
   await writeFile(join(worktree, "inference-answer.json"), JSON.stringify(probabilities));
@@ -56,15 +57,8 @@ const complete = (surface: Locator) =>
   });
 
 test("confidence boundaries, live settings, described choices, and human feedback", async ({
-  page,
-  weavie,
+  workflow: { surface, worktree, run },
 }) => {
-  const { surface, worktree, run } = await createWorkflowSession(
-    page,
-    weavie.home,
-    weavie.workspace,
-    "claude",
-  );
   await writeWorkflow(
     worktree,
     "confidence",
@@ -96,7 +90,7 @@ test("confidence boundaries, live settings, described choices, and human feedbac
     },
   });
 
-  await answerWorkflow(surface, weavie.home, "revise", "Keep the concrete evidence in the review.");
+  await answerWorkflow(surface, "revise", "Keep the concrete evidence in the review.");
   await expect(run).toHaveAttribute("title", /review · waiting on you/);
   await expect(
     surface.locator(".agent-entry-message.agent-tone-assistant", {
@@ -112,40 +106,34 @@ test("confidence boundaries, live settings, described choices, and human feedbac
   );
 });
 
-test("if and then confidence overrides take precedence over the live setting", async ({
-  page,
-  weavie,
-}) => {
-  const { surface, worktree, run } = await createWorkflowSession(
-    page,
-    weavie.home,
-    weavie.workspace,
-    "workflow-acp",
-  );
-  await writeWorkflow(
-    worktree,
-    "confidence",
-    STAGES.replace(
-      "    run:",
-      '    if: { ask: "Is the evidence ready?", by: model, confidence: 0.7 }\n    run:',
-    ).replace("      by: model", "      by: model\n      confidence: 0.9"),
-  );
-  await reply(worktree, { yes: 0.7, no: 0.3 });
-  await start(surface);
-  await expect(run).toHaveAttribute("title", /review · waiting on you/);
-  await workflowTool(surface, "setSetting", { key: "workflow.decisionConfidence", value: 0.5 });
-  await reply(worktree, { accept: 0.85, revise: 0.15 });
-  await complete(surface);
-  await expect(run).toHaveAttribute("title", /confidence 0\.85 is below the required 0\.9/);
-  const input = await workflowReceipt(worktree);
-  expect(Object.keys(input).sort()).toEqual(["choices", "evidence", "question"]);
-  expect(input.choices[0]).toEqual({ label: "accept", description: DESCRIPTION });
-  await answerWorkflow(surface, weavie.home, "accept", "I checked the remaining criteria.");
-  await expect(run).toHaveText("confidence · accepted");
-  await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
-    "I checked the remaining criteria.",
-  );
-});
+testWithAcp(
+  "if and then confidence overrides take precedence over the live setting",
+  async ({ workflow: { surface, worktree, run } }) => {
+    await writeWorkflow(
+      worktree,
+      "confidence",
+      STAGES.replace(
+        "    run:",
+        '    if: { ask: "Is the evidence ready?", by: model, confidence: 0.7 }\n    run:',
+      ).replace("      by: model", "      by: model\n      confidence: 0.9"),
+    );
+    await reply(worktree, { yes: 0.7, no: 0.3 });
+    await start(surface);
+    await expect(run).toHaveAttribute("title", /review · waiting on you/);
+    await workflowTool(surface, "setSetting", { key: "workflow.decisionConfidence", value: 0.5 });
+    await reply(worktree, { accept: 0.85, revise: 0.15 });
+    await complete(surface);
+    await expect(run).toHaveAttribute("title", /confidence 0\.85 is below the required 0\.9/);
+    const input = await workflowReceipt(worktree);
+    expect(Object.keys(input).sort()).toEqual(["choices", "evidence", "question"]);
+    expect(input.choices[0]).toEqual({ label: "accept", description: DESCRIPTION });
+    await answerWorkflow(surface, "accept", "I checked the remaining criteria.");
+    await expect(run).toHaveText("confidence · accepted");
+    await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
+      "I checked the remaining criteria.",
+    );
+  },
+);
 
 for (const scenario of [
   { name: "refusal", provider: "workflow-acp", answer: null, reason: /decision model refused/ },
@@ -175,17 +163,11 @@ for (const scenario of [
     reason:
       /InvalidResponse: The provider returned JSON that does not match the declared response type/,
   },
-]) {
+] as const) {
+  const test = workflowTest(scenario.provider);
   test(`${scenario.name} escalates with the same question and choices`, async ({
-    page,
-    weavie,
+    workflow: { surface, worktree, run },
   }) => {
-    const { surface, worktree, run } = await createWorkflowSession(
-      page,
-      weavie.home,
-      weavie.workspace,
-      scenario.provider,
-    );
     await writeWorkflow(worktree, "confidence", STAGES);
     if (scenario.answer === null) {
       await writeFile(join(worktree, "inference-refuse"), "");

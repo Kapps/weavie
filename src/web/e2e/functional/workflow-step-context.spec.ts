@@ -95,6 +95,9 @@ stages:
   await publish("again");
   const second = review.filter({ has: page.locator(".agent-rail-mark", { hasText: "2nd pass" }) });
   await expect(second).toHaveCount(1);
+  // Flake 2026-12-06 23:23 UTC, https://github.com/Kapps/weavie/actions/runs/47714266313 — the index was read while the
+  // 2nd pass row was still the latest (0). Fix: read it only once the visit's question to the user has landed.
+  await expect(mainRows.last()).toContainText("Accept cancellation checked?");
   // The row right below it is the same conversation's reply to this visit; the pane counts rows up from the latest.
   const at = Number(
     await surface

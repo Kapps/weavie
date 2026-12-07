@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ClientSession } from "../bridge";
-import type { ScriptListItem } from "../messaging/protocol-types";
+import type { ScriptLibraryEntry, ScriptListItem } from "../messaging/protocol-types";
 
 const lists = new Map<ClientSession, ScriptListItem[]>();
 vi.mock("./agent-scripts-store", () => ({
   agentScripts: (session: ClientSession) => lists.get(session) ?? [],
   scriptLive: (state: string) => state === "armed" || state === "running",
 }));
-const { pickScriptToStop, scriptPicker } = await import("./script-picker");
+const { libraryEntryNote, pickLibraryEntry, pickScriptToStop, scriptPicker } = await import(
+  "./script-picker"
+);
 
 const session = {} as ClientSession;
 const script = (id: string, state: ScriptListItem["state"]): ScriptListItem => ({
@@ -49,5 +51,38 @@ describe("Stop Script", () => {
     scriptPicker()?.settle(null);
     expect(await stopping).toEqual({ ok: false, cancelled: true });
     expect(route).not.toHaveBeenCalled();
+  });
+});
+
+const entry = (name: string, overrides: Partial<ScriptLibraryEntry>): ScriptLibraryEntry => ({
+  name,
+  scope: "repository",
+  headerPath: `/repo/.weavie/scripts/${name}/SCRIPT.md`,
+  description: "Watch a PR.",
+  shadowedBy: null,
+  error: null,
+  ...overrides,
+});
+
+describe("Show Script Library", () => {
+  it("notes each entry's scope with its description, shadowing or error", () => {
+    expect(libraryEntryNote(entry("watch", {}))).toBe("repository · Watch a PR.");
+    expect(libraryEntryNote(entry("watch", { scope: "personal", shadowedBy: "repository" }))).toBe(
+      "personal · Shadowed · Watch a PR.",
+    );
+    expect(
+      libraryEntryNote(
+        entry("broken", { description: null, error: "The entry has no SCRIPT.md." }),
+      ),
+    ).toBe("repository · The entry has no SCRIPT.md.");
+  });
+
+  it("asks in the given session and settles with the picked entry's header path", async () => {
+    const picking = pickLibraryEntry(session, [entry("rollout", {}), entry("watch", {})]);
+    const asked = scriptPicker();
+    expect(asked?.session).toBe(session);
+    expect(asked?.options.map((option) => option.label)).toEqual(["rollout", "watch"]);
+    asked?.settle("/repo/.weavie/scripts/watch/SCRIPT.md");
+    expect(await picking).toBe("/repo/.weavie/scripts/watch/SCRIPT.md");
   });
 });

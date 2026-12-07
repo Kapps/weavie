@@ -1,6 +1,8 @@
 import { type ClientSession, registerSessionFeature } from "../bridge";
 import type {
   ScriptDetail,
+  ScriptLibraryEntry,
+  ScriptLibraryListMessage,
   ScriptListItem,
   ScriptListMessage,
   ScriptState,
@@ -28,6 +30,14 @@ export function agentScript(session: ClientSession | null, id: string): ScriptLi
 /** One script's full record, with its kept runs. */
 export function scriptDetail(session: ClientSession, id: string): Promise<ScriptDetail> {
   return session.feature("scripts").request("detail", { id });
+}
+
+/** Every entry of one exact session's script library, read when asked. */
+export async function scriptLibrary(session: ClientSession): Promise<ScriptLibraryEntry[]> {
+  const { items } = await session
+    .feature("scripts")
+    .request<ScriptLibraryListMessage>("library", {});
+  return items;
 }
 
 /** Whether a script in `state` still has runs ahead, so Stop applies to it. */

@@ -2,7 +2,7 @@ import type { ClientSession } from "../bridge";
 import { createConfirmRequest } from "../chrome/confirm-request";
 import type { ChoicePickerRequest } from "../chrome/host-asks";
 import type { CommandResult } from "../commands/types";
-import type { ScriptListItem } from "../messaging/protocol-types";
+import type { ScriptLibraryEntry, ScriptListItem } from "../messaging/protocol-types";
 import { agentScripts, scriptLive } from "./agent-scripts-store";
 import { scheduleText } from "./script-format";
 
@@ -25,6 +25,29 @@ export const pickScript = (
       id: script.id,
       label: script.name,
       description: `${scheduleText(script.everySeconds)} · ${script.state}`,
+      group: null,
+    })),
+  });
+
+/** What a library entry's picker row says: its scope, then its error, or Shadowed and its description. */
+export const libraryEntryNote = (entry: ScriptLibraryEntry): string =>
+  [entry.scope, entry.shadowedBy === null ? null : "Shadowed", entry.error ?? entry.description]
+    .filter((part) => part !== null)
+    .join(" · ");
+
+/** Asks which of `entries` to open; the picked entry's header path, or null when dismissed. */
+export const pickLibraryEntry = (
+  session: ClientSession,
+  entries: ScriptLibraryEntry[],
+): Promise<string | null> =>
+  ask({
+    session,
+    title: "Show Script Library",
+    value: "",
+    options: entries.map((entry) => ({
+      id: entry.headerPath,
+      label: entry.name,
+      description: libraryEntryNote(entry),
       group: null,
     })),
   });

@@ -24,7 +24,7 @@ Each task is testable alone. Numbers in brackets are [requirements](requirements
   pane and terminal Claude. Tests for both, with and without entries. [3.1, 3.2]
 - [x] **11. Roster row and script tab.** Wire the entry, scope, parameters and copied files to the page; row label,
   tab sections, opening a copied file. Store and component tests. [6.1, 6.2]
-- [ ] **12. Show Script Library command.** Core command definition, session-owned request for the library, picker,
+- [x] **12. Show Script Library command.** Core command definition, session-owned request for the library, picker,
   opening `SCRIPT.md`. [6.3]
 - [ ] **13. End-to-end specs.** `script-library.spec.ts`: arm an entry through the fake agent and check row, tab and
   run output; Show Script Library with valid, shadowed and invalid rows. [4, 6]

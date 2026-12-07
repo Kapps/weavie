@@ -219,6 +219,24 @@ public sealed class HostCoreScriptTests {
 	}
 
 	[Fact]
+	public async Task TheSessionsLibraryListsEachEntryWithItsHeaderPath() {
+		await using var host = await TestHost.StartAsync();
+		var session = await StartAsync(host, "listing");
+		string repository = WeaviePaths.RepositoryScriptsDir(session.WorkspaceRoot);
+		Directory.CreateDirectory(Path.Combine(repository, "watch-pr"));
+		File.WriteAllText(Path.Combine(repository, "watch-pr", "SCRIPT.md"), "---\ndescription: Watch a PR.\nrun: r\ninterval: 60\ntimeLimitSeconds: 30\n---\n");
+		Directory.CreateDirectory(Path.Combine(repository, "broken"));
+
+		var library = await host.SessionRequestAsync<JsonElement>(session, "scripts", "library", new { });
+
+		var items = library.GetProperty("items").EnumerateArray().ToList();
+		Assert.Equal(["broken", "watch-pr"], items.Select(item => item.GetProperty("name").GetString()));
+		Assert.Equal(("The entry has no SCRIPT.md.", JsonValueKind.Null), (items[0].GetProperty("error").GetString(), items[0].GetProperty("description").ValueKind));
+		Assert.Equal(("repository", Path.Combine(repository, "watch-pr", "SCRIPT.md"), "Watch a PR."),
+			(items[1].GetProperty("scope").GetString(), items[1].GetProperty("headerPath").GetString(), items[1].GetProperty("description").GetString()));
+	}
+
+	[Fact]
 	public async Task AnInlineScriptHasNoLibraryOnTheWire() {
 		await using var host = await TestHost.StartAsync();
 		var session = await StartAsync(host, "inline");

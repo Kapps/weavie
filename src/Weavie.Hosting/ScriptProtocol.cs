@@ -22,11 +22,17 @@ internal static class ScriptProtocol {
 		script.Library is { } source ? Library(source, scripts.CopyFolder(script)) : null);
 
 	private static ScriptLibraryWire Library(ScriptLibrarySource source, string copy) => new(
-		source.Entry, JsonNamingPolicy.CamelCase.ConvertName(source.Scope.ToString()), source.Path,
+		source.Entry, ScopeName(source.Scope), source.Path,
 		[.. source.Parameters.Select(parameter => new ScriptParameterWire(parameter.Key, parameter.Value))],
 		[.. source.Files.Select(file => new ScriptFileWire(file, Path.Combine(copy, file)))]);
 
 	private static ScriptCallWire Call(ScriptCall call) => new(call.Tool, call.CommandId, call.Ok, call.DurationMs, call.Usage);
+
+	public static ScriptLibraryListMessage Library(ScriptLibrary library) => new([.. library.List().Select(entry => new ScriptLibraryEntryWire(
+		entry.Name, ScopeName(entry.Scope), Path.Combine(entry.Path, ScriptLibrary.HeaderFile), entry.Header?.Description,
+		entry.ShadowedBy is { } shadowedBy ? ScopeName(shadowedBy) : null, entry.Error))]);
+
+	private static string ScopeName(ScriptScope scope) => JsonNamingPolicy.CamelCase.ConvertName(scope.ToString());
 
 	public static ScriptSummary Summary(ArmedScript script) => new(script.Name, script.IntervalSeconds);
 
@@ -72,6 +78,12 @@ internal sealed record ScriptDetail(
 /// <summary>The library entry a script was armed from: its scope and folder, the values it was given, and its copied files.</summary>
 internal sealed record ScriptLibraryWire(
 	string Entry, string Scope, string Path, IReadOnlyList<ScriptParameterWire> Parameters, IReadOnlyList<ScriptFileWire> Files);
+
+/// <summary>Every entry of a session's script library, by name and then the winning scope first.</summary>
+internal sealed record ScriptLibraryListMessage(IReadOnlyList<ScriptLibraryEntryWire> Items);
+
+/// <summary>One library entry: its header file, and its description, what shadows it, or why it is invalid.</summary>
+internal sealed record ScriptLibraryEntryWire(string Name, string Scope, string HeaderPath, string? Description, string? ShadowedBy, string? Error);
 
 /// <summary>One parameter's value.</summary>
 internal sealed record ScriptParameterWire(string Name, string Value);

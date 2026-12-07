@@ -722,6 +722,21 @@ export interface ScriptDetail {
   library: ScriptLibrarySource | null;
 }
 
+/** The `scripts/library` response: every entry of the session's script library, by name, the winning scope first. */
+export interface ScriptLibraryListMessage {
+  items: ScriptLibraryEntry[];
+}
+
+/** One library entry: its header file, and its description, the scope shadowing it, or why it is invalid. */
+export interface ScriptLibraryEntry {
+  name: string;
+  scope: "personal" | "repository";
+  headerPath: string;
+  description: string | null;
+  shadowedBy: "personal" | "repository" | null;
+  error: string | null;
+}
+
 /** The library entry a script was armed from: its scope and folder, the values it was given, and its copied files. */
 export interface ScriptLibrarySource {
   entry: string;

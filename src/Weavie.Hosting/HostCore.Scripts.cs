@@ -28,6 +28,9 @@ public sealed partial class HostCore {
 				session.Scripts.Snapshot().FirstOrDefault(script => script.Id == message.Id)
 					?? throw new InvalidOperationException($"This session has no script '{message.Id}'."),
 				session.Scripts)));
+		session.Bus.Feature("scripts").HandleConcurrent(
+			"library", MessageActivity.Droppable("Reading the script library"), WireJson.Default.EmptyPayload, WireJson.Default.ScriptLibraryListMessage,
+			(_, ct) => Task.Run(() => ScriptProtocol.Library(session.Scripts.Library), ct));
 	}
 
 	// Unloading pauses a session's live scripts until it is loaded again, so it refuses until the caller says to pause them.

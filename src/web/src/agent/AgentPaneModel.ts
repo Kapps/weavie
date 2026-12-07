@@ -37,7 +37,8 @@ import type { PendingRequest, PendingRequestKind } from "./turn-progress";
 
 export type { AgentSectionLabel } from "./AgentPaneTranscriptTypes";
 
-export interface AgentPaneModel extends Omit<AgentWorkflowRailState, "transcript" | "raw"> {
+export interface AgentPaneModel
+  extends Omit<AgentWorkflowRailState, "transcript" | "raw" | "openStagePath"> {
   readonly cardChanges: Accessor<readonly { id: string; delta: number }[]>;
   readonly generation: Accessor<number>;
   readonly history: Accessor<readonly string[]>;
@@ -163,7 +164,8 @@ export function createAgentPaneModel(
   const presses = createCardPresses();
   const main = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay);
   let primaryTurn: string | null = null;
-  const findingNavigation = createFindingNavigation(session, main.transcript);
+  const rail = createWorkflowRailState(main, foldStages, stageViews);
+  const findingNavigation = createFindingNavigation(session, main.transcript, rail.openStagePath);
   const views = new Map<string, AgentConversationProjection>([["", main]]);
   onCleanup(() => {
     for (const view of views.values()) view.dispose();
@@ -466,7 +468,6 @@ export function createAgentPaneModel(
     return (card && presses.collapsed(card)) ?? entry.asideCollapsed === true;
   };
   // The transcript as drawn: main's, with its workflow run's rail composed over it, then each turn's work behind its line.
-  const rail = createWorkflowRailState(main, foldStages, stageViews);
   const transcript = rail.transcript;
   const turns = createTurnPresentation(rail.raw, progressDisplay, subagents, working);
 

@@ -43,6 +43,7 @@ public sealed partial class HostSession {
 			Credentials = new RegistryScriptCredentials(registry, Agent.Session as IStructuredAgentBlocks ?? NoStructuredAgentBlocks.Instance),
 			Process = services.ScriptProcess(WeaviePaths.WorkspaceDir(workspace)),
 			Time = services.Time,
+			Library = new ScriptLibrary(DiskScriptLibraryFiles.Instance, WeaviePaths.ScriptsDir, WeaviePaths.RepositoryScriptsDir(workspaceRoot)),
 			WorkingDirectory = workspaceRoot,
 			KeptRuns = () => services.Settings.RequireInt(ScriptSettings.KeptRuns),
 		}, port);

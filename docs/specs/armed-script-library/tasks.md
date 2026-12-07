@@ -6,7 +6,7 @@ Each task is testable alone. Numbers in brackets are [requirements](requirements
   time limit, parameters) or one error sentence. Unit tests: every field rule and the unknown-field error. [1.3, 1.5]
 - [x] **2. Catalog.** A library catalog over a personal and a repository folder, through a file port: names, size and
   link rules, validity, shadowing, ordering. Unit tests on an in-memory file system. [1.1, 1.2, 1.4, 1.6]
-- [ ] **3. Paths and wiring.** `WeaviePaths` gains the personal and repository script folders; each session's script
+- [x] **3. Paths and wiring.** `WeaviePaths` gains the personal and repository script folders; each session's script
   environment gets its catalog. [1.1, 7]
 - [ ] **4. `listLibraryScripts` tool.** Registry tool and its JSON. Tests: valid, shadowed and invalid entries; a
   second call sees a new entry; callable from a script grant. [2]

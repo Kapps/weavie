@@ -45,11 +45,15 @@ internal sealed class ScriptFixture : IAsyncDisposable {
 
 	public string WorkspaceDirectory => _dir.Combine("workspace");
 
+	/// <summary>The library the scripts arm entries from: a personal folder beside the worktree, and the worktree's own.</summary>
+	public ScriptLibrary Library => new(DiskScriptLibraryFiles.Instance, _dir.Combine("personal-scripts"), WeaviePaths.RepositoryScriptsDir(_dir.Path));
+
 	public ScriptEnvironment Environment(IScriptProcess process, TimeProvider time) => new() {
 		Store = new ArmedScriptStore(new LocalFileSystem(), StorePath),
 		Credentials = new RegistryScriptCredentials(Registry, NoStructuredAgentBlocks.Instance),
 		Process = process,
 		Time = time,
+		Library = Library,
 		WorkingDirectory = _dir.Path,
 		KeptRuns = () => Settings.RequireInt(ScriptSettings.KeptRuns),
 	};

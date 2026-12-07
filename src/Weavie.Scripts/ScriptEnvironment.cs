@@ -14,6 +14,9 @@ public sealed record ScriptEnvironment {
 	/// <summary>The clock ticks and time limits are measured on.</summary>
 	public required TimeProvider Time { get; init; }
 
+	/// <summary>The script library the session arms entries from.</summary>
+	public required ScriptLibrary Library { get; init; }
+
 	/// <summary>The session's worktree root, where each run starts.</summary>
 	public required string WorkingDirectory { get; init; }
 

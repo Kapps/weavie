@@ -1,47 +1,57 @@
-/* A workflow run's rail: its title and each stage's row on one line, a node per row. */
+/* The spine stays at the root while each stage's node and columns follow its depth. */
 .agent-rail-row {
-  --rail-step: 22px;
   --rail-x: calc(var(--row-pad-x) + 4px);
-  position: relative;
+  container-type: inline-size;
 }
 
 .agent-rail-head {
-  padding-left: calc(var(--rail-x) + 14px + var(--rail-depth, 0) * var(--rail-step));
+  position: relative;
+  --node-x: calc(var(--rail-x) + var(--rail-depth, 0) * 22px);
+  --node-y: calc(var(--row-pad) + var(--row-line) / 2);
+  padding-left: calc(var(--node-x) + 12px);
 }
 
-/* The line runs through every row of the rail; the title's starts at its node, a working stage's ends at it. */
-.agent-rail-row::before {
+div.agent-rail-head {
+  cursor: default;
+}
+
+.agent-rail-head::before {
   content: "";
   position: absolute;
   left: var(--rail-x);
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: color-mix(in srgb, var(--ok) 55%, transparent);
+  inset-block: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--ok) 40%, transparent);
 }
 
-.agent-rail-title::before {
-  top: 50%;
+.agent-rail-title .agent-rail-head {
+  white-space: nowrap;
+  background: var(--bar);
+  border-bottom: 1px solid var(--border);
 }
 
-.agent-rail-stage[data-rail-state="live"]::before {
-  bottom: 50%;
+.agent-rail-title .agent-rail-head::before {
+  top: var(--node-y);
+}
+
+.agent-rail-stage[data-rail-state="live"] .agent-rail-head::before {
+  height: var(--node-y);
 }
 
 .agent-rail-node {
   position: absolute;
-  left: calc(var(--rail-x) - 4px + var(--rail-depth, 0) * var(--rail-step));
-  top: calc(50% - 5px);
-  width: 10px;
-  height: 10px;
+  left: calc(var(--node-x) - 3px);
+  top: calc(var(--node-y) - 3px);
+  width: 7px;
+  height: 7px;
   box-sizing: border-box;
   border-radius: 50%;
   background: var(--ok);
 }
 
 .agent-rail-title .agent-rail-node {
-  background: var(--bg);
-  border: 2px solid var(--ok);
+  background: var(--bar);
+  border: 1px solid var(--ok);
 }
 
 .agent-rail-stage[data-visit-state="skipped"] .agent-rail-node {
@@ -68,29 +78,53 @@
   background: color-mix(in srgb, var(--busy) 12%, transparent);
 }
 
-.agent-rail-name {
-  flex: none;
+.agent-rail-stage .agent-rail-head {
+  --rail-time-width: 8ch;
+  display: grid;
+  grid-template-columns: var(--icon-size-sm) clamp(90px, 15cqi, 126px) minmax(0, 1fr) fit-content(
+      34%
+    ) var(--rail-time-width);
+  grid-template-areas: "toggle name outcome marks time";
+  row-gap: 0;
+  white-space: nowrap;
 }
 
-.agent-rail-stage[data-visit-state="skipped"] .agent-rail-name {
-  color: var(--dim);
+.agent-rail-stage .agent-disclosure-icon {
+  --icon-size: var(--icon-size-sm);
+  grid-area: toggle;
+}
+
+.agent-rail-name {
+  grid-area: name;
 }
 
 .agent-rail-mark {
-  flex: none;
-  padding: 0 5px;
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  color: var(--dim);
-  font: var(--font-chrome-badge);
+  grid-area: marks;
+  text-align: right;
 }
 
 .agent-rail-outcome {
-  flex: 1;
+  grid-area: outcome;
+  color: color-mix(in srgb, var(--fg) 65%, var(--dim));
+}
+
+.agent-rail-name,
+.agent-rail-mark,
+.agent-rail-outcome {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.agent-rail-stage[data-visit-state="skipped"] .agent-rail-name,
+.agent-rail-stage[data-visit-state="skipped"] .agent-rail-outcome {
+  color: var(--dim);
+}
+
+.agent-rail-stage[data-rail-state="opened"]
+  :is(.agent-rail-name, .agent-rail-outcome, .agent-rail-mark) {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .agent-rail-stage[data-rail-state="live"] .agent-rail-outcome {
@@ -102,16 +136,28 @@
 }
 
 .agent-rail-time {
-  flex: none;
+  grid-area: time;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-button.agent-rail-head {
-  width: 100%;
-  border: 0;
-  color: inherit;
-  text-align: start;
-  cursor: pointer;
-  background: none;
+@container (max-width: 620px) {
+  .agent-rail-mark {
+    text-align: left;
+  }
+
+  .agent-rail-stage .agent-rail-head {
+    grid-template-columns: var(--icon-size-sm) 94px minmax(0, 1fr) var(--rail-time-width);
+    grid-template-areas: "toggle name outcome time" ". . marks .";
+  }
+}
+
+@container (max-width: 450px) {
+  .agent-rail-stage .agent-rail-head {
+    grid-template-columns: var(--icon-size-sm) minmax(0, 1fr) var(--rail-time-width);
+    grid-template-areas: "toggle name time" ". outcome outcome" ". marks marks";
+  }
 }
 
 button.agent-rail-head:hover {

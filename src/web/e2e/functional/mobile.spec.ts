@@ -713,10 +713,11 @@ test("a sideways swipe on a findings card steps it and leaves scrolling alone", 
   await back("touchMove", 100, 0);
   await expect(beside).toHaveText("Finding two");
   expect(await frame()).toEqual(bare);
-  // The release slide is held part-way: the card is between the two sizes there, its top where it was.
+  // The release slide changes height while the reader stays at the bottom.
+  expect(Math.abs(await scrollTop())).toBeLessThanOrEqual(1);
   await holdSlides(page);
   await back("touchEnd", 100, 0);
-  await expect.poll(async () => Math.abs((await frame()).y - bare.y)).toBeLessThan(1);
+  expect(Math.abs(await scrollTop())).toBeLessThanOrEqual(1);
   const between = (await frame()).height;
   expect(between).toBeGreaterThan(bare.height + 20);
   expect(between).toBeLessThan(second.height - 20);
@@ -725,6 +726,7 @@ test("a sideways swipe on a findings card steps it and leaves scrolling alone", 
   await expect(title).toHaveText("Finding two");
   await expect(card).not.toHaveAttribute("data-swiping");
   expect((await frame()).height).toBe(second.height);
+  expect(Math.abs(await scrollTop())).toBeLessThanOrEqual(1);
   await swipe(title, 120);
   await expect(title).toHaveText("Finding one");
   await expect(row).toHaveAttribute("aria-expanded", "false");

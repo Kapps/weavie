@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { findContentLinks, isFileLineReference, parseFileReference } from "./content-links";
+import {
+  findContentLinks,
+  isFileLineReference,
+  isWebContentLink,
+  parseFileReference,
+} from "./content-links";
 
 describe("findContentLinks", () => {
   it("finds web, file, and forge references without overlapping them", () => {
@@ -21,6 +26,30 @@ describe("findContentLinks", () => {
   it("finds file URIs", () => {
     expect(findContentLinks("Open file:///home/user/a%20b.ts#12.", false)).toEqual([
       { start: 5, end: 34, text: "file:///home/user/a%20b.ts#12", kind: "file" },
+    ]);
+  });
+
+  it.each([
+    "~/foo",
+    "~/.profile",
+    "~/docs/note.md:12",
+    "~/Makefile:3-7",
+    "~/résumé.txt:3",
+    "~/foo+bar.ts:8",
+  ])("keeps the entire home-relative path %s", (path) => {
+    expect(findContentLinks(`See ${path}.`, false)).toEqual([
+      { start: 4, end: 4 + path.length, text: path, kind: "file" },
+    ]);
+  });
+
+  it.each([
+    ["“~/notes.txt”.", "~/notes.txt"],
+    ["‘~/résumé.txt:3’", "~/résumé.txt:3"],
+    ["«~/foo+bar»", "~/foo+bar"],
+    ["‘~/O’Brien.txt’", "~/O’Brien.txt"],
+  ])("keeps the surrounding quotes outside %s", (text, path) => {
+    expect(findContentLinks(text, false)).toEqual([
+      { start: 1, end: 1 + path.length, text: path, kind: "file" },
     ]);
   });
 
@@ -53,6 +82,12 @@ describe("isFileLineReference", () => {
     expect(isFileLineReference("see hello.ts:42 now")).toBe(false);
   });
 });
+
+it.each([
+  "//cdn.example.com/src/app.js",
+  "//host:8443/src/app.js:2",
+  "https://host/share/app.ts:3",
+])("keeps %s as a web link", (url) => expect(isWebContentLink(url)).toBe(true));
 
 describe("parseFileReference", () => {
   it("keeps the Windows drive colon and discards the optional column", () => {

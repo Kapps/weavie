@@ -122,6 +122,20 @@ public sealed class FileOpenerTests {
 	}
 
 	[Fact]
+	public async Task HomeRelativeFile_OpensInTheHostUserProfile() {
+		var (opener, bridge, fs) = New();
+		string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "notes");
+		fs.WriteAllText(path, "home");
+		fs.WriteAllText(Path.Combine(Workspace, "~", "notes"), "workspace");
+
+		await opener.OpenAsync("~/notes", line: 3, preview: true, scratch: false, EditorOpenIntent.Navigation);
+
+		var msg = bridge.LastEvent("editor", "openFile")!.Value;
+		Assert.Equal(path, msg.GetProperty("path").GetString());
+		Assert.Equal(3, msg.GetProperty("line").GetInt32());
+	}
+
+	[Fact]
 	public async Task PreviewAndScratch_FlagsArePropagated() {
 		var (opener, bridge, fs) = New();
 		string path = Path.Combine(Workspace, "a.cs");

@@ -1,14 +1,50 @@
 // Pure line arithmetic behind in-place preview editing; block-editor.ts owns the DOM and the working copy.
 
-/** Where `text` now sits in `lines`: `start` if unmoved, else its nearest copy; undefined when it's gone. */
-export function relocate(lines: string[], text: string[], start: number): number | undefined {
-  const at = (line: number): boolean => text.every((part, index) => lines[line + index] === part);
-  for (let distance = 0; distance <= lines.length; distance += 1) {
-    if (start - distance >= 0 && at(start - distance)) return start - distance;
-    if (start + distance + text.length <= lines.length && at(start + distance))
-      return start + distance;
-  }
-  return undefined;
+import { mapLine } from "../line-anchor";
+import { computeDiffLines } from "../review/diff-computation";
+
+/** The open block's new line. Repeated text must still map from its original occurrence. */
+export function relocate(
+  before: string[],
+  after: string[],
+  text: string[],
+  start: number,
+): number | undefined {
+  const matches = (lines: string[], at: number) =>
+    text.every((part, index) => lines[at + index] === part);
+  const next = after.findIndex((_, line) => matches(after, line));
+  if (next === -1) return undefined;
+  if (
+    !before.some((_, line) => line !== start && matches(before, line)) &&
+    !after.some((_, line) => line !== next && matches(after, line))
+  )
+    return next;
+
+  const moved = mapSpan(before, after, start, text.length);
+  if (moved === undefined || !matches(after, moved)) return undefined;
+  // Identical neighbors can make a deletion align to either copy. Both directions must agree.
+  const fromEnd = mapSpan(
+    before.toReversed(),
+    after.toReversed(),
+    before.length - start - text.length,
+    text.length,
+  );
+  return fromEnd === after.length - moved - text.length ? moved : undefined;
+}
+
+function mapSpan(
+  before: string[],
+  after: string[],
+  start: number,
+  length: number,
+): number | undefined {
+  const changes = computeDiffLines(before, after);
+  if (changes === null) return undefined;
+  const first = mapLine(changes, start + 1);
+  const last = mapLine(changes, start + length);
+  return first.exact && last.exact && last.afterLine - first.afterLine === length - 1
+    ? first.afterLine - 1
+    : undefined;
 }
 
 /** The caret in `source` for a caret after `rendered`, skipping the markup that rendering removed. */

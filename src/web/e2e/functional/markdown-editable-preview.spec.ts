@@ -228,6 +228,26 @@ test("an open block follows outside edits and yields when overwritten", async ({
   await expect(preview(page)).toContainText("All replaced");
 });
 
+test("overwriting an open status never redirects typing into another team's identical status", async ({
+  page,
+  weavie,
+}) => {
+  const path = join(weavie.workspace, "release-status.md");
+  const statuses = "## Desktop\n\nStatus: pending.\n\n## Mobile\n\nStatus: pending.\n";
+  await writeFile(path, statuses);
+  await openFile(page, "release-status.md");
+  await preview(page).getByText("Status: pending.", { exact: true }).first().click();
+  await expect(input(page)).toBeFocused();
+
+  const updated = statuses.replace("Status: pending.", "Status: approved.");
+  await writeFile(path, updated);
+  await expect(preview(page).getByText("Status: approved.", { exact: true })).toBeVisible();
+  await expect(input(page)).toBeHidden();
+  await expect(page.getByText("changed outside the preview")).toBeVisible();
+  await expect(preview(page).locator("p")).toHaveText(["Status: approved.", "Status: pending."]);
+  expect(await readFile(path, "utf8")).toBe(updated);
+});
+
 // Opening a block keeps it on the page: the text below stays put and a heading stays heading-sized.
 test("opening a block barely moves the page", async ({ page }) => {
   await openFile(page, "README.md");

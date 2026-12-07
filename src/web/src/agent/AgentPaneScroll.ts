@@ -36,7 +36,7 @@ export interface AgentPaneScrollState {
   mode: ReadingMode;
   /** Distance from the bottom of the transcript to the bottom of the viewport. */
   offset: number;
-  /** The model's `latestOutput` when the reader stopped following. */
+  /** The output already seen when the reader left the latest activity. */
   seen: number;
   shown: AgentTranscriptSnapshot;
   topSeen: boolean;
@@ -72,6 +72,7 @@ export function createAgentPaneScroll(
   onCleanup(() => model.holdFolds(false));
   const turnNavigable = createMemo(() => !shown().turnActive && shown().agentTurnStartId !== null);
   let position = saved?.offset ?? 0;
+  const [atBottom, setAtBottom] = createSignal(position <= 1);
   // A fling the pane stopped: "hidden" while scrolling is off, then "settling" until the browser's next `scrollend`.
   let stopping: "hidden" | "settling" | null = null;
   let viewport = 0;
@@ -99,7 +100,7 @@ export function createAgentPaneScroll(
   const place = (to: number): void => {
     position = clamped(to);
     element().scrollTop = -position;
-    updateTurnStartAbove();
+    updateNavigation();
   };
 
   const pickAnchor = (): void => anchor.pick(position, viewport);
@@ -138,6 +139,8 @@ export function createAgentPaneScroll(
   };
 
   const setMode = (next: ReadingMode): void => {
+    // A pin can hold the latest row at the bottom until the reader moves away.
+    if (next !== "following" && (following() || atBottom())) setSeen(untrack(model.latestOutput));
     if (next === mode()) return;
     if (next === "following") {
       // A reply already there when following begins pins only once its top has been back in view.
@@ -146,7 +149,6 @@ export function createAgentPaneScroll(
     }
     if (next === "reading") pickAnchor();
     batch(() => {
-      if (following()) setSeen(untrack(model.latestOutput));
       writeMode(next);
       syncHold();
     });
@@ -179,7 +181,8 @@ export function createAgentPaneScroll(
     notifyOffset();
   };
 
-  const updateTurnStartAbove = (): void => {
+  const updateNavigation = (): void => {
+    setAtBottom(position <= 1);
     const row = layout().rowAt(shown().agentTurnStartIndex);
     setTurnStartAbove(turnNavigable() && row !== undefined && row.end > position + viewport + 1);
   };
@@ -219,7 +222,7 @@ export function createAgentPaneScroll(
       if (gesture.touching() || isAutoscrolling(element())) pickAnchor();
       else keepAnchor();
     }
-    updateTurnStartAbove();
+    updateNavigation();
   };
 
   // A scroll the pane didn't write is the reader moving: wheel, keys, touch, scrollbar, focus, or find.
@@ -242,7 +245,7 @@ export function createAgentPaneScroll(
     position = clamped(to);
     setMode(!wheel.isActive() && towardLatest && nearBottom() ? "following" : "reading");
     if (!following()) pickAnchor();
-    updateTurnStartAbove();
+    updateNavigation();
   };
 
   // Keep overflow hidden through a paint so the compositor stops the fling, then place again until it lands.
@@ -334,7 +337,7 @@ export function createAgentPaneScroll(
       { defer: true },
     ),
   );
-  createEffect(on(turnNavigable, () => viewport > 0 && updateTurnStartAbove()));
+  createEffect(on(turnNavigable, () => viewport > 0 && updateNavigation()));
   // A request needs the user, so it releases the automatic pin; a position the reader chose is kept.
   createEffect(
     on(model.keyboardRequestKey, (key) => {
@@ -376,15 +379,20 @@ export function createAgentPaneScroll(
     });
   });
 
+  const readFromRow = (id: string): void => {
+    const row = layout().rowOf(id);
+    if (row === undefined) return;
+    wheel.cancel();
+    setMode("reading");
+    anchor.hold(row, position, false);
+  };
+
   return {
     following,
-    /** Opening a work line is a reading action; keep the line where the reader clicked it. */
-    readFromRow(id: string): void {
-      const row = layout().rowOf(id);
-      if (row === undefined) return;
-      wheel.cancel();
-      setMode("reading");
-      anchor.hold(row, position, false);
+    readFromRow,
+    beforeFindingSwitch(id: string): void {
+      if (atBottom()) jumpToLatest();
+      else readFromRow(id);
     },
     /** Whether entry `id` is owed a play; taking it clears the debt. */
     takePlay(id: string): boolean {
@@ -414,7 +422,7 @@ export function createAgentPaneScroll(
     turnStartAbove,
     noteMeasured: anchor.noteMeasured,
     forgetMeasured: anchor.forget,
-    unseen: (): boolean => !following() && model.latestOutput() !== seen(),
+    unseen: (): boolean => !following() && !atBottom() && model.latestOutput() !== seen(),
     observeOffset(instance: PaneVirtualizer, notify: (offset: number, scrolling: boolean) => void) {
       notifyOffset = () => notify(position, instance.isScrolling);
       return observeElementOffset(instance, (offset, scrolling) => {

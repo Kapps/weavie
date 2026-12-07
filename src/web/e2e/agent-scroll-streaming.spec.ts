@@ -256,6 +256,49 @@ test("a long live reply is pinned at its start line and keeps it there as it gro
   await expect(page.locator(".agent-virtual-row", { hasText: "Answer 29" })).toBeInViewport();
 });
 
+test("a new turn starting under a short live reply keeps following", async ({
+  page,
+  openPanes,
+}) => {
+  const pane = await openPane(openPanes, "next-turn");
+  const publish = (turnId: string, type: string, rest: Record<string, unknown>) =>
+    pane.host.publishAgentPane(pane.session.address, { providerId: "acp", type, turnId, ...rest });
+  const turn = async (turnId: string) => {
+    publish(turnId, "user-message", { itemId: `u-${turnId}`, text: `Prompt ${turnId}` });
+    publish(turnId, "turn-started", { startedAtMs: Date.now() });
+    publish(turnId, "item-completed", {
+      itemId: `a-${turnId}`,
+      itemType: "agentMessage",
+      status: "completed",
+      text: `Short reply ${turnId}`,
+    });
+    publish(turnId, "turn-completed", { status: "completed" });
+    await expect(page.getByText(`Short reply ${turnId}`, { exact: true })).toBeVisible();
+  };
+  await turn("first");
+  // The start line sits just above a reply this short, so one more row under it would carry it past.
+  const reply = await page
+    .locator(".agent-virtual-row", { hasText: "Short reply first" })
+    .evaluate((row) => row.getBoundingClientRect().height);
+  const height = await pane.body.evaluate((element) => element.clientHeight);
+  const display = await page.evaluate(() => window.__WEAVIE_AGENT_DISPLAY__);
+  pane.host.publishHost("settings", "agentDisplay", {
+    ...display,
+    replyStartOffset: 1 - (reply + 10) / height,
+  });
+  await turn("second");
+  expect(await scrollTop(pane.body)).toBe(0);
+
+  // The next turn's start arrives before its prompt does.
+  publish("third", "turn-started", { startedAtMs: Date.now() });
+  await expect(page.locator(".agent-working-label")).toHaveText("Working");
+  await frames(page, 2);
+  publish("third", "user-message", { itemId: "u-third", text: "Prompt third" });
+  await expect(page.getByText("Prompt third", { exact: true })).toBeVisible();
+  await expect(jumpToLatest(page)).toHaveCount(0);
+  expect(await scrollTop(pane.body)).toBe(0);
+});
+
 test("a reply start offset of 0 pins a long live reply against the top of the pane", async ({
   page,
   openPanes,

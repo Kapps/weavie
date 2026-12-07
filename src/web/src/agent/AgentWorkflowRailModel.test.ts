@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AgentPaneUpdate, ClientSession } from "../bridge";
 import { AgentPaneAccumulator } from "./AgentPaneAccumulator";
 import { createAgentPaneModel } from "./AgentPaneModel";
+import { createTestAgentPaneModel } from "./AgentPaneTestModel";
 
 vi.mock(
   "solid-js",
@@ -43,7 +44,7 @@ const kickoff = (conversationId: string | null, visitId: number): AgentPaneUpdat
   providerId: "acp",
   conversationId,
   threadId: conversationId ?? "main",
-  turnId: "1",
+  turnId: conversationId === null ? "1" : "2",
   itemId: `kickoff-${visitId}`,
   text: "do the stage",
   origin: { kind: "workflow", run: "r-1", visit: visitId, purpose: "stage" },
@@ -53,7 +54,7 @@ const reply = (conversationId: string | null, text: string): AgentPaneUpdate => 
   providerId: "acp",
   conversationId,
   threadId: conversationId ?? "main",
-  turnId: "1",
+  turnId: conversationId === null ? "1" : "2",
   itemId: `reply-${text}`,
   itemType: "agentMessage",
   text,
@@ -63,6 +64,63 @@ const stageConversation = {
   isPrimaryThread: false,
   threadId: "stage-2",
 } as const;
+
+const history: AgentPaneUpdate[] = [
+  {
+    type: "workflow-run",
+    providerId: "acp",
+    itemId: "run:r-1",
+    run: {
+      id: "r-1",
+      workflow: "basic-task",
+      state: "running",
+      startedAtMs: 0,
+      endedAtMs: null,
+      prompt: "",
+      images: [],
+    },
+  },
+  visit(1, "change", "done", false),
+  kickoff(null, 1),
+  {
+    type: "item-completed",
+    providerId: "acp",
+    threadId: "main",
+    turnId: "1",
+    itemId: "tool-1",
+    itemType: "tool",
+    category: "execute",
+    summary: "ls",
+    status: "completed",
+  },
+  reply(null, "changed it"),
+  {
+    type: "turn-completed",
+    providerId: "acp",
+    threadId: "main",
+    turnId: "1",
+    status: "completed",
+  },
+  visit(2, "review", "running", true),
+  {
+    type: "side-conversation-started",
+    providerId: "acp",
+    ...stageConversation,
+    summary: "review",
+    text: "review",
+    category: "workflow",
+    status: "opening",
+  },
+  {
+    type: "turn-started",
+    providerId: "acp",
+    ...stageConversation,
+    turnId: "2",
+    startedAtMs: 7,
+  },
+  kickoff("stage-2", 2),
+  reply("stage-2", "reviewing"),
+];
 
 function fixture(held = false, progress: "all" | "folded" = "all") {
   const [fold, setFold] = createSignal(true);
@@ -77,66 +135,7 @@ function fixture(held = false, progress: "all" | "folded" = "all") {
   const accumulator = new AgentPaneAccumulator((callback) => {
     flush = callback;
   });
-  accumulator.ingestBatch(
-    "pane",
-    [
-      {
-        type: "workflow-run",
-        providerId: "acp",
-        itemId: "run:r-1",
-        run: {
-          id: "r-1",
-          workflow: "basic-task",
-          state: "running",
-          startedAtMs: 0,
-          endedAtMs: null,
-          prompt: "",
-          images: [],
-        },
-      },
-      visit(1, "change", "done", false),
-      kickoff(null, 1),
-      {
-        type: "item-completed",
-        providerId: "acp",
-        threadId: "main",
-        turnId: "1",
-        itemId: "tool-1",
-        itemType: "tool",
-        category: "execute",
-        summary: "ls",
-        status: "completed",
-      },
-      reply(null, "changed it"),
-      {
-        type: "turn-completed",
-        providerId: "acp",
-        threadId: "main",
-        turnId: "1",
-        status: "completed",
-      },
-      visit(2, "review", "running", true),
-      {
-        type: "side-conversation-started",
-        providerId: "acp",
-        ...stageConversation,
-        summary: "review",
-        text: "review",
-        category: "workflow",
-        status: "opening",
-      },
-      {
-        type: "turn-started",
-        providerId: "acp",
-        ...stageConversation,
-        turnId: "1",
-        startedAtMs: 7,
-      },
-      kickoff("stage-2", 2),
-      reply("stage-2", "reviewing"),
-    ],
-    model.publish,
-  );
+  accumulator.ingestBatch("pane", history, model.publish);
   flush();
   const drawn = () =>
     model
@@ -195,7 +194,7 @@ describe("the pane model's workflow rail", () => {
           type: "turn-completed",
           providerId: "acp",
           ...stageConversation,
-          turnId: "1",
+          turnId: "2",
           status: "completed",
         },
         visit(2, "review", "done", true),
@@ -229,12 +228,97 @@ describe("the pane model's workflow rail", () => {
       const review = model.transcript().entries.find((entry) => entry.label === "review")!;
       // The working line sits in the stage conversation's own turn, kept apart from main's turns.
       expect(model.working()).toEqual({
-        turnId: "r-1/2:1",
+        turnId: "r-1/2:2",
         card: "review",
         entryId: review.id,
         pending: null,
         startedAt: 7,
       });
+      dispose();
+    }));
+
+  // Main's turn 1 is the folded change stage; the review stage works in turn 2 of its own conversation.
+  const subagent = (id: string, parent: string | null): AgentPaneUpdate => ({
+    type: "subagent-started",
+    providerId: "acp",
+    conversationId: id,
+    parentItemId: parent,
+    anchorTurnId: "1",
+    summary: id,
+    text: id,
+  });
+  const inSubagent = (
+    id: string,
+    type: string,
+    rest: Partial<AgentPaneUpdate>,
+  ): AgentPaneUpdate => ({
+    type,
+    providerId: "acp",
+    conversationId: id,
+    threadId: id,
+    turnId: "1",
+    ...rest,
+  });
+  const workLines = (model: Pick<ReturnType<typeof fixture>["model"], "turns">) =>
+    model.turns
+      .transcript()
+      .entries.flatMap((entry) =>
+        entry.turnWork ? [`${entry.id} ${entry.label} ${entry.turnWork.agents}`] : [],
+      );
+  const reviewing = "turn-work:r-1/2:2 Working";
+
+  it("draws a folded stage's subagent a line only while it works or waits on the user", () =>
+    createRoot((dispose) => {
+      const { model, more } = fixture();
+      more([subagent("sub-1", null), inSubagent("sub-1", "turn-started", {})]);
+      expect(workLines(model)).toEqual([`${reviewing} 0`, "turn-work:1 Background work 1"]);
+      more([
+        inSubagent("sub-1", "approval-requested", {
+          itemId: "ask",
+          requestId: "ask",
+          status: "pending",
+          summary: "Run: ls",
+        }),
+      ]);
+      expect(model.turns.transcript().pendingRowIndexes).toHaveLength(1);
+      more([
+        inSubagent("sub-1", "approval-resolved", { itemId: "ask", status: "accept" }),
+        inSubagent("sub-1", "turn-completed", { status: "completed" }),
+      ]);
+      expect(workLines(model)).toEqual([`${reviewing} 0`]);
+      model.setStageOpen("r-1/1", true);
+      expect(workLines(model)).toEqual(["turn-work:1 Worked 1", `${reviewing} 0`]);
+      dispose();
+    }));
+
+  it("counts a subagent on the line of the stage whose own conversation started it", () =>
+    createRoot((dispose) => {
+      const { model, more } = fixture();
+      more([subagent("sub-2", "stage-2")]);
+      expect(workLines(model)).toEqual([`${reviewing} 1`]);
+      dispose();
+    }));
+
+  it("marks a stage conversation's reply overtaken once its next turn starts", () =>
+    createRoot((dispose) => {
+      const { model, more } = fixture();
+      const reply = model.transcript().entries.find((entry) => entry.text === "reviewing")!.id;
+      expect(model.overtakenReply(reply)).toBe(false);
+      more([
+        { type: "turn-completed", providerId: "acp", ...stageConversation, turnId: "2" },
+        { type: "turn-started", providerId: "acp", ...stageConversation, turnId: "3" },
+      ]);
+      expect(model.overtakenReply(reply)).toBe(true);
+      dispose();
+    }));
+
+  it("moves a subagent to its stage's line once the stage's rows load", () =>
+    createRoot((dispose) => {
+      const model = createTestAgentPaneModel({} as ClientSession);
+      const tail = [subagent("sub-3", "stage-2"), inSubagent("sub-3", "turn-started", {})];
+      model.replace(tail);
+      model.replace([...history, ...tail]);
+      expect(workLines(model)).toEqual([`${reviewing} 1`]);
       dispose();
     }));
 

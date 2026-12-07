@@ -162,6 +162,8 @@ export function createAgentPaneScroll(
       topSeen = reply.id === model.liveReplyId();
     }
     if (!model.live() || model.keyboardRequestKey() !== null || driving()) return;
+    // A later turn's rows land under the reply before it, which is not read from its start again.
+    if (model.overtakenReply(reply.id)) return;
     const start = startOf(row);
     if (start <= position) {
       if (row.end > position) topSeen = true;

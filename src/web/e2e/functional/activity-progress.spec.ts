@@ -46,6 +46,14 @@ test("a turn's work folds into one line that names the running step and opens to
   }));
   expect(narrow.content).toBeGreaterThan(narrow.width);
   expect(narrow.overflow).toBe("ellipsis");
+  const counts = await line.locator(".agent-turn-summary").evaluate((element) => ({
+    height: element.getBoundingClientRect().height,
+    line: Number.parseFloat(getComputedStyle(element).lineHeight),
+    width: element.clientWidth,
+    content: element.scrollWidth,
+  }));
+  expect(counts.height).toBeLessThan(counts.line * 1.5);
+  expect(counts.content).toBe(counts.width);
   await surface.locator(".pane-fullscreen").click();
 
   await writeFile(join(workspace, "release-activity-progress"), "");

@@ -1,4 +1,4 @@
-import { batch, For, type JSX, Show, useContext } from "solid-js";
+import { batch, type JSX, Show, useContext } from "solid-js";
 import type { AgentWorkflowRunRow, AgentWorkflowVisitRow, ClientSession } from "../bridge";
 import { DisclosureIcon } from "./AgentDisclosure";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
@@ -22,7 +22,7 @@ export function AgentRunEntry(props: { entry: AgentTranscriptEntry }): JSX.Eleme
   const now = liveNow(() => run().endedAtMs === null);
   return (
     <article class="agent-entry agent-rail-row agent-rail-title" data-run-state={run().state}>
-      <div class="ui-row ui-row-compact agent-rail-head">
+      <div class="ui-row ui-row-compact ui-row-stack agent-rail-head">
         <span class="agent-rail-node" aria-hidden="true" />
         <span class="ui-row-name agent-rail-name">{run().workflow}</span>
         <span class="ui-row-note agent-rail-outcome">{runStates[run().state]}</span>
@@ -40,10 +40,10 @@ const ordinal = (count: number): string =>
 const plural = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
 
 /** What a stage's row says it came to: its summary's first line, or where it stands while it has none. */
-function outcome(visit: AgentWorkflowVisitRow): string {
+function outcome(visit: AgentWorkflowVisitRow, expanded: boolean): string {
   switch (visit.state) {
     case "done":
-      return visit.summary.split("\n")[0] ?? "";
+      return expanded ? visit.summary : (visit.summary.split("\n", 1)[0] ?? "");
     case "skipped":
       return visit.reason.length > 0 ? `skipped · ${visit.reason}` : "skipped";
     case "paused":
@@ -78,24 +78,37 @@ export function AgentStageEntry(props: {
     });
   const live = () => visit().endedAtMs === null && visit().state !== "skipped";
   const now = liveNow(live);
+  const name = () =>
+    visit().kind === "task" ? `${visit().task} · ${visit().item}` : visit().stage;
+  const description = () => outcome(visit(), props.entry.railState === "opened");
   const marks = () =>
     [
       visit().pass > 1 ? `${ordinal(visit().pass)} pass` : null,
       visit().role,
       props.entry.fromYou ? `${props.entry.fromYou} from you` : null,
       props.entry.findingCount ? plural(props.entry.findingCount, "finding") : null,
-    ].filter((mark): mark is string => mark !== null);
+    ]
+      .filter((mark) => mark !== null)
+      .join(" · ");
   const head = () => (
     <>
       <span class="agent-rail-node" aria-hidden="true" />
       <Show when={foldable()}>
         <DisclosureIcon />
       </Show>
-      <span class="ui-row-name agent-rail-name">
-        {visit().kind === "task" ? `${visit().task} · ${visit().item}` : visit().stage}
+      <span class="ui-row-name agent-rail-name" title={name()}>
+        {name()}
       </span>
-      <For each={marks()}>{(mark) => <span class="agent-rail-mark">{mark}</span>}</For>
-      <span class="ui-row-note agent-rail-outcome">{outcome(visit())}</span>
+      <span class="agent-rail-outcome" title={description()}>
+        {description()}
+      </span>
+      <Show when={marks()}>
+        {(text) => (
+          <span class="ui-row-note agent-rail-mark" title={text()}>
+            {text()}
+          </span>
+        )}
+      </Show>
       <Show when={visit().state !== "skipped"}>
         <span class="ui-row-note agent-rail-time">
           {formatElapsed((visit().endedAtMs ?? now()) - visit().startedAtMs)}
@@ -112,11 +125,11 @@ export function AgentStageEntry(props: {
     >
       <Show
         when={foldable()}
-        fallback={<div class="ui-row ui-row-compact agent-rail-head">{head()}</div>}
+        fallback={<div class="ui-row ui-row-compact ui-row-stack agent-rail-head">{head()}</div>}
       >
         <button
           type="button"
-          class="ui-row ui-row-compact agent-rail-head"
+          class="ui-row ui-row-compact ui-row-stack agent-rail-head"
           aria-expanded={props.entry.railState === "opened"}
           onClick={toggle}
         >

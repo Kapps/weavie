@@ -79,9 +79,10 @@ export class BlockEditor {
 
   /** Brings the blocks up to `content`, keeping every unchanged node. `rebuild` re-creates them all. */
   render(content: string, rebuild: boolean): void {
+    const previous = this.content;
     this.content = content;
     if (this.writing) return;
-    this.follow(splitLines(content));
+    if (content !== previous) this.follow(previous, content);
     const open = this.open;
     const blocks = markdownBlocks(previewEngine.markdown, content).filter(
       (block) =>
@@ -137,15 +138,15 @@ export class BlockEditor {
   };
 
   // Another writer moved the open block, or replaced it: its text on disk is then what stands.
-  private follow(lines: string[]): void {
+  private follow(previous: string, content: string): void {
     const open = this.open;
     if (open === undefined) return;
-    const moved = relocate(lines, open.lines, open.start);
+    const moved = relocate(splitLines(previous), splitLines(content), open.lines, open.start);
     if (moved === undefined) {
       this.open = undefined;
       this.list.remove(open.block);
       this.host.focus();
-      notify("warn", "This block was changed outside the preview, so your editor closed.");
+      notify("warn", "The file changed outside the preview. Reopen the block to keep editing.");
       return;
     }
     open.block.start += moved - open.start;

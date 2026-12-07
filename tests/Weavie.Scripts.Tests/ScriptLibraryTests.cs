@@ -176,6 +176,20 @@ internal sealed class FakeLibraryFiles : IScriptLibraryFiles {
 		return [.. items.Values];
 	}
 
+	public IReadOnlyCollection<string> Paths => _texts.Keys;
+
+	public string? FailCopy { get; set; }
+
+	public void CopyFile(string source, string destination) {
+		if (Slashed(source) == FailCopy) throw new IOException("Disk full.");
+		_texts[Slashed(destination)] = _texts[Slashed(source)];
+	}
+
+	public void DeleteFolder(string folder) {
+		string prefix = Slashed(folder).TrimEnd('/') + "/";
+		foreach (string path in _texts.Keys.Where(path => path.StartsWith(prefix, StringComparison.Ordinal)).ToList()) _texts.Remove(path);
+	}
+
 	public string ReadText(string path) => (path = Slashed(path)) == Unreadable ? throw new UnauthorizedAccessException("Access denied.") : _texts[path];
 
 	private static string Slashed(string path) => path.Replace('\\', '/');

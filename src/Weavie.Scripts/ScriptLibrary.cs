@@ -36,6 +36,12 @@ public interface IScriptLibraryFiles {
 
 	/// <summary>The UTF-8 text of the file at <paramref name="path"/>.</summary>
 	string ReadText(string path);
+
+	/// <summary>Copies the file at <paramref name="source"/> to <paramref name="destination"/>, creating its folders.</summary>
+	void CopyFile(string source, string destination);
+
+	/// <summary>Deletes <paramref name="folder"/> and everything in it; a missing folder is no error.</summary>
+	void DeleteFolder(string folder);
 }
 
 /// <summary>One entry of the library, valid with its header and files, or invalid with its error.</summary>
@@ -62,6 +68,9 @@ public sealed partial class ScriptLibrary(IScriptLibraryFiles files, string pers
 
 	/// <summary>The most bytes an entry's files may total.</summary>
 	public const long MaxBytes = 256 * 1024;
+
+	/// <summary>The disk the library reads, and copies entries through.</summary>
+	public IScriptLibraryFiles Files => files;
 
 	/// <summary>The personal library folder.</summary>
 	public string PersonalFolder => personalFolder;

@@ -51,4 +51,17 @@ public sealed class DiskScriptLibraryFilesTests : IDisposable {
 
 		Assert.Equal("'shared.py' is a symbolic link; links are never followed.", Assert.Single(library.List()).Error);
 	}
+
+	[Fact]
+	public void CopiesAFileIntoNewFolders_AndDeletesAFolderWithEverythingInIt() {
+		string source = _dir.WriteFile("lib/watch/watch.py", "print()");
+		string copy = _dir.Combine("copies", "abc");
+
+		DiskScriptLibraryFiles.Instance.CopyFile(source, Path.Combine(copy, "nested", "watch.py"));
+		Assert.Equal("print()", File.ReadAllText(Path.Combine(copy, "nested", "watch.py")));
+
+		DiskScriptLibraryFiles.Instance.DeleteFolder(copy);
+		Assert.False(Directory.Exists(copy));
+		DiskScriptLibraryFiles.Instance.DeleteFolder(copy);
+	}
 }

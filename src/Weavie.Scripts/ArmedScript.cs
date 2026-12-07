@@ -136,6 +136,9 @@ public sealed record ArmedScript {
 	/// <summary>Its kept runs, oldest first.</summary>
 	public required IReadOnlyList<ScriptRun> Runs { get; init; }
 
+	/// <summary>The library entry it was armed from, when it was.</summary>
+	public ScriptLibrarySource? Library { get; init; }
+
 	/// <summary>Whether it still runs.</summary>
 	[JsonIgnore]
 	public bool Live => State is ScriptState.Armed or ScriptState.Running;

@@ -44,6 +44,7 @@ public sealed partial class HostSession {
 			Process = services.ScriptProcess(WeaviePaths.WorkspaceDir(workspace)),
 			Time = services.Time,
 			Library = new ScriptLibrary(DiskScriptLibraryFiles.Instance, WeaviePaths.ScriptsDir, WeaviePaths.RepositoryScriptsDir(workspaceRoot)),
+			CopiesFolder = WeaviePaths.WorkspaceScriptCopiesDir(workspace),
 			WorkingDirectory = workspaceRoot,
 			KeptRuns = () => services.Settings.RequireInt(ScriptSettings.KeptRuns),
 		}, port);
@@ -112,6 +113,8 @@ public sealed partial class HostSession {
 		public void Notify(string text) => session.NotifyScripts(text);
 
 		public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) => session.Scripts.ArmAsync(arming, ct);
+
+		public Task<ArmedScript> ArmFromLibraryAsync(LibraryScriptArming arming, CancellationToken ct) => session.Scripts.ArmFromLibraryAsync(arming, ct);
 
 		public IReadOnlyList<ArmedScript> Snapshot() => session.Scripts.Snapshot();
 

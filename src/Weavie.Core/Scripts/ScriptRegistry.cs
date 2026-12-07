@@ -13,6 +13,8 @@ public static class ScriptRegistry {
 
 		public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) => throw Error();
 
+		public Task<ArmedScript> ArmFromLibraryAsync(LibraryScriptArming arming, CancellationToken ct) => throw Error();
+
 		public IReadOnlyList<ArmedScript> Snapshot() => throw Error();
 
 		private static ToolUnavailableException Error() => new("Armed scripts are not available in this session.");

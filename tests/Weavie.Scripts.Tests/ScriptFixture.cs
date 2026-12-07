@@ -29,6 +29,7 @@ internal sealed class ScriptFixture : IAsyncDisposable {
 			Process = Process,
 			Time = Time,
 			Library = new ScriptLibrary(Library, "personal", "worktree/.weavie/scripts"),
+			CopiesFolder = "copies",
 			WorkingDirectory = "worktree",
 			KeptRuns = () => KeptRuns,
 		}, Host);

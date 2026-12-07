@@ -23,4 +23,15 @@ public sealed class DiskScriptLibraryFiles : IScriptLibraryFiles {
 
 	/// <inheritdoc/>
 	public string ReadText(string path) => File.ReadAllText(path);
+
+	/// <inheritdoc/>
+	public void CopyFile(string source, string destination) {
+		Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+		File.Copy(source, destination, overwrite: false);
+	}
+
+	/// <inheritdoc/>
+	public void DeleteFolder(string folder) {
+		if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+	}
 }

@@ -54,6 +54,7 @@ internal sealed class ScriptFixture : IAsyncDisposable {
 		Process = process,
 		Time = time,
 		Library = Library,
+		CopiesFolder = _dir.Combine("workspace", "script-copies"),
 		WorkingDirectory = _dir.Path,
 		KeptRuns = () => Settings.RequireInt(ScriptSettings.KeptRuns),
 	};
@@ -103,6 +104,8 @@ internal sealed class ScriptFixture : IAsyncDisposable {
 		public IScriptRegistry Target { get; set; } = ScriptRegistry.None;
 
 		public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) => Target.ArmAsync(arming, ct);
+
+		public Task<ArmedScript> ArmFromLibraryAsync(LibraryScriptArming arming, CancellationToken ct) => Target.ArmFromLibraryAsync(arming, ct);
 
 		public IReadOnlyList<ArmedScript> Snapshot() => Target.Snapshot();
 

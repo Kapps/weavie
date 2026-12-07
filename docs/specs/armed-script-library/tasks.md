@@ -10,7 +10,7 @@ Each task is testable alone. Numbers in brackets are [requirements](requirements
   environment gets its catalog. [1.1, 7]
 - [x] **4. `listLibraryScripts` tool.** Registry tool and its JSON. Tests: valid, shadowed and invalid entries; a
   second call sees a new entry; callable from a script grant. [2]
-- [ ] **5. Arming by entry in the engine.** `ScriptArming` and `ArmedScript` carry the entry, scope and parameter
+- [x] **5. Arming by entry in the engine.** `ScriptArming` and `ArmedScript` carry the entry, scope and parameter
   values; arming resolves the entry, checks parameters, copies the folder, and the saved document round-trips them.
   Unit tests: each refusal leaves nothing behind; defaults; two arms of one entry. [4.1 to 4.3, 4.5, 4.8]
 - [ ] **6. Running the copy.** The run's launch carries `WEAVIE_SCRIPT_DIR` and the parameters; a missing copy fails

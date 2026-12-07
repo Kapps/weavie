@@ -77,9 +77,13 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	/// Arms a script, replacing any of the same name and dropping every wake of that name. The replaced run is killed
 	/// without waiting: the new script's first run waits for it, so a script can re-arm itself.
 	/// </summary>
-	public async Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) {
+	public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(arming);
 		Validate(arming);
+		return ArmAsync(arming, NewId(), null, ct);
+	}
+
+	private async Task<ArmedScript> ArmAsync(ScriptArming arming, string id, ScriptLibrarySource? source, CancellationToken ct) {
 		ct.ThrowIfCancellationRequested();
 		string name = arming.Name.Trim();
 		var now = _environment.Time.GetUtcNow();
@@ -88,7 +92,7 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 		long turn = _host.CurrentTurnId();
 		ScriptRunner? replaced = null;
 		var script = new ArmedScript {
-			Id = NewId(),
+			Id = id,
 			Name = name,
 			Description = arming.Description,
 			Script = arming.Script,
@@ -99,6 +103,7 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 			Failure = null,
 			NextRun = now,
 			Runs = [],
+			Library = source,
 		};
 		await DropWakesAsync(document => {
 			ThrowIfClosedLocked();

@@ -17,6 +17,9 @@ public sealed record ScriptEnvironment {
 	/// <summary>The script library the session arms entries from.</summary>
 	public required ScriptLibrary Library { get; init; }
 
+	/// <summary>Where each script armed from the library keeps its copy of the entry, one folder per script id.</summary>
+	public required string CopiesFolder { get; init; }
+
 	/// <summary>The session's worktree root, where each run starts.</summary>
 	public required string WorkingDirectory { get; init; }
 
@@ -31,6 +34,9 @@ public interface IScriptRegistry {
 
 	/// <summary>Arms <paramref name="arming"/>, replacing a script of the same name; throws <see cref="ScriptException"/> when refused.</summary>
 	Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct);
+
+	/// <summary>Arms library entry <paramref name="arming"/> names; throws <see cref="ScriptException"/> when refused.</summary>
+	Task<ArmedScript> ArmFromLibraryAsync(LibraryScriptArming arming, CancellationToken ct);
 
 	/// <summary>Every script, live or ended, in arming order.</summary>
 	IReadOnlyList<ArmedScript> Snapshot();

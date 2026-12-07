@@ -67,8 +67,8 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		method switch {
 			"initialize" => Initialize(parameters),
 			"authenticate" => await AuthenticateAsync(ct).ConfigureAwait(false),
-			"session/new" => _isolated
-				? OpenIsolated(parameters)
+			"session/new" => _isolated && AcpJson.RequiredArray(parameters, "mcpServers", "session open").GetArrayLength() == 0
+				? OpenIsolated()
 				: await OpenAsync(parameters, NewSessionId(), replay: false, ct).ConfigureAwait(false),
 			"session/load" => await OpenAsync(
 				parameters,
@@ -115,7 +115,8 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		_supportsPlanUpdates = parameters.TryGetProperty("clientCapabilities", out var capabilities)
 			&& capabilities.TryGetProperty("plan", out var plan)
 			&& plan.ValueKind == JsonValueKind.Object;
-		// Weavie's transient helpers (probes, consults, inference) offer no filesystem: they're isolated, not sessions.
+		// Weavie's transient clients offer no filesystem. One that offers no MCP servers either (a probe, a consult, an
+		// inference) is isolated; a headless conversation offers Weavie's and opens a session that later processes continue.
 		_isolated = capabilities.ValueKind == JsonValueKind.Object && !capabilities.TryGetProperty("fs", out _);
 		if (!_supportsPlanUpdates && !_isolated) {
 			throw new AcpAdapterException(-32600, "Fake ACP requires plan document support.", null);
@@ -155,11 +156,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		return response;
 	}
 
-	// An isolated helper session must be offered no MCP servers at all.
-	private JsonObject OpenIsolated(JsonElement parameters) {
-		if (AcpJson.RequiredArray(parameters, "mcpServers", "session open").GetArrayLength() != 0) {
-			throw AcpAdapterException.InvalidParams("An isolated session must not be offered MCP servers.");
-		}
+	private JsonObject OpenIsolated() {
 		_sessionId = "fake-isolated-session";
 		var response = Setup();
 		response["sessionId"] = _sessionId;
@@ -194,6 +191,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		if (_fakeMode == "minimal-capabilities") RequireStdioMcp(parameters);
 		else _weavieMcp = RequireMcp(parameters);
 		_sessionId = sessionId;
+		File.WriteAllText(ownerPath, Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
 		if (replay) {
 			File.AppendAllText(
 				StatePath("loads.log"),

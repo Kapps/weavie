@@ -182,7 +182,8 @@ public sealed partial class HostSession {
 		public void Notify(string message) => session.Notify("warn", message);
 
 		public string? Refusal(WorkflowLaunch launch) => WorkflowAgentControls.Refusal(
-			launch.Definition, launch.Roles, session.Agent.Provider, session.Agent.Controls?.ControlState is { Ready: true } state ? state.Axes : null);
+			launch.Definition, launch.Roles, session.Agent.Provider, session.Agent.Controls?.ControlState is { Ready: true } state ? state.Axes : null,
+			session._consultation);
 	}
 
 	private sealed class WorkflowTurnContext(HostSession session) : IAgentTurnContext {

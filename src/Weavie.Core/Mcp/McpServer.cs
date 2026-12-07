@@ -105,7 +105,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 		_walkthroughs = registry?.Walkthroughs ?? WalkthroughCapture.None;
 		_workflows = registry?.Workflows ?? WorkflowRegistry.None;
 		_scripts = registry?.Scripts ?? ScriptRegistry.None;
-		AddGrant(() => new CapabilityRegistryGrant(this, new AgentSessionCredential { Token = authToken }, _workflows.CaptureStageCall, _sessions));
+		AddGrant(() => new CapabilityRegistryGrant(this, new AgentSessionCredential { Token = authToken }, _workflows.CaptureStageCall, _sessions, consults: true));
 		// Push an unsolicited selection_changed to the connected client whenever the user's active
 		// file/selection changes, so the embedded claude knows what they're looking at.
 		_editor.Changed += OnActiveEditorChanged;
@@ -462,6 +462,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 				await SendToolTextAsync(responder, idRaw, BuildAgentRosterJson(), ct).ConfigureAwait(false);
 				break;
 			case "consultAgent":
+				if (!call.Consults) throw new ToolUnavailableException("An agent working for another agent's session can't consult a third.");
 				await HandleConsultAgentAsync(responder, args, idRaw, ct).ConfigureAwait(false);
 				break;
 			case CallConnectorTool:

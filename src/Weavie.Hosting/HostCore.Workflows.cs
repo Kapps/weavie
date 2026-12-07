@@ -70,10 +70,17 @@ public sealed partial class HostCore {
 		}
 	}
 
+	// A stage on another provider's agent has no card to name it, so the run line does.
+	private static string Elsewhere(HostSession session) =>
+		session.Workflow.Execution?.Conversation?.Agent is { } agent && agent.Provider != session.Agent.Provider.Id
+			? $"{agent.Name} ({agent.Provider}{(agent.Model is { } model ? " " + model : "")})"
+			: "";
+
 	private static SessionRunChanged SessionRunLine(HostSession session) =>
 		new(
 			WorkflowRunSummary.From(session.Workflow.Current, session.Status.Status) is { } summary
-				? new SessionRunWire(summary.RunId, summary.Workflow, summary.Stage, summary.State, summary.Reason, summary.Agent)
+				? new SessionRunWire(summary.RunId, summary.Workflow, summary.Stage, summary.State, summary.Reason,
+					summary.Agent.Length > 0 ? summary.Agent : Elsewhere(session))
 				: null,
 			session.Workflow.Current is { } run ? new SessionRunProgressWire(
 				run.Id,

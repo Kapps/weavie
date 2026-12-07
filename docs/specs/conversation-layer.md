@@ -146,10 +146,9 @@ accumulates bounded text for typed validation. Process-wide capabilities keep re
 own transient processes. Provider probes reuse open/configure without inventing a prompt or transcript.
 Terminal Claude retains its PTY and `--print` adapters and refuses independent workflow contexts.
 
-Another-provider workflow execution is deferred. Its extension point is a fresh owned conversation on a
-separately supervised runtime, with the same binding and read model; it must not switch main's provider or
-copy history across providers. That process acquisition and authentication policy is not implemented by
-this change. All supported conversations share the worktree; forking context never forks files.
+A workflow stage on another provider runs as a [headless conversation](agent-consultation.md#headless-conversations):
+the same binding with no ledger, on a transient process per turn. It never switches main's provider or copies
+history across providers. All supported conversations share the worktree; forking context never forks files.
 
 ## Workflow and tool ownership
 

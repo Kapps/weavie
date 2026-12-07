@@ -166,6 +166,7 @@ public sealed class ArmedScriptsLibraryTests : IAsyncLifetime {
 	public async Task EditingOrDeletingTheEntryLeavesTheArmedCopy() {
 		var armed = await ArmAsync("pr", new() { ["pr"] = "12" });
 		(await _fixture.Process.NextAsync()).End(0);
+		await Wait.UntilAsync(() => _fixture.Script("pr").State == ScriptState.Armed);
 		_fixture.Library.Add("personal/watch-pr/watch.py", "print('edited')");
 		_fixture.Library.DeleteFolder("personal/watch-pr");
 
@@ -180,6 +181,7 @@ public sealed class ArmedScriptsLibraryTests : IAsyncLifetime {
 	public async Task AMissingCopyFailsTheScriptAndWakesTheAgent() {
 		var armed = await ArmAsync("pr", new() { ["pr"] = "12" });
 		(await _fixture.Process.NextAsync()).End(0);
+		await Wait.UntilAsync(() => _fixture.Script("pr").State == ScriptState.Armed);
 		_fixture.Library.DeleteFolder(_fixture.Scripts.CopyFolder(armed));
 
 		_fixture.Time.Advance(TimeSpan.FromSeconds(60));
@@ -232,6 +234,7 @@ public sealed class ArmedScriptsLibraryTests : IAsyncLifetime {
 	public async Task AReloadKeepsTheCopy_AndItsNextRunUsesIt() {
 		var armed = await ArmAsync("pr", new() { ["pr"] = "1" });
 		(await _fixture.Process.NextAsync()).End(0);
+		await Wait.UntilAsync(() => _fixture.Script("pr").State == ScriptState.Armed);
 
 		await _fixture.OpenAsync();
 		_fixture.Time.Advance(TimeSpan.FromSeconds(60));

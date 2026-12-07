@@ -80,16 +80,60 @@ public sealed class ScriptToolsTests : IAsyncLifetime {
 		Assert.Equal("later", Assert.Single(JsonDocument.Parse(ScriptFixture.Text(listed)).RootElement.GetProperty("entries").EnumerateArray()).GetProperty("name").GetString());
 	}
 
+	private const string WatchHeader =
+		"---\ndescription: Watch a PR.\nrun: python3 watch.py\ninterval: 60\ntimeLimitSeconds: 30\n"
+		+ "parameters:\n  pr:\n    description: The PR.\n  draft:\n    description: Drafts too.\n    default: \"false\"\n---\n";
+
+	[Fact]
+	public async Task ArmScriptArmsALibraryEntry_AndListScriptsReportsItsSourceAndParameters() {
+		WriteEntry(_fixture.Library.RepositoryFolder, "watch", WatchHeader);
+
+		using var armed = await _fixture.CallAsync(ScriptFixture.Token, "armScript",
+			"""{"name":"pr-1395","library":"watch","parameters":{"pr":1395,"draft":true},"interval":"once"}""");
+
+		var run = await _fixture.Process.NextAsync();
+		Assert.Equal(("python3 watch.py", "1395", "true"), (run.Launch.Script, run.Launch.Environment["pr"], run.Launch.Environment["draft"]));
+		Assert.Matches("^Armed script 'pr-1395' \\(id [0-9a-f]+\\) from library entry 'watch' \\(repository\\): it runs once, starting now, each run limited to 30 s\\.$",
+			ScriptFixture.Text(armed));
+		using var listed = await _fixture.CallAsync(ScriptFixture.Token, "listScripts", "{}");
+		var script = Assert.Single(JsonDocument.Parse(ScriptFixture.Text(listed)).RootElement.GetProperty("scripts").EnumerateArray());
+		var library = script.GetProperty("library");
+		Assert.Equal(("watch", "repository", Path.Combine(_fixture.Library.RepositoryFolder, "watch"), "Watch a PR."),
+			(library.GetProperty("name").GetString(), library.GetProperty("scope").GetString(), library.GetProperty("path").GetString(), script.GetProperty("description").GetString()));
+		Assert.Equal("""{"pr":"1395","draft":"true"}""", script.GetProperty("parameters").GetRawText());
+	}
+
+	[Fact]
+	public async Task AnInlineScriptListsNoLibrary() {
+		await _fixture.ArmAsync("plain", null, 5);
+
+		using var listed = await _fixture.CallAsync(ScriptFixture.Token, "listScripts", "{}");
+
+		var script = Assert.Single(JsonDocument.Parse(ScriptFixture.Text(listed)).RootElement.GetProperty("scripts").EnumerateArray());
+		Assert.False(script.TryGetProperty("library", out _));
+		Assert.False(script.TryGetProperty("parameters", out _));
+	}
+
 	private static void WriteEntry(string folder, string name, string header) {
 		Directory.CreateDirectory(Path.Combine(folder, name));
 		File.WriteAllText(Path.Combine(folder, name, "SCRIPT.md"), header);
 	}
 
 	[Theory]
-	[InlineData("""{"name":"a","description":"d","script":"s","timeLimitSeconds":5}""", "armScript requires")]
+	[InlineData("""{"name":"a","description":"d","script":"s","timeLimitSeconds":5}""", "armScript with 'script' requires")]
+	[InlineData("""{"name":"a","description":"d","interval":5,"timeLimitSeconds":5}""", "armScript takes 'script' (shell text) or 'library'")]
+	[InlineData("""{"name":"a","script":"s","library":"watch"}""", "armScript takes 'script' or 'library', not both.")]
+	[InlineData("""{"name":"a","description":"d","script":"s","interval":5,"timeLimitSeconds":5,"parameters":{"pr":1}}""", "'parameters' belong to a library entry")]
+	[InlineData("""{"name":"a","library":"watch","parameters":[1]}""", "'parameters' must be an object")]
+	[InlineData("""{"name":"a","library":"watch","parameters":{"pr":{"n":1}}}""", "Parameter 'pr' must be a string, number or boolean.")]
+	[InlineData("""{"name":"a","library":"watch","interval":"soon"}""", "'interval' must be a whole number of seconds, or \"once\".")]
+	[InlineData("""{"name":"a","library":"watch","timeLimitSeconds":"long"}""", "'timeLimitSeconds' must be a whole number of seconds.")]
+	[InlineData("""{"name":"a","library":"watch"}""", "Library entry 'watch' needs 'pr' (The PR.).")]
+	[InlineData("""{"name":"a","library":"absent"}""", "The library has no entry 'absent'. Its entries are: watch.")]
 	[InlineData("""{"name":"a","description":"d","script":"s","interval":0,"timeLimitSeconds":5}""", "'interval' must be")]
 	[InlineData("""{"name":"a","description":"","script":"s","interval":5,"timeLimitSeconds":5}""", "needs a 'description'")]
 	public async Task ArmScriptRefusesWhatItCannotArm(string arguments, string reason) {
+		WriteEntry(_fixture.Library.PersonalFolder, "watch", WatchHeader);
 		using var refused = await _fixture.CallAsync(ScriptFixture.Token, "armScript", arguments);
 
 		Assert.True(ScriptFixture.IsError(refused));

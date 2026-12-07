@@ -53,6 +53,9 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	public int KeptRuns => (int)Math.Max(1, _environment.KeptRuns());
 
 	/// <inheritdoc/>
+	public ScriptLibrary Library => _environment.Library;
+
+	/// <inheritdoc/>
 	public IReadOnlyList<ArmedScript> Snapshot() {
 		lock (_gate) return _document.Scripts;
 	}

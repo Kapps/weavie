@@ -8,7 +8,7 @@ Each task is testable alone. Numbers in brackets are [requirements](requirements
   link rules, validity, shadowing, ordering. Unit tests on an in-memory file system. [1.1, 1.2, 1.4, 1.6]
 - [x] **3. Paths and wiring.** `WeaviePaths` gains the personal and repository script folders; each session's script
   environment gets its catalog. [1.1, 7]
-- [ ] **4. `listLibraryScripts` tool.** Registry tool and its JSON. Tests: valid, shadowed and invalid entries; a
+- [x] **4. `listLibraryScripts` tool.** Registry tool and its JSON. Tests: valid, shadowed and invalid entries; a
   second call sees a new entry; callable from a script grant. [2]
 - [ ] **5. Arming by entry in the engine.** `ScriptArming` and `ArmedScript` carry the entry, scope and parameter
   values; arming resolves the entry, checks parameters, copies the folder, and the saved document round-trips them.

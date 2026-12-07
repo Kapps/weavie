@@ -114,5 +114,7 @@ public sealed partial class HostSession {
 		public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) => session.Scripts.ArmAsync(arming, ct);
 
 		public IReadOnlyList<ArmedScript> Snapshot() => session.Scripts.Snapshot();
+
+		public ScriptLibrary Library => session.Scripts.Library;
 	}
 }

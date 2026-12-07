@@ -62,10 +62,10 @@ Acceptance:
 
 **2.1 Tool.** `listLibraryScripts`, read-only, no arguments, returns:
 
-- `personalFolder`, `repositoryFolder`: absolute paths, whether or not they exist yet.
+- `folders`: `personal` and `repository`, absolute paths whether or not they exist yet, as `listWorkflows` gives them.
 - `entries`, ordered by name then scope: `name`, `scope` (`personal` | `repository`), `path` (the entry's folder),
   `description`, `run`, `interval`, `timeLimitSeconds`, `parameters` (name, description, default when it has one),
-  and `shadowedBy` or `error` when they apply. An invalid entry carries `name`, `scope`, `path` and `error` only.
+  and `shadowedBy` or `error` when they apply; `parameters` is an array in file order. An invalid entry carries `name`, `scope`, `path` and `error` only.
 
 The tool reads the folders at each call. Its description states the entry format of section 1 in brief, that notes
 are read from `SCRIPT.md` at `path`, and that a new entry is written with the agent's normal edit tools.
@@ -163,7 +163,7 @@ Acceptance:
 ## 5. Saving
 
 There is no save tool. After the user's yes (3.2), the agent writes the entry's folder with its normal edit tools,
-into `personalFolder` or `repositoryFolder` from `listLibraryScripts`. A repository entry is an ordinary uncommitted
+into the `personal` or `repository` folder `listLibraryScripts` gives. A repository entry is an ordinary uncommitted
 file in the session's worktree. Changing an entry is an ordinary file edit.
 
 Acceptance: an entry written by hand into either folder is listed and armable with no other step.

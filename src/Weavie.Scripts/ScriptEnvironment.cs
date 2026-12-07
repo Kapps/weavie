@@ -24,8 +24,11 @@ public sealed record ScriptEnvironment {
 	public required Func<long> KeptRuns { get; init; }
 }
 
-/// <summary>The armed-script capability the registry offers: arm a script, and list them.</summary>
+/// <summary>The armed-script capability the registry offers: arm a script, list them, and read the library.</summary>
 public interface IScriptRegistry {
+	/// <summary>The script library the session arms entries from.</summary>
+	ScriptLibrary Library { get; }
+
 	/// <summary>Arms <paramref name="arming"/>, replacing a script of the same name; throws <see cref="ScriptException"/> when refused.</summary>
 	Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct);
 

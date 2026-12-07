@@ -105,5 +105,7 @@ internal sealed class ScriptFixture : IAsyncDisposable {
 		public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) => Target.ArmAsync(arming, ct);
 
 		public IReadOnlyList<ArmedScript> Snapshot() => Target.Snapshot();
+
+		public ScriptLibrary Library => Target.Library;
 	}
 }

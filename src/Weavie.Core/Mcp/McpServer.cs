@@ -510,6 +510,9 @@ public sealed partial class McpServer : IAsyncDisposable {
 			case ListScriptsTool:
 				await SendToolTextAsync(responder, idRaw, ListScriptsJson(), ct).ConfigureAwait(false);
 				break;
+			case ListLibraryScriptsTool:
+				await SendToolTextAsync(responder, idRaw, ListLibraryScriptsJson(), ct).ConfigureAwait(false);
+				break;
 			case WakeTool:
 				await HandleWakeAsync(responder, args, idRaw, call, ct).ConfigureAwait(false);
 				break;

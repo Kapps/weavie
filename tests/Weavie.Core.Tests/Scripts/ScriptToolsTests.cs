@@ -33,6 +33,58 @@ public sealed class ScriptToolsTests : IAsyncLifetime {
 		Assert.Equal(("succeeded", 0, "all green"), (last.GetProperty("outcome").GetString(), last.GetProperty("exitCode").GetInt32(), last.GetProperty("output").GetString()));
 	}
 
+	[Fact]
+	public async Task ListLibraryScriptsReportsTheFolders_AndEachEntryValidShadowedOrInvalid() {
+		var library = _fixture.Library;
+		WriteEntry(library.PersonalFolder, "watch-pr", "---\ndescription: Personal watch.\nrun: r\ninterval: once\ntimeLimitSeconds: 5\n---\n");
+		WriteEntry(library.RepositoryFolder, "watch-pr",
+			"---\ndescription: Watch a PR.\nrun: python3 watch.py\ninterval: 60\ntimeLimitSeconds: 30\nparameters:\n  pr:\n    description: The PR.\n  repo:\n    description: owner/name.\n    default: \"\"\n---\n");
+		WriteEntry(library.RepositoryFolder, "broken", "no header");
+
+		using var listed = await _fixture.CallAsync(ScriptFixture.Token, "listLibraryScripts", "{}");
+
+		using var json = JsonDocument.Parse(ScriptFixture.Text(listed));
+		var folders = json.RootElement.GetProperty("folders");
+		Assert.Equal((library.PersonalFolder, library.RepositoryFolder), (folders.GetProperty("personal").GetString(), folders.GetProperty("repository").GetString()));
+		var entries = json.RootElement.GetProperty("entries").EnumerateArray().ToList();
+		Assert.Equal(
+			[("broken", "repository"), ("watch-pr", "repository"), ("watch-pr", "personal")],
+			entries.Select(entry => (entry.GetProperty("name").GetString(), entry.GetProperty("scope").GetString())));
+		Assert.Equal(
+			["name", "scope", "path", "error"],
+			entries[0].EnumerateObject().Select(property => property.Name));
+		Assert.Equal(
+			(Path.Combine(library.RepositoryFolder, "broken"), "SCRIPT.md must start with YAML frontmatter between two '---' lines."),
+			(entries[0].GetProperty("path").GetString(), entries[0].GetProperty("error").GetString()));
+		var winner = entries[1];
+		Assert.False(winner.TryGetProperty("shadowedBy", out _));
+		Assert.Equal(("Watch a PR.", "python3 watch.py", 60, 30), (winner.GetProperty("description").GetString(), winner.GetProperty("run").GetString(),
+			winner.GetProperty("interval").GetInt32(), winner.GetProperty("timeLimitSeconds").GetInt32()));
+		Assert.Equal(
+			"""[{"name":"pr","description":"The PR."},{"name":"repo","description":"owner/name.","default":""}]""",
+			winner.GetProperty("parameters").GetRawText());
+		Assert.Equal(("repository", "once"), (entries[2].GetProperty("shadowedBy").GetString(), entries[2].GetProperty("interval").GetString()));
+	}
+
+	[Fact]
+	public async Task ListLibraryScriptsReadsTheFoldersAtEachCall_AndAScriptCanCallIt() {
+		using var empty = await _fixture.CallAsync(ScriptFixture.Token, "listLibraryScripts", "{}");
+		Assert.Equal("[]", JsonDocument.Parse(ScriptFixture.Text(empty)).RootElement.GetProperty("entries").GetRawText());
+		WriteEntry(_fixture.Library.PersonalFolder, "later", "---\ndescription: d\nrun: r\ninterval: once\ntimeLimitSeconds: 5\n---\n");
+		await _fixture.ArmAsync("caller", 60, 30);
+		var running = await _fixture.Process.NextAsync();
+
+		using var listed = await _fixture.CallAsync(running.Launch.Environment["WEAVIE_MCP_TOKEN"], "listLibraryScripts", "{}");
+
+		Assert.False(ScriptFixture.IsError(listed));
+		Assert.Equal("later", Assert.Single(JsonDocument.Parse(ScriptFixture.Text(listed)).RootElement.GetProperty("entries").EnumerateArray()).GetProperty("name").GetString());
+	}
+
+	private static void WriteEntry(string folder, string name, string header) {
+		Directory.CreateDirectory(Path.Combine(folder, name));
+		File.WriteAllText(Path.Combine(folder, name, "SCRIPT.md"), header);
+	}
+
 	[Theory]
 	[InlineData("""{"name":"a","description":"d","script":"s","timeLimitSeconds":5}""", "armScript requires")]
 	[InlineData("""{"name":"a","description":"d","script":"s","interval":0,"timeLimitSeconds":5}""", "'interval' must be")]

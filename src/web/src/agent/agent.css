@@ -390,6 +390,12 @@ div.agent-card-toggle {
   margin-top: 10px;
 }
 
+/* A file row's name lines up with the text above it; its hover fill bleeds into the gutter. */
+.agent-script-file {
+  margin-inline: calc(-1 * var(--row-pad-x));
+  width: calc(100% + 2 * var(--row-pad-x));
+}
+
 .agent-task-tool pre {
   font: var(--font-content);
   margin-top: 4px;

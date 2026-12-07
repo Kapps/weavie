@@ -32,5 +32,5 @@ Each task is testable alone. Numbers in brackets are [requirements](requirements
   entry does and confirm the agent arms the entry; ask to keep a new script and confirm it asks before writing. Record
   the result in the PR. [3]
 - [x] **15. Documentation.** Concept doc section and the `AGENTS.md` line. [8]
-- [ ] **16. Gates.** Both formatters, web verify and tests, .NET tests for Scripts, Core and Hosting, the two specs;
+- [x] **16. Gates.** Both formatters, web verify and tests, .NET tests for Scripts, Core and Hosting, the two specs;
   review by `weavie-reviewer`; a `weavie-tester` video of arming from the library.

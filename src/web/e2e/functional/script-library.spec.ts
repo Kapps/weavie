@@ -46,12 +46,13 @@ test("an agent arms a library entry, whose row and tab name the entry and open i
   const view = page.locator('.editor-agent-view [data-agent-script][data-state="done"]');
   await expect(view.locator(".agent-task-facts").first()).toContainText("note (repository)");
   await expect(view.locator("[data-script-text]")).toHaveText(run);
-  const source = view.locator('[data-script-library="note"]');
-  await expect(source.locator(".agent-task-facts")).toContainText("pr1395");
+  await expect(
+    view.locator(".agent-task-tool", { hasText: "Parameters" }).locator(".agent-task-facts"),
+  ).toContainText("pr1395");
   await expect(view.locator('[data-script-run="succeeded"]')).toContainText("from the copy");
   await expect(view.locator('[data-script-run="succeeded"]')).toContainText("pr=1395");
 
-  await source.locator('[data-script-file="note.txt"]').click();
+  await view.locator('[data-script-library="note"] [data-script-file="note.txt"]').click();
   await expect(page.locator(".editor-tab.active")).toContainText("note.txt");
   await expect(page.locator(".monaco-editor .view-lines").first()).toContainText("from the copy");
 });

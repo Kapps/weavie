@@ -46,7 +46,7 @@ internal sealed partial class AcpConversation {
 			if (includesGuidance) {
 				blocks.Add(AcpContent.AssistantResource(
 					"weavie://instructions",
-					EmbeddedAgentGuidance.ComposeForPane(_context.Runtime)));
+					EmbeddedAgentGuidance.ComposeForPane(_context.Runtime, _context.ScriptLibrary)));
 			}
 			if (!_spec.Seed.Continuation.FreshAside && _context.Editor.Active is { } editor) {
 				string selection = $"Active file: {editor.FilePath}\n"

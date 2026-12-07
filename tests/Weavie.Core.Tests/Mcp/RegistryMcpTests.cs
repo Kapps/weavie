@@ -210,6 +210,26 @@ public sealed partial class RegistryMcpTests : IDisposable {
 	}
 
 	[Fact]
+	public async Task ClaudeIntegration_SystemPromptFileListsTheScriptLibrary() {
+		using var store = NewStore();
+		await using var registry = TestMcp.Registry(Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store);
+		await using var ide = new Weavie.Core.Agents.Claude.ClaudeIdeIntegration(
+			registry, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], "weavie", store, new EditorStore(),
+			new HostRuntimeInfo(HostTransport.Local, Managed: false, "test"), new FixedTurnContext(""),
+			_ => Weavie.Core.Agents.AgentEventFeedback.None, (_, _) => { });
+		string personal = _dir.CreateDirectory("personal-scripts");
+		Directory.CreateDirectory(Path.Combine(personal, "watch-pr"));
+		File.WriteAllText(Path.Combine(personal, "watch-pr", "SCRIPT.md"), "---\ndescription: Watch a PR.\nrun: r\ninterval: 60\ntimeLimitSeconds: 30\n---\n");
+		var library = new Weavie.Scripts.ScriptLibrary(
+			Weavie.Core.Scripts.DiskScriptLibraryFiles.Instance, personal, WeaviePaths.RepositoryScriptsDir(_dir.Path));
+
+		string text = File.ReadAllText(ide.WriteSystemPromptFile(library));
+
+		Assert.Contains("## Script library\n", text, StringComparison.Ordinal);
+		Assert.Contains("\n- watch-pr: Watch a PR.\n", text, StringComparison.Ordinal);
+	}
+
+	[Fact]
 	public async Task ClaudeIntegration_WritesPortScopedRegistryConfig() {
 		using var store = NewStore();
 		await using var registry = TestMcp.Registry(Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store);

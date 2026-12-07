@@ -36,14 +36,15 @@ public sealed partial class HostSession {
 			Notify("error", $"Weavie couldn't wake the agent for its scripts, and tries again when the agent's status changes: {ex.Message}");
 		});
 
-	private ArmedScripts CreateScripts(ScriptPort port, SessionServices services, CapabilityRegistryHost registry, string workspaceRoot) {
+	private ArmedScripts CreateScripts(
+		ScriptPort port, SessionServices services, CapabilityRegistryHost registry, string workspaceRoot, ScriptLibrary library) {
 		var workspace = WorkspaceId.ForPath(workspaceRoot);
 		var scripts = new ArmedScripts(new ScriptEnvironment {
 			Store = new ArmedScriptStore(new LocalFileSystem(), WeaviePaths.WorkspaceArmedScriptsFile(workspace)),
 			Credentials = new RegistryScriptCredentials(registry, Agent.Session as IStructuredAgentBlocks ?? NoStructuredAgentBlocks.Instance),
 			Process = services.ScriptProcess(WeaviePaths.WorkspaceDir(workspace)),
 			Time = services.Time,
-			Library = new ScriptLibrary(DiskScriptLibraryFiles.Instance, WeaviePaths.ScriptsDir, WeaviePaths.RepositoryScriptsDir(workspaceRoot)),
+			Library = library,
 			CopiesFolder = WeaviePaths.WorkspaceScriptCopiesDir(workspace),
 			WorkingDirectory = workspaceRoot,
 			KeptRuns = () => services.Settings.RequireInt(ScriptSettings.KeptRuns),

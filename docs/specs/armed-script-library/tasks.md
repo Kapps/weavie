@@ -20,7 +20,7 @@ Each task is testable alone. Numbers in brackets are [requirements](requirements
 - [x] **8. `armScript` tool surface.** `library` and `parameters` arguments, the refusal messages, the reply, the new
   description, and `listScripts` output. [3.3, 4.1, 4.2, 4.5]
 - [x] **9. Failure wake names the entry.** [4.7]
-- [ ] **10. Injected instructions.** The composer takes the session's library; list part and guidance for the native
+- [x] **10. Injected instructions.** The composer takes the session's library; list part and guidance for the native
   pane and terminal Claude. Tests for both, with and without entries. [3.1, 3.2]
 - [ ] **11. Roster row and script tab.** Wire the entry, scope, parameters and copied files to the page; row label,
   tab sections, opening a copied file. Store and component tests. [6.1, 6.2]

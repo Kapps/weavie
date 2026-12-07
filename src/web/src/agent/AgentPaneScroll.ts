@@ -73,7 +73,8 @@ export function createAgentPaneScroll(
   const turnNavigable = createMemo(() => !shown().turnActive && shown().agentTurnStartId !== null);
   let position = saved?.offset ?? 0;
   const [atBottom, setAtBottom] = createSignal(position <= 1);
-  let stoppingMomentum = false;
+  // A fling the pane stopped: "hidden" while scrolling is off, then "settling" until the browser's next `scrollend`.
+  let stopping: "hidden" | "settling" | null = null;
   let viewport = 0;
   let lineHeight = 0;
   // The latest reply the pin watches; one that arrives live while following starts with its top seen.
@@ -128,7 +129,9 @@ export function createAgentPaneScroll(
     if (holding && held() === null) setHeld(untrack(() => holdTranscript(shown())));
     else if (!holding && held() !== null) setHeld(null);
   };
-  const gesture = createAgentPaneGesture(body, syncHold);
+  const gesture = createAgentPaneGesture(body, syncHold, () => {
+    if (stopping === "settling") stopping = null;
+  });
 
   const latestReply = (): { index: number; id: string } | null => {
     const index = shown().latestResultIndex;
@@ -224,8 +227,13 @@ export function createAgentPaneScroll(
 
   // A scroll the pane didn't write is the reader moving: wheel, keys, touch, scrollbar, focus, or find.
   const observed = (to: number): void => {
-    // The compositor can still report the interrupted fling after the jump placed its anchor.
-    if (stoppingMomentum) return;
+    // The compositor can apply a stopped fling over the pane's own writes; no input drove that scroll.
+    if (stopping === "hidden") return;
+    if (stopping === "settling" && !driving()) {
+      if (Math.abs(to - position) > 1) place(position);
+      return;
+    }
+    stopping = null;
     // Layout only ever clamps toward the bottom, onto the top edge; a finger's scroll toward it can't land there.
     gesture.scrolled(
       () =>
@@ -240,21 +248,27 @@ export function createAgentPaneScroll(
     updateNavigation();
   };
 
-  // Keep overflow hidden through a paint so the compositor stops the fling before scrolling resumes.
+  // Keep overflow hidden through a paint so the compositor stops the fling, then place again until it lands.
   const jump = (move: () => void): void => {
-    if (gesture.touching() && !stoppingMomentum) {
-      const scroller = element();
-      stoppingMomentum = true;
+    const scroller = element();
+    const stop = gesture.touching() && stopping !== "hidden";
+    if (stop) {
+      stopping = "hidden";
       scroller.style.overflowY = "hidden";
-      void nextPaint().then(() => {
-        scroller.style.overflowY = "";
-        stoppingMomentum = false;
-        if (scroller.isConnected) place(position);
-      });
     }
     wheel.cancel();
     gesture.reset();
     move();
+    if (!stop) return;
+    void nextPaint().then(() => {
+      scroller.style.overflowY = "";
+      stopping = null;
+      if (!scroller.isConnected || driving()) return;
+      const before = scroller.scrollTop;
+      place(position);
+      // A write that moved the scroller ends in a scrollend.
+      if (scroller.scrollTop !== before) stopping = "settling";
+    });
   };
 
   const jumpToLatest = (): boolean => {

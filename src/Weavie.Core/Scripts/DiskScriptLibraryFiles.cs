@@ -31,6 +31,9 @@ public sealed class DiskScriptLibraryFiles : IScriptLibraryFiles {
 	}
 
 	/// <inheritdoc/>
+	public bool FolderExists(string folder) => Directory.Exists(folder);
+
+	/// <inheritdoc/>
 	public void DeleteFolder(string folder) {
 		if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
 	}

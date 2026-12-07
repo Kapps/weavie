@@ -80,8 +80,8 @@ public sealed partial record ScriptHeader(
 
 	private static void ReadParameters(IParser parser, List<ScriptParameter> parameters) =>
 		Mapping(parser, "'parameters'", name => {
-			if (!ParameterName().IsMatch(name) || name == "PATH" || name.StartsWith("WEAVIE_", StringComparison.Ordinal)) {
-				throw new ScriptException($"Parameter '{name}' must be a letter or '_' then letters, digits or '_', and not PATH or WEAVIE_*.");
+			if (!ParameterName().IsMatch(name) || name.Equals("PATH", StringComparison.OrdinalIgnoreCase) || name.StartsWith("WEAVIE_", StringComparison.OrdinalIgnoreCase)) {
+				throw new ScriptException($"Parameter '{name}' must be a letter or '_' then letters, digits or '_', and not PATH or WEAVIE_* in any case.");
 			}
 			string? description = null, fallback = null;
 			Mapping(parser, $"parameter '{name}'", key => {

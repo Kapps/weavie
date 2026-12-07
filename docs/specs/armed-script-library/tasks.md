@@ -13,7 +13,7 @@ Each task is testable alone. Numbers in brackets are [requirements](requirements
 - [x] **5. Arming by entry in the engine.** `ScriptArming` and `ArmedScript` carry the entry, scope and parameter
   values; arming resolves the entry, checks parameters, copies the folder, and the saved document round-trips them.
   Unit tests: each refusal leaves nothing behind; defaults; two arms of one entry. [4.1 to 4.3, 4.5, 4.8]
-- [ ] **6. Running the copy.** The run's launch carries `WEAVIE_SCRIPT_DIR` and the parameters; a missing copy fails
+- [x] **6. Running the copy.** The run's launch carries `WEAVIE_SCRIPT_DIR` and the parameters; a missing copy fails
   the script with its reason. Tests: the environment a run sees; edit and delete of the entry after arming. [4.4, 4.6]
 - [ ] **7. Copy lifetime.** Delete the copy wherever a script's record is dropped; keep it across restart. Tests:
   prune, `/clear`, Rewind, replace by name, session delete, re-arm from disk. [4.6]

@@ -40,6 +40,9 @@ public interface IScriptLibraryFiles {
 	/// <summary>Copies the file at <paramref name="source"/> to <paramref name="destination"/>, creating its folders.</summary>
 	void CopyFile(string source, string destination);
 
+	/// <summary>Whether <paramref name="folder"/> exists.</summary>
+	bool FolderExists(string folder);
+
 	/// <summary>Deletes <paramref name="folder"/> and everything in it; a missing folder is no error.</summary>
 	void DeleteFolder(string folder);
 }

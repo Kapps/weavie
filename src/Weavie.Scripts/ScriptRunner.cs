@@ -6,6 +6,9 @@ namespace Weavie.Scripts;
 // first skip in a run wakes the agent once. A failure, Weavie's own included, ends the loop and wakes the agent with the
 // output tail; the loop itself never faults.
 internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environment, ArmedScript script) {
+	/// <summary>The variable a library script's run finds its copy of the entry in.</summary>
+	public const string ScriptDirectoryVariable = "WEAVIE_SCRIPT_DIR";
+
 	private readonly CancellationTokenSource _cancel = new();
 	private int _ended;
 	private volatile bool _stopping;
@@ -85,8 +88,10 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 		string? failure = null;
 		try {
 			await using var credential = environment.Credentials.Mint(log);
-			var launch = new ScriptLaunch(script.Id, script.Script, environment.WorkingDirectory, credential.Environment);
-			var exit = await environment.Process.RunAsync(launch, output, run.Token).ConfigureAwait(false);
+			var launch = new ScriptLaunch(script.Id, script.Script, environment.WorkingDirectory, LaunchEnvironment(credential.Environment));
+			var exit = launch.Environment.TryGetValue(ScriptDirectoryVariable, out string? copy) && !environment.Library.Files.FolderExists(copy)
+				? new ScriptExit(-1, new IOException($"its copy of library entry '{script.Library!.Entry}' is missing from {copy}; arm the entry again"))
+				: await environment.Process.RunAsync(launch, output, run.Token).ConfigureAwait(false);
 			if (exit.StartFailure is { } startFailure) {
 				(outcome, failure) = (ScriptRunOutcome.Failed, $"could not start: {startFailure.Message}");
 			} else {
@@ -124,6 +129,16 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 			: outcome == ScriptRunOutcome.Succeeded && script.IntervalSeconds is not null ? ScriptState.Armed
 			: ScriptState.Done;
 		return (ended, state, failure is null ? null : new ScriptFailure(failure, FailureWake(failure, output, text)));
+	}
+
+	// The credential's variables, and for a library script its copy's folder and each parameter's value.
+	private Dictionary<string, string> LaunchEnvironment(IReadOnlyDictionary<string, string> credential) {
+		var variables = new Dictionary<string, string>(credential, StringComparer.Ordinal);
+		if (script.Library is { } source) {
+			variables[ScriptDirectoryVariable] = owner.CopyFolder(script);
+			foreach (var (name, value) in source.Parameters) variables[name] = value;
+		}
+		return variables;
 	}
 
 	private string Failed(string failure) => $"Script '{script.Name}' failed: {failure}; it is stopped.";

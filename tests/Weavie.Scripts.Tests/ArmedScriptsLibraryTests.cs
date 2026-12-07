@@ -144,4 +144,50 @@ public sealed class ArmedScriptsLibraryTests : IAsyncLifetime {
 	[Fact]
 	public async Task AnInlineScriptHasNoSource() =>
 		Assert.Null((await _fixture.ArmAsync("plain", null, 5)).Library);
+
+	[Fact]
+	public async Task ARunGetsItsCopysFolderAndEveryParameter() {
+		var armed = await ArmAsync("pr", new() { ["pr"] = "12" });
+
+		var run = await _fixture.Process.NextAsync();
+
+		Assert.Equal(_fixture.Scripts.CopyFolder(armed), run.Launch.Environment["WEAVIE_SCRIPT_DIR"]);
+		Assert.Equal(("12", "me/app"), (run.Launch.Environment["pr"], run.Launch.Environment["repo"]));
+	}
+
+	[Fact]
+	public async Task AnInlineScriptGetsNoLibraryVariables() {
+		await _fixture.ArmAsync("plain", null, 5);
+
+		Assert.False((await _fixture.Process.NextAsync()).Launch.Environment.ContainsKey("WEAVIE_SCRIPT_DIR"));
+	}
+
+	[Fact]
+	public async Task EditingOrDeletingTheEntryLeavesTheArmedCopy() {
+		var armed = await ArmAsync("pr", new() { ["pr"] = "12" });
+		(await _fixture.Process.NextAsync()).End(0);
+		_fixture.Library.Add("personal/watch-pr/watch.py", "print('edited')");
+		_fixture.Library.DeleteFolder("personal/watch-pr");
+
+		_fixture.Time.Advance(TimeSpan.FromSeconds(60));
+		var next = await _fixture.Process.NextAsync();
+
+		Assert.Equal(armed.Id, next.Launch.ScriptId);
+		Assert.Equal("print('watch')", _fixture.Library.ReadText($"{next.Launch.Environment["WEAVIE_SCRIPT_DIR"]}/watch.py"));
+	}
+
+	[Fact]
+	public async Task AMissingCopyFailsTheScriptAndWakesTheAgent() {
+		var armed = await ArmAsync("pr", new() { ["pr"] = "12" });
+		(await _fixture.Process.NextAsync()).End(0);
+		_fixture.Library.DeleteFolder(_fixture.Scripts.CopyFolder(armed));
+
+		_fixture.Time.Advance(TimeSpan.FromSeconds(60));
+		await Wait.UntilAsync(() => _fixture.Script("pr").State == ScriptState.Failed);
+
+		string expected = $"could not start: its copy of library entry 'watch-pr' is missing from {_fixture.Scripts.CopyFolder(armed)}; arm the entry again";
+		Assert.Equal(expected, _fixture.Script("pr").Failure);
+		Assert.Contains(expected, Assert.Single(_fixture.Host.Wakes).Text, StringComparison.Ordinal);
+		Assert.True(_fixture.Process.Idle);
+	}
 }

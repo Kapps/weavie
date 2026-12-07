@@ -185,6 +185,11 @@ internal sealed class FakeLibraryFiles : IScriptLibraryFiles {
 		_texts[Slashed(destination)] = _texts[Slashed(source)];
 	}
 
+	public bool FolderExists(string folder) {
+		string prefix = Slashed(folder).TrimEnd('/') + "/";
+		return _texts.Keys.Any(path => path.StartsWith(prefix, StringComparison.Ordinal));
+	}
+
 	public void DeleteFolder(string folder) {
 		string prefix = Slashed(folder).TrimEnd('/') + "/";
 		foreach (string path in _texts.Keys.Where(path => path.StartsWith(prefix, StringComparison.Ordinal)).ToList()) _texts.Remove(path);

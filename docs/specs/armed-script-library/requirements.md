@@ -40,7 +40,7 @@ Needs `gh`, signed in. Keeps its last-seen state in temp/watch-pr-$pr.json.
 | `timeLimitSeconds` | yes | Whole seconds from 1 to 4,294,967 |
 | `parameters` | no | A map of name to `{ description, default }`. `description` is required. A parameter with no `default` must be given at arm |
 
-A parameter name matches `[A-Za-z_][A-Za-z0-9_]*`, is not `PATH`, and does not start with `WEAVIE_`. An unknown
+A parameter name matches `[A-Za-z_][A-Za-z0-9_]*`, is not `PATH`, and does not start with `WEAVIE_`, in any letter case (Windows variable names ignore case). An unknown
 frontmatter field is an error.
 
 **1.4 Size.** An entry holds at most 64 regular files and 256 KB in total, subfolders included. A symbolic link in an

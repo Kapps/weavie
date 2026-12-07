@@ -163,11 +163,7 @@ test.describe("finding navigation on a phone", () => {
   });
 });
 
-test("showing a taller finding keeps the card's top where the reader sees it", async ({
-  page,
-  openPanes,
-}) => {
-  const pane = await openPanes({ swap: agentTurns(12) });
+async function shortAndTallFindings(pane: AgentPane) {
   await expect(pane.body.getByText("Answer 11", { exact: true })).toBeInViewport();
   pane.host.publishAgentPane(pane.session.address, {
     ...turn,
@@ -175,21 +171,51 @@ test("showing a taller finding keeps the card's top where the reader sees it", a
     itemId: "ask",
     text: "inspect",
   });
+  const card = pane.body.locator(".agent-finding");
   pin(pane, "short", {});
+  await expect(card.locator(".agent-finding-id")).toHaveText("short");
   pin(pane, "tall", {
     detail: Array.from({ length: 40 }, (_, n) => `Line ${n} of the evidence.`).join("\n\n"),
   });
-  pane.host.publishAgentPane(pane.session.address, {
-    ...turn,
-    type: "item-completed",
-    itemType: "agentMessage",
-    itemId: "reply",
-    status: "completed",
-    text: "Done.",
-  });
-  const card = pane.body.locator(".agent-finding");
   await expect(card.locator(".agent-finding-dot")).toHaveCount(2);
-  await card.scrollIntoViewIfNeeded();
+  return card;
+}
+
+for (const mode of ["pinned", "following"]) {
+  test(`switching to a taller finding stays at the bottom while ${mode}`, async ({
+    page,
+    openPanes,
+  }) => {
+    const pane = await openPanes({ swap: agentTurns(12) });
+    const card = await shortAndTallFindings(pane);
+    const latest = page.getByRole("button", { name: "Jump to latest" });
+    await expect(latest).not.toContainText("New output");
+    if (mode === "following") {
+      await wheelUp(pane, 180, 0);
+      await expect(latest).not.toContainText("New output");
+      await pane.body.press("End");
+      await expect(latest).toHaveCount(0);
+    }
+    const offset = () => pane.body.evaluate((el) => el.scrollTop);
+    expect(await offset()).toBe(0);
+    await card.getByRole("button", { name: "Next Finding", exact: true }).click();
+    await expect(card.getByText("Line 39 of the evidence.", { exact: true })).toBeInViewport();
+    await frames(page, 2);
+    expect(await offset()).toBe(0);
+    await expect(latest).toHaveCount(0);
+  });
+}
+
+test("showing a taller finding above the bottom keeps the card's top where the reader sees it", async ({
+  page,
+  openPanes,
+}) => {
+  const pane = await openPanes({ swap: agentTurns(12) });
+  const card = await shortAndTallFindings(pane);
+  longReply(pane, "after");
+  const latest = page.getByRole("button", { name: "Jump to latest" });
+  await expect(latest).toContainText("New output");
+  await expect(card).toBeInViewport();
   // Read once the card's height transition has ended: mid-transition, layout is ahead of the pane's correction.
   const top = async () => {
     await expect
@@ -199,6 +225,7 @@ test("showing a taller finding keeps the card's top where the reader sees it", a
     return (await card.boundingBox())!.y - (await pane.body.boundingBox())!.y;
   };
   const before = await top();
+  expect(await pane.body.evaluate((el) => -el.scrollTop)).toBeGreaterThan(1);
 
   await card.getByRole("button", { name: "Next Finding", exact: true }).click();
   await expect(card.locator(".agent-finding-id")).toHaveText("tall");
@@ -206,6 +233,7 @@ test("showing a taller finding keeps the card's top where the reader sees it", a
   await card.getByRole("button", { name: "Previous Finding", exact: true }).click();
   await expect(card.locator(".agent-finding-id")).toHaveText("short");
   expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
+  await expect(latest).toContainText("New output");
 });
 
 test("a finding's table fills more of a tall pane, and a large wheel notch passes no unseen row", async ({

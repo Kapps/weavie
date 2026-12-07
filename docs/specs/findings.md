@@ -80,7 +80,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   closes, an open comment stays available to copy.
 - **A mention** is a finding's id written in emphasis or as code, in the primary conversation's replies or its
   walkthrough. It reads as a link: hovering or focusing it says what the finding found, and pressing it shows that
-  finding in its card, bringing the pane forward when another is fullscreen.
+  finding in its card. Its stage and any enclosing groups open if folded, and the pane comes forward when another
+  is fullscreen.
 
 A pin is never drawn as a tool call. Why the card looks this way, and what was measured on the way, is in
 [finding-cards/design.md](finding-cards/design.md).

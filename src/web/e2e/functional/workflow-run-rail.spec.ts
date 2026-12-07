@@ -203,6 +203,53 @@ stages:
 test.describe("a stage out of view", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
+  test("a finding link opens its folded group and stage and scrolls to the selected finding", async ({
+    page,
+    weavie,
+  }) => {
+    const surface = await createAcpSession(page, "workflow-finding-link");
+    await writeWorkflowSource(
+      sessionWorktrees(weavie.workspace)[0]!,
+      "review",
+      `id: review
+description: Review findings, then publish.
+stages:
+  - id: inspect
+    stages:
+      - id: trace
+        run: { prompt: Trace it }
+  - id: publish
+    run: { prompt: Publish it }
+`,
+    );
+    await workflowTool(surface, "runCommand", {
+      id: "weavie.workflow.run",
+      args: { workflow: "review", inputs: {} },
+    });
+    await expect(surface.getByText("echo: Trace it")).toBeVisible();
+    const paragraphs = Array.from({ length: 40 }, (_, i) => `Trace line ${i}.`).join("\n\n");
+    await submitAcpDraft(surface, `say:${paragraphs}`);
+    await expect(
+      surface.locator(".agent-tone-assistant", { hasText: "Trace line 39." }),
+    ).toBeVisible();
+    await submitAcpDraft(
+      surface,
+      'block-parallel:claude:pinFinding:{"id":"touch-end-jump","title":"Touch jumps at release."}\n{"id":"first","title":"The first finding."}',
+    );
+    const title = surface.locator(".agent-finding-title");
+    await expect(title).toHaveText("The first finding.");
+    await submitAcpDraft(surface, 'mcp:completeStage:{"outputs":{},"summary":"Traced it."}');
+    await expect(surface.getByText("echo: Publish it")).toBeVisible();
+    const group = stageOf(page, surface, "inspect");
+    await expect(group).toHaveAttribute("data-rail-state", "folded");
+    await expect(title).toHaveCount(0);
+
+    await submitAcpDraft(surface, `say:${paragraphs}\n\nSee \`touch-end-jump\`.`);
+    await surface.locator(".agent-finding-ref", { hasText: "touch-end-jump" }).click();
+    await expect(title).toHaveText("Touch jumps at release.");
+    await expect(title).toBeInViewport();
+  });
+
   test("clicking its block in the header scrolls to its row, opened", async ({ page, weavie }) => {
     const surface = await createAcpSession(page, "workflow-reveal");
     await writeWorkflowSource(

@@ -13,6 +13,8 @@ export interface AgentWorkflowRailState {
   raw: Accessor<AgentTranscriptSnapshot>;
   /** Holds back stages that become foldable while the pane is read away from its bottom, until it follows again. */
   holdFolds(held: boolean): void;
+  /** Opens the folded stages on the path to `visit` and returns its stage row id. */
+  openStagePath(visit: string): string | undefined;
   /** Opens stage `visit` (`run/visit`) and the groups holding it, and asks the pane to show its row. */
   revealStage(visit: string): boolean;
   /** The stage row the pane was asked to show, once; null when none was. */
@@ -68,34 +70,42 @@ export function createWorkflowRailState(
       return after;
     });
 
+  const openStagePath = (visit: string): string | undefined => {
+    const rows = new Map(
+      main
+        .rawTranscript()
+        .entries.flatMap((entry) =>
+          entry.workflowVisit
+            ? [[visitKey(entry.workflowVisit.run, entry.workflowVisit.id), entry]]
+            : [],
+        ),
+    );
+    const row = rows.get(visit);
+    if (row === undefined) return undefined;
+    // Only what is folded now opens, so a stage still working folds as usual once it finishes.
+    const keys: string[] = [];
+    for (let at: AgentTranscriptEntry | undefined = row; at !== undefined; ) {
+      const { run, id, parent }: AgentWorkflowVisitRow = at.workflowVisit!;
+      const key = visitKey(run, id);
+      if (folded().has(key) && !opened().has(key)) keys.push(key);
+      at = parent === 0 ? undefined : rows.get(visitKey(run, parent));
+    }
+    if (keys.length > 0) toggle(keys, true);
+    return row.id;
+  };
+
   return {
+    openStagePath,
     transcript,
     raw,
     holdFolds: setFoldsHeld,
     revealStage(visit) {
-      const rows = new Map(
-        main
-          .rawTranscript()
-          .entries.flatMap((entry) =>
-            entry.workflowVisit
-              ? [[visitKey(entry.workflowVisit.run, entry.workflowVisit.id), entry]]
-              : [],
-          ),
-      );
-      const row = rows.get(visit);
-      if (row === undefined) return false;
-      // Only what is folded now opens, so a stage still working folds as usual once it finishes.
-      const keys: string[] = [];
-      for (let at: AgentTranscriptEntry | undefined = row; at !== undefined; ) {
-        const { run, id, parent }: AgentWorkflowVisitRow = at.workflowVisit!;
-        if (folded().has(visitKey(run, id))) keys.push(visitKey(run, id));
-        at = parent === 0 ? undefined : rows.get(visitKey(run, parent));
-      }
-      batch(() => {
-        toggle(keys, true);
-        setReveal(row.id);
+      return batch(() => {
+        const id = openStagePath(visit);
+        if (id === undefined) return false;
+        setReveal(id);
+        return true;
       });
-      return true;
     },
     takeStageReveal() {
       const id = reveal();

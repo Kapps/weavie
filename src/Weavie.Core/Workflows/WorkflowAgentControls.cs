@@ -53,6 +53,9 @@ public static class WorkflowAgentControls {
 		return (definition.Opener(stage) ?? stage).Context != WorkflowContext.Fresh
 				? $"Stage \"{stage.Id}\" runs on {asks} of provider {agent.Provider}, but this session runs {provider.Id}; only a stage "
 					+ "with context fresh can run on another provider."
+			: stage.Run?.Skill is { } skill
+				? $"Stage \"{stage.Id}\" runs skill \"{skill}\" on {asks} of provider {agent.Provider}, where Weavie can't check that the agent "
+					+ "offers it; give the stage a prompt."
 			: agents.Unconsultable(agent.Provider) is { } unavailable ? $"Stage \"{stage.Id}\" runs on {asks} of provider {agent.Provider}: {unavailable}"
 			: agent.Model is { } model && agents.Models(agent.Provider) is { Status: AgentModelStatus.Ready } offered && offered.Models.All(o => o.Id != model)
 				? $"Stage \"{stage.Id}\" asks for model \"{model}\"; {agent.Provider} advertises {Ids(offered.Models.Select(o => o.Id))}."

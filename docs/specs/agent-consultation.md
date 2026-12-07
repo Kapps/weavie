@@ -91,7 +91,7 @@ consult with none of a consult's limits. See
 | --- | --- | --- |
 | Started by | an agent's `consultAgent` call | Weavie, for a stage visit |
 | Turns | one | any number: each on its own process, the next continuing the agent's session by id (`session/resume`, else `session/load`) |
-| Weavie's tools | none | the stage's registry grant, which refuses `consultAgent`; pane tools are not listed, as nothing is bound to draw them |
+| Weavie's tools | none | the stage's registry grant, which neither lists nor allows `consultAgent`; pane tools are not listed, as nothing is bound to draw them |
 | Prompt | framed as a consult | the stage's turn as written, with the stage block |
 | Controls | the model | the user's saved values for that provider, then the stage's model and options |
 | Permission requests | rejected | allowed while `agent.allowAllPermissions` is on, as in a visible conversation, except a mode switch; rejected and named otherwise |

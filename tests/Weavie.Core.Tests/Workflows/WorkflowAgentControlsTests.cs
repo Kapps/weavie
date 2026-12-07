@@ -119,6 +119,11 @@ public sealed class WorkflowAgentControlsTests {
 		Assert.Equal("Stage \"build\" asks for model \"gamma\"; fake-acp advertises alpha, beta.", WorkflowAgentControls.Refusal(fresh, [], other, Axes, agents));
 		Assert.Null(WorkflowAgentControls.Refusal(Definition(Agent("beta")) with { Stages = fresh.Stages }, [], other, Axes, agents));
 
+		var skill = fresh.Stages[0] with { Run = fresh.Stages[0].Run! with { Skill = "review" } };
+		Assert.Equal(
+			"Stage \"build\" runs skill \"review\" on agent \"builder\" of provider fake-acp, where Weavie can't check that the agent offers it; give the stage a prompt.",
+			WorkflowAgentControls.Refusal(Definition(Agent("beta")) with { Stages = [skill] }, [], other, Axes, agents));
+
 		var reuse = fresh.Stages[0] with { Id = "recheck", Agent = null, Reuse = "build" };
 		Assert.Null(WorkflowAgentControls.Refusal(Definition(Agent("beta")) with { Stages = [fresh.Stages[0], reuse] }, [], other, Axes, agents));
 		var fork = fresh.Stages[0] with { Id = "inner", Agent = null, Context = WorkflowContext.Fork };

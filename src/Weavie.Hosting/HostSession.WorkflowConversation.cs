@@ -58,7 +58,12 @@ public sealed partial class HostSession {
 			} catch (OperationCanceledException) when (ct.IsCancellationRequested) {
 				// The session is unloading: its agent ends the conversation and keeps it for the next load; a headless one is ended here.
 				await _lifetime.CancelAsync().ConfigureAwait(false);
-				if (_conversation is IHeadlessAgentConversation headless) await headless.DisposeAsync().ConfigureAwait(false);
+				await _delivery.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+				try {
+					if (Headless) await CloseAsync().ConfigureAwait(false);
+				} finally {
+					_delivery.Release();
+				}
 			}
 		}
 
@@ -91,7 +96,11 @@ public sealed partial class HostSession {
 						await _conversation!.WhenIdleAsync(stopping.Token).ConfigureAwait(false);
 						_lease.Continues = kickoff.Continues && !opened;
 					}
-					if (!_promptImagesSent && owed.Refusal is { } refusal) throw new WorkflowException(refusal);
+					if (!_promptImagesSent && owed.Refusal is { } refusal) {
+						// No turn is sent, so another provider's process has nothing to stay open for.
+						if (Headless) await CloseAsync().ConfigureAwait(false);
+						throw new WorkflowException(refusal);
+					}
 					_session.TrySendWorkflowTurn(kickoff, () => {
 						var submission = kickoff.Submission(_promptImagesSent ? [] : owed.Images);
 						_conversation!.Submit(submission);
@@ -264,46 +273,6 @@ public sealed partial class HostSession {
 				if (!ReferenceEquals(_conversation, conversation) || _lease.Visit is not { } visit || visit.Retired.IsCompleted) return;
 				visit.ConversationEnded($"Stage conversation ended: {outcome.Error?.Message ?? outcome.Reason}. Resume to continue.");
 			} catch (OperationCanceledException) when (stopping.IsCancellationRequested) {
-			}
-		}
-	}
-
-	// Opens a stage's conversation on another provider's agent, continuing by the id the run keeps for it.
-	private sealed class HeadlessStageConversations(HostSession session, WorkflowStageConversation description) : IStructuredAgentConversations {
-		public async Task<IAgentConversation> OpenFreshAsync(AgentConversationBinding binding, CancellationToken ct) {
-			var conversation = await OpenAsync(binding, null, ct).ConfigureAwait(false);
-			session.Workflow.KeepConversationSession(description.Key, conversation.SessionId);
-			return conversation;
-		}
-
-		public Task<IAgentConversation> OpenForkAsync(AgentConversationBinding binding, CancellationToken ct) =>
-			throw new WorkflowException("A stage on another provider's agent can't fork a conversation.");
-
-		public async Task<IAgentConversation?> RestoreAsync(AgentConversationBinding binding, CancellationToken ct) {
-			if (session.Workflow.ConversationSession(description.Key) is { } kept) return await OpenAsync(binding, kept, ct).ConfigureAwait(false);
-			await binding.Tools.DisposeAsync().ConfigureAwait(false);
-			return null;
-		}
-
-		// The run's record keeps the id, so there is nothing kept here to forget.
-		public void Forget(Func<AgentConversationKey, bool> owners) {
-		}
-
-		private async Task<IHeadlessAgentConversation> OpenAsync(AgentConversationBinding binding, string? sessionId, CancellationToken ct) {
-			try {
-				return await session._consultation.OpenHeadlessAsync(description.Agent!.Provider, new AgentHeadlessOpening {
-					Workspace = session.WorkspaceRoot,
-					Binding = binding,
-					Registry = session.Registry,
-					Output = session.Agent.Output,
-					Settings = session._settings,
-					FileSystem = session._fileSystem,
-					Events = session.Events,
-					SessionId = sessionId,
-				}, ct).ConfigureAwait(false);
-			} catch {
-				await binding.Tools.DisposeAsync().ConfigureAwait(false);
-				throw;
 			}
 		}
 	}

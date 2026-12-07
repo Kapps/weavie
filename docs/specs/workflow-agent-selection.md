@@ -116,6 +116,9 @@ flowchart LR
 - **Same stage, no card.** `WorkflowConversationOwner` drives it as it drives a card: open or restore, apply the model
   and then the options with the same refusals, send each turn, pause when it ends. Nothing in the workflow file says
   where a role's agent lives, so the built-in workflows are unchanged.
+- **The turn is sent as written.** It carries the stage's prompt and stage block and nothing else: Weavie's guidance
+  for an agent in a session speaks of the user, the pane and consulting, none of which this agent has, and each tool
+  it is listed describes itself.
 - **Nobody watches or replies.** The run line names the stage's agent (`review on reviewer (codex-acp gpt-6.2-astra)`)
   and the session shows as working. A turn that ends with the stage still open pauses the run with the agent's last
   message, since no reply could move it on; Resume sends the stage's turn again.
@@ -158,7 +161,7 @@ Nothing is substituted. Each refusal names the step, what it asked for, and what
 | When | Refused |
 | --- | --- |
 | Load (`validateWorkflow`) | an `agents` entry that isn't `provider`, `model`, `options`, or that omits `provider`; a step `agent` that names no entry |
-| Run start | a role with no agent for the session's provider, or saved with a model it no longer offers; any step with an `agent` or `role` on a terminal Claude session (use the Claude ACP agent); a `continue` or `fork` step whose agent's provider differs from the session's; a `fresh` step on a provider that is unknown, unavailable or can't run headless, or asking for a model that provider doesn't list; a `fork` of a conversation on another provider; a model the session's provider doesn't advertise; an option in the `mode` category; an unknown option or value on a step whose model is the one in effect |
+| Run start | a role with no agent for the session's provider, or saved with a model it no longer offers; any step with an `agent` or `role` on a terminal Claude session (use the Claude ACP agent); a `continue` or `fork` step whose agent's provider differs from the session's; a `fresh` step on a provider that is unknown, unavailable or can't run headless, or asking for a model that provider doesn't list; a `skill` step on another provider; a `fork` of a conversation on another provider; a model the session's provider doesn't advertise; an option in the `mode` category; an unknown option or value on a step whose model is the one in effect |
 | Step open | a model, option, or value the conversation doesn't advertise at that moment |
 
 A refusal at run start leaves no run. A step opens all or nothing: when it can't, the conversation returns to the
@@ -255,6 +258,7 @@ What a switch costs:
 
 - A card, a live transcript, replies and approvals for a stage on another provider.
 - A stage on another provider in a terminal Claude session.
+- A `skill` stage on another provider: nothing checks that agent offers the command, so it is refused at run start.
 - A provider choice in the new-session composer's role pickers: a role's provider is changed through
   `weavie.workflow.setRole`.
 - Per-step models on terminal Claude.

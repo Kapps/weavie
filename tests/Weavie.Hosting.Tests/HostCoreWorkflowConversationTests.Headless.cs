@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using Weavie.Core.Commands;
 using Weavie.Workflows;
 using Xunit;
 using static Weavie.Hosting.Tests.HostCoreWorkflowTests;
@@ -27,12 +28,15 @@ public sealed partial class HostCoreWorkflowConversationTests {
 		      choices: { approve: done, revise: review }
 		""";
 
-	private static async Task<ConversationFixture> StartElsewhereAsync(string prompt, string options, string savedControls) {
+	private static Task<ConversationFixture> StartElsewhereAsync(string prompt, string options, string savedControls) =>
+		StartElsewhereAsync(prompt, options, savedControls, "model-effort");
+
+	private static async Task<ConversationFixture> StartElsewhereAsync(string prompt, string options, string savedControls, string mode) {
 		var fixture = await ConversationFixture.StartAsync(Elsewhere.Replace("PROMPT", prompt, StringComparison.Ordinal).Replace("OPTIONS", options, StringComparison.Ordinal));
 		string root = Path.GetDirectoryName(fixture.State(Reviewer))!;
 		Directory.CreateDirectory(root);
 		File.WriteAllText(Path.Combine(root, "acp-controls.json"), "{\"version\":1,\"providers\":{\"" + Reviewer + "\":{" + savedControls + "}}}");
-		fixture.Host.RegisterFakeAcp(Reviewer, "model-effort", root);
+		fixture.Host.RegisterFakeAcp(Reviewer, mode, root);
 		fixture.Session.Workflow.Start("conversation", Json("{}"));
 		return fixture;
 	}
@@ -129,18 +133,95 @@ public sealed partial class HostCoreWorkflowConversationTests {
 	public async Task CancellingTheRunEndsTheOtherProvidersProcess() {
 		await using var fixture = await StartElsewhereAsync("hold", "", "");
 		var session = fixture.Session;
-		await Eventually(() => File.Exists(Path.Combine(session.WorkspaceRoot, "hold-started")));
+		int pid = (await HoldingAsync(fixture)).Pid;
 		Assert.Equal(Weavie.Core.Sessions.SessionStatus.Working, session.Status.Status);
+		session.Workflow.Cancel(session.Workflow.Current!.Id);
+		await ExitedAsync(pid);
+	}
+
+	// The process holding a turn of the stage's conversation, once that turn has started.
+	private static async Task<(string Kept, int Pid)> HoldingAsync(ConversationFixture fixture) {
+		string started = Path.Combine(fixture.Session.WorkspaceRoot, "hold-started");
+		await Eventually(() => File.Exists(started));
+		File.Delete(started);
+		string kept = fixture.Session.Workflow.Current!.Frames[0].Sessions["review"];
+		return (kept, int.Parse(File.ReadAllText(Path.Combine(fixture.State(Reviewer), kept + ".owner")), CultureInfo.InvariantCulture));
+	}
+
+	private static Task ExitedAsync(int pid) => Eventually(() => {
+		try {
+			using var process = Process.GetProcessById(pid);
+			return process.HasExited;
+		} catch (ArgumentException) {
+			return true;
+		}
+	});
+
+	[Fact]
+	public async Task JumpingToAStageEndsTheOtherProvidersProcessAndTheNextVisitContinuesItsConversation() {
+		await using var fixture = await StartElsewhereAsync("hold", "", "");
+		var (kept, pid) = await HoldingAsync(fixture);
+		fixture.Session.Workflow.Jump(fixture.Session.Workflow.Current!.Id, "review");
+		await ExitedAsync(pid);
+		var (continued, next) = await HoldingAsync(fixture);
+		Assert.Equal(kept, continued);
+		Assert.NotEqual(pid, next);
+	}
+
+	[Fact]
+	public async Task UnloadEndsTheOtherProvidersProcessAndResumeContinuesItsConversationAfterReload() {
+		await using var fixture = await StartElsewhereAsync("hold", "", "");
+		var (kept, pid) = await HoldingAsync(fixture);
+		string runId = fixture.Session.Workflow.Current!.Id;
+		Assert.True((await fixture.Host.UnloadSessionAsync("conversation")).Ok);
+		await ExitedAsync(pid);
+		Assert.True((await fixture.Host.InvokeCommandAsync(fixture.Host.WorkspaceSession.SlotId, SessionCommands.LoadSession,
+			new { id = fixture.Host.SlotId("conversation") }, CancellationToken.None)).Ok);
+		await Eventually(() => fixture.Host.Core.SessionForTest("conversation") is not null);
+		Assert.Equal((runId, WorkflowPhase.Paused), (fixture.Session.Workflow.Current!.Id, fixture.Session.Workflow.Current.Phase));
+		await Eventually(() => fixture.Session.Agent.Controls!.ControlState.Ready);
+		fixture.Session.Workflow.Resume(runId);
+		var (continued, next) = await HoldingAsync(fixture);
+		Assert.Equal(kept, continued);
+		Assert.NotEqual(pid, next);
+	}
+
+	[Fact]
+	public async Task AConversationOnAnotherProviderThatCannotBeContinuedIsReplacedWithANotice() {
+		await using var fixture = await StartElsewhereAsync(Completion, "", "");
+		var session = fixture.Session;
+		await Eventually(() => session.Workflow.Current!.Phase == WorkflowPhase.Asking);
 		string kept = session.Workflow.Current!.Frames[0].Sessions["review"];
-		int pid = int.Parse(File.ReadAllText(Path.Combine(fixture.State(Reviewer), kept + ".owner")), CultureInfo.InvariantCulture);
-		session.Workflow.Cancel(session.Workflow.Current.Id);
-		await Eventually(() => {
-			try {
-				using var process = Process.GetProcessById(pid);
-				return process.HasExited;
-			} catch (ArgumentException) {
-				return true;
-			}
-		});
+		// Another live process owns the agent's session, so no new one can continue it.
+		File.WriteAllText(Path.Combine(fixture.State(Reviewer), kept + ".owner"), Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+		session.Workflow.Answer(session.Workflow.Current.Id, session.Workflow.Current.Asked!.Id, "revise", "Include cancellation");
+		Assert.StartsWith("Stage \"review\" lost its conversation: Stage conversation ended: ", await PausedAsync(fixture), StringComparison.Ordinal);
+		session.Workflow.Resume(session.Workflow.Current!.Id);
+		await Eventually(() => session.Workflow.Current!.Phase == WorkflowPhase.Asking);
+		Assert.NotEqual(kept, session.Workflow.Current!.Frames[0].Sessions["review"]);
+		await fixture.MessageAsync(message => Type(message) == "notice"
+			&& Text(message).StartsWith("Workflow: review opened a new conversation; its earlier one could not be restored:", StringComparison.Ordinal));
+	}
+
+	[Theory]
+	[InlineData("held-authentication", Completion, "reviewer-acp requires authentication. Open a session with it to sign in.")]
+	[InlineData("model-effort", "crash", "Stage \"review\" lost its conversation: Stage conversation ended: The ACP agent closed its output before answering.. Resume to continue.")]
+	[InlineData("model-effort", "mcp:showBlock:{\"id\":\"b\",\"title\":\"t\",\"table\":{\"columns\":[{\"name\":\"n\",\"type\":\"number\"}],\"rows\":[[\"7\"]]}}", "The agent couldn't finish stage \"review\": its agent ended the turn without completing or failing the stage, saying: showBlock failed: Blocks are shown only in Weavie's agent pane.")]
+	public async Task AStageOnAnotherProviderPausesWithWhatStoppedIt(string mode, string prompt, string reason) {
+		await using var fixture = await StartElsewhereAsync(prompt, "", "", mode);
+		Assert.Equal(reason, await PausedAsync(fixture));
+	}
+
+	[Fact]
+	public async Task AnAgentThatOnlyLoadsItsConversationContinuesItWithoutTheReplayedHistory() {
+		await using var fixture = await StartElsewhereAsync(Completion, "", "", "flatten-replay");
+		var session = fixture.Session;
+		await Eventually(() => session.Workflow.Current!.Phase == WorkflowPhase.Asking);
+		string kept = session.Workflow.Current!.Frames[0].Sessions["review"];
+		session.Workflow.Answer(session.Workflow.Current.Id, session.Workflow.Current.Asked!.Id, "revise", "Include cancellation");
+		string paused = await PausedAsync(fixture);
+		Assert.Equal(kept, Assert.Single(File.ReadAllLines(Path.Combine(fixture.State(Reviewer), "loads.log"))));
+		Assert.Contains("saying: echo:", paused, StringComparison.Ordinal);
+		Assert.DoesNotContain("completeStage: Complete.", paused, StringComparison.Ordinal);
 	}
 }

@@ -9,16 +9,22 @@ internal static class ScriptProtocol {
 	public static ScriptListItem Item(ArmedScript script, long revision) => new(
 		script.Id, script.Name, script.Description, script.IntervalSeconds, script.TimeLimitSeconds, State(script.State),
 		script.Runs.Count == 0 ? null : script.Runs[^1].Started.ToUnixTimeMilliseconds(), script.NextRun?.ToUnixTimeMilliseconds(),
-		script.Failure, revision);
+		script.Failure, script.Library?.Entry, revision);
 
-	public static ScriptDetail Detail(ArmedScript script, int keptRuns) => new(
+	public static ScriptDetail Detail(ArmedScript script, ArmedScripts scripts) => new(
 		script.Id, script.Name, script.Description, script.Script, script.IntervalSeconds, script.TimeLimitSeconds, State(script.State),
 		script.NextRun?.ToUnixTimeMilliseconds(), script.Failure,
 		[.. script.Runs.Select(run => new ScriptRunWire(
 			run.Started.ToUnixTimeMilliseconds(), run.Ended?.ToUnixTimeMilliseconds(), run.ExitCode,
 			run.Outcome is { } outcome ? JsonNamingPolicy.CamelCase.ConvertName(outcome.ToString()) : null, run.Output, run.DroppedBytes,
 			[.. run.Calls.Select(Call)], run.Wakes))],
-		keptRuns);
+		scripts.KeptRuns,
+		script.Library is { } source ? Library(source, scripts.CopyFolder(script)) : null);
+
+	private static ScriptLibraryWire Library(ScriptLibrarySource source, string copy) => new(
+		source.Entry, JsonNamingPolicy.CamelCase.ConvertName(source.Scope.ToString()), source.Path,
+		[.. source.Parameters.Select(parameter => new ScriptParameterWire(parameter.Key, parameter.Value))],
+		[.. source.Files.Select(file => new ScriptFileWire(file, Path.Combine(copy, file)))]);
 
 	private static ScriptCallWire Call(ScriptCall call) => new(call.Tool, call.CommandId, call.Ok, call.DurationMs, call.Usage);
 
@@ -42,6 +48,7 @@ internal sealed record ScriptListItem(
 	long? LastRunAtMs,
 	long? NextRunAtMs,
 	string? Failure,
+	string? Library,
 	long Revision);
 
 /// <summary>Asks for one script's full record.</summary>
@@ -59,7 +66,18 @@ internal sealed record ScriptDetail(
 	long? NextRunAtMs,
 	string? Failure,
 	IReadOnlyList<ScriptRunWire> Runs,
-	int KeptRuns);
+	int KeptRuns,
+	ScriptLibraryWire? Library);
+
+/// <summary>The library entry a script was armed from: its scope and folder, the values it was given, and its copied files.</summary>
+internal sealed record ScriptLibraryWire(
+	string Entry, string Scope, string Path, IReadOnlyList<ScriptParameterWire> Parameters, IReadOnlyList<ScriptFileWire> Files);
+
+/// <summary>One parameter's value.</summary>
+internal sealed record ScriptParameterWire(string Name, string Value);
+
+/// <summary>One copied file: its path in the entry, and where the script's copy of it is.</summary>
+internal sealed record ScriptFileWire(string Name, string Path);
 
 /// <summary>One kept run; <c>Outcome</c> is null while it runs.</summary>
 internal sealed record ScriptRunWire(

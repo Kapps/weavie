@@ -659,6 +659,8 @@ export interface ScriptListItem {
   lastRunAtMs: number | null;
   nextRunAtMs: number | null;
   failure: string | null;
+  /** The script library entry it was armed from, or null for a script written inline. */
+  library: string | null;
   /** Changes whenever anything about this script does; ask for `scripts/detail` again when it moves. */
   revision: number;
 }
@@ -717,6 +719,17 @@ export interface ScriptDetail {
   failure: string | null;
   runs: ScriptRun[];
   keptRuns: number;
+  library: ScriptLibrarySource | null;
+}
+
+/** The library entry a script was armed from: its scope and folder, the values it was given, and its copied files. */
+export interface ScriptLibrarySource {
+  entry: string;
+  scope: "personal" | "repository";
+  path: string;
+  parameters: { name: string; value: string }[];
+  /** Each copied file by its path in the entry, and the absolute path of the script's copy of it. */
+  files: { name: string; path: string }[];
 }
 
 /** A live script an unload would pause. */

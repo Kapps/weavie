@@ -19,7 +19,9 @@ public sealed record LibraryScriptArming(
 /// <param name="Scope">The scope it was armed from.</param>
 /// <param name="Path">The entry's folder when it was armed.</param>
 /// <param name="Parameters">Every declared parameter's value, defaults included.</param>
-public sealed record ScriptLibrarySource(string Entry, ScriptScope Scope, string Path, IReadOnlyDictionary<string, string> Parameters);
+/// <param name="Files">The files copied for the script, relative to its copy and '/'-separated.</param>
+public sealed record ScriptLibrarySource(
+	string Entry, ScriptScope Scope, string Path, IReadOnlyDictionary<string, string> Parameters, IReadOnlyList<string> Files);
 
 // Arming a library entry: the winning entry's header fills the arming, and its folder is copied for the script.
 public sealed partial class ArmedScripts {
@@ -39,7 +41,7 @@ public sealed partial class ArmedScripts {
 		var entry = entries.FirstOrDefault(entry => entry.Name == arming.Entry && entry.ShadowedBy is null)
 			?? throw new ScriptException($"The library has no entry '{arming.Entry}'. {Available(entries)} Nothing was armed.");
 		var header = entry.Header ?? throw new ScriptException($"Library entry '{entry.Name}' at {entry.Path} is invalid: {entry.Error} Nothing was armed.");
-		var source = new ScriptLibrarySource(entry.Name, entry.Scope, entry.Path, Values(entry.Name, header, arming.Parameters));
+		var source = new ScriptLibrarySource(entry.Name, entry.Scope, entry.Path, Values(entry.Name, header, arming.Parameters), entry.Files);
 		var resolved = new ScriptArming(
 			arming.Name,
 			arming.Description ?? header.Description,

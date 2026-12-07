@@ -192,6 +192,45 @@ public sealed class HostCoreScriptTests {
 		Assert.Equal((0, "succeeded"), (run.GetProperty("exitCode").GetInt32(), run.GetProperty("outcome").GetString()));
 	}
 
+	[Fact]
+	public async Task ALibraryScriptsRowNamesItsEntry_AndItsDetailCarriesTheSourceParametersAndCopiedFiles() {
+		await using var host = await TestHost.StartAsync();
+		var session = await StartAsync(host, "library");
+		string entry = Path.Combine(WeaviePaths.RepositoryScriptsDir(session.WorkspaceRoot), "watch-pr");
+		Directory.CreateDirectory(Path.Combine(entry, "lib"));
+		File.WriteAllText(Path.Combine(entry, "SCRIPT.md"),
+			"---\ndescription: Watch a PR.\nrun: exit 0\ninterval: 60\ntimeLimitSeconds: 30\nparameters:\n  pr:\n    description: The PR.\n---\n");
+		File.WriteAllText(Path.Combine(entry, "lib", "gh.py"), "");
+		var script = await session.Scripts.ArmFromLibraryAsync(
+			new LibraryScriptArming("pr-12", "watch-pr", new Dictionary<string, string> { ["pr"] = "12" }, null, null, null), CancellationToken.None);
+
+		await Eventually(() => List(host, session) is [{ } row] && row.GetProperty("library").GetString() == "watch-pr");
+		var detail = await host.SessionRequestAsync<JsonElement>(session, "scripts", "detail", new { id = script.Id });
+
+		var library = detail.GetProperty("library");
+		Assert.Equal(("watch-pr", "repository", entry), (library.GetProperty("entry").GetString(), library.GetProperty("scope").GetString(),
+			library.GetProperty("path").GetString()));
+		Assert.Equal("""[{"name":"pr","value":"12"}]""", library.GetProperty("parameters").GetRawText());
+		string copy = session.Scripts.CopyFolder(script);
+		Assert.Equal(
+			[("SCRIPT.md", Path.Combine(copy, "SCRIPT.md")), ("lib/gh.py", Path.Combine(copy, "lib/gh.py"))],
+			library.GetProperty("files").EnumerateArray().Select(file => (file.GetProperty("name").GetString(), file.GetProperty("path").GetString())));
+		Assert.All(library.GetProperty("files").EnumerateArray(), file => Assert.True(File.Exists(file.GetProperty("path").GetString())));
+	}
+
+	[Fact]
+	public async Task AnInlineScriptHasNoLibraryOnTheWire() {
+		await using var host = await TestHost.StartAsync();
+		var session = await StartAsync(host, "inline");
+		var script = await ArmAsync(session, "poll", "exit 0", 60);
+
+		await Eventually(() => List(host, session) is [_]);
+		var detail = await host.SessionRequestAsync<JsonElement>(session, "scripts", "detail", new { id = script.Id });
+
+		Assert.Equal(JsonValueKind.Null, List(host, session).Single().GetProperty("library").ValueKind);
+		Assert.Equal(JsonValueKind.Null, detail.GetProperty("library").ValueKind);
+	}
+
 	private static async Task<HostSession> StartAsync(TestHost host, string branch) {
 		Assert.True((await host.CreateSessionAsync(new NewSessionRequest { Branch = branch, Base = "main", AgentProviderId = "structured" })).Ok);
 		var session = host.Session(branch);

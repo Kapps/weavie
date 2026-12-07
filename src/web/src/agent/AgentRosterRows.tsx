@@ -166,7 +166,12 @@ export function ScriptRow(props: { script: ScriptListItem }): JSX.Element {
         title={`Open Script${liveKeyHint(CommandIds.openScript)}`}
         onClick={() => void runCommandWithFeedback(CommandIds.openScript, { id: props.script.id })}
       >
-        <span class="agent-subagent-name">{props.script.name}</span>
+        <span class="agent-subagent-name">
+          {props.script.name}
+          <Show when={props.script.library !== props.script.name && props.script.library}>
+            {(entry) => <span class="agent-roster-via"> · {entry()}</span>}
+          </Show>
+        </span>
         <RosterStatus state={props.script.state} note={scheduleText(props.script.everySeconds)} />
       </button>
       <RosterStop

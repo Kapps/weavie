@@ -20,6 +20,7 @@ const script = (id: string, state: ScriptListItem["state"]): ScriptListItem => (
   lastRunAtMs: null,
   nextRunAtMs: null,
   failure: null,
+  library: null,
   revision: 1,
 });
 

@@ -75,7 +75,8 @@ One sentence per concept. Read the linked doc before working in that area.
 - **Background work** — subagents run as owned read-only conversations and async tasks join their root
   conversation's background work, both shown in a roster with Stop. [docs/specs/background-work.md](docs/specs/background-work.md)
 - **Armed scripts** — an agent arms a shell script that Weavie runs with no model, calling Weavie through the `weavie`
-  CLI and waking the agent only when needed; the engine is the standalone `Weavie.Scripts` project.
+  CLI and waking the agent only when needed, or arms a saved entry of the personal or repository script library by
+  name; the engine is the standalone `Weavie.Scripts` project.
   [docs/concepts/armed-scripts.md](docs/concepts/armed-scripts.md)
 - **Agent blocks** — an agent shows charts and tables in its pane through `showBlock`/`updateBlock`.
   [docs/specs/acp-rich-content/design.md](docs/specs/acp-rich-content/design.md)

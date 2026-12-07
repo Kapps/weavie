@@ -79,9 +79,8 @@ export function AgentFindingsCard(props: {
     return beside === undefined ? [row()] : [row(), beside];
   };
   const side = (member: AgentTranscriptEntry) => (member === row() ? undefined : peek());
-  // Showing another finding changes the card's height; the reader keeps the card where it is.
   const show = (at: number): void => {
-    context?.read();
+    context?.beforeFindingSwitch();
     navigation?.select(props.entry.id);
     showFindingRow(props.session, props.entry, at);
   };
@@ -282,9 +281,7 @@ export function AgentFindingsCard(props: {
           },
           land: (side) =>
             batch(() => {
-              // The card changes height as it lands; the reader keeps its top where it is.
-              context?.read();
-              showFindingRow(props.session, props.entry, index() + side);
+              show(index() + side);
               setPeek(-side as SwipeSide);
               setLanding(true);
             }),

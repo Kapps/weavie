@@ -16,8 +16,9 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 - **Reading while the agent works.** A finding that arrives adds a dot and changes nothing else: the shown finding,
   the card's size and the scroll position stay. The first card after a prompt is highlighted as it arrives and,
   while following the agent, held in view as output arrives. A pending request brings the pane back to the latest
-  output. A reader who scrolls elsewhere keeps their place. Showing another finding, or opening a row, keeps the
-  card's top where it was. Each card remembers the finding it last showed.
+  output. A reader who scrolls elsewhere keeps their place. Switching findings at the bottom keeps the pane there.
+  Above the bottom, switching findings keeps the card's top in place. Opening a point also holds the card's top.
+  Each card remembers the finding it last showed.
 - **A finding** reads, each part only when it has one: its plain spoken sentences; its points; a call path; a
   chart; a table; the agent's markdown.
 - **A point** is a row: its mark (unverified, gap or fix), its head in emphasis, and under it the first lines of

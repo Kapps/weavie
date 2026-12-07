@@ -254,6 +254,7 @@ export function AgentTranscriptViewport(props: {
           }
           providerName={props.providerName}
           readFromRow={scroll.readFromRow}
+          beforeFindingSwitch={scroll.beforeFindingSwitch}
           takePlay={scroll.takePlay}
           revealEntry={scroll.revealEntry}
           session={props.model.session}

@@ -4,7 +4,7 @@ Each task is testable alone. Numbers in brackets are [requirements](requirements
 
 - [x] **1. Header reader.** In `Weavie.Scripts`, read a `SCRIPT.md` text into a header (description, run, interval,
   time limit, parameters) or one error sentence. Unit tests: every field rule and the unknown-field error. [1.3, 1.5]
-- [ ] **2. Catalog.** A library catalog over a personal and a repository folder, through a file port: names, size and
+- [x] **2. Catalog.** A library catalog over a personal and a repository folder, through a file port: names, size and
   link rules, validity, shadowing, ordering. Unit tests on an in-memory file system. [1.1, 1.2, 1.4, 1.6]
 - [ ] **3. Paths and wiring.** `WeaviePaths` gains the personal and repository script folders; each session's script
   environment gets its catalog. [1.1, 7]

@@ -1,0 +1,128 @@
+using System.Text.RegularExpressions;
+
+namespace Weavie.Scripts;
+
+/// <summary>Which library folder an entry is in; a later scope shadows an earlier one of the same name.</summary>
+public enum ScriptScope {
+	/// <summary>The user's own folder, seen from every repository.</summary>
+	Personal,
+
+	/// <summary>The repository's folder in the session's worktree.</summary>
+	Repository,
+}
+
+/// <summary>What a library folder holds at one name.</summary>
+public enum ScriptLibraryItemKind {
+	/// <summary>A regular file.</summary>
+	File,
+
+	/// <summary>A folder.</summary>
+	Folder,
+
+	/// <summary>A symbolic link, never followed.</summary>
+	Link,
+}
+
+/// <summary>One item directly inside a folder.</summary>
+/// <param name="Name">Its leaf name.</param>
+/// <param name="Kind">What it is, without following a link.</param>
+/// <param name="Size">Its size in bytes when it is a file.</param>
+public readonly record struct ScriptLibraryItem(string Name, ScriptLibraryItemKind Kind, long Size);
+
+/// <summary>The library's view of the disk.</summary>
+public interface IScriptLibraryFiles {
+	/// <summary>The items directly inside <paramref name="folder"/>; empty when it does not exist.</summary>
+	IReadOnlyList<ScriptLibraryItem> List(string folder);
+
+	/// <summary>The UTF-8 text of the file at <paramref name="path"/>.</summary>
+	string ReadText(string path);
+}
+
+/// <summary>One entry of the library, valid with its header and files, or invalid with its error.</summary>
+/// <param name="Name">The folder's name.</param>
+/// <param name="Scope">The library folder it is in.</param>
+/// <param name="Path">The entry's folder.</param>
+/// <param name="Header">Its header, when valid.</param>
+/// <param name="Files">Its files relative to <paramref name="Path"/>, '/'-separated and sorted, when valid.</param>
+/// <param name="Error">Why it is invalid, in one sentence.</param>
+/// <param name="ShadowedBy">The scope of the entry of the same name that wins over it.</param>
+public sealed record ScriptLibraryEntry(
+	string Name, ScriptScope Scope, string Path, ScriptHeader? Header, IReadOnlyList<string> Files, string? Error, ScriptScope? ShadowedBy);
+
+/// <summary>
+/// The script library over a personal and a repository folder, read at each call. See
+/// docs/specs/armed-script-library/requirements.md.
+/// </summary>
+public sealed partial class ScriptLibrary(IScriptLibraryFiles files, string personalFolder, string repositoryFolder) {
+	/// <summary>The file holding an entry's header.</summary>
+	public const string HeaderFile = "SCRIPT.md";
+
+	/// <summary>The most files an entry may hold.</summary>
+	public const int MaxFiles = 64;
+
+	/// <summary>The most bytes an entry's files may total.</summary>
+	public const long MaxBytes = 256 * 1024;
+
+	/// <summary>The personal library folder.</summary>
+	public string PersonalFolder => personalFolder;
+
+	/// <summary>The repository library folder.</summary>
+	public string RepositoryFolder => repositoryFolder;
+
+	/// <summary>Every entry in both folders, by name and then the winning scope first.</summary>
+	public IReadOnlyList<ScriptLibraryEntry> List() =>
+		[.. Folder(personalFolder, ScriptScope.Personal)
+			.Concat(Folder(repositoryFolder, ScriptScope.Repository))
+			.GroupBy(entry => entry.Name, StringComparer.Ordinal)
+			.OrderBy(group => group.Key, StringComparer.Ordinal)
+			.SelectMany(group => {
+				var ordered = group.OrderByDescending(entry => entry.Scope).ToList();
+				return ordered.Select((entry, i) => i == 0 ? entry : entry with { ShadowedBy = ordered[0].Scope });
+			})];
+
+	private IEnumerable<ScriptLibraryEntry> Folder(string folder, ScriptScope scope) =>
+		files.List(folder)
+			.Where(item => item.Kind != ScriptLibraryItemKind.File)
+			.Select(item => Entry(item, System.IO.Path.Combine(folder, item.Name), scope));
+
+	private ScriptLibraryEntry Entry(ScriptLibraryItem item, string path, ScriptScope scope) {
+		var entry = new ScriptLibraryEntry(item.Name, scope, path, null, [], null, null);
+		try {
+			if (!EntryName().IsMatch(item.Name)) {
+				throw new ScriptException("The folder name must be 1 to 64 of a-z, 0-9 and '-', starting with a letter or digit.");
+			}
+			if (item.Kind == ScriptLibraryItemKind.Link) throw new ScriptException("The entry is a symbolic link; links are never followed.");
+			var walked = new List<string>();
+			Walk(path, "", walked, 0);
+			if (!walked.Contains(HeaderFile)) throw new ScriptException($"The entry has no {HeaderFile}.");
+			var header = ScriptHeader.Read(files.ReadText(System.IO.Path.Combine(path, HeaderFile)));
+			return entry with { Header = header, Files = [.. walked.Order(StringComparer.Ordinal)] };
+		} catch (Exception ex) when (ex is ScriptException or IOException or UnauthorizedAccessException) {
+			return entry with { Error = ex.Message };
+		}
+	}
+
+	// Adds each file under folder to walked, refusing a link and stopping at the first file or byte past the bounds.
+	private long Walk(string folder, string prefix, List<string> walked, long bytes) {
+		foreach (var item in files.List(folder)) {
+			string relative = prefix + item.Name;
+			switch (item.Kind) {
+				case ScriptLibraryItemKind.Link:
+					throw new ScriptException($"'{relative}' is a symbolic link; links are never followed.");
+				case ScriptLibraryItemKind.Folder:
+					bytes = Walk(System.IO.Path.Combine(folder, item.Name), relative + "/", walked, bytes);
+					break;
+				default:
+					walked.Add(relative);
+					bytes += item.Size;
+					if (walked.Count > MaxFiles) throw new ScriptException($"The entry holds more than {MaxFiles} files; the limit is {MaxFiles}.");
+					if (bytes > MaxBytes) throw new ScriptException($"The entry's files total more than {MaxBytes:N0} bytes; the limit is {MaxBytes:N0}.");
+					break;
+			}
+		}
+		return bytes;
+	}
+
+	[GeneratedRegex("^[a-z0-9][a-z0-9-]{0,63}$")]
+	private static partial Regex EntryName();
+}

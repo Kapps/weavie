@@ -38,9 +38,13 @@ public sealed partial class ArmedScripts {
 	public async Task<ArmedScript> ArmFromLibraryAsync(LibraryScriptArming arming, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(arming);
 		var entries = _environment.Library.List();
-		var entry = entries.FirstOrDefault(entry => entry.Name == arming.Entry && entry.ShadowedBy is null)
-			?? throw new ScriptException($"The library has no entry '{arming.Entry}'. {Available(entries)} Nothing was armed.");
-		var header = entry.Header ?? throw new ScriptException($"Library entry '{entry.Name}' at {entry.Path} is invalid: {entry.Error} Nothing was armed.");
+		var entry = entries.FirstOrDefault(entry => entry.Name == arming.Entry && entry.ShadowedBy is null) switch {
+			ScriptLibraryEntry.Valid valid => valid,
+			ScriptLibraryEntry.Invalid invalid => throw new ScriptException(
+				$"Library entry '{invalid.Name}' at {invalid.Path} is invalid: {invalid.Error} Nothing was armed."),
+			_ => throw new ScriptException($"The library has no entry '{arming.Entry}'. {Available(entries)} Nothing was armed."),
+		};
+		var header = entry.Header;
 		var source = new ScriptLibrarySource(entry.Name, entry.Scope, entry.Path, Values(entry.Name, header, arming.Parameters), entry.Files);
 		var resolved = new ScriptArming(
 			arming.Name,
@@ -64,7 +68,14 @@ public sealed partial class ArmedScripts {
 	private void DeleteOrphanCopies() {
 		HashSet<string> owned;
 		lock (_gate) owned = [.. _document.Scripts.Select(script => script.Id)];
-		foreach (var item in _environment.Library.Files.List(_environment.CopiesFolder).Where(item => !owned.Contains(item.Name))) {
+		IReadOnlyList<ScriptLibraryItem> copies;
+		try {
+			copies = _environment.Library.Files.List(_environment.CopiesFolder);
+		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+			_host.Notify($"Weavie couldn't read the script copies at {_environment.CopiesFolder}: {ex.Message}");
+			return;
+		}
+		foreach (var item in copies.Where(item => !owned.Contains(item.Name))) {
 			DeleteCopy(System.IO.Path.Combine(_environment.CopiesFolder, item.Name));
 		}
 	}
@@ -78,7 +89,7 @@ public sealed partial class ArmedScripts {
 	}
 
 	private static string Available(IReadOnlyList<ScriptLibraryEntry> entries) {
-		var valid = entries.Where(entry => entry.Header is not null && entry.ShadowedBy is null).Select(entry => entry.Name).ToList();
+		var valid = ScriptLibrary.Armable(entries).Select(entry => entry.Name).ToList();
 		return valid.Count == 0 ? "The library has no valid entries." : $"Its entries are: {string.Join(", ", valid)}.";
 	}
 
@@ -99,7 +110,7 @@ public sealed partial class ArmedScripts {
 			parameter => parameter.Name, parameter => given.TryGetValue(parameter.Name, out string? value) ? value : parameter.Default!, StringComparer.Ordinal);
 	}
 
-	private void Copy(ScriptLibraryEntry entry, string copy) {
+	private void Copy(ScriptLibraryEntry.Valid entry, string copy) {
 		var files = _environment.Library.Files;
 		try {
 			foreach (string file in entry.Files) {

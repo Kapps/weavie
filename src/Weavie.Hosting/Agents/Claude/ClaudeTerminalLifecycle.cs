@@ -44,7 +44,7 @@ public sealed class ClaudeTerminalLifecycle : ITerminalProcess {
 		var args = new List<string>();
 		AddFileArgument(args, "--mcp-config", _configuration.McpConfigPath);
 		AddFileArgument(args, "--settings", _configuration.SettingsFilePath);
-		AddFileArgument(args, "--append-system-prompt-file", _configuration.SystemPromptFilePath);
+		AddFileArgument(args, "--append-system-prompt-file", _configuration.SystemPromptFile());
 		var managed = ResolveConversationLaunch();
 		AgentTurnSubmission? firstTurn;
 		lock (_gate) {
@@ -162,6 +162,6 @@ public sealed record ClaudeLaunchConfiguration {
 	/// <summary>The Claude hook settings path, or an empty string when absent.</summary>
 	public required string SettingsFilePath { get; init; }
 
-	/// <summary>The Claude system-prompt appendix path, or an empty string when absent.</summary>
-	public required string SystemPromptFilePath { get; init; }
+	/// <summary>Writes the Claude system-prompt appendix for one launch and returns its path, or an empty string when absent.</summary>
+	public required Func<string> SystemPromptFile { get; init; }
 }

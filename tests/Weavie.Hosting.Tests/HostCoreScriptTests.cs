@@ -208,8 +208,8 @@ public sealed class HostCoreScriptTests {
 		var detail = await host.SessionRequestAsync<JsonElement>(session, "scripts", "detail", new { id = script.Id });
 
 		var library = detail.GetProperty("library");
-		Assert.Equal(("watch-pr", "repository", entry), (library.GetProperty("entry").GetString(), library.GetProperty("scope").GetString(),
-			library.GetProperty("path").GetString()));
+		Assert.Equal(("watch-pr", "repository"), (library.GetProperty("entry").GetString(), library.GetProperty("scope").GetString()));
+		Assert.False(library.TryGetProperty("path", out _));
 		Assert.Equal("""[{"name":"pr","value":"12"}]""", library.GetProperty("parameters").GetRawText());
 		string copy = session.Scripts.CopyFolder(script);
 		Assert.Equal(
@@ -231,7 +231,8 @@ public sealed class HostCoreScriptTests {
 
 		var items = library.GetProperty("items").EnumerateArray().ToList();
 		Assert.Equal(["broken", "watch-pr"], items.Select(item => item.GetProperty("name").GetString()));
-		Assert.Equal(("The entry has no SCRIPT.md.", JsonValueKind.Null), (items[0].GetProperty("error").GetString(), items[0].GetProperty("description").ValueKind));
+		Assert.Equal(("The entry has no SCRIPT.md.", JsonValueKind.Null, JsonValueKind.Null), (items[0].GetProperty("error").GetString(),
+			items[0].GetProperty("description").ValueKind, items[0].GetProperty("headerPath").ValueKind));
 		Assert.Equal(("repository", Path.Combine(repository, "watch-pr", "SCRIPT.md"), "Watch a PR."),
 			(items[1].GetProperty("scope").GetString(), items[1].GetProperty("headerPath").GetString(), items[1].GetProperty("description").GetString()));
 	}

@@ -144,14 +144,17 @@ public static class EmbeddedAgentGuidance {
 	public static string ComposeForPane(HostRuntimeInfo runtime, ScriptLibrary library) =>
 		WithRuntime($"{Instructions}\n\n{PaneInstructions}", runtime, library);
 
-	// One line per valid, unshadowed entry, as the library is when the conversation begins.
+	// One line per armable entry, as the library is when these instructions are written; a folder that can't be read says so.
 	private static string LibraryIndex(ScriptLibrary library) {
-		var lines = library.List()
-			.Where(entry => entry.Header is not null && entry.ShadowedBy is null)
-			.Select(entry => $"- {entry.Name}: {entry.Header!.Description}")
-			.ToList();
+		const string Heading = "\n\n## Script library\n";
+		List<string> lines;
+		try {
+			lines = [.. ScriptLibrary.Armable(library.List()).Select(entry => $"- {entry.Name}: {entry.Header.Description}")];
+		} catch (ScriptException ex) {
+			return $"{Heading}{ex.Message}";
+		}
 		return lines.Count == 0 ? ""
-			: $"\n\n## Script library\nThe entries saved when this conversation began; `mcp__weavie__listLibraryScripts` lists them now.\n{string.Join('\n', lines)}";
+			: $"{Heading}The entries saved when these instructions were written; `mcp__weavie__listLibraryScripts` lists them now.\n{string.Join('\n', lines)}";
 	}
 
 	private static string WithRuntime(string instructions, HostRuntimeInfo runtime, ScriptLibrary library) {

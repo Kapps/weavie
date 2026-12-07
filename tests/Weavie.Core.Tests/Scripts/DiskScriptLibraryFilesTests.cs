@@ -45,11 +45,11 @@ public sealed class DiskScriptLibraryFilesTests : IDisposable {
 		_dir.WriteFile("personal/watch/SCRIPT.md", "---\ndescription: d\nrun: r\ninterval: once\ntimeLimitSeconds: 5\n---\n");
 		_dir.WriteFile("personal/watch/watch.py", "print()");
 		var library = new ScriptLibrary(DiskScriptLibraryFiles.Instance, personal, WeaviePaths.RepositoryScriptsDir(_dir.Combine("worktree")));
-		Assert.Equal(["SCRIPT.md", "watch.py"], Assert.Single(library.List()).Files);
+		Assert.Equal(["SCRIPT.md", "watch.py"], Assert.IsType<ScriptLibraryEntry.Valid>(Assert.Single(library.List())).Files);
 
 		File.CreateSymbolicLink(Path.Combine(personal, "watch", "shared.py"), Path.Combine(personal, "watch", "watch.py"));
 
-		Assert.Equal("'shared.py' is a symbolic link; links are never followed.", Assert.Single(library.List()).Error);
+		Assert.Equal("'shared.py' is a symbolic link; links are never followed.", Assert.IsType<ScriptLibraryEntry.Invalid>(Assert.Single(library.List())).Error);
 	}
 
 	[Fact]

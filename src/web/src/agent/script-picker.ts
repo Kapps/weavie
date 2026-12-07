@@ -35,22 +35,26 @@ export const libraryEntryNote = (entry: ScriptLibraryEntry): string =>
     .filter((part) => part !== null)
     .join(" · ");
 
-/** Asks which of `entries` to open; the picked entry's header path, or null when dismissed. */
-export const pickLibraryEntry = (
+/** Asks which of `entries` to open; the picked entry's header path, or null when dismissed. An entry with no SCRIPT.md is listed but can't be picked. */
+export async function pickLibraryEntry(
   session: ClientSession,
   entries: ScriptLibraryEntry[],
-): Promise<string | null> =>
-  ask({
+): Promise<string | null> {
+  const id = (entry: ScriptLibraryEntry): string => `${entry.scope}:${entry.name}`;
+  const picked = await ask({
     session,
     title: "Show Script Library",
     value: "",
     options: entries.map((entry) => ({
-      id: entry.headerPath,
+      id: id(entry),
       label: entry.name,
       description: libraryEntryNote(entry),
       group: null,
+      unavailable: entry.headerPath === null,
     })),
   });
+  return entries.find((entry) => id(entry) === picked)?.headerPath ?? null;
+}
 
 /** Stop Script with no `id`, as the palette runs it, first asks which live script of `session` to stop. */
 export async function pickScriptToStop(

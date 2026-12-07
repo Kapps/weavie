@@ -148,7 +148,7 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 			: output.DroppedBytes > 0 ? $"Last 64 KB of {Size(output.DroppedBytes + ScriptOutputTail.Capacity)}:\n{text}"
 			: $"Its output:\n{text}";
 		string from = script.Library is { } source
-			? $"\n\nIt runs library entry '{source.Entry}' ({source.Scope.ToString().ToLowerInvariant()}) from {source.Path}, through its copy at {owner.CopyFolder(script)}."
+			? $"\n\nIt runs library entry '{source.Entry}' ({source.Scope.Name()}) from {source.Path}, through its copy at {owner.CopyFolder(script)}."
 			: "";
 		return $"{Failed(failure)}{from}\n\n{shown}";
 	}

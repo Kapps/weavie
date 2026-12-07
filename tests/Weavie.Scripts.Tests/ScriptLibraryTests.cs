@@ -1,3 +1,4 @@
+using System.Globalization;
 using Xunit;
 
 namespace Weavie.Scripts.Tests;
@@ -14,18 +15,19 @@ public sealed class ScriptLibraryTests {
 
 	private static ScriptLibraryEntry Only(IReadOnlyList<ScriptLibraryEntry> entries) => Assert.Single(entries);
 
+	private static string ErrorOf(ScriptLibraryEntry entry) => Assert.IsType<ScriptLibraryEntry.Invalid>(entry).Error;
+
 	[Fact]
 	public void AValidEntryCarriesItsHeaderAndSortedFiles() {
 		_files.Add($"{Personal}/watch-pr/SCRIPT.md", Header);
 		_files.Add($"{Personal}/watch-pr/watch.py", "print()");
 		_files.Add($"{Personal}/watch-pr/lib/gh.py", "x");
 
-		var entry = Only(List());
+		var entry = Assert.IsType<ScriptLibraryEntry.Valid>(Only(List()));
 
 		Assert.Equal(("watch-pr", ScriptScope.Personal, Path.Combine(Personal, "watch-pr")), (entry.Name, entry.Scope, entry.Path));
-		Assert.Equal("python3 watch.py", entry.Header!.Run);
+		Assert.Equal("python3 watch.py", entry.Header.Run);
 		Assert.Equal(["SCRIPT.md", "lib/gh.py", "watch.py"], entry.Files);
-		Assert.Null(entry.Error);
 		Assert.Null(entry.ShadowedBy);
 	}
 
@@ -49,7 +51,7 @@ public sealed class ScriptLibraryTests {
 		Assert.Equal(
 			[(ScriptScope.Repository, (ScriptScope?)null), (ScriptScope.Personal, ScriptScope.Repository)],
 			entries.Select(entry => (entry.Scope, entry.ShadowedBy)));
-		Assert.NotNull(entries[0].Error);
+		Assert.IsType<ScriptLibraryEntry.Invalid>(entries[0]);
 	}
 
 	[Fact]
@@ -68,7 +70,7 @@ public sealed class ScriptLibraryTests {
 	public void RefusesABadFolderName(string name) {
 		_files.Add($"{Personal}/{name}/SCRIPT.md", Header);
 
-		Assert.Equal("The folder name must be 1 to 64 of a-z, 0-9 and '-', starting with a letter or digit.", Only(List()).Error);
+		Assert.Equal("The folder name must be 1 to 64 of a-z, 0-9 and '-', starting with a letter or digit.", ErrorOf(Only(List())));
 	}
 
 	[Fact]
@@ -76,32 +78,31 @@ public sealed class ScriptLibraryTests {
 		string name = new('a', 64);
 		_files.Add($"{Personal}/{name}/SCRIPT.md", Header);
 
-		Assert.Null(Only(List()).Error);
+		Assert.IsType<ScriptLibraryEntry.Valid>(Only(List()));
 	}
 
 	[Fact]
 	public void RefusesAnEntryWithoutAHeaderFile() {
 		_files.Add($"{Personal}/watch/script.md", Header);
 
-		Assert.Equal("The entry has no SCRIPT.md.", Only(List()).Error);
+		Assert.Equal("The entry has no SCRIPT.md.", ErrorOf(Only(List())));
 	}
 
 	[Fact]
 	public void AnInvalidHeaderIsTheEntrysError() {
 		_files.Add($"{Personal}/watch/SCRIPT.md", "---\nrun: r\n---");
 
-		var entry = Only(List());
+		var entry = Assert.IsType<ScriptLibraryEntry.Invalid>(Only(List()));
 
 		Assert.Equal("SCRIPT.md needs 'description'.", entry.Error);
-		Assert.Null(entry.Header);
-		Assert.Empty(entry.Files);
+		Assert.Equal(Path.Combine(Personal, "watch", "SCRIPT.md"), entry.HeaderPath);
 	}
 
 	[Fact]
 	public void RefusesALinkedEntryFolder() {
 		_files.Link($"{Personal}/watch");
 
-		Assert.Equal("The entry is a symbolic link; links are never followed.", Only(List()).Error);
+		Assert.Equal("The entry is a symbolic link; links are never followed.", ErrorOf(Only(List())));
 	}
 
 	[Fact]
@@ -109,27 +110,27 @@ public sealed class ScriptLibraryTests {
 		_files.Add($"{Personal}/watch/SCRIPT.md", Header);
 		_files.Link($"{Personal}/watch/lib/shared");
 
-		Assert.Equal("'lib/shared' is a symbolic link; links are never followed.", Only(List()).Error);
+		Assert.Equal("'lib/shared' is a symbolic link; links are never followed.", ErrorOf(Only(List())));
 	}
 
 	[Fact]
 	public void TheFileLimitCountsSubfolders() {
 		_files.Add($"{Personal}/watch/SCRIPT.md", Header);
 		for (int i = 1; i < ScriptLibrary.MaxFiles; i++) _files.Add($"{Personal}/watch/sub/{i}.py", "");
-		Assert.Null(Only(List()).Error);
+		Assert.IsType<ScriptLibraryEntry.Valid>(Only(List()));
 
 		_files.Add($"{Personal}/watch/sub/deeper/extra.py", "");
-		Assert.Equal("The entry holds more than 64 files; the limit is 64.", Only(List()).Error);
+		Assert.Equal("The entry holds more than 64 files; the limit is 64.", ErrorOf(Only(List())));
 	}
 
 	[Fact]
 	public void TheSizeLimitTotalsEveryFile() {
 		_files.Add($"{Personal}/watch/SCRIPT.md", Header);
 		_files.Add($"{Personal}/watch/a.bin", new string('a', (int)ScriptLibrary.MaxBytes - Header.Length));
-		Assert.Null(Only(List()).Error);
+		Assert.IsType<ScriptLibraryEntry.Valid>(Only(List()));
 
 		_files.Add($"{Personal}/watch/sub/b.bin", "b");
-		Assert.Equal("The entry's files total more than 262,144 bytes; the limit is 262,144.", Only(List()).Error);
+		Assert.Equal("The entry's files total more than 262,144 bytes; the limit is 262,144.", ErrorOf(Only(List())));
 	}
 
 	[Fact]
@@ -137,7 +138,48 @@ public sealed class ScriptLibraryTests {
 		_files.Add($"{Personal}/watch/SCRIPT.md", Header);
 		_files.Unreadable = $"{Personal}/watch/SCRIPT.md";
 
-		Assert.Equal("Access denied.", Only(List()).Error);
+		Assert.Equal("Access denied.", ErrorOf(Only(List())));
+	}
+
+	[Fact]
+	public void AnEntryWithoutAHeaderFileHasNoHeaderPath() {
+		_files.Add($"{Personal}/watch/notes.txt", "x");
+
+		Assert.Null(Assert.IsType<ScriptLibraryEntry.Invalid>(Only(List())).HeaderPath);
+	}
+
+	[Fact]
+	public void AnUnreadableLibraryFolderIsRefusedNamingIt() {
+		_files.UnreadableFolder = Personal;
+
+		var refused = Assert.Throws<ScriptException>(List);
+
+		Assert.Equal($"The personal script library folder {Personal} couldn't be read: Access denied.", refused.Message);
+	}
+
+	[Fact]
+	public void TheSizeErrorIgnoresTheMachinesCulture() {
+		var culture = CultureInfo.CurrentCulture;
+		CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+		try {
+			_files.Add($"{Personal}/watch/SCRIPT.md", Header);
+			_files.Add($"{Personal}/watch/a.bin", new string('a', (int)ScriptLibrary.MaxBytes));
+
+			Assert.Equal("The entry's files total more than 262,144 bytes; the limit is 262,144.", ErrorOf(Only(List())));
+		} finally {
+			CultureInfo.CurrentCulture = culture;
+		}
+	}
+
+	[Fact]
+	public void ArmableKeepsOnlyValidWinners() {
+		_files.Add($"{Personal}/watch-pr/SCRIPT.md", Header);
+		_files.Add($"{Repository}/watch-pr/SCRIPT.md", Header);
+		_files.Add($"{Repository}/broken/SCRIPT.md", "no header");
+
+		var armable = Assert.Single(ScriptLibrary.Armable(List()));
+
+		Assert.Equal(("watch-pr", ScriptScope.Repository), (armable.Name, armable.Scope));
 	}
 
 	[Fact]
@@ -158,11 +200,14 @@ internal sealed class FakeLibraryFiles : IScriptLibraryFiles {
 
 	public string? Unreadable { get; set; }
 
+	public string? UnreadableFolder { get; set; }
+
 	public void Add(string path, string text) => _texts[path] = text;
 
 	public void Link(string path) => _links.Add(path);
 
 	public IReadOnlyList<ScriptLibraryItem> List(string folder) {
+		if (Slashed(folder) == UnreadableFolder) throw new UnauthorizedAccessException("Access denied.");
 		string prefix = Slashed(folder).TrimEnd('/') + "/";
 		var items = new Dictionary<string, ScriptLibraryItem>(StringComparer.Ordinal);
 		foreach (string path in _texts.Keys.Concat(_links).Where(path => path.StartsWith(prefix, StringComparison.Ordinal))) {

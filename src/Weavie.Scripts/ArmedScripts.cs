@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -228,7 +229,7 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 		if (arming.Description.Trim().Length == 0) throw new ScriptException("armScript needs a 'description'.");
 		if (arming.Script.Trim().Length == 0) throw new ScriptException("armScript needs a 'script'.");
 		int bytes = Encoding.UTF8.GetByteCount(arming.Script);
-		if (bytes > MaxScriptBytes) throw new ScriptException($"The script is {bytes:N0} bytes; the limit is {MaxScriptBytes:N0}. Nothing was armed.");
+		if (bytes > MaxScriptBytes) throw new ScriptException(string.Create(CultureInfo.InvariantCulture, $"The script is {bytes:N0} bytes; the limit is {MaxScriptBytes:N0}. Nothing was armed."));
 		if (arming.IntervalSeconds is < 1 or > MaxSeconds) {
 			throw new ScriptException($"'interval' must be a whole number of seconds from 1 to {MaxSeconds} (about 49 days), or \"once\". Nothing was armed.");
 		}

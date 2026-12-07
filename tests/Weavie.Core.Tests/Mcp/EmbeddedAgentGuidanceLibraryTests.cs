@@ -27,7 +27,7 @@ public sealed class EmbeddedAgentGuidanceLibraryTests : IDisposable {
 		Entry("personal", "hidden", "Shadowed by an invalid entry.");
 		_dir.WriteFile("repository/hidden/SCRIPT.md", "no header");
 		const string expected =
-			"## Script library\nThe entries saved when this conversation began; `mcp__weavie__listLibraryScripts` lists them now.\n"
+			"## Script library\nThe entries saved when these instructions were written; `mcp__weavie__listLibraryScripts` lists them now.\n"
 			+ "- rollout: Watch a rollout.\n- watch-pr: Watch a PR.\n\n## Host runtime";
 
 		Assert.Contains(expected, EmbeddedAgentGuidance.Compose(Runtime, Library), StringComparison.Ordinal);
@@ -51,5 +51,27 @@ public sealed class EmbeddedAgentGuidanceLibraryTests : IDisposable {
 		Entry("personal", "later", "Saved later.");
 
 		Assert.Contains("- later: Saved later.", EmbeddedAgentGuidance.Compose(Runtime, library), StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public void AnUnreadableLibraryFolderIsNamedInPlaceOfTheList() {
+		var library = new ScriptLibrary(new UnreadableFiles(), "/home/me/.weavie/scripts", "/repo/.weavie/scripts");
+
+		string text = EmbeddedAgentGuidance.Compose(Runtime, library);
+
+		Assert.Contains("## Script library\nThe personal script library folder /home/me/.weavie/scripts couldn't be read: Access denied.\n\n## Host runtime",
+			text, StringComparison.Ordinal);
+	}
+
+	private sealed class UnreadableFiles : IScriptLibraryFiles {
+		public IReadOnlyList<ScriptLibraryItem> List(string folder) => throw new UnauthorizedAccessException("Access denied.");
+
+		public string ReadText(string path) => throw new UnauthorizedAccessException("Access denied.");
+
+		public void CopyFile(string source, string destination) => throw new UnauthorizedAccessException("Access denied.");
+
+		public bool FolderExists(string folder) => false;
+
+		public void DeleteFolder(string folder) => throw new UnauthorizedAccessException("Access denied.");
 	}
 }

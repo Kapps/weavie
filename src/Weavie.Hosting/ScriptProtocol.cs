@@ -22,17 +22,19 @@ internal static class ScriptProtocol {
 		script.Library is { } source ? Library(source, scripts.CopyFolder(script)) : null);
 
 	private static ScriptLibraryWire Library(ScriptLibrarySource source, string copy) => new(
-		source.Entry, ScopeName(source.Scope), source.Path,
+		source.Entry, source.Scope.Name(),
 		[.. source.Parameters.Select(parameter => new ScriptParameterWire(parameter.Key, parameter.Value))],
 		[.. source.Files.Select(file => new ScriptFileWire(file, Path.Combine(copy, file)))]);
 
 	private static ScriptCallWire Call(ScriptCall call) => new(call.Tool, call.CommandId, call.Ok, call.DurationMs, call.Usage);
 
-	public static ScriptLibraryListMessage Library(ScriptLibrary library) => new([.. library.List().Select(entry => new ScriptLibraryEntryWire(
-		entry.Name, ScopeName(entry.Scope), Path.Combine(entry.Path, ScriptLibrary.HeaderFile), entry.Header?.Description,
-		entry.ShadowedBy is { } shadowedBy ? ScopeName(shadowedBy) : null, entry.Error))]);
-
-	private static string ScopeName(ScriptScope scope) => JsonNamingPolicy.CamelCase.ConvertName(scope.ToString());
+	public static ScriptLibraryListMessage Library(ScriptLibrary library) => new([.. library.List().Select(entry => entry switch {
+		ScriptLibraryEntry.Valid valid => new ScriptLibraryEntryWire(entry.Name, entry.Scope.Name(), entry.ShadowedBy?.Name(),
+			Path.Combine(valid.Path, ScriptLibrary.HeaderFile), valid.Header.Description, null),
+		ScriptLibraryEntry.Invalid invalid => new ScriptLibraryEntryWire(entry.Name, entry.Scope.Name(), entry.ShadowedBy?.Name(),
+			invalid.HeaderPath, null, invalid.Error),
+		_ => throw new InvalidOperationException($"Unknown library entry {entry.GetType().Name}."),
+	})]);
 
 	public static ScriptSummary Summary(ArmedScript script) => new(script.Name, script.IntervalSeconds);
 
@@ -75,15 +77,17 @@ internal sealed record ScriptDetail(
 	int KeptRuns,
 	ScriptLibraryWire? Library);
 
-/// <summary>The library entry a script was armed from: its scope and folder, the values it was given, and its copied files.</summary>
-internal sealed record ScriptLibraryWire(
-	string Entry, string Scope, string Path, IReadOnlyList<ScriptParameterWire> Parameters, IReadOnlyList<ScriptFileWire> Files);
+/// <summary>The library entry a script was armed from: its scope, the values it was given, and its copied files.</summary>
+internal sealed record ScriptLibraryWire(string Entry, string Scope, IReadOnlyList<ScriptParameterWire> Parameters, IReadOnlyList<ScriptFileWire> Files);
 
 /// <summary>Every entry of a session's script library, by name and then the winning scope first.</summary>
 internal sealed record ScriptLibraryListMessage(IReadOnlyList<ScriptLibraryEntryWire> Items);
 
-/// <summary>One library entry: its header file, and its description, what shadows it, or why it is invalid.</summary>
-internal sealed record ScriptLibraryEntryWire(string Name, string Scope, string HeaderPath, string? Description, string? ShadowedBy, string? Error);
+/// <summary>
+/// One library entry: its scope, the scope shadowing it, its <c>SCRIPT.md</c> (null when it has none), and its
+/// description when valid or why it is invalid.
+/// </summary>
+internal sealed record ScriptLibraryEntryWire(string Name, string Scope, string? ShadowedBy, string? HeaderPath, string? Description, string? Error);
 
 /// <summary>One parameter's value.</summary>
 internal sealed record ScriptParameterWire(string Name, string Value);

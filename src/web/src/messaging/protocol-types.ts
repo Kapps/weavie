@@ -731,7 +731,8 @@ export interface ScriptLibraryListMessage {
 export interface ScriptLibraryEntry {
   name: string;
   scope: "personal" | "repository";
-  headerPath: string;
+  /** The entry's SCRIPT.md, or null when it has none. */
+  headerPath: string | null;
   description: string | null;
   shadowedBy: "personal" | "repository" | null;
   error: string | null;
@@ -741,7 +742,6 @@ export interface ScriptLibraryEntry {
 export interface ScriptLibrarySource {
   entry: string;
   scope: "personal" | "repository";
-  path: string;
   parameters: { name: string; value: string }[];
   /** Each copied file by its path in the entry, and the absolute path of the script's copy of it. */
   files: { name: string; path: string }[];

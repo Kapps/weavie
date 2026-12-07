@@ -40,7 +40,7 @@ public sealed class ClaudeAgentSession : ITerminalAgentSession {
 				Environment = Ide.EnvironmentVariables,
 				McpConfigPath = Ide.WriteMcpConfigFile(),
 				SettingsFilePath = Ide.WriteSettingsFile(),
-				SystemPromptFilePath = Ide.WriteSystemPromptFile(context.ScriptLibrary),
+				SystemPromptFile = () => Ide.WriteSystemPromptFile(context.ScriptLibrary),
 			});
 		Console.WriteLine(
 			$"[weavie] IDE-MCP on 127.0.0.1:{Ide.Port}; registry on 127.0.0.1:{registry.Port}; "

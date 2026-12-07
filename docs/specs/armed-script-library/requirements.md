@@ -79,8 +79,9 @@ between two calls appears in the second.
 
 **3.1 The list.** The injected instructions (`weavie://instructions` in the native pane, the instructions file for
 terminal Claude) carry a "Script library" part when the session has at least one valid, unshadowed entry: one line per
-entry, `name: description`, ordered by name. It is composed when the instructions are, so it is the library as the
-conversation began.
+entry, `name: description`, ordered by name. It is composed when the instructions are: for the native pane at the start
+of each conversation, for terminal Claude at each launch of `claude` (its own `/clear` keeps the process, and so the
+list). A library folder that can't be read is named in that part in place of the list.
 
 **3.2 The guidance.** The instructions always say, with or without entries:
 - before writing a script to arm, check the library with `listLibraryScripts` and arm an entry that fits;
@@ -182,7 +183,7 @@ the run line, and the copied files; each file opens to its copied text.
 **6.3 Show Script Library.** A command `weavie.script.library`, titled "Show Script Library", category Agent, no
 default keybinding, reachable from the palette and by the agent. It opens a picker over the command's session's
 library: each row is the entry's name and description with its scope; a shadowed row says "Shadowed", an invalid row
-shows its error. Choosing a row opens that entry's `SCRIPT.md` in the editor. With no entries it says "The script
+shows its error. Choosing a row opens that entry's `SCRIPT.md` in the editor; an entry with no `SCRIPT.md` is listed but can't be chosen. With no entries it says "The script
 library is empty." The picker belongs to the session the command ran in, whatever session is selected when the list
 arrives.
 

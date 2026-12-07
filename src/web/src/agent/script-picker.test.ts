@@ -82,7 +82,21 @@ describe("Show Script Library", () => {
     const asked = scriptPicker();
     expect(asked?.session).toBe(session);
     expect(asked?.options.map((option) => option.label)).toEqual(["rollout", "watch"]);
-    asked?.settle("/repo/.weavie/scripts/watch/SCRIPT.md");
+    asked?.settle("repository:watch");
     expect(await picking).toBe("/repo/.weavie/scripts/watch/SCRIPT.md");
+  });
+
+  it("lists an entry with no SCRIPT.md without letting it be picked", async () => {
+    const picking = pickLibraryEntry(session, [
+      entry("broken", {
+        headerPath: null,
+        description: null,
+        error: "The entry has no SCRIPT.md.",
+      }),
+      entry("watch", {}),
+    ]);
+    expect(scriptPicker()?.options.map((option) => option.unavailable)).toEqual([true, false]);
+    scriptPicker()?.settle(null);
+    expect(await picking).toBeNull();
   });
 });

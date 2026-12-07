@@ -126,6 +126,7 @@ public sealed class ScriptToolsTests : IAsyncLifetime {
 	[InlineData("""{"name":"a","description":"d","script":"s","interval":5,"timeLimitSeconds":5,"parameters":{"pr":1}}""", "'parameters' belong to a library entry")]
 	[InlineData("""{"name":"a","library":"watch","parameters":[1]}""", "'parameters' must be an object")]
 	[InlineData("""{"name":"a","library":"watch","parameters":{"pr":{"n":1}}}""", "Parameter 'pr' must be a string, number or boolean.")]
+	[InlineData("""{"name":"a","library":"watch","parameters":{"pr":1,"pr":2}}""", "Parameter 'pr' is given twice.")]
 	[InlineData("""{"name":"a","library":"watch","interval":"soon"}""", "'interval' must be a whole number of seconds, or \"once\".")]
 	[InlineData("""{"name":"a","library":"watch","timeLimitSeconds":"long"}""", "'timeLimitSeconds' must be a whole number of seconds.")]
 	[InlineData("""{"name":"a","library":"watch"}""", "Library entry 'watch' needs 'pr' (The PR.).")]

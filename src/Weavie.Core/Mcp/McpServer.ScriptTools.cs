@@ -30,7 +30,7 @@ public sealed partial class McpServer {
 			return;
 		}
 		string schedule = armed.IntervalSeconds is { } every ? $"every {every} s" : "once";
-		string from = armed.Library is { } source ? $" from library entry '{source.Entry}' ({ScopeName(source.Scope)})" : "";
+		string from = armed.Library is { } source ? $" from library entry '{source.Entry}' ({source.Scope.Name()})" : "";
 		await SendToolTextAsync(responder, idRaw,
 			$"Armed script '{armed.Name}' (id {armed.Id}){from}: it runs {schedule}, starting now, each run limited to {armed.TimeLimitSeconds} s.", ct).ConfigureAwait(false);
 	}
@@ -68,12 +68,16 @@ public sealed partial class McpServer {
 		if (!Has(args, "parameters")) return [];
 		var parameters = args.GetProperty("parameters");
 		if (parameters.ValueKind != JsonValueKind.Object) throw new ScriptException("'parameters' must be an object of values by name. Nothing was armed.");
-		return parameters.EnumerateObject().ToDictionary(property => property.Name, property => property.Value.ValueKind switch {
-			JsonValueKind.String => property.Value.GetString()!,
-			JsonValueKind.Number => property.Value.GetRawText(),
-			JsonValueKind.True or JsonValueKind.False => property.Value.GetRawText(),
-			_ => throw new ScriptException($"Parameter '{property.Name}' must be a string, number or boolean. Nothing was armed."),
-		}, StringComparer.Ordinal);
+		var values = new Dictionary<string, string>(StringComparer.Ordinal);
+		foreach (var property in parameters.EnumerateObject()) {
+			string value = property.Value.ValueKind switch {
+				JsonValueKind.String => property.Value.GetString()!,
+				JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => property.Value.GetRawText(),
+				_ => throw new ScriptException($"Parameter '{property.Name}' must be a string, number or boolean. Nothing was armed."),
+			};
+			if (!values.TryAdd(property.Name, value)) throw new ScriptException($"Parameter '{property.Name}' is given twice. Nothing was armed.");
+		}
+		return values;
 	}
 
 	// A whole number of seconds; embedded agents may send a number as a string.
@@ -101,7 +105,7 @@ public sealed partial class McpServer {
 			if (script.Library is { } source) {
 				writer.WriteStartObject("library");
 				writer.WriteString("name", source.Entry);
-				writer.WriteString("scope", ScopeName(source.Scope));
+				writer.WriteString("scope", source.Scope.Name());
 				writer.WriteString("path", source.Path);
 				writer.WriteEndObject();
 				writer.WriteStartObject("parameters");
@@ -122,20 +126,33 @@ public sealed partial class McpServer {
 		writer.WriteEndArray();
 	});
 
-	private string ListLibraryScriptsJson() => JsonWrite.Object(writer => {
+	// The library's JSON, or why a library folder couldn't be read.
+	private bool TryListLibraryScripts(out string text) {
+		IReadOnlyList<ScriptLibraryEntry> entries;
+		try {
+			entries = _scripts.Library.List();
+		} catch (ScriptException ex) {
+			text = ex.Message;
+			return false;
+		}
+		text = ListLibraryScriptsJson(entries);
+		return true;
+	}
+
+	private string ListLibraryScriptsJson(IReadOnlyList<ScriptLibraryEntry> entries) => JsonWrite.Object(writer => {
 		var library = _scripts.Library;
 		writer.WriteStartObject("folders");
 		writer.WriteString("personal", library.PersonalFolder);
 		writer.WriteString("repository", library.RepositoryFolder);
 		writer.WriteEndObject();
 		writer.WriteStartArray("entries");
-		foreach (var entry in library.List()) {
+		foreach (var entry in entries) {
 			writer.WriteStartObject();
 			writer.WriteString("name", entry.Name);
-			writer.WriteString("scope", ScopeName(entry.Scope));
+			writer.WriteString("scope", entry.Scope.Name());
 			writer.WriteString("path", entry.Path);
-			if (entry.ShadowedBy is { } shadowedBy) writer.WriteString("shadowedBy", ScopeName(shadowedBy));
-			if (entry.Header is { } header) {
+			if (entry.ShadowedBy is { } shadowedBy) writer.WriteString("shadowedBy", shadowedBy.Name());
+			if (entry is ScriptLibraryEntry.Valid { Header: var header }) {
 				writer.WriteString("description", header.Description);
 				writer.WriteString("run", header.Run);
 				if (header.IntervalSeconds is { } interval) writer.WriteNumber("interval", interval);
@@ -150,15 +167,13 @@ public sealed partial class McpServer {
 					writer.WriteEndObject();
 				}
 				writer.WriteEndArray();
-			} else {
-				writer.WriteString("error", entry.Error);
+			} else if (entry is ScriptLibraryEntry.Invalid invalid) {
+				writer.WriteString("error", invalid.Error);
 			}
 			writer.WriteEndObject();
 		}
 		writer.WriteEndArray();
 	});
-
-	private static string ScopeName(ScriptScope scope) => JsonNamingPolicy.CamelCase.ConvertName(scope.ToString());
 
 	private static async Task HandleWakeAsync(IMcpResponder responder, JsonElement args, string? idRaw, InflightCall call, CancellationToken ct) {
 		string text = args.GetStringOrEmpty("text");

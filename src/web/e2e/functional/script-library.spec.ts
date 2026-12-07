@@ -78,6 +78,7 @@ test("Show Script Library lists valid, shadowed and invalid entries and opens th
   const options = picker.getByRole("option");
   await expect(options).toHaveCount(3);
   await expect(options.nth(0)).toContainText("repository · The entry has no SCRIPT.md.");
+  await expect(options.nth(0)).toHaveAttribute("aria-disabled", "true");
   await expect(options.nth(1)).toContainText("repository · Watch a PR.");
   await expect(options.nth(2)).toContainText("personal · Shadowed · My own watch.");
 

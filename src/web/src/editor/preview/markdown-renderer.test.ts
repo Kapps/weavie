@@ -14,6 +14,7 @@ describe("agent Markdown link policy", () => {
     ["/tmp/my notes.html:1", "/tmp/my notes.html", 1],
     ["~/docs/notes.html:8", "~/docs/notes.html", 8],
     ["C:/my docs/notes.html:2", "C:/my docs/notes.html", 2],
+    ["C:/docs/notes%3A12:34:5", "C:/docs/notes:12", 34],
     ["notes.html:3", "./notes.html", 3],
     ["run%3A12", "run:12", undefined],
     ["//server/share/app.ts:7", "//server/share/app.ts", 7],

@@ -64,7 +64,8 @@ export function createMarkdownEngine(profile: MarkdownProfile): MarkdownEngine {
     markdown.validateLink = isSafeAgentLink;
     const normalize = markdown.normalizeLink.bind(markdown);
     markdown.normalizeLink = (url) => {
-      if (DRIVE_PATH.test(url)) return normalize(url.replace(":", "%3A"));
+      if (DRIVE_PATH.test(url))
+        return normalize(encodeURIComponent(url.slice(0, 2)) + url.slice(2));
       // A bare name like notes.ts:3 needs a relative href to survive URI scheme filtering.
       if (!isSafeAgentLink(url) && isFileLineReference(url)) return normalize(`./${url}`);
       return normalize(url);

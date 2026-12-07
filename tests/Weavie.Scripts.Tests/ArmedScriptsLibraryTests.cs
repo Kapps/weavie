@@ -278,4 +278,28 @@ public sealed class ArmedScriptsLibraryTests : IAsyncLifetime {
 		await _fixture.OpenAsync();
 		Assert.False(HasCopy(armed));
 	}
+
+	[Fact]
+	public async Task AFailureWakeNamesTheEntryItsScopeAndPath() {
+		var armed = await ArmAsync("pr", new() { ["pr"] = "1" });
+		var run = await _fixture.Process.NextAsync();
+		run.Print("gh: not found");
+
+		run.End(127);
+		await Wait.UntilAsync(() => !_fixture.Host.Wakes.IsEmpty);
+
+		Assert.Equal(
+			$"Script 'pr' failed: exit 127 after 0 s; it is stopped.\n\nIt runs library entry 'watch-pr' (personal) from {Path.Combine("personal", "watch-pr")}, "
+			+ $"through its copy at {_fixture.Scripts.CopyFolder(armed)}.\n\nIts output:\ngh: not found",
+			Assert.Single(_fixture.Host.Wakes).Text);
+	}
+
+	[Fact]
+	public async Task AnInlineScriptsFailureWakeNamesNoEntry() {
+		await _fixture.ArmAsync("plain", null, 5);
+		(await _fixture.Process.NextAsync()).End(1);
+		await Wait.UntilAsync(() => !_fixture.Host.Wakes.IsEmpty);
+
+		Assert.DoesNotContain("library entry", Assert.Single(_fixture.Host.Wakes).Text, StringComparison.Ordinal);
+	}
 }

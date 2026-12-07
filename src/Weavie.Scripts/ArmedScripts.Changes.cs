@@ -90,16 +90,22 @@ public sealed partial class ArmedScripts {
 		if (TryCommit(change) is { } failure) _host.Notify(failure);
 	}
 
+	// A dropped script's copy is deleted once the drop is saved, so a failed save leaves a reload its copy.
 	private string? TryCommit(Func<ArmedScriptsDocument, ArmedScriptsDocument> change) {
 		string? failure = null;
+		List<ArmedScript> dropped = [];
 		lock (_gate) {
+			var before = _document;
 			_document = Prune(change(_document));
 			try {
 				_environment.Store.Save(_document);
+				var kept = _document.Scripts.Select(script => script.Id).ToHashSet(StringComparer.Ordinal);
+				dropped.AddRange(before.Scripts.Where(script => script.Library is not null && !kept.Contains(script.Id)));
 			} catch (ScriptException ex) {
 				failure = ex.Message;
 			}
 		}
+		foreach (var script in dropped) DeleteCopy(CopyFolder(script));
 		Changed?.Invoke();
 		return failure;
 	}

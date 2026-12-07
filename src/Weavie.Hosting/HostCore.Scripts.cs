@@ -44,7 +44,7 @@ public sealed partial class HostCore {
 					WireJson.Default.ScriptRefusalData));
 	}
 
-	// A deleted session's saved run and scripts must not resurface in a later session on the same branch (and path).
+	// A deleted session's saved run, scripts and script copies must not resurface in a later session on the same branch (and path).
 	private static void ForgetSessionRuns(string worktreePath) {
 		var workspace = WorkspaceId.ForPath(worktreePath);
 		foreach (string saved in new[] { WeaviePaths.WorkspaceWorkflowRunFile(workspace), WeaviePaths.WorkspaceArmedScriptsFile(workspace) }) {
@@ -54,5 +54,7 @@ public sealed partial class HostCore {
 				// This session never saved one.
 			}
 		}
+		string copies = WeaviePaths.WorkspaceScriptCopiesDir(workspace);
+		if (Directory.Exists(copies)) Directory.Delete(copies, recursive: true);
 	}
 }

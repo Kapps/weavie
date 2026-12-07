@@ -190,7 +190,10 @@ internal sealed class FakeLibraryFiles : IScriptLibraryFiles {
 		return _texts.Keys.Any(path => path.StartsWith(prefix, StringComparison.Ordinal));
 	}
 
+	public string? FailDelete { get; set; }
+
 	public void DeleteFolder(string folder) {
+		if (Slashed(folder) == FailDelete) throw new IOException("In use.");
 		string prefix = Slashed(folder).TrimEnd('/') + "/";
 		foreach (string path in _texts.Keys.Where(path => path.StartsWith(prefix, StringComparison.Ordinal)).ToList()) _texts.Remove(path);
 	}

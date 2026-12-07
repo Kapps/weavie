@@ -136,10 +136,12 @@ environment:
 **4.5 Record.** The armed script records the entry's name and scope and the parameter values. `listScripts` returns
 them as `library` (`name`, `scope`) and `parameters`. The reply to `armScript` names the entry and its scope.
 
-**4.6 Lifetime of the copy.** The copy is deleted when its script's record is dropped: pruned as an ended script,
-`/clear`, a Rewind past its arming turn, replacement by name, and session delete. It survives page reload, agent
-restart, unload and worker restart. A script re-armed from disk whose copy is missing fails with that reason and wakes
-the agent, as any failure does.
+**4.6 Lifetime of the copy.** The copy lives exactly as long as its script's record, so an ended script's tab can still
+show its files. It is deleted once a change that drops the record is saved: pruning an ended script, `/clear`,
+replacement by name, and session delete. A Rewind past its arming turn stops the script; its copy goes when that ended
+record is pruned. A copy no saved record owns is deleted when the session loads. A failed delete is shown to the user
+and tried again at the next load. It survives page reload, agent restart, unload and worker restart. A script re-armed
+from disk whose copy is missing fails with that reason and wakes the agent, as any failure does.
 
 **4.7 Failure names the entry.** When a script armed from an entry fails or passes its time limit, the wake also names
 the entry, its scope and its library path.
@@ -155,7 +157,8 @@ Acceptance:
 - After arming, editing the entry's code file does not change the next run's output; arming again does.
 - After arming, deleting the entry leaves the script running.
 - Two arms of one entry with different names and parameters run side by side.
-- `/clear`, Rewind past the arm, Stop followed by pruning, and session delete each remove the copy.
+- `/clear`, replacement by name, Stop or Rewind followed by pruning, and session delete each remove the copy; an
+  orphaned copy is removed at load.
 - A worker restart re-arms the script from disk and its next run uses the same copy.
 - A failing run's wake names the entry and its path.
 - `armScript` with `script` behaves exactly as before.

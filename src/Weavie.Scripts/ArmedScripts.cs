@@ -63,6 +63,7 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	/// <summary>Starts each live script at its saved next run, or at once when that has passed, and re-queues saved wakes.</summary>
 	public void Resume() {
 		if (_environment.Store.LoadFailure is { } failure) _host.Notify(failure);
+		DeleteOrphanCopies();
 		IReadOnlyList<ScriptWake> wakes;
 		lock (_gate) {
 			ObjectDisposedException.ThrowIf(_disposed, this);

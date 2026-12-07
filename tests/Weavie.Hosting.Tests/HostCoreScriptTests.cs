@@ -126,17 +126,24 @@ public sealed class HostCoreScriptTests {
 	}
 
 	[Fact]
-	public async Task DeletingTheSessionForgetsItsScripts() {
+	public async Task DeletingTheSessionForgetsItsScriptsAndTheirCopies() {
 		await using var host = await TestHost.StartAsync();
 		var session = await StartAsync(host, "deleted");
 		await ArmAsync(session, "poll", "exit 0", 60);
+		string entry = Path.Combine(WeaviePaths.RepositoryScriptsDir(session.WorkspaceRoot), "noop");
+		Directory.CreateDirectory(entry);
+		File.WriteAllText(Path.Combine(entry, "SCRIPT.md"), "---\ndescription: d\nrun: exit 0\ninterval: 60\ntimeLimitSeconds: 30\n---\n");
+		var fromLibrary = await session.Scripts.ArmFromLibraryAsync(
+			new LibraryScriptArming("noop", "noop", new Dictionary<string, string>(), null, null, null), CancellationToken.None);
 		string saved = SavedPath(session.WorkspaceRoot);
 		Assert.True(File.Exists(saved));
+		Assert.True(Directory.Exists(session.Scripts.CopyFolder(fromLibrary)));
 
 		Assert.True((await host.InvokeCommandAsync(host.WorkspaceSession.SlotId, SessionCommands.DeleteSession,
 			new { id = session.SlotId, force = true }, CancellationToken.None)).Ok);
 
 		Assert.False(File.Exists(saved));
+		Assert.False(Directory.Exists(WeaviePaths.WorkspaceScriptCopiesDir(WorkspaceId.ForPath(session.WorkspaceRoot))));
 	}
 
 	[Fact]

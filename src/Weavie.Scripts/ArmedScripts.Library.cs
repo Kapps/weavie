@@ -58,6 +58,23 @@ public sealed partial class ArmedScripts {
 		}
 	}
 
+	// Deletes each copy no saved script owns, as a crash between a copy and its arm, or a failed delete, leaves.
+	private void DeleteOrphanCopies() {
+		HashSet<string> owned;
+		lock (_gate) owned = [.. _document.Scripts.Select(script => script.Id)];
+		foreach (var item in _environment.Library.Files.List(_environment.CopiesFolder).Where(item => !owned.Contains(item.Name))) {
+			DeleteCopy(System.IO.Path.Combine(_environment.CopiesFolder, item.Name));
+		}
+	}
+
+	private void DeleteCopy(string folder) {
+		try {
+			_environment.Library.Files.DeleteFolder(folder);
+		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+			_host.Notify($"Weavie couldn't delete the script copy at {folder}: {ex.Message} It tries again when the session next loads.");
+		}
+	}
+
 	private static string Available(IReadOnlyList<ScriptLibraryEntry> entries) {
 		var valid = entries.Where(entry => entry.Header is not null && entry.ShadowedBy is null).Select(entry => entry.Name).ToList();
 		return valid.Count == 0 ? "The library has no valid entries." : $"Its entries are: {string.Join(", ", valid)}.";

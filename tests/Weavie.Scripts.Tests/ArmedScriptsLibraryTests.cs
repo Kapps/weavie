@@ -190,4 +190,89 @@ public sealed class ArmedScriptsLibraryTests : IAsyncLifetime {
 		Assert.Contains(expected, Assert.Single(_fixture.Host.Wakes).Text, StringComparison.Ordinal);
 		Assert.True(_fixture.Process.Idle);
 	}
+
+	private bool HasCopy(ArmedScript script) => _fixture.Library.FolderExists(_fixture.Scripts.CopyFolder(script));
+
+	[Fact]
+	public async Task ReplacingAScriptByNameDeletesTheReplacedCopy() {
+		var first = await ArmAsync("pr", new() { ["pr"] = "1" });
+		var second = await ArmAsync("pr", new() { ["pr"] = "2" });
+
+		Assert.False(HasCopy(first));
+		Assert.True(HasCopy(second));
+	}
+
+	[Fact]
+	public async Task ClearingDeletesEveryCopy() {
+		await ArmAsync("pr-1", new() { ["pr"] = "1" });
+		await ArmAsync("pr-2", new() { ["pr"] = "2" });
+
+		await _fixture.Scripts.EndAllAsync("the conversation was cleared", CancellationToken.None);
+
+		Assert.Empty(Copies);
+	}
+
+	[Fact]
+	public async Task AStoppedOrRewoundScriptKeepsItsCopyUntilItsRecordIsPruned() {
+		_fixture.KeptRuns = 1;
+		var stopped = await ArmAsync("stopped", new() { ["pr"] = "1" });
+		_fixture.Host.Turn = 2;
+		var rewound = await ArmAsync("rewound", new() { ["pr"] = "2" });
+
+		await _fixture.Scripts.StopAsync(stopped.Id, CancellationToken.None);
+		Assert.True(HasCopy(stopped));
+
+		await _fixture.Scripts.EndArmedFromAsync(2, CancellationToken.None);
+		Assert.Equal([rewound.Id], _fixture.Scripts.Snapshot().Select(script => script.Id));
+		Assert.False(HasCopy(stopped));
+		Assert.True(HasCopy(rewound));
+	}
+
+	[Fact]
+	public async Task AReloadKeepsTheCopy_AndItsNextRunUsesIt() {
+		var armed = await ArmAsync("pr", new() { ["pr"] = "1" });
+		(await _fixture.Process.NextAsync()).End(0);
+
+		await _fixture.OpenAsync();
+		_fixture.Time.Advance(TimeSpan.FromSeconds(60));
+
+		var next = await _fixture.Process.NextAsync();
+		Assert.Equal(_fixture.Scripts.CopyFolder(armed), next.Launch.Environment["WEAVIE_SCRIPT_DIR"]);
+		Assert.True(HasCopy(armed));
+	}
+
+	[Fact]
+	public async Task ALoadDeletesCopiesNoSavedScriptOwns() {
+		var armed = await ArmAsync("pr", new() { ["pr"] = "1" });
+		_fixture.Library.Add("copies/0123456789abcdef/SCRIPT.md", Header);
+
+		await _fixture.OpenAsync();
+
+		Assert.True(HasCopy(armed));
+		Assert.False(_fixture.Library.FolderExists("copies/0123456789abcdef"));
+	}
+
+	[Fact]
+	public async Task AFailedSaveKeepsTheCopyForTheSavedRecord() {
+		var armed = await ArmAsync("pr", new() { ["pr"] = "1" });
+		_fixture.Store.FailSaves = true;
+
+		await _fixture.Scripts.EndAllAsync("the conversation was cleared", CancellationToken.None);
+
+		Assert.True(HasCopy(armed));
+	}
+
+	[Fact]
+	public async Task AFailedDeleteIsShownAndTriedAgainAtTheNextLoad() {
+		var armed = await ArmAsync("pr", new() { ["pr"] = "1" });
+		_fixture.Library.FailDelete = _fixture.Scripts.CopyFolder(armed).Replace('\\', '/');
+
+		await _fixture.Scripts.EndAllAsync("the conversation was cleared", CancellationToken.None);
+
+		Assert.Contains(_fixture.Host.Notices, notice => notice.StartsWith("Weavie couldn't delete the script copy at ", StringComparison.Ordinal)
+			&& notice.EndsWith("In use. It tries again when the session next loads.", StringComparison.Ordinal));
+		_fixture.Library.FailDelete = null;
+		await _fixture.OpenAsync();
+		Assert.False(HasCopy(armed));
+	}
 }

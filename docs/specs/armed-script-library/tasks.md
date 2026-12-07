@@ -28,7 +28,7 @@ Each task is testable alone. Numbers in brackets are [requirements](requirements
   opening `SCRIPT.md`. [6.3]
 - [x] **13. End-to-end specs.** `script-library.spec.ts`: arm an entry through the fake agent and check row, tab and
   run output; Show Script Library with valid, shadowed and invalid rows. [4, 6]
-- [ ] **14. Real-agent check.** With a real Claude and a real Codex session and one saved entry, ask for the task the
+- [x] **14. Real-agent check.** With a real Claude and a real Codex session and one saved entry, ask for the task the
   entry does and confirm the agent arms the entry; ask to keep a new script and confirm it asks before writing. Record
   the result in the PR. [3]
 - [ ] **15. Documentation.** Concept doc section and the `AGENTS.md` line. [8]

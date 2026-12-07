@@ -1,7 +1,7 @@
 import type { ClientSession } from "../bridge";
 import type { InlineDiffActions } from "./inline-diff";
 import type { TabViewState } from "./nav-history";
-import type { Placement } from "./session-store";
+import type { FilePlacement, Placement } from "./session-store";
 import type { EditorSessionEntry } from "./session-types";
 
 /** A tab's review actions; the unified review adds file picking to the inline-diff set. */
@@ -26,6 +26,8 @@ export interface TabPresenter {
 
 /** An open tab owns its mounted view; reopening a resource creates a new owner. */
 export class TabOwner {
+  /** Reapply an explicit reveal until the tab captures its own view state. */
+  pendingTarget: FilePlacement | undefined;
   private readonly lifetime = new AbortController();
   private readonly waiters = new Set<(value: TabPresenter | Error) => void>();
   private failure: Error | undefined;

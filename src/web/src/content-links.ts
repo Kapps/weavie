@@ -68,6 +68,14 @@ export function parseFileReference(value: string): { path: string; line: number 
     : { path: match[1] ?? "", line: Number(match.groups?.line) };
 }
 
+/** A Markdown href is URL-encoded; a literal hash in its filename is written as %23. */
+export function parseFileHref(href: string) {
+  const hash = href.indexOf("#");
+  const { path, line } = parseFileReference(hash === -1 ? href : href.slice(0, hash));
+  const fragment = hash === -1 ? "" : decodeURIComponent(href.slice(hash + 1));
+  return { path: decodeURIComponent(path), anchor: fragment || line };
+}
+
 function collect(
   text: string,
   pattern: RegExp,

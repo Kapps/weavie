@@ -3,6 +3,7 @@ import {
   findContentLinks,
   isFileLineReference,
   isWebContentLink,
+  parseFileHref,
   parseFileReference,
 } from "./content-links";
 
@@ -112,4 +113,14 @@ describe("parseFileReference", () => {
       line: 12,
     });
   });
+});
+
+it.each<[string, string, string | number | undefined]>([
+  ["docs/C%23/setup.md#préparation", "docs/C#/setup.md", "préparation"],
+  ["docs/file.md#r%C3%A9sum%C3%A9", "docs/file.md", "résumé"],
+  ["C%3A/src/main.ts:4#", "C:/src/main.ts", 4],
+  ["main.ts:4#L8", "main.ts", "L8"],
+  ["docs/100%25.md", "docs/100%.md", undefined],
+])("reads the path and destination of %s separately", (href, path, anchor) => {
+  expect(parseFileHref(href)).toEqual({ path, anchor });
 });

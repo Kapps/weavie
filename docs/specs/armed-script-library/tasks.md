@@ -26,7 +26,7 @@ Each task is testable alone. Numbers in brackets are [requirements](requirements
   tab sections, opening a copied file. Store and component tests. [6.1, 6.2]
 - [x] **12. Show Script Library command.** Core command definition, session-owned request for the library, picker,
   opening `SCRIPT.md`. [6.3]
-- [ ] **13. End-to-end specs.** `script-library.spec.ts`: arm an entry through the fake agent and check row, tab and
+- [x] **13. End-to-end specs.** `script-library.spec.ts`: arm an entry through the fake agent and check row, tab and
   run output; Show Script Library with valid, shadowed and invalid rows. [4, 6]
 - [ ] **14. Real-agent check.** With a real Claude and a real Codex session and one saved entry, ask for the task the
   entry does and confirm the agent arms the entry; ask to keep a new script and confirm it asks before writing. Record

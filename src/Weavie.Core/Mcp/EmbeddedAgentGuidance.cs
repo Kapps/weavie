@@ -146,15 +146,15 @@ public static class EmbeddedAgentGuidance {
 
 	// One line per armable entry, as the library is when these instructions are written; a folder that can't be read says so.
 	private static string LibraryIndex(ScriptLibrary library) {
-		const string Heading = "\n\n## Script library\n";
+		const string heading = "\n\n## Script library\n";
 		List<string> lines;
 		try {
 			lines = [.. ScriptLibrary.Armable(library.List()).Select(entry => $"- {entry.Name}: {entry.Header.Description}")];
 		} catch (ScriptException ex) {
-			return $"{Heading}{ex.Message}";
+			return $"{heading}{ex.Message}";
 		}
 		return lines.Count == 0 ? ""
-			: $"{Heading}The entries saved when these instructions were written; `mcp__weavie__listLibraryScripts` lists them now.\n{string.Join('\n', lines)}";
+			: $"{heading}The entries saved when these instructions were written; `mcp__weavie__listLibraryScripts` lists them now.\n{string.Join('\n', lines)}";
 	}
 
 	private static string WithRuntime(string instructions, HostRuntimeInfo runtime, ScriptLibrary library) {

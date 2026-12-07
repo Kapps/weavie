@@ -74,6 +74,14 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 	public void ABuiltInWorkflowRaisesNoWarning(string id) =>
 		Assert.Empty(TestWorkflows.Catalog(_dir.Combine("worktree"), _dir.Combine("personal")).Validate(id));
 
+	[Fact]
+	public void BothBuiltInsWatchThePullRequestWithTheSameLibraryScript() {
+		string[] prompts = [.. new[] { "basic-task", "spec-driven" }
+			.Select(id => Definition(id).All.Single(stage => stage.Id == "watch").Run!.Prompt!.Source)];
+		Assert.Contains("`watch-pr` entry", prompts[0], StringComparison.Ordinal);
+		Assert.Equal(prompts[0], prompts[1]);
+	}
+
 	[Theory]
 	[InlineData("basic-task")]
 	[InlineData("spec-driven")]

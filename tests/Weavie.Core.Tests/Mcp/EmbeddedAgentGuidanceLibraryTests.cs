@@ -40,7 +40,8 @@ public sealed class EmbeddedAgentGuidanceLibraryTests : IDisposable {
 
 		Assert.DoesNotContain("## Script library", text, StringComparison.Ordinal);
 		Assert.Contains("check\nthe library with `mcp__weavie__listLibraryScripts`", text, StringComparison.Ordinal);
-		Assert.Contains("offer to save the fix to that entry", text, StringComparison.Ordinal);
+		Assert.Contains("save it to the personal library without asking", text, StringComparison.Ordinal);
+		Assert.Contains("repository library only when the user asks", text, StringComparison.Ordinal);
 	}
 
 	[Fact]

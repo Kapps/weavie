@@ -116,9 +116,10 @@ public static class EmbeddedAgentGuidance {
 
 		Weavie keeps a script library: saved scripts any session can arm by name. Before writing a script to arm, check
 		the library with `mcp__weavie__listLibraryScripts` and arm an entry that fits through `armScript`'s `library` and
-		`parameters`. When the user asks to keep a script for reuse, or a script you armed would be worth reusing, ask
-		the user in one question whether to save it to the library and whether as personal or repository; save it only
-		on a yes. After fixing a script armed from a library entry, offer to save the fix to that entry.
+		`parameters`. When a script you armed would be worth reusing, save it to the personal library without asking,
+		changing an existing entry rather than adding a variant of it, and tell the user what you saved. Save to the
+		repository library only when the user asks. After fixing a script armed from a personal entry, save the fix to
+		that entry and say so; for a repository entry, offer to.
 
 		When you reference a file in your replies, write its path relative to the repository root with the line
 		number (e.g. `src/web/src/editor/preview/preview.css:22`), never a bare filename. Weavie turns

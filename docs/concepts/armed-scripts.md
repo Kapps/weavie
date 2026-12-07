@@ -62,7 +62,7 @@ script's files in any language. At most 64 files and 256 KB, with no symbolic li
 
 `ScriptLibrary` reads both folders at each call; an invalid entry is listed with its error and refused at arm.
 `listLibraryScripts` lists them, and each conversation's instructions name the valid entries as they were when it
-began (terminal Claude: when `claude` was launched), with guidance to check the library first and to ask, naming the scope, before saving one. The agent writes
+began (terminal Claude: when `claude` was launched), with guidance to check the library first, to save a reusable script to the personal library unasked, and to save to the repository only when asked. The agent writes
 entries with its own file tools; Show Script Library opens one's `SCRIPT.md`.
 
 `armScript` with `library` and `parameters` arms an entry: its header supplies the description and schedule unless the

@@ -85,9 +85,11 @@ list). A library folder that can't be read is named in that part in place of the
 
 **3.2 The guidance.** The instructions always say, with or without entries:
 - before writing a script to arm, check the library with `listLibraryScripts` and arm an entry that fits;
-- when the user asks to keep a script for reuse, or a script the agent armed would be worth reusing, ask the user
-  whether to save it and whether as personal or repository, in one question, and save only on a yes;
-- after fixing a script armed from an entry, offer to save the fix to that entry.
+- when a script the agent armed would be worth reusing, save it to the personal library without asking, changing an
+  existing entry rather than adding a variant, and tell the user what was saved;
+- save to the repository library only when the user asks;
+- after fixing a script armed from a personal entry, save the fix to that entry and say so; for a repository entry,
+  offer to.
 
 **3.3 `armScript`'s description** says an entry is armed with `library` and `parameters`, and to check the library
 first.
@@ -166,8 +168,8 @@ Acceptance:
 
 ## 5. Saving
 
-There is no save tool. After the user's yes (3.2), the agent writes the entry's folder with its normal edit tools,
-into the `personal` or `repository` folder `listLibraryScripts` gives. A repository entry is an ordinary uncommitted
+There is no save tool and no confirmation for a personal save (3.2): the agent writes the entry's folder with its
+normal edit tools, into the `personal` folder `listLibraryScripts` gives, or the `repository` folder when the user asked. A repository entry is an ordinary uncommitted
 file in the session's worktree. Changing an entry is an ordinary file edit.
 
 Acceptance: an entry written by hand into either folder is listed and armable with no other step.

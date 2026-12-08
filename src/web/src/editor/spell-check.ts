@@ -1,10 +1,9 @@
-import { registerSessionFeature } from "../bridge";
+import { backendPhase, onBackendPhase, registerSessionFeature } from "../bridge";
 import { formatKey } from "../commands/keybindings";
 import { findCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { currentEditorOptions, onEditorOptionsChanged } from "../editor-options";
 import { isCancellation } from "../lsp/lsp-errors";
-import { LinkDroppedError } from "../messaging/message-bus";
 import { notify } from "../notify/notify";
 import { monaco } from "./monaco-setup";
 import { SESSION_FILE_SCHEME, sessionForUri } from "./session-uri-owner";
@@ -61,6 +60,11 @@ export function createSpellCheck(editor: monaco.editor.IStandaloneCodeEditor): S
     if (session === undefined) {
       return;
     }
+    // A check needs its link: the connection notice reports the outage and coming back online checks again.
+    const offline = (): boolean => backendPhase(session.connection.id) !== "online";
+    if (offline()) {
+      return;
+    }
     const pending = new AbortController();
     request = pending;
     const version = model.getVersionId();
@@ -96,12 +100,7 @@ export function createSpellCheck(editor: monaco.editor.IStandaloneCodeEditor): S
       }
       setWords(result);
     } catch (error) {
-      // A dropped link is the connection notice's to report; the reconnect checks again.
-      if (
-        !pending.signal.aborted &&
-        !isCancellation(error) &&
-        !(error instanceof LinkDroppedError)
-      ) {
+      if (!pending.signal.aborted && !isCancellation(error) && !offline()) {
         notify("error", `Spell check failed: ${String(error)}`, "spell-check");
       }
     }
@@ -172,19 +171,23 @@ export function createSpellCheck(editor: monaco.editor.IStandaloneCodeEditor): S
     editor.onDidLayoutChange(schedule),
   ];
   const offOptions = onEditorOptionsChanged(invalidate);
-  const offSessions = registerSessionFeature((session) => {
-    const whenShown = (action: () => void) => (): void => {
+  const offSessions = registerSessionFeature((session) =>
+    session.feature("spelling").on("changed", () => {
       const model = editor.getModel();
       if (model !== null && sessionForUri(model.uri) === session) {
-        action();
+        invalidate();
       }
-    };
-    const offChanged = session.feature("spelling").on("changed", whenShown(invalidate));
-    const offHello = session.connection.onHello(whenShown(schedule));
-    return () => {
-      offChanged();
-      offHello();
-    };
+    }),
+  );
+  const offPhase = onBackendPhase((backendId, phase) => {
+    const model = editor.getModel();
+    if (
+      phase === "online" &&
+      model !== null &&
+      sessionForUri(model.uri)?.connection.id === backendId
+    ) {
+      schedule();
+    }
   });
   schedule();
 
@@ -201,6 +204,7 @@ export function createSpellCheck(editor: monaco.editor.IStandaloneCodeEditor): S
       tokensSource.dispose();
       offOptions();
       offSessions();
+      offPhase();
       decorations.clear();
     },
   };

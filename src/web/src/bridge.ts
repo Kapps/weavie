@@ -9,7 +9,6 @@ import {
   type HostHello,
   homeHello,
 } from "./messaging/host-connection";
-import { LinkDroppedError } from "./messaging/message-bus";
 import { parseEnvelope } from "./messaging/message-envelope";
 import { PAGE_EPOCH } from "./messaging/page-epoch";
 import type {
@@ -923,7 +922,7 @@ class WebSocketTransport implements BridgeTransport {
         // Deferred so the caller's own failure lands before its other requests are rejected.
         queueMicrotask(() => this.lose(attempt, "found closed"));
       }
-      throw new LinkDroppedError(`${this.label} is not connected.`);
+      throw new Error(`${this.label} is not connected.`);
     }
     socket.send(encodeWebSocketMessage(json));
   }

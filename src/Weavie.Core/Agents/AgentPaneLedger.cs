@@ -28,6 +28,10 @@ public sealed class AgentPaneLedger {
 		return ledger;
 	}
 
+	/// <summary>Whether the transcript records delivery of this client submission.</summary>
+	public bool HasSubmission(string id) => _messages.Exists(row =>
+		row.ItemId == id && row.Type is "user-message" or "user-command" or "user-steer");
+
 	/// <summary>The number of rows.</summary>
 	public int Count => _messages.Count;
 

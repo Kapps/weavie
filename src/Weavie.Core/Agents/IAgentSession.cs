@@ -44,9 +44,6 @@ public interface IStructuredAgentSession : IAgentSession {
 	/// <summary>Submits text and its exact staged attachments to the current provider thread.</summary>
 	void Submit(AgentTurnSubmission submission);
 
-	/// <summary>Places text in the provider's compose surface without submitting it.</summary>
-	void PrefillPrompt(string prompt);
-
 	/// <summary>Adds a host line to the primary transcript.</summary>
 	void Notice(string text);
 

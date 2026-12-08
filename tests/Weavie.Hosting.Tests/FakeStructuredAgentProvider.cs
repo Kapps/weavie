@@ -261,9 +261,6 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 			HistoryCut?.Invoke(null);
 		}
 
-		public void PrefillPrompt(string prompt) {
-		}
-
 		public void Notice(string text) => Emit(new AgentPaneMessage { Type = "notice", ProviderId = "structured", Text = text });
 
 		public void Interrupt() {

@@ -189,6 +189,8 @@ public sealed partial class HostSession {
 			PublishAttachmentState(message.Id, "removed", string.Empty);
 			return Task.CompletedTask;
 		});
+		messages.Handle("submissionAccepted", MessageActivity.ActionFailed("Checking prompt delivery"), WireJson.Default.String, WireJson.Default.Boolean,
+			(id, _) => Task.FromResult(AgentAttachments.Accepted(id) || Agent.Output.HasSubmission(id)));
 		messages.Handle("submit", MessageActivity.ActionFailed("Sending your prompt to the agent"), WireJson.Default.AgentSubmitMessage, (message, _) => {
 			HandleAgentSubmit(message, inputFrozen, submission => {
 				var agent = Agent.Structured

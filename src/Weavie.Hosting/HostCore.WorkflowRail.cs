@@ -1,14 +1,36 @@
+using Weavie.Workflows;
+
 namespace Weavie.Hosting;
 
 // A session's workflow run keeps a row for itself and one per visit in the session's own conversation; see
 // docs/specs/workflow-run-rail/requirements.md (R3).
 public sealed partial class HostCore {
-	// Leaves the thread that raised Changed under the runner's lock, since recording waits on the agent's, whose holder may
-	// wait on the runner; the gate keeps records in order, each reading the run as it then stands.
-	private static void PublishRail(HostSession session, Lock gate) => _ = session.Background.Run(async _ => {
-		await Task.Yield();
-		lock (gate) {
-			if (session.Agent.WorkflowRail is { } rail && session.Workflow.Current is { } run) rail.RecordWorkflow(run);
+	// Notes each run as a change leaves it, so a run another replaced (a handoff) is still recorded as it ended. Recording
+	// leaves the thread that raised Changed under the runner's lock, since it waits on the agent's, whose holder may wait on
+	// the runner; the gate keeps records in order, each run recorded as it last stood.
+	private sealed class WorkflowRailPublisher(HostSession session) {
+		private readonly Lock _gate = new();
+		private readonly List<WorkflowRun> _pending = [];
+
+		public void Publish() {
+			if (session.Workflow.Current is not { } run) return;
+			lock (_pending) {
+				int at = _pending.FindIndex(noted => noted.Id == run.Id);
+				if (at >= 0) _pending[at] = run;
+				else _pending.Add(run);
+			}
+			_ = session.Background.Run(async _ => {
+				await Task.Yield();
+				lock (_gate) {
+					WorkflowRun[] runs;
+					lock (_pending) {
+						runs = [.. _pending];
+						_pending.Clear();
+					}
+					if (session.Agent.WorkflowRail is not { } rail) return;
+					foreach (var noted in runs) rail.RecordWorkflow(noted);
+				}
+			});
 		}
-	});
+	}
 }

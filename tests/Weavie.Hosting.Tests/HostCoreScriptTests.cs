@@ -72,6 +72,24 @@ public sealed class HostCoreScriptTests {
 	}
 
 	[Fact]
+	public async Task AnOpenStageReadsWatchingWhileAScriptIsLive() {
+		await using var host = await HostCoreWorkflowTests.StartAsync(new DecisionStub("yes", 0.9));
+		var session = await StartAsync(host, "watch");
+		Assert.True((await host.InvokeCommandAsync("watch", CoreCommands.WorkflowRun, new { workflow = "flow" }, CancellationToken.None)).Ok);
+		await WaitForEchoAsync(host, session, "write the draft");
+		session.Status.Observe(new AgentPromptSubmitted(null, "write the draft"));
+		session.Status.Observe(new AgentTurnStopped(false));
+		await WaitForRunLineAsync(host, session, line => line?.GetProperty("state").GetString() == "waitingOnYou");
+
+		var script = await ArmAsync(session, "poll", "exit 0", 60);
+		await WaitForRunLineAsync(host, session, line => line?.GetProperty("state").GetString() == "watching");
+		Assert.Equal(SessionStatus.Idle, session.Status.Status);
+
+		Assert.True(await session.Scripts.StopAsync(script.Id, CancellationToken.None));
+		await WaitForRunLineAsync(host, session, line => line?.GetProperty("state").GetString() == "waitingOnYou");
+	}
+
+	[Fact]
 	public async Task UnloadRefusesListingLiveScriptsThenPausesThemWhenAsked() {
 		await using var host = await TestHost.StartAsync();
 		var session = await StartAsync(host, "paused");

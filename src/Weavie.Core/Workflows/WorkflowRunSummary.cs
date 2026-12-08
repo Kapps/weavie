@@ -17,7 +17,7 @@ public enum WorkflowRunState {
 	/// <summary>A decision waits for the user's answer.</summary>
 	NeedsAnswer,
 
-	/// <summary>The stage is open and the agent has background work pending.</summary>
+	/// <summary>The stage is open and the agent rests on pending background work or a live armed script.</summary>
 	Watching,
 
 	/// <summary>A decision is being made.</summary>
@@ -50,8 +50,11 @@ public sealed record WorkflowRunSummary {
 	/// <summary>Why the run paused, or the question awaiting the user (with why the model didn't answer it); otherwise empty.</summary>
 	public required string Reason { get; init; }
 
-	/// <summary>The summary of <paramref name="run"/> in a session whose agent is <paramref name="status"/>.</summary>
-	public static WorkflowRunSummary? From(WorkflowRun? run, SessionStatus status) {
+	/// <summary>
+	/// The summary of <paramref name="run"/> in a session whose agent is <paramref name="status"/>;
+	/// <paramref name="scriptLive"/> says an armed script of the session still runs and can wake the agent.
+	/// </summary>
+	public static WorkflowRunSummary? From(WorkflowRun? run, SessionStatus status, bool scriptLive) {
 		if (run is null || run.IsFinished) {
 			return null;
 		}
@@ -61,6 +64,7 @@ public sealed record WorkflowRunSummary {
 			WorkflowPhase.Deciding => WorkflowRunState.Deciding,
 			WorkflowPhase.Paused => WorkflowRunState.Paused,
 			_ => status switch {
+				SessionStatus.Idle when scriptLive => WorkflowRunState.Watching,
 				SessionStatus.Idle or SessionStatus.NeedsInput => WorkflowRunState.WaitingOnYou,
 				SessionStatus.Waiting => WorkflowRunState.Watching,
 				SessionStatus.Error => WorkflowRunState.Stalled,

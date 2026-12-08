@@ -4,7 +4,7 @@ public sealed partial class WorkflowCatalog {
 	// One workflow file's text, or why it couldn't be read.
 	private sealed record WorkflowSource(string Id, WorkflowScope Scope, string Path, string? Text, string? Error, WorkflowScope? ShadowedBy);
 
-	// Reads each source once, checking every handoff against the workflow it names, which is read first; a handoff back
+	// Reads each source once, checking every continuation against the workflow it names, which is read first; a continuation back
 	// into the chain being read is a loop.
 	private sealed class ChainReader(IReadOnlyList<WorkflowSource> sources) {
 		private readonly Dictionary<string, WorkflowCatalogEntry> _read = new(StringComparer.Ordinal);
@@ -17,7 +17,7 @@ public sealed partial class WorkflowCatalog {
 				return new(null, $"no workflow \"{id}\" exists");
 			}
 			if (_chain.IndexOf(source) is >= 0 and int at) {
-				return new(null, $"the handoffs loop: {string.Join(" → ", _chain.Skip(at).Select(s => s.Id).Append(id))}");
+				return new(null, $"the continuations loop: {string.Join(" → ", _chain.Skip(at).Select(s => s.Id).Append(id))}");
 			}
 			var entry = Entry(source);
 			return entry.Definition is { } definition ? new(definition, null) : new(null, $"workflow \"{id}\" is invalid: {entry.Error}");

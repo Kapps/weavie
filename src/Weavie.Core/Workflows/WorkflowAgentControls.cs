@@ -13,7 +13,7 @@ public static class WorkflowAgentControls {
 	private const string ModeCategory = "mode";
 
 	/// <summary>
-	/// Why a session of <paramref name="provider"/> can't run <paramref name="definition"/> or a workflow its handoffs lead to, with their roles filled by
+	/// Why a session of <paramref name="provider"/> can't run <paramref name="definition"/> or a workflow its continuations lead to, with their roles filled by
 	/// <paramref name="roles"/>, or <see langword="null"/>; a role <paramref name="roles"/> doesn't fill is the resolver's
 	/// to word. With <paramref name="axes"/> (null while the controls aren't ready) it also checks the model, and the
 	/// options whose model is the current one; the rest are checked when their stage opens.
@@ -75,7 +75,7 @@ public static class WorkflowAgentControls {
 	/// <summary>The line by a role's picker when its saved model is gone.</summary>
 	public static string Stale(string missingModel) => $"The saved model \"{missingModel}\" is no longer offered.";
 
-	// A stage for refusals, with its workflow when it belongs to one the run hands off to; stage ids are unique per file only.
+	// A stage for refusals, with its workflow when it belongs to one the run continues in; stage ids are unique per file only.
 	private static string Named(WorkflowDefinition definition, WorkflowDefinition owner, string stage) =>
 		owner == definition ? $"Stage \"{stage}\"" : $"Stage \"{stage}\" of workflow {owner.Id}";
 

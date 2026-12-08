@@ -27,36 +27,38 @@ public sealed class WorkflowTreeSemanticsTests {
 	[InlineData("  - id: g\n    stages: [{ id: c, context: fresh, run: { prompt: p } }]\n  - id: z\n    context: { reuse: c }\n    run: { prompt: p }", "stages[1].context.reuse", "\"c\" is not a stage beside \"z\"")]
 	[InlineData("  - id: l\n    run: { prompt: p }\n    outputs: { items: list }\n  - id: r\n    foreach: \"{{l.items}}\"\n    context: fresh\n    run: { prompt: p }\n  - id: z\n    context: { reuse: r }\n    run: { prompt: p }", "stages[2].context.reuse", "opens a conversation per entry")]
 	[InlineData("  - id: g\n    stages: [{ id: c, run: { prompt: p }, outputs: { n: text } }]\n    if: \"{{c.n}}?\"", "stages[0].if", "{{c.n}} is set inside stage \"g\"; only its outputs and then read it")]
-	[InlineData("  - id: h\n    workflow: next\n    run: { prompt: p }", "stages[0]", "a stage has exactly one of run, stages, or workflow")]
-	[InlineData("  - id: c\n    run: { prompt: p }\n    args: { pr: x }", "stages[0].args", "args applies only to a stage with workflow")]
-	[InlineData("  - id: h\n    workflow: next\n    role: builder", "stages[0].role", "a stage with workflow hands the run off; it takes no role")]
-	[InlineData("  - id: h\n    workflow: next\n    context: fresh", "stages[0].context", "it takes no context")]
-	[InlineData("  - id: h\n    workflow: next\n    agent: a", "stages[0].agent", "it takes no agent")]
-	[InlineData("  - id: h\n    workflow: next\n    outputs: { pr: pr }", "stages[0].outputs", "it takes no outputs")]
-	[InlineData("  - id: h\n    workflow: next\n    then: done", "stages[0].then", "it takes no then")]
-	[InlineData("  - id: l\n    run: { prompt: p }\n    outputs: { items: list }\n  - id: h\n    foreach: \"{{l.items}}\"\n    workflow: next", "stages[1].foreach", "it takes no foreach")]
-	[InlineData("  - id: g\n    stages: [{ id: h, workflow: next }]", "stages[0].stages[0].workflow", "sits in the top-level stages")]
-	[InlineData("  - id: h\n    workflow: Next", "stages[0].workflow", "lowercase words joined by hyphens")]
-	[InlineData("  - id: h\n    workflow: next\n    args: { pr: \"{{c.pr}}\" }", "stages[0].args.pr", "{{c.pr}} names no output declared by a stage \"c\"")]
-	[InlineData("  - id: g\n    stages: [{ id: c, run: { prompt: p }, outputs: { pr: pr } }]\n  - id: h\n    workflow: next\n    args: { pr: \"{{c.pr}}\" }", "stages[1].args.pr", "{{c.pr}} is inside stage \"g\"")]
+	[InlineData("  - id: h\n    workflow: { id: next }\n    run: { prompt: p }", "stages[0]", "a stage has exactly one of run, stages, or workflow")]
+	[InlineData("  - id: h\n    workflow: next", "stages[0].workflow", "expected a mapping")]
+	[InlineData("  - id: h\n    workflow: { args: { pr: x } }", "stages[0].workflow", "missing required key \"id\"")]
+	[InlineData("  - id: h\n    workflow: { id: next }\n    args: { pr: x }", "stages[0].args", "unknown key \"args\"")]
+	[InlineData("  - id: h\n    workflow: { id: next }\n    role: builder", "stages[0].role", "a stage with workflow continues the run in that workflow; it takes no role")]
+	[InlineData("  - id: h\n    workflow: { id: next }\n    context: fresh", "stages[0].context", "it takes no context")]
+	[InlineData("  - id: h\n    workflow: { id: next }\n    agent: a", "stages[0].agent", "it takes no agent")]
+	[InlineData("  - id: h\n    workflow: { id: next }\n    outputs: { pr: pr }", "stages[0].outputs", "it takes no outputs")]
+	[InlineData("  - id: h\n    workflow: { id: next }\n    then: done", "stages[0].then", "it takes no then")]
+	[InlineData("  - id: l\n    run: { prompt: p }\n    outputs: { items: list }\n  - id: h\n    foreach: \"{{l.items}}\"\n    workflow: { id: next }", "stages[1].foreach", "it takes no foreach")]
+	[InlineData("  - id: g\n    stages: [{ id: h, workflow: { id: next } }]", "stages[0].stages[0].workflow", "sits in the top-level stages")]
+	[InlineData("  - id: h\n    workflow: { id: Next }", "stages[0].workflow.id", "lowercase words joined by hyphens")]
+	[InlineData("  - id: h\n    workflow: { id: next, args: { pr: \"{{c.pr}}\" } }", "stages[0].workflow.args.pr", "{{c.pr}} names no output declared by a stage \"c\"")]
+	[InlineData("  - id: g\n    stages: [{ id: c, run: { prompt: p }, outputs: { pr: pr } }]\n  - id: h\n    workflow: { id: next, args: { pr: \"{{c.pr}}\" } }", "stages[1].workflow.args.pr", "{{c.pr}} is inside stage \"g\"")]
 	public void ReportsEachTreeRuleAtItsField(string stages, string path, string message) =>
 		Assert.Contains(Errors(stages), d => d.Path == path && d.Message.Contains(message, StringComparison.Ordinal));
 
 	[Fact]
-	public void AHandoffStageReadsItsWorkflowArgsAndIf() {
+	public void AContinuationStageReadsItsWorkflowArgsAndIf() {
 		var read = WorkflowReader.Read(Document(
-			"  - id: c\n    run: { prompt: p }\n    outputs: { pr: pr }\n  - id: h\n    if: \"ship it?\"\n    workflow: next\n    args: { pr: \"{{c.pr}}\", note: \"for {{run.prompt}}\" }"), "x");
-		var handoff = read.Definition!.Stage("h").Handoff!;
-		Assert.Equal("next", handoff.Workflow);
-		Assert.Equal(["{{c.pr}}", "for {{run.prompt}}"], handoff.Args.Values.Select(arg => arg.Source));
+			"  - id: c\n    run: { prompt: p }\n    outputs: { pr: pr }\n  - id: h\n    if: \"ship it?\"\n    workflow: { id: next, args: { pr: \"{{c.pr}}\", note: \"for {{run.prompt}}\" } }"), "x");
+		var continuation = read.Definition!.Stage("h").Continuation!;
+		Assert.Equal("next", continuation.Workflow);
+		Assert.Equal(["{{c.pr}}", "for {{run.prompt}}"], continuation.Args.Values.Select(arg => arg.Source));
 		Assert.NotNull(read.Definition.Stage("h").If);
 		Assert.True(read.Definition.UsesPrompt);
-		Assert.Null(read.Definition.Stage("c").Handoff);
+		Assert.Null(read.Definition.Stage("c").Continuation);
 	}
 
 	[Fact]
-	public void AHandoffStageStillRejectsInAndWait() =>
-		Assert.Contains(Errors("  - id: h\n    workflow: next\n    in: here\n    wait: done"), d => d.Path == "stages[0].in");
+	public void AContinuationStageStillRejectsInAndWait() =>
+		Assert.Contains(Errors("  - id: h\n    workflow: { id: next }\n    in: here\n    wait: done"), d => d.Path == "stages[0].in");
 
 	[Fact]
 	public void AReuseNamingNoSiblingIsReportedEvenWhereAnAgentAsksForItsConversation() {

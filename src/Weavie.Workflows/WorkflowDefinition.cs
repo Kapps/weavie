@@ -25,11 +25,11 @@ public sealed record WorkflowDefinition {
 	/// <summary>The exact file text this definition was read from.</summary>
 	public required string SourceText { get; init; }
 
-	/// <summary>The workflows its handoffs name, as the catalog read them; empty when read on its own.</summary>
-	public required IReadOnlyList<WorkflowDefinition> Handoffs { get; init; }
+	/// <summary>The workflows its continuations name, as the catalog read them; empty when read on its own.</summary>
+	public required IReadOnlyList<WorkflowDefinition> Continuations { get; init; }
 
-	/// <summary>This workflow, then every workflow its handoffs lead to, each once.</summary>
-	public IReadOnlyList<WorkflowDefinition> Chain => [.. Handoffs.SelectMany(handoff => handoff.Chain).Prepend(this).Distinct()];
+	/// <summary>This workflow, then every workflow its continuations lead to, each once.</summary>
+	public IReadOnlyList<WorkflowDefinition> Chain => [.. Continuations.SelectMany(continuation => continuation.Chain).Prepend(this).Distinct()];
 
 	/// <summary>Every stage at any depth, each before the stages it holds.</summary>
 	public IEnumerable<WorkflowStage> All => Walk(Stages);
@@ -39,7 +39,7 @@ public sealed record WorkflowDefinition {
 
 	private bool ReadsPrompt => All
 		.SelectMany(stage => new[] { stage.Run?.Prompt, stage.Run?.Args, stage.If?.Ask, (stage.Then as WorkflowThen.Decide)?.Question.Ask }
-			.Concat(stage.Handoff?.Args.Values ?? []))
+			.Concat(stage.Continuation?.Args.Values ?? []))
 		.Append(Summary)
 		.Any(template => template?.References.Any(reference => reference.IsPrompt) == true);
 
@@ -214,8 +214,8 @@ public sealed record WorkflowStage {
 	/// <summary>The stages it holds, in file order; empty for a stage with work.</summary>
 	public required IReadOnlyList<WorkflowStage> Stages { get; init; }
 
-	/// <summary>The workflow this stage hands off to, or <see langword="null"/> for a stage with work or stages.</summary>
-	public required WorkflowHandoff? Handoff { get; init; }
+	/// <summary>The workflow the run continues in at this stage, or <see langword="null"/> for a stage with work or stages.</summary>
+	public required WorkflowContinuation? Continuation { get; init; }
 
 	/// <summary>The typed values the stage has when it completes.</summary>
 	public required IReadOnlyList<WorkflowOutputSpec> Outputs { get; init; }
@@ -245,8 +245,8 @@ public sealed record WorkflowWork {
 	public required WorkflowTemplate? Args { get; init; }
 }
 
-/// <summary>A handoff: the workflow that replaces the run, and its inputs.</summary>
-public sealed record WorkflowHandoff {
+/// <summary>A continuation: the workflow that replaces the run, and its inputs.</summary>
+public sealed record WorkflowContinuation {
 	/// <summary>The id of the workflow to start.</summary>
 	public required string Workflow { get; init; }
 

@@ -2,14 +2,14 @@ using System.Text.Json;
 
 namespace Weavie.Workflows;
 
-// A handoff stage stays open while its owner starts the workflow it names; only then does this run end.
+// A continuation stage stays open while its owner starts the workflow it names; only then does this run end.
 internal sealed partial class WorkflowTransitions {
-	private WorkflowStep HandOff(WorkflowRun run, WorkflowFrame frame, WorkflowStage stage) {
+	private WorkflowStep ContinueIn(WorkflowRun run, WorkflowFrame frame, WorkflowStage stage) {
 		run = run with { Frame = frame.Id, Stage = stage.Id, Phase = WorkflowPhase.Open, Decision = null, Asked = null, Attempts = 0, Kickoff = null };
 		var buffer = new System.Buffers.ArrayBufferWriter<byte>();
 		using (var writer = new Utf8JsonWriter(buffer)) {
 			writer.WriteStartObject();
-			foreach (var (name, template) in stage.Handoff!.Args) {
+			foreach (var (name, template) in stage.Continuation!.Args) {
 				if (!TryArg(run, template, out var value, out string missing)) return Pause(run, missing);
 				writer.WritePropertyName(name);
 				if (value.Text is { } text) {
@@ -24,7 +24,7 @@ internal sealed partial class WorkflowTransitions {
 		}
 		using var inputs = JsonDocument.Parse(buffer.WrittenMemory);
 		// Reports owed to main would otherwise go with this run, so they travel with the user's feedback.
-		return new(run, [new WorkflowEffect.HandOff(stage.Handoff.Workflow, inputs.RootElement.Clone(), Join(OwedTo(run, null), run.Note))]);
+		return new(run, [new WorkflowEffect.ContinueIn(stage.Continuation.Workflow, inputs.RootElement.Clone(), Join(OwedTo(run, null), run.Note))]);
 	}
 
 	// An arg that is one reference passes that value as it is; any other is its rendered text.
@@ -41,12 +41,12 @@ internal sealed partial class WorkflowTransitions {
 		return rendered;
 	}
 
-	/// <summary>The workflow the open handoff stage names has started, so this run ends as done with no closing summary.</summary>
-	public WorkflowStep HandedOff(WorkflowRun run) {
-		Require(run, WorkflowPhase.Open, "hand off");
+	/// <summary>The workflow the open continuation stage names has started, so this run ends as done with no closing summary.</summary>
+	public WorkflowStep ContinuedIn(WorkflowRun run) {
+		Require(run, WorkflowPhase.Open, "continue from");
 		var stage = definition.Stage(run.Stage);
-		var handoff = stage.Handoff ?? throw new WorkflowException($"Stage \"{stage.Id}\" of run {run.Id} hands off to no workflow.");
-		run = Completed(run, stage, entry: false, $"handed off to {handoff.Workflow}");
+		var continuation = stage.Continuation ?? throw new WorkflowException($"Stage \"{stage.Id}\" of run {run.Id} continues in no workflow.");
+		run = Completed(run, stage, entry: false, $"continued in {continuation.Workflow}");
 		return new(run with { Phase = WorkflowPhase.Done, Note = "", Kickoff = null }, []);
 	}
 }

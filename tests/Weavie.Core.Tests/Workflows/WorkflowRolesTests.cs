@@ -146,10 +146,10 @@ public sealed class WorkflowRolesTests : IDisposable {
 	}
 
 	[Fact]
-	public void AWorkflowAsksForTheRolesOfEveryWorkflowItHandsOffTo() {
+	public void AWorkflowAsksForTheRolesOfEveryWorkflowItContinuesIn() {
 		_dir.WriteFile("repository/review.yaml", "id: review\ndescription: d\nstages:\n  - id: r\n    role: reviewer\n    run: { prompt: Review. }\n");
 		_dir.WriteFile("repository/task.yaml",
-			"id: task\ndescription: d\nstages:\n  - id: a\n    role: builder\n    run: { prompt: Build. }\n  - id: h\n    workflow: review\n");
+			"id: task\ndescription: d\nstages:\n  - id: a\n    role: builder\n    run: { prompt: Build. }\n  - id: h\n    workflow: { id: review }\n");
 		var task = new WorkflowCatalog(_dir.Path, _dir.Combine("personal"), _dir.Combine("repository"))
 			.List().Single(entry => entry.Id == "task").Definition!;
 		Assert.Equal(["builder", "reviewer"], task.Roles);

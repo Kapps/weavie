@@ -17,13 +17,12 @@ public sealed partial class WorkflowRunnerTests {
 		      by: user
 		      choices: { ship: watch, stop: done }
 		  - id: watch
-		    workflow: watch
-		    args: { pr: "{{change.pr}}" }
+		    workflow: { id: watch, args: { pr: "{{change.pr}}" } }
 		""";
 
 	private const string Watch = "id: watch\ndescription: d\ninputs: { pr: pr }\nstages:\n  - id: w\n    run: { prompt: \"watch {{inputs.pr}}\" }\n";
 
-	private WorkflowRunner HandingOff(List<WorkflowRun> seen) {
+	private WorkflowRunner Continuing(List<WorkflowRun> seen) {
 		_dir.WriteFile("worktree/.weavie/workflows/task.yaml", TaskFlow);
 		_dir.WriteFile("worktree/.weavie/workflows/watch.yaml", Watch);
 		var runner = Runner();
@@ -37,9 +36,9 @@ public sealed partial class WorkflowRunnerTests {
 	}
 
 	[Fact]
-	public async Task AHandoffEndsTheRunAndStartsTheNamedWorkflowWithItsDocumentsAndFeedback() {
+	public async Task AContinuationEndsTheRunAndStartsTheNamedWorkflowWithItsDocumentsAndFeedback() {
 		List<WorkflowRun> seen = [];
-		using var runner = HandingOff(seen);
+		using var runner = Continuing(seen);
 		var first = runner.Start("task", Json("{}"));
 		Ship(runner, "keep it small");
 		await WaitFor(() => runner.Current!.WorkflowId == "watch");
@@ -52,14 +51,14 @@ public sealed partial class WorkflowRunnerTests {
 		Assert.EndsWith($"watch {Pr}", _port.Kickoffs[^1], StringComparison.Ordinal);
 		var ended = seen.Last(run => run.Id == first.Id);
 		Assert.Equal(WorkflowPhase.Done, ended.Phase);
-		Assert.Equal("handed off to watch", ended.Visits[^1].Summary);
+		Assert.Equal("continued in watch", ended.Visits[^1].Summary);
 		Assert.Empty(_port.Notices);
 		Assert.Equal(second.Id, WorkflowRunDocument.Read(_store.Text)!.Id);
 	}
 
 	[Fact]
-	public async Task TheHandedOffRunKeepsThePromptButNeverShowsItAsTheSessionsOpeningPrompt() {
-		using var runner = HandingOff([]);
+	public async Task TheContinuedInRunKeepsThePromptButNeverShowsItAsTheSessionsOpeningPrompt() {
+		using var runner = Continuing([]);
 		runner.Start(runner.Prepare("task", Json("{}"), null, new WorkflowStartPrompt("ship the tab strip", []) { OpensSession = true }));
 		Ship(runner, "");
 		await WaitFor(() => runner.Current!.WorkflowId == "watch");
@@ -67,8 +66,8 @@ public sealed partial class WorkflowRunnerTests {
 	}
 
 	[Fact]
-	public async Task AHandoffWhoseSaveFailsPausesInMemoryAndResumeHandsOffOnceStorageWorks() {
-		using var runner = HandingOff([]);
+	public async Task AContinuationWhoseSaveFailsPausesInMemoryAndResumeContinuesOnceStorageWorks() {
+		using var runner = Continuing([]);
 		runner.Start("task", Json("{}"));
 		_store.FailWhen = run => run?.WorkflowId == "watch";
 		Ship(runner, "");
@@ -83,14 +82,14 @@ public sealed partial class WorkflowRunnerTests {
 	}
 
 	[Fact]
-	public async Task WhileAHandoffIsPreparedTheStageBlockSaysToWaitAndAJumpAwayDropsIt() {
-		using var runner = HandingOff([]);
+	public async Task WhileAContinuationIsPreparedTheStageBlockSaysToWaitAndAJumpAwayDropsIt() {
+		using var runner = Continuing([]);
 		var first = runner.Start("task", Json("{}"));
 		_port.RefusalStarted = new();
 		_port.Release = new();
 		Ship(runner, "");
 		await _port.RefusalStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
-		Assert.Contains("handing the run off to workflow \"watch\"; wait for its next message", runner.StageBlock(), StringComparison.Ordinal);
+		Assert.Contains("continuing the run in workflow \"watch\"; wait for its next message", runner.StageBlock(), StringComparison.Ordinal);
 
 		runner.Jump(first.Id, "change");
 		_port.Release.SetResult();
@@ -104,14 +103,14 @@ public sealed partial class WorkflowRunnerTests {
 	}
 
 	[Fact]
-	public async Task AHandoffThatCantStartPausesAtItsStageAndResumeHandsOff() {
-		using var runner = HandingOff([]);
+	public async Task AContinuationThatCantStartPausesAtItsStageAndResumeContinuesIn() {
+		using var runner = Continuing([]);
 		runner.Start("task", Json("{}"));
 		File.Delete(_dir.Combine("worktree/.weavie/workflows/watch.yaml"));
 		Ship(runner, "");
 		await WaitFor(() => runner.Current!.Phase == WorkflowPhase.Paused);
 		Assert.Equal(("task", "watch"), (runner.Current!.WorkflowId, runner.Current.Stage));
-		Assert.Contains("Couldn't hand off to workflow watch: No workflow \"watch\" exists", runner.Current.PausedReason, StringComparison.Ordinal);
+		Assert.Contains("Couldn't continue in workflow watch: No workflow \"watch\" exists", runner.Current.PausedReason, StringComparison.Ordinal);
 
 		_dir.WriteFile("worktree/.weavie/workflows/watch.yaml", Watch);
 		_port.Refuses = "this session can't";
@@ -124,8 +123,8 @@ public sealed partial class WorkflowRunnerTests {
 	}
 
 	[Fact]
-	public async Task AHandoffInFlightWhenTheSessionStoppedIsMadeOnReload() {
-		using (var runner = HandingOff([])) {
+	public async Task AContinuationInFlightWhenTheSessionStoppedIsMadeOnReload() {
+		using (var runner = Continuing([])) {
 			runner.Start("task", Json("{}"));
 			_port.Refuses = "not yet";
 			Ship(runner, "");
@@ -144,8 +143,8 @@ public sealed partial class WorkflowRunnerTests {
 	}
 
 	[Fact]
-	public async Task ACancelWhileAHandoffIsPreparedDropsIt() {
-		using var runner = HandingOff([]);
+	public async Task ACancelWhileAContinuationIsPreparedDropsIt() {
+		using var runner = Continuing([]);
 		var first = runner.Start("task", Json("{}"));
 		_port.RefusalStarted = new();
 		_port.Release = new();

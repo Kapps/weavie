@@ -11,14 +11,14 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
   `validateWorkflow` / `forkWorkflow`, and the `author-workflow` prompt. Built-ins: `basic-task`, `spec-driven`, `watch-pr`. A workflow's `id`
   equals its file name.
 - **Fields** — `inputs`, `agents` (`provider`, `model`, `options`), and stages with `if`, `foreach`, `agent` or
-  `role`, `context`, `outputs`, exactly one of `run` (`prompt` or `skill`, `args`), `stages`, or `workflow` (with `args`), and `then` (a sibling,
+  `role`, `context`, `outputs`, exactly one of `run` (`prompt` or `skill`, `args`), `stages`, or `workflow` (`id`, `args`), and `then` (a sibling,
   `done`, or a decision with `ask`, `choices`, `limit`, `by`, `confidence`). Every other field is rejected as an unknown
   key.
 - **Nested and repeated stages** — a stage with `stages` runs them in order and finishes with outputs it copies from
   them; `foreach` repeats a stage once per entry of a list, each entry with its own conversations. The run keeps a
   record per level it is inside. See [workflow-nested-stages](workflow-nested-stages/design.md).
-- **Handoff** — a top-level stage with `workflow` ends the run and starts that workflow in the same session; see
-  [Handoff](#handoff) and [workflow-handoff](workflow-handoff/design.md).
+- **Continuation** — a top-level stage with `workflow` ends the run and starts that workflow in the same session; see
+  [Continuation](#continuation) and [workflow-continuation](workflow-continuation/design.md).
 - **Agents and context** — relative to the conversation a stage sits in: `continue` borrows it; `fork` and `fresh` own a separate native ACP conversation,
   which a `fresh` stage keeps for the run and `{ reuse: <stage> }` continues
   ([workflow-context-reuse](workflow-context-reuse/brief.md)).
@@ -62,7 +62,7 @@ iteration, typed outputs, decisions, checks — is held by Weavie. The agent onl
 
 - **Workflow** — a YAML definition: inputs and ordered stages.
 - **Run** — one execution of a workflow, owned by a session and persisted with it. A session hosts many runs over its
-  life; at most one is live at a time, and a handoff replaces it with the run it starts.
+  life; at most one is live at a time, and a continuation replaces it with the run it starts.
 - **Stage** — one unit of a run. It does work (`run`) or holds stages (`stages`); `check` and `then` decide what
   happens after.
 - **Decision** — a question with choices, answered by a model or by the user (`by`). `if` and `then` take one;
@@ -162,7 +162,7 @@ never drift. It tells the agent to:
 - Keep checks to confirming state, never redoing work; put long work in `run`.
 - Choose each step's `context` by the rule in [Choosing context](#choosing-context).
 - Put a `by: user` decision where the user wants to sign off and `limit` on every decision that can loop.
-- End on a handoff to share a tail between workflows (as both built-ins end on `watch-pr`) instead of copying its prompt.
+- End on a continuation to share a tail between workflows (as both built-ins end on `watch-pr`) instead of copying its prompt.
 - Ask about observable criteria, one concern per question. A model decision has no tools or conversation history;
   [what it sees](#choosing-context) is its rendered question and referenced file contents, plus, for a `then`, the
   stage's output values and completion summary. Declare typed values and explicitly reference the files it needs.
@@ -204,8 +204,7 @@ summary: true | false | <text>   # optional; the closing summary asked for once 
 | `foreach` | one reference to a `list` or `files` value: the stage runs once per entry, in order; `{{<stage>.item}}` and `{{<stage>.index}}` name the entry inside it |
 | `check` | step that must pass when the stage completes (see [Completing a stage](#completing-a-stage)) |
 | `then` | what follows: a sibling, `done` (finishes the list the stage is in), or a decision whose `choices` map each answer to a sibling or `done` |
-| `workflow` | hand the run off to this workflow ([Handoff](#handoff)); top-level stages only, with `id`, `if`, and `args` |
-| `args` | with `workflow`: each of its inputs by name, as a template |
+| `workflow` | `{ id, args }`: continue the run in that workflow ([Continuation](#continuation)), `args` giving each of its inputs by name as a template; top-level stages only, with `id` and `if` |
 
 Stages advance in order unless `then` says otherwise; a skipped stage falls through to the next sibling. A stage reads
 its siblings' outputs, everything the stage holding it can read, and the entry of each repeated stage holding it; a
@@ -488,28 +487,29 @@ viewing, the tab waits there and shows when they switch to it. In the session th
 selects the requested tab and focuses the editor, including when another tab is being edited. Without `focus`,
 `openFile` preserves keyboard focus and only adds the tab while the user is typing in the editor.
 
-## Handoff
+## Continuation
 
-A top-level stage with `workflow` hands the run off: reaching it, once its `if` says yes, ends the run as done and
-starts that workflow in the same session and conversation. Nothing returns to the run that handed off. Design and
-requirements: [workflow-handoff](workflow-handoff/design.md).
+A top-level stage with `workflow` continues the run in another workflow: reaching it, once its `if` says yes, ends the run as done and
+starts that workflow in the same session and conversation. Nothing returns to the run that ended. Design and
+requirements: [workflow-continuation](workflow-continuation/design.md).
 
 ```yaml
 - id: watch
-  workflow: watch-pr
-  args: { pr: "{{draft-pr.pr}}" }
+  workflow:
+    id: watch-pr
+    args: { pr: "{{draft-pr.pr}}" }
 ```
 
-- **Checked at start** — the catalog checks each handoff against the winning workflow of that id: it exists, is valid,
+- **Checked at start** — the catalog checks each continuation against the winning workflow of that id: it exists, is valid,
   and takes exactly the `args` given, and the chain never loops. A workflow's roles and its need for a prompt include
   its whole chain's, so a start is refused before the first stage when anything in the chain can't run.
 - **Args** — an arg that is one reference passes that value with its type; any other is rendered text.
 - **Carried over** — the documents folder, the prompt and its images (not sent again), the session's own control
   values, and any user feedback or stage report still owed.
-- **Ending** — the run handing off asks no closing summary; its handoff row reads `handed off to <workflow>`. The new run
+- **Ending** — the run that ends asks no closing summary; its last row reads `continued in <workflow>`. The new run
   is a new block on the rail, and the header and status line follow it.
-- **When it can't start** — the run pauses at the handoff stage with the reason, and Resume tries again. Jump to the
-  stage and a reload mid-handoff hand off again; a cancel in between drops it.
+- **When it can't start** — the run pauses at the continuation stage with the reason, and Resume tries again. Jump to the
+  stage and a reload mid-continuation continue again; a cancel in between drops it.
 
 ### Run state
 
@@ -599,8 +599,8 @@ through `runPrompt`; "workflow" means only this feature.
 The shipped [basic-task workflow](../../src/Weavie.Workflows/BuiltIn/basic-task.yaml) investigates the request before implementation.
 Any outstanding user decisions, including a requested mockup, go through proposal and user approval in the main conversation.
 With no pending decisions the change starts immediately. The independent reviewer receives the agreed choices and artifact paths.
-After review and any fixes, the workflow opens a draft PR, records a video for visible changes, and hands the PR off
-to `watch-pr`.
+After review and any fixes, the workflow opens a draft PR, records a video for visible changes, and continues in
+`watch-pr` with the PR.
 Trivial changes skip review.
 Each review finding carries an id and a status of `open`, `fixed`, `rejected` or `deferred` with a short reason.
 Review and recheck report an `open` text output, the ids of the findings their decision is about or `none`, and the
@@ -657,7 +657,7 @@ stages:
 
 The shipped text is [`src/Weavie.Workflows/BuiltIn/spec-driven.yaml`](../../src/Weavie.Workflows/BuiltIn/spec-driven.yaml): an interview, then a
 design, requirements and task list approved together in one question, then the same review, draft PR and video stages
-as `basic-task`, and the same handoff to `watch-pr`. The design is one plain-language page that says why; it goes in the repository's specs
+as `basic-task`, and the same continuation to `watch-pr`. The design is one plain-language page that says why; it goes in the repository's specs
 folder if it keeps one and in the run's documents otherwise.
 
 The shipped `spec-driven` repeats one `implement` stage over the approved task list with `foreach`, on this branch.
@@ -673,7 +673,7 @@ an agent starts it on an existing pull request with Run Workflow and `inputs: { 
 
 ```yaml
 id: diagnose
-description: Investigate a reported problem, then hand it to basic-task or spec-driven by complexity.
+description: Investigate a reported problem, then continue in basic-task or spec-driven by complexity.
 stages:
   - id: research
     run:
@@ -688,13 +688,13 @@ stages:
         complex: { then: spec, description: It needs a design agreed before coding. }
 
   - id: quick
-    workflow: basic-task
+    workflow: { id: basic-task }
 
   - id: spec
-    workflow: spec-driven
+    workflow: { id: spec-driven }
 ```
 
-Both handoffs keep the run's prompt, and the research stays in the conversation they continue.
+Both continuations keep the run's prompt, and the research stays in the conversation they continue.
 
 ## Personal example: Notion spec
 
@@ -708,8 +708,7 @@ inputs: { idea: text }
 stages:
   - id: just-ship
     if: "Is {{inputs.idea}} small enough to ship without a written spec?"
-    workflow: ship-task
-    args: { task: "{{inputs.idea}}" }
+    workflow: { id: ship-task, args: { task: "{{inputs.idea}}" } }
 
   - id: spec
     run:
@@ -741,7 +740,7 @@ Full-stack on `headless` ([integration-testing-strategy.md](integration-testing-
    whose first stage ends in a `by: user` question; its line moves through `implement · …`,
    `implement · waiting on you`, `implement · needs your answer` under *Needs you*, `ship · waiting on you`, and back to
    idle when the run ends.
-6. **handoff** (`workflow-handoff.spec.ts`, built) — a run that hands off ends finished on its `handed off to` row, and
+6. **continuation** (`workflow-continuation.spec.ts`, built) — a run that continues in another workflow ends finished on its `continued in` row, and
    the run it starts follows it on the rail and in the header.
 
 ## Deferred
@@ -749,7 +748,7 @@ Full-stack on `headless` ([integration-testing-strategy.md](integration-testing-
 - Repository trust flag.
 - Workflow-declared event triggers (`on: pr.comment` fed by the PR monitor); an agent arms a script to wait instead.
 - A visual workflow viewer.
-- Embedded child runs, which return to the stage that started them; a handoff covers every current use.
+- Embedded child runs, which return to the stage that started them; a continuation covers every current use.
 - `in: new-session` (a stage that starts each run in a session of its own, for one branch and PR per task), and the
   `wait` and `milestones`/`reaches` a parent would wait on. Possibly never.
 

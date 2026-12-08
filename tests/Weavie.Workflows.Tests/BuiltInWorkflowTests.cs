@@ -87,10 +87,10 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 	}
 
 	// Each built-in ends by handing its pull request to watch-pr, whose roles and summary it then takes on.
-	private static void HandsOffToWatchPr(WorkflowStep step) {
+	private static void ContinuesInWatchPr(WorkflowStep step) {
 		Assert.Equal(("watch", WorkflowPhase.Open, null), (step.Run.Stage, step.Run.Phase, step.Run.Kickoff));
-		var handoff = Assert.IsType<WorkflowEffect.HandOff>(Assert.Single(step.Effects, effect => effect is not WorkflowEffect.EnterStage));
-		Assert.Equal(("watch-pr", Pr), (handoff.Workflow, handoff.Inputs.GetProperty("pr").GetString()));
+		var continuation = Assert.IsType<WorkflowEffect.ContinueIn>(Assert.Single(step.Effects, effect => effect is not WorkflowEffect.EnterStage));
+		Assert.Equal(("watch-pr", Pr), (continuation.Workflow, continuation.Inputs.GetProperty("pr").GetString()));
 	}
 
 	private WorkflowStep DecideStep(WorkflowRun run, string choice) => _machine.Resolve(run, new WorkflowDecisionResult.Answered(choice, 1), 0.8);
@@ -117,8 +117,8 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 		Assert.Equal("draft-pr", run.Stage);
 
 		var watching = DecideStep(Complete(run, new { pr = Pr }), "no");
-		HandsOffToWatchPr(watching);
-		Assert.Equal(WorkflowPhase.Done, _machine.HandedOff(watching.Run).Run.Phase);
+		ContinuesInWatchPr(watching);
+		Assert.Equal(WorkflowPhase.Done, _machine.ContinuedIn(watching.Run).Run.Phase);
 	}
 
 	[Fact]
@@ -186,6 +186,6 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 		Assert.Equal("recheck", run.Stage);
 		run = Decide(Complete(run, new { open = "1" }), "clean");
 		Assert.Equal(("draft-pr", null), (run.Stage, run.Asked));
-		HandsOffToWatchPr(DecideStep(Complete(run, new { pr = Pr }), "no"));
+		ContinuesInWatchPr(DecideStep(Complete(run, new { pr = Pr }), "no"));
 	}
 }

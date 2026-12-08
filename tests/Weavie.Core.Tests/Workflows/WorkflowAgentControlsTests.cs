@@ -43,11 +43,11 @@ public sealed class WorkflowAgentControlsTests {
 		Agents = [agent],
 		Summary = null,
 		SourceText = "",
-		Handoffs = [],
+		Continuations = [],
 		Stages = [
 			new WorkflowStage {
 				Id = "build", If = null, Foreach = null, Then = new WorkflowThen.Sequential(), Context = WorkflowContext.Continue, Reuse = null,
-				Agent = "builder", Role = null, Stages = [], Handoff = null, Outputs = [],
+				Agent = "builder", Role = null, Stages = [], Continuation = null, Outputs = [],
 				Run = new WorkflowWork { Prompt = WorkflowTemplate.Empty, Skill = null, Args = null },
 			},
 		],

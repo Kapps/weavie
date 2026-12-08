@@ -101,8 +101,8 @@ public sealed partial class WorkflowRunner : IDisposable {
 				return;
 			}
 			if (run.Kickoff is { } kickoff) Deliver(run, kickoff);
-			// A handoff in flight when the session stopped is made again.
-			if (run.Phase == WorkflowPhase.Deciding || run.Phase == WorkflowPhase.Open && _definition.Stage(run.Stage).Handoff is not null) {
+			// A continuation in flight when the session stopped is made again.
+			if (run.Phase == WorkflowPhase.Deciding || run.Phase == WorkflowPhase.Open && _definition.Stage(run.Stage).Continuation is not null) {
 				Apply(Transitions().Resume(run with { Phase = WorkflowPhase.Paused }));
 			}
 		}
@@ -372,7 +372,7 @@ public sealed partial class WorkflowRunner : IDisposable {
 				case WorkflowEffect.Kickoff kickoff: Deliver(run, kickoff.Turn); break;
 				case WorkflowEffect.Notify notify: _port.Notify(notify.Message); break;
 				case WorkflowEffect.Decide decide: _pending = new PendingDecision(decide.Plan, _files, _decider, Resolve); break;
-				case WorkflowEffect.HandOff handoff: HandOff(run, handoff); break;
+				case WorkflowEffect.ContinueIn continuation: ContinueIn(run, continuation); break;
 			}
 		}
 

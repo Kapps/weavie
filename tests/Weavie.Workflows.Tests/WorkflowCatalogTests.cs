@@ -178,7 +178,7 @@ public sealed class WorkflowCatalogTests : IDisposable {
 		Assert.Equal(["id", "description", "stages"], schema["required"]!.AsArray().Select(n => n!.GetValue<string>()));
 		Assert.Equal("#/$defs/stage", schema["properties"]!["stages"]!["items"]!["$ref"]!.GetValue<string>());
 		var stage = schema["$defs"]!["stage"]!["properties"]!.AsObject();
-		Assert.Equal(["id", "if", "foreach", "agent", "role", "context", "run", "stages", "workflow", "args", "outputs", "then"], stage.Select(p => p.Key));
+		Assert.Equal(["id", "if", "foreach", "agent", "role", "context", "run", "stages", "workflow", "outputs", "then"], stage.Select(p => p.Key));
 		Assert.Equal(["prompt", "skill", "args"], stage["run"]!["properties"]!.AsObject().Select(p => p.Key));
 		Assert.Equal("#/$defs/stage", stage["stages"]!["items"]!["$ref"]!.GetValue<string>());
 		var agent = schema["properties"]!["agents"]!["additionalProperties"]!;
@@ -193,32 +193,32 @@ public sealed class WorkflowCatalogTests : IDisposable {
 
 	private const string WatchPr = "id: watch\ndescription: d\ninputs: { pr: pr, note: text? }\nstages:\n  - id: w\n    run: { prompt: \"{{inputs.pr}}\" }\n";
 
-	private static string HandsOff(string id, string to, string args) =>
-		$"id: {id}\ndescription: d\nstages:\n  - id: a\n    run: {{ prompt: go }}\n  - id: h\n    workflow: {to}\n    args: {args}\n";
+	private static string ContinuesIn(string id, string to, string args) =>
+		$"id: {id}\ndescription: d\nstages:\n  - id: a\n    run: {{ prompt: go }}\n  - id: h\n    workflow: {{ id: {to}, args: {args} }}\n";
 
-	private WorkflowDiagnostic HandoffError(string id) {
+	private WorkflowDiagnostic ContinuationError(string id) {
 		var entry = Catalog().List().Single(e => e.Id == id);
 		Assert.Null(entry.Definition);
 		return Assert.Single(entry.Diagnostics);
 	}
 
 	[Fact]
-	public void AHandoffToAValidWorkflowWhoseInputsItFillsIsValid() {
+	public void AContinuationToAValidWorkflowWhoseInputsItFillsIsValid() {
 		_dir.WriteFile("personal/watch.yaml", WatchPr);
-		_dir.WriteFile("personal/task.yaml", HandsOff("task", "watch", "{ pr: https://example.com/pull/1 }"));
+		_dir.WriteFile("personal/task.yaml", ContinuesIn("task", "watch", "{ pr: https://example.com/pull/1 }"));
 		Assert.NotNull(Catalog().List().Single(e => e.Id == "task").Definition);
 	}
 
 	[Theory]
-	[InlineData("nowhere", "{ pr: x }", "stages[1].workflow", "no workflow \"nowhere\" exists")]
-	[InlineData("watch", "{ pr: x, extra: y }", "stages[1].args.extra", "workflow \"watch\" declares no input \"extra\"")]
-	[InlineData("watch", "{ note: y }", "stages[1].args", "workflow \"watch\" needs input \"pr\"")]
-	[InlineData("broken", "{}", "stages[1].workflow", "workflow \"broken\" is invalid: ")]
-	public void AHandoffThatCantStartIsReportedAtItsField(string to, string args, string path, string message) {
+	[InlineData("nowhere", "{ pr: x }", "stages[1].workflow.id", "no workflow \"nowhere\" exists")]
+	[InlineData("watch", "{ pr: x, extra: y }", "stages[1].workflow.args.extra", "workflow \"watch\" declares no input \"extra\"")]
+	[InlineData("watch", "{ note: y }", "stages[1].workflow.args", "workflow \"watch\" needs input \"pr\"")]
+	[InlineData("broken", "{}", "stages[1].workflow.id", "workflow \"broken\" is invalid: ")]
+	public void AContinuationThatCantStartIsReportedAtItsField(string to, string args, string path, string message) {
 		_dir.WriteFile("personal/watch.yaml", WatchPr);
 		_dir.WriteFile("personal/broken.yaml", "id: broken\ndescription: d\nstages: []\n");
-		_dir.WriteFile("personal/task.yaml", HandsOff("task", to, args));
-		var error = HandoffError("task");
+		_dir.WriteFile("personal/task.yaml", ContinuesIn("task", to, args));
+		var error = ContinuationError("task");
 		Assert.Equal(path, error.Path);
 		Assert.Contains(message, error.Message, StringComparison.Ordinal);
 		Assert.Contains(message, Assert.Throws<WorkflowException>(() => Catalog().Prepare("task", NoInputs)).Message, StringComparison.Ordinal);
@@ -226,42 +226,42 @@ public sealed class WorkflowCatalogTests : IDisposable {
 	}
 
 	[Fact]
-	public void AHandoffChainThatLoopsIsInvalidAndNamesTheLoop() {
-		_dir.WriteFile("personal/one.yaml", HandsOff("one", "two", "{}"));
-		_dir.WriteFile("personal/two.yaml", HandsOff("two", "one", "{}"));
-		_dir.WriteFile("personal/self.yaml", HandsOff("self", "self", "{}"));
-		Assert.Contains("the handoffs loop: one → two → one", HandoffError("one").Message, StringComparison.Ordinal);
-		Assert.Contains("the handoffs loop: one → two → one", HandoffError("two").Message, StringComparison.Ordinal);
-		Assert.Equal("the handoffs loop: self → self", HandoffError("self").Message);
+	public void AContinuationChainThatLoopsIsInvalidAndNamesTheLoop() {
+		_dir.WriteFile("personal/one.yaml", ContinuesIn("one", "two", "{}"));
+		_dir.WriteFile("personal/two.yaml", ContinuesIn("two", "one", "{}"));
+		_dir.WriteFile("personal/self.yaml", ContinuesIn("self", "self", "{}"));
+		Assert.Contains("the continuations loop: one → two → one", ContinuationError("one").Message, StringComparison.Ordinal);
+		Assert.Contains("the continuations loop: one → two → one", ContinuationError("two").Message, StringComparison.Ordinal);
+		Assert.Equal("the continuations loop: self → self", ContinuationError("self").Message);
 	}
 
 	[Fact]
-	public void AHandoffResolvesToTheWinningScope() {
+	public void AContinuationResolvesToTheWinningScope() {
 		_dir.WriteFile("personal/watch.yaml", WatchPr);
 		_dir.WriteFile("worktree/.weavie/workflows/watch.yaml", Minimal("watch"));
-		_dir.WriteFile("personal/task.yaml", HandsOff("task", "watch", "{ pr: x }"));
-		Assert.Equal("workflow \"watch\" declares no input \"pr\"", HandoffError("task").Message);
+		_dir.WriteFile("personal/task.yaml", ContinuesIn("task", "watch", "{ pr: x }"));
+		Assert.Equal("workflow \"watch\" declares no input \"pr\"", ContinuationError("task").Message);
 	}
 
 	[Fact]
 	public void ProposedTextIsPartOfTheChainItIsCheckedAgainst() {
 		_dir.WriteFile("personal/one.yaml", Minimal("one"));
-		_dir.WriteFile("personal/two.yaml", HandsOff("two", "one", "{}"));
-		Assert.Contains(Catalog().ValidateText(HandsOff("one", "two", "{}")), d => d.Message.Contains("the handoffs loop: one → two → one", StringComparison.Ordinal));
-		Assert.Contains(Catalog().ValidateText(HandsOff("self", "self", "{}")), d => d.Message == "the handoffs loop: self → self");
+		_dir.WriteFile("personal/two.yaml", ContinuesIn("two", "one", "{}"));
+		Assert.Contains(Catalog().ValidateText(ContinuesIn("one", "two", "{}")), d => d.Message.Contains("the continuations loop: one → two → one", StringComparison.Ordinal));
+		Assert.Contains(Catalog().ValidateText(ContinuesIn("self", "self", "{}")), d => d.Message == "the continuations loop: self → self");
 	}
 
 	[Fact]
-	public void ProposedTextChecksItsHandoffsAgainstTheCatalog() {
+	public void ProposedTextChecksItsContinuationsAgainstTheCatalog() {
 		_dir.WriteFile("personal/watch.yaml", WatchPr);
-		Assert.DoesNotContain(Catalog().ValidateText(HandsOff("task", "watch", "{ pr: x }")), d => !d.IsWarning);
-		Assert.Contains(Catalog().ValidateText(HandsOff("task", "watch", "{}")), d => d.Message == "workflow \"watch\" needs input \"pr\"");
+		Assert.DoesNotContain(Catalog().ValidateText(ContinuesIn("task", "watch", "{ pr: x }")), d => !d.IsWarning);
+		Assert.Contains(Catalog().ValidateText(ContinuesIn("task", "watch", "{}")), d => d.Message == "workflow \"watch\" needs input \"pr\"");
 	}
 
 	[Fact]
 	public void AWorkflowNeedsAPromptWhenItsChainReadsOneAndIsOfferedByItsOwnInputs() {
 		_dir.WriteFile("personal/echo.yaml", "id: echo\ndescription: d\ninputs: { pr: text }\nstages:\n  - id: e\n    run: { prompt: \"{{run.prompt}} {{inputs.pr}}\" }\n");
-		_dir.WriteFile("personal/task.yaml", HandsOff("task", "echo", "{ pr: x }"));
+		_dir.WriteFile("personal/task.yaml", ContinuesIn("task", "echo", "{ pr: x }"));
 		var entry = Catalog().List().Single(e => e.Id == "task");
 		Assert.True(entry.Definition!.UsesPrompt);
 		Assert.True(entry.OfferedForPrompt);

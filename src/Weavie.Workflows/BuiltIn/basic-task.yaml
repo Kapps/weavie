@@ -128,5 +128,6 @@ stages:
         line.
 
   - id: watch
-    workflow: watch-pr
-    args: { pr: "{{draft-pr.pr}}" }
+    workflow:
+      id: watch-pr
+      args: { pr: "{{draft-pr.pr}}" }

@@ -75,10 +75,10 @@ public sealed partial class WorkflowCatalog(string worktree, string personalDire
 	}
 
 	/// <summary>
-	/// Prepares <paramref name="id"/> as a handoff target: as <see cref="Prepare(string, System.Text.Json.JsonElement, string?, WorkflowStartPrompt, IWorkflowRoleResolver)"/>,
-	/// for a run that keeps the handing-off run's <paramref name="documentsDirectory"/> and saved <paramref name="prompt"/>.
+	/// Prepares <paramref name="id"/> as a continuation target: as <see cref="Prepare(string, System.Text.Json.JsonElement, string?, WorkflowStartPrompt, IWorkflowRoleResolver)"/>,
+	/// for a run that keeps the continuing run's <paramref name="documentsDirectory"/> and saved <paramref name="prompt"/>.
 	/// </summary>
-	public WorkflowLaunch PrepareHandoff(
+	public WorkflowLaunch PrepareContinuation(
 		string id, System.Text.Json.JsonElement inputs, string documentsDirectory, WorkflowPrompt prompt, IWorkflowRoleResolver roles) {
 		ArgumentNullException.ThrowIfNull(prompt);
 		return Prepare(id, inputs, documentsDirectory, prompt.Text.Length > 0 || prompt.Images.Count > 0, WorkflowStartPrompt.None, roles);
@@ -118,7 +118,7 @@ public sealed partial class WorkflowCatalog(string worktree, string personalDire
 	public IReadOnlyList<WorkflowDiagnostic> ValidateText(string text) {
 		var alone = WorkflowReader.ReadProposal(text);
 		if (alone.Definition is not { } proposed) return alone.Diagnostics;
-		// The proposal stands in for the file it would be, so a handoff back to it is a loop.
+		// The proposal stands in for the file it would be, so a continuation back to it is a loop.
 		var proposal = new WorkflowSource(proposed.Id, WorkflowScope.Repository, $"proposed:{proposed.Id}", text, null, null);
 		List<WorkflowSource> sources = [.. Sources().Select(s => s.Id == proposed.Id && s.ShadowedBy is null ? s with { ShadowedBy = WorkflowScope.Repository } : s), proposal];
 		return new ChainReader(sources).Read(proposal).Diagnostics;

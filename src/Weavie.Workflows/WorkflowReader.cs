@@ -14,17 +14,17 @@ internal sealed record WorkflowReadResult {
 /// <summary>Reads workflow file text: YAML, then the schema's shape, then the meaning across fields.</summary>
 internal static class WorkflowReader {
 	/// <summary>Reads <paramref name="text"/> from a file named <paramref name="fileId"/> (<c>basic-task.yaml</c> → <c>basic-task</c>).</summary>
-	/// <remarks>Its handoffs are not checked against the workflows they name.</remarks>
+	/// <remarks>Its continuations are not checked against the workflows they name.</remarks>
 	public static WorkflowReadResult Read(string text, string fileId) => Read(text, _ => fileId, null);
 
-	/// <summary>Reads <paramref name="text"/> as <see cref="Read(string, string)"/>, checking each handoff against <paramref name="targets"/>.</summary>
+	/// <summary>Reads <paramref name="text"/> as <see cref="Read(string, string)"/>, checking each continuation against <paramref name="targets"/>.</summary>
 	public static WorkflowReadResult Read(string text, string fileId, Func<string, WorkflowTarget> targets) => Read(text, _ => fileId, targets);
 
 	/// <summary>Reads proposed <paramref name="text"/> that has no file yet, so its own id stands in for the file name.</summary>
-	/// <remarks>Its handoffs are not checked against the workflows they name.</remarks>
+	/// <remarks>Its continuations are not checked against the workflows they name.</remarks>
 	public static WorkflowReadResult ReadProposal(string text) => Read(text, definition => definition.Id, null);
 
-	/// <summary>Reads proposed <paramref name="text"/> as <see cref="ReadProposal(string)"/>, checking each handoff against <paramref name="targets"/>.</summary>
+	/// <summary>Reads proposed <paramref name="text"/> as <see cref="ReadProposal(string)"/>, checking each continuation against <paramref name="targets"/>.</summary>
 	public static WorkflowReadResult ReadProposal(string text, Func<string, WorkflowTarget> targets) => Read(text, definition => definition.Id, targets);
 
 	private static WorkflowReadResult Read(string text, Func<WorkflowDefinition, string> fileId, Func<string, WorkflowTarget>? targets) {
@@ -66,11 +66,11 @@ internal static class WorkflowReader {
 			Summary = root["summary"] is not { } summary ? DefaultSummary
 				: Text(summary) switch { "false" => null, "true" => DefaultSummary, _ => Template(summary, "summary", check) },
 			SourceText = text,
-			Handoffs = [],
+			Continuations = [],
 		};
 		definition = definition with { Stages = Resolve(definition.Stages) };
 		WorkflowSemantics.Check(definition, fileId(definition), check);
-		if (targets is not null && !check.HasErrors) definition = definition with { Handoffs = WorkflowHandoffCheck.Check(definition, targets, check) };
+		if (targets is not null && !check.HasErrors) definition = definition with { Continuations = WorkflowContinuationCheck.Check(definition, targets, check) };
 		return check.HasErrors ? Failed(check.Diagnostics) : new WorkflowReadResult { Definition = definition, Diagnostics = check.Diagnostics };
 	}
 
@@ -114,7 +114,7 @@ internal static class WorkflowReader {
 				Args = Template(work["args"], $"{path}.run.args", check),
 			} : null,
 			Stages = stages,
-			Handoff = Handoff(stage, path, check),
+			Continuation = Continuation(stage, path, check),
 			Outputs = stage["outputs"] is JsonObject outputs
 				? [.. outputs.Select(output => Output(output.Key, Text(output.Value), stages.Count > 0, $"{path}.outputs.{output.Key}", check))]
 				: [],
@@ -131,24 +131,21 @@ internal static class WorkflowReader {
 		};
 	}
 
-	// A handoff stage only names where the run goes next; every field about its own work or conversation is an error.
-	private static WorkflowHandoff? Handoff(JsonObject stage, string path, WorkflowCheck check) {
-		if (stage["workflow"] is not { } workflow) {
-			if (stage.ContainsKey("args")) check.Add($"{path}.args", "args applies only to a stage with workflow");
-			return null;
+	// A continuation stage only names where the run goes next; every field about its own work or conversation is an error.
+	private static WorkflowContinuation? Continuation(JsonObject stage, string path, WorkflowCheck check) {
+		if (stage["workflow"] is not JsonObject workflow) return null;
+		foreach (string field in ContinuationExcludes.Where(stage.ContainsKey)) {
+			check.Add($"{path}.{field}", $"a stage with workflow continues the run in that workflow; it takes no {field}");
 		}
-		foreach (string field in HandoffExcludes.Where(stage.ContainsKey)) {
-			check.Add($"{path}.{field}", $"a stage with workflow hands the run off; it takes no {field}");
-		}
-		return new WorkflowHandoff {
-			Workflow = Text(workflow),
-			Args = stage["args"] is JsonObject args
-				? args.ToDictionary(arg => arg.Key, arg => Template(arg.Value, $"{path}.args.{arg.Key}", check) ?? WorkflowTemplate.Empty, StringComparer.Ordinal)
+		return new WorkflowContinuation {
+			Workflow = Text(workflow["id"]),
+			Args = workflow["args"] is JsonObject args
+				? args.ToDictionary(arg => arg.Key, arg => Template(arg.Value, $"{path}.workflow.args.{arg.Key}", check) ?? WorkflowTemplate.Empty, StringComparer.Ordinal)
 				: new Dictionary<string, WorkflowTemplate>(StringComparer.Ordinal),
 		};
 	}
 
-	private static readonly string[] HandoffExcludes = ["foreach", "context", "agent", "role", "outputs", "then"];
+	private static readonly string[] ContinuationExcludes = ["foreach", "context", "agent", "role", "outputs", "then"];
 
 	// A stage with work declares a type; a stage with stages names the output of one of them it copies.
 	private static WorkflowOutputSpec Output(string name, string value, bool holdsStages, string path, WorkflowCheck check) {

@@ -11,7 +11,7 @@ public static class AuthorWorkflowPrompt {
 		Description = "Create, fork, change, or improve a Weavie workflow with the user.",
 		Text = """
 			Help the user create, fork, change, or improve a Weavie workflow: a YAML file of stages that Weavie
-			runs in a session. A stage does work (`run`), holds stages (`stages`), or hands the run off to another workflow
+			runs in a session. A stage does work (`run`), holds stages (`stages`), or continues the run in another workflow
 			(`workflow`), so a workflow is a tree. Weavie owns the run (which stage is current, decisions, typed outputs); the
 			agent does each stage's work.
 
@@ -50,10 +50,10 @@ public static class AuthorWorkflowPrompt {
 			5. Route with `then`: a sibling's id, or `done` to finish the list the stage is in, or a decision (`ask` +
 			   `choices`, each answer naming the sibling it leads to). Stages without `then` move to the next sibling. Use `if` to run
 			   a stage only when a yes/no question says so; a skipped stage falls through to the following one.
-			   To end by running another workflow, add a top-level stage with `workflow: <id>` and `args` filling its
+			   To end by running another workflow, add a top-level stage with `workflow: { id: <id>, args: … }`, the args filling its
 			   inputs (it takes only `if` besides): reaching it finishes this run and starts that one in the same
 			   session and conversation, with this run's documents and prompt. Nothing comes back, so put it last.
-			   Hand off to a shared tail (both built-ins end on `watch-pr`) instead of copying its prompt.
+			   Continue in a shared tail (both built-ins end on `watch-pr`) instead of copying its prompt.
 			6. Approvals are decisions the user answers: `by: user`, with choices such as `approve` → the next
 			   stage and `revise` → this stage (an answer leading back to the stage reopens it with the user's
 			   feedback). Put one wherever the user wants to sign off.

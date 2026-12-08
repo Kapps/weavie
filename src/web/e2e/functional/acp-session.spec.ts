@@ -168,6 +168,39 @@ test("BTW continues on its fork and returns control to the primary conversation"
   await expect(surface.locator(".agent-tone-error")).toHaveCount(0);
 });
 
+test("ACP edits keep their review target in the turn's activity", async ({ page, weavie }) => {
+  const surface = await createAcpSession(page, "acp-edit-feedback");
+  const name = "permission-edit.txt";
+  const path = join(sessionWorktrees(weavie.workspace)[0]!, name);
+  await writeFile(path, "after permission\nbefore\n");
+  await submitAcpDraft(surface, "permission-lifecycle:edit");
+  await expect(surface).toContainText("permission lifecycle: allow");
+
+  const edits = surface.locator(".agent-entry-activity", { hasText: "edited 1 file" });
+  const notices = surface.locator(".agent-entry-notice", { hasText: name });
+  await expect(notices).toHaveCount(0);
+  await expect(edits).toHaveCount(1);
+  await edits.locator("summary").click();
+  await edits.getByRole("button", { name: "Review edit" }).click();
+  await expectRevealed(page, name, 2);
+
+  await submitAcpDraft(surface, `fs:${path}`);
+  await expect(surface).toContainText("fs: written through ACP");
+  await expect(notices).toHaveCount(0);
+  await expect(edits).toHaveCount(2);
+  await edits.last().locator("summary").click();
+  await expect(edits.last()).toContainText(`${name}:1`);
+  await edits.last().getByRole("button", { name: "Review edit" }).click();
+  await expectRevealed(page, name, 1);
+
+  await submitAcpDraft(surface, "permission-lifecycle:edit-only");
+  await expect(edits).toHaveCount(3);
+  await expect(notices).toHaveCount(0);
+  await edits.last().locator("summary").click();
+  await expect(edits.last()).toContainText(`${name}:1`);
+  await expect(edits.last().getByRole("button", { name: "Review edit" })).toBeVisible();
+});
+
 for (const switchDuringStartup of [false, true]) {
   test(`ACP controls and rich structured output stay native${switchDuringStartup ? " across startup session switches" : ""} @cross`, async ({
     page,

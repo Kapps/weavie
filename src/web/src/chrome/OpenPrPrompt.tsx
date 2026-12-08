@@ -6,7 +6,7 @@ import { createPrLookup } from "./pr-lookup";
 import { type OpenPrTarget, parsePrRef } from "./pr-ref";
 
 // Open Pull Request: type to search the PRs of one session's repo (forge-side, so it scales past the default
-// list), or type #123 / paste a URL to open one directly; a URL of another of the workspace's repos opens there. Every lookup and the open go to the session
+// list), or paste a URL / type #123 to open one directly by number. Every lookup and the open go to the session
 // the prompt was opened for, whichever session is selected by then. See docs/specs/open-pr.md.
 export function OpenPrPrompt(props: {
   session: ClientSession;
@@ -16,6 +16,12 @@ export function OpenPrPrompt(props: {
   const [query, setQuery] = createSignal("");
   const lookup = createPrLookup(props.session, query);
   const directRef = (): OpenPrTarget | null => parsePrRef(query());
+  const directLabel = (): string => {
+    const ref = directRef();
+    return ref === null
+      ? ""
+      : `${ref.owner === "" ? "" : `${ref.owner}/${ref.repo}`}#${ref.number}`;
+  };
   const results = (): PullRequestInfo[] => {
     const current = lookup();
     return current.status === "listed" ? current.results : [];
@@ -98,7 +104,8 @@ export function OpenPrPrompt(props: {
                 openTarget(directRef() ?? undefined);
               }}
             >
-              <span class="pr-suggestion-number">#{directRef()?.number}</span>
+              {/* A URL names its repo, which may be another of the workspace's: the PR opens there. */}
+              <span class="pr-suggestion-number">{directLabel()}</span>
               {/* The resolved PR's title/author once it lands; otherwise resolving / not-found. */}
               <Show
                 when={resolved()}

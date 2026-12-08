@@ -51,15 +51,15 @@ public sealed partial class HostCore {
 		void Step(string step) =>
 			Console.WriteLine($"[pr-open] #{request.Number} {step} +{Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0}ms");
 
-		string root;
-		RepoRef repo;
-		PullRequestSummary? pullRequest;
+		(string Root, RepoRef Origin) home;
 		try {
-			(root, repo) = await PullRequestRepoAsync(source, request, ct).ConfigureAwait(false);
+			home = await PullRequestRepoAsync(source, request, ct).ConfigureAwait(false);
 		} catch (InvalidOperationException ex) {
 			return CommandResult.Failure(ex.Message);
 		}
 
+		var (root, repo) = home;
+		PullRequestSummary? pullRequest;
 		try {
 			pullRequest = await _pullRequests
 				.GetAsync(repo, request.Number, ct)

@@ -175,54 +175,77 @@ public sealed partial class HostCoreMultiRepoTests {
 		State = PullRequestState.Open,
 	};
 
-	// The home repo is acme/mono; infra is acme/infra with a session on "deploy" and a "rollout" branch for PR #9.
-	private static async Task<TestHost> StartWithRolloutAsync() {
+	private static readonly object InfraUrl = new { number = 9, owner = "Acme", repo = "infra" };
+
+	private static StaticPullRequestProvider RolloutForge() => new([Rollout], [], new ForgeUser("kapps", string.Empty));
+
+	private static void AddMonoOrigin(string home) =>
+		TempGitRepo.Run(home, "remote", "add", "origin", "git@github.com:acme/mono.git");
+
+	// Infra is acme/infra with a session on "deploy" and a "rollout" branch for PR #9.
+	private static async Task<TestHost> StartWithRolloutAsync(StaticPullRequestProvider forge, Action<string> prepareHome) {
 		var host = await TestHost.StartAsync(
 			home => {
-				TempGitRepo.Run(home, "remote", "add", "origin", "git@github.com:acme/mono.git");
+				prepareHome(home);
 				PrepareInfra(home, infra => {
 					TempGitRepo.Run(infra, "remote", "add", "origin", "git@github.com:acme/infra.git");
 					TempGitRepo.Run(infra, "branch", "deploy");
 					TempGitRepo.Run(infra, "branch", "rollout");
 				});
 			},
-			[Rollout]);
+			forge);
 		Assert.True((await host.CreateSessionAsync(
 			new NewSessionRequest { Branch = "deploy", Repo = InfraOf(host.RepoRoot), Existing = true })).Ok);
 		return host;
 	}
 
-	private static void AssertRolloutOpenedInInfra(TestHost host) {
+	// Its diff needs the unreachable origin, so the open reports that; the session is what is under test.
+	private static async Task AssertOpensRolloutInInfraAsync(TestHost host, HostSession source, object reference) {
+		await host.SessionRequestAsync<JsonElement>(source, "pullRequests", "open", reference);
+
 		Assert.True(InfraEntry(host, "rollout").GetProperty("loaded").GetBoolean());
 		Assert.Empty(TempGitRepo.Run(host.RepoRoot, "branch", "--list", "rollout").Trim());
 	}
 
 	[Fact]
 	public async Task OpeningAPullRequestFromASessionOpensItInThatSessionsRepo() {
-		await using var host = await StartWithRolloutAsync();
+		await using var host = await StartWithRolloutAsync(RolloutForge(), AddMonoOrigin);
 		var session = host.Session(InfraEntry(host, "deploy").GetProperty("id").GetString()!);
 
-		// Its diff needs the unreachable origin, so the open reports that; the session is what is under test.
-		await host.SessionRequestAsync<JsonElement>(session, "pullRequests", "open", new { number = 9, owner = "", repo = "" });
-
-		AssertRolloutOpenedInInfra(host);
+		await AssertOpensRolloutInInfraAsync(host, session, new { number = 9, owner = "", repo = "" });
 	}
 
 	[Fact]
 	public async Task AUrlOfAnotherOfTheWorkspacesReposOpensThere() {
-		await using var host = await StartWithRolloutAsync();
-		var url = new { number = 9, owner = "Acme", repo = "infra" };
+		var forge = RolloutForge();
+		await using var host = await StartWithRolloutAsync(forge, AddMonoOrigin);
 
-		var resolved = await host.SessionRequestAsync<JsonElement>(host.WorkspaceSession, "pullRequests", "resolve", url);
-		await host.SessionRequestAsync<JsonElement>(host.WorkspaceSession, "pullRequests", "open", url);
+		var resolved = await host.SessionRequestAsync<JsonElement>(host.WorkspaceSession, "pullRequests", "resolve", InfraUrl);
+		await AssertOpensRolloutInInfraAsync(host, host.WorkspaceSession, InfraUrl);
 
 		Assert.Equal("Rollout", resolved.GetProperty("title").GetString());
-		AssertRolloutOpenedInInfra(host);
+		Assert.Equal(["acme/infra", "acme/infra"], forge.Lookups.Select(repo => $"{repo.Owner}/{repo.Name}"));
+	}
+
+	[Fact]
+	public async Task AUrlOfARememberedRepoWithNoSessionOpensThere() {
+		await using var host = await StartWithRolloutAsync(RolloutForge(), AddMonoOrigin);
+		Assert.True((await host.DeleteSessionAsync(
+			InfraEntry(host, "deploy").GetProperty("id").GetString()!, force: false, classify: false)).Ok);
+
+		await AssertOpensRolloutInInfraAsync(host, host.WorkspaceSession, InfraUrl);
+	}
+
+	[Fact]
+	public async Task AUrlOpensInItsRepoFromASessionWhoseRepoHasNoGitHubOrigin() {
+		await using var host = await StartWithRolloutAsync(RolloutForge(), _ => { });
+
+		await AssertOpensRolloutInInfraAsync(host, host.WorkspaceSession, InfraUrl);
 	}
 
 	[Fact]
 	public async Task AUrlOfARepoTheWorkspaceLacksIsRefused() {
-		await using var host = await StartWithRolloutAsync();
+		await using var host = await StartWithRolloutAsync(RolloutForge(), AddMonoOrigin);
 
 		var refused = await host.SessionRequestAsync<JsonElement>(
 			host.WorkspaceSession, "pullRequests", "open", new { number = 9, owner = "acme", repo = "other" });

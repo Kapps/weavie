@@ -2278,7 +2278,7 @@ export default function App(): JSX.Element {
                 `Opening PR #${target.number}…`,
                 openPrToastKey(session, target.number),
               );
-              // The host resolves the PR's branch refs by number, then checks it out in that session's repo.
+              // The host resolves the PR's branch refs by number, then checks it out in the repo the reference names.
               openPullRequestIn(session, target);
             }}
             onCancel={openPrPrompt.close}

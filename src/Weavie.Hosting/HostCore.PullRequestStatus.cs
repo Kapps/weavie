@@ -60,7 +60,7 @@ public sealed partial class HostCore {
 				return Unsupported(branch, headRepo.Host);
 			}
 
-			var upstream = await ResolveRemoteRepoAsync(session, "upstream", ct).ConfigureAwait(false);
+			var upstream = await ResolveRemoteRepoAsync(session.WorkspaceRoot, "upstream", ct).ConfigureAwait(false);
 			var baseRepo = upstream ?? headRepo;
 			string baseRemote = upstream is null ? "origin" : "upstream";
 			if (!baseRepo.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)) {

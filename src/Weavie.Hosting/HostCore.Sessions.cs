@@ -204,13 +204,13 @@ public sealed partial class HostCore {
 	private bool IsWorkspaceCheckout(string worktreePath) => PathIdentity.Equals(worktreePath, HomeFolder);
 
 	/// <summary>The worktree git has <paramref name="branch"/> checked out in, if any.</summary>
-	private static async Task<string?> WorktreeOnBranchAsync(Repo repo, string branch, CancellationToken ct) =>
-		(await new GitService().ListWorktreesAsync(repo.Root, ct).ConfigureAwait(false))
+	private static async Task<string?> WorktreeOnBranchAsync(string repoRoot, string branch, CancellationToken ct) =>
+		(await new GitService().ListWorktreesAsync(repoRoot, ct).ConfigureAwait(false))
 			.FirstOrDefault(worktree => string.Equals(worktree.Branch, branch, StringComparison.Ordinal))?.Path;
 
 	/// <summary>The session on the worktree git has <paramref name="branch"/> checked out in, loaded or dormant.</summary>
-	private async Task<SessionSlot?> SlotOnBranchAsync(Repo repo, string branch, CancellationToken ct) =>
-		await WorktreeOnBranchAsync(repo, branch, ct).ConfigureAwait(false) is { } worktree
+	private async Task<SessionSlot?> SlotOnBranchAsync(string repoRoot, string branch, CancellationToken ct) =>
+		await WorktreeOnBranchAsync(repoRoot, branch, ct).ConfigureAwait(false) is { } worktree
 			? _sessions?.Find(SessionSlot.IdFor(worktree))
 			: null;
 
@@ -1248,7 +1248,7 @@ public sealed partial class HostCore {
 		// A branch is checked out in one worktree at most (git refuses a second), so a session already on it is
 		// switched to, and the home folder's is opened again when the branch is there and its session was deleted.
 		try {
-			string? checkedOutAt = await WorktreeOnBranchAsync(start.Repo, branch, ct).ConfigureAwait(false);
+			string? checkedOutAt = await WorktreeOnBranchAsync(start.Repo.Root, branch, ct).ConfigureAwait(false);
 			if (checkedOutAt is not null && _sessions?.Find(SessionSlot.IdFor(checkedOutAt)) is { } holder) {
 				return ExistingSessionInputError(start.Input) ?? await LoadExistingAsync(holder, branch, ct).ConfigureAwait(false);
 			}

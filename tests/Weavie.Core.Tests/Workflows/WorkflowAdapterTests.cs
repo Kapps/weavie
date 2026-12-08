@@ -135,6 +135,7 @@ public sealed class WorkflowAdapterTests : IDisposable {
 	[InlineData(WorkflowPhase.Open, SessionStatus.Starting, false, WorkflowRunState.Working)]
 	[InlineData(WorkflowPhase.Open, SessionStatus.Idle, false, WorkflowRunState.WaitingOnYou)]
 	[InlineData(WorkflowPhase.Open, SessionStatus.Idle, true, WorkflowRunState.Watching)]
+	[InlineData(WorkflowPhase.Open, SessionStatus.NeedsInput, false, WorkflowRunState.WaitingOnYou)]
 	[InlineData(WorkflowPhase.Open, SessionStatus.NeedsInput, true, WorkflowRunState.WaitingOnYou)]
 	[InlineData(WorkflowPhase.Open, SessionStatus.Waiting, false, WorkflowRunState.Watching)]
 	[InlineData(WorkflowPhase.Open, SessionStatus.Error, true, WorkflowRunState.Stalled)]

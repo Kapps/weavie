@@ -15,4 +15,4 @@ Requirements: [requirements.md](requirements.md). Each task lands with its tests
 - [x] 6. Built-ins: add `watch-pr`, switch `basic-task` and `spec-driven` to the handoff, delete the duplicate-prompt
   test, update the built-in run tests (5).
 - [x] 7. End-to-end spec for the rail and header across a handoff (4, A7).
-- [ ] 8. Docs: `workflows.md` and the `author-workflow` prompt (6.1, 6.2).
+- [x] 8. Docs: `workflows.md` and the `author-workflow` prompt (6.1, 6.2).

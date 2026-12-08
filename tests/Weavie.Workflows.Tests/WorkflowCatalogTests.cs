@@ -249,4 +249,15 @@ public sealed class WorkflowCatalogTests : IDisposable {
 		Assert.DoesNotContain(Catalog().ValidateText(HandsOff("task", "watch", "{ pr: x }")), d => !d.IsWarning);
 		Assert.Contains(Catalog().ValidateText(HandsOff("task", "watch", "{}")), d => d.Message == "workflow \"watch\" needs input \"pr\"");
 	}
+
+	[Fact]
+	public void AWorkflowNeedsAPromptWhenItsChainReadsOneAndIsOfferedByItsOwnInputs() {
+		_dir.WriteFile("personal/echo.yaml", "id: echo\ndescription: d\ninputs: { pr: text }\nstages:\n  - id: e\n    run: { prompt: \"{{run.prompt}} {{inputs.pr}}\" }\n");
+		_dir.WriteFile("personal/task.yaml", HandsOff("task", "echo", "{ pr: x }"));
+		var entry = Catalog().List().Single(e => e.Id == "task");
+		Assert.True(entry.Definition!.UsesPrompt);
+		Assert.True(entry.OfferedForPrompt);
+		Assert.Contains("no prompt was given", Assert.Throws<WorkflowException>(() => Catalog().Prepare("task", NoInputs)).Message, StringComparison.Ordinal);
+		Assert.Equal(["task", "echo"], entry.Definition.Chain.Select(d => d.Id));
+	}
 }

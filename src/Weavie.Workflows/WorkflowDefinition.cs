@@ -25,18 +25,27 @@ public sealed record WorkflowDefinition {
 	/// <summary>The exact file text this definition was read from.</summary>
 	public required string SourceText { get; init; }
 
+	/// <summary>The workflows its handoffs name, as the catalog read them; empty when read on its own.</summary>
+	public required IReadOnlyList<WorkflowDefinition> Handoffs { get; init; }
+
+	/// <summary>This workflow, then every workflow its handoffs lead to, each once.</summary>
+	public IReadOnlyList<WorkflowDefinition> Chain => [.. Handoffs.SelectMany(handoff => handoff.Chain).Prepend(this).Distinct()];
+
 	/// <summary>Every stage at any depth, each before the stages it holds.</summary>
 	public IEnumerable<WorkflowStage> All => Walk(Stages);
 
-	/// <summary>Whether any stage's work or question reads <c>{{run.prompt}}</c>.</summary>
-	public bool UsesPrompt => All
+	/// <summary>Whether any stage's work or question in its chain reads <c>{{run.prompt}}</c>.</summary>
+	public bool UsesPrompt => Chain.Any(definition => definition.ReadsPrompt);
+
+	private bool ReadsPrompt => All
 		.SelectMany(stage => new[] { stage.Run?.Prompt, stage.Run?.Args, stage.If?.Ask, (stage.Then as WorkflowThen.Decide)?.Question.Ask }
 			.Concat(stage.Handoff?.Args.Values ?? []))
 		.Append(Summary)
 		.Any(template => template?.References.Any(reference => reference.IsPrompt) == true);
 
-	/// <summary>The roles steps ask for, in first-use order.</summary>
-	public IReadOnlyList<string> Roles => [.. All.Select(stage => stage.Role).OfType<string>().Distinct(StringComparer.Ordinal)];
+	/// <summary>The roles steps in its chain ask for, in first-use order.</summary>
+	public IReadOnlyList<string> Roles =>
+		[.. Chain.SelectMany(definition => definition.All).Select(stage => stage.Role).OfType<string>().Distinct(StringComparer.Ordinal)];
 
 	/// <summary>The stage with <paramref name="id"/> at any depth; throws when there is none.</summary>
 	public WorkflowStage Stage(string id) => TryStage(id) ?? throw new WorkflowException($"Workflow {Id} has no stage \"{id}\".");

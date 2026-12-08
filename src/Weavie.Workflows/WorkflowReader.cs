@@ -66,10 +66,11 @@ internal static class WorkflowReader {
 			Summary = root["summary"] is not { } summary ? DefaultSummary
 				: Text(summary) switch { "false" => null, "true" => DefaultSummary, _ => Template(summary, "summary", check) },
 			SourceText = text,
+			Handoffs = [],
 		};
 		definition = definition with { Stages = Resolve(definition.Stages) };
 		WorkflowSemantics.Check(definition, fileId(definition), check);
-		if (targets is not null && !check.HasErrors) WorkflowHandoffCheck.Check(definition, targets, check);
+		if (targets is not null && !check.HasErrors) definition = definition with { Handoffs = WorkflowHandoffCheck.Check(definition, targets, check) };
 		return check.HasErrors ? Failed(check.Diagnostics) : new WorkflowReadResult { Definition = definition, Diagnostics = check.Diagnostics };
 	}
 

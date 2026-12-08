@@ -13,7 +13,7 @@ public static class WorkflowAgentControls {
 	private const string ModeCategory = "mode";
 
 	/// <summary>
-	/// Why a session of <paramref name="provider"/> can't run <paramref name="definition"/> with its roles filled by
+	/// Why a session of <paramref name="provider"/> can't run <paramref name="definition"/> or a workflow its handoffs lead to, with their roles filled by
 	/// <paramref name="roles"/>, or <see langword="null"/>; a role <paramref name="roles"/> doesn't fill is the resolver's
 	/// to word. With <paramref name="axes"/> (null while the controls aren't ready) it also checks the model, and the
 	/// options whose model is the current one; the rest are checked when their stage opens.
@@ -23,7 +23,7 @@ public static class WorkflowAgentControls {
 		ArgumentNullException.ThrowIfNull(definition);
 		ArgumentNullException.ThrowIfNull(provider);
 		bool structured = provider.Capabilities.HasFlag(AgentProviderCapabilities.StructuredPane);
-		foreach (var stage in definition.All) {
+		foreach (var (stage, owner) in definition.Chain.SelectMany(owner => owner.All.Select(stage => (stage, owner)))) {
 			if (stage.Context != WorkflowContext.Continue && !structured) {
 				return $"Stage \"{stage.Id}\" requires its own conversation; {provider.Name} runs in a terminal.";
 			}
@@ -32,9 +32,9 @@ public static class WorkflowAgentControls {
 				return $"Stage \"{stage.Id}\" runs on {asks}, but {provider.Name} runs in a terminal, where a stage can't "
 					+ "choose its model; run the workflow in a native agent session.";
 			}
-			if (definition.AgentOf(stage, roles) is not { } agent) continue;
+			if (owner.AgentOf(stage, roles) is not { } agent) continue;
 			string? problem = agent.Provider != provider.Id
-				? $"Stage \"{stage.Id}\" runs on {asks} of provider {agent.Provider}, so workflow {definition.Id} runs "
+				? $"Stage \"{stage.Id}\" runs on {asks} of provider {agent.Provider}, so workflow {owner.Id} runs "
 					+ $"only in {agent.Provider} sessions; this session runs {provider.Id}."
 				: axes is null ? null
 				: ModelProblem(stage.Id, agent, axes)
@@ -49,7 +49,7 @@ public static class WorkflowAgentControls {
 	public static string NoModelChoice(WorkflowDefinition definition, string role, AgentProviderInfo provider) {
 		ArgumentNullException.ThrowIfNull(definition);
 		ArgumentNullException.ThrowIfNull(provider);
-		var stage = definition.All.First(s => s.Role == role);
+		var stage = definition.Chain.SelectMany(owner => owner.All).First(s => s.Role == role);
 		return $"Stage \"{stage.Id}\" runs on role \"{role}\", but {provider.Name} offers no model to choose.";
 	}
 

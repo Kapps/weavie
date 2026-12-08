@@ -6,7 +6,7 @@ Requirements: [requirements.md](requirements.md). Each task lands with its tests
   `workflow`; field and position errors (1.1–1.6).
 - [x] 2. Catalog chain check: target exists and is valid, `args` match its inputs, no loop; reported by list,
   validate, and proposed-text validation (2.1, 2.2).
-- [ ] 3. Chain roles and prompt: a workflow's roles and prompt requirement include its chain's, at list and at start
+- [x] 3. Chain roles and prompt: a workflow's roles and prompt requirement include its chain's, at list and at start
   (2.3–2.5).
 - [ ] 4. Handoff transition: reaching the stage ends the run as done with the `handed off to` visit, no summary or
   notice, and yields the rendered inputs (3.1 steps 1 and 3, 3.4, 3.6).

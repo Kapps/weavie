@@ -104,6 +104,7 @@ internal static class WorkflowReader {
 				Args = Template(work["args"], $"{path}.run.args", check),
 			} : null,
 			Stages = stages,
+			Handoff = Handoff(stage, path, check),
 			Outputs = stage["outputs"] is JsonObject outputs
 				? [.. outputs.Select(output => Output(output.Key, Text(output.Value), stages.Count > 0, $"{path}.outputs.{output.Key}", check))]
 				: [],
@@ -119,6 +120,25 @@ internal static class WorkflowReader {
 			},
 		};
 	}
+
+	// A handoff stage only names where the run goes next; every field about its own work or conversation is an error.
+	private static WorkflowHandoff? Handoff(JsonObject stage, string path, WorkflowCheck check) {
+		if (stage["workflow"] is not { } workflow) {
+			if (stage.ContainsKey("args")) check.Add($"{path}.args", "args applies only to a stage with workflow");
+			return null;
+		}
+		foreach (string field in HandoffExcludes.Where(stage.ContainsKey)) {
+			check.Add($"{path}.{field}", $"a stage with workflow hands the run off; it takes no {field}");
+		}
+		return new WorkflowHandoff {
+			Workflow = Text(workflow),
+			Args = stage["args"] is JsonObject args
+				? args.ToDictionary(arg => arg.Key, arg => Template(arg.Value, $"{path}.args.{arg.Key}", check) ?? WorkflowTemplate.Empty, StringComparer.Ordinal)
+				: new Dictionary<string, WorkflowTemplate>(StringComparer.Ordinal),
+		};
+	}
+
+	private static readonly string[] HandoffExcludes = ["foreach", "context", "agent", "role", "outputs", "then"];
 
 	// A stage with work declares a type; a stage with stages names the output of one of them it copies.
 	private static WorkflowOutputSpec Output(string name, string value, bool holdsStages, string path, WorkflowCheck check) {

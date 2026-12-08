@@ -178,7 +178,7 @@ public sealed class WorkflowCatalogTests : IDisposable {
 		Assert.Equal(["id", "description", "stages"], schema["required"]!.AsArray().Select(n => n!.GetValue<string>()));
 		Assert.Equal("#/$defs/stage", schema["properties"]!["stages"]!["items"]!["$ref"]!.GetValue<string>());
 		var stage = schema["$defs"]!["stage"]!["properties"]!.AsObject();
-		Assert.Equal(["id", "if", "foreach", "agent", "role", "context", "run", "stages", "outputs", "then"], stage.Select(p => p.Key));
+		Assert.Equal(["id", "if", "foreach", "agent", "role", "context", "run", "stages", "workflow", "args", "outputs", "then"], stage.Select(p => p.Key));
 		Assert.Equal(["prompt", "skill", "args"], stage["run"]!["properties"]!.AsObject().Select(p => p.Key));
 		Assert.Equal("#/$defs/stage", stage["stages"]!["items"]!["$ref"]!.GetValue<string>());
 		var agent = schema["properties"]!["agents"]!["additionalProperties"]!;

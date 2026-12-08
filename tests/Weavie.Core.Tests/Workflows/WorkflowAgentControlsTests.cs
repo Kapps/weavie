@@ -46,7 +46,7 @@ public sealed class WorkflowAgentControlsTests {
 		Stages = [
 			new WorkflowStage {
 				Id = "build", If = null, Foreach = null, Then = new WorkflowThen.Sequential(), Context = WorkflowContext.Continue, Reuse = null,
-				Agent = "builder", Role = null, Stages = [], Outputs = [],
+				Agent = "builder", Role = null, Stages = [], Handoff = null, Outputs = [],
 				Run = new WorkflowWork { Prompt = WorkflowTemplate.Empty, Skill = null, Args = null },
 			},
 		],

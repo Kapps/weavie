@@ -44,8 +44,17 @@ internal static class WorkflowSemantics {
 		list.SelectMany((stage, i) => new[] { (stage, $"{path}[{i}]") }.Concat(Paths(stage.Stages, $"{path}[{i}].stages")));
 
 	private static void CheckStage(WorkflowDefinition definition, WorkflowStage stage, string path, WorkflowCheck check) {
-		if ((stage.Run is null) == (stage.Stages.Count == 0)) {
-			check.Add(path, "a stage has exactly one of run or stages");
+		if (new[] { stage.Run is not null, stage.Stages.Count > 0, stage.Handoff is not null }.Count(has => has) != 1) {
+			check.Add(path, "a stage has exactly one of run, stages, or workflow");
+		}
+
+		if (stage.Handoff is { } handoff) {
+			if (definition.Parent(stage) is not null) {
+				check.Add($"{path}.workflow", "a stage with workflow ends the run, so it sits in the top-level stages");
+			}
+			foreach (var (name, value) in handoff.Args) {
+				CheckReferences(definition, stage, value, Field.Run, $"{path}.args.{name}", check);
+			}
 		}
 
 		if (stage.Run is { } work) {

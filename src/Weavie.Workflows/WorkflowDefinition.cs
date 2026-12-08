@@ -30,7 +30,8 @@ public sealed record WorkflowDefinition {
 
 	/// <summary>Whether any stage's work or question reads <c>{{run.prompt}}</c>.</summary>
 	public bool UsesPrompt => All
-		.SelectMany(stage => new[] { stage.Run?.Prompt, stage.Run?.Args, stage.If?.Ask, (stage.Then as WorkflowThen.Decide)?.Question.Ask })
+		.SelectMany(stage => new[] { stage.Run?.Prompt, stage.Run?.Args, stage.If?.Ask, (stage.Then as WorkflowThen.Decide)?.Question.Ask }
+			.Concat(stage.Handoff?.Args.Values ?? []))
 		.Append(Summary)
 		.Any(template => template?.References.Any(reference => reference.IsPrompt) == true);
 
@@ -204,6 +205,9 @@ public sealed record WorkflowStage {
 	/// <summary>The stages it holds, in file order; empty for a stage with work.</summary>
 	public required IReadOnlyList<WorkflowStage> Stages { get; init; }
 
+	/// <summary>The workflow this stage hands off to, or <see langword="null"/> for a stage with work or stages.</summary>
+	public required WorkflowHandoff? Handoff { get; init; }
+
 	/// <summary>The typed values the stage has when it completes.</summary>
 	public required IReadOnlyList<WorkflowOutputSpec> Outputs { get; init; }
 
@@ -230,6 +234,15 @@ public sealed record WorkflowWork {
 
 	/// <summary>Text passed after the skill name, or <see langword="null"/>.</summary>
 	public required WorkflowTemplate? Args { get; init; }
+}
+
+/// <summary>A handoff: the workflow that replaces the run, and its inputs.</summary>
+public sealed record WorkflowHandoff {
+	/// <summary>The id of the workflow to start.</summary>
+	public required string Workflow { get; init; }
+
+	/// <summary>Its inputs by name, in file order, each rendered when the stage is reached.</summary>
+	public required IReadOnlyDictionary<string, WorkflowTemplate> Args { get; init; }
 }
 
 /// <summary>How a stage obtains its conversation.</summary>

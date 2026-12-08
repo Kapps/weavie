@@ -77,7 +77,7 @@ public sealed class WorkflowReaderTests {
 
 	[Theory]
 	[InlineData("id: x\ndescription: d\nruns-on: linux\nstages: [{ id: a, run: { prompt: p } }]", "unknown key \"runs-on\"", "runs-on", 3)]
-	[InlineData("id: x\ndescription: d\nstages: [{ id: a }]", "a stage has exactly one of run or stages", "stages[0]", 3)]
+	[InlineData("id: x\ndescription: d\nstages: [{ id: a }]", "a stage has exactly one of run, stages, or workflow", "stages[0]", 3)]
 	[InlineData("id: x\ndescription: d\nstages: []", "expected a non-empty list", "stages", 3)]
 	[InlineData("id: x\ndescription: d\nstages: [{ id: A, run: { prompt: p } }]", "lowercase words", "stages[0].id", 3)]
 	[InlineData("id: x\ndescription: d\nstages: [{ id: a, run: { prompt: p }, then: { ask: q, by: robot, choices: { y: done, n: a } } }]", "expected one of model, user", "stages[0].then.by", 3)]

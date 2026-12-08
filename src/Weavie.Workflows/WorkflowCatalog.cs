@@ -115,7 +115,14 @@ public sealed partial class WorkflowCatalog(string worktree, string personalDire
 	public IReadOnlyList<WorkflowDiagnostic> Validate(string id) => Resolve(id).Diagnostics;
 
 	/// <summary>The problems in proposed workflow <paramref name="text"/>; no file is touched.</summary>
-	public IReadOnlyList<WorkflowDiagnostic> ValidateText(string text) => WorkflowReader.ReadProposal(text, new ChainReader(Sources()).Target).Diagnostics;
+	public IReadOnlyList<WorkflowDiagnostic> ValidateText(string text) {
+		var alone = WorkflowReader.ReadProposal(text);
+		if (alone.Definition is not { } proposed) return alone.Diagnostics;
+		// The proposal stands in for the file it would be, so a handoff back to it is a loop.
+		var proposal = new WorkflowSource(proposed.Id, WorkflowScope.Repository, $"proposed:{proposed.Id}", text, null, null);
+		List<WorkflowSource> sources = [.. Sources().Select(s => s.Id == proposed.Id && s.ShadowedBy is null ? s with { ShadowedBy = WorkflowScope.Repository } : s), proposal];
+		return new ChainReader(sources).Read(proposal).Diagnostics;
+	}
 
 	/// <summary>Copies the valid workflow <paramref name="id"/> into the more specific <paramref name="scope"/>; returns the new path.</summary>
 	public string Fork(string id, WorkflowScope scope) {

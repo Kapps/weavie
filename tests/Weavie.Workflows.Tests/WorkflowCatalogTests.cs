@@ -244,6 +244,14 @@ public sealed class WorkflowCatalogTests : IDisposable {
 	}
 
 	[Fact]
+	public void ProposedTextIsPartOfTheChainItIsCheckedAgainst() {
+		_dir.WriteFile("personal/one.yaml", Minimal("one"));
+		_dir.WriteFile("personal/two.yaml", HandsOff("two", "one", "{}"));
+		Assert.Contains(Catalog().ValidateText(HandsOff("one", "two", "{}")), d => d.Message.Contains("the handoffs loop: one → two → one", StringComparison.Ordinal));
+		Assert.Contains(Catalog().ValidateText(HandsOff("self", "self", "{}")), d => d.Message == "the handoffs loop: self → self");
+	}
+
+	[Fact]
 	public void ProposedTextChecksItsHandoffsAgainstTheCatalog() {
 		_dir.WriteFile("personal/watch.yaml", WatchPr);
 		Assert.DoesNotContain(Catalog().ValidateText(HandsOff("task", "watch", "{ pr: x }")), d => !d.IsWarning);

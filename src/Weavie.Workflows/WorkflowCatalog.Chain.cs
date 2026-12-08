@@ -23,6 +23,8 @@ public sealed partial class WorkflowCatalog {
 			return entry.Definition is { } definition ? new(definition, null) : new(null, $"workflow \"{id}\" is invalid: {entry.Error}");
 		}
 
+		public WorkflowCatalogEntry Read(WorkflowSource source) => Entry(source);
+
 		private WorkflowCatalogEntry Entry(WorkflowSource source) {
 			if (_read.TryGetValue(source.Path, out var entry)) return entry;
 			_chain.Add(source);

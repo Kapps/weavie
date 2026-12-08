@@ -58,6 +58,52 @@ public sealed partial class WorkflowRunnerTests {
 	}
 
 	[Fact]
+	public async Task TheHandedOffRunKeepsThePromptButNeverShowsItAsTheSessionsOpeningPrompt() {
+		using var runner = HandingOff([]);
+		runner.Start(runner.Prepare("task", Json("{}"), null, new WorkflowStartPrompt("ship the tab strip", []) { OpensSession = true }));
+		Ship(runner, "");
+		await WaitFor(() => runner.Current!.WorkflowId == "watch");
+		Assert.Equal(("ship the tab strip", false), (runner.Current!.Prompt.Text, runner.Current.Prompt.OpensSession));
+	}
+
+	[Fact]
+	public async Task AHandoffWhoseSaveFailsPausesInMemoryAndResumeHandsOffOnceStorageWorks() {
+		using var runner = HandingOff([]);
+		runner.Start("task", Json("{}"));
+		_store.FailWhen = run => run?.WorkflowId == "watch";
+		Ship(runner, "");
+		await WaitFor(() => runner.Current!.Phase == WorkflowPhase.Paused);
+		Assert.Equal(("task", "watch"), (runner.Current!.WorkflowId, runner.Current.Stage));
+		Assert.Contains("Could not save workflow progress: storage unavailable", Assert.Single(_port.Notices), StringComparison.Ordinal);
+
+		_store.FailWhen = _ => false;
+		runner.Resume(runner.Current.Id);
+		await WaitFor(() => runner.Current!.WorkflowId == "watch");
+		Assert.Equal("watch", WorkflowRunDocument.Read(_store.Text)!.WorkflowId);
+	}
+
+	[Fact]
+	public async Task WhileAHandoffIsPreparedTheStageBlockSaysToWaitAndAJumpAwayDropsIt() {
+		using var runner = HandingOff([]);
+		var first = runner.Start("task", Json("{}"));
+		_port.RefusalStarted = new();
+		_port.Release = new();
+		Ship(runner, "");
+		await _port.RefusalStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+		Assert.Contains("handing the run off to workflow \"watch\"; wait for its next message", runner.StageBlock(), StringComparison.Ordinal);
+
+		runner.Jump(first.Id, "change");
+		_port.Release.SetResult();
+		await Task.Delay(100);
+		Assert.Equal((first.Id, "change", WorkflowPhase.Open), (runner.Current!.Id, runner.Current.Stage, runner.Current.Phase));
+
+		_port.RefusalStarted = null;
+		_port.Release = null;
+		runner.Jump(first.Id, "watch");
+		await WaitFor(() => runner.Current!.WorkflowId == "watch");
+	}
+
+	[Fact]
 	public async Task AHandoffThatCantStartPausesAtItsStageAndResumeHandsOff() {
 		using var runner = HandingOff([]);
 		runner.Start("task", Json("{}"));

@@ -158,7 +158,7 @@ public sealed class WorkflowRolesTests : IDisposable {
 		_roles.Save("builder", "alpha");
 		Assert.Contains("role \"reviewer\" has no agent for fake-acp sessions",
 			Assert.Throws<WorkflowException>(() => _roles.Resolver().Resolve(task)).Message, StringComparison.Ordinal);
-		Assert.Equal("Stage \"r\" runs on role \"reviewer\", but Fake fake-acp offers no model to choose.",
+		Assert.Equal("Stage \"r\" of workflow review runs on role \"reviewer\", but Fake fake-acp offers no model to choose.",
 			WorkflowAgentControls.NoModelChoice(task, "reviewer", _roles.Provider.Info));
 		var terminal = _roles.Provider.Info with { Id = "claude", Name = "Claude Code", Capabilities = AgentProviderCapabilities.Terminal };
 		Assert.StartsWith("Stage \"a\" runs on role \"builder\"", _roles.Resolver(terminal).Read(task).Refusal, StringComparison.Ordinal);

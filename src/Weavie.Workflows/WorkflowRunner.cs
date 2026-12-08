@@ -389,14 +389,19 @@ public sealed partial class WorkflowRunner : IDisposable {
 				var step = Transitions().Resolve(_run!, result, decision.MinimumConfidence);
 				Commit(step.Run, step.Effects, replaceDecision: true, completed: true);
 			} catch (Exception ex) when (ex is WorkflowException or IOException or UnauthorizedAccessException) {
-				_pending?.Dispose();
-				_pending = null;
-				string reason = $"Could not save workflow progress: {ex.Message}. The run is paused in memory; fix storage and resume. The saved run still holds the pending decision.";
-				_run = _run! with { Phase = WorkflowPhase.Paused, PausedReason = reason, Kickoff = null };
-				_port.Notify(reason);
-				Changed?.Invoke();
+				PauseUnsaved(_run!, ex, "The saved run still holds the pending decision.");
 			}
 		}
+	}
+
+	// A step whose save failed leaves run paused in memory only, so the user sees why and can resume once storage works.
+	private void PauseUnsaved(WorkflowRun run, Exception ex, string saved) {
+		_pending?.Dispose();
+		_pending = null;
+		string reason = $"Could not save workflow progress: {ex.Message}. The run is paused in memory; fix storage and resume. {saved}";
+		_run = run with { Phase = WorkflowPhase.Paused, PausedReason = reason, Kickoff = null };
+		_port.Notify(reason);
+		Changed?.Invoke();
 	}
 
 }

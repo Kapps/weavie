@@ -20,8 +20,15 @@ public sealed partial class WorkflowRunner {
 					Apply(Transitions().Halt(live, $"Couldn't hand off to workflow {handoff.Workflow}: {refusal}"));
 					return;
 				}
-				Apply(Transitions().HandedOff(live));
-				StartLocked(launch!, NewRunId(), live.DocumentsDirectory, live.Prompt, live.PromptImagesSent, handoff.Note);
+				var definition = _definition;
+				try {
+					Apply(Transitions().HandedOff(live));
+					// The prompt opened the session for the first run only, so the new run's block shows it no second time.
+					StartLocked(launch!, NewRunId(), live.DocumentsDirectory, live.Prompt with { OpensSession = false }, live.PromptImagesSent, handoff.Note);
+				} catch (Exception ex) when (ex is WorkflowException or IOException or UnauthorizedAccessException) {
+					_definition = definition;
+					PauseUnsaved(live, ex, "The saved run may already show the handoff as done.");
+				}
 			}
 		});
 	}

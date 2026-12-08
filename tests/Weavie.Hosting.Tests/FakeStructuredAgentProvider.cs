@@ -66,6 +66,9 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 	public Task<AgentConsultOutcome> ConsultAsync(AgentConsultRequest request, CancellationToken ct) =>
 		throw new NotSupportedException();
 
+	public Task<IHeadlessAgentConversation> OpenHeadlessAsync(AgentHeadlessOpening opening, CancellationToken ct) =>
+		throw new NotSupportedException();
+
 	public IAgentSession CreateSession(AgentSessionContext context) {
 		ArgumentNullException.ThrowIfNull(context);
 		CreatingSession(context);

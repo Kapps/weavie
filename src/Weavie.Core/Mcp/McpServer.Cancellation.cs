@@ -57,6 +57,7 @@ public sealed partial class McpServer {
 		public ISessionPeers Sessions => key.Item1.Sessions;
 		public AgentBlockChannel Blocks => key.Item1.Channel;
 		public bool ListedSay => key.Item1.ListedSay;
+		public bool Consults => key.Item1.Consults;
 		public IRegistryCallLog Calls => key.Item1.Calls;
 		public ConnectorUsage? Usage { get; set; }
 		public void BeginCompletionResponse() => _response = key.Item1.BeginCompletionResponse();

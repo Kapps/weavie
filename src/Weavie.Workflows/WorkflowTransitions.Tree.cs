@@ -223,7 +223,7 @@ internal sealed partial class WorkflowTransitions {
 		return gone.Count == 0 ? run : run with { Frames = [.. run.Frames.Where(f => !gone.Contains(f.Id))] };
 	}
 
-	private static WorkflowRun Update(WorkflowRun run, string id, Func<WorkflowFrame, WorkflowFrame> change) =>
+	internal static WorkflowRun Update(WorkflowRun run, string id, Func<WorkflowFrame, WorkflowFrame> change) =>
 		run with { Frames = [.. run.Frames.Select(frame => frame.Id == id ? change(frame) : frame)] };
 
 	private static Dictionary<string, T> Without<T>(Dictionary<string, T> map, string key) {

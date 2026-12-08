@@ -134,4 +134,18 @@ public sealed partial class RegistryMcpTests {
 		public void Notify(string message) { }
 		public string? Refusal(WorkflowLaunch launch) => null;
 	}
+
+	[Fact]
+	public async Task AHeadlessCredentialIsNotListedTheConsultItMayNotMake() {
+		using var store = NewStore();
+		await using var server = TestMcp.Server(Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store);
+		server.Start();
+		await using var headless = server.CreateHeadlessGrant(() => null);
+		await using var own = server.CreateGrant(() => null);
+		const string consult = "\"name\":\"consultAgent\"";
+		string listed = await ListAsync(server, headless.Credential.Token);
+		Assert.DoesNotContain(consult, listed, StringComparison.Ordinal);
+		Assert.Contains("\"name\":\"listAgents\"", listed, StringComparison.Ordinal);
+		Assert.Contains(consult, await ListAsync(server, own.Credential.Token), StringComparison.Ordinal);
+	}
 }

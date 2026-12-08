@@ -16,14 +16,18 @@ public static class WorkflowAgentControls {
 	/// Why a session of <paramref name="provider"/> can't run <paramref name="definition"/> with its roles filled by
 	/// <paramref name="roles"/>, or <see langword="null"/>; a role <paramref name="roles"/> doesn't fill is the resolver's
 	/// to word. With <paramref name="axes"/> (null while the controls aren't ready) it also checks the model, and the
-	/// options whose model is the current one; the rest are checked when their stage opens.
+	/// options whose model is the current one; the rest are checked when their stage opens. A stage whose agent is on
+	/// another provider runs headless there, so it is checked against <paramref name="agents"/> and never this session.
 	/// </summary>
 	public static string? Refusal(
-		WorkflowDefinition definition, IReadOnlyList<WorkflowAgent> roles, AgentProviderInfo provider, IReadOnlyList<AgentControlAxis>? axes) {
+		WorkflowDefinition definition, IReadOnlyList<WorkflowAgent> roles, AgentProviderInfo provider, IReadOnlyList<AgentControlAxis>? axes,
+		AgentConsultation agents) {
 		ArgumentNullException.ThrowIfNull(definition);
 		ArgumentNullException.ThrowIfNull(provider);
+		ArgumentNullException.ThrowIfNull(agents);
 		bool structured = provider.Capabilities.HasFlag(AgentProviderCapabilities.StructuredPane);
 		foreach (var stage in definition.All) {
+			if (ForksElsewhere(definition, stage, roles, provider) is { } forked) return forked;
 			if (stage.Context != WorkflowContext.Continue && !structured) {
 				return $"Stage \"{stage.Id}\" requires its own conversation; {provider.Name} runs in a terminal.";
 			}
@@ -33,9 +37,7 @@ public static class WorkflowAgentControls {
 					+ "choose its model; run the workflow in a native agent session.";
 			}
 			if (definition.AgentOf(stage, roles) is not { } agent) continue;
-			string? problem = agent.Provider != provider.Id
-				? $"Stage \"{stage.Id}\" runs on {asks} of provider {agent.Provider}, so workflow {definition.Id} runs "
-					+ $"only in {agent.Provider} sessions; this session runs {provider.Id}."
+			string? problem = agent.Provider != provider.Id ? Elsewhere(definition, stage, agent, provider, agents)
 				: axes is null ? null
 				: ModelProblem(stage.Id, agent, axes)
 					?? OptionsProblem(stage.Id, agent, axes, agent.Model is null || agent.Model == ModelAxis(axes)?.Value);
@@ -44,6 +46,28 @@ public static class WorkflowAgentControls {
 
 		return null;
 	}
+
+	// Only a conversation that starts from nothing can live on another provider: it opens there with no card, and continues there.
+	private static string? Elsewhere(WorkflowDefinition definition, WorkflowStage stage, WorkflowAgent agent, AgentProviderInfo provider, AgentConsultation agents) {
+		string asks = Asks(definition.Opener(stage) ?? stage)!;
+		return (definition.Opener(stage) ?? stage).Context != WorkflowContext.Fresh
+				? $"Stage \"{stage.Id}\" runs on {asks} of provider {agent.Provider}, but this session runs {provider.Id}; only a stage "
+					+ "with context fresh can run on another provider."
+			: stage.Run?.Skill is { } skill
+				? $"Stage \"{stage.Id}\" runs skill \"{skill}\" on {asks} of provider {agent.Provider}, where Weavie can't check that the agent "
+					+ "offers it; give the stage a prompt."
+			: agents.Unconsultable(agent.Provider) is { } unavailable ? $"Stage \"{stage.Id}\" runs on {asks} of provider {agent.Provider}: {unavailable}"
+			: agent.Model is { } model && agents.Models(agent.Provider) is { Status: AgentModelStatus.Ready } offered && offered.Models.All(o => o.Id != model)
+				? $"Stage \"{stage.Id}\" asks for model \"{model}\"; {agent.Provider} advertises {Ids(offered.Models.Select(o => o.Id))}."
+			: null;
+	}
+
+	private static string? ForksElsewhere(WorkflowDefinition definition, WorkflowStage stage, IReadOnlyList<WorkflowAgent> roles, AgentProviderInfo provider) =>
+		stage is { Context: WorkflowContext.Fork, Reuse: null } && definition.Parent(stage) is { } parent
+			&& definition.AgentOf(parent, roles) is { } source && source.Provider != provider.Id
+				? $"Stage \"{stage.Id}\" forks the conversation of stage \"{(definition.Opener(parent) ?? parent).Id}\", which runs on provider "
+					+ $"{source.Provider}; a conversation there can't be forked."
+				: null;
 
 	/// <summary>Why a role <paramref name="provider"/> can't fill names the first stage that asks for it.</summary>
 	public static string NoModelChoice(WorkflowDefinition definition, string role, AgentProviderInfo provider) {

@@ -14,12 +14,20 @@ internal sealed record WorkflowReadResult {
 /// <summary>Reads workflow file text: YAML, then the schema's shape, then the meaning across fields.</summary>
 internal static class WorkflowReader {
 	/// <summary>Reads <paramref name="text"/> from a file named <paramref name="fileId"/> (<c>basic-task.yaml</c> → <c>basic-task</c>).</summary>
-	public static WorkflowReadResult Read(string text, string fileId) => Read(text, _ => fileId);
+	/// <remarks>Its handoffs are not checked against the workflows they name.</remarks>
+	public static WorkflowReadResult Read(string text, string fileId) => Read(text, _ => fileId, null);
+
+	/// <summary>Reads <paramref name="text"/> as <see cref="Read(string, string)"/>, checking each handoff against <paramref name="targets"/>.</summary>
+	public static WorkflowReadResult Read(string text, string fileId, Func<string, WorkflowTarget> targets) => Read(text, _ => fileId, targets);
 
 	/// <summary>Reads proposed <paramref name="text"/> that has no file yet, so its own id stands in for the file name.</summary>
-	public static WorkflowReadResult ReadProposal(string text) => Read(text, definition => definition.Id);
+	/// <remarks>Its handoffs are not checked against the workflows they name.</remarks>
+	public static WorkflowReadResult ReadProposal(string text) => Read(text, definition => definition.Id, null);
 
-	private static WorkflowReadResult Read(string text, Func<WorkflowDefinition, string> fileId) {
+	/// <summary>Reads proposed <paramref name="text"/> as <see cref="ReadProposal(string)"/>, checking each handoff against <paramref name="targets"/>.</summary>
+	public static WorkflowReadResult ReadProposal(string text, Func<string, WorkflowTarget> targets) => Read(text, definition => definition.Id, targets);
+
+	private static WorkflowReadResult Read(string text, Func<WorkflowDefinition, string> fileId, Func<string, WorkflowTarget>? targets) {
 		YamlDocument document;
 		try {
 			document = YamlNodeReader.Read(text);
@@ -61,6 +69,7 @@ internal static class WorkflowReader {
 		};
 		definition = definition with { Stages = Resolve(definition.Stages) };
 		WorkflowSemantics.Check(definition, fileId(definition), check);
+		if (targets is not null && !check.HasErrors) WorkflowHandoffCheck.Check(definition, targets, check);
 		return check.HasErrors ? Failed(check.Diagnostics) : new WorkflowReadResult { Definition = definition, Diagnostics = check.Diagnostics };
 	}
 

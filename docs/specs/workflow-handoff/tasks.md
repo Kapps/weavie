@@ -4,7 +4,7 @@ Requirements: [requirements.md](requirements.md). Each task lands with its tests
 
 - [x] 1. Format: `workflow` and `args` in the schema, the definition, and the reader; exactly one of `run`, `stages`,
   `workflow`; field and position errors (1.1–1.6).
-- [ ] 2. Catalog chain check: target exists and is valid, `args` match its inputs, no loop; reported by list,
+- [x] 2. Catalog chain check: target exists and is valid, `args` match its inputs, no loop; reported by list,
   validate, and proposed-text validation (2.1, 2.2).
 - [ ] 3. Chain roles and prompt: a workflow's roles and prompt requirement include its chain's, at list and at start
   (2.3–2.5).

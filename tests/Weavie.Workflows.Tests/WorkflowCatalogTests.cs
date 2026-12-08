@@ -190,4 +190,63 @@ public sealed class WorkflowCatalogTests : IDisposable {
 		Assert.Contains("current text of explicitly referenced files", ask, StringComparison.Ordinal);
 		Assert.Equal(ask, stage["if"]!["oneOf"]![0]!["description"]!.GetValue<string>());
 	}
+
+	private const string WatchPr = "id: watch\ndescription: d\ninputs: { pr: pr, note: text? }\nstages:\n  - id: w\n    run: { prompt: \"{{inputs.pr}}\" }\n";
+
+	private static string HandsOff(string id, string to, string args) =>
+		$"id: {id}\ndescription: d\nstages:\n  - id: a\n    run: {{ prompt: go }}\n  - id: h\n    workflow: {to}\n    args: {args}\n";
+
+	private WorkflowDiagnostic HandoffError(string id) {
+		var entry = Catalog().List().Single(e => e.Id == id);
+		Assert.Null(entry.Definition);
+		return Assert.Single(entry.Diagnostics);
+	}
+
+	[Fact]
+	public void AHandoffToAValidWorkflowWhoseInputsItFillsIsValid() {
+		_dir.WriteFile("personal/watch.yaml", WatchPr);
+		_dir.WriteFile("personal/task.yaml", HandsOff("task", "watch", "{ pr: https://example.com/pull/1 }"));
+		Assert.NotNull(Catalog().List().Single(e => e.Id == "task").Definition);
+	}
+
+	[Theory]
+	[InlineData("nowhere", "{ pr: x }", "stages[1].workflow", "no workflow \"nowhere\" exists")]
+	[InlineData("watch", "{ pr: x, extra: y }", "stages[1].args.extra", "workflow \"watch\" declares no input \"extra\"")]
+	[InlineData("watch", "{ note: y }", "stages[1].args", "workflow \"watch\" needs input \"pr\"")]
+	[InlineData("broken", "{}", "stages[1].workflow", "workflow \"broken\" is invalid: ")]
+	public void AHandoffThatCantStartIsReportedAtItsField(string to, string args, string path, string message) {
+		_dir.WriteFile("personal/watch.yaml", WatchPr);
+		_dir.WriteFile("personal/broken.yaml", "id: broken\ndescription: d\nstages: []\n");
+		_dir.WriteFile("personal/task.yaml", HandsOff("task", to, args));
+		var error = HandoffError("task");
+		Assert.Equal(path, error.Path);
+		Assert.Contains(message, error.Message, StringComparison.Ordinal);
+		Assert.Contains(message, Assert.Throws<WorkflowException>(() => Catalog().Prepare("task", NoInputs)).Message, StringComparison.Ordinal);
+		Assert.Contains(Catalog().Validate("task"), d => d.Message.Contains(message, StringComparison.Ordinal));
+	}
+
+	[Fact]
+	public void AHandoffChainThatLoopsIsInvalidAndNamesTheLoop() {
+		_dir.WriteFile("personal/one.yaml", HandsOff("one", "two", "{}"));
+		_dir.WriteFile("personal/two.yaml", HandsOff("two", "one", "{}"));
+		_dir.WriteFile("personal/self.yaml", HandsOff("self", "self", "{}"));
+		Assert.Contains("the handoffs loop: one → two → one", HandoffError("one").Message, StringComparison.Ordinal);
+		Assert.Contains("the handoffs loop: one → two → one", HandoffError("two").Message, StringComparison.Ordinal);
+		Assert.Equal("the handoffs loop: self → self", HandoffError("self").Message);
+	}
+
+	[Fact]
+	public void AHandoffResolvesToTheWinningScope() {
+		_dir.WriteFile("personal/watch.yaml", WatchPr);
+		_dir.WriteFile("worktree/.weavie/workflows/watch.yaml", Minimal("watch"));
+		_dir.WriteFile("personal/task.yaml", HandsOff("task", "watch", "{ pr: x }"));
+		Assert.Equal("workflow \"watch\" declares no input \"pr\"", HandoffError("task").Message);
+	}
+
+	[Fact]
+	public void ProposedTextChecksItsHandoffsAgainstTheCatalog() {
+		_dir.WriteFile("personal/watch.yaml", WatchPr);
+		Assert.DoesNotContain(Catalog().ValidateText(HandsOff("task", "watch", "{ pr: x }")), d => !d.IsWarning);
+		Assert.Contains(Catalog().ValidateText(HandsOff("task", "watch", "{}")), d => d.Message == "workflow \"watch\" needs input \"pr\"");
+	}
 }

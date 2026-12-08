@@ -35,7 +35,8 @@ internal sealed partial class WorkflowTransitions {
 			return Enter(run, body, stage.Stages[0].Id);
 		}
 
-		return Open(Visit(run, frame, stage, WorkflowVisitState.Running), frame, stage);
+		run = Visit(run, frame, stage, WorkflowVisitState.Running);
+		return stage.Handoff is null ? Open(run, frame, stage) : HandOff(run, frame, stage);
 	}
 
 	private WorkflowStep StartEntry(WorkflowRun run, WorkflowFrame parent, WorkflowStage stage, int entry) {

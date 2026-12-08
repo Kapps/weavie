@@ -16,6 +16,12 @@ internal abstract record WorkflowEffect {
 
 	/// <summary>Tell the user <paramref name="Message"/>.</summary>
 	public sealed record Notify(string Message) : WorkflowEffect;
+
+	/// <summary>
+	/// Start <paramref name="Workflow"/> with <paramref name="Inputs"/>, passing it <paramref name="Note"/> for its first
+	/// stage, then end the run with <see cref="WorkflowTransitions.HandedOff"/>, or pause it at the stage when it can't start.
+	/// </summary>
+	public sealed record HandOff(string Workflow, System.Text.Json.JsonElement Inputs, string Note) : WorkflowEffect;
 }
 
 /// <summary>What a new run starts with.</summary>

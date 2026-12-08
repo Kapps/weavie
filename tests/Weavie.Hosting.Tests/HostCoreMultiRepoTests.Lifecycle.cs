@@ -162,36 +162,75 @@ public sealed partial class HostCoreMultiRepoTests {
 		Assert.False(Toasted(host, "Couldn't close session"));
 	}
 
-	[Fact]
-	public async Task OpeningAPullRequestFromASessionOpensItInThatSessionsRepo() {
-		var pullRequest = new PullRequestSummary {
-			Number = 9,
-			Title = "Rollout",
-			Author = "Kapps",
-			HeadRef = "rollout",
-			HeadSha = string.Empty,
-			BaseRef = "main",
-			BaseSha = string.Empty,
-			Url = "ignored",
-			IsDraft = false,
-			State = PullRequestState.Open,
-		};
-		await using var host = await TestHost.StartAsync(
-			home => PrepareInfra(home, infra => {
-				TempGitRepo.Run(infra, "remote", "add", "origin", "git@github.com:acme/infra.git");
-				TempGitRepo.Run(infra, "branch", "deploy");
-				TempGitRepo.Run(infra, "branch", "rollout");
-			}),
-			[pullRequest]);
+	private static readonly PullRequestSummary Rollout = new() {
+		Number = 9,
+		Title = "Rollout",
+		Author = "Kapps",
+		HeadRef = "rollout",
+		HeadSha = string.Empty,
+		BaseRef = "main",
+		BaseSha = string.Empty,
+		Url = "ignored",
+		IsDraft = false,
+		State = PullRequestState.Open,
+	};
+
+	// The home repo is acme/mono; infra is acme/infra with a session on "deploy" and a "rollout" branch for PR #9.
+	private static async Task<TestHost> StartWithRolloutAsync() {
+		var host = await TestHost.StartAsync(
+			home => {
+				TempGitRepo.Run(home, "remote", "add", "origin", "git@github.com:acme/mono.git");
+				PrepareInfra(home, infra => {
+					TempGitRepo.Run(infra, "remote", "add", "origin", "git@github.com:acme/infra.git");
+					TempGitRepo.Run(infra, "branch", "deploy");
+					TempGitRepo.Run(infra, "branch", "rollout");
+				});
+			},
+			[Rollout]);
 		Assert.True((await host.CreateSessionAsync(
 			new NewSessionRequest { Branch = "deploy", Repo = InfraOf(host.RepoRoot), Existing = true })).Ok);
+		return host;
+	}
+
+	private static void AssertRolloutOpenedInInfra(TestHost host) {
+		Assert.True(InfraEntry(host, "rollout").GetProperty("loaded").GetBoolean());
+		Assert.Empty(TempGitRepo.Run(host.RepoRoot, "branch", "--list", "rollout").Trim());
+	}
+
+	[Fact]
+	public async Task OpeningAPullRequestFromASessionOpensItInThatSessionsRepo() {
+		await using var host = await StartWithRolloutAsync();
 		var session = host.Session(InfraEntry(host, "deploy").GetProperty("id").GetString()!);
 
 		// Its diff needs the unreachable origin, so the open reports that; the session is what is under test.
 		await host.SessionRequestAsync<JsonElement>(session, "pullRequests", "open", new { number = 9, owner = "", repo = "" });
 
-		Assert.True(InfraEntry(host, "rollout").GetProperty("loaded").GetBoolean());
-		Assert.Empty(TempGitRepo.Run(host.RepoRoot, "branch", "--list", "rollout").Trim());
+		AssertRolloutOpenedInInfra(host);
+	}
+
+	[Fact]
+	public async Task AUrlOfAnotherOfTheWorkspacesReposOpensThere() {
+		await using var host = await StartWithRolloutAsync();
+		var url = new { number = 9, owner = "Acme", repo = "infra" };
+
+		var resolved = await host.SessionRequestAsync<JsonElement>(host.WorkspaceSession, "pullRequests", "resolve", url);
+		await host.SessionRequestAsync<JsonElement>(host.WorkspaceSession, "pullRequests", "open", url);
+
+		Assert.Equal("Rollout", resolved.GetProperty("title").GetString());
+		AssertRolloutOpenedInInfra(host);
+	}
+
+	[Fact]
+	public async Task AUrlOfARepoTheWorkspaceLacksIsRefused() {
+		await using var host = await StartWithRolloutAsync();
+
+		var refused = await host.SessionRequestAsync<JsonElement>(
+			host.WorkspaceSession, "pullRequests", "open", new { number = 9, owner = "acme", repo = "other" });
+
+		Assert.False(refused.GetProperty("ok").GetBoolean());
+		Assert.Equal(
+			"PR #9 is in acme/other, which isn't a repository of this workspace.", refused.GetProperty("error").GetString());
+		Assert.DoesNotContain("rollout", host.SessionLabels);
 	}
 
 	[Fact]

@@ -6,7 +6,7 @@ import { createPrLookup } from "./pr-lookup";
 import { type OpenPrTarget, parsePrRef } from "./pr-ref";
 
 // Open Pull Request: type to search the PRs of one session's repo (forge-side, so it scales past the default
-// list), or paste a URL / type #123 to open one directly by number. Every lookup and the open go to the session
+// list), or type #123 / paste a URL to open one directly; a URL of another of the workspace's repos opens there. Every lookup and the open go to the session
 // the prompt was opened for, whichever session is selected by then. See docs/specs/open-pr.md.
 export function OpenPrPrompt(props: {
   session: ClientSession;
@@ -104,7 +104,7 @@ export function OpenPrPrompt(props: {
                 when={resolved()}
                 fallback={
                   <span class="pr-suggestion-title">
-                    {resolved() === null ? "Not found in this repository" : "Resolving…"}
+                    {resolved() === null ? "Not found" : "Resolving…"}
                   </span>
                 }
               >

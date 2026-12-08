@@ -1,4 +1,4 @@
-/** Where to open: a PR number, plus owner/repo when it came from a pasted URL (so the host can reject a foreign repo). */
+/** Where to open: a PR number, plus owner/repo when it came from a pasted URL (so the host opens it in that repo). */
 export interface OpenPrTarget {
   number: number;
   owner: string;

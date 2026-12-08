@@ -387,6 +387,26 @@ describe("session-owned language clients", () => {
     expect(runtime.notices).toEqual([]);
   });
 
+  it("stops retrying a failing server when the link drops and starts it once the link is back", async () => {
+    const owner = session("a", "/repo");
+    runtime.models = [model(owner, "/repo/One.cs")];
+    runtime.startFailure = new Error("boom");
+    const services = await import("./lsp-client");
+    await services.startLanguageServices();
+    await settle();
+
+    runtime.offline.add("host-a");
+    runtime.phaseChanged("host-a", "reconnecting");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(runtime.channels).toHaveLength(1);
+
+    runtime.startFailure = undefined;
+    runtime.offline.delete("host-a");
+    runtime.phaseChanged("host-a", "online");
+    await settle();
+    expect(runtime.channels.map((channel) => channel.disposed)).toEqual([true, false]);
+  });
+
   it("keeps upstream connection failures out of the toast stack", async () => {
     const owner = session("quiet", "/repo");
     runtime.models = [model(owner, "/repo/File.cs")];

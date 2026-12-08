@@ -117,7 +117,6 @@ onBackendPhase((backendId, phase) => {
     pruneClients((owner) => owner.connection.id === backendId);
   } else if (servicesStarted) {
     startForOpenModels();
-    notifyLanguageClientStarted();
   }
 });
 

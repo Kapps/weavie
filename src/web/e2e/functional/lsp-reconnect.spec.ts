@@ -7,12 +7,12 @@ import { expect, test } from "../harness/fixtures";
 import type { WeavieWindow } from "../harness/weavie-window";
 
 test("language features recover once a dropped link is restored", async ({ page, weavie }) => {
-  const sockets: WebSocketRoute[] = [];
+  const links: WebSocketRoute[][] = [];
   let outage = Promise.resolve();
   await page.routeWebSocket("**/*", async (socket) => {
     await outage;
     const server = socket.connectToServer();
-    sockets.push(socket);
+    links.push([socket, server]);
     socket.onMessage((data) => server.send(data));
     server.onMessage((data) => socket.send(data));
   });
@@ -47,8 +47,7 @@ test("language features recover once a dropped link is restored", async ({ page,
 
   const restore = Promise.withResolvers<void>();
   outage = restore.promise;
-  const dropped = sockets.splice(0);
-  for (const socket of dropped) socket.close({ code: 1001 });
+  for (const end of links.splice(0).flat()) void end.close({ code: 1001 });
   await expect(page.locator(".toast", { hasText: /reconnect/i }).first()).toBeVisible();
 
   await pressDocumentEnd(page);

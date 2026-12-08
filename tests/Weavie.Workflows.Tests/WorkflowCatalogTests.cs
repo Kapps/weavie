@@ -23,10 +23,10 @@ public sealed class WorkflowCatalogTests : IDisposable {
 	[Fact]
 	public void EveryBuiltInIsValid() {
 		var builtIns = Catalog().List().Where(e => e.Scope == WorkflowScope.BuiltIn).ToList();
-		Assert.Equal(["basic-task", "spec-driven"], builtIns.Select(e => e.Id));
+		Assert.Equal(["basic-task", "spec-driven", "watch-pr"], builtIns.Select(e => e.Id));
 		Assert.All(builtIns, entry => Assert.True(entry.Definition is not null, string.Join("\n", entry.Diagnostics)));
 		Assert.All(builtIns, entry => Assert.Equal($"built-in:{entry.Id}.yaml", entry.Path));
-		Assert.Equal([["reviewer"], ["planner", "builder", "reviewer"]], builtIns.Select(entry => entry.Definition!.Roles));
+		Assert.Equal([["reviewer"], ["planner", "builder", "reviewer"], []], builtIns.Select(entry => entry.Definition!.Roles));
 	}
 
 	[Fact]

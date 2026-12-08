@@ -56,7 +56,7 @@ public sealed partial class HostCoreWorkflowConversationTests {
 		Assert.DoesNotContain(fixture.Messages, message => Type(message) == "side-conversation-started");
 		string kept = session.Workflow.Current.Frames[0].Sessions["review"];
 		string transcript = Path.Combine(fixture.State(Reviewer), $"session-transcript-{kept}.log");
-		string owner = Path.Combine(fixture.State(Reviewer), kept + ".owner");
+		string owner = Path.Combine(fixture.State(Reviewer), kept + ".pid");
 		string first = File.ReadAllText(owner);
 
 		// Nobody can reply to the reviewer, so a turn that leaves the stage open pauses the run with what it said.
@@ -145,7 +145,7 @@ public sealed partial class HostCoreWorkflowConversationTests {
 		await Eventually(() => File.Exists(started));
 		File.Delete(started);
 		string kept = fixture.Session.Workflow.Current!.Frames[0].Sessions["review"];
-		return (kept, int.Parse(File.ReadAllText(Path.Combine(fixture.State(Reviewer), kept + ".owner")), CultureInfo.InvariantCulture));
+		return (kept, int.Parse(File.ReadAllText(Path.Combine(fixture.State(Reviewer), kept + ".pid")), CultureInfo.InvariantCulture));
 	}
 
 	private static Task ExitedAsync(int pid) => Eventually(() => {

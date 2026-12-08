@@ -191,7 +191,8 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		if (_fakeMode == "minimal-capabilities") RequireStdioMcp(parameters);
 		else _weavieMcp = RequireMcp(parameters);
 		_sessionId = sessionId;
-		File.WriteAllText(ownerPath, Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+		// Which process last opened the session, for a test to watch; session ids repeat across worktrees, so it claims nothing.
+		File.WriteAllText(StatePath(sessionId + ".pid"), Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
 		if (replay) {
 			File.AppendAllText(
 				StatePath("loads.log"),

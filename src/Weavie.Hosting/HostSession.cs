@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Weavie.Core;
 using Weavie.Core.Agents;
 using Weavie.Core.Changes;
 using Weavie.Core.Commands;
@@ -18,6 +19,7 @@ using Weavie.Core.Review;
 using Weavie.Core.Review.Chapters;
 using Weavie.Core.Review.Hints;
 using Weavie.Core.Revise;
+using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
@@ -217,6 +219,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 		_workflowTurns = CreateWorkflowTurns();
 		_scriptWakes = CreateScriptWakes(owner.AcceptTerminalInput);
 		var scriptPort = new ScriptPort(this);
+		var scriptLibrary = new ScriptLibrary(DiskScriptLibraryFiles.Instance, WeaviePaths.ScriptsDir, WeaviePaths.RepositoryScriptsDir(workspaceRoot));
 		_workflowRelease = CreateWorkflowRelease();
 		Workflow = CreateWorkflowRunner(fileSystem, settings, services.Workflow, agentProvider.Info, workspaceRoot);
 		var registry = Registry = new CapabilityRegistryHost(
@@ -253,6 +256,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 				DiffPresenter = agentDiffPresenter,
 				Editor = Editor,
 				Runtime = services.Runtime,
+				ScriptLibrary = scriptLibrary,
 				Events = eventRouter,
 				CurrentSessionId = () => SlotId,
 				AuthenticationTerminal = authenticationTerminal,
@@ -262,7 +266,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 				Bus.Feature("terminal.agent"),
 				settings,
 			services.PtyLauncher);
-		Scripts = CreateScripts(scriptPort, services, registry, workspaceRoot);
+		Scripts = CreateScripts(scriptPort, services, registry, workspaceRoot, scriptLibrary);
 		Agent.PlansChanged += plans => UpdateAgentPlans(plans, settings.RequireBool(AgentSettings.PlanReviewAutoOpen));
 		Claude = Agent.Terminal;
 		// When the agent flips into an auto-apply mode (e.g. Shift+Tab to acceptEdits, clearing a pending openDiff in

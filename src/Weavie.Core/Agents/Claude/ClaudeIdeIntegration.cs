@@ -3,6 +3,7 @@ using Weavie.Core.Editor;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Hooks;
 using Weavie.Core.Mcp;
+using Weavie.Scripts;
 using Weavie.Workflows;
 
 namespace Weavie.Core.Agents.Claude;
@@ -99,12 +100,12 @@ public sealed class ClaudeIdeIntegration : IAsyncDisposable {
 		return path;
 	}
 
-	/// <summary>Writes Claude's Weavie orientation appendix and returns its path.</summary>
-	public string WriteSystemPromptFile() {
+	/// <summary>Writes Claude's Weavie orientation appendix, listing <paramref name="library"/>'s entries, and returns its path.</summary>
+	public string WriteSystemPromptFile(ScriptLibrary library) {
 		string directory = WeaviePaths.Internal("mcp");
 		Directory.CreateDirectory(directory);
 		string path = Path.Combine(directory, $"weavie-{_registry.Port}.system-prompt.txt");
-		File.WriteAllText(path, EmbeddedAgentGuidance.Compose(_runtime));
+		File.WriteAllText(path, EmbeddedAgentGuidance.Compose(_runtime, library));
 		return path;
 	}
 

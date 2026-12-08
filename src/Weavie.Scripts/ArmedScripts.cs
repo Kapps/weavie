@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -53,6 +54,9 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	public int KeptRuns => (int)Math.Max(1, _environment.KeptRuns());
 
 	/// <inheritdoc/>
+	public ScriptLibrary Library => _environment.Library;
+
+	/// <inheritdoc/>
 	public IReadOnlyList<ArmedScript> Snapshot() {
 		lock (_gate) return _document.Scripts;
 	}
@@ -60,6 +64,7 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	/// <summary>Starts each live script at its saved next run, or at once when that has passed, and re-queues saved wakes.</summary>
 	public void Resume() {
 		if (_environment.Store.LoadFailure is { } failure) _host.Notify(failure);
+		DeleteOrphanCopies();
 		IReadOnlyList<ScriptWake> wakes;
 		lock (_gate) {
 			ObjectDisposedException.ThrowIf(_disposed, this);
@@ -74,9 +79,13 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	/// Arms a script, replacing any of the same name and dropping every wake of that name. The replaced run is killed
 	/// without waiting: the new script's first run waits for it, so a script can re-arm itself.
 	/// </summary>
-	public async Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) {
+	public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(arming);
 		Validate(arming);
+		return ArmAsync(arming, NewId(), null, ct);
+	}
+
+	private async Task<ArmedScript> ArmAsync(ScriptArming arming, string id, ScriptLibrarySource? source, CancellationToken ct) {
 		ct.ThrowIfCancellationRequested();
 		string name = arming.Name.Trim();
 		var now = _environment.Time.GetUtcNow();
@@ -85,7 +94,7 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 		long turn = _host.CurrentTurnId();
 		ScriptRunner? replaced = null;
 		var script = new ArmedScript {
-			Id = NewId(),
+			Id = id,
 			Name = name,
 			Description = arming.Description,
 			Script = arming.Script,
@@ -96,6 +105,7 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 			Failure = null,
 			NextRun = now,
 			Runs = [],
+			Library = source,
 		};
 		await DropWakesAsync(document => {
 			ThrowIfClosedLocked();
@@ -219,7 +229,7 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 		if (arming.Description.Trim().Length == 0) throw new ScriptException("armScript needs a 'description'.");
 		if (arming.Script.Trim().Length == 0) throw new ScriptException("armScript needs a 'script'.");
 		int bytes = Encoding.UTF8.GetByteCount(arming.Script);
-		if (bytes > MaxScriptBytes) throw new ScriptException($"The script is {bytes:N0} bytes; the limit is {MaxScriptBytes:N0}. Nothing was armed.");
+		if (bytes > MaxScriptBytes) throw new ScriptException(string.Create(CultureInfo.InvariantCulture, $"The script is {bytes:N0} bytes; the limit is {MaxScriptBytes:N0}. Nothing was armed."));
 		if (arming.IntervalSeconds is < 1 or > MaxSeconds) {
 			throw new ScriptException($"'interval' must be a whole number of seconds from 1 to {MaxSeconds} (about 49 days), or \"once\". Nothing was armed.");
 		}

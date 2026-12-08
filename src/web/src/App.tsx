@@ -1757,8 +1757,9 @@ export default function App(): JSX.Element {
         );
         editor.openAgentTab(context.session, kind, path, "navigation");
       }),
-      registerScriptCommands((session, path) =>
-        editor.openAgentTab(session, "script", path, "navigation"),
+      registerScriptCommands(
+        (session, path) => editor.openAgentTab(session, "script", path, "navigation"),
+        (session, path) => editor.openFile(session, path, undefined),
       ),
       registerCommand(CommandIds.toggleAgentToolOutput, toggleAgentToolOutput),
       registerCommand(CommandIds.viewAgentImage, (_args, { session }) => viewAgentImage(session)),

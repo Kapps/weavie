@@ -143,7 +143,7 @@ public sealed class TerminalControllerResumeTests {
 					Environment = new Dictionary<string, string>(StringComparer.Ordinal),
 					McpConfigPath = string.Empty,
 					SettingsFilePath = string.Empty,
-					SystemPromptFilePath = string.Empty,
+					SystemPromptFile = () => string.Empty,
 				});
 			Controller = new TerminalController(
 				Bridge.SessionFeature("terminal.claude"),

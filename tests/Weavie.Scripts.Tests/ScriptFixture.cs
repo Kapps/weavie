@@ -16,6 +16,8 @@ internal sealed class ScriptFixture : IAsyncDisposable {
 
 	public long KeptRuns { get; set; } = 10;
 
+	public FakeLibraryFiles Library { get; } = new();
+
 	public ArmedScripts Scripts => _scripts ?? throw new InvalidOperationException("Open the scripts first.");
 
 	// Pauses the current set, if any, and loads and resumes a fresh one from the saved document.
@@ -26,6 +28,8 @@ internal sealed class ScriptFixture : IAsyncDisposable {
 			Credentials = NoCredentials.Instance,
 			Process = Process,
 			Time = Time,
+			Library = new ScriptLibrary(Library, "personal", "worktree/.weavie/scripts"),
+			CopiesFolder = "copies",
 			WorkingDirectory = "worktree",
 			KeptRuns = () => KeptRuns,
 		}, Host);

@@ -156,7 +156,7 @@ public sealed class InitialTerminalInputTests : IDisposable {
 					Environment = new Dictionary<string, string>(StringComparer.Ordinal),
 					McpConfigPath = string.Empty,
 					SettingsFilePath = string.Empty,
-					SystemPromptFilePath = string.Empty,
+					SystemPromptFile = () => string.Empty,
 				});
 		}
 

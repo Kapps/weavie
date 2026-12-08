@@ -1,4 +1,5 @@
 using Weavie.Core.Agents;
+using Weavie.Scripts;
 
 namespace Weavie.Core.Mcp;
 
@@ -113,6 +114,13 @@ public static class EmbeddedAgentGuidance {
 		`gh auth status` or confirm an authenticated GitHub tool. If neither is available, tell the user up front
 		what setup is missing (install gh, or run `gh auth login`) instead of discovering it at the final step.
 
+		Weavie keeps a script library: saved scripts any session can arm by name. Before writing a script to arm, check
+		the library with `mcp__weavie__listLibraryScripts` and arm an entry that fits through `armScript`'s `library` and
+		`parameters`. When a script you armed would be worth reusing, save it to the personal library without asking,
+		changing an existing entry rather than adding a variant of it, and tell the user what you saved. Save to the
+		repository library only when the user asks. After fixing a script armed from a personal entry, save the fix to
+		that entry and say so; for a repository entry, offer to.
+
 		When you reference a file in your replies, write its path relative to the repository root with the line
 		number (e.g. `src/web/src/editor/preview/preview.css:22`), never a bare filename. Weavie turns
 		`path:line` references into clickable links that reveal the file in the editor, and a bare name can't be
@@ -127,14 +135,33 @@ public static class EmbeddedAgentGuidance {
 		shows how steps or parts connect, and a table how options compare.
 		""";
 
-	/// <summary>The static instructions plus a host-runtime block describing what <paramref name="runtime"/> is running.</summary>
-	public static string Compose(HostRuntimeInfo runtime) => WithRuntime(Instructions, runtime);
+	/// <summary>
+	/// The static instructions, the entries <paramref name="library"/> holds now, and a host-runtime block describing what
+	/// <paramref name="runtime"/> is running.
+	/// </summary>
+	public static string Compose(HostRuntimeInfo runtime, ScriptLibrary library) => WithRuntime(Instructions, runtime, library);
 
 	/// <summary><see cref="Compose"/> for an agent in the native pane, which also learns what the pane draws.</summary>
-	public static string ComposeForPane(HostRuntimeInfo runtime) => WithRuntime($"{Instructions}\n\n{PaneInstructions}", runtime);
+	public static string ComposeForPane(HostRuntimeInfo runtime, ScriptLibrary library) =>
+		WithRuntime($"{Instructions}\n\n{PaneInstructions}", runtime, library);
 
-	private static string WithRuntime(string instructions, HostRuntimeInfo runtime) {
+	// One line per armable entry, as the library is when these instructions are written; a folder that can't be read says so.
+	private static string LibraryIndex(ScriptLibrary library) {
+		const string heading = "\n\n## Script library\n";
+		List<string> lines;
+		try {
+			lines = [.. ScriptLibrary.Armable(library.List()).Select(entry => $"- {entry.Name}: {entry.Header.Description}")];
+		} catch (ScriptException ex) {
+			return $"{heading}{ex.Message}";
+		}
+		return lines.Count == 0 ? ""
+			: $"{heading}The entries saved when these instructions were written; `mcp__weavie__listLibraryScripts` lists them now.\n{string.Join('\n', lines)}";
+	}
+
+	private static string WithRuntime(string instructions, HostRuntimeInfo runtime, ScriptLibrary library) {
 		ArgumentNullException.ThrowIfNull(runtime);
+		ArgumentNullException.ThrowIfNull(library);
+		instructions += LibraryIndex(library);
 		string transport = runtime.Transport == HostTransport.Remote
 			? "remote (network-exposed worker)"
 			: "local (loopback only)";

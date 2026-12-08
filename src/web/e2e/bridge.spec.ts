@@ -1,13 +1,19 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { CommandIds } from "../src/commands/types";
 import type { HostHello } from "../src/messaging/host-connection";
 import { test } from "./harness/network-fixtures";
 import { frames } from "./harness/render-budget";
 import { decodeTestWebSocketMessage, encodeTestWebSocketMessage } from "./harness/websocket-codec";
-import { type MessageEnvelope, MockHost, mockCommand, mockSession } from "./mock-host";
+import {
+  type MessageEnvelope,
+  MockHost,
+  mockBranches,
+  mockCommand,
+  mockSession,
+} from "./mock-host";
 
 const distDir = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 test.beforeAll(() => {
@@ -39,6 +45,14 @@ const ADD_REMOTE_COMMAND = mockCommand({
 });
 
 // The page reports the lost connection to a remote whose hello is paused, connects again, and clears the report.
+/** Asserts the Sessions surface offers `name` for opening; its list shows only while the field has focus. */
+async function expectOpenChoice(inbox: Locator, name: string): Promise<void> {
+  const field = inbox.getByRole("combobox", { name: "Branch or folder for the session" });
+  await field.focus();
+  await expect(inbox.getByRole("option", { name, exact: true })).toBeVisible();
+  await field.blur();
+}
+
 async function expectReconnect(page: Page, remote: MockHost, checkpoint: number): Promise<void> {
   const notice = page.locator(".toast-msg");
   await expect(notice).toHaveText("Lost connection to devbox. Reconnecting…", { timeout: 30_000 });
@@ -177,7 +191,9 @@ test.describe("session-addressed WebSocket transport", () => {
     page,
   }) => {
     let installed = false;
-    host.onHost("request", "git", "branches", (request) => host.respond(request, ["main"]));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(["main"])),
+    );
     host.onHost("request", "acpRegistry", "list", (request) =>
       host.respond(request, [
         {
@@ -220,7 +236,9 @@ test.describe("session-addressed WebSocket transport", () => {
 
   test("reinstalls an ACP agent whose recorded install can't be launched", async ({ page }) => {
     let broken = true;
-    host.onHost("request", "git", "branches", (request) => host.respond(request, ["main"]));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(["main"])),
+    );
     host.onHost("request", "acpRegistry", "list", (request) =>
       host.respond(request, [
         {
@@ -263,7 +281,9 @@ test.describe("session-addressed WebSocket transport", () => {
   }) => {
     const session = mockSession("main", "main", "acp");
     const branches = ["main"];
-    host.onHost("request", "git", "branches", (request) => host.respond(request, branches));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(branches)),
+    );
     host.setSessions([session]);
     await page.setViewportSize({ width: 1200, height: 800 });
     await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
@@ -341,7 +361,7 @@ test.describe("session-addressed WebSocket transport", () => {
     await expect(modal).toBeVisible();
     await expect(inbox.getByRole("heading", { name: "Sessions" })).toBeVisible();
     await expect(inbox.getByRole("heading", { name: "Start a new session" })).toBeVisible();
-    const openGroup = inbox.getByRole("region", { name: "Open an existing branch" });
+    const openGroup = inbox.getByRole("region", { name: "Open a branch or folder" });
     await expect(openGroup).toBeVisible();
     await expect(openGroup.locator("textarea")).toHaveCount(0);
     await expect(page.locator(".layout-root")).toBeVisible();
@@ -397,9 +417,9 @@ test.describe("session-addressed WebSocket transport", () => {
     await add.click();
 
     await expect(
-      openGroup.getByRole("combobox", { name: "Existing branch for the session" }),
+      openGroup.getByRole("combobox", { name: "Branch or folder for the session" }),
     ).toBeVisible();
-    await expect(inbox.locator("#session-existing-branches option")).toHaveCount(1);
+    await expectOpenChoice(inbox, "main");
     await page.keyboard.press("Escape");
     await expect(modal).toBeHidden();
     await expect(activeChip).toHaveCount(1);
@@ -408,17 +428,15 @@ test.describe("session-addressed WebSocket transport", () => {
     await add.click();
     await expect(activeChip).toHaveCount(1);
     await expect(page.locator(".layout-root")).toBeVisible();
-    await expect(
-      inbox.locator('#session-existing-branches option[value="release/new-since-open"]'),
-    ).toHaveCount(1);
+    await expectOpenChoice(inbox, "release/new-since-open");
 
     await openGroup
-      .getByRole("combobox", { name: "Existing branch for the session" })
+      .getByRole("combobox", { name: "Branch or folder for the session" })
       .fill("release/new-since-open");
     const invocation = host.waitForHost("request", "sessions", "invoke");
     await openGroup.getByRole("button", { name: "Open", exact: true }).click();
     const openRequest = await invocation;
-    await expect(openGroup.getByRole("button", { name: "Opening branch" })).toBeDisabled();
+    await expect(openGroup.getByRole("button", { name: "Opening" })).toBeDisabled();
     await expect(inbox.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
     expect(openRequest.payload).toMatchObject({
       id: CommandIds.newSession,
@@ -451,9 +469,13 @@ test.describe("session-addressed WebSocket transport", () => {
   test("session destination switches to the selected backend's provider catalog", async ({
     page,
   }) => {
-    host.onHost("request", "git", "branches", (request) => host.respond(request, ["main"]));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(["main"])),
+    );
     const remote = await MockHost.start({ distDir });
-    remote.onHost("request", "git", "branches", (request) => remote.respond(request, ["main"]));
+    remote.onHost("request", "git", "branches", (request) =>
+      remote.respond(request, mockBranches(["main"])),
+    );
     try {
       await page.setViewportSize({ width: 1200, height: 800 });
       await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
@@ -476,7 +498,9 @@ test.describe("session-addressed WebSocket transport", () => {
   });
 
   test("the first remote agent is added from the location list", async ({ page }) => {
-    host.onHost("request", "git", "branches", (request) => host.respond(request, ["main"]));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(["main"])),
+    );
     host.onHost("event", "remoteAgents", "add", (message) =>
       host.publishHost("remoteAgents", "changed", { agents: [message.payload] }),
     );
@@ -1271,7 +1295,9 @@ test.describe("session-addressed WebSocket transport", () => {
   }) => {
     const session = mockSession("main", "main", "acp");
     const branches = ["main", "release/responsive-during-history"];
-    host.onHost("request", "git", "branches", (request) => host.respond(request, branches));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(branches)),
+    );
     host.setSessions([session]);
     const message = (itemId: string, text: string) => ({
       providerId: "acp",
@@ -1317,9 +1343,7 @@ test.describe("session-addressed WebSocket transport", () => {
     const branchCheckpoint = host.checkpoint();
     await page.getByRole("button", { name: "Sessions", exact: true }).click();
     await host.waitForHost("request", "git", "branches", branchCheckpoint);
-    await expect(
-      page.locator('#session-existing-branches option[value="release/responsive-during-history"]'),
-    ).toHaveCount(1);
+    await expectOpenChoice(page.locator(".session-inbox"), "release/responsive-during-history");
     host.resumeAgentHistory();
     await agentTab.click();
     await expect
@@ -1348,7 +1372,9 @@ test.describe("session-addressed WebSocket transport", () => {
   }) => {
     const primary = mockSession("main", "main", "acp");
     const branches = ["main"];
-    host.onHost("request", "git", "branches", (request) => host.respond(request, branches));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(branches)),
+    );
     const dormant = Array.from({ length: 12 }, (_, index) => ({
       ...mockSession(`dormant-${index}`, `feature/dormant-${index}`, "acp"),
       address: null,
@@ -1360,7 +1386,7 @@ test.describe("session-addressed WebSocket transport", () => {
     await host.waitUntilConnected();
 
     const inbox = page.locator(".session-inbox");
-    await expect(inbox.locator('#session-existing-branches option[value="main"]')).toHaveCount(1);
+    await expectOpenChoice(inbox, "main");
     const geometry = await inbox.evaluate((element) => {
       const composer = element.querySelector<HTMLElement>(".session-composer");
       const options = element.querySelector<HTMLElement>(".session-composer-options");
@@ -1477,11 +1503,9 @@ test.describe("session-addressed WebSocket transport", () => {
     host.resumeHello();
     await expect(primaryRow).not.toContainText("connection lost");
     await expect(toast).toHaveCount(0);
+    await expectOpenChoice(inbox, "release/available-after-reconnect");
     await expect(
-      inbox.locator('#session-existing-branches option[value="release/available-after-reconnect"]'),
-    ).toHaveCount(1);
-    await expect(
-      inbox.getByRole("region", { name: "Open an existing branch" }).getByRole("alert"),
+      inbox.getByRole("region", { name: "Open a branch or folder" }).getByRole("alert"),
     ).toHaveCount(0);
 
     const composerTargets = inbox.locator(
@@ -1496,7 +1520,7 @@ test.describe("session-addressed WebSocket transport", () => {
       ),
     ).toBeGreaterThanOrEqual(44);
     await expect(
-      inbox.getByRole("combobox", { name: "Existing branch for the session" }),
+      inbox.getByRole("combobox", { name: "Branch or folder for the session" }),
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Agent", exact: true }).click();

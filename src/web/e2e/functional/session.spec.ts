@@ -60,14 +60,14 @@ test("the prompt-free action opens an existing branch", async ({ page }) => {
     "data-session-slot",
     initialSlot,
   );
-  const openGroup = inbox.getByRole("region", { name: "Open an existing branch" });
+  const openGroup = inbox.getByRole("region", { name: "Open a branch or folder" });
   const branch =
     (await page.locator(".session-chip.active").getAttribute("title"))?.split(" —")[0] ?? "";
 
   await inbox
     .getByRole("textbox", { name: "Prompt for a new session" })
     .fill("This draft must not become existing-session input");
-  await openGroup.getByRole("combobox", { name: "Existing branch for the session" }).fill(branch);
+  await openGroup.getByRole("combobox", { name: "Branch or folder for the session" }).fill(branch);
   await openGroup.getByRole("button", { name: "Open", exact: true }).click();
 
   await expect(inbox).toBeHidden();
@@ -175,6 +175,37 @@ test("delete removes a clean worktree session and leaves the home folder's sessi
   await expect(page.locator(".toast", { hasText: "Deleting session" })).toHaveCount(0);
   await expect(chips.first()).toHaveAttribute("data-session-slot", workspaceId);
   expect(await readFile(join(weavie.workspace, "hello.ts"), "utf8")).toContain("greet");
+});
+
+test("the home folder's session is opened again from the Sessions surface after it is deleted", async ({
+  page,
+}) => {
+  const chips = page.locator(".session-chip");
+  const homeSlot = await activeSessionSlot(page);
+  await createSession(page, { branch: "e2e/outlives-home", provider: "claude" });
+  await expect(chips).toHaveCount(2);
+
+  await page.locator(`.session-chip[data-session-slot="${homeSlot}"]`).click({ button: "right" });
+  await page.locator(".context-menu-item.danger", { hasText: "Delete" }).click();
+  await page.locator(".confirm-dialog .confirm-btn-danger").click();
+  await expect(chips).toHaveCount(1);
+
+  await runCommand(page, "Sessions");
+  const openGroup = page
+    .locator(".session-inbox")
+    .getByRole("region", { name: "Open a branch or folder" });
+  const field = openGroup.getByRole("combobox", { name: "Branch or folder for the session" });
+  await field.focus();
+  // The repo's own folder leads the list, ahead of its branches.
+  const folder = openGroup.getByRole("option").first();
+  await expect(folder).toContainText("Folder, on ");
+  await folder.click();
+  await expect(field).not.toHaveValue("");
+  await openGroup.getByRole("button", { name: "Open", exact: true }).click();
+
+  await expect(page.locator(".session-inbox")).toBeHidden();
+  await expect(page.locator(".session-chip.active")).toHaveAttribute("data-session-slot", homeSlot);
+  await expect(chips).toHaveCount(2);
 });
 
 test("delete confirmation names tracked and untracked work that will be lost @cross", async ({

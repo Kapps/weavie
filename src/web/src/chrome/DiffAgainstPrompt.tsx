@@ -1,6 +1,6 @@
 import { createSignal, type JSX, Show } from "solid-js";
 import { type ClientSession, requestDiffRefs } from "../bridge";
-import { BranchTypeahead } from "./BranchTypeahead";
+import { BranchTypeahead, branchSuggestions } from "./BranchTypeahead";
 import { ModalShell, PromptButton } from "./ModalShell";
 
 // Prompt for "Diff Against…": name the ref to review the working tree against — a typeahead over the active
@@ -60,11 +60,11 @@ export function DiffAgainstPrompt(props: {
           idPrefix="diff-against"
           placeholder={defaultRef() ?? "branch, tag, or commit (e.g. origin/main, HEAD~2)"}
           ariaLabel="Ref to diff against"
-          branches={branches()}
+          choices={branchSuggestions(branches(), ref()).map((value) => ({ value, note: null }))}
           value={ref()}
           setValue={setRef}
+          placement={{ kind: "prompt", onCancel: () => props.onCancel() }}
           onSubmit={(text) => pick(text)}
-          onCancel={() => props.onCancel()}
         />
       </div>
       <Show when={error()}>

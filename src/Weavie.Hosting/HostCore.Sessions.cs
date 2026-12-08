@@ -243,15 +243,15 @@ public sealed partial class HostCore {
 		}
 	}
 
-	/// <summary>Creates the session on the home folder, which has none; a failure leaves none behind.</summary>
-	private SessionSlot OpenHomeSession(string providerId) {
+	/// <summary>Creates the session on <paramref name="repo"/>'s own folder, which has none; a failure leaves none behind.</summary>
+	private SessionSlot OpenFolderSession(Repo repo, string label, string providerId, DeviceIdentity? device) {
 		var sessions = _sessions
 			?? throw new InvalidOperationException("The session catalog is not initialized.");
 		var slot = new SessionSlot {
-			Label = _workspaceSessionLabel,
-			Device = NewDevice(null),
-			Repo = Home,
-			WorktreePath = HomeFolder,
+			Label = label,
+			Device = NewDevice(device),
+			Repo = repo,
+			WorktreePath = repo.Root,
 			AgentProviderId = providerId,
 			EditorSession = EditorSession.Empty,
 			ShellTerminals = [ShellTerminalId.New()],
@@ -259,11 +259,15 @@ public sealed partial class HostCore {
 		bool closed = _sessionStore.HomeClosed;
 		try {
 			var session = slot.Session = CreateSession(slot);
+			Join(repo);
 			sessions.Add(slot);
 			session.Scratch.GarbageCollect([]);
 			ActivateSessionRuntimeAndMessages(session);
 			PushSessionList();
-			_sessionStore.HomeClosed = false;
+			if (repo == Home) {
+				_sessionStore.HomeClosed = false;
+			}
+
 			PersistSessionState();
 			return slot;
 		} catch (Exception error) {
@@ -274,11 +278,11 @@ public sealed partial class HostCore {
 
 	/// <summary>Brings back the home folder's session after it was deleted, or loads the one that is there.</summary>
 	private Task<CommandResult> OpenHomeSessionAsync(CancellationToken ct) =>
-		GatedAsync(_sessionCatalog, () => OpenHomeSessionCoreAsync(ResolveNewSessionProvider(null), ct), ct);
+		GatedAsync(_sessionCatalog, () => OpenFolderSessionAsync(Home, ResolveNewSessionProvider(null), null, ct), ct);
 
-	// Under the catalog gate. The provider is only for a session created now: one that is there keeps its own.
-	private async Task<CommandResult> OpenHomeSessionCoreAsync(string providerId, CancellationToken ct) {
-		if (_sessions?.Slots.FirstOrDefault(IsWorkspaceCheckout) is { } existing) {
+	// Under the catalog gate. The provider and device are only for a session created now: one that is there keeps its own.
+	private async Task<CommandResult> OpenFolderSessionAsync(Repo repo, string providerId, DeviceIdentity? device, CancellationToken ct) {
+		if (_sessions?.Find(SessionSlot.IdFor(repo.Root)) is { } existing) {
 			return await LoadExistingAsync(existing, existing.Label, ct).ConfigureAwait(false);
 		}
 
@@ -288,10 +292,14 @@ public sealed partial class HostCore {
 			return CommandResult.Failure(ex.Message);
 		}
 
-		// The branch checked out there may have changed while it had no session.
-		_workspaceSessionLabel = await ResolveWorkspaceSessionLabelAsync(new GitService(), Home.Worktrees is not null).ConfigureAwait(false);
+		// Named for the branch checked out there now, which may have changed while the folder had no session.
+		string label = await FolderLabelAsync(new GitService(), repo.Root, repo.Worktrees is not null).ConfigureAwait(false);
+		if (repo == Home) {
+			_workspaceSessionLabel = label;
+		}
+
 		return await _ui.InvokeAsync(() => Task.FromResult(CommandResult.Success(
-			$"Opened the session on {HomeFolder}.", CreatedSessionActivationJson(OpenHomeSession(providerId)))), ct).ConfigureAwait(false);
+			$"Opened the session on {repo.Root}.", CreatedSessionActivationJson(OpenFolderSession(repo, label, providerId, device)))), ct).ConfigureAwait(false);
 	}
 
 	/// <summary>
@@ -501,10 +509,11 @@ public sealed partial class HostCore {
 		string RepoLabel,
 		string Worktree);
 
-	private async Task<string> ResolveWorkspaceSessionLabelAsync(GitService git, bool isRepo) {
+	/// <summary>What a session on <paramref name="folder"/> is called: the branch checked out there, else the folder's name.</summary>
+	private static async Task<string> FolderLabelAsync(GitService git, string folder, bool isRepo) {
 		try {
 			if (isRepo) {
-				string? branch = await git.GetCurrentBranchAsync(HomeFolder).ConfigureAwait(false);
+				string? branch = await git.GetCurrentBranchAsync(folder).ConfigureAwait(false);
 				if (!string.IsNullOrWhiteSpace(branch)) {
 					return branch;
 				}
@@ -513,7 +522,7 @@ public sealed partial class HostCore {
 			// Branch read failed → fall back to the folder name for the rail label.
 		}
 
-		return Path.GetFileName(HomeFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+		return Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 	}
 
 	private static void PostSessionStatus(HostSession session, SessionStatus status) =>
@@ -746,9 +755,11 @@ public sealed partial class HostCore {
 			}
 
 			var start = new SessionStart(repo, input, provider, documents.Directory, device(source));
-			return await (request.Existing
-				? AttachExistingSessionAsync(start, request.Branch, ct)
-				: CreateWorktreeSessionAsync(start, source, request.Branch, request.Base, ct)).ConfigureAwait(false);
+			return await (request.Folder
+				? OpenFolderSessionAsync(start, ct)
+				: request.Existing
+					? AttachExistingSessionAsync(start, request.Branch, ct)
+					: CreateWorktreeSessionAsync(start, source, request.Branch, request.Base, ct)).ConfigureAwait(false);
 		}, ct);
 	}
 
@@ -1218,9 +1229,14 @@ public sealed partial class HostCore {
 			.ConfigureAwait(false);
 	}
 
+	// A session on a folder Weavie did not make starts with no first input, as one that already exists does.
+	private async Task<CommandResult> OpenFolderSessionAsync(SessionStart start, CancellationToken ct) =>
+		ExistingSessionInputError(start.Input)
+			?? await OpenFolderSessionAsync(start.Repo, start.AgentProviderId, start.Device, ct).ConfigureAwait(false);
+
 	/// <summary>
 	/// Creates a session by checking out an existing branch into a new worktree. If Weavie already has a session
-	/// for that branch — or it's the workspace checkout's own branch — switches to that instead of duplicating.
+	/// for that branch, or it is checked out in the repo's own folder, switches to that instead of duplicating.
 	/// </summary>
 	private async Task<CommandResult> AttachExistingSessionAsync(
 		SessionStart start,
@@ -1246,15 +1262,14 @@ public sealed partial class HostCore {
 		}
 
 		// A branch is checked out in one worktree at most (git refuses a second), so a session already on it is
-		// switched to, and the home folder's is opened again when the branch is there and its session was deleted.
+		// switched to, and the repo's own folder is opened when the branch is there and it has no session.
 		try {
 			string? checkedOutAt = await WorktreeOnBranchAsync(start.Repo, branch, ct).ConfigureAwait(false);
 			if (checkedOutAt is not null && _sessions?.Find(SessionSlot.IdFor(checkedOutAt)) is { } holder) {
 				return ExistingSessionInputError(start.Input) ?? await LoadExistingAsync(holder, branch, ct).ConfigureAwait(false);
 			}
-			if (checkedOutAt is not null && IsWorkspaceCheckout(checkedOutAt)) {
-				return ExistingSessionInputError(start.Input)
-					?? await OpenHomeSessionCoreAsync(start.AgentProviderId, ct).ConfigureAwait(false);
+			if (checkedOutAt is not null && PathIdentity.Equals(checkedOutAt, start.Repo.Root)) {
+				return await OpenFolderSessionAsync(start, ct).ConfigureAwait(false);
 			}
 		} catch (GitException ex) {
 			return CommandResult.Failure($"Couldn't read where '{branch}' is checked out: {ex.Message}");

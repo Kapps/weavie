@@ -16,7 +16,15 @@ internal sealed class RunnerPort : IWorkflowRunPort {
 
 	public string? Refuses { get; set; }
 
-	public string? Refusal(WorkflowLaunch launch) => Refuses;
+	public TaskCompletionSource? RefusalStarted { get; set; }
+
+	public TaskCompletionSource? Release { get; set; }
+
+	public string? Refusal(WorkflowLaunch launch) {
+		RefusalStarted?.TrySetResult();
+		Release?.Task.Wait(TimeSpan.FromSeconds(10));
+		return Refuses;
+	}
 }
 
 internal sealed class MemoryRunStore : IWorkflowRunStore {

@@ -101,7 +101,8 @@ public sealed partial class WorkflowRunner : IDisposable {
 				return;
 			}
 			if (run.Kickoff is { } kickoff) Deliver(run, kickoff);
-			if (run.Phase == WorkflowPhase.Deciding) {
+			// A handoff in flight when the session stopped is made again.
+			if (run.Phase == WorkflowPhase.Deciding || run.Phase == WorkflowPhase.Open && _definition.Stage(run.Stage).Handoff is not null) {
 				Apply(Transitions().Resume(run with { Phase = WorkflowPhase.Paused }));
 			}
 		}
@@ -137,26 +138,34 @@ public sealed partial class WorkflowRunner : IDisposable {
 				throw new WorkflowException($"Run {live.Id} of {live.WorkflowId} is still live; cancel it first.");
 			}
 
-			_definition = launch.Definition;
-			Problem = null;
-			string id = $"r-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6))}";
+			string id = NewRunId();
 			string documents = _environment.DocumentsDirectory(id);
 			try {
 				Directory.CreateDirectory(documents);
 			} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
 				throw new WorkflowException($"Could not create workflow documents directory {documents}: {ex.Message}");
 			}
-			Apply(Transitions().Start(new WorkflowRunStart {
-				RunId = id,
-				SourcePath = launch.SourcePath,
-				Inputs = launch.Inputs,
-				DocumentsDirectory = documents,
-				Hold = _run?.Hold,
-				Prompt = SavePrompt(launch.Prompt, documents, id),
-				Roles = launch.Roles,
-			}));
+			StartLocked(launch, id, documents, SavePrompt(launch.Prompt, documents, id), false, "");
 			return _run!;
 		}
+	}
+
+	private static string NewRunId() => $"r-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6))}";
+
+	private void StartLocked(WorkflowLaunch launch, string id, string documents, WorkflowPrompt prompt, bool promptImagesSent, string note) {
+		_definition = launch.Definition;
+		Problem = null;
+		Apply(Transitions().Start(new WorkflowRunStart {
+			RunId = id,
+			SourcePath = launch.SourcePath,
+			Inputs = launch.Inputs,
+			DocumentsDirectory = documents,
+			Hold = _run?.Hold,
+			Prompt = prompt,
+			Roles = launch.Roles,
+			PromptImagesSent = promptImagesSent,
+			Note = note,
+		}));
 	}
 
 	// A run's images sit under its own id, so a run sharing an inherited folder never meets another's.
@@ -363,6 +372,7 @@ public sealed partial class WorkflowRunner : IDisposable {
 				case WorkflowEffect.Kickoff kickoff: Deliver(run, kickoff.Turn); break;
 				case WorkflowEffect.Notify notify: _port.Notify(notify.Message); break;
 				case WorkflowEffect.Decide decide: _pending = new PendingDecision(decide.Plan, _files, _decider, Resolve); break;
+				case WorkflowEffect.HandOff handoff: HandOff(run, handoff); break;
 			}
 		}
 

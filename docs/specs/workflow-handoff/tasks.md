@@ -10,7 +10,7 @@ Requirements: [requirements.md](requirements.md). Each task lands with its tests
   (2.3–2.5).
 - [x] 4. Handoff transition: reaching the stage ends the run as done with the `handed off to` visit, no summary or
   notice, and yields the rendered inputs (3.1 steps 1 and 3, 3.4, 3.6).
-- [ ] 5. Runner: prepare and start the target with the inherited documents folder, prompt, hold, and owed feedback;
+- [x] 5. Runner: prepare and start the target with the inherited documents folder, prompt, hold, and owed feedback;
   pause at the stage when it can't; Resume, Jump, and reload (3.1–3.3, 3.5, 3.7–3.9).
 - [ ] 6. Built-ins: add `watch-pr`, switch `basic-task` and `spec-driven` to the handoff, delete the duplicate-prompt
   test, update the built-in run tests (5).

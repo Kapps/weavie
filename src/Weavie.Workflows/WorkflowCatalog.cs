@@ -71,9 +71,24 @@ public sealed partial class WorkflowCatalog(string worktree, string personalDire
 	public WorkflowLaunch Prepare(
 		string id, System.Text.Json.JsonElement inputs, string? documentsDirectory, WorkflowStartPrompt prompt, IWorkflowRoleResolver roles) {
 		ArgumentNullException.ThrowIfNull(prompt);
+		return Prepare(id, inputs, documentsDirectory, !prompt.IsEmpty, prompt, roles);
+	}
+
+	/// <summary>
+	/// Prepares <paramref name="id"/> as a handoff target: as <see cref="Prepare(string, System.Text.Json.JsonElement, string?, WorkflowStartPrompt, IWorkflowRoleResolver)"/>,
+	/// for a run that keeps the handing-off run's <paramref name="documentsDirectory"/> and saved <paramref name="prompt"/>.
+	/// </summary>
+	public WorkflowLaunch PrepareHandoff(
+		string id, System.Text.Json.JsonElement inputs, string documentsDirectory, WorkflowPrompt prompt, IWorkflowRoleResolver roles) {
+		ArgumentNullException.ThrowIfNull(prompt);
+		return Prepare(id, inputs, documentsDirectory, prompt.Text.Length > 0 || prompt.Images.Count > 0, WorkflowStartPrompt.None, roles);
+	}
+
+	private WorkflowLaunch Prepare(
+		string id, System.Text.Json.JsonElement inputs, string? documentsDirectory, bool hasPrompt, WorkflowStartPrompt prompt, IWorkflowRoleResolver roles) {
 		ArgumentNullException.ThrowIfNull(roles);
 		var (entry, definition) = Startable(id);
-		if (definition.UsesPrompt && prompt.IsEmpty) {
+		if (definition.UsesPrompt && !hasPrompt) {
 			throw new WorkflowException($"Workflow {id} can't start: it uses {{{{run.prompt}}}}, and no prompt was given.");
 		}
 
@@ -159,7 +174,7 @@ public interface IWorkflowRoleResolver {
 
 /// <summary>
 /// A resolved workflow ready to start: its definition, where it came from, its read inputs, its prompt, and the agent
-/// filling each of its roles. Only <see cref="WorkflowCatalog.Prepare"/> makes one, so no launch has an unfilled role.
+/// filling each of its roles. Only the catalog prepares one, so no launch has an unfilled role.
 /// </summary>
 public sealed class WorkflowLaunch {
 	internal WorkflowLaunch(

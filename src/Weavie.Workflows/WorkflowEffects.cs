@@ -46,6 +46,12 @@ internal sealed record WorkflowRunStart {
 
 	/// <summary>The agent filling each of the definition's roles, named for it.</summary>
 	public required IReadOnlyList<WorkflowAgent> Roles { get; init; }
+
+	/// <summary>Whether the main conversation already has the prompt's images, from the run that handed off to this one.</summary>
+	public required bool PromptImagesSent { get; init; }
+
+	/// <summary>Feedback owed to the first stage that opens, from the run that handed off to this one; empty when none.</summary>
+	public required string Note { get; init; }
 }
 
 /// <summary>A run after a transition, and what its owner must do next.</summary>

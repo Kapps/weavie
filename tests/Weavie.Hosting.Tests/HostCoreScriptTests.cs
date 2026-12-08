@@ -72,6 +72,24 @@ public sealed class HostCoreScriptTests {
 	}
 
 	[Fact]
+	public async Task AnOpenStageReadsWatchingWhileAScriptIsLive() {
+		await using var host = await HostCoreWorkflowTests.StartAsync(new DecisionStub("yes", 0.9));
+		var session = await StartAsync(host, "watch");
+		Assert.True((await host.InvokeCommandAsync("watch", CoreCommands.WorkflowRun, new { workflow = "flow" }, CancellationToken.None)).Ok);
+		await WaitForEchoAsync(host, session, "write the draft");
+		session.Status.Observe(new AgentPromptSubmitted(null, "write the draft"));
+		session.Status.Observe(new AgentTurnStopped(false));
+		await WaitForRunLineAsync(host, session, line => line?.GetProperty("state").GetString() == "waitingOnYou");
+
+		var script = await ArmAsync(session, "poll", "exit 0", 60);
+		await WaitForRunLineAsync(host, session, line => line?.GetProperty("state").GetString() == "watching");
+		Assert.Equal(SessionStatus.Idle, session.Status.Status);
+
+		Assert.True(await session.Scripts.StopAsync(script.Id, CancellationToken.None));
+		await WaitForRunLineAsync(host, session, line => line?.GetProperty("state").GetString() == "waitingOnYou");
+	}
+
+	[Fact]
 	public async Task UnloadRefusesListingLiveScriptsThenPausesThemWhenAsked() {
 		await using var host = await TestHost.StartAsync();
 		var session = await StartAsync(host, "paused");
@@ -126,17 +144,24 @@ public sealed class HostCoreScriptTests {
 	}
 
 	[Fact]
-	public async Task DeletingTheSessionForgetsItsScripts() {
+	public async Task DeletingTheSessionForgetsItsScriptsAndTheirCopies() {
 		await using var host = await TestHost.StartAsync();
 		var session = await StartAsync(host, "deleted");
 		await ArmAsync(session, "poll", "exit 0", 60);
+		string entry = Path.Combine(WeaviePaths.RepositoryScriptsDir(session.WorkspaceRoot), "noop");
+		Directory.CreateDirectory(entry);
+		File.WriteAllText(Path.Combine(entry, "SCRIPT.md"), "---\ndescription: d\nrun: exit 0\ninterval: 60\ntimeLimitSeconds: 30\n---\n");
+		var fromLibrary = await session.Scripts.ArmFromLibraryAsync(
+			new LibraryScriptArming("noop", "noop", new Dictionary<string, string>(), null, null, null), CancellationToken.None);
 		string saved = SavedPath(session.WorkspaceRoot);
 		Assert.True(File.Exists(saved));
+		Assert.True(Directory.Exists(session.Scripts.CopyFolder(fromLibrary)));
 
 		Assert.True((await host.InvokeCommandAsync(host.WorkspaceSession.SlotId, SessionCommands.DeleteSession,
 			new { id = session.SlotId, force = true }, CancellationToken.None)).Ok);
 
 		Assert.False(File.Exists(saved));
+		Assert.False(Directory.Exists(WeaviePaths.WorkspaceScriptCopiesDir(WorkspaceId.ForPath(session.WorkspaceRoot))));
 	}
 
 	[Fact]
@@ -183,6 +208,64 @@ public sealed class HostCoreScriptTests {
 		Assert.Equal("exit 0", detail.GetProperty("script").GetString());
 		var run = Assert.Single(detail.GetProperty("runs").EnumerateArray());
 		Assert.Equal((0, "succeeded"), (run.GetProperty("exitCode").GetInt32(), run.GetProperty("outcome").GetString()));
+	}
+
+	[Fact]
+	public async Task ALibraryScriptsRowNamesItsEntry_AndItsDetailCarriesTheSourceParametersAndCopiedFiles() {
+		await using var host = await TestHost.StartAsync();
+		var session = await StartAsync(host, "library");
+		string entry = Path.Combine(WeaviePaths.RepositoryScriptsDir(session.WorkspaceRoot), "watch-pr");
+		Directory.CreateDirectory(Path.Combine(entry, "lib"));
+		File.WriteAllText(Path.Combine(entry, "SCRIPT.md"),
+			"---\ndescription: Watch a PR.\nrun: exit 0\ninterval: 60\ntimeLimitSeconds: 30\nparameters:\n  pr:\n    description: The PR.\n---\n");
+		File.WriteAllText(Path.Combine(entry, "lib", "gh.py"), "");
+		var script = await session.Scripts.ArmFromLibraryAsync(
+			new LibraryScriptArming("pr-12", "watch-pr", new Dictionary<string, string> { ["pr"] = "12" }, null, null, null), CancellationToken.None);
+
+		await Eventually(() => List(host, session) is [{ } row] && row.GetProperty("library").GetString() == "watch-pr");
+		var detail = await host.SessionRequestAsync<JsonElement>(session, "scripts", "detail", new { id = script.Id });
+
+		var library = detail.GetProperty("library");
+		Assert.Equal(("watch-pr", "repository"), (library.GetProperty("entry").GetString(), library.GetProperty("scope").GetString()));
+		Assert.False(library.TryGetProperty("path", out _));
+		Assert.Equal("""[{"name":"pr","value":"12"}]""", library.GetProperty("parameters").GetRawText());
+		string copy = session.Scripts.CopyFolder(script);
+		Assert.Equal(
+			[("SCRIPT.md", Path.Combine(copy, "SCRIPT.md")), ("lib/gh.py", Path.Combine(copy, "lib/gh.py"))],
+			library.GetProperty("files").EnumerateArray().Select(file => (file.GetProperty("name").GetString(), file.GetProperty("path").GetString())));
+		Assert.All(library.GetProperty("files").EnumerateArray(), file => Assert.True(File.Exists(file.GetProperty("path").GetString())));
+	}
+
+	[Fact]
+	public async Task TheSessionsLibraryListsEachEntryWithItsHeaderPath() {
+		await using var host = await TestHost.StartAsync();
+		var session = await StartAsync(host, "listing");
+		string repository = WeaviePaths.RepositoryScriptsDir(session.WorkspaceRoot);
+		Directory.CreateDirectory(Path.Combine(repository, "watch-pr"));
+		File.WriteAllText(Path.Combine(repository, "watch-pr", "SCRIPT.md"), "---\ndescription: Watch a PR.\nrun: r\ninterval: 60\ntimeLimitSeconds: 30\n---\n");
+		Directory.CreateDirectory(Path.Combine(repository, "broken"));
+
+		var library = await host.SessionRequestAsync<JsonElement>(session, "scripts", "library", new { });
+
+		var items = library.GetProperty("items").EnumerateArray().ToList();
+		Assert.Equal(["broken", "watch-pr"], items.Select(item => item.GetProperty("name").GetString()));
+		Assert.Equal(("The entry has no SCRIPT.md.", JsonValueKind.Null, JsonValueKind.Null), (items[0].GetProperty("error").GetString(),
+			items[0].GetProperty("description").ValueKind, items[0].GetProperty("headerPath").ValueKind));
+		Assert.Equal(("repository", Path.Combine(repository, "watch-pr", "SCRIPT.md"), "Watch a PR."),
+			(items[1].GetProperty("scope").GetString(), items[1].GetProperty("headerPath").GetString(), items[1].GetProperty("description").GetString()));
+	}
+
+	[Fact]
+	public async Task AnInlineScriptHasNoLibraryOnTheWire() {
+		await using var host = await TestHost.StartAsync();
+		var session = await StartAsync(host, "inline");
+		var script = await ArmAsync(session, "poll", "exit 0", 60);
+
+		await Eventually(() => List(host, session) is [_]);
+		var detail = await host.SessionRequestAsync<JsonElement>(session, "scripts", "detail", new { id = script.Id });
+
+		Assert.Equal(JsonValueKind.Null, List(host, session).Single().GetProperty("library").ValueKind);
+		Assert.Equal(JsonValueKind.Null, detail.GetProperty("library").ValueKind);
 	}
 
 	private static async Task<HostSession> StartAsync(TestHost host, string branch) {

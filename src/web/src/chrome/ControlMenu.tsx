@@ -1,6 +1,7 @@
 import { createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import type { AgentControlAxis, AgentControlOption } from "../bridge";
 import { createListNavigation } from "../list-navigation";
+import { initialOptionIndex } from "./control-menu-initial";
 import { dismissOnOutsideInteraction } from "./popover-dismiss";
 import "./control-menu.css";
 
@@ -58,10 +59,7 @@ export function ControlMenu(props: {
   const nav = createListNavigation({
     count: () => props.axis.options.length,
     edges: "wrap",
-    initialIndex: Math.max(
-      0,
-      props.axis.options.findIndex((option) => option.id === props.axis.value),
-    ),
+    initialIndex: initialOptionIndex(props.axis.options, props.axis.value),
     acceptKeys: ["Enter", "Tab"],
     // An axis with no options has nothing to pick (index -1), so accepting just closes it.
     onAccept: (index) => {

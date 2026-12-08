@@ -16,6 +16,12 @@ export function OpenPrPrompt(props: {
   const [query, setQuery] = createSignal("");
   const lookup = createPrLookup(props.session, query);
   const directRef = (): OpenPrTarget | null => parsePrRef(query());
+  const directLabel = (): string => {
+    const ref = directRef();
+    return ref === null
+      ? ""
+      : `${ref.owner === "" ? "" : `${ref.owner}/${ref.repo}`}#${ref.number}`;
+  };
   const results = (): PullRequestInfo[] => {
     const current = lookup();
     return current.status === "listed" ? current.results : [];
@@ -98,13 +104,14 @@ export function OpenPrPrompt(props: {
                 openTarget(directRef() ?? undefined);
               }}
             >
-              <span class="pr-suggestion-number">#{directRef()?.number}</span>
+              {/* A URL names its repo, which may be another of the workspace's: the PR opens there. */}
+              <span class="pr-suggestion-number">{directLabel()}</span>
               {/* The resolved PR's title/author once it lands; otherwise resolving / not-found. */}
               <Show
                 when={resolved()}
                 fallback={
                   <span class="pr-suggestion-title">
-                    {resolved() === null ? "Not found in this repository" : "Resolving…"}
+                    {resolved() === null ? "Not found" : "Resolving…"}
                   </span>
                 }
               >

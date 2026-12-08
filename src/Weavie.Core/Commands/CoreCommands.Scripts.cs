@@ -8,6 +8,9 @@ public static partial class CoreCommands {
 	/// <summary>Picks one of the session's scripts and opens its tab.</summary>
 	public const string ShowScripts = "weavie.script.show";
 
+	/// <summary>Picks an entry of the session's script library and opens its SCRIPT.md.</summary>
+	public const string ShowScriptLibrary = "weavie.script.library";
+
 	/// <summary>Opens one of the session's scripts in its tab, by id.</summary>
 	public const string OpenScript = "weavie.script.open";
 
@@ -32,6 +35,15 @@ public static partial class CoreCommands {
 			Description = "Pick one of the session's scripts, live or ended, and open its description, script text and runs in an editor tab.",
 			Aliases = ["armed scripts", "script runs", "script output"],
 			When = "scriptsListed",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = ShowScriptLibrary,
+			Title = "Show Script Library",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Pick an entry of the session's script library, personal or repository, and open its SCRIPT.md. Shadowed and invalid entries are listed too.",
+			Aliases = ["script library", "saved scripts", "library scripts"],
 		});
 
 		registry.Register(new CommandDefinition {

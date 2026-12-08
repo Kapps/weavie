@@ -2,6 +2,7 @@ using Weavie.Core.Configuration;
 using Weavie.Core.Editor;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Mcp;
+using Weavie.Scripts;
 
 namespace Weavie.Core.Agents;
 
@@ -73,6 +74,9 @@ public sealed record AgentSessionContext {
 
 	/// <summary>The host runtime identity.</summary>
 	public required HostRuntimeInfo Runtime { get; init; }
+
+	/// <summary>The session's script library, listed in each conversation's instructions.</summary>
+	public required ScriptLibrary ScriptLibrary { get; init; }
 
 	/// <summary>The synchronous normalized event sink.</summary>
 	public required IAgentEventSink Events { get; init; }

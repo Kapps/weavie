@@ -45,11 +45,16 @@ internal sealed class ScriptFixture : IAsyncDisposable {
 
 	public string WorkspaceDirectory => _dir.Combine("workspace");
 
+	/// <summary>The library the scripts arm entries from: a personal folder beside the worktree, and the worktree's own.</summary>
+	public ScriptLibrary Library => new(DiskScriptLibraryFiles.Instance, _dir.Combine("personal-scripts"), WeaviePaths.RepositoryScriptsDir(_dir.Path));
+
 	public ScriptEnvironment Environment(IScriptProcess process, TimeProvider time) => new() {
 		Store = new ArmedScriptStore(new LocalFileSystem(), StorePath),
 		Credentials = new RegistryScriptCredentials(Registry, NoStructuredAgentBlocks.Instance),
 		Process = process,
 		Time = time,
+		Library = Library,
+		CopiesFolder = _dir.Combine("workspace", "script-copies"),
 		WorkingDirectory = _dir.Path,
 		KeptRuns = () => Settings.RequireInt(ScriptSettings.KeptRuns),
 	};
@@ -100,6 +105,10 @@ internal sealed class ScriptFixture : IAsyncDisposable {
 
 		public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) => Target.ArmAsync(arming, ct);
 
+		public Task<ArmedScript> ArmFromLibraryAsync(LibraryScriptArming arming, CancellationToken ct) => Target.ArmFromLibraryAsync(arming, ct);
+
 		public IReadOnlyList<ArmedScript> Snapshot() => Target.Snapshot();
+
+		public ScriptLibrary Library => Target.Library;
 	}
 }

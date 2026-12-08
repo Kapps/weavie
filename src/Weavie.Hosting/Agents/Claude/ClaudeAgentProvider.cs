@@ -92,16 +92,6 @@ public sealed class ClaudeAgentProvider : IAgentInferenceProvider {
 	/// <inheritdoc/>
 	public IAgentSession CreateSession(AgentSessionContext context) {
 		ArgumentNullException.ThrowIfNull(context);
-		return new ClaudeAgentSession(
-			context.Settings,
-			context.Workspace,
-			_sessions,
-			new ClaudeTranscripts(context.FileSystem, ClaudeConfigPaths.ProjectsDirectory),
-			context.Registry,
-			context.DiffPresenter,
-			context.Editor,
-			context.Runtime,
-			context.Events,
-			context.Bindings.MainTurnContext);
+		return new ClaudeAgentSession(context, _sessions);
 	}
 }

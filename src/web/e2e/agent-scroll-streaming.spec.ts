@@ -767,14 +767,20 @@ test.describe("touch on iOS", () => {
       const end = await swipeDownFrom("Answer 29");
       await expect.poll(() => fromBottom(body)).toBeGreaterThan(50);
       await expect(hint).toHaveCount(0);
-      // Deliver the key at lift, while the compositor still owns the swipe.
+      // Deliver the key at lift, while the compositor still owns the swipe. The compositor can then apply the stopped
+      // fling's leftover distance over the pane's writes, both while scrolling is off and as it resumes.
       await body.evaluate((element, key) => {
         element.addEventListener(
           "touchend",
-          () =>
+          () => {
+            new MutationObserver((_, observer) => {
+              if (element.style.overflowY === "") observer.disconnect();
+              element.scrollTop -= element.style.overflowY === "" ? 58 : 59;
+            }).observe(element, { attributeFilter: ["style"] });
             element.dispatchEvent(
               new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
-            ),
+            );
+          },
           { once: true },
         );
       }, key);

@@ -29,6 +29,27 @@ public sealed class ShellScriptProcessTests : IAsyncLifetime {
 	}
 
 	[Fact]
+	public async Task ALibraryRunReadsItsCopyAndParameters_InTheWorktree() {
+		string run = OperatingSystem.IsWindows()
+			? "type \"%WEAVIE_SCRIPT_DIR%\\note.txt\" & echo %pr%"
+			: "cat \"$WEAVIE_SCRIPT_DIR/note.txt\"; echo \"$pr\"";
+		string entry = Path.Combine(_fixture.Library.PersonalFolder, "note");
+		Directory.CreateDirectory(entry);
+		File.WriteAllText(Path.Combine(entry, "SCRIPT.md"),
+			$"---\ndescription: Prints its note.\nrun: '{run.Replace("'", "''", StringComparison.Ordinal)}'\ninterval: once\ntimeLimitSeconds: 30\n"
+			+ "parameters:\n  pr:\n    description: A PR.\n---\n");
+		File.WriteAllText(Path.Combine(entry, "note.txt"), "from the copy\n");
+
+		await _fixture.Scripts.ArmFromLibraryAsync(
+			new LibraryScriptArming("note", "note", new Dictionary<string, string> { ["pr"] = "1395" }, null, null, null), CancellationToken.None);
+		await Wait.UntilAsync(() => _fixture.Script("note").State != ScriptState.Running && _fixture.Script("note").Runs.Count > 0, TimeSpan.FromSeconds(30));
+
+		var script = _fixture.Script("note");
+		Assert.Equal(ScriptState.Done, script.State);
+		Assert.Equal(["from the copy", "1395"], script.Runs[0].Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+	}
+
+	[Fact]
 	public async Task ARunEndsWhenItsShellExits_AndWhatItLeftInTheBackgroundIsKilled() {
 		if (OperatingSystem.IsWindows()) return;
 		await _fixture.Scripts.ArmAsync(new ScriptArming("bg", "leaves children", "sleep 600 & (tail -f /dev/null &); echo started", null, 30), CancellationToken.None);

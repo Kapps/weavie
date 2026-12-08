@@ -16,6 +16,7 @@ using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
+using Weavie.Scripts;
 using Weavie.Workflows;
 
 namespace Weavie.Hosting.Tests;
@@ -76,6 +77,9 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 	public string Workspace => _directory.Combine("workspace");
 	public SettingsStore Settings { get; }
 	public string FakeAcpStateDirectory => _directory.Combine("weavie", "fake-acp-state");
+
+	/// <summary>The personal script library folder the session's instructions list.</summary>
+	public string PersonalScriptsFolder => _directory.Combine("personal-scripts");
 	public AgentLaunch? AuthenticationLaunch =>
 		(_authenticationTerminal as RecordingAuthenticationTerminal)?.Launch;
 
@@ -499,6 +503,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 				DiffPresenter = FakeDiffPresenter.AlwaysKeep(),
 				Editor = editor,
 				Runtime = new HostRuntimeInfo(HostTransport.Local, Managed: false, "test"),
+				ScriptLibrary = new ScriptLibrary(DiskScriptLibraryFiles.Instance, directory.Combine("personal-scripts"), directory.Combine("repository-scripts")),
 				Events = events,
 				CurrentSessionId = static () => "test-session",
 				AuthenticationTerminal = authenticationTerminal,

@@ -552,6 +552,7 @@ public sealed partial class AgentSessionHostTests {
 				DiffPresenter = FakeDiffPresenter.AlwaysKeep(),
 				Editor = new EditorStore(),
 				Runtime = new HostRuntimeInfo(HostTransport.Local, Managed: false, "test"),
+				ScriptLibrary = TestScriptLibrary.Empty,
 				Events = new NullAgentEventSink(),
 				CurrentSessionId = slot,
 				AuthenticationTerminal = authenticationTerminal,

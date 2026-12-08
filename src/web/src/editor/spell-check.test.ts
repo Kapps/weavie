@@ -1,12 +1,30 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-const bridge = vi.hoisted(() => ({ request: vi.fn(), changed: () => {} }));
+const bridge = vi.hoisted(() => {
+  const request = vi.fn();
+  const link = { reconnected: () => {} };
+  const session = {
+    feature: () => ({ request, on: () => () => {} }),
+    connection: {
+      onHello: (listener: () => void) => {
+        link.reconnected = listener;
+        return () => {};
+      },
+    },
+  };
+  return { request, link, session };
+});
 const options = vi.hoisted(() => ({ locale: "fr", changed: () => {} }));
 const tokenization = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock("./spell-tokens", () => ({
   createSpellingTokens: () => ({ read: tokenization.load, dispose: () => {} }),
 }));
-vi.mock("../bridge", () => ({ registerSessionFeature: () => () => {} }));
+vi.mock("../bridge", () => ({
+  registerSessionFeature: (install: (session: unknown) => void) => {
+    install(bridge.session);
+    return () => {};
+  },
+}));
 vi.mock("../editor-options", () => ({
   currentEditorOptions: () => ({ spellCheck: true, spellCheckLocale: options.locale }),
   onEditorOptionsChanged: (handler: () => void) => {
@@ -18,7 +36,7 @@ vi.mock("../commands/registry", () => ({ findCommand: () => ({ keys: ["ctrl+shif
 vi.mock("../notify/notify", () => ({ notify: vi.fn() }));
 vi.mock("./session-uri-owner", () => ({
   SESSION_FILE_SCHEME: "session",
-  sessionForUri: () => ({ feature: () => ({ request: bridge.request }) }),
+  sessionForUri: () => bridge.session,
 }));
 vi.mock("./monaco-setup", () => ({
   monaco: {
@@ -36,6 +54,7 @@ vi.mock("./monaco-setup", () => ({
   },
 }));
 
+import { LinkDroppedError } from "../messaging/message-bus";
 import { notify } from "../notify/notify";
 import type { monaco } from "./monaco-setup";
 import { createSpellCheck } from "./spell-check";
@@ -240,5 +259,20 @@ it("keeps markers without an error when the language server cancels its token re
     "Spell check failed: Error: boom",
     "spell-check",
   );
+  spelling.dispose();
+});
+
+it("shows no error for a check the dropped link cut off and checks again on reconnect", async () => {
+  const { spelling, set } = fixture("teh");
+  vi.mocked(notify).mockClear();
+  bridge.request.mockRejectedValueOnce(new LinkDroppedError("dropped"));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(notify).not.toHaveBeenCalled();
+  expect(set).not.toHaveBeenCalled();
+  bridge.request.mockResolvedValueOnce([{ line: 1, offset: 0, word: "teh" }]);
+  bridge.link.reconnected();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(notify).not.toHaveBeenCalled();
+  expect(set).toHaveBeenCalledOnce();
   spelling.dispose();
 });

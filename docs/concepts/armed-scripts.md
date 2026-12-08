@@ -87,7 +87,8 @@ and failure wake name its entry.
 The Background Work roster lists each script with its schedule and a Stop icon; a row opens the script's tab with its
 description, text and kept runs (output, calls, wakes). Weavie keeps every live script and the `scripts.keptRuns` most
 recent ended ones. Stop Script from the palette asks which live script to stop; Show Scripts lists ended ones too.
-Scripts never make the session Waiting or hold an update.
+Scripts never make the session Waiting or hold an update. While one is live, an open workflow stage whose agent is idle
+reads "watching in background", not "waiting on you".
 
 ## Known limits
 

@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace Weavie.Core.Review;
 
 /// <summary>
@@ -57,9 +59,13 @@ public sealed partial class StaticPullRequestProvider : IPullRequestProvider, IR
 		return Task.FromResult<IReadOnlyList<PullRequestSummary>>(matches);
 	}
 
+	/// <summary>The repo each <see cref="GetAsync"/> asked, in order, so a test can tell which repo a lookup went to.</summary>
+	public ConcurrentQueue<RepoRef> Lookups { get; } = new();
+
 	/// <inheritdoc/>
 	public Task<PullRequestSummary?> GetAsync(RepoRef repo, int number, CancellationToken ct = default) {
 		ArgumentNullException.ThrowIfNull(repo);
+		Lookups.Enqueue(repo);
 		return Task.FromResult(_pullRequests.FirstOrDefault(p => p.Number == number));
 	}
 

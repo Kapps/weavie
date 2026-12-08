@@ -97,16 +97,16 @@ public sealed class WorkflowAdapterTests : IDisposable {
 			Phase = WorkflowPhase.Asking,
 			Asked = new WorkflowAsked { Id = 1, Question = "ship it?", Choices = ["yes", "no"], Reason = "the decision confidence 0.7 is below the required 0.8" },
 		};
-		Assert.Equal("ship it? (the decision confidence 0.7 is below the required 0.8)", WorkflowRunSummary.From(asking, SessionStatus.Idle)!.Reason);
+		Assert.Equal("ship it? (the decision confidence 0.7 is below the required 0.8)", WorkflowRunSummary.From(asking, SessionStatus.Idle, false)!.Reason);
 		var paused = run with { Phase = WorkflowPhase.Paused, PausedReason = "stuck" };
-		Assert.Equal("stuck", WorkflowRunSummary.From(paused, SessionStatus.Idle)!.Reason);
-		Assert.Equal("", WorkflowRunSummary.From(run, SessionStatus.Idle)!.Agent);
+		Assert.Equal("stuck", WorkflowRunSummary.From(paused, SessionStatus.Idle, false)!.Reason);
+		Assert.Equal("", WorkflowRunSummary.From(run, SessionStatus.Idle, false)!.Agent);
 		var hold = new WorkflowHold { Agent = "builder", Stage = "a", Own = new() { ["model"] = "alpha" }, Held = [] };
-		Assert.Equal("", WorkflowRunSummary.From(run with { Hold = hold }, SessionStatus.Idle)!.Agent);
+		Assert.Equal("", WorkflowRunSummary.From(run with { Hold = hold }, SessionStatus.Idle, false)!.Agent);
 		hold.Held["model"] = "beta";
-		Assert.Equal("builder", WorkflowRunSummary.From(run with { Hold = hold }, SessionStatus.Idle)!.Agent);
-		Assert.Equal("", WorkflowRunSummary.From(run with { Stage = "b", Hold = hold }, SessionStatus.Working)!.Agent);
-		Assert.Equal("b", WorkflowRunSummary.From(run with { Stage = "b" }, SessionStatus.Working)!.Stage);
+		Assert.Equal("builder", WorkflowRunSummary.From(run with { Hold = hold }, SessionStatus.Idle, false)!.Agent);
+		Assert.Equal("", WorkflowRunSummary.From(run with { Stage = "b", Hold = hold }, SessionStatus.Working, false)!.Agent);
+		Assert.Equal("b", WorkflowRunSummary.From(run with { Stage = "b" }, SessionStatus.Working, false)!.Stage);
 	}
 
 	[Fact]
@@ -127,27 +127,29 @@ public sealed class WorkflowAdapterTests : IDisposable {
 		using var runner = Runner();
 		runner.Start("tree", Json("{}"));
 		runner.CompleteStage(Json("""{"items":["auth","billing"]}"""), "listed");
-		Assert.Equal("group 1/2 › plan", WorkflowRunSummary.From(runner.Current, SessionStatus.Working)!.Stage);
+		Assert.Equal("group 1/2 › plan", WorkflowRunSummary.From(runner.Current, SessionStatus.Working, false)!.Stage);
 	}
 
 	[Theory]
-	[InlineData(WorkflowPhase.Open, SessionStatus.Working, WorkflowRunState.Working)]
-	[InlineData(WorkflowPhase.Open, SessionStatus.Starting, WorkflowRunState.Working)]
-	[InlineData(WorkflowPhase.Open, SessionStatus.Idle, WorkflowRunState.WaitingOnYou)]
-	[InlineData(WorkflowPhase.Open, SessionStatus.NeedsInput, WorkflowRunState.WaitingOnYou)]
-	[InlineData(WorkflowPhase.Open, SessionStatus.Waiting, WorkflowRunState.Watching)]
-	[InlineData(WorkflowPhase.Open, SessionStatus.Error, WorkflowRunState.Stalled)]
-	[InlineData(WorkflowPhase.Asking, SessionStatus.Idle, WorkflowRunState.NeedsAnswer)]
-	[InlineData(WorkflowPhase.Deciding, SessionStatus.Idle, WorkflowRunState.Deciding)]
-	[InlineData(WorkflowPhase.Paused, SessionStatus.Working, WorkflowRunState.Paused)]
-	public void SummaryCombinesPhaseAndSessionStatus(WorkflowPhase phase, SessionStatus status, WorkflowRunState state) {
+	[InlineData(WorkflowPhase.Open, SessionStatus.Working, false, WorkflowRunState.Working)]
+	[InlineData(WorkflowPhase.Open, SessionStatus.Starting, false, WorkflowRunState.Working)]
+	[InlineData(WorkflowPhase.Open, SessionStatus.Idle, false, WorkflowRunState.WaitingOnYou)]
+	[InlineData(WorkflowPhase.Open, SessionStatus.Idle, true, WorkflowRunState.Watching)]
+	[InlineData(WorkflowPhase.Open, SessionStatus.NeedsInput, false, WorkflowRunState.WaitingOnYou)]
+	[InlineData(WorkflowPhase.Open, SessionStatus.NeedsInput, true, WorkflowRunState.WaitingOnYou)]
+	[InlineData(WorkflowPhase.Open, SessionStatus.Waiting, false, WorkflowRunState.Watching)]
+	[InlineData(WorkflowPhase.Open, SessionStatus.Error, true, WorkflowRunState.Stalled)]
+	[InlineData(WorkflowPhase.Asking, SessionStatus.Idle, true, WorkflowRunState.NeedsAnswer)]
+	[InlineData(WorkflowPhase.Deciding, SessionStatus.Idle, false, WorkflowRunState.Deciding)]
+	[InlineData(WorkflowPhase.Paused, SessionStatus.Working, true, WorkflowRunState.Paused)]
+	public void SummaryCombinesPhaseSessionStatusAndLiveScripts(WorkflowPhase phase, SessionStatus status, bool scriptLive, WorkflowRunState state) {
 		using var runner = Runner();
 		var run = runner.Start("flow", Json("{}")) with {
 			Phase = phase,
 			Asked = new WorkflowAsked { Id = 1, Question = "q", Choices = ["a", "b"], Reason = "" },
 		};
-		Assert.Equal(state, WorkflowRunSummary.From(run, status)!.State);
-		Assert.Null(WorkflowRunSummary.From(run with { Phase = WorkflowPhase.Done }, status));
+		Assert.Equal(state, WorkflowRunSummary.From(run, status, scriptLive)!.State);
+		Assert.Null(WorkflowRunSummary.From(run with { Phase = WorkflowPhase.Done }, status, scriptLive));
 	}
 
 	[Fact]

@@ -10,7 +10,13 @@ import {
 import type { AgentAnchor, AgentPaneUpdate, ClientSession } from "../bridge";
 import { AgentConversationProjection } from "./AgentConversationProjection";
 import { clearAgentInputDrafts } from "./AgentInputDrafts";
-import { cardOf, dashboardEntryId, findingsUpdatedSincePrompt, isCard } from "./AgentPaneBlocks";
+import {
+  cardOf,
+  dashboardEntryId,
+  findingsUpdatedSincePrompt,
+  isCard,
+  requestedWalkthrough,
+} from "./AgentPaneBlocks";
 import {
   AgentPaneConversationRows,
   type ConversationRows,
@@ -477,6 +483,7 @@ export function createAgentPaneModel(
     snapshot.cardIndexes.flatMap((index) => {
       const card = snapshot.entries[index]!;
       if (collapsed(card)) return [];
+      if (card.walkthroughRequest) return requestedWalkthrough(card) ? [card] : [];
       const nested = card.conversation?.transcript();
       return [card, ...(nested === undefined ? [] : expandedCards(nested))];
     });

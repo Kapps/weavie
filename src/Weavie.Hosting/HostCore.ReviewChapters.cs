@@ -110,7 +110,7 @@ public sealed partial class HostCore {
 			session.AcceptAgentSubmission(
 				new HostSession.AgentSubmitMessage(Guid.NewGuid().ToString("N"), WalkThroughAsk(review, plan, index, concept), "prompt", string.Empty, null, null, null),
 				// A fresh side conversation: the ask carries all it needs, so none of the session's history goes with it.
-				submission => sideConversations.AskAside(fork: false, submission));
+				submission => sideConversations.AskAside(fork: false, submission with { WalkthroughTopic = concept.Name }));
 			return CommandResult.Success();
 		} catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) {
 			return CommandResult.Failure(ex.Message);

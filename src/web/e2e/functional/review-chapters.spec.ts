@@ -2,8 +2,10 @@ import { execFileSync } from "node:child_process";
 import { appendFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page, Route } from "@playwright/test";
+import { createAcpSession } from "../harness/acp-session";
 import { runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
+import { sessionWorktrees } from "../harness/git-workspace";
 
 // A git review's reading order (docs/specs/review-chapters.md): the switch in the review's top bar makes a chapter
 // plan on demand, the review reorders into it, and Keep Chapter moves on. The fake agent answers the plan's query
@@ -49,7 +51,12 @@ const fileNames = (page: Page): Promise<string[]> =>
 
 async function stageReview(workspace: string): Promise<void> {
   // The staged answer and hold file live in the worktree, where the query runs, without joining the review.
-  await appendFile(join(workspace, ".git", "info", "exclude"), "inference-*\n");
+  const exclude = execFileSync(
+    "git",
+    ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
+    { cwd: workspace, encoding: "utf8" },
+  ).trim();
+  await appendFile(exclude, "inference-*\nnext-instruction\nrelease-hold\n");
   await Promise.all(
     FILES.map((name) => writeFile(join(workspace, name), `export const ${name[0]} = 1;\n`)),
   );
@@ -132,6 +139,80 @@ test("the order switch makes chapters on demand, shows them, and Keep Chapter mo
   await expect.poll(() => fileNames(page)).toEqual(["beta.ts", "alpha.ts"]);
   await order.getByRole("button", { name: "Show Files by Path" }).click();
   await expect.poll(() => fileNames(page)).toEqual(FILES);
+});
+
+test.describe("Walkthrough requests", () => {
+  test.use({
+    fakeScript: {
+      steps: [
+        { op: "mcp", tool: "setSetting", args: { key: "agent.allowAllPermissions", value: false } },
+      ],
+    },
+  });
+  test("a walkthrough request keeps its permission, retry and published reader on one card", async ({
+    page,
+    weavie,
+  }) => {
+    const surface = await createAcpSession(page, "walkthrough-request");
+    const worktree = sessionWorktrees(weavie.workspace)[0]!;
+    await openReview(page, worktree);
+    const stage = (instruction: string) =>
+      writeFile(join(worktree, "next-instruction"), instruction);
+    await stage(`say:${JSON.stringify(PLAN)}`);
+    await page.getByRole("button", { name: "Show Chapters" }).click();
+    const walk = page
+      .locator(".review-chapter-concept", { hasText: "Module" })
+      .getByRole("button", { name: "Walk Through" });
+    await expect(walk).toBeEnabled();
+    await stage("permission");
+    await walk.click();
+
+    const card = surface.locator("[data-walkthrough-request]");
+    await expect(card.getByRole("status")).toHaveText("Needs input");
+    await expect(card).not.toContainText("Publish a walkthrough of one concept");
+    await card.getByRole("button", { name: "Collapse Module" }).click();
+    await card.getByRole("button", { name: "Allow", exact: true }).click();
+    await expect(card).toContainText("finished without publishing");
+    const published = {
+      id: "module",
+      title: "What gamma exports",
+      problem: "Where does the shared value come from?",
+      gist: "Gamma exports a value that its consumers can import.",
+      stops: [
+        {
+          id: "declaration",
+          name: "Declaration",
+          title: "The exported value",
+          lead: "Read the declaration.",
+          code: [{ path: "gamma.ts", from: 1, to: 1 }],
+        },
+      ],
+    };
+    await stage(`hold-then:block:claude:publishWalkthrough:${JSON.stringify(published)}`);
+    await card.getByRole("button", { name: "Try again" }).click();
+    await expect(card.getByRole("status")).toHaveText("Generating…");
+    await card.getByRole("button", { name: "Expand Module" }).click();
+    await card.getByRole("button", { name: "Details" }).click();
+    await expect(card).toContainText("Publish a walkthrough of one concept");
+    await card.getByRole("button", { name: "View conversation" }).click();
+    await expect(page.locator(".editor-agent-view")).toContainText(
+      "Publish a walkthrough of one concept",
+    );
+    await card.getByRole("button", { name: "Details" }).click();
+    await writeFile(join(worktree, "release-hold"), "");
+    await expect(card).toHaveCount(1);
+    await expect(card.getByRole("status")).toHaveText("1 stop");
+    await expect(card.locator(".agent-card-label")).toHaveText(published.title);
+    await expect(card).toContainText(published.gist);
+    await card.getByRole("button", { name: "Open walkthrough", exact: true }).click();
+    await expect(page.locator(".walkthrough-title")).toHaveText(published.title);
+    await card.getByRole("button", { name: "Open", exact: true }).click();
+    await expect(page.locator(".editor-tab", { hasText: published.title })).toHaveCount(1);
+    await page.reload();
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText(published.gist);
+    await expect(surface.locator("[data-strip-card]")).toHaveCount(1);
+  });
 });
 
 test("stopping leaves the review on files and says nothing; a refused plan says why", async ({

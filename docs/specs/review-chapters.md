@@ -28,8 +28,9 @@ The file order chapters replace is in [review-state.md](review-state.md). The re
   code as it was before the change. A concept whose source chapter the plan got wrong shows with no link. Concepts
   show under their chapter and nowhere else.
 - **Walk Through** on a concept row asks for a [code walkthrough](code-walkthroughs/design.md) of that concept. Nothing
-  is written until it is pressed. The walkthrough arrives as a card in the agent pane, in the side conversation that
-  wrote it.
+  is written until it is pressed. Its agent-pane card shows progress and permission requests, then the published title,
+  stop count, and opening overview. Open walkthrough opens the reader. Details contains the prompt and a link to the
+  generation conversation. A stopped or unsuccessful request can be retried on the same card.
 - **Files the plan has not placed** show after the last chapter under New Files, in path order, until they are
   placed.
 - **Keep Chapter** keeps every file in the chapter, collapses them, and scrolls to the next chapter's heading.
@@ -160,8 +161,7 @@ Known weak points:
 ## Not built yet
 
 - **Walk Through's row does not follow its walkthrough.** It should read Working, then Open, and Open should show
-  the walkthrough in an editor tab. Nothing today ties an ask to the side conversation it starts, which is forked
-  after the command returns; the row needs that link before it can follow anything.
+  the walkthrough in an editor tab. The review row would need a link to its agent-pane request.
 
 ## Not part of this
 

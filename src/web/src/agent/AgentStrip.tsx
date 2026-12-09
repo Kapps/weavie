@@ -4,7 +4,7 @@ import { createHorizontalOverflow, scrollWheelHorizontally } from "../chrome/hor
 import { rovingTarget } from "../chrome/roving-focus";
 import { registerCommand, runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
-import { cardOf } from "./AgentPaneBlocks";
+import { cardOf, requestedWalkthrough } from "./AgentPaneBlocks";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { cardName, openCard, openCardTitle } from "./agent-cards";
 
@@ -68,9 +68,13 @@ export function AgentStrip(props: {
                   class="agent-status-segment"
                   tabIndex={index() === 0 ? 0 : -1}
                   title={openCardTitle()}
-                  onClick={() => void openCard(cardOf(entry)!)}
+                  onClick={() =>
+                    void openCard(props.session, cardOf(requestedWalkthrough(entry) ?? entry)!)
+                  }
                 >
-                  <span class="agent-status-value agent-strip-name">{cardName(entry)}</span>
+                  <span class="agent-status-value agent-strip-name">
+                    {cardName(requestedWalkthrough(entry) ?? entry)}
+                  </span>
                 </button>
                 <button
                   type="button"

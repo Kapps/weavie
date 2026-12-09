@@ -44,6 +44,32 @@ public sealed class AcpWalkthroughTests {
 	}
 
 	[Fact]
+	public async Task StoppingAnOpeningRequestAllowsOneFreshAttemptToPublishInTheSameCard() {
+		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
+		File.WriteAllText(Path.Combine(fixture.Workspace, "A.cs"), Code);
+		File.WriteAllText(Path.Combine(fixture.Workspace, "hold-open"), "");
+		var ask = AgentTurnSubmission.Prompt($"block:claude:publishWalkthrough:{Publish}") with { WalkthroughTopic = "Fields" };
+		fixture.Session.AskAside(fork: false, ask);
+		var request = await fixture.WaitForMessageAsync(message => message.Type == "side-conversation-started");
+		string id = request.ConversationId!;
+		Assert.Equal(("walkthrough", "Fields", ask.Text), (request.Category, request.Summary, request.Text));
+		await Wait.UntilAsync(() => File.Exists(Path.Combine(fixture.Workspace, "open-started")));
+		fixture.Session.StopAside(id);
+		await fixture.WaitForMessageAsync(message => message.ConversationId == id && message.Status == "cancelled");
+		File.WriteAllText(Path.Combine(fixture.Workspace, "release-open"), "");
+
+		File.WriteAllText(Path.Combine(fixture.Workspace, "hold-block"), "");
+		fixture.Session.RetryWalkthrough(id);
+		await Wait.UntilAsync(() => File.Exists(Path.Combine(fixture.Workspace, "block-started")));
+		fixture.Session.RetryWalkthrough(id);
+		File.WriteAllText(Path.Combine(fixture.Workspace, "release-block"), "");
+		await fixture.WaitForMessageAsync(message => message.ConversationId == id && message.BlockId == "a");
+		Assert.Equal("How A works", fixture.Session.Output.Block("fake", id, "a")!.Title);
+		Assert.Equal(2, fixture.Rows().Count(message => message.Type == "side-conversation-started" && message.ConversationId == id));
+		Assert.Throws<InvalidOperationException>(() => fixture.Session.RetryWalkthrough(id));
+	}
+
+	[Fact]
 	public async Task AQuestionAskedFromAWalkthroughCarriesItsAnchor() {
 		await using var fixture = AcpAgentSessionFixture.Create(allowAllPermissions: true, persistedSessionId: null);
 		await fixture.StartAsync();

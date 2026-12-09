@@ -259,6 +259,9 @@ public static partial class CoreCommands {
 	/// <summary>Stops the turn the focused or named side conversation is working on.</summary>
 	public const string StopAgentAside = "weavie.agent.stopAside";
 
+	/// <summary>Retries the focused or named walkthrough request.</summary>
+	public const string RetryWalkthrough = "weavie.walkthrough.retry";
+
 	/// <summary>Moves the focused walkthrough to its next stop.</summary>
 	public const string NextWalkthroughStop = "weavie.walkthrough.nextStop";
 
@@ -1565,6 +1568,15 @@ public static partial class CoreCommands {
 			Description = "Stop the current turn in the focused side conversation or the one 'conversationId' names. The main conversation keeps working.",
 			Aliases = ["stop btw", "stop aside", "stop question"],
 			ArgsSchemaJson = """{"conversationId":{"type":"string","description":"The side conversation; omit for the focused side conversation"}}""",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = RetryWalkthrough,
+			Title = "Retry Walkthrough",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Generate the focused or named walkthrough again after it stopped or finished without publishing.",
+			ArgsSchemaJson = """{"conversationId":{"type":"string","description":"The walkthrough request; omit for the focused card"}}""",
 		});
 
 		registry.Register(new CommandDefinition {

@@ -13,9 +13,6 @@ Rules for `src/web`, on top of the root [AGENTS.md](../../AGENTS.md).
   `biome check`. `em` font sizes live only in prose (`*.prose.css`, `SOURCE_STYLES`); new chrome geometry is
   px, with `em` only where it should scale with the content font. See
   [docs/concepts/design-system.md](../../docs/concepts/design-system.md).
-- **Reading surfaces own their font.** Use `.ui-prose` on a document or on the text slot inside a mixed
-  control (such as a workflow summary). Prompts, explanations, and examples should resize with editor
-  text. Keep the surrounding controls on their interface roles. Check both with live font zoom.
 - **Build chrome from the primitives.** Lists and menus use `.ui-row` (a row that names a thing and reports on
   it: `.ui-row-name` over `.ui-row-note`), buttons `.ui-button`, inputs `.ui-field`, textareas `.ui-draft`,
   section headings `.ui-section-label` (the only uppercase style), key hints `.ui-kbd`, icons `.ui-icon`;

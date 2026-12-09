@@ -40,7 +40,7 @@ export function AsideEntry(props: {
   return (
     <AgentCard
       class="agent-aside"
-      title={props.label && <span class="ui-prose">{props.label}</span>}
+      title={null}
       expandable={true}
       label={props.label ?? props.entry.label}
       collapsed={collapsed()}
@@ -50,7 +50,7 @@ export function AsideEntry(props: {
           <small>{props.entry.status}</small>
         </Show>
       }
-      wrapLabel={props.label !== undefined}
+      wrapLabel={false}
       onToggle={toggle}
       toggleName={null}
       toggleHint={liveKeyHint(CommandIds.toggleAgentAside)}

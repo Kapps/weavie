@@ -1,11 +1,5 @@
 /* Shared chrome primitives: geometry, type, and button/field states; row colours stay in feature CSS, which always wins. */
 @layer ui {
-  /* The reading surface owns its type. Controls inside it carry their own chrome roles. */
-  .ui-prose {
-    font: var(--font-prose);
-    overflow-wrap: anywhere;
-  }
-
   .ui-row {
     --row-line: var(--font-chrome-line);
     --row-pad: var(--row-pad-y);

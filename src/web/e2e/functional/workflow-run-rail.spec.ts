@@ -2,7 +2,6 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
-import { runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { answerWorkflow, workflowTool, writeWorkflowSource } from "../harness/workflows";
@@ -146,9 +145,6 @@ test("a finished stage folds to its row once the next starts, and opens on its p
   expect((await outcome.boundingBox())!.height).toBeGreaterThan(foldedHeight);
   expect(await outcome.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   expect(Math.abs((await draft.boundingBox())!.y - top)).toBeLessThan(2);
-  await runCommand(page, "Increase Font Size");
-  await expect(outcome).toHaveCSS("font-size", "17px");
-  await expect(draft.locator(".agent-rail-name")).toHaveCSS("font-size", "13px");
   await expect(
     stageOf(page, surface, "ship").locator(
       "xpath=ancestor::div[contains(@class,'agent-virtual-row')]",

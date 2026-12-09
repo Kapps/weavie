@@ -26,7 +26,7 @@ export function ResolvedInputSummary(props: {
       open={props.expanded}
       onToggle={props.onToggle}
     >
-      <div class="agent-input-review ui-prose">
+      <div class="agent-input-review">
         <InputRequestPrompt message={props.message} session={props.session} />
         <For each={inputQuestions(props.message)}>
           {(question) => (
@@ -48,7 +48,7 @@ export function ResolvedInputSummary(props: {
                       >
                         <span>{option.label}</span>
                         <Show when={option.description.length > 0}>
-                          <span class="agent-input-option-detail">{option.description}</span>
+                          <small>{option.description}</small>
                         </Show>
                       </div>
                     )}

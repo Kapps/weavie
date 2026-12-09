@@ -113,6 +113,7 @@
   max-width: 980px;
   padding: 18px 12px 12px;
   border-top: 1px solid var(--accent);
+  font: var(--font-chrome-body-wrap);
 }
 
 .review-chapter-title {
@@ -124,13 +125,12 @@
 .review-chapter-title h2 {
   flex: 1 1 auto;
   margin: 0;
-  font: inherit;
+  font: var(--font-chrome-body);
   font-weight: var(--font-weight-emphasis);
 }
 
 .review-chapter-brief {
-  max-width: 72ch;
-  margin: 0.6em 0;
+  margin: 6px 0 8px;
 }
 
 .review-chapter-concept {

@@ -151,7 +151,7 @@ export function WalkthroughStop(props: {
                   )}
                 </For>
               </div>
-              <Show when={state().note}>{(note) => <p>{note()}</p>}</Show>
+              <Show when={state().note}>{(note) => <p class="ui-row-note">{note()}</p>}</Show>
             </div>
             {props.context.questionsAt(place("state"))}
           </>

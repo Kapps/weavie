@@ -80,9 +80,8 @@ public static class ChapterPlanning {
 		+ "it, tests right after the code they cover. Each chapter is one idea.";
 
 	private const string ChapterShape = "For each chapter return \"title\" (a short plain phrase saying what changed), "
-		+ "\"files\" (the file numbers, in reading order), \"brief\" (explain what changes in behaviour and the ideas "
-		+ "needed to follow it. Use two or three short sentences in total, separating distinct ideas with a blank line. "
-		+ "Omit review suggestions, checks and file names), and \"concepts\" "
+		+ "\"files\" (the file numbers, in reading order), \"brief\" (two or three plain sentences: what the chapter "
+		+ "changes in behaviour, and the one or two things a reviewer should check; no file names), and \"concepts\" "
 		+ "(the ideas the chapter depends on that a reviewer may not have in their head, at most four). Each concept has "
 		+ "\"name\", \"what\" (one sentence), and \"from\": the number of the EARLIER chapter that introduces it, or 0 "
 		+ "when it already existed before this change. Use one name for one idea across all chapters, and never list a "

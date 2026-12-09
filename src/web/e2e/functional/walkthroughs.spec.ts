@@ -2,7 +2,7 @@ import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
-import { clickPoint, openFile, runCommand } from "../harness/actions";
+import { clickPoint, openFile } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { deferredPhase, describeSample, frames, measureRender } from "../harness/render-budget";
@@ -135,19 +135,6 @@ test("a published walkthrough reads as stops through real code, with its stops a
   await expect(page_.locator(".walkthrough-state")).toContainText("nothing");
   await page_.getByRole("button", { name: "Show the Answer" }).click();
   await expect(page_.locator(".walkthrough-answer")).toHaveText("No: each has its own ticket.");
-
-  await runCommand(page, "Increase Font Size");
-  for (const selector of [
-    ".walkthrough-predict p",
-    ".walkthrough-note",
-    ".walkthrough-state-value",
-  ]) {
-    await expect(page_.locator(selector).first()).toHaveCSS("font-size", "17px");
-  }
-  await expect(page_.locator(".walkthrough-predict .ui-section-label")).toHaveCSS(
-    "font-size",
-    "13px",
-  );
 
   await page_.locator(".walkthrough-strip-stop").first().click();
   await expect(page_.locator(".walkthrough-strip-stop").first()).toHaveClass(/is-current/);

@@ -224,7 +224,7 @@ function Page(props: {
 
   return (
     <div class="walkthrough-page" ref={root} onFocusIn={own} onPointerDown={own}>
-      <div class="walkthrough-column ui-prose">
+      <div class="walkthrough-column">
         <h1 class="walkthrough-title">{props.title}</h1>
         <Prose
           session={props.session}

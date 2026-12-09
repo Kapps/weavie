@@ -43,7 +43,7 @@ export function ReviewChapterHeading(props: {
   onChapter: (number: number) => void;
 }): JSX.Element {
   return (
-    <div class="review-chapter-heading ui-prose">
+    <div class="review-chapter-heading">
       <div class="review-chapter-title">
         <Show when={props.chapter.number > 0}>
           <span class="review-chapter-number">{props.chapter.number}</span>
@@ -51,14 +51,9 @@ export function ReviewChapterHeading(props: {
         <h2>{props.chapter.title}</h2>
         <ChapterKeep chapter={props.chapter} />
       </div>
-      <For
-        each={props.chapter.brief
-          .trim()
-          .split(/\n\s*\n/)
-          .filter(Boolean)}
-      >
-        {(paragraph) => <p class="review-chapter-brief">{paragraph}</p>}
-      </For>
+      <Show when={props.chapter.brief !== ""}>
+        <p class="review-chapter-brief">{props.chapter.brief}</p>
+      </Show>
       <Show when={props.chapter.concepts.length > 0}>
         <div class="ui-section-label">Builds on</div>
         <For each={props.chapter.concepts}>

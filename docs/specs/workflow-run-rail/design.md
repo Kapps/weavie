@@ -16,7 +16,9 @@ stage reports, stage cards), at the same weight as the agent's replies to the us
 
 ## Why this approach
 
-A finished stage folds into one row on a rail in the conversation. The current stage stays open as it is today.
+A finished stage folds into one row on a rail in the conversation. A stage that shows its rows, the current one
+and a finished one the reader opened, heads a frame around them, so where each stage's output starts and ends is
+drawn and not read.
 
 ```mermaid
 flowchart TB
@@ -40,6 +42,11 @@ flowchart TB
 | A docked graph of the workflow (thirteen layouts tried) | A general graph does not fit the pane's width, and every version repeated the conversation below it. |
 | A ledger opened from the header | Outcomes one click away, the summary still below all the work, and it looked clunky while a run was in progress. |
 | One stage on screen at a time | Hides outcomes until clicked and makes it unclear where typing goes while reading an old stage. |
+| Each stage as one card holding its conversation | Rewind, finding navigation and skipping off-screen rows work on main's rows only, so the stage the user works in would lose them. The frame gives the same look over ordinary rows. |
+| Several finished stages open at once | Two open stages put the current one two screens further down and showed the same finding card twice. |
+| Indenting an open stage's rows | A finding card already has two nested lines; a third appeared in finished stages only. |
+| A colour per stage | Green, blue, amber and red already mean done, working, needs you and failed. |
+| The full summary as the open stage's headline | It is the agent's note to the model that picks the next stage, a third telling after the findings and the reply. |
 | Keeping each stage's closing reply visible | Real closing replies are over a screen tall, so a check-in still means scrolling. |
 | The summary as a stage in each built-in workflow | Every workflow ends on rows and needs a closing answer, so it is a workflow field that is on by default. |
 | Never folding the user's own messages | A stage that is mostly a conversation (interview, plan) would never fold. |
@@ -52,7 +59,7 @@ Each has my recommendation. Requirements are written to the recommendation.
 | # | Decision | Recommendation | Why |
 | --- | --- | --- | --- |
 | 1 | A run started from the new-session composer has its prompt only inside the first stage prompt, which is now hidden. Show it? | Yes: the run's title row is preceded by your prompt, as an ordinary prompt row. | Without it the rail has no cause above it. |
-| 2 | Findings pinned during a stage: fold with the stage, or stay visible? | Fold with the stage, and mark the row `3 findings`. BTW cards stay visible. | A real run pinned a finding in most stages; leaving them out keeps the clutter. A BTW is your own question. |
+| 2 | Findings pinned during a stage: fold with the stage, or stay visible? | Fold with the stage, and mark the row `3 findings`. A BTW card folds with the stage it was asked in. | A real run pinned a finding in most stages; leaving them out keeps the clutter. A BTW card between two rail rows split the rail, and the chip above the composer still reaches it. |
 | 3 | When is a block amber? | Whenever the run cannot continue without you: a question for you, or a stage waiting on your reply. Red for failed, paused and stalled. | Amber should mean exactly "your turn". |
 | 4 | What is a block? | One per stage that does work. A group contributes its stages, not a block of its own. A task list shows one sub-block per task once the list is known. | Matches the mocks; a group block would hide the review loop's progress. |
 | 5 | The header after a run finishes | The bar stays, all green, labelled `done`, until another run starts in the session. | The blocks remain the way to jump to a stage's row. |

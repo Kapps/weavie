@@ -6,17 +6,20 @@ using Weavie.Workflows;
 
 namespace Weavie.Core.Workflows;
 
-/// <summary>A start's choice for one role: the model, and the provider's option values chosen with it.</summary>
+/// <summary>A start's choice for one role: the provider, its model, and the option values chosen with it.</summary>
+/// <param name="Provider">The provider id of the agent filling the role.</param>
 /// <param name="Model">The provider's model id.</param>
 /// <param name="Options">The provider's config option values by option id.</param>
-public sealed record WorkflowRolePick(string Model, IReadOnlyDictionary<string, string> Options) {
-	/// <summary>Reads a start's <c>roles</c> argument: role to <c>{ model, options }</c>; <see langword="null"/> is none.</summary>
+public sealed record WorkflowRolePick(string Provider, string Model, IReadOnlyDictionary<string, string> Options) {
+	/// <summary>Reads a start's <c>roles</c> argument: role to <c>{ provider, model, options }</c>; <see langword="null"/> is none.</summary>
 	public static IReadOnlyDictionary<string, WorkflowRolePick> Read(JsonElement? roles) {
 		var picks = new Dictionary<string, WorkflowRolePick>(StringComparer.Ordinal);
 		if (roles is not { ValueKind: not JsonValueKind.Null } given) return picks;
-		if (given.ValueKind != JsonValueKind.Object) throw new WorkflowException("'roles' must be an object of role names to { model, options }.");
+		if (given.ValueKind != JsonValueKind.Object) throw new WorkflowException("'roles' must be an object of role names to { provider, model, options }.");
 		foreach (var role in given.EnumerateObject()) {
-			picks[role.Name] = new(WeavieWorkflows.Required(role.Value, "model", $"roles.{role.Name}.model"), ReadOptions(role.Value));
+			picks[role.Name] = new(
+				WeavieWorkflows.Required(role.Value, "provider", $"roles.{role.Name}.provider"),
+				WeavieWorkflows.Required(role.Value, "model", $"roles.{role.Name}.model"), ReadOptions(role.Value));
 		}
 		return picks;
 	}

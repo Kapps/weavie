@@ -17,8 +17,8 @@ internal static class ScriptProtocol {
 		[.. script.Runs.Select(run => new ScriptRunWire(
 			run.Started.ToUnixTimeMilliseconds(), run.Ended?.ToUnixTimeMilliseconds(), run.ExitCode,
 			run.Outcome is { } outcome ? JsonNamingPolicy.CamelCase.ConvertName(outcome.ToString()) : null, run.Output, run.DroppedBytes,
-			[.. run.Calls.Select(Call)], run.Wakes))],
-		scripts.KeptRuns,
+			[.. run.Calls.Select(Call)], run.Wakes, run.Source))],
+		scripts.KeptRuns, script.Source,
 		script.Library is { } source ? Library(source, scripts.CopyFolder(script)) : null);
 
 	private static ScriptLibraryWire Library(ScriptLibrarySource source, string copy) => new(
@@ -62,6 +62,9 @@ internal sealed record ScriptListItem(
 /// <summary>Asks for one script's full record.</summary>
 internal sealed record ScriptIdMessage(string Id);
 
+/// <summary>Loads a version still referenced by this script.</summary>
+internal sealed record ScriptSourceRequest(string Id, string Version);
+
 /// <summary>One script's full record: its text and its kept runs, oldest first, and how many runs are kept.</summary>
 internal sealed record ScriptDetail(
 	string Id,
@@ -75,6 +78,7 @@ internal sealed record ScriptDetail(
 	string? Failure,
 	IReadOnlyList<ScriptRunWire> Runs,
 	int KeptRuns,
+	ScriptSource? Source,
 	ScriptLibraryWire? Library);
 
 /// <summary>The library entry a script was armed from: its scope, the values it was given, and its copied files.</summary>
@@ -104,7 +108,8 @@ internal sealed record ScriptRunWire(
 	string Output,
 	long DroppedBytes,
 	IReadOnlyList<ScriptCallWire> Calls,
-	IReadOnlyList<string> Wakes);
+	IReadOnlyList<string> Wakes,
+	ScriptCapture? Source);
 
 /// <summary>One registry call a run made; <c>Usage</c> is a connector call's spend.</summary>
 internal sealed record ScriptCallWire(string Tool, string? CommandId, bool Ok, long DurationMs, ScriptCallUsage? Usage);

@@ -1,6 +1,6 @@
 import type { ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
-import { runCommandInSessionWithFeedback, runCommandWithFeedback } from "../commands/registry";
+import { runCommandInSessionWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import type { AgentCardRef } from "../editor/tab-entry";
 import { notify } from "../notify/notify";
@@ -43,8 +43,8 @@ export const stopAside = (session: ClientSession, conversationId: string): Promi
   runCommandInSessionWithFeedback(session, CommandIds.stopAgentAside, { conversationId });
 
 /** Opens `card` in an editor tab of its session. */
-export const openCard = (card: AgentCardRef): Promise<unknown> =>
-  runCommandWithFeedback(CommandIds.openAgentCard, card);
+export const openCard = (session: ClientSession, card: AgentCardRef): Promise<unknown> =>
+  runCommandInSessionWithFeedback(session, CommandIds.openAgentCard, card);
 
 /** The tooltip of every control that opens a card in a tab. */
 export const openCardTitle = (): string =>
@@ -77,6 +77,7 @@ export function setCardCollapsed(
 /** What a card is called where its transcript isn't around it: in the strip and on its tab. */
 export function cardName(entry: AgentTranscriptEntry): string {
   if (entry.kind === "subagent") return `Subagent · ${entry.subagent?.name ?? entry.summary}`;
+  if (entry.walkthroughRequest) return entry.label;
   if (entry.kind === "aside" && entry.summary !== null)
     return `${entry.label} · ${entry.summary.split("\n")[0]}`;
   return entry.summary ?? entry.label;

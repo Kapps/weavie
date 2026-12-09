@@ -4,6 +4,7 @@ import type { AgentConversationProjection } from "./AgentConversationProjection"
 import type { AgentTranscriptEntry, AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { visitKey } from "./AgentWorkflowExtents";
 import { composeRail, foldableStages } from "./AgentWorkflowRail";
+import { decisionGroup } from "./AgentWorkflowRailSteps";
 
 /** A pane's workflow rail: which stages are folded and opened, and main's transcript with the rail drawn over it. */
 export interface AgentWorkflowRailState {
@@ -13,14 +14,14 @@ export interface AgentWorkflowRailState {
   raw: Accessor<AgentTranscriptSnapshot>;
   /** Holds back stages that become foldable while the pane is read away from its bottom, until it follows again. */
   holdFolds(held: boolean): void;
-  /** Opens the folded stages on the path to `visit` and returns its stage row id. */
+  /** Opens stage `visit` with the groups holding it, folding any other opened one, and returns its stage row id. */
   openStagePath(visit: string): string | undefined;
   /** Opens stage `visit` (`run/visit`) and the groups holding it, and asks the pane to show its row. */
   revealStage(visit: string): boolean;
   /** The stage row the pane was asked to show, once; null when none was. */
   takeStageReveal(): string | null;
-  /** Opens or folds again the folded stage `visit` (`run/visit`). */
-  setStageOpen(visit: string, open: boolean): void;
+  /** Opens the folded stage or decision `key`, folding any other opened one, or folds it again. */
+  setStageOpen(key: string, open: boolean): void;
 }
 
 /** The views a rail composes over: each conversation's rows with each turn's work behind a line, and as projected. */
@@ -60,37 +61,33 @@ export function createWorkflowRailState(
     );
   const transcript = compose("transcript");
   const raw = compose("rawTranscript");
-  const toggle = (keys: readonly string[], open: boolean) =>
-    setOpened((before) => {
-      const after = new Set(before);
-      for (const key of keys) {
-        if (open) after.add(key);
-        else after.delete(key);
-      }
-      return after;
-    });
-
-  const openStagePath = (visit: string): string | undefined => {
-    const rows = new Map(
+  const visitRows = () =>
+    new Map(
       main
         .rawTranscript()
         .entries.flatMap((entry) =>
-          entry.workflowVisit
-            ? [[visitKey(entry.workflowVisit.run, entry.workflowVisit.id), entry]]
+          entry.kind === "stage" && entry.workflowVisit
+            ? [[visitKey(entry.workflowVisit.run, entry.workflowVisit.id), entry] as const]
             : [],
         ),
     );
-    const row = rows.get(visit);
-    if (row === undefined) return undefined;
-    // Only what is folded now opens, so a stage still working folds as usual once it finishes.
-    const keys: string[] = [];
-    for (let at: AgentTranscriptEntry | undefined = row; at !== undefined; ) {
+  // One stage's output is open at a time: `key` and the groups holding it, of those folded now.
+  const open = (key: string, rows: ReadonlyMap<string, AgentTranscriptEntry>): void => {
+    const group = decisionGroup(key);
+    const path = group === null ? [] : [key];
+    for (let at = rows.get(group ?? key); at !== undefined; ) {
       const { run, id, parent }: AgentWorkflowVisitRow = at.workflowVisit!;
-      const key = visitKey(run, id);
-      if (folded().has(key) && !opened().has(key)) keys.push(key);
+      path.push(visitKey(run, id));
       at = parent === 0 ? undefined : rows.get(visitKey(run, parent));
     }
-    if (keys.length > 0) toggle(keys, true);
+    setOpened(new Set(path.filter((step) => folded().has(step))));
+  };
+
+  const openStagePath = (visit: string): string | undefined => {
+    const rows = visitRows();
+    const row = rows.get(visit);
+    if (row === undefined) return undefined;
+    open(visit, rows);
     return row.id;
   };
 
@@ -112,6 +109,9 @@ export function createWorkflowRailState(
       if (id !== null) setReveal(null);
       return id;
     },
-    setStageOpen: (visit, open) => toggle([visit], open),
+    setStageOpen: (key, show) =>
+      show
+        ? open(key, visitRows())
+        : setOpened((before) => new Set([...before].filter((step) => step !== key))),
   };
 }

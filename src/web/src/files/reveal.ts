@@ -1,14 +1,19 @@
 import type { ClientSession } from "../bridge";
 
-/**
- * Opens `path` in `session`'s editor. `line` reveals that line; `undefined` carries no target, so an
- * already-open tab stays where the user left it. The one place the reveal wire shape is written.
- */
+/** A one-based line or a decoded fragment within the target document. */
+export type FileAnchor = number | string | undefined;
+
+/** Opens the file at its anchor, or keeps the tab's position for a plain open. */
 export function revealFileIn(
   session: ClientSession | null,
   path: string,
-  line: number | undefined,
+  anchor: FileAnchor,
   preview: boolean,
 ): void {
-  session?.feature("files").publish("reveal", { path, line: line ?? null, preview });
+  session?.feature("files").publish("reveal", {
+    path,
+    line: typeof anchor === "number" ? anchor : null,
+    ...(typeof anchor === "string" ? { fragment: anchor } : {}),
+    preview,
+  });
 }

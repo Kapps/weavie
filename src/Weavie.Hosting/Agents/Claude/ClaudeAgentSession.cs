@@ -82,11 +82,11 @@ public sealed class ClaudeAgentSession : ITerminalAgentSession {
 		try {
 			_terminal.ObserveHook(request);
 			if (request is { Event: HookEventKind.SessionStart, Source: "clear" }) HistoryCut?.Invoke(null);
-			var messages = new List<string>();
+			var locations = new List<AgentEditLocation>();
 			foreach (var value in ClaudeHookEventAdapter.Adapt(request)) {
-				messages.AddRange(_events.Observe(value).Messages);
+				locations.AddRange(_events.Observe(value).EditLocations);
 			}
-			return messages.Count == 0 ? AgentEventFeedback.None : new AgentEventFeedback { Messages = messages };
+			return locations.Count == 0 ? AgentEventFeedback.None : new AgentEventFeedback { EditLocations = locations };
 		} catch (Exception ex) {
 			Console.WriteLine($"[hook] hook observer threw: {ex.Message}");
 			Console.Out.Flush();

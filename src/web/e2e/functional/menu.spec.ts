@@ -64,7 +64,8 @@ test("application menus support keyboard traversal, shortcuts, submenus, and dis
   await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
   const increase = page.getByRole("menuitem", { name: /^Increase Font Size/ });
   await expect(increase).toBeVisible();
-  await expect(increase.locator(".context-menu-keys")).toContainText(`${modifier}+`);
+  await expect(increase.locator(".context-menu-keys")).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: /^Zoom In/ })).toHaveCount(0);
   await page.getByRole("menuitem", { name: /^Select Color Theme/ }).click();
   await expect(page.getByRole("dialog", { name: "Select Color Theme" })).toBeVisible();
 });

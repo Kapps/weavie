@@ -94,7 +94,7 @@
   color: var(--bad);
 }
 
-/* The roles the chosen workflow still needs: a titled group, each role beside the agent's own pickers. */
+/* The roles the chosen workflow asks for: a titled group, each role beside its saved agent or the agent's own pickers. */
 .session-composer-roles {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -116,6 +116,11 @@
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: baseline;
+}
+
+/* A filled role's line starts its text where a picker starts its own: the bar's rule and padding. */
+.session-composer-role > .ui-field {
+  padding-inline: calc(var(--control-bar-pad) + 1px);
 }
 
 .session-composer-role > .ui-row-desc,
@@ -158,6 +163,12 @@
 
 .session-open-branch .session-composer-branch {
   padding-top: 16px;
+}
+
+/* Its card is the last thing in the dialog, so the list opens upward. */
+.session-open-branch .session-prompt-suggestions {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 
 .session-composer-options .session-composer-submit {

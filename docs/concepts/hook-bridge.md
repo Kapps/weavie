@@ -20,7 +20,7 @@ workspace-root-relative path** (or absolute for a file outside the workspace, e.
 computed by Weavie — relativized against the session's worktree root (the same root `reveal-file` resolves
 against), never against Claude's cwd (which drifts with `cd`) and never echoed from whatever partial path
 the model typed — so the link always opens. The line is computed from the
-per-edit pre-state vs. post-edit content held by `SessionChangeTracker` (`EditLocationFor`), so it pinpoints
+per-edit pre-state vs. post-edit content held by `SessionChangeTracker` (`EditLocationsFor`), so it pinpoints
 *this* edit even on the 2nd+ edit of a file within a turn.
 
 ## How it's wired

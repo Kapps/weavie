@@ -9,11 +9,15 @@ public sealed partial class McpServer {
 
 	/// <summary>Registers a distinct credential whose stage tools are captured at call admission.</summary>
 	public CapabilityRegistryGrant CreateGrant(Func<WorkflowStageCall?> stageCall) =>
-		AddGrant(() => new CapabilityRegistryGrant(this, AgentSessionCredential.Create(), stageCall, _sessions));
+		AddGrant(() => new CapabilityRegistryGrant(this, AgentSessionCredential.Create(), stageCall, _sessions, consults: true));
+
+	/// <summary>Registers the credential of a headless conversation, which can't consult another agent.</summary>
+	public CapabilityRegistryGrant CreateHeadlessGrant(Func<WorkflowStageCall?> stageCall) =>
+		AddGrant(() => new CapabilityRegistryGrant(this, AgentSessionCredential.Create(), stageCall, _sessions, consults: false));
 
 	/// <summary>Registers a distinct credential that calls as the session's side session <paramref name="conversationId"/>.</summary>
 	public CapabilityRegistryGrant CreateSideGrant(string conversationId) =>
-		AddGrant(() => new CapabilityRegistryGrant(this, AgentSessionCredential.Create(), () => null, _sessions.Side(conversationId)));
+		AddGrant(() => new CapabilityRegistryGrant(this, AgentSessionCredential.Create(), () => null, _sessions.Side(conversationId), consults: true));
 
 	/// <summary>Registers one script run's credential, which calls as the main conversation; dispose it when the run ends.</summary>
 	public ScriptRegistryGrant CreateScriptGrant(ScriptCaller caller) {

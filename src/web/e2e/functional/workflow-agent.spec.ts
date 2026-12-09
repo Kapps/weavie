@@ -111,7 +111,7 @@ test("a stage runs on its agent's model and the next stage returns to the sessio
   );
   await expect(
     surface.getByText(
-      /runCommand failed:.*runs only in other-acp sessions; this session runs fake-acp/,
+      /runCommand failed:.*of provider other-acp, but this session runs fake-acp; only a stage with context fresh can run on another provider/,
     ),
   ).toBeVisible();
   // No run started, so the finished one keeps its bar.

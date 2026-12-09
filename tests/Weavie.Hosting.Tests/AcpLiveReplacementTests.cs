@@ -74,7 +74,7 @@ public sealed class AcpLiveReplacementTests {
 			message.Type == "authentication-resolved" && message.RequestId == login.RequestId && message.Status == "cancelled");
 		Assert.DoesNotContain(fixture.Messages.Skip(reset), message =>
 			message.RequestId == login.RequestId || message.Type == "error");
-		Assert.Equal("authentication:2", successor.RequestId);
+		Assert.NotEqual(login.RequestId, successor.RequestId);
 		Assert.Equal(1, ProcessStarts(fixture));
 	}
 

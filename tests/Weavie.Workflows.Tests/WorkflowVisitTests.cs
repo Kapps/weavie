@@ -157,6 +157,8 @@ public sealed class WorkflowVisitTests {
 		Assert.Equal([true, false, true, false], run.Visits.Skip(5).Take(4).Select(v => v.OwnConversation));
 		// The decision model said no to the video, and the row says who did.
 		Assert.Equal("Host decided no", run.Visits[10].Reason);
+		// So do the group it let in, and the review whose decision led on.
+		Assert.Equal(("Host decided yes", "Host decided fix"), (run.Visits[4].Reason, run.Visits[5].Reason));
 	}
 
 	[Fact]
@@ -176,6 +178,7 @@ public sealed class WorkflowVisitTests {
 
 		run = machine.Answer(Done(machine, run, "{}", "tightened"), "approve", "").Run;
 		Assert.Equal((WorkflowPhase.Done, WorkflowVisitState.Done, "tightened"), (run.Phase, run.Visits[^1].State, run.Visits[^1].Summary));
+		Assert.Equal("you answered approve", run.Visits[^1].Reason);
 		Assert.Equal(WorkflowVisitState.Done, run.Visits.Single(v => v.Stage == "implement").State);
 	}
 

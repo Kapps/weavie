@@ -1478,7 +1478,7 @@ describe("toAgentTranscript", () => {
         ]);
       });
 
-      it("leaves a BTW card asked inside a stage to no stage, and a dashboard card to the stage", () => {
+      it("puts a BTW card and a dashboard card asked inside a stage in that stage", () => {
         const card = (kind: "aside" | "dashboard") => ({
           id: kind,
           kind,
@@ -1510,9 +1510,85 @@ describe("toAgentTranscript", () => {
             .entries.filter((entry) => entry.kind === "aside" || entry.kind === "dashboard")
             .map((entry) => [entry.kind, entry.visit]),
         ).toEqual([
-          ["aside", undefined],
+          ["aside", "r-1/1"],
           ["dashboard", "r-1/1"],
         ]);
+      });
+
+      it("puts a BTW card asked between two stages in the one that starts next", () => {
+        const btw = { type: "side-conversation-started", providerId: "acp", conversationId: "b" };
+        const early = { ...btw, conversationId: "a" };
+        const messages = [
+          early,
+          run(),
+          visit(1, "change"),
+          kickoff("1", 1),
+          { type: "turn-completed", providerId: "acp", turnId: "1" },
+          { type: "turn-started", providerId: "acp", turnId: "2" },
+          visit(2, "review"),
+          { type: "turn-completed", providerId: "acp", turnId: "2" },
+          btw,
+          kickoff("3", 2),
+        ] as AgentPaneUpdate[];
+        const card = (id: string) => ({
+          id,
+          kind: "aside" as const,
+          label: id,
+          tone: "system" as const,
+          actionMessage: null,
+          detailCount: 0,
+          details: [],
+          status: null,
+          streaming: false,
+          summary: null,
+          text: id,
+        });
+        const cards = new Map([
+          [messages[0]!, card("before the run")],
+          [messages[8]!, card("between")],
+        ]);
+        expect(
+          projectAgentTranscript(messages, cards, false)
+            .entries.filter((entry) => entry.kind === "aside")
+            .map((entry) => [entry.id, entry.visit]),
+        ).toEqual([
+          ["before the run", undefined],
+          ["between", "r-1/2"],
+        ]);
+      });
+
+      it("puts a BTW card asked while a stage works in its own conversation in that stage, which the ledger's one row shows as done", () => {
+        const btw = { type: "side-conversation-started", providerId: "acp", conversationId: "b" };
+        const messages = [
+          run(),
+          visit(1, "review", true, "done"),
+          btw,
+          visit(2, "address"),
+          kickoff("1", 2),
+        ] as AgentPaneUpdate[];
+        const cards = new Map([
+          [
+            messages[2]!,
+            {
+              id: "btw",
+              kind: "aside" as const,
+              label: "btw",
+              tone: "system" as const,
+              actionMessage: null,
+              detailCount: 0,
+              details: [],
+              status: null,
+              streaming: false,
+              summary: null,
+              text: "btw",
+            },
+          ],
+        ]);
+        expect(
+          projectAgentTranscript(messages, cards, false).entries.find(
+            (entry) => entry.kind === "aside",
+          )?.visit,
+        ).toBe("r-1/1");
       });
 
       it("keeps a group of edits in its stage, and never groups edits across two stages", () => {

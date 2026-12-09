@@ -31,7 +31,7 @@ public sealed partial class SessionChangeTracker {
 	// Each held file's before; holding a file means having one.
 	private readonly TrackedMap<string> _acceptedAnchor;
 	private readonly TrackedSet _missingAcceptedAnchor;
-	// Each file's content at the most recent edit's PreToolUse; diffed against post-edit in EditLocationFor.
+	// Each file's content at the most recent edit's PreToolUse; diffed against post-edit in EditLocationsFor.
 	private readonly TrackedMap<string> _preEdit;
 	// The running tool's pre-edit capture per path, so its completion holds the right before even if a git review
 	// closed between the two.
@@ -43,7 +43,7 @@ public sealed partial class SessionChangeTracker {
 	/// <param name="fileActivity">The owning session's ordered file-activity sink.</param>
 	/// <param name="workspaceRoot">
 	/// The session's worktree root — the root <c>reveal-file</c> resolves relative paths against, so every
-	/// <see cref="EditLocationFor"/> jump link is relative to it (never to Claude's drifting cwd).
+	/// <see cref="EditLocationsFor"/> jump link is relative to it (never to Claude's drifting cwd).
 	/// </param>
 	/// <param name="isInScope">
 	/// Predicate over an absolute path: only edits it accepts are tracked. See the type remarks.
@@ -608,28 +608,15 @@ public sealed partial class SessionChangeTracker {
 			action.ReplacePatches(path, [.. action.PatchesFor(path).Select(patch => patch with { Stale = true })]);
 	}
 
-	/// <summary>
-	/// A workspace-root-relative <c>path:line</c> jump target for the first line a just-recorded edit changed,
-	/// with <c>/</c> separators so it's clickable on every platform. Always the full path from the workspace
-	/// root — computed here, never echoed from the model or Claude's cwd — so <c>reveal-file</c> can resolve it.
-	/// <see langword="null"/> for non-edit/non-PostToolUse events, notebooks, and no-op edits. Call after
-	/// <see cref="Observe"/> folds in the PostToolUse event.
-	/// </summary>
-	/// <param name="value">The completed tool event whose mutation may yield a location.</param>
-	public string? EditLocationFor(AgentEvent value) {
-		ArgumentNullException.ThrowIfNull(value);
-		return EditLocationsFor(value).FirstOrDefault();
-	}
-
 	/// <summary>The edit locations changed by a completed tool event, one per directly reported file.</summary>
 	/// <param name="value">The completed tool event whose mutation may yield locations.</param>
-	public IReadOnlyList<string> EditLocationsFor(AgentEvent value) {
+	public IReadOnlyList<AgentEditLocation> EditLocationsFor(AgentEvent value) {
 		ArgumentNullException.ThrowIfNull(value);
 		if (value is not AgentToolCompleted completed) {
 			return [];
 		}
 
-		var locations = new List<string>();
+		var locations = new List<AgentEditLocation>();
 		foreach (string path in ExtractEditLocationPaths(completed.Mutation)) {
 			string before, after;
 			lock (_gate) {
@@ -642,7 +629,7 @@ public sealed partial class SessionChangeTracker {
 
 			int? line = LineDiff.FirstChangedLine(before, after);
 			if (line is not null) {
-				locations.Add($"{Relativize(path)}:{line}");
+				locations.Add(new(path, Relativize(path), line.Value));
 			}
 		}
 

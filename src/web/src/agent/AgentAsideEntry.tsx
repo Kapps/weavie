@@ -16,7 +16,7 @@ import { pressPlayResults } from "./PlayResults";
 
 /** A BTW's card: its transcript and reply box, with Stop while it works. A walkthrough question supplies its heading and
  * the quote it was asked about. */
-export function AsideEntry(props: {
+export interface AsideEntryProps {
   entry: AgentTranscriptEntry;
   question?: { label: string; height: Signal<number | null> };
   quote?: JSX.Element;
@@ -25,7 +25,9 @@ export function AsideEntry(props: {
   onUpdatesToggle: (entryId: string, open: boolean) => void;
   keyboardRequestKey: string | null;
   session: ClientSession;
-}): JSX.Element {
+}
+
+export function AsideEntry(props: AsideEntryProps): JSX.Element {
   const conversationId = props.entry.conversationId;
   if (typeof conversationId !== "string" || conversationId.length === 0) {
     throw new Error("An aside entry requires a conversation id.");
@@ -79,7 +81,7 @@ export function AsideEntry(props: {
               </span>
             </button>
           </Show>
-          <AgentCardOpenButton card={card} />
+          <AgentCardOpenButton session={props.session} card={card} />
         </>
       }
       onOwn={own}

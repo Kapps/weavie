@@ -38,12 +38,17 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 		_environment = environment;
 		_host = host;
 		var saved = environment.Store.Document;
-		_document = saved with {
-			Scripts = [.. saved.Scripts.Select(script => script.State != ScriptState.Running ? script : script with {
-				State = ScriptState.Armed,
-				NextRun = script.NextRun ?? environment.Time.GetUtcNow(),
-				Runs = [.. script.Runs.Select(run => run.Outcome is null ? run with { Outcome = ScriptRunOutcome.Interrupted } : run)],
-			})],
+		_document = saved with { Scripts = [.. saved.Scripts.Select(RestoreScript)] };
+	}
+
+	private ArmedScript RestoreScript(ArmedScript script) {
+		if (script.Source is null && WorkspaceEntry(script) is { } path) {
+			script = script with { Source = new(path, new(null, "No source was captured at arm time.")) };
+		}
+		return script.State != ScriptState.Running ? script : script with {
+			State = ScriptState.Armed,
+			NextRun = script.NextRun ?? _environment.Time.GetUtcNow(),
+			Runs = [.. script.Runs.Select(run => run.Outcome is null ? run with { Outcome = ScriptRunOutcome.Interrupted } : run)],
 		};
 	}
 
@@ -51,7 +56,7 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	public event Action? Changed;
 
 	/// <summary>How many of each script's most recent runs, and of the most recent ended scripts, are kept.</summary>
-	public int KeptRuns => (int)Math.Max(1, _environment.KeptRuns());
+	public int KeptRuns => int.CreateSaturating(Math.Max(1, _environment.KeptRuns()));
 
 	/// <inheritdoc/>
 	public ScriptLibrary Library => _environment.Library;
@@ -71,7 +76,7 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 			foreach (var script in _document.Scripts.Where(script => script.Live)) StartLocked(script, script.NextRun ?? _environment.Time.GetUtcNow());
 			wakes = _document.PendingWakes;
 		}
-		Commit(document => document);
+		ApplyRetention();
 		foreach (var wake in wakes) _host.QueueWake(wake);
 	}
 
@@ -111,6 +116,7 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 			ThrowIfClosedLocked();
 			if (_cuts.Skip(cuts).Any(cut => turn >= cut)) throw new ScriptException("The conversation was rewound; nothing was armed.");
 			replaced = _runners.GetValueOrDefault(name);
+			if (WorkspaceEntry(script) is { } path) script = script with { Source = new(path, _environment.Sources.Capture(path)) };
 			StartLocked(script, now);
 			return document with {
 				Scripts = [.. document.Scripts.Where(row => row.Name != name), script],
@@ -221,6 +227,9 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 			lock (_gate) if (_runners.GetValueOrDefault(script.Name) == runner) _runners.Remove(script.Name);
 		}, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 	}
+
+	private string? WorkspaceEntry(ArmedScript script) =>
+		script.Library is null ? ScriptLauncher.EntryPath(script.Script, _environment.WorkingDirectory) : null;
 
 	internal static string NewId() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
 

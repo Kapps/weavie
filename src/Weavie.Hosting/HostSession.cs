@@ -45,6 +45,9 @@ public sealed partial class HostSession : IAsyncDisposable {
 
 	/// <summary>The session's capability registry.</summary>
 	internal CapabilityRegistryHost Registry { get; }
+	private readonly AgentConsultation _consultation;
+	private readonly IFileSystem _fileSystem;
+	private readonly SettingsStore _settings;
 
 	private readonly SessionEndpoint _endpoint;
 	private readonly MessageFeatureChannel _editorMessages;
@@ -104,6 +107,9 @@ public sealed partial class HostSession : IAsyncDisposable {
 		File.Delete(Path.Combine(reviewDirectory, "state.db"));
 
 		_endpoint = endpoint;
+		_consultation = services.AgentConsultation;
+		_fileSystem = fileSystem;
+		_settings = settings;
 		Background = new SessionTaskScope(Tagged("[session]"));
 		State = new SessionState(Bus);
 		WorkspaceRoot = workspaceRoot;
@@ -267,6 +273,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 				settings,
 			services.PtyLauncher);
 		Scripts = CreateScripts(scriptPort, services, registry, workspaceRoot, scriptLibrary);
+		_scriptHistorySetting = settings.Subscribe(ScriptSettings.KeptRuns, _ => Scripts.ApplyRetention());
 		Agent.PlansChanged += plans => UpdateAgentPlans(plans, settings.RequireBool(AgentSettings.PlanReviewAutoOpen));
 		Claude = Agent.Terminal;
 		// When the agent flips into an auto-apply mode (e.g. Shift+Tab to acceptEdits, clearing a pending openDiff in
@@ -659,7 +666,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 			return;
 		}
 
-		Agent.Structured?.PrefillPrompt(text);
+		Agent.Output.Prefill(text);
 	}
 
 	/// <summary>Sends an image path to the active agent using the provider's native input path.</summary>

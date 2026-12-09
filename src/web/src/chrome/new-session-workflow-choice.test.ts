@@ -22,6 +22,7 @@ const catalog = (overrides: Partial<WorkflowStartCatalog>): WorkflowStartCatalog
     { id: "basic-task", description: "A small change.", error: null, roles: [] },
     { id: "spec-driven", description: "Requirements first.", error: null, roles: [] },
   ],
+  providers: [],
   default: null,
   defaultProblem: null,
   automaticSuggestions: true,
@@ -524,6 +525,22 @@ describe("NewSessionWorkflowChoice", () => {
     choice.draft(SHORT);
     await vi.advanceTimersByTimeAsync(0);
     expect(suggestions).toMatchObject([{ prompt: SHORT }]);
+  });
+
+  it("keeps a suggested workflow the new provider offers without requesting another suggestion", async () => {
+    const { choice, state, suggestions, answer } = harness();
+    choice.retarget(LOCAL);
+    await vi.advanceTimersByTimeAsync(0);
+    choice.draft(DRAFT);
+    choice.flush();
+    await answer(applies("basic-task"));
+
+    choice.retarget({ ...LOCAL, providerId: "another-acp" });
+    await settle();
+
+    expect(state().workflow).toBe("basic-task");
+    await expect(choice.resolve()).resolves.toEqual({ workflow: "basic-task" });
+    expect(suggestions).toHaveLength(1);
   });
 
   it("re-reads for another provider and drops a workflow that provider can't run", async () => {

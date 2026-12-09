@@ -26,6 +26,24 @@ internal static class AcpContent {
 	/// <summary>The session/new or session/load parameters for <paramref name="cwd"/> with <paramref name="mcpServers"/>.</summary>
 	public static JsonObject Session(string cwd, JsonArray mcpServers) => new() { ["cwd"] = cwd, ["mcpServers"] = mcpServers };
 
+	/// <summary>The session's registry as the one MCP server, over HTTP when the agent takes it and through the stdio proxy otherwise.</summary>
+	public static JsonArray RegistryServers(bool http, string url, string token) => new(http
+		? new JsonObject {
+			["type"] = "http",
+			["name"] = "weavie",
+			["url"] = url,
+			["headers"] = new JsonArray(NameValue("Authorization", "Bearer " + token)),
+		}
+		: new JsonObject {
+			["type"] = "stdio",
+			["name"] = "weavie",
+			["command"] = McpProxyBinary.PathIn(AppContext.BaseDirectory),
+			["args"] = new JsonArray(),
+			["env"] = new JsonArray(NameValue("WEAVIE_MCP_URL", url), NameValue("WEAVIE_MCP_TOKEN", token)),
+		});
+
+	private static JsonObject NameValue(string name, string value) => new() { ["name"] = name, ["value"] = value };
+
 	/// <summary>The permission outcome that selects <paramref name="optionId"/>.</summary>
 	public static JsonObject Selected(string optionId) =>
 		new() { ["outcome"] = new JsonObject { ["outcome"] = "selected", ["optionId"] = optionId } };

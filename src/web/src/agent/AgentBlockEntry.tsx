@@ -63,7 +63,9 @@ export function AgentBlockEntry(props: {
           <Paperclip />
         </span>
       </button>
-      <Show when={card}>{(open) => <AgentCardOpenButton card={open()} />}</Show>
+      <Show when={card}>
+        {(open) => <AgentCardOpenButton session={props.session} card={open()} />}
+      </Show>
       <Show when={record()?.block.updatedAtMs}>
         {(time) => <span class="agent-entry-status">{blockUpdatedAt(time())}</span>}
       </Show>

@@ -66,6 +66,9 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 	public Task<AgentConsultOutcome> ConsultAsync(AgentConsultRequest request, CancellationToken ct) =>
 		throw new NotSupportedException();
 
+	public Task<IHeadlessAgentConversation> OpenHeadlessAsync(AgentHeadlessOpening opening, CancellationToken ct) =>
+		throw new NotSupportedException();
+
 	public IAgentSession CreateSession(AgentSessionContext context) {
 		ArgumentNullException.ThrowIfNull(context);
 		CreatingSession(context);
@@ -259,9 +262,6 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 			_turns = 0;
 			output.Write(new AgentPaneMessage { Type = "transcript-reset", ProviderId = "structured" }, static () => { });
 			HistoryCut?.Invoke(null);
-		}
-
-		public void PrefillPrompt(string prompt) {
 		}
 
 		public void Notice(string text) => Emit(new AgentPaneMessage { Type = "notice", ProviderId = "structured", Text = text });

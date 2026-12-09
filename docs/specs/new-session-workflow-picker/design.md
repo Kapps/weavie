@@ -420,7 +420,7 @@ on an edit and samples the latest text when it expires. Both can query a short p
 | the catalog can't be read | what was read before, and the value, stand; the reason shows by the field |
 | the catalog has not been read yet | Start waits, so it never runs without the configured default |
 | a suggestion lands | applied only if still current, the user has not picked, and the id is *No workflow* or a valid listed option; an `error` shows `Workflow suggestion failed: <error>` |
-| Start | `resolve()` asks about the submitted draft when the choice is still unresolved and the text needs judging, waits, and returns the workflow then shown; a failed suggestion or a role without a model refuses the start. Runs beside the branch resolve |
+| Start | `resolve()` asks about the submitted draft when the choice is still unresolved and the text needs judging, waits, and returns the workflow then shown; a failed suggestion or a role without an agent refuses the start. Runs beside the branch resolve |
 
 **Field** (`mobile/NewSessionWorkflowField.tsx`): a toggle button showing the value or "No workflow" ("Suggesting…"
 while asking) that opens a `ControlMenu`, positioned as `SuggestionProfile.tsx:45-108` does (its `placement` helper
@@ -436,6 +436,11 @@ moves into `ControlMenu.tsx` instead of being copied).
 - Built from the design-system primitives: the toggle is a `.ui-field` (so touch sizing comes from
   `--control-h`), its status text `.ui-row-desc`, its chevron and the unavailable mark `.ui-icon`; menu rows are
   `ControlMenu`'s `.ui-row`s. No font is set in feature CSS.
+
+- Under the field, the chosen workflow's roles are listed by `NewSessionRoleChoice`: a filled role as one toggle
+  naming its saved agent, opened with Enter or a click to its pickers; a role that needs an agent with its Agent,
+  Model, Effort, and Fast mode pickers open. Start waits until every role has a model and saves the roles that needed
+  an agent or were changed. See [workflow roles](../workflow-roles/design.md#picker-rows-web).
 
 `SessionInbox.tsx` is 556 lines and holds the new-session composer, the open-existing form, and the list. The
 composer `<form>` and its state move to `NewSessionComposer.tsx` first, as a pure move.

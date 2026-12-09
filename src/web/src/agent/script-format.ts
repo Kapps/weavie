@@ -29,9 +29,10 @@ export function byteSize(bytes: number): string {
 
 /** One run as the script tab draws it. */
 export interface ScriptRunView {
+  record: ScriptRun;
   outcome: string;
-  /** "failed · exit 2 · 30/11/2026, 10:02:00 · 4s", then what its connector calls spent. */
-  summary: string;
+  duration: string;
+  usage: string | null;
   output: string;
   /** "Last 64 KB of 1.2 MB" once earlier output was dropped. */
   truncated: string | null;
@@ -68,16 +69,10 @@ export function usageText(usages: ScriptCallUsage[]): string | null {
 export function scriptRunViews(detail: ScriptDetail, now: number): ScriptRunView[] {
   return detail.runs
     .map((run) => ({
+      record: run,
       outcome: run.outcome ?? "running",
-      summary: [
-        run.outcome ?? "running",
-        run.exitCode === null ? null : `exit ${run.exitCode}`,
-        new Date(run.startedAtMs).toLocaleString(),
-        formatElapsed((run.endedAtMs ?? now) - run.startedAtMs),
-        usageText(run.calls.flatMap((call) => (call.usage === null ? [] : [call.usage]))),
-      ]
-        .filter((part) => part !== null)
-        .join(" · "),
+      duration: formatElapsed((run.endedAtMs ?? now) - run.startedAtMs),
+      usage: usageText(run.calls.flatMap((call) => (call.usage === null ? [] : [call.usage]))),
       output: run.output,
       truncated: run.droppedBytes > 0 ? truncatedNote(run) : null,
       calls: run.calls.map((call) => ({

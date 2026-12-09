@@ -84,6 +84,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 		(_authenticationTerminal as RecordingAuthenticationTerminal)?.Launch;
 
 	public IReadOnlyList<AgentPaneMessage> Messages => _output.History.ToArray();
+	public IReadOnlyList<string> Prefills => _output.Prefills.ToArray();
 	public IReadOnlyList<AgentBlockRecord> PublishedBlocks => _output.Blocks.ToArray();
 
 	/// <summary>A started fixture that allows every permission and has no saved session.</summary>

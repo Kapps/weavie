@@ -2,7 +2,7 @@ import { For, type JSX, Show } from "solid-js";
 import type { ClientSession } from "../../bridge";
 import { liveKeyHint } from "../../commands/keys-live";
 import { CommandIds } from "../../commands/types";
-import { cardTabPath } from "../../editor/tab-entry";
+import { type AgentCardRef, cardTabPath } from "../../editor/tab-entry";
 import { AgentCard } from "../AgentCard";
 import { AgentCardOpenButton } from "../AgentCardOpenButton";
 import { AgentMarkdown } from "../AgentMarkdown";
@@ -15,6 +15,41 @@ import { StopRow } from "./WalkthroughStop";
 import { walkthroughQuestions } from "./walkthrough-page";
 import { requestTarget, type WalkthroughTarget } from "./walkthrough-view";
 import "./walkthrough.css";
+
+type ReaderCard = Extract<AgentCardRef, { kind: "walkthrough" }>;
+
+function openAt(session: ClientSession, card: ReaderCard, target: WalkthroughTarget): void {
+  requestTarget(session, cardTabPath(card), target);
+  void openCard(session, card);
+}
+
+export function pendingQuestion(
+  session: ClientSession,
+  card: ReaderCard | undefined,
+): string | undefined {
+  return (
+    card &&
+    walkthroughQuestions(session, card.conversationId, card.blockId).find(({ entry }) =>
+      (entry.asideEntries ?? []).some(hasPendingRequest),
+    )?.entry.conversationId
+  );
+}
+
+export function WaitingQuestion(props: {
+  session: ClientSession;
+  card: ReaderCard;
+  question: string;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      class="ui-row"
+      onClick={() => openAt(props.session, props.card, { question: props.question })}
+    >
+      <span class="ui-row-name">A question is waiting for you</span>
+    </button>
+  );
+}
 
 /** A walkthrough's card in the pane: the short version and its stops; a stop opens the tab there. */
 export function WalkthroughCard(props: {
@@ -31,15 +66,7 @@ export function WalkthroughCard(props: {
   const collapsed = () => cardCollapsed(props.session, props.entry);
   const toggle = () => setCardCollapsed(props.session, card, !collapsed());
   const own = ownCardOnFocus(() => ({ session: props.session, card, toggle, play: null }));
-  // A question asked here that waits on the user, for the row that opens the tab at its card.
-  const waiting = () =>
-    walkthroughQuestions(props.session, card.conversationId, blockId).find(({ entry }) =>
-      (entry.asideEntries ?? []).some(hasPendingRequest),
-    );
-  const open = (target: WalkthroughTarget): void => {
-    requestTarget(props.session, cardTabPath(card), target);
-    void openCard(card);
-  };
+  const waiting = () => pendingQuestion(props.session, card);
 
   return (
     <AgentCard
@@ -54,7 +81,7 @@ export function WalkthroughCard(props: {
       onToggle={toggle}
       toggleName={null}
       toggleHint={liveKeyHint(CommandIds.toggleAgentAside)}
-      actions={<AgentCardOpenButton card={card} />}
+      actions={<AgentCardOpenButton session={props.session} card={card} />}
       onOwn={own}
       data={{ "data-agent-walkthrough": blockId }}
     >
@@ -79,20 +106,14 @@ export function WalkthroughCard(props: {
                     stop={stop}
                     index={index()}
                     title={`Open at Stop ${index() + 1}`}
-                    onClick={() => open({ stopId: stop.id })}
+                    onClick={() => openAt(props.session, card, { stopId: stop.id })}
                   />
                 )}
               </For>
             </CollapsibleCardContent>
             <Show when={waiting()}>
               {(question) => (
-                <button
-                  type="button"
-                  class="ui-row"
-                  onClick={() => open({ question: question().entry.conversationId! })}
-                >
-                  <span class="ui-row-name">A question is waiting for you</span>
-                </button>
+                <WaitingQuestion session={props.session} card={card} question={question()} />
               )}
             </Show>
           </div>

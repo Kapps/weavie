@@ -29,6 +29,9 @@ public sealed partial class HostCore {
 					?? throw new InvalidOperationException($"This session has no script '{message.Id}'."),
 				session.Scripts)));
 		session.Bus.Feature("scripts").HandleConcurrent(
+			"source", MessageActivity.Droppable("Loading captured script source"), WireJson.Default.ScriptSourceRequest, WireJson.Default.StoredText,
+			(message, ct) => Task.Run(() => new StoredText(session.Scripts.ReadSource(message.Id, message.Version)), ct));
+		session.Bus.Feature("scripts").HandleConcurrent(
 			"library", MessageActivity.Droppable("Reading the script library"), WireJson.Default.EmptyPayload, WireJson.Default.ScriptLibraryListMessage,
 			(_, ct) => Task.Run(() => ScriptProtocol.Library(session.Scripts.Library), ct));
 	}
@@ -57,7 +60,8 @@ public sealed partial class HostCore {
 				// This session never saved one.
 			}
 		}
-		string copies = WeaviePaths.WorkspaceScriptCopiesDir(workspace);
-		if (Directory.Exists(copies)) Directory.Delete(copies, recursive: true);
+		foreach (string folder in new[] { WeaviePaths.WorkspaceScriptCopiesDir(workspace), WeaviePaths.WorkspaceScriptSourcesDir(workspace) }) {
+			if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+		}
 	}
 }

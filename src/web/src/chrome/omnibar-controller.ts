@@ -2,6 +2,7 @@
 // watches to open + focus itself in the requested mode.
 
 import { createSignal } from "solid-js";
+import type { FileAnchor } from "../files/reveal";
 import { pathSeed } from "./path-query";
 
 export type OmnibarMode = "file" | "command" | "docSymbol" | "wsSymbol";
@@ -9,8 +10,8 @@ export type OmnibarMode = "file" | "command" | "docSymbol" | "wsSymbol";
 const [request, setRequest] = createSignal<{
   mode: OmnibarMode;
   query: string;
-  /** The 1-based line whatever file this session opens should reveal; undefined leaves the tab where it was. */
-  line: number | undefined;
+  /** The position requested by the link that opened this file search. */
+  anchor: FileAnchor;
   /** Whether the preloaded query is selected (replace-on-type) or left with the caret at its end. */
   select: boolean;
   nonce: number;
@@ -36,16 +37,16 @@ let nonce = 0;
 /** Asks the omnibar to open + focus in the given mode (file quick-open, command palette, or symbol search). */
 export function focusOmnibar(mode: OmnibarMode): void {
   nonce += 1;
-  setRequest({ mode, query: "", line: undefined, select: true, nonce });
+  setRequest({ mode, query: "", anchor: undefined, select: true, nonce });
 }
 
 /**
  * Host-driven Go-to-File open for resolving an ambiguous file link: `query` preloads the input, selected so
- * typing replaces it, and `line` (the link's 1-based line) applies to whichever file this omnibar session opens.
+ * typing replaces it, and `anchor` applies to whichever file this omnibar session opens.
  */
-export function focusOmnibarFileSearch(query: string, line: number | undefined): void {
+export function focusOmnibarFileSearch(query: string, anchor: FileAnchor): void {
   nonce += 1;
-  setRequest({ mode: "file", query, line, select: true, nonce });
+  setRequest({ mode: "file", query, anchor, select: true, nonce });
 }
 
 /**
@@ -55,5 +56,5 @@ export function focusOmnibarFileSearch(query: string, line: number | undefined):
  */
 export function focusOmnibarPath(root: string): void {
   nonce += 1;
-  setRequest({ mode: "file", query: pathSeed(root), line: undefined, select: false, nonce });
+  setRequest({ mode: "file", query: pathSeed(root), anchor: undefined, select: false, nonce });
 }

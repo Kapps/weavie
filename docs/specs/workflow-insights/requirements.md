@@ -15,10 +15,10 @@ As a session owner, I want to inspect usage in the agent panel so I can tell how
 
 As someone following a workflow, I want usage beside the stage I am reading so I can tell whether the expense came from one large turn, repeated visits, or delegated work.
 
-1. WHEN the panel renders an existing workflow stage row, it SHALL show compact usage for that visit alongside its existing stage information, including elapsed time, token total or coverage state, and estimated API cost when available.
-2. WHEN I expand the row with its existing control, Weavie SHALL show the usage breakdown in the transcript, including contributing turns, actual models and providers where reported, and delegated work. Live updates SHALL preserve my scroll position, keyboard focus and fold choices.
+1. WHEN I hover or keyboard-focus an existing stage header, Weavie SHALL preview that visit’s usage estimate, including elapsed time, token coverage and estimated API cost when available. A verified subtotal with incomplete coverage SHALL read “At least X tokens”. IF no lower bound can be verified, the total SHALL be unavailable.
+2. WHEN I inspect the preview, Weavie SHALL identify known contributing turns, actual models and providers where reported, and delegated work. Opening or closing the stage SHALL continue to disclose its transcript. Usage inspection and live updates SHALL preserve scroll position, focus and fold choices.
 3. WHEN a stage repeats, Weavie SHALL distinguish the visits in their existing order and expose the visit count, recorded reason for re-entry, and usage for each pass. Four turns within one review visit SHALL count as one visit. A group or task rollup SHALL count each descendant’s usage once.
-4. WHERE recorded states distinguish working from waiting, the expanded row SHALL show those durations and the recorded blocker or decision. Intervals with unknown state SHALL be identified as unclassified. Elapsed time SHALL measure wall-clock time even when children run concurrently.
+4. WHERE recorded states distinguish working from waiting, the stage preview SHALL show those durations and the recorded blocker or decision. WHERE timing evidence exists, the preview SHALL identify observed tool activity and directly reported model time. Intervals with unknown state SHALL be identified as unclassified. Elapsed time SHALL measure wall-clock time even when children run concurrently.
 
 ## R3. Read the token breakdown and optional cost
 

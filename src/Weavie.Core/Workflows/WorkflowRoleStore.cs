@@ -63,7 +63,11 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Dictiona
 			foreach (var (role, agent) in agents) roles[role] = agent;
 			Commit(next);
 		}
+		Changed?.Invoke();
 	}
+
+	/// <summary>Raised after a role was saved or removed, outside the store's lock.</summary>
+	public event Action? Changed;
 
 	/// <summary>
 	/// Removes <paramref name="role"/> from <paramref name="providerId"/> sessions; false when none was saved. Throws
@@ -76,8 +80,9 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Dictiona
 			if (!next.TryGetValue(providerId, out var roles) || !roles.Remove(role)) return false;
 			if (roles.Count == 0) next.Remove(providerId);
 			Commit(next);
-			return true;
 		}
+		Changed?.Invoke();
+		return true;
 	}
 
 	/// <inheritdoc/>

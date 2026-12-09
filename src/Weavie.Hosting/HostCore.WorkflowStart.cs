@@ -99,6 +99,8 @@ public sealed partial class HostCore {
 	// The roles a new session of one provider can start on, labelled by the provider's models once those are listed.
 	private async Task<SessionRolesReply> SessionRolesAsync(SessionRolesRequest request, CancellationToken ct) {
 		var info = RequireProvider(request.ProviderId);
+		// A terminal agent chooses its model in its own terminal, so a role can't apply to it.
+		if (!info.Capabilities.HasFlag(AgentProviderCapabilities.StructuredPane)) return new([], null);
 		var entry = await _agentModels.SettledAsync(info.Id, ct).ConfigureAwait(false);
 		IReadOnlyList<AgentControlAxis> axes = entry is { Status: AgentModelStatus.Ready, Models: var models }
 			? [new AgentControlAxis { Id = "model", Label = "Model", Category = "model", Kind = "select", Value = "", ValueLabel = "", Options = models }]

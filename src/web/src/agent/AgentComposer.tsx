@@ -459,7 +459,7 @@ export function AgentComposer(props: {
   onCleanup(
     registerRole(CommandIds.saveRole, (session, args) => {
       const role = text(args, "name");
-      if (role === null) promptForRoleName();
+      if (role === null) promptForRoleName(session);
       else {
         const replace = (args as { replace?: unknown }).replace === true;
         changeAgentRole(session, "saveRole", { role, replace });

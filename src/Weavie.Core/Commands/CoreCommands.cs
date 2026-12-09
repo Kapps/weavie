@@ -1684,8 +1684,9 @@ public static partial class CoreCommands {
 			Title = "Make Agent Default",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Make new sessions of this provider start as the active agent session stands: on its role, with its model, "
-				+ "options and permission mode. Existing sessions keep their own, and plan mode is never a default.",
+			Description = "Make the active agent session's role the one new sessions start on, and its permission mode theirs. "
+				+ "Refused for a session on no role or edited from its role: save it as a role first. Existing sessions keep their own, "
+				+ "and plan mode is never a default.",
 			Aliases = ["make default", "set default model", "default role", "default model", "new sessions start like this"],
 			When = "agentFocused",
 		});

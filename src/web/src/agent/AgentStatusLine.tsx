@@ -22,7 +22,7 @@ import { captureCommandRunnerFor, onCommandsChanged } from "../commands/registry
 import { CommandIds } from "../commands/types";
 import { prCommentsFor } from "../editor/pr-comments/pr-comments-store";
 import { AgentControlPicker } from "./AgentControlPicker";
-import { roleNamePromptOpen } from "./AgentRoleMenu";
+import { closeRoleNamePrompt, roleNamePromptSession } from "./AgentRoleMenu";
 import { AgentUsageIndicator } from "./AgentUsageIndicator";
 import { agentControlCommand } from "./agent-control-commands";
 import {
@@ -31,14 +31,7 @@ import {
   openControlAxis,
   toggleControlPicker,
 } from "./agent-controls-store";
-import {
-  changedAxes,
-  changedGlyph,
-  controlSummary,
-  modelAxis,
-  ROLE_MENU,
-  switchedOn,
-} from "./agent-roles";
+import { changedAxes, changedGlyph, controlSummary, modelAxis, ROLE_MENU } from "./agent-roles";
 import { agentUsage } from "./agent-usage-store";
 
 // The dim strip under the composer: provider-owned ACP controls, Git diff totals, and PR status.
@@ -104,7 +97,7 @@ export function AgentStatusLine(props: {
   type Axis = ReturnType<typeof state>["axes"][number];
   const glyphOn = (axis: Axis): boolean =>
     changedGlyph(axis, state().roles) === "plan" ||
-    (changedGlyph(axis, state().roles) === "fast" && switchedOn(axis));
+    (changedGlyph(axis, state().roles) === "fast" && state().roles.on.includes(axis.id));
   const roleLabel = (): string => {
     const { role, edited } = state().roles;
     const model = modelAxis(state().axes)?.valueLabel ?? "Agent";
@@ -118,10 +111,14 @@ export function AgentStatusLine(props: {
   createEffect(() => {
     props.session;
     closeControlPicker();
+    closeRoleNamePrompt();
   });
   // Single owner of the composer's Enter/Escape gate: true whenever any control picker is open.
   createEffect(() =>
-    setContext("agentControlPickerOpen", openControlAxis() !== null || roleNamePromptOpen()),
+    setContext(
+      "agentControlPickerOpen",
+      openControlAxis() !== null || roleNamePromptSession() === props.session,
+    ),
   );
   onCleanup(() => setContext("agentControlPickerOpen", false));
 

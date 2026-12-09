@@ -292,9 +292,14 @@ test("a provider with roles offers them, reads as the session will, and starts o
     host.onHost("request", "sessionCreation", "roles", (request) =>
       host.respond(request, {
         roles: [
-          { name: "builder", summary: "Opus 5.5", unavailable: null },
-          { name: "cheap", summary: "Haiku 5.5", unavailable: null },
-          { name: "reviewer", summary: "gpt-6.2-astra", unavailable: "Runs on Codex" },
+          { name: "builder", model: "Opus 5.5", summary: "Opus 5.5 · Xhigh", unavailable: null },
+          { name: "cheap", model: "Haiku 5.5", summary: "Haiku 5.5", unavailable: null },
+          {
+            name: "reviewer",
+            model: "gpt-6.2-astra",
+            summary: "gpt-6.2-astra",
+            unavailable: "Runs on Codex",
+          },
         ],
         default: "builder",
       }),
@@ -311,7 +316,7 @@ test("a provider with roles offers them, reads as the session will, and starts o
     await role.click();
     const menu = page.getByRole("listbox", { name: "Model and role" });
     await expect(menu.getByRole("option")).toHaveText([
-      "builderOpus 5.5",
+      "builderOpus 5.5 · Xhigh",
       "cheapHaiku 5.5",
       "reviewergpt-6.2-astraRuns on Codex",
     ]);

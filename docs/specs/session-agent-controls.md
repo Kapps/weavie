@@ -17,6 +17,7 @@ session in `sessions.json`:
 | Part | Meaning |
 | --- | --- |
 | `Role` | The role the session is on, or none. |
+| `Opened` | Every control as the agent opened on it before anything was restored: the provider's own default. |
 | `Stock` | Every control as it stood when the role was applied or the session first opened. An edit is measured against it. |
 | `Values` | What the session's conversation restores at every open: new, load, resume, `/clear`, Rewind. |
 
@@ -36,7 +37,7 @@ flowchart LR
 
 - **Seeding.** A session with no record starts on `AgentControlDefaults`: the provider's saved values with the default
   role's model and options over them. `weavie.session.new` takes `role` to start on another one; a role that doesn't
-  run on the provider refuses the start before a worktree exists. A fork starts on its source's role.
+  run on the provider refuses the start before a worktree exists. A fork starts on its source's values and role.
 - **A pick** is recorded once the agent confirms it. A pick can move other controls (a model with different efforts),
   so every value the session owns is read again from the agent's answer.
 - **A value the agent stops offering** is dropped from that session, with an error line.
@@ -50,10 +51,10 @@ are the same thing.
 
 | Action | Command | Effect |
 | --- | --- | --- |
-| Apply a role | `weavie.agent.selectRole` | Its model, then its options; every other control a role sets returns to the provider default. This session only. |
+| Apply a role | `weavie.agent.selectRole` | Its model, then its options; every other control a role sets returns to the provider default: the saved one, else what the agent opened on. This session only. |
 | Reset | `weavie.agent.resetToRole` | Every control a role sets returns to `Stock`. |
 | Save as | `weavie.agent.saveRole` | Saves the session's model and role-settable controls as a role of its provider and puts the session on it. An existing name is replaced only on request. |
-| Make default | `weavie.agent.makeDefault` | New sessions of the provider start as this one stands: `agent.defaultRole` becomes its role when unedited and empty otherwise, and its values become the provider defaults. A control on its plan option is left out, so no session starts in plan mode. |
+| Make default | `weavie.agent.makeDefault` | Moves the star: `agent.defaultRole` becomes the session's role, and its permission mode becomes the provider's (never plan mode). A session on no role, or edited from its role, is refused with the reason: save it as a role first. |
 
 All four ship unbound and run in the web, which asks the host over the session's `agent` feature. A failed apply
 returns the session to the values it had.

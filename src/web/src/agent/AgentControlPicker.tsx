@@ -1,7 +1,7 @@
 import { type JSX, Show } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { ControlMenu } from "../chrome/ControlMenu";
-import { AgentRoleMenu, AgentRoleNamePrompt, roleNamePromptOpen } from "./AgentRoleMenu";
+import { AgentRoleMenu, AgentRoleNamePrompt, roleNamePromptSession } from "./AgentRoleMenu";
 import {
   agentControlState,
   closeControlPicker,
@@ -18,7 +18,7 @@ export function AgentControlPicker(props: { session: ClientSession | null }): JS
   return (
     <>
       {/* Keyed: each acts on its session after closing itself, when an accessor would read stale. */}
-      <Show when={roleNamePromptOpen() ? props.session : null} keyed>
+      <Show when={roleNamePromptSession() === props.session ? props.session : null} keyed>
         {(session) => <AgentRoleNamePrompt session={session} />}
       </Show>
       <Show when={axisId() === ROLE_MENU ? props.session : null} keyed>

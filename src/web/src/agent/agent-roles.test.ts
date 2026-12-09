@@ -3,7 +3,6 @@ import type { AgentControlAxis, AgentControlState } from "../bridge";
 import {
   changedAxes,
   changedGlyph,
-  isSwitch,
   NO_AGENT_ROLES,
   roleMenuOptions,
   roleMenuPick,
@@ -78,9 +77,9 @@ describe("the role menu", () => {
     edited: true,
     changed: ["effort"],
     available: [
-      { name: "planner", summary: "Fable · Xhigh", unavailable: null },
-      { name: "builder", summary: "Opus · Xhigh", unavailable: null },
-      { name: "reviewer", summary: "astra", unavailable: "Runs on Codex" },
+      { name: "planner", model: "Fable", summary: "Fable · Xhigh", unavailable: null },
+      { name: "builder", model: "Opus", summary: "Opus · Xhigh", unavailable: null },
+      { name: "reviewer", model: "astra", summary: "astra", unavailable: "Runs on Codex" },
     ],
   });
 
@@ -151,11 +150,16 @@ describe("the role menu", () => {
     expect(title("Make default")).toBe("Make default (weavie.agent.makeDefault)");
   });
 
-  it("treats only an off/on control as a switch", () => {
-    expect(isSwitch(fast)).toBe(true);
-    expect(isSwitch({ ...fast, kind: "boolean", options: [] })).toBe(true);
-    expect(isSwitch(model)).toBe(false);
-    expect(isSwitch(axis("collaboration_mode", null, "default", ["default", "plan"]))).toBe(false);
+  it("greys Make default with the host's reason", () => {
+    const rows = roleMenuOptions(
+      state({ role: "builder", noDefault: "Save it as a role first" }),
+      () => "",
+    );
+
+    expect(rows.find((row) => row.label === "Make default")).toMatchObject({
+      unavailable: true,
+      title: "Save it as a role first",
+    });
   });
 
   it("reads a row's id back as what it stands for", () => {

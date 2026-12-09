@@ -130,7 +130,12 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 					],
 				},
 				Axis("approvalPolicy", "Approvals", "On request"),
-				Axis("sandbox", "Sandbox", "Workspace write"),
+				Axis("sandbox", "Sandbox", "Workspace write") with {
+					Options = [
+						new AgentControlOption { Id = "Workspace write", Label = "Workspace write" },
+						new AgentControlOption { Id = "Read only", Label = "Read only" },
+					],
+				},
 			],
 			Slash = [],
 		};
@@ -309,7 +314,8 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 		}
 
 		public Task ApplyControlsAsync(IReadOnlyList<AgentControlValue> values) {
-			foreach (var value in values) {
+			// As an ACP conversation does, a value already in effect needs no request.
+			foreach (var value in values.Where(v => ControlState.Axes.Any(a => a.Id == v.Axis && a.Value != v.Value))) {
 				controls.Changes.Enqueue($"apply {value.Axis}={value.Value}");
 				if (value.Value == RefusedModel) return Task.FromException(new AgentControlException($"{RefusedModel} is gone."));
 				Take(value.Axis, value.Value);

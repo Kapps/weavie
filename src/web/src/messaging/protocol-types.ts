@@ -500,6 +500,8 @@ export type AgentSlashEntry =
 /** One saved role as a session lists it. */
 export interface AgentRoleEntry {
   name: string;
+  /** Its model in the agent's words. */
+  model: string;
   /** Its model and options in the agent's words. */
   summary: string;
   /** Why this session can't take it, or null. */
@@ -518,9 +520,15 @@ export interface AgentRoles {
   plan: string | null;
   /** The axis id of the fast-mode switch, or null. */
   fast: string | null;
+  /** The axis ids of the on/off controls. */
+  switches: string[];
+  /** The axis ids of the switches that are on. */
+  on: string[];
   available: AgentRoleEntry[];
   /** Why a role can't be picked right now, or null. */
   locked: string | null;
+  /** Why Make Default can't take this session, or null. */
+  noDefault: string | null;
 }
 
 export interface AgentControlState {

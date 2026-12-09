@@ -57,32 +57,44 @@ const axes = (changed: Partial<typeof values>) => {
 };
 
 const available = [
-  { name: "planner", summary: "Fable 5.2 · Xhigh", unavailable: null },
-  { name: "builder", summary: "Opus 5.5 · Xhigh", unavailable: null },
-  { name: "cheap", summary: "Haiku 5.5 · High", unavailable: null },
-  { name: "reviewer", summary: "gpt-6.2-astra", unavailable: "Runs on Codex" },
+  { name: "planner", model: "Fable 5.2", summary: "Fable 5.2 · Xhigh", unavailable: null },
+  { name: "builder", model: "Opus 5.5", summary: "Opus 5.5 · Xhigh", unavailable: null },
+  { name: "cheap", model: "Haiku 5.5", summary: "Haiku 5.5 · High", unavailable: null },
+  {
+    name: "reviewer",
+    model: "gpt-6.2-astra",
+    summary: "gpt-6.2-astra",
+    unavailable: "Runs on Codex",
+  },
 ];
 
 const roleSettable = new Set(["model", "effort", "fast", "ultracode"]);
 
-const controls = (changed: Partial<typeof values>) => ({
-  state: {
-    ready: true,
-    rewindable: false,
-    axes: axes(changed),
-    roles: {
-      role: "builder",
-      defaultRole: "builder",
-      edited: Object.keys(changed).some((id) => roleSettable.has(id)),
-      changed: Object.keys(changed),
-      plan: "mode",
-      fast: "fast",
-      available,
-      locked: null,
+const controls = (changed: Partial<typeof values>) => {
+  const now = { ...values, ...changed };
+  const edited = Object.keys(changed).some((id) => roleSettable.has(id));
+  return {
+    state: {
+      ready: true,
+      rewindable: false,
+      axes: axes(changed),
+      roles: {
+        role: "builder",
+        defaultRole: "builder",
+        edited,
+        changed: Object.keys(changed),
+        plan: "mode",
+        fast: "fast",
+        switches: ["fast", "ultracode"],
+        on: (["fast", "ultracode"] as const).filter((id) => now[id] === "on"),
+        available,
+        locked: null,
+        noDefault: edited ? "This session differs from builder; save it as a role first." : null,
+      },
+      slash: [],
     },
-    slash: [],
-  },
-});
+  };
+};
 
 const webCommand = (id: string, title: string) =>
   mockCommand({
@@ -247,6 +259,12 @@ test.describe("agent roles", () => {
     await row(page, "Reset to builder").click();
     await host.waitForSession(session.address, "event", "agent", "resetRole", checkpoint);
 
+    // An edited session can't be the default until it is a role again.
+    await segments(page).first().click();
+    await expect(row(page, "Make default")).toHaveAttribute("aria-disabled", "true");
+    await expect(row(page, "Make default")).toHaveAttribute("title", /save it as a role first/);
+    await page.keyboard.press("Escape");
+    publish({});
     checkpoint = host.received.length;
     await segments(page).first().click();
     await row(page, "Make default").click();

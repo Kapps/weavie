@@ -11,18 +11,23 @@ import {
   openControlPicker,
   setAgentControl,
 } from "./agent-controls-store";
-import { isSwitch, roleMenuOptions, roleMenuPick, roleMenuValue } from "./agent-roles";
+import { roleMenuOptions, roleMenuPick, roleMenuValue } from "./agent-roles";
 
-/** Whether the session is asked for a role name; the status line shows the prompt in the menu's place. */
-const [naming, setNaming] = createSignal(false);
+/** The session asked for a role name, or null; its status line shows the prompt in the menu's place. */
+const [naming, setNaming] = createSignal<ClientSession | null>(null);
 
-/** Opens the prompt that names a new role (from Save As in the menu or the Save Role command). */
-export const promptForRoleName = (): void => {
-  setNaming(true);
+/** Opens the prompt that names a role for `session` (from Save As in the menu or the Save Role command). */
+export const promptForRoleName = (session: ClientSession): void => {
+  setNaming(session);
 };
 
-/** Whether the role name prompt is open, so the composer's Enter and Escape stand down. */
-export const roleNamePromptOpen = (): boolean => naming();
+/** The session whose role name prompt is open, or null. */
+export const roleNamePromptSession = (): ClientSession | null => naming();
+
+/** Closes the role name prompt. */
+export const closeRoleNamePrompt = (): void => {
+  setNaming(null);
+};
 
 /** The role segment's menu: the roles, every control, and the actions over them. */
 export function AgentRoleMenu(props: { session: ClientSession }): JSX.Element {
@@ -38,7 +43,7 @@ export function AgentRoleMenu(props: { session: ClientSession }): JSX.Element {
       const axis = state().axes.find((candidate) => candidate.id === picked.axis);
       const other = axis?.options.find((option) => option.id !== axis.value);
       // A switch flips in place; anything else opens its own picker.
-      if (axis !== undefined && isSwitch(axis) && other !== undefined) {
+      if (axis !== undefined && state().roles.switches.includes(axis.id) && other !== undefined) {
         setAgentControl(props.session, axis.id, other.id);
       } else {
         openControlPicker(picked.axis);
@@ -83,7 +88,7 @@ export function AgentRoleNamePrompt(props: { session: ClientSession }): JSX.Elem
       return;
     }
     changeAgentRole(props.session, "saveRole", { role, replace: confirming() });
-    setNaming(false);
+    closeRoleNamePrompt();
   };
   onMount(() => input?.focus());
   return (
@@ -97,11 +102,12 @@ export function AgentRoleNamePrompt(props: { session: ClientSession }): JSX.Elem
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
-          setNaming(false);
+          closeRoleNamePrompt();
         }
       }}
       onFocusOut={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setNaming(false);
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+          closeRoleNamePrompt();
       }}
     >
       <label class="ui-draft">

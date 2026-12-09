@@ -10,6 +10,9 @@ public sealed record SessionAgentControlsRecord {
 	/// <summary>The role the session is on, or <c>null</c>.</summary>
 	public string? Role { get; set; }
 
+	/// <summary>Every axis as the agent opened on it before anything was restored: the provider's own default.</summary>
+	public Dictionary<string, string> Opened { get; set; } = [];
+
 	/// <summary>Every axis as it stood when the role was applied or the session first opened: what an edit is measured against.</summary>
 	public Dictionary<string, string> Stock { get; set; } = [];
 
@@ -87,6 +90,7 @@ public sealed class SessionAgentControls : IAgentSessionControls {
 				StringComparer.Ordinal);
 			_saved = new SessionAgentControlsRecord {
 				Provider = _provider,
+				Opened = opened.ToDictionary(axis => axis.Id, axis => axis.Value, StringComparer.Ordinal),
 				Role = _defaults.Role(_provider, role) is null ? null : role,
 				Stock = values,
 				Values = new(values, StringComparer.Ordinal),
@@ -149,6 +153,7 @@ public sealed class SessionAgentControls : IAgentSessionControls {
 		left.Count == right.Count && left.All(entry => right.GetValueOrDefault(entry.Key) == entry.Value);
 
 	private static SessionAgentControlsRecord Copy(SessionAgentControlsRecord record) => record with {
+		Opened = new(record.Opened, StringComparer.Ordinal),
 		Stock = new(record.Stock, StringComparer.Ordinal),
 		Values = new(record.Values, StringComparer.Ordinal),
 	};

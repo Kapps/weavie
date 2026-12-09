@@ -755,7 +755,7 @@ public sealed partial class HostCore {
 				return CommandResult.Failure($"No role \"{role}\" runs on {provider}; it has {(known.Length > 0 ? known : "none")}.");
 			}
 
-			var start = new SessionStart(repo, input, provider, request.Role, documents.Directory, device(source));
+			var start = new SessionStart(repo, input, provider, new(null, request.Role), documents.Directory, device(source));
 			return await (request.Existing
 				? AttachExistingSessionAsync(start, request.Branch, ct)
 				: CreateWorktreeSessionAsync(start, source, request.Branch, request.Base, ct)).ConfigureAwait(false);
@@ -773,7 +773,7 @@ public sealed partial class HostCore {
 			if (await CurrentSourceAsync(source.Address, ct).ConfigureAwait(false) is not { } sourceSlot) return SourceGone();
 			using var documents = _workflowDocuments.Acquire(sourceSlot.WorktreePath);
 			return await CreateWorktreeSessionAsync(
-					new(sourceSlot.Repo, input, sourceSlot.AgentProviderId, sourceSlot.AgentControls.Saved?.Role, documents.Directory, SourceDevice(sourceSlot)),
+					new(sourceSlot.Repo, input, sourceSlot.AgentProviderId, new(sourceSlot.AgentControls.Saved, sourceSlot.AgentControls.SeedRole), documents.Directory, SourceDevice(sourceSlot)),
 					sourceSlot,
 					request.Branch,
 					"source",
@@ -1170,7 +1170,10 @@ public sealed partial class HostCore {
 
 	// What a new session starts from: the repo it is created in, its first input, its provider, its documents, and its device.
 	private sealed record SessionStart(
-		Repo Repo, InitialSessionInput? Input, string AgentProviderId, string? Role, string? WorkflowDocumentsDirectory, DeviceIdentity? Device);
+		Repo Repo, InitialSessionInput? Input, string AgentProviderId, SessionControlsSeed Controls, string? WorkflowDocumentsDirectory, DeviceIdentity? Device);
+
+	// What a new session's controls start from: a record to copy (a fork's), else a role to seed on (null for the default).
+	private sealed record SessionControlsSeed(SessionAgentControlsRecord? Saved, string? Role);
 
 	private async Task<CommandResult> CreateWorktreeSessionAsync(
 		SessionStart start,
@@ -1327,7 +1330,7 @@ public sealed partial class HostCore {
 					WorktreePath = record.Path,
 					WorkflowDocumentsDirectory = start.WorkflowDocumentsDirectory,
 					AgentProviderId = start.AgentProviderId,
-					AgentControls = NewAgentControls(start.AgentProviderId, null, start.Role),
+					AgentControls = NewAgentControls(start.AgentProviderId, start.Controls.Saved, start.Controls.Role),
 					EditorSession = EditorSession.Empty,
 					ShellTerminals = shellTerminals,
 				};

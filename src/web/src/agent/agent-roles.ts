@@ -15,8 +15,11 @@ export const NO_AGENT_ROLES: Roles = {
   changed: [],
   plan: null,
   fast: null,
+  switches: [],
+  on: [],
   available: [],
   locked: null,
+  noDefault: null,
 };
 
 /** The menu the role segment opens; not an axis id, so it never collides with a provider's. */
@@ -24,17 +27,6 @@ export const ROLE_MENU = "weavie:role";
 
 export const modelAxis = (axes: readonly AgentControlAxis[]): AgentControlAxis | undefined =>
   axes.find((axis) => axis.category === "model");
-
-const SWITCH_VALUES = new Set(["on", "off", "true", "false"]);
-
-/** Whether a control is an on/off switch: a boolean, or a choice between the agent's own off and on. */
-export const isSwitch = (axis: AgentControlAxis): boolean =>
-  axis.kind === "boolean" ||
-  (axis.options.length === 2 && axis.options.every((option) => SWITCH_VALUES.has(option.id)));
-
-/** Whether a switch is on: the agent's own on option. */
-export const switchedOn = (axis: AgentControlAxis): boolean =>
-  axis.value === "on" || axis.value === "true";
 
 /** How a changed control reads beside the model: an icon for fast mode and for plan mode, its value otherwise. */
 export function changedGlyph(axis: AgentControlAxis, roles: Roles): "fast" | "plan" | null {
@@ -133,7 +125,12 @@ export function roleMenuOptions(
         ]
       : []),
     action("save", "Save as…", CommandIds.saveRole),
-    action("default", "Make default", CommandIds.makeDefaultRole),
+    {
+      ...action("default", "Make default", CommandIds.makeDefaultRole),
+      ...(roles.noDefault === null || roles.locked !== null
+        ? {}
+        : { unavailable: true, title: roles.noDefault }),
+    },
   ]);
   return rows;
 }

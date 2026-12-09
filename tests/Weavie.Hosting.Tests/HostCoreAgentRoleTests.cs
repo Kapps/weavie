@@ -103,20 +103,52 @@ public sealed class HostCoreAgentRoleTests {
 	}
 
 	[Fact]
-	public async Task MakingAnEditedSessionTheDefaultKeepsItsValuesAndNamesNoRole() {
+	public async Task MakeDefaultMovesTheStarAndRefusesASessionThatIsNoRoleOrDiffersFromIt() {
 		var (host, one) = await StartAsync();
 		await using var _ = host;
 		await SaveRoleAsync(host, "cheap", "GPT Next");
+
+		var roleless = await Assert.ThrowsAsync<AgentControlException>(one.MakeDefaultAsync);
 		await one.ApplyRoleAsync("cheap");
 		await one.MakeDefaultAsync();
-		Assert.Equal("cheap", host.Settings.RequireString(AgentSettings.DefaultRole));
-
 		await one.SetAgentControlAsync("model", "GPT Test");
-		await one.MakeDefaultAsync();
+		var edited = await Assert.ThrowsAsync<AgentControlException>(one.MakeDefaultAsync);
 		var two = await NewSessionAsync(host, "two", null);
 
-		Assert.Equal("", host.Settings.RequireString(AgentSettings.DefaultRole));
-		Assert.Equal(("GPT Test", null), (Model(two), two.AgentControls.Saved!.Role));
+		Assert.Contains("on no role", roleless.Message, StringComparison.Ordinal);
+		Assert.Contains("differs from cheap", edited.Message, StringComparison.Ordinal);
+		Assert.Equal("cheap", host.Settings.RequireString(AgentSettings.DefaultRole));
+		Assert.Equal(("GPT Next", "cheap"), (Model(two), two.AgentControls.Saved!.Role));
+		await Eventually(() => Roles(host, one).GetProperty("noDefault").GetString()?.Contains("differs from cheap", StringComparison.Ordinal) == true);
+	}
+
+	[Fact]
+	public async Task ARoleReturnsWhatItDoesntSetToWhatTheAgentOpenedOnWhenNothingIsSaved() {
+		var (host, session) = await StartAsync();
+		await using var _ = host;
+		await SaveRoleAsync(host, "cheap", "GPT Next");
+		await session.SetAgentControlAsync("sandbox", "Read only");
+
+		await session.ApplyRoleAsync("cheap");
+
+		var axes = session.Agent.Controls!.ControlState.Axes;
+		Assert.Equal(("GPT Next", "Workspace write"), (Model(session), axes.Single(a => a.Id == "sandbox").Value));
+		await Eventually(() => !Roles(host, session).GetProperty("edited").GetBoolean());
+	}
+
+	[Fact]
+	public async Task AForkStartsOnItsSourcesOwnValues() {
+		var (host, source) = await StartAsync();
+		await using var _ = host;
+		await SaveRoleAsync(host, "cheap", "GPT Next");
+		await source.ApplyRoleAsync("cheap");
+		await source.SetAgentControlAsync("model", "GPT Test");
+
+		Assert.True((await host.InvokeCommandAsync("one", SessionCommands.ForkSession, new { branch = "forked", handoff = "carry on" }, CancellationToken.None)).Ok);
+		var fork = host.Session("forked");
+		await Eventually(() => fork.AgentControls.Saved is not null);
+
+		Assert.Equal(("GPT Test", "cheap"), (Model(fork), fork.AgentControls.Saved!.Role));
 	}
 
 	[Fact]

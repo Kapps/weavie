@@ -89,6 +89,9 @@ const controls = {
       fast: "fast",
       available: [] as { name: string; summary: string; unavailable: string | null }[],
       locked: null as string | null,
+      noDefault: null as string | null,
+      switches: ["fast"],
+      on: [] as string[],
     },
     slash: [
       {
@@ -145,7 +148,7 @@ const fastOnControls = {
   ...controls,
   state: {
     ...controls.state,
-    roles: { ...controls.state.roles, edited: true, changed: ["fast"] },
+    roles: { ...controls.state.roles, edited: true, changed: ["fast"], on: ["fast"] },
     axes: controls.state.axes.map((axis) =>
       axis.id === "fast" ? { ...axis, value: "true", valueLabel: "On" } : axis,
     ),

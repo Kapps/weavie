@@ -1,5 +1,10 @@
 /* One bar of pickers echoing the agent status line; --control-bar-line sets its rules. */
 
+/* A segment's side padding, for a neighbour whose text starts where a segment's does. */
+:root {
+  --control-bar-pad: 10px;
+}
+
 .control-bar {
   --control-bar-line: color-mix(in srgb, var(--fg) 18%, transparent);
   display: flex;
@@ -17,7 +22,7 @@
   flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
-  padding: 4px 10px;
+  padding: 4px var(--control-bar-pad);
   border: 0;
   border-left: 1px solid var(--control-bar-line);
   background: none;

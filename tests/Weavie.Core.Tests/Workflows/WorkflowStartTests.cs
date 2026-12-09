@@ -225,10 +225,10 @@ public sealed class WorkflowStartTests : IDisposable {
 			[("reviewer", (string?)"The saved model \"gamma\" is no longer offered.")],
 			resolver.Read(definition).Unfilled.Select(gap => (gap.Role, gap.Problem)));
 		Assert.Equal(
-			"Role \"reviewer\" can't take model \"gamma\": other-acp offers delta.",
+			"Role \"reviewer\" can't take model \"gamma\": Fake other-acp offers delta.",
 			Assert.Throws<WorkflowException>(() => resolver.Picking(picks).Resolve(definition)).Message);
 		_roles.Save("reviewer", new WorkflowRoleAgent("gone-acp", "delta", new Dictionary<string, string>()));
-		Assert.StartsWith("gone-acp can't run it: No agent provider 'gone-acp' is registered.", resolver.Read(definition).Unfilled.Single().Problem, StringComparison.Ordinal);
+		Assert.Equal("Its agent gone-acp is no longer installed.", resolver.Read(definition).Unfilled.Single().Problem);
 	}
 
 	[Fact]

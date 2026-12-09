@@ -76,7 +76,7 @@ export function NewSessionWorkflowField(props: {
     problem: null,
     status: "loading",
   });
-  const [roles, setRoles] = createSignal<RoleChoiceState>({ rows: [], error: null });
+  const [roles, setRoles] = createSignal<RoleChoiceState>({ rows: [] });
   let target: WorkflowTarget | null = null;
   const choice = new NewSessionWorkflowChoice(
     (to, signal) => requestWorkflowCatalog(to.backendId, to.origin, to.providerId, signal),
@@ -215,8 +215,7 @@ export function NewSessionWorkflowField(props: {
           <span class="session-composer-roles-note">
             Start saves changes for all your {providerName()} sessions.
           </span>
-          <Show when={roles().error}>{(problem) => <small role="alert">{problem()}</small>}</Show>
-          <Index each={roles().error === null ? roles().rows : []}>
+          <Index each={roles().rows}>
             {(row) => (
               <div class="session-composer-role">
                 <span>{row().role}</span>

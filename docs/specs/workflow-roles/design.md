@@ -354,7 +354,7 @@ NewSessionAsync, before any worktree exists:
 | a filled role is opened | its pickers are asked for with its saved model and shown with its saved options; nothing is saved until it is changed |
 | the Agent picker is changed | the row's model and options are dropped and the new provider's models are asked for; Start waits for a model |
 | models pending | each row shows the bar's placeholder; Start waits |
-| models failed | the group shows `Couldn't list models: <error>`; Start waits; showing the same pair again asks again |
+| models failed | the row says `Couldn't list models: <error>` and keeps its Agent picker, so the role can move to a provider that answers; Start waits; showing the same pair again asks again |
 | models ready | each row shows its Model picker; one `suggestRole` per row with nothing saved, which reads `Suggesting…` |
 | a model is picked or suggested | the row's options are dropped and the pickers are asked for with that model, once per model unless the ask failed; meanwhile the row is busy and Start waits, then Effort and Fast mode appear |
 | suggestion lands | applied only when the pair is still current, the user hasn't picked that row's model, and the model is on offer |
@@ -367,7 +367,8 @@ The group is titled `Roles for <workflow>` (a `.ui-section-label`), so the rows 
 session fields. Under the title one line says what Start does with them: `Start saves changes for all your <provider>
 sessions.` A filled role is the workflow field's own toggle, reading its saved agent (`Astra 6.2 · Codex · effort
 high`, the provider named only when it isn't the session's). The Agent picker is drawn only when there is another
-provider to choose. A model not yet chosen reads `Choose a model` in
+provider to choose; trying one that is disabled says why under its bar, since a tooltip reaches neither touch nor the
+keyboard. A model not yet chosen reads `Choose a model` in
 the warning colour, a choice still to make and not a value. Each row is the role name beside a `ControlBar`; the problem line is a `<small role="alert">`, as the
 workflow field's is. Each bar owns its one open menu, so opening another role's picker closes it; a segment keeps
 the focus through a pick; and a menu that wouldn't fit to the right of its segment opens from the segment's right
@@ -383,7 +384,7 @@ edge.
 | a role needs a model and the provider offers none | same | `Stage "requirements" runs on role "planner", but <Name> offers no model to choose.` |
 | a role has nothing saved (command start) | command failure; no run, no worktree | `Workflow spec-driven can't start: role "planner" has no agent for claude-acp sessions. Ask the user which model and options each of these roles should use; never choose for them. Claude Agent offers fable, opus. Then save each with weavie.workflow.setRole (role, provider "claude-acp", agent) and start the workflow again.` The agent reads this, so it tells it to ask, not to pick. |
 | the saved model is no longer offered (command start) | same | `…role "builder": The saved model "opus-4" is no longer offered. Ask the user…` |
-| a role's saved provider can't run a stage any more | same; by the role's picker in the composer | `codex-acp can't run it: <why>` |
+| a role's saved provider can't run a stage any more | same; by the role's picker in the composer | `Codex can't run it: <why>`, or `Its agent codex-acp is no longer installed.` once it is removed |
 | same, in the composer | by the role's picker | `The saved model "opus-4" is no longer offered.` |
 | a model, option, or value the live session doesn't advertise | command failure, or the run pauses at step open | unchanged |
 | a reloaded run has no agent for a role | paused run | `Run r-… has no agent saved for role "planner"; cancel it and start it again.` |

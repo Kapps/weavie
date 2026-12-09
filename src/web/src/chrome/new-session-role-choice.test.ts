@@ -189,20 +189,24 @@ describe("NewSessionRoleChoice", () => {
     expect(row("planner")?.suggesting).toBe(false);
   });
 
-  it("reports a failed model list, asks nothing, and lists again when shown again", async () => {
+  it("reports a failed model list on its row, asks nothing, and lists again when shown again", async () => {
     let failing = true;
     const { choice, state, row, suggestions } = harness((model) =>
       failing ? { axes: [], error: "probe failed" } : controls(model),
     );
     choice.show(pair());
     await flush();
-    expect(state().error).toBe("Couldn't list models: probe failed");
+    expect(row("planner")).toMatchObject({
+      pending: false,
+      problem: "Couldn't list models: probe failed",
+      axes: [],
+    });
     expect(suggestions.size).toBe(0);
     expect(rolesReady(state())).toBe(false);
 
     failing = false;
     choice.show(pair());
-    expect(state().error).toBeNull();
+    expect(row("planner")?.problem).toBeNull();
     await flush();
     expect(labels(row("planner")?.axes)).toEqual(["Model: Choose a model"]);
     expect([...suggestions.keys()]).toEqual(["planner", "builder"]);
@@ -298,5 +302,19 @@ describe("NewSessionRoleChoice", () => {
     expect(choice.capture().reviewer).toEqual({ provider: "claude", model: "sol", options: {} });
     expect(asked).toEqual(["", "astra", "claude:", "claude:sol"]);
     expect(row("builder")?.immovable).toBe("Only a fresh stage can move.");
+  });
+
+  it("keeps a role's agent picker when that agent's models can't be listed, so the role can move back", async () => {
+    const { choice, row } = harness(() => ({ axes: [], error: "signed out" }));
+    choice.show(filledPair);
+    choice.open("reviewer");
+    await flush();
+    expect(row("reviewer")).toMatchObject({
+      problem: "Couldn't get the options: signed out",
+      model: "astra",
+    });
+    expect(labels(row("reviewer")?.axes)).toEqual(["Agent: Codex"]);
+    expect(row("builder")?.problem).toBe("Couldn't list models: signed out");
+    expect(labels(row("builder")?.axes)).toEqual(["Agent: Codex"]);
   });
 });

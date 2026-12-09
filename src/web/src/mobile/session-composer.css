@@ -120,7 +120,7 @@
 
 /* A filled role's line starts its text where a picker starts its own: the bar's rule and padding. */
 .session-composer-role > .ui-field {
-  padding-inline: 11px;
+  padding-inline: calc(var(--control-bar-pad) + 1px);
 }
 
 .session-composer-role > .ui-row-desc,

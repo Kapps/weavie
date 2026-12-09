@@ -214,8 +214,11 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
     const fixed = builder.getByRole("button", { name: /Agent/ });
     await expect(fixed).toHaveAttribute("aria-disabled", "true");
     await expect(fixed).toHaveAttribute("title", IMMOVABLE);
-    await fixed.click({ force: true });
+    // Trying it says why under the bar, where touch and the keyboard can read it.
+    await fixed.focus();
+    await page.keyboard.press("Enter");
     await expect(page.getByRole("listbox", { name: "Agent" })).toHaveCount(0);
+    await expect(inbox.getByRole("status").filter({ hasText: IMMOVABLE })).toBeVisible();
 
     // Only the role with nothing saved is suggested; the gone model is the user's to replace.
     const askedRole = await roleSuggestion;

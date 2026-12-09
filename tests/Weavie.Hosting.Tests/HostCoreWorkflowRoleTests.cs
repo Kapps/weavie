@@ -169,6 +169,14 @@ public sealed class HostCoreWorkflowRoleTests {
 		Assert.Equal(("reviewer-acp", "beta · reviewer-acp", JsonValueKind.Null), (
 			saved.GetProperty("agent").GetProperty("provider").GetString(), saved.GetProperty("agent").GetProperty("summary").GetString(),
 			saved.GetProperty("problem").ValueKind));
+
+		// An agent removed since its role was saved leaves that role to be filled again, and every workflow still listed.
+		host.WorkflowRoles.Set("structured", new Dictionary<string, Weavie.Core.Workflows.WorkflowRoleAgent> {
+			["reviewer"] = new("gone-acp", "beta", new Dictionary<string, string>()),
+		});
+		var gone = Workflow(await CatalogAsync(host, "structured"), "reviewed").GetProperty("roles")[1];
+		Assert.Equal(("beta · gone-acp", "Its agent gone-acp is no longer installed."),
+			(gone.GetProperty("agent").GetProperty("summary").GetString(), gone.GetProperty("problem").GetString()));
 	}
 
 	[Fact]

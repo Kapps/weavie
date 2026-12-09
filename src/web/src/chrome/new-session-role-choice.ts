@@ -34,8 +34,6 @@ export interface RoleRow {
 
 export interface RoleChoiceState {
   rows: readonly RoleRow[];
-  /** Why the provider's models couldn't be listed. */
-  error: string | null;
 }
 
 type ControlsRequest = (
@@ -90,7 +88,9 @@ export class NewSessionRoleChoice {
   private readonly picked = new Set<string>();
   /** The roles a start saves: those that needed an agent, and those the user changed. */
   private readonly saved = new Set<string>();
-  private state: RoleChoiceState = { rows: [], error: null };
+  /** The roles whose provider's models couldn't be listed, which showing the same pair again asks for again. */
+  private readonly unlisted = new Set<string>();
+  private state: RoleChoiceState = { rows: [] };
 
   constructor(
     private readonly requestControls: ControlsRequest,
@@ -102,7 +102,7 @@ export class NewSessionRoleChoice {
   show(pair: RolePair | null): void {
     const key =
       pair === null ? "" : JSON.stringify([pair.target, pair.workflow, pair.roles, pair.providers]);
-    if (key === this.key && this.state.error === null) {
+    if (key === this.key && this.unlisted.size === 0) {
       return;
     }
 
@@ -114,6 +114,7 @@ export class NewSessionRoleChoice {
     this.base.clear();
     this.picked.clear();
     this.saved.clear();
+    this.unlisted.clear();
     const rows = (pair?.roles ?? []).map((role): RoleRow => {
       const filled = role.problem === null ? role.agent : null;
       // A saved agent whose provider can't be chosen any more starts over on the session's.
@@ -132,22 +133,12 @@ export class NewSessionRoleChoice {
         suggesting: false,
       };
     });
-    this.publish({ rows, error: null });
-    const load = this.load;
+    this.publish({ rows });
     for (const row of rows.filter((candidate) => candidate.open)) {
       this.saved.add(row.role);
-      this.ask(row.provider, "").then((result) => {
-        if (this.load !== load) {
-          return;
-        }
-        if (result.axes.length === 0) {
-          this.publish({ error: `Couldn't list models: ${result.error ?? "none offered"}` });
-          return;
-        }
-        this.base.set(row.role, result.axes);
-        this.update(row.role, {});
-        // A saved agent that can't be used is the user's to replace; only a role with nothing saved is suggested.
-        if (row.problem === null) this.suggest(row.role);
+      // A saved agent that can't be used is the user's to replace; only a role with nothing saved is suggested.
+      this.offer(row.role, row.provider, "").then((listed) => {
+        if (listed && row.problem === null) this.suggest(row.role);
       });
     }
   }
@@ -159,7 +150,7 @@ export class NewSessionRoleChoice {
       return;
     }
     this.update(role, { open: true });
-    this.offer(role, row.provider, row.model);
+    void this.offer(role, row.provider, row.model);
   }
 
   /** The user chose `value` on a row's `axisId` picker; nothing automatic writes over it. */
@@ -174,8 +165,14 @@ export class NewSessionRoleChoice {
       this.picked.add(role);
       this.dropSuggestion(role);
       this.base.set(role, []);
-      this.update(role, { provider: value, model: null, options: {}, summary: null });
-      this.offer(role, value, "");
+      this.update(role, {
+        provider: value,
+        model: null,
+        options: {},
+        summary: null,
+        problem: null,
+      });
+      void this.offer(role, value, "");
       return;
     }
     if (axis.category === MODEL) {
@@ -241,30 +238,33 @@ export class NewSessionRoleChoice {
       role,
       (this.base.get(role) ?? []).filter((axis) => axis.category === MODEL),
     );
-    this.update(role, { model, options: {}, summary: null });
-    this.offer(role, row.provider, model);
+    this.update(role, { model, options: {}, summary: null, problem: null });
+    void this.offer(role, row.provider, model);
   }
 
-  // Asks what `providerId` offers with `model` chosen ("" for its models alone) and shows it on the row, if the row still wants it.
-  private offer(role: string, providerId: string, model: string): void {
-    this.update(role, { pending: true, problem: null, suggesting: false });
+  // Asks what `providerId` offers with `model` chosen ("" for its models alone) and shows it on the row, if the row
+  // still wants it; a failure is the row's own, so its other pickers stay. Answers whether the row now shows them.
+  private async offer(role: string, providerId: string, model: string): Promise<boolean> {
+    this.update(role, { pending: true, suggesting: false });
     const load = this.load;
-    this.ask(providerId, model).then((result) => {
-      const row = this.state.rows.find((candidate) => candidate.role === role);
-      if (this.load !== load || row?.provider !== providerId || (row.model ?? "") !== model) {
-        return;
-      }
-      if (result.axes.length > 0) this.base.set(role, result.axes);
-      const none = model === "" && result.axes.length === 0;
-      this.update(role, {
-        pending: false,
-        ...(result.error === null && !none
-          ? {}
-          : {
-              problem: `Couldn't ${model === "" ? "list models" : "get the options"}: ${result.error ?? "none offered"}`,
-            }),
-      });
+    const result = await this.ask(providerId, model);
+    const row = this.state.rows.find((candidate) => candidate.role === role);
+    if (this.load !== load || row?.provider !== providerId || (row.model ?? "") !== model) {
+      return false;
+    }
+    const none = model === "" && result.axes.length === 0;
+    if (none) this.unlisted.add(role);
+    else this.unlisted.delete(role);
+    this.base.set(role, result.axes.length > 0 ? result.axes : (this.base.get(role) ?? []));
+    this.update(role, {
+      pending: false,
+      ...(result.error === null && !none
+        ? {}
+        : {
+            problem: `Couldn't ${model === "" ? "list models" : "get the options"}: ${result.error ?? "none offered"}`,
+          }),
     });
+    return !none;
   }
 
   private suggest(role: string): void {

@@ -60,9 +60,14 @@ public sealed class WorkflowRoleResolver(WorkflowRoleStore roles, AgentProviderI
 
 	// Why a saved agent can't fill its role: its provider can't run a stage for this one, or no longer offers its model.
 	private string? Problem(WorkflowRoleAgent saved) =>
-		saved.Provider != provider.Id && agents.Unconsultable(saved.Provider) is { } unavailable ? $"{saved.Provider} can't run it: {unavailable}"
+		saved.Provider != provider.Id && agents.Unconsultable(saved.Provider) is { } unavailable
+			? Named(saved.Provider) is { } name ? $"{name} can't run it: {unavailable}" : $"Its agent {saved.Provider} is no longer installed."
 		: Offered(saved.Provider) is { } offered && offered.All(option => option.Id != saved.Model) ? WorkflowAgentControls.Stale(saved.Model)
 		: null;
+
+	// A provider's name as the composer shows it, or null when it is no longer registered.
+	private string? Named(string providerId) =>
+		providerId == provider.Id ? provider.Name : agents.Roster().FirstOrDefault(entry => entry.Provider.Id == providerId)?.Provider.Name;
 
 	private IReadOnlyList<AgentControlOption>? Offered(string providerId) =>
 		agents.Models(providerId) is { Status: AgentModelStatus.Ready, Models: var models } ? models : null;
@@ -83,7 +88,7 @@ public sealed class WorkflowRoleResolver(WorkflowRoleStore roles, AgentProviderI
 			?? (picks.Count > 0 && read.Offered is null ? $"{provider.Name}'s models aren't known yet, so its roles can't be picked."
 			: read.Unfilled.FirstOrDefault(gap => picks.ContainsKey(gap.Role)) is { Saved: { } refused } gap
 				? Offered(refused.Provider) is { } offers && offers.All(option => option.Id != refused.Model)
-					? $"Role \"{gap.Role}\" can't take model \"{refused.Model}\": {(refused.Provider == provider.Id ? provider.Name : refused.Provider)} offers "
+					? $"Role \"{gap.Role}\" can't take model \"{refused.Model}\": {Named(refused.Provider)} offers "
 						+ $"{string.Join(", ", offers.Select(o => o.Id))}."
 					: $"Role \"{gap.Role}\": {gap.Problem}"
 			: read.Unfilled.Count > 0 ? WorkflowAgentControls.Unfilled(definition, read.Unfilled, provider, read.Offered) : null);

@@ -15,7 +15,7 @@ export function ControlBar(props: {
   disabled: boolean;
   /** A change is being applied, so no segment can be opened. */
   busy: boolean;
-  /** The segments that can't be opened, by axis id, each with why. */
+  /** The segments that can't be opened, by axis id, each with why; trying one says why under the bar. */
   locked: Readonly<Record<string, string>>;
   /** The class the open menu takes, for its stacking order. */
   menuClass: string;
@@ -24,8 +24,11 @@ export function ControlBar(props: {
   // The open segment's id and where it sat; a menu and its toggles are told apart from every other bar's by `scope`.
   const [open, setOpen] = createSignal<{ id: string; anchor: DOMRect } | null>(null);
   const scope = createUniqueId();
+  // Why the locked segment last tried can't be opened: a tooltip reaches neither touch nor the keyboard.
+  const [refused, setRefused] = createSignal<string | null>(null);
   // A busy segment stays focusable, so the focus survives the change it is waiting on; it just doesn't open.
   const toggle = (id: string, segment: HTMLElement): void => {
+    setRefused(props.locked[id] ?? null);
     if (props.busy || id in props.locked) {
       return;
     }
@@ -87,6 +90,13 @@ export function ControlBar(props: {
           </For>
         </Show>
       </fieldset>
+      <Show when={refused()}>
+        {(reason) => (
+          <span class="ui-row-desc" role="status">
+            {reason()}
+          </span>
+        )}
+      </Show>
       <Show when={open()} keyed>
         {(at) => (
           <Show when={props.axes?.find((candidate) => candidate.id === at.id)}>

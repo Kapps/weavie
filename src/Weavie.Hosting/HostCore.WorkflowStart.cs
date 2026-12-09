@@ -65,10 +65,12 @@ public sealed partial class HostCore {
 
 	// A filled role in one line: its model, where it runs when that isn't the session's provider, and its options.
 	private static string Summary(WorkflowAgent agent, IReadOnlyList<AgentRosterEntry> roster) {
-		var entry = roster.First(candidate => candidate.Provider.Id == agent.Provider);
-		string model = entry.Models?.Models.FirstOrDefault(option => option.Id == agent.Model)?.Label ?? agent.Model!;
+		// A provider removed since the role was saved has only its id left to show.
+		var entry = roster.FirstOrDefault(candidate => candidate.Provider.Id == agent.Provider);
+		string model = entry?.Models?.Models.FirstOrDefault(option => option.Id == agent.Model)?.Label ?? agent.Model!;
 		return string.Join(" · ", [
-			model, .. entry == roster[0] ? Array.Empty<string>() : [entry.Provider.Name], .. agent.Options.Select(option => $"{option.Key} {option.Value}"),
+			model, .. entry == roster[0] ? Array.Empty<string>() : [entry?.Provider.Name ?? agent.Provider],
+			.. agent.Options.Select(option => $"{option.Key} {option.Value}"),
 		]);
 	}
 

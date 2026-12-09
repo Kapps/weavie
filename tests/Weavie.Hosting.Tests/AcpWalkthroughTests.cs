@@ -70,6 +70,26 @@ public sealed class AcpWalkthroughTests {
 	}
 
 	[Fact]
+	public async Task RetryAfterCancelledSignInCreatesANewAuthenticationRequestOnTheSameCard() {
+		await using var fixture = AcpAgentSessionFixture.CreateTerminalAuthenticationAdapter();
+		string signedIn = Path.Combine(fixture.Workspace, "terminal-authenticated");
+		File.WriteAllText(signedIn, "");
+		await fixture.StartAsync();
+		File.Delete(signedIn);
+		fixture.Session.AskAside(fork: false, AgentTurnSubmission.Prompt("Explain fields") with { WalkthroughTopic = "Fields" });
+		var first = await fixture.WaitForMessageAsync(message => message.Type == "authentication-requested");
+		string card = Assert.IsType<string>(first.ConversationId);
+		fixture.Session.StopAside(card);
+		await fixture.WaitForMessageAsync(message => message.Type == "authentication-resolved" && message.RequestId == first.RequestId && message.Status == "cancelled");
+
+		fixture.Session.RetryWalkthrough(card);
+		var next = await fixture.WaitForMessageAsync(message => message.Type == "authentication-requested" && message.RequestId != first.RequestId);
+		Assert.Equal(card, next.ConversationId);
+		Assert.NotEqual(first.ItemId, next.ItemId);
+		Assert.DoesNotContain(fixture.Rows(), message => message.Type == "authentication-resolved" && message.RequestId == next.RequestId);
+	}
+
+	[Fact]
 	public async Task AQuestionAskedFromAWalkthroughCarriesItsAnchor() {
 		await using var fixture = AcpAgentSessionFixture.Create(allowAllPermissions: true, persistedSessionId: null);
 		await fixture.StartAsync();

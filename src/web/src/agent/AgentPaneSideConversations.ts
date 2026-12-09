@@ -97,7 +97,9 @@ export function sideConversationEntry(
     .find((message) => message.type === "side-conversation-collapsed");
   const state = sideConversationState(attempt);
   const completion = attempt.findLast(
-    (message) => message.type === "turn-completed" || message.type === "side-conversation-closed",
+    (message) =>
+      message.type === "turn-completed" ||
+      (message.type === "side-conversation-closed" && message.status === "cancelled"),
   );
   const childMessages = [...messages];
   if (!childMessages.some((message) => message.type === "user-message") && marker?.text) {

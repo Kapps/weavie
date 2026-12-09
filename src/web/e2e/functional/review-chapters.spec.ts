@@ -168,11 +168,21 @@ test.describe("Walkthrough requests", () => {
     await walk.click();
 
     const card = surface.locator("[data-walkthrough-request]");
+    const strip = surface.getByRole("toolbar", { name: "Cards" });
+    const request = strip.getByRole("button", { name: "Module", exact: true });
+    const head = card.getByRole("button", { name: "Collapse Module" });
     await expect(card.getByRole("status")).toHaveText("Needs input");
     await expect(card).not.toContainText("Publish a walkthrough of one concept");
-    await card.getByRole("button", { name: "Collapse Module" }).click();
+    await request.click();
+    await expect(head).toBeFocused();
+    await head.click();
+    await expect(request).toHaveCount(0);
     await card.getByRole("button", { name: "Allow", exact: true }).click();
     await expect(card).toContainText("finished without publishing");
+    await card.getByRole("button", { name: "Expand Module" }).click();
+    await request.click();
+    await expect(head).toBeFocused();
+    await head.click();
     const published = {
       id: "module",
       title: "What gamma exports",
@@ -191,19 +201,26 @@ test.describe("Walkthrough requests", () => {
     await stage(`hold-then:block:claude:publishWalkthrough:${JSON.stringify(published)}`);
     await card.getByRole("button", { name: "Try again" }).click();
     await expect(card.getByRole("status")).toHaveText("Generating…");
-    await card.getByRole("button", { name: "Expand Module" }).click();
-    await card.getByRole("button", { name: "Details" }).click();
+    await card.getByRole("button", { name: "Expand Module" }).focus();
+    await runCommand(page, "Toggle Walkthrough Details");
+    const details = card.getByRole("button", { name: "Details", exact: true });
+    await expect(details).toHaveAttribute("aria-expanded", "true");
     await expect(card).toContainText("Publish a walkthrough of one concept");
     await card.getByRole("button", { name: "View conversation" }).click();
     await expect(page.locator(".editor-agent-view")).toContainText(
       "Publish a walkthrough of one concept",
     );
-    await card.getByRole("button", { name: "Details" }).click();
+    await details.click();
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+    await request.click();
+    await expect(head).toBeFocused();
     await writeFile(join(worktree, "release-hold"), "");
     await expect(card).toHaveCount(1);
     await expect(card.getByRole("status")).toHaveText("1 stop");
     await expect(card.locator(".agent-card-label")).toHaveText(published.title);
     await expect(card).toContainText(published.gist);
+    await runCommand(page, "Open Card in Tab");
+    await expect(page.locator(".walkthrough-title")).toHaveText(published.title);
     await card.getByRole("button", { name: "Open walkthrough", exact: true }).click();
     await expect(page.locator(".walkthrough-title")).toHaveText(published.title);
     await card.getByRole("button", { name: "Open", exact: true }).click();
@@ -212,6 +229,12 @@ test.describe("Walkthrough requests", () => {
     await expect(card).toHaveCount(1);
     await expect(card).toContainText(published.gist);
     await expect(surface.locator("[data-strip-card]")).toHaveCount(1);
+    await details.click();
+    await card.getByRole("button", { name: "View conversation" }).click();
+    await expect(page.locator(".editor-agent-view")).toBeVisible();
+    await strip.getByRole("button", { name: published.title, exact: true }).click();
+    await expect(page.locator(".walkthrough-title")).toHaveText(published.title);
+    await expect(page.locator(".editor-tab", { hasText: published.title })).toHaveCount(1);
   });
 });
 

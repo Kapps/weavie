@@ -6,6 +6,7 @@ import { CommandIds } from "../../commands/types";
 import type { AsideEntryProps } from "../AgentAsideEntry";
 import { AgentCard } from "../AgentCard";
 import { AgentCardOpenButton } from "../AgentCardOpenButton";
+import { DISCLOSURE_ROW, DisclosureIcon } from "../AgentDisclosure";
 import { AgentMarkdown } from "../AgentMarkdown";
 import { NestedTranscript } from "../AgentNestedCard";
 import { requestedWalkthrough } from "../AgentPaneBlocks";
@@ -18,6 +19,7 @@ import {
   setCardCollapsed,
   stopAside,
 } from "../agent-cards";
+import { ownCommandOnFocus } from "../agent-command-owner";
 import { agentBlock } from "../block-store";
 import { CollapsibleCardContent } from "../CollapsibleCardContent";
 import { pendingQuestion, WaitingQuestion } from "./WalkthroughCard";
@@ -54,6 +56,18 @@ export function WalkthroughRequestCard(props: AsideEntryProps): JSX.Element {
   };
   const collapsed = () => cardCollapsed(props.session, props.entry);
   const toggle = () => setCardCollapsed(props.session, aside, !collapsed());
+  const detailsOpen = () => props.expandedDetails.has(props.entry.id);
+  const ownDetails = ownCommandOnFocus(
+    CommandIds.toggleWalkthroughDetails,
+    "walkthroughRequestFocused",
+    (_args, context) => {
+      if (context.session !== props.session) return false;
+      const open = collapsed() || !detailsOpen();
+      if (collapsed()) setCardCollapsed(props.session, aside, false);
+      props.onDetailsToggle(props.entry.id, open);
+      return true;
+    },
+  );
   const own = ownCardOnFocus(() => ({
     session: props.session,
     card: published()?.card ?? aside,
@@ -101,7 +115,10 @@ export function WalkthroughRequestCard(props: AsideEntryProps): JSX.Element {
           </Show>
         </>
       }
-      onOwn={own}
+      onOwn={(event) => {
+        own(event);
+        ownDetails(event);
+      }}
       data={{ "data-walkthrough-request": conversationId }}
     >
       <Show when={pending().length}>
@@ -170,16 +187,21 @@ export function WalkthroughRequestCard(props: AsideEntryProps): JSX.Element {
             </Show>
             <button
               type="button"
-              class="ui-button"
-              aria-expanded={props.expandedDetails.has(props.entry.id)}
+              class={DISCLOSURE_ROW}
+              aria-expanded={detailsOpen()}
+              title={`Toggle Walkthrough Details${liveKeyHint(CommandIds.toggleWalkthroughDetails)}`}
               onClick={() =>
-                props.onDetailsToggle(props.entry.id, !props.expandedDetails.has(props.entry.id))
+                void runCommandInSessionWithFeedback(
+                  props.session,
+                  CommandIds.toggleWalkthroughDetails,
+                )
               }
             >
+              <DisclosureIcon />
               Details
             </button>
           </div>
-          <Show when={props.expandedDetails.has(props.entry.id)}>
+          <Show when={detailsOpen()}>
             <div class="walkthrough-request-prompt">{props.entry.summary}</div>
             <button
               type="button"

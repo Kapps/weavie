@@ -105,6 +105,7 @@ export const CommandIds = {
   agentJumpToLatest: "weavie.agent.jumpToLatest",
   agentJumpToWorking: "weavie.agent.jumpToWorking",
   toggleAgentAside: "weavie.agent.toggleAside",
+  toggleWalkthroughDetails: "weavie.walkthrough.toggleDetails",
   retryWalkthrough: "weavie.walkthrough.retry",
   stopAgentAside: "weavie.agent.stopAside",
   nextWalkthroughStop: "weavie.walkthrough.nextStop",

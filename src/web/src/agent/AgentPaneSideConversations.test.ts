@@ -94,6 +94,32 @@ function subagent(conversationId: string, parent: string | null): AgentPaneUpdat
 }
 
 describe("walkthrough requests", () => {
+  it.each([
+    "turn-completed",
+    "side-conversation-closed",
+  ])("preserves a stopped %s through provider cleanup", (type) => {
+    const card = {
+      ...aside("guide"),
+      category: "walkthrough",
+      summary: "Ledger",
+      status: "opening",
+    };
+    const history = [
+      card,
+      { ...card, type, status: "cancelled" },
+      { ...card, type: "side-conversation-closed", status: "closed" },
+    ];
+    expect(toAgentTranscript(history)[0]).toMatchObject({
+      asideActive: false,
+      asideReplyable: false,
+      walkthroughRequest: { stopped: true },
+    });
+    expect(toAgentTranscript([...history, card])[0]).toMatchObject({
+      asideActive: true,
+      walkthroughRequest: { stopped: false },
+    });
+  });
+
   it("keeps one request through a failed opening and retry, preserving the backing conversation", () => {
     const start = {
       ...aside("guide"),

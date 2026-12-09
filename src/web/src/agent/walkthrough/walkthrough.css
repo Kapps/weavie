@@ -270,9 +270,14 @@
   padding: 8px 12px;
 }
 .walkthrough-request-actions {
+  justify-self: stretch;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.walkthrough-request-actions > .agent-disclosure-row {
+  width: auto;
+  margin-inline-start: auto;
 }
 .walkthrough-request-prompt {
   white-space: pre-wrap;

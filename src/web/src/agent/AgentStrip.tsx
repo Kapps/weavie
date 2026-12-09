@@ -2,7 +2,12 @@ import { For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { createHorizontalOverflow, scrollWheelHorizontally } from "../chrome/horizontal-overflow";
 import { rovingTarget } from "../chrome/roving-focus";
-import { registerCommand, runCommandWithFeedback } from "../commands/registry";
+import { liveKeyHint } from "../commands/keys-live";
+import {
+  registerCommand,
+  runCommandInSessionWithFeedback,
+  runCommandWithFeedback,
+} from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { cardOf, requestedWalkthrough } from "./AgentPaneBlocks";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
@@ -61,38 +66,52 @@ export function AgentStrip(props: {
           classList={{ "overflow-left": overflow().left, "overflow-right": overflow().right }}
         >
           <For each={props.cards}>
-            {(entry, index) => (
-              <span class="agent-strip-card" data-strip-card={entry.id}>
-                <button
-                  type="button"
-                  class="agent-status-segment"
-                  tabIndex={index() === 0 ? 0 : -1}
-                  title={openCardTitle()}
-                  onClick={() =>
-                    void openCard(props.session, cardOf(requestedWalkthrough(entry) ?? entry)!)
-                  }
-                >
-                  <span class="agent-status-value agent-strip-name">
-                    {cardName(requestedWalkthrough(entry) ?? entry)}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  class="agent-status-segment agent-strip-collapse"
-                  tabIndex={-1}
-                  aria-label={`Collapse ${cardName(entry)}`}
-                  title="Collapse or Expand Card"
-                  onClick={() =>
-                    void runCommandWithFeedback(CommandIds.toggleAgentAside, {
-                      ...cardOf(entry),
-                      collapsed: true,
-                    })
-                  }
-                >
-                  ✕
-                </button>
-              </span>
-            )}
+            {(entry, index) => {
+              const reader = () => requestedWalkthrough(entry);
+              const showRequest = () => entry.walkthroughRequest && !reader();
+              return (
+                <span class="agent-strip-card" data-strip-card={entry.id}>
+                  <button
+                    type="button"
+                    class="agent-status-segment"
+                    tabIndex={index() === 0 ? 0 : -1}
+                    title={
+                      showRequest()
+                        ? `Show walkthrough request${liveKeyHint(CommandIds.agentJumpToWorking)}`
+                        : openCardTitle()
+                    }
+                    onClick={() =>
+                      showRequest()
+                        ? void runCommandInSessionWithFeedback(
+                            props.session,
+                            CommandIds.agentJumpToWorking,
+                            { rowId: entry.id },
+                          )
+                        : void openCard(props.session, cardOf(reader() ?? entry)!)
+                    }
+                  >
+                    <span class="agent-status-value agent-strip-name">
+                      {cardName(reader() ?? entry)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    class="agent-status-segment agent-strip-collapse"
+                    tabIndex={-1}
+                    aria-label={`Collapse ${cardName(entry)}`}
+                    title="Collapse or Expand Card"
+                    onClick={() =>
+                      void runCommandWithFeedback(CommandIds.toggleAgentAside, {
+                        ...cardOf(entry),
+                        collapsed: true,
+                      })
+                    }
+                  >
+                    ✕
+                  </button>
+                </span>
+              );
+            }}
           </For>
         </div>
       </div>

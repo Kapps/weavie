@@ -21,7 +21,6 @@ internal sealed partial class AcpConversation {
 		lock (_gate) {
 			foreach (var submission in predecessor.Pending) _pendingSubmissions.Enqueue(submission);
 			_resolvedRequests.UnionWith(predecessor.ResolvedRequests);
-			_authenticationSequence = Math.Max(_authenticationSequence, predecessor.AuthenticationSequence);
 		}
 	}
 
@@ -147,7 +146,7 @@ internal sealed partial class AcpConversation {
 				if (_endpoint.IsSet) _endpoint.Value.Retire();
 				_terminals.Close();
 			}
-			lock (_gate) return new(Continuation, _pendingSubmissions.Snapshot(), [.. _resolvedRequests], _authenticationSequence);
+			lock (_gate) return new(Continuation, _pendingSubmissions.Snapshot(), [.. _resolvedRequests]);
 		}
 	}
 

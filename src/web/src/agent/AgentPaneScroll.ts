@@ -355,9 +355,9 @@ export function createAgentPaneScroll(
 
   onMount(() => {
     onCleanup(onFontsChanged(measureLineHeight));
-    const register = (id: string, run: () => boolean) =>
+    const register = (id: string, run: (args: unknown) => boolean) =>
       onCleanup(
-        registerCommand(id, (_args, context) => context.session === model.session && run()),
+        registerCommand(id, (args, context) => context.session === model.session && run(args)),
       );
     register(CommandIds.agentJumpToTurn, jumpToTurn);
     register(CommandIds.agentJumpToLatest, jumpToLatest);
@@ -372,10 +372,22 @@ export function createAgentPaneScroll(
       setPlayOwed(id);
       return true;
     });
-    register(CommandIds.agentJumpToWorking, () => {
-      const id = model.working()?.entryId ?? null;
-      if (id !== null) revealEntry(id);
-      return id !== null;
+    register(CommandIds.agentJumpToWorking, (args) => {
+      const named = args && typeof args === "object" && "rowId" in args ? args.rowId : undefined;
+      const id = named ?? model.working()?.entryId;
+      if (typeof id !== "string") return false;
+      if (named !== undefined) setHeld(null);
+      if (!shown().entryIndexes.has(id)) return false;
+      revealEntry(id);
+      if (named !== undefined)
+        void nextPaint().then(() =>
+          body()
+            ?.querySelector<HTMLButtonElement>(
+              `[data-transcript-entry="${CSS.escape(id)}"] .agent-card-toggle`,
+            )
+            ?.focus({ preventScroll: true }),
+        );
+      return true;
     });
   });
 

@@ -272,6 +272,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 				Editor = Editor,
 				Runtime = services.Runtime,
 				ScriptLibrary = scriptLibrary,
+				Controls = owner.AgentControls,
 				Events = eventRouter,
 				CurrentSessionId = () => SlotId,
 				AuthenticationTerminal = authenticationTerminal,
@@ -281,6 +282,12 @@ public sealed partial class HostSession : IAsyncDisposable {
 				Bus.Feature("terminal.agent"),
 				settings,
 			services.PtyLauncher);
+		AgentControls = owner.AgentControls;
+		_agentDefaults = services.AgentDefaults;
+		_roles = services.Workflow.Roles;
+		_agentProviders = services.AgentProviders;
+		_agentProviderId = agentProvider.Info.Id;
+		WireAgentRoles();
 		Scripts = CreateScripts(scriptPort, services, registry, workspaceRoot, scriptLibrary);
 		_scriptHistorySetting = settings.Subscribe(ScriptSettings.KeptRuns, _ => Scripts.ApplyRetention());
 		Agent.PlansChanged += plans => UpdateAgentPlans(plans, settings.RequireBool(AgentSettings.PlanReviewAutoOpen));

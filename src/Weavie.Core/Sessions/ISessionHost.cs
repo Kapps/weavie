@@ -43,6 +43,9 @@ public sealed record NewSessionRequest {
 	/// <summary>The provider for this new session; <c>null</c> means the host's default provider setting.</summary>
 	public string? AgentProviderId { get; init; }
 
+	/// <summary>The role the new session starts on; <c>null</c> means the default role.</summary>
+	public string? Role { get; init; }
+
 	/// <summary>
 	/// When true, <see cref="Branch"/> names an <em>existing</em> branch to check out into a new worktree
 	/// (no new branch, no base); if a session already exists for it, the host switches to that instead.

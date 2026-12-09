@@ -35,6 +35,9 @@ public sealed record SessionDescriptor {
 	/// <summary>The agent provider persisted with this session.</summary>
 	public required string AgentProviderId { get; init; }
 
+	/// <summary>The agent control values this session owns, or <c>null</c> before its first conversation opened.</summary>
+	public SessionAgentControlsRecord? AgentControls { get; set; }
+
 	/// <summary>The editor tabs and view state restored when this session loads.</summary>
 	public required EditorSession EditorSession { get; init; }
 

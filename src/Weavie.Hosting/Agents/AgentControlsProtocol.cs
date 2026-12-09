@@ -4,12 +4,14 @@ namespace Weavie.Hosting.Agents;
 
 /// <summary>Builds provider-neutral agent control state (model / effort / Fast / mode / permissions / slash).</summary>
 internal static class AgentControlsProtocol {
-	public static AgentControlsMessage Message(AgentControlState state) {
+	public static AgentControlsMessage Message(AgentControlState state, AgentRolesWire roles) {
 		ArgumentNullException.ThrowIfNull(state);
+		ArgumentNullException.ThrowIfNull(roles);
 		return new(new(
 			state.Ready,
 			state.Rewindable,
 			state.Axes,
+			roles,
 			[.. state.Slash.Select(entry => new AgentSlashWire(
 				entry.Id,
 				entry.Name,
@@ -32,7 +34,29 @@ internal sealed record AgentControlsState(
 	bool Ready,
 	bool Rewindable,
 	IReadOnlyList<AgentControlAxis> Axes,
+	AgentRolesWire Roles,
 	IReadOnlyList<AgentSlashWire> Slash);
+
+/// <summary>
+/// The session's role and how its controls differ from it: <paramref name="Changed"/> lists the axis ids whose value is
+/// not the role's, <paramref name="Edited"/> says one of them is a control a role sets, and <paramref name="Locked"/>
+/// is why a role can't be picked now. <paramref name="Switches"/> are the on/off controls and <paramref name="On"/> those
+/// switched on; <paramref name="NoDefault"/> is why Make Default can't take this session.
+/// </summary>
+internal sealed record AgentRolesWire(
+	string? Role,
+	string? DefaultRole,
+	bool Edited,
+	IReadOnlyList<string> Changed,
+	string? Plan,
+	string? Fast,
+	IReadOnlyList<string> Switches,
+	IReadOnlyList<string> On,
+	IReadOnlyList<AgentRoleEntry> Available,
+	string? Locked,
+	string? NoDefault) {
+	public static AgentRolesWire None { get; } = new(null, null, false, [], null, null, [], [], [], null, null);
+}
 
 internal sealed record AgentSlashWire(
 	string Id,

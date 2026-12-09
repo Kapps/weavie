@@ -141,19 +141,19 @@ the agent advertises it, so a step never inherits the previous step's options.
 
 ## The session's own model
 
-- A workflow change is never remembered as the user's default for that provider. Only the picker remembers.
-- The run persists one **hold**: the session's own value of every axis outside the `mode` category, recorded when a
-  step first takes an agent, and the step and values it holds over them (its agent's model and options, plus any
-  picks made during it). The hold is recorded before the change is applied. Main reopening during `continue` while the
-  run is live (a restart, `/clear`, Rewind, a reload after a host restart) opens on the user's defaults overlaid with
-  the held values, model first.
+- A workflow change is never recorded as the session's own value. Only a pick is; see
+  [session-agent-controls.md](session-agent-controls.md).
+- The run persists one **hold**: the step and the values it holds over the session's own (its agent's model and
+  options, plus any picks made during it). The session keeps its own values itself. The hold is recorded before the
+  change is applied. Main reopening during `continue` while the run is live (a restart, `/clear`, Rewind, a reload
+  after a host restart) opens on the session's values overlaid with the held values, model first.
 - When a `continue` step names nothing, the conversation returns to the session's own values before its turn and the
   run stops holding any. When a run ends or is cancelled, it returns once the session is idle; a failed return is
   shown as an error and the hold is dropped. A run that ended without returning, because the host stopped first,
-  holds nothing on reload: the reopened conversation is already on the user's defaults.
+  holds nothing on reload: the reopened conversation is already on the session's own values.
 - The picker still works during a run. Used while the open step of a live run holds values, it changes that step
-  only; used otherwise, including while the next step is still waiting to open, it changes the session's own value,
-  in the hold too. Options in the `mode` category always change the session's own value.
+  only; used otherwise, including while the next step is still waiting to open, it changes the session's own value.
+  The permission mode and the plan control always change the session's own value.
 
 ## Refusals
 

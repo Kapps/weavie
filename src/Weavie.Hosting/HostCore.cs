@@ -64,6 +64,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 	private readonly IDecisionService _decisions;
 	private readonly AgentModelCatalog _agentModels;
 	private readonly WorkflowRoleStore _workflowRoles;
+	private readonly AgentControlDefaults _agentDefaults;
 	private readonly AgentConsultation _agentConsultation;
 	private readonly IConnectorCalls _connectors;
 	// App-global remote-agent registry; included in hello and re-pushed on change (the web owns the
@@ -206,6 +207,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_decisions = services.Decisions;
 		_agentModels = services.AgentModels;
 		_workflowRoles = services.WorkflowRoles;
+		_agentDefaults = services.AgentDefaults;
 		_agentConsultation = services.AgentConsultation;
 		_connectors = services.Connectors;
 		_remoteAgents = services.RemoteAgents;

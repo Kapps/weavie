@@ -34,7 +34,8 @@ public sealed class AcpPlanModeTests {
 		});
 		Assert.DoesNotContain(fixture.Messages, message => message.ItemId?.EndsWith(":plan-file-clear", StringComparison.Ordinal) == true);
 		await fixture.WaitForControlsAsync(state => state.Axes.Any(axis => axis.Id == "mode" && axis.Value == "default"));
-		Assert.Equal("default", fixture.ControlDefaults.Resolve("fake")["mode"]);
+		Assert.Equal("default", fixture.SessionControls.Saved!.Values["mode"]);
+		Assert.Empty(fixture.ControlDefaults.Resolve("fake"));
 		Assert.DoesNotContain(fixture.Messages, message => message.Type == "error");
 	}
 

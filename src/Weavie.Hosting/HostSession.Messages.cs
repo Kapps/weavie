@@ -160,6 +160,14 @@ public sealed partial class HostSession {
 		});
 		messages.Handle("setControl", MessageActivity.ActionFailed("Changing an agent setting"), WireJson.Default.AgentControlMessage,
 			(message, _) => SetAgentControlAsync(message.Axis, message.Value));
+		messages.Handle("applyRole", MessageActivity.ActionFailed("Applying a role"), WireJson.Default.AgentRoleMessage,
+			(message, _) => ApplyRoleAsync(message.Role));
+		messages.Handle("resetRole", MessageActivity.ActionFailed("Resetting to the role"), WireJson.Default.EmptyPayload,
+			(_, _) => ResetToRoleAsync());
+		messages.Handle("saveRole", MessageActivity.ActionFailed("Saving a role"), WireJson.Default.AgentSaveRoleMessage,
+			(message, _) => SaveRoleAsync(message.Role, message.Replace));
+		messages.Handle("makeDefault", MessageActivity.ActionFailed("Making this the default"), WireJson.Default.EmptyPayload,
+			(_, _) => MakeDefaultAsync());
 		messages.Handle("permission", MessageActivity.ActionFailed("Answering a permission request"), WireJson.Default.AgentDecisionMessage, (message, _) => {
 			Agent.Structured?.ResolvePermission(message.RequestId, message.OptionId);
 			return Task.CompletedTask;

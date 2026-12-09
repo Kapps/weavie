@@ -57,6 +57,7 @@ public sealed partial class AgentSessionHost : IAsyncDisposable {
 			throw new InvalidOperationException($"Provider '{Provider.Id}' returned an unsupported agent session.");
 		}
 
+		PushControls = ReplayControls;
 		if (Session is IStructuredAgentControls controls) {
 			Controls = controls;
 			controls.ControlStateChanged += PublishControlState;
@@ -93,6 +94,12 @@ public sealed partial class AgentSessionHost : IAsyncDisposable {
 
 	/// <summary>The provider's structured runtime, when native-pane backed.</summary>
 	public IStructuredAgentSession? Structured { get; }
+
+	/// <summary>The session's role and edits for a control state, which the session owns and every controls push carries.</summary>
+	internal Func<AgentControlState, AgentRolesWire> Roles { get; set; } = _ => AgentRolesWire.None;
+
+	/// <summary>Pushes the current controls after a change; the session runs it apart from the agent's own locks.</summary>
+	internal Action PushControls { get; set; }
 
 	/// <summary>The provider's live model/approvals/sandbox controls, when it exposes them.</summary>
 	public IStructuredAgentControls? Controls { get; }
@@ -171,7 +178,7 @@ public sealed partial class AgentSessionHost : IAsyncDisposable {
 
 	private void ReplayControls(IMessageFeatureTarget messages) {
 		if (Controls is not null) {
-			messages.Publish("controls", WireJson.Default.AgentControlsMessage, AgentControlsProtocol.Message(Controls.ControlState));
+			messages.Publish("controls", WireJson.Default.AgentControlsMessage, AgentControlsProtocol.Message(Controls.ControlState, Roles(Controls.ControlState)));
 		}
 	}
 
@@ -184,8 +191,8 @@ public sealed partial class AgentSessionHost : IAsyncDisposable {
 	/// <summary>Disposes provider integration after the terminal has already stopped.</summary>
 	public ValueTask DisposeProviderAsync() => Session.DisposeAsync();
 
-	private void PublishControlState(AgentControlState state) =>
-		_messages.Publish("controls", WireJson.Default.AgentControlsMessage, AgentControlsProtocol.Message(state));
+	// The push also reads what the session owns, so its owner decides when it runs; it always reads the state anew.
+	private void PublishControlState(AgentControlState state) => PushControls();
 
 	private void PublishQueuedSubmissions(IReadOnlyList<AgentTurnSubmission> queued) =>
 		_messages.Publish("queue", WireJson.Default.AgentQueueMessage, AgentQueueProtocol.Message(queued));

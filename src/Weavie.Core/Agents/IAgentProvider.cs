@@ -78,6 +78,9 @@ public sealed record AgentSessionContext {
 	/// <summary>The session's script library, listed in each conversation's instructions.</summary>
 	public required ScriptLibrary ScriptLibrary { get; init; }
 
+	/// <summary>The control values this session owns across its conversations.</summary>
+	public required IAgentSessionControls Controls { get; init; }
+
 	/// <summary>The synchronous normalized event sink.</summary>
 	public required IAgentEventSink Events { get; init; }
 

@@ -36,7 +36,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 		KeybindingStore keybindings,
 		EditorStore editor,
 		AcpSessionStore sessions,
-		AcpControlStore controlDefaults,
+		TestSessionControls controls,
 		AcpAgentSession session,
 		RecordingConversationOutput output,
 		RecordingAgentEventSink events,
@@ -55,7 +55,9 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 		_keybindings = keybindings;
 		Editor = editor;
 		Sessions = sessions;
-		ControlDefaults = controlDefaults;
+		ControlDefaults = controls.Defaults;
+		Roles = controls.Roles;
+		SessionControls = controls.Session;
 		Session = session;
 		_output = output;
 		Events = events;
@@ -68,6 +70,8 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 	public AcpAgentSession Session { get; }
 	public AcpSessionStore Sessions { get; }
 	public AcpControlStore ControlDefaults { get; }
+	public Weavie.Core.Workflows.WorkflowRoleStore Roles { get; }
+	public SessionAgentControls SessionControls { get; }
 	public ReviewHintStore ReviewHints { get; }
 	public WorkflowRunner Workflow { get; }
 	public ConcurrentQueue<WorkflowKickoff> WorkflowKickoffs { get; }
@@ -483,7 +487,10 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			failure.CommandText = "CREATE TRIGGER deny_turn BEFORE UPDATE ON conversations WHEN json_extract(NEW.state, '$.TurnNumber') > 0 BEGIN SELECT RAISE(ABORT, 'persistence failure'); END";
 			failure.ExecuteNonQuery();
 		}
-		var controls = new AcpControlStore(sessionFileSystem, directory.Combine("acp-controls.json"));
+		var roles = new Weavie.Core.Workflows.WorkflowRoleStore(sessionFileSystem, directory.Combine("workflow-roles.json"));
+		var defaults = new AcpControlStore(sessionFileSystem, directory.Combine("acp-controls.json"));
+		var controls = new TestSessionControls(
+			defaults, roles, new SessionAgentControls(providerId, null, null, TestAgentDefaults.Over(defaults, roles)));
 		if (persistedSessionId is not null) SeedSession(store, providerId, workspace, persistedSessionId, 0);
 		var events = new RecordingAgentEventSink();
 		var controlHold = new TestControlHold();
@@ -506,6 +513,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 				Editor = editor,
 				Runtime = new HostRuntimeInfo(HostTransport.Local, Managed: false, "test"),
 				ScriptLibrary = new ScriptLibrary(DiskScriptLibraryFiles.Instance, directory.Combine("personal-scripts"), directory.Combine("repository-scripts")),
+				Controls = controls.Session,
 				Events = events,
 				CurrentSessionId = static () => "test-session",
 				AuthenticationTerminal = authenticationTerminal,
@@ -513,7 +521,6 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			},
 			launches(definition),
 			store,
-			controls,
 			events.Logs.Enqueue);
 		return new AcpAgentSessionFixture(
 			directory,

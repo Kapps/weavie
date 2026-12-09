@@ -1,0 +1,9 @@
+/* `middle` puts the mark's centre half an x-height above the baseline: the middle of the lowercase beside it. */
+.change-mark {
+  width: 0.62em;
+  height: 0.62em;
+  margin-inline-start: 1px;
+  color: var(--accent);
+  stroke-width: 3;
+  vertical-align: middle;
+}

@@ -1332,6 +1332,25 @@ a:has(> .agent-path-dir) {
   color: color-mix(in srgb, var(--fg) 72%, var(--dim));
 }
 
+/* A changed switch reads as one icon on the text's centre line: outlined when off, filled when on. */
+.agent-status-glyph {
+  flex: none;
+  align-self: center;
+  width: 1em;
+  height: 1em;
+  color: var(--dim);
+}
+
+.agent-status-on .agent-status-glyph {
+  color: var(--accent);
+}
+
+.agent-role-name {
+  display: grid;
+  gap: 4px;
+  padding: 6px;
+}
+
 /* Its icon box carries a baseline, so it sits on the first row when the controls wrap. */
 .agent-status-usage {
   flex: none;

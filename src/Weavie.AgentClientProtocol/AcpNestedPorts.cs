@@ -34,8 +34,12 @@ public sealed partial class AcpAgentSession {
 
 		protected override void OnControlsChanged() { }
 
-		// Only the primary conversation's controls become provider defaults.
-		protected override void OnRememberControl(string axis, string value) { }
+		// A nested conversation opens on what its owner holds for it and never writes the session's controls.
+		protected override AgentControlTargets OnControlDefaults() => AgentControlTargets.None;
+
+		protected override void OnControlsRestored(IReadOnlyList<AgentControlAxis> opened, IReadOnlyList<AgentControlAxis> live, IReadOnlyCollection<string> held) { }
+
+		protected override void OnRememberControl(string axis, IReadOnlyList<AgentControlAxis> live, IReadOnlyCollection<string> held) { }
 
 		protected override void OnForgetControl(string axis, string value) { }
 
@@ -60,8 +64,8 @@ public sealed partial class AcpAgentSession {
 		}
 
 		// A side question runs with the primary's live controls.
-		protected override IReadOnlyDictionary<string, string> OnControlDefaults() =>
-			Owner.Primary.Snapshot.Axes.ToDictionary(axis => axis.Id, axis => axis.Value, StringComparer.Ordinal);
+		protected override AgentControlTargets OnControlDefaults() =>
+			new(Owner.Primary.Snapshot.Axes.ToDictionary(axis => axis.Id, axis => axis.Value, StringComparer.Ordinal), null);
 	}
 
 	// A subagent persists only its display; it has no continuation to resume.

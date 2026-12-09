@@ -164,8 +164,14 @@ public sealed class WorkflowAgentControlsTests {
 	}
 
 	[Fact]
-	public void OwnValuesLeaveOutModesAndTheLineNamesTheModelAndHeldAxes() {
-		Assert.Equal(new Dictionary<string, string> { ["model"] = "alpha", ["fast"] = "false" }, WorkflowAgentControls.Own(Axes));
+	public void ARunMayChangeAllButThePermissionAndPlanControlsAndTheLineNamesTheModelAndHeldAxes() {
+		Assert.Equal(["model", "fast"], Axes.Where(WorkflowAgentControls.Changeable).Select(axis => axis.Id));
+		var plan = Axes[0] with {
+			Id = "collaboration_mode",
+			Category = "collaboration_mode",
+			Options = [new AgentControlOption { Id = "default", Label = "Default" }, new AgentControlOption { Id = "plan", Label = "Plan" }],
+		};
+		Assert.False(WorkflowAgentControls.Changeable(plan));
 		Assert.Equal("Workflow: build runs on Alpha, Fast False", WorkflowAgentControls.Line("build runs", Axes, ["model", "fast"]));
 		Assert.Equal("Workflow: flow ended, back on Alpha", WorkflowAgentControls.Line("flow ended, back", Axes, []));
 	}

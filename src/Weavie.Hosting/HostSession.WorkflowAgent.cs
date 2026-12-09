@@ -72,7 +72,7 @@ public sealed partial class HostSession {
 		var held = new Dictionary<string, string>(StringComparer.Ordinal);
 		if (WorkflowAgentControls.Model(stage, agent, axes) is { } model) held[model.Axis] = model.Value;
 		foreach (var (axis, value) in agent.Options) held[axis] = value;
-		var hold = new WorkflowHold { Agent = agent.Name, Stage = stage, Own = run.Hold?.Own ?? WorkflowAgentControls.Own(axes), Held = held };
+		var hold = new WorkflowHold { Agent = agent.Name, Stage = stage, Held = held };
 		if (Workflow.SetHold(run.Id, hold)) await HoldAsync(hold, stage, agent, $"{stage} runs").ConfigureAwait(false);
 	}
 
@@ -108,11 +108,12 @@ public sealed partial class HostSession {
 		var before = controls.ControlState.Axes;
 		var held = agent is null ? [] : hold.Held;
 		var model = WorkflowAgentControls.ModelAxis(before);
-		await controls.ApplyControlsAsync([.. Targets(hold.Own, held, before.Where(a => a == model))]).ConfigureAwait(false);
+		var own = AgentControls.Saved?.Values ?? [];
+		await controls.ApplyControlsAsync([.. Targets(own, held, before.Where(a => a == model))]).ConfigureAwait(false);
 		var axes = controls.ControlState.Axes;
 		if (agent is not null) WorkflowAgentControls.CheckOptions(stage, agent, axes);
 		model = WorkflowAgentControls.ModelAxis(axes);
-		await controls.ApplyControlsAsync([.. Targets(hold.Own, held, axes.Where(a => a != model))]).ConfigureAwait(false);
+		await controls.ApplyControlsAsync([.. Targets(own, held, axes.Where(a => a != model))]).ConfigureAwait(false);
 		var after = controls.ControlState.Axes;
 		if (!after.Select(a => a.Value).SequenceEqual(before.Select(a => a.Value))) {
 			Agent.Structured?.Notice(WorkflowAgentControls.Line(subject, after, held.Keys));
@@ -134,7 +135,7 @@ public sealed partial class HostSession {
 
 	/// <summary>
 	/// A pick in the pane's controls: while a live run's open stage holds values it changes that stage only; otherwise
-	/// it is the session's own value, remembered as the user's default. A stage still opening counts as not open.
+	/// it is the session's own value, which the session remembers. A stage still opening counts as not open.
 	/// </summary>
 	internal async Task SetAgentControlAsync(string axis, string value) {
 		if (Agent.Controls is not { } controls) return;
@@ -152,8 +153,6 @@ public sealed partial class HostSession {
 					}
 					return;
 				}
-
-				Workflow.SetHold(run.Id, hold with { Own = new(hold.Own, StringComparer.Ordinal) { [axis] = value } });
 			}
 
 			controls.SetControl(axis, value);

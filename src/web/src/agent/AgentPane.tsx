@@ -59,6 +59,10 @@ export function AgentPane(props: {
     if (hasTextSelection()) {
       return;
     }
+    // A prompt opened by this very press (naming a role) already holds the keys.
+    if (document.activeElement?.closest("[data-agent-keeps-focus]") != null) {
+      return;
+    }
     focusPromptIn(event.currentTarget);
   };
 

@@ -1,4 +1,4 @@
-import { ChevronDown, RefreshCw } from "lucide-solid";
+import { ChevronDown, RefreshCw, Workflow } from "lucide-solid";
 import {
   createEffect,
   createMemo,
@@ -169,6 +169,7 @@ export function NewSessionWorkflowField(props: {
     <>
       <NewSessionPicker
         label="Workflow"
+        icon={<Workflow />}
         value={state().workflow ?? "No workflow"}
         selected={state().workflow ?? NONE}
         options={[

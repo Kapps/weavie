@@ -44,9 +44,9 @@ internal sealed class TestRoles : IDisposable {
 
 	public void Save(string role, WorkflowRoleAgent agent) => Store.Set(Provider.Info.Id, new Dictionary<string, WorkflowRoleAgent> { [role] = agent });
 
-	public WorkflowRoleResolver Resolver() => new(Store, Provider.Info, Models);
+	public WorkflowRoleResolver Resolver() => new(Store, Provider.Info, new AgentConsultation(Providers, Models));
 
-	public WorkflowRoleResolver Resolver(AgentProviderInfo info) => new(Store, info, Models);
+	public WorkflowRoleResolver Resolver(AgentProviderInfo info) => new(Store, info, new AgentConsultation(Providers, Models));
 
 	public void Dispose() => Models.Dispose();
 }

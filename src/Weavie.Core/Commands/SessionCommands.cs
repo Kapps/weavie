@@ -117,10 +117,11 @@ public static class SessionCommands {
 			RunsIn = CommandLocation.Core,
 			OnTimeout = OperationSeverity.NoDeadline,
 			Category = "Session",
-			Description = "Create a new session on its own git worktree + branch. 'branch' is required. 'repo' is the folder of the repository "
+			Description = "Create a new session on its own git worktree + branch. 'branch' is required unless 'folder' is true. 'repo' is the folder of the repository "
 				+ "to create it in, any repository on this machine; omitted, it is the invoking session's repository. 'base' is 'main' (the repository's "
 				+ "default branch; the default) or 'source' (the invoking session's HEAD, same repository only). Set 'existing' true to instead check out an existing branch named by 'branch' "
-				+ "(no new branch; 'base' is ignored), switching to that session if one already exists. An optional "
+				+ "(no new branch; 'base' is ignored), switching to that session if one already exists. Set 'folder' true to instead open the "
+				+ "session on the repository's own folder, not a worktree ('branch' is ignored, and no prompt, images or workflow is taken). An optional "
 				+ "'prompt' and optional image 'attachments' are sent as the new session's first input. "
 				+ "With 'workflow' (an id from listWorkflows) the new session starts that workflow instead, its first stage as the first input: "
 				+ "'prompt' and 'attachments' become the run's {{run.prompt}}, 'inputs' maps each input the workflow declares to its value, and "
@@ -131,7 +132,7 @@ public static class SessionCommands {
 			// Hidden from the palette: the human-facing entry is the Sessions surface. Still
 			// reachable by Claude via listCommands/runCommand.
 			ShowInPalette = false,
-			ArgsSchemaJson = "{\"branch\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\",\"description\":\"Path to the repository; defaults to the invoking session's\"},\"base\":{\"type\":\"string\",\"enum\":[\"source\",\"main\"]},\"existing\":{\"type\":\"boolean\"},\"prompt\":{\"type\":\"string\"},\"attachments\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"mime\":{\"type\":\"string\"},\"dataB64\":{\"type\":\"string\"}},\"required\":[\"id\",\"mime\",\"dataB64\"]}},\"workflow\":{\"type\":\"string\"},\"inputs\":{\"type\":\"object\"},\"roles\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"object\",\"properties\":{\"model\":{\"type\":\"string\"},\"options\":{\"type\":\"object\"}},\"required\":[\"model\"]}},\"agentProviderId\":{\"type\":\"string\",\"description\":\"Provider id advertised by the current host\"}}",
+			ArgsSchemaJson = "{\"branch\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\",\"description\":\"Path to the repository; defaults to the invoking session's\"},\"base\":{\"type\":\"string\",\"enum\":[\"source\",\"main\"]},\"existing\":{\"type\":\"boolean\"},\"folder\":{\"type\":\"boolean\",\"description\":\"Open the repository's own folder instead of a worktree\"},\"prompt\":{\"type\":\"string\"},\"attachments\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"mime\":{\"type\":\"string\"},\"dataB64\":{\"type\":\"string\"}},\"required\":[\"id\",\"mime\",\"dataB64\"]}},\"workflow\":{\"type\":\"string\"},\"inputs\":{\"type\":\"object\"},\"roles\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"object\",\"properties\":{\"model\":{\"type\":\"string\"},\"options\":{\"type\":\"object\"}},\"required\":[\"model\"]}},\"agentProviderId\":{\"type\":\"string\",\"description\":\"Provider id advertised by the current host\"}}",
 		});
 
 		registry.Register(new CommandDefinition {
@@ -593,6 +594,7 @@ public static class SessionCommands {
 			Attachments = GetAttachments(args),
 			AgentProviderId = GetString(args, "agentProviderId"),
 			Existing = GetBool(args, "existing"),
+			Folder = GetBool(args, "folder"),
 			Workflow = GetString(args, "workflow"),
 			Inputs = args.TryGetProperty("inputs", out var inputs) && inputs.ValueKind != JsonValueKind.Null ? inputs.Clone() : null,
 			Roles = args.TryGetProperty("roles", out var roles) && roles.ValueKind != JsonValueKind.Null ? roles.Clone() : null,

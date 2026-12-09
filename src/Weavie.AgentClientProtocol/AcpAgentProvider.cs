@@ -99,6 +99,12 @@ public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, 
 	}
 
 	/// <inheritdoc/>
+	public Task<IHeadlessAgentConversation> OpenHeadlessAsync(AgentHeadlessOpening opening, CancellationToken ct) {
+		ArgumentNullException.ThrowIfNull(opening);
+		return AcpHeadlessConversation.OpenAsync(_currentDefinition, _controls, opening, ct);
+	}
+
+	/// <inheritdoc/>
 	public IConnectorHelper OpenConnectorHelper(InferenceProviderProfile profile, string folder) {
 		ArgumentNullException.ThrowIfNull(profile);
 		ArgumentException.ThrowIfNullOrEmpty(folder);

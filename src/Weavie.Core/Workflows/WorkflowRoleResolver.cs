@@ -21,7 +21,7 @@ public sealed record WorkflowRoleResolution(
 /// saved, never substituted; a saved model the model catalog has stopped offering is a gap, and while the catalog
 /// doesn't know the provider's models a saved role is trusted until its step opens.
 /// </summary>
-public sealed class WorkflowRoleResolver(WorkflowRoleStore roles, AgentProviderInfo provider, AgentModelCatalog models) : IWorkflowRoleResolver {
+public sealed class WorkflowRoleResolver(WorkflowRoleStore roles, AgentProviderInfo provider, AgentConsultation agents) : IWorkflowRoleResolver {
 	private static readonly Dictionary<string, WorkflowRolePick> NoPicks = new(StringComparer.Ordinal);
 
 	/// <summary>How <paramref name="definition"/>'s roles stand.</summary>
@@ -38,9 +38,9 @@ public sealed class WorkflowRoleResolver(WorkflowRoleStore roles, AgentProviderI
 
 	private WorkflowRoleResolution Read(WorkflowDefinition definition, IReadOnlyDictionary<string, WorkflowRolePick> picks) {
 		ArgumentNullException.ThrowIfNull(definition);
-		var entry = models.Find(provider.Id);
+		var entry = agents.Models(provider.Id);
 		var offered = entry is { Status: AgentModelStatus.Ready } ? entry.Models : null;
-		List<WorkflowAgent> agents = [];
+		List<WorkflowAgent> filled = [];
 		List<WorkflowRoleGap> gaps = [];
 		foreach (string role in definition.Roles) {
 			var saved = picks.TryGetValue(role, out var pick) ? Agent(pick) : roles.Find(provider.Id, role);
@@ -49,12 +49,12 @@ public sealed class WorkflowRoleResolver(WorkflowRoleStore roles, AgentProviderI
 			} else if (saved.Provider == provider.Id && offered is not null && offered.All(option => option.Id != saved.Model)) {
 				gaps.Add(new(role, saved.Model));
 			} else {
-				agents.Add(saved.For(role));
+				filled.Add(saved.For(role));
 			}
 		}
-		string? refusal = WorkflowAgentControls.Refusal(definition, agents, provider, null)
+		string? refusal = WorkflowAgentControls.Refusal(definition, filled, provider, null, agents)
 			?? (gaps.Count > 0 && (entry is null || offered is { Count: 0 }) ? WorkflowAgentControls.NoModelChoice(definition, gaps[0].Role, provider) : null);
-		return new(agents, gaps, refusal, offered);
+		return new(filled, gaps, refusal, offered);
 	}
 
 	// The provider's own refusal precedes the model checks, so a pick never masks why the provider can't run the definition.

@@ -17,7 +17,7 @@ internal static class ClaudeAgentTestExtensions {
 	}
 
 	public static string? EditLocationFor(this SessionChangeTracker tracker, HookRequest request) =>
-		ClaudeHookEventAdapter.Adapt(request).Select(tracker.EditLocationFor).FirstOrDefault(value => value is not null);
+		ClaudeHookEventAdapter.Adapt(request).SelectMany(tracker.EditLocationsFor).FirstOrDefault()?.JumpLink;
 
 	public static void Observe(this SessionStatusMachine machine, HookRequest request) {
 		foreach (var value in ClaudeHookEventAdapter.Adapt(request)) {

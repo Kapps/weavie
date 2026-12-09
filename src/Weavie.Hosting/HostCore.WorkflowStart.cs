@@ -38,7 +38,7 @@ public sealed partial class HostCore {
 	}
 
 	// The one rule for a workflow's roles in sessions of the provider described by info.
-	private WorkflowRoleResolver RoleResolver(AgentProviderInfo info) => new(_workflowRoles, info, _agentModels);
+	private WorkflowRoleResolver RoleResolver(AgentProviderInfo info) => new(_workflowRoles, info, _agentConsultation);
 
 	private AgentProviderInfo RequireProvider(string providerId) => WeavieWorkflows.RequireProvider(_agentProviders, providerId);
 

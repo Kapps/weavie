@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Weavie.Core.Agents;
+using Weavie.Core.FileSystem;
 using static Weavie.AgentClientProtocol.AcpJson;
 
 namespace Weavie.AgentClientProtocol;
@@ -32,13 +33,42 @@ internal sealed partial class AcpConversation {
 		Summary = tool.Title,
 		Text = tool.Text,
 		Status = tool.Status,
-		Locations = tool.Locations,
+		Locations = ReviewLocations(tool),
 		Diffs = tool.Diffs,
 		Content = tool.Content,
 		TerminalId = tool.TerminalId,
 		StartedAtMs = tool.StartedAtMs,
 		Background = tool.Backgrounded ? true : null,
 	};
+
+	private static IReadOnlyList<AgentPaneLocation>? ReviewLocations(AcpToolState tool) {
+		if (tool.TrackedEdits is not { } edits) return tool.Locations;
+		var reported = tool.Locations ?? [];
+		return [
+			.. reported.Select(location => location.Line is null && edits.TryGetValue(location.Path, out var edit)
+				? location with { Line = edit.Line } : location),
+			.. edits.Values.ExceptBy(reported.Select(location => location.Path), edit => edit.Path, PathIdentity.Comparer)
+				.Select(PaneLocation),
+		];
+	}
+
+	private static AgentPaneLocation PaneLocation(AgentEditLocation edit) => new() { Path = edit.Path, Line = edit.Line };
+
+	private void EmitFileEdits(string turnId, string itemId, IReadOnlyCollection<AgentEditLocation> edits) {
+		if (edits.Count == 0) return;
+		Emit(new AgentPaneMessage {
+			Type = "item-completed",
+			ProviderId = Definition.Id,
+			ThreadId = SessionId(),
+			TurnId = turnId,
+			ItemId = itemId,
+			ItemType = "fileChange",
+			Category = "edit",
+			Summary = string.Join(", ", edits.Select(edit => edit.JumpLink)),
+			Status = "completed",
+			Locations = [.. edits.Select(PaneLocation)],
+		});
+	}
 
 	private void ReadToolContent(JsonElement content, AcpToolState tool) {
 		var text = new StringBuilder();

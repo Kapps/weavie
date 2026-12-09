@@ -31,14 +31,8 @@ internal sealed partial class AcpConversation {
 		var tool = MergeTool(update, ToolUpdateSource.Permission);
 		if (Mutation(tool) is not AgentMutation.None) EnsureObservedMutation(tool);
 		if (tool.Kind != "switch_mode" && _context.Settings.RequireBool(AgentSettings.AllowAllPermissions)) {
-			string? optionId = options.EnumerateArray()
-				.Where(option => OptionalString(option, "kind") is "allow_always" or "allow_once")
-				.OrderBy(option => OptionalString(option, "kind") == "allow_always" ? 0 : 1)
-				.Select(option => OptionalString(option, "optionId"))
-				.FirstOrDefault(id => id is not null);
-			string selected = optionId ?? throw new AcpProtocolException(
+			return AcpPermissionOptions.Allow(request.Parameters) ?? throw new AcpProtocolException(
 				"Permission bypass is enabled, but ACP advertised no allow option.");
-			return AcpContent.Selected(selected);
 		}
 
 		string? threadId = SessionId();

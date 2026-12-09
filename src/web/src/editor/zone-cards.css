@@ -16,6 +16,7 @@
 .weavie-zone-card {
   position: absolute;
   box-sizing: border-box;
+  max-width: 760px;
   padding: 6px 0;
   pointer-events: auto;
 }

@@ -5,6 +5,7 @@ import { createTestAgentPaneModel as createAgentPaneModel } from "./AgentPaneTes
 
 const transcriptCalls = vi.hoisted(() => vi.fn());
 
+vi.mock("solid-js", async () => await vi.importActual("solid-js/dist/solid.js"));
 vi.mock("../bridge", () => ({ registerSessionFeature: () => () => {} }));
 
 vi.mock("./AgentPaneMessages", async (importOriginal) => {
@@ -37,6 +38,37 @@ describe("agent pane model isolation", () => {
       model.replace([answer]);
       model.setHistoryComplete(true);
       expect(model.live()).toBe(false);
+      dispose();
+    });
+  });
+
+  it("keeps surviving walkthrough heights through partial history and forgets removed questions on completion", () => {
+    createRoot((dispose) => {
+      const model = createAgentPaneModel({} as ClientSession);
+      const question = (id: string): AgentPaneUpdate => ({
+        type: "side-conversation-started",
+        providerId: "acp",
+        conversationId: id,
+        text: id,
+        anchor: { conversationId: null, blockId: "tour", place: "gist", quote: "code", card: id },
+      });
+      const kept = question("kept");
+      const removed = question("removed");
+      model.replace([kept, removed]);
+      model.setHistoryComplete(true);
+      model.questions()[0]!.height[1](280);
+      model.questions()[1]!.height[1](360);
+
+      model.setHistoryComplete(false);
+      model.reset();
+      model.replace([message("recent", "First history batch")]);
+      expect(model.questions()).toHaveLength(0);
+      model.replace([kept]);
+      expect(model.questions()[0]!.height[0]()).toBe(280);
+      model.setHistoryComplete(true);
+
+      model.replace([kept, removed]);
+      expect(model.questions().map((q) => q.height[0]())).toEqual([280, null]);
       dispose();
     });
   });

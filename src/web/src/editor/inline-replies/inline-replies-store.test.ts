@@ -444,6 +444,33 @@ describe("inline replies", () => {
     expect(() => run(CommandIds.dismissInlineReply, { id: "gone" })).toThrow("no inline reply");
   });
 
+  it("keeps height with the live reply and releases it on dismissal or rewind", () => {
+    const { session, load, prompt, setHistoryComplete } = openSession();
+    add(session, openModel().model, 1, "ask");
+    const original = inlineReplies(session)[0]!.height;
+    original[1](320);
+    const ask = prompt("ask", anchorOn(1, "ask"), undefined);
+    const other = prompt("other", anchorOn(2, "other"), undefined);
+    load(ask, other);
+    const otherHeight = inlineReplies(session)[1]!.height;
+    otherHeight[1](180);
+    setHistoryComplete(false);
+    load();
+    load(ask, other);
+    setHistoryComplete(true);
+    expect(inlineReplies(session)[0]!.height).toBe(original);
+
+    dismissInlineReply(session, "ask");
+    load({ ...ask, replyCard: "dismissed" }, other);
+    load(ask, other);
+    expect(inlineReplies(session)[0]!.height[0]()).toBeNull();
+    expect(inlineReplies(session)[1]!.height[0]()).toBe(180);
+
+    load(ask);
+    load(ask, other);
+    expect(inlineReplies(session)[1]!.height[0]()).toBeNull();
+  });
+
   it("drops a reply whose prompt left the loaded transcript, and keeps one still on its way", () => {
     const { session, show, setHistoryComplete } = openSession();
     const { model } = openModel();

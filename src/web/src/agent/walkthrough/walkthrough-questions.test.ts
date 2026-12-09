@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 import type { AgentWalkthrough, WalkthroughCode } from "../../bridge";
 import type { AgentTranscriptEntry } from "../AgentPaneTranscriptTypes";
@@ -14,6 +15,7 @@ const walkthrough: AgentWalkthrough = {
 const asked = (place: string) => ({
   anchor: { conversationId: null, blockId: "w", place, quote: "q", card: "ask" },
   entry: {} as AgentTranscriptEntry,
+  height: createSignal<number | null>(null),
 });
 
 describe("walkthrough questions", () => {

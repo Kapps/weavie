@@ -174,14 +174,24 @@ function Page(props: {
     const unpin = (): void => {
       pinned = null;
     };
+    const strip = root.querySelector(".walkthrough-strip")!;
     const resized = new ResizeObserver(() => {
-      if (pinned !== null) place(pinned, "instant");
+      if (pinned !== null) return place(pinned, "instant");
+      const focused = document.activeElement;
+      if (focused?.matches(".height-resize-handle") && root.contains(focused)) {
+        const handle = focused.getBoundingClientRect();
+        const above = handle.top - area.getBoundingClientRect().top;
+        const below = handle.bottom - strip.getBoundingClientRect().top;
+        if (above < 0) area.scrollTop += Math.floor(above);
+        else if (below > 0) area.scrollTop += Math.ceil(below);
+      }
     });
-    resized.observe(root);
-    for (const type of ["wheel", "touchstart", "keydown"]) area.addEventListener(type, unpin);
+    resized.observe(root.querySelector(".walkthrough-column")!);
+    for (const type of ["wheel", "touchstart", "keydown"]) area.addEventListener(type, unpin, true);
     onCleanup(() => {
       resized.disconnect();
-      for (const type of ["wheel", "touchstart", "keydown"]) area.removeEventListener(type, unpin);
+      for (const type of ["wheel", "touchstart", "keydown"])
+        area.removeEventListener(type, unpin, true);
     });
   });
   const sections = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>("[data-stop]")];
@@ -226,21 +236,13 @@ function Page(props: {
     <div class="walkthrough-page" ref={root} onFocusIn={own} onPointerDown={own}>
       <div class="walkthrough-column">
         <h1 class="walkthrough-title">{props.title}</h1>
-        <Prose
-          session={props.session}
-          place="problem"
-          content={props.walkthrough.problem}
-          after={cardsAt("problem")}
-        />
+        <Prose session={props.session} place="problem" content={props.walkthrough.problem} />
+        {cardsAt("problem")}
         <div class="walkthrough-gist">
           <div class="ui-section-label">The short version</div>
-          <Prose
-            session={props.session}
-            place="gist"
-            content={props.walkthrough.gist}
-            after={cardsAt("gist")}
-          />
+          <Prose session={props.session} place="gist" content={props.walkthrough.gist} />
         </div>
+        {cardsAt("gist")}
         <Show when={props.walkthrough.example}>
           {(example) => <p class="walkthrough-example">{example()}</p>}
         </Show>
@@ -275,15 +277,9 @@ function Page(props: {
           )}
         </For>
         <Show when={props.walkthrough.closing}>
-          {(closing) => (
-            <Prose
-              session={props.session}
-              place="closing"
-              content={closing()}
-              after={cardsAt("closing")}
-            />
-          )}
+          {(closing) => <Prose session={props.session} place="closing" content={closing()} />}
         </Show>
+        {cardsAt("closing")}
         {cardsAt("end")}
       </div>
       <WalkthroughStrip stops={stops()} current={current()} read={props.view().read} go={go} />

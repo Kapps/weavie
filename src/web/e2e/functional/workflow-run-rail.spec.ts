@@ -236,6 +236,9 @@ stages:
     const polish = stageOf(page, surface, "polish");
     await expect(surface.getByText("Ship line 39.")).toBeVisible();
     await expect(draft).toHaveAttribute("data-rail-state", "folded");
+    // Flake 2026-12-09 04:06 UTC, https://github.com/Kapps/weavie/actions/runs/48222829942 — polish stayed open: the
+    // short pane pinned polish's reply at its start line before ship began, and any pin held folds. Fix: only a reader
+    // who scrolled away holds folds (AgentPaneScroll).
     await expect(polish).toHaveAttribute("data-rail-state", "folded");
 
     await draft.scrollIntoViewIfNeeded();

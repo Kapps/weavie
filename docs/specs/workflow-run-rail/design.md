@@ -75,7 +75,7 @@ Each has my recommendation. Requirements are written to the recommendation.
 | Risk | Effect | Handling |
 | --- | --- | --- |
 | The engine keeps no history and has no clock | The rail's data does not exist yet; this is the largest part of the work. | A visit log on the run, written at each stage transition, with a clock supplied to the engine. |
-| Folding inside a virtualized, bottom-anchored list | A fold could move what the reader is looking at. | Folds are applied only while the pane follows the bottom; a reader who scrolled up keeps stages open until they return. Covered by a scroll test and the render budget tests. |
+| Folding inside a virtualized, bottom-anchored list | A fold could move what the reader is looking at. | Folds are applied unless the reader scrolled up, who keeps stages open until they return; a reply the pane holds at its start line folds with its stage. Covered by a scroll test and the render budget tests. |
 | Rewind | Rewinding the conversation past a stage does not rewind the run, so rows could reappear or disagree. | A task establishes what Rewind does to a live run today before the rail's behavior there is fixed. |
 | Long loops | Every pass and every task is a row; nothing bounds a fifty-task list. | Finished groups and task lists collapse to one row. Measured on a fifty-task run of a thousand rows: the pane loads its history in under 3 ms and takes a live update in about 2 ms with the rail or without it. |
 | Runs in flight when this ships | They load with no visit log, so finished stages have no rows. | Accepted: no conversion code. The current stage gains its row at the next transition. |

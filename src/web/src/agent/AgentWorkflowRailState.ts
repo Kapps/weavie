@@ -12,7 +12,7 @@ export interface AgentWorkflowRailState {
   transcript: Accessor<AgentTranscriptSnapshot>;
   /** Main's rows as projected, before work is put behind lines, with the rail drawn over them. */
   raw: Accessor<AgentTranscriptSnapshot>;
-  /** Holds back stages that become foldable while the pane is read away from its bottom, until it follows again. */
+  /** Holds back stages that become foldable while the reader has scrolled away, until they return. */
   holdFolds(held: boolean): void;
   /** Opens stage `visit` with the groups holding it, folding any other opened one, and returns its stage row id. */
   openStagePath(visit: string): string | undefined;
@@ -35,7 +35,7 @@ export function createWorkflowRailState(
 ): AgentWorkflowRailState {
   const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
   const [reveal, setReveal] = createSignal<string | null>(null);
-  // The stages folded: every foldable one while the pane follows its bottom; while it is read further up, only those
+  // The stages folded: every foldable one unless the reader scrolled away; while they read further up, only those
   // already folded, so nothing the reader sees moves until they return.
   const [foldsHeld, setFoldsHeld] = createSignal(false);
   const folded = createMemo<ReadonlySet<string>>((before) => {

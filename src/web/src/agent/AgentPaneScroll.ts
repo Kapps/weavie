@@ -68,8 +68,8 @@ export function createAgentPaneScroll(
       ? model.turns.transcript()
       : withLivePending(frozen, model.turns.transcript());
   });
-  // A reader away from the bottom keeps every stage they can see open until they return to it.
-  createEffect(() => model.holdFolds(!following()));
+  // A reader who scrolled away keeps every stage they can see open until they return; the pane's own pin does not.
+  createEffect(() => model.holdFolds(mode() === "reading"));
   onCleanup(() => model.holdFolds(false));
   // Each framed stage's head row and last row, by index.
   const frames = createMemo(() => {
@@ -232,8 +232,11 @@ export function createAgentPaneScroll(
     const reading = mode();
     if (typeof reading === "object") {
       const row = layout().rowOf(reading.pinnedRow);
-      if (row === undefined) setMode("following");
-      else if (!driving() && Math.abs(startOf(row) - position) >= 0.5) {
+      // A pinned row that left the transcript, such as one inside a stage that folded, returns the pane to the latest.
+      if (row === undefined) {
+        setMode("following");
+        if (!driving()) moveTo(0);
+      } else if (!driving() && Math.abs(startOf(row) - position) >= 0.5) {
         place(startOf(row));
         notifyOffset();
       }

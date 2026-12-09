@@ -97,12 +97,13 @@ public sealed class ReviewChaptersTests {
 		await using var host = await OpenAsync(inference);
 		await SetOrderAsync(host, "chapters");
 		await Wait.UntilAsync(() => host.SelectedSession.Changes.Chapters?.Plan is not null);
-		Task<CommandResult> WalkAsync(string concept) => host.SelectedSession.Commands.InvokeAsync(
-			CoreCommands.ReviewWalkThroughConcept, JsonSerializer.Serialize(new { chapter = 1, concept }), CancellationToken.None);
+		Task<CommandResult> WalkAsync(string concept, string? conceptId) => host.SelectedSession.Commands.InvokeAsync(
+			CoreCommands.ReviewWalkThroughConcept, JsonSerializer.Serialize(new { chapter = 1, concept, conceptId }), CancellationToken.None);
 
-		Assert.Equal("That chapter does not list that concept.", (await WalkAsync("Other")).Error);
+		Assert.Equal("That chapter does not list that concept.", (await WalkAsync("Other", null)).Error);
+		Assert.Equal("That chapter does not list that concept.", (await WalkAsync("Idea", "replaced-row")).Error);
 		// The test host's agent is terminal Claude, which has no side conversations.
-		Assert.Equal("Walk Through needs an ACP agent.", (await WalkAsync("Idea")).Error);
+		Assert.Equal("Walk Through needs an ACP agent.", (await WalkAsync("Idea", null)).Error);
 	}
 
 	[Fact]

@@ -28,7 +28,19 @@ public sealed partial class SessionChangeTracker {
 	public bool SetChapterPlan(ReviewContext expected, ChapterPlan plan) {
 		ArgumentNullException.ThrowIfNull(expected);
 		ArgumentNullException.ThrowIfNull(plan);
-		lock (_gate) return StoreChapters(expected, held => held with { Plan = plan });
+		lock (_gate) {
+			IdentifyConcepts(plan);
+			return StoreChapters(expected, held => held with { Plan = plan });
+		}
+	}
+
+	private static bool IdentifyConcepts(ChapterPlan plan) {
+		bool changed = false;
+		foreach (var concept in plan.Chapters.SelectMany(chapter => chapter.Concepts).Where(concept => concept.Id.Length == 0)) {
+			concept.Id = Guid.NewGuid().ToString("N");
+			changed = true;
+		}
+		return changed;
 	}
 
 	private bool StoreChapters(ReviewContext expected, Func<ReviewChapters, ReviewChapters> change) {
@@ -59,7 +71,7 @@ public sealed partial class SessionChangeTracker {
 		if (chapters.Source is null || !PathIdentity.Equals(chapters.Source.Worktree, _workspaceRoot) || !Enum.IsDefined(chapters.Order)
 			|| chapters.Plan is { } plan && (plan.Chapters is null || plan.Chapters.Any(chapter => chapter is null
 				|| chapter.Title is null || chapter.Brief is null || chapter.Concepts is null || chapter.Files is null
-				|| chapter.Concepts.Any(concept => concept is null || concept.Name is null || concept.What is null)
+				|| chapter.Concepts.Any(concept => concept is null || concept.Id is null || concept.Name is null || concept.What is null)
 				|| chapter.Files.Any(path => path is null || !Path.IsPathFullyQualified(path) || !_isInScope(path)))))
 			throw new JsonException("Invalid review chapters.");
 		return chapters;

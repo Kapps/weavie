@@ -78,6 +78,10 @@ public sealed partial class SessionChangeTracker {
 			// A git review is re-listed rather than reconciled: disk may have moved to another base meanwhile.
 			if (_review is null) ReconcileReviewDisk();
 		} finally { _restoring = false; }
+		if (_chapters?.Plan is { } plan && IdentifyConcepts(plan)) {
+			_chaptersDirty = true;
+			Checkpoint();
+		}
 	}
 
 	private ReviewSnapshot DecodeCheckpoint(IReadOnlyDictionary<string, string> records) {

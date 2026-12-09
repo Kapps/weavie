@@ -16,7 +16,10 @@ public enum ReviewOrder {
 /// <param name="Name">A short name, or the identifier when it is one.</param>
 /// <param name="What">One sentence explaining it.</param>
 /// <param name="From">The <see cref="Chapter.Id"/> of the chapter that introduces it, or 0 for none.</param>
-public sealed record ChapterConcept(string Name, string What, int From);
+public sealed record ChapterConcept(string Name, string What, int From) {
+	/// <summary>The saved identity of this row, shared with walkthroughs requested from it.</summary>
+	public string Id { get; set; } = string.Empty;
+}
 
 /// <summary>One step of a review's reading order.</summary>
 /// <param name="Id">Unique in its plan and never reused, so a concept's source survives chapters added around it.</param>

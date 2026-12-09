@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Weavie.Core.Agents;
 using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
 using Weavie.Core.Inference;
@@ -101,7 +102,8 @@ public sealed partial class HostCore {
 		}
 		if (session.Changes.Review is not { } review || session.Changes.Chapters?.Plan is not { } plan) return CommandResult.Failure("This review has no chapters.");
 		int index = plan.Chapters.ToList().FindIndex(candidate => candidate.Id == args?.Chapter);
-		var concept = index < 0 ? null : plan.Chapters[index].Concepts.FirstOrDefault(candidate => candidate.Name == args?.Concept);
+		var concept = index < 0 ? null : plan.Chapters[index].Concepts.FirstOrDefault(candidate =>
+			candidate.Name == args!.Concept && (args.ConceptId is null || candidate.Id == args.ConceptId));
 		if (concept is null) return CommandResult.Failure("That chapter does not list that concept.");
 		if (session.Agent.SideConversations is not { } sideConversations) return CommandResult.Failure("Walk Through needs an ACP agent.");
 		if (_drainInputFrozen) return CommandResult.Failure("Agent input is paused while Weavie restarts.");
@@ -110,7 +112,7 @@ public sealed partial class HostCore {
 			session.AcceptAgentSubmission(
 				new HostSession.AgentSubmitMessage(Guid.NewGuid().ToString("N"), WalkThroughAsk(review, plan, index, concept), "prompt", string.Empty, null, null, null),
 				// A fresh side conversation: the ask carries all it needs, so none of the session's history goes with it.
-				submission => sideConversations.AskAside(fork: false, submission with { WalkthroughTopic = concept.Name }));
+				submission => sideConversations.AskAside(fork: false, submission with { WalkthroughTopic = concept.Name, ReviewConceptId = concept.Id }));
 			return CommandResult.Success();
 		} catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) {
 			return CommandResult.Failure(ex.Message);
@@ -139,5 +141,7 @@ public sealed partial class HostCore {
 
 	internal sealed record ReviewOrderMessage(string Order);
 
-	internal sealed record WalkThroughConceptArgs(int Chapter, string Concept);
+	internal sealed record WalkThroughConceptArgs(int Chapter, string Concept) {
+		public string? ConceptId { get; init; }
+	}
 }

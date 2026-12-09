@@ -91,8 +91,11 @@ public static partial class CoreCommands {
 			OnTimeout = OperationSeverity.ActionFailed,
 			Category = "Review",
 			Description = "Ask the session's agent, in a side conversation, for a walkthrough of a concept a chapter builds on.",
-			ArgsSchemaJson = "{\"chapter\":{\"type\":\"integer\",\"description\":\"The chapter's id in the review's plan\"},"
-				+ "\"concept\":{\"type\":\"string\",\"description\":\"The concept's name as the chapter lists it\"}}",
+			ArgsSchemaJson = """
+				{"chapter":{"type":"integer","description":"The chapter's id in the review's plan"},
+				 "concept":{"type":"string","description":"The concept's name as the chapter lists it"},
+				 "conceptId":{"type":"string","description":"When supplied, require this exact concept row from the plan"}}
+				""",
 			ShowInPalette = false,
 		});
 	}

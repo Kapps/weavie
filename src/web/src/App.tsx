@@ -1758,8 +1758,9 @@ export default function App(): JSX.Element {
         );
         editor.openAgentTab(context.session, kind, path, "navigation");
       }),
-      registerScriptCommands((session, path) =>
-        editor.openAgentTab(session, "script", path, "navigation"),
+      registerScriptCommands(
+        (session, path) => editor.openAgentTab(session, "script", path, "navigation"),
+        (session, path) => editor.openFile(session, path, undefined),
       ),
       registerCommand(CommandIds.toggleAgentToolOutput, toggleAgentToolOutput),
       registerCommand(CommandIds.viewAgentImage, (_args, { session }) => viewAgentImage(session)),
@@ -2279,7 +2280,7 @@ export default function App(): JSX.Element {
                 `Opening PR #${target.number}…`,
                 openPrToastKey(session, target.number),
               );
-              // The host resolves the PR's branch refs by number, then checks it out in that session's repo.
+              // The host resolves the PR's branch refs by number, then checks it out in the repo the reference names.
               openPullRequestIn(session, target);
             }}
             onCancel={openPrPrompt.close}

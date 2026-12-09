@@ -26,6 +26,7 @@ const detail = (runs: ScriptRun[]): ScriptDetail => ({
   failure: null,
   runs,
   keptRuns: 10,
+  library: null,
 });
 
 describe("script format", () => {

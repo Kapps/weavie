@@ -117,6 +117,7 @@ export const CommandIds = {
   stopScript: "weavie.script.stop",
   showScripts: "weavie.script.show",
   openScript: "weavie.script.open",
+  showScriptLibrary: "weavie.script.library",
   previousAgentFinding: "weavie.agent.previousFinding",
   nextAgentFinding: "weavie.agent.nextFinding",
   focusAgentFinding: "weavie.agent.focusFinding",

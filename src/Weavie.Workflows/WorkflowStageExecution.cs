@@ -31,6 +31,8 @@ public sealed class WorkflowStageExecution {
 	public string Compose(bool continues) => _runner.StageBlock(this, continues);
 	/// <summary>Pauses this visit if its conversation ends while the visit is still current.</summary>
 	public void ConversationEnded(string reason) => _runner.ConversationEnded(this, reason);
+	/// <summary>Pauses this visit when a turn nobody can reply to ended with its stage still open; <paramref name="reply"/> is what the agent last said.</summary>
+	public void TurnEnded(string reply) => _runner.TurnEnded(this, reply);
 }
 
 /// <summary>A tool call's exact execution and completion round.</summary>

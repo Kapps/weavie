@@ -18,7 +18,7 @@ internal sealed partial class FakeAcpAgent {
 		var tool = new JsonObject {
 			["toolCallId"] = id,
 			["title"] = plan ? "Implement this plan?" : "Protected operation",
-			["kind"] = plan ? "switch_mode" : edit ? "edit" : "execute",
+			["kind"] = plan || scenario == "switch-mode" ? "switch_mode" : edit ? "edit" : "execute",
 			["status"] = "pending",
 			["rawInput"] = plan ? new JsonObject { ["plan"] = FullPlanMarkdown } : JsonValue.Create("protected input"),
 		};

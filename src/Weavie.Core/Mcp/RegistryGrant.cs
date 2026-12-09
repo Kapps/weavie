@@ -42,6 +42,9 @@ public abstract class RegistryGrant : IAsyncDisposable {
 	/// <summary>Whether this caller may hold a WebSocket open, which also receives the editor's notifications.</summary>
 	internal abstract bool Connects { get; }
 
+	/// <summary>Whether this caller may consult another agent; one running headless for another agent's session may not.</summary>
+	internal abstract bool Consults { get; }
+
 	/// <summary>Whether revoking this credential waits for the calls it admitted to finish.</summary>
 	private protected abstract bool DrainsOnRevoke { get; }
 

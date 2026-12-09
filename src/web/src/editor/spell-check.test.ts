@@ -1,12 +1,23 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-const bridge = vi.hoisted(() => ({ request: vi.fn(), changed: () => {} }));
+const bridge = vi.hoisted(() => ({
+  request: vi.fn(),
+  phase: "online",
+  phaseChanged: (_backendId: string, _phase: string): void => {},
+}));
 const options = vi.hoisted(() => ({ locale: "fr", changed: () => {} }));
 const tokenization = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock("./spell-tokens", () => ({
   createSpellingTokens: () => ({ read: tokenization.load, dispose: () => {} }),
 }));
-vi.mock("../bridge", () => ({ registerSessionFeature: () => () => {} }));
+vi.mock("../bridge", () => ({
+  registerSessionFeature: () => () => {},
+  backendPhase: () => bridge.phase,
+  onBackendPhase: (listener: (backendId: string, phase: string) => void) => {
+    bridge.phaseChanged = listener;
+    return () => {};
+  },
+}));
 vi.mock("../editor-options", () => ({
   currentEditorOptions: () => ({ spellCheck: true, spellCheckLocale: options.locale }),
   onEditorOptionsChanged: (handler: () => void) => {
@@ -18,7 +29,10 @@ vi.mock("../commands/registry", () => ({ findCommand: () => ({ keys: ["ctrl+shif
 vi.mock("../notify/notify", () => ({ notify: vi.fn() }));
 vi.mock("./session-uri-owner", () => ({
   SESSION_FILE_SCHEME: "session",
-  sessionForUri: () => ({ feature: () => ({ request: bridge.request }) }),
+  sessionForUri: () => ({
+    connection: { id: "remote:devbox" },
+    feature: () => ({ request: bridge.request }),
+  }),
 }));
 vi.mock("./monaco-setup", () => ({
   monaco: {
@@ -43,6 +57,7 @@ import { createSpellCheck } from "./spell-check";
 function fixture(text: string) {
   vi.useFakeTimers();
   bridge.request.mockReset();
+  bridge.phase = "online";
   tokenization.load.mockReset().mockResolvedValue([]);
   const set = vi.fn();
   const clear = vi.fn();
@@ -240,5 +255,41 @@ it("keeps markers without an error when the language server cancels its token re
     "Spell check failed: Error: boom",
     "spell-check",
   );
+  spelling.dispose();
+});
+
+const setPhase = (phase: string, backendId = "remote:devbox"): void => {
+  bridge.phase = phase;
+  bridge.phaseChanged(backendId, phase);
+};
+
+it("shows no error for a check the dropped link fails, however the failure is worded", async () => {
+  const { spelling, set, scroll } = fixture("teh");
+  vi.mocked(notify).mockClear();
+  bridge.request.mockImplementationOnce(() => {
+    setPhase("reconnecting");
+    return Promise.reject(new Error("devbox is not connected."));
+  });
+  await vi.advanceTimersByTimeAsync(100);
+  scroll();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(notify).not.toHaveBeenCalled();
+  expect(set).not.toHaveBeenCalled();
+  expect(tokenization.load).toHaveBeenCalledOnce();
+  spelling.dispose();
+});
+
+it("checks again when its own backend comes back online", async () => {
+  const { spelling, set } = fixture("teh");
+  bridge.phase = "reconnecting";
+  await vi.advanceTimersByTimeAsync(100);
+  bridge.request.mockResolvedValue([{ line: 1, offset: 0, word: "teh" }]);
+  setPhase("online", "remote:other");
+  await vi.advanceTimersByTimeAsync(100);
+  expect(bridge.request).not.toHaveBeenCalled();
+  bridge.phase = "reconnecting";
+  setPhase("online");
+  await vi.advanceTimersByTimeAsync(100);
+  expect(set).toHaveBeenCalledOnce();
   spelling.dispose();
 });

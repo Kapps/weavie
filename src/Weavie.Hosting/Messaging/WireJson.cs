@@ -64,6 +64,7 @@ internal sealed record EmptyPayload {
 [JsonSerializable(typeof(ScriptListMessage))]
 [JsonSerializable(typeof(ScriptIdMessage))]
 [JsonSerializable(typeof(ScriptDetail))]
+[JsonSerializable(typeof(ScriptLibraryListMessage))]
 [JsonSerializable(typeof(NewSessionRequest))]
 [JsonSerializable(typeof(HandoffRequest))]
 [JsonSerializable(typeof(HandoffReply))]

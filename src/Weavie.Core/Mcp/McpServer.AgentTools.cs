@@ -54,9 +54,7 @@ public sealed partial class McpServer {
 		string model = outcome.ModelId.Length > 0 ? outcome.ModelId : "default model";
 		await (outcome switch {
 			AgentConsultSuccess success => SendToolTextAsync(responder, idRaw,
-				$"{provider} ({model}) replied:\n\n{success.Reply}"
-					+ (success.Denied.Count > 0 ? $"\n\n(Weavie denied: {string.Join("; ", success.Denied)})" : string.Empty),
-				ct),
+				$"{provider} ({model}) replied:\n\n{AgentConsultSuccess.WithDenied(success.Reply, success.Denied)}", ct),
 			AgentConsultFailure failure => SendToolErrorAsync(responder, idRaw, failure.Detail, ct),
 			_ => throw new InvalidOperationException($"Unknown consult outcome {outcome.GetType().Name}."),
 		}).ConfigureAwait(false);

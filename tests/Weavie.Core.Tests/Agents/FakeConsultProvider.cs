@@ -53,6 +53,8 @@ internal sealed class FakeConsultProvider(string id) : IAgentConsultProvider {
 
 	public Task<AgentConsultOutcome> ConsultAsync(AgentConsultRequest request, CancellationToken ct) => Consult(request, ct);
 
+	public Task<IHeadlessAgentConversation> OpenHeadlessAsync(AgentHeadlessOpening opening, CancellationToken ct) => throw new NotSupportedException();
+
 	public void ClearConversation(string workspace) => throw new NotSupportedException();
 
 	public IReadOnlyList<AgentTranscriptEntry> ReadTranscript(string workspace) => throw new NotSupportedException();

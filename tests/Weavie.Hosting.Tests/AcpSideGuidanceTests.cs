@@ -183,6 +183,22 @@ public sealed class AcpSideGuidanceTests {
 			instructions.GetProperty("resource").GetProperty("text").GetString(), StringComparison.Ordinal);
 	}
 
+	[Fact]
+	public async Task APaneAgentsFirstPromptListsTheScriptLibrary() {
+		await using var fixture = AcpAgentSessionFixture.CreateWithEmbeddedContext(true);
+		string entry = Path.Combine(fixture.PersonalScriptsFolder, "watch-pr");
+		Directory.CreateDirectory(entry);
+		File.WriteAllText(Path.Combine(entry, "SCRIPT.md"), "---\ndescription: Watch a PR.\nrun: r\ninterval: 60\ntimeLimitSeconds: 30\n---\n");
+		await fixture.StartAsync();
+		await fixture.TurnAsync("hello", 1);
+
+		var instructions = Assert.Single(AcpPromptAssertions.Blocks(Assert.Single(AcpPromptAssertions.Read(fixture))),
+			block => block.GetProperty("type").GetString() == "resource"
+				&& block.GetProperty("resource").GetProperty("uri").GetString() == "weavie://instructions");
+		Assert.Contains("## Script library\n", instructions.GetProperty("resource").GetProperty("text").GetString(), StringComparison.Ordinal);
+		Assert.Contains("\n- watch-pr: Watch a PR.\n", instructions.GetProperty("resource").GetProperty("text").GetString(), StringComparison.Ordinal);
+	}
+
 	private static bool HasGenericGuidance(JsonElement request) => AcpPromptAssertions.Blocks(request)
 		.Any(block => block.GetProperty("type").GetString() == "resource"
 			&& block.GetProperty("resource").GetProperty("uri").GetString() == "weavie://instructions");

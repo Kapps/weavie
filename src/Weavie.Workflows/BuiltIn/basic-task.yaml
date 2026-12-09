@@ -130,5 +130,8 @@ stages:
   - id: watch
     run:
       prompt: >
-        Watch the checks on {{draft-pr.pr}} and fix each failure at its cause until all are green. Leave
-        it a draft and do not merge it.
+        Watch {{draft-pr.pr}} with an armed script, not by polling it yourself. Arm the script library's
+        `watch-pr` entry; if there is none, write that script, arm it, and save it as `watch-pr`. The
+        script wakes you for each failed check, for each new comment, and once every check has passed.
+        Fix each failure at its cause. Tell the user about each comment, with the response you propose.
+        Finish when all checks are green. Leave it a draft and do not merge it.

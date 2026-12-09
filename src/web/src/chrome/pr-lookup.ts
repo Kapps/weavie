@@ -17,7 +17,7 @@ export type PrLookup =
   | { status: "failed"; message: string };
 
 /**
- * The lookup for `query` in `session`'s repo: a debounced forge-side search, or a #N / URL resolved by number.
+ * The lookup for `query` asked of `session`: a debounced forge-side search of its repo, or a #N / URL resolved by number.
  * Every query change cancels the request before it, so only the latest one lands, whichever mode it ran in; a
  * cancelled or closed prompt's request leaves nothing pending.
  */

@@ -21,7 +21,8 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
   which a `fresh` stage keeps for the run and `{ reuse: <stage> }` continues
   ([workflow-context-reuse](workflow-context-reuse/brief.md)).
   A stage's `agent` selects its model and options on the session's provider before prompting; a stage's `role` does
-  the same with the agent the user saved for that role and provider. Stage results and user questions return to main. See
+  the same with the agent the user saved for that role and provider. A `fresh` stage whose agent is on another
+  provider runs there with no card. Stage results and user questions return to main. See
   [workflow-agent-selection.md](workflow-agent-selection.md), [workflow-roles](workflow-roles/design.md), and
   [conversation-layer.md](conversation-layer.md).
 - **Runs** — a session-owned run persisted per worktree; started by `weavie.workflow.run` or `weavie.session.new`
@@ -42,7 +43,7 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
   decision provider, at Start if not before, and started with the prompt and its images. See
   [new-session-workflow-picker/design.md](new-session-workflow-picker/design.md).
 
-Not built yet: `check`, another provider's steps, child runs (`workflow`, `in`, `wait`, milestones), a stage that runs
+Not built yet: `check`, child runs (`workflow`, `in`, `wait`, milestones), a stage that runs
 in its own session, run history, suggestions, and model overrides on decisions.
 
 ## Purpose
@@ -261,6 +262,9 @@ history. `fresh` is for deliberate independence (a reviewer that must not inheri
   pauses the run; Resume restores it after an agent restart or reload. One that can't be continued is replaced by a
   new one, with a line in main's transcript, except a stage with `stages` whose stages already used it: the run pauses
   naming what was lost, and Resume continues in a new one. Terminal Claude refuses both contexts.
+- A `fresh` step whose agent is on another provider runs with no card, on a process per turn, and a turn that leaves
+  the stage open pauses the run. See
+  [a stage on another provider](workflow-agent-selection.md#a-stage-on-another-provider).
 - All three share the worktree; files are never forked.
 
 #### Choosing context
@@ -368,7 +372,7 @@ interviewing you. Weavie does nothing on turn end. There are no stage kinds.
 Waiting on external events (PR comments, CI) is the agent's job, through its own background tasks, monitors, or
 scheduled wakeups, or through a script it arms (`armScript`, see [armed scripts](../concepts/armed-scripts.md)) that
 polls with no model and wakes it only when something changes. The session's existing `Waiting` status distinguishes "idle with background work pending" from idle,
-and the run shows it as *watching in background*. Unloading a session with a waiting run confirms first; a dead agent
+and the run shows it as *watching in background*; an idle session with a live armed script shows the same. Unloading a session with a waiting run confirms first; a dead agent
 process marks the run stalled. Workflow-declared event triggers are deferred.
 
 ## Completing a stage
@@ -510,7 +514,7 @@ Run state is distinct from session status: an idle session is not a finished tas
 | `running` | a stage is open and the agent is working |
 | `waiting-on-user` | a stage is open and the agent is idle |
 | `needs-answer` | a decision waits for the user's answer |
-| `watching` | a stage is open and the session is `Waiting` on background work or the run's next turn |
+| `watching` | a stage is open and the session is `Waiting` on background work or the run's next turn, or idle with a live armed script |
 | `waiting-on-children` | a `workflow` stage awaits its `wait` condition |
 | `paused` | `workflow.maxStageAttempts` or `failStage` needs the user |
 | `stalled` | the agent process ended with a stage open |

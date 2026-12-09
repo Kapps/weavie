@@ -96,7 +96,10 @@ it drops the session and keeps the folder.
   that has no session here.
 - A repo joins the workspace once a session's worktree exists in it and leaves with its last session, so a
   refused start configures nothing.
-- Fork, Open PR, and `base: "source"` stay in the source session's repo.
+- Fork and `base: "source"` stay in the source session's repo. So does Open PR, except for a pasted URL of
+  another repository: that opens in the workspace's repo whose `origin` it names (a session's, a remembered
+  one, or the home folder's) and is refused when there is none. When several repos share that `origin`, the
+  first in session order is used.
 - A slot's id is the digest of its worktree path, so two repos with the same branch name are two sessions with
   two addresses. The session on a branch is the one on the worktree git has that branch checked out in, never
   a match on an id or a label.
@@ -134,7 +137,9 @@ through that repository's git, so what a repository ignores stays out of it.
 
 - the same branch name in two repos gives two sessions with distinct addresses;
 - setup command, teardown command, test profile, and auto-config come from the session's repo;
-- pull request status and Open PR use the session's repo's origin;
+- pull request status, and Open PR by number, use the session's repo's origin;
+- a pull request URL of another of the workspace's repos opens there, whether that repo has a session or is only
+  remembered and whether or not the source session's repo has a GitHub origin; one of an unknown repo is refused;
 - a restart restores a session in another repo and lists none of that repo's other worktrees;
 - deleting a session in another repo removes that repo's worktree;
 - a plain home folder hosts a session in a repository beneath it;

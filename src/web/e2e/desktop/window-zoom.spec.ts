@@ -9,7 +9,8 @@ test("welcome and workspace zoom the WebView and share its saved level", async (
   const embeddedPreview = Promise.withResolvers<void>();
   const resetPreview = Promise.withResolvers<void>();
   const server = createServer((req, res) => {
-    if (req.url === "/preview-focused") embeddedPreview.resolve();
+    if (req.url?.startsWith("/step/")) console.log(decodeURIComponent(req.url.slice(6)));
+    else if (req.url === "/preview-focused") embeddedPreview.resolve();
     else if (req.url === "/preview-zoomed") resetPreview.resolve();
     else finished.resolve(decodeURIComponent(req.url!.slice(1)));
     res.writeHead(200, { "Access-Control-Allow-Origin": "*" }).end();
@@ -22,8 +23,12 @@ test("welcome and workspace zoom the WebView and share its saved level", async (
       () => `
       if (self === top) addEventListener('load', async () => {
         const finish = message => fetch(${JSON.stringify(origin)} + '/' + encodeURIComponent(message));
+        const step = label => fetch(${JSON.stringify(origin)} + '/step/' +
+          encodeURIComponent(location.pathname + ' ' + label + ' at ' + innerWidth + ' CSS px'));
+        addEventListener('resize', () => step('resize'));
         const until = async test => { while (!test()) await new Promise(resolve => setTimeout(resolve, 20)); };
         const press = key => {
+          void step('press ' + key);
           const mac = /Mac/.test(navigator.platform);
           const event = new KeyboardEvent('keydown', { key, ctrlKey: !mac, metaKey: mac, bubbles: true, cancelable: true });
           if (document.dispatchEvent(event)) throw Error('Unhandled zoom shortcut ' + key);
@@ -57,6 +62,7 @@ test("welcome and workspace zoom the WebView and share its saved level", async (
             document.body.append(frame);
             await loaded;
             frame.contentDocument.querySelector('input').focus();
+            await step('preview focus ' + (document.activeElement === frame));
             await finish('preview-focused');
             await until(() => innerWidth < normal - 3);
             await finish('preview-zoomed');
@@ -74,7 +80,8 @@ test("welcome and workspace zoom the WebView and share its saved level", async (
         "-Command",
         `$shell = New-Object -ComObject WScript.Shell
          if (-not $shell.AppActivate(${app.pid})) { throw 'Could not focus Weavie' }
-         $shell.SendKeys('${keys}')`,
+         Add-Type -AssemblyName System.Windows.Forms
+         [System.Windows.Forms.SendKeys]::SendWait('${keys}')`,
       ]);
     };
     if (process.platform === "win32") {

@@ -28,20 +28,28 @@ internal static class WebViewZoom {
 			}
 		};
 
-		// WebView2's built-in Ctrl+0 restores the last programmatic factor. Send it to the page's binding
-		// resolver even with focus in a preview frame, after WebView2 releases its synchronous key handler.
+		// Accelerators target the focused frame. Resolve window zoom through the app document even when
+		// typing inside a preview. WebView2 releases its synchronous key handler before script can run.
 		view.KeyDown += (_, e) => {
-			if (e.Modifiers == Keys.Control && e.KeyCode is Keys.D0 or Keys.NumPad0) {
-				e.Handled = true;
-				view.BeginInvoke(async () => {
-					try {
-						await view.ExecuteScriptAsync(
-							"(document.activeElement ?? document).dispatchEvent(new KeyboardEvent('keydown',{key:'0',ctrlKey:true,bubbles:true,cancelable:true}))");
-					} catch (Exception ex) {
-						WinUiFailure.Report(ex);
-					}
-				});
-			}
+			if (!e.Control || e.Alt) return;
+			string? key = e.KeyCode switch {
+				Keys.Oemplus => e.Shift ? "+" : "=",
+				Keys.Add => "+",
+				Keys.OemMinus or Keys.Subtract when !e.Shift => "-",
+				Keys.D0 or Keys.NumPad0 when !e.Shift => "0",
+				_ => null,
+			};
+			if (key is null) return;
+			e.Handled = true;
+			string shift = e.Shift ? "true" : "false";
+			view.BeginInvoke(async () => {
+				try {
+					await view.ExecuteScriptAsync(
+						$"(document.activeElement ?? document).dispatchEvent(new KeyboardEvent('keydown',{{key:'{key}',ctrlKey:true,shiftKey:{shift},bubbles:true,cancelable:true}}))");
+				} catch (Exception ex) {
+					WinUiFailure.Report(ex);
+				}
+			});
 		};
 	}
 }

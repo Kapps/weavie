@@ -555,7 +555,7 @@ decisions are in [workflow-run-rail](workflow-run-rail/design.md); the behaviors
   what it came to (the first line of its completion summary, skipped, or why it paused) and how long it took, nested
   under the groups and task lists holding it. The turns Weavie sends are never drawn as prompts, and a stage in its own
   conversation is drawn after its row instead of as a card. A finished stage folds to its row once a later stage
-  starts, unless the reader is scrolled away from the bottom; clicking opens it on a grey panel.
+  starts, unless the reader is scrolled away from the bottom; clicking opens it in a frame.
   `agent.foldWorkflowStages` turns folding off. Rewind and `/clear` cut the conversation, never the run, whose rows are
   recorded again after the cut.
 - **Agent pane header** — a bar of a block per stage with work (a task list's tasks as smaller blocks), coloured done,

@@ -1,6 +1,11 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
+import {
+  createAcpSession,
+  openRoleMenu,
+  pickControlRow,
+  submitAcpDraft,
+} from "../harness/acp-session";
 import { activeSessionSlot, expectRevealed, waitForSessionSwitch } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
@@ -10,7 +15,13 @@ import { sessionWorktrees } from "../harness/git-workspace";
 test("new ACP session initializes and accepts its first prompt @cross", async ({ page }) => {
   const surface = await createAcpSession(page, "acp-first-turn");
   await expect(surface.getByRole("button", { name: "Model Alpha" })).toBeVisible();
-  await expect(surface.getByRole("button", { name: "Mode Default" })).toBeVisible();
+  // Only what differs from the session's start shows beside the model; the menu lists every control.
+  await expect(surface.locator(".agent-status-axis")).toHaveCount(1);
+  const menu = await openRoleMenu(surface);
+  await expect(
+    menu.locator(".control-menu-option").filter({ has: page.getByText("Mode", { exact: true }) }),
+  ).toContainText("Default");
+  await page.keyboard.press("Escape");
 
   const composer = surface.locator("[data-agent-composer] textarea");
   await composer.click();
@@ -214,15 +225,14 @@ for (const switchDuringStartup of [false, true]) {
       "one\ntwo\nthree\nfour\nfive\nsix\nnew\n",
     );
 
-    await surface.getByRole("button", { name: "Model Alpha" }).click();
+    await pickControlRow(surface, "Model");
     await surface.getByRole("option", { name: "Beta" }).click();
-    await expect(surface.getByRole("button", { name: "Model Beta" })).toBeVisible();
+    await expect(surface.getByRole("button", { name: /^Model Beta/ })).toBeVisible();
 
-    await surface.getByRole("button", { name: "Fast Off" }).click();
-    await surface.getByRole("option", { name: "On" }).click();
+    await pickControlRow(surface, "Fast");
     await expect(surface.getByRole("button", { name: "Fast On" })).toBeVisible();
 
-    await surface.getByRole("button", { name: "Mode Default" }).click();
+    await pickControlRow(surface, "Mode");
     await surface.getByRole("option", { name: "Plan" }).click();
     await expect(surface.getByRole("button", { name: "Mode Plan" })).toBeVisible();
 

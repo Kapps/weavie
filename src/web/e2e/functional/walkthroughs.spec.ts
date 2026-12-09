@@ -198,6 +198,8 @@ test("selecting text in a walkthrough asks a side question answered under it", a
   await expect(question.locator(".agent-card-head")).toContainText("Why random?");
   await expect(question.locator(".walkthrough-quote")).toHaveText("random ticket");
   await expect(question).toContainText("echo: Why random?");
+  // The card grows by its Reply row when the turn ends; measure it settled, or a resize lands on a taller body.
+  await expect(question.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
   const reply = question.locator(".agent-card");
   const before = (await reply.boundingBox())!;
   const column = (await page_.locator(".walkthrough-stop").first().boundingBox())!;

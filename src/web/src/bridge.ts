@@ -582,8 +582,14 @@ export async function invokeClientCommandOnHost(id: string, args: unknown): Prom
   }
 }
 
-/** The branches a session can open in `repo` (null for the workspace's home folder). */
-export function requestBranches(backendId: string, repo: string | null): Promise<string[]> {
+/** What a session can open in a repo: its own folder, with the branch checked out there, and its branches. */
+export interface BranchChoices {
+  branches: string[];
+  folder: { path: string; branch: string | null };
+}
+
+/** What a session can open in `repo` (null for the workspace's home folder). */
+export function requestBranches(backendId: string, repo: string | null): Promise<BranchChoices> {
   const connection = hostConnection(backendId);
   return connection === undefined
     ? Promise.reject(new Error("The host is not connected."))

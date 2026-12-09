@@ -76,6 +76,11 @@ export function mockCommand(
   return { ...info, description: "", aliases: [], showInPalette: false };
 }
 
+/** The host's answer to what a session can open in the mock workspace, with its own folder on no branch. */
+export function mockBranches(branches: string[]) {
+  return { branches, folder: { path: "/workspace", branch: null } };
+}
+
 /** The command the Sessions surface invokes to create a session. */
 export const NEW_SESSION_COMMAND = mockCommand({
   id: CommandIds.newSession,

@@ -953,6 +953,7 @@ export default function App(): JSX.Element {
       branch?: string;
       base: "source" | "main";
       existing: boolean;
+      folder?: boolean;
       prompt?: string;
       attachments?: { id: string; mime: string; dataB64: string }[];
       workflow?: string;
@@ -2181,6 +2182,7 @@ export default function App(): JSX.Element {
                 branch: seed.branch,
                 base: seed.base,
                 existing: seed.existing,
+                folder: seed.folder,
                 prompt: seed.prompt,
                 attachments: seed.attachments,
                 ...(seed.workflow === null ? {} : { workflow: seed.workflow, roles: seed.roles }),

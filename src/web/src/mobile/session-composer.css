@@ -160,6 +160,12 @@
   padding-top: 16px;
 }
 
+/* Its card is the last thing in the dialog, so the list opens upward. */
+.session-open-branch .session-prompt-suggestions {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
 .session-composer-options .session-composer-submit {
   grid-column: -2;
   grid-row: 1;

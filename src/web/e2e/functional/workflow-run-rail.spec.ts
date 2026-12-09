@@ -238,6 +238,9 @@ stages:
     // A long reply can pin the reader at its start. Finished stages fold when the reader returns to the bottom.
     await surface.locator(".agent-transcript-scroller").press("End");
     await expect(draft).toHaveAttribute("data-rail-state", "folded");
+    // Flake 2026-12-09 04:06 UTC, https://github.com/Kapps/weavie/actions/runs/48222829942 — polish stayed open: the
+    // short pane pinned polish's reply at its start line before ship began, and any pin held folds. Fix: only a reader
+    // who scrolled away holds folds (AgentPaneScroll).
     await expect(polish).toHaveAttribute("data-rail-state", "folded");
 
     await draft.scrollIntoViewIfNeeded();

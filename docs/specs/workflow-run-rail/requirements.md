@@ -139,8 +139,8 @@ user message in main during it, a reused conversation split across two visits, a
   group's latest decision shows one.
 - R5.10 A finished stage folds when a later stage's turn opens, not when it completes. A decision folds once a stage
   of its run has started after it.
-- R5.11 Folds are applied only while the pane follows the bottom. A reader who has scrolled up sees no change until
-  they return to the bottom.
+- R5.11 Folds are applied unless the reader has scrolled up: such a reader sees no change until they return to the
+  bottom. A reply the pane itself holds at its start line does not hold folds.
 - R5.12 One folded stage or decision is open at a time. Opening one folds the other; the groups holding it stay open.
 - R5.13 A click that opens or folds rows keeps the clicked row at its place on screen.
 - R5.14 While a framed stage's head is above the pane's top and its last row still reaches below it, the head is held

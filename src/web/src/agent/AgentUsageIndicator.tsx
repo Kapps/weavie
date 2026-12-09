@@ -35,9 +35,9 @@ export function AgentUsageIndicator(props: { session: ClientSession | null }): J
       <button
         type="button"
         class="ui-link-button agent-status-segment agent-status-usage"
+        aria-description="Inspect session tokens and estimated API cost"
         aria-label={[
-          "Session usage",
-          used() === null ? "" : `Context window ${used()}% used`,
+          used() === null ? "Session usage" : `Context window ${used()}% used`,
           quotaLabel(),
         ]
           .filter(Boolean)

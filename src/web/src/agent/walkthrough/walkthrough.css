@@ -189,7 +189,7 @@
 
 /* A question, under the text it was asked about. */
 .walkthrough-question {
-  max-width: 80ch;
+  --inline-reply-auto-height: 60cqh;
   margin: 6px 0 10px;
 }
 

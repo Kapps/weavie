@@ -15,8 +15,8 @@ export function WalkthroughQuestion(props: {
     <div class="walkthrough-question" data-walkthrough-question={entry().conversationId}>
       <AsideEntry
         entry={entry()}
-        label={entry().summary ?? "Question"}
-        before={
+        question={entry().summary ?? "Question"}
+        quote={
           <>
             <Show when={props.placed.moved}>
               <p class="anchor-moved">Asked about text that has since changed</p>

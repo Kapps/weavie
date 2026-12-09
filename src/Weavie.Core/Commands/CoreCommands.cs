@@ -232,6 +232,9 @@ public static partial class CoreCommands {
 	/// <summary>Collapses or expands the inline reply named by <c>id</c>, else the card last pressed, else the one in view nearest the cursor (web-handled).</summary>
 	public const string ToggleInlineReply = "weavie.agent.toggleInlineReply";
 
+	/// <summary>Focuses the height control for an inline reply in an editor or walkthrough.</summary>
+	public const string ResizeInlineReply = "weavie.agent.resizeInlineReply";
+
 	/// <summary>Opens the follow-up box of the inline reply named by <c>id</c>, else the card last pressed, else the one in view nearest the cursor (web-handled).</summary>
 	public const string ReplyToInlineReply = "weavie.agent.replyToInlineReply";
 
@@ -1501,6 +1504,15 @@ public static partial class CoreCommands {
 			Description = "Remove every agent reply shown under an editor selection in this session; the replies stay in the agent pane.",
 			Aliases = ["clear inline replies", "close inline replies", "hide inline replies"],
 			When = "agentInlineReplies",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = ResizeInlineReply,
+			Title = "Resize Inline Reply",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Focus the last selected inline reply’s bottom handle to change its height with the up and down arrows.",
+			When = "agentResizableReplyOwned",
 		});
 
 		foreach (var (id, title, description, aliases) in new (string, string, string, string[])[] {

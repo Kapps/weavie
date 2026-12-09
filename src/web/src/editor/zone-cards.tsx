@@ -7,8 +7,6 @@ import { render } from "solid-js/web";
 import { monaco } from "./monaco-setup";
 import "./zone-cards.css";
 
-const CARD_MAX_WIDTH = 760;
-
 export interface ZoneCard<T> {
   key: string;
   afterLine: number;
@@ -179,7 +177,7 @@ export function createZoneCards<T>(
                 top: `${slot.top()}px`,
                 visibility: Number.isFinite(slot.top()) ? "visible" : "hidden",
                 left: `${layout().contentLeft + inset}px`,
-                width: `${Math.max(0, Math.min(CARD_MAX_WIDTH, layout().contentWidth - layout().verticalScrollbarWidth - 2 * inset))}px`,
+                width: `${Math.max(0, layout().contentWidth - layout().verticalScrollbarWidth - 2 * inset)}px`,
               }}
             >
               {renderCard(slot.data)}

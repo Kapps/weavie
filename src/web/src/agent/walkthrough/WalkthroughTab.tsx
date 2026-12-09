@@ -226,21 +226,13 @@ function Page(props: {
     <div class="walkthrough-page" ref={root} onFocusIn={own} onPointerDown={own}>
       <div class="walkthrough-column">
         <h1 class="walkthrough-title">{props.title}</h1>
-        <Prose
-          session={props.session}
-          place="problem"
-          content={props.walkthrough.problem}
-          after={cardsAt("problem")}
-        />
+        <Prose session={props.session} place="problem" content={props.walkthrough.problem} />
+        {cardsAt("problem")}
         <div class="walkthrough-gist">
           <div class="ui-section-label">The short version</div>
-          <Prose
-            session={props.session}
-            place="gist"
-            content={props.walkthrough.gist}
-            after={cardsAt("gist")}
-          />
+          <Prose session={props.session} place="gist" content={props.walkthrough.gist} />
         </div>
+        {cardsAt("gist")}
         <Show when={props.walkthrough.example}>
           {(example) => <p class="walkthrough-example">{example()}</p>}
         </Show>
@@ -275,15 +267,9 @@ function Page(props: {
           )}
         </For>
         <Show when={props.walkthrough.closing}>
-          {(closing) => (
-            <Prose
-              session={props.session}
-              place="closing"
-              content={closing()}
-              after={cardsAt("closing")}
-            />
-          )}
+          {(closing) => <Prose session={props.session} place="closing" content={closing()} />}
         </Show>
+        {cardsAt("closing")}
         {cardsAt("end")}
       </div>
       <WalkthroughStrip stops={stops()} current={current()} read={props.view().read} go={go} />

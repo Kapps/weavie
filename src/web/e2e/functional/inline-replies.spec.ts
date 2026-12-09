@@ -5,6 +5,7 @@ import { createAcpSession, setFakeAcpMode, submitAcpDraft } from "../harness/acp
 import { clickIntoEditor, openFile, pressDocumentStart, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
+import { expectFullCodeWidth } from "../harness/inline-reply-layout";
 import { workflowTool } from "../harness/workflows";
 
 async function askAboutLine(page: Page, line: number, question: string): Promise<void> {
@@ -26,6 +27,7 @@ const askAboutFirstLine = (page: Page, question: string) => askAboutLine(page, 1
 test("a comment sent from an editor selection is answered under that selection", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 2400, height: 900 });
   const surface = await createAcpSession(page, "inline-reply");
   await openFile(page, "notes.txt");
   await askAboutFirstLine(page, "why this line");
@@ -44,13 +46,39 @@ test("a comment sent from an editor selection is answered under that selection",
   expect(box.y).toBeGreaterThan(lineTops[0]!);
   expect(lineTops[1]).toBeGreaterThanOrEqual(box.y + box.height);
 
-  // A long reply scrolls inside the card, which never outgrows the editor.
+  // An unsized reply starts scrolling at the editor-relative limit.
   const editorHeight = (await page.locator(".monaco-editor").first().boundingBox())!.height;
   expect(
     await card
       .locator(".inline-reply-body")
       .evaluate((element) => Number.parseFloat(getComputedStyle(element).maxHeight)),
   ).toBeCloseTo(editorHeight * 0.6, 0);
+
+  expect(box.width).toBeGreaterThan(760);
+  await expectFullCodeWidth(card);
+  const handle = card.getByRole("button", { name: "Resize Inline Reply" });
+  const body = card.locator(".inline-reply-body");
+  const height = () => body.evaluate((element) => element.clientHeight);
+  const initial = await height();
+  const grip = (await handle.boundingBox())!;
+  const x = grip.x + grip.width / 2;
+  const y = grip.y + grip.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 80, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(height).toBe(initial + 80);
+  await runCommand(page, "Resize Inline Reply");
+  await expect(handle).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(height).toBe(initial + 40);
+  await card.locator(".agent-card-toggle").click();
+  await expect(handle).toBeHidden();
+  await card.locator(".agent-card-toggle").click();
+  await expect.poll(height).toBe(initial + 40);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => (await card.boundingBox())!.width).toBeLessThan(box.width);
+  await expectFullCodeWidth(card);
 
   await card.getByRole("button", { name: "Dismiss Inline Reply", exact: true }).click();
   await expect(card).toHaveCount(0);
@@ -62,6 +90,13 @@ test("a comment sent from an editor selection is answered under that selection",
   await askAboutFirstLine(page, "and once more");
   await expect(card).toHaveCount(2);
   await expect(card.last().locator(".agent-markdown")).toContainText("echo: and once more");
+  const first = card.first().locator(".inline-reply-body");
+  const second = card.last().locator(".inline-reply-body");
+  const secondHeight = await second.evaluate((element) => element.clientHeight);
+  await card.first().getByRole("button", { name: "Resize Inline Reply" }).press("ArrowDown");
+  await expect(first).toHaveAttribute("data-sized", "");
+  await expect(second).not.toHaveAttribute("data-sized", "");
+  expect(await second.evaluate((element) => element.clientHeight)).toBe(secondHeight);
   await runCommand(page, "Dismiss Inline Replies");
   await expect(card).toHaveCount(0);
 });
@@ -292,6 +327,7 @@ test("a reply to a comment sent from the review is there after leaving its tab a
   page,
   weavie,
 }) => {
+  await page.setViewportSize({ width: 2400, height: 900 });
   const surface = await createAcpSession(page, "inline-reply-review-tab");
   const file = join(sessionWorktrees(weavie.workspace)[0]!, "notes.txt");
   await submitAcpDraft(surface, `fs:${file}`);
@@ -306,10 +342,18 @@ test("a reply to a comment sent from the review is there after leaving its tab a
   const card = page.locator("[data-inline-reply]");
   await expect(card.locator(".agent-markdown")).toContainText("echo: why this line");
 
+  expect((await card.boundingBox())!.width).toBeGreaterThan(760);
+  await expectFullCodeWidth(card);
+  const body = card.locator(".inline-reply-body");
+  const height = () => body.evaluate((el) => el.clientHeight);
+  const initial = await height();
+  await card.getByRole("button", { name: "Resize Inline Reply" }).press("ArrowDown");
+  await expect.poll(height).toBe(initial + 40);
   await openFile(page, "hello.ts");
   await expect(card).toHaveCount(0);
   await page.locator(".editor-tab", { hasText: "Review" }).click();
   await expect(card.locator(".agent-markdown")).toContainText("echo: why this line");
+  await expect.poll(height).toBe(initial + 40);
 });
 
 test("a reply is kept across a reload, folded as it was and under its code wherever it moved, until dismissed", async ({

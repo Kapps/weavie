@@ -137,6 +137,7 @@ export const CommandIds = {
   dismissInlineReplies: "weavie.agent.dismissInlineReplies",
   dismissInlineReply: "weavie.agent.dismissInlineReply",
   toggleInlineReply: "weavie.agent.toggleInlineReply",
+  resizeInlineReply: "weavie.agent.resizeInlineReply",
   replyToInlineReply: "weavie.agent.replyToInlineReply",
   readAgentTable: "weavie.agent.readTable",
   showAgentTableSheet: "weavie.agent.showTableSheet",

@@ -470,28 +470,6 @@ describe("HostConnection session ownership", () => {
     expect(host.errors).toEqual([]);
   });
 
-  it("drops traffic buffered for an attempt that failed before its hello", async () => {
-    const primary = address("primary", "one");
-    const host = harness(hello("host-one", [entry("primary", primary)]));
-    await host.connection.connect();
-    let calls = 0;
-    host.connection
-      .session(primary)
-      ?.feature("dummy")
-      .on("changed", () => {
-        calls += 1;
-      });
-
-    host.connection.transportDropped();
-    host.connection.receive(event(primary, "dummy", "changed", {}));
-    host.connection.transportDropped();
-    await host.connection.connect();
-    await Promise.resolve();
-
-    expect(calls).toBe(0);
-    expect(host.errors).toEqual([]);
-  });
-
   it("does not deliver a reconnect hello to a listener removed by its replacement catalog", async () => {
     const primary = address("primary", "one");
     const host = harness(hello("host-one", [entry("primary", primary)]));

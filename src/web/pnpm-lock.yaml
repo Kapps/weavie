@@ -11,7 +11,7 @@ overrides:
 patchedDependencies:
   '@codingame/monaco-vscode-api@36.2.7': cb5734d63dec5dbd5ce066f94aca7b2fb817b649faa27d69b300ddafaec3badb
   '@codingame/monaco-vscode-textmate-service-override@36.2.7': 2564b9c22934016e3b1c8ed3dbdcb88afe5a7a9c9be118b3da76bc9ba80184b5
-  vscode-languageclient@9.0.1: 72ceb954501f298edf16e1371826caddd89d4b5aba5b9d7a27975dc9e8cbc480
+  vscode-languageclient@9.0.1: 5a377b3e441ae6c9dee644a255cab9b4082afb951228301e6ef543d1ca013eeb
 
 importers:
 
@@ -124,7 +124,7 @@ importers:
         version: 8.2.0
       vscode-languageclient:
         specifier: 9.0.1
-        version: 9.0.1(patch_hash=72ceb954501f298edf16e1371826caddd89d4b5aba5b9d7a27975dc9e8cbc480)
+        version: 9.0.1(patch_hash=5a377b3e441ae6c9dee644a255cab9b4082afb951228301e6ef543d1ca013eeb)
     devDependencies:
       '@biomejs/biome':
         specifier: 2.5.2
@@ -3062,7 +3062,7 @@ snapshots:
 
   vscode-jsonrpc@8.2.0: {}
 
-  vscode-languageclient@9.0.1(patch_hash=72ceb954501f298edf16e1371826caddd89d4b5aba5b9d7a27975dc9e8cbc480):
+  vscode-languageclient@9.0.1(patch_hash=5a377b3e441ae6c9dee644a255cab9b4082afb951228301e6ef543d1ca013eeb):
     dependencies:
       minimatch: 5.1.9
       semver: 7.8.4

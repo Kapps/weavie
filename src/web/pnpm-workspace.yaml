@@ -17,8 +17,8 @@
 # Models past the large-file threshold stay unwrapped but honour hidden areas (collapsed review context), and
 # warn that tokenization is off once per model rather than once per editor.
 # The TextMate worker stops tokenizing a model disposed while its first tokenize pass awaits a lazy import.
-# vscode-languageclient converts nested LSP commands through Weavie's exact-client aliases
-# (docs/specs/lsp-over-bridge.md), and a failed initialize rejects start() and nothing else.
+# vscode-languageclient converts nested LSP commands through Weavie's exact-client aliases;
+# see docs/specs/lsp-over-bridge.md.
 allowBuilds:
   '@biomejs/biome': true
   esbuild: true

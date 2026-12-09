@@ -1,5 +1,10 @@
 import * as monaco from "monaco-editor";
-import { type ClientSession, onBackendPhase, registerSessionFeature } from "../bridge";
+import {
+  backendPhase,
+  type ClientSession,
+  onBackendPhase,
+  registerSessionFeature,
+} from "../bridge";
 import { isUnderRoot } from "../editor/fs-path";
 import { SESSION_FILE_SCHEME, sessionForUri, sessionUriHostPath } from "../editor/session-uri";
 import { initEditorServices } from "../editor/vscode-services";
@@ -42,14 +47,12 @@ function hasOpenModel(owner: ClientSession, workspace: string, server: WeavieLsp
     );
 }
 
-function ownerOf(model: monaco.editor.ITextModel): ClientSession | undefined {
-  return model.uri.scheme === SESSION_FILE_SCHEME ? sessionForUri(model.uri) : undefined;
-}
-
 function ensureForModel(model: monaco.editor.ITextModel): void {
-  const owner = ownerOf(model);
-  // The host stops a page's language servers when its link drops, so only config from the current link starts one.
-  if (owner === undefined || !owner.state.lspIsCurrent) {
+  if (model.uri.scheme !== SESSION_FILE_SCHEME) {
+    return;
+  }
+  const owner = sessionForUri(model.uri);
+  if (owner === undefined || backendPhase(owner.connection.id) !== "online") {
     return;
   }
   const config = owner.state.lsp.current;
@@ -69,11 +72,9 @@ function ensureForModel(model: monaco.editor.ITextModel): void {
   });
 }
 
-function startForOpenModels(owner: ClientSession): void {
+function startForOpenModels(): void {
   for (const model of monaco.editor.getModels()) {
-    if (ownerOf(model) === owner) {
-      ensureForModel(model);
-    }
+    ensureForModel(model);
   }
 }
 
@@ -91,7 +92,7 @@ function installHooks(): void {
 registerSessionFeature((session) => {
   let appliedConfig: string | undefined;
   const unsubscribe = session.state.lsp.subscribe((config) => {
-    if (config === null || !session.state.lspIsCurrent) {
+    if (config === null) {
       return;
     }
     const fingerprint = JSON.stringify(config);
@@ -100,7 +101,7 @@ registerSessionFeature((session) => {
     }
     appliedConfig = fingerprint;
     if (servicesStarted) {
-      startForOpenModels(session);
+      startForOpenModels();
       notifyLanguageClientStarted();
     }
   });
@@ -110,9 +111,19 @@ registerSessionFeature((session) => {
   };
 });
 
+// The host stops a page's language servers when its link drops, so a client lives only while its backend is online.
 onBackendPhase((backendId, phase) => {
   if (phase !== "online") {
     pruneClients((owner) => owner.connection.id === backendId);
+  } else if (servicesStarted) {
+    for (const model of monaco.editor.getModels()) {
+      if (
+        model.uri.scheme === SESSION_FILE_SCHEME &&
+        sessionForUri(model.uri)?.connection.id === backendId
+      ) {
+        ensureForModel(model);
+      }
+    }
   }
 });
 
@@ -120,7 +131,5 @@ export async function startLanguageServices(): Promise<void> {
   await initEditorServices();
   servicesStarted = true;
   installHooks();
-  for (const model of monaco.editor.getModels()) {
-    ensureForModel(model);
-  }
+  startForOpenModels();
 }

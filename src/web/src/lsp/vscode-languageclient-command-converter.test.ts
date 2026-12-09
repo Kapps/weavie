@@ -1,3 +1,4 @@
+import Module, { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import type {
   CodeAction,
@@ -8,17 +9,31 @@ import type {
   InlineCompletionItem,
 } from "vscode-languageclient";
 
-import { requireWithVscode } from "../test/require-with-vscode";
 import * as vscodeMock from "../test/vscode-mock";
 
-const loadConverters = (): {
+interface ModuleLoader {
+  _load(request: string, parent: unknown, isMain: boolean): unknown;
+}
+
+const loader = Module as unknown as ModuleLoader;
+
+function loadConverters(): {
   code: typeof import("vscode-languageclient/lib/common/codeConverter");
   protocol: typeof import("vscode-languageclient/lib/common/protocolConverter");
-} =>
-  requireWithVscode(vscodeMock, (require) => ({
-    code: require("vscode-languageclient/lib/common/codeConverter"),
-    protocol: require("vscode-languageclient/lib/common/protocolConverter"),
-  }));
+} {
+  const originalLoad = loader._load;
+  loader._load = (request, parent, isMain) =>
+    request === "vscode" ? vscodeMock : originalLoad.call(Module, request, parent, isMain);
+  const require = createRequire(import.meta.url);
+  try {
+    return {
+      code: require("vscode-languageclient/lib/common/codeConverter"),
+      protocol: require("vscode-languageclient/lib/common/protocolConverter"),
+    };
+  } finally {
+    loader._load = originalLoad;
+  }
+}
 
 const converters = loadConverters();
 

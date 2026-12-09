@@ -14,7 +14,7 @@ index 7e0f1211edce68016a2ecce23a24701590e78567..493a7a44a983c5c229141b3888e0f45b
      connectionOptions?: {
          cancellationStrategy?: CancellationStrategy;
 diff --git a/lib/common/client.js b/lib/common/client.js
-index e49c166a72b82b877b67b18075f6731f415186ae..3d09138928c6cf84ea2422577eb825613c5ab22b 100644
+index e49c166a72b82b877b67b18075f6731f415186ae..83a7e70a55e038987923ae37d719fee8c05abc91 100644
 --- a/lib/common/client.js
 +++ b/lib/common/client.js
 @@ -264,8 +264,8 @@ class BaseLanguageClient {
@@ -28,24 +28,6 @@ index e49c166a72b82b877b67b18075f6731f415186ae..3d09138928c6cf84ea2422577eb82561
          this._syncedDocuments = new Map();
          this.registerBuiltinFeatures();
      }
-@@ -777,7 +777,7 @@ class BaseLanguageClient {
-             this.error(`${this._name} client: couldn't create connection to server.`, error, 'force');
-             reject(error);
-         }
--        return this._onStart;
-+        return promise;
-     }
-     createOnStartPromise() {
-         let resolve;
-@@ -896,7 +896,7 @@ class BaseLanguageClient {
-                     void this.initialize(connection);
-                 }
-                 else {
--                    void this.stop();
-+                    void this.stop().catch(() => undefined);
-                 }
-             }
-             else if (error instanceof vscode_languageserver_protocol_1.ResponseError && error.data && error.data.retry) {
 diff --git a/lib/common/codeConverter.d.ts b/lib/common/codeConverter.d.ts
 index 67405bc4e78015c323b30770eaa51fc8c0f5f88d..d1b206b2dc0310779ee52a00f4598673b301c2e9 100644
 --- a/lib/common/codeConverter.d.ts

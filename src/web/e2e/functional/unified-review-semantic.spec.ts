@@ -14,11 +14,7 @@ const paths = Array.from(
 
 async function semanticRequests(workspace: string): Promise<string[]> {
   const content = await readFile(join(workspace, ".fake-lsp-semantic-requests"), "utf8");
-  // Each record is the server's process id, then the requested URI.
-  return content
-    .trim()
-    .split(/\r?\n/)
-    .map((record) => record.slice(record.indexOf(" ") + 1));
+  return content.trim().split(/\r?\n/);
 }
 
 test.describe("review semantic-token requests", () => {

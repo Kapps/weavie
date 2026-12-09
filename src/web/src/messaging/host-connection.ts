@@ -235,7 +235,6 @@ export class HostConnection {
     }
     this.transportReady = false;
     this.connectTask = null;
-    this.earlySessionMessages.clear();
   }
 
   onCatalog(listener: CatalogListener): () => void {

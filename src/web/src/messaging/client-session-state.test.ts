@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { ClientSessionState } from "./client-session-state";
 import { MessageBus } from "./message-bus";
 
@@ -34,34 +34,5 @@ it("restores review metadata and the host revision alongside normalized editor t
     revision: 4,
   });
   unsubscribe();
-  bus.close("Test complete");
-});
-
-it("counts language-server config as current only on the link that delivered it", async () => {
-  const address = { slot: "main", incarnation: "lsp" };
-  const bus = new MessageBus("session", address, () => {});
-  const state = new ClientSessionState(bus);
-  const config = (): void =>
-    bus.receive({
-      scope: "session",
-      session: address,
-      kind: "event",
-      requestId: null,
-      feature: "lsp",
-      name: "config",
-      error: null,
-      payload: { workspace: "/w", revision: 0, servers: [] },
-    });
-  expect(state.lspIsCurrent).toBe(false);
-
-  config();
-  await vi.waitFor(() => expect(state.lspIsCurrent).toBe(true));
-
-  bus.linkDropped("dropped");
-  expect(state.lsp.current?.workspace).toBe("/w");
-  expect(state.lspIsCurrent).toBe(false);
-
-  config();
-  await vi.waitFor(() => expect(state.lspIsCurrent).toBe(true));
   bus.close("Test complete");
 });

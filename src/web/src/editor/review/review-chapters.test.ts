@@ -21,9 +21,9 @@ const plan: ChapterPlan = {
       title: "Uses it",
       brief: "",
       concepts: [
-        { name: "base", what: "The base.", from: 1 },
-        { name: "gone", what: "Left.", from: 2 },
-        { name: "old", what: "Was there.", from: 0 },
+        { id: "base-id", name: "base", what: "The base.", from: 1 },
+        { id: "gone-id", name: "gone", what: "Left.", from: 2 },
+        { id: "old-id", name: "old", what: "Was there.", from: 0 },
       ],
       files: ["/w/c.ts", "/w/a.ts"],
     },

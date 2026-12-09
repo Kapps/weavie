@@ -222,10 +222,10 @@ public sealed partial class HostSession {
 			});
 			return Task.CompletedTask;
 		});
-		messages.Handle("retryWalkthrough", MessageActivity.ActionFailed("Retrying the walkthrough"), WireJson.Default.AgentSideIdMessage, (message, _) => {
+		messages.Handle("retryWalkthrough", MessageActivity.ActionFailed("Retrying the walkthrough"), WireJson.Default.AgentSideIdMessage, WireJson.Default.EmptyPayload, (message, _) => {
 			if (inputFrozen()) throw new InvalidOperationException("Agent input is paused while Weavie restarts.");
 			(Agent.SideConversations ?? throw new InvalidOperationException("This agent does not support walkthrough requests.")).RetryWalkthrough(message.ConversationId);
-			return Task.CompletedTask;
+			return Task.FromResult(EmptyPayload.Value);
 		});
 		messages.Handle("stopAside", MessageActivity.ActionFailed("Stopping the side conversation"), WireJson.Default.AgentSideIdMessage, (message, _) => {
 			(Agent.SideConversations ?? throw new InvalidOperationException("This agent does not support side conversations.")).StopAside(message.ConversationId);

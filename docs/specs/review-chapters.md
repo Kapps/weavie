@@ -32,6 +32,8 @@ The file order chapters replace is in [review-state.md](review-state.md). The re
   stop count, and opening overview. Open walkthrough opens the reader. Details contains the prompt and a link to the
   generation conversation. A stopped or unsuccessful request can be retried on the same card. An expanded
   walkthrough stays in the card strip. Selecting it focuses the request until publication, then opens the reader.
+  The requesting concept row shows Generating immediately, offers a retry if generation ends without publishing,
+  and opens the published walkthrough from the same action column.
 - **Files the plan has not placed** show after the last chapter under New Files, in path order, until they are
   placed.
 - **Keep Chapter** keeps every file in the chapter, collapses them, and scrolls to the next chapter's heading.
@@ -158,11 +160,6 @@ Known weak points:
 - **A plan swells.** Placing only new files grew one chapter from 9 files to 13 where a fresh plan split it.
   Rebuild Chapters is the answer.
 - **Every measurement is from this repository**, which is TypeScript and C#.
-
-## Not built yet
-
-- **Walk Through's row does not follow its walkthrough.** It should read Working, then Open, and Open should show
-  the walkthrough in an editor tab. The review row would need a link to its agent-pane request.
 
 ## Not part of this
 

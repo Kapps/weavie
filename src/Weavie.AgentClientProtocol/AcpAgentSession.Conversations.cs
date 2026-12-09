@@ -125,6 +125,7 @@ public sealed partial class AcpAgentSession : IStructuredAgentConversations {
 					Summary = conversation.Independent ? binding.Title : request?.WalkthroughTopic ?? AsideLabel(spec.Seed.Continuation),
 					Category = conversation.Independent ? AgentWorkflowRail.ConversationCategory : request?.WalkthroughTopic is null ? null : WalkthroughCategory,
 					Anchor = request?.Anchor,
+					ReviewConceptId = request?.ReviewConceptId,
 				});
 				_runtime.Open(conversation, _runtime.Process!);
 			} catch (Exception error) {

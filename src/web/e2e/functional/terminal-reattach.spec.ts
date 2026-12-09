@@ -1,3 +1,4 @@
+import type { Terminal } from "@xterm/xterm";
 import { expect, test } from "../harness/fixtures";
 
 // A client xterm that mounts onto an already-running claude (page reload, background-loaded session viewed
@@ -32,6 +33,32 @@ function claudeBufferType(page: import("@playwright/test").Page): Promise<string
 test("a reloaded page's claude pane re-enters the alt screen", async ({ page }) => {
   // The live child put the first client's xterm into the alt buffer.
   await expect.poll(() => claudeBufferType(page), { timeout: 20_000 }).toBe("alternate");
+
+  // Make the layout resize land while xterm still has the host's mode replay queued.
+  await page.addInitScript(() => {
+    window.__WEAVIE_TERMINALS__ = new Proxy<Record<string, Terminal>>(
+      {},
+      {
+        set(terminals, key: string, term: Terminal) {
+          terminals[key] = term;
+          if (key.endsWith(":claude")) {
+            const write = term.write.bind(term);
+            term.write = (data, callback) => {
+              write(data, callback);
+              if (
+                data instanceof Uint8Array &&
+                new TextDecoder().decode(data).includes("\x1b[?1049h")
+              ) {
+                term.resize(term.cols + 1, term.rows);
+                term.write = write;
+              }
+            };
+          }
+          return true;
+        },
+      },
+    );
+  });
 
   // Reload: a fresh xterm mounts onto the same live child — the exact reattach the bug lives in. Without the
   // mode replay it stays "normal" (claude never re-emits ?1049h) and the TUI leaks into scrollback.

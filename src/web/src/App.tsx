@@ -1675,7 +1675,7 @@ export default function App(): JSX.Element {
         }),
       ),
       ...([CommandIds.stopAgentAside, CommandIds.retryWalkthrough] as const).map((id) =>
-        registerCommand(id, (args, context) => {
+        registerCommand(id, async (args, context) => {
           const named = (args as { conversationId?: unknown } | undefined)?.conversationId;
           const owned = named === undefined ? ownedTarget<OwnedCard>(cardFocusContext) : undefined;
           const conversationId =
@@ -1689,11 +1689,10 @@ export default function App(): JSX.Element {
             kind: "aside",
             conversationId,
           });
-          session
-            .feature("agent")
-            .publish(id === CommandIds.stopAgentAside ? "stopAside" : "retryWalkthrough", {
-              conversationId,
-            });
+          const agent = session.feature("agent");
+          if (id === CommandIds.retryWalkthrough)
+            await agent.request("retryWalkthrough", { conversationId });
+          else agent.publish("stopAside", { conversationId });
           return true;
         }),
       ),

@@ -1,6 +1,7 @@
 import { createSignal, type JSX, Show } from "solid-js";
 import { type ClientSession, requestDiffRefs } from "../bridge";
-import { BranchTypeahead, branchSuggestions } from "./BranchTypeahead";
+import { BranchTypeahead } from "./BranchTypeahead";
+import { branchSuggestions } from "./branch-suggestions";
 import { ModalShell, PromptButton } from "./ModalShell";
 
 // Prompt for "Diff Against…": name the ref to review the working tree against — a typeahead over the active

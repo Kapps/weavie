@@ -1,9 +1,10 @@
 import type { BranchChoices } from "../bridge";
 import type { BranchChoice } from "./BranchTypeahead";
+import { branchesContaining } from "./branch-suggestions";
 
 /** Whether the typed text is the repo's own folder. No branch can be named as an absolute path, so it is never both. */
 export function opensFolder(known: BranchChoices | null, typed: string): boolean {
-  return known !== null && typed.trim() === known.folder.path;
+  return known !== null && typed.trim().replace(/[/\\]+$/, "") === known.folder.path;
 }
 
 /**
@@ -14,17 +15,16 @@ export function sessionOpenChoices(known: BranchChoices | null, typed: string): 
   if (known === null) {
     return [];
   }
-  const text = typed.trim();
-  const q = text.toLowerCase();
   const { path, branch } = known.folder;
+  const q = typed.trim().toLowerCase();
+  // Typing the folder's branch in full still finds the folder: that branch is opened through it.
   const folder =
-    text !== path && [path, branch ?? ""].some((name) => name.toLowerCase().includes(q))
+    !opensFolder(known, typed) &&
+    [path, branch ?? ""].some((name) => name.toLowerCase().includes(q))
       ? [{ value: path, note: branch === null ? "Folder" : `Folder, on ${branch}` }]
       : [];
   return [
     ...folder,
-    ...known.branches
-      .filter((name) => name !== text && name.toLowerCase().includes(q))
-      .map((value) => ({ value, note: null })),
+    ...branchesContaining(known.branches, typed).map((value) => ({ value, note: null })),
   ];
 }

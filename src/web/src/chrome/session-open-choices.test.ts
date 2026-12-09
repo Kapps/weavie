@@ -21,6 +21,7 @@ describe("sessionOpenChoices", () => {
   it("finds the folder by its path and by the branch checked out there", () => {
     expect(values("mono")).toEqual(["/src/monorepo"]);
     expect(values("WORK")).toEqual(["/src/monorepo", "docs/workflow"]);
+    expect(values("work")).toEqual(["/src/monorepo", "docs/workflow"]);
     expect(values("release")).toEqual(["release/2.1"]);
   });
 
@@ -44,6 +45,7 @@ describe("sessionOpenChoices", () => {
 describe("opensFolder", () => {
   it("is the folder only when its whole path is typed", () => {
     expect(opensFolder(known, " /src/monorepo ")).toBe(true);
+    expect(opensFolder(known, "/src/monorepo/")).toBe(true);
     expect(opensFolder(known, "work")).toBe(false);
     expect(opensFolder(null, "/src/monorepo")).toBe(false);
   });

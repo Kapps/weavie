@@ -1,14 +1,6 @@
-import { createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { createListNavigation } from "../list-navigation";
-
-/** Existing branches containing the typed text (case-insensitive), minus an exact full match; capped. */
-export function branchSuggestions(branches: string[], typed: string): string[] {
-  const q = typed.trim().toLowerCase();
-  if (q.length === 0) {
-    return [];
-  }
-  return branches.filter((b) => b.toLowerCase().includes(q) && b !== typed.trim()).slice(0, 8);
-}
+import { claimOpenMenu } from "./ControlMenu";
 
 /** One suggestion: the text it puts in the field, and a note where that text is not a branch. */
 export interface BranchChoice {
@@ -58,6 +50,13 @@ export function BranchTypeahead(props: {
   if (inPrompt) {
     onMount(() => window.addEventListener("keydown", nav.onKeyDown, { capture: true }));
     onCleanup(() => window.removeEventListener("keydown", nav.onKeyDown, { capture: true }));
+  } else {
+    // An open list is a menu to the dialog around it, which then leaves Esc to the field.
+    createEffect(() => {
+      if (choices().length > 0) {
+        onCleanup(claimOpenMenu());
+      }
+    });
   }
   // A form's field keeps Enter and Esc for the form unless the list has a use for them.
   const onFieldKeyDown = (event: KeyboardEvent): void => {

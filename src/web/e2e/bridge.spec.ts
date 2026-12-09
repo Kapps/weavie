@@ -419,7 +419,12 @@ test.describe("session-addressed WebSocket transport", () => {
     await expect(
       openGroup.getByRole("combobox", { name: "Branch or folder for the session" }),
     ).toBeVisible();
-    await expectOpenChoice(inbox, "main");
+    // Escape closes the open list first, and the dialog only once the list is gone.
+    await openGroup.getByRole("combobox", { name: "Branch or folder for the session" }).focus();
+    await expect(inbox.getByRole("option", { name: "main", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(inbox.getByRole("listbox", { name: "Matches" })).toHaveCount(0);
+    await expect(modal).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(modal).toBeHidden();
     await expect(activeChip).toHaveCount(1);

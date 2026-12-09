@@ -11,7 +11,7 @@ import {
   untrack,
 } from "solid-js";
 import { isAutoscrolling } from "../chrome/middle-click-autoscroll";
-import { registerCommand } from "../commands/registry";
+import { registerCapturedCommand, registerCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { onFontsChanged } from "../fonts";
 import { nextPaint } from "../next-paint";
@@ -61,15 +61,25 @@ export function createAgentPaneScroll(
     saved !== undefined && saved.mode !== "following" ? saved.shown : null,
   );
   const [turnStartAbove, setTurnStartAbove] = createSignal(false);
+  const [pinnedStage, setPinnedStage] = createSignal<string | null>(null);
   const shown = createMemo(() => {
     const frozen = held();
     return frozen === null
       ? model.turns.transcript()
       : withLivePending(frozen, model.turns.transcript());
   });
-  // A reader away from the bottom keeps every stage they can see open until they return to it.
-  createEffect(() => model.holdFolds(!following()));
+  // A reader who scrolled away keeps every stage they can see open until they return; the pane's own pin does not.
+  createEffect(() => model.holdFolds(mode() === "reading"));
   onCleanup(() => model.holdFolds(false));
+  // Each framed stage's head row and last row, by index.
+  const frames = createMemo(() => {
+    const { entries, entryIndexes } = shown();
+    const last = new Map<string, number>();
+    entries.forEach((entry, index) => {
+      if (entry.railFrame) last.set(entry.railFrame.head, index);
+    });
+    return [...last].map(([head, end]) => ({ head, start: entryIndexes.get(head)!, end }));
+  });
   const turnNavigable = createMemo(() => !shown().turnActive && shown().agentTurnStartId !== null);
   let position = saved?.offset ?? 0;
   const [atBottom, setAtBottom] = createSignal(position <= 1);
@@ -185,6 +195,17 @@ export function createAgentPaneScroll(
     setAtBottom(position <= 1);
     const row = layout().rowAt(shown().agentTurnStartIndex);
     setTurnStartAbove(turnNavigable() && row !== undefined && row.end > position + viewport + 1);
+    // A stage is being read while its head is above the pane's top and its last row still reaches below it.
+    const top = position + viewport;
+    setPinnedStage(
+      frames().find(({ start, end }) => {
+        const head = layout().rowAt(start);
+        const foot = layout().rowAt(end);
+        return (
+          head !== undefined && foot !== undefined && head.end > top + 1 && foot.start < top - 1
+        );
+      })?.head ?? null,
+    );
   };
 
   let pendingReveal: string | null = null;
@@ -211,8 +232,11 @@ export function createAgentPaneScroll(
     const reading = mode();
     if (typeof reading === "object") {
       const row = layout().rowOf(reading.pinnedRow);
-      if (row === undefined) setMode("following");
-      else if (!driving() && Math.abs(startOf(row) - position) >= 0.5) {
+      // A pinned row that left the transcript, such as one inside a stage that folded, returns the pane to the latest.
+      if (row === undefined) {
+        setMode("following");
+        if (!driving()) moveTo(0);
+      } else if (!driving() && Math.abs(startOf(row) - position) >= 0.5) {
         place(startOf(row));
         notifyOffset();
       }
@@ -372,11 +396,32 @@ export function createAgentPaneScroll(
       setPlayOwed(id);
       return true;
     });
-    register(CommandIds.agentJumpToWorking, () => {
-      const id = model.working()?.entryId ?? null;
-      if (id !== null) revealEntry(id);
-      return id !== null;
-    });
+    onCleanup(
+      registerCapturedCommand(CommandIds.agentJumpToWorking, ({ session }) => {
+        if (session !== model.session) return () => false;
+        const active = document.activeElement;
+        const stripRow = active?.getAttribute("data-walkthrough-request-row");
+        const focused =
+          stripRow && body()?.closest(".agent-surface")?.contains(active) ? stripRow : undefined;
+        return (args) => {
+          const target = args && typeof args === "object" && "rowId" in args ? args.rowId : focused;
+          const id = target ?? model.working()?.entryId;
+          if (typeof id !== "string") return false;
+          if (target !== undefined) setHeld(null);
+          if (!shown().entryIndexes.has(id)) return false;
+          revealEntry(id);
+          if (target !== undefined)
+            void nextPaint().then(() =>
+              body()
+                ?.querySelector<HTMLButtonElement>(
+                  `[data-transcript-entry="${CSS.escape(id)}"] .agent-card-toggle`,
+                )
+                ?.focus({ preventScroll: true }),
+            );
+          return true;
+        };
+      }),
+    );
   });
 
   const readFromRow = (id: string): void => {
@@ -420,6 +465,8 @@ export function createAgentPaneScroll(
     shown,
     turnNavigable,
     turnStartAbove,
+    /** The stage row whose head is held at the pane's top, or null. */
+    pinnedStage,
     noteMeasured: anchor.noteMeasured,
     forgetMeasured: anchor.forget,
     unseen: (): boolean => !following() && !atBottom() && model.latestOutput() !== seen(),

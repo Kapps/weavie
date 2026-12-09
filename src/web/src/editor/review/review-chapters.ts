@@ -4,6 +4,7 @@ import { normalizePath } from "../fs-path";
 export type ReviewOrder = "files" | "chapters" | "chapter";
 
 export interface ChapterConcept {
+  id: string;
   name: string;
   what: string;
   /** The id of the chapter that introduces it, or 0. */

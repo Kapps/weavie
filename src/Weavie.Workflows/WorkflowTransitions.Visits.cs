@@ -84,6 +84,10 @@ internal sealed partial class WorkflowTransitions {
 			? Change(run, open.Id, visit => visit with { State = state, Ended = visit.Ended ?? environment.Time.GetUtcNow() })
 			: run;
 
+	// Stage's open visit, with who answered its decision and how.
+	private WorkflowRun Decided(WorkflowRun run, WorkflowStage stage, string reason) =>
+		Find(run, stage.Id, Kind(stage)) is { } open ? Change(run, open.Id, visit => visit with { Reason = reason }) : run;
+
 	// A stage its if said no to, with who said so.
 	private WorkflowRun Skipped(WorkflowRun run, WorkflowStage stage, string reason) =>
 		Find(run, stage.Id, Kind(stage)) is { } open ? Change(Close(run, stage, Kind(stage), WorkflowVisitState.Skipped), open.Id,

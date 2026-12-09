@@ -9,6 +9,11 @@ import type {
 } from "../messaging/protocol-types";
 import { createSessionOwnedState } from "../messaging/session-owned-state";
 
+/** Which capture the open-script command selected in this session's script tab. */
+export const scriptSelection = createSessionOwnedState<{ id: string; capture: string } | null>(
+  () => null,
+);
+
 const lists = createSessionOwnedState<ScriptListItem[]>(() => []);
 
 registerSessionFeature((session) =>

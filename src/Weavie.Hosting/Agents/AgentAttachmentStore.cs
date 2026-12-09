@@ -68,6 +68,10 @@ internal sealed class AgentAttachmentStore(PastedImageStore images) {
 		}
 	}
 
+	public bool Accepted(string submissionId) {
+		lock (_gate) return _submissionReceipts.ContainsKey(submissionId);
+	}
+
 	public void Remove(string id) {
 		ArgumentException.ThrowIfNullOrEmpty(id);
 		lock (_gate) {

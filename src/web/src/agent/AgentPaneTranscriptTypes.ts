@@ -91,6 +91,8 @@ export interface AgentTranscriptEntry {
   /** The user's row a pending request came after, which says whose it is once it moves to the end. */
   promptedBy?: string;
   conversation?: AgentConversationProjection;
+  /** An explicitly requested walkthrough owns its generation and its published block in one card. */
+  walkthroughRequest?: { stopped: boolean; error: string | null } | undefined;
   asideActive?: boolean | undefined;
   /** When a side conversation's running turn began. */
   asideStartedAt?: number | null | undefined;
@@ -127,8 +129,24 @@ export interface AgentTranscriptEntry {
   railDepth?: number;
   /** On a stage's row: working (its rows follow it), finished and open, folded to the row alone, or folded and opened. */
   railState?: "live" | "open" | "folded" | "opened";
-  /** A row of a folded stage the user opened, drawn on the stage's panel. */
-  railPanel?: true;
+  /** On a stage's row: the key its fold is toggled by, or absent when it holds nothing to open. */
+  railFold?: string;
+  /** On a stage's row: a group or task list, drawn as a label over the steps it holds. */
+  railLabel?: true;
+  /** On a stage's row: the step that shows its group's question and answer, not the group itself. */
+  railDecision?: true;
+  /** On a decision's row: who answered it and how, or empty when the run did not record it. */
+  railAnswer?: string;
+  /** On a stage's row: it holds no rows and no stages. */
+  railEmpty?: true;
+  /** On a stage's row and the rows it shows: the frame drawn around that stage's output. */
+  railFrame?: AgentRailFrame;
+}
+
+/** The frame around one stage's output: the stage row that heads it, and what its colour says. */
+export interface AgentRailFrame {
+  head: string;
+  tone: "past" | "live" | "asking" | "paused";
 }
 
 /** A chart, table or finding entry. */

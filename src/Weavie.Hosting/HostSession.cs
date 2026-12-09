@@ -280,6 +280,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 		_agentProviderId = agentProvider.Info.Id;
 		WireAgentRoles();
 		Scripts = CreateScripts(scriptPort, services, registry, workspaceRoot, scriptLibrary);
+		_scriptHistorySetting = settings.Subscribe(ScriptSettings.KeptRuns, _ => Scripts.ApplyRetention());
 		Agent.PlansChanged += plans => UpdateAgentPlans(plans, settings.RequireBool(AgentSettings.PlanReviewAutoOpen));
 		Claude = Agent.Terminal;
 		// When the agent flips into an auto-apply mode (e.g. Shift+Tab to acceptEdits, clearing a pending openDiff in
@@ -672,7 +673,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 			return;
 		}
 
-		Agent.Structured?.PrefillPrompt(text);
+		Agent.Output.Prefill(text);
 	}
 
 	/// <summary>Sends an image path to the active agent using the provider's native input path.</summary>

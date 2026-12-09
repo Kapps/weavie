@@ -3,6 +3,7 @@ import type { AgentWorkflowVisitRow } from "../bridge";
 import type { AgentTranscriptEntry, AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { emptyTranscript } from "./AgentTranscriptSnapshot";
 import { composeRail, foldableStages } from "./AgentWorkflowRail";
+import { headline } from "./AgentWorkflowRailSteps";
 
 const row = (id: string, fields: Partial<AgentTranscriptEntry> = {}): AgentTranscriptEntry => ({
   actionMessage: null,
@@ -138,7 +139,7 @@ describe("composeRail", () => {
     expect(composeRail(plain, view([]))).toBe(plain);
   });
 
-  it("folds a stage to its row and shows an opened one's rows on its panel", () => {
+  it("folds a stage to its row and frames an opened one's rows and the working stage's", () => {
     expect(shown(composeRail(main, view(["r/1"])))).toEqual([
       "prompt",
       "s1:folded:0",
@@ -155,9 +156,126 @@ describe("composeRail", () => {
       "s2:live:0",
       "address work",
     ]);
-    expect(opened.entries.filter((entry) => entry.railPanel).map((entry) => entry.id)).toEqual([
-      "change work",
-      "change reply",
+    expect(opened.entries.map((entry) => entry.railFrame ?? null)).toEqual([
+      null,
+      { head: "visit:r/1", tone: "past" },
+      { head: "visit:r/1", tone: "past" },
+      { head: "visit:r/1", tone: "past" },
+      { head: "visit:r/2", tone: "live" },
+      { head: "visit:r/2", tone: "live" },
+    ]);
+    expect(opened.entries.map((entry) => entry.railFold ?? null)).toEqual([
+      null,
+      "r/1",
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("gives a stage with nothing to show no fold, and frames the working stage by what it waits on", () => {
+    const empty = composeRail(
+      snapshot([stage(visit(1)), stage(visit(2, { state: "asking" }))]),
+      view(["r/1"]),
+    );
+    expect(shown(empty)).toEqual(["s1:folded:0", "s2:live:0"]);
+    expect(empty.entries[0]!.railFold).toBeUndefined();
+    expect(empty.entries[1]!.railFrame).toEqual({ head: "visit:r/2", tone: "asking" });
+  });
+
+  it("draws a group as a label over its steps, its own rows as a decision step inside it", () => {
+    const group = visit(1, {
+      kind: "group",
+      stage: "reviewed",
+      state: "running",
+      reason: "you answered yes",
+    });
+    const entries = [
+      stage(group),
+      row("question", { visit: "r/1" }),
+      row("answer", { visit: "r/1", tone: "user" }),
+      stage(visit(2, { parent: 1, stage: "review", state: "running" })),
+      row("review work", { visit: "r/2" }),
+    ];
+    expect([...foldableStages(entries)]).toEqual(["r/1#1"]);
+    const folded = composeRail(snapshot(entries), view(["r/1#1"]));
+    expect(shown(folded)).toEqual([
+      "reviewed:live:0",
+      "reviewed:folded:1",
+      "review:live:1",
+      "review work",
+    ]);
+    expect(folded.entries[0]).toMatchObject({ railLabel: true });
+    expect(folded.entries[0]!.railFrame).toBeUndefined();
+    expect(folded.entries[1]).toMatchObject({
+      id: "visit:r/1#1",
+      railDecision: true,
+      railFold: "r/1#1",
+      railAnswer: "you answered yes",
+    });
+
+    const opened = composeRail(snapshot(entries), view(["r/1#1"], ["r/1#1"]));
+    expect(shown(opened)).toEqual([
+      "reviewed:live:0",
+      "reviewed:opened:1",
+      "question",
+      "answer",
+      "review:live:1",
+      "review work",
+    ]);
+    expect(opened.entries[2]!.railFrame).toEqual({ head: "visit:r/1#1", tone: "past" });
+
+    // Still waiting on it: the decision is the working step, and nothing folds it.
+    const asking = [stage({ ...group, state: "asking" }), row("question", { visit: "r/1" })];
+    expect([...foldableStages(asking)]).toEqual([]);
+    const waiting = composeRail(snapshot(asking), view([]));
+    expect(shown(waiting)).toEqual(["reviewed:live:0", "reviewed:live:1", "question"]);
+    expect(waiting.entries[2]!.railFrame).toEqual({ head: "visit:r/1#1", tone: "asking" });
+    expect(waiting.entries[1]!.railAnswer).toBe("");
+
+    // The group's one recorded answer is its latest decision's, so an earlier step shows none.
+    const twice = composeRail(
+      snapshot([
+        stage({ ...group, state: "done", reason: "you answered approve" }),
+        row("if question", { visit: "r/1" }),
+        stage(visit(2, { parent: 1, stage: "review" })),
+        row("then question", { visit: "r/1" }),
+      ]),
+      view([]),
+    );
+    expect(
+      twice.entries.filter((entry) => entry.railDecision).map((entry) => entry.railAnswer),
+    ).toEqual(["", "you answered approve"]);
+  });
+
+  it("marks a stage that holds nothing, whether or not it may fold", () => {
+    const list = visit(1, { kind: "list", stage: "propose" });
+    const empty = composeRail(
+      snapshot([stage(list), stage(visit(2, { state: "running" }))]),
+      view([]),
+    );
+    expect(empty.entries[0]).toMatchObject({ railEmpty: true, railState: "open" });
+    const held = composeRail(
+      snapshot([stage(list), stage(visit(2, { parent: 1, kind: "task" }))]),
+      view([]),
+    );
+    expect(held.entries[0]!.railEmpty).toBeUndefined();
+    expect(held.entries[0]!.railFold).toBeUndefined();
+  });
+
+  it("draws a BTW card asked just before a stage inside that stage", () => {
+    const early = snapshot([
+      stage(visit(1)),
+      row("btw", { kind: "aside", visit: "r/2" }),
+      stage(visit(2, { state: "running" })),
+      row("work", { visit: "r/2" }),
+    ]);
+    expect(shown(composeRail(early, view(["r/1"])))).toEqual([
+      "s1:folded:0",
+      "s2:live:0",
+      "btw",
+      "work",
     ]);
   });
 
@@ -221,7 +339,7 @@ describe("composeRail", () => {
     ]);
     const opened = composeRail(transcript, view(["r/2"], ["r/2"], elsewhere));
     expect(shown(opened)).toEqual(["review:opened:0", "kickoff work", "approval", "after"]);
-    expect(opened.entries[1]!.railPanel).toBe(true);
+    expect(opened.entries[1]!.railFrame).toEqual({ head: "visit:r/2", tone: "past" });
   });
 
   it("keeps each drawn row's identity while it is drawn the same way", () => {
@@ -229,5 +347,13 @@ describe("composeRail", () => {
     const again = composeRail(main, view(["r/1"], ["r/1"]));
     expect(again.entries).toEqual(first.entries);
     for (const [index, entry] of again.entries.entries()) expect(entry).toBe(first.entries[index]);
+  });
+});
+
+describe("headline", () => {
+  it("is the first sentence of the first line, and never cuts at an abbreviation or a version", () => {
+    expect(headline("Committed it. Tests pass.\nMore.")).toBe("Committed it.");
+    expect(headline("Fixed e.g. the toast. Done.")).toBe("Fixed e.g. the toast.");
+    expect(headline("Read v1. 2 of the spec")).toBe("Read v1. 2 of the spec");
   });
 });

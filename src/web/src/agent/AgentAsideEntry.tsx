@@ -1,5 +1,5 @@
 import { Square } from "lucide-solid";
-import type { JSX } from "solid-js";
+import type { JSX, Signal } from "solid-js";
 import { Show } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
@@ -14,18 +14,20 @@ import { cardCollapsed, ownCardOnFocus, setCardCollapsed, stopAside } from "./ag
 import { CollapsibleCardContent } from "./CollapsibleCardContent";
 import { pressPlayResults } from "./PlayResults";
 
-/** A BTW's card: its transcript and reply box, with Stop while it works. A walkthrough question sets `label` and
- * `before`, the quote it was asked about. */
-export function AsideEntry(props: {
+/** A BTW's card: its transcript and reply box, with Stop while it works. A walkthrough question supplies its heading and
+ * the quote it was asked about. */
+export interface AsideEntryProps {
   entry: AgentTranscriptEntry;
-  label?: string;
-  before?: JSX.Element;
+  question?: { label: string; height: Signal<number | null> };
+  quote?: JSX.Element;
   expandedDetails: ReadonlySet<string>;
   onDetailsToggle: (entryId: string, open: boolean) => void;
   onUpdatesToggle: (entryId: string, open: boolean) => void;
   keyboardRequestKey: string | null;
   session: ClientSession;
-}): JSX.Element {
+}
+
+export function AsideEntry(props: AsideEntryProps): JSX.Element {
   const conversationId = props.entry.conversationId;
   if (typeof conversationId !== "string" || conversationId.length === 0) {
     throw new Error("An aside entry requires a conversation id.");
@@ -40,9 +42,19 @@ export function AsideEntry(props: {
   return (
     <AgentCard
       class="agent-aside"
+      inlineReply={
+        props.question === undefined
+          ? undefined
+          : { session: props.session, height: props.question.height }
+      }
+      footer={
+        <CollapsibleCardContent collapsed={collapsed()}>
+          <AgentAsideReply session={props.session} entry={props.entry} />
+        </CollapsibleCardContent>
+      }
       title={null}
       expandable={true}
-      label={props.label ?? props.entry.label}
+      label={props.question?.label ?? props.entry.label}
       collapsed={collapsed()}
       headOnly={collapsed() && !(props.entry.asideEntries ?? []).some(hasPendingRequest)}
       meta={
@@ -69,7 +81,7 @@ export function AsideEntry(props: {
               </span>
             </button>
           </Show>
-          <AgentCardOpenButton card={card} />
+          <AgentCardOpenButton session={props.session} card={card} />
         </>
       }
       onOwn={own}
@@ -78,7 +90,7 @@ export function AsideEntry(props: {
       }}
       data={{ "data-agent-aside": conversationId }}
     >
-      <CollapsibleCardContent collapsed={collapsed()}>{props.before}</CollapsibleCardContent>
+      <CollapsibleCardContent collapsed={collapsed()}>{props.quote}</CollapsibleCardContent>
       <NestedTranscript
         entries={props.entry.asideEntries ?? []}
         pendingOnly={collapsed()}
@@ -88,9 +100,6 @@ export function AsideEntry(props: {
         onUpdatesToggle={props.onUpdatesToggle}
         session={props.session}
       />
-      <CollapsibleCardContent collapsed={collapsed()}>
-        <AgentAsideReply session={props.session} entry={props.entry} />
-      </CollapsibleCardContent>
     </AgentCard>
   );
 }

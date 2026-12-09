@@ -11,7 +11,6 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { asideRefusal } from "../../agent/agent-controls-store";
 import type { ClientSession } from "../../bridge";
 import { isSelected } from "../../bridge";
 import { setContext } from "../../commands/context";
@@ -654,8 +653,8 @@ export function UnifiedReview(props: {
                             <Show when={chapterOpenedBy(view())} keyed>
                               {(chapter) => (
                                 <ReviewChapterHeading
+                                  session={props.session}
                                   chapter={chapter}
-                                  walkRefusal={() => asideRefusal(props.session) ?? ""}
                                   onChapter={(number) => void chapterNav.revealNumber(number)}
                                 />
                               )}

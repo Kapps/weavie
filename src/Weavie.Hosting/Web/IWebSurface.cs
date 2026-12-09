@@ -9,6 +9,9 @@ public interface IWebSurface {
 	/// <summary>Installs the authenticated bridge and startup data before loading the selected app document.</summary>
 	Task LoadAsync(string url, string startupScript);
 
+	/// <summary>Sets the layout zoom factor of the native WebView on its UI thread.</summary>
+	void SetPageZoom(double factor);
+
 	/// <summary>Revokes the bridge and displays an unprivileged recovery document.</summary>
 	void RenderHtml(string html);
 }

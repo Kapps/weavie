@@ -151,7 +151,7 @@ public sealed partial class HostCore {
 		});
 
 		_messages.Host.Feature("git").Handle(
-			"branches", MessageActivity.ActionFailed("Listing branches"), WireJson.Default.BranchesRequest, WireJson.Default.StringArray,
+			"branches", MessageActivity.ActionFailed("Listing branches"), WireJson.Default.BranchesRequest, WireJson.Default.BranchChoices,
 			ListBranchesAsync);
 
 		_messages.Host.Feature("sessions").HandleKeyedOwned(

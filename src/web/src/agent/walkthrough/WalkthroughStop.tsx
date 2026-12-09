@@ -52,29 +52,25 @@ export function StopRow(props: {
   );
 }
 
-/** Markdown the reader can select and ask about: `place` names it, and its questions follow it. */
+/** Markdown the reader can select and ask about, anchored by `place`. */
 export function Prose(props: {
   session: ClientSession;
   place: string;
   content: string;
-  after: JSX.Element;
 }): JSX.Element {
   // One key for the prose's life; the render cache compares content itself.
   const key = {};
   return (
-    <>
-      <div class="walkthrough-prose" data-place={props.place}>
-        <AgentMarkdown
-          attachable={false}
-          cacheKey={key}
-          content={props.content}
-          flavor="agent"
-          renderMermaid={true}
-          session={props.session}
-        />
-      </div>
-      {props.after}
-    </>
+    <div class="walkthrough-prose" data-place={props.place}>
+      <AgentMarkdown
+        attachable={false}
+        cacheKey={key}
+        content={props.content}
+        flavor="agent"
+        renderMermaid={true}
+        session={props.session}
+      />
+    </div>
   );
 }
 
@@ -109,12 +105,7 @@ export function WalkthroughStop(props: {
 }): JSX.Element {
   const place = (part: string) => `${props.stop.id}/${part}`;
   const prose = (part: string, content: string) => (
-    <Prose
-      session={props.context.session}
-      place={place(part)}
-      content={content}
-      after={props.context.questionsAt(place(part))}
-    />
+    <Prose session={props.context.session} place={place(part)} content={content} />
   );
   return (
     <section class="walkthrough-stop" data-stop={props.stop.id}>
@@ -129,6 +120,7 @@ export function WalkthroughStop(props: {
         </p>
       </Show>
       {prose("lead", props.stop.lead)}
+      {props.context.questionsAt(place("lead"))}
       <For each={props.stop.code}>
         {(code, index) => (
           <CodeBlock code={code} index={index()} stopId={props.stop.id} context={props.context} />
@@ -170,6 +162,7 @@ export function WalkthroughStop(props: {
           </aside>
         )}
       </Show>
+      {props.context.questionsAt(place("why"))}
       <Show when={props.stop.predict}>
         {(predict) => (
           <div class="ui-card walkthrough-predict" data-place={place("predict")}>

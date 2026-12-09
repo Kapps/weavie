@@ -36,7 +36,8 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
 - **UI** — the session list's status line shows `<stage> · <activity or run state>`; a run waiting on the user's
   reply or decision, or a paused run, sits under *Needs you*. Inside nested stages the stage is a path with each repeat's
   entry: `group 2/5 › review`. The agent pane draws the run as a rail in its conversation, a row per stage visit that
-  folds once the next starts, and its header as a bar of a block per stage; a finished run ends with a closing summary.
+  folds once the next starts, with a frame around the rows of the working stage and of the one the reader opened, and
+  its header as a bar of a block per stage; a finished run ends with a closing summary.
   See [workflow-run-rail](workflow-run-rail/design.md).
 
 - **Starting from the composer** — the new-session composer's workflow field, suggested from the prompt by the
@@ -439,6 +440,12 @@ routing destinations, so a bare label such as `clean` leaves it guessing which a
 stands for: measured on TypeSafe Jev, "Does the report list an open bug or warn?" over a report with one open warn
 scored `fix` 0.70 with bare `clean`/`fix` labels and 1.00 with described ones. Validation warns at each model
 `then` choice that has no description, unless the labels are `yes` and `no`, which answer the question as asked.
+A yes/no question says what makes each answer and asks for the fact directly, never its negation, over evidence
+that settles it. basic-task's review gate asked "Is it anything other than a typo, comment, formatting, docs, or CI
+configuration change?" over the change's kind alone and scored `no` 0.85 for a bug fix. It now asks whether the
+change needs a code review over a scope the change stage reports (what changed, how many files and lines, whether
+logic or behaviour changed), and says which changes do; over fourteen sample scopes the right answer scored 0.86 or
+above.
 The agent provider returns strict JSON with one probability per label, such as `{"approve":0.91,"revise":0.09}`;
 probabilities are estimated from evidence, not assigned a constant.
 
@@ -548,7 +555,7 @@ decisions are in [workflow-run-rail](workflow-run-rail/design.md); the behaviors
   what it came to (the first line of its completion summary, skipped, or why it paused) and how long it took, nested
   under the groups and task lists holding it. The turns Weavie sends are never drawn as prompts, and a stage in its own
   conversation is drawn after its row instead of as a card. A finished stage folds to its row once a later stage
-  starts, unless the reader is scrolled away from the bottom; clicking opens it on a grey panel.
+  starts, unless the reader is scrolled away from the bottom; clicking opens it in a frame.
   `agent.foldWorkflowStages` turns folding off. Rewind and `/clear` cut the conversation, never the run, whose rows are
   recorded again after the cut.
 - **Agent pane header** — a bar of a block per stage with work (a task list's tasks as smaller blocks), coloured done,
@@ -595,7 +602,7 @@ The shipped [basic-task workflow](../../src/Weavie.Workflows/BuiltIn/basic-task.
 Any outstanding user decisions, including a requested mockup, go through proposal and user approval in the main conversation.
 With no pending decisions the change starts immediately. The independent reviewer receives the agreed choices and artifact paths.
 After review and any fixes, the workflow opens a draft PR, records a video for visible changes, and watches the checks.
-Trivial changes skip review.
+The change stage reports its scope, and a small mechanical edit with no change in logic or behaviour skips review, whatever its kind.
 Each review finding carries an id and a status of `open`, `fixed`, `rejected` or `deferred` with a short reason.
 Review and recheck report an `open` text output, the ids of the findings their decision is about or `none`, and the
 decision asks over that output, not review.md in the run's documents, which stays for people to read. `spec-driven`
@@ -732,7 +739,7 @@ stages:
 Full-stack on `headless` ([integration-testing-strategy.md](integration-testing-strategy.md)): the fake agent calls
 `completeStage`, a fake inference provider answers model decisions, and the static PR fake supplies PR state.
 
-1. **basic-task** — a trivial change skips the review, the `pr` output is recorded, and the video stage runs only for a visible change.
+1. **basic-task** — a small mechanical change skips the review, the `pr` output is recorded, and the video stage runs only for a visible change.
 2. **spec-driven** — each `by: user` decision waits for the answer; `revise` with feedback reopens the stage;
    `foreach … in: here` walks three tasks with per-item progress in the strip.
 3. **ship-task** — the model sends `review → fix` three times in a row, then the fourth asks the user (`limit: 3`);

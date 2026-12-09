@@ -3,7 +3,7 @@
 
 import { createSignal } from "solid-js";
 import type { AgentControlState, ClientSession } from "../bridge";
-import { CommandIds } from "../commands/types";
+import type { CommandIds } from "../commands/types";
 import { createSessionFeatureValue } from "../messaging/session-feature-value";
 import { NO_AGENT_ROLES } from "./agent-roles";
 
@@ -65,8 +65,11 @@ export function closeControlPicker(): void {
   setOpenAxis(null);
 }
 
-/** Why `session`'s agent can't take a side question, or null: only an agent with a /btw can. */
-export const asideRefusal = (session: ClientSession | null): string | null =>
-  agentControlState(session).slash.some((entry) => entry.commandId === CommandIds.askAgentAside)
+/** Why the session cannot take this kind of side question. */
+export const asideRefusal = (
+  session: ClientSession | null,
+  command: typeof CommandIds.askAgentAside | typeof CommandIds.askAgentFreshAside,
+): string | null =>
+  agentControlState(session).slash.some((entry) => entry.commandId === command)
     ? null
     : "This agent can't answer side questions";

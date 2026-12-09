@@ -1,3 +1,4 @@
+import type { FileAnchor } from "../files/reveal";
 import { sessionNeedsReload, sessionReplaced } from "./carried-edits";
 // Owns the Monaco editor lifecycle and diff/review orchestration on App's behalf. Drives the editor host +
 // inline-diff layer (editor-host.ts / inline-diff.ts).
@@ -449,13 +450,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       }
       if (shown.kind === "superseded")
         throw new DOMException("Tab activation cancelled", "AbortError");
-      placed(
-        "line" in placement
-          ? placement.line
-          : "selection" in placement
-            ? placement.selection.startLineNumber
-            : undefined,
-      );
+      placed(shown.line);
     },
     focus: () => {
       const element = content();
@@ -547,7 +542,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
   const openFileFor = (
     session: ClientSession,
     path: string,
-    line: number | undefined,
+    anchor: FileAnchor,
     preview: boolean,
     scratch: boolean,
     intent: EditorOpenIntent,
@@ -555,7 +550,11 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     const options = backgroundOpen(session, intent);
     const foreground = activateDestinationFor(session, intent);
     const result = openTabFor(session, path, {
-      ...(line === undefined ? {} : { line }),
+      ...(anchor === undefined
+        ? {}
+        : typeof anchor === "string"
+          ? { fragment: anchor }
+          : { line: anchor }),
       ...options,
       preview,
       scratch,
@@ -1436,6 +1435,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       onHostEditorEdit<{
         path: string;
         line: number | null;
+        fragment: string | null;
         preview?: boolean;
         rendered?: boolean;
         scratch?: boolean;
@@ -1450,7 +1450,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         openFileFor(
           session,
           message.path,
-          message.line ?? undefined,
+          message.fragment ?? message.line ?? undefined,
           message.preview === true,
           message.scratch === true,
           message.intent,

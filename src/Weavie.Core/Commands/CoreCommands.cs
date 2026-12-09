@@ -154,7 +154,7 @@ public static partial class CoreCommands {
 	/// <summary>Jumps to the latest structured-agent activity and resumes following it.</summary>
 	public const string AgentJumpToLatest = "weavie.agent.jumpToLatest";
 
-	/// <summary>Scrolls the agent pane to the card whose conversation is working while main is idle.</summary>
+	/// <summary>Reveals the named card, the walkthrough request focused in the strip, or the current working card.</summary>
 	public const string AgentJumpToWorking = "weavie.agent.jumpToWorking";
 
 	/// <summary>Collapses or expands one card of the agent pane: a named one, or the one last pressed or focused.</summary>
@@ -232,6 +232,9 @@ public static partial class CoreCommands {
 	/// <summary>Collapses or expands the inline reply named by <c>id</c>, else the card last pressed, else the one in view nearest the cursor (web-handled).</summary>
 	public const string ToggleInlineReply = "weavie.agent.toggleInlineReply";
 
+	/// <summary>Focuses the height control for an inline reply in an editor or walkthrough.</summary>
+	public const string ResizeInlineReply = "weavie.agent.resizeInlineReply";
+
 	/// <summary>Opens the follow-up box of the inline reply named by <c>id</c>, else the card last pressed, else the one in view nearest the cursor (web-handled).</summary>
 	public const string ReplyToInlineReply = "weavie.agent.replyToInlineReply";
 
@@ -258,6 +261,12 @@ public static partial class CoreCommands {
 
 	/// <summary>Stops the turn the focused or named side conversation is working on.</summary>
 	public const string StopAgentAside = "weavie.agent.stopAside";
+
+	/// <summary>Shows or hides generation details on the focused walkthrough request.</summary>
+	public const string ToggleWalkthroughDetails = "weavie.walkthrough.toggleDetails";
+
+	/// <summary>Retries the focused or named walkthrough request.</summary>
+	public const string RetryWalkthrough = "weavie.walkthrough.retry";
 
 	/// <summary>Moves the focused walkthrough to its next stop.</summary>
 	public const string NextWalkthroughStop = "weavie.walkthrough.nextStop";
@@ -532,13 +541,20 @@ public static partial class CoreCommands {
 	/// <summary>Toggles the active image/video tab filling the screen, keeping its rotation; unbound.</summary>
 	public const string ToggleMediaFullscreen = "weavie.editor.toggleMediaFullscreen";
 
-	/// <summary>Increases the editor and terminal font sizes (global plus any set per-surface override); bound to <c>Ctrl+=</c> / <c>⌘=</c>.</summary>
+	/// <summary>Zooms the native window in by one step.</summary>
+	public const string ZoomIn = "weavie.window.zoomIn";
+	/// <summary>Zooms the native window out by one step.</summary>
+	public const string ZoomOut = "weavie.window.zoomOut";
+	/// <summary>Restores the native window to 100% zoom.</summary>
+	public const string ResetZoom = "weavie.window.resetZoom";
+
+	/// <summary>Increases the editor and terminal font sizes.</summary>
 	public const string IncreaseFontSize = "weavie.font.increase";
 
-	/// <summary>Decreases the editor and terminal font sizes (global plus any set per-surface override); bound to <c>Ctrl+-</c> / <c>⌘-</c>.</summary>
+	/// <summary>Decreases the editor and terminal font sizes (global plus any set per-surface override).</summary>
 	public const string DecreaseFontSize = "weavie.font.decrease";
 
-	/// <summary>Resets the editor and terminal font sizes to the default, clearing per-surface overrides; bound to <c>Ctrl+0</c> / <c>⌘0</c>.</summary>
+	/// <summary>Resets the editor and terminal font sizes to the default, clearing per-surface overrides.</summary>
 	public const string ResetFontSize = "weavie.font.reset";
 
 	/// <summary>Installs a color theme from the Open VSX registry (args <c>namespace</c>/<c>name</c>/<c>version</c>).</summary>
@@ -1257,7 +1273,8 @@ public static partial class CoreCommands {
 			Title = "Jump to Working Card",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Scroll the agent pane to the card that is working while the main conversation is idle.",
+			Description = "Jump to the walkthrough request focused in the card strip, or to the working card while the main conversation is idle.",
+			ArgsSchemaJson = """{"rowId":{"type":"string","description":"The transcript card to focus explicitly."}}""",
 			Aliases = ["working card", "running step", "workflow step", "what is running"],
 			When = "agentFocused",
 		});
@@ -1515,6 +1532,15 @@ public static partial class CoreCommands {
 			When = "agentInlineReplies",
 		});
 
+		registry.Register(new CommandDefinition {
+			Id = ResizeInlineReply,
+			Title = "Resize Inline Reply",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Focus the last selected inline reply’s bottom handle to change its height with the up and down arrows.",
+			When = "agentResizableReplyOwned",
+		});
+
 		foreach (var (id, title, description, aliases) in new (string, string, string, string[])[] {
 			(DismissInlineReply, "Dismiss Inline Reply", "Remove", ["close inline reply", "hide inline reply"]),
 			(ToggleInlineReply, "Toggle Inline Reply", "Collapse or expand", ["collapse inline reply", "expand inline reply", "fold inline reply"]),
@@ -1577,6 +1603,24 @@ public static partial class CoreCommands {
 			Description = "Stop the current turn in the focused side conversation or the one 'conversationId' names. The main conversation keeps working.",
 			Aliases = ["stop btw", "stop aside", "stop question"],
 			ArgsSchemaJson = """{"conversationId":{"type":"string","description":"The side conversation; omit for the focused side conversation"}}""",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = ToggleWalkthroughDetails,
+			Title = "Toggle Walkthrough Details",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Show or hide the generated prompt and the link to the walkthrough's conversation on the focused request card.",
+			When = "walkthroughRequestFocused",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = RetryWalkthrough,
+			Title = "Retry Walkthrough",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Generate the focused or named walkthrough again after it stopped or finished without publishing.",
+			ArgsSchemaJson = """{"conversationId":{"type":"string","description":"The walkthrough request; omit for the focused card"}}""",
 		});
 
 		registry.Register(new CommandDefinition {
@@ -2611,9 +2655,24 @@ public static partial class CoreCommands {
 			Aliases = ["fullscreen image", "fullscreen video", "maximize media", "expand video"],
 		});
 
-		// Font zoom (handlers wired in Core by FontCommands): step every size setting in effect — global font.size
-		// plus any set per-surface override — which the web applies live to the editor and terminal. The familiar
-		// browser-zoom chords; a matched binding preventDefaults, so the chord changes the app font, not page zoom.
+		RegisterZoom(ZoomIn, "Zoom In", "Enlarge the entire window.", ["$mod+=", "$mod+shift+="]);
+		RegisterZoom(ZoomOut, "Zoom Out", "Reduce the entire window.", ["$mod+-"]);
+		RegisterZoom(ResetZoom, "Reset Zoom", "Restore the window to 100% zoom.", ["$mod+0"]);
+
+		void RegisterZoom(string id, string title, string description, string[] keys) =>
+			registry.Register(new CommandDefinition {
+				Id = id,
+				Title = title,
+				Description = description,
+				RunsIn = CommandLocation.Web,
+				Owner = CommandOwner.Client,
+				Category = "View",
+				When = "nativeShell",
+				KeybindingsActiveInModal = true,
+				SharedExecutionLane = "weavie.window.zoom",
+				DefaultKeybindings = [.. keys.Select(key => new CommandKeybinding { Key = key })],
+			});
+
 		registry.Register(new CommandDefinition {
 			Id = IncreaseFontSize,
 			SharedExecutionLane = FontExecutionLane,
@@ -2623,8 +2682,7 @@ public static partial class CoreCommands {
 			Owner = CommandOwner.Client,
 			Category = "View",
 			Description = "Increase the editor and terminal font size by one pixel.",
-			Aliases = ["increase font size", "zoom in", "bigger text", "larger font", "font bigger"],
-			DefaultKeybindings = [new CommandKeybinding { Key = "$mod+=" }, new CommandKeybinding { Key = "$mod+shift+=" }],
+			Aliases = ["increase font size", "bigger text", "larger font", "font bigger"],
 		});
 
 		registry.Register(new CommandDefinition {
@@ -2636,8 +2694,7 @@ public static partial class CoreCommands {
 			Owner = CommandOwner.Client,
 			Category = "View",
 			Description = "Decrease the editor and terminal font size by one pixel.",
-			Aliases = ["decrease font size", "zoom out", "smaller text", "smaller font", "font smaller"],
-			DefaultKeybindings = [new CommandKeybinding { Key = "$mod+-" }],
+			Aliases = ["decrease font size", "smaller text", "smaller font", "font smaller"],
 		});
 
 		registry.Register(new CommandDefinition {
@@ -2649,8 +2706,7 @@ public static partial class CoreCommands {
 			Owner = CommandOwner.Client,
 			Category = "View",
 			Description = "Reset the editor and terminal font size to the default.",
-			Aliases = ["reset font size", "reset zoom", "default font size", "zoom reset"],
-			DefaultKeybindings = [new CommandKeybinding { Key = "$mod+0" }],
+			Aliases = ["reset font size", "default font size"],
 		});
 
 		// Theme verb actions (handlers wired in Core by ThemeCommands); the data-shaped override editors +

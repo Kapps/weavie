@@ -44,6 +44,52 @@ public sealed class AcpWalkthroughTests {
 	}
 
 	[Fact]
+	public async Task StoppingAnOpeningRequestAllowsOneFreshAttemptToPublishInTheSameCard() {
+		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
+		File.WriteAllText(Path.Combine(fixture.Workspace, "A.cs"), Code);
+		File.WriteAllText(Path.Combine(fixture.Workspace, "hold-open"), "");
+		var ask = AgentTurnSubmission.Prompt($"block:claude:publishWalkthrough:{Publish}") with { WalkthroughTopic = "Fields" };
+		fixture.Session.AskAside(fork: false, ask);
+		var request = await fixture.WaitForMessageAsync(message => message.Type == "side-conversation-started");
+		string id = request.ConversationId!;
+		Assert.Equal(("walkthrough", "Fields", ask.Text), (request.Category, request.Summary, request.Text));
+		await Wait.UntilAsync(() => File.Exists(Path.Combine(fixture.Workspace, "open-started")));
+		fixture.Session.StopAside(id);
+		await fixture.WaitForMessageAsync(message => message.ConversationId == id && message.Status == "cancelled");
+		File.WriteAllText(Path.Combine(fixture.Workspace, "release-open"), "");
+
+		File.WriteAllText(Path.Combine(fixture.Workspace, "hold-block"), "");
+		fixture.Session.RetryWalkthrough(id);
+		await Wait.UntilAsync(() => File.Exists(Path.Combine(fixture.Workspace, "block-started")));
+		fixture.Session.RetryWalkthrough(id);
+		File.WriteAllText(Path.Combine(fixture.Workspace, "release-block"), "");
+		await fixture.WaitForMessageAsync(message => message.ConversationId == id && message.BlockId == "a");
+		Assert.Equal("How A works", fixture.Session.Output.Block("fake", id, "a")!.Title);
+		Assert.Equal(2, fixture.Rows().Count(message => message.Type == "side-conversation-started" && message.ConversationId == id));
+		Assert.Throws<InvalidOperationException>(() => fixture.Session.RetryWalkthrough(id));
+	}
+
+	[Fact]
+	public async Task RetryAfterCancelledSignInCreatesANewAuthenticationRequestOnTheSameCard() {
+		await using var fixture = AcpAgentSessionFixture.CreateTerminalAuthenticationAdapter();
+		string signedIn = Path.Combine(fixture.Workspace, "terminal-authenticated");
+		File.WriteAllText(signedIn, "");
+		await fixture.StartAsync();
+		File.Delete(signedIn);
+		fixture.Session.AskAside(fork: false, AgentTurnSubmission.Prompt("Explain fields") with { WalkthroughTopic = "Fields" });
+		var first = await fixture.WaitForMessageAsync(message => message.Type == "authentication-requested");
+		string card = Assert.IsType<string>(first.ConversationId);
+		fixture.Session.StopAside(card);
+		await fixture.WaitForMessageAsync(message => message.Type == "authentication-resolved" && message.RequestId == first.RequestId && message.Status == "cancelled");
+
+		fixture.Session.RetryWalkthrough(card);
+		var next = await fixture.WaitForMessageAsync(message => message.Type == "authentication-requested" && message.RequestId != first.RequestId);
+		Assert.Equal(card, next.ConversationId);
+		Assert.NotEqual(first.ItemId, next.ItemId);
+		Assert.DoesNotContain(fixture.Rows(), message => message.Type == "authentication-resolved" && message.RequestId == next.RequestId);
+	}
+
+	[Fact]
 	public async Task AQuestionAskedFromAWalkthroughCarriesItsAnchor() {
 		await using var fixture = AcpAgentSessionFixture.Create(allowAllPermissions: true, persistedSessionId: null);
 		await fixture.StartAsync();
@@ -90,6 +136,21 @@ public sealed class AcpWalkthroughTests {
 		Assert.DoesNotContain(fixture.Messages, message => message.Type == "turn-completed" && message.ConversationId is null);
 		fixture.Session.StopAside(side.ConversationId!);
 		fixture.Session.StopAside("missing");
+	}
+
+	[Fact]
+	public async Task AConceptCannotStartTwoWalkthroughsWhileGeneratingAndCanRetryAfterStop() {
+		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
+		var ask = AgentTurnSubmission.Prompt("hold") with { ReviewConceptId = "module" };
+		fixture.Session.AskAside(fork: false, ask);
+		Assert.Throws<InvalidOperationException>(() => fixture.Session.AskAside(fork: false, ask));
+		var held = await fixture.WaitForHeldToolAsync(row => row.ConversationId is not null);
+		fixture.Session.StopAside(held.ConversationId!);
+		await fixture.WaitForMessageAsync(row => row.Type == "turn-completed" && row.Status == "cancelled");
+		fixture.Session.AskAside(fork: false, AgentTurnSubmission.Prompt("again") with { ReviewConceptId = "module" });
+		var retry = await fixture.WaitForMessageAsync(row => row.Type == "side-conversation-started"
+			&& row.ReviewConceptId == "module" && row.ConversationId != held.ConversationId);
+		await fixture.WaitForMessageAsync(row => row.Type == "turn-completed" && row.ConversationId == retry.ConversationId);
 	}
 
 	[Fact]

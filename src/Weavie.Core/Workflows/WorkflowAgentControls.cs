@@ -85,8 +85,8 @@ public static class WorkflowAgentControls {
 		ArgumentNullException.ThrowIfNull(definition);
 		ArgumentNullException.ThrowIfNull(gaps);
 		ArgumentNullException.ThrowIfNull(provider);
-		var each = gaps.Select(gap => gap.MissingModel is { } missing
-			? $"role \"{gap.Role}\" is saved as model \"{missing}\", which {provider.Name} no longer offers"
+		var each = gaps.Select(gap => gap.Problem is { } problem
+			? $"role \"{gap.Role}\": {problem.TrimEnd('.')}"
 			: $"role \"{gap.Role}\" has no agent for {provider.Id} sessions");
 		string offers = offered is null ? "" : $" {provider.Name} offers {Ids(offered.Select(o => o.Id))}.";
 		return $"Workflow {definition.Id} can't start: {string.Join("; ", each)}. Ask the user which model and options each of these "
@@ -94,7 +94,7 @@ public static class WorkflowAgentControls {
 			+ $"\"{provider.Id}\", agent) and start the workflow again.";
 	}
 
-	/// <summary>The line by a role's picker when its saved model is gone.</summary>
+	/// <summary>Why a role's saved model can't be used once its provider stops offering it.</summary>
 	public static string Stale(string missingModel) => $"The saved model \"{missingModel}\" is no longer offered.";
 
 	// What a stage asks to run on, for refusals: its pinned agent or its role.

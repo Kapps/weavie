@@ -331,7 +331,11 @@ function mountWalkthroughCode(
         data: card,
       }));
     });
-    const removeCards = createZoneCards(editor, cards, (card) => <Card card={card()} />, 0, true);
+    const removeCards = createZoneCards(editor, cards, (card) => <Card card={card()} />, {
+      inset: 0,
+      showInHiddenAreas: true,
+      scrollOwner: "page",
+    });
 
     // Asking is from a selection, once its gesture completes; the copy's line keeps the question in place.
     const unwatch = watchSelectionGestures(editor, options.actions, (selection, point) => {

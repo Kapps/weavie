@@ -57,7 +57,7 @@ stages:
   const mainRows = surface.locator(".agent-transcript > .agent-virtual-row").filter({
     has: page.locator(".agent-entry-message.agent-tone-assistant"),
   });
-  const review = surface.locator(".agent-rail-stage").filter({
+  const review = surface.locator(".agent-transcript .agent-rail-stage").filter({
     has: page.locator(".agent-rail-name", { hasText: /^review$/ }),
   });
   const completed = surface.locator(".agent-virtual-row", {

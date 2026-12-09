@@ -1,5 +1,6 @@
 import { onCleanup } from "solid-js";
 import type { ClientSession } from "../../bridge";
+import { CommandIds } from "../../commands/types";
 import { watchDomSelectionGestures } from "../../editor/selection-gestures";
 import { asideRefusal } from "../agent-controls-store";
 import { conversationSelections } from "../composer-store";
@@ -23,7 +24,7 @@ export function createWalkthroughSelection(
   // A question is a /btw, so an agent without one can't take it.
   const actions = createSelectionActions(
     conversationSelections(session, undefined),
-    () => asideRefusal(session),
+    () => asideRefusal(session, CommandIds.askAgentAside),
     () => {},
   );
   onCleanup(actions.dispose);

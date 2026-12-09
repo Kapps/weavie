@@ -222,6 +222,7 @@ export interface AgentPaneUpdate {
   blockId?: string | null;
   /** Where a prompt or side conversation was asked from. */
   anchor?: AgentAnchor | null;
+  reviewConceptId?: string | null;
   /** Who sent a submitted prompt, when the user did not type it. */
   origin?: AgentTurnOrigin | null;
   /** The workflow run a `workflow-run` row shows. */
@@ -729,6 +730,7 @@ export interface ScriptCallUsage {
 
 /** One kept run; `outcome` is null while it runs. */
 export interface ScriptRun {
+  source: ScriptCapture | null;
   startedAtMs: number;
   endedAtMs: number | null;
   exitCode: number | null;
@@ -741,8 +743,15 @@ export interface ScriptRun {
   wakes: string[];
 }
 
+/** A retained entry-file version, or why it could not be captured. */
+export interface ScriptCapture {
+  version: string | null;
+  error: string | null;
+}
+
 /** The `scripts/detail {id}` response: one script's full record, runs oldest first, and how many runs are kept. */
 export interface ScriptDetail {
+  source: { path: string; armed: ScriptCapture } | null;
   id: string;
   name: string;
   description: string;

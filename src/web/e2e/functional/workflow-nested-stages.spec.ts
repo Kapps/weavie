@@ -63,7 +63,7 @@ test("a repeated group runs each entry in its own conversation and asks its ques
     has: page.locator(".agent-entry-message.agent-tone-assistant"),
   });
   const row = (name: string) =>
-    surface.locator(".agent-rail-stage").filter({
+    surface.locator(".agent-transcript .agent-rail-stage").filter({
       has: page.locator(".agent-rail-name", { hasText: new RegExp(`^${name}$`) }),
     });
   await workflowTool(surface, "completeStage", {

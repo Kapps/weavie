@@ -39,7 +39,7 @@ export function AgentDashboardEntry(props: {
       onToggle={toggle}
       toggleName={null}
       toggleHint={liveKeyHint(CommandIds.toggleAgentAside)}
-      actions={<AgentCardOpenButton card={card} />}
+      actions={<AgentCardOpenButton session={props.session} card={card} />}
       onOwn={own}
       data={{ "data-agent-dashboard": dashboardId }}
     >

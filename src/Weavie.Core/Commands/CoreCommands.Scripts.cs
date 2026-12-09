@@ -51,9 +51,9 @@ public static partial class CoreCommands {
 			Title = "Open Script",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Open one of the session's scripts, by id, in an editor tab.",
+			Description = "Open a script by id. To inspect its saved source, give capture as armed or the ISO start time of a retained run.",
 			ShowInPalette = false,
-			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"The script's id; required\"}}",
+			ArgsSchemaJson = """{"id":{"type":"string","description":"The script's id; required"},"capture":{"type":"string","description":"Optional: armed or the ISO start time of a retained run"}}""",
 		});
 	}
 }

@@ -101,6 +101,9 @@ public sealed record AgentPaneMessage {
 	/// <summary>Where a prompt or side conversation was asked from; the surface asked from reads it.</summary>
 	public AgentAnchor? Anchor { get; init; }
 
+	/// <summary>The review concept that requested this side conversation.</summary>
+	public string? ReviewConceptId { get; init; }
+
 	/// <summary>The editable plan file a plan review asks the user to approve.</summary>
 	public string? PlanPath { get; init; }
 

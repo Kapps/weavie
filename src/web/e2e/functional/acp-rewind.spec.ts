@@ -27,9 +27,17 @@ test("Rewind continues from before a prompt and puts it back in the composer", a
   await expect(surface).toContainText("echo: delta");
   await expect(surface.locator(".agent-working")).toHaveCount(0);
 
+  await page.reload();
+  await expect(surface).toContainText("echo: delta");
+  await expect(composer).toHaveValue("");
+
   await submitAcpDraft(surface, "/rewind");
   await expect(composer).toHaveValue("delta");
   await expect(surface).not.toContainText("echo: delta");
   await expect(surface).toContainText("echo: alpha");
+  await composer.fill("my next question");
+  await page.reload();
+  await expect(surface).toContainText("echo: alpha");
+  await expect(composer).toHaveValue("my next question");
   await expect(surface.locator(".agent-tone-error")).toHaveCount(0);
 });

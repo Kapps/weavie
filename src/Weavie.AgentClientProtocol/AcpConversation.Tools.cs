@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Weavie.Core.Agents;
+using Weavie.Core.FileSystem;
 using static Weavie.AgentClientProtocol.AcpJson;
 
 namespace Weavie.AgentClientProtocol;
@@ -162,9 +163,7 @@ internal sealed partial class AcpConversation {
 
 	private void ObserveTerminalizedTools(IEnumerable<TerminalizedTool> tools) {
 		foreach (var terminalized in tools) {
-			foreach (var mutation in terminalized.CompletionMutations) {
-				Observe(new AgentToolCompleted(mutation));
-			}
+			CompleteToolMutations(terminalized.Tool, terminalized.CompletionMutations);
 		}
 	}
 
@@ -195,8 +194,17 @@ internal sealed partial class AcpConversation {
 		_ => throw new InvalidOperationException("Unknown agent mutation type."),
 	};
 
-	private void CompleteToolMutations(AcpToolState tool) {
-		foreach (var mutation in PendingMutationCompletions(tool)) Observe(new AgentToolCompleted(mutation));
+	private void CompleteToolMutations(AcpToolState tool) => CompleteToolMutations(tool, PendingMutationCompletions(tool));
+
+	private void CompleteToolMutations(AcpToolState tool, IReadOnlyList<AgentMutation> mutations) {
+		foreach (var mutation in mutations) {
+			var edits = Observe(new AgentToolCompleted(mutation)).EditLocations;
+			if (edits.Count == 0) continue;
+			tool.TrackedEdits ??= new(PathIdentity.Comparer);
+			foreach (var edit in edits) tool.TrackedEdits[edit.Path] = edit;
+			// A permission can be the only notification for a tool that really wrote a file.
+			if (!tool.NotificationReported) EmitFileEdits(tool.TurnId, ToolItemId(tool.Id), tool.TrackedEdits.Values);
+		}
 	}
 
 	private sealed class AcpToolState {
@@ -220,6 +228,7 @@ internal sealed partial class AcpConversation {
 		public bool Subagent { get; set; }
 		public bool Shown { get; set; }
 		public IReadOnlyList<AgentPaneLocation>? Locations { get; set; }
+		public Dictionary<string, AgentEditLocation>? TrackedEdits { get; set; }
 		public IReadOnlyList<AgentPaneDiff>? Diffs { get; set; }
 		public IReadOnlyList<AgentPaneContent>? Content { get; set; }
 		public string? TerminalId { get; set; }

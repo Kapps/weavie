@@ -32,6 +32,8 @@ export interface NewSessionSeed {
   branch: string;
   base: "source" | "main";
   existing: boolean;
+  /** Opens the repo's own folder, not a worktree; the branch is unused. */
+  folder: boolean;
   prompt: string;
   attachments: NewSessionSeedAttachment[];
   /** The workflow the session starts in, which takes the prompt and attachments; null for none. */
@@ -110,6 +112,7 @@ export function NewSessionComposer(props: {
               branch,
               base: props.base,
               existing: false,
+              folder: false,
               prompt: text,
               attachments: images.map(({ id, mime, dataB64 }) => ({ id, mime, dataB64 })),
               workflow: start.workflow,

@@ -1,0 +1,20 @@
+.weavie-zone-card:has(.agent-inline-reply) {
+  max-width: none;
+}
+
+.agent-card.agent-inline-reply {
+  margin: 0;
+}
+
+.inline-reply-body {
+  max-height: var(--inline-reply-auto-height);
+  background: none;
+}
+
+.inline-reply-body[data-sized] {
+  max-height: none;
+}
+
+.agent-inline-reply .agent-markdown {
+  max-width: none;
+}

@@ -5,6 +5,7 @@ import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { clickPoint, openFile } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
+import { expectFullCodeWidth, expectOversizedReplyHandle } from "../harness/inline-reply-layout";
 import { deferredPhase, describeSample, frames, measureRender } from "../harness/render-budget";
 import { decodeTestWebSocketMessage } from "../harness/websocket-codec";
 
@@ -197,7 +198,23 @@ test("selecting text in a walkthrough asks a side question answered under it", a
   await expect(question.locator(".agent-card-head")).toContainText("Why random?");
   await expect(question.locator(".walkthrough-quote")).toHaveText("random ticket");
   await expect(question).toContainText("echo: Why random?");
-  await expect(question.getByRole("button", { name: "Reply" })).toBeVisible();
+  const reply = question.locator(".agent-card");
+  const before = (await reply.boundingBox())!;
+  const column = (await page_.locator(".walkthrough-stop").first().boundingBox())!;
+  expect(before.x).toBeCloseTo(column.x, 0);
+  expect(before.width).toBeCloseTo(column.width, 0);
+  await reply.getByRole("button", { name: "Resize Inline Reply" }).press("ArrowDown");
+  await expect
+    .poll(async () => (await reply.boundingBox())!.height)
+    .toBeCloseTo(before.height + 40, 0);
+  await openFile(page, "hello.ts");
+  await expect(reply).toHaveCount(0);
+  await page.locator(".editor-tab", { hasText: published.title }).click();
+  await expect
+    .poll(async () => (await reply.boundingBox())!.height)
+    .toBeCloseTo(before.height + 40, 0);
+  await expectOversizedReplyHandle(reply, page.locator(".walkthrough-tab"));
+  await expect(question.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
   await expect(surface.locator(".agent-entry-aside, [data-agent-aside]")).toHaveCount(0);
 
   await question.getByRole("button", { name: "Collapse Why random?" }).click();
@@ -210,6 +227,34 @@ test("selecting text in a walkthrough asks a side question answered under it", a
   const asked = page_.locator("[data-walkthrough-question]", { hasText: "Why ask?" });
   await expect(asked).toContainText("echo: Why ask?");
   expect((await asked.boundingBox())!.y).toBeGreaterThan((await predict.boundingBox())!.y);
+});
+
+test("rewinding a later prompt preserves a walkthrough question's resized height", async ({
+  page,
+  weavie,
+}) => {
+  const { surface, card } = await publish(page, weavie, "walkthrough-rewind");
+  await card.getByRole("button", { name: "Open", exact: true }).click();
+  await askAbout(page, tab(page).locator('[data-place="gist"]'), "random ticket", "Why random?");
+  const question = tab(page).locator("[data-walkthrough-question]");
+  await expect(question).toContainText("echo: Why random?");
+  await question.getByRole("button", { name: "Resize Inline Reply" }).press("ArrowDown");
+  const body = question.locator(".inline-reply-body");
+  await expect(body).toHaveAttribute("data-sized", "");
+  const height = await body.evaluate((element) => element.getBoundingClientRect().height);
+
+  for (const prompt of ["keep this turn", "later prompt"]) {
+    await submitAcpDraft(surface, prompt);
+    await expect(surface).toContainText(`echo: ${prompt}`);
+    await expect(surface.locator(".agent-working")).toHaveCount(0);
+  }
+  await submitAcpDraft(surface, "/rewind");
+  await expect(surface.locator("[data-agent-composer] textarea")).toHaveValue("later prompt");
+  await expect(question).toContainText("echo: Why random?");
+  await expect(body).toHaveAttribute("data-sized", "");
+  await expect
+    .poll(() => body.evaluate((element) => element.getBoundingClientRect().height))
+    .toBe(height);
 });
 
 // Selects `text` in `within` as a reader's drag does, and asks `question` about it.
@@ -232,6 +277,7 @@ async function askAbout(page: Page, within: Locator, text: string, question: str
 }
 
 test("a question about code sits under the line it was asked about", async ({ page, weavie }) => {
+  await page.setViewportSize({ width: 2400, height: 900 });
   const { card } = await publish(page, weavie, "walkthrough-ask-code");
   await card.getByRole("button", { name: "Open", exact: true }).click();
   const block = tab(page).locator(".walkthrough-code").first();
@@ -252,6 +298,14 @@ test("a question about code sits under the line it was asked about", async ({ pa
     "this.staged.set(token, operation);",
   );
   await expect(question).toContainText("echo: Why a map?");
+  const reply = question.locator(".agent-card");
+  await expectFullCodeWidth(reply);
+  const before = (await reply.boundingBox())!;
+  expect(before.width).toBeGreaterThan(760);
+  await reply.getByRole("button", { name: "Resize Inline Reply" }).press("ArrowDown");
+  await expect
+    .poll(async () => (await reply.boundingBox())!.height)
+    .toBeCloseTo(before.height + 40, 0);
   await expect
     .poll(async () =>
       // Monaco draws spaces as non-breaking ones.
@@ -275,6 +329,27 @@ test("a question about code sits under the line it was asked about", async ({ pa
       }),
     )
     .toBe(true);
+  // The code block grows to its content height. Only the walkthrough should scroll to follow the handle.
+  const innerScroll = await block.evaluateHandle((element) => {
+    const editor = window
+      .__WEAVIE_MONACO__!.editor.getEditors()
+      .find(
+        (candidate) =>
+          candidate.getContainerDomNode() === element.querySelector(".walkthrough-editor"),
+      )!;
+    const positions = new Set<number>();
+    const subscription = editor.onDidScrollChange((event) => {
+      if (event.scrollTopChanged) positions.add(event.scrollTop);
+    });
+    return { positions, subscription };
+  });
+  await expectOversizedReplyHandle(reply, page.locator(".walkthrough-tab"));
+  expect(
+    await innerScroll.evaluate(({ positions, subscription }) => {
+      subscription.dispose();
+      return [...positions].filter((top) => top !== 0);
+    }),
+  ).toEqual([]);
 });
 
 test.describe("a file changes while its walkthrough source is loading", () => {

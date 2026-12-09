@@ -85,7 +85,7 @@ export function SubagentRow(props: {
           class="ui-row agent-subagent-select"
           aria-label={info().name}
           title={openCardTitle()}
-          onClick={() => void openCard(cardOf(props.entry)!)}
+          onClick={() => void openCard(props.session, cardOf(props.entry)!)}
         >
           <span class="agent-subagent-name">
             {info().name}

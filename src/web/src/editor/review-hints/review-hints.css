@@ -55,7 +55,7 @@
   padding: 0 4px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--fg) 8%, transparent);
-  font: var(--font-chrome-mono);
+  font-family: var(--font-content-family);
 }
 
 .weavie-hint-pill.weavie-hint-changed {
@@ -81,7 +81,6 @@
   border-radius: 6px;
   box-shadow: 0 6px 18px color-mix(in srgb, #000 22%, transparent);
   color: var(--fg);
-  font: var(--font-chrome-body-wrap);
   white-space: normal;
 }
 
@@ -156,7 +155,6 @@
 
 .weavie-hint-text {
   margin-top: 4px;
-  font: var(--font-prose);
 }
 
 .weavie-hint-text code {

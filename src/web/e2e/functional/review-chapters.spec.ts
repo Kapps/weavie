@@ -16,7 +16,7 @@ const PLAN = {
     {
       title: "The base everything uses",
       files: [3],
-      brief: "Gamma is read by both others. Check its export.",
+      brief: "Gamma is read by both others.\n\nIts export supplies their shared value.",
       concepts: [{ name: "Module", what: "A file with exports.", from: 0 }],
     },
     {
@@ -115,7 +115,7 @@ test("the order switch makes chapters on demand, shows them, and Keep Chapter mo
   await expect(rows.first()).toBeInViewport();
   await expect.poll(() => fileNames(page)).toEqual(["gamma.ts", "beta.ts", "alpha.ts"]);
   const heading = page.locator(".review-chapter-heading").first();
-  await expect(heading).toContainText("Gamma is read by both others.");
+  await expect(heading.getByRole("paragraph")).toHaveText(PLAN.chapters[0]!.brief.split("\n\n"));
   await expect(heading.locator(".review-chapter-concept")).toContainText("Module");
 
   // Keep Chapter keeps the chapter's file and brings the next chapter's heading up.
@@ -132,6 +132,35 @@ test("the order switch makes chapters on demand, shows them, and Keep Chapter mo
   await expect.poll(() => fileNames(page)).toEqual(["beta.ts", "alpha.ts"]);
   await order.getByRole("button", { name: "Show Files by Path" }).click();
   await expect.poll(() => fileNames(page)).toEqual(FILES);
+});
+
+test.describe("chapter summary typography", () => {
+  test.use({
+    fakeScript: {
+      steps: [
+        { op: "waitFile", path: "{{WORKSPACE}}/inference-editor-size" },
+        { op: "mcp", tool: "setSetting", args: { key: "editor.font.size", value: 22 } },
+      ],
+    },
+  });
+
+  test("summaries follow global and editor font changes in both chapter views", async ({
+    page,
+    weavie,
+  }) => {
+    await openReview(page, weavie.workspace);
+    const order = page.locator(".review-order-switch");
+    await order.getByRole("button", { name: "Show Chapters" }).click();
+    const paragraph = page.locator(".review-chapter-brief").first();
+    await expect(paragraph).toHaveCSS("font-size", "16px");
+    await runCommand(page, "Increase Font Size");
+    await expect(paragraph).toHaveCSS("font-size", "17px");
+
+    await order.getByRole("button", { name: "Show One Chapter" }).click();
+    await writeFile(join(weavie.workspace, "inference-editor-size"), "");
+    await expect(paragraph).toHaveCSS("font-size", "22px");
+    await expect(paragraph).toHaveCSS("line-height", "33px");
+  });
 });
 
 test("stopping leaves the review on files and says nothing; a refused plan says why", async ({

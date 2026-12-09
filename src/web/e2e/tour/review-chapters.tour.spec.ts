@@ -63,7 +63,7 @@ const PLAN = {
       title: "Sessions get an owner",
       files: [4, 3, 7],
       brief:
-        "Every session now records who opened it and why it closed, and the panel passes its owner through. Check that close and reopen keep the owner the caller gave.",
+        "Opening a session records the owner supplied by the panel.\n\nClosing records a reason. Reopening starts a session owned by the system.",
       concepts: [
         { name: "Session owner", what: "The name of whoever opened a session.", from: 0 },
         { name: "Event log", what: "A timestamped list of what happened.", from: 0 },
@@ -73,7 +73,7 @@ const PLAN = {
       title: "The store refuses empty keys",
       files: [5],
       brief:
-        "put now throws on an empty key and drop removes one. Read the guard first, since every later caller relies on it.",
+        "The store rejects an empty key before writing a value. Its new drop operation removes a key and reports whether it existed.",
       concepts: [
         { name: "Guard clause", what: "An early throw that keeps bad input out.", from: 0 },
         { name: "Session owner", what: "Who opened the session, set in chapter 1.", from: 1 },
@@ -83,7 +83,7 @@ const PLAN = {
       title: "Toolbar and menu follow along",
       files: [8, 6],
       brief:
-        "The toolbar gains a stop button and the menu gains View. These are small, so skim them for formatting rather than logic.",
+        "The toolbar gains a Stop button and renders button names in brackets. The menu adds View and lists its entries one per line.",
       concepts: [
         { name: "Render", what: "Turns the button list into one line of text.", from: 0 },
         { name: "Guard clause", what: "The empty-key check from chapter 2.", from: 2 },
@@ -94,7 +94,7 @@ const PLAN = {
       title: "Tests and docs that pin it down",
       files: [9, 10, 1, 2],
       brief:
-        "The tests cover close, reopen, empty keys and drop, and the docs describe the same rules. Confirm each test matches a rule from the earlier chapters.",
+        "Session tests cover the close reason and the owner assigned on reopen.\n\nStore tests and documentation describe which keys the store accepts and what deleting a key returns.",
       concepts: [
         { name: "Reopen", what: "Opening a closed session again as the system.", from: 1 },
         { name: "Drop", what: "Removes a key and says whether it existed.", from: 2 },

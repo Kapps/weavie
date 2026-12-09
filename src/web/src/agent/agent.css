@@ -372,11 +372,12 @@ div.agent-card-toggle {
   grid-template-columns: max-content 1fr;
   gap: 2px 12px;
   margin: 6px 0 0;
-  font: var(--font-chrome-mono);
+  font: var(--font-content);
 }
 
 .agent-task-facts dt {
   color: var(--dim);
+  font: var(--font-chrome-mono);
 }
 
 .agent-task-facts dd {
@@ -471,7 +472,7 @@ div.agent-card-toggle {
 /* A card's latest activity, beneath what the card is. */
 .agent-entry-detail {
   color: var(--dim);
-  font: var(--font-chrome-mono);
+  font: var(--font-prose);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -683,7 +684,7 @@ a:has(> .agent-path-dir) {
   padding: var(--card-pad);
   border: 1px solid var(--border);
   background: var(--bar);
-  font: var(--font-chrome-body-wrap);
+  font: var(--font-prose);
 }
 
 .agent-entry-waiting > .ui-card-tag {
@@ -1051,6 +1052,7 @@ a:has(> .agent-path-dir) {
 }
 
 .agent-compose-queued span + span {
+  font: var(--font-content);
   overflow: hidden;
   max-width: 100%;
   padding: 0 5px;

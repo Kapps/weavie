@@ -127,11 +127,6 @@
   padding: 0;
 }
 
-.agent-input-question small {
-  font: var(--font-chrome-body);
-  color: var(--dim);
-}
-
 .agent-input-question > input[type="checkbox"] {
   justify-self: start;
 }
@@ -154,8 +149,10 @@ label.agent-input-choice:hover {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
+.agent-input-option-detail,
 .agent-input-choice small {
   grid-column: 2;
+  color: var(--dim);
 }
 
 .agent-input-review {
@@ -180,8 +177,7 @@ label.agent-input-choice:hover {
   font: var(--font-chrome-body);
 }
 
-.agent-input-reviewed-answer,
-.agent-input-review .agent-input-choice small {
+.agent-input-reviewed-answer {
   color: var(--dim);
 }
 

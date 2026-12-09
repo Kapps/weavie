@@ -99,7 +99,11 @@ export function AgentStageEntry(props: {
       <span class="ui-row-name agent-rail-name" title={name()}>
         {name()}
       </span>
-      <span class="agent-rail-outcome" title={description()}>
+      <span
+        class="agent-rail-outcome"
+        classList={{ "ui-prose": visit().state === "done" || visit().reason.length > 0 }}
+        title={description()}
+      >
         {description()}
       </span>
       <Show when={marks()}>

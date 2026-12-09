@@ -134,7 +134,7 @@ function ChoiceList(props: {
             />
             <span>{option.label}</span>
             <Show when={option.description.length > 0}>
-              <small>{option.description}</small>
+              <span class="agent-input-option-detail">{option.description}</span>
             </Show>
           </label>
         )}

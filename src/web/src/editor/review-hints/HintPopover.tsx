@@ -61,7 +61,7 @@ export function HintPopover(props: {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: hover tracking only; every action is a button.
     <div
-      class={`weavie-hint-hover weavie-hint-${hint().severity}`}
+      class={`weavie-hint-hover ui-prose weavie-hint-${hint().severity}`}
       onMouseDown={(event) => event.preventDefault()}
       onMouseEnter={() => props.onPointer(true)}
       onMouseLeave={() => props.onPointer(false)}

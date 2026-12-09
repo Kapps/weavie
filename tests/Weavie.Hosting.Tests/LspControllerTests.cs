@@ -149,6 +149,22 @@ public sealed class LspControllerTests {
 	}
 
 	[Fact]
+	public void StartForADisconnectedPeerLaunchesNothing() {
+		var bridge = new FakeHostBridge();
+		var launcher = new FakeLauncher();
+		var bus = NewBus(bridge);
+		var page = new WebPeer("page-a");
+		var peer = bus.Peer(page);
+		var controller = new LspController(Path.GetTempPath(), launcher, Resolve, _ => { });
+		bus.Disconnect(page);
+
+		Assert.False(controller.Start(peer, "fake", "a", out _));
+
+		Assert.Empty(launcher.Servers);
+		controller.Data(peer, "a", Encoding.UTF8.GetBytes("""{"jsonrpc":"2.0","method":"dropped"}"""));
+	}
+
+	[Fact]
 	public async Task EpochCleanupCannotReapAnotherPeersSiblingChannel() {
 		var bridge = new FakeHostBridge();
 		var launcher = new FakeLauncher();

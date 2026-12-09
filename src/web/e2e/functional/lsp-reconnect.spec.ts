@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { rm, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { WebSocketRoute } from "@playwright/test";
 import { openFile, pressDocumentEnd, typeInEditor } from "../harness/actions";
@@ -53,8 +53,13 @@ test("language features recover once a dropped link is restored", async ({ page,
   await pressDocumentEnd(page);
   await typeInEditor(page, "// outagetypoo");
   await rm(ready);
+  // Comments are underlined with no tokens at all, so the restarted server must also be asked for them.
+  const tokenRequests = async (): Promise<number> =>
+    (await readFile(join(weavie.workspace, ".fake-lsp-semantic-requests"), "utf8")).length;
+  const asked = await tokenRequests();
   restore.resolve();
 
+  await expect.poll(tokenRequests).toBeGreaterThan(asked);
   await expect.poll(() => existsSync(ready)).toBe(true);
   await expect(misspelled("outagetypoo")).toHaveCount(1);
   await expect(misspelled("beforetypoo")).toHaveCount(1);

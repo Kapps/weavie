@@ -79,6 +79,13 @@ public sealed class LspController : IAsyncDisposable {
 			return false;
 		}
 
+		// A peer is marked disconnected before its channels are reaped, so one added after that reap is seen here.
+		if (!owner.IsConnected && _channels.TryRemove(key, out _)) {
+			ch.Dispose();
+			error = "the page disconnected before its language server started";
+			return false;
+		}
+
 		_log($"{descriptor.Id}: {string.Join(' ', [command.FileName, .. command.Arguments])}");
 		ch.Start();
 		error = null;

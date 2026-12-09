@@ -1,10 +1,5 @@
 import * as monaco from "monaco-editor";
-import {
-  backendPhase,
-  type ClientSession,
-  onBackendPhase,
-  registerSessionFeature,
-} from "../bridge";
+import { type ClientSession, onBackendPhase, registerSessionFeature } from "../bridge";
 import { isUnderRoot } from "../editor/fs-path";
 import { SESSION_FILE_SCHEME, sessionForUri, sessionUriHostPath } from "../editor/session-uri";
 import { initEditorServices } from "../editor/vscode-services";
@@ -15,6 +10,9 @@ export type { WeavieLspConfig, WeavieLspServer } from "./types";
 
 let servicesStarted = false;
 let hooksInstalled = false;
+// Sessions whose config arrived over their live link. The host replays it on every connect and stops a page's
+// language servers when its link drops, so only these sessions hold clients.
+const configured = new Set<ClientSession>();
 const languageClientStartedListeners = new Set<() => void>();
 
 export function onLanguageClientStarted(listener: () => void): () => void {
@@ -47,12 +45,13 @@ function hasOpenModel(owner: ClientSession, workspace: string, server: WeavieLsp
     );
 }
 
+function ownerOf(model: monaco.editor.ITextModel): ClientSession | undefined {
+  return model.uri.scheme === SESSION_FILE_SCHEME ? sessionForUri(model.uri) : undefined;
+}
+
 function ensureForModel(model: monaco.editor.ITextModel): void {
-  if (model.uri.scheme !== SESSION_FILE_SCHEME) {
-    return;
-  }
-  const owner = sessionForUri(model.uri);
-  if (owner === undefined || backendPhase(owner.connection.id) !== "online") {
+  const owner = ownerOf(model);
+  if (owner === undefined || !configured.has(owner)) {
     return;
   }
   const config = owner.state.lsp.current;
@@ -72,9 +71,11 @@ function ensureForModel(model: monaco.editor.ITextModel): void {
   });
 }
 
-function startForOpenModels(): void {
+function startForOpenModels(owner: ClientSession): void {
   for (const model of monaco.editor.getModels()) {
-    ensureForModel(model);
+    if (ownerOf(model) === owner) {
+      ensureForModel(model);
+    }
   }
 }
 
@@ -100,29 +101,36 @@ registerSessionFeature((session) => {
       pruneClients((owner) => owner === session);
     }
     appliedConfig = fingerprint;
+    configured.add(session);
     if (servicesStarted) {
-      startForOpenModels();
+      startForOpenModels(session);
       notifyLanguageClientStarted();
     }
   });
   return () => {
     unsubscribe();
+    configured.delete(session);
     pruneClients((owner) => owner === session);
   };
 });
 
-// The host stops a page's language servers when its link drops, so a client lives only while its backend is online.
 onBackendPhase((backendId, phase) => {
-  if (phase !== "online") {
-    pruneClients((owner) => owner.connection.id === backendId);
-  } else if (servicesStarted) {
-    startForOpenModels();
+  if (phase === "online") {
+    return;
   }
+  for (const session of configured) {
+    if (session.connection.id === backendId) {
+      configured.delete(session);
+    }
+  }
+  pruneClients((owner) => owner.connection.id === backendId);
 });
 
 export async function startLanguageServices(): Promise<void> {
   await initEditorServices();
   servicesStarted = true;
   installHooks();
-  startForOpenModels();
+  for (const session of configured) {
+    startForOpenModels(session);
+  }
 }

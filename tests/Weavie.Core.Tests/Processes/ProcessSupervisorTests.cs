@@ -541,6 +541,35 @@ public sealed class ProcessSupervisorTests {
 		Assert.Equal(1, h.StartCount);
 	}
 
+	[Fact]
+	public async Task Dispose_DuringLaunch_StopsWhatTheLaunchStarted() {
+		using var entered = new ManualResetEventSlim();
+		using var release = new ManualResetEventSlim();
+		bool live = false;
+		int stops = 0;
+		var supervisor = new ProcessSupervisor(
+			"test",
+			_ => {
+				entered.Set();
+				release.Wait();
+				live = true;
+			},
+			() => {
+				stops++;
+				live = false;
+			},
+			Opts(RestartPolicy.Never), log: null, clock: new FakeSupervisorClock());
+		var start = Task.Run(supervisor.Start);
+		Assert.True(entered.Wait(5000));
+
+		supervisor.Dispose();
+		release.Set();
+		await start;
+
+		Assert.False(live);
+		Assert.Equal(1, stops);
+	}
+
 	private static SupervisionOptions Opts(
 		RestartPolicy policy,
 		double initialMs = 100,

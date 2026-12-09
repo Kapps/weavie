@@ -31,6 +31,7 @@ const session = (patch: Partial<RailSession>): RailSession => ({
   status: "idle",
   activity: null,
   run: null,
+  runProgress: null,
   workflowProblem: "",
   lastActiveAt: null,
   unseen: false,

@@ -38,11 +38,8 @@ public sealed class TerminalController : IDisposable {
 	// that mounts onto the already-live child — the resize nudge redraws content but can't re-establish modes.
 	// Replaced with a fresh instance per launch in StartTerminal, which is also the reset on restart.
 	private TerminalModeTracker _modes = new();
-	// Serializes live output posts against a pending reset→replay (_resyncPending, set while a ResyncPane
-	// awaits its ready event), so every output chunk reaches the page exactly once: via the replay when it was
-	// logged before the replay snapshot, live otherwise. Separate from _gate so keystrokes never wait on it.
+	// Orders PTY reads and coalescer flushes across each peer's snapshot boundary.
 	private readonly Lock _replayGate = new();
-	private bool _resyncPending;
 	// Batches live PTY output into fewer, larger terminal output events so a burst can't flood the transport's bounded
 	// outbox and freeze the page. Scrollback is logged unbatched; only the live post is deferred.
 	private readonly TerminalOutputCoalescer _coalescer;
@@ -79,7 +76,7 @@ public sealed class TerminalController : IDisposable {
 		_launcher = launcher;
 		_process = process;
 		_coalescer = new TerminalOutputCoalescer(
-			bytes => PublishOutput(bytes, replay: false),
+			bytes => PublishData(_messages, "output", bytes),
 			settings.RequireInt(CoreSettings.TerminalOutputCoalesceMs));
 		Workspace = settings.GetString(CoreSettings.Workspace)
 			?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -123,126 +120,46 @@ public sealed class TerminalController : IDisposable {
 		}
 	}
 
-	/// <summary>
-	/// Handles the page's terminal <c>ready</c> event for this pane (a session's xterm mounting). If the child isn't running
-	/// it launches it sized to the given columns/rows. If it's already live (a cold reattach), the fresh xterm has
-	/// missed everything the child established at startup, so this replays the persisted scrollback (shell only),
-	/// then the latched terminal modes (alt screen, mouse tracking, bracketed paste, title — without which a
-	/// fullscreen TUI renders into the normal buffer and grows scrollback it never wanted), and only then nudges
-	/// the PTY size (one row shorter, then back) to make the TUI redraw — into the now-correct buffer. The redraw
-	/// bytes can't overtake the preamble: they only exist after the resize reaches the child and come back through
-	/// the PTY read thread. The start runs after the lock (the supervisor's start callback takes the gate).
-	/// </summary>
-	public void OnReady(int columns, int rows) =>
-		OnReadyCore(
-			columns,
-			rows,
-			(data, replay) => PublishOutput(data, replay));
+	/// <summary>Mounts a pane at its measured size, restoring its terminal state or starting its child.</summary>
+	public void OnReady(int columns, int rows) => OnReady(_messages, columns, rows);
 
-	internal void OnReady(
-		MessageTargetFeature messages,
-		int columns,
-		int rows) =>
-		OnReadyCore(
-			columns,
-			rows,
-			(data, replay) => messages.Publish(
-				"output",
-				WireJson.Default.TerminalOutput,
-				new(Convert.ToBase64String(data), replay)));
-
-	private void OnReadyCore(
-		int columns,
-		int rows,
-		Action<byte[], bool> publishOutput) {
-		bool start;
-		byte[] restore = [];
+	internal void OnReady(IMessageFeatureTarget target, int columns, int rows) {
 		lock (_gate) {
 			_columns = columns;
 			_rows = rows;
-			start = _terminal is null;
-			if (!start) {
-				restore = _modes.BuildRestore();
-			}
-		}
-
-		// Replay persisted scrollback before (re)starting, so faded history paints above the new child's live
-		// output. File I/O stays outside _gate. BuildReplay is empty when persistence is not configured.
-		// Under _replayGate with the pending-resync clear: output logged before this snapshot arrives via the
-		// replay, output logged after posts live below it — once each, in order (see OnOutput).
-		lock (_replayGate) {
-			// A scrollback pane's buffered live bytes are already in the log the replay below rebuilds, so drop
-			// them to avoid double-painting; a pane without a log has no replay, so flush them ahead of the
-			// mode-restore preamble instead.
-			if (_scrollback is null) {
-				_coalescer.Flush();
-			} else {
-				_coalescer.Discard();
-			}
-
-			byte[] scrollback = _scrollback?.BuildReplay() ?? [];
-			if (scrollback.Length > 0) {
-				publishOutput(scrollback, true);
-			}
-
-			_resyncPending = false;
-		}
-
-		if (start) {
-			_supervisor.Start();
-			return;
-		}
-
-		if (restore.Length > 0) {
-			publishOutput(restore, true);
-		}
-
-		lock (_gate) {
+			if (_terminal is null) _scrollback?.MarkBoundary();
+			PublishReplay(target);
 			if (_terminal is not null) {
 				NudgeResize(_terminal);
+				return;
 			}
 		}
+		_supervisor.Start();
 	}
 
-	/// <summary>
-	/// Re-syncs this pane's already-mounted xterm after a bridge reconnect: output posted while the link was down
-	/// never reached the page. A scrollback-backed pane is reset, and its terminal <c>ready</c> reply
-	/// replays the log — gap included — via <see cref="OnReady(int,int)"/>; a pane with no log keeps its buffer
-	/// and gets the size nudge so the running TUI repaints its screen. No-op until the child has started.
-	/// </summary>
-	public void ResyncPane() =>
-		ResyncPaneCore(respawn => PostTermReset(respawn));
+	/// <summary>Replaces a reconnected pane's scrollback and nudges the live child to redraw.</summary>
+	public void ResyncPane() => ResyncPane(_messages);
 
 	internal void ClearScrollback() => _scrollback?.Clear();
 
-	internal void ResyncPane(MessageTargetFeature messages) =>
-		ResyncPaneCore(respawn => messages.Publish("reset", WireJson.Default.TerminalReset, new(respawn)));
-
-	private void ResyncPaneCore(Action<bool> reset) {
+	internal void ResyncPane(IMessageFeatureTarget target) {
 		lock (_gate) {
-			if (_terminal is null) {
-				return;
-			}
-
-			if (_scrollback is null) {
-				NudgeResize(_terminal);
-				return;
-			}
+			if (_terminal is null) return;
+			if (_scrollback is not null) PublishReplay(target);
+			NudgeResize(_terminal);
 		}
+	}
 
-		// Suppress live output until the page's ready event replays the log (OnReady clears it): a chunk posted
-		// after the page clears but logged before the replay snapshot would otherwise paint twice.
+	private void PublishReplay(IMessageFeatureTarget target) {
 		lock (_replayGate) {
-			if (_resyncPending) {
-				return; // a reset is already in flight; its ready reply covers this resync too
+			// Deliver pending bytes to every viewer before replacing the requesting peer's buffer.
+			_coalescer.Flush();
+			if (_scrollback?.BuildReplay() is { } history) {
+				PublishData(target, "snapshot", history);
+			} else if (_terminal is not null && _modes.BuildRestore() is { Length: > 0 } modes) {
+				PublishData(target, "modes", modes);
 			}
-
-			_resyncPending = true;
-			// Buffered live bytes are in the log the coming replay rebuilds; drop them so they don't paint twice.
-			_coalescer.Discard();
 		}
-
-		reset(false);
 	}
 
 	// One row shorter then back: the size change is what forces a running TUI to repaint the whole screen.
@@ -277,18 +194,10 @@ public sealed class TerminalController : IDisposable {
 		_coalescer.Flush(); // a hung-up shell's last output must land before the reset, not on the cleared pane
 		Console.WriteLine($"[weavie] terminal[{_pane}] restarting");
 		Console.Out.Flush();
-		// respawn=true: the child relaunches and re-establishes its modes, so the page does a full reset.
-		PostTermReset(respawn: true);
+		_messages.Publish("reset", WireJson.Default.EmptyPayload, EmptyPayload.Value);
 	}
 
 	internal void Stop() => _supervisor.Stop();
-
-	/// <summary>
-	/// The terminal <c>reset</c> event: the page clears this pane and re-emits <c>ready</c>. Respawn
-	/// also resets terminal modes (the child relaunched); a still-running child keeps them.
-	/// </summary>
-	private void PostTermReset(bool respawn) =>
-		_messages.Publish("reset", WireJson.Default.TerminalReset, new(respawn));
 
 	/// <summary>Opens the scrollback log for the configured path once, honoring the size-cap setting (0 = disabled).</summary>
 	private void EnsureScrollbackLog() {
@@ -344,6 +253,7 @@ public sealed class TerminalController : IDisposable {
 			// never latch into the next launch's restore preamble.
 			terminal.Output += data => OnOutput(data, modes);
 			terminal.Exited += code => OnTerminalExited(code, launch);
+			_scrollback?.MarkBoundary();
 			terminal.Start(new TerminalStartInfo {
 				Command = resolved.Command,
 				Arguments = resolved.Arguments,
@@ -355,9 +265,6 @@ public sealed class TerminalController : IDisposable {
 				Rows = _rows,
 			});
 			_terminal = terminal;
-			// Everything logged before now belongs to the previous process: mark the boundary so a replay
-			// renders it faded and this new process's output live below it.
-			_scrollback?.MarkBoundary();
 			Console.WriteLine($"[weavie] terminal[{_pane}] started (attempt {launch.Attempt}): {resolved.Command} {string.Join(' ', resolved.Arguments)} in {workspace} ({_columns}x{_rows})");
 			Console.Out.Flush();
 		}
@@ -474,30 +381,16 @@ public sealed class TerminalController : IDisposable {
 	private void OnOutput(byte[] data, TerminalModeTracker modes) {
 		_ptyLog?.Write(data, 0, data.Length);
 		_ptyLog?.Flush();
-		// Latch mode/title changes for the restore preamble a reattaching client gets (see OnReady). Independent
-		// of the resync suppression below: a suppressed chunk still changes the child's mode state.
-		modes.Feed(data);
-
 		_process.ObserveTerminalOutput(data);
-
-		// Output always posts on this session's feature: a background session paints into its own retained pane.
-		// Log + post atomically under _replayGate: during a pending resync the chunk is only logged — the page
-		// just cleared this pane, and the coming replay (snapshotted after this append) already delivers it.
 		lock (_replayGate) {
+			modes.Feed(data);
 			_scrollback?.Append(data);
-			if (!_resyncPending) {
-				_coalescer.Add(data);
-			}
+			_coalescer.Add(data);
 		}
 	}
 
-	/// <summary>
-	/// Publishes <paramref name="data"/> base64-encoded on this pane's session-owned feature.
-	/// <paramref name="replay"/> marks reattach-synthesized bytes (scrollback replay, mode restore): the page must
-	/// not let its xterm answer device queries inside them — the replies would reach the child as garbage input.
-	/// </summary>
-	private void PublishOutput(ReadOnlySpan<byte> data, bool replay) =>
-		_messages.Publish("output", WireJson.Default.TerminalOutput, new(Convert.ToBase64String(data), replay));
+	private static void PublishData(IMessageFeatureTarget target, string name, ReadOnlySpan<byte> bytes) =>
+		target.Publish(name, WireJson.Default.TerminalData, new(Convert.ToBase64String(bytes)));
 
 	/// <summary>
 	/// Reports the PTY exit to the launch source before notifying the supervisor, preserving provider recovery
@@ -530,7 +423,7 @@ public sealed class TerminalController : IDisposable {
 
 	private void PostNotice(string text) {
 		_coalescer.Flush(); // a notice (e.g. "restarting…") follows prior output, so drain it first
-		PublishOutput(Encoding.UTF8.GetBytes(text), replay: false);
+		PublishData(_messages, "output", Encoding.UTF8.GetBytes(text));
 	}
 
 	private static void LogSupervisor(SupervisorLogEntry entry) {
@@ -552,8 +445,6 @@ public sealed class TerminalController : IDisposable {
 	}
 }
 
-internal sealed record TerminalOutput(string DataB64, bool Replay);
-
-internal sealed record TerminalReset(bool Respawn);
+internal sealed record TerminalData(string DataB64);
 
 internal sealed record TerminalExit(int Code);

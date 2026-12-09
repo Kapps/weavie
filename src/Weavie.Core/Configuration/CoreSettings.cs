@@ -205,6 +205,17 @@ public static class CoreSettings {
 		});
 
 		registry.Register(new SettingDefinition {
+			Key = AgentSettings.PlainLanguageFindings,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Machine,
+			Description = "Have agents give each finding in a few plain spoken sentences, without code names or symbols, so Play reads it "
+				+ "cleanly. It adds a required field to the finding tool, which an agent learns when its session starts.",
+			Aliases = ["plain language findings", "plain findings", "spoken findings", "play findings", "word stream", "say"],
+			Apply = ApplyMode.NextSession,
+			Default = false,
+		});
+
+		registry.Register(new SettingDefinition {
 			Key = AgentSettings.AdhdReader,
 			Kind = SettingKind.Bool,
 			Owner = SettingOwner.Machine,
@@ -268,11 +279,21 @@ public static class CoreSettings {
 			Key = AgentSettings.ProgressDisplay,
 			Kind = SettingKind.String,
 			Owner = SettingOwner.Device,
-			Description = "Show every agent reply, or only the first reply after your message, the latest update and final replies, with earlier updates and completed work collapsed. Pending questions and running work stay visible.",
+			Description = "Fold each turn's tool calls, thoughts and progress updates into one line that opens to show them, or show every one in the conversation. Folded, the conversation keeps what you sent, findings, questions, each reply the agent stopped on, and the first thought and reply after a message you send while it works.",
 			Aliases = ["progress updates", "collapse updates", "agent narration"],
 			Apply = ApplyMode.Live,
-			Default = "all",
-			AllowedValues = ["all", "latest"],
+			Default = "folded",
+			AllowedValues = ["folded", "all"],
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.FoldWorkflowStages,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Device,
+			Description = "While a workflow runs, fold each finished stage into one row on the run's rail that opens to show its conversation. Off, finished stages stay open; the prompts and reports Weavie sends the agent are still hidden.",
+			Aliases = ["fold workflow stages", "collapse workflow stages", "workflow rail"],
+			Apply = ApplyMode.Live,
+			Default = true,
 		});
 
 		registry.Register(new SettingDefinition {
@@ -284,6 +305,42 @@ public static class CoreSettings {
 			Apply = ApplyMode.Live,
 			Default = "reading",
 			AllowedValues = ["reading", "sheet", "inspector"],
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.FindingPreviewLines,
+			Kind = SettingKind.Int,
+			Owner = SettingOwner.Device,
+			Description = "How many lines of a finding point's text show, dimmed, under its head before you open the row; 0 shows the head only.",
+			Aliases = ["finding preview", "preview lines", "point preview", "finding rows"],
+			Apply = ApplyMode.Live,
+			Default = 1L,
+			Validate = static value => value is long lines && lines is >= 0 and <= 3
+				? ValidationResult.Success
+				: ValidationResult.Failure("agent.findings.previewLines must be a whole number from 0 to 3."),
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.FindingCollapseOtherPoints,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Device,
+			Description = "When you open a point in a finding, collapse the other points in that finding. Turn off to keep several points open.",
+			Aliases = ["collapse other finding rows", "one finding point at a time"],
+			Apply = ApplyMode.Live,
+			Default = true,
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.PlaybackWordsPerMinute,
+			Kind = SettingKind.Int,
+			Owner = SettingOwner.Device,
+			Description = "How fast Play shows a finding or a reply one word at a time, in words a minute.",
+			Aliases = ["playback speed", "reading speed", "words per minute", "wpm", "word stream speed", "play speed"],
+			Apply = ApplyMode.Live,
+			Default = 600L,
+			Validate = static value => value is long words && words is >= 200 and <= 1000
+				? ValidationResult.Success
+				: ValidationResult.Failure("agent.playback.wordsPerMinute must be a whole number from 200 to 1000."),
 		});
 
 		InferenceSettings.Register(registry);
@@ -379,6 +436,7 @@ public static class CoreSettings {
 			Default = "",
 		});
 
+		WindowZoom.Register(registry);
 		FontSettings.Register(registry);
 		MotionSettings.Register(registry);
 		EditorSettings.Register(registry);

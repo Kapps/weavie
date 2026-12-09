@@ -83,18 +83,17 @@ settles straight to Waiting; only the item list sent to the pane is coalesced.
 
 ## Presentation
 
-- **Subagents card** — one collapsed roster above the composer listing subagents, background tasks and
-  [armed scripts](../concepts/armed-scripts.md) together,
-  running rows above finished ones and subagents ahead of tasks within each; its header shows a spinner and the running count while any of them runs. Finished
-  subagent conversations are retained from history. Selecting an agent opens its live read-only transcript tab
-  (`weavie.agent.openCard`); selecting a task opens its tab. Every running row has a Stop icon, greyed out with the reason as its tooltip
-  when the work cannot be stopped on its own: a subagent, or a task the agent does not mark stoppable. Pending
-  permissions and questions remain visible while the roster is collapsed. Nested agents keep their parent label.
-  Spawn announcements leave no transcript row. Work is one group placed after the entry its latest step
-  followed; only a user message or the end of the turn starts another. A turn the agent started
-  without a prompt is listed while it runs, and after only if it failed (`AgentBackgroundItem.Listed`): otherwise it has nothing to
-  open or stop, and an agent refreshing on a timer would leave one behind per tick until the next prompt.
-  A script row shows its schedule and opens its tab (`weavie.script.open`); its Stop stays, greyed out, once it ended.
+- **Turn activity** — the turn's disclosure in the transcript shows its progress, elapsed time while
+  working, and the number of subagents it spawned. Opening it reveals those agents and the turn's work.
+  Pending questions and permissions appear with their controls even when the turn is collapsed.
+  Answering preserves the reader's expansion choice. Each agent row opens its live transcript
+  (`weavie.agent.openCard`), keeps its parent label for nested spawns, and remains available in history.
+- **Background Work** — a collapsed roster above the composer lists session tasks and
+  [armed scripts](../concepts/armed-scripts.md). Its header shows the running count. Running rows
+  precede finished rows, and each row opens its own tab. Stop exposes the reason when a task or
+  subagent cannot be stopped independently. A turn the agent started without a prompt is listed
+  while it runs, and after completion only if it failed (`AgentBackgroundItem.Listed`).
+  A script row shows its schedule and opens its tab (`weavie.script.open`). Its Stop is disabled once it ends.
 - **Workflow card** — a Claude workflow (`taskType` `workflow`; Claude reports `showInTranscript: false` for
   workflows) journals an item `task:<id>` from spawn to its final state, joined live with the task's usage and
   Stop. Phase 2 (phases, agent rows, log lines) attaches to this item.
@@ -103,8 +102,9 @@ settles straight to Waiting; only the item list sent to the pane is coalesced.
   that started it. It follows the task live and says so once the task is cleared.
 - **Strip** — a roving-focus toolbar above the composer lists the expanded dashboards and BTWs
   ([card tabs](card-tabs/design.md)); clicking or Enter opens one in its tab, and ✕ collapses it.
-- **Commands** — `weavie.agent.toggleSubagents` (Web, *Expand or Collapse Subagents*), gated by
-  `agentSubagentsAvailable` (a subagent, task or script is listed), which focuses the roster's header when it expands; `weavie.agent.stopBackgroundTask` (Core, `{id?}`; no id
+- **Commands** — `weavie.agent.toggleTurnWork` (Web, *Expand or Collapse Turn Activity*) opens or
+  closes a transcript disclosure. `weavie.agent.toggleBackgroundWork` (Web, *Expand or Collapse
+  Background Work*) controls the session's task and script roster. `weavie.agent.stopBackgroundTask` (Core, `{id?}`; no id
   stops the most recently started stoppable task), gated by `agentBackgroundActive`;
   `weavie.agent.focusStrip` (Web, *Focus Agent Strip*), gated by `agentStripActive` (a card is expanded);
   `weavie.agent.openBackgroundItem` (Web, `{id}`, out of the palette; an unlisted id is refused), which the roster's

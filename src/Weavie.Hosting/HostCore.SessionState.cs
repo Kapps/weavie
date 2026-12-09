@@ -16,6 +16,13 @@ public sealed partial class HostCore {
 
 	private readonly List<ToastMessage> _sessionStartupNotices = [];
 
+	// A session's control values are saved with it as they change; the change can come from the agent's own thread.
+	private SessionAgentControls NewAgentControls(string providerId, SessionAgentControlsRecord? saved, string? seedRole) {
+		var controls = new SessionAgentControls(providerId, saved, seedRole, _agentDefaults);
+		controls.Changed += () => _ui.Post(PersistSessionState);
+		return controls;
+	}
+
 	private void PersistSessionState() {
 		if (_sessions is null) {
 			return;
@@ -32,6 +39,7 @@ public sealed partial class HostCore {
 			// A session git couldn't place comes back as it was saved once its repository does.
 			Loaded = slot.Lost?.Loaded ?? slot.Loaded,
 			AgentProviderId = slot.AgentProviderId,
+			AgentControls = slot.AgentControls.Saved,
 			EditorSession = slot.EditorSession,
 			ShellTerminals = slot.ShellTerminals,
 		})]);
@@ -103,7 +111,7 @@ public sealed partial class HostCore {
 		}
 
 		try {
-			OpenHomeSession(AvailableWorkspaceSessionProvider());
+			OpenFolderSession(Home, _workspaceSessionLabel, AvailableWorkspaceSessionProvider(), null);
 		} catch (Exception error) {
 			_sessionStartupNotices.Add(
 				ToastMessage.Plain("error", $"Couldn't open a session on this workspace's home folder: {Innermost(error).Message}"));
@@ -162,6 +170,7 @@ public sealed partial class HostCore {
 		Repo = repo,
 		WorktreePath = item.WorktreePath,
 		AgentProviderId = item.AgentProviderId,
+		AgentControls = NewAgentControls(item.AgentProviderId, item.AgentControls, null),
 		Session = null,
 		EditorSession = item.EditorSession,
 		ShellTerminals = item.ShellTerminals,

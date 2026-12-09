@@ -9,31 +9,31 @@ namespace Weavie.AgentClientProtocol;
 public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, IAgentConsultProvider, IConnectorHelperProvider {
 	private readonly Func<AcpAgentDefinition> _currentDefinition;
 	private readonly AcpSessionStore _sessions;
-	private readonly AcpControlStore _controls;
+	private readonly AgentControlDefaults _defaults;
 	private readonly Action<string> _log;
 
 	/// <summary>Creates a provider for one fixed <paramref name="definition"/>.</summary>
 	public AcpAgentProvider(
 		AcpAgentDefinition definition,
 		AcpSessionStore sessions,
-		AcpControlStore controls,
-		Action<string> log) : this(definition, () => definition, sessions, controls, log) { }
+		AgentControlDefaults defaults,
+		Action<string> log) : this(definition, () => definition, sessions, defaults, log) { }
 
 	/// <summary>Creates a provider whose new processes resolve through <paramref name="currentDefinition"/>.</summary>
 	public AcpAgentProvider(
 		AcpAgentDefinition definition,
 		Func<AcpAgentDefinition> currentDefinition,
 		AcpSessionStore sessions,
-		AcpControlStore controls,
+		AgentControlDefaults defaults,
 		Action<string> log) {
 		ArgumentNullException.ThrowIfNull(definition);
 		ArgumentNullException.ThrowIfNull(currentDefinition);
 		ArgumentNullException.ThrowIfNull(sessions);
-		ArgumentNullException.ThrowIfNull(controls);
+		ArgumentNullException.ThrowIfNull(defaults);
 		ArgumentNullException.ThrowIfNull(log);
 		_currentDefinition = currentDefinition;
 		_sessions = sessions;
-		_controls = controls;
+		_defaults = defaults;
 		_log = log;
 		Info = new AgentProviderInfo {
 			Id = definition.Id,
@@ -67,7 +67,7 @@ public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, 
 
 	/// <inheritdoc/>
 	public IAgentSession CreateSession(AgentSessionContext context) =>
-		new AcpAgentSession(context, _currentDefinition, _sessions, _controls, _log);
+		new AcpAgentSession(context, _currentDefinition, _sessions, _log);
 
 	/// <inheritdoc/>
 	/// <remarks>
@@ -96,6 +96,12 @@ public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, 
 	public Task<AgentConsultOutcome> ConsultAsync(AgentConsultRequest request, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(request);
 		return AcpConsultClient.ConsultAsync(_currentDefinition(), request, ct);
+	}
+
+	/// <inheritdoc/>
+	public Task<IHeadlessAgentConversation> OpenHeadlessAsync(AgentHeadlessOpening opening, CancellationToken ct) {
+		ArgumentNullException.ThrowIfNull(opening);
+		return AcpHeadlessConversation.OpenAsync(_currentDefinition, _defaults, opening, ct);
 	}
 
 	/// <inheritdoc/>

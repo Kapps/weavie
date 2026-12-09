@@ -24,6 +24,9 @@ public sealed record AgentRuntimeFailed : AgentEvent;
 /// <summary>A user prompt entered the agentic loop; <paramref name="Prompt"/> is its text when the provider reports one.</summary>
 public sealed record AgentPromptSubmitted(string? SessionId, string? Prompt) : AgentEvent;
 
+/// <summary>The agent discarded submissions it had accepted, before they became prompts.</summary>
+public sealed record AgentSubmissionsDropped : AgentEvent;
+
 /// <summary>The agent turn stopped, optionally with a pending self-resumption.</summary>
 public sealed record AgentTurnStopped(bool WillResume) : AgentEvent;
 
@@ -86,11 +89,17 @@ public sealed record AgentReviewFindingsUnreadable(string Error) : AgentEvent;
 /// <summary>An event with no shared Weavie behavior.</summary>
 public sealed record AgentOtherEvent : AgentEvent;
 
+/// <summary>The first changed line, with its absolute review path and workspace-relative display path.</summary>
+public sealed record AgentEditLocation(string Path, string DisplayPath, int Line) {
+	/// <summary>The clickable location as displayed in a text surface.</summary>
+	public string JumpLink => $"{DisplayPath}:{Line}";
+}
+
 /// <summary>Synchronous feedback produced while shared consumers observe one agent event.</summary>
 public sealed record AgentEventFeedback {
 	/// <summary>No feedback for the provider.</summary>
-	public static AgentEventFeedback None { get; } = new() { Messages = [] };
+	public static AgentEventFeedback None { get; } = new() { EditLocations = [] };
 
-	/// <summary>Provider-facing messages added to the current event response.</summary>
-	public required IReadOnlyList<string> Messages { get; init; }
+	/// <summary>Locations confirmed by observing the completed file mutation.</summary>
+	public required IReadOnlyList<AgentEditLocation> EditLocations { get; init; }
 }

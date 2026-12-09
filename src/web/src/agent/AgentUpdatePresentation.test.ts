@@ -4,7 +4,9 @@ import type { AgentPaneUpdate, ClientSession } from "../bridge";
 import { AgentPaneAccumulator } from "./AgentPaneAccumulator";
 import * as projection from "./AgentPaneMessages";
 import { createAgentPaneModel } from "./AgentPaneModel";
-import type { ProgressDisplay } from "./AgentUpdatePresentation";
+import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import { emptyTranscript } from "./AgentTranscriptSnapshot";
+import { type ProgressDisplay, presentUpdates } from "./AgentUpdatePresentation";
 
 vi.mock("solid-js", async () => await vi.importActual("solid-js/dist/solid.js"));
 vi.mock("../bridge", () => ({ registerSessionFeature: () => () => {} }));
@@ -27,9 +29,26 @@ const tool = (id: string, status: string): AgentPaneUpdate => ({
   text: `output of ${id}`,
   summary: id,
 });
+const final = (id: string, text: string): AgentPaneUpdate => ({ ...reply(id, text), final: true });
+const thought = (id: string, text: string): AgentPaneUpdate => ({
+  ...base,
+  type: "item-completed",
+  itemType: "thought",
+  itemId: id,
+  text,
+});
+const prompt: AgentPaneUpdate[] = [
+  { ...base, type: "user-message", text: "Build this" },
+  { ...base, type: "turn-started" },
+];
 function fixture() {
-  const [display, setDisplay] = createSignal<ProgressDisplay>("latest");
-  const model = createAgentPaneModel({} as ClientSession, () => "all", display);
+  const [display, setDisplay] = createSignal<ProgressDisplay>("folded");
+  const model = createAgentPaneModel(
+    {} as ClientSession,
+    () => "collapsed",
+    display,
+    () => true,
+  );
   let flush = () => {};
   const accumulator = new AgentPaneAccumulator((callback) => {
     flush = callback;
@@ -39,173 +58,269 @@ function fixture() {
     flush();
   };
   const entries = () => model.transcript().entries;
-  return { model, send, entries, setDisplay };
+  /** Each row after the prompt: a reply's or thought's text, the work line's label, else its kind. */
+  const rows = () =>
+    entries()
+      .filter((entry) => entry.tone !== "user" || entry.steer === true)
+      .map((entry) =>
+        entry.kind === "updates" ? `${entry.label} · ${entry.summary}` : (entry.text ?? entry.kind),
+      );
+  const line = () => entries().find((entry) => entry.kind === "updates")!;
+  return { model, send, entries, rows, line, setDisplay };
 }
 
-it("folds narration and completed work while retaining the answer, the latest reply and pending work", () =>
+it("folds a turn's thoughts, tools and narration into one line above the reply that followed them", () =>
   createRoot((dispose) => {
-    const { model, send, entries, setDisplay } = fixture();
+    const { model, send, entries, rows, line, setDisplay } = fixture();
     send(
-      { ...base, type: "user-message", text: "Build this" },
-      { ...base, type: "turn-started" },
+      ...prompt,
       reply("first", "Inspecting"),
+      thought("why", "**Reading the build**"),
       tool("read", "completed"),
       reply("second", "Building"),
-      tool("build", "failed"),
-      {
-        ...base,
-        type: "approval-requested",
-        itemId: "permission",
-        requestId: "permission",
-        status: "pending",
-      },
-      reply("latest", "Checking"),
-      tool("check", "inProgress"),
+      tool("build", "inProgress"),
     );
-    expect(
-      entries()
-        .filter((entry) => entry.tone === "assistant")
-        .map((entry) => entry.text),
-    ).toEqual(["Inspecting", "Checking"]);
-    const group = entries().find((entry) => entry.kind === "updates")!;
-    expect(group.detailCount).toBe(1);
-    expect(
-      entries()
-        .filter((entry) => entry.kind === "activity")
-        .map((entry) => entry.status),
-    ).toEqual(["running"]);
-    expect(entries()[model.transcript().pendingRowIndexes[0]!]!.label).toBe("Permission");
-    model.setActivityExpanded(group.id, true);
-    expect(
-      entries()
-        .filter((entry) => entry.tone === "assistant")
-        .map((entry) => entry.text),
-    ).toEqual(["Inspecting", "Building", "Checking"]);
-    model.setActivityExpanded(group.id, false);
+    expect(rows()).toEqual(["Working · 2 steps · 1 thought · 2 updates"]);
+    expect(line().text).toBe("running execute: build");
+    send(tool("build", "completed"), final("done", "Built"));
+    send({ ...base, type: "turn-completed", status: "completed" });
+    expect(rows()).toEqual(["Worked · 2 steps · 1 thought · 2 updates", "Built"]);
+    expect(line().text).toBeNull();
+    const result = model.transcript();
+    expect(result.sectionLabels.get(result.entries[result.latestResultIndex!]!.id)).toBe("Results");
+
+    const id = line().id;
+    model.setActivityExpanded(id, true);
+    expect(entries().map((entry) => entry.kind)).toEqual([
+      "message",
+      "updates",
+      "message",
+      "thought",
+      "activity",
+      "message",
+      "activity",
+      "message",
+    ]);
+    model.setActivityExpanded(id, false);
     setDisplay("all");
     expect(entries().some((entry) => entry.kind === "updates")).toBe(false);
     expect(entries().filter((entry) => entry.tone === "assistant")).toHaveLength(3);
-    setDisplay("latest");
-    expect(entries().find((entry) => entry.kind === "updates")!.id).toBe(group.id);
+    setDisplay("folded");
+    expect(line().id).toBe(id);
+    dispose();
+  }));
+
+it("puts the line under what the turn showed after its work, above the reply that follows", () =>
+  createRoot((dispose) => {
+    const { model, send, rows } = fixture();
+    const warning = { ...base, type: "warning", itemId: "warn", summary: "Slow disk" };
+    send(...prompt, tool("read", "completed"), warning);
+    expect(rows()).toEqual(["notice", "Working · 1 step"]);
+    send(final("done", "Built"));
+    expect(rows()).toEqual(["notice", "Working · 1 step", "Built"]);
+    expect(model.turns.transcript().entries.map((entry) => entry.kind)).toEqual([
+      "message",
+      "notice",
+      "turn-work",
+      "message",
+    ]);
+    dispose();
+  }));
+
+it("shows the reply being written until work follows it", () =>
+  createRoot((dispose) => {
+    const { send, rows } = fixture();
+    send(...prompt, tool("read", "completed"), reply("note", "Reading the settings"));
+    expect(rows()).toEqual(["Working · 1 step", "Reading the settings"]);
+    send(tool("check", "completed"));
+    expect(rows()).toEqual(["Working · 2 steps · 1 update"]);
+    dispose();
+  }));
+
+it("keeps every reply the agent stopped on, with the line where the last work was", () =>
+  createRoot((dispose) => {
+    const { send, rows, line } = fixture();
+    send(...prompt, reply("note", "Reading"), tool("read", "completed"), final("ask", "I need X"));
+    expect(rows()).toEqual(["Working · 1 step · 1 update", "I need X"]);
+    const id = line().id;
+    // The agent stopped after the tool, so the message before it is marked late.
+    send(tool("push", "completed"), reply("publish", "Publishing"));
+    send(final("publish", "Publishing"), final("done", "Published"));
+    send({ ...base, type: "turn-completed", status: "end_turn" });
+    // A wake-up after the turn carries its turn id and joins its line.
+    send(tool("late", "completed"), final("late-reply", "The late job finished"));
+    expect(rows()).toEqual([
+      "I need X",
+      "Publishing",
+      "Published",
+      "Worked · 3 steps · 1 update",
+      "The late job finished",
+    ]);
+    expect(line().id).toBe(id);
+    dispose();
+  }));
+
+it("shows the first thought and the first reply after a steer, the thought in full", () =>
+  createRoot((dispose) => {
+    const { send, entries, rows } = fixture();
     send(
-      {
-        ...base,
-        type: "approval-resolved",
-        itemId: "permission",
-        requestId: "permission",
-        status: "accepted",
-      },
+      ...prompt,
+      thought("early", "Planning"),
+      tool("read", "completed"),
+      { ...base, type: "user-steer", itemId: "steer", text: "Who is building?" },
+      thought("answer", "I am"),
+      thought("next", "Carrying on"),
+      tool("build", "completed"),
+      reply("ack", "Building as before"),
       tool("check", "completed"),
-      reply("final", "Done"),
-      { ...base, type: "turn-completed", status: "completed" },
+      reply("later", "Checking"),
+      tool("lint", "completed"),
     );
-    const final = model.transcript();
-    expect(final.entries[final.latestResultIndex!]!.text).toBe("Done");
-    expect(final.sectionLabels.get(final.entries[final.latestResultIndex!]!.id)).toBe("Results");
-    expect(final.entries.find((entry) => entry.kind === "updates")!.detailCount).toBe(4);
+    expect(rows()).toEqual([
+      "Who is building?",
+      "I am",
+      "Building as before",
+      "Working · 4 steps · 2 thoughts · 1 update",
+    ]);
+    expect(entries().find((entry) => entry.text === "I am")!.thoughtCollapsed).toBeUndefined();
+    dispose();
+  }));
+
+it("treats an image sent with a steer as part of the steer", () =>
+  createRoot((dispose) => {
+    const { send, rows } = fixture();
+    send(
+      ...prompt,
+      tool("read", "completed"),
+      { ...base, type: "user-steer", itemId: "steer", text: "Use this" },
+      { ...base, type: "user-image", itemId: "shot", status: "submitted", mediaType: "image/png" },
+      tool("look", "completed"),
+      thought("answer", "Using it"),
+      reply("ack", "Switching to the screenshot"),
+      tool("build", "completed"),
+      final("done", "Built"),
+    );
+    expect(rows()).toEqual([
+      "Use this",
+      "message",
+      "Using it",
+      "Switching to the screenshot",
+      "Working · 3 steps",
+      "Built",
+    ]);
+    dispose();
+  }));
+
+it("reads a steer sent before the turn showed anything as a steer", () =>
+  createRoot((dispose) => {
+    const { send, rows } = fixture();
+    send(
+      ...prompt,
+      { ...base, type: "user-steer", itemId: "steer", text: "Also lint" },
+      thought("answer", "Adding lint"),
+      reply("ack", "Linting too"),
+      tool("lint", "completed"),
+      final("done", "Built"),
+    );
+    expect(rows()).toEqual([
+      "Also lint",
+      "Adding lint",
+      "Linting too",
+      "Working · 1 step",
+      "Built",
+    ]);
+    dispose();
+  }));
+
+it("keeps a stopped turn's line by its work when no reply followed", () =>
+  createRoot((dispose) => {
+    const { send, rows } = fixture();
+    send(...prompt, reply("note", "Reading"), tool("read", "completed"));
+    send({ ...base, type: "interrupted", itemId: "stop" });
+    send({ ...base, type: "turn-completed", status: "cancelled" });
+    expect(rows()).toEqual(["Worked · 1 step · 1 update", "notice"]);
+    dispose();
+  }));
+
+it("counts a settled approval in the line and leaves an answered question in the conversation", () =>
+  createRoot((dispose) => {
+    const { send, rows, entries } = fixture();
+    const asked = (type: string, id: string) => ({ ...base, type, itemId: id, requestId: id });
+    send(
+      ...prompt,
+      { ...asked("approval-requested", "permission"), status: "pending" },
+      { ...asked("approval-resolved", "permission"), status: "accepted" },
+      { ...asked("input-requested", "question"), status: "pending" },
+      { ...asked("input-resolved", "question"), status: "accepted" },
+      final("done", "Built"),
+    );
+    expect(rows()).toEqual(["request", "Working · 1 request", "Built"]);
+    expect(entries().find((entry) => entry.kind === "request")!.label).toBe("Question");
+    dispose();
+  }));
+
+it("keeps a pending request under the line and folds it once answered", () =>
+  createRoot((dispose) => {
+    const { model, send, entries, rows } = fixture();
+    const request = {
+      ...base,
+      type: "approval-requested",
+      itemId: "permission",
+      requestId: "permission",
+      status: "pending",
+    };
+    send(...prompt, tool("read", "completed"), request);
+    expect(entries().map((entry) => entry.kind)).toEqual(["message", "updates", "request"]);
+    expect(entries()[model.transcript().pendingRowIndexes[0]!]!.label).toBe("Permission");
+    send({ ...request, type: "approval-resolved", status: "accepted" }, tool("run", "completed"));
+    expect(rows()).toEqual(["Working · 2 steps · 1 request"]);
     dispose();
   }));
 
 it("updates hidden activity through canonical indexes and restores its output on expansion", () =>
   createRoot((dispose) => {
-    const { model, send, entries } = fixture();
+    const { model, send, entries, line } = fixture();
     send(reply("first", "Inspecting"), tool("read", "completed"), reply("latest", "Checking"));
-    const group = entries().find((entry) => entry.kind === "updates")!;
+    const id = line().id;
     const project = vi.spyOn(projection, "projectAgentTranscript");
     send(tool("read", "failed"));
     expect(project).not.toHaveBeenCalled();
-    expect(entries().find((entry) => entry.kind === "activity")).toBeUndefined();
     expect(entries().filter((entry) => entry.kind === "activity")).toHaveLength(0);
-    model.setActivityExpanded(group.id, true);
+    model.setActivityExpanded(id, true);
     const activity = entries().find((entry) => entry.kind === "activity")!;
     const reader = activity.activityDetails!.retain();
     expect(reader.steps()[0]!.detailText).toBe("output of read");
     expect(reader.steps()[0]!.status).toBe("failed");
     send(reply("final", "Finished"));
-    expect(entries().find((entry) => entry.id === group.id)!.updatesOpen).toBe(true);
+    expect(line().updatesOpen).toBe(true);
     project.mockRestore();
     dispose();
   }));
 
-it("keeps replies to steering visible and isolates nested conversations", () =>
+it("gives each turn its own line, and a nested conversation its own", () =>
   createRoot((dispose) => {
-    const { model, send, entries } = fixture();
+    const { model, send, rows } = fixture();
     send(
-      reply("before", "Initial update"),
-      reply("before-latest", "Before steering"),
-      { ...base, type: "user-steer", text: "Who is building?" },
-      reply("answer", "I am"),
-      {
-        providerId: "acp",
-        type: "side-conversation-started",
-        conversationId: "btw",
-        text: "Side question",
-      },
-      { ...reply("child-first", "Side update"), conversationId: "btw" },
-      { ...reply("child-latest", "Side answer"), conversationId: "btw" },
+      tool("one", "completed"),
+      final("first-final", "First result"),
+      { ...tool("two", "completed"), turnId: "second" },
+      { ...final("second-final", "Second result"), turnId: "second" },
+      { providerId: "acp", type: "side-conversation-started", conversationId: "btw", text: "Side" },
+      { ...tool("side", "completed"), conversationId: "btw" },
+      { ...final("side-final", "Side answer"), conversationId: "btw" },
     );
-    expect(
-      entries()
-        .filter((entry) => entry.tone === "assistant" && entry.kind === "message")
-        .map((entry) => entry.text),
-    ).toEqual(["Before steering", "I am"]);
+    expect(rows().filter((row) => row !== "aside")).toEqual([
+      "Worked · 1 step",
+      "First result",
+      "Worked · 1 step",
+      "Second result",
+    ]);
     const child = model.conversation("btw")!;
-    expect(
-      child
-        .asideEntries!.filter((entry) => entry.kind === "message" && entry.tone === "assistant")
-        .map((entry) => entry.text),
-    ).toEqual(["Side answer"]);
-    const group = child.asideEntries!.find((entry) => entry.kind === "updates")!;
-    model.setActivityExpanded(group.id, true);
-    expect(
-      child
-        .asideEntries!.filter((entry) => entry.kind === "message" && entry.tone === "assistant")
-        .map((entry) => entry.text),
-    ).toEqual(["Side update", "Side answer"]);
-    expect(entries().filter((entry) => entry.kind === "updates")[0]!.updatesOpen).toBe(false);
-    dispose();
-  }));
-
-it("never folds final replies across turn identities when no prompt row was reported", () =>
-  createRoot((dispose) => {
-    const { send, entries } = fixture();
-    send(
-      reply("first-final", "First result"),
-      { ...reply("second-update", "Second update"), turnId: "second" },
-      { ...reply("second-final", "Second result"), turnId: "second" },
-    );
-    expect(
-      entries()
-        .filter((entry) => entry.kind === "message")
-        .map((entry) => entry.text),
-    ).toEqual(["First result", "Second result"]);
-    expect(entries().find((entry) => entry.kind === "updates")!.detailCount).toBe(1);
-    dispose();
-  }));
-
-it("folds tool-only and trailing work without hiding the sole reply or changing the group identity", () =>
-  createRoot((dispose) => {
-    const { model, send, entries } = fixture();
-    send(tool("read", "completed"));
-    const group = entries()[0]!;
-    expect(group.kind).toBe("updates");
-    expect(group.detailCount).toBe(1);
-    model.setActivityExpanded(group.id, true);
-    send(reply("only", "Ready"), tool("check", "failed"));
-    expect(entries()[0]!.id).toBe(group.id);
-    expect(entries()[0]!.updatesOpen).toBe(true);
-    model.setActivityExpanded(group.id, false);
-    expect(entries().map((entry) => entry.kind)).toEqual(["updates", "message"]);
-    expect(entries()[model.transcript().latestResultIndex!]!.text).toBe("Ready");
-    dispose();
-  }));
-
-it("puts a trailing-work disclosure before the only reply", () =>
-  createRoot((dispose) => {
-    const { model, send, entries } = fixture();
-    send(reply("only", "Ready"), tool("check", "failed"));
-    expect(entries().map((entry) => entry.kind)).toEqual(["updates", "message"]);
-    expect(entries()[model.transcript().latestResultIndex!]!.text).toBe("Ready");
+    const kinds = () => child.asideEntries!.map((entry) => entry.kind);
+    expect(kinds()).toEqual(["message", "updates", "message"]);
+    model.setActivityExpanded(child.asideEntries![1]!.id, true);
+    expect(kinds()).toEqual(["message", "updates", "activity", "message"]);
+    expect(model.transcript().entries.filter((entry) => entry.updatesOpen)).toHaveLength(0);
     dispose();
   }));
 
@@ -246,78 +361,64 @@ it("retains completed subagents and their pending requests outside collapsed BTW
     dispose();
   }));
 
-it("keeps all explicitly opened subagent history in its transcript tab", () =>
+it("opens a subagent's work line in its transcript and measures it", () =>
   createRoot((dispose) => {
     const { model, send } = fixture();
     send(
       { ...base, type: "subagent-started", conversationId: "child" },
       ...Array.from({ length: 8 }, (_, index) => ({
-        ...reply(`child-${index}`, `Update ${index}`),
+        ...tool(`child-${index}`, "completed"),
         conversationId: "child",
       })),
+      { ...final("child-final", "Done"), conversationId: "child" },
       { ...base, conversationId: "child", type: "turn-completed", status: "completed" },
     );
     const child = model.conversation("child")!;
     const preview = () => child.asideEntries!;
-    const group = preview()[0]!;
     const height = child.conversation!.estimatedHeight;
     expect(preview().map((entry) => entry.kind)).toEqual(["updates", "message"]);
-    model.setActivityExpanded(group.id, true);
-    expect(preview()).toHaveLength(9);
-    expect(preview()[0]!.updatesOpen).toBe(true);
-    expect(preview()[1]!.text).toBe("Update 0");
+    model.setActivityExpanded(preview()[0]!.id, true);
+    expect(preview().map((entry) => entry.kind)).toEqual(["updates", "activity", "message"]);
     expect(child.conversation!.estimatedHeight).toBeGreaterThan(height);
-    model.setActivityExpanded(group.id, false);
-    expect(preview().map((entry) => entry.kind)).toEqual(["updates", "message"]);
+    model.setActivityExpanded(preview()[0]!.id, false);
     expect(child.conversation!.estimatedHeight).toBe(height);
     dispose();
   }));
 
-it("keeps every reply the agent stopped on visible in one group of earlier updates", () =>
-  createRoot((dispose) => {
-    const { model, send, entries } = fixture();
-    const final = (id: string, text: string) => ({ ...reply(id, text), final: true });
-    const shown = () =>
-      entries()
-        .filter((entry) => entry.kind === "updates" || entry.tone === "assistant")
-        .map((entry) => (entry.kind === "updates" ? entry.detailCount : entry.text));
-    send(
-      { ...base, type: "user-message", text: "Check the settings" },
-      { ...base, type: "turn-started" },
-      reply("note", "Reading the settings"),
-      tool("read", "completed"),
-      final("answer", "Nothing is overridden"),
-    );
-    expect(shown()).toEqual(["Reading the settings", 1, "Nothing is overridden"]);
-    const group = entries().find((entry) => entry.kind === "updates")!;
+it("never puts two workflow stages' work behind one line", () => {
+  const work = (id: string, visit: string): AgentTranscriptEntry => ({
+    id,
+    visit,
+    turnKey: "turn",
+    kind: "activity",
+    label: "Working",
+    tone: "activity",
+    actionMessage: null,
+    detailCount: 1,
+    details: [],
+    status: null,
+    streaming: false,
+    summary: id,
+    text: null,
+  });
+  const lines = presentUpdates(
+    { ...emptyTranscript, entries: [work("a", "r/1"), work("b", "r/2")] },
+    "folded",
+    new Set(),
+  ).entries;
 
-    send(tool("check", "completed"), reply("woke", "Checks pass, reading the review"));
-    expect(shown()).toEqual([
-      "Reading the settings",
-      1,
-      "Nothing is overridden",
-      "Checks pass, reading the review",
-    ]);
-    send(tool("review", "completed"), reply("publish", "Publishing"), tool("push", "completed"));
-    expect(shown()).toEqual(["Reading the settings", 2, "Nothing is overridden", "Publishing"]);
-    // The agent stopped after the tool, so the message before it is marked late.
-    send(final("publish", "Publishing"), final("done", "Published"));
-    send({ ...base, type: "turn-completed", status: "end_turn" });
-    // A wake-up after the turn carries its turn id and joins its group.
-    send(tool("late", "completed"), final("late-reply", "The late job finished"));
-    expect(shown()).toEqual([
-      "Reading the settings",
-      3,
-      "Nothing is overridden",
-      "Publishing",
-      "Published",
-      "The late job finished",
-    ]);
-    expect(entries().find((entry) => entry.kind === "updates")!.id).toBe(group.id);
+  expect(lines.map((line) => [line.kind, line.visit])).toEqual([
+    ["updates", "r/1"],
+    ["updates", "r/2"],
+  ]);
 
-    model.setActivityExpanded(group.id, true);
-    expect(
-      entries().filter((entry) => entry.tone === "assistant" && entry.kind === "message"),
-    ).toHaveLength(6);
-    dispose();
-  }));
+  // A BTW card asked mid-turn is in its stage, and doesn't split the stage's line.
+  const { turnKey: _turn, ...card } = work("btw", "r/1");
+  const aside: AgentTranscriptEntry = { ...card, kind: "aside" };
+  const withAside = presentUpdates(
+    { ...emptyTranscript, entries: [work("a", "r/1"), aside, work("b", "r/1")] },
+    "folded",
+    new Set(),
+  ).entries;
+  expect(withAside.map((line) => line.kind)).toEqual(["aside", "updates"]);
+});

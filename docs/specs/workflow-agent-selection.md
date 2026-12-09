@@ -1,7 +1,8 @@
 # Workflow agent selection
 
 Status: partially built. `agents`, a stage's `agent` or `role`, and `continue`, `fork`, and `fresh` on the session's own
-provider run end to end in native ACP sessions; another provider's steps, `check`, and run history are not built.
+provider run end to end in native ACP sessions, and a `fresh` stage runs on another provider with no card; `check` and
+run history are not built.
 Extends [workflows.md](workflows.md).
 
 ## Purpose
@@ -24,8 +25,8 @@ agents:
 ```
 
 A stage's `agent` (`check` takes one too once it exists) is one of those names; a step can't define an agent inline. A step with no
-`agent` runs on the **session's own model**: the one the session had outside the run. A workflow whose `continue` or
-`fork` step uses an agent runs only in that agent's provider's sessions, and says so when refused.
+`agent` runs on the **session's own model**: the one the session had outside the run. A `continue` or `fork` step's
+agent is on the session's provider; only a `fresh` step's may be on another.
 
 ```yaml
 id: spec-then-build
@@ -63,10 +64,11 @@ sessions and Astra in Codex sessions. Workflows carry no description of a role a
 agent and an undefined `agent` still fails at load.
 
 - **Filling one.** The agent saves a role with `weavie.workflow.setRole` (role, session provider, and an agent of
-  provider, model, and options) and reads them from `listWorkflows`. The new-session composer shows the agent's Model, Effort, and Fast mode pickers for
-  each role the chosen workflow needs on the chosen provider, prefilled by the decision provider when it is confident
-  (evidence: the role's name and the prompts of the stages that use it; choices: the provider's models), and saves
-  the picks at Start.
+  provider, model, and options) and reads them from `listWorkflows`. The new-session composer lists each role the chosen
+  workflow asks for: a filled one as its saved agent, opened to change it, and one that needs an agent with the
+  Agent, Model, Effort, and Fast mode pickers, the model prefilled by the decision provider when it is confident
+  (evidence: the role's name and the prompts of the stages that use it; choices: the provider's models). The Agent
+  picker puts a role on another provider where its stages can run there, and Start saves what was picked or changed.
 - **Resolving.** Preparing a run resolves every role for the session's provider, so a launch never holds an unfilled
   role; the run keeps the resolved agents, and a later change to a role affects the next run. From then on a role's
   stage is a pinned agent's: the same hold, step open, and refusals.
@@ -78,14 +80,13 @@ See [workflow-roles/design.md](workflow-roles/design.md).
 
 ## Where a step runs
 
-Each conversation keeps its provider. Main stays usable while a same-provider stage runs in its own
-replyable card. Another-provider rows below describe the deferred extension.
+Each conversation keeps its provider. Main stays usable while a stage runs in its own conversation.
 
 | `context` | Session's provider | Another provider |
 | --- | --- | --- |
 | `continue` | switches the model on the live conversation | refused |
-| `fork` | a background conversation forked from the session's, opened on the step's model | refused: a conversation can't be copied across providers |
-| `fresh` | a background conversation opened on the step's model | a background conversation on that provider |
+| `fork` | a conversation forked from the session's, opened on the step's model, in a replyable card | refused: a conversation can't be copied across providers |
+| `fresh` | a conversation opened on the step's model, in a replyable card | the same stage with no card: a headless conversation on that provider |
 
 - **`continue`** changes the session's conversation in place with the same call the pane's model picker makes. Stage
   turns are delivered only while the session is idle, so a switch always lands between turns. The turn is sent only
@@ -95,9 +96,44 @@ replyable card. Another-provider rows below describe the deferred extension.
   naming no agent keeps those captured controls; the workflow cannot change permission mode. A conversation kept
   for later visits takes main's permission mode again at each visit; a `{ reuse: <stage> }` step names no agent and
   runs on that stage's.
-- **Another provider** runs only as a `fresh` background step, written explicitly. It receives what the workflow
-  owns: its rendered prompt and args, the outputs it references, and the files in the shared worktree. There is no
-  generated handoff summary.
+- **Another provider** runs a `fresh` step, and the `{ reuse: <stage> }` steps that continue it, as a
+  [headless conversation](agent-consultation.md#headless-conversations): the same prompt, stage block, tools and
+  `completeStage` as any stage, on a process that lives for one turn. It receives what the workflow owns: its
+  rendered prompt and args, the outputs it references, and the files in the shared worktree. There is no generated
+  handoff summary.
+
+### A stage on another provider
+
+```mermaid
+flowchart LR
+  Stage["fresh stage · role: reviewer"] --> Where{its agent's provider}
+  Where -- the session's --> Card["conversation card on the session's agent"]
+  Where -- another --> Headless["headless conversation<br/>one process per turn, no card"]
+  Card --> Out["completeStage: outputs, decisions"]
+  Headless --> Out
+  Headless -. "its agent's own id, kept with the run" .-> Next["next turn: a new process continues it"]
+```
+
+- **Same stage, no card.** `WorkflowConversationOwner` drives it as it drives a card: open or restore, apply the model
+  and then the options with the same refusals, send each turn, pause when it ends. Nothing in the workflow file says
+  where a role's agent lives, so the built-in workflows are unchanged.
+- **The turn is sent as written.** It carries the stage's prompt and stage block and nothing else: Weavie's guidance
+  for an agent in a session speaks of the user, the pane and consulting, none of which this agent has, and each tool
+  it is listed describes itself.
+- **Nobody watches or replies.** The run line names the stage's agent (`review on reviewer (codex-acp gpt-6.2-astra)`)
+  and the session shows as working. A turn that ends with the stage still open pauses the run with the agent's last
+  message, since no reply could move it on; Resume sends the stage's turn again.
+- **The user's settings for that provider apply.** Its conversation opens on the control values the user last chose
+  in a session of that provider, the permission mode included; main's mode is never copied across. A saved mode
+  that provider no longer offers pauses the run unsent, naming what it offers. A saved option the stage's model
+  doesn't offer doesn't apply.
+- **Its edits aren't reviewed as the agent's.** Nothing reports its tool calls, so a file it changes in the worktree
+  shows as an uncommitted change and not in the agent-edits review.
+- **Continuing.** The run's record keeps the agent's own conversation id by opening stage, so a loop back, a
+  `{ reuse }` stage, a Resume, or a session reload continues it in a new process. One that can't be continued is
+  replaced by a new one with the same transcript line a lost card gets.
+- **Ending.** Cancel, Jump to Stage, the run ending, and the session unloading end the process. A process that
+  dies, a sign-in the provider demands, or a model it doesn't offer pauses the run with that reason.
 
 Model is applied first and each option after it, validated against what the agent advertises at that moment, because
 the available options depend on the model. Every axis the step doesn't set returns to the session's own value where
@@ -105,19 +141,19 @@ the agent advertises it, so a step never inherits the previous step's options.
 
 ## The session's own model
 
-- A workflow change is never remembered as the user's default for that provider. Only the picker remembers.
-- The run persists one **hold**: the session's own value of every axis outside the `mode` category, recorded when a
-  step first takes an agent, and the step and values it holds over them (its agent's model and options, plus any
-  picks made during it). The hold is recorded before the change is applied. Main reopening during `continue` while the
-  run is live (a restart, `/clear`, Rewind, a reload after a host restart) opens on the user's defaults overlaid with
-  the held values, model first.
+- A workflow change is never recorded as the session's own value. Only a pick is; see
+  [session-agent-controls.md](session-agent-controls.md).
+- The run persists one **hold**: the step and the values it holds over the session's own (its agent's model and
+  options, plus any picks made during it). The session keeps its own values itself. The hold is recorded before the
+  change is applied. Main reopening during `continue` while the run is live (a restart, `/clear`, Rewind, a reload
+  after a host restart) opens on the session's values overlaid with the held values, model first.
 - When a `continue` step names nothing, the conversation returns to the session's own values before its turn and the
   run stops holding any. When a run ends or is cancelled, it returns once the session is idle; a failed return is
   shown as an error and the hold is dropped. A run that ended without returning, because the host stopped first,
-  holds nothing on reload: the reopened conversation is already on the user's defaults.
+  holds nothing on reload: the reopened conversation is already on the session's own values.
 - The picker still works during a run. Used while the open step of a live run holds values, it changes that step
-  only; used otherwise, including while the next step is still waiting to open, it changes the session's own value,
-  in the hold too. Options in the `mode` category always change the session's own value.
+  only; used otherwise, including while the next step is still waiting to open, it changes the session's own value.
+  The permission mode and the plan control always change the session's own value.
 
 ## Refusals
 
@@ -126,7 +162,7 @@ Nothing is substituted. Each refusal names the step, what it asked for, and what
 | When | Refused |
 | --- | --- |
 | Load (`validateWorkflow`) | an `agents` entry that isn't `provider`, `model`, `options`, or that omits `provider`; a step `agent` that names no entry |
-| Run start | a role with no agent for the session's provider, or saved with a model it no longer offers; any step with an `agent` or `role` on a terminal Claude session (use the Claude ACP agent); a step whose agent's provider differs from the session's, which covers an unknown or unavailable provider; a model the session's provider doesn't advertise; an option in the `mode` category; an unknown option or value on a step whose model is the one in effect |
+| Run start | a role with no agent for the session's provider, or saved with a model it no longer offers; any step with an `agent` or `role` on a terminal Claude session (use the Claude ACP agent); a `continue` or `fork` step whose agent's provider differs from the session's; a `fresh` step on a provider that is unknown, unavailable or can't run headless, or asking for a model that provider doesn't list; a `skill` step on another provider; a `fork` of a conversation on another provider; a model the session's provider doesn't advertise; an option in the `mode` category; an unknown option or value on a step whose model is the one in effect |
 | Step open | a model, option, or value the conversation doesn't advertise at that moment |
 
 A refusal at run start leaves no run. A step opens all or nothing: when it can't, the conversation returns to the
@@ -144,8 +180,8 @@ other problem pauses the run when its first stage opens.
 Options in the `mode` category (permission and sandbox modes) are refused because a repository's workflow file must
 not raise what the agent may do without asking.
 
-Another provider's models are checked at run start against `AgentModelCatalog` and again when its conversation opens,
-which is the authoritative list.
+Another provider's model is checked at run start against `AgentModelCatalog`, when that holds a current list, and
+again with its options when its conversation opens, which is the authoritative list.
 
 ## Visibility
 
@@ -155,7 +191,7 @@ which is the authoritative list.
 - The header's run tooltip adds the current step's agent while that step holds values over the session's own; between
   a step completing and the next opening it names none:
   `spec-then-build · build on builder · working`.
-- Background steps show their provider and model on their background-work card.
+- A stage with its own card shows its model there; a stage on another provider is named on the run line.
 - The session list is unchanged.
 
 ## Run history
@@ -179,8 +215,13 @@ hold and calls `IStructuredAgentControls.ApplyControlsAsync`, an awaited, unreme
 values when one isn't offered at that moment, and faults when the conversation is replaced first. A fault returns the
 conversation to the session's own values and pauses the run through `WorkflowRunner.RefuseOpen`, which pauses only
 while the run still owes that stage's turn; the turn-failure path stays for a turn that couldn't be sent. The conversation reads the held values from `IAgentControlHold` when it
-opens, as it reads the stage block from `IAgentTurnContext`. Background steps will apply the same values when their
-`AcpConversation` opens.
+opens, as it reads the stage block from `IAgentTurnContext`.
+
+A stage whose agent is on another provider gets its conversation from `AgentConsultation.OpenHeadlessAsync` and not
+from the session's agent: `WorkflowConversationOwner` asks one `IStructuredAgentConversations` or the other and drives
+both through `IAgentConversation`. Its registry grant can't consult, main's mode is not applied to it, and
+`WorkflowRunner.KeepConversationSession` stores the agent's id in the stage's `WorkflowFrame`.
+`WorkflowStageExecution.TurnEnded` pauses a visit whose headless turn ended with its stage open.
 
 ```mermaid
 flowchart LR
@@ -216,6 +257,8 @@ What a switch costs:
 
 ## Deferred
 
-- A foreground step on another provider.
+- A card, a live transcript, replies and approvals for a stage on another provider.
+- A stage on another provider in a terminal Claude session.
+- A `skill` stage on another provider: nothing checks that agent offers the command, so it is refused at run start.
 - Per-step models on terminal Claude.
 - A model override on a decision.

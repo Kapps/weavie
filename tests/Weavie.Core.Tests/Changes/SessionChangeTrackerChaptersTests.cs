@@ -84,7 +84,7 @@ public sealed class SessionChangeTrackerChaptersTests {
 		var chapter = Assert.Single(restored.Plan!.Chapters);
 		Assert.Equal((1, "Only", "Read this first."), (chapter.Id, chapter.Title, chapter.Brief));
 		Assert.Equal([File], chapter.Files);
-		Assert.Equal(new ChapterConcept("Idea", "An idea.", 0), Assert.Single(chapter.Concepts));
+		Assert.Equal(Plan.Chapters[0].Concepts[0], Assert.Single(chapter.Concepts));
 
 		tracker.CloseReview();
 		var reopened = Tracker();

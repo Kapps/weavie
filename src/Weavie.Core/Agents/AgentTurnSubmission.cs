@@ -67,11 +67,17 @@ public sealed record AgentTurnSubmission {
 	/// <summary>The staged images and selections submitted with the text.</summary>
 	public required IReadOnlyList<AgentInputAttachment> Attachments { get; init; }
 
+	/// <summary>The topic requested when this submission opens a walkthrough card.</summary>
+	public string? WalkthroughTopic { get; init; }
+
 	/// <summary>Who sent this prompt.</summary>
 	public AgentTurnOrigin Origin { get; init; } = new AgentTurnOrigin.User();
 
 	/// <summary>Where the prompt was asked from, when it was asked about a selection a surface places it under.</summary>
 	public AgentAnchor? Anchor { get; init; }
+
+	/// <summary>The review concept that requested this side conversation.</summary>
+	public string? ReviewConceptId { get; init; }
 
 	/// <summary>Whether a provider command also carries the session's per-turn context, as a workflow stage's opening
 	/// turn does; ordinary prompts always carry it.</summary>

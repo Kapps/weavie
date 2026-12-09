@@ -18,6 +18,8 @@ public sealed partial class HostSession {
 	private readonly Lock _scriptListGate = new();
 	private Dictionary<string, (ArmedScript Script, long Revision)> _publishedScripts = [];
 	private int _scriptListQueued;
+	private readonly IDisposable _scriptHistorySetting;
+	private int _publishedKeptRuns;
 
 	/// <summary>The session's armed scripts.</summary>
 	internal ArmedScripts Scripts { get; }
@@ -36,13 +38,18 @@ public sealed partial class HostSession {
 			Notify("error", $"Weavie couldn't wake the agent for its scripts, and tries again when the agent's status changes: {ex.Message}");
 		});
 
-	private ArmedScripts CreateScripts(ScriptPort port, SessionServices services, CapabilityRegistryHost registry, string workspaceRoot) {
+	private ArmedScripts CreateScripts(
+		ScriptPort port, SessionServices services, CapabilityRegistryHost registry, string workspaceRoot, ScriptLibrary library) {
 		var workspace = WorkspaceId.ForPath(workspaceRoot);
+		var files = new LocalFileSystem();
 		var scripts = new ArmedScripts(new ScriptEnvironment {
-			Store = new ArmedScriptStore(new LocalFileSystem(), WeaviePaths.WorkspaceArmedScriptsFile(workspace)),
+			Sources = new ScriptSourceArchive(workspaceRoot, WeaviePaths.WorkspaceScriptSourcesDir(workspace)),
+			Store = new ArmedScriptStore(files, WeaviePaths.WorkspaceArmedScriptsFile(workspace)),
 			Credentials = new RegistryScriptCredentials(registry, Agent.Session as IStructuredAgentBlocks ?? NoStructuredAgentBlocks.Instance),
 			Process = services.ScriptProcess(WeaviePaths.WorkspaceDir(workspace)),
 			Time = services.Time,
+			Library = library,
+			CopiesFolder = WeaviePaths.WorkspaceScriptCopiesDir(workspace),
 			WorkingDirectory = workspaceRoot,
 			KeptRuns = () => services.Settings.RequireInt(ScriptSettings.KeptRuns),
 		}, port);
@@ -70,14 +77,16 @@ public sealed partial class HostSession {
 			Volatile.Write(ref _scriptListQueued, 0);
 			lock (_scriptListGate) {
 				var scripts = Scripts.Snapshot();
+				int limit = Scripts.KeptRuns;
 				State.SetVersioned("scripts", "list", "list", WireJson.Default.ScriptListMessage, revision => {
 					Dictionary<string, (ArmedScript, long)> published = [];
 					var items = scripts.Select(script => {
-						long changed = _publishedScripts.TryGetValue(script.Id, out var known) && ReferenceEquals(known.Script, script) ? known.Revision : revision;
+						long changed = _publishedKeptRuns == limit && _publishedScripts.TryGetValue(script.Id, out var known) && ReferenceEquals(known.Script, script) ? known.Revision : revision;
 						published[script.Id] = (script, changed);
 						return ScriptProtocol.Item(script, changed);
 					}).ToList();
 					_publishedScripts = published;
+					_publishedKeptRuns = limit;
 					return new ScriptListMessage(items);
 				});
 			}
@@ -91,6 +100,7 @@ public sealed partial class HostSession {
 
 	private async Task DisposeScriptsAsync() {
 		try {
+			_scriptHistorySetting.Dispose();
 			await Scripts.DisposeAsync().ConfigureAwait(false);
 		} finally {
 			_scriptWakes.Dispose();
@@ -112,6 +122,10 @@ public sealed partial class HostSession {
 
 		public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) => session.Scripts.ArmAsync(arming, ct);
 
+		public Task<ArmedScript> ArmFromLibraryAsync(LibraryScriptArming arming, CancellationToken ct) => session.Scripts.ArmFromLibraryAsync(arming, ct);
+
 		public IReadOnlyList<ArmedScript> Snapshot() => session.Scripts.Snapshot();
+
+		public ScriptLibrary Library => session.Scripts.Library;
 	}
 }

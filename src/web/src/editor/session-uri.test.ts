@@ -15,6 +15,7 @@ vi.mock("../bridge", () => ({
 }));
 
 const {
+  fileFailure,
   hostUriString,
   protocolUri,
   sessionFileUri,
@@ -35,6 +36,17 @@ function session(backend: string, slot: string, incarnation: string): ClientSess
 beforeEach(() => runtime.sessions.clear());
 
 describe("session file URIs", () => {
+  it("names a failed file by its host path, with no session URI left in the error", () => {
+    const uri = sessionFileUri(session("remote:x", "slot", "inc-1"), "/scratch/Untitled-1");
+    const error = new Error(
+      `Unable to read file '${uri.toString(true)}' (inner '${uri.toString()}')`,
+    );
+
+    expect(fileFailure(uri, error)).toBe(
+      "Untitled-1: Error: Unable to read file '/scratch/Untitled-1' (inner '/scratch/Untitled-1')",
+    );
+  });
+
   it("uses a canonicalization-safe session namespace without changing the host path", () => {
     const owner = session("local", "primary", "inc-1");
     const uri = sessionFileUri(owner, "/worktree/src/app.ts");

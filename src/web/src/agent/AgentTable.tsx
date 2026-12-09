@@ -14,6 +14,7 @@ import { cellText, describeFilters, tableLevel, visibleRowIds } from "./agent-ta
 import { tableSelection } from "./agent-table-selection";
 import type { TableLayout, TableView } from "./block-store";
 import "./agent-table.css";
+import { limitWheelStep } from "./wheel-step";
 
 export function AgentTable(props: {
   session: ClientSession;
@@ -49,14 +50,14 @@ export function AgentTable(props: {
   const tracks = createMemo(() =>
     mode() === "inspector" ? undefined : props.view.columns.tracks(props.table, mode() === "sheet"),
   );
-  const selection = tableSelection(props, rows, filters);
+  let navigation!: TableNavigation;
+  const selection = tableSelection(props, rows, filters, () => navigation.scroller);
   const [focused, setFocused] = createSignal<number | null>(null);
   const activeId = createMemo(() => {
     const picked = inspected();
     return picked !== null && ids().includes(picked) ? picked : ids()[0];
   });
   const activeRecord = () => (activeId() === undefined ? undefined : record(activeId()!));
-  let navigation!: TableNavigation;
   let details: HTMLDivElement | undefined;
   let modes!: HTMLFieldSetElement;
   createEffect(
@@ -254,7 +255,13 @@ export function AgentTable(props: {
                 >
                   {recordButton}
                 </AgentTableViewport>
-                <div class="agent-table-inspected" ref={details}>
+                <div
+                  class="agent-table-inspected"
+                  ref={(element) => {
+                    details = element;
+                    limitWheelStep(element);
+                  }}
+                >
                   <Show
                     when={activeRecord()}
                     fallback={<span>{filterSummary() ? "No matching rows" : "No rows"}</span>}

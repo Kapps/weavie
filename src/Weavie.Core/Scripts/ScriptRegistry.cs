@@ -9,7 +9,11 @@ public static class ScriptRegistry {
 	public static IScriptRegistry None { get; } = new Unavailable();
 
 	private sealed class Unavailable : IScriptRegistry {
+		public ScriptLibrary Library => throw Error();
+
 		public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) => throw Error();
+
+		public Task<ArmedScript> ArmFromLibraryAsync(LibraryScriptArming arming, CancellationToken ct) => throw Error();
 
 		public IReadOnlyList<ArmedScript> Snapshot() => throw Error();
 

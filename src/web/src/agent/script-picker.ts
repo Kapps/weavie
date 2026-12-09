@@ -2,7 +2,7 @@ import type { ClientSession } from "../bridge";
 import { createConfirmRequest } from "../chrome/confirm-request";
 import type { ChoicePickerRequest } from "../chrome/host-asks";
 import type { CommandResult } from "../commands/types";
-import type { ScriptListItem } from "../messaging/protocol-types";
+import type { ScriptLibraryEntry, ScriptListItem } from "../messaging/protocol-types";
 import { agentScripts, scriptLive } from "./agent-scripts-store";
 import { scheduleText } from "./script-format";
 
@@ -28,6 +28,33 @@ export const pickScript = (
       group: null,
     })),
   });
+
+/** What a library entry's picker row says: its scope, then its error, or Shadowed and its description. */
+export const libraryEntryNote = (entry: ScriptLibraryEntry): string =>
+  [entry.scope, entry.shadowedBy === null ? null : "Shadowed", entry.error ?? entry.description]
+    .filter((part) => part !== null)
+    .join(" · ");
+
+/** Asks which of `entries` to open; the picked entry's header path, or null when dismissed. An entry with no SCRIPT.md is listed but can't be picked. */
+export async function pickLibraryEntry(
+  session: ClientSession,
+  entries: ScriptLibraryEntry[],
+): Promise<string | null> {
+  const id = (entry: ScriptLibraryEntry): string => `${entry.scope}:${entry.name}`;
+  const picked = await ask({
+    session,
+    title: "Show Script Library",
+    value: "",
+    options: entries.map((entry) => ({
+      id: id(entry),
+      label: entry.name,
+      description: libraryEntryNote(entry),
+      group: null,
+      unavailable: entry.headerPath === null,
+    })),
+  });
+  return entries.find((entry) => id(entry) === picked)?.headerPath ?? null;
+}
 
 /** Stop Script with no `id`, as the palette runs it, first asks which live script of `session` to stop. */
 export async function pickScriptToStop(

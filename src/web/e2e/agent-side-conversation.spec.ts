@@ -144,8 +144,9 @@ test("a closed BTW keeps an open finding comment and recovers a send refused aft
   });
 
   const aside = body.locator("[data-agent-aside]");
-  const update = aside.locator(".agent-finding-updated");
-  await update.getByRole("button", { expanded: false }).click();
+  // Pinned again in its own turn, the finding changes in place: one card.
+  const update = aside.locator(".agent-finding");
+  await expect(update).toHaveCount(1);
   const comment = update.getByRole("button", { name: "Comment on Finding" });
   const dialog = page.getByRole("dialog", { name: "Comment on Finding" });
   const draft = dialog.getByRole("textbox");
@@ -197,7 +198,7 @@ test("a closed BTW keeps an open finding comment and recovers a send refused aft
   const tab = page.locator(".editor-agent-view");
   await expect(tab.getByRole("textbox", { name: "Unsent BTW text" })).toHaveValue(recovered);
   await expect(
-    tab.locator(".agent-finding-updated").getByRole("button", { name: "Comment on Finding" }),
+    tab.locator(".agent-finding").getByRole("button", { name: "Comment on Finding" }),
   ).toBeDisabled();
   expect(
     host.received.filter(

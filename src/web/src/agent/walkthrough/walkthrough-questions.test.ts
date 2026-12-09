@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 import type { AgentWalkthrough, WalkthroughCode } from "../../bridge";
 import type { AgentTranscriptEntry } from "../AgentPaneTranscriptTypes";
@@ -14,6 +15,7 @@ const walkthrough: AgentWalkthrough = {
 const asked = (place: string) => ({
   anchor: { conversationId: null, blockId: "w", place, quote: "q", card: "ask" },
   entry: {} as AgentTranscriptEntry,
+  height: createSignal<number | null>(null),
 });
 
 describe("walkthrough questions", () => {
@@ -24,7 +26,7 @@ describe("walkthrough questions", () => {
     );
   });
 
-  it("move to their stop's end, or the page's, once their place is gone", () => {
+  it("stay on a line loaded outside their block, and move to their stop's end or the page's once their place is gone", () => {
     const recorded = { ...code, source: "bbbbbbbbbbbbbbbbbbbb" };
     const places = [
       codePlace("stage", 0, recorded, 5),
@@ -35,7 +37,7 @@ describe("walkthrough questions", () => {
     ];
     expect(placeQuestions(places.map(asked), walkthrough).map((q) => [q.place, q.moved])).toEqual([
       ["stage/end", true],
-      ["stage/end", true],
+      [codePlace("stage", 0, code, 20), false],
       ["stage/end", true],
       ["end", true],
       ["end", true],

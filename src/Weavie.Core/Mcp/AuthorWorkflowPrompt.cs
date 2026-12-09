@@ -55,17 +55,19 @@ public static class AuthorWorkflowPrompt {
 			7. Write questions around observable criteria, one concern per question. A decision answered by
 			   the model (`by: model`, the default) runs on a model with no tools — it
 			   may be a small decision model. It sees only its `ask` text with the `{{…}}` values filled in, the
-			   stage's outputs, and the summary the agent gives at `completeStage`, including user feedback. When
+			   stage's outputs, and the summary the agent gives at `completeStage`, including user feedback. An
+			   `if` is asked before its stage runs, so it sees no outputs or summary: reference what it needs. When
 			   `ask` references a `files` input or output, Weavie supplies its current text as separate evidence.
 			   Any unreadable file sends the whole question to the user without a model call. Literal paths, paths
 			   assembled from text, unreferenced files, URLs, and document links cause no reads. The model has no
 			   commands or conversation history. Shape outputs for the decisions that read them, and explicitly
 			   reference every needed file value. The model returns a choice with numeric confidence. Below
 			   `workflow.decisionConfidence`
-			   (default 0.8), refusal, failure, or an invalid answer asks the user. Model `if` and `then` may set
+			   (default 0.7), refusal, failure, or an invalid answer asks the user. Model `if` and `then` may set
 			   `confidence:` to override the threshold; user decisions cannot. No implicit `unsure` answer exists.
-			   Choice values may be a destination or `{ then: stage, description: "plain-text criteria" }`;
-			   descriptions are recommended to distinguish choices.
+			   Choice values may be a destination or `{ then: stage, description: "plain-text criteria" }`.
+			   The model sees only labels and descriptions, so describe every choice of a model decision
+			   unless its labels are `yes` and `no`; a bare label such as `clean` makes it guess.
 			8. Put `limit` on every model decision that can loop back: how many times in a row the model may
 			   answer it before an answer that loops again asks the user. An answer that leaves the loop is
 			   always taken.
@@ -92,7 +94,10 @@ public static class AuthorWorkflowPrompt {
 			   intentional warnings. They never block saving or running. Flags identify unreferenced `files`
 			   outputs and literal/composed paths that supply no file contents. Then save with your normal edit
 			   or write tool, not a script.
-			14. Summarize the workflow's stages for the user and say where the file lives.
+			14. Once a run is done Weavie asks the agent for a closing summary for the user. Leave `summary` out for the
+			   default request; set `summary: false` when the last stage already reports to the user, or text to ask
+			   in your own words, which may reference only `{{run.prompt}}`, `{{run.documents}}` and `{{inputs.<name>}}`.
+			15. Summarize the workflow's stages for the user and say where the file lives.
 			""",
 	};
 }

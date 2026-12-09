@@ -29,12 +29,11 @@ public sealed partial class HostCore {
 		HostSession session,
 		PullRequestReference request,
 		CancellationToken ct) {
-		if (request.Number <= 0
-			|| await ResolveOriginRepoAsync(session, ct).ConfigureAwait(false) is not { } repo
-			|| IsForeign(request.Owner, request.Repo, repo)) {
+		if (request.Number <= 0) {
 			return null;
 		}
 
+		var (_, repo) = await PullRequestRepoAsync(session, request, ct).ConfigureAwait(false);
 		return await _pullRequests.GetAsync(repo, request.Number, ct).ConfigureAwait(false) is { } pullRequest
 			? ToWire(pullRequest)
 			: null;
@@ -52,17 +51,14 @@ public sealed partial class HostCore {
 		void Step(string step) =>
 			Console.WriteLine($"[pr-open] #{request.Number} {step} +{Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0}ms");
 
-		var repo = await ResolveOriginRepoAsync(source, ct).ConfigureAwait(false);
-		if (repo is null) {
-			return CommandResult.Failure(NoGitHubOrigin(source));
+		(string Root, RepoRef Origin) home;
+		try {
+			home = await PullRequestRepoAsync(source, request, ct).ConfigureAwait(false);
+		} catch (InvalidOperationException ex) {
+			return CommandResult.Failure(ex.Message);
 		}
 
-		if (IsForeign(request.Owner, request.Repo, repo)) {
-			return CommandResult.Failure(
-				$"PR #{request.Number} is in {request.Owner}/{request.Repo}, not "
-				+ $"{repo.Owner}/{repo.Name}.");
-		}
-
+		var (root, repo) = home;
 		PullRequestSummary? pullRequest;
 		try {
 			pullRequest = await _pullRequests
@@ -87,12 +83,12 @@ public sealed partial class HostCore {
 		bool opensNewSession;
 		try {
 			var git = new GitService();
-			if (!await git.BranchExistsAsync(source.Repo.Root, headRef, ct).ConfigureAwait(false)) {
-				await git.FetchCommitAsync(source.Repo.Root, "origin", pullRequest.HeadSha, ct).ConfigureAwait(false);
-				await git.CreateBranchAsync(source.Repo.Root, headRef, pullRequest.HeadSha, ct).ConfigureAwait(false);
+			if (!await git.BranchExistsAsync(root, headRef, ct).ConfigureAwait(false)) {
+				await git.FetchCommitAsync(root, "origin", pullRequest.HeadSha, ct).ConfigureAwait(false);
+				await git.CreateBranchAsync(root, headRef, pullRequest.HeadSha, ct).ConfigureAwait(false);
 			}
 
-			opensNewSession = await SlotOnBranchAsync(source.Repo, headRef, ct).ConfigureAwait(false) is null;
+			opensNewSession = await SlotOnBranchAsync(root, headRef, ct).ConfigureAwait(false) is null;
 		} catch (GitException ex) {
 			return CommandResult.Failure(
 				$"Couldn't fetch PR #{request.Number} ('{headRef}'): {ex.Message}");
@@ -103,6 +99,7 @@ public sealed partial class HostCore {
 			source.Address,
 			new NewSessionRequest {
 				Branch = headRef,
+				Repo = root,
 				Existing = true,
 				Prompt = opensNewSession && _settings.RequireBool(CoreSettings.PullRequestAutoReviewPrompt)
 					? SeedPrompt(request.Number, pullRequest.Title, pullRequest.Url)
@@ -173,14 +170,42 @@ public sealed partial class HostCore {
 	private static string NoGitHubOrigin(HostSession session) =>
 		$"The 'origin' of '{session.Repo.Label}' isn't a recognized GitHub repository.";
 
-	private static Task<RepoRef?> ResolveOriginRepoAsync(HostSession session, CancellationToken ct) =>
-		ResolveRemoteRepoAsync(session, "origin", ct);
+	/// <summary>
+	/// Where <paramref name="request"/> is opened, with its origin: the source session's repo, or for a URL of
+	/// another repository, the workspace's repo with that origin.
+	/// </summary>
+	private async Task<(string Root, RepoRef Origin)> PullRequestRepoAsync(
+		HostSession source,
+		PullRequestReference request,
+		CancellationToken ct) {
+		bool named = !string.IsNullOrEmpty(request.Owner) && !string.IsNullOrEmpty(request.Repo);
+		var own = await ResolveOriginRepoAsync(source, ct).ConfigureAwait(false);
+		if (own is not null && (!named || Names(request, own))) {
+			return (source.Repo.Root, own);
+		}
+
+		if (!named) {
+			throw new InvalidOperationException(NoGitHubOrigin(source));
+		}
+
+		foreach (string root in RepoRoots().Where(Directory.Exists)) {
+			if (await ResolveRemoteRepoAsync(root, "origin", ct).ConfigureAwait(false) is { } origin && Names(request, origin)) {
+				return (root, origin);
+			}
+		}
+
+		throw new InvalidOperationException(
+			$"PR #{request.Number} is in {request.Owner}/{request.Repo}, which isn't a repository of this workspace.");
+	}
 
 	// A remote is the same from every worktree of a repo, so it is asked of the session's own.
-	private static async Task<RepoRef?> ResolveRemoteRepoAsync(HostSession session, string remote, CancellationToken ct) {
+	private static Task<RepoRef?> ResolveOriginRepoAsync(HostSession session, CancellationToken ct) =>
+		ResolveRemoteRepoAsync(session.WorkspaceRoot, "origin", ct);
+
+	private static async Task<RepoRef?> ResolveRemoteRepoAsync(string folder, string remote, CancellationToken ct) {
 		try {
 			string? url = await new GitService()
-				.GetRemoteUrlAsync(session.WorkspaceRoot, remote, ct)
+				.GetRemoteUrlAsync(folder, remote, ct)
 				.ConfigureAwait(false);
 			return RepoRef.FromRemoteUrl(url);
 		} catch (GitException) {
@@ -188,11 +213,9 @@ public sealed partial class HostCore {
 		}
 	}
 
-	private static bool IsForeign(string owner, string name, RepoRef repo) =>
-		!string.IsNullOrEmpty(owner)
-		&& !string.IsNullOrEmpty(name)
-		&& !(owner.Equals(repo.Owner, StringComparison.OrdinalIgnoreCase)
-			&& name.Equals(repo.Name, StringComparison.OrdinalIgnoreCase));
+	private static bool Names(PullRequestReference request, RepoRef repo) =>
+		request.Owner.Equals(repo.Owner, StringComparison.OrdinalIgnoreCase)
+		&& request.Repo.Equals(repo.Name, StringComparison.OrdinalIgnoreCase);
 
 	private static PullRequestWire ToWire(PullRequestSummary pullRequest) =>
 		new(

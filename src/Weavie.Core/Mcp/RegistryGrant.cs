@@ -1,5 +1,6 @@
 using Weavie.Core.Agents;
 using Weavie.Core.Sessions;
+using Weavie.Core.Usage;
 using Weavie.Scripts;
 using Weavie.Workflows;
 
@@ -31,10 +32,22 @@ public abstract class RegistryGrant : IAsyncDisposable {
 	internal ISessionPeers Sessions { get; }
 	internal CancellationToken Lifetime { get; }
 	internal bool Live => Volatile.Read(ref _disposed) == 0;
+
+	/// <summary>
+	/// Whether the pinFinding schema this caller last listed had plain spoken sentences, so a pin is checked against the
+	/// tool the agent was given rather than a setting changed since it started.
+	/// </summary>
+	internal bool ListedSay { get; set; }
+	internal IModelAccount Account => _server.ModelAccount;
+	internal virtual ModelDispatch Caller(WorkflowStageCall? stage) => new(Account, stage is null ? UsageOwner.Outside
+		: new(stage.Execution.RunId, stage.Execution.Visit), "Tool");
 	internal WorkflowStageCall? CaptureStage() => _stage();
 
 	/// <summary>Whether this caller may hold a WebSocket open, which also receives the editor's notifications.</summary>
 	internal abstract bool Connects { get; }
+
+	/// <summary>Whether this caller may consult another agent; one running headless for another agent's session may not.</summary>
+	internal abstract bool Consults { get; }
 
 	/// <summary>Whether revoking this credential waits for the calls it admitted to finish.</summary>
 	private protected abstract bool DrainsOnRevoke { get; }

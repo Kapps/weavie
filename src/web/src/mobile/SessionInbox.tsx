@@ -9,13 +9,21 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
-import { backendPhase, type ClientSession, connectedBackends, requestBranches } from "../bridge";
+import {
+  type BranchChoices,
+  backendPhase,
+  type ClientSession,
+  connectedBackends,
+  requestBranches,
+} from "../bridge";
 import {
   agentProviders,
   defaultAgentProvider,
   setDefaultAgentProvider,
 } from "../chrome/agent-default";
+import { BranchTypeahead } from "../chrome/BranchTypeahead";
 import { chosenRepo, OTHER_REPO, sentRepo } from "../chrome/new-session-repo";
+import { opensFolder, sessionOpenChoices } from "../chrome/session-open-choices";
 import type { RailSession } from "../chrome/session-store";
 import { keyHint } from "../commands/key-hint";
 import { runCommandWithFeedback } from "../commands/registry";
@@ -62,7 +70,7 @@ export function SessionInbox(props: {
   const [repoPath, setRepoPath] = createSignal("");
   const [base, setBase] = createSignal<"source" | "main">("main");
   const [existingBranch, setExistingBranch] = createSignal("");
-  const [branches, setBranches] = createSignal<string[]>([]);
+  const [branches, setBranches] = createSignal<BranchChoices | null>(null);
   const [branchListError, setBranchListError] = createSignal("");
   const [loadingBranches, setLoadingBranches] = createSignal(false);
   const [submitting, setSubmitting] = createSignal<"new" | "existing" | null>(null);
@@ -192,7 +200,7 @@ export function SessionInbox(props: {
     const phase = backendPhase(id);
     const target = repo();
     if (!props.active) return;
-    setBranches([]);
+    setBranches(null);
     setBranchListError("");
     if (phase !== "online") {
       setLoadingBranches(true);
@@ -234,10 +242,12 @@ export function SessionInbox(props: {
           branch,
           base: "main",
           existing: true,
+          folder: opensFolder(branches(), branch),
           prompt: "",
           attachments: [],
           workflow: null,
           roles: {},
+          role: null,
         }),
         backendId(),
         providerId(),
@@ -354,7 +364,7 @@ export function SessionInbox(props: {
           <span>
             {props.compact
               ? "Pick up where your agents left off"
-              : "Start an agent on a new or existing branch"}
+              : "Start an agent on a branch or folder"}
           </span>
         </div>
         <button
@@ -398,7 +408,7 @@ export function SessionInbox(props: {
 
         <section class="session-inbox-action ui-card" aria-labelledby="session-open-title">
           <h2 id="session-open-title" class="ui-section-label ui-card-tag">
-            Open an existing branch
+            Open a branch or folder
           </h2>
           <form
             class="session-open-branch"
@@ -408,23 +418,20 @@ export function SessionInbox(props: {
             }}
           >
             <div class="session-composer-field session-composer-branch">
-              <NewSessionControl icon={<GitBranch />}>
-                <input
-                  class="ui-field ui-field-mono"
-                  type="text"
-                  list="session-existing-branches"
-                  aria-label="Existing branch for the session"
-                  autocapitalize="none"
-                  autocomplete="off"
-                  spellcheck={false}
-                  placeholder="Choose a branch"
+              <NewSessionControl
+                icon={opensFolder(branches(), existingBranch()) ? <FolderGit2 /> : <GitBranch />}
+              >
+                <BranchTypeahead
+                  idPrefix="session-open"
+                  placeholder="Choose a branch or folder"
+                  ariaLabel="Branch or folder for the session"
+                  choices={sessionOpenChoices(branches(), existingBranch())}
                   value={existingBranch()}
-                  onInput={(event) => setExistingBranch(event.currentTarget.value)}
+                  setValue={setExistingBranch}
+                  placement={{ kind: "field" }}
+                  onSubmit={setExistingBranch}
                 />
               </NewSessionControl>
-              <datalist id="session-existing-branches">
-                <For each={branches()}>{(branch) => <option value={branch} />}</For>
-              </datalist>
               <Show when={loadingBranches()}>
                 <small>Loading branches…</small>
               </Show>
@@ -437,7 +444,7 @@ export function SessionInbox(props: {
               <button
                 type="submit"
                 class="session-composer-submit ui-button ui-button-lg ui-button-primary"
-                aria-label={submitting() === "existing" ? "Opening branch" : "Open"}
+                aria-label={submitting() === "existing" ? "Opening" : "Open"}
                 disabled={
                   submitting() !== null || existingBranch().trim().length === 0 || !repoNamed()
                 }

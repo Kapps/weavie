@@ -3,7 +3,7 @@ import { holdRow } from "./agent-block-selection";
 import type { AgentRow } from "./agent-row-context";
 import type { AgentSelection } from "./composer-state";
 import type { ConversationSelections } from "./composer-store";
-import { createSelectionActions } from "./selection-actions";
+import { createSelectionActions, type SelectionPoint } from "./selection-actions";
 
 /** Words selected text as a reply's excerpt. */
 export const replyExcerpt = (text: string): AgentSelection => ({
@@ -12,17 +12,15 @@ export const replyExcerpt = (text: string): AgentSelection => ({
 });
 
 /**
- * The selection actions over `host`, sending to `target`; the transcript `row` drawing `host` stays mounted, and
+ * The selection actions send to `target`; the transcript `row` stays mounted, and
  * `held` hears, while they are open.
  */
 export function rowSelectionActions(
-  host: HTMLElement,
   target: ConversationSelections,
   row: AgentRow | undefined,
   held: (open: boolean) => void,
 ) {
   const actions = createSelectionActions(
-    host,
     target,
     () => null,
     (open) => {
@@ -31,9 +29,9 @@ export function rowSelectionActions(
     },
   );
   return {
-    show: (selection: AgentSelection, point: { x: number; y: number }) =>
+    show: (selection: AgentSelection, point: SelectionPoint) =>
       actions.show(selection, point, target.sendSelection),
-    comment: (name: string, selection: AgentSelection, point: { x: number; y: number }) =>
+    comment: (name: string, selection: AgentSelection, point: SelectionPoint) =>
       actions.comment(name, selection, point, target.sendSelection),
     clear: actions.clear,
     dispose: actions.dispose,
@@ -54,16 +52,21 @@ export function installTextSelection(
   comment: (name: string, selection: AgentSelection, anchor: Element) => boolean;
   dispose: () => void;
 } {
-  const actions = rowSelectionActions(host, target, row, () => {});
-  const under = (rect: DOMRect): { x: number; y: number } => ({ x: rect.left, y: rect.bottom });
+  const actions = rowSelectionActions(target, row, () => {});
+  const under = (rect: DOMRect, source: Node): SelectionPoint => ({
+    x: rect.left,
+    y: rect.bottom,
+    source,
+  });
   const unwatch = watchDomSelectionGestures(
     host,
-    (range, text) => void actions.show(select(text), under(range.getBoundingClientRect())),
+    (range, text) =>
+      void actions.show(select(text), under(range.getBoundingClientRect(), range.endContainer)),
     actions.clear,
   );
   return {
     comment: (name, selection, anchor) =>
-      actions.comment(name, selection, under(anchor.getBoundingClientRect())),
+      actions.comment(name, selection, under(anchor.getBoundingClientRect(), anchor)),
     dispose: () => {
       unwatch();
       actions.dispose();

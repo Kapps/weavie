@@ -13,5 +13,12 @@ public static class WorkflowKickoffTurns {
 		CommandName = kickoff.Command,
 		Attachments = [.. images.Select(image => new AgentInputAttachment.Image { Id = Guid.NewGuid().ToString("n"), Mime = image.Mime, Path = image.Path })],
 		CarriesTurnContext = true,
+		Origin = new AgentTurnOrigin.Workflow(kickoff.Run, kickoff.Visit, kickoff.Purpose switch {
+			WorkflowKickoffPurpose.Revise => "revise",
+			WorkflowKickoffPurpose.Question => "question",
+			WorkflowKickoffPurpose.Summary => "summary",
+			WorkflowKickoffPurpose.Notice => "notice",
+			_ => "stage",
+		}),
 	};
 }

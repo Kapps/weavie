@@ -20,12 +20,12 @@ import {
   shareTranscript,
 } from "./AgentTranscriptSnapshot";
 import { createUpdatePresentation, type ProgressDisplay } from "./AgentUpdatePresentation";
-import type { CardPresses } from "./card-presses";
 import { activeTurnStartedAt, hasActiveTurn, pendingRequest } from "./turn-progress";
 
 /** One projection over indexed rows. Nested cards hold this view, never a copied child history. */
 export class AgentConversationProjection {
   private readonly state = createSignal(emptyTranscript);
+  readonly rawTranscript = this.state[0];
   private readonly caption = createSignal<AgentTranscriptEntry | null>(null);
   private readonly projected = createSignal(undefined, { equals: false });
   private segments = new AgentActivitySegments();
@@ -44,8 +44,14 @@ export class AgentConversationProjection {
   readonly pendingCards = new Set<string>();
   entryIndexes = new Map<string, number>();
   readonly linked: AgentTranscriptEntry;
-  private identity: Required<Pick<AgentTranscriptEntry, "id" | "kind" | "conversationId">> | null =
-    null;
+  private identity:
+    | (Required<Pick<AgentTranscriptEntry, "id" | "kind" | "conversationId">> & {
+        turnId: () => string | undefined;
+      })
+    | null = null;
+  private readonly overtaken = createSignal<string | null>(null);
+  /** This conversation's last reply once a later turn of it has started, which no longer reads from its start. */
+  readonly overtakenReply = this.overtaken[0];
   request: ReturnType<typeof pendingRequest> = null;
   active = false;
   estimatedHeight = 76;
@@ -55,7 +61,6 @@ export class AgentConversationProjection {
     private readonly expanded: Set<string>,
     private readonly thoughtDisplay: Accessor<ThoughtDisplay>,
     private readonly progressDisplay: Accessor<ProgressDisplay>,
-    private readonly presses: CardPresses,
   ) {
     this.presentation = createRoot((dispose) => ({
       ...createUpdatePresentation(this.state[0], progressDisplay, expanded),
@@ -71,6 +76,9 @@ export class AgentConversationProjection {
       },
       get kind() {
         return view.identity!.kind;
+      },
+      get turnId() {
+        return view.identity!.turnId();
       },
       get conversationId() {
         return view.identity!.conversationId;
@@ -102,17 +110,14 @@ export class AgentConversationProjection {
       get tone() {
         return view.card()!.tone;
       },
+      get walkthroughRequest() {
+        return view.card()?.walkthroughRequest;
+      },
       get asideActive() {
         return view.card()?.asideActive;
       },
       get asideCollapsed() {
-        const recorded = view.card()?.asideCollapsed;
-        return view.identity?.kind === "aside"
-          ? (view.presses.collapsed({
-              kind: "aside",
-              conversationId: view.identity.conversationId,
-            }) ?? recorded)
-          : recorded;
+        return view.card()?.asideCollapsed;
       },
       get asideReplyable() {
         return view.card()?.asideReplyable;
@@ -130,11 +135,12 @@ export class AgentConversationProjection {
     };
   }
 
-  bind(marker: AgentPaneUpdate | null): void {
+  bind(marker: AgentPaneUpdate | null, turnId: () => string | undefined): void {
     if (marker === null || this.identity !== null) return;
     const kind = marker.type === "subagent-started" ? "subagent" : "aside";
     this.identity = {
       id: `${kind}-${marker.conversationId}`,
+      turnId,
       kind,
       conversationId: marker.conversationId!,
     };
@@ -154,7 +160,11 @@ export class AgentConversationProjection {
     this.request = pendingRequest(rows);
     const project = (messages: readonly AgentPaneUpdate[]): AgentTranscriptEntry[] => {
       if (!changedState && this.upsert(changes)) return [];
-      const projection = projectAgentTranscript(messages, cards, this.presses);
+      const projection = projectAgentTranscript(
+        messages,
+        cards,
+        this.progressDisplay() === "folded",
+      );
       this.segments = projection.segments;
       const presented = presentThoughts(projection.entries, this.thoughtDisplay(), this.expanded);
       const turnStartId = latestAgentTurnStartId(presented);
@@ -198,21 +208,28 @@ export class AgentConversationProjection {
       project(rows);
       this.caption[1](null);
     }
+    const turn = rows.findLast((row) => row.type === "turn-started")?.turnId;
+    const { entries, latestResultIndex: at } = this.state[0]();
+    const last = at === null ? undefined : entries[at];
+    this.overtaken[1](turn && last?.turnId && last.turnId !== turn ? last.id : null);
     this.measure();
     this.projected[1]();
   }
 
   measure(): void {
     const snapshot = this.transcript();
-    const entries = this.linked.asideCollapsed
-      ? snapshot.pendingRowIndexes.map((index) => snapshot.entries[index]!)
-      : snapshot.entries;
+    const request = this.linked.walkthroughRequest !== undefined;
+    const entries =
+      this.linked.asideCollapsed || request
+        ? snapshot.pendingRowIndexes.map((index) => snapshot.entries[index]!)
+        : snapshot.entries;
     this.estimatedHeight =
-      76 + entries.reduce((height, entry) => height + estimateEntrySize(entry), 0);
+      (request && !this.linked.asideCollapsed ? 168 : 76) +
+      entries.reduce((height, entry) => height + estimateEntrySize(entry), 0);
   }
 
   childResized(id: string, delta: number): void {
-    if (this.progressDisplay() === "latest") this.measure();
+    if (this.progressDisplay() === "folded" || this.linked.walkthroughRequest) this.measure();
     else if (this.linked.asideCollapsed !== true || this.pendingCards.has(id))
       this.estimatedHeight += delta;
   }
@@ -232,7 +249,7 @@ export class AgentConversationProjection {
       }
       return { ...previous, pendingRowIndexes: [...indexes].sort((a, b) => a - b) };
     });
-    if (this.progressDisplay() === "latest" || this.linked.asideCollapsed) this.measure();
+    if (this.progressDisplay() === "folded" || this.linked.asideCollapsed) this.measure();
   }
 
   activityStep(id: string) {

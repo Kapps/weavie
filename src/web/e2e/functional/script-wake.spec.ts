@@ -27,13 +27,13 @@ test("a failing script wakes the agent with one turn headed by its name, and its
   );
   await expect(prompts).toHaveCount(before + 2);
 
-  await surface.getByRole("button", { name: "Expand Subagents", exact: true }).click();
-  const row = surface.locator("[data-agent-subagents] [data-script]");
+  await surface.getByRole("button", { name: "Expand Background Work", exact: true }).click();
+  const row = surface.locator("[data-agent-background-work] [data-script]");
   await expect(row).toHaveAttribute("data-state", "failed");
   await expect(row).toContainText("once");
   await row.locator(".agent-subagent-select").click();
   const view = page.locator('.editor-agent-view [data-agent-script][data-state="failed"]');
   await expect(view.locator(".agent-task-facts").first()).toContainText("exit 3");
-  await expect(view.locator('[data-script-run="failed"]')).toContainText("failed · exit 3");
+  await expect(view.locator('[data-script-run="failed"]').getByRole("cell").nth(1)).toHaveText("3");
   await expect(view.locator('[data-script-run="failed"]')).toContainText("deploy check failed");
 });

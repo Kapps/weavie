@@ -55,9 +55,10 @@ flowchart LR
 ## Consult runtime
 
 A consult is one transient ACP process, one session, and one prompt turn. `AcpTransientConnection` shares
-initialize, open, configure, prompt, and chunk decoding with ad-hoc inference. The consult reducer retains text
-after the last tool; inference retains all text for typed validation. Neither creates a display ledger. Its lifetime is the MCP call: caller cancellation, the caller's disconnect,
-or session unload kills the process tree. It is a transient one-shot and therefore not `ProcessSupervisor`-owned.
+initialize, open, configure, prompt, and chunk decoding with ad-hoc inference and headless conversations.
+`AcpConsultClient` retains text after the last tool; inference retains all text for typed validation. Neither creates
+a display ledger. Its lifetime is the MCP call: caller cancellation, the caller's disconnect, or session unload kills
+the process tree. It is a transient one-shot and therefore not `ProcessSupervisor`-owned.
 
 The consulted agent is read-only by construction as far as the protocol allows:
 
@@ -78,6 +79,28 @@ unavailable, or not consultable; the agent could not start; it requires authenti
 (listing what is); it stopped early; or it returned nothing.
 
 Terminal Claude is listed but not consultable. Consulting Claude goes through the Claude ACP agent.
+
+## Headless conversations
+
+A workflow stage whose agent is on another provider than the session's is not a consult: it does the stage's work.
+It runs as a headless conversation, `AgentConsultation.OpenHeadlessAsync`, on the same client and connection as a
+consult with none of a consult's limits. See
+[a stage on another provider](workflow-agent-selection.md#a-stage-on-another-provider).
+
+| | Consult | Headless conversation |
+| --- | --- | --- |
+| Started by | an agent's `consultAgent` call | Weavie, for a stage visit |
+| Turns | one | any number: each on its own process, the next continuing the agent's session by id (`session/resume`, else `session/load`) |
+| Weavie's tools | none | the stage's registry grant, which neither lists nor allows `consultAgent`; pane tools are not listed, as nothing is bound to draw them |
+| Prompt | framed as a consult | the stage's turn as written, with the stage block |
+| Controls | the model | the user's saved values for that provider, then the stage's model and options |
+| Permission requests | rejected | allowed while `agent.allowAllPermissions` is on, as in a visible conversation, except a mode switch; rejected and named otherwise |
+| Ledger, card, replies | none | none |
+
+`AcpHeadlessConversation` is an `IAgentConversation`, so its owner drives it like a visible one. It reports each
+turn to the session's status, which holds an update restart while it works. A turn that fails ends the conversation
+with the cause; its owner pauses and a later turn continues the agent's session in a new one. A load replays the
+session's history, which the client drops before prompting.
 
 ## MCP call cancellation
 
@@ -117,7 +140,7 @@ and a real Astra review of two files took 1m47s.
 
 ## Deferred
 
-- A live, visible consult card streaming the consulted agent's work into the calling session.
-- Routing the consulted agent's permission requests to the user instead of denying them.
-- Multi-turn consults, effort and fast-mode arguments, and image input.
+- A live, visible card streaming a consulted or headless agent's work into the calling session.
+- Routing a consulted or headless agent's permission requests to the user.
+- Multi-turn consults, effort and fast-mode arguments, and image input on the `consultAgent` tool.
 - Terminal Claude as a consult target.

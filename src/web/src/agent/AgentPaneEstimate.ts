@@ -24,16 +24,28 @@ export function estimateEntrySize(entry: AgentTranscriptEntry | undefined): numb
   if (
     entry.kind === "activity" ||
     entry.kind === "updates" ||
+    entry.kind === "turn-work" ||
     (entry.kind === "thought" && entry.thoughtCollapsed && !entry.thoughtOpen)
   )
     return expanderRowHeight;
   if (entry.block?.kind === "finding") return 30 + wrappedHeight(entry.summary ?? "");
+  // A card shows one finding at a time, its first until the reader moves.
+  if (entry.findingRows !== undefined) return estimateEntrySize(entry.findingRows[0]);
   if (entry.block !== undefined)
     return entry.block.kind === "chart"
       ? chartHeight
       : entry.block.kind === "walkthrough"
         ? walkthroughCardEstimate(entry)
         : tableHeightEstimate;
+  if (entry.kind === "subagent")
+    return (
+      expanderRowHeight +
+      (entry.pendingEntries ?? []).reduce(
+        (height, request) => height + estimateEntrySize(request),
+        0,
+      )
+    );
+  if (entry.kind === "turn-steps") return expanderRowHeight * entry.detailCount;
   if (entry.conversation !== undefined) return entry.conversation.estimatedHeight;
   const cached = estimates.get(entry);
   if (cached !== undefined) {

@@ -19,6 +19,9 @@ public sealed record WorkflowDefinition {
 	/// <summary>The root list of stages, in file order.</summary>
 	public required IReadOnlyList<WorkflowStage> Stages { get; init; }
 
+	/// <summary>The prompt asking for the closing summary once the run finishes, or <see langword="null"/> when it asks for none.</summary>
+	public required WorkflowTemplate? Summary { get; init; }
+
 	/// <summary>The exact file text this definition was read from.</summary>
 	public required string SourceText { get; init; }
 
@@ -28,6 +31,7 @@ public sealed record WorkflowDefinition {
 	/// <summary>Whether any stage's work or question reads <c>{{run.prompt}}</c>.</summary>
 	public bool UsesPrompt => All
 		.SelectMany(stage => new[] { stage.Run?.Prompt, stage.Run?.Args, stage.If?.Ask, (stage.Then as WorkflowThen.Decide)?.Question.Ask })
+		.Append(Summary)
 		.Any(template => template?.References.Any(reference => reference.IsPrompt) == true);
 
 	/// <summary>The roles steps ask for, in first-use order.</summary>

@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Weavie.Core.Agents;
 using Weavie.Core.Configuration;
 using Weavie.Core.FileSystem;
@@ -38,7 +39,7 @@ public sealed partial class HostSession {
 			WorkflowCatalog,
 			workflow.RoleResolver(provider),
 			new WorkflowRunStore(fileSystem, Core.WeaviePaths.WorkspaceWorkflowRunFile(WorkspaceId.ForPath(workspaceRoot))),
-			workflow.Decider(workspaceRoot),
+			new SessionDecider(ModelUsage, workflow.Decider(workspaceRoot)),
 			new WorkflowFileReader(fileSystem),
 			new WorkflowPort(this),
 			WeavieWorkflows.Environment(settings, workspaceRoot, runId => InheritedWorkflowDocuments ?? workflow.DocumentsDirectory(runId)));
@@ -69,8 +70,24 @@ public sealed partial class HostSession {
 			Workflow.RefuseOpen(owed.Kickoff, refusal);
 			return;
 		}
-		if (Workflow.TryClaimKickoff(owed.Kickoff)) {
-			SendAgentInput(owed.Submission());
+		TrySendWorkflowTurn(owed.Kickoff, () => SendAgentInput(owed.Submission()), ExceptionDispatchInfo.Throw);
+	}
+
+	// The claim ends the run's hand-off before the agent takes the turn, so the session holds it until the agent submits.
+	private void TrySendWorkflowTurn(WorkflowKickoff kickoff, Action send, Action<Exception> failed) {
+		Status.ObserveWorkflowTurnSending(true);
+		bool claimed = false;
+		try {
+			claimed = Workflow.TryClaimKickoff(kickoff);
+		} finally {
+			if (!claimed) Status.ObserveWorkflowTurnSending(false);
+		}
+		if (!claimed) return;
+		try {
+			send();
+		} catch (Exception ex) {
+			Status.ObserveWorkflowTurnSending(false);
+			failed(ex);
 		}
 	}
 
@@ -113,6 +130,13 @@ public sealed partial class HostSession {
 		ForgetWorkflowConversations(kept => !live.Contains(kept.Scope));
 	};
 
+	// Runner changes fire under its lock, so the machine sees each run state in order; its handlers never take that lock.
+	private void WireWorkflowHandOff() {
+		void Observe() => Status.ObserveWorkflowHandOff(Workflow.Current is { Kickoff: not null } or { Phase: WorkflowPhase.Deciding });
+		Workflow.Changed += Observe;
+		Observe();
+	}
+
 	private static AgentConversationKey KeyOf(WorkflowConversationRef conversation) => new(conversation.Frame, conversation.Opener);
 
 	private HashSet<string> LiveWorkflowFrames() => Workflow.Current is { IsFinished: false } run
@@ -142,6 +166,7 @@ public sealed partial class HostSession {
 			Workflow.Dispose();
 			_workflowTurns.Dispose();
 			_workflowRelease.Dispose();
+			UnwireAgentRoles();
 		}
 	}
 
@@ -158,7 +183,15 @@ public sealed partial class HostSession {
 		public void Notify(string message) => session.Notify("warn", message);
 
 		public string? Refusal(WorkflowLaunch launch) => WorkflowAgentControls.Refusal(
-			launch.Definition, launch.Roles, session.Agent.Provider, session.Agent.Controls?.ControlState is { Ready: true } state ? state.Axes : null);
+			launch.Definition, launch.Roles, session.Agent.Provider, session.Agent.Controls?.ControlState is { Ready: true } state ? state.Axes : null,
+			session._consultation);
+	}
+
+	private sealed class SessionDecider(Core.Usage.IModelAccount account, IWorkflowDecider inner) : IWorkflowDecider {
+		public async Task<WorkflowDecisionResult> DecideAsync(WorkflowDecisionRequest request, CancellationToken ct) {
+			using var scope = new Core.Usage.ModelDispatch(account, new(request.Origin.Run, request.Origin.Visit), "Workflow decision").Enter();
+			return await inner.DecideAsync(request, ct).ConfigureAwait(false);
+		}
 	}
 
 	private sealed class WorkflowTurnContext(HostSession session) : IAgentTurnContext {

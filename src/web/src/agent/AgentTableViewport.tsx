@@ -3,8 +3,10 @@ import { createEffect, createSignal, For, type JSX, onCleanup } from "solid-js";
 import type { AgentDisplay, AgentTable } from "../bridge";
 import { observedRowHeight } from "./AgentPaneLayout";
 import type { TableLayout } from "./block-store";
+import { limitWheelStep } from "./wheel-step";
 
 export interface TableNavigation {
+  readonly scroller: HTMLElement;
   firstVisible(): number;
   reveal(index: number): void;
 }
@@ -80,6 +82,9 @@ export function AgentTableViewport(props: {
     else props.layout.anchor = id;
   });
   const navigation: TableNavigation = {
+    get scroller() {
+      return scroller;
+    },
     firstVisible: () => firstAt(scroller.scrollTop),
     reveal: (index) => virtualizer.scrollToIndex(index, { align: "start", behavior: "instant" }),
   };
@@ -99,10 +104,15 @@ export function AgentTableViewport(props: {
   return (
     <div
       class="agent-table-body"
-      ref={scroller}
+      ref={(element) => {
+        scroller = element;
+        limitWheelStep(element);
+      }}
       style={{
         "--agent-table-header-height": `${headerHeight()}px`,
         "--agent-table-unfiltered-height": reserve(),
+        // The sticky heading covers this much of the top, so a page or wheel step leaves it out.
+        "scroll-padding-top": `${cover()}px`,
       }}
     >
       {header}

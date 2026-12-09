@@ -49,8 +49,7 @@ internal sealed class AcpConnectorTurn {
 
 	/// <summary>Runs the call to the turn's limit; a cancelled limit cancels the turn and throws.</summary>
 	public async Task<ConnectorCallOutcome> RunAsync(bool cold) {
-		var before = _session.Cost;
-		JsonElement prompt;
+		AcpPromptResult prompt;
 		try {
 			prompt = await _session.PromptAsync(this, Prompt(), _limit).ConfigureAwait(false);
 		} catch (OperationCanceledException) {
@@ -58,7 +57,8 @@ internal sealed class AcpConnectorTurn {
 			CloseAndCancel();
 			throw;
 		}
-		var usage = AcpUsage.Read(prompt) is { } tokens ? new ConnectorUsage(tokens, Spent(before), _session.Model) : null;
+		var usage = prompt.Report is { Tokens: not null } or { Cost: not null }
+			? new ConnectorUsage(prompt.Attributable ? prompt.Report.Tokens ?? new() : new(), prompt.Report.Cost, _session.Model) : null;
 		lock (_gate) {
 			_admissionClosed = true;
 			return _result switch {
@@ -91,8 +91,8 @@ internal sealed class AcpConnectorTurn {
 	public static async Task ReadyAsync(AcpConnectorProfile profile, ConnectorCallRequest request,
 		Func<CancellationToken, Task<IReadOnlyList<ConnectorServer>>> status, CancellationToken limit, CancellationToken caller) {
 		string name = profile.AgentName;
+		var servers = await status(limit).ConfigureAwait(false);
 		while (true) {
-			var servers = await status(limit).ConfigureAwait(false);
 			var server = servers.Where(candidate => request.Tool.StartsWith(candidate.ToolPrefix, StringComparison.Ordinal))
 				.MaxBy(candidate => candidate.ToolPrefix.Length);
 			switch (server?.State) {
@@ -103,7 +103,8 @@ internal sealed class AcpConnectorTurn {
 			}
 			try {
 				await Task.Delay(Poll, limit).ConfigureAwait(false);
-			} catch (OperationCanceledException) {
+				servers = await status(limit).ConfigureAwait(false);
+			} catch (OperationCanceledException) when (limit.IsCancellationRequested) {
 				caller.ThrowIfCancellationRequested();
 				throw new ConnectorException(server is null
 					? $"No connector serves '{request.Tool}' after {Seconds(request.TimeLimit)} s. Connected: "
@@ -207,7 +208,4 @@ internal sealed class AcpConnectorTurn {
 		return (text.ToString(), other, failed);
 	}
 
-	// The agent reports a session's running cost, so a turn's cost is the rise across it.
-	private ConnectorCost? Spent(ConnectorCost? before) =>
-		_session.Cost is { } after ? after with { Amount = after.Amount - (before?.Amount ?? 0) } : null;
 }

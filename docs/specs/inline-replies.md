@@ -44,16 +44,18 @@ comes.
 ## The card
 
 A zone card (`zone-cards.tsx`, as PR threads use) below the selection's last line, so it pushes code down
-instead of covering it. Its left edge is the code's; a PR thread keeps its own inset. It is the pane's own
+instead of covering it. It fills the visible code column. A PR thread keeps its own inset. It is the pane's own
 card, not a second renderer:
 
-- **Shell:** `AgentCardShell`, the box of a `/btw` or dashboard card. The head is the question (one line
+- **Shell:** `AgentCard`, the box of a `/btw` or dashboard card. The head is the question (one line
   collapsed, wrapped when open), the status (`Working`, `Waiting on your approval`, `Queued`, `Sending`,
   `No reply`, `Not sent`) and ✕. Clicking the head collapses the card to that line; a collapsed card still
   shows a request waiting on the user.
 - **Body:** `NestedTranscript` over the card's rows, so markdown, tool activity, thinking, earlier-update
   folding, charts, tables, approvals and questions render and act as they do in the pane. It scrolls inside
-  itself past 60% of the editor's height.
+  itself past 60% of the editor's height until resized. Drag the bottom edge or focus it and press Up or Down to
+  set the transcript height. Each reply keeps its own height within the client session. Walkthrough questions
+  use the same full-width card and height control.
 - **Reply:** the card reply box (`AgentCardReplyBox`, as a `/btw` uses) over `followUpComposer`. It opens
   holding the card's code as it stands now, sends to the main conversation, and its prompt joins the card as
   a follow-up, shown as the user's row. A follow-up needs text, which is the row its card finds it by.
@@ -70,7 +72,7 @@ it); a comment being written stays through all of them.
 
 ## Commands
 
-All web-run, unbound, and offered only while the session has an inline reply (`agentInlineReplies`). Each of
+The following commands are web-run, unbound, and offered while the session has an inline reply (`agentInlineReplies`). Each of
 the first three acts on the reply named by `id`, else the card the user last pressed or focused (it owns the
 commands until they press elsewhere, as the pane's cards do), else the one in view nearest the cursor. The
 card's head, ✕ and Reply show the bound shortcut.
@@ -81,6 +83,9 @@ card's head, ✕ and Reply show the bound shortcut.
 | `weavie.agent.replyToInlineReply` | Reply to Inline Reply |
 | `weavie.agent.dismissInlineReply` | Dismiss Inline Reply |
 | `weavie.agent.dismissInlineReplies` | Dismiss Inline Replies |
+
+Resize Inline Reply (`weavie.agent.resizeInlineReply`, unbound) focuses the height control of the last pressed
+or focused reply in the editor, Review Changes or a walkthrough.
 
 ## Lifetime
 

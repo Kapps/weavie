@@ -38,6 +38,17 @@ internal sealed partial class FakeAcpAgent {
 		CycleEnd("task-notification");
 	}
 
+	// A stop hook that blocks sends Claude back to work with no cycle end; captured from adapter 0.113.
+	private JsonObject BlockedStops() {
+		Message("Hello!");
+		Update(Tool("blocked-echo", "echo hi", "completed"));
+		Message("It printed hi.");
+		VisibilityContent("agent_thought_chunk", "One more sentence was asked for.", "blocked-last");
+		VisibilityContent("agent_message_chunk", "It is sunny.", "blocked-last");
+		CycleEnd("human");
+		return new JsonObject { ["stopReason"] = "end_turn" };
+	}
+
 	private void CycleEnd(string origin) => Update(new JsonObject {
 		["sessionUpdate"] = "usage_update",
 		["used"] = 123,

@@ -1,6 +1,6 @@
 import type { ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
-import { runCommandInSessionWithFeedback, runCommandWithFeedback } from "../commands/registry";
+import { runCommandInSessionWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import type { AgentCardRef } from "../editor/tab-entry";
 import { notify } from "../notify/notify";
@@ -13,22 +13,6 @@ export type CollapsibleCard = Extract<
   AgentCardRef,
   { kind: "aside" | "dashboard" | "walkthrough" }
 >;
-
-/** The card `entry` is, for opening its tab; null for an entry that is not one. */
-export function cardOf(entry: AgentTranscriptEntry): AgentCardRef | null {
-  const conversationId = entry.conversationId ?? null;
-  if (entry.kind === "dashboard")
-    return { kind: "dashboard", conversationId, dashboardId: entry.dashboardId! };
-  if (entry.block !== undefined)
-    return {
-      kind: entry.kind === "walkthrough" ? "walkthrough" : "block",
-      conversationId,
-      blockId: entry.block.id,
-    };
-  if ((entry.kind === "aside" || entry.kind === "subagent") && conversationId !== null)
-    return { kind: entry.kind, conversationId };
-  return null;
-}
 
 /** The card a command's `args` name; null when they name none, and throws when they name one badly. */
 export function namedCard(args: unknown): AgentCardRef | null {
@@ -59,12 +43,16 @@ export const stopAside = (session: ClientSession, conversationId: string): Promi
   runCommandInSessionWithFeedback(session, CommandIds.stopAgentAside, { conversationId });
 
 /** Opens `card` in an editor tab of its session. */
-export const openCard = (card: AgentCardRef): Promise<unknown> =>
-  runCommandWithFeedback(CommandIds.openAgentCard, card);
+export const openCard = (session: ClientSession, card: AgentCardRef): Promise<unknown> =>
+  runCommandInSessionWithFeedback(session, CommandIds.openAgentCard, card);
 
 /** The tooltip of every control that opens a card in a tab. */
 export const openCardTitle = (): string =>
   `Open Card in Tab${liveKeyHint(CommandIds.openAgentCard)}`;
+
+/** Whether card `entry` shows collapsed, tracked reactively. */
+export const cardCollapsed = (session: ClientSession, entry: AgentTranscriptEntry): boolean =>
+  agentPaneModel(session)!.collapsed(entry);
 
 /** Collapses or expands `card` on this page at once, and records it in the session's history. */
 export function setCardCollapsed(
@@ -89,6 +77,7 @@ export function setCardCollapsed(
 /** What a card is called where its transcript isn't around it: in the strip and on its tab. */
 export function cardName(entry: AgentTranscriptEntry): string {
   if (entry.kind === "subagent") return `Subagent · ${entry.subagent?.name ?? entry.summary}`;
+  if (entry.walkthroughRequest) return entry.label;
   if (entry.kind === "aside" && entry.summary !== null)
     return `${entry.label} · ${entry.summary.split("\n")[0]}`;
   return entry.summary ?? entry.label;
@@ -100,6 +89,8 @@ export interface OwnedCard {
   card: AgentCardRef;
   /** Collapses or expands the card; null for one that has no collapsed state, a lone block. */
   toggle: (() => void) | null;
+  /** Plays the card's results where it shows a Play for them now; null for a card that never has one. */
+  play: (() => boolean) | null;
 }
 
 export const cardFocusContext = "agentCardFocused";

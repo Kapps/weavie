@@ -139,37 +139,30 @@ public sealed partial class HostCore {
 		repo.RecentFiles.Top(RecentFilesPushCount, DateTime.UtcNow.Ticks);
 
 	/// <summary>
-	/// Pushes the per-turn change list (each changed file + its first-change line) for the page's review walk +
-	/// parked navigator. Driven by the change tracker, which records edits in every permission mode, so it's the
-	/// review surface in default mode too. The page surfaces the review itself (parked, editor untouched) — the
-	/// host no longer decides an auto-open.
+	/// Pushes one change to the review as one message: the per-turn change list (the page's review walk + parked
+	/// navigator) with the inline diffs of <paramref name="diffPaths"/>, the paths the change touched. Driven by the
+	/// change tracker, which records edits in every permission mode, so it's the review surface in default mode too.
 	/// </summary>
-	private void PushTurnChangesToWeb(HostSession session) {
-		PushTurnChangesToWeb(session, session.Bus.BroadcastTarget);
+	private void PushReviewToWeb(HostSession session, IEnumerable<string> diffPaths) {
+		PushReviewToWeb(session, session.Bus.BroadcastTarget, diffPaths);
 		session.ChapterSurface.Broadcast();
 		PlaceNewReviewFiles(session);
 	}
 
-	private void PushTurnChangesToWeb(HostSession session, MessageTarget target) =>
+	private void PushReviewToWeb(HostSession session, MessageTarget target, IEnumerable<string> diffPaths) =>
 		target.Feature("review").PublishJson(
 			"changes",
-			ChangeMessages.TurnChanges(session.Changes, ActiveReview(session)?.Label ?? string.Empty));
+			ChangeMessages.TurnChanges(session.Changes, ActiveReview(session)?.Label ?? string.Empty, diffPaths));
 
 	/// <summary>
-	/// Replays one session's full review set after its client requests a sync: the changed-file list (navigator),
-	/// each file's inline diff, and the undo/redo history. The live turn pushes only reach an already-connected
-	/// client, so without this a page that connects after the changes landed — a reload, or a slow first connect —
-	/// shows no review surface after a reconnect. A no-op when nothing is pending.
+	/// Replays one session's full review set after its client requests a sync: the undo/redo history, then the
+	/// changed-file list with every file's inline diff. The live pushes only reach an already-connected client, so
+	/// without this a page that connects after the changes landed shows no review surface.
 	/// </summary>
 	private void PushReviewStateToWeb(HostSession session, MessageTarget target) {
-		var changes = session.Changes.TurnChanges();
-		PushTurnChangesToWeb(session, target);
-		session.ChapterSurface.Replay(target);
-		foreach (var change in changes) {
-			PushTurnDiffToWeb(session, change.Path, target);
-		}
-
 		PushReviewHistoryToWeb(session, target);
+		PushReviewToWeb(session, target, session.Changes.TurnChanges().Select(change => change.Path));
+		session.ChapterSurface.Replay(target);
 	}
 
 	/// <summary>Pushes a live refresh so VSCode reloads the non-dirty model from disk.</summary>
@@ -196,22 +189,6 @@ public sealed partial class HostCore {
 		var mapped = FileProviderChanges.FromInvalidations(changes);
 		if (mapped.Length > 0) {
 			session.Bus.Feature("files").Publish("changed", WireJson.Default.FileProviderChanged, new(mapped));
-		}
-	}
-
-	/// <summary>
-	/// Pushes one file's per-turn diff so the page renders it inline. Driven by the change tracker (which records
-	/// edits in every mode), so the inline markers are the review surface in default mode too.
-	/// </summary>
-	private static void PushTurnDiffToWeb(HostSession session, string path) =>
-		PushTurnDiffToWeb(session, path, session.Bus.BroadcastTarget);
-
-	private static void PushTurnDiffToWeb(
-		HostSession session,
-		string path,
-		MessageTarget target) {
-		if (session.Changes.GetTurn(path) is { } turn) {
-			target.Feature("review").PublishJson("diff", ChangeMessages.TurnDiff(turn));
 		}
 	}
 
@@ -330,12 +307,7 @@ public sealed partial class HostCore {
 
 	private void PushReviewActionToWeb(HostSession session, IReadOnlyList<string> paths) {
 		PushReviewHistoryToWeb(session);
-		if (session.Changes.TurnChanges().Count > 0) {
-			foreach (string path in paths) {
-				if (session.Changes.GetTurn(path) is not null) PushTurnDiffToWeb(session, path);
-			}
-		}
-		PushTurnChangesToWeb(session);
+		PushReviewToWeb(session, session.Changes.TurnChanges().Count > 0 ? paths : []);
 	}
 
 	/// <summary>Pushes the review undo/redo availability so the page enables its Undo/Redo affordances.</summary>
@@ -379,7 +351,7 @@ public sealed partial class HostCore {
 	// earlier. Nothing was written; re-sending the current diff redraws it, so trying again acts on what's shown.
 	private void RefuseStaleHunkAction(HostSession session, string path) {
 		Notify(session, "warn", $"{Path.GetFileName(path)} changed since its diff was drawn. The diff has refreshed — try again.");
-		PushTurnDiffToWeb(session, path);
+		PushReviewToWeb(session, [path]);
 	}
 
 	/// <summary>
@@ -463,8 +435,7 @@ public sealed partial class HostCore {
 			return;
 		}
 
-		PushTurnDiffToWeb(session, path);
-		PushTurnChangesToWeb(session);
+		PushReviewToWeb(session, [path]);
 	}
 
 	/// <summary>Reads a string-array property from a web message (empty when absent or not an array); skips non-string elements.</summary>
@@ -549,9 +520,10 @@ public sealed partial class HostCore {
 	public void ClearNotify(string key) =>
 		_messages.Host.Feature("notifications").Publish("clear", WireJson.Default.ToastKey, new(key));
 
-	private async Task<string[]> ListBranchesAsync(BranchesRequest request, CancellationToken ct) {
+	private async Task<BranchChoices> ListBranchesAsync(BranchesRequest request, CancellationToken ct) {
 		var git = new GitService();
 		string[] branches = [];
+		string? folderBranch = null;
 		// A repo that can't be opened fails the request, so the composer shows why.
 		string repoRoot = (await LaunchAsync(request.SourceId, request.Repo, ct).ConfigureAwait(false)).RepoRoot;
 		try {
@@ -564,12 +536,18 @@ public sealed partial class HostCore {
 					.Select(w => w.Branch!),
 				StringComparer.Ordinal);
 			branches = [.. all.Where(b => !checkedOut.Contains(b))];
+			folderBranch = worktrees.FirstOrDefault(w => PathIdentity.Equals(w.Path, repoRoot))?.Branch;
 		} catch (GitException ex) {
 			Log($"[weavie] list-branches failed: {ex.Message}");
 		}
 
-		return branches;
+		return new(branches, new(repoRoot, folderBranch));
 	}
+
+	/// <summary>What a session can open in a repo: its own folder with the branch checked out there, and its branches.</summary>
+	internal sealed record BranchChoices(string[] Branches, RepoFolder Folder);
+
+	internal sealed record RepoFolder(string Path, string? Branch);
 
 	internal sealed record BranchesRequest(string? SourceId, string? Repo);
 

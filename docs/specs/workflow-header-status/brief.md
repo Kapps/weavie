@@ -1,3 +1,6 @@
+> Superseded by [workflow-run-rail](../workflow-run-rail/design.md): the header now shows a block bar for the run, and
+> the conversation draws the run as a rail.
+
 # Workflow run in the agent pane header
 
 ## Goal

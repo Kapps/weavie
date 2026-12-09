@@ -17,9 +17,9 @@ public sealed class AcpPromptLifecycleTests {
 		void SubmitSuccessor() {
 			if (Interlocked.Exchange(ref submitted, 1) == 0) fixture.Submit("completed-tool-then-hold");
 		}
-		fixture.Events.Status.Changed += status => {
-			statuses.Enqueue(status);
-			if (fromStatus && status == SessionStatus.Idle) SubmitSuccessor();
+		fixture.Events.Status.Changed += change => {
+			statuses.Enqueue(change.Next);
+			if (fromStatus && change.Next == SessionStatus.Idle) SubmitSuccessor();
 		};
 
 
@@ -53,7 +53,7 @@ public sealed class AcpPromptLifecycleTests {
 		var request = await fixture.WaitForMessageAsync(message => message.Type == (input ? "input-requested" : "approval-requested"));
 		Assert.Equal(SessionStatus.NeedsInput, fixture.Events.Status.Status);
 		var statuses = new ConcurrentQueue<SessionStatus>();
-		fixture.Events.Status.Changed += statuses.Enqueue;
+		fixture.Events.Status.Changed += change => statuses.Enqueue(change.Next);
 
 		File.WriteAllText(Path.Combine(fixture.Workspace, "release-parallel-tools"), string.Empty);
 		await fixture.WaitForMessageAsync(message => message.Text == "Parallel command completed");

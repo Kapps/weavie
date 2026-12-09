@@ -34,6 +34,8 @@ internal sealed class AgentPaneOutput : IAsyncDisposable, IConversationOutputSin
 		Write(new LiveCommand(message));
 	}
 
+	public void Prefill(string text) => Write(new PrefillCommand(text));
+
 	public void Reset() => Write(ResetCommand.Instance);
 
 	public void Block(AgentBlockRecord record) {
@@ -78,6 +80,9 @@ internal sealed class AgentPaneOutput : IAsyncDisposable, IConversationOutputSin
 					case BlockCommand block:
 						_blocks[AgentBlockReferences.Key(block.Record.State)] = block.Record;
 						Buffered();
+						break;
+					case PrefillCommand prefill:
+						_broadcast.Publish("prefill", WireJson.Default.String, prefill.Text);
 						break;
 					case ResetCommand:
 						Discard();
@@ -155,6 +160,8 @@ internal sealed class AgentPaneOutput : IAsyncDisposable, IConversationOutputSin
 	private abstract record OutputCommand;
 
 	private sealed record LiveCommand(AgentPaneRecord Message) : OutputCommand;
+
+	private sealed record PrefillCommand(string Text) : OutputCommand;
 
 	private sealed record BlockCommand(AgentBlockRecord Record) : OutputCommand;
 

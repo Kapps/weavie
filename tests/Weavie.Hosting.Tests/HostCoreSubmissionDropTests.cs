@@ -52,6 +52,23 @@ public sealed class HostCoreSubmissionDropTests {
 		await Eventually(() => Dropped(host, session, lost));
 	}
 
+	[Fact]
+	public async Task AWorkflowTurnTheAgentDropsReleasesTheSessionFromWaiting() {
+		using var state = new TempDirectory("weavie-dropped-workflow");
+		await using var host = await TestHost.StartAsync();
+		var session = await HoldTurnAsync(host, state, "no-steering");
+		session.Status.ObserveWorkflowTurnSending(sending: true);
+		var stage = AgentTurnSubmission.Prompt("stage");
+		session.Agent.Structured!.Submit(stage);
+		await Eventually(() => host.Bridge.PostedEvents(session.Address, "agent", "queue").Any(queue =>
+			queue.GetProperty("queued").EnumerateArray().Any(waiting => waiting.GetProperty("id").GetString() == stage.Id)));
+
+		session.Agent.Structured.Restart();
+
+		await Eventually(() => Dropped(host, session, stage));
+		await Eventually(() => session.Status.Status == SessionStatus.Idle);
+	}
+
 	private static async Task<HostSession> StartAsync(TestHost host, TempDirectory state, string mode) {
 		host.RegisterFakeAcp("fake-acp", mode, state.Path);
 		Assert.True((await host.CreateSessionAsync(new NewSessionRequest { Branch = "dropped", Base = "main", AgentProviderId = "fake-acp" })).Ok);

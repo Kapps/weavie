@@ -1,5 +1,8 @@
 /* A finding reads as the agent's prose at one size: its title, and the detail it opens to. */
-.agent-finding {
+.agent-finding,
+.agent-walkthrough-request {
+  /* Switching findings replaces the body at its reading position in one layout. */
+  --agent-fold-duration: 0s;
   --row-line: calc(var(--font-prose-size) * var(--font-prose-line));
   width: auto;
   margin: 6px 8px;
@@ -17,23 +20,59 @@
   outline: 1px solid var(--accent);
 }
 
-.agent-finding > .agent-card-head > .agent-card-toggle {
-  --row-pad: 8px;
+.agent-finding > .agent-card-head {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(min-content, 1fr) auto auto;
+  align-items: center;
+  --row-line: var(--font-chrome-line);
   --row-pad-x: 12px;
-  gap: 12px;
-  color: var(--fg);
-  font: inherit;
+}
+
+.agent-finding > .agent-card-head > .agent-card-toggle {
+  --row-pad: var(--row-pad-y);
+  --row-pad-x: inherit;
+  min-width: 0;
 }
 
 .agent-finding-title {
+  padding: 0 var(--row-pad-x) 8px;
   overflow-wrap: anywhere;
 }
 
-.agent-finding-main {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
+/* A finding's title and body each sit in a track of pages: the shown finding, and during a swipe its neighbour. */
+.agent-finding-track {
+  display: block;
+  position: relative;
+  grid-column: 1 / -1;
   min-width: 0;
+}
+
+.agent-finding-page {
+  display: block;
+}
+
+.agent-finding[data-swiping] .agent-finding-track {
+  transform: translateX(var(--finding-swipe));
+}
+
+/* A neighbour taller than the shown finding shows as much as the shown one takes, until the card lands on it. */
+.agent-finding[data-swiping] :is(.agent-card-head, .agent-card-body) {
+  overflow: clip;
+}
+
+.agent-finding-page[data-side] {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.agent-finding-page[data-side="1"] {
+  left: 100%;
+}
+
+.agent-finding-page[data-side="-1"] {
+  right: 100%;
 }
 
 .agent-finding .agent-entry-label {
@@ -166,8 +205,11 @@
 
 .agent-finding-labels {
   display: flex;
-  gap: 10px;
+  gap: 6px;
   align-items: baseline;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
 }
 
 /* A card the agent changed since the user last spoke. */
@@ -176,19 +218,29 @@
   font: var(--font-chrome-badge);
 }
 
-/* The row a finding pinned again leaves: a finding's edge, dashed, since the card itself is above. */
-.agent-finding-updated {
-  border-left-style: dashed;
-}
-
 /* A finding's name: what a reply and an update row call it. */
 .agent-finding-id {
+  min-width: 3ch;
+  overflow: hidden;
   color: var(--dim);
   font: var(--font-chrome-mono);
+  text-overflow: ellipsis;
 }
 
-/* Previous and Next: one unboxed grey pair before the boxed cells, centred on the head as their icons are. */
 .agent-finding > .agent-card-head > .agent-card-meta {
+  display: grid;
+  grid-template-columns: minmax(16px, max-content) auto auto;
+  justify-self: end;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.agent-finding > .agent-card-head > .agent-card-meta:empty {
+  display: block;
+  padding: 0;
+}
+
+.agent-finding .agent-card-meta .ui-icon {
   align-self: center;
 }
 
@@ -199,4 +251,235 @@
 .agent-finding .agent-card-meta > .ui-icon-button:disabled {
   opacity: 0.35;
   cursor: default;
+}
+
+/* Which of the card's findings this is: "n of m" beside its name, and a dot for each. */
+.agent-finding-count {
+  color: var(--dim);
+  font: var(--font-chrome-badge);
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-finding-dots {
+  position: relative;
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  padding: 0 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.agent-finding-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--border);
+  cursor: pointer;
+}
+
+.agent-finding-dot.unseen {
+  background: var(--warn);
+}
+
+.agent-finding-dot.current {
+  background: var(--accent);
+}
+
+/* The first finding after a steer keeps a ring of its own, whatever else the dot says. */
+.agent-finding-dot.steer {
+  box-shadow:
+    0 0 0 2px var(--agent-block-bg),
+    0 0 0 3px var(--ok);
+}
+
+.agent-finding-dot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* A correction's change sentence, above the finding it changed. */
+.agent-finding-change {
+  margin: 0;
+  color: var(--warn);
+}
+
+.agent-finding-say {
+  margin: 0;
+  max-width: 78ch;
+}
+
+/* Points: a head over a dim, clipped preview; open, the same text unclipped where the preview was. */
+.agent-finding-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--hairline);
+}
+
+.agent-finding-point + .agent-finding-point {
+  border-top: 1px solid var(--hairline);
+}
+
+.agent-finding-point-row {
+  --row-pad: 6px;
+  --row-pad-x: 4px;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+}
+
+.agent-finding-point-row:hover,
+.agent-finding-point-row:focus-visible {
+  background: var(--list-hover-bg);
+}
+
+.agent-finding-point-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.agent-finding-point-name {
+  color: var(--fg);
+  font-weight: var(--font-weight-emphasis);
+}
+
+.agent-finding-point-preview {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--finding-preview-lines);
+  color: var(--dim);
+}
+
+.agent-finding-point-body {
+  padding: 0 4px 8px;
+}
+
+.agent-finding-point-text {
+  margin: 0;
+  max-width: 78ch;
+  color: color-mix(in srgb, var(--fg) 84%, var(--dim));
+}
+
+.agent-finding-point-where {
+  margin-top: 4px;
+  font: var(--font-chrome-mono);
+}
+
+.agent-finding-subpoints {
+  margin: 8px 0 0;
+  padding: 0 0 0 12px;
+  list-style: none;
+  border-left: 2px solid var(--border);
+}
+
+.agent-finding-subpoint + .agent-finding-subpoint {
+  margin-top: 8px;
+}
+
+.agent-finding-mark {
+  flex: none;
+  padding: 0 6px;
+  font: var(--font-chrome-badge);
+  white-space: nowrap;
+}
+
+.agent-finding-mark-unverified {
+  background: color-mix(in srgb, var(--warn) 22%, transparent);
+  color: var(--warn);
+}
+
+.agent-finding-mark-gap {
+  background: color-mix(in srgb, var(--bad) 22%, transparent);
+  color: var(--bad);
+}
+
+.agent-finding-mark-fix {
+  background: color-mix(in srgb, var(--ok) 22%, transparent);
+  color: var(--ok);
+}
+
+/* Focused, the card takes the keys: the arrows step its findings and Space plays it. */
+.agent-finding:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Playing: a band laid over the card's head (or the top of a reply) holds one word, fixed at the card's centre; the
+   rest of the card dims, and nothing in the pane moves. */
+.agent-play-host {
+  position: relative;
+}
+
+.agent-play-band {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  overflow: hidden;
+  background: var(--agent-block-bg, var(--bg));
+  font: var(--font-word-stream);
+  white-space: pre;
+  pointer-events: none;
+}
+
+/* Beside a side conversation's Reply the band is part of its card and one row tall, with no room for the ticks. */
+.agent-aside-reply-row > .agent-play-band {
+  background: var(--agent-aside-bg, var(--bg));
+}
+
+.agent-entry-main > .agent-play-band {
+  bottom: auto;
+  height: 64px;
+  background: var(--bg);
+}
+
+.agent-play-band > :first-child {
+  text-align: right;
+}
+
+.agent-play-fixed {
+  color: var(--accent);
+}
+
+.agent-play-band::before,
+.agent-play-band::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 2px;
+  height: 6px;
+  background: var(--dim);
+}
+
+.agent-play-band::before {
+  top: 3px;
+}
+
+.agent-play-band::after {
+  bottom: 3px;
+}
+
+.agent-aside-reply-row > .agent-play-band::before,
+.agent-aside-reply-row > .agent-play-band::after {
+  content: none;
+}
+
+[data-playing] > .agent-card-content,
+[data-playing] > .agent-entry-main > :not(.agent-play-band),
+.agent-aside-transcript:has(~ .agent-play-host, ~ * .agent-play-host) {
+  opacity: 0.15;
+  transition: opacity 0.15s;
+}
+
+:root[data-motion="reduced"]
+  :is([data-playing] :is(.agent-card-content, .agent-entry-main > *), .agent-aside-transcript) {
+  transition: none;
 }

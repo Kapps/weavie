@@ -61,7 +61,40 @@ public sealed class AcpControlBatchTests {
 		await fixture.Session.ApplyControlsAsync([Value("model", "alpha")]);
 
 		await ExpectStateAsync(fixture, "alpha/default/False");
-		Assert.Equal("beta", fixture.ControlDefaults.Resolve("fake")["model"]);
+		Assert.Equal("beta", fixture.SessionControls.Saved!.Values["model"]);
+		Assert.Empty(fixture.ControlDefaults.Resolve("fake"));
+	}
+
+	[Fact]
+	public async Task APickIsTheSessionsOwnAndItsNextConversationOpensOnIt() {
+		await using var fixture = AcpAgentSessionFixture.Create(allowAllPermissions: true, persistedSessionId: null);
+		await fixture.StartAsync();
+		var oldStarts = fixture.Events.Values.OfType<AgentSessionStarted>().ToHashSet(ReferenceEqualityComparer.Instance);
+
+		fixture.Session.SetControl("model", "beta");
+		await fixture.Session.ApplyControlsAsync([]);
+		fixture.Session.Restart();
+
+		await fixture.Events.WaitForAsync(value => value is AgentSessionStarted started && !oldStarts.Contains(started));
+		await ExpectStateAsync(fixture, "beta/default/False");
+		Assert.Equal(("alpha", "beta"), (fixture.SessionControls.Saved!.Stock["model"], fixture.SessionControls.Saved.Values["model"]));
+		Assert.Empty(fixture.ControlDefaults.Resolve("fake"));
+	}
+
+	[Fact]
+	public async Task ANewSessionSeedsFromTheProvidersDefaultsUnderTheDefaultRole() {
+		await using var fixture = AcpAgentSessionFixture.Create(allowAllPermissions: true, persistedSessionId: null);
+		fixture.ControlDefaults.Set("fake", "mode", "plan");
+		fixture.Roles.Set("fake", new Dictionary<string, Weavie.Core.Workflows.WorkflowRoleAgent> {
+			["builder"] = new("fake", "beta", new Dictionary<string, string> { ["fast"] = "true" }),
+		});
+		fixture.Roles.SetDefault("fake", "builder");
+
+		await fixture.StartAsync();
+
+		await ExpectStateAsync(fixture, "beta/plan/True");
+		var saved = fixture.SessionControls.Saved!;
+		Assert.Equal(("builder", "beta", "true", "plan"), (saved.Role, saved.Stock["model"], saved.Stock["fast"], saved.Values["mode"]));
 	}
 
 	[Fact]
@@ -93,6 +126,29 @@ public sealed class AcpControlBatchTests {
 		var error = await fixture.WaitForMessageAsync(message => message.Type == "error");
 		Assert.Equal("Fake ACP no longer advertises 'gamma' for the 'model' control the workflow stage holds.", error.Text);
 		Assert.Equal("gamma", fixture.ControlDefaults.Resolve("fake")["model"]);
+	}
+
+	[Fact]
+	public async Task CodexStartsOnTheSavedModelSoOpeningNeverSwitchesIt() {
+		await using var fixture = AcpAgentSessionFixture.CreateCodex();
+		fixture.ControlDefaults.Set("codex-acp", "model", "beta");
+
+		await fixture.StartAsync();
+
+		await ExpectStateAsync(fixture, "beta/default/False");
+		Assert.False(File.Exists(Path.Combine(fixture.Workspace, "control-started")));
+	}
+
+	[Fact]
+	public async Task CodexStartsOnTheModelItsWorkflowStageHolds() {
+		await using var fixture = AcpAgentSessionFixture.CreateCodex();
+		fixture.ControlDefaults.Set("codex-acp", "model", "alpha");
+		fixture.ControlHold.Held["model"] = "beta";
+
+		await fixture.StartAsync();
+
+		await ExpectStateAsync(fixture, "beta/default/False");
+		Assert.False(File.Exists(Path.Combine(fixture.Workspace, "control-started")));
 	}
 
 	[Fact]

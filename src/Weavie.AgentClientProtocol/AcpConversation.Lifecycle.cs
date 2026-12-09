@@ -21,7 +21,6 @@ internal sealed partial class AcpConversation {
 		lock (_gate) {
 			foreach (var submission in predecessor.Pending) _pendingSubmissions.Enqueue(submission);
 			_resolvedRequests.UnionWith(predecessor.ResolvedRequests);
-			_authenticationSequence = Math.Max(_authenticationSequence, predecessor.AuthenticationSequence);
 		}
 	}
 
@@ -103,6 +102,7 @@ internal sealed partial class AcpConversation {
 		if (OwnsWork) Background.End("cancelled");
 		RaiseControls();
 		foreach (var message in DrainContentStreams()) _pendingTerminalMessages.Enqueue(message);
+		ObserveTerminalizedTools(tools);
 		foreach (var tool in tools) {
 			if (tool.Tool is { NotificationReported: true, Subagent: false }) _pendingTerminalMessages.Enqueue(ToolMessage(tool.Tool));
 		}
@@ -118,7 +118,6 @@ internal sealed partial class AcpConversation {
 		}
 		_terminals.Close();
 		PublishQueue();
-		ObserveTerminalizedTools(tools);
 		if (promptActive || tools.Length > 0) Observe(new AgentTurnStopped(WillResume: false));
 		while (_pendingTerminalMessages.TryPeek(out var message)) {
 			Emit(message);
@@ -137,6 +136,7 @@ internal sealed partial class AcpConversation {
 		lock (_turnTransitionGate) {
 			_lifetime.Cancel();
 			if (OwnsWork) Background.Abandon();
+			else _subagentUsage?.Abandon();
 			_opened.TrySetResult(new ObjectDisposedException(nameof(AcpConversation)));
 			_completion.TrySetResult(new("closed", null));
 			try {
@@ -147,7 +147,7 @@ internal sealed partial class AcpConversation {
 				if (_endpoint.IsSet) _endpoint.Value.Retire();
 				_terminals.Close();
 			}
-			lock (_gate) return new(Continuation, _pendingSubmissions.Snapshot(), [.. _resolvedRequests], _authenticationSequence);
+			lock (_gate) return new(Continuation, _pendingSubmissions.Snapshot(), [.. _resolvedRequests]);
 		}
 	}
 
@@ -160,6 +160,7 @@ internal sealed partial class AcpConversation {
 		}
 		_lifetime.Cancel();
 		if (OwnsWork) Background.Abandon();
+		else _subagentUsage?.Abandon();
 		ObserveTerminalizedTools(tools);
 	}
 

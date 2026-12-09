@@ -125,3 +125,13 @@ test("unavailable attachments report errors while other links and code stay unto
   await expect(comment.locator("a > img")).toHaveJSProperty("naturalWidth", 200);
   expect(requests).toEqual([]);
 });
+
+// GitHub renders dollar-delimited TeX in a comment, so a comment read here does too.
+test("maths in a GitHub comment renders, and prices stay prose", async ({ page }) => {
+  await postComment(page, "A $\\color{red}{\\bigstar}$ costs $5 and $10.");
+  const comment = conversation(page).locator(".session-overview-comment").last();
+  const glyph = comment.locator(".math-rendered .katex-html span", { hasText: "★" }).last();
+  await expect(glyph).toBeVisible({ timeout: 15_000 });
+  expect(await glyph.evaluate((element) => getComputedStyle(element).color)).toBe("rgb(255, 0, 0)");
+  await expect(comment).toContainText("costs $5 and $10.");
+});

@@ -1,8 +1,8 @@
 import { type JSX, lazy, Show } from "solid-js";
 import { agentProviders } from "../chrome/agent-default";
 import { hasTextSelection } from "../commands/context";
+import { AgentImagePresentation, viewableImage } from "./AgentImage";
 import { AgentStatusLine } from "./AgentStatusLine";
-import { AgentWorkingStatus } from "./AgentWorkingStatus";
 import type { AgentPaneModel } from "./pane-store";
 import { WorkflowRunStatus } from "./WorkflowRunStatus";
 
@@ -50,12 +50,17 @@ export function AgentPane(props: {
     if (
       target instanceof Element &&
       target.closest(
-        "textarea, input, select, .ui-draft, [contenteditable]:not([contenteditable='false'])",
+        // A findings card keeps a press: it takes the keys that step and play it.
+        "textarea, input, select, .ui-draft, [contenteditable]:not([contenteditable='false']), [data-agent-finding-card]",
       ) !== null
     ) {
       return;
     }
     if (hasTextSelection()) {
+      return;
+    }
+    // A prompt opened by this very press (naming a role) already holds the keys.
+    if (document.activeElement?.closest("[data-agent-keeps-focus]") != null) {
       return;
     }
     focusPromptIn(event.currentTarget);
@@ -91,18 +96,21 @@ export function AgentPane(props: {
       <div class="pane-head" role="toolbar">
         <span class="pane-label">{providerName()}</span>
         <Show when={props.compact}>
-          <AgentWorkingStatus compact interruptHint={false} working={props.model.working()} />
           <AgentStatusLine compact session={props.model.session} />
         </Show>
-        <WorkflowRunStatus session={props.model.session} />
+        <WorkflowRunStatus session={props.model.session} interactive={true} />
         {props.headEnd}
       </div>
-      <AgentPaneBody
-        compact={props.compact}
-        inputProtocol={props.inputProtocol}
-        model={props.model}
-        providerName={providerName()}
-      />
+      <AgentImagePresentation.Provider
+        value={(image, link) => viewableImage(props.model.session, image, link)}
+      >
+        <AgentPaneBody
+          compact={props.compact}
+          inputProtocol={props.inputProtocol}
+          model={props.model}
+          providerName={providerName()}
+        />
+      </AgentImagePresentation.Provider>
       <Show when={!props.compact}>
         <AgentStatusLine compact={false} session={props.model.session} />
       </Show>

@@ -21,13 +21,12 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 	private bool _disposed;
 	private Task? _disposal;
 
-	internal AcpRuntime(AgentSessionContext context, Func<AcpAgentDefinition> definition, AcpControlStore controls, Action<string> log, Action backgroundChanged) {
+	internal AcpRuntime(AgentSessionContext context, Func<AcpAgentDefinition> definition, Action<string> log, Action backgroundChanged) {
 		_context = context;
-		ControlDefaults = controls;
 		_backgroundChanged = backgroundChanged;
 		_definitionSource = definition;
 		Definition = definition() ?? throw new InvalidOperationException("The ACP agent definition is unavailable.");
-		_connection = new AcpJsonRpcConnection(ResolveDefinition, context.Workspace, log);
+		_connection = new AcpJsonRpcConnection(LaunchDefinition, context.Workspace, log);
 		_host = new AcpConversationHost(context, () => Definition, log, TransitionGate, Remove);
 		_connection.ProcessStarted += OnProcessStarted;
 		_connection.ProcessStateChanged += change => {
@@ -54,7 +53,6 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 	internal event Action? Initialized;
 
 	internal Lock TransitionGate { get; } = new();
-	internal AcpControlStore ControlDefaults { get; }
 	internal IReadOnlyList<AgentBackgroundItem> Background => Volatile.Read(ref _background);
 	internal AcpAgentDefinition Definition { get; private set; }
 	internal AcpAgentFeatures Features { get; private set; } = AcpAgentFeatures.None;
@@ -186,6 +184,12 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 		var definition = _definitionSource() ?? throw new InvalidOperationException("The ACP agent definition is unavailable.");
 		if (definition.Id != Definition.Id) throw new InvalidOperationException("An ACP agent definition cannot change provider identity.");
 		return Definition = definition;
+	}
+
+	// The process starts on the controls its opening conversation restores, for the agents that take them at launch.
+	private AcpAgentDefinition LaunchDefinition() {
+		var definition = ResolveDefinition();
+		return AcpLaunchControls.Apply(definition, _context.Controls.Restore(), Volatile.Read(ref _ingress)?.HeldControls ?? AgentControlHold.None.Values());
 	}
 
 	private void OnProcessStarted(AcpProcessGeneration started) {

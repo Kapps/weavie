@@ -4,6 +4,7 @@ using System.Text.Json;
 using Weavie.Core.Agents;
 using Weavie.Core.Changes;
 using Weavie.Core.Editor;
+using Weavie.Core.FileSystem;
 using Weavie.Hosting.Agents;
 using Weavie.Hosting.Messaging;
 
@@ -44,6 +45,10 @@ public sealed partial class HostSession {
 				acceptTerminalInput,
 				static (_, _) => { });
 		}
+
+		Bus.Feature("agent").Handle("inspectUsage", MessageActivity.ActionFailed("Reading usage"),
+			WireJson.Default.UsageOwner, WireJson.Default.UsageInspection,
+			(scope, _) => Task.FromResult(ModelUsage.Inspect(scope)));
 
 		var lsp = Bus.Feature("lsp");
 		lsp.HandleOwned(
@@ -108,7 +113,7 @@ public sealed partial class HostSession {
 			"reveal", MessageActivity.ActionFailed("Revealing a file"), WireJson.Default.RevealFileMessage,
 			(message, ct) => FileOpener.OpenAsync(
 				message.Path,
-				message.Line,
+				new FileOpenTarget(message.Line, message.Fragment),
 				message.Preview,
 				rendered: false,
 				scratch: false,
@@ -155,6 +160,14 @@ public sealed partial class HostSession {
 		});
 		messages.Handle("setControl", MessageActivity.ActionFailed("Changing an agent setting"), WireJson.Default.AgentControlMessage,
 			(message, _) => SetAgentControlAsync(message.Axis, message.Value));
+		messages.Handle("applyRole", MessageActivity.ActionFailed("Applying a role"), WireJson.Default.AgentRoleMessage,
+			(message, _) => ApplyRoleAsync(message.Role));
+		messages.Handle("resetRole", MessageActivity.ActionFailed("Resetting to the role"), WireJson.Default.EmptyPayload,
+			(_, _) => ResetToRoleAsync());
+		messages.Handle("saveRole", MessageActivity.ActionFailed("Saving a role"), WireJson.Default.AgentSaveRoleMessage,
+			(message, _) => SaveRoleAsync(message.Role, message.Replace));
+		messages.Handle("makeDefault", MessageActivity.ActionFailed("Making this the default"), WireJson.Default.EmptyPayload,
+			(_, _) => MakeDefaultAsync());
 		messages.Handle("permission", MessageActivity.ActionFailed("Answering a permission request"), WireJson.Default.AgentDecisionMessage, (message, _) => {
 			Agent.Structured?.ResolvePermission(message.RequestId, message.OptionId);
 			return Task.CompletedTask;
@@ -188,6 +201,8 @@ public sealed partial class HostSession {
 			PublishAttachmentState(message.Id, "removed", string.Empty);
 			return Task.CompletedTask;
 		});
+		messages.Handle("submissionAccepted", MessageActivity.ActionFailed("Checking prompt delivery"), WireJson.Default.String, WireJson.Default.Boolean,
+			(id, _) => Task.FromResult(AgentAttachments.Accepted(id) || Agent.Output.HasSubmission(id)));
 		messages.Handle("submit", MessageActivity.ActionFailed("Sending your prompt to the agent"), WireJson.Default.AgentSubmitMessage, (message, _) => {
 			HandleAgentSubmit(message, inputFrozen, submission => {
 				var agent = Agent.Structured
@@ -219,7 +234,12 @@ public sealed partial class HostSession {
 			});
 			return Task.CompletedTask;
 		});
-		messages.Handle("stopAside", MessageActivity.ActionFailed("Stopping the side conversation"), WireJson.Default.AgentStopAsideMessage, (message, _) => {
+		messages.Handle("retryWalkthrough", MessageActivity.ActionFailed("Retrying the walkthrough"), WireJson.Default.AgentSideIdMessage, WireJson.Default.EmptyPayload, (message, _) => {
+			if (inputFrozen()) throw new InvalidOperationException("Agent input is paused while Weavie restarts.");
+			(Agent.SideConversations ?? throw new InvalidOperationException("This agent does not support walkthrough requests.")).RetryWalkthrough(message.ConversationId);
+			return Task.FromResult(EmptyPayload.Value);
+		});
+		messages.Handle("stopAside", MessageActivity.ActionFailed("Stopping the side conversation"), WireJson.Default.AgentSideIdMessage, (message, _) => {
 			(Agent.SideConversations ?? throw new InvalidOperationException("This agent does not support side conversations.")).StopAside(message.ConversationId);
 			return Task.CompletedTask;
 		});
@@ -228,6 +248,12 @@ public sealed partial class HostSession {
 			(message, _) => Task.FromResult(new HostCore.StoredText(
 				(Agent.Walkthroughs ?? throw new InvalidOperationException("This agent has no walkthroughs."))
 					.Source(message.ConversationId, message.BlockId, message.Hash))));
+		messages.HandleConcurrent(
+			"codeLines", MessageActivity.ActionFailed("Loading code"), WireJson.Default.CodeLinesRequest, WireJson.Default.CodeLines,
+			(message, _) => Task.FromResult(
+				WorktreeTextFile.TryRead(FileSystem, WorkspaceRoot, message.Path, null, AgentWalkthroughLimits.FileBytes, out var file) is { } error
+					? throw new InvalidOperationException(error)
+					: new CodeLines(file.Span(message.From, message.To), file.Lines.Length)));
 		messages.Handle(
 			"openPlan", MessageActivity.ActionFailed("Opening the plan"), WireJson.Default.OpenPlanMessage, WireJson.Default.Boolean,
 			(message, _) => Task.FromResult(
@@ -362,7 +388,7 @@ public sealed partial class HostSession {
 
 	internal sealed record FileWriteMessage(string Path, string Content);
 
-	internal sealed record RevealFileMessage(string Path, int? Line, bool Preview);
+	internal sealed record RevealFileMessage(string Path, int? Line, bool Preview, string? Fragment);
 
 	internal sealed record DiffResolutionMessage(string Id, bool Kept, string? FinalContents);
 
@@ -402,11 +428,17 @@ public sealed partial class HostSession {
 
 	internal sealed record AgentCardCollapsedMessage(string? ConversationId, string? DashboardId, string? BlockId, bool Collapsed);
 
-	internal sealed record AgentStopAsideMessage(string ConversationId);
+	internal sealed record AgentSideIdMessage(string ConversationId);
 
 	internal sealed record AgentReplyCardMessage(string SubmissionId, string State);
 
 	internal sealed record WalkthroughSourceRequest(string? ConversationId, string BlockId, string Hash);
+
+	/// <summary>Lines <c>From</c> to <c>To</c> of the worktree file <c>Path</c>, as it is now.</summary>
+	internal sealed record CodeLinesRequest(string Path, int From, int To);
+
+	/// <summary>The lines asked for that the file has, and how many lines it has.</summary>
+	internal sealed record CodeLines(string Text, int LineCount);
 }
 
 internal sealed record AttachmentState(string Id, string Status, string Error);

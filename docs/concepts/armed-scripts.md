@@ -10,9 +10,10 @@ time limit is at most 4,294,967 s (about 49 days).
 
 The engine (`ArmedScripts`, its runner, records and saved document) is the standalone `Weavie.Scripts` project, which
 references nothing else in the repo. It reaches the host only through its ports: `IScriptHost` (turns, wakes,
-notices), `IArmedScriptStore` (saving), `IScriptCredentials` (each run's credential) and `IScriptProcess` (the child).
-Core implements them with `ArmedScriptStore`, `RegistryScriptCredentials` (a script grant on the session's registry)
-and `ShellScriptProcess`, and supplies the `scripts.keptRuns` setting through `ScriptEnvironment.KeptRuns`.
+notices), `IArmedScriptStore` (saving), `IScriptCredentials` (each run's credential), `IScriptProcess` (the child) and
+`IScriptLibraryFiles` (the library's folders). Core implements them with `ArmedScriptStore`,
+`RegistryScriptCredentials` (a script grant on the session's registry), `ShellScriptProcess` and
+`DiskScriptLibraryFiles`, and supplies the `scripts.keptRuns` setting through `ScriptEnvironment.KeptRuns`.
 
 ```mermaid
 flowchart LR
@@ -48,6 +49,30 @@ HTTP only, and revoking it waits for the calls it made to finish.
   `inference.*` settings and returns its result with tokens and cost, which the script's tab shows per call.
   `listConnectors` lists the connectors it reaches with no model. Both take a required `timeLimitSeconds`.
 
+## Library
+
+Saved scripts any session can arm by name. An entry is a folder: `SCRIPT.md`, YAML frontmatter (`description`, the
+one-line `run` command, `interval`, `timeLimitSeconds`, optional `parameters`) then notes for the agent, beside the
+script's files in any language. At most 64 files and 256 KB, with no symbolic links.
+
+| Scope | Folder | |
+|---|---|---|
+| Personal | `~/.weavie/scripts/<name>` | every repository |
+| Repository | `<worktree>/.weavie/scripts/<name>` | wins over a personal entry of the same name |
+
+`ScriptLibrary` reads both folders at each call; an invalid entry is listed with its error and refused at arm.
+`listLibraryScripts` lists them, and each conversation's instructions name the valid entries as they were when it
+began (terminal Claude: when `claude` was launched), with guidance to check the library first, to save a reusable script to the personal library unasked, and to save to the repository only when asked. The agent writes
+entries with its own file tools; Show Script Library opens one's `SCRIPT.md`.
+
+`armScript` with `library` and `parameters` arms an entry: its header supplies the description and schedule unless the
+arm overrides them, a missing parameter or an undeclared one is refused, and the entry's folder is copied to
+`~/.weavie/workspaces/<id>/script-copies/<script id>`. Every run executes `run` from the worktree with
+`WEAVIE_SCRIPT_DIR` set to that copy and one variable per parameter; parameter names exclude `PATH` and `WEAVIE_*` in
+any letter case, since Windows ignores case. Editing the entry changes only later arms. The copy lives as long as the
+script's record; a load deletes copies no record owns, and a run whose copy is gone fails. A library script's row, tab
+and failure wake name its entry.
+
 ## Lifecycle
 
 | Event | Scripts |
@@ -59,14 +84,31 @@ HTTP only, and revoking it waits for the calls it made to finish.
 | Rewind | Those armed in the dropped turns end, and their pending wakes are dropped; an arm from a dropped turn still in flight is refused |
 | Delete | Their saved file is deleted |
 
-The Subagents roster lists each script with its schedule and a Stop icon; a row opens the script's tab with its
+The Background Work roster lists each script with its schedule and a Stop icon; a row opens the script's tab with its
 description, text and kept runs (output, calls, wakes). Weavie keeps every live script and the `scripts.keptRuns` most
 recent ended ones. Stop Script from the palette asks which live script to stop; Show Scripts lists ended ones too.
-Scripts never make the session Waiting or hold an update.
+Scripts never make the session Waiting or hold an update. While one is live, an open workflow stage whose agent is idle
+reads "watching in background", not "waiting on you".
 
 ## Known limits
 
 - On Windows, a process the script starts in the moment before the run joins its job object can outlive Stop.
 
-See the [armed scripts design](../specs/token-free-waiting/design.md) and the
-[connector command design](../specs/token-free-waiting/connector.md).
+See the [armed scripts design](../specs/token-free-waiting/design.md), the
+[connector command design](../specs/token-free-waiting/connector.md) and the
+[script library design](../specs/armed-script-library/design.md).
+
+## Workspace launcher source
+
+For a direct launcher such as `exec python3 -I "./ops/deploy watch.py"`, the script tab links to its read-only
+entry file at arm time and beside each retained run. **Changed since armed** compares that run's capture to the
+arm-time version. Opening a run shows its literal output, exit code, calls and wakes alongside the captured source.
+
+Weavie reads the named workspace file at arm time and immediately before launch. The original command runs from
+the worktree. The archive keeps one copy of each distinct version, including the original encoding and any byte-order mark.
+Lowering `scripts.keptRuns` trims history for running and ended scripts. Each baseline stays with its script. Other
+versions stay while a retained run references them. An unreadable, missing or non-regular file shows **Source unavailable**
+for that capture. The shell still reports its own result.
+
+Recognition covers literal paths invoked directly or as the file operand of a supported interpreter. Shell
+pipelines, computed paths, interpreter modules and imports have no inferred entry file.

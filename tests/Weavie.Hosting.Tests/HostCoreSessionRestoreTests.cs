@@ -355,7 +355,8 @@ public sealed class HostCoreSessionRestoreTests {
 			CoreSettings.CreateStore(root.Combine("settings.toml"), enableWatcher: false),
 			new ClaudeSessionStore(new InMemoryFileSystem(), root.Combine("claude-sessions.json")),
 			catalog,
-			new AcpSessionStore(root.Combine("acp-conversations.db")));
+			new AcpSessionStore(root.Combine("acp-conversations.db")),
+			TestAgentDefaults.At(root.Path));
 
 	private static AcpBrokenAgent Broken(string id) => new() {
 		Id = id,
@@ -479,9 +480,9 @@ public sealed class HostCoreSessionRestoreTests {
 		Assert.True((await host.CreateSessionAsync("branch-a")).Ok);
 		host.Bridge.Clear();
 
-		string[] branches = await host.HostRequestAsync<string[]>("git", "branches", new { });
+		var choices = await host.HostRequestAsync<JsonElement>("git", "branches", new { });
 
-		Assert.Contains("branch-a", branches);
+		Assert.Contains(choices.GetProperty("branches").EnumerateArray(), branch => branch.GetString() == "branch-a");
 	}
 
 	[Fact]

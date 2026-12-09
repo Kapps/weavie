@@ -6,10 +6,11 @@ import { keyHint } from "../commands/key-hint";
 import { CommandIds } from "../commands/types";
 import { AgentBlockContent } from "./AgentBlockContent";
 import { AgentCardOpenButton } from "./AgentCardOpenButton";
+import { cardOf } from "./AgentPaneBlocks";
 import type { AgentBlockTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { chartHeight } from "./agent-block-layout";
 import { wholeBlockSelection } from "./agent-block-selection";
-import { blockUpdatedAt, cardOf, ownCardOnFocus } from "./agent-cards";
+import { blockUpdatedAt, ownCardOnFocus } from "./agent-cards";
 import { ownCommandOnFocus } from "./agent-command-owner";
 import { AgentCardToggleContext, AgentRowContext } from "./agent-row-context";
 import { agentBlock } from "./block-store";
@@ -42,7 +43,7 @@ export function AgentBlockEntry(props: {
   // A lone block has no collapsed state; Alt+B over it acts on the card around it, a BTW's.
   const enclosing = useContext(AgentCardToggleContext);
   const ownCard = ownCardOnFocus(() =>
-    card === null ? null : { session: props.session, card, toggle: enclosing ?? null },
+    card === null ? null : { session: props.session, card, toggle: enclosing ?? null, play: null },
   );
   const press = (event: Event): void => {
     own(event);
@@ -62,7 +63,9 @@ export function AgentBlockEntry(props: {
           <Paperclip />
         </span>
       </button>
-      <Show when={card}>{(open) => <AgentCardOpenButton card={open()} />}</Show>
+      <Show when={card}>
+        {(open) => <AgentCardOpenButton session={props.session} card={open()} />}
+      </Show>
       <Show when={record()?.block.updatedAtMs}>
         {(time) => <span class="agent-entry-status">{blockUpdatedAt(time())}</span>}
       </Show>

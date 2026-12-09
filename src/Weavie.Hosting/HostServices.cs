@@ -58,6 +58,9 @@ public sealed record HostServices : IDisposable {
 	/// <summary>The user's workflow roles, shared by every window.</summary>
 	public required WorkflowRoleStore WorkflowRoles { get; init; }
 
+	/// <summary>What a conversation of a provider starts on: its saved defaults under the default role.</summary>
+	public required AgentControlDefaults AgentDefaults { get; init; }
+
 	/// <summary>Resolves embedded agents' requests to consult another configured agent.</summary>
 	public required AgentConsultation AgentConsultation { get; init; }
 
@@ -153,7 +156,9 @@ public sealed record HostServices : IDisposable {
 		claudeSessions.Log += Log;
 		var acpAgents = AcpDistributionService.CreateDefault();
 		var acpSessions = new AcpSessionStore(WeaviePaths.AcpSessionsFile);
-		var agentProviders = AgentProviderComposition.Create(settings, claudeSessions, acpAgents, acpSessions);
+		var workflowRoles = new WorkflowRoleStore(new LocalFileSystem(), WeaviePaths.WorkflowRolesFile);
+		var agentDefaults = new AgentControlDefaults(new AcpControlStore(new LocalFileSystem(), WeaviePaths.AcpControlsFile), workflowRoles);
+		var agentProviders = AgentProviderComposition.Create(settings, claudeSessions, acpAgents, acpSessions, agentDefaults);
 		var agentModels = new AgentModelCatalog(agentProviders);
 		agentModels.Start();
 		var remoteAgents = new RemoteAgentStore(new LocalFileSystem(), path: null);
@@ -176,7 +181,8 @@ public sealed record HostServices : IDisposable {
 			ThemeOverrides = themeOverrides,
 			AgentProviders = agentProviders,
 			AgentModels = agentModels,
-			WorkflowRoles = new WorkflowRoleStore(new LocalFileSystem(), WeaviePaths.WorkflowRolesFile),
+			WorkflowRoles = workflowRoles,
+			AgentDefaults = agentDefaults,
 			AgentConsultation = new AgentConsultation(agentProviders, agentModels),
 			Connectors = new ConnectorCalls(settings, agentProviders, TimeProvider.System),
 			AcpAgents = acpAgents,

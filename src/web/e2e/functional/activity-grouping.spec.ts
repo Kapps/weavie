@@ -20,7 +20,7 @@ test("every reply of a turn shows above its one row of work", async ({
         entries.map((entry) => (entry.matches(".agent-entry-activity") ? "work" : "reply")),
       );
   await expect(replies).toHaveCount(6);
-  await expect(surface.getByRole("button", { name: /Earlier updates/ })).toHaveCount(0);
+  await expect(surface.locator(".agent-updates-toggle")).toHaveCount(0);
   await expect(work).toHaveCount(1);
   await expect(work.locator("summary")).toHaveText("searched 4 times");
   // The row follows the note its latest step came after, ahead of the reply the turn ended on.

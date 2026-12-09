@@ -28,7 +28,7 @@ internal sealed partial class ClaudeConnectorDialect : IConnectorDialect {
 	public TimeSpan CacheLifetime => TimeSpan.FromHours(1);
 
 	public async Task<IReadOnlyList<ConnectorServer>> StatusAsync(AcpConnectorSession session, CancellationToken ct) =>
-		Parse(await session.CommandAsync("/mcp", ct).ConfigureAwait(false));
+		Parse(await session.ReadStatusAsync("/mcp", ct).ConfigureAwait(false));
 
 	public string? ToolName(JsonElement toolCall) =>
 		toolCall.ValueKind == JsonValueKind.Object && toolCall.TryGetProperty("_meta", out var meta) && meta.TryGetProperty("claudeCode", out var claude)

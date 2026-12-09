@@ -125,6 +125,13 @@ internal sealed class FakeHostBridge : IWebTransportHub {
 	}
 
 	/// <summary>The last event payload for one exact session feature and name.</summary>
+	/// <summary>The diff of <paramref name="path"/> in the newest review change that carries one.</summary>
+	public JsonElement? LastReviewDiff(SessionAddress session, string path) =>
+		PostedEvents(session, "review", "changes")
+			.SelectMany(change => change.GetProperty("diffs").EnumerateArray())
+			.Select(diff => (JsonElement?)diff)
+			.LastOrDefault(diff => diff!.Value.GetProperty("path").GetString() == path);
+
 	public JsonElement? LastEvent(SessionAddress session, string feature, string name) {
 		var all = PostedEvents(session, feature, name);
 		return all.Count == 0 ? null : all[^1];

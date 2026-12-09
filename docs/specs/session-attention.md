@@ -19,6 +19,11 @@ host.
 
 Startup, ordinary waiting, and return-to-work transitions do not raise attention.
 
+A workflow run that owes the agent its next turn, or is deciding where to go, holds an idle session on
+`Waiting`, so a stage ending into the next stage raises nothing. That hand-off belongs to the turn before it:
+if the run then stops for the user (it asks, pauses, finishes or is cancelled), the change reads as
+`Working → Idle` and raises `turnComplete` once.
+
 ## Status presentation
 
 The session list, mobile inbox, workflow header, and terminal footer share one display status.

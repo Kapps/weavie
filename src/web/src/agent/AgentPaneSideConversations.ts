@@ -1,5 +1,6 @@
 import type { AgentPaneUpdate } from "../bridge";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import { isResult } from "./AgentTranscriptLabels";
 
 export interface SideConversationState {
   active: boolean;
@@ -74,22 +75,32 @@ export function asideReplyBlocked(entry: AgentTranscriptEntry | undefined): stri
   return entry?.asideReplyable === true ? null : `This ${entry?.label ?? "conversation"} is closed`;
 }
 
+/** The reply Play reads for side conversation `entry`: its latest turn's last, once it is at rest. */
+export function asideResult(entry: AgentTranscriptEntry): AgentTranscriptEntry | undefined {
+  const last = entry.asideEntries?.findLast((row) => isResult(row) || row.tone === "user");
+  return entry.asideActive || last === undefined || !isResult(last) ? undefined : last;
+}
+
 export function sideConversationEntry(
   origin: AgentPaneUpdate,
   messages: readonly AgentPaneUpdate[],
   project: (messages: readonly AgentPaneUpdate[]) => AgentTranscriptEntry[],
 ): AgentTranscriptEntry {
   const first = origin;
-  const marker = [...messages]
-    .reverse()
-    .find((message) => message.type === "side-conversation-started");
-  const sideFailure = [...messages]
-    .reverse()
-    .find((message) => message.type === "side-conversation-failed");
+  const start = messages.findLastIndex((message) => message.type === "side-conversation-started");
+  const marker = messages[start];
+  const attempt =
+    start > 0 && marker?.category === "walkthrough" ? messages.slice(start) : messages;
+  const sideFailure = attempt.findLast((message) => message.type === "side-conversation-failed");
   const collapse = [...messages]
     .reverse()
     .find((message) => message.type === "side-conversation-collapsed");
-  const state = sideConversationState(messages);
+  const state = sideConversationState(attempt);
+  const completion = attempt.findLast(
+    (message) =>
+      message.type === "turn-completed" ||
+      (message.type === "side-conversation-closed" && message.status === "cancelled"),
+  );
   const childMessages = [...messages];
   if (!childMessages.some((message) => message.type === "user-message") && marker?.text) {
     childMessages.unshift({
@@ -112,6 +123,17 @@ export function sideConversationEntry(
   }
   return {
     actionMessage: null,
+    walkthroughRequest:
+      marker?.category === "walkthrough"
+        ? {
+            stopped: completion?.status === "cancelled",
+            error: state.failed
+              ? (attempt.findLast((message) => message.type === "error")?.text ??
+                completion?.summary ??
+                "Walkthrough generation failed.")
+              : null,
+          }
+        : undefined,
     asideActive: state.active,
     asideCollapsed: collapse?.status === "collapsed",
     asideEntries: project(childMessages),

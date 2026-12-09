@@ -28,6 +28,10 @@ public static class AgentBlockLimits {
 	public const int FrameCode = 8000;
 	/// <summary>Characters per text value, title, or name.</summary>
 	public const int Text = 2000;
+	/// <summary>Points per level of a finding.</summary>
+	public const int FindingPoints = 20;
+	/// <summary>Levels of points in a finding.</summary>
+	public const int FindingDepth = 3;
 }
 
 /// <summary>A block request the tool refuses; the message names the field, the value, and the limit.</summary>

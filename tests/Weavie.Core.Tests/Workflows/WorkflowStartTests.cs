@@ -47,7 +47,12 @@ public sealed class WorkflowStartTests : IDisposable {
 	private static FakeDecisionProvider Answering(double none, double small) => Answering(none, small, 0);
 
 	private static FakeDecisionProvider Answering(double none, double small, double basicTask) => new(DecisionProviderIds.Agent,
-		new Dictionary<string, double> { [WorkflowSuggester.NoWorkflow] = none, ["small"] = small, ["basic-task"] = basicTask, ["spec-driven"] = 0 });
+		(request, _) => Task.FromResult<InferenceProviderResult>(new DecisionDistribution {
+			ModelId = "fake",
+			Probabilities = request.Question.Choices.Any(choice => choice.Label == WorkflowSuggester.UseWorkflow)
+				? new Dictionary<string, double> { [WorkflowSuggester.NoWorkflow] = none, [WorkflowSuggester.UseWorkflow] = small + basicTask, [WorkflowSuggester.Incomplete] = 0 }
+				: new Dictionary<string, double> { ["small"] = small, ["basic-task"] = basicTask, ["spec-driven"] = 0 },
+		}));
 
 	[Fact]
 	public void APromptOffersWinnersThatDeclareNoInputsAndBrokenOnesWithTheirError() {
@@ -75,7 +80,7 @@ public sealed class WorkflowStartTests : IDisposable {
 	}
 
 	[Fact]
-	public async Task TheSuggestionIsOneAutomaticDecisionOverTheStartableWorkflowsAndNone() {
+	public async Task TheSuggestionRanksOnlyStartableWorkflowsAfterAConfidentFit() {
 		var provider = Answering(none: 0.1, small: 0.9);
 
 		var suggestion = await Suggest(provider, WorkflowStartOptions.From(Catalog, "", _roles.Resolver()).Startable);
@@ -84,10 +89,10 @@ public sealed class WorkflowStartTests : IDisposable {
 		var request = provider.LastRequest!;
 		Assert.Equal((_dir.Path, InferenceInvocationOrigin.Automatic), (request.Owner.Workspace, request.Origin));
 		Assert.Equal("fix the typo in the header", request.Evidence.GetProperty("prompt").GetString());
-		Assert.Equal([WorkflowSuggester.NoWorkflow, "basic-task", "small", "spec-driven"], request.Question.Choices.Select(choice => choice.Label));
-		Assert.Equal("A small fix.", request.Question.Choices[2].Description);
-		Assert.Equal("workflow suggestion: no_workflow 0.10, small 0.90, basic-task 0.00, spec-driven 0.00; applied small at 0.80", Assert.Single(_log));
-		Assert.Equal(1, _history.Summary().AgentAnswered);
+		Assert.Equal(["basic-task", "small", "spec-driven"], request.Question.Choices.Select(choice => choice.Label));
+		Assert.Equal("A small fix.", request.Question.Choices[1].Description);
+		Assert.Equal(2, _log.Count);
+		Assert.Equal(2, _history.Summary().AgentAnswered);
 	}
 
 	[Fact]
@@ -105,23 +110,54 @@ public sealed class WorkflowStartTests : IDisposable {
 		_settings.Set(InferenceSettings.Enabled, JsonSerializer.SerializeToElement(false));
 		Assert.IsType<WorkflowSuggestion.Failed>(await suggester.SuggestAsync(startable, "fix the typo", _dir.Path, 0.8,
 			InferenceInvocationOrigin.UserInitiated, CancellationToken.None));
-		Assert.Equal(1, provider.Calls);
+		Assert.Equal(2, provider.Calls);
 	}
 
 	[Theory]
-	[InlineData(0.8, 0.2, 0, true, null)]
-	[InlineData(0.2, 0.8, 0, true, "small")]
-	[InlineData(0.21, 0.79, 0, false, null)]
-	// Two workflows that both fit share the probability: together they meet the bar, and the likelier one applies.
-	[InlineData(0.1, 0.5, 0.4, true, "small")]
-	// Uncalibrated numbers that don't sum to one are judged by their share.
-	[InlineData(0.3, 0.9, 0.8, true, "small")]
-	[InlineData(0.9, 0.8, 0.5, false, null)]
-	[InlineData(0.45, 0.55, 0, false, null)]
-	public async Task AnAnswerAppliesWhenWorkflowsTogetherOrNoneReachTheConfidence(double none, double small, double basicTask, bool applies, string? workflow) {
-		var suggestion = await Suggest(Answering(none, small, basicTask), WorkflowStartOptions.From(Catalog, "", _roles.Resolver()).Startable);
-
+	[InlineData(0.3, 0.7, true, "small")]
+	[InlineData(0.7, 0.3, true, null)]
+	[InlineData(0.31, 0.69, false, null)]
+	[InlineData(0.6, 0.9, false, null)]
+	public async Task OnlyTheFitAnswerHasToClearTheThreshold(double none, double fits, bool applies, string? workflow) {
+		var startable = WorkflowStartOptions.From(Catalog, "", _roles.Resolver()).Startable;
+		var provider = new FakeDecisionProvider(DecisionProviderIds.Agent, (request, _) => {
+			var scores = new Dictionary<string, double>();
+			if (request.Question.Choices.Any(choice => choice.Label == WorkflowSuggester.NoWorkflow)) {
+				Assert.Equal(3, request.Question.Choices.Count);
+				foreach (var workflow in startable) Assert.Contains(workflow.Description, request.Question.Choices[0].Description, StringComparison.Ordinal);
+				scores[WorkflowSuggester.UseWorkflow] = fits;
+				scores[WorkflowSuggester.NoWorkflow] = none;
+				scores[WorkflowSuggester.Incomplete] = 0;
+			} else {
+				scores["small"] = 0.35;
+				scores["basic-task"] = 0.33;
+				scores["spec-driven"] = 0.32;
+			}
+			return Task.FromResult<InferenceProviderResult>(new DecisionDistribution { ModelId = "fake", Probabilities = scores });
+		});
+		var suggestion = await new WorkflowSuggester(new DecisionService(_settings, [provider]), _history, _log.Add)
+			.SuggestAsync(startable, "fix the typo", _dir.Path, 0.7, InferenceInvocationOrigin.Automatic, CancellationToken.None);
 		Assert.Equal(applies ? new WorkflowSuggestion.Chosen(workflow) : (WorkflowSuggestion)new WorkflowSuggestion.Unchanged(), suggestion);
+		Assert.Equal(workflow is null ? 1 : 2, provider.Calls);
+	}
+
+	[Fact]
+	public async Task AnIncompleteDraftLeavesTheChoiceUnsettledEvenAtFullConfidence() {
+		var provider = new FakeDecisionProvider(DecisionProviderIds.Agent, new Dictionary<string, double> {
+			[WorkflowSuggester.UseWorkflow] = 0,
+			[WorkflowSuggester.NoWorkflow] = 0,
+			[WorkflowSuggester.Incomplete] = 1,
+		});
+		Assert.Equal(new WorkflowSuggestion.Unchanged(), await Suggest(provider, [Catalog.Winner("small")!.Definition!]));
+		Assert.Equal(1, provider.Calls);
+	}
+
+	[Fact]
+	public async Task AConfidentFitNeedsNoRankingWhenOneWorkflowCanStart() {
+		var provider = Answering(0, 1);
+		var only = Catalog.Winner("small")!.Definition!;
+		Assert.Equal(new WorkflowSuggestion.Chosen("small"), await Suggest(provider, [only]));
+		Assert.Equal(1, provider.Calls);
 	}
 
 	[Fact]
@@ -149,11 +185,50 @@ public sealed class WorkflowStartTests : IDisposable {
 		var spec = WorkflowStartOptions.From(Catalog, "spec-driven", _roles.Resolver()).Offered.Single(option => option.Entry.Id == "spec-driven");
 
 		Assert.Null(spec.Problem);
-		Assert.Equal([new WorkflowRoleGap("builder", "gone"), new WorkflowRoleGap("reviewer", null)], spec.Roles!.Unfilled);
+		Assert.Equal([("builder", "gone"), ("reviewer", null)], spec.Roles!.Unfilled.Select(gap => (gap.Role, gap.Saved?.Model)));
 		var terminal = _roles.Provider.Info with { Name = "Claude Code", Capabilities = Weavie.Core.Agents.AgentProviderCapabilities.Terminal };
 		var options = WorkflowStartOptions.From(Catalog, "spec-driven", _roles.Resolver(terminal));
 		Assert.Null(options.Default);
 		Assert.StartsWith("The default workflow \"spec-driven\" can't run here: Stage \"interview\" runs on role \"planner\", but Claude Code runs in a terminal", options.DefaultProblem, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public void ARoleCanBeOnAnotherProviderOnlyWhereRunStartWouldAllowIt() {
+		var providers = new Weavie.Core.Agents.AgentProviderRegistry();
+		providers.Register(_roles.Provider);
+		providers.Register(new FakeConsultProvider("other-acp"));
+		using var models = new Weavie.Core.Agents.AgentModelCatalog(providers);
+		models.Start();
+		models.Observe("fake-acp", [FakeConsultProvider.Models("alpha", "beta")], Weavie.Core.Agents.AgentModelSource.Session);
+		var definition = Catalog.List().Single(entry => entry.Id == "spec-driven").Definition!;
+		var resolver = new WorkflowRoleResolver(_roles.Store, _roles.Provider.Info, new Weavie.Core.Agents.AgentConsultation(providers, models));
+
+		Assert.Null(resolver.Immovable(definition, "reviewer", "other-acp"));
+		Assert.Equal(
+			"Stage \"implement\" runs on role \"builder\" of provider other-acp, but this session runs fake-acp; only a stage with context fresh can run on another provider.",
+			resolver.Immovable(definition, "builder", "other-acp"));
+
+		// A pick on another provider is saved there, and reads as filled from then on.
+		Dictionary<string, WorkflowRolePick> picks = new() {
+			["planner"] = new("fake-acp", "alpha", new Dictionary<string, string>()),
+			["builder"] = new("fake-acp", "alpha", new Dictionary<string, string>()),
+			["reviewer"] = new("other-acp", "gamma", new Dictionary<string, string>()),
+		};
+		var picked = resolver.Picking(picks);
+		Assert.Equal("other-acp", picked.Resolve(definition).Single(agent => agent.Name == "reviewer").Provider);
+		picked.Save();
+		Assert.Empty(resolver.Read(definition).Unfilled);
+
+		// Once that provider lists its models, one it doesn't offer is a gap, and so is a provider that has gone.
+		models.Observe("other-acp", [FakeConsultProvider.Models("delta")], Weavie.Core.Agents.AgentModelSource.Session);
+		Assert.Equal(
+			[("reviewer", (string?)"The saved model \"gamma\" is no longer offered.")],
+			resolver.Read(definition).Unfilled.Select(gap => (gap.Role, gap.Problem)));
+		Assert.Equal(
+			"Role \"reviewer\" can't take model \"gamma\": Fake other-acp offers delta.",
+			Assert.Throws<WorkflowException>(() => resolver.Picking(picks).Resolve(definition)).Message);
+		_roles.Save("reviewer", new WorkflowRoleAgent("gone-acp", "delta", new Dictionary<string, string>()));
+		Assert.Equal("Its agent gone-acp is no longer installed.", resolver.Read(definition).Unfilled.Single().Problem);
 	}
 
 	[Fact]

@@ -31,6 +31,6 @@ public static class WorkflowRoleCommand {
 		roles.Set(provider, new Dictionary<string, WorkflowRoleAgent> { [role] = saved });
 		string options = saved.Options.Count == 0 ? "" : $" ({string.Join(", ", saved.Options.Select(o => $"{o.Key} {o.Value}"))})";
 		return $"{role} in {provider} sessions is now {saved.Model}{options}"
-			+ (saved.Provider == provider ? "." : $" on {saved.Provider}, which runs only once steps on another provider are built.");
+			+ (saved.Provider == provider ? "." : $" on {saved.Provider}, where its fresh stages run with no card.");
 	}
 }

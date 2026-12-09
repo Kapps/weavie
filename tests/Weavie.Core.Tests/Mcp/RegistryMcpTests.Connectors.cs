@@ -10,7 +10,7 @@ namespace Weavie.Core.Tests;
 
 public sealed partial class RegistryMcpTests {
 	private static readonly ConnectorUsage SpentUsage = new(
-		new InferenceUsage { InputTokens = 2, OutputTokens = 73, CachedInputTokens = 27532, CachedWriteTokens = 0 },
+		new InferenceUsage { TotalTokens = 27607, InputTokens = 2, OutputTokens = 73, CachedInputTokens = 27532, CachedWriteTokens = 0 },
 		new ConnectorCost(0.00031m, "USD"), "haiku");
 
 	private static readonly ScriptCallUsage LoggedUsage = new(2, 73, 27532, 0, new ScriptCost(0.00031m, "USD"), "haiku");

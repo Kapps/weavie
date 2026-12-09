@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentControlState, ClientSession } from "../bridge";
+import { NO_AGENT_ROLES } from "./agent-roles";
 
 interface MockSession {
   connection: { id: string };
@@ -70,6 +71,7 @@ const store = await import("./agent-controls-store");
 const state: AgentControlState = {
   ready: true,
   rewindable: false,
+  roles: NO_AGENT_ROLES,
   axes: [
     {
       id: "model",
@@ -96,6 +98,7 @@ describe("agent controls store", () => {
     expect(store.agentControlState(owner("remote-a", "slot-b"))).toEqual({
       ready: false,
       rewindable: false,
+      roles: NO_AGENT_ROLES,
       axes: [],
       slash: [],
     });

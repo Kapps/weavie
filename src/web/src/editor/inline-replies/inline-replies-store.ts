@@ -1,5 +1,5 @@
 import { getService, ITextModelService } from "@codingame/monaco-vscode-api/services";
-import { createEffect, createMemo, createRoot, createSignal } from "solid-js";
+import { createEffect, createMemo, createRoot, createSignal, type Signal } from "solid-js";
 import { ownedTarget } from "../../agent/agent-command-owner";
 import type { SubmissionState } from "../../agent/composer-state";
 import {
@@ -22,10 +22,10 @@ import { SESSION_FILE_SCHEME, sessionUriHostPath } from "../session-uri";
 /** An anchor in a file, which an inline reply has. */
 export type FileAnchor = AgentAnchor & { path: string };
 type CardState = "expanded" | "collapsed" | "dismissed";
-type SavedReply = InlineReply & { dismissed: boolean };
+type SavedReply = ReplyData & { dismissed: boolean };
 
 /** A prompt sent from a selection in a file, answered under the code it was asked about. */
-export interface InlineReply {
+interface ReplyData {
   /** Its first prompt's submission id, which every prompt of the card names as its anchor's card. */
   readonly id: string;
   readonly anchor: FileAnchor;
@@ -35,6 +35,10 @@ export interface InlineReply {
   /** Why the host refused the prompt. */
   readonly error: string | null;
   readonly collapsed: boolean;
+}
+
+export interface InlineReply extends ReplyData {
+  readonly height: Signal<number | null>;
 }
 
 /** Where a reply sits in a model: under `line`, `moved` once the code it was asked about can't be found. */
@@ -78,7 +82,7 @@ function holdOpen(model: monaco.editor.ITextModel): () => void {
   return () => void reference.then((held) => held.dispose());
 }
 
-const sameReplies = (a: readonly InlineReply[], b: readonly InlineReply[]): boolean =>
+const sameReplies = (a: readonly ReplyData[], b: readonly ReplyData[]): boolean =>
   a.length === b.length &&
   a.every((reply, index) => {
     const other = b[index]!;
@@ -95,7 +99,7 @@ const owned = createSessionOwnedResource(
   (session) =>
     createRoot((dispose) => {
       // Cards sent from this page whose first prompt the transcript doesn't hold yet, and the follow-ups on their way.
-      const [sent, setSent] = createSignal<readonly InlineReply[]>(EMPTY);
+      const [sent, setSent] = createSignal<readonly ReplyData[]>(EMPTY);
       const [asked, setAsked] = createSignal<ReadonlyMap<string, readonly string[]>>(new Map());
       // What the user made of a card that the transcript doesn't show yet: it shows at once while the host records
       // it, until the transcript moves off the state it had then (`from`) to this one.
@@ -132,8 +136,9 @@ const owned = createSessionOwnedResource(
             sameReplies(a, b) && a.every((reply, index) => reply.dismissed === b[index]!.dismissed),
         },
       );
-      const list = createMemo(
-        (): readonly InlineReply[] => {
+      const list = createMemo<readonly InlineReply[]>(
+        (previous) => {
+          const heights = new Map(previous.map((reply) => [reply.id, reply.height]));
           const waiting = asked();
           const known = new Set(saved().map((reply) => reply.id));
           const shown = saved().filter((reply) => !reply.dismissed);
@@ -144,6 +149,7 @@ const owned = createSessionOwnedResource(
               : [
                   {
                     ...reply,
+                    height: heights.get(reply.id) ?? createSignal<number | null>(null),
                     followUps: [...reply.followUps, ...(waiting.get(reply.id) ?? [])],
                     collapsed: state === undefined ? reply.collapsed : state === "collapsed",
                   },
@@ -271,7 +277,7 @@ const owned = createSessionOwnedResource(
         list,
         marks,
         mark,
-        addSent: (reply: InlineReply) => setSent((current) => [...current, reply]),
+        addSent: (reply: ReplyData) => setSent((current) => [...current, reply]),
         addFollowUp: (id: string, followUp: string) =>
           setAsked(
             (current) => new Map([...current, [id, [...(current.get(id) ?? []), followUp]]]),
@@ -281,7 +287,7 @@ const owned = createSessionOwnedResource(
             list().filter((reply) => reply.id === id),
             collapsed ? "collapsed" : "expanded",
           ),
-        dismiss: (gone: (reply: InlineReply) => boolean) => {
+        dismiss: (gone: (reply: ReplyData) => boolean) => {
           intend(list().filter(gone), "dismissed");
           setSent((current) => current.filter((reply) => !gone(reply)));
         },

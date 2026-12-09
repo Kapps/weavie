@@ -47,6 +47,7 @@ function largeSection(page: Page): Locator {
 async function openReview(page: Page): Promise<Locator> {
   await awaitReviewSet(page, files);
   await page.locator(".editor-empty-review").click();
+  await page.getByRole("treeitem", { name: new RegExp(largeName) }).click();
   const section = largeSection(page);
   await expect(section.locator(".weavie-inline-pending-keep")).toHaveCount(3);
   return section;

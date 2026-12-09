@@ -35,6 +35,12 @@ public sealed record AgentBlock {
 
 /// <summary>One thing the agent learned, pinned in the conversation; the block's title states it.</summary>
 public sealed record AgentFinding {
+	/// <summary>The finding in plain spoken sentences.</summary>
+	public string? Say { get; init; }
+
+	/// <summary>The separate things to know about the finding, each a row the user opens.</summary>
+	public IReadOnlyList<AgentFindingPoint>? Points { get; init; }
+
 	/// <summary>The evidence behind the finding, as markdown; closed until the user opens it.</summary>
 	public string? Detail { get; init; }
 
@@ -46,6 +52,24 @@ public sealed record AgentFinding {
 
 	/// <summary>The table the finding rests on.</summary>
 	public AgentTable? Table { get; init; }
+}
+
+/// <summary>One thing to know about a finding: a head the user scans and the text it opens to, with points of its own.</summary>
+public sealed record AgentFindingPoint {
+	/// <summary>The point in a few words.</summary>
+	public required string Head { get; init; }
+
+	/// <summary>The point in full.</summary>
+	public required string Text { get; init; }
+
+	/// <summary>The place the point is about: a path and line, a command or a doc.</summary>
+	public string? Where { get; init; }
+
+	/// <summary><c>unverified</c>, <c>gap</c> or <c>fix</c>.</summary>
+	public string? Mark { get; init; }
+
+	/// <summary>Points under this one.</summary>
+	public IReadOnlyList<AgentFindingPoint>? Points { get; init; }
 }
 
 /// <summary>The code that runs, frame by frame, in the order it runs.</summary>
@@ -79,6 +103,9 @@ public sealed record AgentCallFrame {
 
 	/// <summary>The lines around the frame as the file held them when it was pinned; Weavie sets it.</summary>
 	public string? Code { get; init; }
+
+	/// <summary>The file's line count when it was pinned; Weavie sets it.</summary>
+	public int? Lines { get; init; }
 }
 
 /// <summary>A chart description: Weavie owns the format and draws it.</summary>
@@ -245,6 +272,12 @@ public sealed record AgentFindingRequest {
 
 	/// <summary>One sentence that states the finding.</summary>
 	public required string Title { get; init; }
+
+	/// <summary>The finding in plain spoken sentences.</summary>
+	public string? Say { get; init; }
+
+	/// <summary>The separate things to know about it.</summary>
+	public IReadOnlyList<AgentFindingPoint?>? Points { get; init; }
 
 	/// <summary>The evidence behind it, as markdown.</summary>
 	public string? Detail { get; init; }

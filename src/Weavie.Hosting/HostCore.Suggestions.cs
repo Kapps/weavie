@@ -1,4 +1,6 @@
 using Weavie.Core;
+using Weavie.Core.Agents;
+using Weavie.Core.Commands;
 using Weavie.Core.Mcp;
 using Weavie.Core.Suggestions;
 using Weavie.Core.Workspaces;
@@ -10,6 +12,24 @@ namespace Weavie.Hosting;
 // active set to the page under the repo's root, applies dismissals, and seeds the workspace-setup prompt.
 // See docs/specs/suggestions.md.
 public sealed partial class HostCore {
+	// Whether a finding has been played without plain sentences since the host started; the plain-language tip waits for it.
+	private bool _playedWithoutPlainLanguage;
+
+	private CommandResult NotePlayWithoutPlainLanguage() {
+		_ui.Post(() => {
+			if (_playedWithoutPlainLanguage) return;
+			_playedWithoutPlainLanguage = true;
+			EvaluateSuggestions();
+		});
+		return CommandResult.Success();
+	}
+
+	private CommandResult EnablePlainLanguageFindings() {
+		var result = PlainLanguageFindings.Enable(_settings);
+		EvaluateSuggestions();
+		return result;
+	}
+
 	private void EvaluateSuggestions() {
 		foreach (var repo in _repos.Values) {
 			repo.Suggestions.Evaluate();

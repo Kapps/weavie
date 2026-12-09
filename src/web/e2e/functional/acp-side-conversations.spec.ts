@@ -112,17 +112,20 @@ test("the working line names a side conversation that works while main is idle",
 }) => {
   const surface = await createAcpSession(page, "acp-side-working");
   await submitAcpDraft(surface, "/btw hold");
-  const working = surface.locator("[data-agent-composer] .agent-working");
+  const working = surface.locator("[data-agent-turn-work] .agent-working");
   await expect(working.locator(".agent-working-label")).toHaveText("Working");
   const card = working.getByRole("button", { name: "BTW" });
   const aside = surface.locator(".agent-aside");
+  await card.click();
+  await expect(aside).toBeInViewport();
   await page.setViewportSize({ width: 900, height: 420 });
   for (const prompt of ["one", "two", "three"]) {
     await submitAcpDraft(surface, prompt);
     await expect(surface).toContainText(`echo: ${prompt}`);
   }
   await expect(aside).not.toBeInViewport();
-  await card.click();
+  await surface.locator("[data-agent-composer] textarea").focus();
+  await runCommand(page, "Jump to Working Card");
   await expect(aside).toBeInViewport();
   await aside.getByRole("button", { name: "Stop" }).click();
   await expect(working).toHaveCount(0);

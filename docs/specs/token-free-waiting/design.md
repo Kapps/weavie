@@ -199,7 +199,7 @@ Recreate, Restart Agent and Reload do not refuse for scripts.
 - **Wire.** Session feature `scripts`, message `list`: id, name, description, interval, time limit, state, last and
   next run, failure, revision. `AgentBackgroundItem` is untouched.
 - **Rows.** `AgentRosterRows.tsx` lists script rows after tasks: name, "every 2m" or "once", a Stop icon.
-  `agentSubagentsAvailable` is also true when a script is listed.
+  `agentBackgroundRosterAvailable` is also true when a script is listed.
 - **Tab.** Path `script:<id>`, drawn by `AgentScriptTab.tsx` beside `AgentTaskTab.tsx`: description, script text,
   last and next run, and per run its outcome, output, calls and wakes. It asks for `scripts/detail` again when the
   revision changes.

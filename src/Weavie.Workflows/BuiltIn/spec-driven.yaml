@@ -1,5 +1,5 @@
 id: spec-driven
-description: A feature or change whose approach has to be settled first. Interviews you, writes a design you approve once, builds it task by task, has a second model review it, and opens a draft PR with green checks.
+description: A change that needs an agreed design before coding. Settles requirements and design with you, implements the approved design, gets it reviewed, and opens a draft PR with green checks.
 stages:
   - id: interview
     role: planner
@@ -54,41 +54,49 @@ stages:
         role: reviewer
         context: fresh
         outputs:
-          report: files
+          open: text
         run:
           prompt: >
             Review the branch's changes against its base, the repository's own instructions,
             {{plan.design}} and {{plan.requirements}}. Write each finding to review.md under
-            {{run.documents}} with its severity (bug, warn, or nit), location, and status, or that
-            there are none, and report that file as report. Change no code.
+            {{run.documents}} with an id, its severity (bug, warn, or nit), its location, and a
+            status of open, fixed, rejected, or deferred, with a short reason, or write that there are
+            none. Report open as the ids of the findings still open, or "none". Change no code.
         then:
-          ask: Does {{review.report}} list any finding that is still open?
+          ask: >
+            The review reports these findings still open: "{{review.open}}". Is any finding still
+            open?
           choices:
-            clean: done
-            fix: address
+            clean: { then: done, description: "No finding is still open." }
+            fix: { then: address, description: "At least one finding is still open." }
 
       - id: address
         role: builder
         run:
           prompt: >
-            Work through the open findings in {{review.report}}: fix the bugs and warns, fix the nits
-            you judge worth it, and reject any finding you disagree with, giving the evidence. Commit,
-            and set each finding's status in the report.
+            Work through the open findings in review.md under {{run.documents}}: fix the bugs and
+            warns, fix the nits you judge worth it, and reject any finding you disagree with, giving
+            the evidence. Commit, and set each finding's status to fixed, rejected, or deferred (left
+            for later, such as to the pull request), with a short reason.
 
       - id: recheck
         context: { reuse: review }
         outputs:
-          report: files
+          open: text
         run:
           prompt: >
             Read only the commits since you last looked. Confirm each fix, weigh each rejection,
             reopen what did not hold, and add a finding only where one of those commits caused it.
-            Update the report and report it again as report.
+            Give each finding a status of open, fixed, rejected, or deferred, with a short reason.
+            Update review.md, and report open as the ids of the bug and warn findings still open, or
+            "none".
         then:
-          ask: Does {{recheck.report}} list a bug or warn finding that is still open?
+          ask: >
+            The recheck reports these bug and warn findings still open: "{{recheck.open}}". Is any
+            bug or warn finding still open?
           choices:
-            clean: done
-            fix: address
+            clean: { then: done, description: "No bug or warn finding is still open." }
+            fix: { then: address, description: "At least one bug or warn finding is still open." }
           limit: 1
 
   - id: draft-pr
@@ -98,8 +106,8 @@ stages:
     run:
       prompt: >
         Push the branch and open a draft pull request. Describe the change from {{plan.design}}: the
-        goal and why it was done this way. List any review finding left open or rejected, with the
-        reason. Report it as pr.
+        goal and why it was done this way. List any finding in review.md under {{run.documents}}
+        left open, rejected, or deferred, with the reason. Report it as pr.
 
   - id: video
     role: builder
@@ -116,5 +124,8 @@ stages:
     role: builder
     run:
       prompt: >
-        Watch the checks on {{draft-pr.pr}} and fix each failure at its cause until all are green. Leave
-        it a draft and do not merge it.
+        Watch {{draft-pr.pr}} with an armed script, not by polling it yourself. Arm the script library's
+        `watch-pr` entry; if there is none, write that script, arm it, and save it as `watch-pr`. The
+        script wakes you for each failed check, for each new comment, and once every check has passed.
+        Fix each failure at its cause. Tell the user about each comment, with the response you propose.
+        Finish when all checks are green. Leave it a draft and do not merge it.

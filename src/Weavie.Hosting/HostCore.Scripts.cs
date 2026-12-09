@@ -27,7 +27,13 @@ public sealed partial class HostCore {
 			(message, _) => Task.FromResult(ScriptProtocol.Detail(
 				session.Scripts.Snapshot().FirstOrDefault(script => script.Id == message.Id)
 					?? throw new InvalidOperationException($"This session has no script '{message.Id}'."),
-				session.Scripts.KeptRuns)));
+				session.Scripts)));
+		session.Bus.Feature("scripts").HandleConcurrent(
+			"source", MessageActivity.Droppable("Loading captured script source"), WireJson.Default.ScriptSourceRequest, WireJson.Default.StoredText,
+			(message, ct) => Task.Run(() => new StoredText(session.Scripts.ReadSource(message.Id, message.Version)), ct));
+		session.Bus.Feature("scripts").HandleConcurrent(
+			"library", MessageActivity.Droppable("Reading the script library"), WireJson.Default.EmptyPayload, WireJson.Default.ScriptLibraryListMessage,
+			(_, ct) => Task.Run(() => ScriptProtocol.Library(session.Scripts.Library), ct));
 	}
 
 	// Unloading pauses a session's live scripts until it is loaded again, so it refuses until the caller says to pause them.
@@ -44,7 +50,7 @@ public sealed partial class HostCore {
 					WireJson.Default.ScriptRefusalData));
 	}
 
-	// A deleted session's saved run and scripts must not resurface in a later session on the same branch (and path).
+	// A deleted session's saved run, scripts and script copies must not resurface in a later session on the same branch (and path).
 	private static void ForgetSessionRuns(string worktreePath) {
 		var workspace = WorkspaceId.ForPath(worktreePath);
 		foreach (string saved in new[] { WeaviePaths.WorkspaceWorkflowRunFile(workspace), WeaviePaths.WorkspaceArmedScriptsFile(workspace) }) {
@@ -53,6 +59,9 @@ public sealed partial class HostCore {
 			} catch (DirectoryNotFoundException) {
 				// This session never saved one.
 			}
+		}
+		foreach (string folder in new[] { WeaviePaths.WorkspaceScriptCopiesDir(workspace), WeaviePaths.WorkspaceScriptSourcesDir(workspace) }) {
+			if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
 		}
 	}
 }

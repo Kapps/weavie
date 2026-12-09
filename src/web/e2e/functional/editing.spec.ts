@@ -1,11 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  activeSessionSlot,
   clickIntoEditor,
+  createSession,
   openFile,
   pressDocumentEnd,
   pressDocumentStart,
   runCommand,
+  showParked,
   typeInEditor,
 } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
@@ -101,4 +104,56 @@ test("saving a scratch file replaces its tab and subsequent edits save to the na
     .poll(() => readFile(join(weavie.workspace, "saved-scratch.txt"), "utf8"))
     .toBe("scratch content plus a later edit");
   await expect(readFile(scratchPath, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("an emptied scratch closed before its save leaves nothing to save when the session reopens", async ({
+  page,
+}) => {
+  // A worktree session, so it can be unloaded and reopened.
+  await createSession(page, { branch: "e2e/emptied-scratch", provider: "claude" });
+  await page.locator(".editor-empty-action", { hasText: "New File" }).click();
+  await expect(page.locator(".editor-tab")).toHaveCount(1);
+  await clickIntoEditor(page);
+  await typeInEditor(page, "SCRATCHEDIT");
+  // Erase and close inside the autosave debounce, so the emptied buffer is never written.
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("ControlOrMeta+w");
+  await expect(page.locator(".editor-tab")).toHaveCount(0);
+
+  // Unloading saves every dirty copy and carries what's left into the draft before the chip parks.
+  await runCommand(page, "Unload Session");
+  await showParked(page);
+  await expect(page.locator(".session-chip.unloaded")).toHaveCount(1);
+  await expect(page.locator(".toast", { hasText: "Couldn't save" })).toHaveCount(0);
+  const carried = await page.evaluate(() =>
+    Object.keys(window.sessionStorage).filter((key) => key.includes(":editor-edits:")),
+  );
+  expect(carried).toEqual([]);
+  await page.locator(".session-chip.unloaded").click();
+  await expect(page.locator(".session-chip.unloaded")).toHaveCount(0);
+});
+
+test("unsaved text carried for a file that no longer exists is dropped, and the toast says so", async ({
+  page,
+  weavie,
+}) => {
+  const slot = await activeSessionSlot(page);
+  const key = `weavie-session-draft:editor-edits:local:${slot}`;
+  const edits = { [join(weavie.workspace, "gone.txt")]: "lost" };
+  // Seed storage at pagehide so the outgoing editor cannot consume the draft before reload.
+  await page.evaluate(
+    ([k, v]) => {
+      window.addEventListener("pagehide", () => window.sessionStorage.setItem(k, v), {
+        once: true,
+      });
+    },
+    [key, JSON.stringify(edits)],
+  );
+
+  await page.reload();
+  await expect(page.locator(".toast")).toHaveText([
+    "Dropped unsaved changes to gone.txt: the file no longer exists",
+  ]);
+  await expect.poll(() => page.evaluate((k) => window.sessionStorage.getItem(k), key)).toBeNull();
 });

@@ -21,6 +21,7 @@ import { notify } from "../notify/notify";
 import { MobileActionLabel } from "./MobileActionLabel";
 import { type NewSessionBranchActions, NewSessionBranchField } from "./NewSessionBranchField";
 import { NewSessionControl } from "./NewSessionControl";
+import { NewSessionRoleField } from "./NewSessionRoleField";
 import { type NewSessionWorkflowActions, NewSessionWorkflowField } from "./NewSessionWorkflowField";
 import {
   createNewSessionAttachments,
@@ -31,12 +32,16 @@ export interface NewSessionSeed {
   branch: string;
   base: "source" | "main";
   existing: boolean;
+  /** Opens the repo's own folder, not a worktree; the branch is unused. */
+  folder: boolean;
   prompt: string;
   attachments: NewSessionSeedAttachment[];
   /** The workflow the session starts in, which takes the prompt and attachments; null for none. */
   workflow: string | null;
   /** What to save for each role the workflow still needs, from the session's provider. */
   roles: Record<string, RolePick>;
+  /** The role the session starts on; null for the default role. */
+  role: string | null;
 }
 
 /** The prompt-first form that starts a session on a new branch. */
@@ -64,6 +69,12 @@ export function NewSessionComposer(props: {
   onStart: (seed: () => Promise<NewSessionSeed | null>) => Promise<boolean>;
 }): JSX.Element {
   const [prompt, setPrompt] = createSignal("");
+  // The role picked for this start; a provider change forgets it, since roles are per provider.
+  const [role, setRole] = createSignal<string | null>(null);
+  createEffect(() => {
+    props.providerId;
+    setRole(null);
+  });
   const attachmentStore = createNewSessionAttachments();
   const attachments = attachmentStore.attachments;
   const [branchPreview, setBranchPreview] = createSignal<BranchPreviewState>({
@@ -101,10 +112,12 @@ export function NewSessionComposer(props: {
               branch,
               base: props.base,
               existing: false,
+              folder: false,
               prompt: text,
               attachments: images.map(({ id, mime, dataB64 }) => ({ id, mime, dataB64 })),
               workflow: start.workflow,
               roles: start.roles,
+              role: role(),
             };
       })
     ) {
@@ -321,6 +334,13 @@ export function NewSessionComposer(props: {
         register={(actions) => {
           workflowActions = actions;
         }}
+      />
+      <NewSessionRoleField
+        active={props.active}
+        backendId={props.backendId}
+        providerId={props.providerId}
+        role={role()}
+        onPick={setRole}
       />
       <div class="session-composer-options">
         {props.destination}

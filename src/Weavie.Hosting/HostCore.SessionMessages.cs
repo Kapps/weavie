@@ -92,10 +92,6 @@ public sealed partial class HostCore {
 			Task.FromResult(RunReviewAction(session, () => ReviewUndo(session, message))));
 		review.Handle("redo", MessageActivity.SessionCritical("Redoing a review action"), WireJson.Default.EmptyPayload, WireJson.Default.ReviewHistoryLocation, (_, _) =>
 			Task.FromResult(RunReviewAction(session, () => ReviewRedo(session))));
-		review.Handle("showFile", MessageActivity.ActionFailed("Showing a reviewed file"), WireJson.Default.FilePathMessage, (message, _) => {
-			PushTurnDiffToWeb(session, message.Path);
-			return Task.CompletedTask;
-		});
 		review.HandleConcurrent(
 			"text", MessageActivity.ActionFailed("Loading a review baseline"), WireJson.Default.ReviewTextRequest, WireJson.Default.ReviewTextResult,
 			(message, _) => Task.FromResult(new ReviewTextResult(session.Changes.ReviewText(message.Path, message.Revision))));

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { findContentLinks, isFileLineReference, parseFileReference } from "./content-links";
+import {
+  findContentLinks,
+  isFileLineReference,
+  isWebContentLink,
+  parseFileHref,
+  parseFileReference,
+} from "./content-links";
 
 describe("findContentLinks", () => {
   it("finds web, file, and forge references without overlapping them", () => {
@@ -21,6 +27,30 @@ describe("findContentLinks", () => {
   it("finds file URIs", () => {
     expect(findContentLinks("Open file:///home/user/a%20b.ts#12.", false)).toEqual([
       { start: 5, end: 34, text: "file:///home/user/a%20b.ts#12", kind: "file" },
+    ]);
+  });
+
+  it.each([
+    "~/foo",
+    "~/.profile",
+    "~/docs/note.md:12",
+    "~/Makefile:3-7",
+    "~/résumé.txt:3",
+    "~/foo+bar.ts:8",
+  ])("keeps the entire home-relative path %s", (path) => {
+    expect(findContentLinks(`See ${path}.`, false)).toEqual([
+      { start: 4, end: 4 + path.length, text: path, kind: "file" },
+    ]);
+  });
+
+  it.each([
+    ["“~/notes.txt”.", "~/notes.txt"],
+    ["‘~/résumé.txt:3’", "~/résumé.txt:3"],
+    ["«~/foo+bar»", "~/foo+bar"],
+    ["‘~/O’Brien.txt’", "~/O’Brien.txt"],
+  ])("keeps the surrounding quotes outside %s", (text, path) => {
+    expect(findContentLinks(text, false)).toEqual([
+      { start: 1, end: 1 + path.length, text: path, kind: "file" },
     ]);
   });
 
@@ -54,6 +84,12 @@ describe("isFileLineReference", () => {
   });
 });
 
+it.each([
+  "//cdn.example.com/src/app.js",
+  "//host:8443/src/app.js:2",
+  "https://host/share/app.ts:3",
+])("keeps %s as a web link", (url) => expect(isWebContentLink(url)).toBe(true));
+
 describe("parseFileReference", () => {
   it("keeps the Windows drive colon and discards the optional column", () => {
     expect(parseFileReference("C:\\src\\main.ts:17:3")).toEqual({
@@ -77,4 +113,14 @@ describe("parseFileReference", () => {
       line: 12,
     });
   });
+});
+
+it.each<[string, string, string | number | undefined]>([
+  ["docs/C%23/setup.md#préparation", "docs/C#/setup.md", "préparation"],
+  ["docs/file.md#r%C3%A9sum%C3%A9", "docs/file.md", "résumé"],
+  ["C%3A/src/main.ts:4#", "C:/src/main.ts", 4],
+  ["main.ts:4#L8", "main.ts", "L8"],
+  ["docs/100%25.md", "docs/100%.md", undefined],
+])("reads the path and destination of %s separately", (href, path, anchor) => {
+  expect(parseFileHref(href)).toEqual({ path, anchor });
 });

@@ -4,6 +4,9 @@ import type StateCore from "markdown-it/lib/rules_core/state_core.mjs";
 import { isFileLineReference } from "../../content-links";
 import { sanitizeGithubHtml } from "./github-html";
 import { highlightFence } from "./highlight";
+import { math } from "./math";
+
+const DRIVE_PATH = /^[A-Za-z]:[\\/]/;
 
 export interface MarkdownProfile {
   /** Raw HTML: dropped, kept to GitHub's user-content allowlist, or kept to DOMPurify's broad defaults. */
@@ -11,6 +14,8 @@ export interface MarkdownProfile {
   /** Images: loaded directly, or left as inert `.agent-image` placeholders the host loads. */
   images: "direct" | "hosted";
   allowMermaid: boolean;
+  /** `$…$` and `$$…$$` render as maths, as GitHub renders a document. */
+  math: boolean;
   safeLinksOnly: boolean;
 }
 
@@ -43,6 +48,10 @@ export function createMarkdownEngine(profile: MarkdownProfile): MarkdownEngine {
         : highlightFence(code, lang),
   });
 
+  if (profile.math) {
+    markdown.use(math);
+  }
+
   if (profile.images === "hosted") {
     markdown.renderer.rules.image = (tokens, index) => {
       const token = tokens[index];
@@ -53,10 +62,14 @@ export function createMarkdownEngine(profile: MarkdownProfile): MarkdownEngine {
 
   if (profile.safeLinksOnly) {
     markdown.validateLink = isSafeAgentLink;
-    // `hello.ts:42` reads as a `hello.ts:` URI scheme to the link policies here and in DOMPurify, which then
-    // drop the href and leave a dead link. Marking it explicitly relative keeps an authored file link whole.
     const normalize = markdown.normalizeLink.bind(markdown);
-    markdown.normalizeLink = (url) => normalize(isFileLineReference(url) ? `./${url}` : url);
+    markdown.normalizeLink = (url) => {
+      if (DRIVE_PATH.test(url))
+        return normalize(encodeURIComponent(url.slice(0, 2)) + url.slice(2));
+      // A bare name like notes.ts:3 needs a relative href to survive URI scheme filtering.
+      if (!isSafeAgentLink(url) && isFileLineReference(url)) return normalize(`./${url}`);
+      return normalize(url);
+    };
   }
 
   return {
@@ -106,7 +119,7 @@ function renderTaskLists(state: StateCore): void {
 }
 
 export function isSafeAgentLink(url: string): boolean {
-  if (/^https?:\/\//i.test(url) || /^\.?\.?[\\/]/.test(url) || /^[A-Za-z]:[\\/]/.test(url)) {
+  if (/^https?:\/\//i.test(url) || /^\.?\.?[\\/]/.test(url) || DRIVE_PATH.test(url)) {
     return true;
   }
 

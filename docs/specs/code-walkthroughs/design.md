@@ -8,7 +8,8 @@ An agent can publish a **walkthrough**: a guided read of how some code works. It
 pane and opens in an editor tab as one centred column. It starts from the problem and a one-paragraph answer, then
 goes through **stops** in the order the code runs. Each stop shows whole functions from the real files, with the
 dull parts folded, notes under the lines they describe, and a box saying what a followed example looks like after
-that stop. A strip along the bottom lists the stops by name and marks where you are.
+that stop. A **More lines** band above and below a code block shows the next 20 lines of the file on that side. A
+strip along the bottom lists the stops by name and marks where you are.
 
 With a new setting on (off by default), the agent publishes a walkthrough of the code it is about to change, before
 editing it, and updates the same walkthrough afterwards. While it edits, the code blocks show its changes as red and

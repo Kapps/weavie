@@ -154,7 +154,7 @@ public static partial class CoreCommands {
 	/// <summary>Jumps to the latest structured-agent activity and resumes following it.</summary>
 	public const string AgentJumpToLatest = "weavie.agent.jumpToLatest";
 
-	/// <summary>Scrolls the agent pane to the card whose conversation is working while main is idle.</summary>
+	/// <summary>Reveals the named card, the walkthrough request focused in the strip, or the current working card.</summary>
 	public const string AgentJumpToWorking = "weavie.agent.jumpToWorking";
 
 	/// <summary>Collapses or expands one card of the agent pane: a named one, or the one last pressed or focused.</summary>
@@ -172,23 +172,41 @@ public static partial class CoreCommands {
 	/// <summary>Shows a pinned finding's card in the agent pane, opened.</summary>
 	public const string ShowAgentFinding = "weavie.agent.showFinding";
 
-	/// <summary>Selects the next finding in transcript order.</summary>
+	/// <summary>Moves keyboard focus into the current findings card.</summary>
+	public const string FocusAgentFinding = "weavie.agent.focusFinding";
+
+	/// <summary>Plays the focused findings card one word at a time.</summary>
+	public const string PlayAgentFinding = "weavie.agent.playFinding";
+
+	/// <summary>Records that a finding was played without plain sentences, which makes the plain-language tip relevant; the page runs it.</summary>
+	public const string NotePlayWithoutPlainLanguage = "weavie.agent.notePlayWithoutPlainLanguage";
+
+	/// <summary>Turns on <c>agent.findings.plainLanguage</c>, so agents give each finding in plain spoken sentences.</summary>
+	public const string EnablePlainLanguageFindings = "weavie.agent.enablePlainLanguageFindings";
+
+	/// <summary>Shows the next finding of the current findings card.</summary>
 	public const string NextAgentFinding = "weavie.agent.nextFinding";
 
-	/// <summary>Selects the previous finding in transcript order.</summary>
+	/// <summary>Shows the previous finding of the current findings card.</summary>
 	public const string PreviousAgentFinding = "weavie.agent.previousFinding";
 
-	/// <summary>Opens or closes the selected finding's evidence.</summary>
-	public const string ToggleAgentFinding = "weavie.agent.toggleFinding";
+	/// <summary>Plays the latest reply of the focused side conversation, or else the main conversation's latest Results reply, one word at a time.</summary>
+	public const string PlayAgentResults = "weavie.agent.playResults";
 
-	/// <summary>Expand or collapse the subagent roster.</summary>
-	public const string ToggleSubagents = "weavie.agent.toggleSubagents";
+	/// <summary>Expand or collapse activity in a turn.</summary>
+	public const string ToggleTurnWork = "weavie.agent.toggleTurnWork";
+
+	/// <summary>Expand or collapse the session's background tasks and scripts.</summary>
+	public const string ToggleBackgroundWork = "weavie.agent.toggleBackgroundWork";
 
 	/// <summary>Moves focus to the strip of expanded cards above the focused agent's composer.</summary>
 	public const string FocusAgentStrip = "weavie.agent.focusStrip";
 
 	/// <summary>Toggles output for the focused or newest tool call in expanded structured-agent history.</summary>
 	public const string ToggleAgentToolOutput = "weavie.agent.toggleToolOutput";
+
+	/// <summary>Views an agent-pane image in the full-window lightbox.</summary>
+	public const string ViewAgentImage = "weavie.agent.viewImage";
 
 	/// <summary>Toggles the focused or newest Mermaid block in structured-agent output; bound to <c>Alt+M</c>.</summary>
 	public const string ToggleAgentMermaidPreview = "weavie.agent.toggleMermaidPreview";
@@ -213,6 +231,9 @@ public static partial class CoreCommands {
 
 	/// <summary>Collapses or expands the inline reply named by <c>id</c>, else the card last pressed, else the one in view nearest the cursor (web-handled).</summary>
 	public const string ToggleInlineReply = "weavie.agent.toggleInlineReply";
+
+	/// <summary>Focuses the height control for an inline reply in an editor or walkthrough.</summary>
+	public const string ResizeInlineReply = "weavie.agent.resizeInlineReply";
 
 	/// <summary>Opens the follow-up box of the inline reply named by <c>id</c>, else the card last pressed, else the one in view nearest the cursor (web-handled).</summary>
 	public const string ReplyToInlineReply = "weavie.agent.replyToInlineReply";
@@ -241,6 +262,12 @@ public static partial class CoreCommands {
 	/// <summary>Stops the turn the focused or named side conversation is working on.</summary>
 	public const string StopAgentAside = "weavie.agent.stopAside";
 
+	/// <summary>Shows or hides generation details on the focused walkthrough request.</summary>
+	public const string ToggleWalkthroughDetails = "weavie.walkthrough.toggleDetails";
+
+	/// <summary>Retries the focused or named walkthrough request.</summary>
+	public const string RetryWalkthrough = "weavie.walkthrough.retry";
+
 	/// <summary>Moves the focused walkthrough to its next stop.</summary>
 	public const string NextWalkthroughStop = "weavie.walkthrough.nextStop";
 
@@ -258,6 +285,18 @@ public static partial class CoreCommands {
 
 	/// <summary>Opens the agent composer's model picker, or applies a <c>value</c> arg directly.</summary>
 	public const string SelectModel = "weavie.agent.selectModel";
+
+	/// <summary>Command ID: put the active agent session on a saved role, or open the model and role menu.</summary>
+	public const string SelectRole = "weavie.agent.selectRole";
+
+	/// <summary>Command ID: save the active agent session's model and options as a role.</summary>
+	public const string SaveRole = "weavie.agent.saveRole";
+
+	/// <summary>Command ID: return the active agent session to its role's values.</summary>
+	public const string ResetToRole = "weavie.agent.resetToRole";
+
+	/// <summary>Command ID: make new sessions start as the active agent session stands.</summary>
+	public const string MakeDefaultRole = "weavie.agent.makeDefault";
 
 	/// <summary>Opens the agent composer's approval-policy picker, or applies a <c>value</c> arg directly.</summary>
 	public const string SelectApprovalPolicy = "weavie.agent.selectApprovalPolicy";
@@ -502,13 +541,20 @@ public static partial class CoreCommands {
 	/// <summary>Toggles the active image/video tab filling the screen, keeping its rotation; unbound.</summary>
 	public const string ToggleMediaFullscreen = "weavie.editor.toggleMediaFullscreen";
 
-	/// <summary>Increases the editor and terminal font sizes (global plus any set per-surface override); bound to <c>Ctrl+=</c> / <c>⌘=</c>.</summary>
+	/// <summary>Zooms the native window in by one step.</summary>
+	public const string ZoomIn = "weavie.window.zoomIn";
+	/// <summary>Zooms the native window out by one step.</summary>
+	public const string ZoomOut = "weavie.window.zoomOut";
+	/// <summary>Restores the native window to 100% zoom.</summary>
+	public const string ResetZoom = "weavie.window.resetZoom";
+
+	/// <summary>Increases the editor and terminal font sizes.</summary>
 	public const string IncreaseFontSize = "weavie.font.increase";
 
-	/// <summary>Decreases the editor and terminal font sizes (global plus any set per-surface override); bound to <c>Ctrl+-</c> / <c>⌘-</c>.</summary>
+	/// <summary>Decreases the editor and terminal font sizes (global plus any set per-surface override).</summary>
 	public const string DecreaseFontSize = "weavie.font.decrease";
 
-	/// <summary>Resets the editor and terminal font sizes to the default, clearing per-surface overrides; bound to <c>Ctrl+0</c> / <c>⌘0</c>.</summary>
+	/// <summary>Resets the editor and terminal font sizes to the default, clearing per-surface overrides.</summary>
 	public const string ResetFontSize = "weavie.font.reset";
 
 	/// <summary>Installs a color theme from the Open VSX registry (args <c>namespace</c>/<c>name</c>/<c>version</c>).</summary>
@@ -1227,7 +1273,8 @@ public static partial class CoreCommands {
 			Title = "Jump to Working Card",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Scroll the agent pane to the card that is working while the main conversation is idle.",
+			Description = "Jump to the walkthrough request focused in the card strip, or to the working card while the main conversation is idle.",
+			ArgsSchemaJson = """{"rowId":{"type":"string","description":"The transcript card to focus explicitly."}}""",
 			Aliases = ["working card", "running step", "workflow step", "what is running"],
 			When = "agentFocused",
 		});
@@ -1295,10 +1342,10 @@ public static partial class CoreCommands {
 			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"The finding's id\"}}",
 		});
 
-		foreach (var (id, title, description, key, available) in new[] {
-			(PreviousAgentFinding, "Previous Finding", "Close the current finding and open the previous one in the main transcript.", "alt+shift+up", "agentFindingsAvailable"),
-			(NextAgentFinding, "Next Finding", "Close the current finding and open the next one in the main transcript.", "alt+shift+down", "agentFindingsAvailable"),
-			(ToggleAgentFinding, "Toggle Finding Evidence", "Expand or collapse the selected finding in the main transcript.", "alt+shift+enter", "agentFindingExpandable"),
+		// Steps within the current card; bare arrows step only while a findings card has focus.
+		foreach (var (id, title, description, key) in new[] {
+			(PreviousAgentFinding, "Previous Finding", "Show the previous finding of the current findings card.", "left"),
+			(NextAgentFinding, "Next Finding", "Show the next finding of the current findings card.", "right"),
 		}) {
 			registry.Register(new CommandDefinition {
 				Id = id,
@@ -1306,19 +1353,84 @@ public static partial class CoreCommands {
 				Description = description,
 				RunsIn = CommandLocation.Web,
 				Category = "Agent",
-				DefaultKeybindings = [new CommandKeybinding { Key = key }],
-				When = $"agentFocused && !agentAsideFocused && {available}",
+				DefaultKeybindings = [new CommandKeybinding { Key = key, When = "agentFindingCardFocused" }],
+				When = "agentFocused",
 			});
 		}
 
 		registry.Register(new CommandDefinition {
-			Id = ToggleSubagents,
-			Title = "Expand or Collapse Subagents",
+			Id = FocusAgentFinding,
+			Title = "Focus Finding",
+			Description = "Move keyboard focus into the current findings card, where the arrow keys step its findings and Space plays it.",
+			Aliases = ["findings card", "read findings"],
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Show or hide the subagents and background tasks listed above the composer.",
+			DefaultKeybindings = [new CommandKeybinding { Key = "alt+f" }],
+			When = "agentFocused && agentFindingsAvailable",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = NotePlayWithoutPlainLanguage,
+			Title = "Note Play Without Plain Language",
+			Description = "Records that a finding was played without plain sentences, so Weavie can offer the plain-language setting.",
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
+			Category = "Agent",
+			ShowInPalette = false,
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = EnablePlainLanguageFindings,
+			Title = "Give Findings in Plain Language",
+			Description = "Have agents give each finding in a few plain spoken sentences, so Play reads it without code names or symbols. "
+				+ "Applies to sessions started after it.",
+			Aliases = ["plain language findings", "spoken findings", "play findings"],
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
+			Category = "Agent",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = PlayAgentFinding,
+			Title = "Play Finding",
+			Description = "Play the shown finding one word at a time in its card; Space pauses and any other key stops.",
+			Aliases = ["word stream", "speed read", "read aloud"],
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			// On a button inside the card, Space presses the button.
+			DefaultKeybindings = [new CommandKeybinding { Key = "space", When = "agentFindingCardFocused && !agentFindingControlFocused" }],
+			When = "agentFocused && agentFindingsAvailable",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = PlayAgentResults,
+			Title = "Play Results",
+			Description = "Play the agent's latest Results reply one word at a time, its prose only; in a focused side conversation, play that conversation's latest reply. Space pauses and any other key stops.",
+			Aliases = ["word stream", "speed read results", "read the reply", "play btw"],
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			When = "agentFocused",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = ToggleTurnWork,
+			Title = "Expand or Collapse Turn Activity",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Toggle the given turn activity row, or the latest one, including its subagents.",
+			Aliases = ["subagents", "working", "turn steps"],
+			When = "agentTurnWorkAvailable",
+			ArgsSchemaJson = """{"rowId":{"type":"string","description":"Turn activity row to toggle; omit for the latest turn."}}""",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = ToggleBackgroundWork,
+			Title = "Expand or Collapse Background Work",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Show or hide the session’s background tasks and armed scripts.",
 			Aliases = ["background tasks", "running work", "show background work"],
-			When = "agentSubagentsAvailable",
+			When = "agentBackgroundRosterAvailable",
 		});
 
 		registry.Register(new CommandDefinition {
@@ -1342,6 +1454,15 @@ public static partial class CoreCommands {
 			DefaultKeybindings = [new CommandKeybinding { Key = "alt+o" }],
 			When = "agentFocused && agentToolOutputAvailable",
 			ArgsSchemaJson = "{\"outputId\":{\"type\":\"string\",\"description\":\"Visible tool output disclosure to toggle; omit to use the focused or newest one\"}}",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = ViewAgentImage,
+			Title = "View Agent Image",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Open the focused image or the latest displayed agent-pane image in the full-window viewer.",
+			When = "agentFocused",
 		});
 
 		registry.Register(new CommandDefinition {
@@ -1411,6 +1532,15 @@ public static partial class CoreCommands {
 			When = "agentInlineReplies",
 		});
 
+		registry.Register(new CommandDefinition {
+			Id = ResizeInlineReply,
+			Title = "Resize Inline Reply",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Focus the last selected inline reply’s bottom handle to change its height with the up and down arrows.",
+			When = "agentResizableReplyOwned",
+		});
+
 		foreach (var (id, title, description, aliases) in new (string, string, string, string[])[] {
 			(DismissInlineReply, "Dismiss Inline Reply", "Remove", ["close inline reply", "hide inline reply"]),
 			(ToggleInlineReply, "Toggle Inline Reply", "Collapse or expand", ["collapse inline reply", "expand inline reply", "fold inline reply"]),
@@ -1476,6 +1606,24 @@ public static partial class CoreCommands {
 		});
 
 		registry.Register(new CommandDefinition {
+			Id = ToggleWalkthroughDetails,
+			Title = "Toggle Walkthrough Details",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Show or hide the generated prompt and the link to the walkthrough's conversation on the focused request card.",
+			When = "walkthroughRequestFocused",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = RetryWalkthrough,
+			Title = "Retry Walkthrough",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Generate the focused or named walkthrough again after it stopped or finished without publishing.",
+			ArgsSchemaJson = """{"conversationId":{"type":"string","description":"The walkthrough request; omit for the focused card"}}""",
+		});
+
+		registry.Register(new CommandDefinition {
 			Id = NextWalkthroughStop,
 			Title = "Next Walkthrough Stop",
 			RunsIn = CommandLocation.Web,
@@ -1538,6 +1686,53 @@ public static partial class CoreCommands {
 			Aliases = ["select model", "change model", "switch model", "agent model", "model"],
 			When = "agentFocused",
 			ArgsSchemaJson = "{\"value\":{\"type\":\"string\",\"description\":\"Model id to select; omit to open the picker\"}}",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = SelectRole,
+			Title = "Select Agent Role",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Put the active agent session on a saved role: its model and options, for this session only. Opens the "
+				+ "model and role menu, or pass 'value' to apply a role directly. Roles are listed by listWorkflows.",
+			Aliases = ["select role", "change role", "switch role", "agent role", "preset", "agent preset", "role"],
+			When = "agentFocused",
+			ArgsSchemaJson = "{\"value\":{\"type\":\"string\",\"description\":\"Role name to apply; omit to open the menu\"}}",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = SaveRole,
+			Title = "Save Agent Role",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Save the active agent session's model and options as a role for its provider, and put the session on it. "
+				+ "Asks for the name, or pass 'name'; an existing name is replaced only with 'replace' true.",
+			Aliases = ["save role", "save preset", "save as role", "new role", "save model"],
+			When = "agentFocused",
+			ArgsSchemaJson = "{\"name\":{\"type\":\"string\",\"description\":\"Role name: lowercase words joined by hyphens; omit to be asked\"},"
+				+ "\"replace\":{\"type\":\"boolean\",\"description\":\"Replace a role that already has this name\"}}",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = ResetToRole,
+			Title = "Reset Agent to Its Role",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Return the active agent session's model and options to what its role set, undoing changes made since.",
+			Aliases = ["reset role", "reset model", "undo model change", "back to role"],
+			When = "agentFocused",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = MakeDefaultRole,
+			Title = "Make Agent Default",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Make the active agent session's role the one new sessions start on, and its permission mode theirs. "
+				+ "Refused for a session on no role or edited from its role: save it as a role first. Existing sessions keep their own, "
+				+ "and plan mode is never a default.",
+			Aliases = ["make default", "set default model", "default role", "default model", "new sessions start like this"],
+			When = "agentFocused",
 		});
 
 		registry.Register(new CommandDefinition {
@@ -2460,9 +2655,24 @@ public static partial class CoreCommands {
 			Aliases = ["fullscreen image", "fullscreen video", "maximize media", "expand video"],
 		});
 
-		// Font zoom (handlers wired in Core by FontCommands): step every size setting in effect — global font.size
-		// plus any set per-surface override — which the web applies live to the editor and terminal. The familiar
-		// browser-zoom chords; a matched binding preventDefaults, so the chord changes the app font, not page zoom.
+		RegisterZoom(ZoomIn, "Zoom In", "Enlarge the entire window.", ["$mod+=", "$mod+shift+="]);
+		RegisterZoom(ZoomOut, "Zoom Out", "Reduce the entire window.", ["$mod+-"]);
+		RegisterZoom(ResetZoom, "Reset Zoom", "Restore the window to 100% zoom.", ["$mod+0"]);
+
+		void RegisterZoom(string id, string title, string description, string[] keys) =>
+			registry.Register(new CommandDefinition {
+				Id = id,
+				Title = title,
+				Description = description,
+				RunsIn = CommandLocation.Web,
+				Owner = CommandOwner.Client,
+				Category = "View",
+				When = "nativeShell",
+				KeybindingsActiveInModal = true,
+				SharedExecutionLane = "weavie.window.zoom",
+				DefaultKeybindings = [.. keys.Select(key => new CommandKeybinding { Key = key })],
+			});
+
 		registry.Register(new CommandDefinition {
 			Id = IncreaseFontSize,
 			SharedExecutionLane = FontExecutionLane,
@@ -2472,8 +2682,7 @@ public static partial class CoreCommands {
 			Owner = CommandOwner.Client,
 			Category = "View",
 			Description = "Increase the editor and terminal font size by one pixel.",
-			Aliases = ["increase font size", "zoom in", "bigger text", "larger font", "font bigger"],
-			DefaultKeybindings = [new CommandKeybinding { Key = "$mod+=" }, new CommandKeybinding { Key = "$mod+shift+=" }],
+			Aliases = ["increase font size", "bigger text", "larger font", "font bigger"],
 		});
 
 		registry.Register(new CommandDefinition {
@@ -2485,8 +2694,7 @@ public static partial class CoreCommands {
 			Owner = CommandOwner.Client,
 			Category = "View",
 			Description = "Decrease the editor and terminal font size by one pixel.",
-			Aliases = ["decrease font size", "zoom out", "smaller text", "smaller font", "font smaller"],
-			DefaultKeybindings = [new CommandKeybinding { Key = "$mod+-" }],
+			Aliases = ["decrease font size", "smaller text", "smaller font", "font smaller"],
 		});
 
 		registry.Register(new CommandDefinition {
@@ -2498,8 +2706,7 @@ public static partial class CoreCommands {
 			Owner = CommandOwner.Client,
 			Category = "View",
 			Description = "Reset the editor and terminal font size to the default.",
-			Aliases = ["reset font size", "reset zoom", "default font size", "zoom reset"],
-			DefaultKeybindings = [new CommandKeybinding { Key = "$mod+0" }],
+			Aliases = ["reset font size", "default font size"],
 		});
 
 		// Theme verb actions (handlers wired in Core by ThemeCommands); the data-shaped override editors +

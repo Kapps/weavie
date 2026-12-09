@@ -7,14 +7,17 @@ namespace Weavie.Runner;
 
 public sealed partial class BackendManager {
 	private static readonly TimeSpan HealthPollInterval = TimeSpan.FromSeconds(5);
-	private static readonly TimeSpan HealthRequestDeadline = TimeSpan.FromSeconds(3);
+	// Status and drain answer without the worker's message ingress, so they stay short.
+	private static readonly TimeSpan ControlRequestDeadline = TimeSpan.FromSeconds(3);
+	// Above the worker's own 9s ingress probe, so a busy worker answers with what it is doing instead of timing out.
+	private static readonly TimeSpan HealthRequestDeadline = TimeSpan.FromSeconds(10);
 	private static readonly TimeSpan StartupDeadline = TimeSpan.FromMinutes(2);
 
 	// A worker mid-request (e.g. standing up a second session's PTY + IDE-MCP server) can starve the thread
 	// pool for one health-poll interval on a loaded CI runner without actually being stuck — its own message
 	// operations carry a much longer (60s default) deadline and report themselves as merely "busy". Requiring
 	// two consecutive misses before replacing the backend absorbs that one-off scheduling delay while still
-	// catching a genuinely wedged worker on the very next poll, 5s later.
+	// catching a genuinely wedged worker on the very next poll.
 	private const int UnhealthyConfirmationThreshold = 2;
 
 	private readonly CancellationTokenSource _healthCancellation = new();
@@ -93,7 +96,7 @@ public sealed partial class BackendManager {
 
 	internal async Task<WorkerHealth> ProbeHealthAsync(WorkspaceBackend backend, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(backend);
-		using var deadline = HealthDeadline(ct);
+		using var deadline = Deadline(HealthRequestDeadline, ct);
 		try {
 			using var response = await _http.GetAsync(ControlUrl(backend, "health"), deadline.Token).ConfigureAwait(false);
 			string body = await response.Content.ReadAsStringAsync(deadline.Token).ConfigureAwait(false);
@@ -122,9 +125,9 @@ public sealed partial class BackendManager {
 		return true;
 	}
 
-	private static CancellationTokenSource HealthDeadline(CancellationToken ct) {
+	private static CancellationTokenSource Deadline(TimeSpan after, CancellationToken ct) {
 		var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-		deadline.CancelAfter(HealthRequestDeadline);
+		deadline.CancelAfter(after);
 		return deadline;
 	}
 

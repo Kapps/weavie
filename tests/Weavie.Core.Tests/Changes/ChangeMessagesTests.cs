@@ -20,7 +20,7 @@ public sealed class ChangeMessagesTests {
 		fileSystem.WriteAllText("/w/a.txt", "a\nb\n");
 		tracker.RecordChange("/w/a.txt");
 
-		var root = Parse(ChangeMessages.TurnChanges(tracker, "vs main"));
+		var root = Parse(ChangeMessages.TurnChanges(tracker, "vs main", ["/w/a.txt", "/w/a.txt", "/w/untracked.txt"]));
 
 		Assert.Equal("vs main", root.GetProperty("label").GetString()); // names an armed PR/ref review; empty for a plain turn
 		var file = Assert.Single(root.GetProperty("files").EnumerateArray());
@@ -30,43 +30,31 @@ public sealed class ChangeMessagesTests {
 		Assert.Equal(1, file.GetProperty("pendingLines").GetInt32());
 		Assert.Equal(2, file.GetProperty("line").GetInt32()); // the appended line is the navigator's jump target
 		Assert.True(file.GetProperty("currentExists").GetBoolean());
+
+		// One diff per touched path that has a turn, as revisions: no text, however large the file.
+		var diff = Assert.Single(root.GetProperty("diffs").EnumerateArray());
+		Assert.Equal("/w/a.txt", diff.GetProperty("path").GetString());
+		Assert.Equal("a.txt", diff.GetProperty("name").GetString());
+		Assert.Equal(TextRevision.Of("a\n"), diff.GetProperty("acceptedBaselineRevision").GetString()); // faded band origin
+		Assert.Equal(TextRevision.Of("a\n"), diff.GetProperty("baselineRevision").GetString()); // bright band origin
+		Assert.Equal(TextRevision.Of("a\nb\n"), diff.GetProperty("revision").GetString());
+		Assert.Empty(Parse(ChangeMessages.TurnChanges(tracker, "vs main", [])).GetProperty("diffs").EnumerateArray());
 	}
 
 	[Fact]
-	public void TurnDiff_CarriesTheAcceptedReviewCurrentTripleAsRevisions() {
-		var change = new FileChange {
-			Path = "/w/dir/a.cs",
-			AcceptedBaselineText = "anchor",
-			AcceptedBaselineExists = true,
-			BaselineText = "before",
-			BaselineExists = false,
-			CurrentText = "after",
-			CurrentExists = true,
-		};
+	public void TurnChanges_DiffOfAnAbsentBaseline_HasNoRevision() {
+		var fileSystem = new InMemoryFileSystem();
+		var tracker = new SessionChangeTracker(fileSystem, NoopFileActivitySink.Instance, "/w", _ => true);
+		tracker.CaptureBaseline("/w/new.txt");
+		fileSystem.WriteAllText("/w/new.txt", new string('x', 1024 * 1024));
+		tracker.RecordChange("/w/new.txt");
 
-		var root = Parse(ChangeMessages.TurnDiff(change));
+		string message = ChangeMessages.TurnChanges(tracker, string.Empty, ["/w/new.txt"]);
 
-		Assert.Equal("/w/dir/a.cs", root.GetProperty("path").GetString());
-		Assert.Equal("a.cs", root.GetProperty("name").GetString());
-		Assert.Equal(TextRevision.Of("anchor"), root.GetProperty("acceptedBaselineRevision").GetString()); // faded band origin
-																										   // An absent baseline has no revision, so it can never compare equal to an existing empty file.
-		Assert.Equal(JsonValueKind.Null, root.GetProperty("baselineRevision").ValueKind);                 // bright band origin
-		Assert.Equal(TextRevision.Of("after"), root.GetProperty("revision").GetString());
-	}
-
-	[Fact]
-	public void TurnDiff_OfAMegabyteFile_CarriesNoText() {
-		string text = new('x', 1024 * 1024);
-		var change = new FileChange {
-			Path = "/w/big.txt",
-			AcceptedBaselineText = text,
-			BaselineText = text + "y",
-			CurrentText = text + "z",
-			BaselineExists = true,
-			CurrentExists = true,
-		};
-
-		Assert.True(ChangeMessages.TurnDiff(change).Length < 1024);
+		// An absent baseline has no revision, so it can never compare equal to an existing empty file.
+		var diff = Assert.Single(Parse(message).GetProperty("diffs").EnumerateArray());
+		Assert.Equal(JsonValueKind.Null, diff.GetProperty("baselineRevision").ValueKind);
+		Assert.True(message.Length < 1024);
 	}
 
 	[Fact]

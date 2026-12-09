@@ -13,8 +13,8 @@ import {
   requestResolutions,
 } from "./AgentPaneMessageFormat";
 import type { AgentActivityStep, AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import { AgentWorkflowExtents, isWorkflowPrompt } from "./AgentWorkflowExtents";
 import { planIdentity } from "./agent-plan";
-import type { CardPresses } from "./card-presses";
 import { originHeading } from "./turn-origin";
 
 export interface AgentTranscriptProjection {
@@ -25,7 +25,8 @@ export interface AgentTranscriptProjection {
 export function projectAgentTranscript(
   messages: readonly AgentPaneUpdate[],
   cards: ReadonlyMap<AgentPaneUpdate, AgentTranscriptEntry>,
-  presses: CardPresses,
+  /** Whether a thought or agent message ends a group of work, so an opened work line reads in order. */
+  workInOrder: boolean,
 ): AgentTranscriptProjection {
   const resolved = requestResolutions(messages);
   // A reply card's last state; its row may come before its prompt's, which can wait in the queue.
@@ -45,16 +46,19 @@ export function projectAgentTranscript(
   const entries: AgentTranscriptEntry[] = [];
   const segments = new AgentActivitySegments();
   const knownTurns = new Set<string>();
-  const blocks = new AgentPaneBlocks(presses);
-  let activeTurn = "startup";
+  const blocks = new AgentPaneBlocks();
+  const rail = new AgentWorkflowExtents(messages);
+  let activeTurn: string | undefined;
   let previousWasUserInput = false;
+  let inSteer = false;
   let sequence = 0;
   let previousThreadId: string | null | undefined;
   let previousTurnId: string | null | undefined;
   let previousTurnKey: string | null = null;
   let hasPreviousTurn = false;
 
-  for (const source of messages) {
+  let span: string | null = null;
+  const walk = (source: AgentPaneUpdate): void => {
     const message = isAgentPaneDelta(source)
       ? {
           ...source,
@@ -62,13 +66,25 @@ export function projectAgentTranscript(
           type: source.type === "agent-message-delta" ? "item-completed" : "item-started",
         }
       : source;
-    if (message.type === "reply-card") continue;
+    // The run's own rows are reached before the message, outside every span.
+    const reached = rail.enter(message, sequence);
+    if (reached.length > 0) {
+      segments.boundary();
+      entries.push(...reached);
+      sequence += 1;
+    }
+    // Work in a new span is a group of its own, so a group never holds two stages' work.
+    if (rail.span !== span) segments.boundary();
+    span = rail.span;
+    rail.heard(message);
+    if (message.type === "reply-card" || rail.claims(message)) return;
     const card = cards.get(message);
-    if (card?.kind === "subagent") continue;
+    if (card?.kind === "subagent") return;
     if (card !== undefined) {
+      rail.own(card);
       entries.push(card);
       sequence += 1;
-      continue;
+      return;
     }
     const turnKey: string | null =
       hasPreviousTurn && message.threadId === previousThreadId && message.turnId === previousTurnId
@@ -84,25 +100,50 @@ export function projectAgentTranscript(
       ((message.type === "user-image" || message.type === "user-selection") &&
         !previousWasUserInput &&
         startsUnknownTurn);
+    // A steer is its text row and the attachments after it, or attachments alone once the turn has replied.
+    inSteer =
+      isUserInput(message) &&
+      (message.type === "user-steer" ||
+        (previousWasUserInput
+          ? inSteer
+          : !startsTurn && !startsUnknownTurn && isAttachment(message)));
     previousWasUserInput = isUserInput(message);
     if (turnKey !== null && message.type !== "turn-started") {
       knownTurns.add(turnKey);
     }
 
+    if (
+      (message.type === "user-message" || message.type === "user-command") &&
+      message.origin?.kind !== "session"
+    )
+      blocks.boundary();
+    else if (message.type === "user-steer") blocks.steer();
+    // A run's own turn is its stage's row, never a prompt; its work still starts a group of its own.
+    if (isWorkflowPrompt(message)) {
+      segments.boundary();
+      activeTurn = message.turnId ?? `turn-${sequence}`;
+      return;
+    }
     const shown = blocks.take(message, sequence);
     if (shown !== null) {
+      for (const row of shown) rail.own(row);
       entries.push(...shown);
       sequence += 1;
-      continue;
+      return;
     }
 
     // Work after the user speaks or the turn ends is a group of its own.
     if (isUserInput(message) || message.type === "turn-completed") segments.boundary();
+    if (message.type === "turn-started" && message.turnId) activeTurn = message.turnId;
     const durable = durableEntry(message, resolved, reportedTurnErrors, sequence);
     if (durable !== null) {
+      rail.own(durable);
+      if (workInOrder && (durable.kind === "thought" || durable.tone === "assistant"))
+        segments.boundary();
       if (startsTurn) {
         durable.turnStart = true;
       }
+      if (inSteer) durable.steer = true;
       const state =
         durable.submissionId === undefined ? undefined : replyCards.get(durable.submissionId);
       if (
@@ -110,19 +151,24 @@ export function projectAgentTranscript(
         (state === "collapsed" || state === "dismissed")
       )
         durable.replyCard = state;
-      entries.push(durable);
       if (message.type === "user-message" || message.type === "user-command") {
-        activeTurn = message.turnId ?? `turn-${sequence}`;
+        activeTurn = message.turnId ?? durable.id;
       }
+      // Unscoped requests keep the turn they arrived in when pending rows move to the end.
+      durable.turnId ??= activeTurn;
+      entries.push(durable);
       sequence += 1;
-      continue;
+      return;
     }
 
     if (!isAgentActivity(message)) {
-      continue;
+      return;
     }
 
-    const segment = segments.add(message, activeTurn);
+    const turn = activeTurn ?? "startup";
+    const known = segments.find(message, turn);
+    const segment = segments.add(message, turn);
+    if (known === undefined) rail.own(segment.entry);
     // A new step puts its group after every entry that preceded the step.
     if (segment.projection.starts(message) && entries.at(-1) !== segment.entry) {
       const at = entries.lastIndexOf(segment.entry);
@@ -130,13 +176,23 @@ export function projectAgentTranscript(
       entries.push(segment.entry);
     }
     segments.upsert(segment, message);
+  };
+  for (const source of messages) {
+    walk(source);
+    const closed = rail.after(source, sequence);
+    if (closed.length > 0) {
+      segments.boundary();
+      entries.push(...closed);
+      sequence += 1;
+    }
   }
-
   for (const { entry, projection } of segments.groups.values()) {
     Object.assign(entry, projection.summary(), { detailCount: projection.count });
   }
 
-  return { segments, entries: collapseEditLocations(entries) };
+  const projected = collapseEditLocations(entries);
+  rail.finish(projected);
+  return { segments, entries: projected };
 }
 
 function durableEntry(
@@ -243,6 +299,7 @@ function planEntry(
     detailCount: 0,
     details: [],
     id: paneItemIdentity(message) ?? `plan-${sequence}`,
+    turnId: message.turnId ?? undefined,
     turnKey: paneTurnIdentity(message) ?? undefined,
     kind: "plan",
     label: "Plan",
@@ -288,8 +345,14 @@ function collapseEditLocations(entries: AgentTranscriptEntry[]): AgentTranscript
   const output: AgentTranscriptEntry[] = [];
   let edits: AgentTranscriptEntry[] = [];
   for (const entry of entries) {
-    if (isEditLocation(entry)) {
+    // A run of edits groups only within one workflow stage's span, so the group keeps that stage.
+    if (isEditLocation(entry) && (edits.length === 0 || edits[0]!.visit === entry.visit)) {
       edits.push(entry);
+      continue;
+    }
+    if (isEditLocation(entry)) {
+      flushEdits(output, edits);
+      edits = [entry];
       continue;
     }
 
@@ -317,7 +380,9 @@ function flushEdits(output: AgentTranscriptEntry[], edits: AgentTranscriptEntry[
     detailCount: edits.length,
     details: edits.map((entry) => editStep(entry)),
     id: `edits-${edits[0]?.id ?? "empty"}`,
+    turnId: edits[0]?.turnId,
     turnKey: edits[0]?.turnKey,
+    ...(edits[0]!.visit === undefined ? {} : { visit: edits[0]!.visit }),
     kind: "activity",
     label: "Edits",
     status: null,
@@ -348,6 +413,10 @@ function isUserInput(message: AgentPaneUpdate): boolean {
     message.type === "user-image" ||
     message.type === "user-selection"
   );
+}
+
+function isAttachment(message: AgentPaneUpdate): boolean {
+  return message.type === "user-image" || message.type === "user-selection";
 }
 
 function isEditLocation(entry: AgentTranscriptEntry): boolean {

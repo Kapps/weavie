@@ -38,7 +38,7 @@ public sealed partial class HostCore {
 	}
 
 	// The one rule for a workflow's roles in sessions of the provider described by info.
-	private WorkflowRoleResolver RoleResolver(AgentProviderInfo info) => new(_workflowRoles, info, _agentModels);
+	private WorkflowRoleResolver RoleResolver(AgentProviderInfo info) => new(_workflowRoles, info, _agentConsultation);
 
 	private AgentProviderInfo RequireProvider(string providerId) => WeavieWorkflows.RequireProvider(_agentProviders, providerId);
 
@@ -48,28 +48,61 @@ public sealed partial class HostCore {
 		return Task.Run(() => WorkflowStartOptions.From(WeavieWorkflows.Catalog(launch.Root), configured, roles), ct);
 	}
 
+	// Every role a workflow asks for as the composer shows it: what fills it, why that can't be used, and whether an
+	// agent of another provider could fill it.
+	private static IReadOnlyList<WorkflowRoleWire> RoleWires(WorkflowStartOption option, WorkflowRoleResolver resolver, IReadOnlyList<AgentRosterEntry> roster, string? elsewhere) {
+		var definition = option.Entry.Definition!;
+		return [.. definition.Roles.Select(role => {
+			var gap = option.Roles!.Unfilled.FirstOrDefault(candidate => candidate.Role == role);
+			var agent = gap is null ? option.Roles.Agents.First(filled => filled.Name == role) : gap.Saved?.For(role);
+			return new WorkflowRoleWire(
+				role,
+				agent is null ? null : new RoleAgentWire(agent.Provider, agent.Model!, agent.Options, Summary(agent, roster)),
+				gap?.Problem,
+				elsewhere is null ? null : resolver.Immovable(definition, role, elsewhere));
+		})];
+	}
+
+	// A filled role in one line: its model, where it runs when that isn't the session's provider, and its options.
+	private static string Summary(WorkflowAgent agent, IReadOnlyList<AgentRosterEntry> roster) {
+		// A provider removed since the role was saved has only its id left to show.
+		var entry = roster.FirstOrDefault(candidate => candidate.Provider.Id == agent.Provider);
+		string model = entry?.Models?.Models.FirstOrDefault(option => option.Id == agent.Model)?.Label ?? agent.Model!;
+		return string.Join(" · ", [
+			model, .. entry == roster[0] ? Array.Empty<string>() : [entry?.Provider.Name ?? agent.Provider],
+			.. agent.Options.Select(option => $"{option.Key} {option.Value}"),
+		]);
+	}
+
 	private async Task<WorkflowStartCatalog> WorkflowStartCatalogAsync(WorkflowStartTarget target, CancellationToken ct) {
 		var launch = await LaunchAsync(target.SourceId, target.Repo, ct).ConfigureAwait(false);
 		var options = await WorkflowStartOptionsAsync(launch, target.ProviderId, ct).ConfigureAwait(false);
+		var resolver = RoleResolver(RequireProvider(target.ProviderId));
+		// The session's provider first, then every other.
+		IReadOnlyList<AgentRosterEntry> roster = [.. _agentConsultation.Roster().OrderBy(entry => entry.Provider.Id != target.ProviderId)];
+		IReadOnlyList<RoleProviderWire> providers = [.. roster
+			.Where(entry => entry == roster[0] || entry.Unconsultable is null)
+			.Select(entry => new RoleProviderWire(entry.Provider.Id, entry.Provider.Name))];
+		string? elsewhere = providers.Skip(1).FirstOrDefault()?.Id;
 		return new(
 			[.. options.Offered.Select(option => new WorkflowOptionWire(
 				option.Entry.Id,
 				option.Entry.Definition?.Description ?? "",
 				option.Problem,
-				option.Problem is null
-					? [.. option.Roles!.Unfilled.Select(gap => new WorkflowRoleNeedWire(
-						gap.Role, gap.MissingModel is { } missing ? WorkflowAgentControls.Stale(missing) : null))]
-					: []))],
+				option.Problem is null ? RoleWires(option, resolver, roster, elsewhere) : []))],
+			providers,
 			options.Default,
-			options.DefaultProblem);
+			options.DefaultProblem,
+			AutomaticInferenceEnabled());
 	}
 
 	private async Task<WorkflowSuggestionResult> SuggestWorkflowAsync(WorkflowSuggestionRequest request, CancellationToken ct) {
+		if (!request.UserInitiated && !AutomaticInferenceEnabled()) return new(false, null, null);
 		var launch = await LaunchAsync(request.SourceId, request.Repo, ct).ConfigureAwait(false);
 		string root = launch.Root;
 		var options = await WorkflowStartOptionsAsync(launch, request.ProviderId, ct).ConfigureAwait(false);
 		var suggestion = await new WorkflowSuggester(_decisions, _decisionHistory, Log)
-			.SuggestAsync(options.Startable, request.Prompt, root, _settings.RequireNumber(WorkflowSettings.DecisionConfidence),
+			.SuggestAsync(options.Startable, request.Prompt, root, _settings.RequireNumber(WorkflowSettings.SuggestionConfidence),
 				request.UserInitiated ? InferenceInvocationOrigin.UserInitiated : InferenceInvocationOrigin.Automatic, ct)
 			.ConfigureAwait(false);
 		return Reply(suggestion, static (applies, workflow, error) => new WorkflowSuggestionResult(applies, workflow, error));
@@ -94,13 +127,28 @@ public sealed partial class HostCore {
 			: new([], entry?.Error ?? $"{info.Name} offers no model to choose.");
 	}
 
+	// The roles a new session of one provider can start on, labelled by the provider's models once those are listed.
+	private async Task<SessionRolesReply> SessionRolesAsync(SessionRolesRequest request, CancellationToken ct) {
+		var info = RequireProvider(request.ProviderId);
+		// A terminal agent chooses its model in its own terminal, so a role can't apply to it.
+		if (!info.Capabilities.HasFlag(AgentProviderCapabilities.StructuredPane)) return new([], null);
+		var entry = await _agentModels.SettledAsync(info.Id, ct).ConfigureAwait(false);
+		IReadOnlyList<AgentControlAxis> axes = entry is { Status: AgentModelStatus.Ready, Models: var models }
+			? [new AgentControlAxis { Id = "model", Label = "Model", Category = "model", Kind = "select", Value = "", ValueLabel = "", Options = models }]
+			: [];
+		string? role = _agentDefaults.DefaultRole(info.Id);
+		return new(
+			AgentRoleCatalog.For(info.Id, _workflowRoles, axes, id => _agentProviders.FindInfo(id)?.Name ?? id),
+			_agentDefaults.Role(info.Id, role) is null ? null : role);
+	}
+
 	private async Task<RoleSuggestionResult> SuggestRoleAsync(RoleSuggestionRequest request, CancellationToken ct) {
 		string root = (await LaunchAsync(request.SourceId, request.Repo, ct).ConfigureAwait(false)).Root;
 		var resolver = RoleResolver(RequireProvider(request.ProviderId));
 		var definition = await Task.Run(() => WeavieWorkflows.Catalog(root).Winner(request.Workflow)?.Definition, ct).ConfigureAwait(false);
 		var read = definition is null ? null : resolver.Read(definition);
 		// Only a role with nothing saved is suggested; a saved model that has gone is the user's to replace.
-		if (read is not { Refusal: null } || read.Unfilled.FirstOrDefault(gap => gap.Role == request.Role) is not { MissingModel: null }) {
+		if (read is not { Refusal: null } || read.Unfilled.FirstOrDefault(gap => gap.Role == request.Role) is not { Saved: null }) {
 			return new(false, null, null);
 		}
 		var suggestion = await new WorkflowSuggester(_decisions, _decisionHistory, Log).SuggestRoleAsync(
@@ -113,15 +161,31 @@ public sealed partial class HostCore {
 
 	internal sealed record WorkflowSuggestionRequest(string? SourceId, string? Repo, string ProviderId, string Prompt, bool UserInitiated);
 
-	internal sealed record WorkflowRoleNeedWire(string Role, string? Problem);
+	/// <summary>What fills a role: the agent's ids and the one line that names it.</summary>
+	internal sealed record RoleAgentWire(string Provider, string Model, IReadOnlyDictionary<string, string> Options, string Summary);
 
-	internal sealed record WorkflowOptionWire(string Id, string Description, string? Error, IReadOnlyList<WorkflowRoleNeedWire> Roles);
+	/// <summary>
+	/// A role a workflow asks for: its saved agent (null for none), why that can't be used (null when it can, or none
+	/// is saved), and why no other provider's agent can fill it (null when one can).
+	/// </summary>
+	internal sealed record WorkflowRoleWire(string Role, RoleAgentWire? Agent, string? Problem, string? Immovable);
 
-	internal sealed record WorkflowStartCatalog(IReadOnlyList<WorkflowOptionWire> Workflows, string? Default, string? DefaultProblem);
+	internal sealed record RoleProviderWire(string Id, string Name);
+
+	internal sealed record WorkflowOptionWire(string Id, string Description, string? Error, IReadOnlyList<WorkflowRoleWire> Roles);
+
+	/// <summary><c>Providers</c> are those a role's agent can be on: the session's first.</summary>
+	internal sealed record WorkflowStartCatalog(
+		IReadOnlyList<WorkflowOptionWire> Workflows, IReadOnlyList<RoleProviderWire> Providers, string? Default, string? DefaultProblem, bool AutomaticSuggestions);
 
 	internal sealed record WorkflowSuggestionResult(bool Applies, string? Workflow, string? Error);
 
 	internal sealed record RoleControlsRequest(string ProviderId, string Model);
+
+	internal sealed record SessionRolesRequest(string ProviderId);
+
+	/// <summary>A provider's roles and which of them new sessions start on.</summary>
+	internal sealed record SessionRolesReply(IReadOnlyList<AgentRoleEntry> Roles, string? Default);
 
 	internal sealed record RoleSuggestionRequest(string? SourceId, string? Repo, string ProviderId, string Workflow, string Role);
 

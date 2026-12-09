@@ -170,28 +170,6 @@ internal sealed partial class AcpConversation {
 		if (requiresInput) Observe(new AgentInputResolved(RequiresUserInput: true));
 	}
 
-	private JsonObject SessionParameters() => AcpContent.Session(Path.GetFullPath(_context.Workspace), McpServers());
-
-	private JsonArray McpServers() {
-		if (_features.HttpMcp) {
-			return new JsonArray(new JsonObject {
-				["type"] = "http",
-				["name"] = "weavie",
-				["url"] = _context.Registry.StreamableHttpUrl,
-				["headers"] = new JsonArray(NameValue("Authorization", "Bearer " + _binding.Tools.Credential.Token)),
-			});
-		}
-		return new JsonArray(new JsonObject {
-			["type"] = "stdio",
-			["name"] = "weavie",
-			["command"] = McpProxyBinary.PathIn(AppContext.BaseDirectory),
-			["args"] = new JsonArray(),
-			["env"] = new JsonArray(
-				NameValue("WEAVIE_MCP_URL", _context.Registry.StreamableHttpUrl),
-				NameValue("WEAVIE_MCP_TOKEN", _binding.Tools.Credential.Token)),
-		});
-	}
-
-	private static JsonObject NameValue(string name, string value) => new() { ["name"] = name, ["value"] = value };
-
+	private JsonObject SessionParameters() => AcpContent.Session(Path.GetFullPath(_context.Workspace),
+		AcpContent.RegistryServers(_features.HttpMcp, _context.Registry.StreamableHttpUrl, _binding.Tools.Credential.Token));
 }

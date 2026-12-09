@@ -203,9 +203,14 @@ sessions show the context circle alone until it exposes structured data.
 ### Replies
 
 An agent message the agent stopped on is a reply; one it wrote before going on to more work is a progress note.
-The conversation marks a reply `Final` on its completed row. The pane shows every agent message; with
-`agent.progressDisplay` `latest` it keeps the first message after a user message, the latest one and every
-final one, and folds the rest of a turn into its one "Earlier updates" disclosure. Three things mark a stop:
+The conversation marks a reply `Final` on its completed row. With `agent.progressDisplay` `folded` (the default)
+the pane folds each turn's work behind one line: its tool calls, thoughts, progress notes and settled approvals.
+The line sits above the first reply or pending request after that work; with none, it is a running turn's last
+row and stays by the work of a stopped one. It counts the work, names the latest step while the turn runs, and
+opens to show it in order. A turn still shows what the user sent, blocks, cards, notices, questions, pending
+requests, every final reply, the reply being written until work follows it, and the first thought and first
+reply after a steer (Claude can answer a steer in a thought alone). `all` shows every row. Four things mark a
+stop:
 
 - The end of a prompt turn and the start of the next, for every agent: the last agent message before each is
   final.
@@ -213,6 +218,10 @@ final one, and folds the rest of a turn into its one "Earlier updates" disclosur
   the cycle: `human`, or `task-notification` for a background wake-up). The last agent message since the
   previous stop is final, inside an open turn and after it.
 - Codex's adapter tags every `agent_message_chunk` with `_meta.jetbrains.air.phase`; `final_answer` is final.
+- A message with no phase tag, followed by a thought or message with another `messageId` and no tool call
+  between, ended a model response and is final. A stop hook that blocks (as `/goal` does) sends Claude back to
+  work with no cycle end, so this is that stop's only trace. A response after a blocked stop that starts with a
+  tool call leaves none, and the message before it stays a progress note.
 
 A message whose row already completed, because a tool call followed it, is marked by publishing that row again.
 

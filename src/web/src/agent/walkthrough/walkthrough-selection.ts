@@ -1,9 +1,14 @@
 import { onCleanup } from "solid-js";
 import type { ClientSession } from "../../bridge";
+import { CommandIds } from "../../commands/types";
 import { watchDomSelectionGestures } from "../../editor/selection-gestures";
 import { asideRefusal } from "../agent-controls-store";
 import { conversationSelections } from "../composer-store";
-import { createSelectionActions, type SelectionActions } from "../selection-actions";
+import {
+  createSelectionActions,
+  type SelectionActions,
+  type SelectionPoint,
+} from "../selection-actions";
 import { type AskPlace, askFrom } from "./walkthrough-ask";
 
 /** Selecting text in a walkthrough offers the selection actions; Send asks about it where it was selected. */
@@ -12,20 +17,14 @@ export function createWalkthroughSelection(
   placed: (place: string, quote: string | null) => AskPlace,
 ): {
   actions: SelectionActions;
-  offer: (
-    place: string,
-    text: string,
-    quote: string | null,
-    point: { x: number; y: number },
-  ) => void;
+  offer: (place: string, text: string, quote: string | null, point: SelectionPoint) => void;
   /** Offers prose selections inside `root`; the returned function stops. */
   listen: (root: HTMLElement) => () => void;
 } {
   // A question is a /btw, so an agent without one can't take it.
   const actions = createSelectionActions(
-    document.body,
     conversationSelections(session, undefined),
-    () => asideRefusal(session),
+    () => asideRefusal(session, CommandIds.askAgentAside),
     () => {},
   );
   onCleanup(actions.dispose);
@@ -33,7 +32,7 @@ export function createWalkthroughSelection(
     place: string,
     text: string,
     quote: string | null,
-    point: { x: number; y: number },
+    point: SelectionPoint,
   ): void => {
     const at = placed(place, quote);
     actions.show({ label: at.label, text }, point, askFrom(session, at));
@@ -47,7 +46,11 @@ export function createWalkthroughSelection(
         const host = element(range.endContainer)?.closest<HTMLElement>("[data-place]");
         if (host == null) return;
         const box = [...range.getClientRects()].at(-1) ?? range.getBoundingClientRect();
-        offer(host.dataset.place!, text, null, { x: box.right, y: box.bottom });
+        offer(host.dataset.place!, text, null, {
+          x: box.right,
+          y: box.bottom,
+          source: range.endContainer,
+        });
       },
       () => {},
     );

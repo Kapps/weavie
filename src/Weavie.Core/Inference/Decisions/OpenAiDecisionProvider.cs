@@ -30,12 +30,7 @@ public sealed class OpenAiDecisionProvider : VendorDecisionProvider {
 	private InferenceProviderResult Read(OpenAiDecisionResponse response, string? requestId) {
 		string model = response.Model ?? Model;
 		var usage = response.Usage is { } reported
-			? new InferenceUsage {
-				InputTokens = reported.InputTokens,
-				CachedInputTokens = reported.InputTokensDetails?.CachedTokens ?? 0,
-				CachedWriteTokens = 0,
-				OutputTokens = reported.OutputTokens,
-			}
+			? InferenceUsage.Inclusive(reported.InputTokens, reported.OutputTokens, reported.InputTokensDetails?.CachedTokens)
 			: null;
 		var answer = response.Answers?.FirstOrDefault(candidate => candidate.Name == Question);
 		if (answer?.Type == "refusal") {

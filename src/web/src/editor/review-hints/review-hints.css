@@ -1,5 +1,5 @@
-/* Inline review hints (review-hint-controller.tsx): a severity badge in the glyph margin, a wash across the line,
-   a pill after its end, and the popover below it. A hint whose line was edited since capture fades. */
+/* Inline review hints (review-hint-controller.tsx): a wash across the line, a pill after its end, and the popover
+   below it. A hint whose line was edited since capture fades. */
 .weavie-hint-bug {
   --sev: var(--bad);
 }
@@ -18,27 +18,6 @@
 
 .weavie-hint-line.weavie-hint-changed {
   background: color-mix(in srgb, var(--sev) 6%, transparent);
-}
-
-.weavie-hint-mark {
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-
-.weavie-hint-mark::before {
-  content: "i";
-  width: var(--font-chrome-line);
-  height: var(--font-chrome-line);
-  border-radius: 50%;
-  background: var(--sev);
-  color: var(--bg);
-  font: var(--font-chrome-badge);
-  text-align: center;
-}
-
-.weavie-hint-mark.weavie-hint-bug::before {
-  content: "!";
 }
 
 /* A line's pills in the shared line-end row; they shrink and ellipsize, never pushing other items away. */
@@ -79,7 +58,6 @@
   font: var(--font-chrome-mono);
 }
 
-.weavie-hint-mark.weavie-hint-changed,
 .weavie-hint-pill.weavie-hint-changed {
   opacity: 0.5;
 }

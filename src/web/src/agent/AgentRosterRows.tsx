@@ -5,9 +5,10 @@ import { liveKeyHint } from "../commands/keys-live";
 import { runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import type { ScriptListItem } from "../messaging/protocol-types";
+import { cardOf } from "./AgentPaneBlocks";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { type AgentBackgroundItem, backgroundRunning } from "./agent-background-store";
-import { cardOf, openCard, openCardTitle, ownCardOnFocus } from "./agent-cards";
+import { openCard, openCardTitle, ownCardOnFocus } from "./agent-cards";
 import { scriptLive } from "./agent-scripts-store";
 import { backgroundElapsed } from "./background-format";
 import { scheduleText } from "./script-format";
@@ -69,6 +70,7 @@ export function SubagentRow(props: {
     session: props.session,
     card: cardOf(props.entry)!,
     toggle: null,
+    play: null,
   }));
   return (
     <article
@@ -83,7 +85,7 @@ export function SubagentRow(props: {
           class="ui-row agent-subagent-select"
           aria-label={info().name}
           title={openCardTitle()}
-          onClick={() => void openCard(cardOf(props.entry)!)}
+          onClick={() => void openCard(props.session, cardOf(props.entry)!)}
         >
           <span class="agent-subagent-name">
             {info().name}
@@ -164,7 +166,12 @@ export function ScriptRow(props: { script: ScriptListItem }): JSX.Element {
         title={`Open Script${liveKeyHint(CommandIds.openScript)}`}
         onClick={() => void runCommandWithFeedback(CommandIds.openScript, { id: props.script.id })}
       >
-        <span class="agent-subagent-name">{props.script.name}</span>
+        <span class="agent-subagent-name">
+          {props.script.name}
+          <Show when={props.script.library !== props.script.name && props.script.library}>
+            {(entry) => <span class="agent-roster-via"> · {entry()}</span>}
+          </Show>
+        </span>
         <RosterStatus state={props.script.state} note={scheduleText(props.script.everySeconds)} />
       </button>
       <RosterStop

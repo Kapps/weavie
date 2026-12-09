@@ -64,7 +64,7 @@ public static partial class WorkflowSchema {
 		var ask = new TextShape(
 			"Ask about observable criteria, one concern per question. A model has no tools or conversation history: it sees "
 			+ "this text with referenced values, the current text of explicitly referenced files inputs/outputs, stage output values, "
-			+ "and the completion summary with user feedback. Literal/composed paths, unreferenced files, URLs and document links "
+			+ "and the completion summary with user feedback; an if, asked before its stage runs, sees no outputs or summary. Literal/composed paths, unreferenced files, URLs and document links "
 			+ "supply no contents. Any unreadable referenced file asks the user without calling the model.");
 		var by = new EnumShape("Who answers: model (default; a low-confidence, refused, or failed answer goes to the user) or user.", ["model", "user"]);
 		var confidence = new WorkflowField("confidence", new NumberShape("Minimum confidence to route automatically; model decisions only. Omit to use workflow.decisionConfidence.", 0, 1), false);
@@ -72,7 +72,7 @@ public static partial class WorkflowSchema {
 			new TextShape("A sibling's id, or done."),
 			new ObjectShape("A described answer.", [
 				new("then", new TextShape("A sibling's id, or done."), true),
-				new("description", new TextShape("Plain-text criteria distinguishing this answer; recommended for model decisions."), false),
+				new("description", new TextShape("Plain-text criteria that make this the answer. A model decision sees only labels and descriptions, so describe every choice unless the labels are yes and no."), false),
 			]));
 		var condition = new TextOrObjectShape(
 			"Run the stage only if the answer is yes; on no it is skipped and the run moves to the following stage. "
@@ -120,6 +120,10 @@ public static partial class WorkflowSchema {
 				NamePattern(), nameHint, new EnumShape("The value's type.", inputTypes)), false),
 			new("agents", new MapShape("Agents steps refer to by name.", IdPattern(), idHint, agent), false),
 			new("stages", new ListShape("The stages, run in order unless a stage's then says otherwise.", StageRef), true),
+			new("summary", new FlagOrTextShape(
+				"The closing summary the agent gives in the session's conversation once the run finishes; not when it fails or is "
+				+ "cancelled. Omit or true for the default request, false for none, or text to ask in your own words; text may "
+				+ "reference only {{run.prompt}}, {{run.documents}}, and {{inputs.name}}."), false),
 		]);
 	}
 

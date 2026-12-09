@@ -220,6 +220,7 @@ test("the filter hides a kind, adds resolved threads, and is remembered; Dismiss
   await expect(page.locator(".weavie-hint-pill")).toHaveCount(0);
 
   await filter("Hints");
+  await expect(position(page)).toHaveText("4");
   await filter("Resolved and outdated");
   await expect(position(page)).toHaveText("3");
   await runCommand(page, "Previous Comment or Hint");

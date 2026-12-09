@@ -17,13 +17,14 @@ import { type CodeBand, createCodeView } from "../../editor/code-view";
 import { settledContentVersion } from "../../editor/content-version";
 import { diffLines, type LineChanges, mapFirstLine, mapLine } from "../../editor/line-anchor";
 import { monaco } from "../../editor/monaco-setup";
+import { MORE_LINES_LABEL, moreLinesTitle } from "../../editor/more-lines";
 import { DiffComputer } from "../../editor/review/diff-computer";
 import { computeDiffMarkers, type DiffMarkers } from "../../editor/review/diff-markers";
 import { createDiffPaint } from "../../editor/review/diff-zones";
 import { selectionExcerpt, selectionQuote } from "../../editor/selection-excerpt";
 import { watchSelectionGestures } from "../../editor/selection-gestures";
 import { createZoneCards, type ZoneCard } from "../../editor/zone-cards";
-import type { SelectionActions } from "../selection-actions";
+import type { SelectionActions, SelectionPoint } from "../selection-actions";
 
 const HIDDEN_AREAS_SOURCE = "weavie.walkthrough";
 
@@ -38,6 +39,14 @@ export interface QuestionCard {
 type LineCard =
   | { kind: "note"; key: string; line: number; text: string; was: string | null; indent: number }
   | ({ kind: "question" } & QuestionCard);
+
+/** Lines shown outside a block's own, above and below it. */
+export interface MoreLines {
+  above: number;
+  below: number;
+}
+
+export const NO_MORE_LINES: MoreLines = { above: 0, below: 0 };
 
 /** The model a block shows: the live file, or, once the file is gone, a copy of what it recorded. */
 export interface BlockModel {
@@ -57,10 +66,13 @@ interface WalkthroughCodeOptions {
   /** The folds the reader opened, by first line. */
   openFolds: Accessor<ReadonlySet<number>>;
   toggleFold: (from: number) => void;
+  /** The lines the reader loaded outside the block, on each side. */
+  more: Accessor<MoreLines>;
+  showMore: (side: keyof MoreLines) => void;
   questions: Accessor<readonly QuestionCard[]>;
   actions: Pick<SelectionActions, "clear" | "moved">;
   /** The reader selected `text`, ending on `line` of the recorded copy. */
-  onSelect: (text: string, quote: string, line: number, point: { x: number; y: number }) => void;
+  onSelect: (text: string, quote: string, line: number, point: SelectionPoint) => void;
   onNotices: (notices: readonly string[]) => void;
 }
 
@@ -83,9 +95,11 @@ export interface BuiltBlock {
   dispose: () => void;
 }
 
-/** Builds the block's editor once its texts load. */
-export async function createWalkthroughCode(options: WalkthroughCodeOptions): Promise<BuiltBlock> {
-  const { code, file, mount } = options;
+/** Loads a block's sources. The current build mounts the editor synchronously. */
+export async function prepareWalkthroughCode(
+  options: WalkthroughCodeOptions,
+): Promise<() => BuiltBlock> {
+  const { code, file } = options;
   const [copy, before, afterText] = await Promise.all([
     options.source(code.source),
     options.source(file.before),
@@ -96,6 +110,22 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
   // A file too large to compare shows the copy it recorded, as a deleted one does.
   const tooLarge = !deleted && !comparable(copy, opened.model.getValue());
   const { model } = tooLarge ? await options.open(code, copy, true) : opened;
+  return () => mountWalkthroughCode(options, { model, deleted, tooLarge, copy, before, afterText });
+}
+
+interface WalkthroughSources extends BlockModel {
+  tooLarge: boolean;
+  copy: string;
+  before: string;
+  afterText: string | null;
+}
+
+function mountWalkthroughCode(
+  options: WalkthroughCodeOptions,
+  sources: WalkthroughSources,
+): BuiltBlock {
+  const { code, file, mount } = options;
+  const { model, deleted, tooLarge, copy, before, afterText } = sources;
   const copied = deleted || tooLarge;
   const view = createCodeView({
     mount,
@@ -128,6 +158,9 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
     const openFolds = createMemo(() => options.openFolds(), new Set<number>(), {
       equals: sameSet,
     });
+    const more = createMemo(() => options.more(), NO_MORE_LINES, {
+      equals: (a, b) => a.above === b.above && a.below === b.below,
+    });
     // The recorded copy mapped onto the file now; null once an edit makes it too large to compare.
     const map = createMemo((): LineChanges | null => {
       if (copied) return [];
@@ -146,17 +179,6 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
       const first = mapFirstLine(map() ?? [], from);
       return { first, last: Math.max(first, at(to).afterLine) };
     };
-    // The live lines shown: the block, less its closed folds.
-    const shown = createMemo(() => {
-      const { first, last } = span(code.from, code.to);
-      const folds = (code.folds ?? []).map((fold) => ({
-        fold,
-        open: openFolds().has(fold.from),
-        from: span(fold.from, fold.to).first,
-        to: span(fold.from, fold.to).last,
-      }));
-      return { first, last, folds };
-    });
     const copyLines = copy.split(/\r?\n/);
     // A question names the copy's line at or above it; its quote finds a line added or rewritten below that since,
     // up to the next line the copy still has.
@@ -170,14 +192,28 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
       }
       return from;
     };
-    const decorations = editor.createDecorationsCollection();
-    const diffPaint = createDiffPaint(editor, (change) => editor.changeViewZones(change));
     const questions = createMemo(() => options.questions(), [], {
       equals: (a, b) =>
         a.length === b.length &&
         a.every((card, index) => card.key === b[index]!.key && card.line === b[index]!.line),
     });
-
+    // The live lines shown: the block, the lines loaded around it and any line asked about, less its closed folds.
+    const shown = createMemo(() => {
+      const block = span(code.from, code.to);
+      // A question asked on a loaded line keeps that line shown.
+      const asked = questions().map(questionLine);
+      const first = Math.max(1, Math.min(block.first - more().above, ...asked));
+      const last = Math.min(model.getLineCount(), Math.max(block.last + more().below, ...asked));
+      const folds = (code.folds ?? []).map((fold) => ({
+        fold,
+        open: openFolds().has(fold.from),
+        from: span(fold.from, fold.to).first,
+        to: span(fold.from, fold.to).last,
+      }));
+      return { first, last, folds };
+    });
+    const decorations = editor.createDecorationsCollection();
+    const diffPaint = createDiffPaint(editor, (change) => editor.changeViewZones(change));
     // The diff from the first copy, from the review's worker; only the result for the text shown now is painted.
     const diffComputer = new DiffComputer();
     const sources = { original: before, claudeVersion: undefined, acceptedBaseline: undefined };
@@ -214,14 +250,26 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
         .map(({ from, to }) => new monaco.Range(from, 1, to, 1));
       if (first > 1) hidden.push(new monaco.Range(1, 1, first - 1, 1));
       if (last < lineCount) hidden.push(new monaco.Range(last + 1, 1, lineCount, 1));
-      const bands = folds.map(
-        ({ fold, open, from }): CodeBand => ({
-          beforeLine: from,
-          label: open ? `Hide · ${fold.label}` : `${fold.to - fold.from + 1} lines · ${fold.label}`,
-          title: open ? "Hide These Lines" : "Show These Lines",
-          open: () => options.toggleFold(fold.from),
-        }),
-      );
+      const moreBand = (side: keyof MoreLines, beforeLine: number): CodeBand => ({
+        beforeLine,
+        label: MORE_LINES_LABEL,
+        title: moreLinesTitle(side),
+        open: () => options.showMore(side),
+      });
+      const bands = [
+        ...(first > 1 ? [moreBand("above", 1)] : []),
+        ...folds.map(
+          ({ fold, open, from }): CodeBand => ({
+            beforeLine: from,
+            label: open
+              ? `Hide · ${fold.label}`
+              : `${fold.to - fold.from + 1} lines · ${fold.label}`,
+            title: open ? "Hide These Lines" : "Show These Lines",
+            open: () => options.toggleFold(fold.from),
+          }),
+        ),
+        ...(last < lineCount ? [moreBand("below", last + 1)] : []),
+      ];
       view.setHidden(hidden, bands);
       const marks: monaco.editor.IModelDeltaDecoration[] = [];
       // Marks `token` on live line `line`, when it holds it.
@@ -283,7 +331,11 @@ export async function createWalkthroughCode(options: WalkthroughCodeOptions): Pr
         data: card,
       }));
     });
-    const removeCards = createZoneCards(editor, cards, (card) => <Card card={card()} />, 0, true);
+    const removeCards = createZoneCards(editor, cards, (card) => <Card card={card()} />, {
+      inset: 0,
+      showInHiddenAreas: true,
+      scrollOwner: "page",
+    });
 
     // Asking is from a selection, once its gesture completes; the copy's line keeps the question in place.
     const unwatch = watchSelectionGestures(editor, options.actions, (selection, point) => {

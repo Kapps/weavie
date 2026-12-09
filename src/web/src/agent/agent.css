@@ -115,6 +115,29 @@
   }
 }
 
+/* In a short transcript the navigation and a card header can occupy the same row. Give them separate columns. */
+.agent-scroll-nav-short:has(button) {
+  position: static;
+  flex: none;
+  justify-content: space-between;
+  opacity: 1;
+}
+
+.agent-scroll-nav-short .agent-scroll-nav-button {
+  pointer-events: auto;
+}
+
+.agent-scroll-nav-short .agent-scroll-nav-new-output {
+  width: 100%;
+  justify-content: center;
+  padding: 0;
+}
+
+.agent-scroll-nav-short :where(.agent-scroll-nav-new-output) > span {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
 .agent-body {
   font: var(--font-content);
   position: relative;
@@ -331,7 +354,8 @@ div.agent-card-toggle {
 .agent-aside {
   margin: 10px 14px;
   border-color: color-mix(in srgb, var(--border) 78%, var(--accent));
-  background: color-mix(in srgb, var(--bar) 94%, var(--accent));
+  --agent-aside-bg: color-mix(in srgb, var(--bar) 94%, var(--accent));
+  background: var(--agent-aside-bg);
 }
 
 .editor-agent-view {
@@ -339,6 +363,8 @@ div.agent-card-toggle {
   inset: 0;
   z-index: 4;
   padding: 5px 0;
+  /* A table's height follows the tab, as it follows the pane in the transcript. */
+  container-type: size;
 }
 
 .agent-task-facts {
@@ -364,6 +390,12 @@ div.agent-card-toggle {
   margin-top: 10px;
 }
 
+/* A file row's name lines up with the text above it; its hover fill bleeds into the gutter. */
+.agent-script-file {
+  margin-inline: calc(-1 * var(--row-pad-x));
+  width: calc(100% + 2 * var(--row-pad-x));
+}
+
 .agent-task-tool pre {
   font: var(--font-content);
   margin-top: 4px;
@@ -373,8 +405,22 @@ div.agent-card-toggle {
   padding: 4px 2px;
 }
 
-.agent-aside-reply-button {
-  margin: 6px 10px 10px;
+.agent-aside-reply-row {
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px 10px;
+}
+
+/* Play is the row's last cell, on the card's edge: as tall as Reply, its icon centred under the head's icons. */
+.agent-aside-reply-row > .ui-icon-button {
+  width: auto;
+  height: var(--control-height);
+  margin: 0 -10px 0 auto;
+  padding: 0 10px;
+}
+
+.agent-aside-reply-row > .ui-icon-button > .ui-icon {
+  align-self: center;
 }
 
 .agent-aside-reply {
@@ -471,6 +517,20 @@ div.agent-card-toggle {
 .agent-entry-summary,
 .agent-entry-text {
   max-width: 100%;
+}
+
+.agent-image-zoom {
+  display: block;
+  max-width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.agent-image-zoom:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .agent-entry-media {
@@ -713,7 +773,7 @@ a:has(> .agent-path-dir) {
   display: grid;
   grid-template-rows: 1fr;
   transition:
-    grid-template-rows 120ms ease-out,
+    grid-template-rows var(--agent-fold-duration, 120ms) ease-out,
     visibility 0s;
 }
 
@@ -721,8 +781,8 @@ a:has(> .agent-path-dir) {
   grid-template-rows: 0fr;
   visibility: hidden;
   transition:
-    grid-template-rows 120ms ease-out,
-    visibility 0s 120ms;
+    grid-template-rows var(--agent-fold-duration, 120ms) ease-out,
+    visibility 0s var(--agent-fold-duration, 120ms);
 }
 
 .agent-card-content > div {
@@ -788,6 +848,28 @@ a:has(> .agent-path-dir) {
   padding: 0 var(--row-pad-x);
 }
 
+.agent-turn-head {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.agent-turn-head .agent-turn-toggle {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  flex: 0 1 auto;
+  color: inherit;
+}
+
+/* One line: the preview gives up its width first, then the counts. */
+.agent-turn-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .agent-thought-label {
   flex: none;
 }
@@ -796,6 +878,11 @@ a:has(> .agent-path-dir) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.agent-turn-toggle .agent-thought-preview {
+  flex: 0 9999 auto;
+  white-space: nowrap;
 }
 
 .agent-activity-summary {
@@ -896,6 +983,11 @@ a:has(> .agent-path-dir) {
   border-color: var(--bad);
 }
 
+.agent-attachment .agent-image-zoom {
+  width: 100%;
+  height: 100%;
+}
+
 .agent-attachment img {
   width: 100%;
   height: 100%;
@@ -937,7 +1029,7 @@ a:has(> .agent-path-dir) {
   white-space: nowrap;
 }
 
-.agent-attachment button {
+.agent-attachment > .ui-icon-button {
   position: absolute;
   inset: 1px 1px auto auto;
   width: 17px;
@@ -1016,35 +1108,13 @@ a:has(> .agent-path-dir) {
   white-space: nowrap;
 }
 
-/* Drawn, since the mono face sets its middle dot off the line's centre. */
-.agent-working-dot,
-.agent-working-hint::before {
-  flex: 0 0 auto;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: currentColor;
+.agent-turn-head .agent-working-card {
+  flex: 0 1 auto;
 }
 
-/* In a narrow pane the hint gives way first, then the card's name. */
 .agent-working-label,
 .agent-working-time {
   flex: 0 0 auto;
-}
-
-.agent-working-hint {
-  flex: 0 1000 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--dim);
-  white-space: nowrap;
-}
-
-.agent-working-hint::before {
-  content: "";
-  display: inline-block;
-  margin-right: 7px;
-  vertical-align: middle;
 }
 
 /* Blocked on the user (pending approval/answer): amber, spinner slowed — alive but not running. */
@@ -1154,6 +1224,10 @@ a:has(> .agent-path-dir) {
   scroll-padding-inline: 2px;
 }
 
+.agent-status-line:not(.agent-status-line-compact):not(.agent-strip) .agent-status-scroll {
+  flex-wrap: wrap;
+}
+
 .agent-status-scroll > * {
   flex-shrink: 0;
 }
@@ -1258,17 +1332,29 @@ a:has(> .agent-path-dir) {
   color: color-mix(in srgb, var(--fg) 72%, var(--dim));
 }
 
+/* A changed switch reads as one icon on the text's centre line: outlined when off, filled when on. */
+.agent-status-glyph {
+  flex: none;
+  align-self: center;
+  width: 1em;
+  height: 1em;
+  color: var(--dim);
+}
+
+.agent-status-on .agent-status-glyph {
+  color: var(--accent);
+}
+
+.agent-role-name {
+  display: grid;
+  gap: 4px;
+  padding: 6px;
+}
+
+/* Its icon box carries a baseline, so it sits on the first row when the controls wrap. */
 .agent-status-usage {
-  display: inline-grid;
-  width: 18px;
-  height: 18px;
-  padding: 3px;
-  border: 0;
-  border-radius: 50%;
-  color: inherit;
-  background: transparent;
+  flex: none;
   cursor: help;
-  place-items: center;
 }
 
 .agent-status-usage:focus-visible {
@@ -1277,17 +1363,16 @@ a:has(> .agent-path-dir) {
 }
 
 .agent-usage-circle {
+  --agent-usage-red: oklch(from var(--bad) l calc(c * 1.5) h);
   width: 12px;
   height: 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 62%, var(--border));
+  border: 2px solid currentColor;
   border-radius: 50%;
-  background: conic-gradient(
-    var(--accent) var(--agent-usage-percent),
-    color-mix(in srgb, var(--dim) 20%, transparent) 0
-  );
+  background: conic-gradient(currentColor var(--agent-usage-percent), var(--bg) 0);
 }
 
 .agent-usage-tooltip {
+  box-sizing: border-box;
   font: var(--font-chrome-body);
   position: fixed;
   top: 0;
@@ -1302,7 +1387,8 @@ a:has(> .agent-path-dir) {
   color: var(--fg);
   background: color-mix(in srgb, var(--bar) 94%, var(--bg));
   box-shadow: 0 6px 20px color-mix(in srgb, var(--bg) 70%, transparent);
-  pointer-events: none;
+  overflow-y: auto;
+  max-height: calc(100dvh - 16px);
   white-space: normal;
 }
 

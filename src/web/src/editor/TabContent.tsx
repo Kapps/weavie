@@ -177,7 +177,12 @@ function ActiveTabContent(props: {
             <AgentTaskTab session={tab.session} path={tab.entry.path} bind={bind} />
           </Match>
           <Match when={kind === "script"}>
-            <AgentScriptTab session={tab.session} path={tab.entry.path} bind={bind} />
+            <AgentScriptTab
+              session={tab.session}
+              path={tab.entry.path}
+              bind={bind}
+              openFile={(path) => props.controller.openFile(tab.session, path, undefined)}
+            />
           </Match>
           <Match when={kind === "plan"}>
             <PlanView session={tab.session} path={tab.entry.path} bind={bind} />

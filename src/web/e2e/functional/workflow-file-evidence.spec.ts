@@ -1,17 +1,22 @@
-import { existsSync } from "node:fs";
 import { readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator } from "@playwright/test";
 import { clickIntoEditor, openFile, typeInEditor } from "../harness/actions";
-import { expect, test } from "../harness/fixtures";
+import { expect } from "../harness/fixtures";
 import {
   answerWorkflow,
-  createWorkflowSession,
+  latestWorkflowReceipt,
   workflowReceipt,
+  workflowTest,
   workflowTool,
   writeWorkflow,
   writeWorkflowSource,
 } from "../harness/workflows";
+
+const test = workflowTest("claude");
+const testWithAcp = workflowTest("workflow-acp");
+// The harness calls tools through the composer and waits for each reply row, which folding a finished stage would hide.
+test.use({ foldWorkflowStages: false });
 
 const QUESTION = "Do the supplied documents satisfy the acceptance criteria?";
 const SUMMARY = "Reviewed the supplied documents.";
@@ -25,8 +30,6 @@ const REVIEW = `  - id: review
   - id: accepted
     run: { prompt: The documents were accepted. }
 `;
-
-test.use({ inference: "workflow" });
 
 async function answer(worktree: string, probabilities: Record<string, number>): Promise<void> {
   await writeFile(join(worktree, "inference-answer.json"), JSON.stringify(probabilities));
@@ -43,17 +46,12 @@ async function start(surface: Locator, inputs: Record<string, unknown>): Promise
 const complete = (surface: Locator, outputs: Record<string, unknown>) =>
   workflowTool(surface, "completeStage", { outputs, summary: SUMMARY });
 
-for (const provider of ["claude", "workflow-acp"]) {
+for (const provider of ["claude", "workflow-acp"] as const) {
+  const test = workflowTest(provider);
   test(`${provider} receives current, earlier, and input file text once and rereads after editing`, async ({
     page,
-    weavie,
+    workflow: { surface, worktree, run },
   }) => {
-    const { surface, worktree, run } = await createWorkflowSession(
-      page,
-      weavie.home,
-      weavie.workspace,
-      provider,
-    );
     const original = "# Review\nMissing criterion: release notes.\n";
     const revised = "# Review\nAll criteria satisfied, including release notes.\n";
     await writeFile(join(worktree, "input.mp4"), "Acceptance criteria: include release notes.\n");
@@ -96,8 +94,6 @@ ${REVIEW.replace(
     };
     await answer(worktree, { accept: 0, revise: 1 });
     await complete(surface, outputs);
-    // Flaked 2026-11-14 08:54 UTC (https://github.com/Kapps/weavie/actions/runs/43576857190, Windows): the inference
-    // fake died mid-turn, likely on the inference-receipt.txt write the fakes now replace whole. Failures now carry stderr.
     await expect(run).toHaveAttribute("title", /review · waiting on you/);
     await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
       "Revise the work accordingly",
@@ -125,7 +121,7 @@ ${REVIEW.replace(
     await expect.poll(() => readFile(join(worktree, "review.md"), "utf8")).toBe(revised);
     await answer(worktree, { accept: 1, revise: 0 });
     await complete(surface, outputs);
-    await expect(run).toHaveText("file-evidence · accepted");
+    await expect(run).toHaveText("accepted");
     const second = await workflowReceipt(worktree);
     expect(second.evidence.files).toEqual([
       { path: "review.md", text: revised },
@@ -135,15 +131,8 @@ ${REVIEW.replace(
 }
 
 test("mixed readable and binary evidence asks the user without any model call", async ({
-  page,
-  weavie,
+  workflow: { surface, worktree, run },
 }) => {
-  const { surface, worktree, run } = await createWorkflowSession(
-    page,
-    weavie.home,
-    weavie.workspace,
-    "claude",
-  );
   await writeFile(join(worktree, "review.md"), "Readable review.");
   await writeFile(join(worktree, "clip.md"), Buffer.from([0, 255, 1]));
   await writeWorkflow(worktree, "file-evidence", REVIEW);
@@ -151,34 +140,27 @@ test("mixed readable and binary evidence asks the user without any model call", 
   await complete(surface, { documents: ["review.md", "clip.md"], ignored: [], directory: "." });
   await expect(run).toHaveAttribute("title", /review · needs your answer/);
   await expect(run).toHaveAttribute("title", /"clip.md": not readable text/);
-  expect(existsSync(join(worktree, "inference-receipt.txt"))).toBe(false);
+  expect(await latestWorkflowReceipt(worktree)).toBeUndefined();
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
     QUESTION,
   );
-  await answerWorkflow(surface, weavie.home, "accept", "I inspected the binary evidence myself.");
-  await expect(run).toHaveText("file-evidence · accepted");
+  await answerWorkflow(surface, "accept", "I inspected the binary evidence myself.");
+  await expect(run).toHaveText("accepted");
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
     "I inspected the binary evidence myself.",
   );
-  expect(existsSync(join(worktree, "inference-receipt.txt"))).toBe(false);
+  expect(await latestWorkflowReceipt(worktree)).toBeUndefined();
 });
 
-test("a file deleted after output validation escalates a later question without partial evidence", async ({
-  page,
-  weavie,
-}) => {
-  const { surface, worktree, run } = await createWorkflowSession(
-    page,
-    weavie.home,
-    weavie.workspace,
-    "workflow-acp",
-  );
-  await writeFile(join(worktree, "earlier.md"), "Accepted output.");
-  await writeFile(join(worktree, "input.md"), "Readable input.");
-  await writeWorkflowSource(
-    worktree,
-    "file-evidence",
-    `id: file-evidence
+testWithAcp(
+  "a file deleted after output validation escalates a later question without partial evidence",
+  async ({ workflow: { surface, worktree, run } }) => {
+    await writeFile(join(worktree, "earlier.md"), "Accepted output.");
+    await writeFile(join(worktree, "input.md"), "Readable input.");
+    await writeWorkflowSource(
+      worktree,
+      "file-evidence",
+      `id: file-evidence
 description: File deleted after validation.
 inputs: { source: files }
 stages:
@@ -191,29 +173,23 @@ stages:
     if: "Are {{inputs.source}} and {{draft.documents}} complete?"
     run: { prompt: The documents were accepted. }
 `,
-  );
-  await start(surface, { source: ["input.md"] });
-  await complete(surface, { documents: ["earlier.md"] });
-  await expect(run).toHaveAttribute("title", /edit · waiting on you/);
-  await unlink(join(worktree, "earlier.md"));
-  await complete(surface, {});
-  await expect(run).toHaveAttribute("title", /review · needs your answer/);
-  await expect(run).toHaveAttribute("title", /"earlier.md": file no longer exists/);
-  expect(existsSync(join(worktree, "inference-receipt.txt"))).toBe(false);
-  await answerWorkflow(surface, weavie.home, "yes", "Proceed with my review.");
-  await expect(run).toHaveAttribute("title", /review · waiting on you/);
-});
+    );
+    await start(surface, { source: ["input.md"] });
+    await complete(surface, { documents: ["earlier.md"] });
+    await expect(run).toHaveAttribute("title", /edit · waiting on you/);
+    await unlink(join(worktree, "earlier.md"));
+    await complete(surface, {});
+    await expect(run).toHaveAttribute("title", /review · needs your answer/);
+    await expect(run).toHaveAttribute("title", /"earlier.md": file no longer exists/);
+    expect(await latestWorkflowReceipt(worktree)).toBeUndefined();
+    await answerWorkflow(surface, "yes", "Proceed with my review.");
+    await expect(run).toHaveAttribute("title", /review · waiting on you/);
+  },
+);
 
 test("literal paths, composed paths, unreferenced outputs, and document links add no file evidence", async ({
-  page,
-  weavie,
+  workflow: { surface, worktree, run },
 }) => {
-  const { surface, worktree, run } = await createWorkflowSession(
-    page,
-    weavie.home,
-    weavie.workspace,
-    "claude",
-  );
   await writeFile(join(worktree, "ignored.mp4"), Buffer.from([0, 255, 1]));
   const references =
     "Review missing.md and {{review.directory}}/missing.md and https://example.com/doc?";
@@ -224,7 +200,7 @@ test("literal paths, composed paths, unreferenced outputs, and document links ad
   );
   const id = await start(surface, {});
   await complete(surface, { documents: ["ignored.mp4"], ignored: [], directory: "docs" });
-  await expect(run).toHaveText("file-evidence · accepted");
+  await expect(run).toHaveText("accepted");
   expect((await workflowReceipt(worktree)).evidence.files).toEqual([]);
 
   await workflowTool(surface, "runCommand", { id: "weavie.workflow.cancel", args: { run: id } });
@@ -239,7 +215,7 @@ test("literal paths, composed paths, unreferenced outputs, and document links ad
     ignored: ["ignored.mp4"],
     directory: "docs",
   });
-  await expect(run).toHaveText("file-evidence · accepted");
+  await expect(run).toHaveText("accepted");
   expect((await workflowReceipt(worktree)).evidence.files).toEqual([
     { path: "review.md", text: "See [missing](missing.md) and https://example.com/doc.\n" },
   ]);

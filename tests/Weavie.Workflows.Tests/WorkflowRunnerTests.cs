@@ -208,11 +208,11 @@ public sealed partial class WorkflowRunnerTests : IDisposable {
 		var kickoff = run.Kickoff!;
 		Assert.True(runner.Owes(kickoff));
 		Assert.False(runner.Owes(kickoff with { Opens = "" }));
-		var hold = new WorkflowHold { Agent = "builder", Stage = "a", Own = new() { ["model"] = "alpha" }, Held = new() { ["model"] = "beta" } };
+		var hold = new WorkflowHold { Agent = "builder", Stage = "a", Held = new() { ["model"] = "beta" } };
 		Assert.True(runner.SetHold(run.Id, hold));
 		Assert.False(runner.SetHold("r-000000000000", null));
 		var saved = WorkflowRunDocument.Read(_store.Text)!.Hold!;
-		Assert.Equal(("builder", "alpha", "beta"), (saved.Agent, saved.Own["model"], saved.Held["model"]));
+		Assert.Equal(("builder", "beta"), (saved.Agent, saved.Held["model"]));
 		Assert.True(runner.TryClaimKickoff(kickoff));
 		Assert.False(runner.Owes(kickoff));
 		runner.Cancel(run.Id);

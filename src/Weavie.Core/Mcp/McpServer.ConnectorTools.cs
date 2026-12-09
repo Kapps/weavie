@@ -44,11 +44,11 @@ public sealed partial class McpServer {
 	private static void WriteSpend(Utf8JsonWriter writer, ConnectorCallOutcome outcome) {
 		if (outcome.Usage is { Tokens: var tokens } usage) {
 			writer.WriteStartObject("usage");
-			writer.WriteNumber("inputTokens", tokens.InputTokens);
-			writer.WriteNumber("outputTokens", tokens.OutputTokens);
-			writer.WriteNumber("cachedReadTokens", tokens.CachedInputTokens);
-			writer.WriteNumber("cachedWriteTokens", tokens.CachedWriteTokens);
-			writer.WriteNumber("totalTokens", tokens.InputTokens + tokens.OutputTokens + tokens.CachedInputTokens + tokens.CachedWriteTokens);
+			WriteTokens(writer, "inputTokens", tokens.InputTokens);
+			WriteTokens(writer, "outputTokens", tokens.OutputTokens);
+			WriteTokens(writer, "cachedReadTokens", tokens.CachedInputTokens);
+			WriteTokens(writer, "cachedWriteTokens", tokens.CachedWriteTokens);
+			WriteTokens(writer, "totalTokens", tokens.TotalTokens);
 			writer.WriteEndObject();
 			if (usage.Cost is { } cost) {
 				writer.WriteStartObject("cost");
@@ -66,6 +66,11 @@ public sealed partial class McpServer {
 		writer.WriteString("model", outcome.Usage?.Model ?? "");
 		writer.WriteBoolean("cold", outcome.Cold);
 		writer.WriteNumber("ms", (long)outcome.Elapsed.TotalMilliseconds);
+	}
+
+	private static void WriteTokens(Utf8JsonWriter writer, string name, long? tokens) {
+		if (tokens is { } count) writer.WriteNumber(name, count);
+		else writer.WriteNull(name);
 	}
 
 	private static string TimeLimitRule => $"'timeLimitSeconds' (whole seconds, from 1 to {ArmedScripts.MaxSeconds})";

@@ -7,8 +7,6 @@ import { render } from "solid-js/web";
 import { monaco } from "./monaco-setup";
 import "./zone-cards.css";
 
-const CARD_MAX_WIDTH = 760;
-
 export interface ZoneCard<T> {
   key: string;
   afterLine: number;
@@ -28,11 +26,16 @@ export function createZoneCards<T>(
   editor: monaco.editor.ICodeEditor,
   cards: Accessor<ZoneCard<T>[]>,
   renderCard: (data: Accessor<T>) => JSX.Element,
-  /** How far in from the code's left edge the cards start, kept clear on the right too. */
-  inset: number,
-  /** Whether a card under a hidden line still shows, after the nearest shown line above it. */
-  showInHiddenAreas: boolean,
+  options: {
+    /** Space kept clear at both edges of the code. */
+    inset: number;
+    /** Show a card under a hidden line after the nearest visible line above it. */
+    showInHiddenAreas: boolean;
+    /** A full-height embedded editor leaves vertical scrolling to the containing page. */
+    scrollOwner: "editor" | "page";
+  },
 ): () => void {
+  const { inset, showInHiddenAreas, scrollOwner } = options;
   const slots = new Map<string, Slot<T>>();
   const [list, setList] = createSignal<Slot<T>[]>([]);
   const [layout, setLayout] = createSignal(editor.getLayoutInfo());
@@ -85,22 +88,30 @@ export function createZoneCards<T>(
       : editorBox.bottom - toolbar.top;
   };
 
-  // Keeps the card holding focus fully in view, clear of that toolbar, by scrolling the editor, the only
-  // thing that moves cards and code together.
+  // Reveal the whole card when it fits, otherwise follow the focused control within it.
   const reveal = (slot: Slot<T>, node: HTMLElement): void => {
-    if (!node.contains(document.activeElement)) return;
-    const top = slot.top();
-    const overflow = top + node.offsetHeight - (editor.getLayoutInfo().height - bottomInset());
-    const scroll = top < 0 ? top : Math.max(0, Math.min(overflow, top));
+    if (scrollOwner === "page") return;
+    const focused = document.activeElement;
+    if (focused === null || !node.contains(focused) || !Number.isFinite(slot.top())) return;
+    const available = editor.getLayoutInfo().height - bottomInset();
+    let top = slot.top();
+    let height = node.offsetHeight;
+    if (height > available) {
+      const control = focused.getBoundingClientRect();
+      top += control.top - node.getBoundingClientRect().top;
+      height = control.height;
+    }
+    const scroll = top < 0 ? top : Math.max(0, Math.min(top + height - available, top));
     if (scroll !== 0) editor.setScrollTop(editor.getScrollTop() + scroll);
   };
 
   const measured = (slot: Slot<T>) => (node: HTMLElement) => {
     const observer = new ResizeObserver(() => {
+      if (slot.zone.heightInPx !== node.offsetHeight) {
+        slot.zone.heightInPx = node.offsetHeight;
+        editor.changeViewZones((accessor) => accessor.layoutZone(slot.zoneId));
+      }
       reveal(slot, node);
-      if (Math.abs(slot.zone.heightInPx - node.offsetHeight) < 1) return;
-      slot.zone.heightInPx = node.offsetHeight;
-      editor.changeViewZones((accessor) => accessor.layoutZone(slot.zoneId));
     });
     node.addEventListener("focusin", () => requestAnimationFrame(() => reveal(slot, node)));
     observer.observe(node);
@@ -114,7 +125,7 @@ export function createZoneCards<T>(
     layer.addEventListener(type, (event) => event.stopPropagation());
   }
   // The layer sits outside Monaco's scrollable element, so a wheel over a card scrolls the code explicitly —
-  // unless something in the card (a long draft, a wide code block) can scroll that way itself.
+  // unless something in the card (a long draft, a wide code block) can scroll that way itself, which then owns it.
   layer.addEventListener(
     "wheel",
     (event) => {
@@ -125,9 +136,12 @@ export function createZoneCards<T>(
       // Shift turns a vertical wheel sideways, as it does over the code.
       const [dx, dy] =
         event.shiftKey && event.deltaX === 0 ? [event.deltaY, 0] : [event.deltaX, event.deltaY];
-      if (scrollsItself(event.target as Element, dx, dy)) return;
+      if (scrollsItself(event.target as Element, dx, dy)) {
+        event.stopPropagation();
+        return;
+      }
       editor.setScrollPosition({
-        scrollTop: editor.getScrollTop() + dy * scale,
+        ...(scrollOwner === "editor" && { scrollTop: editor.getScrollTop() + dy * scale }),
         scrollLeft: editor.getScrollLeft() + dx * scale,
       });
     },
@@ -176,7 +190,7 @@ export function createZoneCards<T>(
                 top: `${slot.top()}px`,
                 visibility: Number.isFinite(slot.top()) ? "visible" : "hidden",
                 left: `${layout().contentLeft + inset}px`,
-                width: `${Math.max(0, Math.min(CARD_MAX_WIDTH, layout().contentWidth - layout().verticalScrollbarWidth - 2 * inset))}px`,
+                width: `${Math.max(0, layout().contentWidth - layout().verticalScrollbarWidth - 2 * inset)}px`,
               }}
             >
               {renderCard(slot.data)}

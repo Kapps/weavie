@@ -38,8 +38,9 @@ A workspace opens with one ordinary session on its home folder, the checkout the
 usually the current branch (`main` in a typical new repository).
 
 This session has no routing privilege. Weavie does not own that directory, so deleting the session drops it and
-leaves the folder untouched. It stays deleted across restarts until Open Home Folder Session
-(`weavie.session.openHome`) opens it again.
+leaves the folder untouched. It stays deleted across restarts until it is opened again: by Open Home Folder
+Session (`weavie.session.openHome`), or by picking the folder under "Open a branch or folder" on the Sessions
+surface, which lists the repository's own folder ahead of its branches.
 
 Managed sessions are backed by git worktrees:
 
@@ -55,7 +56,8 @@ message protocol.
 
 New Session creates a worktree from an explicit base or from the invoking session's HEAD. Fork Session uses
 the invoking session as the base and may seed a handoff prompt. Attach Existing checks out an existing branch
-unless it already corresponds to a slot.
+unless it already corresponds to a slot; a branch only a remote has is fetched into a new local
+branch, which tracks it wherever git's own branch setup does.
 
 The command returns:
 

@@ -122,9 +122,8 @@ test("virtualized reading rows can scroll to and expand the last result", async 
   await expect(block.locator(".agent-table-row").first()).toBeVisible();
   expect(await block.locator(".agent-table-row").count()).toBeLessThan(rows.length);
   const body = block.locator(".agent-table-body");
-  await body.hover();
   await expect(async () => {
-    await page.mouse.wheel(0, 15000);
+    await body.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
     await expect(block.getByRole("button", { name: "Expand row 180", exact: true })).toBeInViewport(
       { timeout: 500 },
     );

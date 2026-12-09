@@ -2,14 +2,32 @@ import { describe, expect, it } from "vitest";
 import { gapInsertion, isBareMarker, nextListMarker, relocate, sourceOffset } from "./block-edit";
 
 describe("relocate", () => {
-  it("keeps an unmoved block and follows one that moved to its nearest copy", () => {
-    expect(relocate(["a", "b", "a"], ["b"], 1)).toBe(1);
-    expect(relocate(["x", "x", "a", "b"], ["a", "b"], 0)).toBe(2);
-    expect(relocate(["a", "z", "z", "z", "a"], ["a"], 3)).toBe(4);
+  it("follows a uniquely identifiable block through a move", () => {
+    expect(relocate(["a", "b", "x", "x"], ["x", "x", "a", "b"], ["a", "b"], 0)).toBe(2);
+  });
+
+  it("follows the surviving occurrence, and closes the one that was replaced", () => {
+    const before = ["Desktop", "Pending", "Mobile", "Pending"];
+    const after = ["Rollout", "Desktop", "Approved", "Mobile", "Pending"];
+    expect(relocate(before, after, ["Pending"], 1)).toBeUndefined();
+    expect(relocate(before, after, ["Pending"], 3)).toBe(4);
+  });
+
+  it("closes when an outside edit splits the open multiline block", () => {
+    const before = ["Desktop", "a", "b", "Mobile", "a", "b"];
+    const after = ["Desktop", "a", "new", "b", "Mobile", "a", "b"];
+    expect(relocate(before, after, ["a", "b"], 1)).toBeUndefined();
+  });
+
+  it("closes either identical neighbor when a deletion could have removed either one", () => {
+    const before = ["Tasks", "- Pending", "- Pending", "End"];
+    const after = ["Tasks", "- Pending", "End"];
+    expect(relocate(before, after, ["- Pending"], 1)).toBeUndefined();
+    expect(relocate(before, after, ["- Pending"], 2)).toBeUndefined();
   });
 
   it("reports a block whose text is gone", () => {
-    expect(relocate(["a", "c"], ["b"], 1)).toBeUndefined();
+    expect(relocate(["a", "b"], ["a", "c"], ["b"], 1)).toBeUndefined();
   });
 });
 

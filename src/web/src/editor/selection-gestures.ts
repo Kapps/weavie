@@ -1,4 +1,4 @@
-import type { SelectionActions } from "../agent/selection-actions";
+import type { SelectionActions, SelectionPoint } from "../agent/selection-actions";
 import type { monaco } from "./monaco-setup";
 
 /**
@@ -9,7 +9,7 @@ import type { monaco } from "./monaco-setup";
 export function watchSelectionGestures(
   editor: monaco.editor.ICodeEditor,
   actions: Pick<SelectionActions, "clear" | "moved">,
-  show: (selection: monaco.Selection, point: { x: number; y: number }) => void,
+  show: (selection: monaco.Selection, point: SelectionPoint) => void,
 ): () => void {
   const host = editor.getDomNode()!;
   let changed = false;
@@ -34,7 +34,11 @@ export function watchSelectionGestures(
     const rect = host.getBoundingClientRect();
     shownTop = top(selection.getPosition().lineNumber);
     showing = true;
-    show(selection, { x: rect.left + position.left, y: rect.top + position.top + position.height });
+    show(selection, {
+      x: rect.left + position.left,
+      y: rect.top + position.top + position.height,
+      source: host,
+    });
   };
   const disposables = [
     editor.onDidChangeCursorSelection(() => {

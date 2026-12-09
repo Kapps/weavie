@@ -27,15 +27,7 @@ public sealed record InferenceChoices {
 /// <summary>Maps a provider's advertised controls onto the inference settings they configure.</summary>
 public static class InferenceControlAxes {
 	/// <summary>Whether <paramref name="control"/> is the Fast Mode switch an inference profile can set.</summary>
-	public static bool IsFastMode(AgentControlAxis control) {
-		ArgumentNullException.ThrowIfNull(control);
-		return control.Id is "fast" or "fast-mode"
-			&& (control.Kind == "boolean"
-				|| control.Kind == "select"
-					&& control.Options.Count == 2
-					&& control.Options.Any(option => option.Id == "on")
-					&& control.Options.Any(option => option.Id == "off"));
-	}
+	public static bool IsFastMode(AgentControlAxis control) => AgentControlRules.IsFast(control);
 
 	/// <summary>The effort control among <paramref name="controls"/>, or <see langword="null"/> when the agent has none.</summary>
 	public static AgentControlAxis? Effort(IReadOnlyList<AgentControlAxis> controls) {

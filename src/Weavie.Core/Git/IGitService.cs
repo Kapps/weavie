@@ -73,10 +73,16 @@ public interface IGitService {
 	Task<bool> BranchExistsAsync(string directory, string branch, CancellationToken ct = default);
 
 	/// <summary>
-	/// The short names of all local branches, for offering an existing branch to check out as a session.
-	/// Remote-tracking branches are out of scope.
+	/// The branch names a session can open — local first, then those only a fetched remote has — each once and
+	/// without its remote.
 	/// </summary>
 	Task<IReadOnlyList<string>> ListBranchesAsync(string directory, CancellationToken ct = default);
+
+	/// <summary>The names of the configured remotes (<c>git remote</c>).</summary>
+	Task<IReadOnlyList<string>> ListRemotesAsync(string directory, CancellationToken ct = default);
+
+	/// <summary>Git's <c>checkout.defaultRemote</c>, the remote that wins when several hold a branch; empty when unset.</summary>
+	Task<string> GetCheckoutDefaultRemoteAsync(string directory, CancellationToken ct = default);
 
 	/// <summary>
 	/// Up to <paramref name="limit"/> branch names per group — local and remote-tracking, each name once — ordered
@@ -87,7 +93,7 @@ public interface IGitService {
 	/// <summary>
 	/// Every ref a diff can name — local branches then remote-tracking branches (e.g. <c>main</c>,
 	/// <c>origin/main</c>), minus each remote's symbolic <c>HEAD</c>. Unlike <see cref="ListBranchesAsync"/>
-	/// this is a diff target, not a checkout target, so it includes remotes and the checked-out branch.
+	/// this is a diff target, not a checkout target, so a remote branch keeps its remote.
 	/// </summary>
 	Task<IReadOnlyList<string>> ListRefsAsync(string directory, CancellationToken ct = default);
 
@@ -146,6 +152,9 @@ public interface IGitService {
 	/// Moves no ref: sessions share one ref store, and racing fetches of a branch name make git reject the loser.
 	/// </summary>
 	Task FetchCommitAsync(string repositoryDirectory, string remote, string sha, CancellationToken ct = default);
+
+	/// <summary>Fetches <paramref name="branch"/> from <paramref name="remote"/> into its remote-tracking ref.</summary>
+	Task FetchBranchAsync(string repositoryDirectory, string remote, string branch, CancellationToken ct = default);
 
 	/// <summary>The commit <paramref name="branch"/> points at on <paramref name="remote"/> (<c>git ls-remote</c>), or <c>null</c> when it has none.</summary>
 	Task<string?> RemoteBranchCommitAsync(string repositoryDirectory, string remote, string branch, CancellationToken ct = default);

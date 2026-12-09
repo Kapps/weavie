@@ -13,6 +13,7 @@ import { parseEnvelope } from "./messaging/message-envelope";
 import { PAGE_EPOCH } from "./messaging/page-epoch";
 import type {
   AgentControlAxis,
+  AgentRoleEntry,
   BackendEndpoint,
   BackendInfo,
   PullRequestInfo,
@@ -582,8 +583,14 @@ export async function invokeClientCommandOnHost(id: string, args: unknown): Prom
   }
 }
 
-/** The branches a session can open in `repo` (null for the workspace's home folder). */
-export function requestBranches(backendId: string, repo: string | null): Promise<string[]> {
+/** What a session can open in a repo: its own folder, with the branch checked out there, and its branches. */
+export interface BranchChoices {
+  branches: string[];
+  folder: { path: string; branch: string | null };
+}
+
+/** What a session can open in `repo` (null for the workspace's home folder). */
+export function requestBranches(backendId: string, repo: string | null): Promise<BranchChoices> {
   const connection = hostConnection(backendId);
   return connection === undefined
     ? Promise.reject(new Error("The host is not connected."))
@@ -625,11 +632,28 @@ export function requestBranchPreview(
   );
 }
 
-/** A role the workflow asks for that the chosen provider has no usable model for. */
-export interface WorkflowRoleNeed {
+/** What fills a role: the agent's ids and the one line that names it. */
+export interface RoleAgent {
+  provider: string;
+  model: string;
+  options: Record<string, string>;
+  summary: string;
+}
+
+/** A role the workflow asks for, as it stands in the chosen provider's sessions. */
+export interface WorkflowRole {
   role: string;
-  /** Why its saved model can't be used; null when nothing is saved. */
+  /** Its saved agent; null when nothing is saved. */
+  agent: RoleAgent | null;
+  /** Why its saved agent can't be used; null when it can, or nothing is saved. */
   problem: string | null;
+  /** Why no other provider's agent can fill it; null when one can. */
+  immovable: string | null;
+}
+
+export interface RoleProvider {
+  id: string;
+  name: string;
 }
 
 export interface WorkflowStartOption {
@@ -637,12 +661,14 @@ export interface WorkflowStartOption {
   description: string;
   /** Why the workflow can't run with the chosen provider; null when it can. */
   error: string | null;
-  /** The roles that need a model before it can start. */
-  roles: WorkflowRoleNeed[];
+  roles: WorkflowRole[];
 }
 
 export interface WorkflowStartCatalog {
   workflows: WorkflowStartOption[];
+  /** The providers a role's agent can be on: the session's first. */
+  providers: RoleProvider[];
+  automaticSuggestions: boolean;
   default: string | null;
   /** Why the configured default workflow isn't preselected; null when it is, or none is configured. */
   defaultProblem: string | null;
@@ -662,8 +688,9 @@ export interface RoleControls {
   error: string | null;
 }
 
-/** What a start saves for one role: the model and the option values chosen with it, by the provider's ids. */
+/** What a start saves for one role: the provider, its model, and the option values chosen with it, by the provider's ids. */
 export interface RolePick {
+  provider: string;
   model: string;
   options: Record<string, string>;
 }
@@ -722,6 +749,19 @@ export const requestRoleControls = (
   signal: AbortSignal,
 ): Promise<RoleControls> =>
   requestSessionCreation(backendId, "roleControls", { providerId, model }, signal);
+
+/** A provider's saved roles and the one new sessions start on. */
+export interface SessionRoles {
+  roles: AgentRoleEntry[];
+  default: string | null;
+}
+
+/** The roles a new `providerId` session can start on; answers once the provider's models are known. */
+export const requestSessionRoles = (
+  backendId: string,
+  providerId: string,
+  signal: AbortSignal,
+): Promise<SessionRoles> => requestSessionCreation(backendId, "roles", { providerId }, signal);
 
 export const requestRoleSuggestion = (
   backendId: string,

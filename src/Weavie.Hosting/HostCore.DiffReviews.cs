@@ -12,6 +12,8 @@ namespace Weavie.Hosting;
 // "diff against <ref>" command; every start and re-list replaces the review with git's answer. See
 // docs/specs/review-state.md.
 public sealed partial class HostCore {
+	// More files than anyone reads in one review; a git review past it closes, so none is ever partial.
+	internal const int MaxReviewFiles = 999;
 
 	/// <summary>
 	/// Starts a "diff against &lt;ref&gt;" review on its owning session: resolves the ref, then lists the working tree
@@ -153,46 +155,73 @@ public sealed partial class HostCore {
 		bool finished = false;
 		try {
 			var git = new GitService();
-			var changes = await git.DiffWorktreeAsync(review.Worktree, review.MergeBase, ct).ConfigureAwait(false);
-			var befores = await git
-				.ReadFilesAtRefsAsync(review.Worktree, [.. changes.Select(change => (review.MergeBase, change.Path))], ct)
-				.ConfigureAwait(false);
-			var seeds = new List<ReviewSeed>(changes.Count);
-			for (int i = 0; i < changes.Count; i++) {
-				string absolute = Path.GetFullPath(Path.Combine(review.Worktree, changes[i].Path));
-				bool exists = session.FileSystem.FileExists(absolute);
-				string current = string.Empty;
-				// Binary files aren't reviewed as text, the same as an agent's binary edit.
-				if (exists && !session.FileSystem.TryReadAllText(absolute, out current)) continue;
-				seeds.Add(new ReviewSeed(absolute, befores[i].Content, current, befores[i].Exists, exists));
+			while (true) {
+				var changes = await git.DiffWorktreeAsync(review.Worktree, review.MergeBase, ct).ConfigureAwait(false);
+				bool oversized = changes.Count > MaxReviewFiles;
+				var befores = oversized ? [] : await git
+					.ReadFilesAtRefsAsync(review.Worktree, [.. changes.Select(change => (review.MergeBase, change.Path))], ct)
+					.ConfigureAwait(false);
+				var seeds = new List<ReviewSeed>(befores.Count);
+				for (int i = 0; i < befores.Count; i++) {
+					string absolute = Path.GetFullPath(Path.Combine(review.Worktree, changes[i].Path));
+					bool exists = session.FileSystem.FileExists(absolute);
+					string current = string.Empty;
+					// Binary files aren't reviewed as text, the same as an agent's binary edit.
+					if (exists && !session.FileSystem.TryReadAllText(absolute, out current)) continue;
+					seeds.Add(new ReviewSeed(absolute, befores[i].Content, current, befores[i].Exists, exists));
+				}
+
+				bool moved = session.ReviewListing.HeadMovedSince(start);
+				// A refused listing leaves another source's open review as it is, with its pending files still to join.
+				bool leavesOpen = oversized && !(session.Changes.Review is { } open && open.SameSource(review));
+				// Finished before the replace announces the review, so following it never re-lists what was just read.
+				session.ReviewListing.Finish(start, !moved && !leavesOpen);
+				finished = true;
+				if (moved) return Listed.HeadMoved;
+				if (oversized) {
+					await InvokeForSessionAsync(() => RefuseOversizedReviewOnUi(session, review, changes.Count)).ConfigureAwait(false);
+					return Listed.NotReplaced;
+				}
+
+				if (seeds.Count == 0) {
+					var empty = await _ui.InvokeAsync(() => Task.FromResult(FinishEmptyReviewOnUi(session, review, request)), ct)
+						.ConfigureAwait(false);
+					if (empty == EmptyReviewListing.FilesChanged) continue;
+					return Listed.NotReplaced;
+				}
+
+				var joined = await _ui.InvokeAsync(() => Task.FromResult(ReplaceReviewOnUi(session, review, [.. seeds], request)), ct)
+					.ConfigureAwait(false);
+				if (joined is null) return Listed.NotReplaced;
+				if (joined.Count > 0) _ = session.Background.Run(stopping => JoinAndRefreshReviewAsync(session, joined, () => true, stopping));
+				return Listed.Replaced;
 			}
-
-			bool moved = session.ReviewListing.HeadMovedSince(start);
-			// Finished before the replace announces the review, so following it never re-lists what was just read.
-			session.ReviewListing.Finish(start, !moved);
-			finished = true;
-			if (moved) return Listed.HeadMoved;
-
-			var joined = await _ui.InvokeAsync(() => Task.FromResult(ReplaceReviewOnUi(session, review, [.. seeds], request)), ct)
-				.ConfigureAwait(false);
-			if (joined is null) return Listed.NotReplaced;
-			if (joined.Count > 0) _ = session.Background.Run(stopping => JoinAndRefreshReviewAsync(session, joined, () => true, stopping));
-			return Listed.Replaced;
 		} finally {
 			// A failed listing settles what it set out to cover, so a persistent failure isn't retried in a loop.
 			if (!finished) session.ReviewListing.Finish(start, true);
 		}
 	}
 
+	// A review of the same source that grew past the limit closes; another open review is left alone.
+	private void RefuseOversizedReviewOnUi(HostSession session, ReviewContext review, int files) {
+		if (session.Changes.Review is { } open && open.SameSource(review) && session.Changes.RetireReview(open))
+			PushReviewActionToWeb(session, []);
+		Notify(session, "warn", OversizedReviewNotice(review, files));
+	}
+
+	internal static string OversizedReviewNotice(ReviewContext review, int files) =>
+		$"{review.Label} changes {files:N0} files. Weavie reviews up to {MaxReviewFiles}" + (review.PrNumber > 0 ? "; open it on GitHub." : ".");
+
+	private EmptyReviewListing FinishEmptyReviewOnUi(HostSession session, ReviewContext review, ReviewRequest request) {
+		var result = session.Changes.FinishEmptyListing(review, request);
+		if (result == EmptyReviewListing.Closed) PushReviewActionToWeb(session, []);
+		if (result is EmptyReviewListing.Closed or EmptyReviewListing.Empty) Notify(session, "info", $"No changes against '{review.Target}'.");
+		return result;
+	}
+
 	private IReadOnlyCollection<string>? ReplaceReviewOnUi(
 		HostSession session, ReviewContext review, ReviewSeed[] seeds, ReviewRequest request) {
 		string[] prior = [.. session.Changes.TurnChanges().Select(change => change.Path)];
-		// An empty listing closes a review of the same source, unless a file joined while git was read.
-		if (seeds.Length == 0 && !(session.Changes.Review is { } open && open.SameSource(review))) {
-			Notify(session, "info", $"No changes against '{review.Target}'.");
-			return null;
-		}
-
 		IReadOnlyCollection<string>? joined;
 		try {
 			joined = session.Changes.ReplaceReview(review, seeds, request);
@@ -202,17 +231,9 @@ public sealed partial class HostCore {
 			throw;
 		}
 		if (joined is null) return null;
-		if (seeds.Length == 0 && joined.Count == 0) {
-			session.Changes.CloseReview();
-			PushReviewActionToWeb(session, []);
-			Notify(session, "info", $"No changes against '{review.Target}'.");
-			return null;
-		}
-		PushTurnChangesToWeb(session);
-		StartReviewChapters(session);
 		PushReviewHistoryToWeb(session);
-		foreach (string path in prior.Union(session.Changes.TurnChanges().Select(change => change.Path), PathIdentity.Comparer))
-			PushTurnDiffToWeb(session, path);
+		PushReviewToWeb(session, prior.Union(session.Changes.TurnChanges().Select(change => change.Path), PathIdentity.Comparer));
+		StartReviewChapters(session);
 		return [.. joined];
 	}
 

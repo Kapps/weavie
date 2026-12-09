@@ -4,6 +4,8 @@ namespace Weavie.Core.Agents;
 public interface IConversationOutputSink {
 	/// <summary>Enqueues one committed revision.</summary>
 	void Live(AgentPaneRecord record);
+	/// <summary>Enqueues a one-time prefill for the composer.</summary>
+	void Prefill(string text);
 	/// <summary>Enqueues replacement of the visible history.</summary>
 	void Reset();
 	/// <summary>Enqueues a block's latest state.</summary>
@@ -16,6 +18,17 @@ public sealed class ConversationOutput(IConversationOutputSink sink) {
 	private readonly AgentPaneLedger _ledger = new();
 	private readonly Dictionary<(string ProviderId, string? ConversationId, string BlockId), AgentBlockRecord> _blocks = [];
 	private long _generation;
+
+	/// <summary>Publishes a composer prefill outside the transcript.</summary>
+	public void Prefill(string text) {
+		ArgumentException.ThrowIfNullOrEmpty(text);
+		lock (_gate) sink.Prefill(text);
+	}
+
+	/// <summary>Whether a delivered submission is in the session's restored or live transcript.</summary>
+	public bool HasSubmission(string id) {
+		lock (_gate) return _ledger.HasSubmission(id);
+	}
 
 	/// <summary>Binds a read view to one provider and Weavie conversation scope.</summary>
 	public ConversationView View(string providerId, string? conversationId) => new(this, providerId, conversationId);

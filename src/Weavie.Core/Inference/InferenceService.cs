@@ -144,7 +144,7 @@ public sealed class InferenceService : IInferenceService {
 		try {
 			attempt = await InferencePolicy.AttemptAsync(
 				options.TimeBudget,
-				token => QueryWithinBudgetAsync(provider, request, token),
+				token => Usage.ModelDispatch.Caller.ThroughProviderAsync(agentProviderId, () => QueryWithinBudgetAsync(provider, request, token)),
 				ct).ConfigureAwait(false);
 		} catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException) {
 			ct.ThrowIfCancellationRequested();

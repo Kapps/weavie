@@ -157,6 +157,7 @@ test.describe("AgentMarkdown transcript links", () => {
 
   test("hydrates a Mermaid fence only after its assistant item completes", async ({ page }) => {
     await connect(page);
+    const text = `[Diagram notes](https://example.com/notes)\n\n${MERMAID_MARKDOWN}`;
     const identity = {
       providerId: "acp",
       threadId: "thread-mermaid",
@@ -168,21 +169,24 @@ test.describe("AgentMarkdown transcript links", () => {
       ...identity,
       type: "agent-message-delta",
       status: "inProgress",
-      text: MERMAID_MARKDOWN,
+      text,
     });
 
     const markdown = page.locator(".agent-markdown");
     await expect(markdown.locator("pre.mermaid-pending")).toContainText("flowchart LR");
     await expect(markdown.locator(".mermaid-rendered")).toHaveCount(0);
+    const link = markdown.getByRole("link", { name: "Diagram notes" });
+    await link.focus();
 
     host.publishAgentPane(acpSession.address, {
       ...identity,
       type: "item-completed",
       status: "completed",
-      text: MERMAID_MARKDOWN,
+      text,
     });
 
     await expect(markdown.locator(".mermaid-rendered > svg")).toBeVisible();
+    await expect(link).toBeFocused();
     await expect(markdown.locator("pre.mermaid-pending")).toHaveCount(0);
 
     const toggle = markdown.locator(".agent-mermaid-toggle");

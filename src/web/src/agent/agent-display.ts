@@ -18,8 +18,12 @@ const setting = deviceSetting<AgentDisplay>(
   {
     replyStartOffset: 0.5,
     thoughtDisplay: "collapsed",
-    progressDisplay: "all",
+    progressDisplay: "folded",
+    foldWorkflowStages: true,
     tableView: "reading",
+    findingPreviewLines: 1,
+    findingCollapseOtherPoints: true,
+    playbackWordsPerMinute: 600,
   },
 );
 const [display, setDisplay] = createSignal(setting.current());

@@ -279,9 +279,12 @@ internal sealed class SessionMessageBus : MessageBus {
 			broadcast,
 			sendToPeer,
 			diagnostics,
-			ThreadPoolMessageHandlerExecutor.Instance,
+			new ThreadPoolMessageHandlerExecutor(),
 			operations) {
 	}
+
+	internal void BindModelAccount(Core.Usage.IModelAccount account) =>
+		((ThreadPoolMessageHandlerExecutor)_handlerExecutor).Owner = new(account, Core.Usage.UsageOwner.Outside, "Session work");
 
 	public new SessionAddress Address => base.Address!;
 }

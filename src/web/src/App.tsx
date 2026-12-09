@@ -24,9 +24,8 @@ import { registerTableCommands } from "./agent/agent-table-commands";
 import { BackgroundStopPrompt } from "./agent/BackgroundStopPrompt";
 import { confirmStopBackgroundWork } from "./agent/background-guard";
 import { backgroundItemToOpen, backgroundTab } from "./agent/background-tab";
-import { findingOpen } from "./agent/block-store";
 import { liveCard } from "./agent/card-tab";
-import { findingComment } from "./agent/finding-comment";
+import { findingTarget } from "./agent/finding-target";
 import {
   type AgentPaneModel,
   agentAuthenticationTerminalActive,
@@ -34,6 +33,7 @@ import {
 } from "./agent/pane-store";
 import { registerScriptCommands } from "./agent/script-commands";
 import { scriptPicker } from "./agent/script-picker";
+import { viewAgentImage } from "./agent/view-agent-image";
 import { WorkflowRunStatus } from "./agent/WorkflowRunStatus";
 import { walkthroughFocusContext } from "./agent/walkthrough/walkthrough-page";
 import {
@@ -123,6 +123,7 @@ import {
   updateStateOf,
 } from "./chrome/update-store";
 import { hostWindowFocused, windowChrome, windowMaximized } from "./chrome/window-state";
+import { registerWindowZoomCommands } from "./chrome/window-zoom";
 import { installClipboardTrimming } from "./clipboard";
 import { evaluateWhen, hasTextSelection, paneFocusContext, setContext } from "./commands/context";
 import { installDoubleShift } from "./commands/double-shift";
@@ -186,7 +187,7 @@ import { tabCommandBindings } from "./editor/tab-command-bindings";
 import { cardTabPath, isFileTab, tabKind } from "./editor/tab-entry";
 
 import { currentEditorOptions, onEditorOptionsChanged } from "./editor-options";
-import { revealFileIn } from "./files/reveal";
+import { type FileAnchor, revealFileIn } from "./files/reveal";
 import { fileIndexFor } from "./files/session-file-index";
 import { directoryListingsFor } from "./files/session-files";
 import { GettingStartedModal } from "./getting-started/GettingStarted";
@@ -201,13 +202,14 @@ import { ToolPanel } from "./layout/ToolPanel";
 import { createToolPanels } from "./layout/tool-panels";
 import { isTool, type LayoutNode } from "./layout/types";
 import { requireSessionAddress } from "./messaging/message-envelope";
-import type { MobileSurface, MobileSwipeDirection } from "./mobile/MobileSurfaceBar";
+import type { MobileSurface } from "./mobile/MobileSurfaceBar";
 import { MobileWorkspace } from "./mobile/MobileWorkspace";
 import { createMobileBackSwipe } from "./mobile/mobile-back-swipe";
 import { createMobileCommandPull } from "./mobile/mobile-command-pull";
 import { createMobileHistory, type MobilePreview } from "./mobile/mobile-history";
 import { createMobileVisualViewportStyle } from "./mobile/mobile-visual-viewport";
 import { createSessionsOpening } from "./mobile/sessions-opening";
+import type { SwipeSide } from "./mobile/sideways-drag";
 import { useCompactMode } from "./mobile/useCompactMode";
 import { reducedMotion } from "./motion";
 // Session-attention intake (sounds + OS notifications): module-load side effect, like the session store.
@@ -249,7 +251,7 @@ const AGENT_PANE_KIND = "terminal:claude";
 const paneOf = (kind: string): TermSession => (kind === AGENT_PANE_KIND ? "claude" : "shell");
 
 interface MobileTransition {
-  direction: MobileSwipeDirection;
+  direction: SwipeSide;
   gesture: "back" | "bar";
   move: MobilePreview;
   phase: "tracking" | "canceling" | "committing";
@@ -332,7 +334,7 @@ export default function App(): JSX.Element {
   });
   const previewMobileSurface = (
     target: MobileSurface,
-    direction: MobileSwipeDirection,
+    direction: SwipeSide,
     progress: number,
   ): void => {
     const transition = mobileTransition();
@@ -707,14 +709,15 @@ export default function App(): JSX.Element {
   const selectedFileIndex = () => fileIndexFor(selectedSession());
   const indexRoot = (): string | null => selectedFileIndex().root;
   const openTabs = () => openTabsFor(selectedSession());
-  const revealSelectedFile = (path: string, line: number | undefined): void =>
-    revealFileIn(selectedSession(), path, line, false);
+  const revealSelectedFile = (path: string, anchor: FileAnchor): void =>
+    revealFileIn(selectedSession(), path, anchor, false);
   const [browserFilterRequest, setBrowserFilterRequest] = createSignal<{
     session: ClientSession;
   } | null>(null);
 
   // The Monaco editor + all diff/review orchestration; App feeds it host messages and commands.
   const editor = createEditorController({
+    captureFocus: (session) => deferredFocus.capture(session),
     onEditorContextMenu: (connection, x, y) => editorCommands.openMenu(connection, x, y),
     onSaveError: (message) => addToast("error", message),
     onOpenError: (message) => addToast("warn", message),
@@ -951,6 +954,7 @@ export default function App(): JSX.Element {
       branch?: string;
       base: "source" | "main";
       existing: boolean;
+      folder?: boolean;
       prompt?: string;
       attachments?: { id: string; mime: string; dataB64: string }[];
       workflow?: string;
@@ -1406,7 +1410,7 @@ export default function App(): JSX.Element {
               <span class="pane-label">
                 {authenticationTerminalActive() ? "Agent sign in" : "Claude Code"}
               </span>
-              <WorkflowRunStatus session={selectedSession()} />
+              <WorkflowRunStatus session={selectedSession()} interactive={false} />
               {paneHeadEnd(kind)}
             </div>
             <div class="pane-body">
@@ -1597,8 +1601,10 @@ export default function App(): JSX.Element {
           }),
         session
           .feature("view")
-          .on<{ query: string; line: number | null }>("focusOmnibar", ({ query, line }) =>
-            focusOmnibarFileSearch(query, line ?? undefined),
+          .on<{ query: string; line: number | null; fragment: string | null }>(
+            "focusOmnibar",
+            ({ query, line, fragment }) =>
+              focusOmnibarFileSearch(query, fragment ?? line ?? undefined),
           ),
       ];
       return () => {
@@ -1668,23 +1674,28 @@ export default function App(): JSX.Element {
           return step !== undefined;
         }),
       ),
-      registerCommand(CommandIds.stopAgentAside, (args, context) => {
-        const named = (args as { conversationId?: unknown } | undefined)?.conversationId;
-        const owned = named === undefined ? ownedTarget<OwnedCard>(cardFocusContext) : undefined;
-        const conversationId =
-          typeof named === "string"
-            ? named
-            : owned?.card.kind === "aside"
-              ? owned.card.conversationId
-              : undefined;
-        if (conversationId === undefined) return false;
-        const session = liveCard(owned?.session ?? context.session, {
-          kind: "aside",
-          conversationId,
-        });
-        session.feature("agent").publish("stopAside", { conversationId });
-        return true;
-      }),
+      ...([CommandIds.stopAgentAside, CommandIds.retryWalkthrough] as const).map((id) =>
+        registerCommand(id, async (args, context) => {
+          const named = (args as { conversationId?: unknown } | undefined)?.conversationId;
+          const owned = named === undefined ? ownedTarget<OwnedCard>(cardFocusContext) : undefined;
+          const conversationId =
+            typeof named === "string"
+              ? named
+              : owned?.card.kind === "aside"
+                ? owned.card.conversationId
+                : undefined;
+          if (conversationId === undefined) return false;
+          const session = liveCard(owned?.session ?? context.session, {
+            kind: "aside",
+            conversationId,
+          });
+          const agent = session.feature("agent");
+          if (id === CommandIds.retryWalkthrough)
+            await agent.request("retryWalkthrough", { conversationId });
+          else agent.publish("stopAside", { conversationId });
+          return true;
+        }),
+      ),
       registerCommand(CommandIds.openAgentCard, (args, context) => {
         const named = namedCard(args);
         const owned = named === null ? ownedTarget<OwnedCard>(cardFocusContext) : undefined;
@@ -1702,19 +1713,30 @@ export default function App(): JSX.Element {
       }),
       registerCapturedCommand(
         CommandIds.commentAgentFinding,
-        ({ session }) => findingComment(session) ?? (() => false),
+        ({ session }) => findingTarget(session)?.comment ?? (() => false),
+      ),
+      ...(
+        [
+          [CommandIds.previousAgentFinding, -1],
+          [CommandIds.nextAgentFinding, 1],
+        ] as const
+      ).map(([id, direction]) =>
+        registerCommand(id, (_args, { session }) =>
+          session === null
+            ? false
+            : (findingTarget(session)?.step(direction) ??
+              agentPaneModel(session)?.findingNavigation.step(direction) ??
+              false),
+        ),
       ),
       registerCommand(
-        CommandIds.previousAgentFinding,
-        (_args, { session }) => agentPaneModel(session)?.findingNavigation.step(-1) ?? false,
+        CommandIds.playAgentFinding,
+        (_args, { session }) => findingTarget(session)?.play() ?? false,
       ),
       registerCommand(
-        CommandIds.nextAgentFinding,
-        (_args, { session }) => agentPaneModel(session)?.findingNavigation.step(1) ?? false,
-      ),
-      registerCommand(
-        CommandIds.toggleAgentFinding,
-        (_args, { session }) => agentPaneModel(session)?.findingNavigation.toggle() ?? false,
+        CommandIds.focusAgentFinding,
+        (_args, { session }) =>
+          (session !== null && agentPaneModel(session)?.findingNavigation.focus()) || false,
       ),
       registerCommand(CommandIds.showAgentFinding, (args, context) => {
         const model = context.session === null ? null : agentPaneModel(context.session);
@@ -1724,9 +1746,16 @@ export default function App(): JSX.Element {
         if ((fullscreenPane() ?? AGENT_PANE_KIND) !== AGENT_PANE_KIND || compact()) {
           focusPane(AGENT_PANE_KIND);
         }
-        findingOpen(context.session, entry.id)[1](true);
         model.findingNavigation.show(entry.id);
         return true;
+      }),
+      registerCommand(CommandIds.revealWorkflowStage, (args, context) => {
+        const model = context.session === null ? null : agentPaneModel(context.session);
+        if (model == null) throw new Error("Select a session to show its workflow stage.");
+        if ((fullscreenPane() ?? AGENT_PANE_KIND) !== AGENT_PANE_KIND || compact()) {
+          focusPane(AGENT_PANE_KIND);
+        }
+        return model.revealStage(String((args as { visit?: unknown } | undefined)?.visit));
       }),
       registerCommand(CommandIds.openBackgroundItem, (args, context) => {
         if (context.session === null)
@@ -1737,10 +1766,12 @@ export default function App(): JSX.Element {
         );
         editor.openAgentTab(context.session, kind, path, "navigation");
       }),
-      registerScriptCommands((session, path) =>
-        editor.openAgentTab(session, "script", path, "navigation"),
+      registerScriptCommands(
+        (session, path) => editor.openAgentTab(session, "script", path, "navigation"),
+        (session, path) => editor.openFile(session, path, undefined),
       ),
       registerCommand(CommandIds.toggleAgentToolOutput, toggleAgentToolOutput),
+      registerCommand(CommandIds.viewAgentImage, (_args, { session }) => viewAgentImage(session)),
       registerCommand(CommandIds.toggleAgentMermaidPreview, () => toggleActiveAgentMermaid()),
       registerCommand(CommandIds.copyAgentCodeBlock, () => copyActiveAgentCodeBlock()),
       registerCommand(CommandIds.toggleFileBrowser, () => toggleBrowser()),
@@ -1863,6 +1894,7 @@ export default function App(): JSX.Element {
         runMediaAction(session, "toggleFullscreen"),
       ),
       // Workspace/window menu commands always target the page-serving host, even while a remote session is active.
+      ...registerWindowZoomCommands(),
       registerCommand(CommandIds.openFolder, () =>
         NATIVE_SHELL ? publishMenuAction("open-folder") : false,
       ),
@@ -2116,7 +2148,7 @@ export default function App(): JSX.Element {
               index={selectedFileIndex()}
               root={indexRoot()}
               currentFile={currentFile()}
-              onOpenFile={(path, line) => revealSelectedFile(path, line)}
+              onOpenFile={revealSelectedFile}
               symbols={editor.symbols}
             />
             <Show when={chrome().resizeHandles}>
@@ -2159,9 +2191,11 @@ export default function App(): JSX.Element {
                 branch: seed.branch,
                 base: seed.base,
                 existing: seed.existing,
+                folder: seed.folder,
                 prompt: seed.prompt,
                 attachments: seed.attachments,
                 ...(seed.workflow === null ? {} : { workflow: seed.workflow, roles: seed.roles }),
+                ...(seed.role === null ? {} : { role: seed.role }),
                 agentProviderId: providerId,
               });
             })
@@ -2182,10 +2216,7 @@ export default function App(): JSX.Element {
             fullscreen: desktopFullscreen(),
           }}
           style={fullscreenColumn.style()}
-          on:touchstart={mobileBackSwipe.onTouchStart}
-          on:touchmove={{ handleEvent: mobileBackSwipe.onTouchMove, passive: false }}
-          on:touchend={mobileBackSwipe.onTouchEnd}
-          on:touchcancel={mobileBackSwipe.onTouchCancel}
+          on:touchstart={mobileBackSwipe.touchstart}
         >
           <LayoutView
             root={displayRoot()}
@@ -2259,7 +2290,7 @@ export default function App(): JSX.Element {
                 `Opening PR #${target.number}…`,
                 openPrToastKey(session, target.number),
               );
-              // The host resolves the PR's branch refs by number, then checks it out in that session's repo.
+              // The host resolves the PR's branch refs by number, then checks it out in the repo the reference names.
               openPullRequestIn(session, target);
             }}
             onCancel={openPrPrompt.close}

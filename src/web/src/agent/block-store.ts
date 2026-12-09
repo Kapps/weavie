@@ -32,9 +32,14 @@ interface BlockSignals {
     [Accessor<AgentBlockRecord | undefined>, Setter<AgentBlockRecord | undefined>]
   >;
   views: Map<string, TableView>;
-  // What the user did to a finding's row: whether it is open, and the frame picked in its call path.
-  open: Map<string, Signal<boolean>>;
-  frames: Map<string, Signal<number>>;
+  // What the user did to a finding's row: which points are open, the frame picked in its call path, and the lines
+  // loaded around each frame.
+  open: Map<string, Signal<readonly number[]>>;
+  // Which member each findings card shows, and the finding rows the user has been shown.
+  shown: Map<string, Signal<string | null>>;
+  seen: Map<string, Signal<boolean>>;
+  frames: Map<string, Signal<number | null>>;
+  excerpts: Map<string, Signal<FrameExcerpt>>;
   // The transcript generation the held blocks belong to; a newer one voids them all.
   generation: number;
   dispose: () => void;
@@ -47,7 +52,10 @@ const stores = createSessionOwnedResource<BlockSignals>(
       blocks: new Map(),
       views: new Map(),
       open: new Map(),
+      shown: new Map(),
+      seen: new Map(),
       frames: new Map(),
+      excerpts: new Map(),
       generation: -1,
       dispose,
     })),
@@ -89,6 +97,7 @@ export function clearBlocks(session: ClientSession): void {
   if (store === undefined) return;
   store.open.clear();
   store.frames.clear();
+  store.excerpts.clear();
   store.views.clear();
   clear(store);
 }
@@ -135,16 +144,43 @@ function rowState<T>(rows: Map<string, Signal<T>> | undefined, key: string, init
   return state;
 }
 
-/** Whether the finding at transcript row `entryId` is open. */
-export const findingOpen = (session: ClientSession, entryId: string): Signal<boolean> =>
-  rowState(stores.get(session)?.open, entryId, false);
+/** The finding row findings card `cardId` shows; null until the user moves it off the first. */
+export const findingShown = (session: ClientSession, cardId: string): Signal<string | null> =>
+  rowState(stores.get(session)?.shown, cardId, null);
 
-/** The frame picked in call path `pathKey`, which names one pin of one row; `initial` until the user picks one. */
+/** Indices of the open points in this pin of a finding. */
+export const findingOpenPoints = (
+  session: ClientSession,
+  pinKey: string,
+): Signal<readonly number[]> => rowState(stores.get(session)?.open, pinKey, []);
+
+/** Whether finding row `entryId` has been shown in its card. */
+export const findingSeen = (session: ClientSession, entryId: string): Signal<boolean> =>
+  rowState(stores.get(session)?.seen, entryId, false);
+
+/**
+ * The frame open in call path `pathKey`, which names one pin of one row, or null when the user closed it; `initial`
+ * until the user picks one.
+ */
 export const pickedFrame = (
   session: ClientSession,
   pathKey: string,
   initial: number,
-): Signal<number> => rowState(stores.get(session)?.frames, pathKey, initial);
+): Signal<number | null> => rowState(stores.get(session)?.frames, pathKey, initial);
+
+/** Lines of a file from line `from`, and the file's line count once it has been read. */
+export interface FrameExcerpt {
+  from: number;
+  code: string;
+  lineCount: number | null;
+}
+
+/** The lines shown at frame `frameKey`: `pinned` until the user loads more around it. */
+export const frameExcerpt = (
+  session: ClientSession,
+  frameKey: string,
+  pinned: FrameExcerpt,
+): Signal<FrameExcerpt> => rowState(stores.get(session)?.excerpts, frameKey, pinned);
 
 /** The latest state of the block `key` names, tracked reactively. */
 export function agentBlock(session: ClientSession, key: string): AgentBlockRecord | undefined {

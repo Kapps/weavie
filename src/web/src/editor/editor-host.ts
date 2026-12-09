@@ -1,5 +1,8 @@
 import { ICodeEditorService } from "@codingame/monaco-vscode-api/vscode/vs/editor/browser/services/codeEditorService.service";
-import { evaluateWhen } from "../commands/context";
+import {
+  FileOperationError,
+  FileOperationResult,
+} from "@codingame/monaco-vscode-api/vscode/vs/platform/files/common/files";
 import { carriedEdits, sessionNeedsReload, storeCarriedEdits } from "./carried-edits";
 import type { TextEditorConnection } from "./editor-context";
 // Monaco + the monaco-vscode-api service layer are the heaviest code in the app, so this module is dynamically
@@ -18,15 +21,19 @@ import {
 import { type ClientSession, isSelected, log } from "../bridge";
 import { startLanguageServices } from "../lsp/lsp-client";
 import { installReferenceCommands } from "../lsp/reference-commands";
+import { nextPaint } from "../next-paint";
 import { installTestLenses } from "../tests/test-lens";
 import { setDirtyPath } from "./dirty-store";
 import { editorContexts } from "./editor-context";
 import { connectTextEditor } from "./editor-contributions";
 import { dismissInlineRepliesOn } from "./inline-replies/inline-replies-store";
 import { createEditor, monaco } from "./monaco-setup";
+import { previewKindOf } from "./preview/preview-registry";
 import { REVEAL_SCROLL } from "./reveal-scroll";
 import { activeTabFor, type Placement, promoteFor, tabOwnerFor } from "./session-store";
 import {
+  fileFailure,
+  fileName,
   SESSION_FILE_SCHEME,
   sessionFileUri,
   sessionForUri,
@@ -64,15 +71,8 @@ declare global {
   }
 }
 
-/** Resolves after two animation frames — enough for Monaco to lay out and paint its first frame. */
-function nextPaint(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-  });
-}
-
 export type EditorShowResult =
-  | { kind: "shown"; connection: TextEditorConnection }
+  | { kind: "shown"; connection: TextEditorConnection; line: number | undefined }
   | { kind: "superseded" }
   | { kind: "failed" };
 
@@ -292,10 +292,13 @@ export async function createEditorHost(
 
   // Surface a failed working-copy save to both the dev log and the user-facing toast (onSaveError).
   const reportSaveError = (key: string, error: unknown): void => {
-    const name = key.split("/").pop() ?? key;
-    const message = `Couldn't save ${name}: ${String(error)}`;
+    const uri = monaco.Uri.parse(key);
+    reportSaveFailure(uri, `Couldn't save ${fileFailure(uri, error)}`);
+  };
+
+  const reportSaveFailure = (uri: monaco.Uri, message: string): void => {
     log("error", message);
-    const owner = sessionForUri(monaco.Uri.parse(key));
+    const owner = sessionForUri(uri);
     if (owner === undefined || !sessionNeedsReload(owner)) {
       onSaveError(message);
     }
@@ -419,10 +422,7 @@ export async function createEditorHost(
   let openSeq = 0;
   const showFile = async (
     uri: monaco.Uri,
-    placement:
-      | { line: number; column?: number; focus?: boolean }
-      | { selection: monaco.IRange }
-      | { viewState: monaco.editor.ICodeEditorViewState | null },
+    placement: Placement,
     signal: AbortSignal,
   ): Promise<EditorShowResult> => {
     const owner = sessionForUri(uri);
@@ -434,26 +434,35 @@ export async function createEditorHost(
       const valid = (): boolean => !signal.aborted && token === openSeq && isSelected(owner);
       const ref = await acquireRef(refs, uri, valid);
       if (ref === undefined || !valid()) return { kind: "superseded" };
-      editor.setModel(ref.object.textEditorModel);
+      const model = ref.object.textEditorModel;
+      if ("fragment" in placement) {
+        const fragment = placement.fragment;
+        const path = sessionUriHostPath(uri);
+        const target = await resolveFragment(model, path, fragment);
+        if (!valid()) return { kind: "superseded" };
+        if (target === undefined) {
+          const tab = tabOwnerFor(owner, path);
+          if (tab !== undefined) tab.pendingTarget = undefined;
+          placement = { viewState: tab?.entry.viewState ?? null };
+          onOpenError(`Couldn't find #${fragment} in ${fileName(uri)}.`);
+        } else placement = target;
+      }
+      editor.setModel(model);
+      let line: number | undefined;
       if ("line" in placement) {
+        line = placement.line;
         const position = { lineNumber: placement.line, column: placement.column ?? 1 };
         editor.revealPositionInCenter(position, REVEAL_SCROLL);
         editor.setPosition(position);
-        // focus: false = reveal only (the search panel's live preview keeps typing in its own input).
-        if (placement.focus !== false && !evaluateWhen("omnibarOpen")) {
-          editor.focus();
-        }
       } else if ("selection" in placement) {
+        line = placement.selection.startLineNumber;
         editor.setSelection(placement.selection);
         editor.revealRangeInCenterIfOutsideViewport(placement.selection, REVEAL_SCROLL);
-        if (!evaluateWhen("omnibarOpen")) {
-          editor.focus();
-        }
       } else if (placement.viewState !== null) {
-        editor.restoreViewState(placement.viewState);
+        editor.restoreViewState(placement.viewState as monaco.editor.ICodeEditorViewState);
       }
       if (textBinding === undefined) throw new Error("The opened file has no editor connection.");
-      return { kind: "shown", connection: textBinding.connection };
+      return { kind: "shown", connection: textBinding.connection, line };
     } catch (error) {
       // A genuine read failure. If a newer open superseded this one, stay quiet — it owns the editor. Otherwise
       // error loudly: the model never swapped, so without this the tab would sit blank with no signal.
@@ -461,8 +470,7 @@ export async function createEditorHost(
         return { kind: "superseded" };
       }
       log("error", `open failed for ${uri.toString()}: ${String(error)}`);
-      const name = uri.path.split("/").pop() ?? uri.path;
-      onOpenError(`Couldn't open ${name}: ${String(error)}`);
+      onOpenError(`Couldn't open ${fileFailure(uri, error)}`);
       return { kind: "failed" };
     }
   };
@@ -473,11 +481,7 @@ export async function createEditorHost(
     placement: Placement,
     signal: AbortSignal,
   ): Promise<EditorShowResult> => {
-    const resolved =
-      "line" in placement || "selection" in placement
-        ? placement
-        : { viewState: placement.viewState as monaco.editor.ICodeEditorViewState | null };
-    return showFile(sessionFileUri(session, path), resolved, signal);
+    return showFile(sessionFileUri(session, path), placement, signal);
   };
 
   // Close a tab: flush any pending save, then release the refcounted reference (only site that disposes one;
@@ -494,6 +498,9 @@ export async function createEditorHost(
     }
     const ref = refs.get(key);
     if (ref !== undefined) {
+      // A dirty copy is never disposed, so a discarded one goes clean first or later saves would try it forever.
+      if (discard)
+        void textFileService.files.get(ref.object.textEditorModel.uri)?.revert({ soft: true });
       ref.dispose();
       refs.delete(key);
     }
@@ -528,7 +535,7 @@ export async function createEditorHost(
     }
   };
 
-  // Each entry leaves the draft once its own write lands, and only if nothing newer replaced it.
+  // Each entry leaves the draft once its own write lands or its file is gone, and only if nothing newer replaced it.
   const restoreEdits = async (session: ClientSession): Promise<void> => {
     for (const [path, text] of Object.entries(carriedEdits(session))) {
       if (session.signal.aborted) return;
@@ -541,13 +548,24 @@ export async function createEditorHost(
         }
         cancelPendingSave(uri.toString());
         await textFileService.save(uri, { ignoreModifiedSince: true, ignoreErrorHandler: true });
-        const remaining = carriedEdits(session);
-        if (remaining[path] === text) {
-          delete remaining[path];
-          storeCarriedEdits(session, remaining);
-        }
       } catch (error) {
-        reportSaveError(uri.toString(), error);
+        // Text carried for a file that no longer exists can never be restored, so it leaves too.
+        const gone =
+          error instanceof FileOperationError &&
+          error.fileOperationResult === FileOperationResult.FILE_NOT_FOUND;
+        if (!gone) {
+          reportSaveError(uri.toString(), error);
+          continue;
+        }
+        reportSaveFailure(
+          uri,
+          `Dropped unsaved changes to ${fileName(uri)}: the file no longer exists`,
+        );
+      }
+      const remaining = carriedEdits(session);
+      if (remaining[path] === text) {
+        delete remaining[path];
+        storeCarriedEdits(session, remaining);
       }
     }
   };
@@ -695,7 +713,7 @@ export async function createEditorHost(
           () => undefined,
           (error: unknown) => {
             reportSaveError(key, error);
-            throw error;
+            throw new Error(fileFailure(uri, error));
           },
         ),
       );
@@ -863,4 +881,27 @@ export async function createEditorHost(
     endReview,
     dispose,
   };
+}
+
+/** Resolves an authored URL fragment against the working copy that will be shown. */
+async function resolveFragment(model: monaco.editor.ITextModel, path: string, fragment: string) {
+  const match = /^L([1-9]\d*)(?:-L([1-9]\d*))?$/.exec(fragment);
+  if (match !== null) {
+    const start = Number(match[1]);
+    const end = Number(match[2] ?? match[1]);
+    if (end < start || end > model.getLineCount()) return undefined;
+    if (match[2] === undefined) return { line: start };
+    return {
+      selection: {
+        startLineNumber: start,
+        startColumn: 1,
+        endLineNumber: end,
+        endColumn: model.getLineMaxColumn(end),
+      },
+    };
+  }
+  if (previewKindOf(path) !== "markdown") return undefined;
+  const { headingLine } = await import("./preview/preview-markdown");
+  const line = headingLine(model.getValue(), fragment);
+  return line === undefined ? undefined : { line };
 }

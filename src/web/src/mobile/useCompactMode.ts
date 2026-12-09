@@ -4,7 +4,11 @@ export const COMPACT_MEDIA = "(max-width: 760px), ((max-height: 520px) and (poin
 
 /** Tracks the compact shell breakpoint without tying mobile behavior to a user-agent. */
 export function useCompactMode(): () => boolean {
-  const query = window.matchMedia(COMPACT_MEDIA);
+  return useMediaQuery(COMPACT_MEDIA);
+}
+
+export function useMediaQuery(media: string): () => boolean {
+  const query = window.matchMedia(media);
   const [compact, setCompact] = createSignal(query.matches);
   const update = (event: MediaQueryListEvent): void => {
     setCompact(event.matches);

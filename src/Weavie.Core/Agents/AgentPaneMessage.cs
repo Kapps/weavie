@@ -101,11 +101,20 @@ public sealed record AgentPaneMessage {
 	/// <summary>Where a prompt or side conversation was asked from; the surface asked from reads it.</summary>
 	public AgentAnchor? Anchor { get; init; }
 
+	/// <summary>The review concept that requested this side conversation.</summary>
+	public string? ReviewConceptId { get; init; }
+
 	/// <summary>The editable plan file a plan review asks the user to approve.</summary>
 	public string? PlanPath { get; init; }
 
 	/// <summary>Who sent a submitted prompt, when the user did not type it.</summary>
 	public AgentTurnOrigin? Origin { get; init; }
+
+	/// <summary>The workflow run a <c>workflow-run</c> row shows.</summary>
+	public AgentWorkflowRunRow? Run { get; init; }
+
+	/// <summary>The workflow visit a <c>workflow-visit</c> row shows.</summary>
+	public AgentWorkflowVisitRow? Visit { get; init; }
 
 }
 

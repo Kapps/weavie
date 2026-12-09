@@ -4,11 +4,18 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { CommandIds } from "../src/commands/types";
 import { test } from "./harness/network-fixtures";
-import { MockHost, mockSession, NEW_SESSION_COMMAND } from "./mock-host";
+import {
+  MOCK_AGENT_DEFAULTS,
+  MockHost,
+  mockBranches,
+  mockSession,
+  NEW_SESSION_COMMAND,
+} from "./mock-host";
 
 const distDir = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const DRAFT =
   "the WebM video in the review pane fails to load whenever the diff is reopened twice in a row";
+const IMMOVABLE = "Only a stage with context fresh can run on another provider.";
 const CATALOG = {
   workflows: [
     { id: "broken", description: "", error: "run needs exactly one of prompt or skill", roles: [] },
@@ -18,13 +25,29 @@ const CATALOG = {
       description: "Requirements, design, and a task list.",
       error: null,
       roles: [
-        { role: "planner", problem: null },
-        { role: "builder", problem: 'The saved model "nova" is no longer offered.' },
+        { role: "planner", agent: null, problem: null, immovable: IMMOVABLE },
+        {
+          role: "builder",
+          agent: { provider: "claude", model: "nova", options: {}, summary: "nova" },
+          problem: 'The saved model "nova" is no longer offered.',
+          immovable: IMMOVABLE,
+        },
+        {
+          role: "reviewer",
+          agent: { provider: "other", model: "sol", options: {}, summary: "Sol · Other" },
+          problem: null,
+          immovable: null,
+        },
       ],
     },
   ],
+  providers: [
+    { id: "claude", name: "Claude Code" },
+    { id: "other", name: "Other" },
+  ],
   default: null,
   defaultProblem: null,
+  automaticSuggestions: true,
 };
 
 const option = (id: string, label: string, description: string | null) => ({
@@ -92,11 +115,13 @@ test.beforeAll(() => {
   }
 });
 
-async function openSessions(page: Page, host: MockHost): Promise<void> {
+async function openSessions(page: Page, host: MockHost, catalog: typeof CATALOG): Promise<void> {
   host.setSessions([mockSession("main", "main", "acp")]);
-  host.onHost("request", "git", "branches", (request) => host.respond(request, ["main"]));
+  host.onHost("request", "git", "branches", (request) =>
+    host.respond(request, mockBranches(["main"])),
+  );
   host.onHost("request", "sessionCreation", "workflows", (request) =>
-    host.respond(request, CATALOG),
+    host.respond(request, catalog),
   );
   await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
   await host.waitUntilConnected();
@@ -112,7 +137,8 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
       host.respond(request, { branch: "bug/webm-reload", error: null, needsMoreDetail: false }),
     );
     await page.setViewportSize({ width: 1200, height: 800 });
-    await openSessions(page, host);
+    const catalog = { ...CATALOG, automaticSuggestions: false };
+    await openSessions(page, host, catalog);
     await page.locator(".session-rail-add").click();
     const modal = page.getByRole("dialog", { name: "Sessions" });
     const inbox = page.locator(".session-inbox");
@@ -120,9 +146,11 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
     await expect(workflow).toHaveText("No workflow");
     await expect(workflow).toBeEnabled();
 
-    // One suggestion for the settled draft fills the field.
+    // Opting in with the composer open samples the existing draft.
     const suggestion = host.waitForHost("request", "sessionCreation", "suggestWorkflow");
     await inbox.getByRole("textbox", { name: "Prompt for a new session" }).fill(DRAFT);
+    catalog.automaticSuggestions = true;
+    host.publishHost("sessionCreation", "workflowCatalogChanged", {});
     const asked = await suggestion;
     expect(asked.payload).toEqual({
       sourceId: null,
@@ -133,6 +161,35 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
     });
     await expect(workflow).toContainText("Suggesting…");
     host.respond(asked, { applies: true, workflow: "basic-task", error: null });
+    await expect(workflow).toHaveText("basic-task");
+
+    const provider = inbox.getByRole("combobox", { name: "Agent provider" });
+    await expect(provider).toHaveValue("claude");
+    host.onHost("request", "agentDefaults", "setProvider", (request) => {
+      const { providerId } = request.payload as { providerId: string };
+      host.respond(request, { ...MOCK_AGENT_DEFAULTS, defaultProvider: providerId });
+    });
+    const catalogRead = host.waitForHost(
+      "request",
+      "sessionCreation",
+      "workflows",
+      host.checkpoint(),
+    );
+    await provider.selectOption("acp");
+    expect((await catalogRead).payload).toMatchObject({ providerId: "acp" });
+    await expect(workflow).toBeEnabled();
+    await expect(workflow).toHaveText("basic-task");
+    // Broke main 2026-12-09 03:10 UTC (https://github.com/Kapps/weavie/actions/runs/48215961565): left on acp, the
+    // planner's models were asked of acp apart from the builder's claude ones; switching back keeps one shared ask.
+    const claudeRead = host.waitForHost(
+      "request",
+      "sessionCreation",
+      "workflows",
+      host.checkpoint(),
+    );
+    await provider.selectOption("claude");
+    expect((await claudeRead).payload).toMatchObject({ providerId: "claude" });
+    await expect(workflow).toBeEnabled();
     await expect(workflow).toHaveText("basic-task");
 
     // Reached by Tab from the branch row; the menu takes the keys while it is open, the dialog after.
@@ -185,19 +242,31 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
       host.respond(request, roleControls(model));
     });
     host.respond(await models, roleControls(""));
-    await expect(builder.getByRole("button")).toHaveText(["ModelChoose a model"]);
-    await expect(
-      inbox.getByText(
-        /Start saves these for all your .+ sessions\. Ask your agent to change them later\./,
-      ),
-    ).toBeVisible();
+    await expect(builder.getByRole("button")).toHaveText([
+      "AgentClaude Code",
+      "ModelChoose a model",
+    ]);
+    await expect(inbox.getByText(/Start saves changes for all your .+ sessions\./)).toBeVisible();
+    // A role only its own provider can fill says why its agent can't change.
+    const fixed = builder.getByRole("button", { name: /Agent/ });
+    await expect(fixed).toHaveAttribute("aria-disabled", "true");
+    await expect(fixed).toHaveAttribute("title", IMMOVABLE);
+    // Trying it says why under the bar, where touch and the keyboard can read it.
+    await fixed.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("listbox", { name: "Agent" })).toHaveCount(0);
+    await expect(inbox.getByRole("status").filter({ hasText: IMMOVABLE })).toBeVisible();
 
     // Only the role with nothing saved is suggested; the gone model is the user's to replace.
     const askedRole = await roleSuggestion;
     expect(askedRole.payload).toMatchObject({ workflow: "spec-driven", role: "planner" });
     await expect(inbox.getByText("Suggesting…")).toBeVisible();
     host.respond(askedRole, { applies: true, model: "astra", error: null });
-    await expect(planner.getByRole("button")).toHaveText(["ModelAstra", "EffortMedium"]);
+    await expect(planner.getByRole("button")).toHaveText([
+      "AgentClaude Code",
+      "ModelAstra",
+      "EffortMedium",
+    ]);
     await expect(inbox.getByText('The saved model "nova" is no longer offered.')).toBeVisible();
     await expect(start).toBeDisabled();
 
@@ -218,9 +287,16 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
-    await expect(builder.getByRole("button")).toHaveText(["ModelSol"]);
+    await expect(builder.getByRole("button")).toHaveText(["AgentClaude Code", "ModelSol"]);
     await expect(builderModel).toBeFocused();
-    await expect(planner.getByRole("button")).toHaveText(["ModelAstra", "EffortHigh"]);
+    await expect(planner.getByRole("button")).toHaveText([
+      "AgentClaude Code",
+      "ModelAstra",
+      "EffortHigh",
+    ]);
+    // A filled role is one line until it is opened, and a start leaves it as saved.
+    const saved = inbox.getByRole("button", { name: "reviewer role Sol · Other" });
+    await expect(saved).toHaveAttribute("aria-expanded", "false");
     await expect(start).toBeEnabled();
     expect(host.received.filter((message) => message.name === "suggestRole")).toHaveLength(1);
 
@@ -236,10 +312,85 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
         attachments: [],
         workflow: "spec-driven",
         roles: {
-          planner: { model: "astra", options: { reasoning: "high" } },
-          builder: { model: "sol", options: {} },
+          planner: { provider: "claude", model: "astra", options: { reasoning: "high" } },
+          builder: { provider: "claude", model: "sol", options: {} },
         },
       },
+    });
+    expect(
+      ((await invocation).payload as { args: { roles: object } }).args.roles,
+    ).not.toHaveProperty("reviewer");
+  } finally {
+    await host.close();
+  }
+});
+
+test("a filled role opens to its agent's pickers and moves to another provider's model", async ({
+  page,
+}) => {
+  const host = await MockHost.start({ distDir });
+  try {
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await openSessions(page, host, {
+      ...CATALOG,
+      default: "spec-driven",
+      workflows: CATALOG.workflows.map((workflow) => ({
+        ...workflow,
+        roles: workflow.roles.filter((role) => role.role === "reviewer"),
+      })),
+    });
+    const asked: string[] = [];
+    host.onHost("request", "sessionCreation", "roleControls", (request) => {
+      const { providerId, model } = request.payload as { providerId: string; model: string };
+      asked.push(`${providerId}:${model}`);
+      host.respond(request, roleControls(model));
+    });
+    await page.locator(".session-rail-add").click();
+    const inbox = page.locator(".session-inbox");
+
+    // Nothing is asked of the agent until the role is opened, from the keyboard like any other field.
+    const saved = inbox.getByRole("button", { name: "reviewer role Sol · Other" });
+    await expect(saved).toBeVisible();
+    expect(asked).toEqual([]);
+    await saved.focus();
+    await page.keyboard.press("Enter");
+    const reviewer = inbox.getByRole("group", { name: "reviewer role" });
+    await expect(reviewer.getByRole("button")).toHaveText(["AgentOther", "ModelSol"]);
+
+    await reviewer.getByRole("button", { name: /Agent/ }).click();
+    await page
+      .getByRole("listbox", { name: "Agent" })
+      .getByRole("option", { name: "Claude Code" })
+      .click();
+    await expect(reviewer.getByRole("button")).toHaveText([
+      "AgentClaude Code",
+      "ModelChoose a model",
+    ]);
+    const start = inbox.getByRole("button", { name: "Start", exact: true });
+    await reviewer.getByRole("button", { name: /Model/ }).click();
+    await page
+      .getByRole("listbox", { name: "Model" })
+      .getByRole("option", { name: /Astra/ })
+      .click();
+    await expect(reviewer.getByRole("button")).toHaveText([
+      "AgentClaude Code",
+      "ModelAstra",
+      "EffortMedium",
+    ]);
+    expect(asked).toEqual(["other:sol", "claude:", "claude:astra"]);
+
+    host.onHost("request", "sessionCreation", "previewBranch", (request) =>
+      host.respond(request, { branch: "feature/review", error: null, needsMoreDetail: false }),
+    );
+    host.onHost("request", "sessionCreation", "suggestWorkflow", (request) =>
+      host.respond(request, { applies: false, workflow: null, error: null }),
+    );
+    await inbox.getByRole("textbox", { name: "Prompt for a new session" }).fill("review it");
+    const invocation = host.waitForHost("request", "sessions", "invoke");
+    await expect(start).toBeEnabled();
+    await start.click();
+    expect((await invocation).payload).toMatchObject({
+      args: { roles: { reviewer: { provider: "claude", model: "astra", options: {} } } },
     });
   } finally {
     await host.close();
@@ -255,13 +406,13 @@ test("a start that picks a workflow whose roles need a model is refused and show
       host.respond(request, { branch: "feature/picker", error: null, needsMoreDetail: false }),
     );
     await page.setViewportSize({ width: 1200, height: 800 });
-    await openSessions(page, host);
+    await openSessions(page, host, CATALOG);
     await page.locator(".session-rail-add").click();
     const inbox = page.locator(".session-inbox");
     const workflow = inbox.getByRole("button", { name: /^Workflow / });
     await expect(workflow).toBeEnabled();
 
-    // A prompt too short to be judged while typing is judged by the start itself.
+    // Start judges a prompt submitted before the typing timer fires.
     const suggestion = host.waitForHost("request", "sessionCreation", "suggestWorkflow");
     await inbox.getByRole("textbox", { name: "Prompt for a new session" }).fill("add a picker");
     await inbox.getByRole("button", { name: "Start", exact: true }).click();
@@ -272,6 +423,69 @@ test("a start that picks a workflow whose roles need a model is refused and show
     await expect(inbox.getByText("Roles for spec-driven")).toBeVisible();
     await expect(inbox.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
     expect(host.received.filter((message) => message.name === "invoke")).toHaveLength(0);
+  } finally {
+    await host.close();
+  }
+});
+
+test("a provider with roles offers them, reads as the session will, and starts on the one picked", async ({
+  page,
+}) => {
+  const host = await MockHost.start({ distDir });
+  try {
+    host.onHost("request", "sessionCreation", "previewBranch", (request) =>
+      host.respond(request, { branch: "bug/webm-reload", error: null, needsMoreDetail: false }),
+    );
+    host.onHost("request", "sessionCreation", "roles", (request) =>
+      host.respond(request, {
+        roles: [
+          { name: "builder", model: "Opus 5.5", summary: "Opus 5.5 · Xhigh", unavailable: null },
+          { name: "cheap", model: "Haiku 5.5", summary: "Haiku 5.5", unavailable: null },
+          {
+            name: "reviewer",
+            model: "gpt-6.2-astra",
+            summary: "gpt-6.2-astra",
+            unavailable: "Runs on Codex",
+          },
+        ],
+        default: "builder",
+      }),
+    );
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await openSessions(page, host, { ...CATALOG, automaticSuggestions: false });
+    await page.locator(".session-rail-add").click();
+    const inbox = page.locator(".session-inbox");
+    await inbox.getByRole("textbox", { name: "Prompt for a new session" }).fill(DRAFT);
+
+    // Untouched it reads the default role, model first, as the session's status line will.
+    const role = inbox.getByRole("button", { name: /^Model and role / });
+    await expect(role).toHaveText("Opus 5.5 (builder)");
+    await role.click();
+    const menu = page.getByRole("listbox", { name: "Model and role" });
+    await expect(menu.getByRole("option")).toHaveText([
+      "builderOpus 5.5 · Xhigh",
+      "cheapHaiku 5.5",
+      "reviewergpt-6.2-astraRuns on Codex",
+    ]);
+    await expect(menu.getByRole("option", { name: /builder/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(menu.getByRole("option", { name: /reviewer/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await menu.getByRole("option", { name: /cheap/ }).click();
+    await expect(role).toHaveText("Haiku 5.5 (cheap)");
+
+    const start = inbox.getByRole("button", { name: "Start", exact: true });
+    await expect(start).toBeEnabled();
+    const invocation = host.waitForHost("request", "sessions", "invoke");
+    await start.click();
+    expect((await invocation).payload).toMatchObject({
+      id: CommandIds.newSession,
+      args: { branch: "bug/webm-reload", prompt: DRAFT, role: "cheap" },
+    });
   } finally {
     await host.close();
   }

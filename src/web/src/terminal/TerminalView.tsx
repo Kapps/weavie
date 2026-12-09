@@ -3,7 +3,14 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { type FontWeight, Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { createEffect, type JSX, onCleanup, onMount } from "solid-js";
-import { type ClientSession, isBrowserHostedShell, log, type TermSession } from "../bridge";
+import {
+  backendPhase,
+  type ClientSession,
+  isBrowserHostedShell,
+  log,
+  onBackendPhase,
+  type TermSession,
+} from "../bridge";
 import { IS_MAC } from "../commands/keybindings";
 import { noteSelectionChange, registerSelectionSource } from "../commands/selection";
 import { currentEditorOptions, onEditorOptionsChanged } from "../editor-options";
@@ -307,15 +314,11 @@ export function TerminalView(props: {
       return true;
     });
 
-    // While a replay-flagged chunk parses, xterm's onData carries its synthesized answers to device queries
-    // replayed from scrollback (ESC[6n etc.) — already answered in a previous life, so they must not reach the
-    // child as input, where they'd echo as garbage (^[[19;23R) at the prompt. Suppressed for exactly the parse
-    // window of each such chunk (write callbacks fire in order), then live queries get answered as normal.
-    // Only the answer shapes are dropped: real keystrokes typed during the window still reach the child.
-    let replaysParsing = 0;
+    // Historical device queries were already answered. Keystrokes still pass through during replay.
+    let parsingReplay = false;
     term.onData((data) => {
       if (isReplayedQueryAnswer(data)) {
-        if (replaysParsing === 0) {
+        if (!parsingReplay) {
           sendInput(data, false);
         }
         return;
@@ -324,9 +327,15 @@ export function TerminalView(props: {
       sendInput(data, true);
     });
 
-    term.onResize(({ cols, rows }) => {
+    const reportSize = (): void =>
+      messages.publish("resize", { columns: term.cols, rows: term.rows });
+    term.onResize(() => {
       keepNativeTouchTarget();
-      messages.publish("resize", { columns: cols, rows });
+      if (backendPhase(session.connection.id) === "online") reportSize();
+    });
+    // A retained xterm may refit while disconnected, with no subsequent resize after hello.
+    const offPhase = onBackendPhase((backend, phase) => {
+      if (backend === session.connection.id && phase === "online" && props.active) reportSize();
     });
 
     // Register this pane's focus fn so the layout can land keyboard focus here (Ctrl+N / focus-pane).
@@ -380,28 +389,27 @@ export function TerminalView(props: {
       import.meta.hot.on("vite:afterUpdate", onHmrUpdate);
     }
 
-    const offOutput = messages.on<{ dataB64: string; replay: boolean }>(
-      "output",
-      ({ dataB64, replay }) => {
-        if (replay) {
-          term.write(base64ToBytes(dataB64), () => {
-            replaysParsing--;
-          });
-          replaysParsing++;
-        } else {
-          term.write(base64ToBytes(dataB64));
-        }
-      },
-    );
+    // Queue the reset with xterm's writes so older, unparsed output cannot repaint over a snapshot.
+    // CAN abandons a partial control sequence before RIS resets the screen, scrollback and modes.
+    const resetBytes = new Uint8Array([0x18, 0x1b, 0x63]);
+    const writeData = ({ dataB64 }: { dataB64: string }): void =>
+      term.write(base64ToBytes(dataB64));
+    const offOutput = messages.on("output", writeData);
+    // A mode restore contains only latched settings and the title, so it needs no replay boundary.
+    const offModes = messages.on("modes", writeData);
+    const offSnapshot = messages.on<{ dataB64: string }>("snapshot", ({ dataB64 }) => {
+      term.write(resetBytes, () => {
+        parsingReplay = true;
+      });
+      term.write(base64ToBytes(dataB64), () => {
+        parsingReplay = false;
+      });
+    });
     const offExit = messages.on<{ code: number }>("exit", ({ code }) => {
       term.write(`\r\n\x1b[90m[process exited: ${code}]\x1b[0m\r\n`);
     });
-    const offReset = messages.on<{ respawn: boolean }>("reset", ({ respawn }) => {
-      if (respawn) {
-        term.reset();
-      } else {
-        term.write("\x1b[H\x1b[2J\x1b[3J");
-      }
+    const offReset = messages.on("reset", () => {
+      term.write(resetBytes);
       messages.publish("ready", { columns: term.cols, rows: term.rows });
     });
 
@@ -409,6 +417,9 @@ export function TerminalView(props: {
       disposed = true;
       renderSub.dispose();
       offOutput();
+      offSnapshot();
+      offPhase();
+      offModes();
       offExit();
       offReset();
       offFonts();

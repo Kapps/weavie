@@ -9,7 +9,9 @@ import { gapInsertion, isBareMarker, nextListMarker, relocate, sourceOffset } fr
 import { buildEditBox, HINT, SHOW_ORIGINAL, toggleOriginal } from "./block-editor-box";
 import { BlockList, type RenderedBlock } from "./block-list";
 import { markdownBlocks, splitLines } from "./markdown-blocks";
+import { unrenderMath } from "./math";
 import type { PreviewDocument } from "./preview-document";
+import type { PreviewImages } from "./preview-images";
 import { previewEngine } from "./preview-markdown";
 
 const IGNORED_CLICK = "a, button, input, summary, textarea, .wv-md-mark";
@@ -51,8 +53,9 @@ export class BlockEditor {
     private readonly document: PreviewDocument,
     private readonly review: BlockReview,
     private readonly rendered: () => void,
+    images: PreviewImages,
   ) {
-    this.list = new BlockList(body, editHint);
+    this.list = new BlockList(body, editHint, images);
     host.addEventListener("pointerdown", () => {
       this.pointerDown = true;
     });
@@ -76,9 +79,10 @@ export class BlockEditor {
 
   /** Brings the blocks up to `content`, keeping every unchanged node. `rebuild` re-creates them all. */
   render(content: string, rebuild: boolean): void {
+    const previous = this.content;
     this.content = content;
     if (this.writing) return;
-    this.follow(splitLines(content));
+    if (content !== previous) this.follow(previous, content);
     const open = this.open;
     const blocks = markdownBlocks(previewEngine.markdown, content).filter(
       (block) =>
@@ -86,7 +90,15 @@ export class BlockEditor {
         block.start >= open.start + open.lines.length ||
         block.end <= open.start,
     );
+    const focused = document.activeElement;
+    const focusedLine =
+      focused instanceof HTMLElement && this.body.contains(focused) && this.list.isUnit(focused)
+        ? this.list.lines(focused)[0]
+        : undefined;
     this.list.reconcile(blocks, open?.block, rebuild);
+    if (focusedLine !== undefined && document.activeElement === document.body) {
+      (this.list.unitAt(focusedLine) ?? this.host).focus({ preventScroll: true });
+    }
     this.rendered();
   }
 
@@ -126,15 +138,15 @@ export class BlockEditor {
   };
 
   // Another writer moved the open block, or replaced it: its text on disk is then what stands.
-  private follow(lines: string[]): void {
+  private follow(previous: string, content: string): void {
     const open = this.open;
     if (open === undefined) return;
-    const moved = relocate(lines, open.lines, open.start);
+    const moved = relocate(splitLines(previous), splitLines(content), open.lines, open.start);
     if (moved === undefined) {
       this.open = undefined;
       this.list.remove(open.block);
       this.host.focus();
-      notify("warn", "This block was changed outside the preview, so your editor closed.");
+      notify("warn", "The file changed outside the preview. Reopen the block to keep editing.");
       return;
     }
     open.block.start += moved - open.start;
@@ -287,16 +299,20 @@ export class BlockEditor {
   // Enter at the end of a block: the next list item, or a new block below. A bare new item ends its list.
   private continueAfter(): void {
     const open = this.open as OpenBlock;
-    const after = open.start + open.lines.length;
-    const item = open.unit.matches("li");
-    const endsList = item && open.created;
     this.closeOpen(false);
-    if (!item || endsList) {
-      this.insertBlock(endsList ? open.start : after);
+    if (open.created) {
+      this.insertBlock(open.start);
       return;
     }
-    this.document.replaceLines(after, after, [nextListMarker(open.lines[0] ?? "")]);
-    const next = this.list.unitAt(after);
+    const afterEdit = open.start + open.lines.length;
+    const item = this.list.itemContaining(afterEdit - 1);
+    if (item === undefined) {
+      this.insertBlock(afterEdit);
+      return;
+    }
+    const marker = nextListMarker(splitLines(this.content)[item.start] as string);
+    this.document.replaceLines(item.end, item.end, [marker]);
+    const next = this.list.unitAt(item.end);
     if (next !== undefined) this.mount(next, Number.POSITIVE_INFINITY, true);
   }
 
@@ -363,6 +379,7 @@ function renderedPrefix(unit: HTMLElement, event: MouseEvent): string {
   range.setEnd(point.node, point.offset);
   const before = range.cloneContents();
   for (const mark of before.querySelectorAll(".wv-md-mark")) mark.remove();
+  unrenderMath(before);
   return before.textContent ?? "";
 }
 

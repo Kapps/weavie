@@ -329,7 +329,27 @@ test("a question about code sits under the line it was asked about", async ({ pa
       }),
     )
     .toBe(true);
+  // The code block grows to its content height. Only the walkthrough should scroll to follow the handle.
+  const innerScroll = await block.evaluateHandle((element) => {
+    const editor = window
+      .__WEAVIE_MONACO__!.editor.getEditors()
+      .find(
+        (candidate) =>
+          candidate.getContainerDomNode() === element.querySelector(".walkthrough-editor"),
+      )!;
+    const positions = new Set<number>();
+    const subscription = editor.onDidScrollChange((event) => {
+      if (event.scrollTopChanged) positions.add(event.scrollTop);
+    });
+    return { positions, subscription };
+  });
   await expectOversizedReplyHandle(reply, page.locator(".walkthrough-tab"));
+  expect(
+    await innerScroll.evaluate(({ positions, subscription }) => {
+      subscription.dispose();
+      return [...positions].filter((top) => top !== 0);
+    }),
+  ).toEqual([]);
 });
 
 test.describe("a file changes while its walkthrough source is loading", () => {

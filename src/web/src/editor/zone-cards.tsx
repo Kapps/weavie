@@ -26,11 +26,16 @@ export function createZoneCards<T>(
   editor: monaco.editor.ICodeEditor,
   cards: Accessor<ZoneCard<T>[]>,
   renderCard: (data: Accessor<T>) => JSX.Element,
-  /** How far in from the code's left edge the cards start, kept clear on the right too. */
-  inset: number,
-  /** Whether a card under a hidden line still shows, after the nearest shown line above it. */
-  showInHiddenAreas: boolean,
+  options: {
+    /** Space kept clear at both edges of the code. */
+    inset: number;
+    /** Show a card under a hidden line after the nearest visible line above it. */
+    showInHiddenAreas: boolean;
+    /** A full-height embedded editor leaves vertical scrolling to the containing page. */
+    scrollOwner: "editor" | "page";
+  },
 ): () => void {
+  const { inset, showInHiddenAreas, scrollOwner } = options;
   const slots = new Map<string, Slot<T>>();
   const [list, setList] = createSignal<Slot<T>[]>([]);
   const [layout, setLayout] = createSignal(editor.getLayoutInfo());
@@ -85,6 +90,7 @@ export function createZoneCards<T>(
 
   // Reveal the whole card when it fits, otherwise follow the focused control within it.
   const reveal = (slot: Slot<T>, node: HTMLElement): void => {
+    if (scrollOwner === "page") return;
     const focused = document.activeElement;
     if (focused === null || !node.contains(focused) || !Number.isFinite(slot.top())) return;
     const available = editor.getLayoutInfo().height - bottomInset();
@@ -135,7 +141,7 @@ export function createZoneCards<T>(
         return;
       }
       editor.setScrollPosition({
-        scrollTop: editor.getScrollTop() + dy * scale,
+        ...(scrollOwner === "editor" && { scrollTop: editor.getScrollTop() + dy * scale }),
         scrollLeft: editor.getScrollLeft() + dx * scale,
       });
     },

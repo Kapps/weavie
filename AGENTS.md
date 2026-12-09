@@ -72,6 +72,8 @@ One sentence per concept. Read the linked doc before working in that area.
 - **ACP conversations** — each ACP session is an owned `AcpConversation`; replacing one retires the object, so
   no conversation code takes a generation or session id.
   [docs/concepts/acp-conversations.md](docs/concepts/acp-conversations.md)
+- **Session agent controls** — a session owns its model, options and permission mode and sits on a role; a pick never
+  reaches another session. [docs/specs/session-agent-controls.md](docs/specs/session-agent-controls.md)
 - **Background work** — subagents run as owned read-only conversations and async tasks join their root
   conversation's background work, both shown in a roster with Stop. [docs/specs/background-work.md](docs/specs/background-work.md)
 - **Armed scripts** — an agent arms a shell script that Weavie runs with no model, calling Weavie through the `weavie`

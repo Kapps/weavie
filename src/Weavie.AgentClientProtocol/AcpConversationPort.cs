@@ -89,13 +89,17 @@ internal abstract class AcpConversationPort(Lock transitionGate, ConversationVie
 		lock (transitionGate) if (Publishing) OnRestartProcess(conversation);
 	}
 
-	public IReadOnlyDictionary<string, string> ControlDefaults() {
-		lock (transitionGate) return Publishing ? OnControlDefaults() : new Dictionary<string, string>(StringComparer.Ordinal);
+	public AgentControlTargets ControlDefaults() {
+		lock (transitionGate) return Publishing ? OnControlDefaults() : AgentControlTargets.None;
 	}
 
+	/// <summary>Reports the controls in effect once an opening conversation restored them, before it turns ready.</summary>
+	public void ControlsRestored(IReadOnlyList<AgentControlAxis> opened, IReadOnlyList<AgentControlAxis> live, IReadOnlyCollection<string> held) {
+		lock (transitionGate) if (Publishing) OnControlsRestored(opened, live, held);
+	}
 
-	public void RememberControl(string axis, string value) {
-		lock (transitionGate) if (Publishing) OnRememberControl(axis, value);
+	public void RememberControl(string axis, IReadOnlyList<AgentControlAxis> live, IReadOnlyCollection<string> held) {
+		lock (transitionGate) if (Publishing) OnRememberControl(axis, live, held);
 	}
 
 	public void ForgetControl(string axis, string value) {
@@ -139,8 +143,9 @@ internal abstract class AcpConversationPort(Lock transitionGate, ConversationVie
 	protected abstract void OnSettled(AcpConversationState state, bool terminal);
 	protected abstract bool OnFail(Exception error);
 	protected abstract void OnRestartProcess(AcpConversation conversation);
-	protected abstract IReadOnlyDictionary<string, string> OnControlDefaults();
-	protected abstract void OnRememberControl(string axis, string value);
+	protected abstract AgentControlTargets OnControlDefaults();
+	protected abstract void OnControlsRestored(IReadOnlyList<AgentControlAxis> opened, IReadOnlyList<AgentControlAxis> live, IReadOnlyCollection<string> held);
+	protected abstract void OnRememberControl(string axis, IReadOnlyList<AgentControlAxis> live, IReadOnlyCollection<string> held);
 	protected abstract void OnForgetControl(string axis, string value);
 	protected abstract void OnBackgroundChanged();
 	protected abstract AcpConversation OnCreateSubagent(AcpConversationSpec spec, AgentConversationBinding binding);
@@ -201,12 +206,6 @@ public sealed partial class AcpAgentSession {
 
 		protected override void OnRestartProcess(AcpConversation conversation) => owner.Restart(clearSubmissions: false);
 
-		protected override IReadOnlyDictionary<string, string> OnControlDefaults() => runtime.SavedControls;
-
-		protected override void OnRememberControl(string axis, string value) => runtime.ControlDefaults.Set(runtime.Definition.Id, axis, value);
-
-		protected override void OnForgetControl(string axis, string value) => runtime.ControlDefaults.Clear(runtime.Definition.Id, axis, value);
-
 		protected override void OnBackgroundChanged() => runtime.UpdateBackground();
 
 		protected override AcpConversation OnCreateSubagent(AcpConversationSpec spec, AgentConversationBinding binding) =>
@@ -222,6 +221,17 @@ public sealed partial class AcpAgentSession {
 			Owner._sessions.Save(Owner._definition.Id, Owner._context.Workspace, state, messages);
 
 		protected override void OnControlsChanged() => Owner.ControlStateChanged?.Invoke(Owner.ControlState);
+
+		// Only the primary conversation reads and writes the session's own controls.
+		protected override AgentControlTargets OnControlDefaults() => Owner._context.Controls.Restore();
+
+		protected override void OnControlsRestored(IReadOnlyList<AgentControlAxis> opened, IReadOnlyList<AgentControlAxis> live, IReadOnlyCollection<string> held) =>
+			Owner._context.Controls.Restored(opened, live, held);
+
+		protected override void OnRememberControl(string axis, IReadOnlyList<AgentControlAxis> live, IReadOnlyCollection<string> held) =>
+			Owner._context.Controls.Picked(axis, live, held);
+
+		protected override void OnForgetControl(string axis, string value) => Owner._context.Controls.Dropped(axis, value);
 
 		protected override void OnUsageChanged(AgentUsageSnapshot snapshot) => Owner.UsageChanged?.Invoke(snapshot);
 

@@ -277,6 +277,18 @@ public static partial class CoreCommands {
 	/// <summary>Opens the agent composer's model picker, or applies a <c>value</c> arg directly.</summary>
 	public const string SelectModel = "weavie.agent.selectModel";
 
+	/// <summary>Command ID: put the active agent session on a saved role, or open the model and role menu.</summary>
+	public const string SelectRole = "weavie.agent.selectRole";
+
+	/// <summary>Command ID: save the active agent session's model and options as a role.</summary>
+	public const string SaveRole = "weavie.agent.saveRole";
+
+	/// <summary>Command ID: return the active agent session to its role's values.</summary>
+	public const string ResetToRole = "weavie.agent.resetToRole";
+
+	/// <summary>Command ID: make new sessions start as the active agent session stands.</summary>
+	public const string MakeDefaultRole = "weavie.agent.makeDefault";
+
 	/// <summary>Opens the agent composer's approval-policy picker, or applies a <c>value</c> arg directly.</summary>
 	public const string SelectApprovalPolicy = "weavie.agent.selectApprovalPolicy";
 
@@ -1630,6 +1642,52 @@ public static partial class CoreCommands {
 			Aliases = ["select model", "change model", "switch model", "agent model", "model"],
 			When = "agentFocused",
 			ArgsSchemaJson = "{\"value\":{\"type\":\"string\",\"description\":\"Model id to select; omit to open the picker\"}}",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = SelectRole,
+			Title = "Select Agent Role",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Put the active agent session on a saved role: its model and options, for this session only. Opens the "
+				+ "model and role menu, or pass 'value' to apply a role directly. Roles are listed by listWorkflows.",
+			Aliases = ["select role", "change role", "switch role", "agent role", "preset", "agent preset", "role"],
+			When = "agentFocused",
+			ArgsSchemaJson = "{\"value\":{\"type\":\"string\",\"description\":\"Role name to apply; omit to open the menu\"}}",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = SaveRole,
+			Title = "Save Agent Role",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Save the active agent session's model and options as a role for its provider, and put the session on it. "
+				+ "Asks for the name, or pass 'name'; an existing name is replaced only with 'replace' true.",
+			Aliases = ["save role", "save preset", "save as role", "new role", "save model"],
+			When = "agentFocused",
+			ArgsSchemaJson = "{\"name\":{\"type\":\"string\",\"description\":\"Role name: lowercase words joined by hyphens; omit to be asked\"},"
+				+ "\"replace\":{\"type\":\"boolean\",\"description\":\"Replace a role that already has this name\"}}",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = ResetToRole,
+			Title = "Reset Agent to Its Role",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Return the active agent session's model and options to what its role set, undoing changes made since.",
+			Aliases = ["reset role", "reset model", "undo model change", "back to role"],
+			When = "agentFocused",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = MakeDefaultRole,
+			Title = "Make Agent Default",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Make new sessions of this provider start as the active agent session stands: on its role, with its model, "
+				+ "options and permission mode. Existing sessions keep their own, and plan mode is never a default.",
+			Aliases = ["make default", "set default model", "default role", "default model", "new sessions start like this"],
+			When = "agentFocused",
 		});
 
 		registry.Register(new CommandDefinition {

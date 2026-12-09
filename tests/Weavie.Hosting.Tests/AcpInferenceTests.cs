@@ -207,7 +207,7 @@ public sealed class AcpInferenceTests : IDisposable {
 			Environment = new Dictionary<string, string>(StringComparer.Ordinal),
 		},
 		new AcpSessionStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("n"))),
-		new AcpControlStore(new LocalFileSystem(), Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("n"))),
+		TestAgentDefaults.At(Directory.CreateTempSubdirectory().FullName),
 		_ => { });
 
 	private InferenceProviderRequest Request() => new() {

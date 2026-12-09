@@ -16,15 +16,16 @@ public static class AgentProviderComposition {
 		SettingsStore settings,
 		ClaudeSessionStore claudeSessions,
 		IAcpAgentCatalog acpAgents,
-		AcpSessionStore sessions) {
+		AcpSessionStore sessions,
+		AgentControlDefaults defaults) {
 		ArgumentNullException.ThrowIfNull(settings);
 		ArgumentNullException.ThrowIfNull(claudeSessions);
 		ArgumentNullException.ThrowIfNull(acpAgents);
 		var providers = new AgentProviderRegistry();
 		var claude = new ClaudeAgentProvider(settings, claudeSessions);
 		ArgumentNullException.ThrowIfNull(sessions);
-		var controls = new AcpControlStore(new LocalFileSystem(), Weavie.Core.WeaviePaths.AcpControlsFile);
-		void Rebuild() => providers.ReplaceAll([claude, .. BuildAcpProviders(acpAgents, sessions, controls)]);
+		ArgumentNullException.ThrowIfNull(defaults);
+		void Rebuild() => providers.ReplaceAll([claude, .. BuildAcpProviders(acpAgents, sessions, defaults)]);
 		Rebuild();
 		acpAgents.Changed += Rebuild;
 		return providers;
@@ -33,7 +34,7 @@ public static class AgentProviderComposition {
 	private static IReadOnlyList<IAgentProvider> BuildAcpProviders(
 		IAcpAgentCatalog catalog,
 		AcpSessionStore sessions,
-		AcpControlStore controls) {
+		AgentControlDefaults defaults) {
 		IReadOnlyList<AcpLaunchSpec> launches;
 		IReadOnlyList<AcpBrokenAgent> broken;
 		try {
@@ -55,7 +56,7 @@ public static class AgentProviderComposition {
 				Definition(launch),
 				() => Definition(catalog.LaunchSpecs.Single(candidate => candidate.Id == launch.Id)),
 				sessions,
-				controls,
+				defaults,
 				Console.WriteLine));
 		}
 		providers.AddRange(broken.Select(agent => new UnavailableProvider(

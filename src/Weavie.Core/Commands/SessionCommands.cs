@@ -126,12 +126,13 @@ public static class SessionCommands {
 				+ "'prompt' and 'attachments' become the run's {{run.prompt}}, 'inputs' maps each input the workflow declares to its value, and "
 				+ "'roles' maps a role the workflow asks for to { model, options } of the new session's provider, saved for every workspace as it starts. "
 				+ "'agentProviderId' is any provider advertised by the current host; "
-				+ "omitting it uses agent.defaultProvider. The interactive UI is the Sessions surface.",
+				+ "omitting it uses agent.defaultProvider. 'role' is a saved role of that provider (see listWorkflows' roles) whose model and "
+				+ "options the session starts on; omitting it uses agent.defaultRole. The interactive UI is the Sessions surface.",
 			Aliases = ["new session", "create session", "new worktree", "branch session", "new agent", "another claude", "spin up a session", "check out branch", "open existing branch"],
 			// Hidden from the palette: the human-facing entry is the Sessions surface. Still
 			// reachable by Claude via listCommands/runCommand.
 			ShowInPalette = false,
-			ArgsSchemaJson = "{\"branch\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\",\"description\":\"Path to the repository; defaults to the invoking session's\"},\"base\":{\"type\":\"string\",\"enum\":[\"source\",\"main\"]},\"existing\":{\"type\":\"boolean\"},\"prompt\":{\"type\":\"string\"},\"attachments\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"mime\":{\"type\":\"string\"},\"dataB64\":{\"type\":\"string\"}},\"required\":[\"id\",\"mime\",\"dataB64\"]}},\"workflow\":{\"type\":\"string\"},\"inputs\":{\"type\":\"object\"},\"roles\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"object\",\"properties\":{\"model\":{\"type\":\"string\"},\"options\":{\"type\":\"object\"}},\"required\":[\"model\"]}},\"agentProviderId\":{\"type\":\"string\",\"description\":\"Provider id advertised by the current host\"}}",
+			ArgsSchemaJson = "{\"branch\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\",\"description\":\"Path to the repository; defaults to the invoking session's\"},\"base\":{\"type\":\"string\",\"enum\":[\"source\",\"main\"]},\"existing\":{\"type\":\"boolean\"},\"prompt\":{\"type\":\"string\"},\"attachments\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"mime\":{\"type\":\"string\"},\"dataB64\":{\"type\":\"string\"}},\"required\":[\"id\",\"mime\",\"dataB64\"]}},\"workflow\":{\"type\":\"string\"},\"inputs\":{\"type\":\"object\"},\"roles\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"object\",\"properties\":{\"model\":{\"type\":\"string\"},\"options\":{\"type\":\"object\"}},\"required\":[\"model\"]}},\"agentProviderId\":{\"type\":\"string\",\"description\":\"Provider id advertised by the current host\"},\"role\":{\"type\":\"string\",\"description\":\"A saved role of that provider to start on; omitted starts on the default role\"}}",
 		});
 
 		registry.Register(new CommandDefinition {
@@ -592,6 +593,7 @@ public static class SessionCommands {
 			Prompt = GetString(args, "prompt"),
 			Attachments = GetAttachments(args),
 			AgentProviderId = GetString(args, "agentProviderId"),
+			Role = GetString(args, "role"),
 			Existing = GetBool(args, "existing"),
 			Workflow = GetString(args, "workflow"),
 			Inputs = args.TryGetProperty("inputs", out var inputs) && inputs.ValueKind != JsonValueKind.Null ? inputs.Clone() : null,

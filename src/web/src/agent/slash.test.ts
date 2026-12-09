@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentControlState, AgentSlashEntry } from "../bridge";
+import { NO_AGENT_ROLES } from "./agent-roles";
 import {
   agentInvocationForDraft,
   classifyAgentDraft,
@@ -72,7 +73,13 @@ describe("side command completion", () => {
     expect(
       invocationForAction(
         classifyAgentDraft(
-          { ready: true, rewindable: false, axes: [], slash: [...scope.entries] },
+          {
+            ready: true,
+            rewindable: false,
+            axes: [],
+            roles: NO_AGENT_ROLES,
+            slash: [...scope.entries],
+          },
           scope.draft,
         ),
       ),
@@ -80,7 +87,13 @@ describe("side command completion", () => {
   });
 
   it("uses the inner command kind for submission readiness", () => {
-    const state = { ready: true, rewindable: false, axes: [], slash: entries };
+    const state = {
+      ready: true,
+      rewindable: false,
+      axes: [],
+      roles: NO_AGENT_ROLES,
+      slash: entries,
+    };
     expect(classifyAgentSubmission(state, "/btw /review tests")).toEqual(
       classifyAgentDraft(state, "/review tests"),
     );
@@ -171,6 +184,7 @@ describe("classifyAgentDraft", () => {
   const controls = (ready: boolean, slash: AgentSlashEntry[]): AgentControlState => ({
     ready,
     rewindable: false,
+    roles: NO_AGENT_ROLES,
     axes: [],
     slash,
   });
@@ -224,13 +238,13 @@ describe("MCP prompt invocation", () => {
     expect(filterSlash([prompt], "bug")).toEqual([prompt]);
     expect(
       classifyAgentDraft(
-        { ready: false, rewindable: false, axes: [], slash: [prompt] },
+        { ready: false, rewindable: false, axes: [], roles: NO_AGENT_ROLES, slash: [prompt] },
         "/report-weavie-bug",
       ),
     ).toEqual({ kind: "loading" });
     expect(
       classifyAgentDraft(
-        { ready: true, rewindable: false, axes: [], slash: [prompt] },
+        { ready: true, rewindable: false, axes: [], roles: NO_AGENT_ROLES, slash: [prompt] },
         "/REPORT-WEAVIE-BUG details",
       ),
     ).toEqual({ kind: "command", entry: prompt });

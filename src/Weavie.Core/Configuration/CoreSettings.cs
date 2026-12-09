@@ -160,6 +160,18 @@ public static class CoreSettings {
 		});
 
 		registry.Register(new SettingDefinition {
+			Key = AgentSettings.DefaultRole,
+			Kind = SettingKind.String,
+			Owner = SettingOwner.Machine,
+			Description = "The role (a saved model and options, such as builder) that new agent sessions start on, for every "
+				+ "provider that has a role of that name. Empty starts them on the provider's saved defaults alone. "
+				+ "Make Default in a session's model menu sets it. Existing sessions keep their own model.",
+			Aliases = ["default role", "default preset", "default model", "new session model", "new session role"],
+			Apply = ApplyMode.NextSession,
+			Default = "",
+		});
+
+		registry.Register(new SettingDefinition {
 			Key = AgentSettings.AllowAllPermissions,
 			Kind = SettingKind.Bool,
 			Owner = SettingOwner.Machine,

@@ -280,3 +280,61 @@ test("a start that picks a workflow whose roles need a model is refused and show
     await host.close();
   }
 });
+
+test("a provider with roles offers them, reads as the session will, and starts on the one picked", async ({
+  page,
+}) => {
+  const host = await MockHost.start({ distDir });
+  try {
+    host.onHost("request", "sessionCreation", "previewBranch", (request) =>
+      host.respond(request, { branch: "bug/webm-reload", error: null, needsMoreDetail: false }),
+    );
+    host.onHost("request", "sessionCreation", "roles", (request) =>
+      host.respond(request, {
+        roles: [
+          { name: "builder", summary: "Opus 5.5", unavailable: null },
+          { name: "cheap", summary: "Haiku 5.5", unavailable: null },
+          { name: "reviewer", summary: "gpt-6.2-astra", unavailable: "Runs on Codex" },
+        ],
+        default: "builder",
+      }),
+    );
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await openSessions(page, host, { ...CATALOG, automaticSuggestions: false });
+    await page.locator(".session-rail-add").click();
+    const inbox = page.locator(".session-inbox");
+    await inbox.getByRole("textbox", { name: "Prompt for a new session" }).fill(DRAFT);
+
+    // Untouched it reads the default role, model first, as the session's status line will.
+    const role = inbox.getByRole("button", { name: /^Model and role / });
+    await expect(role).toHaveText("Opus 5.5 (builder)");
+    await role.click();
+    const menu = page.getByRole("listbox", { name: "Model and role" });
+    await expect(menu.getByRole("option")).toHaveText([
+      "builderOpus 5.5",
+      "cheapHaiku 5.5",
+      "reviewergpt-6.2-astraRuns on Codex",
+    ]);
+    await expect(menu.getByRole("option", { name: /builder/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(menu.getByRole("option", { name: /reviewer/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await menu.getByRole("option", { name: /cheap/ }).click();
+    await expect(role).toHaveText("Haiku 5.5 (cheap)");
+
+    const start = inbox.getByRole("button", { name: "Start", exact: true });
+    await expect(start).toBeEnabled();
+    const invocation = host.waitForHost("request", "sessions", "invoke");
+    await start.click();
+    expect((await invocation).payload).toMatchObject({
+      id: CommandIds.newSession,
+      args: { branch: "bug/webm-reload", prompt: DRAFT, role: "cheap" },
+    });
+  } finally {
+    await host.close();
+  }
+});

@@ -76,12 +76,15 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 			context.Events,
 			context.Output,
 			Transcripts.GetOrAdd(context.Workspace, static _ => []),
-			ControlChanges);
+			new FakeControls(ControlChanges, context.Controls));
 	}
 
 	// Emits a deterministic, persistable turn (a user echo + a completed agent message) so the transcript store
 	// has real content to persist and replay. Keeps everything synchronous for race-free tests.
-	private sealed class FakeStructuredAgentSession(IAgentEventSink events, ConversationOutput output, List<AgentPaneMessage> transcript, ConcurrentQueue<string> controlChanges)
+	// The fake's control log and the session-owned controls it reports restores and picks to, as an ACP conversation does.
+	private sealed record FakeControls(ConcurrentQueue<string> Changes, IAgentSessionControls Session);
+
+	private sealed class FakeStructuredAgentSession(IAgentEventSink events, ConversationOutput output, List<AgentPaneMessage> transcript, FakeControls controls)
 		: IStructuredAgentSession, IStructuredAgentControls, IStructuredAgentBackgroundWork, IStructuredAgentWorkflowRail {
 		private bool _started;
 		private int _turns;
@@ -145,6 +148,10 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 			events.Observe(new AgentSessionStarted("startup"));
 			output.Write(new AgentPaneMessage { Type = "thread-ready", ProviderId = "structured", Status = "ready" }, static () => { });
 
+			foreach (var (axis, value) in controls.Session.Restore().For(ControlState.Axes)) {
+				ControlState = ControlState with { Axes = [.. ControlState.Axes.Select(a => a.Id == axis ? a with { Value = value, ValueLabel = value } : a)] };
+			}
+			controls.Session.Restored(ControlState.Axes, ControlState.Axes, []);
 			ControlStateChanged?.Invoke(ControlState);
 		}
 
@@ -296,13 +303,14 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 		}
 
 		public void SetControl(string axis, string value) {
-			controlChanges.Enqueue($"set {axis}={value}");
+			controls.Changes.Enqueue($"set {axis}={value}");
 			Take(axis, value);
+			controls.Session.Picked(axis, ControlState.Axes, []);
 		}
 
 		public Task ApplyControlsAsync(IReadOnlyList<AgentControlValue> values) {
 			foreach (var value in values) {
-				controlChanges.Enqueue($"apply {value.Axis}={value.Value}");
+				controls.Changes.Enqueue($"apply {value.Axis}={value.Value}");
 				if (value.Value == RefusedModel) return Task.FromException(new AgentControlException($"{RefusedModel} is gone."));
 				Take(value.Axis, value.Value);
 			}

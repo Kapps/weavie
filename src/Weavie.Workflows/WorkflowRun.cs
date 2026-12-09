@@ -222,8 +222,8 @@ public enum WorkflowKickoffPurpose {
 }
 
 /// <summary>
-/// Control values a run keeps in effect on the session's conversation: the session's own values, to restore when the
-/// run no longer holds any, and the values the current stage holds over them. Keys are the provider's axis ids.
+/// Control values a run keeps in effect on the session's conversation: what the current stage holds over the session's
+/// own values, which the session keeps. Keys are the provider's axis ids.
 /// </summary>
 public sealed record WorkflowHold {
 	/// <summary>The name of the agent the values were held for.</summary>
@@ -231,9 +231,6 @@ public sealed record WorkflowHold {
 
 	/// <summary>The stage the values were held for; once the run moves on, they are that stage's until the next opens.</summary>
 	public required string Stage { get; init; }
-
-	/// <summary>The session's own value of every axis the run may change.</summary>
-	public required Dictionary<string, string> Own { get; init; }
 
 	/// <summary>The values the current stage holds: its agent's model and options, then any stage-only picks.</summary>
 	public required Dictionary<string, string> Held { get; init; }

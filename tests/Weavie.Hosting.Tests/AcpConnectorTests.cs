@@ -428,7 +428,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 				Environment = new Dictionary<string, string>(StringComparer.Ordinal),
 			},
 			new AcpSessionStore(Path.Combine(_root.Path, "missing.db")),
-			new AcpControlStore(new LocalFileSystem(), Path.Combine(_root.Path, "missing.json")),
+			TestAgentDefaults.At(_root.Path),
 			_ => { }).OpenConnectorHelper(Profile, Path.Combine(_root.Path, "missing"));
 
 		var refused = await Assert.ThrowsAsync<ConnectorException>(() => helper.ListAsync(TimeSpan.FromSeconds(30), CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(10));
@@ -478,6 +478,6 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 			Environment = new Dictionary<string, string>(StringComparer.Ordinal),
 		},
 		new AcpSessionStore(Path.Combine(_root.Path, "sessions.db")),
-		new AcpControlStore(new LocalFileSystem(), Path.Combine(_root.Path, "controls.json")),
+		TestAgentDefaults.At(_root.Path),
 		_ => { });
 }

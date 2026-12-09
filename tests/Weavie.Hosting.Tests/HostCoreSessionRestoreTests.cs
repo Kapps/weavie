@@ -355,7 +355,8 @@ public sealed class HostCoreSessionRestoreTests {
 			CoreSettings.CreateStore(root.Combine("settings.toml"), enableWatcher: false),
 			new ClaudeSessionStore(new InMemoryFileSystem(), root.Combine("claude-sessions.json")),
 			catalog,
-			new AcpSessionStore(root.Combine("acp-conversations.db")));
+			new AcpSessionStore(root.Combine("acp-conversations.db")),
+			TestAgentDefaults.At(root.Path));
 
 	private static AcpBrokenAgent Broken(string id) => new() {
 		Id = id,

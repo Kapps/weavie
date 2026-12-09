@@ -12,7 +12,7 @@ namespace Weavie.AgentClientProtocol;
 /// </summary>
 internal sealed class AcpHeadlessConversation : IHeadlessAgentConversation {
 	private readonly Func<AcpAgentDefinition> _definition;
-	private readonly AcpControlStore _defaults;
+	private readonly AgentControlDefaults _defaults;
 	private readonly AgentHeadlessOpening _opening;
 	private readonly Lock _gate = new();
 	// One at a time opens the process, sets its controls, or runs a turn on it.
@@ -29,7 +29,7 @@ internal sealed class AcpHeadlessConversation : IHeadlessAgentConversation {
 	private string _lastReply = "";
 	private int _disposed;
 
-	private AcpHeadlessConversation(Func<AcpAgentDefinition> definition, AcpControlStore defaults, AgentHeadlessOpening opening) {
+	private AcpHeadlessConversation(Func<AcpAgentDefinition> definition, AgentControlDefaults defaults, AgentHeadlessOpening opening) {
 		_definition = definition;
 		_defaults = defaults;
 		_opening = opening;
@@ -50,7 +50,7 @@ internal sealed class AcpHeadlessConversation : IHeadlessAgentConversation {
 
 	/// <summary>Opens the agent's session, new or continued, on the conversation's first process.</summary>
 	public static async Task<IHeadlessAgentConversation> OpenAsync(
-		Func<AcpAgentDefinition> definition, AcpControlStore defaults, AgentHeadlessOpening opening, CancellationToken ct) {
+		Func<AcpAgentDefinition> definition, AgentControlDefaults defaults, AgentHeadlessOpening opening, CancellationToken ct) {
 		var conversation = new AcpHeadlessConversation(definition, defaults, opening);
 		try {
 			await conversation.WithProcessAsync(_ => Task.CompletedTask, ct).ConfigureAwait(false);
@@ -184,7 +184,7 @@ internal sealed class AcpHeadlessConversation : IHeadlessAgentConversation {
 	// The user's defaults for this provider, then what the owner set over them; the model first, since options depend on it.
 	// A saved option the model in effect doesn't offer doesn't apply; a saved mode that is gone stops the conversation.
 	private async Task ApplyControlsAsync(AcpTransientConnection connection, AcpAgentDefinition definition, CancellationToken ct) {
-		var pending = new Dictionary<string, string>(_defaults.Resolve(definition.Id), StringComparer.Ordinal);
+		var pending = _defaults.Resolve(definition.Id).For(connection.Controls);
 		foreach (var (axis, value) in _applied) pending[axis] = value;
 		while (connection.Controls.OrderBy(control => control.Category != "model").FirstOrDefault(control => pending.ContainsKey(control.Id)) is { } control) {
 			pending.Remove(control.Id, out string? value);

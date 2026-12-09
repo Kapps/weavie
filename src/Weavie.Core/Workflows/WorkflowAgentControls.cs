@@ -6,11 +6,10 @@ namespace Weavie.Core.Workflows;
 
 /// <summary>
 /// Checks a workflow's agents against what the session's provider advertises and words every refusal; the model is
-/// the axis in the <c>model</c> category, and axes in the <c>mode</c> category are never the workflow's to change.
+/// the axis in the <c>model</c> category, and the permission and plan controls are never the workflow's to change.
 /// </summary>
 public static class WorkflowAgentControls {
 	private const string ModelCategory = "model";
-	private const string ModeCategory = "mode";
 
 	/// <summary>
 	/// Why a session of <paramref name="provider"/> can't run <paramref name="definition"/> with its roles filled by
@@ -118,17 +117,10 @@ public static class WorkflowAgentControls {
 	}
 
 	/// <summary>The model axis, or <see langword="null"/> when the agent advertises none.</summary>
-	public static AgentControlAxis? ModelAxis(IReadOnlyList<AgentControlAxis> axes) => axes.FirstOrDefault(a => a.Category == ModelCategory);
-
-	/// <summary>The current value of every axis a run may change: all but the <c>mode</c> category.</summary>
-	public static Dictionary<string, string> Own(IReadOnlyList<AgentControlAxis> axes) =>
-		axes.Where(Changeable).ToDictionary(a => a.Id, a => a.Value, StringComparer.Ordinal);
+	public static AgentControlAxis? ModelAxis(IReadOnlyList<AgentControlAxis> axes) => AgentControlRules.ModelAxis(axes);
 
 	/// <summary>Whether a run may change <paramref name="axis"/>.</summary>
-	public static bool Changeable(AgentControlAxis axis) {
-		ArgumentNullException.ThrowIfNull(axis);
-		return axis.Category != ModeCategory;
-	}
+	public static bool Changeable(AgentControlAxis axis) => AgentControlRules.RoleSettable(axis);
 
 	/// <summary>The transcript line for <paramref name="subject"/>: the model, then each other axis <paramref name="held"/> names.</summary>
 	public static string Line(string subject, IReadOnlyList<AgentControlAxis> axes, IReadOnlyCollection<string> held) {
@@ -153,7 +145,7 @@ public static class WorkflowAgentControls {
 	private static string? OptionProblem(string stage, string id, string value, IReadOnlyList<AgentControlAxis> axes, bool current) =>
 		axes.FirstOrDefault(a => a.Id == id) switch {
 			{ Category: ModelCategory } => $"Stage \"{stage}\" sets option \"{id}\", the model; name it as the agent's model instead.",
-			{ Category: ModeCategory } => $"Stage \"{stage}\" sets option \"{id}\", a permission mode; a workflow can't change what the "
+			{ } fixedAxis when !Changeable(fixedAxis) => $"Stage \"{stage}\" sets option \"{id}\", a permission mode; a workflow can't change what the "
 				+ "agent may do without asking.",
 			_ when !current => null,
 			null => $"Stage \"{stage}\" sets option \"{id}\", which the agent doesn't advertise; it advertises "

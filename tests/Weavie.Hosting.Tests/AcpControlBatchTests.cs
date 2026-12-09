@@ -61,7 +61,40 @@ public sealed class AcpControlBatchTests {
 		await fixture.Session.ApplyControlsAsync([Value("model", "alpha")]);
 
 		await ExpectStateAsync(fixture, "alpha/default/False");
-		Assert.Equal("beta", fixture.ControlDefaults.Resolve("fake")["model"]);
+		Assert.Equal("beta", fixture.SessionControls.Saved!.Values["model"]);
+		Assert.Empty(fixture.ControlDefaults.Resolve("fake"));
+	}
+
+	[Fact]
+	public async Task APickIsTheSessionsOwnAndItsNextConversationOpensOnIt() {
+		await using var fixture = AcpAgentSessionFixture.Create(allowAllPermissions: true, persistedSessionId: null);
+		await fixture.StartAsync();
+		var oldStarts = fixture.Events.Values.OfType<AgentSessionStarted>().ToHashSet(ReferenceEqualityComparer.Instance);
+
+		fixture.Session.SetControl("model", "beta");
+		await fixture.Session.ApplyControlsAsync([]);
+		fixture.Session.Restart();
+
+		await fixture.Events.WaitForAsync(value => value is AgentSessionStarted started && !oldStarts.Contains(started));
+		await ExpectStateAsync(fixture, "beta/default/False");
+		Assert.Equal(("alpha", "beta"), (fixture.SessionControls.Saved!.Stock["model"], fixture.SessionControls.Saved.Values["model"]));
+		Assert.Empty(fixture.ControlDefaults.Resolve("fake"));
+	}
+
+	[Fact]
+	public async Task ANewSessionSeedsFromTheProvidersDefaultsUnderTheDefaultRole() {
+		await using var fixture = AcpAgentSessionFixture.Create(allowAllPermissions: true, persistedSessionId: null);
+		fixture.ControlDefaults.Set("fake", "mode", "plan");
+		fixture.Roles.Set("fake", new Dictionary<string, Weavie.Core.Workflows.WorkflowRoleAgent> {
+			["builder"] = new("fake", "beta", new Dictionary<string, string> { ["fast"] = "true" }),
+		});
+		fixture.Settings.Set(Weavie.Core.Configuration.AgentSettings.DefaultRole, System.Text.Json.JsonSerializer.SerializeToElement("builder"));
+
+		await fixture.StartAsync();
+
+		await ExpectStateAsync(fixture, "beta/plan/True");
+		var saved = fixture.SessionControls.Saved!;
+		Assert.Equal(("builder", "beta", "true", "plan"), (saved.Role, saved.Stock["model"], saved.Stock["fast"], saved.Values["mode"]));
 	}
 
 	[Fact]

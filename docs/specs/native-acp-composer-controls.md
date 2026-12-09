@@ -11,8 +11,9 @@ catalog.
 1. **Prompt history** — Up recalls the previous submitted prompt and Down recalls the next, only with a collapsed
    caret on the first or last rendered line. History is derived from durable `user-message`, `user-command`, and `user-steer`
    transcript entries, so it remains per-session and survives reloads without another store.
-2. **Control status line** — every ACP `configOption` and session mode appears under the composer. Selecting a value
-   applies it to the live provider session.
+2. **Control status line** — the model and the session's role appear under the composer, with the controls that
+   differ from the role beside them; the segment's menu lists every ACP `configOption` and session mode. Selecting a
+   value applies it to the live provider session. See [session-agent-controls.md](session-agent-controls.md).
 3. **Slash menu** — ACP `available_commands_update` entries remain typed provider commands through submission. Weavie also maps
    well-known control semantics—model, reasoning, fast mode, mode, approvals, and sandbox—to commands so the
    palette, keyboard, status line, and slash surface share one action path.
@@ -54,12 +55,14 @@ The host validates every selected value against the current advertised axis befo
 optimistic or legacy response fallback. Mode changes use `session/set_mode` and are reconciled by the provider's
 mode updates.
 
-Accepted control values are stored as opaque provider defaults in `~/.weavie/acp-controls.json`. On every
-`session/new`, `session/load`, or `session/resume`, the ACP client reapplies advertised saved values in catalog
-order and consumes each authoritative response before the session becomes ready. This preserves selections
-across process and conversation lifetimes without teaching Weavie any provider-specific model or value catalog. A mode the
-agent switches itself outside transcript replay, such as on an approved plan, is saved the same way. A `/btw` side
-conversation instead applies the primary conversation's live control values and never saves its own.
+Accepted control values belong to the session and are saved with it. On every `session/new`, `session/load`, or
+`session/resume`, the ACP client reapplies the session's advertised values, the model first, and consumes each
+authoritative response before the session becomes ready. This preserves selections across process and conversation
+lifetimes without teaching Weavie any provider-specific model or value catalog. A mode the agent switches itself
+outside transcript replay, such as on an approved plan, is recorded the same way. A `/btw` side conversation instead
+applies the primary conversation's live control values and never records its own. Provider defaults in
+`~/.weavie/acp-controls.json` seed a new session and change only through Make Default; see
+[session-agent-controls.md](session-agent-controls.md).
 
 The ACP agent advertises models, reasoning levels, fast mode, modes, commands, skills, and plugins. A provider
 command is validated against the latest complete command snapshot, queued until the primary prompt is idle, and
@@ -79,7 +82,7 @@ provider-owned history.
 ## Keyboard integration
 
 Well-known actions use `weavie.agent.selectModel`, `selectEffort`, `toggleFastMode`, `togglePlanMode`,
-`selectApprovalPolicy`, and `selectSandbox`. Plan mode defaults to Shift+Tab. Tooltips read the effective command
+`selectApprovalPolicy`, and `selectSandbox`; the host names the plan and fast controls in each controls push. Plan mode defaults to Shift+Tab. Tooltips read the effective command
 binding rather than hardcoding it.
 
 The control picker and slash menu own their keys in capture phase and set `agentControlPickerOpen` or

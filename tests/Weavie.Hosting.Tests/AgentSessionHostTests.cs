@@ -549,6 +549,7 @@ public sealed partial class AgentSessionHostTests {
 				Workspace = dir.Path,
 				FileSystem = fileSystem,
 				Registry = registry,
+				Controls = AgentSessionControls.None,
 				DiffPresenter = FakeDiffPresenter.AlwaysKeep(),
 				Editor = new EditorStore(),
 				Runtime = new HostRuntimeInfo(HostTransport.Local, Managed: false, "test"),

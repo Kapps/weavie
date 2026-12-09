@@ -497,10 +497,37 @@ export type AgentSlashEntry =
       inputName: null;
     } & ({ kind: "providerCommand" } | { kind: "mcpPrompt" }));
 
+/** One saved role as a session lists it. */
+export interface AgentRoleEntry {
+  name: string;
+  /** Its model and options in the agent's words. */
+  summary: string;
+  /** Why this session can't take it, or null. */
+  unavailable: string | null;
+}
+
+/** The session's role, and how its controls differ from it. */
+export interface AgentRoles {
+  role: string | null;
+  defaultRole: string | null;
+  /** Whether a control a role sets is no longer the role's value. */
+  edited: boolean;
+  /** The axis ids whose value is not the role's, or not the session's usual mode. */
+  changed: string[];
+  /** The axis id that enters and leaves plan mode, or null. */
+  plan: string | null;
+  /** The axis id of the fast-mode switch, or null. */
+  fast: string | null;
+  available: AgentRoleEntry[];
+  /** Why a role can't be picked right now, or null. */
+  locked: string | null;
+}
+
 export interface AgentControlState {
   ready: boolean;
   rewindable: boolean;
   axes: AgentControlAxis[];
+  roles: AgentRoles;
   slash: AgentSlashEntry[];
 }
 

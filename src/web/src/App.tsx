@@ -2184,6 +2184,7 @@ export default function App(): JSX.Element {
                 prompt: seed.prompt,
                 attachments: seed.attachments,
                 ...(seed.workflow === null ? {} : { workflow: seed.workflow, roles: seed.roles }),
+                ...(seed.role === null ? {} : { role: seed.role }),
                 agentProviderId: providerId,
               });
             })

@@ -4,8 +4,8 @@ using Weavie.Core.Agents;
 
 namespace Weavie.AgentClientProtocol;
 
-// Control changes reach the agent one request at a time, in the order they were asked for: the picker's, which are
-// remembered as the user's defaults, and awaited batches, which are not and complete once the agent confirms them.
+// Control changes reach the agent one request at a time, in the order they were asked for: the picker's, which the
+// session remembers as its own, and awaited batches, which it does not and which complete once the agent confirms them.
 internal sealed partial class AcpConversation {
 	internal void SetControl(string axis, string value) {
 		ArgumentException.ThrowIfNullOrEmpty(axis);
@@ -115,14 +115,14 @@ internal sealed partial class AcpConversation {
 				CancellationToken.None).ConfigureAwait(false);
 		}
 		lock (_turnTransitionGate) {
-			string? remembered;
+			IReadOnlyList<AgentControlAxis>? remembered;
 			if (!Live) return;
 			lock (_gate) {
 				if (mode) _controls[mutation.Axis] = WithValue(control, mutation.Value);
 				else ReadControlResultLocked(result);
-				remembered = persist ? _controls[mutation.Axis].Value : null;
+				remembered = persist ? [.. _controls.Values] : null;
 			}
-			if (remembered is not null) _port.RememberControl(mutation.Axis, remembered);
+			if (remembered is not null) _port.RememberControl(mutation.Axis, remembered, [.. _binding.ControlHold.Values().Keys]);
 			RaiseControls();
 		}
 	}

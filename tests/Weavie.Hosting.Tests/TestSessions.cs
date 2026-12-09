@@ -42,6 +42,8 @@ internal static class TestSessions {
 				Keybindings = new KeybindingStore(commands, dir.Combine("keybindings.json"), enableWatcher: false),
 				Inference = UnusedInferenceService.Instance,
 				AgentConsultation = AgentConsultation.None,
+				AgentDefaults = TestAgentDefaults.At(dir.Path),
+				AgentProviders = new AgentProviderRegistry(),
 				Connectors = Weavie.Core.Connectors.ConnectorCalls.None,
 				PtyLauncher = launcher,
 				Runtime = new HostRuntimeInfo(HostTransport.Local, Managed: false, "test"),
@@ -58,6 +60,7 @@ internal static class TestSessions {
 			new SessionOwner {
 				Peers = NoSessionPeers.Instance,
 				Device = TestDevice.Home(settings),
+				AgentControls = new SessionAgentControls(provider.Info.Id, null, null, TestAgentDefaults.At(dir.Path)),
 				InputFrozen = () => false,
 				AcceptTerminalInput = (_, accept) => accept(),
 				ShellResized = (_, _) => { },

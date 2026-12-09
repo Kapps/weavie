@@ -21,9 +21,8 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 	private bool _disposed;
 	private Task? _disposal;
 
-	internal AcpRuntime(AgentSessionContext context, Func<AcpAgentDefinition> definition, AcpControlStore controls, Action<string> log, Action backgroundChanged) {
+	internal AcpRuntime(AgentSessionContext context, Func<AcpAgentDefinition> definition, Action<string> log, Action backgroundChanged) {
 		_context = context;
-		ControlDefaults = controls;
 		_backgroundChanged = backgroundChanged;
 		_definitionSource = definition;
 		Definition = definition() ?? throw new InvalidOperationException("The ACP agent definition is unavailable.");
@@ -54,8 +53,6 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 	internal event Action? Initialized;
 
 	internal Lock TransitionGate { get; } = new();
-	internal AcpControlStore ControlDefaults { get; }
-	internal IReadOnlyDictionary<string, string> SavedControls => ControlDefaults.Resolve(Definition.Id);
 	internal IReadOnlyList<AgentBackgroundItem> Background => Volatile.Read(ref _background);
 	internal AcpAgentDefinition Definition { get; private set; }
 	internal AcpAgentFeatures Features { get; private set; } = AcpAgentFeatures.None;
@@ -192,7 +189,7 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 	// The process starts on the controls its opening conversation restores, for the agents that take them at launch.
 	private AcpAgentDefinition LaunchDefinition() {
 		var definition = ResolveDefinition();
-		return AcpLaunchControls.Apply(definition, Volatile.Read(ref _ingress)?.RestoredControls(SavedControls) ?? SavedControls);
+		return AcpLaunchControls.Apply(definition, _context.Controls.Restore(), Volatile.Read(ref _ingress)?.HeldControls ?? AgentControlHold.None.Values());
 	}
 
 	private void OnProcessStarted(AcpProcessGeneration started) {

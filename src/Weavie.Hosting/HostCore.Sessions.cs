@@ -253,6 +253,7 @@ public sealed partial class HostCore {
 			Repo = Home,
 			WorktreePath = HomeFolder,
 			AgentProviderId = providerId,
+			AgentControls = NewAgentControls(providerId, null, null),
 			EditorSession = EditorSession.Empty,
 			ShellTerminals = [ShellTerminalId.New()],
 		};
@@ -326,6 +327,7 @@ public sealed partial class HostCore {
 					Repo = Home,
 					WorktreePath = status.Path,
 					AgentProviderId = agentProviderId,
+					AgentControls = NewAgentControls(agentProviderId, null, null),
 					Session = null,
 					EditorSession = EditorSession.Empty,
 					ShellTerminals = [ShellTerminalId.New()],
@@ -543,6 +545,8 @@ public sealed partial class HostCore {
 		Keybindings = _keybindings,
 		Inference = _inference,
 		AgentConsultation = _agentConsultation,
+		AgentDefaults = _agentDefaults,
+		AgentProviders = _agentProviders,
 		Connectors = _connectors,
 		PtyLauncher = _platform.PtyLauncher,
 		Runtime = _runtime,
@@ -578,6 +582,7 @@ public sealed partial class HostCore {
 				new SessionOwner {
 					Peers = new BoundSessionPeers(this, address, side: null),
 					Device = device,
+					AgentControls = slot.AgentControls,
 					InputFrozen = () => _drainInputFrozen,
 					AcceptTerminalInput = (userInitiated, accept) => TryAcceptInput(slotId, userInitiated, accept),
 					ShellResized = _sessionStore.RecordShellSize,
@@ -745,7 +750,12 @@ public sealed partial class HostCore {
 				}
 			}
 
-			var start = new SessionStart(repo, input, provider, documents.Directory, device(source));
+			if (request.Role is { } role && _agentDefaults.Role(provider, role) is null) {
+				string known = string.Join(", ", _workflowRoles.All().Where(r => r.Provider == provider && r.Agent.Provider == provider).Select(r => r.Role));
+				return CommandResult.Failure($"No role \"{role}\" runs on {provider}; it has {(known.Length > 0 ? known : "none")}.");
+			}
+
+			var start = new SessionStart(repo, input, provider, request.Role, documents.Directory, device(source));
 			return await (request.Existing
 				? AttachExistingSessionAsync(start, request.Branch, ct)
 				: CreateWorktreeSessionAsync(start, source, request.Branch, request.Base, ct)).ConfigureAwait(false);
@@ -763,7 +773,7 @@ public sealed partial class HostCore {
 			if (await CurrentSourceAsync(source.Address, ct).ConfigureAwait(false) is not { } sourceSlot) return SourceGone();
 			using var documents = _workflowDocuments.Acquire(sourceSlot.WorktreePath);
 			return await CreateWorktreeSessionAsync(
-					new(sourceSlot.Repo, input, sourceSlot.AgentProviderId, documents.Directory, SourceDevice(sourceSlot)),
+					new(sourceSlot.Repo, input, sourceSlot.AgentProviderId, sourceSlot.AgentControls.Saved?.Role, documents.Directory, SourceDevice(sourceSlot)),
 					sourceSlot,
 					request.Branch,
 					"source",
@@ -1160,7 +1170,7 @@ public sealed partial class HostCore {
 
 	// What a new session starts from: the repo it is created in, its first input, its provider, its documents, and its device.
 	private sealed record SessionStart(
-		Repo Repo, InitialSessionInput? Input, string AgentProviderId, string? WorkflowDocumentsDirectory, DeviceIdentity? Device);
+		Repo Repo, InitialSessionInput? Input, string AgentProviderId, string? Role, string? WorkflowDocumentsDirectory, DeviceIdentity? Device);
 
 	private async Task<CommandResult> CreateWorktreeSessionAsync(
 		SessionStart start,
@@ -1317,6 +1327,7 @@ public sealed partial class HostCore {
 					WorktreePath = record.Path,
 					WorkflowDocumentsDirectory = start.WorkflowDocumentsDirectory,
 					AgentProviderId = start.AgentProviderId,
+					AgentControls = NewAgentControls(start.AgentProviderId, null, start.Role),
 					EditorSession = EditorSession.Empty,
 					ShellTerminals = shellTerminals,
 				};

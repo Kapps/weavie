@@ -166,6 +166,7 @@ public sealed partial class HostSession {
 			Workflow.Dispose();
 			_workflowTurns.Dispose();
 			_workflowRelease.Dispose();
+			UnwireAgentRoles();
 		}
 	}
 

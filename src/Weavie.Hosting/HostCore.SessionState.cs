@@ -103,7 +103,7 @@ public sealed partial class HostCore {
 		}
 
 		try {
-			OpenHomeSession(AvailableWorkspaceSessionProvider());
+			OpenFolderSession(Home, _workspaceSessionLabel, AvailableWorkspaceSessionProvider(), null);
 		} catch (Exception error) {
 			_sessionStartupNotices.Add(
 				ToastMessage.Plain("error", $"Couldn't open a session on this workspace's home folder: {Innermost(error).Message}"));

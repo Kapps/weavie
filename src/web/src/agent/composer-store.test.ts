@@ -3,6 +3,7 @@ import type { ClientSession } from "../bridge";
 
 const bridge = vi.hoisted(() => ({
   invokeCommand: vi.fn(),
+  request: vi.fn(),
   installers: new Set<(session: ClientSession) => undefined | (() => void)>(),
   sessions: new Map<
     string,
@@ -65,9 +66,16 @@ function ensureSession(
   const handlers = new Map<string, (payload: Record<string, unknown>) => void>();
   const client = {
     closed: false,
-    connection: { id: backendId },
+    connection: {
+      id: backendId,
+      onHello: (callback: () => void) => {
+        callback();
+        return () => {};
+      },
+    },
     address: { slot, incarnation: `${slot}-incarnation-${++bridge.nextIncarnation}` },
     feature: (feature: string) => ({
+      request: bridge.request,
       on: (name: string, handler: (payload: Record<string, unknown>) => void) => {
         handlers.set(`${feature}.${name}`, handler);
         return () => handlers.delete(`${feature}.${name}`);
@@ -110,6 +118,7 @@ describe("agent composer attachments", () => {
     bridge.posted.length = 0;
     drafts.clear();
     bridge.invokeCommand.mockReset();
+    bridge.request.mockReset();
   });
 
   it("captures the backend and blocks submission until the remote upload is ready", async () => {
@@ -451,6 +460,41 @@ describe("agent composer attachments", () => {
       attachmentIds: [attachmentId],
       selections: [],
     });
+  });
+
+  it.each([
+    true,
+    false,
+  ])("recovers a missed receipt after reload (accepted: %s)", async (accepted) => {
+    const backend = `reload-receipt-${accepted}`;
+    const session = owner(backend, "slot");
+    store.setComposerDraft(session, "sent before reload");
+    expect(store.submitAgentTurn(session, null)).toBe(true);
+    const id = store.composerState(session).pendingSubmission!.id;
+    bridge.sessions.delete(`${backend}\u0000slot`);
+    bridge.request.mockResolvedValueOnce(accepted);
+    const reloaded = owner(backend, "slot");
+    await flushAsyncWork();
+
+    expect(bridge.request).toHaveBeenCalledWith("submissionAccepted", id);
+    expect(store.composerState(reloaded)).toMatchObject({
+      draft: accepted ? "" : "sent before reload",
+      pendingSubmission: null,
+      error: accepted ? null : expect.stringContaining("no record"),
+    });
+    expect(bridge.posted.filter(({ name }) => name === "submit")).toHaveLength(1);
+  });
+
+  it("preserves an edit made while a reload is checking the submitted draft", async () => {
+    const session = owner("reload-edited", "slot");
+    store.setComposerDraft(session, "same words");
+    store.submitAgentTurn(session, null);
+    bridge.sessions.delete("reload-edited\u0000slot");
+    bridge.request.mockResolvedValueOnce(true);
+    const reloaded = owner("reload-edited", "slot");
+    store.setComposerDraft(reloaded, "same words");
+    await flushAsyncWork();
+    expect(store.composerState(reloaded).draft).toBe("same words");
   });
 
   it("restores a draft into a new session incarnation for the same backend and slot", () => {

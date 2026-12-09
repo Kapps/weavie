@@ -67,6 +67,9 @@ public sealed record AgentTurnSubmission {
 	/// <summary>The staged images and selections submitted with the text.</summary>
 	public required IReadOnlyList<AgentInputAttachment> Attachments { get; init; }
 
+	/// <summary>The topic requested when this submission opens a walkthrough card.</summary>
+	public string? WalkthroughTopic { get; init; }
+
 	/// <summary>Who sent this prompt.</summary>
 	public AgentTurnOrigin Origin { get; init; } = new AgentTurnOrigin.User();
 

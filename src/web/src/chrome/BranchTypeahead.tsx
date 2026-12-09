@@ -1,81 +1,119 @@
-import { For, type JSX, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { createListNavigation } from "../list-navigation";
+import { claimOpenMenu } from "./ControlMenu";
 
-/** Existing branches containing the typed text (case-insensitive), minus an exact full match; capped. */
-export function branchSuggestions(branches: string[], typed: string): string[] {
-  const q = typed.trim().toLowerCase();
-  if (q.length === 0) {
-    return [];
-  }
-  return branches.filter((b) => b.toLowerCase().includes(q) && b !== typed.trim()).slice(0, 8);
+/** One suggestion: the text it puts in the field, and a note where that text is not a branch. */
+export interface BranchChoice {
+  value: string;
+  note: string | null;
 }
 
-// The branch/ref typeahead shared by the session and diff-against prompts: a combobox input suggesting the
-// given branches as you type, with window-capture keys — ↑/↓ walk the suggestions, Enter submits (the
-// highlighted branch, else the typed text), Esc cancels. The value lives in the parent so it can drive its
-// own action buttons; a suggestion pick (pointer or arrowed Enter) reports viaPick=true so an existing
-// branch can act differently from a typed name.
+/**
+ * Where the typeahead sits. `prompt` is a dialog's one field: focused when it opens, with its keys taken from
+ * the window, and Esc cancels the dialog. `field` is one of a form's fields: it lists while focused, Esc
+ * closes only the list, and Enter with nothing highlighted is left to the form.
+ */
+export type BranchTypeaheadPlacement = { kind: "prompt"; onCancel: () => void } | { kind: "field" };
+
+// A combobox input over the choices its owner computes from the typed text: arrows walk them and Enter takes
+// the highlighted one. The value lives in the parent so it can drive its own action buttons; a pick (pointer
+// or arrowed Enter) reports viaPick=true so a listed choice can act differently from a typed name.
 export function BranchTypeahead(props: {
   idPrefix: string;
   placeholder: string;
   ariaLabel: string;
-  branches: string[];
+  choices: BranchChoice[];
   value: string;
   setValue: (value: string) => void;
+  placement: BranchTypeaheadPlacement;
   onSubmit: (text: string, shiftKey: boolean, viaPick: boolean) => void;
-  onCancel: () => void;
 }): JSX.Element {
-  const suggestions = (): string[] => branchSuggestions(props.branches, props.value);
+  const inPrompt = props.placement.kind === "prompt";
+  const [focused, setFocused] = createSignal(false);
+  const [closed, setClosed] = createSignal(false);
+  const choices = (): BranchChoice[] => (inPrompt || (focused() && !closed()) ? props.choices : []);
   // Starts with nothing highlighted (-1), which is what makes Enter submit the typed text until an arrow
-  // picks a suggestion.
+  // picks a choice.
   const nav = createListNavigation({
-    count: () => suggestions().length,
+    count: () => choices().length,
     edges: "wrap",
     initialIndex: -1,
     acceptKeys: ["Enter"],
     onAccept: (index, event) => {
-      const picked = suggestions()[index];
+      const picked = choices()[index]?.value;
       props.onSubmit(picked ?? props.value.trim(), event.shiftKey, picked !== undefined);
+      nav.setIndex(-1);
     },
-    onDismiss: () => props.onCancel(),
+    onDismiss: () =>
+      props.placement.kind === "prompt" ? props.placement.onCancel() : setClosed(true),
   });
-  onMount(() => window.addEventListener("keydown", nav.onKeyDown, { capture: true }));
-  onCleanup(() => window.removeEventListener("keydown", nav.onKeyDown, { capture: true }));
+  if (inPrompt) {
+    onMount(() => window.addEventListener("keydown", nav.onKeyDown, { capture: true }));
+    onCleanup(() => window.removeEventListener("keydown", nav.onKeyDown, { capture: true }));
+  } else {
+    // An open list is a menu to the dialog around it, which then leaves Esc to the field.
+    createEffect(() => {
+      if (choices().length > 0) {
+        onCleanup(claimOpenMenu());
+      }
+    });
+  }
+  // A form's field keeps Enter and Esc for the form unless the list has a use for them.
+  const onFieldKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === "ArrowDown" && closed()) {
+      setClosed(false);
+    }
+    const listKey = event.key === "Enter" ? nav.index() >= 0 : choices().length > 0;
+    if (listKey) {
+      nav.onKeyDown(event);
+    }
+  };
 
   return (
     <>
       <input
-        class="session-prompt-input ui-field ui-field-mono"
+        class="ui-field ui-field-mono"
+        classList={{ "session-prompt-input": inPrompt }}
         type="text"
         placeholder={props.placeholder}
         role="combobox"
         aria-label={props.ariaLabel}
         aria-autocomplete="list"
-        aria-expanded={suggestions().length > 0}
-        aria-controls={suggestions().length > 0 ? `${props.idPrefix}-suggestions` : undefined}
+        aria-expanded={choices().length > 0}
+        aria-controls={choices().length > 0 ? `${props.idPrefix}-suggestions` : undefined}
         aria-activedescendant={
           nav.index() >= 0 ? `${props.idPrefix}-opt-${nav.index()}` : undefined
         }
+        autocapitalize="none"
         spellcheck={false}
         autocomplete="off"
         value={props.value}
         onInput={(event) => {
           props.setValue(event.currentTarget.value);
           nav.setIndex(-1);
+          setClosed(false);
         }}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false);
+          setClosed(false);
+        }}
+        onKeyDown={inPrompt ? undefined : onFieldKeyDown}
         ref={(el) => {
-          queueMicrotask(() => el.focus());
+          if (inPrompt) {
+            queueMicrotask(() => el.focus());
+          }
         }}
       />
-      <Show when={suggestions().length > 0}>
+      <Show when={choices().length > 0}>
         <div
           class="session-prompt-suggestions"
           id={`${props.idPrefix}-suggestions`}
           role="listbox"
-          aria-label="Matching branches"
+          aria-label="Matches"
         >
-          <For each={suggestions()}>
-            {(name, i) => (
+          <For each={choices()}>
+            {(choice, i) => (
               <div
                 {...nav.row(i())}
                 class="session-prompt-suggestion ui-row"
@@ -88,10 +126,13 @@ export function BranchTypeahead(props: {
                 // preventDefault keeps focus in the field.
                 onPointerDown={(event) => {
                   event.preventDefault();
-                  props.onSubmit(name, false, true);
+                  props.onSubmit(choice.value, false, true);
                 }}
               >
-                <span>{name}</span>
+                <span>{choice.value}</span>
+                <Show when={choice.note}>
+                  {(note) => <span class="ui-row-note">{note()}</span>}
+                </Show>
               </div>
             )}
           </For>

@@ -1,10 +1,10 @@
 import { onCleanup } from "solid-js";
 import { insideOmnibar } from "../chrome/omnibar-controller";
 import { setContext } from "../commands/context";
-import { registerCommand } from "../commands/registry";
+import { type CommandHandler, registerCommand } from "../commands/registry";
 
 const owners = new Map<string, () => void>();
-const targets = new Map<string, unknown>();
+const targets = new Map<string, () => unknown>();
 const defaults = new Map<string, unknown>();
 
 /** Supplies a selected row's command target while no more specific surface owns it. */
@@ -33,7 +33,7 @@ export function ownCommand(
   commandId: string,
   context: string,
   element: Element,
-  run: () => boolean | undefined,
+  run: CommandHandler,
   pressReleases: boolean,
 ): () => void {
   return own(commandId, context, element, pressReleases, registerCommand(commandId, run));
@@ -43,7 +43,7 @@ export function ownCommand(
  * Makes `target` what context `context`'s commands act on, under {@link ownCommand}'s release rules; the commands
  * keep one handler that reads it with {@link ownedTarget}.
  */
-export function ownTarget<T>(context: string, element: Element, target: T): () => void {
+function ownTarget<T>(context: string, element: Element, target: () => T): () => void {
   const release = own(context, context, element, false, () => targets.delete(context));
   targets.set(context, target);
   return release;
@@ -54,13 +54,13 @@ export function ownTarget<T>(context: string, element: Element, target: T): () =
  * reactive owner it is created in.
  */
 export const ownOnFocus = <T>(context: string, target: () => T): ((event: Event) => void) =>
-  onFocus(context, (element) => ownTarget(context, element, target()));
+  onFocus(context, (element) => ownTarget(context, element, target));
 
 /** A press and focus handler that gives its element command `commandId`, released with the reactive owner. */
 export const ownCommandOnFocus = (
   commandId: string,
   context: string,
-  run: () => boolean | undefined,
+  run: CommandHandler,
 ): ((event: Event) => void) =>
   onFocus(commandId, (element) => ownCommand(commandId, context, element, run, false));
 
@@ -74,7 +74,7 @@ function onFocus(key: string, acquire: (element: Element) => () => void): (event
 
 /** The target that owns context `context`, if one does. */
 export function ownedTarget<T>(context: string): T | undefined {
-  return (targets.get(context) ?? defaults.get(context)) as T | undefined;
+  return (targets.get(context)?.() ?? defaults.get(context)) as T | undefined;
 }
 
 /** Whether `release` is the current owner's release for `key`, a command id or a target's context. */

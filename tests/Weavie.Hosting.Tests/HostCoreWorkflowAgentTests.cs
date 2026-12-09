@@ -188,13 +188,13 @@ public sealed class HostCoreWorkflowAgentTests {
 			Workflow = "foreign",
 		});
 
-		Assert.Contains("runs only in other-acp sessions; this session runs structured", foreign.Error, StringComparison.Ordinal);
+		Assert.Contains("of provider other-acp, but this session runs structured; only a stage with context fresh can run on another provider.", foreign.Error, StringComparison.Ordinal);
 		Assert.Null(session.Workflow.Current);
 		Assert.Equal("claude", host.WorkspaceSession.Agent.Provider.Id);
 		Assert.Contains("runs in a terminal", terminal.Error, StringComparison.Ordinal);
 		Assert.Null(host.WorkspaceSession.Workflow.Current);
 		Assert.False(created.Ok);
-		Assert.Contains("runs only in other-acp sessions", created.Error, StringComparison.Ordinal);
+		Assert.Contains("of provider other-acp, but this session runs structured", created.Error, StringComparison.Ordinal);
 		Assert.Null(host.Core.SessionForTest("foreign"));
 	}
 }

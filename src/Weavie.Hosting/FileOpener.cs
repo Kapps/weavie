@@ -18,7 +18,7 @@ public sealed class FileOpener : IAsyncDisposable {
 	private readonly FileProviderService _files;
 	private readonly string _workspaceRoot;
 	private readonly Func<CancellationToken, Task<IReadOnlyList<string>>> _listFiles;
-	private readonly Action<string, int?, bool, bool, bool, EditorOpenIntent> _openFile;
+	private readonly Action<string, FileOpenTarget, bool, bool, bool, EditorOpenIntent> _openFile;
 	private readonly SessionTaskScope _background =
 		new(message => Console.Error.WriteLine($"[weavie] file opener: {message}"));
 
@@ -31,7 +31,7 @@ public sealed class FileOpener : IAsyncDisposable {
 		FileProviderService files,
 		string workspaceRoot,
 		Func<CancellationToken, Task<IReadOnlyList<string>>> listFiles,
-		Action<string, int?, bool, bool, bool, EditorOpenIntent> openFile) {
+		Action<string, FileOpenTarget, bool, bool, bool, EditorOpenIntent> openFile) {
 		ArgumentNullException.ThrowIfNull(view);
 		ArgumentNullException.ThrowIfNull(notifications);
 		ArgumentNullException.ThrowIfNull(files);
@@ -67,9 +67,19 @@ public sealed class FileOpener : IAsyncDisposable {
 	/// As <see cref="OpenAsync(string,int?,bool,bool,EditorOpenIntent)"/>, cancelled with its owning operation.
 	/// <paramref name="rendered"/> shows the file's rendered view when it has one.
 	/// </summary>
-	public async Task<bool> OpenAsync(
+	public Task<bool> OpenAsync(
 		string path,
 		int? line,
+		bool preview,
+		bool rendered,
+		bool scratch,
+		EditorOpenIntent intent,
+		CancellationToken ct) =>
+		OpenAsync(path, new FileOpenTarget(line, null), preview, rendered, scratch, intent, ct);
+
+	internal async Task<bool> OpenAsync(
+		string path,
+		FileOpenTarget target,
 		bool preview,
 		bool rendered,
 		bool scratch,
@@ -79,11 +89,11 @@ public sealed class FileOpener : IAsyncDisposable {
 		path = WorkspacePaths.ExpandHome(path);
 		string resolved = ResolvePath(path);
 		if (_files.ExistingFilePath(resolved) is { } existing) {
-			PostOpen(existing, line, preview, rendered, scratch, intent);
+			_openFile(existing, target, preview, rendered, scratch, intent);
 			return true;
 		}
 
-		if (await TryOpenBySuffixAsync(path, line, preview, rendered, scratch, intent, ct).ConfigureAwait(false)) {
+		if (await TryOpenBySuffixAsync(path, target, preview, rendered, scratch, intent, ct).ConfigureAwait(false)) {
 			return true;
 		}
 
@@ -122,7 +132,7 @@ public sealed class FileOpener : IAsyncDisposable {
 	/// </summary>
 	private async Task<bool> TryOpenBySuffixAsync(
 		string path,
-		int? line,
+		FileOpenTarget target,
 		bool preview,
 		bool rendered,
 		bool scratch,
@@ -143,21 +153,22 @@ public sealed class FileOpener : IAsyncDisposable {
 
 		if (matches.Count == 1) {
 			// Re-enter with the matched absolute path (rooted, so no recursion).
-			return await OpenAsync(matches[0], line, preview, rendered, scratch, intent, ct).ConfigureAwait(false);
+			return await OpenAsync(matches[0], target, preview, rendered, scratch, intent, ct).ConfigureAwait(false);
 		}
 
 		return matches.Count > 1
 			&& intent != EditorOpenIntent.Background
-			&& _view.TryPublish("focusOmnibar", WireJson.Default.OmnibarFocus, new(PathSuffixMatcher.Normalize(path), Clamp(line)));
+			&& _view.TryPublish("focusOmnibar", WireJson.Default.OmnibarFocus, new(PathSuffixMatcher.Normalize(path), target.Line, target.Fragment));
 	}
-
-	private void PostOpen(string path, int? line, bool preview, bool rendered, bool scratch, EditorOpenIntent intent) =>
-		_openFile(path, Clamp(line), preview, rendered, scratch, intent);
-
-	private static int? Clamp(int? line) => line is { } value ? Math.Max(1, value) : null;
 
 	/// <inheritdoc/>
 	public ValueTask DisposeAsync() => _background.DisposeAsync();
 }
 
-internal sealed record OmnibarFocus(string Query, int? Line);
+/// <summary>A position within an opened file. The editor resolves a fragment against its live document.</summary>
+public readonly record struct FileOpenTarget(int? Line, string? Fragment) {
+	/// <summary>The one-based source line for a numeric reveal.</summary>
+	public int? Line { get; } = Line is { } value ? Math.Max(1, value) : null;
+}
+
+internal sealed record OmnibarFocus(string Query, int? Line, string? Fragment);

@@ -14,28 +14,39 @@ interface WalkthroughRequest {
 export function createConceptWalkthroughs() {
   const [requests, setRequests] = createStore<Partial<Record<string, WalkthroughRequest>>>({});
   const [submissions, setSubmissions] = createStore<
-    Partial<Record<string, { previous: string | undefined; failure: string | null }>>
+    Partial<Record<string, { previous: number | undefined; failure: string | null }>>
   >({});
 
   return {
     state(id: string) {
       const request = requests[id];
       const submission = submissions[id];
-      if (submission && submission.previous === request?.conversationId) {
-        return { blockId: null, conversationId: null, failure: submission.failure };
+      if (submission && submission.previous === request?.markerIndex) {
+        return {
+          blockId: null,
+          conversationId: request?.conversationId ?? null,
+          failure: submission.failure,
+        };
       }
       return request;
     },
     async submit(id: string, send: () => Promise<CommandResult>) {
-      const previous = requests[id]?.conversationId;
+      const previous = requests[id]?.markerIndex;
       setSubmissions(id, { previous, failure: null });
       const outcome = await send();
       if (!outcome.ok)
         setSubmissions(id, { previous, failure: outcome.error || "Walkthrough request failed" });
     },
-    project(scope: ConversationRows, rows: readonly AgentPaneUpdate[], active: boolean) {
+    project(scope: ConversationRows, messages: readonly AgentPaneUpdate[], active: boolean) {
       const id = scope.marker?.reviewConceptId;
-      if (!id || (requests[id]?.markerIndex ?? -1) > scope.markerIndex) return;
+      if (!id) return;
+      const markerIndex = scope.indexes.findLast(
+        (index) => messages[index]?.type === "side-conversation-started",
+      )!;
+      if ((requests[id]?.markerIndex ?? -1) > markerIndex) return;
+      const rows = scope.indexes
+        .filter((index) => index >= markerIndex)
+        .map((index) => messages[index]!);
       const conversationId = scope.marker!.conversationId!;
       const block = rows.find(
         (row) =>
@@ -58,10 +69,10 @@ export function createConceptWalkthroughs() {
             ? "Walkthrough generation stopped"
             : "The conversation ended without publishing a walkthrough");
       }
-      if (submissions[id] && submissions[id]?.previous !== conversationId)
+      if (submissions[id] && submissions[id]?.previous !== markerIndex)
         setSubmissions(id, undefined);
       setRequests(id, {
-        markerIndex: scope.markerIndex,
+        markerIndex,
         conversationId,
         blockId: block?.blockId ?? null,
         failure,

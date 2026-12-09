@@ -34,6 +34,12 @@ export function markdownBlocks(markdown: MarkdownIt, content: string): MarkdownB
   const env = {};
   const lines = splitLines(content);
   const tokens = markdown.parse(content, env);
+  for (const { token, slug } of markdownHeadings(tokens)) token.attrSet("data-md-heading", slug);
+  return runs(tokens).map((run) => renderRun(markdown, run, lines, env));
+}
+
+/** Parsed headings in document order, with the fragment used by links in the rendered preview. */
+export function* markdownHeadings(tokens: Token[]) {
   const slugs = new GithubSlugger();
   for (const [index, token] of tokens.entries()) {
     if (token.type !== "heading_open") continue;
@@ -42,9 +48,8 @@ export function markdownBlocks(markdown: MarkdownIt, content: string): MarkdownB
       if (part.type === "text" || part.type === "code_inline") title += part.content;
       else if (part.type === "softbreak" || part.type === "hardbreak") title += " ";
     }
-    token.attrSet("data-md-heading", slugs.slug(title.trim()));
+    yield { token, slug: slugs.slug(title.trim()) };
   }
-  return runs(tokens).map((run) => renderRun(markdown, run, lines, env));
 }
 
 /** The editable units of `content` — each list item's own lines, else each top-level block — parsed only. */

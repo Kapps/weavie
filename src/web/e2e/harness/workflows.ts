@@ -17,6 +17,25 @@ export async function offerTinyWorkflow(workspace: string): Promise<void> {
 
 type WorkflowProvider = "claude" | "workflow-acp";
 
+// Installs the fake ACP agent once more under `id`, started with `args` after its own.
+async function installAcpAgent(home: string, id: string, name: string, args: readonly string[]) {
+  const path = join(home, ".weavie", "acp", "custom.json");
+  const registry = JSON.parse(await readFile(path, "utf8"));
+  registry.agents.push({
+    id,
+    name,
+    command: fakeAcpProgram.command,
+    args: [...fakeAcpProgram.args, ...args],
+    env: {},
+  });
+  await writeFile(path, JSON.stringify(registry));
+}
+
+/** A second installed agent, `reviewer-acp`, for a stage or a role to run on beside the session's own. */
+export const reviewerAcp: NonNullable<LaunchOptions["workspaceSeed"]> = {
+  run: (_workspace, { home }) => installAcpAgent(home, "reviewer-acp", "Reviewer ACP", []),
+};
+
 /** Sets up the session agent and its separate decision provider before the isolated host starts. */
 export function workflowProviders(
   session: "claude" | "fake-acp",
@@ -30,16 +49,7 @@ export function workflowProviders(
         env.WEAVIE_INFERENCE_ENABLED = "true";
         env.WEAVIE_INFERENCE_DEFAULTPROVIDER = inference;
         if (inference !== "workflow-acp") return;
-        const path = join(home, ".weavie", "acp", "custom.json");
-        const registry = JSON.parse(await readFile(path, "utf8"));
-        registry.agents.push({
-          id: inference,
-          name: "Workflow ACP inference",
-          command: fakeAcpProgram.command,
-          args: [...fakeAcpProgram.args, "inference", "workflow"],
-          env: {},
-        });
-        await writeFile(path, JSON.stringify(registry));
+        await installAcpAgent(home, inference, "Workflow ACP inference", ["inference", "workflow"]);
       },
     },
   };

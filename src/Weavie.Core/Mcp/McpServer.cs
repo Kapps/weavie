@@ -48,6 +48,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 	private readonly IWorkflowRegistry _workflows;
 	private readonly IScriptRegistry _scripts;
 	private readonly string _toolsListJson;
+	private readonly string _soloToolsListJson;
 	// The pane tools before pinFinding, whose schema follows a setting; null without the registry.
 	private readonly string? _paneToolsPrefix;
 	private readonly IReadOnlyList<McpPrompt> _prompts;
@@ -105,7 +106,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 		_walkthroughs = registry?.Walkthroughs ?? WalkthroughCapture.None;
 		_workflows = registry?.Workflows ?? WorkflowRegistry.None;
 		_scripts = registry?.Scripts ?? ScriptRegistry.None;
-		AddGrant(() => new CapabilityRegistryGrant(this, new AgentSessionCredential { Token = authToken }, _workflows.CaptureStageCall, _sessions));
+		AddGrant(() => new CapabilityRegistryGrant(this, new AgentSessionCredential { Token = authToken }, _workflows.CaptureStageCall, _sessions, consults: true));
 		// Push an unsolicited selection_changed to the connected client whenever the user's active
 		// file/selection changes, so the embedded claude knows what they're looking at.
 		_editor.Changed += OnActiveEditorChanged;
@@ -115,14 +116,16 @@ public sealed partial class McpServer : IAsyncDisposable {
 
 		// The registry advertises the capability tools and openFile (the model-facing .mcp.json server), kept separate
 		// from the IDE server whose openDiff-style tools Claude Code filters before they reach the model.
-		string entries = registry is null
-			? OpenFileToolEntry + "," + IdeToolEntries
-			: string.Join(",", [
-				OpenFileToolEntry, SettingsToolEntries, SessionToolEntries, AgentToolEntries, ConnectorToolEntries, ReviewHintToolEntries, WorkflowToolEntries, ScriptToolEntries,
-				BuildPromptToolEntry(), .. registry.ExposeIdeTools ? [IdeToolEntries] : Array.Empty<string>(),
+		string[] listed = registry is null
+			? [OpenFileToolEntry, IdeToolEntries]
+			: [
+				OpenFileToolEntry, SettingsToolEntries, SessionToolEntries, ListAgentsToolEntry, ConsultAgentToolEntry, ConnectorToolEntries, ReviewHintToolEntries,
+				WorkflowToolEntries, ScriptToolEntries, BuildPromptToolEntry(), .. registry.ExposeIdeTools ? [IdeToolEntries] : Array.Empty<string>(),
 				LayoutToolEntries, CommandToolEntries, ThemeToolEntries,
-			]);
+			];
+		string entries = string.Join(",", listed);
 		_toolsListJson = "{\"tools\":[" + entries + "]}";
+		_soloToolsListJson = "{\"tools\":[" + string.Join(",", listed.Where(entry => entry != ConsultAgentToolEntry)) + "]}";
 		_paneToolsPrefix = registry is null ? null : "{\"tools\":[" + entries + "," + BlockToolEntries + "," + WalkthroughToolEntries + ",";
 		IdeName = ideName;
 	}
@@ -308,7 +311,8 @@ public sealed partial class McpServer : IAsyncDisposable {
 					await responder.SendResultAsync(idRaw, "{}", ct).ConfigureAwait(false);
 					break;
 				case "tools/list":
-					await responder.SendResultAsync(idRaw, grant.Channel.Bound && _paneToolsPrefix is { } pane ? pane + ListFindingTool(grant) + "]}" : _toolsListJson, ct).ConfigureAwait(false);
+					await responder.SendResultAsync(idRaw, grant.Channel.Bound && _paneToolsPrefix is { } pane ? pane + ListFindingTool(grant) + "]}"
+						: grant.Consults ? _toolsListJson : _soloToolsListJson, ct).ConfigureAwait(false);
 					break;
 				case "tools/call":
 					call = BeginCall(grant, responder.Client, idRaw, ct); {
@@ -462,6 +466,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 				await SendToolTextAsync(responder, idRaw, BuildAgentRosterJson(), ct).ConfigureAwait(false);
 				break;
 			case "consultAgent":
+				if (!call.Consults) throw new ToolUnavailableException("An agent working for another agent's session can't consult a third.");
 				await HandleConsultAgentAsync(responder, args, idRaw, ct).ConfigureAwait(false);
 				break;
 			case CallConnectorTool:

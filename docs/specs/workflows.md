@@ -21,7 +21,8 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
   which a `fresh` stage keeps for the run and `{ reuse: <stage> }` continues
   ([workflow-context-reuse](workflow-context-reuse/brief.md)).
   A stage's `agent` selects its model and options on the session's provider before prompting; a stage's `role` does
-  the same with the agent the user saved for that role and provider. Stage results and user questions return to main. See
+  the same with the agent the user saved for that role and provider. A `fresh` stage whose agent is on another
+  provider runs there with no card. Stage results and user questions return to main. See
   [workflow-agent-selection.md](workflow-agent-selection.md), [workflow-roles](workflow-roles/design.md), and
   [conversation-layer.md](conversation-layer.md).
 - **Runs** — a session-owned run persisted per worktree; started by `weavie.workflow.run` or `weavie.session.new`
@@ -42,7 +43,7 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
   decision provider, at Start if not before, and started with the prompt and its images. See
   [new-session-workflow-picker/design.md](new-session-workflow-picker/design.md).
 
-Not built yet: `check`, another provider's steps, child runs (`workflow`, `in`, `wait`, milestones), a stage that runs
+Not built yet: `check`, child runs (`workflow`, `in`, `wait`, milestones), a stage that runs
 in its own session, run history, suggestions, and model overrides on decisions.
 
 ## Purpose
@@ -261,6 +262,9 @@ history. `fresh` is for deliberate independence (a reviewer that must not inheri
   pauses the run; Resume restores it after an agent restart or reload. One that can't be continued is replaced by a
   new one, with a line in main's transcript, except a stage with `stages` whose stages already used it: the run pauses
   naming what was lost, and Resume continues in a new one. Terminal Claude refuses both contexts.
+- A `fresh` step whose agent is on another provider runs with no card, on a process per turn, and a turn that leaves
+  the stage open pauses the run. See
+  [a stage on another provider](workflow-agent-selection.md#a-stage-on-another-provider).
 - All three share the worktree; files are never forked.
 
 #### Choosing context
@@ -435,6 +439,12 @@ routing destinations, so a bare label such as `clean` leaves it guessing which a
 stands for: measured on TypeSafe Jev, "Does the report list an open bug or warn?" over a report with one open warn
 scored `fix` 0.70 with bare `clean`/`fix` labels and 1.00 with described ones. Validation warns at each model
 `then` choice that has no description, unless the labels are `yes` and `no`, which answer the question as asked.
+A yes/no question says what makes each answer and asks for the fact directly, never its negation, over evidence
+that settles it. basic-task's review gate asked "Is it anything other than a typo, comment, formatting, docs, or CI
+configuration change?" over the change's kind alone and scored `no` 0.85 for a bug fix. It now asks whether the
+change needs a code review over a scope the change stage reports (what changed, how many files and lines, whether
+logic or behaviour changed), and says which changes do; over fourteen sample scopes the right answer scored 0.86 or
+above.
 The agent provider returns strict JSON with one probability per label, such as `{"approve":0.91,"revise":0.09}`;
 probabilities are estimated from evidence, not assigned a constant.
 
@@ -591,7 +601,7 @@ The shipped [basic-task workflow](../../src/Weavie.Workflows/BuiltIn/basic-task.
 Any outstanding user decisions, including a requested mockup, go through proposal and user approval in the main conversation.
 With no pending decisions the change starts immediately. The independent reviewer receives the agreed choices and artifact paths.
 After review and any fixes, the workflow opens a draft PR, records a video for visible changes, and watches the checks.
-Trivial changes skip review.
+The change stage reports its scope, and a small mechanical edit with no change in logic or behaviour skips review, whatever its kind.
 Each review finding carries an id and a status of `open`, `fixed`, `rejected` or `deferred` with a short reason.
 Review and recheck report an `open` text output, the ids of the findings their decision is about or `none`, and the
 decision asks over that output, not review.md in the run's documents, which stays for people to read. `spec-driven`
@@ -728,7 +738,7 @@ stages:
 Full-stack on `headless` ([integration-testing-strategy.md](integration-testing-strategy.md)): the fake agent calls
 `completeStage`, a fake inference provider answers model decisions, and the static PR fake supplies PR state.
 
-1. **basic-task** — a trivial change skips the review, the `pr` output is recorded, and the video stage runs only for a visible change.
+1. **basic-task** — a small mechanical change skips the review, the `pr` output is recorded, and the video stage runs only for a visible change.
 2. **spec-driven** — each `by: user` decision waits for the answer; `revise` with feedback reopens the stage;
    `foreach … in: here` walks three tasks with per-item progress in the strip.
 3. **ship-task** — the model sends `review → fix` three times in a row, then the fourth asks the user (`limit: 3`);

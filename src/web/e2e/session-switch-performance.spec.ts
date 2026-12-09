@@ -477,7 +477,6 @@ test("remounting a structured pane preserves the session-owned edited draft", as
   const second = mockSession("draft-second", "draft-second", "acp");
   const host = await MockHost.start({ distDir, sessions: [first, second] });
   const messages = [
-    { providerId: "acp" as const, type: "draft", text: "provider prefill" },
     {
       providerId: "acp" as const,
       type: "user-message",
@@ -505,6 +504,8 @@ test("remounting a structured pane preserves the session-owned edited draft", as
     await host.waitUntilConnected();
 
     const textarea = page.locator("[data-agent-composer] textarea");
+    await expect(textarea).toBeVisible();
+    host.publishSession(first.address, "agent", "prefill", "provider prefill");
     await expect(textarea).toHaveValue("provider prefill");
     await textarea.fill("user-edited draft");
     await page.locator(".agent-entry-activity > .agent-row-disclosure > summary").click();
@@ -522,15 +523,11 @@ test("remounting a structured pane preserves the session-owned edited draft", as
     host.disconnectBridge();
     await host.waitUntilConnected(reconnectCheckpoint);
     await expect(textarea).toHaveValue("user-edited draft");
-    host.publishAgentPane(first.address, {
-      providerId: "acp",
-      type: "draft",
-      text: "new provider prefill",
-    });
+    host.publishSession(first.address, "agent", "prefill", "new provider prefill");
     await expect(textarea).toHaveValue("new provider prefill");
     host.setAgentHistory(first.address, {
       generation: 2,
-      messages: messages.slice(1),
+      messages,
       batchSize: 100,
     });
     host.publishSession(first.address, "agent", "paneReset", {});

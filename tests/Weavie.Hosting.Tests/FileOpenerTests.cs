@@ -29,11 +29,11 @@ public sealed class FileOpenerTests {
 				files,
 				Workspace,
 				_ => Task.FromResult<IReadOnlyList<string>>([.. fs.Paths]),
-				(path, line, preview, _, scratch, intent) =>
+				(path, target, preview, _, scratch, intent) =>
 					bridge.SessionFeature("editor").Publish(
 						"openFile",
 						TestJson.Default.OpenFileProbe,
-						new OpenFileProbe(path, line, preview, scratch, intent.ToString()))),
+						new OpenFileProbe(path, target.Line, preview, scratch, intent.ToString()))),
 			bridge,
 			fs);
 	}
@@ -200,6 +200,17 @@ public sealed class FileOpenerTests {
 		var focus = bridge.LastEvent("view", "focusOmnibar")!.Value;
 		Assert.Equal("foo.ts", focus.GetProperty("query").GetString());
 		Assert.Equal(12, focus.GetProperty("line").GetInt32()); // the link's line applies to whichever candidate is picked
+	}
+
+	[Fact]
+	public async Task AmbiguousHeadingLink_PreservesTheFragmentForTheFilePicker() {
+		var (opener, bridge, fs) = New();
+		fs.WriteAllText(Path.Combine(Workspace, "desktop", "deploy.md"), "");
+		fs.WriteAllText(Path.Combine(Workspace, "mobile", "deploy.md"), "");
+		await opener.OpenAsync("deploy.md", new FileOpenTarget(null, "rollback"), preview: true, rendered: false, scratch: false, EditorOpenIntent.Navigation, CancellationToken.None);
+		var focus = bridge.LastEvent("view", "focusOmnibar")!.Value;
+		Assert.Equal("deploy.md", focus.GetProperty("query").GetString());
+		Assert.Equal("rollback", focus.GetProperty("fragment").GetString());
 	}
 
 	[Fact]

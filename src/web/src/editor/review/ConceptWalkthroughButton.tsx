@@ -23,6 +23,7 @@ export function ConceptWalkthroughButton(props: {
   const title = () => {
     if (state()?.blockId) return `Open walkthrough${liveKeyHint(CommandIds.openAgentCard)}`;
     if (busy()) return label();
+    if (state()?.conversationId) return `Try again${liveKeyHint(CommandIds.retryWalkthrough)}`;
     return refusal() || `Walk Through Concept${liveKeyHint(CommandIds.reviewWalkThroughConcept)}`;
   };
 
@@ -36,11 +37,15 @@ export function ConceptWalkthroughButton(props: {
       });
     }
     return requests().submit(props.concept.id, () =>
-      runCommandInSessionWithFeedback(props.session, CommandIds.reviewWalkThroughConcept, {
-        chapter: props.chapter,
-        concept: props.concept.name,
-        conceptId: props.concept.id,
-      }),
+      request?.conversationId
+        ? runCommandInSessionWithFeedback(props.session, CommandIds.retryWalkthrough, {
+            conversationId: request.conversationId,
+          })
+        : runCommandInSessionWithFeedback(props.session, CommandIds.reviewWalkThroughConcept, {
+            chapter: props.chapter,
+            concept: props.concept.name,
+            conceptId: props.concept.id,
+          }),
     );
   };
   return (

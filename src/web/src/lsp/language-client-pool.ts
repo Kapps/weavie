@@ -14,8 +14,8 @@ import { describeError, isCancellation } from "./lsp-errors";
 import type { WeavieLspConfig, WeavieLspServer } from "./types";
 import { createWeavieLanguageClient } from "./weavie-language-client";
 
-// If a server crashes (or the WS drops) while documents are open, reconnect with capped exponential backoff
-// so a broken server doesn't storm; a connection that stayed up past HEALTHY_UPTIME_MS resets the backoff.
+// If a server crashes while documents are open, reconnect with capped exponential backoff so a broken server
+// doesn't storm; a connection that stayed up past HEALTHY_UPTIME_MS resets the backoff.
 const MAX_RECONNECT_ATTEMPTS = 5;
 const HEALTHY_UPTIME_MS = 10_000;
 
@@ -57,10 +57,10 @@ export function ensureClient(params: EnsureClientParams): void {
   connect(key, params, 0);
 }
 
-/** Tears down every language client owned by a session that closed. */
-export function pruneSession(owner: ClientSession): void {
+/** Tears down the language clients of the owners that match: a session that closed, or a backend whose link dropped. */
+export function pruneClients(owned: (owner: ClientSession) => boolean): void {
   for (const [key, client] of pool) {
-    if (client.owner === owner) {
+    if (owned(client.owner)) {
       client.teardown();
       pool.delete(key);
     }

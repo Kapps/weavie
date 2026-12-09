@@ -34,6 +34,7 @@ stages:
   - id: change
     outputs:
       kind: text
+      scope: text
       visible: text
       decisions: text
     run:
@@ -42,8 +43,10 @@ stages:
         requires a different user decision, ask before making the affected change. Fix the cause,
         run the covering tests, and commit. Report the user's decisions, including any conditions
         and approved artifact paths, as decisions (or "none"). Report kind as one of typo, comment,
-        formatting, docs, CI configuration, test, refactor, bug fix, or feature. Report visible
-        as what a user now sees or does differently, or "none".
+        formatting, docs, CI configuration, test, refactor, bug fix, or feature. Report scope as
+        one or two plain sentences a reviewer could check against the diff: what was changed, how
+        many files and lines, and whether any logic or behaviour changed. Report visible as what a
+        user now sees or does differently, or "none".
 
         {{run.prompt}}
 
@@ -51,8 +54,9 @@ stages:
 
   - id: reviewed
     if: >
-      The change is of kind "{{change.kind}}". Is it anything other than a typo, comment, formatting,
-      docs, or CI configuration change?
+      The change: "{{change.scope}}" Does it need a code review? A change that alters logic or
+      behaviour, or that is more than a few lines of simple edits, needs one; a small mechanical
+      edit with no change in logic or behaviour does not.
     stages:
       - id: review
         role: reviewer

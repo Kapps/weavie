@@ -237,7 +237,7 @@ export function createAgentPaneModel(
         : null,
       scope.marker,
     );
-    conceptWalkthroughs.project(scope, rows, view.card()?.asideActive === true);
+    conceptWalkthroughs.project(scope, source.messages, view.card()?.asideActive === true);
     resizeAncestors(scope, view.estimatedHeight - height);
     outputChanged ||=
       scope.marker?.type !== "subagent-started" &&
@@ -482,6 +482,7 @@ export function createAgentPaneModel(
     snapshot.cardIndexes.flatMap((index) => {
       const card = snapshot.entries[index]!;
       if (collapsed(card)) return [];
+      if (card.walkthroughRequest) return [card];
       const nested = card.conversation?.transcript();
       return [card, ...(nested === undefined ? [] : expandedCards(nested))];
     });

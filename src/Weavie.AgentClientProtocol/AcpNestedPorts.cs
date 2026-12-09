@@ -16,7 +16,7 @@ public sealed partial class AcpAgentSession {
 		};
 
 		protected override AgentPaneMessage? Prepare(AgentPaneMessage message) {
-			if (message.Type is "transcript-reset" or "draft") return null;
+			if (message.Type == "transcript-reset") return null;
 			string? original = message.RequestId;
 			string? requestId = original is { Length: > 0 } ? ConversationId + ":" + original : null;
 			string? itemId = message.ItemId;

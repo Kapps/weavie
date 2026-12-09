@@ -67,12 +67,46 @@ public sealed partial class AcpAgentSession {
 		}
 	}
 
+	private const string WalkthroughCategory = "walkthrough";
+
+	/// <inheritdoc/>
+	public void RetryWalkthrough(string conversationId) {
+		ArgumentException.ThrowIfNullOrEmpty(conversationId);
+		lock (_turnTransitionGate) {
+			EnsureConversationAdmission();
+			if (!_primary.Ready) throw new InvalidOperationException("Wait for the agent to be ready.");
+			var view = Output.View(_definition.Id, conversationId);
+			var rows = view.Rows;
+			if (rows.FirstOrDefault(row => row.Type == "side-conversation-started") is not { Category: WalkthroughCategory, Text: { } ask, Summary: { } topic } marker)
+				throw new InvalidOperationException("That card is not a walkthrough request.");
+			if (rows.Any(row => AgentBlockReferences.IsBlockRow(row) && view.Block(row.BlockId!)?.Walkthrough is not null))
+				throw new InvalidOperationException("That walkthrough is already published.");
+			if (_sides.TryGetValue(conversationId, out var previous)) {
+				if (previous.Conversation.HasWork) return;
+				_sides.Remove(conversationId);
+				previous.Conversation.Retire();
+				DisposeSide(previous);
+			}
+			var kept = _sideConversations.GetValueOrDefault(conversationId);
+			var state = NewContinuation(conversationId, long.Parse(marker.AnchorTurnId!, CultureInfo.InvariantCulture), ask, guidanceSent: false)
+				with { FreshAside = true, TurnNumber = kept?.TurnNumber ?? 0 };
+			var seed = AcpConversationHandoff.Fresh(state) with { Pending = [AgentTurnSubmission.Prompt(ask) with { WalkthroughTopic = topic, ReviewConceptId = marker.ReviewConceptId }] };
+			StartOwned(new(seed, AcpConversationOpening.Continue, AcpConversationRole.Side), _context.Bindings.Side(conversationId));
+		}
+	}
+
 	/// <inheritdoc/>
 	public void StopAside(string conversationId) {
 		ArgumentException.ThrowIfNullOrEmpty(conversationId);
 		lock (_turnTransitionGate) {
 			// Any nested card's conversation: a side question, or one a workflow owns.
-			if (NestedConversation(conversationId) is { Live: true, HasWork: true } conversation) conversation.Interrupt();
+			if (NestedConversation(conversationId) is not { Live: true, HasWork: true } conversation) return;
+			if (!conversation.Ready && Output.View(_definition.Id, conversationId).Rows.Any(row => row is { Type: "side-conversation-started", Category: WalkthroughCategory })
+				&& _sides.Remove(conversationId, out var opening)) {
+				Suspend(conversation, "Side conversation stopped.");
+				_primary.Publish(SideMessage(Side(conversation.Continuation), "side-conversation-closed", "cancelled"));
+				DisposeSide(opening);
+			} else conversation.Interrupt();
 		}
 	}
 

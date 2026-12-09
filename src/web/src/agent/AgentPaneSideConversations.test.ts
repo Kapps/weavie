@@ -93,6 +93,61 @@ function subagent(conversationId: string, parent: string | null): AgentPaneUpdat
   ];
 }
 
+describe("walkthrough requests", () => {
+  it.each([
+    "turn-completed",
+    "side-conversation-closed",
+  ])("preserves a stopped %s through provider cleanup", (type) => {
+    const card = {
+      ...aside("guide"),
+      category: "walkthrough",
+      summary: "Ledger",
+      status: "opening",
+    };
+    const history = [
+      card,
+      { ...card, type, status: "cancelled" },
+      { ...card, type: "side-conversation-closed", status: "closed" },
+    ];
+    expect(toAgentTranscript(history)[0]).toMatchObject({
+      asideActive: false,
+      asideReplyable: false,
+      walkthroughRequest: { stopped: true },
+    });
+    expect(toAgentTranscript([...history, card])[0]).toMatchObject({
+      asideActive: true,
+      walkthroughRequest: { stopped: false },
+    });
+  });
+
+  it("keeps one request through a failed opening and retry, preserving the backing conversation", () => {
+    const start = {
+      ...aside("guide"),
+      category: "walkthrough",
+      summary: "Ledger",
+      status: "opening",
+      text: "Generated ask",
+    };
+    const failure = { ...start, type: "side-conversation-failed", status: "failed" };
+    const error = { ...start, type: "error", text: "Provider refused to open" };
+    const history = [start, error, failure];
+    expect(toAgentTranscript(history)[0]).toMatchObject({
+      label: "Ledger",
+      summary: "Generated ask",
+      walkthroughRequest: { error: error.text },
+      asideActive: false,
+    });
+    const retried = toAgentTranscript([...history, start, aside("btw")]);
+    expect(retried).toHaveLength(2);
+    expect(retried[0]).toMatchObject({
+      conversationId: "guide",
+      walkthroughRequest: { error: null, stopped: false },
+      asideActive: true,
+    });
+    expect(retried[1]?.walkthroughRequest).toBeUndefined();
+  });
+});
+
 describe("side conversation collapse", () => {
   it("follows the latest recorded collapse and never renders it as a nested entry", () => {
     const toggle = (status: string): AgentPaneUpdate => ({

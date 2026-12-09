@@ -120,13 +120,12 @@ public sealed partial class AcpAgentSession : IStructuredAgentConversations {
 			var handle = new AcpConversationHandle(this, _runtime, conversation, Output.View(_definition.Id, side.ConversationId));
 			if (spec.Role == AcpConversationRole.Side) _sides.Add(side.ConversationId, handle);
 			try {
-				var submission = spec.Seed.Pending.FirstOrDefault();
+				var request = spec.Seed.Pending.FirstOrDefault();
 				if (spec.Seed.Continuation.SessionId is null) conversation.Publish(SideMarker(side, spec.Opening is ForkFromOpening ? "forking" : "opening") with {
-					Summary = conversation.Independent ? binding.Title : AsideLabel(spec.Seed.Continuation),
-					// Only a workflow owns a conversation, so the pane draws it on the run's rail and not as a card.
-					Category = conversation.Independent ? AgentWorkflowRail.ConversationCategory : null,
-					Anchor = submission?.Anchor,
-					ReviewConceptId = submission?.ReviewConceptId,
+					Summary = conversation.Independent ? binding.Title : request?.WalkthroughTopic ?? AsideLabel(spec.Seed.Continuation),
+					Category = conversation.Independent ? AgentWorkflowRail.ConversationCategory : request?.WalkthroughTopic is null ? null : WalkthroughCategory,
+					Anchor = request?.Anchor,
+					ReviewConceptId = request?.ReviewConceptId,
 				});
 				_runtime.Open(conversation, _runtime.Process!);
 			} catch (Exception error) {

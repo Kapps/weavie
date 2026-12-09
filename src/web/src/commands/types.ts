@@ -105,6 +105,8 @@ export const CommandIds = {
   agentJumpToLatest: "weavie.agent.jumpToLatest",
   agentJumpToWorking: "weavie.agent.jumpToWorking",
   toggleAgentAside: "weavie.agent.toggleAside",
+  toggleWalkthroughDetails: "weavie.walkthrough.toggleDetails",
+  retryWalkthrough: "weavie.walkthrough.retry",
   stopAgentAside: "weavie.agent.stopAside",
   nextWalkthroughStop: "weavie.walkthrough.nextStop",
   previousWalkthroughStop: "weavie.walkthrough.previousStop",
@@ -252,6 +254,9 @@ export const CommandIds = {
   zoomEmbed: "weavie.editor.zoomEmbed",
   rotateMedia: "weavie.editor.rotateMedia",
   toggleMediaFullscreen: "weavie.editor.toggleMediaFullscreen",
+  zoomIn: "weavie.window.zoomIn",
+  zoomOut: "weavie.window.zoomOut",
+  resetZoom: "weavie.window.resetZoom",
   increaseFontSize: "weavie.font.increase",
   decreaseFontSize: "weavie.font.decrease",
   resetFontSize: "weavie.font.reset",
@@ -300,6 +305,12 @@ export const CommandIds = {
   sourceCommitEdit: "weavie.source.commitEdit",
   sourceCancelEdit: "weavie.source.cancelEdit",
 } as const;
+
+export const windowZoomCommands: ReadonlySet<string> = new Set([
+  CommandIds.zoomIn,
+  CommandIds.zoomOut,
+  CommandIds.resetZoom,
+]);
 
 declare global {
   interface Window {

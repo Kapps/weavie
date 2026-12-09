@@ -100,6 +100,7 @@ public sealed class HostCoreStructuredAttachmentTests {
 		var accepted = host.Bridge.LastEvent(session.Address, "agent", "submissionState");
 		Assert.True(accepted.HasValue);
 		Assert.Equal("accepted", accepted.Value.GetProperty("status").GetString());
+		Assert.True(await host.SessionRequestAsync<bool>(session, "agent", "submissionAccepted", "submission-1"));
 
 		Submit(host, session, "submission-1", "describe it", ["image-1"]);
 		var replayed = host.Bridge.LastEvent(session.Address, "agent", "submissionState");
@@ -115,6 +116,7 @@ public sealed class HostCoreStructuredAttachmentTests {
 		var rejected = host.Bridge.LastEvent(session.Address, "agent", "submissionState");
 		Assert.True(rejected.HasValue);
 		Assert.Equal("rejected", rejected.Value.GetProperty("status").GetString());
+		Assert.False(await host.SessionRequestAsync<bool>(session, "agent", "submissionAccepted", "submission-2"));
 		Assert.Contains("not ready", rejected.Value.GetProperty("error").GetString(), StringComparison.Ordinal);
 	}
 

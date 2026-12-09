@@ -131,6 +131,7 @@ internal sealed class WelcomeWindow : Form, IWebSurface {
 #else
 		core.Settings.AreDevToolsEnabled = false;
 #endif
+		WebViewZoom.Attach(_webView, _app.Services.Settings);
 		core.Settings.IsStatusBarEnabled = false;
 
 		_bridge.Attach(_webView);
@@ -152,6 +153,8 @@ internal sealed class WelcomeWindow : Form, IWebSurface {
 	}
 
 	// IWebSurface — the WebView2 ops the shared welcome flow drives; WebView2 is UI-thread-affine, so each marshals.
+	void IWebSurface.SetPageZoom(double factor) => _webView.ZoomFactor = factor;
+
 	Task IWebSurface.LoadAsync(string url, string startupScript) =>
 		_bridge.Security.LoadAsync(url, startupScript, "this.chrome.webview.postMessage.bind(this.chrome.webview)",
 			InjectStartupScriptAsync, url => _dispatcher.Post(() => _webView.CoreWebView2?.Navigate(url)));

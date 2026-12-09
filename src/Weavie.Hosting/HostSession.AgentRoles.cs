@@ -163,11 +163,12 @@ public sealed partial class HostSession {
 			if (LiveHold is { } hold) throw new AgentControlException($"The workflow stage is running on {hold.Agent}; make a default when it ends.");
 			var roles = RoleState(state);
 			if (roles.NoDefault is { } refusal) throw new AgentControlException(refusal);
+			string role = roles.Role ?? throw new InvalidOperationException("A session Make Default accepts is always on a role.");
 			_agentDefaults.Set(
 				_agentProviderId,
 				state.Axes.Where(axis => !AgentControlRules.RoleSettable(axis) && !AgentControlRules.Planning(axis))
 					.ToDictionary(axis => axis.Id, axis => axis.Value, StringComparer.Ordinal),
-				roles.Role!);
+				role);
 		} finally {
 			_controlGate.Release();
 		}

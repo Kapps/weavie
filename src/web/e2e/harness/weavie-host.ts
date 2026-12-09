@@ -262,6 +262,8 @@ export async function prepareFake(options: LaunchOptions): Promise<FakeScaffold>
     // reads real settings (e.g. agent.allowAllPermissions) and writes real config — non-deterministic and polluting.
     WEAVIE_ROOT: weavieRoot,
     CLAUDE_CONFIG_DIR: join(home, ".claude"),
+    // The fake ACP agent reads its startup model here. Use its own catalog inside the fixture.
+    CODEX_CONFIG: "{}",
     WEAVIE_CLAUDE_PATH: wrapper,
     WEAVIE_CLAUDE_RESUMESESSION: "false",
     WEAVIE_FAKE_CLAUDE_INFERENCE: options.inference,

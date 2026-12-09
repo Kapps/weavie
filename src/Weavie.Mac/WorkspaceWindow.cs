@@ -89,6 +89,7 @@ internal sealed partial class WorkspaceWindow : IWebSurface, IShellMenuActions {
 			ContentView = _webView,
 		};
 		ApplyChrome();
+		_core.AttachPageZoom(this);
 		if (!placement.UseSaved) {
 			Window.Center();
 		} else if (placement.Maximized) {

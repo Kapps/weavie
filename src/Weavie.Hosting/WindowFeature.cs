@@ -1,5 +1,7 @@
+using Weavie.Core.Configuration;
 using Weavie.Core.Shell;
 using Weavie.Hosting.Messaging;
+using Weavie.Hosting.Web;
 
 namespace Weavie.Hosting;
 
@@ -12,6 +14,8 @@ internal sealed class WindowFeature : IDisposable {
 	private readonly MessageFeatureChannel _feature;
 	private readonly IShellWindow _window;
 	private readonly IDisposable[] _handlers;
+	private IDisposable? _zoomSetting;
+	private IDisposable? _zoomRequest;
 
 	public WindowFeature(HostMessageBus host, IShellWindow window) {
 		ArgumentNullException.ThrowIfNull(host);
@@ -39,10 +43,33 @@ internal sealed class WindowFeature : IDisposable {
 	public void PushState(bool maximized, bool focused) =>
 		_feature.Publish("state", WireJson.Default.WindowStateChanged, new(maximized, focused));
 
+	/// <summary>Connects this native page to the desktop zoom setting before navigation. Called on its UI thread.</summary>
+	public void AttachPageZoom(IWebSurface surface, SettingsStore settings, IUiDispatcher ui) {
+		void Apply() => surface.SetPageZoom(settings.RequireInt(WindowZoom.Percent) / 100.0);
+		_zoomSetting = settings.Subscribe(WindowZoom.Percent, _ => ui.Post(() => {
+			if (_zoomSetting is not null) {
+				Apply();
+			}
+		}));
+		Apply();
+		_zoomRequest = _feature.HandleOwned("zoom", MessageActivity.ActionFailed("Zooming the window"),
+			WireJson.Default.String, WireJson.Default.EmptyPayload, (command, peer, _) => {
+				if (!peer.Is(WebPeer.Native)) {
+					throw new InvalidOperationException("Use this browser’s page zoom controls.");
+				}
+
+				WindowZoom.Adjust(settings, command);
+				return Task.FromResult(EmptyPayload.Value);
+			});
+	}
+
 	// The boot config carries the chrome a page starts with; only changes are pushed.
 	private void PushChrome() => _feature.Publish("chrome", WireJson.Default.WindowChrome, _window.Chrome);
 
 	public void Dispose() {
+		_zoomSetting?.Dispose();
+		_zoomSetting = null;
+		_zoomRequest?.Dispose();
 		_window.ChromeChanged -= PushChrome;
 		foreach (var handler in _handlers) {
 			handler.Dispose();

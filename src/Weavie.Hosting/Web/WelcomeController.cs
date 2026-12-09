@@ -120,6 +120,7 @@ public sealed class WelcomeController {
 			Global = new GlobalHostFeatures(_router.Host, owner._services, Log);
 			_menuActions = new DeferredUiQueue(owner._ui);
 			Window = new WindowFeature(_router.Host, owner._window);
+			Window.AttachPageZoom(owner._surface, owner._services.Settings, owner._ui);
 			_router.Host.Feature("window").Handle("menu", MessageActivity.ActionFailed("Running a menu action"), WireJson.Default.JsonElement, (message, _) => {
 				_menuActions.Enqueue(() => OnMenu(message));
 				return Task.CompletedTask;

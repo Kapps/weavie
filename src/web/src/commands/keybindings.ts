@@ -11,7 +11,7 @@ import {
   onCommandsChanged,
   runForKeybindingFromCatalog,
 } from "./registry";
-import { CommandIds, type ResolvedKeybinding } from "./types";
+import { CommandIds, type ResolvedKeybinding, windowZoomCommands } from "./types";
 
 /** Whether the runtime is macOS — used to resolve `$mod` and platform-specific key handling. */
 export const IS_MAC =
@@ -182,11 +182,11 @@ const DISMISSALS = new Set<string>([CommandIds.closeFloatingPanel, CommandIds.re
 
 const isGuarded = (binding: ResolvedKeybinding): boolean => (binding.when ?? "").trim() !== "";
 
-function rebuild(): void {
+function rebuild(accepts: (command: string) => boolean): void {
   // Skip global bindings: the host registers them with the OS, so resolving them here too would double-fire
   // them while Weavie is focused.
   const entries = getActiveKeybindingEntries()
-    .filter(({ binding }) => binding.global !== true)
+    .filter(({ binding }) => binding.global !== true && accepts(binding.command))
     .map(({ catalogBackendId, binding }) => ({
       catalogBackendId,
       chord: parseChord(binding.key),
@@ -200,6 +200,18 @@ function rebuild(): void {
     ...entries.filter(({ binding }) => !isGuarded(binding)),
     ...entries.filter(({ binding }) => isGuarded(binding)),
   ];
+}
+
+export const isWindowZoomCommand = (id: string): boolean => windowZoomCommands.has(id);
+
+function isBrowserZoomKey(event: KeyboardEvent): boolean {
+  if (!(IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) || event.altKey)
+    return false;
+  const key = event.key;
+  return (
+    (key === "+" || (!event.shiftKey && (key === "=" || key === "-" || key === "0"))) &&
+    evaluateWhen("browserShell")
+  );
 }
 
 let keyCapture: ((event: KeyboardEvent) => void) | null = null;
@@ -217,17 +229,17 @@ export function captureKeys(handler: (event: KeyboardEvent) => void): () => void
 
 /** Installs command resolution and post-control floating dismissal; returns a teardown function. */
 export function installKeybindings(): () => void {
-  rebuild();
-  const offChanged = onCommandsChanged(rebuild);
+  return installPageKeybindings(() => true);
+}
+
+/** Installs the bindings offered by this page (the welcome window has no workspace commands). */
+export function installPageKeybindings(accepts: (command: string) => boolean): () => void {
+  const refresh = (): void => rebuild(accepts);
+  refresh();
+  const offChanged = onCommandsChanged(refresh);
 
   const resolveKeyDown = (event: KeyboardEvent, dismissal: boolean): void => {
     if (event.isComposing || event.defaultPrevented) {
-      return;
-    }
-    if (keyCapture !== null && !dismissal) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      keyCapture(event);
       return;
     }
     // Last-match-first so a user binding wins over a default for the same key.
@@ -238,6 +250,7 @@ export function installKeybindings(): () => void {
       }
       const { catalogBackendId, chord, binding } = entry;
       if (DISMISSALS.has(binding.command) !== dismissal) continue;
+      if (keyCapture !== null && !isWindowZoomCommand(binding.command)) continue;
       if (!matches(chord, event) || !bindingEnabled(binding)) {
         continue;
       }
@@ -248,6 +261,14 @@ export function installKeybindings(): () => void {
         return;
       }
       // The command declined (e.g. no pane at that index) — let the keystroke fall through.
+    }
+    if (!dismissal && isBrowserZoomKey(event)) {
+      // Preserve the browser default while keeping Monaco and the terminal from consuming the chord.
+      event.stopImmediatePropagation();
+    } else if (keyCapture !== null && !dismissal) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      keyCapture(event);
     }
   };
   const onKeyDown = (event: KeyboardEvent): void => resolveKeyDown(event, false);

@@ -436,6 +436,7 @@ public static class CoreSettings {
 			Default = "",
 		});
 
+		WindowZoom.Register(registry);
 		FontSettings.Register(registry);
 		MotionSettings.Register(registry);
 		EditorSettings.Register(registry);

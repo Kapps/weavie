@@ -93,6 +93,21 @@ public sealed class AcpWalkthroughTests {
 	}
 
 	[Fact]
+	public async Task AConceptCannotStartTwoWalkthroughsWhileGeneratingAndCanRetryAfterStop() {
+		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
+		var ask = AgentTurnSubmission.Prompt("hold") with { ReviewConceptId = "module" };
+		fixture.Session.AskAside(fork: false, ask);
+		Assert.Throws<InvalidOperationException>(() => fixture.Session.AskAside(fork: false, ask));
+		var held = await fixture.WaitForHeldToolAsync(row => row.ConversationId is not null);
+		fixture.Session.StopAside(held.ConversationId!);
+		await fixture.WaitForMessageAsync(row => row.Type == "turn-completed" && row.Status == "cancelled");
+		fixture.Session.AskAside(fork: false, AgentTurnSubmission.Prompt("again") with { ReviewConceptId = "module" });
+		var retry = await fixture.WaitForMessageAsync(row => row.Type == "side-conversation-started"
+			&& row.ReviewConceptId == "module" && row.ConversationId != held.ConversationId);
+		await fixture.WaitForMessageAsync(row => row.Type == "turn-completed" && row.ConversationId == retry.ConversationId);
+	}
+
+	[Fact]
 	public async Task AWalkthroughsCodeLeavesWithIt_OnClearAndRewind_AndComesBackOnRestore() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
 		File.WriteAllText(Path.Combine(fixture.Workspace, "A.cs"), Code);

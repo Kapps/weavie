@@ -2,8 +2,10 @@ import { execFileSync } from "node:child_process";
 import { appendFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page, Route } from "@playwright/test";
+import { createAcpSession } from "../harness/acp-session";
 import { runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
+import { sessionWorktrees } from "../harness/git-workspace";
 
 // A git review's reading order (docs/specs/review-chapters.md): the switch in the review's top bar makes a chapter
 // plan on demand, the review reorders into it, and Keep Chapter moves on. The fake agent answers the plan's query
@@ -49,7 +51,12 @@ const fileNames = (page: Page): Promise<string[]> =>
 
 async function stageReview(workspace: string): Promise<void> {
   // The staged answer and hold file live in the worktree, where the query runs, without joining the review.
-  await appendFile(join(workspace, ".git", "info", "exclude"), "inference-*\n");
+  const exclude = execFileSync(
+    "git",
+    ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
+    { cwd: workspace, encoding: "utf8" },
+  ).trim();
+  await appendFile(exclude, "inference-*\nrespond-when\nrelease-hold\nfake-session-sequence\n");
   await Promise.all(
     FILES.map((name) => writeFile(join(workspace, name), `export const ${name[0]} = 1;\n`)),
   );
@@ -132,6 +139,71 @@ test("the order switch makes chapters on demand, shows them, and Keep Chapter mo
   await expect.poll(() => fileNames(page)).toEqual(["beta.ts", "alpha.ts"]);
   await order.getByRole("button", { name: "Show Files by Path" }).click();
   await expect.poll(() => fileNames(page)).toEqual(FILES);
+});
+
+test("each concept opens its own walkthrough from the aligned review action", async ({
+  page,
+  weavie,
+}) => {
+  await createAcpSession(page, "walk-concepts");
+  const workspace = sessionWorktrees(weavie.workspace)[0]!;
+  await openReview(page, workspace);
+  const result = (name: string) =>
+    "block:claude:publishWalkthrough:" +
+    JSON.stringify({
+      id: "read",
+      title: name,
+      problem: "How is this used?",
+      gist: "Read the export.",
+      stops: [
+        {
+          id: "export",
+          name: "Export",
+          title: "The export",
+          lead: "Read gamma.",
+          code: [{ path: "gamma.ts", from: 1, to: 1 }],
+        },
+      ],
+    });
+  await writeFile(
+    join(workspace, "respond-when"),
+    JSON.stringify([
+      { contains: "Prepare this change for a human reviewer", with: `say:${JSON.stringify(PLAN)}` },
+      { contains: 'Concept: "Module"', with: "say:No walkthrough" },
+      { contains: 'Concept: "Module"', with: `hold-then:${result("Module walkthrough")}` },
+      { contains: 'Concept: "Gamma"', with: result("Gamma walkthrough") },
+    ]),
+  );
+  const order = page.locator(".review-order-switch");
+  await order.getByRole("button", { name: "Show Chapters" }).click();
+  const concept = (name: string) =>
+    page.locator(".review-chapter-concept").filter({
+      has: page.locator(".review-chapter-concept-name", { hasText: name }),
+    });
+  const module = concept("Module");
+  const gamma = concept("Gamma");
+  const start = (row: ReturnType<typeof concept>) =>
+    row.getByRole("button", { name: "Walk Through", exact: true });
+  const actionRight = (row: ReturnType<typeof concept>) =>
+    row.locator(".review-concept-walkthrough").evaluate((el) => el.getBoundingClientRect().right);
+  await expect(start(module)).toBeEnabled();
+  expect(await actionRight(module)).toBe(await actionRight(gamma));
+  await start(module).click();
+  await expect(module.getByRole("status")).toContainText("without publishing");
+  await start(module).click();
+  await expect(module.getByRole("button", { name: "Generating…" })).toBeDisabled();
+  await runCommand(page, "Next Chapter");
+  await start(gamma).click();
+  const ready = (row: ReturnType<typeof concept>) =>
+    row.getByRole("button", { name: "Open walkthrough" });
+  await expect(ready(gamma)).toBeEnabled();
+  expect(await actionRight(module)).toBe(await actionRight(gamma));
+  await ready(gamma).press("Enter");
+  await expect(page.locator(".walkthrough-title")).toHaveText("Gamma walkthrough");
+  await writeFile(join(workspace, "release-hold"), "");
+  await runCommand(page, "Show Session Overview");
+  await ready(module).click();
+  await expect(page.locator(".walkthrough-title")).toHaveText("Module walkthrough");
 });
 
 test("stopping leaves the review on files and says nothing; a refused plan says why", async ({

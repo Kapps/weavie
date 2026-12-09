@@ -29,7 +29,8 @@ The file order chapters replace is in [review-state.md](review-state.md). The re
   show under their chapter and nowhere else.
 - **Walk Through** on a concept row asks for a [code walkthrough](code-walkthroughs/design.md) of that concept. Nothing
   is written until it is pressed. The walkthrough arrives as a card in the agent pane, in the side conversation that
-  wrote it.
+  wrote it. The requesting row shows Generating until that conversation publishes the walkthrough, then Open
+  walkthrough opens its editor tab. A request that ends without publishing shows its outcome and can be tried again.
 - **Files the plan has not placed** show after the last chapter under New Files, in path order, until they are
   placed.
 - **Keep Chapter** keeps every file in the chapter, collapses them, and scrolls to the next chapter's heading.
@@ -156,12 +157,6 @@ Known weak points:
 - **A plan swells.** Placing only new files grew one chapter from 9 files to 13 where a fresh plan split it.
   Rebuild Chapters is the answer.
 - **Every measurement is from this repository**, which is TypeScript and C#.
-
-## Not built yet
-
-- **Walk Through's row does not follow its walkthrough.** It should read Working, then Open, and Open should show
-  the walkthrough in an editor tab. Nothing today ties an ask to the side conversation it starts, which is forked
-  after the command returns; the row needs that link before it can follow anything.
 
 ## Not part of this
 

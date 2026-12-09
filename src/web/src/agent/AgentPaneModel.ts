@@ -31,6 +31,7 @@ import { type AgentWorkflowRailState, createWorkflowRailState } from "./AgentWor
 import type { CollapsibleCard } from "./agent-cards";
 import { type AgentPlanIdentity, latestCompletedPlan } from "./agent-plan";
 import { createCardPresses } from "./card-presses";
+import { createConceptWalkthroughs } from "./concept-walkthroughs";
 import { createFindingNavigation } from "./finding-navigation";
 import { submittedPrompts } from "./prompt-history";
 import type { PendingRequest, PendingRequestKind } from "./turn-progress";
@@ -75,6 +76,7 @@ export interface AgentPaneModel
   readonly cards: Accessor<readonly AgentTranscriptEntry[]>;
   /** Retained subagent conversations, independent of transcript placement. */
   readonly subagents: Accessor<readonly AgentTranscriptEntry[]>;
+  readonly conceptWalkthroughs: ReturnType<typeof createConceptWalkthroughs>;
   /** The side conversations asked from walkthroughs, which their walkthrough draws in place of the transcript. */
   readonly questions: Accessor<readonly WalkthroughQuestion[]>;
   /** The primary conversation's findings by block id, changing only when one is pinned or leaves. */
@@ -160,6 +162,7 @@ export function createAgentPaneModel(
     equals: (a, b) =>
       a.length === b.length && a.every((question, index) => question.entry === b[index]!.entry),
   });
+  const conceptWalkthroughs = createConceptWalkthroughs();
   const expanded = new Set<string>();
   const presses = createCardPresses();
   const main = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay);
@@ -234,6 +237,7 @@ export function createAgentPaneModel(
         : null,
       scope.marker,
     );
+    conceptWalkthroughs.project(scope, rows, view.card()?.asideActive === true);
     resizeAncestors(scope, view.estimatedHeight - height);
     outputChanged ||=
       scope.marker?.type !== "subagent-started" &&
@@ -394,6 +398,7 @@ export function createAgentPaneModel(
       resized = new Map();
       source = rows;
       if (changes.length === 0) {
+        conceptWalkthroughs.clearHistory();
         setSubagents([]);
         pending.clear();
         active.clear();
@@ -507,6 +512,7 @@ export function createAgentPaneModel(
     cardChanges,
     subagents,
     questions,
+    conceptWalkthroughs,
     generation,
     history,
     historyComplete,
@@ -564,6 +570,7 @@ export function createAgentPaneModel(
     },
     noteLive: () => setLive(true),
     reset() {
+      conceptWalkthroughs.clearSubmissions();
       presses.forget();
       expanded.clear();
       turns.reset();

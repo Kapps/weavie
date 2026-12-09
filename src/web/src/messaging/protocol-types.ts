@@ -222,6 +222,7 @@ export interface AgentPaneUpdate {
   blockId?: string | null;
   /** Where a prompt or side conversation was asked from. */
   anchor?: AgentAnchor | null;
+  reviewConceptId?: string | null;
   /** Who sent a submitted prompt, when the user did not type it. */
   origin?: AgentTurnOrigin | null;
   /** The workflow run a `workflow-run` row shows. */

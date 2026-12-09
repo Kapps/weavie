@@ -95,6 +95,7 @@ internal static class AgentPaneProtocol {
 			message.PlanPath,
 			message.BlockId,
 			message.Anchor,
+			message.ReviewConceptId,
 			message.Origin,
 			message.Run,
 			message.Visit);
@@ -141,6 +142,7 @@ internal sealed record AgentPaneWire(
 	string? PlanPath,
 	string? BlockId,
 	AgentAnchor? Anchor,
+	string? ReviewConceptId,
 	AgentTurnOrigin? Origin,
 	AgentWorkflowRunRow? Run,
 	AgentWorkflowVisitRow? Visit);

@@ -27,6 +27,10 @@ public sealed partial class AcpAgentSession {
 			var primary = _primary;
 			if (!primary.Ready) throw new InvalidOperationException("Wait for the agent to be ready.");
 			if (fork) EnsureForkSupport();
+			if (submission.ReviewConceptId is { } concept && _sides.Values.Any(side =>
+				!side.Settled && side.View.Rows.Any(row => row.Type == "side-conversation-started" && row.ReviewConceptId == concept))) {
+				throw new InvalidOperationException("A walkthrough is already being generated for this concept.");
+			}
 			if (submission.Anchor is { } anchor) {
 				// A side question is anchored only in a walkthrough; a file's lines are asked of the conversation itself.
 				if (anchor.BlockId is not { } blockId) throw new ArgumentException("A side question's anchor names a walkthrough.", nameof(submission));

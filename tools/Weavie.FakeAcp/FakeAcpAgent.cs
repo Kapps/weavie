@@ -439,7 +439,14 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 			text = File.ReadAllText(staged);
 			File.Delete(staged);
 		}
-		text = RespondWhen(text);
+		var rule = TakePromptRule(text);
+		if (rule?["update"] is JsonObject update) Update(update.DeepClone().AsObject());
+		var result = await AnswerPromptAsync(prompt, rule?["with"]?.GetValue<string>() ?? text, ct).ConfigureAwait(false);
+		if (rule?["usage"] is { } usage) result["usage"] = usage.DeepClone();
+		return result;
+	}
+
+	private async Task<JsonNode> AnswerPromptAsync(JsonElement prompt, string text, CancellationToken ct) {
 		// "hold-then:<prompt>" waits for the test's release-hold, then answers <prompt>, so a test can act while it waits.
 		if (text.StartsWith("hold-then:", StringComparison.Ordinal)) {
 			string release = Path.Combine(Environment.CurrentDirectory, "release-hold");
@@ -1517,23 +1524,22 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 	}
 
 	// The user's text: assistant-audience blocks are Weavie's context for the model, not the prompt.
-	// A test lists in respond-when the prompts to answer as others, as [{"contains": text, "with": prompt}]: the first
-	// entry a prompt contains answers it and is used up, so a test can script a conversation it can't type into.
+	// Each respond-when entry can script its matching prompt, send an update, and attach a provider usage receipt.
 	private static readonly Lock RespondWhenGate = new();
 
-	private static string RespondWhen(string text) {
+	private static JsonNode? TakePromptRule(string text) {
 		string rules = Path.Combine(Environment.CurrentDirectory, "respond-when");
 		lock (RespondWhenGate) {
-			if (!File.Exists(rules)) return text;
+			if (!File.Exists(rules)) return null;
 			var entries = JsonNode.Parse(File.ReadAllText(rules))!.AsArray();
 			for (int i = 0; i < entries.Count; i++) {
 				if (!text.Contains(entries[i]!["contains"]!.GetValue<string>(), StringComparison.Ordinal)) continue;
-				string answer = entries[i]!["with"]!.GetValue<string>();
+				var entry = entries[i]!;
 				entries.RemoveAt(i);
 				File.WriteAllText(rules, entries.ToJsonString());
-				return answer;
+				return entry;
 			}
-			return text;
+			return null;
 		}
 	}
 

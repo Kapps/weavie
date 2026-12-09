@@ -24,6 +24,7 @@ internal sealed partial class AcpConversation {
 		if (!initial && UnknownMetadataOnly(update)) return;
 		var tool = MergeTool(update, initial ? ToolUpdateSource.Initial : ToolUpdateSource.Update);
 		if (tool.LocallyTerminalized || tool.Claimed) return;
+		ObserveToolUsage(tool);
 		ClaimBlock(tool);
 		// Stopping a backgrounded command kills it, which its agent reports as a failure.
 		if (tool is { Backgrounded: true, Status: "failed" } && Background.Stopped(tool.Id)) tool.Status = "cancelled";
@@ -66,6 +67,22 @@ internal sealed partial class AcpConversation {
 		PublishTool(tool);
 		if (settled) SignalSettled();
 		if (dispatchPending) DispatchPendingSubmission();
+	}
+
+	private void ObserveToolUsage(AcpToolState tool) {
+		if (!tool.ExposureRecorded && tool.Status is "in_progress" or "completed" or "failed") {
+			tool.ExposureRecorded = true;
+			_turnUsage.Account.Record(new(Guid.NewGuid().ToString("N"), _turnUsage.Owner, "Tool execution",
+				new(Definition.Id, null, "", false), "opaque", null));
+		}
+		if (tool.UsageSpan is null && tool.Status == "in_progress") {
+			tool.Account = _turnUsage;
+			tool.UsageSpan = new(Guid.NewGuid().ToString("N"), tool.Account.Owner, "Tools active", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), null);
+			tool.Account.Account.Interval(tool.UsageSpan);
+		} else if (tool.UsageSpan is { End: null } span && tool.Status is "completed" or "failed" or "cancelled") {
+			tool.UsageSpan = span with { End = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+			tool.Account!.Account.Interval(tool.UsageSpan);
+		}
 	}
 
 	private AcpToolState MergeTool(JsonElement update, ToolUpdateSource source) {
@@ -163,6 +180,7 @@ internal sealed partial class AcpConversation {
 
 	private void ObserveTerminalizedTools(IEnumerable<TerminalizedTool> tools) {
 		foreach (var terminalized in tools) {
+			ObserveToolUsage(terminalized.Tool);
 			CompleteToolMutations(terminalized.Tool, terminalized.CompletionMutations);
 		}
 	}
@@ -210,6 +228,8 @@ internal sealed partial class AcpConversation {
 	private sealed class AcpToolState {
 		public required string Id { get; init; }
 		public required string TurnId { get; init; }
+		public Core.Usage.ModelDispatch? Account { get; set; }
+		public Core.Usage.UsageInterval? UsageSpan { get; set; }
 		public string? Title { get; set; }
 		public string? Name { get; set; }
 		/// <summary>The input of Claude's ScheduleWakeup call, which arms or stops the conversation's wake-up.</summary>
@@ -227,6 +247,7 @@ internal sealed partial class AcpConversation {
 		public bool Backgrounded { get; set; }
 		public bool Subagent { get; set; }
 		public bool Shown { get; set; }
+		public bool ExposureRecorded { get; set; }
 		public IReadOnlyList<AgentPaneLocation>? Locations { get; set; }
 		public Dictionary<string, AgentEditLocation>? TrackedEdits { get; set; }
 		public IReadOnlyList<AgentPaneDiff>? Diffs { get; set; }

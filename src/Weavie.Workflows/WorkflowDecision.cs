@@ -24,7 +24,10 @@ public sealed record WorkflowDecisionEvidence(
 
 /// <summary>A question, described choices, and prepared evidence; no routing policy.</summary>
 public sealed record WorkflowDecisionRequest(
-	string Question, IReadOnlyList<WorkflowDecisionOption> Choices, WorkflowDecisionEvidence Evidence);
+	string Question, IReadOnlyList<WorkflowDecisionOption> Choices, WorkflowDecisionEvidence Evidence) {
+	/// <summary>The run and visit that requested this decision.</summary>
+	public (string Run, int Visit) Origin { get; init; }
+}
 
 /// <summary>A model answer with confidence, or the reason no answer was available.</summary>
 public abstract record WorkflowDecisionResult {

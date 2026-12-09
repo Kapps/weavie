@@ -98,7 +98,7 @@ public abstract class VendorDecisionProvider : IDecisionProvider {
 			}
 			try {
 				return JsonSerializer.Deserialize(payload, responseType) is { } decoded
-					? read(decoded, requestId)
+					? read(decoded, requestId) with { Requests = requestId is null ? null : 1 }
 					: Missing(name, requestId);
 			} catch (JsonException) {
 				return Missing(name, requestId);

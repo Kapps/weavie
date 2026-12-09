@@ -6,6 +6,7 @@ using Weavie.Core.Editor;
 using Weavie.Core.Layout;
 using Weavie.Core.Review.Hints;
 using Weavie.Core.Sessions;
+using Weavie.Core.Usage;
 using Weavie.Core.Workflows;
 using Weavie.Scripts;
 
@@ -13,6 +14,9 @@ namespace Weavie.Core.Mcp;
 
 /// <summary>What a registry <see cref="McpServer"/> offers the model: the stores and sinks behind its tools.</summary>
 public sealed record McpCapabilities {
+	/// <summary>The account for model work caused by this session.</summary>
+	public required IModelAccount ModelAccount { get; init; }
+
 	/// <summary>Whether the registry also advertises the IDE RPC tools (open editors, selection, diagnostics).</summary>
 	public required bool ExposeIdeTools { get; init; }
 

@@ -459,6 +459,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			"weavie-test",
 			new McpCapabilities {
 				ExposeIdeTools = true,
+				ModelAccount = Weavie.Core.Usage.ModelDispatch.Workspace.Account,
 				SettingsWorkspaceRoot = workspace,
 				SettingsTools = new SettingsTools(settings, "test-machine"),
 				Device = TestDevice.Home(settings),

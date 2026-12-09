@@ -136,6 +136,7 @@ internal sealed partial class AcpConversation {
 		lock (_turnTransitionGate) {
 			_lifetime.Cancel();
 			if (OwnsWork) Background.Abandon();
+			else _subagentUsage?.Abandon();
 			_opened.TrySetResult(new ObjectDisposedException(nameof(AcpConversation)));
 			_completion.TrySetResult(new("closed", null));
 			try {
@@ -159,6 +160,7 @@ internal sealed partial class AcpConversation {
 		}
 		_lifetime.Cancel();
 		if (OwnsWork) Background.Abandon();
+		else _subagentUsage?.Abandon();
 		ObserveTerminalizedTools(tools);
 	}
 

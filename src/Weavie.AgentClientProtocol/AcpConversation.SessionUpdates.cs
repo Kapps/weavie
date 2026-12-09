@@ -141,6 +141,7 @@ internal sealed partial class AcpConversation {
 	private void EmitUsage(JsonElement update) {
 		long used = ReadRequiredNonNegativeInt64(update, "used", "usage update");
 		long size = ReadRequiredNonNegativeInt64(update, "size", "usage update");
+		if (!_loadingTranscript) _usagePrompt.Observe(update);
 		var reported = ReadUsageLimit(update);
 		AgentUsageSnapshot snapshot;
 		lock (_gate) {

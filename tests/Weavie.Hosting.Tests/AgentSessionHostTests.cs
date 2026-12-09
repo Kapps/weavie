@@ -516,6 +516,7 @@ public sealed partial class AgentSessionHostTests {
 			"weavie",
 			new McpCapabilities {
 				ExposeIdeTools = true,
+				ModelAccount = Weavie.Core.Usage.ModelDispatch.Workspace.Account,
 				SettingsWorkspaceRoot = dir.Path,
 				SettingsTools = new SettingsTools(settings, "test-machine"),
 				Device = TestDevice.Home(settings),

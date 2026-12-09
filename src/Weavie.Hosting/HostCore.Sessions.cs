@@ -548,6 +548,7 @@ public sealed partial class HostCore {
 	private readonly SessionServices _sessionServices;
 
 	private SessionServices CreateSessionServices(Func<string, IScriptProcess> scriptProcess) => new() {
+		AcpSessions = _acpSessions,
 		Settings = _settings,
 		Layout = _layout,
 		CommandRegistry = _commandRegistry,
@@ -589,6 +590,7 @@ public sealed partial class HostCore {
 				SessionPaths.For(Id, repo, cwd),
 				_sessionServices,
 				new SessionOwner {
+					PreviouslyActive = slot.LastActiveAt is not null,
 					Peers = new BoundSessionPeers(this, address, side: null),
 					Device = device,
 					AgentControls = slot.AgentControls,

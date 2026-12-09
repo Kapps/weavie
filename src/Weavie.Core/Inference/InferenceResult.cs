@@ -36,21 +36,6 @@ public enum InferenceFailureKind {
 	InvalidResponse,
 }
 
-/// <summary>Provider-reported token usage, when available.</summary>
-public sealed record InferenceUsage {
-	/// <summary>Input tokens.</summary>
-	public required long InputTokens { get; init; }
-
-	/// <summary>Cached input tokens.</summary>
-	public required long CachedInputTokens { get; init; }
-
-	/// <summary>Input tokens written to the cache.</summary>
-	public required long CachedWriteTokens { get; init; }
-
-	/// <summary>Output tokens.</summary>
-	public required long OutputTokens { get; init; }
-}
-
 /// <summary>Non-content observability for one inference attempt.</summary>
 public sealed record InferenceReceipt {
 	/// <summary>The selected provider id.</summary>

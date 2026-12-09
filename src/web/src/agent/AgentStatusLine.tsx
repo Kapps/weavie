@@ -33,6 +33,7 @@ import {
 } from "./agent-controls-store";
 import { changedAxes, changedGlyph, controlSummary, modelAxis, ROLE_MENU } from "./agent-roles";
 import { agentUsage } from "./agent-usage-store";
+import { usageRevision } from "./model-usage";
 
 // The dim strip under the composer: provider-owned ACP controls, Git diff totals, and PR status.
 export function AgentStatusLine(props: {
@@ -125,6 +126,7 @@ export function AgentStatusLine(props: {
   return (
     <Show
       when={
+        usageRevision(props.session) != null ||
         agentUsage(props.session)?.contextWindow != null ||
         state().axes.length > 0 ||
         hasDiff() ||

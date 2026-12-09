@@ -117,6 +117,7 @@ internal sealed class AcpHeadlessConversation : IHeadlessAgentConversation {
 				submitted = true;
 				_opening.Events.Observe(new AgentConversationEvent(Id, new AgentPromptSubmitted(SessionId, submission.Text)));
 				try {
+					using var accounting = _opening.Binding.Tools.BeginTurn(submission, true).Enter();
 					var (stopReason, _) = await client.Connection.PromptAsync(Prompt(submission), stop.Token).ConfigureAwait(false);
 					if (stopReason != "end_turn") throw new AcpProtocolException($"{client.Connection.Definition.Name} stopped with '{stopReason}'.");
 				} finally {

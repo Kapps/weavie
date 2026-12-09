@@ -24,7 +24,7 @@ public sealed class WorkflowPendingEvidenceTests {
 			return Task.FromResult<WorkflowDecisionResult>(new WorkflowDecisionResult.Answered("approve", 0.9));
 		});
 		WorkflowDecisionResult? result = null;
-		using var attempt = new WorkflowRunner.PendingDecision(Plan(["review.md", "empty.md"]), reader, decider, (_, answer) => result = answer);
+		using var attempt = new WorkflowRunner.PendingDecision(("test-run", 1), Plan(["review.md", "empty.md"]), reader, decider, (_, answer) => result = answer);
 		await attempt.Completion;
 		Assert.Equal(new WorkflowDecisionResult.Answered("approve", 0.9), result);
 		Assert.Equal(1, decider.Calls);
@@ -36,7 +36,7 @@ public sealed class WorkflowPendingEvidenceTests {
 			? new WorkflowFileRead.Text("Private body") : new WorkflowFileRead.Unreadable("not readable text"));
 		var decider = NoDecider();
 		WorkflowDecisionResult? result = null;
-		using var attempt = new WorkflowRunner.PendingDecision(Plan(["review.md", "video.mp4"]), reader, decider, (_, answer) => result = answer);
+		using var attempt = new WorkflowRunner.PendingDecision(("test-run", 1), Plan(["review.md", "video.mp4"]), reader, decider, (_, answer) => result = answer);
 		await attempt.Completion;
 		Assert.Equal(new WorkflowDecisionResult.Failed("\"video.mp4\": not readable text"), result);
 		Assert.Equal(0, decider.Calls);
@@ -54,7 +54,7 @@ public sealed class WorkflowPendingEvidenceTests {
 		});
 		var decider = NoDecider();
 		int resolutions = 0;
-		using var attempt = new WorkflowRunner.PendingDecision(Plan(["review.md", "later.md"]), reader, decider, (_, _) => resolutions++);
+		using var attempt = new WorkflowRunner.PendingDecision(("test-run", 1), Plan(["review.md", "later.md"]), reader, decider, (_, _) => resolutions++);
 		try {
 			await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
 			attempt.Dispose();
@@ -81,7 +81,7 @@ public sealed class WorkflowPendingEvidenceTests {
 			return new WorkflowDecisionResult.Answered("approve", 1);
 		});
 		int resolutions = 0;
-		using var attempt = new WorkflowRunner.PendingDecision(Plan([]), new Reader(_ => throw new InvalidOperationException()), decider, (_, _) => resolutions++);
+		using var attempt = new WorkflowRunner.PendingDecision(("test-run", 1), Plan([]), new Reader(_ => throw new InvalidOperationException()), decider, (_, _) => resolutions++);
 		var token = await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
 		attempt.Dispose();
 		Assert.True(token.IsCancellationRequested);
@@ -94,7 +94,7 @@ public sealed class WorkflowPendingEvidenceTests {
 	[Fact]
 	public async Task UnexpectedReadCancellationBecomesFailureInsteadOfLeavingTheDecisionPending() {
 		WorkflowDecisionResult? result = null;
-		using var attempt = new WorkflowRunner.PendingDecision(Plan(["review.md"]),
+		using var attempt = new WorkflowRunner.PendingDecision(("test-run", 1), Plan(["review.md"]),
 			new Reader(_ => throw new OperationCanceledException("reader interrupted")), NoDecider(), (_, answer) => result = answer);
 		await attempt.Completion;
 		Assert.Equal(new WorkflowDecisionResult.Failed("reader interrupted"), result);

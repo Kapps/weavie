@@ -3,6 +3,7 @@ using System.Text.Json;
 using Weavie.Core.Agents;
 using Weavie.Core.Connectors;
 using Weavie.Core.Sessions;
+using Weavie.Core.Usage;
 using Weavie.Scripts;
 using Weavie.Workflows;
 
@@ -53,6 +54,7 @@ public sealed partial class McpServer {
 		McpServer server, (RegistryGrant, object, string) key, CancellationTokenSource source, WorkflowStageCall? stage, IDisposable admission) : IDisposable {
 		private TaskCompletionSource? _response;
 		public CancellationToken Token => source.Token;
+		public ModelDispatch Dispatch { get; } = key.Item1.Caller(stage);
 		public WorkflowStageCall? Stage => stage;
 		public ISessionPeers Sessions => key.Item1.Sessions;
 		public AgentBlockChannel Blocks => key.Item1.Channel;

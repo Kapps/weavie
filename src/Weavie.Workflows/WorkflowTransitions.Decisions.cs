@@ -58,6 +58,7 @@ internal sealed partial class WorkflowTransitions {
 	// Where an answer leads. Back to a stage with work reopens it with a short turn; anywhere else enters that stage.
 	private WorkflowStep Route(WorkflowRun run, string choice, bool byUser, string feedback) {
 		string answered = byUser ? $"The user answered \"{choice}\"" : $"{environment.Words.Host} decided \"{choice}\"";
+		string reason = byUser ? $"you answered {choice}" : $"{environment.Words.Host} decided {choice}";
 		var stage = definition.Stage(run.Stage);
 		var scope = Scope(run);
 		if (feedback.Length > 0) {
@@ -66,13 +67,13 @@ internal sealed partial class WorkflowTransitions {
 
 		if (run.Decision == WorkflowDecisionKind.If) {
 			run = run with { Decision = null, Asked = null };
-			return choice == Yes ? Begin(run, scope, stage)
-				: Enter(Skipped(run, stage, byUser ? "you answered no" : $"{environment.Words.Host} decided no"), scope, Following(stage));
+			return choice == Yes ? Begin(Decided(run, stage, reason), scope, stage)
+				: Enter(Skipped(run, stage, reason), scope, Following(stage));
 		}
 
 		string target = ((WorkflowThen.Decide)stage.Then).Choices.First(c => c.Name == choice).Target;
 		if (target != stage.Id || stage.Run is null || stage.Repeats) {
-			return Enter(Close(run, stage, Kind(stage), WorkflowVisitState.Done), scope, target);
+			return Enter(Close(Decided(run, stage, reason), stage, Kind(stage), WorkflowVisitState.Done), scope, target);
 		}
 
 		run = Reopen(run, stage);

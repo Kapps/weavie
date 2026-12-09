@@ -412,8 +412,8 @@ it("never puts two workflow stages' work behind one line", () => {
     ["updates", "r/2"],
   ]);
 
-  // A BTW card asked mid-turn belongs to no stage, but it doesn't split its stage's line.
-  const { visit: _visit, turnKey: _turn, ...card } = work("btw", "r/1");
+  // A BTW card asked mid-turn is in its stage, and doesn't split the stage's line.
+  const { turnKey: _turn, ...card } = work("btw", "r/1");
   const aside: AgentTranscriptEntry = { ...card, kind: "aside" };
   const withAside = presentUpdates(
     { ...emptyTranscript, entries: [work("a", "r/1"), aside, work("b", "r/1")] },

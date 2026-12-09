@@ -4,7 +4,13 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { CommandIds } from "../src/commands/types";
 import { test } from "./harness/network-fixtures";
-import { MockHost, mockBranches, mockSession, NEW_SESSION_COMMAND } from "./mock-host";
+import {
+  MOCK_AGENT_DEFAULTS,
+  MockHost,
+  mockBranches,
+  mockSession,
+  NEW_SESSION_COMMAND,
+} from "./mock-host";
 
 const distDir = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const DRAFT =
@@ -159,6 +165,10 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
 
     const provider = inbox.getByRole("combobox", { name: "Agent provider" });
     await expect(provider).toHaveValue("claude");
+    host.onHost("request", "agentDefaults", "setProvider", (request) => {
+      const { providerId } = request.payload as { providerId: string };
+      host.respond(request, { ...MOCK_AGENT_DEFAULTS, defaultProvider: providerId });
+    });
     const catalogRead = host.waitForHost(
       "request",
       "sessionCreation",
@@ -167,6 +177,18 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
     );
     await provider.selectOption("acp");
     expect((await catalogRead).payload).toMatchObject({ providerId: "acp" });
+    await expect(workflow).toBeEnabled();
+    await expect(workflow).toHaveText("basic-task");
+    // Broke main 2026-12-09 03:10 UTC (https://github.com/Kapps/weavie/actions/runs/48215961565): left on acp, the
+    // planner's models were asked of acp apart from the builder's claude ones; switching back keeps one shared ask.
+    const claudeRead = host.waitForHost(
+      "request",
+      "sessionCreation",
+      "workflows",
+      host.checkpoint(),
+    );
+    await provider.selectOption("claude");
+    expect((await claudeRead).payload).toMatchObject({ providerId: "claude" });
     await expect(workflow).toBeEnabled();
     await expect(workflow).toHaveText("basic-task");
 

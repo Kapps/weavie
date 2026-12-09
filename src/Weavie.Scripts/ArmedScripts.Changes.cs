@@ -30,6 +30,7 @@ public sealed partial class ArmedScripts {
 		var run = new ScriptRun { Started = started, Ended = null, ExitCode = null, Outcome = null, Output = "", DroppedBytes = 0, Calls = [], Wakes = [] };
 		Update(id, script => {
 			if (script.State != ScriptState.Armed) return script;
+			if (script.Source is { } source) run = run with { Source = _environment.Sources.Capture(source.Path) };
 			armed = true;
 			return script with { State = ScriptState.Running, NextRun = next, Runs = [.. script.Runs.TakeLast(KeptRuns - 1), run] };
 		});
@@ -48,7 +49,7 @@ public sealed partial class ArmedScripts {
 					State = running ? state : script.State,
 					Failure = running ? failure?.Reason : script.Failure,
 					NextRun = running ? next : script.NextRun,
-					Runs = [.. script.Runs.Select(kept => kept.Started == run.Started ? run : kept)],
+					Runs = [.. script.Runs.Select(kept => kept.Started == run.Started ? run with { Source = kept.Source } : kept)],
 				};
 			}).ToList();
 			return document with { Scripts = scripts, PendingWakes = wake is null ? document.PendingWakes : [.. document.PendingWakes, wake] };
@@ -101,13 +102,28 @@ public sealed partial class ArmedScripts {
 				_environment.Store.Save(_document);
 				var kept = _document.Scripts.Select(script => script.Id).ToHashSet(StringComparer.Ordinal);
 				dropped.AddRange(before.Scripts.Where(script => script.Library is not null && !kept.Contains(script.Id)));
-			} catch (ScriptException ex) {
+				_environment.Sources.Retain(_document.Scripts.SelectMany(SourceVersions).ToHashSet(StringComparer.Ordinal));
+			} catch (Exception ex) when (ex is ScriptException or IOException or UnauthorizedAccessException) {
 				failure = ex.Message;
 			}
 		}
 		foreach (var script in dropped) DeleteCopy(CopyFolder(script));
 		Changed?.Invoke();
 		return failure;
+	}
+
+	private static IEnumerable<string> SourceVersions(ArmedScript script) =>
+		script.Runs.Select(run => run.Source?.Version).Append(script.Source?.Armed.Version).OfType<string>();
+
+	/// <summary>Reads an archived source revision referenced by this session's script.</summary>
+	public string ReadSource(string id, string version) {
+		lock (_gate) {
+			var script = _document.Scripts.FirstOrDefault(row => row.Id == id);
+			if (script is null || !SourceVersions(script).Contains(version, StringComparer.Ordinal)) {
+				throw new ScriptException("This script source is no longer retained.");
+			}
+			return _environment.Sources.Read(version);
+		}
 	}
 
 	private ArmedScriptsDocument Prune(ArmedScriptsDocument document) {

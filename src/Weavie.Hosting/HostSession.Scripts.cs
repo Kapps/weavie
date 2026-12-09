@@ -39,8 +39,10 @@ public sealed partial class HostSession {
 	private ArmedScripts CreateScripts(
 		ScriptPort port, SessionServices services, CapabilityRegistryHost registry, string workspaceRoot, ScriptLibrary library) {
 		var workspace = WorkspaceId.ForPath(workspaceRoot);
+		var files = new LocalFileSystem();
 		var scripts = new ArmedScripts(new ScriptEnvironment {
-			Store = new ArmedScriptStore(new LocalFileSystem(), WeaviePaths.WorkspaceArmedScriptsFile(workspace)),
+			Sources = new ScriptSourceArchive(files, workspaceRoot, WeaviePaths.WorkspaceScriptSourcesDir(workspace)),
+			Store = new ArmedScriptStore(files, WeaviePaths.WorkspaceArmedScriptsFile(workspace)),
 			Credentials = new RegistryScriptCredentials(registry, Agent.Session as IStructuredAgentBlocks ?? NoStructuredAgentBlocks.Instance),
 			Process = services.ScriptProcess(WeaviePaths.WorkspaceDir(workspace)),
 			Time = services.Time,

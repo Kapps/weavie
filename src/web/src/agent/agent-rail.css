@@ -197,6 +197,12 @@ div.agent-rail-box-head {
   cursor: default;
 }
 
+/* The head is one column: its label line, then its outcome; neither takes a column of the folded row's grid. */
+.agent-rail-box-head > * {
+  grid-area: auto;
+  min-width: 0;
+}
+
 .agent-rail-box-top {
   display: flex;
   gap: 8px;

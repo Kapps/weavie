@@ -1557,6 +1557,41 @@ describe("toAgentTranscript", () => {
         ]);
       });
 
+      it("keeps a BTW card out of a stage that ended in its own conversation before it was asked", () => {
+        const btw = { type: "side-conversation-started", providerId: "acp", conversationId: "b" };
+        const messages = [
+          run(),
+          visit(1, "review", true),
+          visit(1, "review", true, "done"),
+          btw,
+          visit(2, "address"),
+          kickoff("1", 2),
+        ] as AgentPaneUpdate[];
+        const cards = new Map([
+          [
+            messages[3]!,
+            {
+              id: "btw",
+              kind: "aside" as const,
+              label: "btw",
+              tone: "system" as const,
+              actionMessage: null,
+              detailCount: 0,
+              details: [],
+              status: null,
+              streaming: false,
+              summary: null,
+              text: "btw",
+            },
+          ],
+        ]);
+        expect(
+          projectAgentTranscript(messages, cards, false).entries.find(
+            (entry) => entry.kind === "aside",
+          )?.visit,
+        ).toBe("r-1/2");
+      });
+
       it("keeps a group of edits in its stage, and never groups edits across two stages", () => {
         const edit = (turnId: string, itemId: string) => ({
           type: "edit-location",

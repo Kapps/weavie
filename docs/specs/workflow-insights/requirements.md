@@ -1,4 +1,6 @@
-# Workflow insights
+# Session and workflow usage
+
+Weavie shows usage for one session and for the workflow visits within it. The existing stage UI is the entry point for stage detail. Accounting uses common ACP reports and receipts already exposed by Weavie operations. The feature requires neither an ACP v2 migration nor provider-specific transcript readers or pricing tables.
 
 ## R1. Inspect one run
 
@@ -14,7 +16,7 @@ As someone running a workflow, I want to open its insights during the run and af
 As a workflow author, I want visits, tokens and time together for each stage so I can decide which stage to investigate.
 
 1. WHEN I inspect a run, Weavie SHALL list the stages from the definition that run executed, in workflow order and with their nesting, including stages the run never reached.
-2. WHEN I view the stage list, Weavie SHALL show each stage's visit count, recorded tokens and elapsed time, with the time breakdown defined in R4.
+2. WHEN I view the existing stage row, Weavie SHALL show visits, elapsed time, token coverage and the token total when known. WHERE a complete USD estimate is available, the row SHALL show it. WHEN I expand the row, Weavie SHALL show the visit and usage details in place and preserve other expanded stages.
 3. WHEN routing arrives at a stage, Weavie SHALL count one visit even if its entry condition skips the body. A branch that bypasses that stage entirely SHALL leave its count unchanged.
 4. WHEN a loop, retry or manual jump enters a stage again, Weavie SHALL count a new visit. Further replies, completion rejections, and reconnects within an existing visit SHALL preserve its count.
 5. WHERE a stage repeats over a list, Weavie SHALL count one visit to that stage per traversal and show the individual item executions within it. Reaching it once with an empty list SHALL show one visit and zero items. Reaching it once with three items SHALL show one visit and three item executions. A nested review stage reached once per item SHALL show three review visits, each identified by item.
@@ -53,11 +55,11 @@ As someone investigating token use, I want reported usage attributed to the visi
 
 ## R6. Trace a long review or heavy model usage to its source
 
-As someone whose Fable allowance ran out during a day of reviews, I want to see which workflow work used that model and what kept a review open.
+As someone investigating a model allowance exhausted during reviews, I want to see which work used that model and what kept each review open.
 
 1. WHEN I inspect a review conversation or session linked to a workflow visit, Weavie SHALL identify its owning run and stage and let me open the corresponding visit. IF there is no recorded workflow association, Weavie SHALL say so.
 2. WHEN I inspect a run's token usage, Weavie SHALL show the recorded tokens for each provider and model and the contributing stages and visits. IF the model is unknown, Weavie SHALL identify that usage as unattributed to a model.
-3. WHEN a review stage uses 1,200 reported Fable tokens and its routing decision uses 80 reported tokens on another model, inspecting Fable's usage in this run SHALL identify the review visit and show 1,200 tokens. The stage total SHALL show 1,280 tokens.
+3. WHEN a review stage uses 1,200 reported tokens on the review model and its routing decision uses 80 reported tokens on another model, inspecting that model’s usage in this run SHALL identify the review visit and show 1,200 tokens. The stage total SHALL show 1,280 tokens.
 4. IF a provider reports a usage limit as the reason a review stopped, Weavie SHALL show that reason on the affected visit. Run-scoped token totals SHALL be labeled with their scope so a user can distinguish this run's contribution from account-wide usage.
 
 ## R7. Follow the work a stage starts
@@ -80,3 +82,30 @@ As someone relying on the run total, I want to know which work it covers even wh
 3. IF two reports might overlap and their relationship cannot be established, Weavie SHALL show the source figures with their known scopes and mark the combined coverage unresolved. IF the total is known but the model split is ambiguous, Weavie SHALL preserve the total and identify the unallocated portion where its size is known.
 4. WHEN captured provider reports are replayed through workflow accounting, every visit, model, group and run value labeled complete SHALL match the non-overlapping reports for that same scope exactly. Acceptance cases SHALL cover concurrent sibling forks, a nested subagent, a cross-provider consultation, cumulative and repeated reports, a late result after a revisit, cancellation without a final report, and a fork or resume with prior usage.
 5. IF a background task reports 400 tokens in progress and is then cancelled without final usage, its visit SHALL retain 400 known tokens with partial coverage. IF a late final total of 600 arrives, Weavie SHALL replace the interim count with 600 on that same visit.
+
+## R9. Understand the whole session
+
+As a session owner, I want to find the largest contributors across workflows and ordinary conversation so I can decide what to change.
+
+1. WHEN I inspect a live or saved session, Weavie SHALL show the session's recorded usage and let me inspect its runs, visits and contributing turns, including sessions that never ran a workflow.
+2. WHEN usage is attributed to the session, Weavie SHALL count it once across the session's runs and work outside workflows. IF ownership within the session is unresolved, Weavie SHALL identify that portion separately. Independent side conversations belonging to the session SHALL contribute to the session even when excluded from a stage.
+3. WHEN two reviews consume 600 and 400 tokens and independent session work consumes 250, Weavie SHALL show 1,250 session tokens, 1,000 workflow tokens and 250 outside workflows. WHEN I inspect contributors, Weavie SHALL let me find the largest measured contributions and distinguish incomplete coverage.
+4. WHEN I inspect token detail, Weavie SHALL show input and output, with fresh input, cache reads, cache writes and reasoning output where reported or exactly derivable. It SHALL label included subsets and preserve unknown components. For 800 input including 300 cache reads, and 200 output including 50 reasoning, the total SHALL remain 1,000.
+5. WHERE the common usage report identifies individual model requests or explicitly supplies their count for the selected scope, Weavie SHALL show the request count. IF only agent turns or tool calls are observable, the model request count SHALL remain unavailable.
+6. IF completeness cannot be established from the reports and their scope, Weavie SHALL withhold the complete session or stage total. Individually verified contributions MAY remain visible with their coverage. The same rules SHALL apply to every model and provider.
+
+## R10. Show cost when the evidence supports it
+
+As a session owner, I want an estimated API cost when the agent reports one so I can compare expensive work without mistaking a usage estimate for a charge.
+
+1. WHEN Weavie receives a monetary estimate with a currency and attributable scope, it SHALL label the value “Estimated API cost” and preserve its currency. A reported zero SHALL be displayed as zero. Credits SHALL retain their reported unit.
+2. WHEN a cumulative USD estimate advances from 0.12 to 0.17, Weavie SHALL attribute 0.05 USD to a visit only if both readings share a valid baseline, currency and scope and the intervening work belongs to that visit. A repeated reading, fork, reset or resume SHALL never re-charge previously counted work.
+3. IF a session or stage includes unpriced work, unresolved overlap or incompatible currencies, Weavie SHALL leave its combined cost unavailable and retain individually supported estimates in detail. Token coverage and cost coverage SHALL be determined independently.
+4. WHEN showing a usage estimate, Weavie SHALL preserve the distinction from an amount billed or subscription allowance consumed. Opening the view SHALL use recorded evidence without a model call or local price lookup.
+
+## R11. Verify accuracy across interruptions
+
+As someone using these numbers to make spending decisions, I want confidence that the same work keeps its identity across retries and restarts.
+
+1. WHEN a review repeats, forks a subagent and starts a cross-provider consult while ordinary session work also runs, every complete total SHALL reconcile exactly to non-overlapping source reports for its scope, by visit and for the whole session.
+2. IF Weavie stops after a provider processes a request but before its report is saved, THEN on restart Weavie SHALL recover the report when the common interface makes it available, apply it once to its original owner, and otherwise leave coverage unresolved. Reopening or replaying the session SHALL preserve the result.

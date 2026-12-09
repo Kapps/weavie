@@ -1,5 +1,5 @@
-/** The list entry that asks for a typed path. */
-export const OTHER_REPO = "\0other";
+/** The list entry that asks for a typed path; a repo's path is absolute, so it is never this. */
+export const OTHER_REPO = ":other";
 
 /**
  * The list entry the composer both shows and sends: the first candidate the list still offers, else its first

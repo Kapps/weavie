@@ -76,6 +76,9 @@ public sealed record ScriptWake(string Id, string ScriptId, string ScriptName, l
 
 /// <summary>One run of an armed script.</summary>
 public sealed record ScriptRun {
+	/// <summary>The entry file captured at run start, when the launcher names one.</summary>
+	public ScriptCapture? Source { get; init; }
+
 	/// <summary>When the run started.</summary>
 	public required DateTimeOffset Started { get; init; }
 
@@ -135,6 +138,9 @@ public sealed record ArmedScript {
 
 	/// <summary>Its kept runs, oldest first.</summary>
 	public required IReadOnlyList<ScriptRun> Runs { get; init; }
+
+	/// <summary>The entry file named by its workspace launcher, when it has one.</summary>
+	public ScriptSource? Source { get; init; }
 
 	/// <summary>The library entry it was armed from, when it was.</summary>
 	public ScriptLibrarySource? Library { get; init; }

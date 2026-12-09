@@ -1,0 +1,84 @@
+.script-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--row-gap);
+  padding-block: var(--row-pad-y);
+}
+
+.script-section-head small,
+.script-history small {
+  color: var(--dim);
+  font: var(--font-chrome-body);
+}
+
+.script-history-scroll,
+.script-source pre {
+  overflow-x: auto;
+}
+
+.script-history {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.script-history th,
+.script-history td {
+  padding: var(--row-pad-y) var(--row-pad-x);
+  border-bottom: 1px solid var(--border);
+  vertical-align: baseline;
+}
+
+.script-history th {
+  color: var(--dim);
+  font: var(--font-chrome-body);
+}
+
+.script-history :is(th, td):first-child {
+  padding-left: 0;
+}
+
+.script-history small {
+  display: block;
+}
+
+.script-history .script-history-link,
+.agent-task-tool .script-history-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  text-align: left;
+  text-decoration: underline;
+}
+
+.script-history td pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.script-source {
+  border: 1px solid var(--border);
+}
+
+.script-source .script-section-head {
+  padding-inline: var(--row-pad-x);
+  background: var(--bar);
+}
+
+.script-source pre {
+  margin: 0;
+  white-space: pre;
+}
+
+.script-code-line::before {
+  display: inline-block;
+  content: attr(data-line);
+  min-width: 4ch;
+  margin-right: var(--row-pad-x);
+  text-align: right;
+  color: var(--dim);
+  user-select: none;
+}

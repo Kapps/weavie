@@ -43,7 +43,6 @@ export function AgentUsageIndicator(props: { session: ClientSession | null }): J
           .filter(Boolean)
           .join(", ")}
         {...preview.bind}
-        onClick={preview.open}
       >
         <span class="ui-icon" aria-hidden="true">
           <span

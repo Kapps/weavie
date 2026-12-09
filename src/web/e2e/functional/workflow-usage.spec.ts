@@ -7,7 +7,7 @@ import { sessionWorktrees } from "../harness/git-workspace";
 import { type HeadlessHost, restartAndReconnect } from "../harness/weavie-host";
 import { reviewerAcp, workflowTool, writeWorkflow } from "../harness/workflows";
 
-test.use({ workspaceSeed: reviewerAcp });
+test.use({ workspaceSeed: reviewerAcp, hasTouch: true });
 
 test("stage and session previews reconcile distinct receipts and preserve gaps after reopening", async ({
   page,
@@ -107,12 +107,31 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
     await expect(stage("review")).toHaveAttribute("data-rail-state", "folded");
   });
 
-  await test.step("inspect the unreported visit by keyboard", async () => {
+  await test.step("Tab from disclosure to duration and inspect without unfolding", async () => {
     await page.mouse.move(0, 0);
-    await duration("handoff").focus();
-    await expect(headline).toHaveText("Unavailable");
-    await duration("handoff").press("Escape");
+    const disclosure = stage("review").locator("button[aria-expanded]");
+    await disclosure.focus();
+    await disclosure.press("Tab");
+    await expect(duration("review")).toBeFocused();
+    await expect(headline).toHaveText("1,000 reported tokens");
+    await duration("review").press("Escape");
     await expect(preview).toBeHidden();
+    await duration("review").press("Enter");
+    await expect(headline).toHaveText("1,000 reported tokens");
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await duration("review").press("Escape");
+  });
+
+  await test.step("tap the duration and dismiss its preview at narrow width", async () => {
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 480, height: viewport.height });
+    await page.getByRole("button", { name: "Agent", exact: true }).tap();
+    await duration("handoff").tap();
+    await expect(headline).toHaveText("Unavailable");
+    await expect(preview).toBeInViewport({ ratio: 1 });
+    await stage("handoff").locator(".agent-rail-name").tap();
+    await expect(preview).toBeHidden();
+    await page.setViewportSize(viewport);
   });
 
   const expectSession = async (total: string) => {
@@ -127,7 +146,7 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
   await test.step("a repeated reading of uncertain scope cannot increase the verified bound", async () => {
     await submitAcpDraft(surface, "Check the handoff again");
     await expect(surface.getByText("Handoff checked again.", { exact: true })).toBeVisible();
-    await session.focus();
+    await session.click();
     await expect(headline).toHaveText("At least 1,250 tokens");
     await expect(preview).toContainText(/uncertain scope|scope uncertain/i);
   });

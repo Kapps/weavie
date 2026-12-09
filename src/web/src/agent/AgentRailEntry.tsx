@@ -196,7 +196,6 @@ export function AgentStageEntry(props: {
           class="ui-link-button agent-stage-duration"
           aria-label={`Usage for ${name()}${time() ? `, ${time()} elapsed` : ""}`}
           {...preview.bind}
-          onClick={preview.open}
         >
           {time() ?? "Usage"}
         </button>

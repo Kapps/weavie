@@ -64,9 +64,27 @@ export function createUsagePreview(key: () => unknown) {
     onPointerMove: (event: PointerEvent & { currentTarget: HTMLElement }) => {
       if (event.pointerType !== "touch") open(event);
     },
+    onClick: (event: MouseEvent & { currentTarget: HTMLElement }) => {
+      // A pane click normally returns focus to the composer.
+      event.stopPropagation();
+      open(event);
+    },
+    onPointerEnter: keep,
     onPointerLeave: leave,
     onFocus: (event: FocusEvent & { currentTarget: HTMLElement }) => {
       if (event.currentTarget.matches(":focus-visible")) open(event);
+    },
+    onKeyDown: (event: KeyboardEvent) => {
+      if (!popup || popup.scrollHeight <= popup.clientHeight) return;
+      const distance = {
+        ArrowDown: 40,
+        ArrowUp: -40,
+        PageDown: popup.clientHeight,
+        PageUp: -popup.clientHeight,
+      };
+      if (!Object.hasOwn(distance, event.key)) return;
+      event.preventDefault();
+      popup.scrollBy(0, distance[event.key as keyof typeof distance]);
     },
     onBlur: leave,
   };
@@ -82,12 +100,14 @@ export function createUsagePreview(key: () => unknown) {
             onPointerLeave={leave}
             ref={(el) => {
               popup = el;
-              const place = () => {
-                if (!el.isConnected || !element().isConnected) {
+              const target = element();
+              let lastRect: DOMRect | undefined;
+              const place = (rect: DOMRect) => {
+                lastRect = rect;
+                if (!el.isConnected || !target.isConnected) {
                   close();
                   return;
                 }
-                const rect = element().getBoundingClientRect();
                 const margin = 8;
                 const right = innerWidth - rect.right - margin;
                 const left = rect.left - margin;
@@ -110,19 +130,34 @@ export function createUsagePreview(key: () => unknown) {
                       : rect.bottom
                 }px`;
               };
-              const observer = new ResizeObserver(place);
+              const resize = () => place(target.getBoundingClientRect());
+              const observer = new ResizeObserver(resize);
               observer.observe(el);
-              window.addEventListener("resize", place);
+              window.addEventListener("resize", resize);
               const visibility = new IntersectionObserver((entries) => {
                 if (entries.some((entry) => !entry.isIntersecting)) close();
               });
-              visibility.observe(element());
-              window.addEventListener("scrollend", place, true);
+              visibility.observe(target);
+              // A streaming transcript can move the anchor without a scroll or resize event.
+              let frame: number;
+              const follow = () => {
+                frame = requestAnimationFrame(follow);
+                const rect = target.getBoundingClientRect();
+                if (
+                  !lastRect ||
+                  rect.x !== lastRect.x ||
+                  rect.y !== lastRect.y ||
+                  rect.width !== lastRect.width ||
+                  rect.height !== lastRect.height
+                )
+                  place(rect);
+              };
+              frame = requestAnimationFrame(follow);
               onCleanup(() => {
                 observer.disconnect();
                 visibility.disconnect();
-                window.removeEventListener("scrollend", place, true);
-                window.removeEventListener("resize", place);
+                cancelAnimationFrame(frame);
+                window.removeEventListener("resize", resize);
                 popup = undefined;
               });
             }}
@@ -133,5 +168,5 @@ export function createUsagePreview(key: () => unknown) {
       )}
     </Show>
   );
-  return { bind, open, close, render, visible: () => !!anchor() };
+  return { bind, close, render, visible: () => !!anchor() };
 }

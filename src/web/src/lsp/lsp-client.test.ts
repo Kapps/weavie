@@ -68,6 +68,8 @@ const runtime = vi.hoisted(() => ({
   cleared: [] as string[],
   StartError: class extends Error {},
   startFailure: undefined as Error | undefined,
+  offline: new Set<string>(),
+  phaseChanged: (_backendId: string, _phase: string): void => {},
 }));
 
 function fakeUri(owner: FakeSession, path: string): FakeUri {
@@ -85,6 +87,11 @@ function fakeUri(owner: FakeSession, path: string): FakeUri {
 
 vi.mock("../bridge", () => ({
   log: () => undefined,
+  backendPhase: (backendId: string) => (runtime.offline.has(backendId) ? "reconnecting" : "online"),
+  onBackendPhase: (listener: (backendId: string, phase: string) => void) => {
+    runtime.phaseChanged = listener;
+    return () => undefined;
+  },
   registerSessionFeature: (installer: Installer) => {
     runtime.installer = installer;
     for (const session of runtime.sessions) {
@@ -285,6 +292,7 @@ beforeEach(() => {
   runtime.notices = [];
   runtime.cleared = [];
   runtime.startFailure = undefined;
+  runtime.offline = new Set();
 });
 
 afterEach(() => {
@@ -352,6 +360,67 @@ describe("session-owned language clients", () => {
     expect(runtime.channels.find((channel) => channel.owner === first)?.disposed).toBe(true);
     expect(runtime.channels.find((channel) => channel.owner === second)?.disposed).toBe(false);
     expect(runtime.clients.filter((client) => !client.disposed)).toHaveLength(1);
+  });
+
+  it("replaces a backend's clients across a dropped link and starts none while it is down", async () => {
+    const dropped = session("a", "/repo");
+    const steady = session("b", "/repo");
+    runtime.models = [model(dropped, "/repo/One.cs"), model(steady, "/repo/One.cs")];
+    const services = await import("./lsp-client");
+    await services.startLanguageServices();
+    await settle();
+
+    runtime.offline.add("host-a");
+    runtime.phaseChanged("host-a", "reconnecting");
+    openModel(model(dropped, "/repo/Two.cs"));
+    await settle();
+
+    expect(runtime.channels.map((channel) => channel.disposed)).toEqual([true, false]);
+    expect(runtime.clients.map((client) => client.disposed)).toEqual([true, false]);
+
+    runtime.offline.delete("host-a");
+    runtime.phaseChanged("host-a", "online");
+    await settle();
+
+    expect(runtime.channels.map((channel) => channel.disposed)).toEqual([true, false, false]);
+    expect(runtime.channels[2]?.owner).toBe(dropped);
+    expect(runtime.notices).toEqual([]);
+  });
+
+  it("leaves another backend's failed server alone when a backend reconnects", async () => {
+    const failed = session("b", "/repo");
+    runtime.models = [model(failed, "/repo/One.cs")];
+    runtime.startFailure = new runtime.StartError("no server");
+    const services = await import("./lsp-client");
+    await services.startLanguageServices();
+    await settle();
+    runtime.startFailure = undefined;
+
+    runtime.phaseChanged("host-a", "reconnecting");
+    runtime.phaseChanged("host-a", "online");
+    await settle();
+
+    expect(runtime.channels).toHaveLength(1);
+  });
+
+  it("stops retrying a failing server when the link drops and starts it once the link is back", async () => {
+    const owner = session("a", "/repo");
+    runtime.models = [model(owner, "/repo/One.cs")];
+    runtime.startFailure = new Error("boom");
+    const services = await import("./lsp-client");
+    await services.startLanguageServices();
+    await settle();
+
+    runtime.offline.add("host-a");
+    runtime.phaseChanged("host-a", "reconnecting");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(runtime.channels).toHaveLength(1);
+
+    runtime.startFailure = undefined;
+    runtime.offline.delete("host-a");
+    runtime.phaseChanged("host-a", "online");
+    await settle();
+    expect(runtime.channels.map((channel) => channel.disposed)).toEqual([true, false]);
   });
 
   it("keeps upstream connection failures out of the toast stack", async () => {

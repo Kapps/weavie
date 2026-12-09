@@ -47,7 +47,7 @@ public sealed class ClaudeIdeIntegration : IAsyncDisposable {
 				var feedback = observe(request);
 				var decision = HookPolicy.Decide(
 					request, settings.RequireBool(AgentSettings.AllowAllPermissions));
-				string? message = feedback.Messages.FirstOrDefault();
+				string? message = feedback.EditLocations.FirstOrDefault()?.JumpLink;
 				if (message is not null) decision = decision with { SystemMessage = message };
 				return request.Event == HookEventKind.UserPromptSubmit
 					? decision with { AdditionalContext = turnContext.Compose() }

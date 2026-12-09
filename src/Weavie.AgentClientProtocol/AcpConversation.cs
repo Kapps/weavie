@@ -210,13 +210,12 @@ internal sealed partial class AcpConversation {
 		}
 	}
 
-	internal void Observe(AgentEvent value) {
+	internal AgentEventFeedback Observe(AgentEvent value) {
 		lock (_turnTransitionGate) {
 			if (value is AgentToolEvent tool) {
 				lock (_gate) value = tool with { RequiresUserInput = HasPendingInteractionLocked() };
 			}
-			var feedback = _port.Observe(value);
-			foreach (string message in feedback.Messages) Notice(message);
+			return _port.Observe(value);
 		}
 	}
 

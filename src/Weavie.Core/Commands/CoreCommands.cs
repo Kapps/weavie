@@ -154,7 +154,7 @@ public static partial class CoreCommands {
 	/// <summary>Jumps to the latest structured-agent activity and resumes following it.</summary>
 	public const string AgentJumpToLatest = "weavie.agent.jumpToLatest";
 
-	/// <summary>Scrolls the agent pane to the card whose conversation is working while main is idle.</summary>
+	/// <summary>Reveals the named card, the walkthrough request focused in the strip, or the current working card.</summary>
 	public const string AgentJumpToWorking = "weavie.agent.jumpToWorking";
 
 	/// <summary>Collapses or expands one card of the agent pane: a named one, or the one last pressed or focused.</summary>
@@ -1251,8 +1251,8 @@ public static partial class CoreCommands {
 			Title = "Jump to Working Card",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Jump to a named card in the transcript, or to the working card while the main conversation is idle.",
-			ArgsSchemaJson = "{\"rowId\":{\"type\":\"string\",\"description\":\"The transcript card to focus; omit to show the working card\"}}",
+			Description = "Jump to the walkthrough request focused in the card strip, or to the working card while the main conversation is idle.",
+			ArgsSchemaJson = """{"rowId":{"type":"string","description":"The transcript card to focus explicitly."}}""",
 			Aliases = ["working card", "running step", "workflow step", "what is running"],
 			When = "agentFocused",
 		});

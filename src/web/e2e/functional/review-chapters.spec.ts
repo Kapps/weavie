@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { appendFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page, Route } from "@playwright/test";
-import { createAcpSession } from "../harness/acp-session";
+import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
@@ -56,7 +56,7 @@ async function stageReview(workspace: string): Promise<void> {
     ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
     { cwd: workspace, encoding: "utf8" },
   ).trim();
-  await appendFile(exclude, "inference-*\nnext-instruction\nrelease-hold\n");
+  await appendFile(exclude, "inference-*\nrespond-when\nrelease-hold\n");
   await Promise.all(
     FILES.map((name) => writeFile(join(workspace, name), `export const ${name[0]} = 1;\n`)),
   );
@@ -156,15 +156,16 @@ test.describe("Walkthrough requests", () => {
     const surface = await createAcpSession(page, "walkthrough-request");
     const worktree = sessionWorktrees(weavie.workspace)[0]!;
     await openReview(page, worktree);
-    const stage = (instruction: string) =>
-      writeFile(join(worktree, "next-instruction"), instruction);
-    await stage(`say:${JSON.stringify(PLAN)}`);
+    const answer = (contains: string, instruction: string) =>
+      writeFile(join(worktree, "respond-when"), JSON.stringify([{ contains, with: instruction }]));
+    const walkthroughPrompt = "Publish a walkthrough of one concept";
+    await answer("Group its files into chapters", `say:${JSON.stringify(PLAN)}`);
     await page.getByRole("button", { name: "Show Chapters" }).click();
     const walk = page
       .locator(".review-chapter-concept", { hasText: "Module" })
       .getByRole("button", { name: "Walk Through" });
     await expect(walk).toBeEnabled();
-    await stage("permission");
+    await answer(walkthroughPrompt, "permission");
     await walk.click();
 
     const card = surface.locator("[data-walkthrough-request]");
@@ -180,8 +181,31 @@ test.describe("Walkthrough requests", () => {
     await card.getByRole("button", { name: "Allow", exact: true }).click();
     await expect(card).toContainText("finished without publishing");
     await card.getByRole("button", { name: "Expand Module" }).click();
-    await request.click();
+    await writeFile(
+      join(weavie.home, ".weavie", "keybindings.json"),
+      JSON.stringify([
+        { key: "alt+shift+j", command: "weavie.agent.jumpToWorking" },
+        {
+          key: "alt+shift+k",
+          command: "weavie.agent.jumpToWorking",
+          args: { rowId: "another-card" },
+        },
+      ]),
+    );
+    await expect(request).toHaveAttribute("title", "Show walkthrough request (Alt+Shift+J)");
+    await request.press("Alt+Shift+j");
     await expect(head).toBeFocused();
+    await submitAcpDraft(surface, "/btw hold");
+    const aside = surface.locator(".agent-aside");
+    const stop = aside.getByRole("button", { name: "Stop" });
+    await expect(stop).toBeVisible();
+    await request.press("Alt+Shift+j");
+    await expect(head).toBeFocused();
+    await request.focus();
+    await runCommand(page, "Jump to Working Card");
+    await expect(head).toBeFocused();
+    await stop.click();
+    await aside.getByRole("button", { name: /^Collapse / }).click();
     await head.click();
     const published = {
       id: "module",
@@ -198,7 +222,10 @@ test.describe("Walkthrough requests", () => {
         },
       ],
     };
-    await stage(`hold-then:block:claude:publishWalkthrough:${JSON.stringify(published)}`);
+    await answer(
+      walkthroughPrompt,
+      `hold-then:block:claude:publishWalkthrough:${JSON.stringify(published)}`,
+    );
     await card.getByRole("button", { name: "Try again" }).click();
     await expect(card.getByRole("status")).toHaveText("Generating…");
     await card.getByRole("button", { name: "Expand Module" }).focus();

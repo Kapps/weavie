@@ -11,7 +11,7 @@ import {
   untrack,
 } from "solid-js";
 import { isAutoscrolling } from "../chrome/middle-click-autoscroll";
-import { registerCommand } from "../commands/registry";
+import { registerCapturedCommand, registerCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { onFontsChanged } from "../fonts";
 import { nextPaint } from "../next-paint";
@@ -355,9 +355,9 @@ export function createAgentPaneScroll(
 
   onMount(() => {
     onCleanup(onFontsChanged(measureLineHeight));
-    const register = (id: string, run: (args: unknown) => boolean) =>
+    const register = (id: string, run: () => boolean) =>
       onCleanup(
-        registerCommand(id, (args, context) => context.session === model.session && run(args)),
+        registerCommand(id, (_args, context) => context.session === model.session && run()),
       );
     register(CommandIds.agentJumpToTurn, jumpToTurn);
     register(CommandIds.agentJumpToLatest, jumpToLatest);
@@ -372,23 +372,32 @@ export function createAgentPaneScroll(
       setPlayOwed(id);
       return true;
     });
-    register(CommandIds.agentJumpToWorking, (args) => {
-      const named = args && typeof args === "object" && "rowId" in args ? args.rowId : undefined;
-      const id = named ?? model.working()?.entryId;
-      if (typeof id !== "string") return false;
-      if (named !== undefined) setHeld(null);
-      if (!shown().entryIndexes.has(id)) return false;
-      revealEntry(id);
-      if (named !== undefined)
-        void nextPaint().then(() =>
-          body()
-            ?.querySelector<HTMLButtonElement>(
-              `[data-transcript-entry="${CSS.escape(id)}"] .agent-card-toggle`,
-            )
-            ?.focus({ preventScroll: true }),
-        );
-      return true;
-    });
+    onCleanup(
+      registerCapturedCommand(CommandIds.agentJumpToWorking, ({ session }) => {
+        if (session !== model.session) return () => false;
+        const active = document.activeElement;
+        const stripRow = active?.getAttribute("data-walkthrough-request-row");
+        const focused =
+          stripRow && body()?.closest(".agent-surface")?.contains(active) ? stripRow : undefined;
+        return (args) => {
+          const target = args && typeof args === "object" && "rowId" in args ? args.rowId : focused;
+          const id = target ?? model.working()?.entryId;
+          if (typeof id !== "string") return false;
+          if (target !== undefined) setHeld(null);
+          if (!shown().entryIndexes.has(id)) return false;
+          revealEntry(id);
+          if (target !== undefined)
+            void nextPaint().then(() =>
+              body()
+                ?.querySelector<HTMLButtonElement>(
+                  `[data-transcript-entry="${CSS.escape(id)}"] .agent-card-toggle`,
+                )
+                ?.focus({ preventScroll: true }),
+            );
+          return true;
+        };
+      }),
+    );
   });
 
   const readFromRow = (id: string): void => {

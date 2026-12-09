@@ -2,7 +2,7 @@ import { For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { createHorizontalOverflow, scrollWheelHorizontally } from "../chrome/horizontal-overflow";
 import { rovingTarget } from "../chrome/roving-focus";
-import { liveKeyHint } from "../commands/keys-live";
+import { liveKeyHintForArgs } from "../commands/keys-live";
 import {
   registerCommand,
   runCommandInSessionWithFeedback,
@@ -69,16 +69,21 @@ export function AgentStrip(props: {
             {(entry, index) => {
               const reader = () => requestedWalkthrough(entry);
               const showRequest = () => entry.walkthroughRequest && !reader();
+              const requestHint = () =>
+                liveKeyHintForArgs(
+                  CommandIds.agentJumpToWorking,
+                  (args) =>
+                    ((args as { rowId?: unknown } | undefined)?.rowId ?? entry.id) === entry.id,
+                );
               return (
                 <span class="agent-strip-card" data-strip-card={entry.id}>
                   <button
                     type="button"
                     class="agent-status-segment"
+                    data-walkthrough-request-row={showRequest() ? entry.id : undefined}
                     tabIndex={index() === 0 ? 0 : -1}
                     title={
-                      showRequest()
-                        ? `Show walkthrough request${liveKeyHint(CommandIds.agentJumpToWorking)}`
-                        : openCardTitle()
+                      showRequest() ? `Show walkthrough request${requestHint()}` : openCardTitle()
                     }
                     onClick={() =>
                       showRequest()

@@ -46,12 +46,17 @@ class SilentWriter extends AbstractMessageWriter {
   end(): void {}
 }
 
-it("patched vscode-languageclient rejects start(), and nothing else, when its connection closes during initialize", async () => {
+it("patched vscode-languageclient rejects start() when its connection closes during initialize", async () => {
   const { BaseLanguageClient, CloseAction, ErrorAction } = loadClient();
   const reader = new SilentReader();
   class Client extends BaseLanguageClient {
     protected createMessageTransports() {
       return Promise.resolve({ reader, writer: new SilentWriter() });
+    }
+
+    // As in WeavieLanguageClient: upstream's stop throws while a failed start is still Starting.
+    override stop(): Promise<void> {
+      return Promise.resolve();
     }
   }
   const identity = (value: string): string => value;

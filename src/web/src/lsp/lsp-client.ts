@@ -10,7 +10,7 @@ export type { WeavieLspConfig, WeavieLspServer } from "./types";
 
 let servicesStarted = false;
 let hooksInstalled = false;
-// Sessions whose config arrived over their live link. The host replays it on every connect and stops a page's
+// Sessions whose config arrived over their current link. The host replays it on every connect and stops a page's
 // language servers when its link drops, so only these sessions hold clients.
 const configured = new Set<ClientSession>();
 const languageClientStartedListeners = new Set<() => void>();
@@ -93,7 +93,7 @@ function installHooks(): void {
 registerSessionFeature((session) => {
   let appliedConfig: string | undefined;
   const unsubscribe = session.state.lsp.subscribe((config) => {
-    if (config === null) {
+    if (config === null || !session.connection.connected) {
       return;
     }
     const fingerprint = JSON.stringify(config);

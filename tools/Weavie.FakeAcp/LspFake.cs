@@ -7,6 +7,9 @@ namespace Weavie.FakeAcp;
 internal static class LspFake {
 	private const string RegistrationId = "dynamic-registration";
 
+	// Names this server process in the ready file and on each recorded request, so a test can tell a restart apart.
+	private static readonly string Instance = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
 	public static async Task RunAsync(string readyFile) {
 		var input = Console.OpenStandardInput();
 		var output = Console.OpenStandardOutput();
@@ -18,7 +21,7 @@ internal static class LspFake {
 				if (message.TryGetProperty("id", out var responseId)
 					&& responseId.ValueKind == JsonValueKind.String
 					&& responseId.GetString() == RegistrationId) {
-					await File.WriteAllTextAsync(readyFile, string.Empty).ConfigureAwait(false);
+					await File.WriteAllTextAsync(readyFile, Instance).ConfigureAwait(false);
 				}
 				continue;
 			}
@@ -50,8 +53,7 @@ internal static class LspFake {
 					break;
 				case "textDocument/semanticTokens/full":
 					await File.AppendAllTextAsync(".fake-lsp-semantic-requests",
-						message.GetProperty("params").GetProperty("textDocument").GetProperty("uri").GetString()
-						+ Environment.NewLine).ConfigureAwait(false);
+						$"{Instance} {message.GetProperty("params").GetProperty("textDocument").GetProperty("uri").GetString()}{Environment.NewLine}").ConfigureAwait(false);
 					await RespondAsync(output, message.GetProperty("id"), new JsonObject {
 						["data"] = new JsonArray(0, 0, 1, 0, 1),
 					}).ConfigureAwait(false);

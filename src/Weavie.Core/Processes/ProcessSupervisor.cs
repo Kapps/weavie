@@ -33,7 +33,6 @@ public sealed class ProcessSupervisor : IDisposable {
 	private DateTimeOffset _startedAt;
 	private CancellationTokenSource? _cts;
 	private bool _disposed;
-	private bool _launching;
 	private int _notificationsClosed;
 	private bool _notificationRunning;
 
@@ -218,7 +217,6 @@ public sealed class ProcessSupervisor : IDisposable {
 
 	/// <summary>Stops the process (no relaunch) and releases resources. Idempotent.</summary>
 	public void Dispose() {
-		bool launching;
 		lock (_gate) {
 			if (_disposed) {
 				return;
@@ -230,14 +228,9 @@ public sealed class ProcessSupervisor : IDisposable {
 			_cts?.Cancel();
 			_state = SupervisorState.Idle;
 			_current = null;
-			launching = _launching;
 		}
 
-		// A launch still in its start delegate has no process to stop yet; it stops what it started.
-		if (!launching) {
-			SafeStop();
-		}
-
+		SafeStop();
 		_cts?.Dispose();
 	}
 
@@ -337,12 +330,8 @@ public sealed class ProcessSupervisor : IDisposable {
 	}
 
 	private void Launch(SupervisedLaunch launch) {
-		lock (_gate) {
-			if (_disposed) {
-				return;
-			}
-
-			_launching = true;
+		if (Disposed()) {
+			return;
 		}
 
 		try {
@@ -352,14 +341,15 @@ public sealed class ProcessSupervisor : IDisposable {
 			OnInstanceEnded(launch, exitCode: -1, stopCurrent: false);
 		}
 
-		bool disposed;
-		lock (_gate) {
-			_launching = false;
-			disposed = _disposed;
-		}
-
-		if (disposed) {
+		// Dispose's stop may have run before this launch had a process to stop.
+		if (Disposed()) {
 			SafeStop();
+		}
+	}
+
+	private bool Disposed() {
+		lock (_gate) {
+			return _disposed;
 		}
 	}
 

@@ -10,7 +10,7 @@ interface FakeValue<T> {
 interface FakeSession {
   id: string;
   address: { slot: string; incarnation: string };
-  connection: { id: string };
+  connection: { id: string; connected: boolean };
   state: { lsp: FakeValue<WeavieLspConfig | null> };
   feature(): { publish(name: string, payload: unknown): void };
 }
@@ -240,7 +240,7 @@ function session(id: string, workspace: string): FakeSession {
   const created: FakeSession = {
     id,
     address: { slot: id, incarnation: `${id}-1` },
-    connection: { id: `host-${id}` },
+    connection: { id: `host-${id}`, connected: true },
     state: { lsp },
     feature: () => ({
       publish: (name, payload) => runtime.resets.push({ session: created, name, payload }),
@@ -359,8 +359,14 @@ describe("session-owned language clients", () => {
     expect(runtime.clients.filter((client) => !client.disposed)).toHaveLength(1);
   });
 
+  function drop(owner: FakeSession): void {
+    owner.connection.connected = false;
+    runtime.phaseChanged(owner.connection.id, "reconnecting");
+  }
+
   // The host replays a session's config on every connect.
   function reconnect(owner: FakeSession, config = owner.state.lsp.current): void {
+    owner.connection.connected = true;
     runtime.phaseChanged(owner.connection.id, "online");
     owner.state.lsp.set(config);
   }
@@ -373,7 +379,7 @@ describe("session-owned language clients", () => {
     await services.startLanguageServices();
     await settle();
 
-    runtime.phaseChanged("host-a", "reconnecting");
+    drop(dropped);
     openModel(model(dropped, "/repo/Two.cs"));
     await settle();
 
@@ -395,7 +401,8 @@ describe("session-owned language clients", () => {
     await services.startLanguageServices();
     await settle();
 
-    runtime.phaseChanged("host-a", "reconnecting");
+    drop(owner);
+    owner.connection.connected = true;
     runtime.phaseChanged("host-a", "online");
     await settle();
     expect(runtime.channels).toHaveLength(1);
@@ -403,6 +410,20 @@ describe("session-owned language clients", () => {
     reconnect(owner, { ...(owner.state.lsp.current as WeavieLspConfig), revision: 1 });
     await settle();
     expect(runtime.channels.map((channel) => channel.disposed)).toEqual([true, false]);
+  });
+
+  it("starts nothing from config it held when installed during an outage", async () => {
+    const owner = session("a", "/repo");
+    owner.connection.connected = false;
+    runtime.models = [model(owner, "/repo/One.cs")];
+    const services = await import("./lsp-client");
+    await services.startLanguageServices();
+    await settle();
+    expect(runtime.channels).toHaveLength(0);
+
+    reconnect(owner);
+    await settle();
+    expect(runtime.channels).toHaveLength(1);
   });
 
   it("leaves another backend's failed server alone when a backend reconnects", async () => {
@@ -415,7 +436,7 @@ describe("session-owned language clients", () => {
     await settle();
     runtime.startFailure = undefined;
 
-    runtime.phaseChanged("host-a", "reconnecting");
+    drop(dropped);
     reconnect(dropped);
     await settle();
 
@@ -431,7 +452,7 @@ describe("session-owned language clients", () => {
     await services.startLanguageServices();
     await settle();
 
-    runtime.phaseChanged("host-a", "reconnecting");
+    drop(owner);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(runtime.channels).toHaveLength(1);
 

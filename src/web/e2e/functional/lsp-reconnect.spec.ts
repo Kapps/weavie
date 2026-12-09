@@ -38,7 +38,7 @@ test("language features recover once a dropped link is restored", async ({ page,
     ),
   ]);
   await openFile(page, "Program.cs");
-  // The fake server writes this once the client has taken its definition registration.
+  // The fake server writes its process id here once the client has taken its definition registration.
   const ready = join(weavie.workspace, ".fake-lsp-ready");
   await expect.poll(() => existsSync(ready)).toBe(true);
   const misspelled = (text: string) =>
@@ -53,14 +53,15 @@ test("language features recover once a dropped link is restored", async ({ page,
   await pressDocumentEnd(page);
   await typeInEditor(page, "// outagetypoo");
   await rm(ready);
-  // Comments are underlined with no tokens at all, so the restarted server must also be asked for them.
-  const tokenRequests = async (): Promise<number> =>
-    (await readFile(join(weavie.workspace, ".fake-lsp-semantic-requests"), "utf8")).length;
-  const asked = await tokenRequests();
   restore.resolve();
 
-  await expect.poll(tokenRequests).toBeGreaterThan(asked);
-  await expect.poll(() => existsSync(ready)).toBe(true);
+  // Comments are underlined with no tokens at all, so the restarted server must also be asked for them.
+  const read = (path: string): Promise<string> => readFile(path, "utf8").catch(() => "");
+  await expect.poll(() => read(ready)).toMatch(/^\d+$/);
+  const restarted = await read(ready);
+  await expect
+    .poll(() => read(join(weavie.workspace, ".fake-lsp-semantic-requests")))
+    .toMatch(new RegExp(`^${restarted} .*Program\\.cs$`, "m"));
   await expect(misspelled("outagetypoo")).toHaveCount(1);
   await expect(misspelled("beforetypoo")).toHaveCount(1);
   await page.evaluate(() => {

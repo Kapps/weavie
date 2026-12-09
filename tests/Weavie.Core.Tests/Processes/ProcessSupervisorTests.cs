@@ -546,7 +546,6 @@ public sealed class ProcessSupervisorTests {
 		using var entered = new ManualResetEventSlim();
 		using var release = new ManualResetEventSlim();
 		bool live = false;
-		int stops = 0;
 		var supervisor = new ProcessSupervisor(
 			"test",
 			_ => {
@@ -554,10 +553,7 @@ public sealed class ProcessSupervisorTests {
 				release.Wait();
 				live = true;
 			},
-			() => {
-				stops++;
-				live = false;
-			},
+			() => live = false,
 			Opts(RestartPolicy.Never), log: null, clock: new FakeSupervisorClock());
 		var start = Task.Run(supervisor.Start);
 		Assert.True(entered.Wait(5000));
@@ -567,7 +563,6 @@ public sealed class ProcessSupervisorTests {
 		await start;
 
 		Assert.False(live);
-		Assert.Equal(1, stops);
 	}
 
 	private static SupervisionOptions Opts(

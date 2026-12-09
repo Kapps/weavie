@@ -142,8 +142,9 @@ button.agent-rail-head:hover {
 }
 
 /* A stage that shows its rows heads a frame around them, in the colour of where it stands. */
+/* A finished stage takes the rail's done green, not the accent the current turn's rows use. */
 .agent-row-rail-past {
-  --rail-tone: color-mix(in srgb, var(--fg) 50%, var(--bg));
+  --rail-tone: var(--ok);
   --rail-bar: 2px;
 }
 

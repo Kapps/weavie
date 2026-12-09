@@ -12,7 +12,7 @@ public static class ScriptSettings {
 			Key = KeptRuns,
 			Kind = SettingKind.Int,
 			Owner = SettingOwner.Machine,
-			Description = "How many of each armed script's most recent runs Weavie keeps, with the last 64 KB of each run's output.",
+			Description = "How many recent runs to keep per armed script, including the last 64 KB of output and the captured entry-file version for each run.",
 			Aliases = ["script runs kept", "armed script history", "script output history"],
 			Apply = ApplyMode.Live,
 			Default = 10L,

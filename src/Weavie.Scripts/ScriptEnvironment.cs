@@ -11,6 +11,9 @@ public sealed record ScriptEnvironment {
 	/// <summary>Runs each run's child.</summary>
 	public required IScriptProcess Process { get; init; }
 
+	/// <summary>The session archive of workspace entry-file versions.</summary>
+	public required IScriptSourceArchive Sources { get; init; }
+
 	/// <summary>The clock ticks and time limits are measured on.</summary>
 	public required TimeProvider Time { get; init; }
 

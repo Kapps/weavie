@@ -61,6 +61,7 @@ export function createAgentPaneScroll(
     saved !== undefined && saved.mode !== "following" ? saved.shown : null,
   );
   const [turnStartAbove, setTurnStartAbove] = createSignal(false);
+  const [pinnedStage, setPinnedStage] = createSignal<string | null>(null);
   const shown = createMemo(() => {
     const frozen = held();
     return frozen === null
@@ -70,6 +71,15 @@ export function createAgentPaneScroll(
   // A reader away from the bottom keeps every stage they can see open until they return to it.
   createEffect(() => model.holdFolds(!following()));
   onCleanup(() => model.holdFolds(false));
+  // Each framed stage's head row and last row, by index.
+  const frames = createMemo(() => {
+    const { entries, entryIndexes } = shown();
+    const last = new Map<string, number>();
+    entries.forEach((entry, index) => {
+      if (entry.railFrame) last.set(entry.railFrame.head, index);
+    });
+    return [...last].map(([head, end]) => ({ head, start: entryIndexes.get(head)!, end }));
+  });
   const turnNavigable = createMemo(() => !shown().turnActive && shown().agentTurnStartId !== null);
   let position = saved?.offset ?? 0;
   const [atBottom, setAtBottom] = createSignal(position <= 1);
@@ -185,6 +195,17 @@ export function createAgentPaneScroll(
     setAtBottom(position <= 1);
     const row = layout().rowAt(shown().agentTurnStartIndex);
     setTurnStartAbove(turnNavigable() && row !== undefined && row.end > position + viewport + 1);
+    // A stage is being read while its head is above the pane's top and its last row still reaches below it.
+    const top = position + viewport;
+    setPinnedStage(
+      frames().find(({ start, end }) => {
+        const head = layout().rowAt(start);
+        const foot = layout().rowAt(end);
+        return (
+          head !== undefined && foot !== undefined && head.end > top + 1 && foot.start < top - 1
+        );
+      })?.head ?? null,
+    );
   };
 
   let pendingReveal: string | null = null;
@@ -420,6 +441,8 @@ export function createAgentPaneScroll(
     shown,
     turnNavigable,
     turnStartAbove,
+    /** The stage row whose head is held at the pane's top, or null. */
+    pinnedStage,
     noteMeasured: anchor.noteMeasured,
     forgetMeasured: anchor.forget,
     unseen: (): boolean => !following() && !atBottom() && model.latestOutput() !== seen(),

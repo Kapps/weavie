@@ -1478,7 +1478,7 @@ describe("toAgentTranscript", () => {
         ]);
       });
 
-      it("leaves a BTW card asked inside a stage to no stage, and a dashboard card to the stage", () => {
+      it("puts a BTW card and a dashboard card asked inside a stage in that stage", () => {
         const card = (kind: "aside" | "dashboard") => ({
           id: kind,
           kind,
@@ -1510,8 +1510,50 @@ describe("toAgentTranscript", () => {
             .entries.filter((entry) => entry.kind === "aside" || entry.kind === "dashboard")
             .map((entry) => [entry.kind, entry.visit]),
         ).toEqual([
-          ["aside", undefined],
+          ["aside", "r-1/1"],
           ["dashboard", "r-1/1"],
+        ]);
+      });
+
+      it("puts a BTW card asked between two stages in the one that starts next", () => {
+        const btw = { type: "side-conversation-started", providerId: "acp", conversationId: "b" };
+        const early = { ...btw, conversationId: "a" };
+        const messages = [
+          early,
+          run(),
+          visit(1, "change"),
+          kickoff("1", 1),
+          { type: "turn-completed", providerId: "acp", turnId: "1" },
+          { type: "turn-started", providerId: "acp", turnId: "2" },
+          visit(2, "review"),
+          { type: "turn-completed", providerId: "acp", turnId: "2" },
+          btw,
+          kickoff("3", 2),
+        ] as AgentPaneUpdate[];
+        const card = (id: string) => ({
+          id,
+          kind: "aside" as const,
+          label: id,
+          tone: "system" as const,
+          actionMessage: null,
+          detailCount: 0,
+          details: [],
+          status: null,
+          streaming: false,
+          summary: null,
+          text: id,
+        });
+        const cards = new Map([
+          [messages[0]!, card("before the run")],
+          [messages[8]!, card("between")],
+        ]);
+        expect(
+          projectAgentTranscript(messages, cards, false)
+            .entries.filter((entry) => entry.kind === "aside")
+            .map((entry) => [entry.id, entry.visit]),
+        ).toEqual([
+          ["before the run", undefined],
+          ["between", "r-1/2"],
         ]);
       });
 

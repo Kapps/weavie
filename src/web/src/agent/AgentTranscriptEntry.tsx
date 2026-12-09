@@ -134,7 +134,7 @@ export function TranscriptEntry(props: {
   }
   if (props.entry.kind === "run") return <AgentRunEntry entry={props.entry} />;
   if (props.entry.kind === "stage")
-    return <AgentStageEntry entry={props.entry} session={props.session} />;
+    return <AgentStageEntry entry={props.entry} session={props.session} pinned={false} />;
   if (props.entry.kind === "workflow") {
     return <AgentWorkflowEntry entry={props.entry} session={props.session} />;
   }

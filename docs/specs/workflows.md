@@ -36,7 +36,8 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
 - **UI** — the session list's status line shows `<stage> · <activity or run state>`; a run waiting on the user's
   reply or decision, or a paused run, sits under *Needs you*. Inside nested stages the stage is a path with each repeat's
   entry: `group 2/5 › review`. The agent pane draws the run as a rail in its conversation, a row per stage visit that
-  folds once the next starts, and its header as a bar of a block per stage; a finished run ends with a closing summary.
+  folds once the next starts, with a frame around the rows of the working stage and of the one the reader opened, and
+  its header as a bar of a block per stage; a finished run ends with a closing summary.
   See [workflow-run-rail](workflow-run-rail/design.md).
 
 - **Starting from the composer** — the new-session composer's workflow field, suggested from the prompt by the

@@ -9,9 +9,9 @@ const runEndRow = "workflow-run-end";
 
 const leaf = (visit: { kind: string }): boolean => visit.kind === "work" || visit.kind === "task";
 
-/** Whether `row` is never in a workflow stage: the rail's own rows, and a BTW card, which is the user's own aside. */
+/** Whether `row` is never in a workflow stage: the rail's own rows. */
 export const isUnowned = (row: AgentTranscriptEntry): boolean =>
-  row.kind === "stage" || row.kind === "run" || row.kind === "aside";
+  row.kind === "stage" || row.kind === "run";
 
 /** A visit's key across runs: its run, then its number. */
 export const visitKey = (run: string, visit: number): string => `${run}/${visit}`;
@@ -41,6 +41,11 @@ export class AgentWorkflowExtents {
   private waiting: AgentPaneUpdate[] = [];
   private endsWithTurn = false;
   private inTurn = false;
+  // A BTW card asked outside every span of a running run is in the stage that has started but not yet spoken here,
+  // else in the next stage to start.
+  private between: AgentTranscriptEntry[] = [];
+  private upcoming: string | null = null;
+  private running = false;
 
   // The run prompt's images, which a run's turn carries but its prompt row shows.
   private readonly images = new Map<string, AgentPaneUpdate[]>();
@@ -79,6 +84,7 @@ export class AgentWorkflowExtents {
       const key = origin.visit > 0 ? visitKey(origin.run, origin.visit) : null;
       if (origin.purpose === "stage" && key !== null) this.stage(key, sequence, opened);
       this.span = origin.purpose === "summary" || origin.purpose === "notice" ? null : key;
+      if (this.span === this.upcoming) this.upcoming = null;
       // A question asked here about a stage that works elsewhere owns only its own turn here.
       const asked = key === null ? null : (this.visits.get(key)?.visit ?? null);
       this.endsWithTurn =
@@ -98,6 +104,11 @@ export class AgentWorkflowExtents {
     ) {
       if (this.inTurn) this.endsWithTurn = true;
       else this.span = null;
+    }
+    if (message.type === runEndRow) {
+      this.running = false;
+      this.between = [];
+      this.upcoming = null;
     }
     if (
       message.type === "turn-started" ||
@@ -120,9 +131,13 @@ export class AgentWorkflowExtents {
     return opened;
   }
 
-  /** Puts `row` in the span the walk is in, unless it is never in a stage. */
+  /** Puts `row` in the span the walk is in, unless it is never in a stage; a BTW card outside every span waits for the next stage. */
   own(row: AgentTranscriptEntry): void {
-    if (this.span !== null && !isUnowned(row)) row.visit = this.span;
+    if (isUnowned(row)) return;
+    if (this.span !== null) row.visit = this.span;
+    else if (row.kind !== "aside" || !this.running) return;
+    else if (this.upcoming !== null) row.visit = this.upcoming;
+    else this.between.push(row);
   }
 
   /** Counts `message` on the row of the stage whose span it falls in when it is the user's own words. */
@@ -149,6 +164,7 @@ export class AgentWorkflowExtents {
     const row = this.runs.get(run);
     if (row === undefined || this.shown.has(row.itemId!)) return;
     this.shown.add(row.itemId!);
+    this.running = true;
     // The prompt a run's session was created with exists only inside a stage's turn, which is never shown.
     if (row.run!.prompt.length > 0)
       opened.push({
@@ -179,6 +195,10 @@ export class AgentWorkflowExtents {
     };
     this.stages.set(key, stage);
     opened.push(stage);
+    if (!leaf(row.visit!)) return;
+    for (const aside of this.between) aside.visit = key;
+    this.between = [];
+    if (this.span !== key) this.upcoming = key;
   }
 }
 

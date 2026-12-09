@@ -187,7 +187,7 @@ import { tabCommandBindings } from "./editor/tab-command-bindings";
 import { cardTabPath, isFileTab, tabKind } from "./editor/tab-entry";
 
 import { currentEditorOptions, onEditorOptionsChanged } from "./editor-options";
-import { revealFileIn } from "./files/reveal";
+import { type FileAnchor, revealFileIn } from "./files/reveal";
 import { fileIndexFor } from "./files/session-file-index";
 import { directoryListingsFor } from "./files/session-files";
 import { GettingStartedModal } from "./getting-started/GettingStarted";
@@ -709,8 +709,8 @@ export default function App(): JSX.Element {
   const selectedFileIndex = () => fileIndexFor(selectedSession());
   const indexRoot = (): string | null => selectedFileIndex().root;
   const openTabs = () => openTabsFor(selectedSession());
-  const revealSelectedFile = (path: string, line: number | undefined): void =>
-    revealFileIn(selectedSession(), path, line, false);
+  const revealSelectedFile = (path: string, anchor: FileAnchor): void =>
+    revealFileIn(selectedSession(), path, anchor, false);
   const [browserFilterRequest, setBrowserFilterRequest] = createSignal<{
     session: ClientSession;
   } | null>(null);
@@ -1601,8 +1601,10 @@ export default function App(): JSX.Element {
           }),
         session
           .feature("view")
-          .on<{ query: string; line: number | null }>("focusOmnibar", ({ query, line }) =>
-            focusOmnibarFileSearch(query, line ?? undefined),
+          .on<{ query: string; line: number | null; fragment: string | null }>(
+            "focusOmnibar",
+            ({ query, line, fragment }) =>
+              focusOmnibarFileSearch(query, fragment ?? line ?? undefined),
           ),
       ];
       return () => {
@@ -2147,7 +2149,7 @@ export default function App(): JSX.Element {
               index={selectedFileIndex()}
               root={indexRoot()}
               currentFile={currentFile()}
-              onOpenFile={(path, line) => revealSelectedFile(path, line)}
+              onOpenFile={revealSelectedFile}
               symbols={editor.symbols}
             />
             <Show when={chrome().resizeHandles}>

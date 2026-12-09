@@ -29,6 +29,17 @@ function structureKey(session: EditorSession): string {
   });
 }
 
+interface OpenTabOptions {
+  line?: number;
+  fragment?: string;
+  column?: number;
+  focus?: boolean;
+  activate?: boolean;
+  preview?: boolean;
+  scratch?: boolean;
+  kind?: TabKind;
+}
+
 class OwnedEditorSession {
   private readonly feature;
   private readonly readState;
@@ -38,13 +49,6 @@ class OwnedEditorSession {
   private basis = 0;
   private lastStructure = "";
   private readonly structureListeners = new Set<() => void>();
-  // A line explicitly requested for a tab that hasn't captured a real Monaco viewState yet. A tab's persisted
-  // viewState is the only durable "where to show this" the host round-trips, so a fresh tab always restores at
-  // its default (line 1) until the user scrolls it — including a *second*, redundant restore of the same tab
-  // (e.g. session selection settling late after a reload) that lands after an explicit reveal already showed
-  // it at a specific line. This closes that gap without round-tripping a synthetic viewState: superseded the
-  // moment a real one is captured (see activate), never read once the tab is gone.
-  private readonly pendingLines = new Map<string, number>();
   private readonly tabs = new Map<string, TabOwner>();
 
   tab(path: string): TabOwner | undefined {
@@ -78,10 +82,6 @@ class OwnedEditorSession {
     return this.readState;
   }
 
-  pendingLine(path: string): number | undefined {
-    return this.pendingLines.get(path);
-  }
-
   restore(session: EditorSession, revision: number): void {
     this.cancelPending();
     const next = { ...session, open: normalize(session.open) };
@@ -92,43 +92,35 @@ class OwnedEditorSession {
     this.notifyStructure();
   }
 
-  openTab(
-    path: string,
-    opts: {
-      line?: number;
-      column?: number;
-      focus?: boolean;
-      activate?: boolean;
-      preview?: boolean;
-      scratch?: boolean;
-      kind?: TabKind;
-    },
-  ): ActivateResult {
+  openTab(path: string, opts: OpenTabOptions): ActivateResult {
     const current = this.readState() ?? { active: null, open: [] };
     const active = (path: string): string | null =>
       opts.activate === false ? current.active : path;
-    const placement: Placement = {
-      line: opts.line ?? 1,
-      ...(opts.column === undefined ? {} : { column: opts.column }),
-      ...(opts.focus === undefined ? {} : { focus: opts.focus }),
-    };
-    if (opts.line !== undefined) {
-      this.pendingLines.set(path, opts.line);
-    }
+    const target: FilePlacement =
+      opts.fragment === undefined
+        ? { line: opts.line ?? 1, ...(opts.column === undefined ? {} : { column: opts.column }) }
+        : { fragment: opts.fragment };
+    const placement = opts.focus === undefined ? target : { ...target, focus: opts.focus };
+    const targeted = opts.line !== undefined || opts.fragment !== undefined;
     const scratch = opts.scratch === true;
     const preview = !scratch && opts.preview === true;
     const existing = current.open.find((entry) => matchesTab(entry, path));
+    const rememberTarget = (entry: EditorSessionEntry): void => {
+      const tab = this.tabs.get(tabResourceKey(entry));
+      if (targeted && tab !== undefined) tab.pendingTarget = target;
+    };
     if (existing !== undefined && tabKind(existing) === (opts.kind ?? "file")) {
       const open =
         existing.preview && !preview
           ? current.open.map((entry) => (entry === existing ? { ...entry, preview: false } : entry))
           : current.open;
       this.commit({ active: active(existing.path), open });
-      // A requested line always reveals — including line 1, a created file's whole diff. Only a positionless
+      rememberTarget(existing);
+      // An explicit target always reveals — including line 1, a created file's whole diff. Only a positionless
       // open (file tree, recents, Go-to-File) restores where the user last was in the tab.
       return {
         path: existing.path,
-        placement: opts.line === undefined ? { viewState: existing.viewState ?? null } : placement,
+        placement: targeted ? placement : { viewState: existing.viewState ?? null },
       };
     }
 
@@ -156,6 +148,7 @@ class OwnedEditorSession {
         ? normalize([...kept, entry])
         : kept.map((previous, index) => (index === replaced ? entry : previous));
     this.commit({ active: active(path), open });
+    rememberTarget(entry);
     return { path, placement };
   }
 
@@ -166,14 +159,11 @@ class OwnedEditorSession {
       return null;
     }
     this.commit({ active: entry.path, open: current.open });
-    // A freshly opened tab has no captured viewState yet; fall back to the line an explicit reveal just asked
-    // for so a redundant activation (e.g. session selection settling late after a reload) can't regress it to
-    // the file's top. A real viewState — captured the moment the user actually leaves the tab — always wins.
-    const pendingLine = entry.viewState === null ? this.pendingLines.get(entry.path) : undefined;
+    const pending =
+      entry.viewState === null ? this.tabs.get(tabResourceKey(entry))?.pendingTarget : undefined;
     return {
       path: entry.path,
-      placement:
-        pendingLine === undefined ? { viewState: entry.viewState ?? null } : { line: pendingLine },
+      placement: pending ?? { viewState: entry.viewState ?? null },
     };
   }
 
@@ -187,7 +177,6 @@ class OwnedEditorSession {
     const open = current.open.filter((entry) => entry !== target);
     const active = nearestSurvivor(current.open, closed, current.active);
     this.commit({ active, open });
-    this.pendingLines.delete(target.path);
     return { disposed: target.path, next: entryPlacement(open, active) };
   }
 
@@ -254,9 +243,6 @@ class OwnedEditorSession {
     const open = current.open.filter((entry) => !closed.has(entry.path));
     const active = nearestSurvivor(current.open, closed, current.active);
     this.commit({ active, open });
-    for (const path of closed) {
-      this.pendingLines.delete(path);
-    }
     return { disposed: [...closed], next: entryPlacement(open, active) };
   }
 
@@ -303,6 +289,8 @@ class OwnedEditorSession {
     const open = current.open.map((entry) => {
       if (matchesTab(entry, path)) {
         changed = true;
+        const tab = this.tabs.get(tabResourceKey(entry));
+        if (viewState !== null && tab !== undefined) tab.pendingTarget = undefined;
         return { ...entry, viewState };
       }
       return entry;
@@ -496,8 +484,10 @@ function entryPlacement(open: EditorSessionEntry[], path: string | null): Activa
   return entry === undefined ? null : { path, placement: { viewState: entry.viewState ?? null } };
 }
 
+export type FilePlacement = { fragment: string } | { line: number; column?: number };
+
 export type Placement =
-  | { line: number; column?: number; focus?: boolean }
+  | (FilePlacement & { focus?: boolean })
   | {
       selection: {
         startLineNumber: number;
@@ -520,8 +510,6 @@ export interface CloseResult {
 
 export const editorSessionFor = (owner: ClientSession | null): EditorSession | null =>
   stateFor(owner)?.current() ?? null;
-export const pendingLineFor = (owner: ClientSession, path: string): number | undefined =>
-  stateFor(owner)?.pendingLine(path);
 export function onEditorSessionChanged(owner: ClientSession, listener: () => void): () => void {
   return stateFor(owner)?.subscribeStructure(listener) ?? (() => {});
 }
@@ -555,20 +543,13 @@ export function onHostEditorEdit<T>(
 export function openTabFor(
   owner: ClientSession,
   path: string,
-  opts: {
-    line?: number;
-    column?: number;
-    focus?: boolean;
-    activate?: boolean;
-    preview?: boolean;
-    scratch?: boolean;
-    kind?: TabKind;
-  } = {},
+  opts: OpenTabOptions = {},
 ): ActivateResult {
   return (
     stateFor(owner)?.openTab(path, opts) ?? {
       path,
-      placement: { line: opts.line ?? 1 },
+      placement:
+        opts.fragment === undefined ? { line: opts.line ?? 1 } : { fragment: opts.fragment },
     }
   );
 }

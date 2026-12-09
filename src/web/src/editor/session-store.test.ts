@@ -131,6 +131,16 @@ describe("openTab", () => {
     expect(store.openTabsFor(seeded())[0]?.preview).toBe(true);
   });
 
+  it("restores an unshown tab's target without replaying a background focus request", () => {
+    seed([], null);
+    store.openTabFor(seeded(), "/guide.md", { fragment: "setup", focus: false });
+    expect(store.activateTabFor(seeded(), "/guide.md")?.placement).toEqual({ fragment: "setup" });
+    store.captureViewStateFor(seeded(), "/guide.md", { scroll: 9 });
+    expect(store.activateTabFor(seeded(), "/guide.md")?.placement).toEqual({
+      viewState: { scroll: 9 },
+    });
+  });
+
   it("promotes a preview tab to persistent on a non-preview open", () => {
     seed([{ path: "/p.ts", viewState: null, preview: true }], "/p.ts");
     store.openTabFor(seeded(), "/p.ts");

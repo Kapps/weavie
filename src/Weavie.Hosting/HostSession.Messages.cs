@@ -109,7 +109,7 @@ public sealed partial class HostSession {
 			"reveal", MessageActivity.ActionFailed("Revealing a file"), WireJson.Default.RevealFileMessage,
 			(message, ct) => FileOpener.OpenAsync(
 				message.Path,
-				message.Line,
+				new FileOpenTarget(message.Line, message.Fragment),
 				message.Preview,
 				rendered: false,
 				scratch: false,
@@ -376,7 +376,7 @@ public sealed partial class HostSession {
 
 	internal sealed record FileWriteMessage(string Path, string Content);
 
-	internal sealed record RevealFileMessage(string Path, int? Line, bool Preview);
+	internal sealed record RevealFileMessage(string Path, int? Line, bool Preview, string? Fragment);
 
 	internal sealed record DiffResolutionMessage(string Id, bool Kept, string? FinalContents);
 

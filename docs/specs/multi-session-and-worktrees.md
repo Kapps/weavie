@@ -38,8 +38,9 @@ A workspace opens with one ordinary session on its home folder, the checkout the
 usually the current branch (`main` in a typical new repository).
 
 This session has no routing privilege. Weavie does not own that directory, so deleting the session drops it and
-leaves the folder untouched. It stays deleted across restarts until Open Home Folder Session
-(`weavie.session.openHome`) opens it again.
+leaves the folder untouched. It stays deleted across restarts until it is opened again: by Open Home Folder
+Session (`weavie.session.openHome`), or by picking the folder under "Open a branch or folder" on the Sessions
+surface, which lists the repository's own folder ahead of its branches.
 
 Managed sessions are backed by git worktrees:
 

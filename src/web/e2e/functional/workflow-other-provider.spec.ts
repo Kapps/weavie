@@ -1,28 +1,14 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { createAcpSession } from "../harness/acp-session";
 import { test as base, expect } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
-import { fakeAcpProgram } from "../harness/test-programs";
-import { answerWorkflow, workflowTool, writeWorkflowSource } from "../harness/workflows";
+import {
+  answerWorkflow,
+  reviewerAcp,
+  workflowTool,
+  writeWorkflowSource,
+} from "../harness/workflows";
 
-// A second installed agent for a stage to run on, beside the session's own.
-const test = base.extend({
-  workspaceSeed: {
-    async run(_workspace, { home }) {
-      const path = join(home, ".weavie", "acp", "custom.json");
-      const registry = JSON.parse(await readFile(path, "utf8"));
-      registry.agents.push({
-        id: "reviewer-acp",
-        name: "Reviewer ACP",
-        command: fakeAcpProgram.command,
-        args: [...fakeAcpProgram.args],
-        env: {},
-      });
-      await writeFile(path, JSON.stringify(registry));
-    },
-  },
-});
+const test = base.extend({ workspaceSeed: reviewerAcp });
 
 test.use({ foldWorkflowStages: false });
 

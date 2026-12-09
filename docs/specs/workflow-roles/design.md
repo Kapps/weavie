@@ -10,10 +10,15 @@ Implements [brief.md](brief.md). Extends [workflow-agent-selection.md](../workfl
 - A workflow step can say `role: planner` instead of naming a model. You decide once, per provider, which model
   fills each role; every workflow that names the role then uses it.
 - You fill a role by asking your agent ("make Fable my planner", "what are my roles"). A role is user-wide.
-- In the new-session composer, a workflow that names a role you haven't filled for the chosen provider shows one
-  row per such role under a "Roles for <workflow>" heading: the agent's own Model, Effort, and Fast mode pickers, on
-  the bar the getting-started dialog uses. With inference on, each model is prefilled when the decision model
-  is confident. Start saves the picks. A workflow whose roles are all filled shows nothing new.
+- In the new-session composer, a workflow that names roles shows one row per role under a "Roles for <workflow>"
+  heading. A role you haven't filled for the chosen provider shows the agent's own Agent, Model, Effort, and Fast
+  mode pickers, on the bar the getting-started dialog uses; with inference on, its model is prefilled when the
+  decision model is confident. A filled role is one line naming its saved agent, which opens to the same pickers.
+  Start saves the roles that needed an agent and the ones you changed.
+- The Agent picker moves a role to another provider's agent, where its fresh stages run with no card (see
+  [a stage on another provider](../workflow-agent-selection.md#a-stage-on-another-provider)). It lists the
+  session's provider and each one that can run a stage for it. A role whose stages can't run elsewhere shows the
+  picker disabled, with run start's reason as its tooltip.
 - A workflow the chosen provider can't run appears under *Unavailable* with the reason. `spec-driven` now uses
   `planner` and `builder`, so it is unavailable in terminal Claude sessions.
 - Nothing is substituted: a missing role, a model that has gone, or a provider that can't choose a model refuses
@@ -29,7 +34,7 @@ Implements [brief.md](brief.md). Extends [workflow-agent-selection.md](../workfl
 | Resolver | Core | the one rule for filled, unfilled, and stale roles, and the refusal wording |
 | `weavie.workflow.setRole`, roles in `listWorkflows` | Core + host | how the agent changes and reads roles |
 | Composer requests | HostCore | provider-aware workflow list, the model list, the role suggestion |
-| Picker rows | web | one row per role that needs a model |
+| Picker rows | web | one row per role: a filled one as its saved agent until opened |
 
 **Open questions (yours to decide)**
 
@@ -50,8 +55,8 @@ flowchart TD
     Pick[Provider or workflow chosen] --> Cat["workflows(sourceId, providerId)"]
     Cat --> Can{Provider can run it?}
     Can -- no --> Unavail[Listed under Unavailable with the reason]
-    Can -- yes --> Need{Roles needing a model?}
-    Need -- none --> Ready[Start available]
+    Can -- yes --> Need{Roles needing an agent?}
+    Need -- none --> Ready["Start available; filled roles read as one line each"]
     Need -- some --> Models["roleControls(providerId, model)"]
     Models --> Rows[One bar of pickers per role]
     Rows --> Sug["suggestRole per unsaved role"]
@@ -133,19 +138,21 @@ and `"roles": ["planner", "builder"]` to each valid workflow.
 ```json
 { "branch": "feat/x", "workflow": "spec-driven", "prompt": "…",
   "agentProviderId": "claude-acp",
-  "roles": { "planner": { "model": "fable", "options": { "effort": "xhigh" } }, "builder": { "model": "opus" } } }
+  "roles": { "planner": { "provider": "claude-acp", "model": "fable", "options": { "effort": "xhigh" } },
+             "reviewer": { "provider": "codex-acp", "model": "gpt-6.2-astra" } } }
 ```
 
 **Composer wire** (host feature `sessionCreation`):
 
 | Request | Payload | Reply |
 | --- | --- | --- |
-| `workflows` (changed) | `{ "sourceId": null, "providerId": "claude-acp" }` | each workflow gains `roles`: `[{ "role": "planner", "problem": null }, { "role": "builder", "problem": "The saved model \"opus-4\" is no longer offered." }]`; `error` also carries why the provider can't run it |
+| `workflows` (changed) | `{ "sourceId": null, "providerId": "claude-acp" }` | each workflow gains `roles`, one per role it asks for: `{ "role", "agent": { "provider", "model", "options", "summary" } \| null, "problem": "The saved model \"opus-4\" is no longer offered." \| null, "immovable": <why no other provider's agent can fill it> \| null }`; the reply gains `providers`, `[{ "id", "name" }]` a role's agent can be on, the session's first; `error` also carries why the provider can't run it |
 | `suggestWorkflow` (changed) | `{ "sourceId": null, "providerId": "claude-acp", "prompt": "…" }` | unchanged |
-| `roleControls` (new) | `{ "providerId": "claude-acp", "model": "opus" }` (`""` for no model yet) | `{ "axes": [<Model>, <Effort>, <Fast mode>], "error": null }`: `AgentControlAxis` records, the shape the pane's and getting-started's pickers use |
+| `roleControls` (new) | `{ "providerId": "claude-acp", "model": "opus" }` (`""` for no model yet); the provider is the row's own | `{ "axes": [<Model>, <Effort>, <Fast mode>], "error": null }`: `AgentControlAxis` records, the shape the pane's and getting-started's pickers use |
 | `suggestRole` (new) | `{ "sourceId": null, "providerId": "claude-acp", "workflow": "spec-driven", "role": "planner" }` | `{ "applies": true, "model": "fable", "error": null }` |
 
-`roles` lists only the roles that need a model. `roleControls` stays pending while the provider's models are being
+`immovable` is what run start would refuse with the role on another provider (`WorkflowRoleResolver.Immovable`
+asks `WorkflowAgentControls.Refusal`), so the composer restates no rule. `roleControls` stays pending while the provider's models are being
 probed, so "loading" is the pending request. Each option id is the provider's own; `""` on Effort or Fast mode is
 "Default (<what the model runs with>)" and saves nothing for that option.
 
@@ -266,9 +273,10 @@ Read(definition), for one session provider:
   offered = entry is Ready ? entry.Models : null            // null: unknown right now
   for role in definition.Roles:
     saved = roles.Find(provider.Id, role)
-    saved is null                                            → gap(role, null)
-    saved.Provider == provider.Id and offered is not null
-        and saved.Model not in offered                       → gap(role, saved.Model)
+    saved is null                                            → gap(role, null, null)
+    saved is on another provider that can't run a stage      → gap(role, saved, "<provider> can't run it: <why>")
+    saved.Provider's models are known
+        and saved.Model is not among them                    → gap(role, saved, Stale(saved.Model))
     otherwise                                                → agent { Name = role, …saved }
   Refusal = WorkflowAgentControls.Refusal(definition, agents, provider, axes: null)
             ?? (gaps.Any and (entry is null or offered is empty) ? NoModelChoice : null)
@@ -281,8 +289,8 @@ Resolve(definition):                                         // the engine seam;
 Picking(picks).Resolve(definition):                          // a composer start's picks; saves nothing
   a pick for a role the definition doesn't ask for           → throw WorkflowException
   the provider's own refusal (terminal, no model choice)     → throw, so a pick never masks it
-  picks while the models aren't known, or of a model not offered → throw
-  each pick as { provider.Id, model, options } over the saved roles; an unfilled role → throw
+  picks while the models aren't known, or of a model its provider doesn't offer → throw
+  each pick as { provider, model, options } over the saved roles; an unfilled role → throw
 
 Picking(picks).Save():                                       // only after Resolve succeeded
   roles.Set(provider.Id, every pick)                         // one write
@@ -298,7 +306,7 @@ controls, exactly as for a pinned agent.
 WorkflowStartOptions.From(catalog, defaultId, resolver), for each entry offered for a prompt:
   broken    → Problem = entry.Error
   otherwise → r = resolver.Read(definition); Problem = r.Refusal
-              roles = Problem is null ? r.Unfilled.map(g => (g.Role, g.MissingModel is null ? null : Stale(g))) : []
+              roles = Problem is null ? every role: its filled or gap agent, the gap's Problem, Immovable : []
 Startable = entries with no Problem                          // all the workflow suggestion sees
 a default with a Problem → DefaultProblem = The default workflow "x" can't run here: <reason>
 ```
@@ -342,20 +350,25 @@ NewSessionAsync, before any worktree exists:
 
 | Event | Rule |
 | --- | --- |
-| target, workflow, or its needed roles change | abort everything; rebuild empty rows; with no rows the field is ready; otherwise ask for the pickers with no model |
+| target, workflow, its roles, or the providers change | abort everything; rebuild the rows: a filled role closed on its saved agent, the rest open and empty; ask for each open row's provider's pickers with no model |
+| a filled role is opened | its pickers are asked for with its saved model and shown with its saved options; nothing is saved until it is changed |
+| the Agent picker is changed | the row's model and options are dropped and the new provider's models are asked for; Start waits for a model |
 | models pending | each row shows the bar's placeholder; Start waits |
-| models failed | the group shows `Couldn't list models: <error>`; Start waits; showing the same pair again asks again |
+| models failed | the row says `Couldn't list models: <error>` and keeps its Agent picker, so the role can move to a provider that answers; Start waits; showing the same pair again asks again |
 | models ready | each row shows its Model picker; one `suggestRole` per row with nothing saved, which reads `Suggesting…` |
 | a model is picked or suggested | the row's options are dropped and the pickers are asked for with that model, once per model unless the ask failed; meanwhile the row is busy and Start waits, then Effort and Fast mode appear |
 | suggestion lands | applied only when the pair is still current, the user hasn't picked that row's model, and the model is on offer |
 | an option is picked | saved on the row; picking Default removes it |
 | the options can't be asked for | the model stays picked and the row says `Couldn't get the options: <error>` |
-| `capture()` at Start | returns role → `{ model, options }` and discards suggestions in flight |
-| after a successful Start | the field re-reads the catalog, so saved roles stop showing |
+| `capture()` at Start | returns role → `{ provider, model, options }` for each role that needed an agent or was changed, and discards suggestions in flight |
+| after a successful Start | the field re-reads the catalog, so saved roles read as filled |
 
 The group is titled `Roles for <workflow>` (a `.ui-section-label`), so the rows read as the workflow's and not as
-session fields. Under the title one line says what Start does with them and how to change it: `Start saves these for
-all your <provider> sessions. Ask your agent to change them later.` A model not yet chosen reads `Choose a model` in
+session fields. Under the title one line says what Start does with them: `Start saves changes for all your <provider>
+sessions.` A filled role is the workflow field's own toggle, reading its saved agent (`Astra 6.2 · Codex · effort
+high`, the provider named only when it isn't the session's). The Agent picker is drawn only when there is another
+provider to choose; trying one that is disabled says why under its bar, since a tooltip reaches neither touch nor the
+keyboard. A model not yet chosen reads `Choose a model` in
 the warning colour, a choice still to make and not a value. Each row is the role name beside a `ControlBar`; the problem line is a `<small role="alert">`, as the
 workflow field's is. Each bar owns its one open menu, so opening another role's picker closes it; a segment keeps
 the focus through a pick; and a menu that wouldn't fit to the right of its segment opens from the segment's right
@@ -370,7 +383,8 @@ edge.
 | a pinned agent, or a role saved with another provider's agent, on a stage that isn't `fresh` | same | `Stage "x" runs on role "planner" of provider codex-acp, but this session runs claude-acp; only a stage with context fresh can run on another provider.` |
 | a role needs a model and the provider offers none | same | `Stage "requirements" runs on role "planner", but <Name> offers no model to choose.` |
 | a role has nothing saved (command start) | command failure; no run, no worktree | `Workflow spec-driven can't start: role "planner" has no agent for claude-acp sessions. Ask the user which model and options each of these roles should use; never choose for them. Claude Agent offers fable, opus. Then save each with weavie.workflow.setRole (role, provider "claude-acp", agent) and start the workflow again.` The agent reads this, so it tells it to ask, not to pick. |
-| the saved model is no longer offered (command start) | same | `…role "builder" is saved as model "opus-4", which Claude Agent no longer offers. Ask the user…` |
+| the saved model is no longer offered (command start) | same | `…role "builder": The saved model "opus-4" is no longer offered. Ask the user…` |
+| a role's saved provider can't run a stage any more | same; by the role's picker in the composer | `Codex can't run it: <why>`, or `Its agent codex-acp is no longer installed.` once it is removed |
 | same, in the composer | by the role's picker | `The saved model "opus-4" is no longer offered.` |
 | a model, option, or value the live session doesn't advertise | command failure, or the run pauses at step open | unchanged |
 | a reloaded run has no agent for a role | paused run | `Run r-… has no agent saved for role "planner"; cancel it and start it again.` |

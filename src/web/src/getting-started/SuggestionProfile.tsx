@@ -42,6 +42,7 @@ export function SuggestionProfile(props: { disabled: boolean; run: SetupRun }): 
         placeholders={["Agent", "Model", "Effort"]}
         disabled={props.disabled}
         busy={loading()}
+        locked={{}}
         menuClass="gs-menu"
         onPick={pick}
       />

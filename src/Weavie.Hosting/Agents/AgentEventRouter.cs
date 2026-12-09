@@ -45,6 +45,6 @@ public sealed class AgentEventRouter : IAgentEventSink {
 		var locations = _changes.EditLocationsFor(shared);
 		return locations.Count == 0
 			? AgentEventFeedback.None
-			: new AgentEventFeedback { Messages = locations };
+			: new AgentEventFeedback { EditLocations = locations };
 	}
 }

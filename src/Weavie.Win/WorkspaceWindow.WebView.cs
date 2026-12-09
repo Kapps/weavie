@@ -60,7 +60,9 @@ internal sealed partial class WorkspaceWindow : IWebSurface {
 #else
 		core.Settings.AreDevToolsEnabled = _app.Services.Settings.RequireBool(DeveloperSettings.WebInspector);
 #endif
+		WebViewZoom.Attach(_webView, _app.Services.Settings);
 		core.Settings.IsStatusBarEnabled = false;
+		_core.AttachPageZoom(this);
 		// Let the web title bar declare its draggable caption via CSS `app-region: drag`; WebView2 then handles
 		// dragging, double-click-maximize, and the right-click system menu for the frameless window.
 		core.Settings.IsNonClientRegionSupportEnabled = true;
@@ -114,6 +116,8 @@ internal sealed partial class WorkspaceWindow : IWebSurface {
 
 	// IWebSurface — the native WebView2 ops the shared bring-up drives. Each marshals onto the UI thread (WebView2
 	// calls are UI-thread-affine), so the shared flow in Weavie.Hosting.Web stays thread-agnostic.
+	void IWebSurface.SetPageZoom(double factor) => _webView.ZoomFactor = factor;
+
 	Task IWebSurface.LoadAsync(string url, string startupScript) =>
 		_bridge.Security.LoadAsync(url, startupScript, "this.chrome.webview.postMessage.bind(this.chrome.webview)",
 			InjectStartupScriptAsync, url => _dispatcher.Post(() => _webView.CoreWebView2?.Navigate(url)));

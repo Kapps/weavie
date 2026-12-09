@@ -110,7 +110,7 @@ export function openLspChannel(
       try {
         feature.publish("stop", { channel });
       } catch {
-        // The owning session already closed, which also stopped its language servers.
+        // The session closed or its link dropped; either way the host already stopped its language servers.
       }
       reader.close();
     },

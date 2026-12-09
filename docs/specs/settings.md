@@ -398,6 +398,13 @@ session.
 should not appear in `listSettings`: `WEAVIE_PTY_LOG`, `WEAVIE_AUTOBENCH`, `WEAVIE_FPSPROBE`,
 `WEAVIE_SHOT_*`, `WEAVIE_DEBUG_INPUT`.
 
+### Window zoom
+
+Cmd/Ctrl +, −, and 0 zoom the whole workspace in, out, and back to 100%. Native windows use their WebView’s
+page zoom and share the device setting `window.zoomPercent` (25–500, default 100). The welcome screen
+uses the same level. Browser tabs use the browser’s page zoom. Editor, terminal, and interface font settings
+define the typography at 100%.
+
 ### Typography (fonts)
 
 Implemented in `Weavie.Core/Configuration/FontSettings.cs` (registered from `CoreSettings`). Both

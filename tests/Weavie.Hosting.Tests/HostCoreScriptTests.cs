@@ -257,6 +257,31 @@ public sealed class HostCoreScriptTests {
 	}
 
 	[Fact]
+	public async Task AnAlreadyDispatchedHistoryChangeCannotRecreateADeletedSessionsScripts() {
+		await using var host = await TestHost.StartAsync();
+		var dispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		using var resume = new ManualResetEventSlim();
+		using var subscriber = host.Settings.Subscribe(ScriptSettings.KeptRuns, _ => {
+			dispatched.TrySetResult();
+			resume.Wait();
+		});
+		var session = await StartAsync(host, "late-retention");
+		await ArmAsync(session, "poll", "exit 0", null);
+		string saved = SavedPath(session.WorkspaceRoot);
+		var setting = Task.Run(() => host.Settings.Set(ScriptSettings.KeptRuns, JsonSerializer.SerializeToElement(2)));
+		try {
+			await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(10));
+			Assert.True((await host.InvokeCommandAsync(host.WorkspaceSession.SlotId, SessionCommands.DeleteSession,
+				new { id = session.SlotId, force = true }, CancellationToken.None)).Ok);
+			Assert.False(File.Exists(saved));
+		} finally {
+			resume.Set();
+			await setting;
+		}
+		Assert.False(File.Exists(saved));
+	}
+
+	[Fact]
 	public async Task ChangingTheHistoryLimitUpdatesEndedScriptsWithoutAnotherTick() {
 		await using var host = await TestHost.StartAsync();
 		var session = await StartAsync(host, "retention");

@@ -9,7 +9,7 @@ namespace Weavie.Core.FileSystem;
 internal static partial class WorkspaceRegularFile {
 	private static readonly UTF8Encoding PathEncoding = new(false, throwOnInvalidBytes: true);
 
-	public static byte[] ReadAllBytes(string root, string path) {
+	public static ReadOnlyMemory<byte>? ReadTextBytes(string root, string path) {
 		string absolute = Path.GetFullPath(path, root);
 		using var handle = OperatingSystem.IsWindows()
 			? File.OpenHandle(absolute, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)
@@ -17,11 +17,7 @@ internal static partial class WorkspaceRegularFile {
 		RequireRegularFileInside(root, path, handle);
 
 		using var stream = new FileStream(handle, FileAccess.Read);
-		long length = stream.Length;
-		if (length > Array.MaxLength) throw new IOException($"'{path}' is too large to capture.");
-		byte[] bytes = new byte[length];
-		stream.ReadExactly(bytes);
-		return bytes;
+		return TextFileReader.ReadTextBytes(stream);
 	}
 
 	internal static void RequireRegularFileInside(string root, string path, SafeFileHandle handle) {

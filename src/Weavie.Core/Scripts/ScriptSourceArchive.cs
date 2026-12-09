@@ -17,14 +17,12 @@ public sealed class ScriptSourceArchive(string worktree, string folder) : IScrip
 	/// <inheritdoc/>
 	public ScriptCapture Capture(string path) {
 		try {
-			byte[] bytes = WorkspaceRegularFile.ReadAllBytes(worktree, path);
-			string version = Convert.ToHexStringLower(SHA256.HashData(bytes));
+			if (WorkspaceRegularFile.ReadTextBytes(worktree, path) is not { } bytes) return new(null, $"'{path}' isn't a text file.");
+			string version = Convert.ToHexStringLower(SHA256.HashData(bytes.Span));
 			string blob = Blob(version);
 			if (!File.Exists(blob)) {
-				using var stream = new MemoryStream(bytes, writable: false);
-				if (!TextFileReader.TryRead(stream, out _)) return new(null, $"'{path}' isn't a text file.");
 				SecureFile.CreateDirectory(folder);
-				LocalFileSystem.WriteAtomic(blob, temporary => SecureFile.WriteAllBytes(temporary, bytes));
+				LocalFileSystem.WriteAtomic(blob, temporary => SecureFile.WriteAllBytes(temporary, bytes.Span));
 			}
 			Stored.Add(version);
 			return new(version, null);

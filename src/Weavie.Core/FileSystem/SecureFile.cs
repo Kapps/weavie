@@ -22,7 +22,7 @@ public static class SecureFile {
 	}
 
 	/// <summary>Writes <paramref name="bytes"/> to <paramref name="path"/> owner-only on POSIX.</summary>
-	public static void WriteAllBytes(string path, byte[] bytes) {
+	public static void WriteAllBytes(string path, ReadOnlySpan<byte> bytes) {
 		if (OperatingSystem.IsWindows()) {
 			File.WriteAllBytes(path, bytes);
 			return;

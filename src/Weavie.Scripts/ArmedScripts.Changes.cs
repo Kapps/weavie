@@ -87,17 +87,18 @@ public sealed partial class ArmedScripts {
 	}
 
 	// Applies a change under the gate and saves it; a failed save is shown to the user, never thrown into a run.
-	private void Commit(Func<ArmedScriptsDocument, ArmedScriptsDocument> change) {
+	private void Commit(Func<ArmedScriptsDocument, ArmedScriptsDocument?> change) {
 		if (TryCommit(change) is { } failure) _host.Notify(failure);
 	}
 
-	// A dropped script's copy is deleted once the drop is saved, so a failed save leaves a reload its copy.
-	private string? TryCommit(Func<ArmedScriptsDocument, ArmedScriptsDocument> change) {
+	// A null change skips persistence and publication. Dropped copies are deleted only after a successful save.
+	private string? TryCommit(Func<ArmedScriptsDocument, ArmedScriptsDocument?> change) {
 		string? failure = null;
 		List<ArmedScript> dropped = [];
 		lock (_gate) {
 			var before = _document;
-			_document = Prune(change(_document));
+			if (change(before) is not { } changed) return null;
+			_document = Prune(changed);
 			try {
 				_environment.Store.Save(_document);
 				var kept = _document.Scripts.Select(script => script.Id).ToHashSet(StringComparer.Ordinal);
@@ -127,7 +128,7 @@ public sealed partial class ArmedScripts {
 	}
 
 	/// <summary>Applies the current history limit to all saved scripts and their archived sources.</summary>
-	public void ApplyRetention() => Commit(document => document);
+	public void ApplyRetention() => Commit(document => _disposed ? null : document);
 
 	private ArmedScriptsDocument Prune(ArmedScriptsDocument document) {
 		int limit = KeptRuns;

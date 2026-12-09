@@ -101,7 +101,7 @@ public sealed class ScriptSourceTests {
 		File.Delete(source);
 		File.WriteAllText(source, "workspace");
 		Assert.Throws<IOException>(() => WorkspaceRegularFile.RequireRegularFileInside(root.Path, source, opened));
-		Assert.Equal("workspace"u8.ToArray(), WorkspaceRegularFile.ReadAllBytes(root.Path, source));
+		Assert.Equal("workspace"u8.ToArray(), WorkspaceRegularFile.ReadTextBytes(root.Path, source)!.Value.ToArray());
 	}
 
 	[Fact]
@@ -109,7 +109,8 @@ public sealed class ScriptSourceTests {
 		using var root = new TempDirectory("weavie-script-encoding");
 		string folder = root.Combine("script-sources");
 		var archive = new ScriptSourceArchive(root.Path, folder);
-		const string path = "watch.py", text = "print('ready')";
+		const string path = "watch.py";
+		string text = new string(' ', 4095) + "🌍";
 		foreach (var encoding in new Encoding[] { new UTF8Encoding(false), Encoding.UTF8, Encoding.Unicode }) {
 			byte[] bytes = [.. encoding.GetPreamble(), .. encoding.GetBytes(text)];
 			File.WriteAllBytes(root.Combine(path), bytes);
@@ -127,6 +128,26 @@ public sealed class ScriptSourceTests {
 		File.WriteAllBytes(root.Combine(path), [0, 1, 0, 2]);
 		Assert.Null(archive.Capture(path).Version);
 		Assert.Equal(3, Directory.GetFiles(folder).Length);
+	}
+
+	[Fact]
+	public void RejectingABinaryLauncherDoesNotAllocateItsFullLength() {
+		using var root = new TempDirectory("weavie-script-binary");
+		string folder = root.Combine("script-sources");
+		var archive = new ScriptSourceArchive(root.Path, folder);
+		const int length = 8 * 1024 * 1024;
+		using (var file = File.Create(root.Combine("tool"))) {
+			file.Write([0x7f, (byte)'E', (byte)'L', (byte)'F', 0]);
+			file.SetLength(length);
+		}
+		long before = GC.GetAllocatedBytesForCurrentThread();
+		var capture = archive.Capture("tool");
+		long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+		Assert.Null(capture.Version);
+		Assert.Contains("text file", capture.Error, StringComparison.Ordinal);
+		Assert.False(Directory.Exists(folder));
+		Assert.True(allocated < length / 4, $"Rejecting a binary header allocated {allocated:N0} bytes.");
 	}
 
 	[Fact]

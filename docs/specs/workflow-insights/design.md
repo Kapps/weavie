@@ -81,7 +81,7 @@ For **Tools active**, union observed in-progress intervals clipped to the visit.
 
 Restore accounting before publishing the session’s initial snapshot. Reconcile outstanding attempts only from common replay or receipt mechanisms that supply a matching stable identity. Never rerun inference to reconstruct usage. Without a recoverable report, mark an interrupted attempt unresolved. A late report updates the original visit even after run completion. A display rewind may remove the originating message while its usage remains part of session consumption.
 
-HostCore sends the current accounting revision on connection and on change. An open preview reads its session or visit from that endpoint. The read returns only the selected breakdown, and the preview discards superseded replies. The account caches its projection until a fact changes. Keep elapsed-time ticks local to visible live rows. Updating a count should neither rebuild the transcript nor move its reader.
+Opening a preview reads the current session or visit from its endpoint, including immediately after reconnection. HostCore publishes the accounting revision when a fact changes. The read returns only the selected breakdown, and the preview discards superseded replies. The account caches its projection until a fact changes. Keep elapsed-time ticks local to visible live rows. Updating a count should neither rebuild the transcript nor move its reader.
 
 ## Implementation order
 

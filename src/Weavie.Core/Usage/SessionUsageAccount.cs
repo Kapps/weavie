@@ -62,9 +62,6 @@ public sealed partial class SessionUsageAccount : IModelAccount {
 	/// <summary>A committed revision to publish on this session's endpoint.</summary>
 	public event Action<long>? Changed;
 
-	/// <summary>The most recent committed revision of this account.</summary>
-	public long Revision { get { lock (_gate) return _revision; } }
-
 	/// <summary>The current projection, including persisted work.</summary>
 	[AllowNull]
 	public UsageProjection Snapshot {

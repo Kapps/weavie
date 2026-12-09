@@ -53,7 +53,7 @@ interface UsageInspection {
 
 const accounts = createSessionOwnedResource(
   (session) => {
-    const [read, write] = createSignal<number | null>(null);
+    const [read, write] = createSignal(0);
     const stop = session.feature("agent").on<number>("spend", write);
     return [read, stop] as const;
   },

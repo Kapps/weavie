@@ -105,9 +105,10 @@ entry file at arm time and beside each retained run. **Changed since armed** com
 arm-time version. Opening a run shows its literal output, exit code, calls and wakes alongside the captured source.
 
 Weavie reads the named workspace file at arm time and immediately before launch. The original command runs from
-the worktree. The archive stores each distinct text once, referenced by its content hash. The baseline lives with
-the script record and other versions live while a retained run references them. A missing or unreadable file is
-shown as **Source unavailable** for that capture. The shell still reports its own result.
+the worktree. The archive keeps one copy of each distinct version, including the original encoding and any byte-order mark.
+Lowering `scripts.keptRuns` trims history for running and ended scripts. Each baseline stays with its script. Other
+versions stay while a retained run references them. An unreadable, missing or non-regular file shows **Source unavailable**
+for that capture. The shell still reports its own result.
 
 Recognition covers literal paths invoked directly or as the file operand of a supported interpreter. Shell
 pipelines, computed paths, interpreter modules and imports have no inferred entry file.

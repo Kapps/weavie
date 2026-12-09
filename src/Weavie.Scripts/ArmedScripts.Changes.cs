@@ -32,7 +32,7 @@ public sealed partial class ArmedScripts {
 			if (script.State != ScriptState.Armed) return script;
 			if (script.Source is { } source) run = run with { Source = _environment.Sources.Capture(source.Path) };
 			armed = true;
-			return script with { State = ScriptState.Running, NextRun = next, Runs = [.. script.Runs.TakeLast(KeptRuns - 1), run] };
+			return script with { State = ScriptState.Running, NextRun = next, Runs = [.. script.Runs, run] };
 		});
 		return armed;
 	}
@@ -126,10 +126,17 @@ public sealed partial class ArmedScripts {
 		}
 	}
 
+	/// <summary>Applies the current history limit to all saved scripts and their archived sources.</summary>
+	public void ApplyRetention() => Commit(document => document);
+
 	private ArmedScriptsDocument Prune(ArmedScriptsDocument document) {
+		int limit = KeptRuns;
 		var ended = document.Scripts.Where(script => !script.Live).ToList();
-		if (ended.Count <= KeptRuns) return document;
-		var dropped = ended.Take(ended.Count - KeptRuns).ToHashSet();
-		return document with { Scripts = [.. document.Scripts.Where(script => !dropped.Contains(script))] };
+		if (ended.Count <= limit && document.Scripts.All(script => script.Runs.Count <= limit)) return document;
+		var dropped = ended.SkipLast(limit).Select(script => script.Id).ToHashSet(StringComparer.Ordinal);
+		return document with {
+			Scripts = [.. document.Scripts.Where(script => !dropped.Contains(script.Id)).Select(script =>
+				script.Runs.Count <= limit ? script : script with { Runs = [.. script.Runs.TakeLast(limit)] })],
+		};
 	}
 }

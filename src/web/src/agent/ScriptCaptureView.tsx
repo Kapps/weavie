@@ -19,7 +19,7 @@ export function ScriptCaptureView(props: {
   const source = () => (armed() ? props.detail.source?.armed : run()?.record.source);
   return (
     <section class="agent-task-tool">
-      <ScriptLink label="Back to script" open={props.back}>
+      <ScriptLink label="Back to script" open={props.back} focusOnMount>
         Back to script
       </ScriptLink>
       <div class="script-section-head">

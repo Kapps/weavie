@@ -49,7 +49,7 @@ internal sealed class ScriptFixture : IAsyncDisposable {
 	public ScriptLibrary Library => new(DiskScriptLibraryFiles.Instance, _dir.Combine("personal-scripts"), WeaviePaths.RepositoryScriptsDir(_dir.Path));
 
 	public ScriptEnvironment Environment(IScriptProcess process, TimeProvider time) => new() {
-		Sources = new ScriptSourceArchive(new LocalFileSystem(), _dir.Path, _dir.Combine("workspace", "script-sources")),
+		Sources = new ScriptSourceArchive(_dir.Path, _dir.Combine("workspace", "script-sources")),
 		Store = new ArmedScriptStore(new LocalFileSystem(), StorePath),
 		Credentials = new RegistryScriptCredentials(Registry, NoStructuredAgentBlocks.Instance),
 		Process = process,

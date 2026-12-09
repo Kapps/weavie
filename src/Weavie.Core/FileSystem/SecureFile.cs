@@ -13,8 +13,10 @@ public static class SecureFile {
 
 	/// <summary>Creates <paramref name="directory"/> (and parents), restricting it to the owner on POSIX.</summary>
 	public static void CreateDirectory(string directory) {
-		Directory.CreateDirectory(directory);
-		if (!OperatingSystem.IsWindows()) {
+		if (OperatingSystem.IsWindows()) {
+			Directory.CreateDirectory(directory);
+		} else {
+			Directory.CreateDirectory(directory, OwnerDir);
 			File.SetUnixFileMode(directory, OwnerDir);
 		}
 	}

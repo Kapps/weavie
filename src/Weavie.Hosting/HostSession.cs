@@ -267,6 +267,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 				settings,
 			services.PtyLauncher);
 		Scripts = CreateScripts(scriptPort, services, registry, workspaceRoot, scriptLibrary);
+		_scriptHistorySetting = settings.Subscribe(ScriptSettings.KeptRuns, _ => Scripts.ApplyRetention());
 		Agent.PlansChanged += plans => UpdateAgentPlans(plans, settings.RequireBool(AgentSettings.PlanReviewAutoOpen));
 		Claude = Agent.Terminal;
 		// When the agent flips into an auto-apply mode (e.g. Shift+Tab to acceptEdits, clearing a pending openDiff in

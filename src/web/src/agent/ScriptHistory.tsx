@@ -8,27 +8,32 @@ import "./script-history.css";
 export function ScriptLink(props: {
   label: string;
   children: JSX.Element;
-  open(): void;
+  open(button: HTMLButtonElement): void;
+  focusOnMount?: boolean;
 }): JSX.Element {
   return (
     <button
+      ref={(button) => {
+        if (props.focusOnMount) queueMicrotask(() => button.focus());
+      }}
       type="button"
       class="ui-button script-history-link"
       aria-label={props.label}
       title={props.label + liveKeyHint(CommandIds.openScript)}
-      onClick={props.open}
+      onClick={(event) => props.open(event.currentTarget)}
     >
       {props.children}
     </button>
   );
 }
 
-export const runTime = (ms: number): string => new Date(ms).toLocaleString();
+export const runTime = (ms: number): string =>
+  `${new Date(ms).toISOString().slice(0, 19).replace("T", " ")} UTC`;
 
 export function ScriptHistory(props: {
   detail: ScriptDetail;
   runs: ScriptRunView[];
-  open(capture: string): void;
+  open(capture: string, button: HTMLButtonElement): void;
 }): JSX.Element {
   const source = () => props.detail.source;
   const filename = () => source()?.path.split("/").at(-1);
@@ -57,12 +62,13 @@ export function ScriptHistory(props: {
               {(started, index) => {
                 const run = () => props.runs[index()]!;
                 const capture = () => run().record.source;
-                const open = () => props.open(new Date(started).toISOString());
+                const iso = new Date(started).toISOString();
+                const open = (button: HTMLButtonElement) => props.open(iso, button);
                 return (
                   <tr data-script-run={run().outcome}>
                     <td>
                       <ScriptLink label={`Open run at ${runTime(started)}`} open={open}>
-                        {runTime(started)}
+                        <time datetime={iso}>{runTime(started)}</time>
                       </ScriptLink>
                     </td>
                     <td>{run().record.exitCode ?? run().outcome}</td>

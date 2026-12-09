@@ -56,7 +56,7 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	public event Action? Changed;
 
 	/// <summary>How many of each script's most recent runs, and of the most recent ended scripts, are kept.</summary>
-	public int KeptRuns => (int)Math.Max(1, _environment.KeptRuns());
+	public int KeptRuns => int.CreateSaturating(Math.Max(1, _environment.KeptRuns()));
 
 	/// <inheritdoc/>
 	public ScriptLibrary Library => _environment.Library;
@@ -76,7 +76,7 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 			foreach (var script in _document.Scripts.Where(script => script.Live)) StartLocked(script, script.NextRun ?? _environment.Time.GetUtcNow());
 			wakes = _document.PendingWakes;
 		}
-		Commit(document => document);
+		ApplyRetention();
 		foreach (var wake in wakes) _host.QueueWake(wake);
 	}
 

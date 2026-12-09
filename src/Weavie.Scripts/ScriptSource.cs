@@ -1,6 +1,6 @@
 namespace Weavie.Scripts;
 
-/// <summary>The archived text revision at one point in time, or the reason it could not be captured.</summary>
+/// <summary>The hash of the archived entry-file bytes, or the reason it could not be captured.</summary>
 public sealed record ScriptCapture(string? Version, string? Error);
 
 /// <summary>The workspace entry file named by a direct launcher and the capture made when it was armed.</summary>

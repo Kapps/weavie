@@ -18,6 +18,8 @@ public sealed partial class HostSession {
 	private readonly Lock _scriptListGate = new();
 	private Dictionary<string, (ArmedScript Script, long Revision)> _publishedScripts = [];
 	private int _scriptListQueued;
+	private readonly IDisposable _scriptHistorySetting;
+	private int _publishedKeptRuns;
 
 	/// <summary>The session's armed scripts.</summary>
 	internal ArmedScripts Scripts { get; }
@@ -41,7 +43,7 @@ public sealed partial class HostSession {
 		var workspace = WorkspaceId.ForPath(workspaceRoot);
 		var files = new LocalFileSystem();
 		var scripts = new ArmedScripts(new ScriptEnvironment {
-			Sources = new ScriptSourceArchive(files, workspaceRoot, WeaviePaths.WorkspaceScriptSourcesDir(workspace)),
+			Sources = new ScriptSourceArchive(workspaceRoot, WeaviePaths.WorkspaceScriptSourcesDir(workspace)),
 			Store = new ArmedScriptStore(files, WeaviePaths.WorkspaceArmedScriptsFile(workspace)),
 			Credentials = new RegistryScriptCredentials(registry, Agent.Session as IStructuredAgentBlocks ?? NoStructuredAgentBlocks.Instance),
 			Process = services.ScriptProcess(WeaviePaths.WorkspaceDir(workspace)),
@@ -75,14 +77,16 @@ public sealed partial class HostSession {
 			Volatile.Write(ref _scriptListQueued, 0);
 			lock (_scriptListGate) {
 				var scripts = Scripts.Snapshot();
+				int limit = Scripts.KeptRuns;
 				State.SetVersioned("scripts", "list", "list", WireJson.Default.ScriptListMessage, revision => {
 					Dictionary<string, (ArmedScript, long)> published = [];
 					var items = scripts.Select(script => {
-						long changed = _publishedScripts.TryGetValue(script.Id, out var known) && ReferenceEquals(known.Script, script) ? known.Revision : revision;
+						long changed = _publishedKeptRuns == limit && _publishedScripts.TryGetValue(script.Id, out var known) && ReferenceEquals(known.Script, script) ? known.Revision : revision;
 						published[script.Id] = (script, changed);
 						return ScriptProtocol.Item(script, changed);
 					}).ToList();
 					_publishedScripts = published;
+					_publishedKeptRuns = limit;
 					return new ScriptListMessage(items);
 				});
 			}
@@ -96,6 +100,7 @@ public sealed partial class HostSession {
 
 	private async Task DisposeScriptsAsync() {
 		try {
+			_scriptHistorySetting.Dispose();
 			await Scripts.DisposeAsync().ConfigureAwait(false);
 		} finally {
 			_scriptWakes.Dispose();

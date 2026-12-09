@@ -95,7 +95,7 @@ public sealed partial class SessionUsageAccount : IModelAccount {
 	private IReadOnlyList<string> ScopeGaps(UsageOwner scope) {
 		var gaps = new List<string>();
 		if (_persistenceError is not null) gaps.Add(_persistenceError);
-		if (scope.Visit != -1 && _attempts.Values.Any(a => a.State != "delegated" &&
+		if (scope.Visit != -1 && _attempts.Values.Any(a => a.State is not ("delegated" or "control") &&
 			(a.Owner.Visit == -1 || scope.Visit > 0 && a.Owner.Visit == 0 && a.Owner.Run == scope.Run)))
 			gaps.Add("Additional work has unresolved ownership");
 		if (_visits.Values.Any(v => v.Run == scope.Run && v.Incomplete && (scope.Visit == 0 || ContainsVisit(v, scope.Visit))))
@@ -109,7 +109,7 @@ public sealed partial class SessionUsageAccount : IModelAccount {
 		return false;
 	}
 
-	private UsageProjection Project() => UsageProjection.Build(_revision, [.. _attempts.Values.Where(a => a.State != "delegated")], Gaps, ScopeGaps, _parents) with { Timings = Timings() };
+	private UsageProjection Project() => UsageProjection.Build(_revision, [.. _attempts.Values.Where(a => a.State is not ("delegated" or "control"))], Gaps, ScopeGaps, _parents) with { Timings = Timings() };
 
 	/// <inheritdoc/>
 	public void Record(ModelAttempt attempt) {

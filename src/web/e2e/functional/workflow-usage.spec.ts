@@ -147,7 +147,9 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
       "true",
     );
     await expectSession("At least 1,375 tokens");
-    await header("handoff").hover();
+    const currentStage = surface.locator(".agent-rail-pinned .agent-rail-name");
+    await expect(currentStage).toHaveText("handoff");
+    await currentStage.hover();
     await expect(headline).toHaveText("At least 125 tokens");
     await expect(preview).toContainText(/reviewer-acp.*beta/);
   });

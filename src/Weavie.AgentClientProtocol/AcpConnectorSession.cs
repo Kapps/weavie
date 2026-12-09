@@ -65,7 +65,7 @@ internal sealed class AcpConnectorSession {
 	}
 
 	/// <summary>Sends <paramref name="text"/> as a prompt and returns the agent's reply text.</summary>
-	public async Task<string> CommandAsync(string text, CancellationToken ct) {
+	public async Task<string> ReadStatusAsync(string text, CancellationToken ct) {
 		lock (_gate) _reply.Clear();
 		await Send(null, text).WaitAsync(ct).ConfigureAwait(false);
 		lock (_gate) return _reply.ToString();
@@ -78,13 +78,24 @@ internal sealed class AcpConnectorSession {
 		lock (_gate) _turn = turn;
 		bool fresh = !_used;
 		_used = true;
-		var prompt = _prompt.SendAsync(Endpoint, new JsonArray(AcpContent.Text(text)), ModelDispatch.Caller,
-			new(_provider, Model, Endpoint.SessionId!, fresh), CancellationToken.None);
-		var settled = prompt.ContinueWith(_ => {
-			lock (_gate) if (_turn == turn) _turn = null;
-		}, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-		Settled = settled;
-		return prompt;
+		var blocks = new JsonArray(AcpContent.Text(text));
+		var source = new ModelSource(_provider, Model, Endpoint.SessionId!, fresh);
+		var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		Settled = settled.Task;
+		return RunAsync();
+
+		async Task<AcpPromptResult> RunAsync() {
+			try {
+				var result = await (turn is null
+					? _prompt.ReadConnectorStatusAsync(Endpoint, blocks, ModelDispatch.Caller, source, CancellationToken.None)
+					: _prompt.SendAsync(Endpoint, blocks, ModelDispatch.Caller, source, CancellationToken.None)).ConfigureAwait(false);
+				if (result.Local) _used = !fresh;
+				return result;
+			} finally {
+				lock (_gate) if (_turn == turn) _turn = null;
+				settled.SetResult();
+			}
+		}
 	}
 
 	private void OnNotification(JsonElement message) {

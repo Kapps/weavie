@@ -12,6 +12,7 @@ internal sealed class AcpPrompt {
 	private readonly string _stream = Guid.NewGuid().ToString("N");
 	private ConnectorCost? _cost;
 	private long _sequence;
+	private long _externalWork;
 	private long _reset;
 	private readonly HashSet<string> _background = [];
 
@@ -33,7 +34,7 @@ internal sealed class AcpPrompt {
 
 	public void ObserveExternalWork() {
 		ModelDispatch? dispatch;
-		lock (_gate) dispatch = _active;
+		lock (_gate) { dispatch = _active; _externalWork++; }
 		dispatch?.Account.Record(new(Guid.NewGuid().ToString("N"), dispatch.Owner, "Tool execution",
 			new("Agent harness", null, "", false), "opaque", null));
 	}
@@ -48,14 +49,22 @@ internal sealed class AcpPrompt {
 		}
 	}
 
-	public Task<AcpPromptResult> SendAsync(IAcpSessionRequests session, JsonArray prompt, ModelDispatch dispatch, ModelSource source, CancellationToken ct) {
+	public Task<AcpPromptResult> SendAsync(IAcpSessionRequests session, JsonArray prompt, ModelDispatch dispatch, ModelSource source, CancellationToken ct) =>
+		SendCoreAsync(session, prompt, dispatch, source, false, ct);
+
+	// The connector dialect's status operation is local. Any model or tool evidence overrides that contract.
+	public Task<AcpPromptResult> ReadConnectorStatusAsync(IAcpSessionRequests session, JsonArray prompt, ModelDispatch dispatch, ModelSource source, CancellationToken ct) =>
+		SendCoreAsync(session, prompt, dispatch, source, true, ct);
+
+	private Task<AcpPromptResult> SendCoreAsync(IAcpSessionRequests session, JsonArray prompt, ModelDispatch dispatch, ModelSource source, bool statusRead, CancellationToken ct) {
 		async Task<AcpPromptResult> Send() {
-			(ConnectorCost? Cost, long Sequence, long Reset) before;
+			(ConnectorCost? Cost, long Sequence, long Reset, long ExternalWork) before;
 			lock (_gate) {
-				before = (_cost, _sequence, _reset);
+				before = (_cost, _sequence, _reset, _externalWork);
 				_active = dispatch;
 			}
 			bool observed = false;
+			bool local = false;
 			try {
 				var response = await session.RequestAsync("session/prompt", new JsonObject { ["prompt"] = prompt }, ct).ConfigureAwait(false);
 				lock (_gate) {
@@ -63,18 +72,21 @@ internal sealed class AcpPrompt {
 					var delta = observed && _background.Count == 0 && _reset == before.Reset && _cost is { } after
 						&& (before.Cost is not null || source.Attributable)
 						? after with { Amount = after.Amount - (before.Cost?.Amount ?? 0) } : null;
-					return new(response, new(AcpUsage.Read(response), delta, source.Model, null));
+					var tokens = AcpUsage.Read(response);
+					local = statusRead && response.GetStringOrNull("stopReason") == "end_turn" && tokens is null
+						&& !observed && _externalWork == before.ExternalWork && _reset == before.Reset;
+					return new(response, new(tokens, delta, source.Model, null), source.Attributable, local);
 				}
 			} finally {
 				// An unpriced or interrupted prompt breaks this chain of attributable differences.
 				lock (_gate) {
 					_active = null;
-					if (!observed) { _cost = null; _reset++; }
+					if (!observed && !local) { _cost = null; _reset++; }
 				}
 			}
 		}
-		return dispatch.SendAsync(source with { Conversation = _stream }, Send, result => result.Report);
+		return dispatch.SendAsync(source with { Conversation = _stream }, Send, result => result.Local ? null : result.Report);
 	}
 }
 
-internal sealed record AcpPromptResult(JsonElement Response, ModelReport Report);
+internal sealed record AcpPromptResult(JsonElement Response, ModelReport Report, bool Attributable, bool Local);

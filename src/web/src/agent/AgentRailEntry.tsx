@@ -81,7 +81,9 @@ export function AgentStageEntry(props: {
 }): JSX.Element {
   const visit = () => props.entry.workflowVisit!;
   const touch = useMediaQuery("(pointer: coarse)");
-  const preview = createUsagePreview(() => [props.session, visit().run, visit().id].join("/"));
+  const preview = createUsagePreview(() =>
+    [props.session.address.incarnation, visit().run, visit().id].join("/"),
+  );
   const inspection = inspectUsage(
     () => props.session,
     preview.visible,

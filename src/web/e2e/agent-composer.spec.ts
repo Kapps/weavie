@@ -383,7 +383,8 @@ test.describe("ACP composer", () => {
     await mountAgent(page);
 
     await test.step("status line reflects all provider axes", async () => {
-      const segments = page.locator(".agent-status-segment");
+      await expect(page.getByRole("button", { name: "Session usage", exact: true })).toBeVisible();
+      const segments = page.locator(".agent-status-axis");
       await expect(segments).toHaveCount(4);
       await expect(segments).toHaveText(["GPT-5.5", "Medium", "Off", "Default"]);
       await expect(segments.nth(0)).toHaveAccessibleName("Model GPT-5.5");

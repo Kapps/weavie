@@ -67,15 +67,15 @@ public sealed record ModelDispatch(IModelAccount Account, UsageOwner Owner, stri
 	}
 
 	/// <summary>Admits work before it is sent and records its evidence even if its caller or visit has since closed.</summary>
-	public Task<T> SendAsync<T>(ModelSource source, Func<Task<T>> send, Func<T, ModelReport> read) =>
+	public Task<T> SendAsync<T>(ModelSource source, Func<Task<T>> send, Func<T, ModelReport?> read) =>
 		ExecuteAsync(source, send, read, static () => false);
 
-	private async Task<T> ExecuteAsync<T>(ModelSource source, Func<Task<T>> send, Func<T, ModelReport> read, Func<bool> delegated) {
+	private async Task<T> ExecuteAsync<T>(ModelSource source, Func<Task<T>> send, Func<T, ModelReport?> read, Func<bool> delegated) {
 		if (Forwarder.Value is { } parent && ReferenceEquals(Account, parent.Account)) parent.Delegated = true;
 		var attempt = new ModelAttempt(Guid.NewGuid().ToString("N"), Owner, Activity, source, "pending", null);
 		Account.Record(attempt);
 		T result;
-		ModelReport report;
+		ModelReport? report;
 		try {
 			result = await send().ConfigureAwait(false);
 			report = read(result);
@@ -83,7 +83,7 @@ public sealed record ModelDispatch(IModelAccount Account, UsageOwner Owner, stri
 			Account.Record(attempt with { State = delegated() ? "delegated" : "unresolved" });
 			throw;
 		}
-		Account.Record(attempt with { State = delegated() ? "delegated" : "settled", Report = delegated() ? null : report });
+		Account.Record(attempt with { State = delegated() ? "delegated" : report is null ? "control" : "settled", Report = delegated() ? null : report });
 		return result;
 	}
 

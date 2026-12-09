@@ -58,7 +58,7 @@ internal sealed class AcpConnectorTurn {
 			throw;
 		}
 		var usage = prompt.Report is { Tokens: not null } or { Cost: not null }
-			? new ConnectorUsage(prompt.Report.Tokens ?? new(), prompt.Report.Cost, _session.Model) : null;
+			? new ConnectorUsage(prompt.Attributable ? prompt.Report.Tokens ?? new() : new(), prompt.Report.Cost, _session.Model) : null;
 		lock (_gate) {
 			_admissionClosed = true;
 			return _result switch {

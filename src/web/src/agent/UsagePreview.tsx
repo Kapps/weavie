@@ -1,4 +1,12 @@
-import { createEffect, createSignal, createUniqueId, type JSX, onCleanup, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  type JSX,
+  onCleanup,
+  Show,
+} from "solid-js";
 import { Portal } from "solid-js/web";
 
 /** The anchor keeps its own action. Hover, focus and touch share a transient, viewport-bound preview. */
@@ -20,8 +28,9 @@ export function createUsagePreview(key: () => unknown) {
     keep();
     setAnchor(event.currentTarget);
   };
+  const identity = createMemo(key);
   createEffect(() => {
-    key();
+    identity();
     close();
   });
   onCleanup(close);

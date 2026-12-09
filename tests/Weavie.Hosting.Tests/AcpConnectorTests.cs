@@ -43,7 +43,8 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		await LoggedAsync("close s2");
 		Assert.Equal(new ConnectorUsage(
 			new InferenceUsage { TotalTokens = 27607, InputTokens = 2, OutputTokens = 73, CachedInputTokens = 27532, CachedWriteTokens = 0 },
-			null, "haiku"), second.Usage);
+			new ConnectorCost(0.0003m, "USD"), "haiku"), first.Usage);
+		Assert.Equal(new ConnectorUsage(new(), null, "haiku"), second.Usage);
 		string[] log = Log();
 		Assert.Contains("open s2 from=s1", log);
 		Assert.Contains("prompt s1 model=haiku effort=low mode=default", log);

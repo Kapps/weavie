@@ -42,8 +42,8 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		Assert.Equal(0, second.OtherContent);
 		await LoggedAsync("close s2");
 		Assert.Equal(new ConnectorUsage(
-			new InferenceUsage { InputTokens = 2, OutputTokens = 73, CachedInputTokens = 27532, CachedWriteTokens = 0 },
-			new ConnectorCost(0.0003m, "USD"), "haiku"), second.Usage);
+			new InferenceUsage { TotalTokens = 27607, InputTokens = 2, OutputTokens = 73, CachedInputTokens = 27532, CachedWriteTokens = 0 },
+			null, "haiku"), second.Usage);
 		string[] log = Log();
 		Assert.Contains("open s2 from=s1", log);
 		Assert.Contains("prompt s1 model=haiku effort=low mode=default", log);
@@ -79,7 +79,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 	public async Task DeadlineDuringAStatusRead_ReportsTheLastObservedConnectorState() {
 		using var limit = new CancellationTokenSource();
 		var request = new ConnectorCallRequest(Echo, default, TimeSpan.FromSeconds(1));
-		var profile = new AcpConnectorProfile("Fake ACP", Profile, ClaudeConnectorDialect.Instance);
+		var profile = new AcpConnectorProfile("fake-acp", "Fake ACP", Profile, ClaudeConnectorDialect.Instance);
 		int reads = 0;
 		Task<IReadOnlyList<ConnectorServer>> Status(CancellationToken ct) {
 			if (++reads == 1) return Task.FromResult<IReadOnlyList<ConnectorServer>>([new("fake", ConnectorState.Connecting, "", "mcp__fake__")]);
@@ -309,7 +309,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		using var arguments = JsonDocument.Parse("{}");
 		// The session is reached only by a running prompt, and this turn never runs one.
 		var turn = new AcpConnectorTurn(null!,
-			new AcpConnectorProfile("Fake ACP", Profile, ClaudeConnectorDialect.Instance),
+			new AcpConnectorProfile("fake-acp", "Fake ACP", Profile, ClaudeConnectorDialect.Instance),
 			new ConnectorCallRequest(Echo, arguments.RootElement.Clone(), TimeSpan.FromSeconds(30)), inBase: false, limit.Token);
 		using var request = JsonDocument.Parse("""
 			{"toolCall":{"toolCallId":"call-1","rawInput":{},"_meta":{"claudeCode":{"toolName":"mcp__fake__echo"}}},

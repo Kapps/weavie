@@ -109,7 +109,7 @@ internal sealed partial class WorkflowTransitions {
 		string summary = kind == WorkflowDecisionKind.If ? "" : run.Summary;
 		return new WorkflowStep(
 			Deciding(run with { Phase = WorkflowPhase.Deciding }, WorkflowVisitState.Deciding),
-			[new WorkflowEffect.Decide(new WorkflowDecisionPlan(
+			[new WorkflowEffect.Decide(Find(run, run.Stage, Kind(definition.Stage(run.Stage)))?.Id ?? 0, new WorkflowDecisionPlan(
 				rendered, [.. choices], new Dictionary<string, string>(outputs),
 				run.Note.Length == 0 ? summary : Join(summary, $"User feedback: {run.Note}"),
 				paths, Files(run), question.Confidence ?? environment.DecisionConfidence()))]);

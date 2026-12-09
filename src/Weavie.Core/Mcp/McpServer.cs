@@ -16,6 +16,7 @@ using Weavie.Core.Review.Hints;
 using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
+using Weavie.Core.Usage;
 using Weavie.Core.Workflows;
 using Weavie.Scripts;
 using Weavie.Workflows;
@@ -31,6 +32,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 	// The WebSocket subprotocol Claude Code offers on both its ws-ide and ws MCP transports.
 	private const string McpSubProtocol = "mcp";
 
+	internal IModelAccount ModelAccount { get; }
 	private readonly IDiffPresenter _presenter;
 	private readonly IReadOnlyList<string> _workspaceFolders;
 	private readonly string _settingsWorkspaceRoot;
@@ -91,6 +93,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 		ArgumentNullException.ThrowIfNull(editor);
 
 		_presenter = presenter;
+		ModelAccount = registry?.ModelAccount ?? ModelDispatch.Workspace.Account;
 		_workspaceFolders = workspaceFolders;
 		_editor = editor;
 		_settingsWorkspaceRoot = registry?.SettingsWorkspaceRoot ?? "";

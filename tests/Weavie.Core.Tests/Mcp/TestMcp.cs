@@ -84,6 +84,7 @@ internal static class TestMcp {
 		var commands = CoreCommands.CreateRegistry();
 		return new() {
 			ExposeIdeTools = false,
+			ModelAccount = Weavie.Core.Usage.ModelDispatch.Workspace.Account,
 			SettingsWorkspaceRoot = settingsWorkspaceRoot,
 			SettingsTools = new SettingsTools(settings, "test-machine"),
 			Device = HomeDevice(settings, "test-device"),

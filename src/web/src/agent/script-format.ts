@@ -54,8 +54,11 @@ export function usageText(usages: ScriptCallUsage[]): string | null {
   const currency = usages[0]!.cost?.currency;
   const priced = usages.every((usage) => usage.cost !== null && usage.cost.currency === currency);
   const cost = Number(sum((usage) => usage.cost?.amount ?? 0).toPrecision(2));
-  const tokens = (label: string, pick: (usage: ScriptCallUsage) => number) =>
-    sum(pick) === 0 ? [] : [`${compactCount(sum(pick))} ${label}`];
+  const tokens = (label: string, pick: (usage: ScriptCallUsage) => number | null) => {
+    if (usages.some((usage) => pick(usage) === null)) return [`${label} unavailable`];
+    const total = sum((usage) => pick(usage)!);
+    return total === 0 ? [] : [`${compactCount(total)} ${label}`];
+  };
   return [
     ...tokens("in", (usage) => usage.inputTokens),
     ...tokens("cached", (usage) => usage.cachedReadTokens),

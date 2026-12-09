@@ -17,6 +17,8 @@ namespace Weavie.Hosting;
 
 /// <summary>The services every session of one workspace shares.</summary>
 internal sealed record SessionServices {
+	public required AcpSessionStore AcpSessions { get; init; }
+
 	public required SettingsStore Settings { get; init; }
 
 	public required LayoutStore Layout { get; init; }

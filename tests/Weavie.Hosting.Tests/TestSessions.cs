@@ -36,6 +36,7 @@ internal static class TestSessions {
 				ShellScrollback = id => dir.Combine($"shell-{id}.json"),
 			},
 			new SessionServices {
+				AcpSessions = new(dir.Combine("acp.sqlite")),
 				Settings = settings,
 				Layout = new LayoutStore(files, LayoutPanes.CreateRegistry(), dir.Combine("layout.json")),
 				CommandRegistry = commands,

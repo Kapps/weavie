@@ -1,14 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  type JSX,
-  onCleanup,
-  Show,
-} from "solid-js";
-import { Portal } from "solid-js/web";
+import { createEffect, createMemo, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
 import type { AgentUsageLimit, ClientSession } from "../bridge";
 import {
   contextUsedPercent,
@@ -19,11 +9,18 @@ import {
 } from "./AgentUsageFormat";
 import { agentUsage } from "./agent-usage-store";
 import { observeLiveLimits, usageCircle } from "./live-usage-limits";
+import { inspectUsage, tokenLabel, usageRevision } from "./model-usage";
+import { UsageDetail, UsageRow } from "./UsageDetail";
+import { createUsagePreview } from "./UsagePreview";
 
 export function AgentUsageIndicator(props: { session: ClientSession | null }): JSX.Element {
   const usage = () => agentUsage(props.session);
-  const tooltipId = `agent-usage-${createUniqueId()}`;
-  const [anchor, setAnchor] = createSignal<DOMRect | null>(null);
+  const preview = createUsagePreview(() => props.session);
+  const inspection = inspectUsage(
+    () => props.session,
+    preview.visible,
+    () => ({ run: null, visit: 0 }),
+  );
   const [liveLimits, setLiveLimits] = createSignal<AgentUsageLimit[]>([]);
   createEffect(() => onCleanup(observeLiveLimits(usage()?.limits ?? [], setLiveLimits)));
   const quotaLabel = createMemo(() =>
@@ -31,98 +28,68 @@ export function AgentUsageIndicator(props: { session: ClientSession | null }): J
       .map((limit) => `${formatLimitLabel(limit.id)}: ${formatLimitValue(limit)}`)
       .join(", "),
   );
-  let tooltip: HTMLDivElement | undefined;
-  const open = (element: HTMLElement): void => {
-    const bounds = element.getBoundingClientRect();
-    setAnchor(bounds);
-    queueMicrotask(() => tooltip !== undefined && placeTooltip(tooltip, bounds));
-  };
+  const used = () => (usage()?.contextWindow ? contextUsedPercent(usage()!.contextWindow!) : null);
+  const circle = createMemo(() => usageCircle(liveLimits(), used() ?? 0));
   return (
-    <Show when={usage()?.contextWindow}>
-      {(context) => {
-        const used = () => contextUsedPercent(context());
-        const circle = createMemo(() => usageCircle(liveLimits(), used()));
-        return (
-          <button
-            type="button"
-            class="ui-link-button agent-status-segment agent-status-usage"
-            aria-label={[`Context window ${used()}% used`, quotaLabel()].filter(Boolean).join(", ")}
-            aria-describedby={anchor() ? tooltipId : undefined}
-            onPointerEnter={(event) => open(event.currentTarget)}
-            onPointerLeave={() => setAnchor(null)}
-            onFocus={(event) => open(event.currentTarget)}
-            onBlur={() => setAnchor(null)}
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setAnchor(null);
+    <Show when={usage()?.contextWindow || usageRevision(props.session) !== null}>
+      <button
+        type="button"
+        class="ui-link-button agent-status-segment agent-status-usage"
+        aria-label={[
+          "Session usage",
+          used() === null ? "" : `Context window ${used()}% used`,
+          quotaLabel(),
+        ]
+          .filter(Boolean)
+          .join(", ")}
+        {...preview.bind}
+        onClick={preview.open}
+      >
+        <span class="ui-icon" aria-hidden="true">
+          <span
+            class="agent-usage-circle"
+            style={{
+              color: circle().color,
+              "--agent-usage-percent": `${circle().fillPercent}%`,
             }}
-          >
-            <span class="ui-icon" aria-hidden="true">
-              <span
-                class="agent-usage-circle"
-                style={{
-                  color: circle().color,
-                  "--agent-usage-percent": `${circle().fillPercent}%`,
-                }}
+          />
+        </span>
+      </button>
+      {preview.render(() => (
+        <>
+          <UsageDetail
+            title="Session usage estimate"
+            summary={inspection.detail()?.summary ?? undefined}
+            status={inspection.detail() ? undefined : inspection.status()}
+          />
+          <For each={inspection.detail()?.subtotals}>
+            {(subtotal) => <UsageRow title={subtotal.label} value={tokenLabel(subtotal.figures)} />}
+          </For>
+          <Show when={usage()?.contextWindow}>
+            {(context) => (
+              <UsageRow
+                title="Context window"
+                value={`${used()}% used`}
+                detail={`${formatTokenCount(context().usedTokens)} of ${formatTokenCount(context().capacityTokens)} tokens`}
               />
-            </span>
-            <Show when={anchor() !== null}>
-              <Portal>
-                <div id={tooltipId} ref={tooltip} class="agent-usage-tooltip" role="tooltip">
-                  <UsageRow
-                    title="Context window"
-                    value={`${used()}% used`}
-                    detail={`${formatTokenCount(context().usedTokens)} of ${formatTokenCount(context().capacityTokens)} tokens`}
-                  />
-                  <For each={liveLimits()}>
-                    {(limit) => (
-                      <UsageRow
-                        title={formatLimitLabel(limit.id)}
-                        value={formatLimitValue(limit)}
-                        status={limit.status}
-                        detail={
-                          limit.resetsAtMs === null
-                            ? undefined
-                            : `Resets ${formatResetTime(limit.resetsAtMs)}`
-                        }
-                      />
-                    )}
-                  </For>
-                </div>
-              </Portal>
-            </Show>
-          </button>
-        );
-      }}
+            )}
+          </Show>
+          <For each={liveLimits()}>
+            {(limit) => (
+              <UsageRow
+                title={formatLimitLabel(limit.id)}
+                value={formatLimitValue(limit)}
+                status={limit.status}
+                detail={
+                  limit.resetsAtMs === null
+                    ? undefined
+                    : `Resets ${formatResetTime(limit.resetsAtMs)}`
+                }
+              />
+            )}
+          </For>
+        </>
+      ))}
     </Show>
   );
-}
-
-function UsageRow(props: {
-  title: string;
-  value: string;
-  detail?: string | undefined;
-  status?: AgentUsageLimit["status"] | undefined;
-}): JSX.Element {
-  return (
-    <div class="agent-usage-tooltip-section">
-      <span class="agent-usage-tooltip-title">{props.title}</span>
-      <span class="agent-usage-tooltip-value" data-status={props.status}>
-        {props.value}
-      </span>
-      <Show when={props.detail}>
-        {(detail) => <span class="agent-usage-tooltip-detail">{detail()}</span>}
-      </Show>
-    </div>
-  );
-}
-
-function placeTooltip(tooltip: HTMLDivElement, anchor: DOMRect): void {
-  const margin = 8;
-  tooltip.style.left = `${Math.max(
-    margin,
-    Math.min(anchor.left, window.innerWidth - tooltip.offsetWidth - margin),
-  )}px`;
-  const above = anchor.top - tooltip.offsetHeight - 6;
-  tooltip.style.top = `${above >= margin ? above : anchor.bottom + 6}px`;
 }

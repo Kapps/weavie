@@ -12,7 +12,7 @@ internal abstract record WorkflowEffect {
 	public sealed record Kickoff(WorkflowKickoff Turn) : WorkflowEffect;
 
 	/// <summary>Ask the decision model using <paramref name="Plan"/>.</summary>
-	public sealed record Decide(WorkflowDecisionPlan Plan) : WorkflowEffect;
+	public sealed record Decide(int Visit, WorkflowDecisionPlan Plan) : WorkflowEffect;
 
 	/// <summary>Tell the user <paramref name="Message"/>.</summary>
 	public sealed record Notify(string Message) : WorkflowEffect;

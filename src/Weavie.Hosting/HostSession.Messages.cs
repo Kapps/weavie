@@ -46,6 +46,10 @@ public sealed partial class HostSession {
 				static (_, _) => { });
 		}
 
+		Bus.Feature("agent").Handle("inspectUsage", MessageActivity.ActionFailed("Reading usage"),
+			WireJson.Default.UsageOwner, WireJson.Default.UsageInspection,
+			(scope, _) => Task.FromResult(ModelUsage.Inspect(scope)));
+
 		var lsp = Bus.Feature("lsp");
 		lsp.HandleOwned(
 			"start", MessageActivity.ActionFailed("Starting a language server"), WireJson.Default.LspStartMessage, WireJson.Default.LspStartResult,

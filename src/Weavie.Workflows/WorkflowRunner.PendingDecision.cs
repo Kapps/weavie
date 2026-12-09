@@ -6,7 +6,7 @@ public sealed partial class WorkflowRunner {
 		private readonly Lock _lifetime = new();
 		private bool _finished;
 
-		public PendingDecision(WorkflowDecisionPlan plan, IWorkflowFileReader files, IWorkflowDecider decider, Action<PendingDecision, WorkflowDecisionResult> resolve) {
+		public PendingDecision((string Run, int Visit) origin, WorkflowDecisionPlan plan, IWorkflowFileReader files, IWorkflowDecider decider, Action<PendingDecision, WorkflowDecisionResult> resolve) {
 			MinimumConfidence = plan.MinimumConfidence;
 			var token = _cts.Token;
 			Completion = Task.Run(async () => {
@@ -14,7 +14,7 @@ public sealed partial class WorkflowRunner {
 					WorkflowDecisionResult result;
 					try {
 						token.ThrowIfCancellationRequested();
-						result = await PrepareAndDecideAsync(plan, files, decider, token).ConfigureAwait(false);
+						result = await PrepareAndDecideAsync(origin, plan, files, decider, token).ConfigureAwait(false);
 					} catch (OperationCanceledException) when (token.IsCancellationRequested) {
 						return;
 					} catch (Exception ex) {
@@ -31,7 +31,7 @@ public sealed partial class WorkflowRunner {
 			});
 		}
 
-		private static async Task<WorkflowDecisionResult> PrepareAndDecideAsync(WorkflowDecisionPlan plan, IWorkflowFileReader reader, IWorkflowDecider decider, CancellationToken token) {
+		private static async Task<WorkflowDecisionResult> PrepareAndDecideAsync((string Run, int Visit) origin, WorkflowDecisionPlan plan, IWorkflowFileReader reader, IWorkflowDecider decider, CancellationToken token) {
 			var files = new List<WorkflowFileEvidence>();
 			foreach (string path in plan.FilePaths) {
 				token.ThrowIfCancellationRequested();
@@ -43,7 +43,7 @@ public sealed partial class WorkflowRunner {
 				files.Add(new WorkflowFileEvidence(path, ((WorkflowFileRead.Text)read).Contents));
 			}
 			token.ThrowIfCancellationRequested();
-			var request = new WorkflowDecisionRequest(plan.Question, plan.Choices, new WorkflowDecisionEvidence(plan.Outputs, plan.Summary, files));
+			var request = new WorkflowDecisionRequest(plan.Question, plan.Choices, new WorkflowDecisionEvidence(plan.Outputs, plan.Summary, files)) { Origin = origin };
 			return await decider.DecideAsync(request, token).ConfigureAwait(false);
 		}
 

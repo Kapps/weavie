@@ -1,5 +1,6 @@
 using Weavie.Core.Agents;
 using Weavie.Core.Sessions;
+using Weavie.Core.Usage;
 using Weavie.Scripts;
 using Weavie.Workflows;
 
@@ -37,6 +38,9 @@ public abstract class RegistryGrant : IAsyncDisposable {
 	/// tool the agent was given rather than a setting changed since it started.
 	/// </summary>
 	internal bool ListedSay { get; set; }
+	internal IModelAccount Account => _server.ModelAccount;
+	internal virtual ModelDispatch Caller(WorkflowStageCall? stage) => new(Account, stage is null ? UsageOwner.Outside
+		: new(stage.Execution.RunId, stage.Execution.Visit), "Tool");
 	internal WorkflowStageCall? CaptureStage() => _stage();
 
 	/// <summary>Whether this caller may hold a WebSocket open, which also receives the editor's notifications.</summary>

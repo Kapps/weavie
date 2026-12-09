@@ -21,9 +21,9 @@ internal sealed record OpenAiAnswer(string? Type, string? Name, IReadOnlyList<Op
 
 internal sealed record OpenAiProbability(string Value, double Probability);
 
-internal sealed record OpenAiUsage(long InputTokens, OpenAiInputTokensDetails? InputTokensDetails, long OutputTokens);
+internal sealed record OpenAiUsage(long? InputTokens, OpenAiInputTokensDetails? InputTokensDetails, long? OutputTokens);
 
-internal sealed record OpenAiInputTokensDetails(long CachedTokens);
+internal sealed record OpenAiInputTokensDetails(long? CachedTokens);
 
 internal sealed record TypeSafeDecisionRequest(string Model, JsonElement State, IReadOnlyDictionary<string, TypeSafeQuestion> Questions);
 
@@ -33,7 +33,7 @@ internal sealed record TypeSafeDecisionResponse(string? Model, IReadOnlyDictiona
 
 internal sealed record TypeSafeAnswer(IReadOnlyDictionary<string, double>? Probabilities);
 
-internal sealed record TypeSafeUsage(long InputTokens, long OutputTokens);
+internal sealed record TypeSafeUsage(long? InputTokens, long? OutputTokens);
 
 /// <summary>The decision vendors' wire contracts, snake_case on both.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]

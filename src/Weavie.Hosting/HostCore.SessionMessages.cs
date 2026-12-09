@@ -173,6 +173,7 @@ public sealed partial class HostCore {
 
 	private void SyncSession(HostSession session, MessageTarget target) {
 		session.Agent.ReplayState(target.Feature("agent"));
+		target.Feature("agent").Publish("spend", WireJson.Default.Int64, session.ModelUsage.Revision);
 		session.ReplayEditor(target.Feature("editor"), line => Log(line));
 		session.ReplayWorkspaceFailures(target);
 		session.ReplayUnsyncedReviewHintErrors(target);

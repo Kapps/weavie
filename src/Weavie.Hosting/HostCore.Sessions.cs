@@ -546,6 +546,7 @@ public sealed partial class HostCore {
 	private readonly SessionServices _sessionServices;
 
 	private SessionServices CreateSessionServices(Func<string, IScriptProcess> scriptProcess) => new() {
+		AcpSessions = _acpSessions,
 		Settings = _settings,
 		Layout = _layout,
 		CommandRegistry = _commandRegistry,

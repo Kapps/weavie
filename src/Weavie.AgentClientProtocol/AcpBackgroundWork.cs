@@ -92,7 +92,10 @@ internal sealed partial class AcpBackgroundWork(AcpConversation root) {
 	/// <summary>Retires every subagent without publishing; the saved display's recovery settles their cards.</summary>
 	public void Abandon() {
 		Subagent[] subagents;
-		lock (_gate) subagents = [.. _subagents.Values.Where(subagent => !subagent.Retired)];
+		lock (_gate) {
+			subagents = [.. _subagents.Values.Where(subagent => !subagent.Retired)];
+			foreach (var task in _tasks.Values) task.Account?.Abandon();
+		}
 		foreach (var subagent in subagents) {
 			subagent.Retired = true;
 			subagent.Conversation.Retire();

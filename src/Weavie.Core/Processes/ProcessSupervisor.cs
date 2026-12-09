@@ -20,6 +20,7 @@ public sealed class ProcessSupervisor : IDisposable {
 	private readonly DiagnosticWorker? _logDiagnostics;
 	private readonly ISupervisorClock _clock;
 	private readonly object _gate = new();
+	private readonly object _stopGate = new();
 	private readonly Queue<DateTimeOffset> _recentRestarts = new();
 	private readonly Queue<StateNotification> _notifications = [];
 	private TaskCompletionSource _notificationIdle = CompletedNotification();
@@ -230,7 +231,7 @@ public sealed class ProcessSupervisor : IDisposable {
 			_current = null;
 		}
 
-		SafeStop();
+		StopDisposed();
 		_cts?.Dispose();
 	}
 
@@ -343,7 +344,7 @@ public sealed class ProcessSupervisor : IDisposable {
 
 		// Dispose's stop may have run before this launch had a process to stop.
 		if (Disposed()) {
-			SafeStop();
+			StopDisposed();
 		}
 	}
 
@@ -370,6 +371,13 @@ public sealed class ProcessSupervisor : IDisposable {
 			_stop();
 		} catch (Exception ex) {
 			Log(SupervisorLogLevel.Error, $"stop failed: {ex.Message}");
+		}
+	}
+
+	// Dispose and a launch that outlived it stop one at a time, so Dispose returns only once the child is stopped.
+	private void StopDisposed() {
+		lock (_stopGate) {
+			SafeStop();
 		}
 	}
 

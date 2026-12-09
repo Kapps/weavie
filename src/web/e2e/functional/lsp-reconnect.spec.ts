@@ -56,7 +56,11 @@ test("language features recover once a dropped link is restored", async ({ page,
   restore.resolve();
 
   // Comments are underlined with no tokens at all, so the restarted server must also be asked for them.
-  const read = (path: string): Promise<string> => readFile(path, "utf8").catch(() => "");
+  const read = (path: string): Promise<string> =>
+    readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      return "";
+    });
   await expect.poll(() => read(ready)).toMatch(/^\d+$/);
   const restarted = await read(ready);
   await expect

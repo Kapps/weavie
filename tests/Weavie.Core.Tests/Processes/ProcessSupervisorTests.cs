@@ -565,6 +565,41 @@ public sealed class ProcessSupervisorTests {
 		Assert.False(live);
 	}
 
+	[Fact]
+	public async Task Dispose_AndALaunchThatOutlivedIt_StopOneAtATime() {
+		using var launched = new ManualResetEventSlim();
+		using var finishLaunch = new ManualResetEventSlim();
+		using var stopping = new ManualResetEventSlim();
+		using var finishStop = new ManualResetEventSlim();
+		int stops = 0;
+		var supervisor = new ProcessSupervisor(
+			"test",
+			_ => {
+				launched.Set();
+				finishLaunch.Wait();
+			},
+			() => {
+				if (Interlocked.Increment(ref stops) == 1) {
+					stopping.Set();
+					finishStop.Wait();
+				}
+			},
+			Opts(RestartPolicy.Never), log: null, clock: new FakeSupervisorClock());
+		var start = Task.Run(supervisor.Start);
+		Assert.True(launched.Wait(5000));
+		var dispose = Task.Run(supervisor.Dispose);
+		Assert.True(stopping.Wait(5000));
+
+		finishLaunch.Set();
+
+		// The launch's own stop is held behind Dispose's.
+		Assert.NotSame(start, await Task.WhenAny(start, Task.Delay(200)));
+		finishStop.Set();
+		await start;
+		await dispose;
+		Assert.Equal(2, stops);
+	}
+
 	private static SupervisionOptions Opts(
 		RestartPolicy policy,
 		double initialMs = 100,

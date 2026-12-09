@@ -45,8 +45,14 @@ export interface RestoredEditor {
 export class ClientSessionState {
   readonly editor = new SessionValue<RestoredEditor | null>(null);
   readonly lsp = new SessionValue<WeavieLspConfig | null>(null);
+  private lspLink = -1;
 
-  constructor(bus: MessageBus) {
+  /** Whether `lsp` arrived over the current link; the host replays it on every connect. */
+  get lspIsCurrent(): boolean {
+    return this.lspLink === this.bus.linkDrops;
+  }
+
+  constructor(private readonly bus: MessageBus) {
     bus
       .feature("editor")
       .on<{ session: EditorSessionWire; revision: number }>("restore", ({ session, revision }) =>
@@ -61,6 +67,9 @@ export class ClientSessionState {
           revision,
         }),
       );
-    bus.feature("lsp").on<WeavieLspConfig>("config", (config) => this.lsp.set(config));
+    bus.feature("lsp").on<WeavieLspConfig>("config", (config) => {
+      this.lspLink = bus.linkDrops;
+      this.lsp.set(config);
+    });
   }
 }

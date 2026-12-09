@@ -485,11 +485,9 @@ describe("HostConnection session ownership", () => {
     host.connection.transportDropped();
     host.connection.receive(event(primary, "dummy", "changed", {}));
     host.connection.transportDropped();
-    expect(host.connection.connected).toBe(false);
     await host.connection.connect();
     await Promise.resolve();
 
-    expect(host.connection.connected).toBe(true);
     expect(calls).toBe(0);
     expect(host.errors).toEqual([]);
   });

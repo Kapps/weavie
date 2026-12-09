@@ -10,8 +10,8 @@ interface FakeValue<T> {
 interface FakeSession {
   id: string;
   address: { slot: string; incarnation: string };
-  connection: { id: string; connected: boolean };
-  state: { lsp: FakeValue<WeavieLspConfig | null> };
+  connection: { id: string };
+  state: { lsp: FakeValue<WeavieLspConfig | null>; lspIsCurrent: boolean };
   feature(): { publish(name: string, payload: unknown): void };
 }
 
@@ -240,8 +240,8 @@ function session(id: string, workspace: string): FakeSession {
   const created: FakeSession = {
     id,
     address: { slot: id, incarnation: `${id}-1` },
-    connection: { id: `host-${id}`, connected: true },
-    state: { lsp },
+    connection: { id: `host-${id}` },
+    state: { lsp, lspIsCurrent: true },
     feature: () => ({
       publish: (name, payload) => runtime.resets.push({ session: created, name, payload }),
     }),
@@ -360,14 +360,14 @@ describe("session-owned language clients", () => {
   });
 
   function drop(owner: FakeSession): void {
-    owner.connection.connected = false;
+    owner.state.lspIsCurrent = false;
     runtime.phaseChanged(owner.connection.id, "reconnecting");
   }
 
   // The host replays a session's config on every connect.
   function reconnect(owner: FakeSession, config = owner.state.lsp.current): void {
-    owner.connection.connected = true;
     runtime.phaseChanged(owner.connection.id, "online");
+    owner.state.lspIsCurrent = true;
     owner.state.lsp.set(config);
   }
 
@@ -402,7 +402,6 @@ describe("session-owned language clients", () => {
     await settle();
 
     drop(owner);
-    owner.connection.connected = true;
     runtime.phaseChanged("host-a", "online");
     await settle();
     expect(runtime.channels).toHaveLength(1);
@@ -414,7 +413,7 @@ describe("session-owned language clients", () => {
 
   it("starts nothing from config it held when installed during an outage", async () => {
     const owner = session("a", "/repo");
-    owner.connection.connected = false;
+    owner.state.lspIsCurrent = false;
     runtime.models = [model(owner, "/repo/One.cs")];
     const services = await import("./lsp-client");
     await services.startLanguageServices();

@@ -47,6 +47,7 @@ export class MessageBus {
   private readonly requestPrefix: string;
   private sequence = 0;
   private closed = false;
+  private drops = 0;
 
   constructor(
     readonly scope: MessageScope,
@@ -68,6 +69,11 @@ export class MessageBus {
 
   get signal(): AbortSignal {
     return this.lifetime.signal;
+  }
+
+  /** How many times the transport has dropped: state that arrived before the latest drop is the old link's. */
+  get linkDrops(): number {
+    return this.drops;
   }
 
   feature(name: string): MessageFeature {
@@ -122,6 +128,7 @@ export class MessageBus {
   }
 
   linkDropped(reason: string): void {
+    this.drops += 1;
     for (const request of this.pending.values()) {
       request.cleanup();
       request.reject(new LinkDroppedError(reason));

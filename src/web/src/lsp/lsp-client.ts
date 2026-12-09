@@ -10,9 +10,6 @@ export type { WeavieLspConfig, WeavieLspServer } from "./types";
 
 let servicesStarted = false;
 let hooksInstalled = false;
-// Sessions whose config arrived over their current link. The host replays it on every connect and stops a page's
-// language servers when its link drops, so only these sessions hold clients.
-const configured = new Set<ClientSession>();
 const languageClientStartedListeners = new Set<() => void>();
 
 export function onLanguageClientStarted(listener: () => void): () => void {
@@ -51,7 +48,8 @@ function ownerOf(model: monaco.editor.ITextModel): ClientSession | undefined {
 
 function ensureForModel(model: monaco.editor.ITextModel): void {
   const owner = ownerOf(model);
-  if (owner === undefined || !configured.has(owner)) {
+  // The host stops a page's language servers when its link drops, so only config from the current link starts one.
+  if (owner === undefined || !owner.state.lspIsCurrent) {
     return;
   }
   const config = owner.state.lsp.current;
@@ -93,7 +91,7 @@ function installHooks(): void {
 registerSessionFeature((session) => {
   let appliedConfig: string | undefined;
   const unsubscribe = session.state.lsp.subscribe((config) => {
-    if (config === null || !session.connection.connected) {
+    if (config === null || !session.state.lspIsCurrent) {
       return;
     }
     const fingerprint = JSON.stringify(config);
@@ -101,7 +99,6 @@ registerSessionFeature((session) => {
       pruneClients((owner) => owner === session);
     }
     appliedConfig = fingerprint;
-    configured.add(session);
     if (servicesStarted) {
       startForOpenModels(session);
       notifyLanguageClientStarted();
@@ -109,28 +106,21 @@ registerSessionFeature((session) => {
   });
   return () => {
     unsubscribe();
-    configured.delete(session);
     pruneClients((owner) => owner === session);
   };
 });
 
 onBackendPhase((backendId, phase) => {
-  if (phase === "online") {
-    return;
+  if (phase !== "online") {
+    pruneClients((owner) => owner.connection.id === backendId);
   }
-  for (const session of configured) {
-    if (session.connection.id === backendId) {
-      configured.delete(session);
-    }
-  }
-  pruneClients((owner) => owner.connection.id === backendId);
 });
 
 export async function startLanguageServices(): Promise<void> {
   await initEditorServices();
   servicesStarted = true;
   installHooks();
-  for (const session of configured) {
-    startForOpenModels(session);
+  for (const model of monaco.editor.getModels()) {
+    ensureForModel(model);
   }
 }

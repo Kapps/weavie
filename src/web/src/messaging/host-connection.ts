@@ -151,11 +151,6 @@ export class HostConnection {
     });
   }
 
-  /** True from a hello's catalog until the transport drops: what the host sent is current. */
-  get connected(): boolean {
-    return this.transportReady;
-  }
-
   get currentHello(): HostHello | null {
     return this.hello;
   }

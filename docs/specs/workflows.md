@@ -439,6 +439,10 @@ routing destinations, so a bare label such as `clean` leaves it guessing which a
 stands for: measured on TypeSafe Jev, "Does the report list an open bug or warn?" over a report with one open warn
 scored `fix` 0.70 with bare `clean`/`fix` labels and 1.00 with described ones. Validation warns at each model
 `then` choice that has no description, unless the labels are `yes` and `no`, which answer the question as asked.
+A yes/no question says what makes each answer and asks for the fact directly, never its negation: "Is it anything
+other than a typo, comment, formatting, docs, or CI configuration change?" over a kind of `bug fix` scored `no` 0.85,
+and "Does it need a code review? A feature, bug fix, refactor, or test change needs one; a typo, comment, formatting,
+docs, or CI configuration change does not." scored `yes` 0.99.
 The agent provider returns strict JSON with one probability per label, such as `{"approve":0.91,"revise":0.09}`;
 probabilities are estimated from evidence, not assigned a constant.
 

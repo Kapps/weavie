@@ -51,8 +51,9 @@ stages:
 
   - id: reviewed
     if: >
-      The change is of kind "{{change.kind}}". Is it anything other than a typo, comment, formatting,
-      docs, or CI configuration change?
+      The change is of kind "{{change.kind}}". Does it need a code review? A feature, bug fix,
+      refactor, or test change needs one; a typo, comment, formatting, docs, or CI configuration
+      change does not.
     stages:
       - id: review
         role: reviewer

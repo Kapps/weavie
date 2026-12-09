@@ -1,11 +1,13 @@
 import {
   type Accessor,
   batch,
+  createComputed,
   createEffect,
   createMemo,
   createSignal,
   on,
   onCleanup,
+  type Signal,
 } from "solid-js";
 import type { AgentAnchor, AgentPaneUpdate, ClientSession } from "../bridge";
 import { AgentConversationProjection } from "./AgentConversationProjection";
@@ -95,7 +97,7 @@ export interface AgentPaneModel
 export interface WalkthroughQuestion {
   anchor: AgentAnchor;
   entry: AgentTranscriptEntry;
-  height: AgentConversationProjection["inlineReplyHeight"];
+  height: Signal<number | null>;
 }
 
 export interface MutableAgentPaneModel extends AgentPaneModel {
@@ -160,6 +162,15 @@ export function createAgentPaneModel(
   const [questions, setQuestions] = createSignal<readonly WalkthroughQuestion[]>([], {
     equals: (a, b) =>
       a.length === b.length && a.every((question, index) => question.entry === b[index]!.entry),
+  });
+  const questionHeights = new Map<string, Signal<number | null>>();
+  // A rewind rebuilds the conversation views. Only complete history can retire a missing question.
+  createComputed(() => {
+    if (!historyComplete()) return;
+    const live = new Set(questions().map((question) => question.height));
+    for (const [key, height] of questionHeights) {
+      if (!live.has(height)) questionHeights.delete(key);
+    }
   });
   const expanded = new Set<string>();
   const presses = createCardPresses();
@@ -434,8 +445,12 @@ export function createAgentPaneModel(
         [...source.get("").cards].flatMap((scope) => {
           const anchor = scope.marker?.anchor;
           if (!anchor) return [];
-          const view = viewFor(scope);
-          return [{ anchor, entry: view.linked, height: view.inlineReplyHeight }];
+          let height = questionHeights.get(scope.key);
+          if (height === undefined) {
+            height = createSignal<number | null>(null);
+            questionHeights.set(scope.key, height);
+          }
+          return [{ anchor, entry: viewFor(scope).linked, height }];
         }),
       );
       setCardChanges([...resized].map(([id, delta]) => ({ id, delta })));

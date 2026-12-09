@@ -229,6 +229,34 @@ test("selecting text in a walkthrough asks a side question answered under it", a
   expect((await asked.boundingBox())!.y).toBeGreaterThan((await predict.boundingBox())!.y);
 });
 
+test("rewinding a later prompt preserves a walkthrough question's resized height", async ({
+  page,
+  weavie,
+}) => {
+  const { surface, card } = await publish(page, weavie, "walkthrough-rewind");
+  await card.getByRole("button", { name: "Open", exact: true }).click();
+  await askAbout(page, tab(page).locator('[data-place="gist"]'), "random ticket", "Why random?");
+  const question = tab(page).locator("[data-walkthrough-question]");
+  await expect(question).toContainText("echo: Why random?");
+  await question.getByRole("button", { name: "Resize Inline Reply" }).press("ArrowDown");
+  const body = question.locator(".inline-reply-body");
+  await expect(body).toHaveAttribute("data-sized", "");
+  const height = await body.evaluate((element) => element.getBoundingClientRect().height);
+
+  for (const prompt of ["keep this turn", "later prompt"]) {
+    await submitAcpDraft(surface, prompt);
+    await expect(surface).toContainText(`echo: ${prompt}`);
+    await expect(surface.locator(".agent-working")).toHaveCount(0);
+  }
+  await submitAcpDraft(surface, "/rewind");
+  await expect(surface.locator("[data-agent-composer] textarea")).toHaveValue("later prompt");
+  await expect(question).toContainText("echo: Why random?");
+  await expect(body).toHaveAttribute("data-sized", "");
+  await expect
+    .poll(() => body.evaluate((element) => element.getBoundingClientRect().height))
+    .toBe(height);
+});
+
 // Selects `text` in `within` as a reader's drag does, and asks `question` about it.
 async function askAbout(page: Page, within: Locator, text: string, question: string) {
   await within.evaluate((element, wanted) => {

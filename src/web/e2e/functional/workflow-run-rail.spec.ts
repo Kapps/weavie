@@ -235,6 +235,8 @@ stages:
     const draft = stageOf(page, surface, "draft");
     const polish = stageOf(page, surface, "polish");
     await expect(surface.getByText("Ship line 39.")).toBeVisible();
+    // A long reply can pin the reader at its start. Finished stages fold when the reader follows again.
+    await surface.locator(".agent-transcript-scroller").press("End");
     await expect(draft).toHaveAttribute("data-rail-state", "folded");
     await expect(polish).toHaveAttribute("data-rail-state", "folded");
 

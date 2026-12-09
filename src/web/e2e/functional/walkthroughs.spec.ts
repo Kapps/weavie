@@ -5,7 +5,7 @@ import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { clickPoint, openFile } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
-import { expectFullCodeWidth } from "../harness/inline-reply-layout";
+import { expectFullCodeWidth, expectOversizedReplyHandle } from "../harness/inline-reply-layout";
 import { deferredPhase, describeSample, frames, measureRender } from "../harness/render-budget";
 import { decodeTestWebSocketMessage } from "../harness/websocket-codec";
 
@@ -207,6 +207,13 @@ test("selecting text in a walkthrough asks a side question answered under it", a
   await expect
     .poll(async () => (await reply.boundingBox())!.height)
     .toBeCloseTo(before.height + 40, 0);
+  await openFile(page, "hello.ts");
+  await expect(reply).toHaveCount(0);
+  await page.locator(".editor-tab", { hasText: published.title }).click();
+  await expect
+    .poll(async () => (await reply.boundingBox())!.height)
+    .toBeCloseTo(before.height + 40, 0);
+  await expectOversizedReplyHandle(reply, page.locator(".walkthrough-tab"));
   await expect(question.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
   await expect(surface.locator(".agent-entry-aside, [data-agent-aside]")).toHaveCount(0);
 
@@ -294,6 +301,7 @@ test("a question about code sits under the line it was asked about", async ({ pa
       }),
     )
     .toBe(true);
+  await expectOversizedReplyHandle(reply, page.locator(".walkthrough-tab"));
 });
 
 test.describe("a file changes while its walkthrough source is loading", () => {

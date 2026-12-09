@@ -5,7 +5,7 @@ import { createAcpSession, setFakeAcpMode, submitAcpDraft } from "../harness/acp
 import { clickIntoEditor, openFile, pressDocumentStart, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
-import { expectFullCodeWidth } from "../harness/inline-reply-layout";
+import { expectFullCodeWidth, expectOversizedReplyHandle } from "../harness/inline-reply-layout";
 import { workflowTool } from "../harness/workflows";
 
 async function askAboutLine(page: Page, line: number, question: string): Promise<void> {
@@ -99,6 +99,18 @@ test("a comment sent from an editor selection is answered under that selection",
   expect(await second.evaluate((element) => element.clientHeight)).toBe(secondHeight);
   await runCommand(page, "Dismiss Inline Replies");
   await expect(card).toHaveCount(0);
+});
+
+test("an oversized reply keeps its keyboard resize handle in view", async ({ page }) => {
+  await createAcpSession(page, "inline-reply");
+  await openFile(page, "notes.txt");
+  await askAboutFirstLine(page, "why this line");
+  const card = page.locator("[data-inline-reply]");
+  await expect(card.locator(".agent-markdown")).toContainText("echo: why this line");
+  await expectOversizedReplyHandle(
+    card,
+    page.locator(".weavie-zone-cards-clip").filter({ has: card }),
+  );
 });
 
 test("an inline reply follows a comment steered into a running turn", async ({ page, weavie }) => {
@@ -354,6 +366,7 @@ test("a reply to a comment sent from the review is there after leaving its tab a
   await page.locator(".editor-tab", { hasText: "Review" }).click();
   await expect(card.locator(".agent-markdown")).toContainText("echo: why this line");
   await expect.poll(height).toBe(initial + 40);
+  await expectOversizedReplyHandle(card, page.locator(".unified-review").filter({ has: card }));
 });
 
 test("a reply is kept across a reload, folded as it was and under its code wherever it moved, until dismissed", async ({

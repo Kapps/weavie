@@ -174,14 +174,24 @@ function Page(props: {
     const unpin = (): void => {
       pinned = null;
     };
+    const strip = root.querySelector(".walkthrough-strip")!;
     const resized = new ResizeObserver(() => {
-      if (pinned !== null) place(pinned, "instant");
+      if (pinned !== null) return place(pinned, "instant");
+      const focused = document.activeElement;
+      if (focused?.matches(".height-resize-handle") && root.contains(focused)) {
+        const handle = focused.getBoundingClientRect();
+        const above = handle.top - area.getBoundingClientRect().top;
+        const below = handle.bottom - strip.getBoundingClientRect().top;
+        if (above < 0) area.scrollTop += Math.floor(above);
+        else if (below > 0) area.scrollTop += Math.ceil(below);
+      }
     });
-    resized.observe(root);
-    for (const type of ["wheel", "touchstart", "keydown"]) area.addEventListener(type, unpin);
+    resized.observe(root.querySelector(".walkthrough-column")!);
+    for (const type of ["wheel", "touchstart", "keydown"]) area.addEventListener(type, unpin, true);
     onCleanup(() => {
       resized.disconnect();
-      for (const type of ["wheel", "touchstart", "keydown"]) area.removeEventListener(type, unpin);
+      for (const type of ["wheel", "touchstart", "keydown"])
+        area.removeEventListener(type, unpin, true);
     });
   });
   const sections = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>("[data-stop]")];

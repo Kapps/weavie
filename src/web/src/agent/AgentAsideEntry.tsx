@@ -1,5 +1,5 @@
 import { Square } from "lucide-solid";
-import type { JSX } from "solid-js";
+import type { JSX, Signal } from "solid-js";
 import { Show } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
@@ -18,7 +18,7 @@ import { pressPlayResults } from "./PlayResults";
  * the quote it was asked about. */
 export function AsideEntry(props: {
   entry: AgentTranscriptEntry;
-  question?: string;
+  question?: { label: string; height: Signal<number | null> };
   quote?: JSX.Element;
   expandedDetails: ReadonlySet<string>;
   onDetailsToggle: (entryId: string, open: boolean) => void;
@@ -41,7 +41,9 @@ export function AsideEntry(props: {
     <AgentCard
       class="agent-aside"
       inlineReply={
-        props.question === undefined ? undefined : { session: props.session, id: conversationId }
+        props.question === undefined
+          ? undefined
+          : { session: props.session, height: props.question.height }
       }
       footer={
         <CollapsibleCardContent collapsed={collapsed()}>
@@ -50,7 +52,7 @@ export function AsideEntry(props: {
       }
       title={null}
       expandable={true}
-      label={props.question ?? props.entry.label}
+      label={props.question?.label ?? props.entry.label}
       collapsed={collapsed()}
       headOnly={collapsed() && !(props.entry.asideEntries ?? []).some(hasPendingRequest)}
       meta={

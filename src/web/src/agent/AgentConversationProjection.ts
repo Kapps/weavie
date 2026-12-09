@@ -43,6 +43,7 @@ export class AgentConversationProjection {
   readonly card = this.caption[0];
   readonly pendingCards = new Set<string>();
   entryIndexes = new Map<string, number>();
+  readonly inlineReplyHeight = createSignal<number | null>(null);
   readonly linked: AgentTranscriptEntry;
   private identity:
     | (Required<Pick<AgentTranscriptEntry, "id" | "kind" | "conversationId">> & {

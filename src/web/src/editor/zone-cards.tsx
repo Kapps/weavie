@@ -83,22 +83,29 @@ export function createZoneCards<T>(
       : editorBox.bottom - toolbar.top;
   };
 
-  // Keeps the card holding focus fully in view, clear of that toolbar, by scrolling the editor, the only
-  // thing that moves cards and code together.
+  // Reveal the whole card when it fits, otherwise follow the focused control within it.
   const reveal = (slot: Slot<T>, node: HTMLElement): void => {
-    if (!node.contains(document.activeElement)) return;
-    const top = slot.top();
-    const overflow = top + node.offsetHeight - (editor.getLayoutInfo().height - bottomInset());
-    const scroll = top < 0 ? top : Math.max(0, Math.min(overflow, top));
+    const focused = document.activeElement;
+    if (focused === null || !node.contains(focused) || !Number.isFinite(slot.top())) return;
+    const available = editor.getLayoutInfo().height - bottomInset();
+    let top = slot.top();
+    let height = node.offsetHeight;
+    if (height > available) {
+      const control = focused.getBoundingClientRect();
+      top += control.top - node.getBoundingClientRect().top;
+      height = control.height;
+    }
+    const scroll = top < 0 ? top : Math.max(0, Math.min(top + height - available, top));
     if (scroll !== 0) editor.setScrollTop(editor.getScrollTop() + scroll);
   };
 
   const measured = (slot: Slot<T>) => (node: HTMLElement) => {
     const observer = new ResizeObserver(() => {
+      if (slot.zone.heightInPx !== node.offsetHeight) {
+        slot.zone.heightInPx = node.offsetHeight;
+        editor.changeViewZones((accessor) => accessor.layoutZone(slot.zoneId));
+      }
       reveal(slot, node);
-      if (Math.abs(slot.zone.heightInPx - node.offsetHeight) < 1) return;
-      slot.zone.heightInPx = node.offsetHeight;
-      editor.changeViewZones((accessor) => accessor.layoutZone(slot.zoneId));
     });
     node.addEventListener("focusin", () => requestAnimationFrame(() => reveal(slot, node)));
     observer.observe(node);

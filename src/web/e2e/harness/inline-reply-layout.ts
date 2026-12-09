@@ -20,3 +20,25 @@ export async function expectFullCodeWidth(card: Locator): Promise<void> {
     )
     .toBeLessThan(1);
 }
+
+/** The focused bottom edge stays usable even after the reply grows taller than its viewport. */
+export async function expectOversizedReplyHandle(card: Locator, viewport: Locator): Promise<void> {
+  const handle = card.getByRole("button", { name: "Resize Inline Reply" });
+  const bounds = (await viewport.boundingBox())!;
+  await handle.focus();
+  for (let grown = 0; grown <= bounds.height; grown += 40)
+    await card.page().keyboard.press("ArrowDown");
+  await expect.poll(async () => (await card.boundingBox())!.height).toBeGreaterThan(bounds.height);
+  await expect(handle).toBeFocused();
+  await expect
+    .poll(() =>
+      handle.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return (
+          document.elementFromPoint(rect.x + rect.width / 2, rect.top + 1) === el &&
+          document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 1) === el
+        );
+      }),
+    )
+    .toBe(true);
+}

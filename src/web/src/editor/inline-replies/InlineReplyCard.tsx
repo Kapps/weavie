@@ -117,7 +117,7 @@ export function InlineReplyCard(props: {
           </span>
         </button>
       }
-      inlineReply={{ session: props.session, id: props.reply.id }}
+      inlineReply={{ session: props.session, height: props.reply.height }}
       footer={
         <Show when={answer() !== null}>
           <CollapsibleCardContent collapsed={collapsed()}>

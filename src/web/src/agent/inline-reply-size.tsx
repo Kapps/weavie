@@ -1,19 +1,17 @@
-import { type JSX, Show } from "solid-js";
+import { type JSX, Show, type Signal } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { createHeightResize } from "../chrome/height-resize";
 import { liveKeyHint } from "../commands/keys-live";
 import { registerCapturedCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
-import { createSessionOwnedState } from "../messaging/session-owned-state";
 import { ownedTarget, ownOnFocus } from "./agent-command-owner";
 import "./inline-reply-size.css";
 
 export interface InlineReplyLayout {
   session: ClientSession;
-  id: string;
+  height: Signal<number | null>;
 }
 
-const heights = createSessionOwnedState<ReadonlyMap<string, number>>(() => new Map());
 const context = "agentResizableReplyOwned";
 interface ResizeTarget {
   session: ClientSession;
@@ -40,9 +38,8 @@ export function InlineReplyContent(props: {
   let body!: HTMLDivElement;
   const resize = createHeightResize({
     measure: () => body.getBoundingClientRect().height,
-    saved: () => heights.get(props.layout.session)?.get(props.layout.id) ?? null,
-    save: (size) =>
-      heights.update(props.layout.session, (sizes) => new Map(sizes).set(props.layout.id, size)),
+    saved: () => props.layout.height[0](),
+    save: (size) => props.layout.height[1](size),
     minimum: 40,
   });
   const height = () => (props.collapsed ? null : resize.height());

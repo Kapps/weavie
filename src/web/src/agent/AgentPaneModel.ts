@@ -95,6 +95,7 @@ export interface AgentPaneModel
 export interface WalkthroughQuestion {
   anchor: AgentAnchor;
   entry: AgentTranscriptEntry;
+  height: AgentConversationProjection["inlineReplyHeight"];
 }
 
 export interface MutableAgentPaneModel extends AgentPaneModel {
@@ -430,11 +431,12 @@ export function createAgentPaneModel(
       source.placements.clear();
       setStageViews([...source.conversations.values()].filter(isStageConversation).map(viewFor));
       setQuestions(
-        [...source.get("").cards].flatMap((scope) =>
-          scope.marker?.anchor
-            ? [{ anchor: scope.marker.anchor, entry: viewFor(scope).linked }]
-            : [],
-        ),
+        [...source.get("").cards].flatMap((scope) => {
+          const anchor = scope.marker?.anchor;
+          if (!anchor) return [];
+          const view = viewFor(scope);
+          return [{ anchor, entry: view.linked, height: view.inlineReplyHeight }];
+        }),
       );
       setCardChanges([...resized].map(([id, delta]) => ({ id, delta })));
       if (pendingChanged) {

@@ -23,7 +23,7 @@ public sealed class AgentEventRouterTests {
 		fs.WriteAllText(Path.Combine(root, "app.cs"), "one\nTWO\n");
 		var feedback = router.Observe(new AgentToolCompleted(new AgentMutation.File("app.cs", Cwd: null, ProvidesEditLocation: true)));
 
-		Assert.Equal(["app.cs:2"], feedback.Messages);
+		Assert.Equal(new AgentEditLocation(Path.Combine(root, "app.cs"), "app.cs", 2), Assert.Single(feedback.EditLocations));
 	}
 
 	[Fact]
@@ -44,7 +44,7 @@ public sealed class AgentEventRouterTests {
 		fs.WriteAllText(Path.Combine(root, "b.cs"), "red\nBLUE\n");
 		var feedback = router.Observe(new AgentToolCompleted(mutation));
 
-		Assert.Equal(["a.cs:2", "b.cs:2"], feedback.Messages);
+		Assert.Equal(["a.cs:2", "b.cs:2"], feedback.EditLocations.Select(location => location.JumpLink));
 	}
 
 	private static ReviewHintStore Hints(IFileSystem fs, string root) =>

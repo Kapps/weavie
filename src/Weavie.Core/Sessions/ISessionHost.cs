@@ -48,6 +48,12 @@ public sealed record NewSessionRequest {
 	/// (no new branch, no base); if a session already exists for it, the host switches to that instead.
 	/// </summary>
 	public bool Existing { get; init; }
+
+	/// <summary>
+	/// When true, the session opens on the repository's own folder, not a worktree, and <see cref="Branch"/> is
+	/// ignored; a session already on that folder is switched to.
+	/// </summary>
+	public bool Folder { get; init; }
 }
 
 /// <summary>Arguments for forking the invoking session into a new worktree off its HEAD.</summary>

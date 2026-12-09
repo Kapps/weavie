@@ -6,12 +6,11 @@ import type {
 } from "./AgentPaneTranscriptTypes";
 import { computeSectionLabels } from "./AgentTranscriptLabels";
 import { cardIndexes, latestResultIndex } from "./AgentTranscriptSnapshot";
-import { visitKey } from "./AgentWorkflowExtents";
+import { leaf, visitKey } from "./AgentWorkflowExtents";
 import {
   finished,
   holdingVisits,
   keyOf,
-  leaf,
   type RailDecision,
   railDecisions,
 } from "./AgentWorkflowRailSteps";
@@ -147,7 +146,9 @@ export function composeRail(
       const up = holder(keyOf(entry.workflowVisit));
       if (up !== null) parents.add(up);
     } else if (entry.visit !== undefined && visits.has(entry.visit)) {
-      owned.set(entry.visit, [...(owned.get(entry.visit) ?? []), index]);
+      const rows = owned.get(entry.visit) ?? [];
+      rows.push(index);
+      owned.set(entry.visit, rows);
     }
   });
 
@@ -184,6 +185,7 @@ export function composeRail(
         railDepth: depth(key),
         railState: drawn,
         ...(label ? { railLabel: true } : {}),
+        ...(content ? {} : { railEmpty: true }),
         ...(content && view.folded.has(key) ? { railFold: key } : {}),
       }),
       ownPending.has(index),
@@ -212,6 +214,8 @@ export function composeRail(
         decorate(group, {
           id,
           railDecision: true,
+          // The group records one answer, its latest decision's.
+          railAnswer: decision.latest && !decision.live ? visit.reason : "",
           railDepth: depth(decision.group) + 1,
           railState: drawn,
           fromYou: 0,

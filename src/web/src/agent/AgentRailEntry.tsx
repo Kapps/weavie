@@ -3,6 +3,7 @@ import type { AgentWorkflowRunRow, ClientSession } from "../bridge";
 import { DisclosureIcon, RowDisclosure } from "./AgentDisclosure";
 import { AgentMarkdown } from "./AgentMarkdown";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import { headline } from "./AgentWorkflowRailSteps";
 import { AgentRowContext } from "./agent-row-context";
 import { liveNow } from "./live-clock";
 import { agentPaneModel } from "./pane-store";
@@ -39,19 +40,13 @@ const ordinal = (count: number): string =>
 
 const plural = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
 
-/** A summary's outcome: the first sentence of its first line. */
-export const headline = (summary: string): string =>
-  (summary.split("\n", 1)[0] ?? "").split(/(?<=[.!?])\s/, 1)[0] ?? "";
-
 /** What a stage's row says it came to: its summary's outcome, or where it stands while it has none. */
 function outcome(entry: AgentTranscriptEntry): string {
   const visit = entry.workflowVisit!;
-  if (entry.railDecision) return visit.reason;
+  if (entry.railDecision) return entry.railAnswer ?? "";
   switch (visit.state) {
     case "done":
-      return visit.kind === "list" && entry.railFold === undefined
-        ? "none"
-        : headline(visit.summary);
+      return visit.kind === "list" && entry.railEmpty ? "none" : headline(visit.summary);
     case "skipped":
       return visit.reason.length > 0 ? `skipped · ${visit.reason}` : "skipped";
     case "paused":

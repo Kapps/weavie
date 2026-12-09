@@ -1557,11 +1557,10 @@ describe("toAgentTranscript", () => {
         ]);
       });
 
-      it("keeps a BTW card out of a stage that ended in its own conversation before it was asked", () => {
+      it("puts a BTW card asked while a stage works in its own conversation in that stage, which the ledger's one row shows as done", () => {
         const btw = { type: "side-conversation-started", providerId: "acp", conversationId: "b" };
         const messages = [
           run(),
-          visit(1, "review", true),
           visit(1, "review", true, "done"),
           btw,
           visit(2, "address"),
@@ -1569,7 +1568,7 @@ describe("toAgentTranscript", () => {
         ] as AgentPaneUpdate[];
         const cards = new Map([
           [
-            messages[3]!,
+            messages[2]!,
             {
               id: "btw",
               kind: "aside" as const,
@@ -1589,7 +1588,7 @@ describe("toAgentTranscript", () => {
           projectAgentTranscript(messages, cards, false).entries.find(
             (entry) => entry.kind === "aside",
           )?.visit,
-        ).toBe("r-1/2");
+        ).toBe("r-1/1");
       });
 
       it("keeps a group of edits in its stage, and never groups edits across two stages", () => {

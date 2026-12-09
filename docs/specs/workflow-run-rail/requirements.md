@@ -96,8 +96,9 @@ with a stage in the session's conversation, and a `/clear` with a stage in its o
 - R4.4 A user message inside a main stage's extent belongs to that stage. The count of such messages is the row's
   `N from you` mark.
 - R4.5 Findings pinned inside an extent belong to the stage; the row shows `N findings`. A BTW card belongs to the
-  stage it was asked in: the one whose extent it falls in, else the one that has started but not yet spoken in main,
-  else the next stage to start. Outside a running run it belongs to no stage.
+  stage it was asked in: the one whose extent it falls in; else the stage reached last, when that stage has not spoken
+  in main, as one working in its own conversation never does; else the next stage to start. Outside a running run it
+  belongs to no stage.
 - R4.6 A row belongs to a stage by where it falls as the journal is read in order, whatever kind of row it is: tools,
   replies, thoughts, errors, warnings, cards and the grouped work line alike. It keeps that stage when a later step
   moves it for display, such as a pending approval drawn last, and no grouped work line spans two stages.
@@ -134,7 +135,8 @@ user message in main during it, a reused conversation split across two visits, a
   duration, with no frame. While it runs it shows no outcome. Its steps sit one step in.
 - R5.9 Each run of a group's own rows is a `decision` step inside it, where the rows fall: the question of its `if`
   or `then` and the answer. While the group waits on it, it is the working step. Once answered it is a finished step
-  whose outcome is who answered and how (`you answered yes`).
+  whose outcome is who answered and how (`you answered yes`). A visit records its latest answer only, so only a
+  group's latest decision shows one.
 - R5.10 A finished stage folds when a later stage's turn opens, not when it completes. A decision folds once a stage
   of its run has started after it.
 - R5.11 Folds are applied only while the pane follows the bottom. A reader who has scrolled up sees no change until

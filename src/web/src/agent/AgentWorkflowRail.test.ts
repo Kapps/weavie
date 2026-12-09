@@ -3,6 +3,7 @@ import type { AgentWorkflowVisitRow } from "../bridge";
 import type { AgentTranscriptEntry, AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { emptyTranscript } from "./AgentTranscriptSnapshot";
 import { composeRail, foldableStages } from "./AgentWorkflowRail";
+import { headline } from "./AgentWorkflowRailSteps";
 
 const row = (id: string, fields: Partial<AgentTranscriptEntry> = {}): AgentTranscriptEntry => ({
   actionMessage: null,
@@ -211,6 +212,7 @@ describe("composeRail", () => {
       id: "visit:r/1#1",
       railDecision: true,
       railFold: "r/1#1",
+      railAnswer: "you answered yes",
     });
 
     const opened = composeRail(snapshot(entries), view(["r/1#1"], ["r/1#1"]));
@@ -230,6 +232,36 @@ describe("composeRail", () => {
     const waiting = composeRail(snapshot(asking), view([]));
     expect(shown(waiting)).toEqual(["reviewed:live:0", "reviewed:live:1", "question"]);
     expect(waiting.entries[2]!.railFrame).toEqual({ head: "visit:r/1#1", tone: "asking" });
+    expect(waiting.entries[1]!.railAnswer).toBe("");
+
+    // The group's one recorded answer is its latest decision's, so an earlier step shows none.
+    const twice = composeRail(
+      snapshot([
+        stage({ ...group, state: "done", reason: "you answered approve" }),
+        row("if question", { visit: "r/1" }),
+        stage(visit(2, { parent: 1, stage: "review" })),
+        row("then question", { visit: "r/1" }),
+      ]),
+      view([]),
+    );
+    expect(
+      twice.entries.filter((entry) => entry.railDecision).map((entry) => entry.railAnswer),
+    ).toEqual(["", "you answered approve"]);
+  });
+
+  it("marks a stage that holds nothing, whether or not it may fold", () => {
+    const list = visit(1, { kind: "list", stage: "propose" });
+    const empty = composeRail(
+      snapshot([stage(list), stage(visit(2, { state: "running" }))]),
+      view([]),
+    );
+    expect(empty.entries[0]).toMatchObject({ railEmpty: true, railState: "open" });
+    const held = composeRail(
+      snapshot([stage(list), stage(visit(2, { parent: 1, kind: "task" }))]),
+      view([]),
+    );
+    expect(held.entries[0]!.railEmpty).toBeUndefined();
+    expect(held.entries[0]!.railFold).toBeUndefined();
   });
 
   it("draws a BTW card asked just before a stage inside that stage", () => {
@@ -315,5 +347,13 @@ describe("composeRail", () => {
     const again = composeRail(main, view(["r/1"], ["r/1"]));
     expect(again.entries).toEqual(first.entries);
     for (const [index, entry] of again.entries.entries()) expect(entry).toBe(first.entries[index]);
+  });
+});
+
+describe("headline", () => {
+  it("is the first sentence of the first line, and never cuts at an abbreviation or a version", () => {
+    expect(headline("Committed it. Tests pass.\nMore.")).toBe("Committed it.");
+    expect(headline("Fixed e.g. the toast. Done.")).toBe("Fixed e.g. the toast.");
+    expect(headline("Read v1. 2 of the spec")).toBe("Read v1. 2 of the spec");
   });
 });

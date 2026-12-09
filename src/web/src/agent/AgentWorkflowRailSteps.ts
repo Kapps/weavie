@@ -1,6 +1,6 @@
 import type { AgentWorkflowVisitRow } from "../bridge";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
-import { visitKey } from "./AgentWorkflowExtents";
+import { leaf, visitKey } from "./AgentWorkflowExtents";
 
 /** Whether `visit` has ended, however it ended. */
 export const finished = (visit: AgentWorkflowVisitRow): boolean =>
@@ -8,10 +8,6 @@ export const finished = (visit: AgentWorkflowVisitRow): boolean =>
   visit.state === "skipped" ||
   visit.state === "left" ||
   visit.state === "cancelled";
-
-/** Whether `visit` does work itself: a stage or a task. */
-export const leaf = (visit: AgentWorkflowVisitRow): boolean =>
-  visit.kind === "work" || visit.kind === "task";
 
 export const keyOf = (visit: AgentWorkflowVisitRow): string => visitKey(visit.run, visit.id);
 
@@ -44,6 +40,8 @@ export interface RailDecision {
   first: number;
   /** Whether the group still waits on it: no stage of its run has started since. */
   live: boolean;
+  /** Whether it is the group's latest decision, the one the group's recorded answer is to. */
+  latest: boolean;
 }
 
 /** Each run of a group's own rows as one decision: the entry indexes it covers, by index. */
@@ -60,6 +58,7 @@ export function railDecisions(
   });
   const byIndex = new Map<number, RailDecision>();
   const counts = new Map<string, number>();
+  const newest = new Map<string, RailDecision>();
   const last = new Map<string, number>();
   entries.forEach((entry, index) => {
     const visit = entry.visit === undefined ? undefined : visits.get(entry.visit);
@@ -71,7 +70,17 @@ export function railDecisions(
     } else {
       const nth = (counts.get(group) ?? 0) + 1;
       counts.set(group, nth);
-      byIndex.set(index, { key: decisionKey(group, nth), group, first: index, live: false });
+      const earlier = newest.get(group);
+      if (earlier !== undefined) earlier.latest = false;
+      const decision = {
+        key: decisionKey(group, nth),
+        group,
+        first: index,
+        live: false,
+        latest: true,
+      };
+      newest.set(group, decision);
+      byIndex.set(index, decision);
     }
     last.set(byIndex.get(index)!.key, index);
   });
@@ -81,3 +90,7 @@ export function railDecisions(
   }
   return byIndex;
 }
+
+/** A summary's outcome: the first sentence of its first line, ending where the next one starts with a capital. */
+export const headline = (summary: string): string =>
+  (summary.split("\n", 1)[0] ?? "").split(/(?<=[.!?])\s+(?=[A-Z"'`(])/, 1)[0] ?? "";

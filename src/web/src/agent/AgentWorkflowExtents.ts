@@ -7,13 +7,9 @@ const runRow = "workflow-run";
 const visitRow = "workflow-visit";
 const runEndRow = "workflow-run-end";
 
-const leaf = (visit: { kind: string }): boolean => visit.kind === "work" || visit.kind === "task";
-
-const ended = (visit: { state: string }): boolean =>
-  visit.state === "done" ||
-  visit.state === "skipped" ||
-  visit.state === "left" ||
-  visit.state === "cancelled";
+/** Whether `visit` does work itself: a stage or a task. */
+export const leaf = (visit: { kind: string }): boolean =>
+  visit.kind === "work" || visit.kind === "task";
 
 /** Whether `row` is never in a workflow stage: the rail's own rows. */
 export const isUnowned = (row: AgentTranscriptEntry): boolean =>
@@ -47,8 +43,8 @@ export class AgentWorkflowExtents {
   private waiting: AgentPaneUpdate[] = [];
   private endsWithTurn = false;
   private inTurn = false;
-  // A BTW card asked outside every span of a running run is in the stage that has started but not yet spoken here,
-  // else in the next stage to start.
+  // A BTW card asked outside every span of a running run is in the stage reached last when that stage has not spoken
+  // here, as one working in its own conversation never does; else in the next stage to start.
   private between: AgentTranscriptEntry[] = [];
   private upcoming: string | null = null;
   private running = false;
@@ -104,9 +100,6 @@ export class AgentWorkflowExtents {
     }
     // Another stage reached here, before or without its own turn in this conversation, or the run's end, ends the span.
     const visit = message.type === visitRow ? message.visit : undefined;
-    // A stage that ended without speaking here takes no BTW card asked after it.
-    if (visit && ended(visit) && visitKey(visit.run, visit.id) === this.upcoming)
-      this.upcoming = null;
     if (
       (visit && leaf(visit) && visitKey(visit.run, visit.id) !== this.span) ||
       (message.type === runEndRow && this.span?.startsWith(`${message.run?.id}/`))

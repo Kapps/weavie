@@ -133,6 +133,10 @@ export interface AgentTranscriptEntry {
   railLabel?: true;
   /** On a stage's row: the step that shows its group's question and answer, not the group itself. */
   railDecision?: true;
+  /** On a decision's row: who answered it and how, or empty when the run did not record it. */
+  railAnswer?: string;
+  /** On a stage's row: it holds no rows and no stages. */
+  railEmpty?: true;
   /** On a stage's row and the rows it shows: the frame drawn around that stage's output. */
   railFrame?: AgentRailFrame;
 }

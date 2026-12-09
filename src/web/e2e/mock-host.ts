@@ -626,6 +626,7 @@ export class MockHost {
     ) {
       this.respond(message, {
         workflows: [],
+        providers: [],
         default: null,
         defaultProblem: null,
         automaticSuggestions: false,

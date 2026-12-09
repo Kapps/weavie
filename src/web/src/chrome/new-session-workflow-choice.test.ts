@@ -22,6 +22,7 @@ const catalog = (overrides: Partial<WorkflowStartCatalog>): WorkflowStartCatalog
     { id: "basic-task", description: "A small change.", error: null, roles: [] },
     { id: "spec-driven", description: "Requirements first.", error: null, roles: [] },
   ],
+  providers: [],
   default: null,
   defaultProblem: null,
   automaticSuggestions: true,

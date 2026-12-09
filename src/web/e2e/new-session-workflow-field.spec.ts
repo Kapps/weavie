@@ -9,6 +9,7 @@ import { MockHost, mockBranches, mockSession, NEW_SESSION_COMMAND } from "./mock
 const distDir = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const DRAFT =
   "the WebM video in the review pane fails to load whenever the diff is reopened twice in a row";
+const IMMOVABLE = "Only a stage with context fresh can run on another provider.";
 const CATALOG = {
   workflows: [
     { id: "broken", description: "", error: "run needs exactly one of prompt or skill", roles: [] },
@@ -18,10 +19,25 @@ const CATALOG = {
       description: "Requirements, design, and a task list.",
       error: null,
       roles: [
-        { role: "planner", problem: null },
-        { role: "builder", problem: 'The saved model "nova" is no longer offered.' },
+        { role: "planner", agent: null, problem: null, immovable: IMMOVABLE },
+        {
+          role: "builder",
+          agent: { provider: "claude", model: "nova", options: {}, summary: "nova" },
+          problem: 'The saved model "nova" is no longer offered.',
+          immovable: IMMOVABLE,
+        },
+        {
+          role: "reviewer",
+          agent: { provider: "other", model: "sol", options: {}, summary: "Sol · Other" },
+          problem: null,
+          immovable: null,
+        },
       ],
     },
+  ],
+  providers: [
+    { id: "claude", name: "Claude Code" },
+    { id: "other", name: "Other" },
   ],
   default: null,
   defaultProblem: null,
@@ -191,19 +207,31 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
       host.respond(request, roleControls(model));
     });
     host.respond(await models, roleControls(""));
-    await expect(builder.getByRole("button")).toHaveText(["ModelChoose a model"]);
-    await expect(
-      inbox.getByText(
-        /Start saves these for all your .+ sessions\. Ask your agent to change them later\./,
-      ),
-    ).toBeVisible();
+    await expect(builder.getByRole("button")).toHaveText([
+      "AgentClaude Code",
+      "ModelChoose a model",
+    ]);
+    await expect(inbox.getByText(/Start saves changes for all your .+ sessions\./)).toBeVisible();
+    // A role only its own provider can fill says why its agent can't change.
+    const fixed = builder.getByRole("button", { name: /Agent/ });
+    await expect(fixed).toHaveAttribute("aria-disabled", "true");
+    await expect(fixed).toHaveAttribute("title", IMMOVABLE);
+    // Trying it says why under the bar, where touch and the keyboard can read it.
+    await fixed.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("listbox", { name: "Agent" })).toHaveCount(0);
+    await expect(inbox.getByRole("status").filter({ hasText: IMMOVABLE })).toBeVisible();
 
     // Only the role with nothing saved is suggested; the gone model is the user's to replace.
     const askedRole = await roleSuggestion;
     expect(askedRole.payload).toMatchObject({ workflow: "spec-driven", role: "planner" });
     await expect(inbox.getByText("Suggesting…")).toBeVisible();
     host.respond(askedRole, { applies: true, model: "astra", error: null });
-    await expect(planner.getByRole("button")).toHaveText(["ModelAstra", "EffortMedium"]);
+    await expect(planner.getByRole("button")).toHaveText([
+      "AgentClaude Code",
+      "ModelAstra",
+      "EffortMedium",
+    ]);
     await expect(inbox.getByText('The saved model "nova" is no longer offered.')).toBeVisible();
     await expect(start).toBeDisabled();
 
@@ -224,9 +252,16 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
-    await expect(builder.getByRole("button")).toHaveText(["ModelSol"]);
+    await expect(builder.getByRole("button")).toHaveText(["AgentClaude Code", "ModelSol"]);
     await expect(builderModel).toBeFocused();
-    await expect(planner.getByRole("button")).toHaveText(["ModelAstra", "EffortHigh"]);
+    await expect(planner.getByRole("button")).toHaveText([
+      "AgentClaude Code",
+      "ModelAstra",
+      "EffortHigh",
+    ]);
+    // A filled role is one line until it is opened, and a start leaves it as saved.
+    const saved = inbox.getByRole("button", { name: "reviewer role Sol · Other" });
+    await expect(saved).toHaveAttribute("aria-expanded", "false");
     await expect(start).toBeEnabled();
     expect(host.received.filter((message) => message.name === "suggestRole")).toHaveLength(1);
 
@@ -242,10 +277,85 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
         attachments: [],
         workflow: "spec-driven",
         roles: {
-          planner: { model: "astra", options: { reasoning: "high" } },
-          builder: { model: "sol", options: {} },
+          planner: { provider: "claude", model: "astra", options: { reasoning: "high" } },
+          builder: { provider: "claude", model: "sol", options: {} },
         },
       },
+    });
+    expect(
+      ((await invocation).payload as { args: { roles: object } }).args.roles,
+    ).not.toHaveProperty("reviewer");
+  } finally {
+    await host.close();
+  }
+});
+
+test("a filled role opens to its agent's pickers and moves to another provider's model", async ({
+  page,
+}) => {
+  const host = await MockHost.start({ distDir });
+  try {
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await openSessions(page, host, {
+      ...CATALOG,
+      default: "spec-driven",
+      workflows: CATALOG.workflows.map((workflow) => ({
+        ...workflow,
+        roles: workflow.roles.filter((role) => role.role === "reviewer"),
+      })),
+    });
+    const asked: string[] = [];
+    host.onHost("request", "sessionCreation", "roleControls", (request) => {
+      const { providerId, model } = request.payload as { providerId: string; model: string };
+      asked.push(`${providerId}:${model}`);
+      host.respond(request, roleControls(model));
+    });
+    await page.locator(".session-rail-add").click();
+    const inbox = page.locator(".session-inbox");
+
+    // Nothing is asked of the agent until the role is opened, from the keyboard like any other field.
+    const saved = inbox.getByRole("button", { name: "reviewer role Sol · Other" });
+    await expect(saved).toBeVisible();
+    expect(asked).toEqual([]);
+    await saved.focus();
+    await page.keyboard.press("Enter");
+    const reviewer = inbox.getByRole("group", { name: "reviewer role" });
+    await expect(reviewer.getByRole("button")).toHaveText(["AgentOther", "ModelSol"]);
+
+    await reviewer.getByRole("button", { name: /Agent/ }).click();
+    await page
+      .getByRole("listbox", { name: "Agent" })
+      .getByRole("option", { name: "Claude Code" })
+      .click();
+    await expect(reviewer.getByRole("button")).toHaveText([
+      "AgentClaude Code",
+      "ModelChoose a model",
+    ]);
+    const start = inbox.getByRole("button", { name: "Start", exact: true });
+    await reviewer.getByRole("button", { name: /Model/ }).click();
+    await page
+      .getByRole("listbox", { name: "Model" })
+      .getByRole("option", { name: /Astra/ })
+      .click();
+    await expect(reviewer.getByRole("button")).toHaveText([
+      "AgentClaude Code",
+      "ModelAstra",
+      "EffortMedium",
+    ]);
+    expect(asked).toEqual(["other:sol", "claude:", "claude:astra"]);
+
+    host.onHost("request", "sessionCreation", "previewBranch", (request) =>
+      host.respond(request, { branch: "feature/review", error: null, needsMoreDetail: false }),
+    );
+    host.onHost("request", "sessionCreation", "suggestWorkflow", (request) =>
+      host.respond(request, { applies: false, workflow: null, error: null }),
+    );
+    await inbox.getByRole("textbox", { name: "Prompt for a new session" }).fill("review it");
+    const invocation = host.waitForHost("request", "sessions", "invoke");
+    await expect(start).toBeEnabled();
+    await start.click();
+    expect((await invocation).payload).toMatchObject({
+      args: { roles: { reviewer: { provider: "claude", model: "astra", options: {} } } },
     });
   } finally {
     await host.close();

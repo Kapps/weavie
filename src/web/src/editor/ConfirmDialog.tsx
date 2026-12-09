@@ -7,16 +7,22 @@ import { ModalShell, modalSubmitKeys, PromptButton } from "../chrome/ModalShell"
  */
 export function ConfirmDialog(props: {
   title: string;
-  body: JSX.Element;
+  destructive?: boolean;
+  body: string;
   confirmLabel: string;
   cancelLabel: string;
   onConfirm: () => void;
   onCancel: () => void;
 }): JSX.Element {
-  const onKeyDown = modalSubmitKeys(props.onConfirm, props.onCancel);
+  const submitKeys = modalSubmitKeys(props.onConfirm, props.onCancel);
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (props.destructive && event.key === "Enter") event.stopPropagation();
+    else submitKeys(event);
+  };
   return (
     <ModalShell
       title={props.title}
+      description={props.body}
       onDismiss={props.onCancel}
       onKeyDown={onKeyDown}
       actions={
@@ -25,24 +31,26 @@ export function ConfirmDialog(props: {
             label={props.cancelLabel}
             shortcut="Esc"
             title={`${props.cancelLabel} (Esc)`}
+            ref={(el) => {
+              if (props.destructive) queueMicrotask(() => el.focus());
+            }}
             onClick={props.onCancel}
           />
           <PromptButton
             label={props.confirmLabel}
-            shortcut="Enter"
-            title={`${props.confirmLabel} (Enter)`}
+            shortcut={props.destructive ? "" : "Enter"}
+            title={props.destructive ? props.confirmLabel : `${props.confirmLabel} (Enter)`}
             onClick={props.onConfirm}
-            primary
+            primary={!props.destructive}
+            danger={props.destructive === true}
             class="confirm-btn-primary"
             ref={(el) => {
               // Focus the primary action so Enter/Space act on it immediately.
-              queueMicrotask(() => el.focus());
+              if (!props.destructive) queueMicrotask(() => el.focus());
             }}
           />
         </>
       }
-    >
-      <div class="confirm-body">{props.body}</div>
-    </ModalShell>
+    />
   );
 }

@@ -18,6 +18,11 @@ export function AgentTranscript(props: {
   onUpdatesToggle: (ownerId: string, entryId: string, open: boolean) => void;
   onLayout: () => void;
   providerName: string;
+  /** Keeps a row where the reader sees it through a change the reader made to it. */
+  readFromRow: (id: string) => void;
+  beforeFindingSwitch: (id: string) => void;
+  /** Whether entry `id` is owed a play; taking it clears the debt. */
+  takePlay: (id: string) => boolean;
   /** Scrolls the transcript to entry `id`. */
   revealEntry: (id: string) => void;
   session: ClientSession;
@@ -104,6 +109,9 @@ export function AgentTranscript(props: {
                       // An entry inside a card is revealed by revealing the card's row.
                       reveal: (id) =>
                         props.revealEntry(props.transcript.entryIndexes.has(id) ? id : entry().id),
+                      read: () => props.readFromRow(entry().id),
+                      beforeFindingSwitch: () => props.beforeFindingSwitch(entry().id),
+                      takePlay: (id) => props.takePlay(id),
                     }}
                   >
                     <TranscriptEntry

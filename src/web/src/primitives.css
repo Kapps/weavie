@@ -164,6 +164,41 @@
     outline-color: color-mix(in srgb, var(--danger) 45%, #fff);
   }
 
+  /* Text in a line that acts when pressed: no box, in the type and colour of the line around it. */
+  .ui-link-button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .ui-link-button:hover {
+    text-decoration: underline;
+  }
+
+  .ui-link-button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  /* A ring that turns while work is in flight, one icon box tall; its colour is the text's. */
+  .ui-spinner {
+    display: inline-block;
+    flex: none;
+    width: var(--icon-size-sm);
+    height: var(--icon-size-sm);
+    border: 2px solid color-mix(in srgb, currentcolor 35%, transparent);
+    border-top-color: currentcolor;
+    border-radius: 50%;
+    animation: weavie-spin 0.7s linear infinite;
+  }
+
+  :root[data-motion="reduced"] .ui-spinner {
+    animation: none;
+  }
+
   /* Related buttons joined into one frame, each sharing an edge with its neighbour. */
   .ui-button-group {
     display: inline-flex;

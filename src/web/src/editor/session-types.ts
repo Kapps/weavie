@@ -8,7 +8,7 @@ export type EditorViewState = unknown;
 export interface EditorSessionEntry {
   path: string;
   // Tab kind: a file, iframe web tab, fetched source document, read-only transient plan, a card of the agent pane
-  // (subagent, BTW, dashboard, lone block), or background task.
+  // (subagent, BTW, dashboard, lone block), background task, or armed script.
   // Overlay kinds are session-owned and round-trip with the tab set. Absent ⇒ "file".
   kind?:
     | "file"
@@ -20,7 +20,9 @@ export interface EditorSessionEntry {
     | "aside"
     | "dashboard"
     | "block"
-    | "task";
+    | "walkthrough"
+    | "task"
+    | "script";
   viewState: EditorViewState | null;
   // Preview tab: reused by the next preview open (single-click / go-to-def), shown italic; promoted to a
   // persistent tab by editing or double-clicking. Absent ⇒ false.

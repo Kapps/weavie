@@ -48,9 +48,11 @@ export function ReviewFileSwitcher(props: {
     const q = query().trim();
     if (q.length === 0) return all();
     const byPath = new Map(all().map((entry) => [entry.row.abs, entry]));
-    return rankFiles(finder(), q, [], null).matches.map(
-      (match): Entry => ({ ...byPath.get(match.row.abs)!, positions: match.positions }),
-    );
+    return rankFiles(finder(), q, [], null)
+      .matches.map(
+        (match): Entry => ({ ...byPath.get(match.row.abs)!, positions: match.positions }),
+      )
+      .sort((a, b) => a.index - b.index);
   });
   const tree = createMemo(() =>
     compactPathTree(
@@ -58,8 +60,10 @@ export function ReviewFileSwitcher(props: {
     ),
   );
   // A filter reopens every folder so no match hides in a collapsed one.
-  const { expanded, rows, activate, fold, expandAll } = createFoldableTree(tree, (entry) =>
-    props.onChoose(entry.index),
+  const { expanded, rows, activate, fold, expandAll } = createFoldableTree(
+    tree,
+    (entry) => props.onChoose(entry.index),
+    () => true,
   );
   const firstFileRow = (): number => rows().findIndex((row) => row.node.kind === "file");
 

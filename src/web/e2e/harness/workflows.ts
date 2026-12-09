@@ -1,51 +1,104 @@
-import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Locator, Page } from "@playwright/test";
-import { createAcpSession, reloadAcpProviders, submitAcpDraft } from "./acp-session";
-import { expect } from "./fixtures";
-import { sessionWorktrees } from "./git-workspace";
+import type { Locator } from "@playwright/test";
+import { submitAcpDraft } from "./acp-session";
+import { expect, test } from "./fixtures";
 import { fakeAcpProgram } from "./test-programs";
+import type { LaunchOptions } from "./weavie-host";
 
-/** Installs the isolated workflow inference fake independently of the interactive agent. */
-export async function installWorkflowInference(page: Page, home: string): Promise<void> {
+/** Offers `tiny`, a workflow of the repository at `workspace` that needs no role, so any provider can start it. */
+export async function offerTinyWorkflow(workspace: string): Promise<void> {
+  await mkdir(join(workspace, ".weavie", "workflows"), { recursive: true });
+  await writeFile(
+    join(workspace, ".weavie", "workflows", "tiny.yaml"),
+    'id: tiny\ndescription: A tiny change.\nstages:\n  - id: implement\n    run: { prompt: "Implement the task below. {{run.prompt}}" }\n',
+  );
+}
+
+type WorkflowProvider = "claude" | "workflow-acp";
+
+// Installs the fake ACP agent once more under `id`, started with `args` after its own.
+async function installAcpAgent(home: string, id: string, name: string, args: readonly string[]) {
   const path = join(home, ".weavie", "acp", "custom.json");
   const registry = JSON.parse(await readFile(path, "utf8"));
   registry.agents.push({
-    id: "workflow-acp",
-    name: "Workflow ACP inference",
+    id,
+    name,
     command: fakeAcpProgram.command,
-    args: [...fakeAcpProgram.args, "inference", "workflow"],
+    args: [...fakeAcpProgram.args, ...args],
     env: {},
   });
   await writeFile(path, JSON.stringify(registry));
-  await reloadAcpProviders(page);
 }
 
-/** Creates an interactive session with isolated workflow inference enabled. */
-export async function createWorkflowSession(
-  page: Page,
-  home: string,
-  workspace: string,
-  provider: string,
-) {
-  if (provider === "workflow-acp") await installWorkflowInference(page, home);
-  const surface = await createAcpSession(page, "workflow-test");
-  const worktree = sessionWorktrees(workspace)[0]!;
-  await workflowTool(surface, "setSetting", { key: "inference.enabled", value: true });
-  await workflowTool(surface, "setSetting", { key: "inference.defaultProvider", value: provider });
-  return { surface, worktree, run: surface.locator(".pane-head .pane-run") };
+/** A second installed agent, `reviewer-acp`, for a stage or a role to run on beside the session's own. */
+export const reviewerAcp: NonNullable<LaunchOptions["workspaceSeed"]> = {
+  run: (_workspace, { home }) => installAcpAgent(home, "reviewer-acp", "Reviewer ACP", []),
+};
+
+/** Sets up the session agent and its separate decision provider before the isolated host starts. */
+export function workflowProviders(
+  session: "claude" | "fake-acp",
+  inference: WorkflowProvider,
+): Pick<LaunchOptions, "inference" | "workspaceSeed"> {
+  return {
+    inference: inference === "claude" ? "workflow" : "disabled",
+    workspaceSeed: {
+      async run(_workspace, { home, env }) {
+        env.WEAVIE_AGENT_DEFAULTPROVIDER = session;
+        env.WEAVIE_INFERENCE_ENABLED = "true";
+        env.WEAVIE_INFERENCE_DEFAULTPROVIDER = inference;
+        if (inference !== "workflow-acp") return;
+        await installAcpAgent(home, inference, "Workflow ACP inference", ["inference", "workflow"]);
+      },
+    },
+  };
+}
+
+export function workflowTest(provider: WorkflowProvider) {
+  return test.extend<{ workflow: { surface: Locator; worktree: string; run: Locator } }>({
+    ...workflowProviders("fake-acp", provider),
+    workflow: async ({ page, weavie }, use) => {
+      const surface = page.locator('[data-surface="structured-agent"]');
+      await expect(surface.locator("[data-agent-composer]")).toHaveAttribute(
+        "data-agent-controls-ready",
+        "true",
+      );
+      await use({
+        surface,
+        worktree: weavie.workspace,
+        run: surface.locator(".pane-head .pane-run"),
+      });
+    },
+  });
 }
 
 /** Calls a registry tool through the interactive fake agent and waits for its successful reply. */
 export async function workflowTool(surface: Locator, name: string, args: unknown): Promise<string> {
+  return workflowReply(surface, name, `mcp:${name}:${JSON.stringify(args)}`);
+}
+
+/** Answers the question addressed to the interactive agent on this turn. */
+export function answerWorkflow(
+  surface: Locator,
+  choice: string,
+  feedback: string,
+): Promise<string> {
+  return workflowReply(
+    surface,
+    "runCommand",
+    `answer-workflow:${JSON.stringify({ choice, feedback })}`,
+  );
+}
+
+async function workflowReply(surface: Locator, name: string, prompt: string): Promise<string> {
   const replies = surface
     .locator(".agent-virtual-row:has(.agent-entry-message.agent-tone-assistant)")
     .filter({ hasText: new RegExp(`${name}( failed)?:`) });
   const seen = await replies.evaluateAll((rows) =>
     rows.map((row) => row.getAttribute("data-transcript-entry")),
   );
-  await submitAcpDraft(surface, `mcp:${name}:${JSON.stringify(args)}`);
+  await submitAcpDraft(surface, prompt);
   let reply: string | null | undefined;
   await expect
     .poll(async () => {
@@ -59,36 +112,6 @@ export async function workflowTool(surface: Locator, name: string, args: unknown
     .toBeTruthy();
   expect(reply).not.toContain(`${name} failed:`);
   return reply!;
-}
-
-/** The id of the workflow run saved for the session worktree, under `home`. */
-export async function savedRun(
-  home: string,
-): Promise<{ id: string; asked: { id: number } | null }> {
-  const workspaces = join(home, ".weavie", "workspaces");
-  for (const dir of await readdir(workspaces)) {
-    const file = join(workspaces, dir, "workflow-run.json");
-    const run = existsSync(file) ? JSON.parse(await readFile(file, "utf8")).run : null;
-    if (run) return run;
-  }
-  throw new Error("No workflow run was persisted.");
-}
-
-/** Gives `choice` to the question run `run` is asking, by the number Weavie saved for it. */
-export function answerArgs(run: string, question: number, choice: string, feedback: string) {
-  return { id: "weavie.workflow.answer", args: { run, question, choice, feedback } };
-}
-
-/** Answers the question the session's run is asking through the interactive fake agent. */
-export async function answerWorkflow(
-  surface: Locator,
-  home: string,
-  choice: string,
-  feedback: string,
-): Promise<string> {
-  const run = await savedRun(home);
-  if (run.asked === null) throw new Error(`Run ${run.id} is asking no question.`);
-  return workflowTool(surface, "runCommand", answerArgs(run.id, run.asked.id, choice, feedback));
 }
 
 /** Saves a workflow in the session worktree. */
@@ -111,8 +134,19 @@ export async function writeWorkflowSource(
   await writeFile(join(directory, `${id}.yaml`), source);
 }
 
+/** The latest complete receipt published by a fake inference process in this workspace. */
+export async function latestWorkflowReceipt(worktree: string): Promise<string | undefined> {
+  const files = await readdir(worktree);
+  return files
+    .filter((name) => /^inference-receipt-\d+-[a-f0-9]+\.txt$/.test(name))
+    .sort()
+    .at(-1);
+}
+
 /** Reads only the feature's input JSON from the provider's complete process receipt. */
 export async function workflowReceipt(worktree: string) {
-  const receipt = await readFile(join(worktree, "inference-receipt.txt"), "utf8");
+  const name = await latestWorkflowReceipt(worktree);
+  if (name === undefined) throw new Error(`No inference receipt in ${worktree}`);
+  const receipt = await readFile(join(worktree, name), "utf8");
   return JSON.parse(receipt.split("Input JSON:\n")[1]!.split("\n\nRespond with exactly")[0]!);
 }

@@ -8,6 +8,8 @@ internal sealed partial class AcpConversation {
 	private ContentRun? _contentRun;
 	// The last agent message completed since the agent last stopped.
 	private ContentRun? _reply;
+	// Whether a tool call began since that message.
+	private bool _workedSinceReply;
 
 	private void EmitContent(JsonElement update, string deltaType, string itemType) {
 		if (!update.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Object) {
@@ -23,11 +25,17 @@ internal sealed partial class AcpConversation {
 			&& (previous.TurnId != turnId || previous.ItemType != itemType || previous.MessageId != messageId)) {
 			CompleteContentStreams();
 		}
-		_contentRun ??= new ContentRun($"content:{Guid.NewGuid():N}", _endpoint.Value.SessionId, turnId, messageId, itemType) {
-			Held = itemType == "agentMessage" ? "" : null,
-		};
-		// Codex's adapter tags the message it ends a turn's work on.
-		_contentRun.Final |= Air(update, "phase") is { ValueKind: JsonValueKind.String } phase && phase.GetString() == "final_answer";
+		if (_contentRun is null) {
+			MarkEndedReply(messageId);
+			_contentRun = new ContentRun($"content:{Guid.NewGuid():N}", _endpoint.Value.SessionId, turnId, messageId, itemType) {
+				Held = itemType == "agentMessage" ? "" : null,
+			};
+		}
+		// Codex's adapter tags each message as commentary or as the one it ends a turn's work on.
+		if (Air(update, "phase") is { ValueKind: JsonValueKind.String } phase) {
+			_contentRun.Phased = true;
+			_contentRun.Final |= phase.GetString() == "final_answer";
+		}
 		// A reply is held back while it can still turn out to be the no-reply message, which is never shown.
 		if (_contentRun.Held is { } held) {
 			if (type == "text" && AgentNoReply.CouldBecome(held + text)) {
@@ -54,10 +62,23 @@ internal sealed partial class AcpConversation {
 	private void CompleteReply() {
 		if (_contentRun is { ItemType: "agentMessage" } open) open.Final = true;
 		CompleteContentStreams();
+		MarkReplyFinal();
+		_reply = null;
+	}
+
+	// A message its agent did not tag, followed by new content with no tool call between, ended a model response:
+	// the agent stopped on it and something sent it back to work, as a blocked stop hook does with no other signal.
+	private void MarkEndedReply(string? messageId) {
+		if (_reply is { Phased: false, MessageId: { } ended } && !_workedSinceReply && messageId is not null && messageId != ended) {
+			MarkReplyFinal();
+		}
+	}
+
+	private void MarkReplyFinal() {
 		if (_reply is { Final: false } run && _port.CompleteContent(run.ThreadId, run.TurnId, run.ItemId) is { } row) {
+			run.Final = true;
 			Emit(row with { Final = true });
 		}
-		_reply = null;
 	}
 
 	private IReadOnlyList<AgentPaneMessage> DrainContentStreams() {
@@ -73,7 +94,10 @@ internal sealed partial class AcpConversation {
 			? ContentMessage(run, "item-completed") with { Text = text, Status = "completed" }
 			: _port.CompleteContent(run.ThreadId, run.TurnId, run.ItemId);
 		if (completed is null) return [];
-		if (run.ItemType == "agentMessage") _reply = run;
+		if (run.ItemType == "agentMessage") {
+			_reply = run;
+			_workedSinceReply = false;
+		}
 		return [completed with { Final = run.Final ? true : null }];
 	}
 
@@ -102,5 +126,8 @@ internal sealed partial class AcpConversation {
 		public string? Held { get; set; }
 
 		public bool Final { get; set; }
+
+		// Whether the agent tagged this message's phase, and so says for itself which message it stops on.
+		public bool Phased { get; set; }
 	}
 }

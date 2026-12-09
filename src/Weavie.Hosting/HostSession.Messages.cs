@@ -4,6 +4,7 @@ using System.Text.Json;
 using Weavie.Core.Agents;
 using Weavie.Core.Changes;
 using Weavie.Core.Editor;
+using Weavie.Core.FileSystem;
 using Weavie.Hosting.Agents;
 using Weavie.Hosting.Messaging;
 
@@ -108,7 +109,7 @@ public sealed partial class HostSession {
 			"reveal", MessageActivity.ActionFailed("Revealing a file"), WireJson.Default.RevealFileMessage,
 			(message, ct) => FileOpener.OpenAsync(
 				message.Path,
-				message.Line,
+				new FileOpenTarget(message.Line, message.Fragment),
 				message.Preview,
 				rendered: false,
 				scratch: false,
@@ -188,6 +189,8 @@ public sealed partial class HostSession {
 			PublishAttachmentState(message.Id, "removed", string.Empty);
 			return Task.CompletedTask;
 		});
+		messages.Handle("submissionAccepted", MessageActivity.ActionFailed("Checking prompt delivery"), WireJson.Default.String, WireJson.Default.Boolean,
+			(id, _) => Task.FromResult(AgentAttachments.Accepted(id) || Agent.Output.HasSubmission(id)));
 		messages.Handle("submit", MessageActivity.ActionFailed("Sending your prompt to the agent"), WireJson.Default.AgentSubmitMessage, (message, _) => {
 			HandleAgentSubmit(message, inputFrozen, submission => {
 				var agent = Agent.Structured
@@ -206,9 +209,39 @@ public sealed partial class HostSession {
 		});
 		messages.Handle("setCardCollapsed", MessageActivity.ActionFailed("Collapsing a card"), WireJson.Default.AgentCardCollapsedMessage, (message, _) => {
 			var cards = Agent.Cards ?? throw new InvalidOperationException("This agent has no cards.");
-			cards.SetCardCollapsed(new(message.ConversationId, message.DashboardId), message.Collapsed);
+			cards.SetCardCollapsed(new(message.ConversationId, message.DashboardId, message.BlockId), message.Collapsed);
 			return Task.CompletedTask;
 		});
+		messages.Handle("setReplyCard", MessageActivity.ActionFailed("Changing a reply card"), WireJson.Default.AgentReplyCardMessage, (message, _) => {
+			var cards = Agent.Cards ?? throw new InvalidOperationException("This agent has no cards.");
+			cards.SetReplyCard(message.SubmissionId, message.State switch {
+				"expanded" => AgentReplyCardState.Expanded,
+				"collapsed" => AgentReplyCardState.Collapsed,
+				"dismissed" => AgentReplyCardState.Dismissed,
+				_ => throw new InvalidOperationException($"'{message.State}' isn't a reply card state."),
+			});
+			return Task.CompletedTask;
+		});
+		messages.Handle("retryWalkthrough", MessageActivity.ActionFailed("Retrying the walkthrough"), WireJson.Default.AgentSideIdMessage, (message, _) => {
+			if (inputFrozen()) throw new InvalidOperationException("Agent input is paused while Weavie restarts.");
+			(Agent.SideConversations ?? throw new InvalidOperationException("This agent does not support walkthrough requests.")).RetryWalkthrough(message.ConversationId);
+			return Task.CompletedTask;
+		});
+		messages.Handle("stopAside", MessageActivity.ActionFailed("Stopping the side conversation"), WireJson.Default.AgentSideIdMessage, (message, _) => {
+			(Agent.SideConversations ?? throw new InvalidOperationException("This agent does not support side conversations.")).StopAside(message.ConversationId);
+			return Task.CompletedTask;
+		});
+		messages.HandleConcurrent(
+			"walkthroughSource", MessageActivity.ActionFailed("Loading walkthrough code"), WireJson.Default.WalkthroughSourceRequest, WireJson.Default.StoredText,
+			(message, _) => Task.FromResult(new HostCore.StoredText(
+				(Agent.Walkthroughs ?? throw new InvalidOperationException("This agent has no walkthroughs."))
+					.Source(message.ConversationId, message.BlockId, message.Hash))));
+		messages.HandleConcurrent(
+			"codeLines", MessageActivity.ActionFailed("Loading code"), WireJson.Default.CodeLinesRequest, WireJson.Default.CodeLines,
+			(message, _) => Task.FromResult(
+				WorktreeTextFile.TryRead(FileSystem, WorkspaceRoot, message.Path, null, AgentWalkthroughLimits.FileBytes, out var file) is { } error
+					? throw new InvalidOperationException(error)
+					: new CodeLines(file.Span(message.From, message.To), file.Lines.Length)));
 		messages.Handle(
 			"openPlan", MessageActivity.ActionFailed("Opening the plan"), WireJson.Default.OpenPlanMessage, WireJson.Default.Boolean,
 			(message, _) => Task.FromResult(
@@ -281,12 +314,14 @@ public sealed partial class HostSession {
 		if (kind == AgentTurnSubmissionKind.ProviderCommand && attachmentIds.Length + selections.Length != 0) {
 			throw new InvalidOperationException("Provider commands cannot include attachments.");
 		}
+		if (message.Anchor?.Problem() is { } problem) throw new InvalidOperationException(problem);
 		return [.. AgentAttachments.Submit(message.Id, attachmentIds, images => submit(new AgentTurnSubmission {
 			Id = message.Id,
 			Text = message.Prompt,
 			Kind = kind,
 			CommandName = message.CommandName ?? string.Empty,
 			Attachments = [.. images, .. selections],
+			Anchor = message.Anchor,
 		})), .. selections.Select(selection => selection.Id)];
 	}
 
@@ -341,7 +376,7 @@ public sealed partial class HostSession {
 
 	internal sealed record FileWriteMessage(string Path, string Content);
 
-	internal sealed record RevealFileMessage(string Path, int? Line, bool Preview);
+	internal sealed record RevealFileMessage(string Path, int? Line, bool Preview, string? Fragment);
 
 	internal sealed record DiffResolutionMessage(string Id, bool Kept, string? FinalContents);
 
@@ -371,14 +406,27 @@ public sealed partial class HostSession {
 		string? Kind,
 		string? CommandName,
 		string[]? AttachmentIds,
-		AgentSelectionWire[]? Selections);
+		AgentSelectionWire[]? Selections,
+		AgentAnchor? Anchor);
 
 	/// <summary>Values the user selected in the pane, attached to a prompt as text.</summary>
 	internal sealed record AgentSelectionWire(string Id, string Label, string Text);
 
 	internal sealed record AgentSideReplyMessage(string ConversationId, AgentSubmitMessage Submission);
 
-	internal sealed record AgentCardCollapsedMessage(string? ConversationId, string? DashboardId, bool Collapsed);
+	internal sealed record AgentCardCollapsedMessage(string? ConversationId, string? DashboardId, string? BlockId, bool Collapsed);
+
+	internal sealed record AgentSideIdMessage(string ConversationId);
+
+	internal sealed record AgentReplyCardMessage(string SubmissionId, string State);
+
+	internal sealed record WalkthroughSourceRequest(string? ConversationId, string BlockId, string Hash);
+
+	/// <summary>Lines <c>From</c> to <c>To</c> of the worktree file <c>Path</c>, as it is now.</summary>
+	internal sealed record CodeLinesRequest(string Path, int From, int To);
+
+	/// <summary>The lines asked for that the file has, and how many lines it has.</summary>
+	internal sealed record CodeLines(string Text, int LineCount);
 }
 
 internal sealed record AttachmentState(string Id, string Status, string Error);

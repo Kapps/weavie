@@ -11,6 +11,9 @@ test.describe("runner browser entry", () => {
       inference: "disabled",
       automaticInference: false,
       setupCompleted: true,
+      markdownView: "source",
+      progressDisplay: "all",
+      foldWorkflowStages: true,
       reviewScreensAhead: 2,
       workspaceSeed: null,
     });

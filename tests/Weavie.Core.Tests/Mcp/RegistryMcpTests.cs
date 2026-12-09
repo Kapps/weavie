@@ -141,9 +141,7 @@ public sealed partial class RegistryMcpTests : IDisposable {
 	[Fact]
 	public async Task RegistryMode_ThemeTools_AdvertiseQueriesAndEditors_NotVerbs() {
 		using var store = NewStore();
-		var overrides = new ThemeOverridesStore(new InMemoryFileSystem(), _dir.Combine("theme-overrides.json"));
-		await using var server = TestMcp.Server(
-			Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store, themeOverrides: overrides);
+		await using var server = TestMcp.Server(Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store);
 		int port = server.Start();
 		using var ws = await ConnectBearerAsync(port, Token);
 
@@ -183,48 +181,6 @@ public sealed partial class RegistryMcpTests : IDisposable {
 	}
 
 	[Fact]
-	public async Task ApplyThemeTransform_AmountOfOne_IsAccepted() {
-		using var store = NewStore();
-		var overrides = new ThemeOverridesStore(new InMemoryFileSystem(), _dir.Combine("theme-overrides.json"));
-		await using var server = TestMcp.Server(
-			Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store, themeOverrides: overrides);
-		int port = server.Start();
-		using var ws = await ConnectBearerAsync(port, Token);
-
-		await SendAsync(ws, Request(1, "tools/call",
-			"{\"name\":\"applyThemeTransform\",\"arguments\":{\"op\":\"darken\",\"amount\":1}}"));
-		using var ok = await ReceiveAsync(ws);
-		var okResult = ok.RootElement.GetProperty("result");
-		Assert.False(okResult.TryGetProperty("isError", out var e1) && e1.GetBoolean());
-
-		await SendAsync(ws, Request(2, "tools/call",
-			"{\"name\":\"applyThemeTransform\",\"arguments\":{\"op\":\"darken\",\"amount\":2}}"));
-		using var bad = await ReceiveAsync(ws);
-		var badResult = bad.RootElement.GetProperty("result");
-		Assert.True(badResult.GetProperty("isError").GetBoolean());
-	}
-
-	[Fact]
-	public async Task SetThemeOverride_AcceptsKnownFontStyle_RejectsUnknown() {
-		using var store = NewStore();
-		var overrides = new ThemeOverridesStore(new InMemoryFileSystem(), _dir.Combine("theme-overrides.json"));
-		await using var server = TestMcp.Server(
-			Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store, themeOverrides: overrides);
-		int port = server.Start();
-		using var ws = await ConnectBearerAsync(port, Token);
-
-		await SendAsync(ws, Request(1, "tools/call",
-			"{\"name\":\"setThemeOverride\",\"arguments\":{\"key\":\"comment\",\"table\":\"tokenColors\",\"fontStyle\":\"italic\"}}"));
-		using var ok = await ReceiveAsync(ws);
-		Assert.False(ok.RootElement.GetProperty("result").TryGetProperty("isError", out var e1) && e1.GetBoolean());
-
-		await SendAsync(ws, Request(2, "tools/call",
-			"{\"name\":\"setThemeOverride\",\"arguments\":{\"key\":\"comment\",\"table\":\"tokenColors\",\"fontStyle\":\"wiggly\"}}"));
-		using var bad = await ReceiveAsync(ws);
-		Assert.True(bad.RootElement.GetProperty("result").GetProperty("isError").GetBoolean());
-	}
-
-	[Fact]
 	public async Task ClaudeIntegration_AttachesTheTurnContextToSubmittedPrompts() {
 		using var store = NewStore();
 		await using var registry = TestMcp.Registry(Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store);
@@ -251,6 +207,26 @@ public sealed partial class RegistryMcpTests : IDisposable {
 		using var output = JsonDocument.Parse(reply);
 		Assert.Equal("[Weavie workflow] stage build",
 			output.RootElement.GetProperty("hookSpecificOutput").GetProperty("additionalContext").GetString());
+	}
+
+	[Fact]
+	public async Task ClaudeIntegration_SystemPromptFileListsTheScriptLibrary() {
+		using var store = NewStore();
+		await using var registry = TestMcp.Registry(Token, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], store);
+		await using var ide = new Weavie.Core.Agents.Claude.ClaudeIdeIntegration(
+			registry, FakeDiffPresenter.AlwaysKeep(), [_dir.Path], "weavie", store, new EditorStore(),
+			new HostRuntimeInfo(HostTransport.Local, Managed: false, "test"), new FixedTurnContext(""),
+			_ => Weavie.Core.Agents.AgentEventFeedback.None, (_, _) => { });
+		string personal = _dir.CreateDirectory("personal-scripts");
+		Directory.CreateDirectory(Path.Combine(personal, "watch-pr"));
+		File.WriteAllText(Path.Combine(personal, "watch-pr", "SCRIPT.md"), "---\ndescription: Watch a PR.\nrun: r\ninterval: 60\ntimeLimitSeconds: 30\n---\n");
+		var library = new Weavie.Scripts.ScriptLibrary(
+			Weavie.Core.Scripts.DiskScriptLibraryFiles.Instance, personal, WeaviePaths.RepositoryScriptsDir(_dir.Path));
+
+		string text = File.ReadAllText(ide.WriteSystemPromptFile(library));
+
+		Assert.Contains("## Script library\n", text, StringComparison.Ordinal);
+		Assert.Contains("\n- watch-pr: Watch a PR.\n", text, StringComparison.Ordinal);
 	}
 
 	[Fact]
@@ -391,7 +367,7 @@ public sealed partial class RegistryMcpTests : IDisposable {
 		using var workflows = JsonDocument.Parse(ToolText(listed));
 		var folders = workflows.RootElement.GetProperty("folders");
 		var specDriven = workflows.RootElement.GetProperty("workflows").EnumerateArray().Single(w => w.GetProperty("id").GetString() == "spec-driven");
-		Assert.Equal(["planner", "builder"], specDriven.GetProperty("roles").EnumerateArray().Select(role => role.GetString()));
+		Assert.Equal(["planner", "builder", "reviewer"], specDriven.GetProperty("roles").EnumerateArray().Select(role => role.GetString()));
 		var saved = Assert.Single(workflows.RootElement.GetProperty("roles").EnumerateArray());
 		Assert.Equal(
 			("planner", "codex-acp", "gpt-6-astra", "high"),
@@ -399,10 +375,10 @@ public sealed partial class RegistryMcpTests : IDisposable {
 				saved.GetProperty("agent").GetProperty("options").GetProperty("reasoning_effort").GetString()));
 		Assert.Equal(personal, folders.GetProperty("personal").GetString());
 		Assert.Equal(WeaviePaths.RepositoryWorkflowsDir(_dir.Path), folders.GetProperty("repository").GetString());
-		var quickFix = workflows.RootElement.GetProperty("workflows").EnumerateArray().Single(w => w.GetProperty("id").GetString() == "quick-fix");
-		Assert.Equal("built-in", quickFix.GetProperty("scope").GetString());
-		Assert.True(quickFix.GetProperty("valid").GetBoolean());
-		Assert.Empty(quickFix.GetProperty("inputs").EnumerateObject());
+		var basicTask = workflows.RootElement.GetProperty("workflows").EnumerateArray().Single(w => w.GetProperty("id").GetString() == "basic-task");
+		Assert.Equal("built-in", basicTask.GetProperty("scope").GetString());
+		Assert.True(basicTask.GetProperty("valid").GetBoolean());
+		Assert.Empty(basicTask.GetProperty("inputs").EnumerateObject());
 
 		await SendAsync(ws, Request(3, "tools/call", """{"name":"getWorkflowSchema","arguments":{}}"""));
 		using var schema = await ReceiveAsync(ws);
@@ -425,7 +401,7 @@ public sealed partial class RegistryMcpTests : IDisposable {
 		await SendAsync(ws, Request(5, "tools/call", """{"name":"validateWorkflow","arguments":{"id":"missing"}}"""));
 		using var missing = await ReceiveAsync(ws);
 		Assert.True(missing.RootElement.GetProperty("result").GetProperty("isError").GetBoolean());
-		Assert.Contains("quick-fix", ToolText(missing), StringComparison.Ordinal);
+		Assert.Contains("basic-task", ToolText(missing), StringComparison.Ordinal);
 
 		await SendAsync(ws, Request(6, "tools/call", """{"name":"validateWorkflow","arguments":{"text":"id: draft\ndescription: d\nstages: []\n"}}"""));
 		using var badProposal = await ReceiveAsync(ws);
@@ -458,26 +434,26 @@ public sealed partial class RegistryMcpTests : IDisposable {
 			.Single(t => t.GetProperty("name").GetString() == "forkWorkflow");
 		Assert.False(fork.TryGetProperty("annotations", out _));
 
-		await SendAsync(ws, Request(2, "tools/call", """{"name":"forkWorkflow","arguments":{"id":"quick-fix","scope":"personal"}}"""));
+		await SendAsync(ws, Request(2, "tools/call", """{"name":"forkWorkflow","arguments":{"id":"basic-task","scope":"personal"}}"""));
 		using var forked = await ReceiveAsync(ws);
-		string path = Path.Combine(personal, "quick-fix.yaml");
-		Assert.Equal($"Forked quick-fix to {path}.", ToolText(forked));
+		string path = Path.Combine(personal, "basic-task.yaml");
+		Assert.Equal($"Forked basic-task to {path}.", ToolText(forked));
 		Assert.True(File.Exists(path));
 
 		await SendAsync(ws, Request(9, "tools/call", """{"name":"listWorkflows","arguments":{}}"""));
 		using var listed = await ReceiveAsync(ws);
 		using var workflows = JsonDocument.Parse(ToolText(listed));
 		var copies = workflows.RootElement.GetProperty("workflows").EnumerateArray()
-			.Where(w => w.GetProperty("id").GetString() == "quick-fix").ToList();
+			.Where(w => w.GetProperty("id").GetString() == "basic-task").ToList();
 		Assert.False(copies.Single(w => w.GetProperty("scope").GetString() == "personal").TryGetProperty("shadowedBy", out _));
 		Assert.Equal("personal", copies.Single(w => w.GetProperty("scope").GetString() == "built-in").GetProperty("shadowedBy").GetString());
 
 		foreach (var (id, arguments, message) in new[] {
-			(3, """{"id":"quick-fix","scope":"personal"}""", "would not override it"),
+			(3, """{"id":"basic-task","scope":"personal"}""", "would not override it"),
 			(4, """{"id":"missing","scope":"personal"}""", "No workflow"),
-			(5, """{"id":"quick-fix"}""", "requires 'id' and a 'scope'"),
+			(5, """{"id":"basic-task"}""", "requires 'id' and a 'scope'"),
 			(6, """{"scope":"personal"}""", "requires 'id' and a 'scope'"),
-			(7, """{"id":"quick-fix","scope":"built-in"}""", "requires 'id' and a 'scope'"),
+			(7, """{"id":"basic-task","scope":"built-in"}""", "requires 'id' and a 'scope'"),
 		}) {
 			await SendAsync(ws, Request(id, "tools/call", $$"""{"name":"forkWorkflow","arguments":{{arguments}}}"""));
 			using var refused = await ReceiveAsync(ws);

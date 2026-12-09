@@ -40,6 +40,8 @@ export function createReviewSurface(surface: {
   files(): ReviewFileView[];
   /** The active file's index: the selected file, else the first on screen, else undefined. */
   currentIndex(): number | undefined;
+  /** The selected file's index, else undefined. */
+  selectedIndex(): number | undefined;
   select(index: number, path: string, line: number): void;
   expand(file: ReviewFileView): void;
   scrollToIndex(index: number): void;
@@ -145,7 +147,8 @@ export function createReviewSurface(surface: {
     });
   };
   const focus = (): void => {
-    const section = activeSection();
+    // With no file selected, as at the overview, focusing the first file on screen would select it.
+    const section = surface.selectedIndex() === undefined ? undefined : activeSection();
     if (section === undefined) surface.focus();
     else section.focus();
   };
@@ -184,7 +187,12 @@ export function createReviewSurface(surface: {
       const location =
         activeSection()?.capture() ??
         (file === undefined ? null : { path: file.summary().path, line: file.summary().line });
-      return { state: { location, scrollTop: surface.getScrollTop() }, text: location };
+      // A visible file supplies commands with a text target. Only a selected file owns the saved position.
+      const state = {
+        location: surface.selectedIndex() === undefined ? null : location,
+        scrollTop: surface.getScrollTop(),
+      };
+      return { state, text: location };
     },
     restore: async (placement, signal) => {
       signal.throwIfAborted();

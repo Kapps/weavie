@@ -22,12 +22,12 @@ public sealed class TurnKeepTests {
 		await session.FileActivity.DrainAsync(CancellationToken.None);
 
 		host.Bridge.Clear();
-		host.SessionEvent(session, "review", "keepFile", new { path });
+		host.SessionEvent(session, "review", "keepFiles", new { paths = new[] { path } });
 
 		Assert.Equal("hello\nworld\n", File.ReadAllText(path)); // disk untouched — keep is not a revert
 		Assert.Null(session.Changes.GetTurn(path)); // keeping the turn's last change completes its review
 		Assert.Empty(host.Bridge.LastEvent(session.Address, "review", "changes")!.Value.GetProperty("files").EnumerateArray());
-		Assert.Null(host.Bridge.LastEvent(session.Address, "review", "diff"));
+		Assert.Null(host.Bridge.LastReviewDiff(session.Address, path));
 	}
 
 	[Fact]
@@ -60,7 +60,7 @@ public sealed class TurnKeepTests {
 		Assert.Equal("hello\nworld\n", File.ReadAllText(path)); // disk untouched
 		Assert.Null(session.Changes.GetTurn(path)); // keeping the turn's last change completes its review
 		Assert.Empty(host.Bridge.LastEvent(session.Address, "review", "changes")!.Value.GetProperty("files").EnumerateArray());
-		Assert.Null(host.Bridge.LastEvent(session.Address, "review", "diff"));
+		Assert.Null(host.Bridge.LastReviewDiff(session.Address, path));
 	}
 
 	[Fact]
@@ -138,7 +138,7 @@ public sealed class TurnKeepTests {
 		var turn = session.Changes.GetTurn(path);
 		Assert.NotNull(turn);
 		Assert.Equal("hello\n", turn!.BaselineText);             // review baseline rolled back to the anchor → bright again
-		Assert.NotNull(host.Bridge.LastEvent(session.Address, "review", "diff"));
+		Assert.NotNull(host.Bridge.LastReviewDiff(session.Address, path));
 	}
 
 	// Flaked in CI 2026-09-09 (https://github.com/Kapps/weavie/actions/runs/34341764867/job/102433941701):
@@ -158,7 +158,7 @@ public sealed class TurnKeepTests {
 		File.WriteAllText(path, "hello\nworld\n");
 		session.Changes.RecordChange(path);
 		await session.FileActivity.DrainAsync(CancellationToken.None);
-		host.SessionEvent(session, "review", "keepFile", new { path });
+		host.SessionEvent(session, "review", "keepFiles", new { paths = new[] { path } });
 		Assert.Equal(2, session.Changes.TurnChanges().Count);
 
 		host.Bridge.Clear();

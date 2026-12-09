@@ -19,6 +19,10 @@ type WeavieOptions = {
   // False boots with first-run setup pending, so Getting Started opens over the workspace.
   setupCompleted: boolean;
   markdownView: "preview" | "source";
+  /** `all` unless a spec is about the line a turn's work folds into. */
+  progressDisplay: "all" | "folded";
+  /** Folds a workflow run's finished stages; off for specs that assert on a stage's rows after it finishes. */
+  foldWorkflowStages: boolean;
   /** Files past the ones on screen a resting review mounts; 0 for specs that assert which files are mounted. */
   reviewScreensAhead: number;
   dismissInferenceOffer: boolean;
@@ -94,6 +98,8 @@ export const test = base.extend<WeavieOptions & WeavieFixtures>({
   automaticInference: [false, { option: true }],
   setupCompleted: [true, { option: true }],
   markdownView: ["source", { option: true }],
+  progressDisplay: ["all", { option: true }],
+  foldWorkflowStages: [true, { option: true }],
   reviewScreensAhead: [3, { option: true }],
   dismissInferenceOffer: [true, { option: true }],
   dismissStartupTip: [true, { option: true }],
@@ -110,6 +116,8 @@ export const test = base.extend<WeavieOptions & WeavieFixtures>({
         automaticInference,
         setupCompleted,
         markdownView,
+        progressDisplay,
+        foldWorkflowStages,
         reviewScreensAhead,
         dismissInferenceOffer,
         dismissStartupTip,
@@ -144,6 +152,8 @@ export const test = base.extend<WeavieOptions & WeavieFixtures>({
         automaticInference,
         setupCompleted,
         markdownView,
+        progressDisplay,
+        foldWorkflowStages,
         reviewScreensAhead,
         pr: prScenario,
         notionDoc: notionDoc ?? undefined,

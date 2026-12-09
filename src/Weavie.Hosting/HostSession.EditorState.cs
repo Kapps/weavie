@@ -52,12 +52,12 @@ public sealed partial class HostSession {
 		WireJson.Default.EditorOverlayOpened,
 		revision => new(path, kind, IntentText(intent), revision));
 
-	private void PublishEditorFileOpen(string path, int? line, bool preview, bool rendered, bool scratch, EditorOpenIntent intent) =>
+	private void PublishEditorFileOpen(string path, FileOpenTarget target, bool preview, bool rendered, bool scratch, EditorOpenIntent intent) =>
 		PublishEditorEdit(
 			current => WithOpen(current, path, preview, scratch, kind: null),
 			"openFile",
 			WireJson.Default.EditorFileOpened,
-			revision => new(path, line, preview, rendered, scratch, IntentText(intent), revision));
+			revision => new(path, target.Line, target.Fragment, preview, rendered, scratch, IntentText(intent), revision));
 
 	private static string IntentText(EditorOpenIntent intent) => intent switch {
 		EditorOpenIntent.Navigation => "navigation",
@@ -146,6 +146,6 @@ public sealed partial class HostSession {
 
 internal sealed record EditorOverlayOpened(string Path, string Kind, string Intent, long Revision);
 
-internal sealed record EditorFileOpened(string Path, int? Line, bool Preview, bool Rendered, bool Scratch, string Intent, long Revision);
+internal sealed record EditorFileOpened(string Path, int? Line, string? Fragment, bool Preview, bool Rendered, bool Scratch, string Intent, long Revision);
 
 internal sealed record EditorTabClosed(string Path, long Revision);

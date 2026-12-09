@@ -23,7 +23,6 @@ internal sealed partial class CoreJson : JsonSerializerContext;
 /// <summary>Source-generated contracts for the camelCase payloads Core builds for the page.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(TurnChangesWire))]
-[JsonSerializable(typeof(TurnDiffWire))]
 [JsonSerializable(typeof(ReviewHistoryWire))]
 [JsonSerializable(typeof(ShellConfigWire))]
 [JsonSerializable(typeof(SpellLocales))]

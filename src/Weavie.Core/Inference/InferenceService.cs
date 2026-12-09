@@ -67,6 +67,10 @@ public sealed class InferenceService : IInferenceService {
 		CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(owner);
 		ArgumentException.ThrowIfNullOrWhiteSpace(owner.Workspace);
+		ArgumentNullException.ThrowIfNull(owner.Agent);
+		if (owner.Agent is InferenceAgent.Session != (category == InferenceModelCategory.Session)) {
+			throw new ArgumentException("A session's agent answers the Session category, and only that one.", nameof(category));
+		}
 		ArgumentNullException.ThrowIfNull(input);
 		ArgumentNullException.ThrowIfNull(input.Images);
 		if (string.IsNullOrWhiteSpace(input.Prompt) && input.Images.Count == 0) {
@@ -113,12 +117,9 @@ public sealed class InferenceService : IInferenceService {
 			imageBytes += image.Bytes.Length;
 		}
 
-		string agentProviderId = _settings.RequireString(InferenceSettings.DefaultProvider);
-		var profile = new InferenceProviderProfile {
-			Model = _settings.RequireString(InferenceSettings.Model),
-			Effort = _settings.RequireString(InferenceSettings.Effort),
-			FastMode = ReadFastMode(_settings.RequireString(InferenceSettings.FastMode)),
-		};
+		var (agentProviderId, profile) = owner.Agent is InferenceAgent.Session session
+			? (session.ProviderId, session.Profile)
+			: (_settings.RequireString(InferenceSettings.DefaultProvider), ReadProfile(_settings));
 
 		if (Resolve(_agentProviders, agentProviderId, out string unavailable) is not { } provider) {
 			return Failure<TResponse>(InferenceFailureKind.NotConfigured, unavailable);
@@ -195,6 +196,13 @@ public sealed class InferenceService : IInferenceService {
 			throw new OperationCanceledException(budget);
 		}
 	}
+
+	/// <summary>The profile the inference settings name, read live.</summary>
+	internal static InferenceProviderProfile ReadProfile(SettingsStore settings) => new() {
+		Model = settings.RequireString(InferenceSettings.Model),
+		Effort = settings.RequireString(InferenceSettings.Effort),
+		FastMode = ReadFastMode(settings.RequireString(InferenceSettings.FastMode)),
+	};
 
 	private static InferenceFastMode ReadFastMode(string value) => value switch {
 		"inherit" => InferenceFastMode.Inherit,

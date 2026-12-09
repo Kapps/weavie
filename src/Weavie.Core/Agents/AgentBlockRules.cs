@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -17,8 +18,20 @@ public static class AgentBlockLimits {
 	public const int Rows = 2000;
 	/// <summary>Columns per table.</summary>
 	public const int Columns = 24;
+	/// <summary>Frames per call path.</summary>
+	public const int Frames = 20;
+	/// <summary>Lines of code kept on each side of a frame's line.</summary>
+	public const int FrameContext = 4;
+	/// <summary>Lines on each side of a frame's line searched for a token it does not hold.</summary>
+	public const int FrameSearch = 20;
+	/// <summary>Characters of code kept for one frame.</summary>
+	public const int FrameCode = 8000;
 	/// <summary>Characters per text value, title, or name.</summary>
 	public const int Text = 2000;
+	/// <summary>Points per level of a finding.</summary>
+	public const int FindingPoints = 20;
+	/// <summary>Levels of points in a finding.</summary>
+	public const int FindingDepth = 3;
 }
 
 /// <summary>A block request the tool refuses; the message names the field, the value, and the limit.</summary>
@@ -40,32 +53,39 @@ public static partial class AgentBlockRules {
 	public static readonly IReadOnlyList<string> ColumnTypes = ["time", "number", "text", "level"];
 	/// <summary>The id rule, as the tool schema states it.</summary>
 	public const string IdRule = "1-64 letters, digits, '.', '_' or '-'";
+	/// <summary>The MCP tool that shows a chart or table.</summary>
+	public const string ShowTool = "showBlock";
 	/// <summary>The MCP tool that changes a block.</summary>
 	public const string UpdateTool = "updateBlock";
+	/// <summary>The MCP tool that publishes a walkthrough.</summary>
+	public const string PublishWalkthroughTool = "publishWalkthrough";
+	/// <summary>The MCP tool that changes a walkthrough.</summary>
+	public const string UpdateWalkthroughTool = "updateWalkthrough";
 
 	/// <summary>
-	/// Whether a tool row's title is <see cref="UpdateTool"/> under whatever prefix its agent gives an MCP tool; a
-	/// command line that mentions the name is not. It decides only whether the in-flight row is drawn; claiming a
-	/// block never reads a title.
+	/// Whether a tool row's title is <see cref="UpdateTool"/>, <see cref="UpdateWalkthroughTool"/> or <see cref="PinTool"/>
+	/// under whatever prefix its agent gives an MCP tool; a command line that mentions the name is not. It decides only
+	/// whether the in-flight row is drawn; claiming a block never reads a title.
 	/// </summary>
-	public static bool NamesUpdate(string? title) => title is not null && UpdateTitle().IsMatch(title);
+	public static bool NamesUndrawnTool(string? title) => title is not null && UndrawnTitle().IsMatch(title);
 
 	/// <summary>Validates and normalizes a request against the conversation's current block with that id.</summary>
 	public static AgentBlockOperation Validate(AgentBlockRequest request, AgentBlock? current, bool show) {
 		ArgumentNullException.ThrowIfNull(request);
-		if (!BlockId().IsMatch(request.Id)) Refuse($"id must be {IdRule}.");
+		Id(request.Id, "id");
 		int parts = (request.Chart is null ? 0 : 1) + (request.Table is null ? 0 : 1) + (request.Append is null ? 0 : 1);
 		if (show) {
-			if (current is not null) Refuse($"Block '{request.Id}' is already shown; change it with updateBlock.");
+			NotShown(request.Id, current);
 			if (request.Append is not null || parts != 1) Refuse("showBlock takes exactly one of 'chart' or 'table'.");
 			string title = Text(request.Title, "title") is { Length: > 0 } given ? given : Fail<string>("showBlock requires a 'title'.");
 			var (chart, table) = Content(request);
-			return new AgentBlockOperation.Show(new AgentBlock { Id = request.Id, Title = title, Chart = chart, Table = table }, Dashboard(request.Dashboard));
+			return new AgentBlockOperation.Show(new AgentBlock { Id = request.Id, Title = title, Chart = chart, Table = table }, Dashboard(request.Dashboard), FrozenDictionary<string, string>.Empty);
 		}
 		if (request.Dashboard is not null) Refuse("updateBlock cannot move a block into a dashboard; show it again with showBlock under a new id.");
 		if (current is null) {
 			Refuse($"Block '{request.Id}' does not exist. If you showed it earlier, this agent did not report the tool result to Weavie; present the data as text.");
 		}
+		if (current!.Chart is null && current.Table is null) Refuse($"Block '{request.Id}' is a {current.Kind}; change it with {UpdaterOf(current)}.");
 		if (parts != 1) Refuse("updateBlock takes exactly one of 'chart', 'table', or 'append'.");
 		if ((request.Chart is not null && current!.Chart is null) || (request.Table is not null && current!.Table is null)) {
 			Refuse($"Block '{request.Id}' is a {current!.Kind}; an update keeps its kind.");
@@ -83,18 +103,34 @@ public static partial class AgentBlockRules {
 	public static AgentBlock? Apply(AgentBlock? current, AgentBlockOperation operation, long nowMs) {
 		ArgumentNullException.ThrowIfNull(operation);
 		if (operation is AgentBlockOperation.Show show) return current is null ? show.Block : null;
+		if (operation is AgentBlockOperation.Pin pin) return Repin(current, pin, nowMs);
+		if (operation is AgentBlockOperation.Walkthrough changes) return AgentWalkthroughRules.Apply(current, changes, nowMs);
 		var request = ((AgentBlockOperation.Update)operation).Request;
-		if (current is null) return null;
+		if (current is null || current.Chart is null && current.Table is null) return null;
 		var next = current with { Title = request.Title ?? current.Title, UpdatedAtMs = nowMs };
 		if (request.Chart is { } chart) return current.Chart is null ? null : next with { Chart = chart };
-		if (request.Table is { } table) return current.Table is null ? null : next with { Table = table };
+		if (request.Table is { } table) {
+			if (current.Table is not { } previous) return null;
+			return next with {
+				Table = table with {
+					FirstRowId = previous.FirstRowId + previous.Rows.Count,
+					ReplacementCount = previous.ReplacementCount + 1,
+				}
+			};
+		}
 		var append = request.Append!;
 		int keep = append.Keep;
 		// Validation saw the block as it was then; an update applied since may have changed its shape.
 		if (current.Table is { } rows) {
-			return append.Rows!.All(row => row.Count == rows.Columns.Count)
-				? next with { Table = rows with { Rows = Last([.. rows.Rows, .. append.Rows!], keep) } }
-				: null;
+			var added = append.Rows!;
+			if (added.Any(row => row.Count != rows.Columns.Count)) return null;
+			var retained = Last([.. rows.Rows, .. added], keep);
+			return next with {
+				Table = rows with {
+					FirstRowId = rows.FirstRowId + rows.Rows.Count + added.Count - retained.Count,
+					Rows = retained,
+				}
+			};
 		}
 		var series = current.Chart!.Series.ToList();
 		foreach (var added in append.Series!) {
@@ -104,6 +140,23 @@ public static partial class AgentBlockRules {
 		}
 		return series.Count > AgentBlockLimits.Series ? null : next with { Chart = current.Chart with { Series = series } };
 	}
+
+	internal static void NotShown(string id, AgentBlock? current) {
+		if (current is not null) Refuse($"Block '{id}' is already shown; change it with {UpdaterOf(current)}.");
+	}
+
+	/// <summary>The tool that changes <paramref name="block"/>.</summary>
+	public static string UpdaterOf(AgentBlock block) =>
+		block.Walkthrough is not null ? UpdateWalkthroughTool : block.Finding is not null ? PinTool : UpdateTool;
+
+	/// <summary>The tool that made <paramref name="operation"/>.</summary>
+	public static string ToolOf(AgentBlockOperation operation) => operation switch {
+		AgentBlockOperation.Show { Block.Walkthrough: not null } => PublishWalkthroughTool,
+		AgentBlockOperation.Show => ShowTool,
+		AgentBlockOperation.Walkthrough => UpdateWalkthroughTool,
+		AgentBlockOperation.Pin => PinTool,
+		_ => UpdateTool,
+	};
 
 	private static (AgentChart? Chart, AgentTable? Table) Content(AgentBlockRequest request) =>
 		(request.Chart is { } chart ? Chart(chart) : null, request.Table is { } table ? Table(table) : null);
@@ -214,16 +267,16 @@ public static partial class AgentBlockRules {
 	private static double Finite(double value, string path) => double.IsFinite(value) ? value : Fail<double>($"{path} must be a finite number.");
 
 	// A list from the agent may hold JSON nulls, which the contract types can't express.
-	private static IReadOnlyList<T> Items<T>(IReadOnlyList<T?> items, int limit, string path) where T : class {
+	internal static IReadOnlyList<T> Items<T>(IReadOnlyList<T?> items, int limit, string path) where T : class {
 		if (items.Count > limit) Refuse($"{path} has {items.Count:N0} items; the limit is {limit:N0}.");
 		int empty = items.ToList().FindIndex(item => item is null);
 		return empty < 0 ? [.. items.Select(item => item!)] : Fail<IReadOnlyList<T>>($"{path}[{empty}] must not be null.");
 	}
 
-	private static string OneOf(string? value, IReadOnlyList<string> allowed, string path) =>
+	internal static string OneOf(string? value, IReadOnlyList<string> allowed, string path) =>
 		value is not null && allowed.Contains(value) ? value : Fail<string>($"{path} must be {string.Join(", ", allowed)}.");
 
-	private static void Unique(IEnumerable<string> names, string path) {
+	internal static void Unique(IEnumerable<string> names, string path) {
 		var list = names.ToList();
 		if (list.Distinct(StringComparer.Ordinal).Count() != list.Count) Refuse($"{path} names must be unique.");
 	}
@@ -242,26 +295,34 @@ public static partial class AgentBlockRules {
 
 	private static AgentDashboardRequest? Dashboard(AgentDashboardRequest? dashboard) {
 		if (dashboard is null) return null;
-		if (!BlockId().IsMatch(dashboard.Id)) Refuse($"dashboard.id must be {IdRule}.");
+		Id(dashboard.Id, "dashboard.id");
 		return dashboard with { Title = Name(dashboard.Title, "dashboard.title") };
 	}
 
-	private static string Name(string name, string path) =>
-		Text(name, path) is { Length: > 0 } valid ? valid : Fail<string>($"{path} must not be empty.");
+	internal static void Id(string id, string path) {
+		if (!BlockId().IsMatch(id)) Refuse($"{path} must be {IdRule}.");
+	}
 
-	private static string? Text(string? text, string path) => text is { Length: > AgentBlockLimits.Text }
-		? Fail<string>($"{path} has {text.Length:N0} characters; the limit is {AgentBlockLimits.Text:N0}.")
+	private static string Name(string name, string path) => Name(name, path, AgentBlockLimits.Text);
+
+	internal static string Name(string? name, string path, int limit) =>
+		Text(name, path, limit) is { Length: > 0 } valid ? valid : Fail<string>($"{path} is required.");
+
+	private static string? Text(string? text, string path) => Text(text, path, AgentBlockLimits.Text);
+
+	internal static string? Text(string? text, string path, int limit) => text is { Length: var length } && length > limit
+		? Fail<string>($"{path} has {length:N0} characters; the limit is {limit:N0}.")
 		: text?.Trim();
 
 	private static IReadOnlyList<T> Last<T>(IReadOnlyList<T> values, int keep) => values.Count <= keep ? values : [.. values.Skip(values.Count - keep)];
 
-	private static void Refuse(string message) => throw new AgentBlockException(message);
+	internal static void Refuse(string message) => throw new AgentBlockException(message);
 
-	private static T Fail<T>(string message) => throw new AgentBlockException(message);
+	internal static T Fail<T>(string message) => throw new AgentBlockException(message);
 
-	[GeneratedRegex(@"^(\S*[^A-Za-z0-9\s])?" + UpdateTool + "$")]
-	private static partial Regex UpdateTitle();
+	[GeneratedRegex(@"^(\S*[^A-Za-z0-9\s])?(" + UpdateTool + "|" + UpdateWalkthroughTool + "|" + PinTool + ")$")]
+	private static partial Regex UndrawnTitle();
 
 	[GeneratedRegex("^[A-Za-z0-9_.-]{1,64}$")]
-	private static partial Regex BlockId();
+	internal static partial Regex BlockId();
 }

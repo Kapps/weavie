@@ -10,6 +10,7 @@ import {
   decodeWebSocketMessage,
   encodeWebSocketMessage,
   initWebSocketCodec,
+  WEBSOCKET_PING,
 } from "../src/messaging/websocket-codec";
 
 export interface SessionAddress {
@@ -57,6 +58,7 @@ interface MessageSelector {
   kind: MessageEnvelope["kind"];
   feature: string;
   name: string;
+  requestId?: string;
 }
 
 interface MessageWaiter {
@@ -72,6 +74,11 @@ export function mockCommand(
   info: Pick<CommandInfo, "id" | "title" | "runsIn" | "owner" | "executionLane" | "scope" | "keys">,
 ): CommandInfo {
   return { ...info, description: "", aliases: [], showInPalette: false };
+}
+
+/** The host's answer to what a session can open in the mock workspace, with its own folder on no branch. */
+export function mockBranches(branches: string[]) {
+  return { branches, folder: { path: "/workspace", branch: null } };
 }
 
 /** The command the Sessions surface invokes to create a session. */
@@ -204,6 +211,7 @@ export class MockHost {
   private readonly pausedFileRequests: MessageEnvelope[] = [];
   private readonly deviceSettings = { ...MOCK_DEVICE_SETTINGS };
   private socket: WebSocket | null = null;
+  private established = Promise.withResolvers<void>();
   private sessions: MockSession[];
   private pendingHello: MessageEnvelope | null = null;
   private helloPaused = false;
@@ -389,17 +397,25 @@ export class MockHost {
     payload: unknown,
   ): Promise<MessageEnvelope> {
     const address = typeof session === "string" ? this.address(session) : session;
+    return this.request("session", address, feature, name, payload);
+  }
+
+  requestHost(feature: string, name: string, payload: unknown): Promise<MessageEnvelope> {
+    return this.request("host", null, feature, name, payload);
+  }
+
+  private request(
+    scope: "host" | "session",
+    session: SessionAddress | null,
+    feature: string,
+    name: string,
+    payload: unknown,
+  ): Promise<MessageEnvelope> {
     const requestId = `mock-${++this.requestSequence}`;
-    const response = this.waitFor({
-      scope: "session",
-      session: address,
-      kind: "response",
-      feature,
-      name,
-    });
+    const response = this.waitFor({ scope, session, kind: "response", feature, name, requestId });
     this.send({
-      scope: "session",
-      session: address,
+      scope,
+      session,
       kind: "request",
       requestId,
       feature,
@@ -432,6 +448,12 @@ export class MockHost {
 
   waitUntilConnected(after = 0): Promise<MessageEnvelope> {
     return this.waitForHost("request", "connection", "hello", after);
+  }
+
+  /** Resolves once the page has its latest connection's hello answer: its heartbeat starts only then. */
+  async waitUntilEstablished(): Promise<void> {
+    await this.waitUntilConnected();
+    await this.established.promise;
   }
 
   waitForHost(
@@ -525,6 +547,11 @@ export class MockHost {
     this.socket?.terminate();
   }
 
+  /** Leaves the page's connection open but reads and answers nothing more on it, as a dead network path does. */
+  silenceBridge(): void {
+    this.socket?.removeAllListeners("message");
+  }
+
   async close(): Promise<void> {
     this.socket?.terminate();
     this.wss.close();
@@ -538,10 +565,16 @@ export class MockHost {
 
   private onConnection(socket: WebSocket): void {
     this.socket = socket;
+    const established = Promise.withResolvers<void>();
+    this.established = established;
     socket.binaryType = "arraybuffer";
-    socket.on("message", (data) =>
-      this.onMessage(decodeWebSocketMessage(new Uint8Array(data as ArrayBuffer))),
-    );
+    socket.on("message", (data) => {
+      const raw = decodeWebSocketMessage(new Uint8Array(data as ArrayBuffer));
+      if (raw === WEBSOCKET_PING) {
+        established.resolve();
+        socket.send(encodeWebSocketMessage(raw));
+      } else this.onMessage(raw);
+    });
   }
 
   private onMessage(raw: string): void {
@@ -591,7 +624,13 @@ export class MockHost {
       message.feature === "sessionCreation" &&
       message.name === "workflows"
     ) {
-      this.respond(message, { workflows: [], default: null, defaultProblem: null });
+      this.respond(message, {
+        workflows: [],
+        providers: [],
+        default: null,
+        defaultProblem: null,
+        automaticSuggestions: false,
+      });
       return;
     }
     if (
@@ -958,6 +997,7 @@ function matches(message: MessageEnvelope, selector: MessageSelector): boolean {
     message.kind === selector.kind &&
     message.feature === selector.feature &&
     message.name === selector.name &&
+    (selector.requestId === undefined || message.requestId === selector.requestId) &&
     sameAddress(message.session, selector.session)
   );
 }
@@ -968,7 +1008,7 @@ function sameAddress(left: SessionAddress | null, right: SessionAddress | null):
     : left.slot === right.slot && left.incarnation === right.incarnation;
 }
 
-const FONT_SPEC = { family: "monospace", size: 13, weight: "normal" };
+const FONT_SPEC = { family: '"Go Mono", monospace', size: 13, weight: "normal" };
 export function mockEditorOptions(overrides: Partial<EditorOptionsSpec>): EditorOptionsSpec {
   return { ...DEFAULT_EDITOR_OPTIONS, gitBlame: "off", spellCheck: false, ...overrides };
 }
@@ -991,13 +1031,24 @@ export const MOCK_DEVICE_SETTINGS: Record<string, unknown> = {
   // Git and spelling use real Core services in functional tests; this transport-only host serves neither.
   editorOptions: mockEditorOptions({}),
   theme: { mode: "system", light: { id: "weavie-light" }, dark: { id: "weavie-dark" } },
-  agentDisplay: { replyStartOffset: 0.5, thoughtDisplay: "collapsed", progressDisplay: "all" },
+  motion: { motion: "system" },
+  agentDisplay: {
+    replyStartOffset: 0.5,
+    thoughtDisplay: "collapsed",
+    progressDisplay: "all",
+    foldWorkflowStages: true,
+    tableView: "reading",
+    findingPreviewLines: 1,
+    findingCollapseOtherPoints: true,
+    playbackWordsPerMinute: 600,
+  },
 };
 const BOOTSTRAP_GLOBALS: Record<string, unknown> = {
   __WEAVIE_FONTS__: MOCK_DEVICE_SETTINGS.fonts,
   __WEAVIE_NOTIFICATIONS__: MOCK_DEVICE_SETTINGS.notifications,
   __WEAVIE_EDITOR_OPTIONS__: MOCK_DEVICE_SETTINGS.editorOptions,
   __WEAVIE_THEME__: MOCK_DEVICE_SETTINGS.theme,
+  __WEAVIE_MOTION__: MOCK_DEVICE_SETTINGS.motion,
   __WEAVIE_AGENT_DISPLAY__: MOCK_DEVICE_SETTINGS.agentDisplay,
   __WEAVIE_COMMANDS__: [],
   __WEAVIE_KEYBINDINGS__: [],

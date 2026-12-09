@@ -1,18 +1,30 @@
-import { createEffect, type JSX, onCleanup, onMount } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  type JSX,
+  on,
+  onCleanup,
+  onMount,
+  untrack,
+  useContext,
+} from "solid-js";
 import type { ClientSession } from "../bridge";
 import { findContentLinks } from "../content-links";
 import { installContentNavigation } from "../content-navigation";
-import { hydrateMermaid } from "../editor/preview/diagrams";
 import { createMarkdownRenderer } from "../editor/preview/markdown-renderer";
+import { hydrateMath } from "../editor/preview/math";
 import { refLinkPrefixFor } from "../terminal/ref-link-store";
-import { onPreviewThemeChanged } from "../theme/controller";
+import { AgentImagePresentation } from "./AgentImage";
 import { decorateAgentCodeBlocks, installAgentCodeCopy } from "./agent-code-copy";
 import { hydrateAgentImages } from "./agent-images";
-import { installAgentMermaid } from "./agent-mermaid";
+import { mountAgentMermaid } from "./agent-mermaid";
 import { installRegionSelect } from "./agent-region-select";
-import { installReplySelection } from "./agent-reply-selection";
-import { uploadAgentImage } from "./composer-store";
+import { installTextSelection, replyExcerpt } from "./agent-reply-selection";
+import { AgentRowContext } from "./agent-row-context";
+import { conversationSelections, uploadAgentImage } from "./composer-store";
+import { FindingMentions, installFindingMentions, linkFindingMentions } from "./finding-mentions";
 import { hydrateGithubMedia } from "./github-media";
+import { agentPaneModel } from "./pane-store";
 
 /**
  * `agent` is model output, whose images the host loads; `github` is GitHub-authored prose, with GitHub's allowlisted
@@ -25,18 +37,21 @@ const renderers: Record<MarkdownFlavor, (content: string) => HTMLElement> = {
     html: "none",
     images: "hosted",
     allowMermaid: true,
+    math: false,
     safeLinksOnly: true,
   }),
   github: createMarkdownRenderer({
     html: "github",
     images: "direct",
     allowMermaid: true,
+    math: true,
     safeLinksOnly: true,
   }),
 };
 
 interface CachedMarkdown {
   content: string;
+  flavor: MarkdownFlavor;
   includeRefs: boolean;
   template: HTMLElement;
 }
@@ -52,52 +67,46 @@ export function AgentMarkdown(props: {
   renderMermaid: boolean;
   session: ClientSession | null;
 }): JSX.Element {
+  const presentImage = useContext(AgentImagePresentation);
+  const row = useContext(AgentRowContext);
   let host: HTMLDivElement | undefined;
-  let generation = 0;
-  let unsubscribeTheme: (() => void) | undefined;
-  let disposeMedia: (() => void) | undefined;
-
-  const render = (): void => {
-    disposeMedia?.();
-    generation += 1;
-    const currentGeneration = generation;
-    const shouldHydrate = props.renderMermaid;
+  const mentions = useContext(FindingMentions);
+  const findings = () =>
+    mentions && props.session !== null && props.flavor === "agent"
+      ? agentPaneModel(props.session)?.findings()
+      : undefined;
+  const markdown = createMemo((mounted: CachedMarkdown | undefined) => {
     const includeRefs = props.session !== null && refLinkPrefixFor(props.session) !== null;
-    const rendered = renderCached(
-      props.cacheKey,
-      renderers[props.flavor],
-      props.content,
-      includeRefs,
-    );
-    const hasMermaid = rendered.querySelector("pre.mermaid-pending") !== null;
-    if (hasMermaid && shouldHydrate && unsubscribeTheme === undefined) {
-      unsubscribeTheme = onPreviewThemeChanged(render);
-    } else if ((!hasMermaid || !shouldHydrate) && unsubscribeTheme !== undefined) {
-      unsubscribeTheme();
-      unsubscribeTheme = undefined;
-    }
-    host?.replaceChildren(...rendered.childNodes);
-    disposeMedia =
-      host === undefined || props.session === null
-        ? undefined
-        : props.flavor === "github"
-          ? hydrateGithubMedia(host, props.session)
-          : hydrateAgentImages(host, props.session);
-    if (host !== undefined && hasMermaid && shouldHydrate) {
-      void hydrateMermaid(host, () => currentGeneration === generation).then((blocks) => {
-        if (currentGeneration === generation) {
-          installAgentMermaid(blocks);
-        }
-      });
-    }
-  };
-
-  createEffect(render);
-  onCleanup(() => {
-    generation += 1;
-    unsubscribeTheme?.();
-    disposeMedia?.();
+    return renderCached(props.cacheKey, props.flavor, props.content, includeRefs, mounted);
   });
+  const renderMermaid = createMemo(() => props.renderMermaid);
+  createEffect(() => {
+    const root = host!;
+    const rendered = markdown().template.cloneNode(true);
+    root.replaceChildren(...rendered.childNodes);
+    const mentioned = untrack(findings);
+    if (mentioned !== undefined) linkFindingMentions(root, mentioned);
+    if (props.flavor === "github") hydrateMath(root);
+    mountAgentMermaid(root, renderMermaid);
+    createEffect(() => {
+      if (props.session === null) return;
+      onCleanup(
+        props.flavor === "github"
+          ? hydrateGithubMedia(root, props.session)
+          : hydrateAgentImages(root, props.session, presentImage),
+      );
+    });
+  });
+  // A finding pinned or gone changes only the mentions, never the rendered prose around them.
+  createEffect(
+    on(
+      findings,
+      (now) => {
+        if (host !== undefined && now !== undefined) linkFindingMentions(host, now);
+      },
+      { defer: true },
+    ),
+  );
 
   onMount(() => {
     if (host !== undefined) {
@@ -110,8 +119,12 @@ export function AgentMarkdown(props: {
       );
       onCleanup(installAgentCodeCopy(host));
       const session = props.session;
+      if (session !== null && mentions) onCleanup(installFindingMentions(host, session));
       if (props.attachable && session !== null) {
-        onCleanup(installReplySelection(host, session));
+        onCleanup(
+          installTextSelection(host, conversationSelections(session, undefined), replyExcerpt, row)
+            .dispose,
+        );
         onCleanup(installRegionSelect(host, (png) => uploadAgentImage(session, png)));
       }
     }
@@ -122,19 +135,23 @@ export function AgentMarkdown(props: {
 
 function renderCached(
   cacheKey: object,
-  renderMarkdown: (content: string) => HTMLElement,
+  flavor: MarkdownFlavor,
   content: string,
   includeRefs: boolean,
-): HTMLElement {
-  let cached = renderedMarkdown.get(cacheKey);
-  if (cached === undefined || cached.content !== content || cached.includeRefs !== includeRefs) {
-    const template = renderMarkdown(content);
+  mounted: CachedMarkdown | undefined,
+): CachedMarkdown {
+  // Completion can give identical prose a new transcript entry. Both keys share its template.
+  const matches = (entry: CachedMarkdown | undefined): entry is CachedMarkdown =>
+    entry?.content === content && entry.flavor === flavor && entry.includeRefs === includeRefs;
+  let cached = matches(mounted) ? mounted : renderedMarkdown.get(cacheKey);
+  if (!matches(cached)) {
+    const template = renderers[flavor](content);
     linkifyText(template, includeRefs);
     decorateAgentCodeBlocks(template);
-    cached = { content, includeRefs, template };
-    renderedMarkdown.set(cacheKey, cached);
+    cached = { content, flavor, includeRefs, template };
   }
-  return cached.template.cloneNode(true) as HTMLElement;
+  renderedMarkdown.set(cacheKey, cached);
+  return cached;
 }
 
 function linkifyText(root: HTMLElement, includeRefs: boolean): void {

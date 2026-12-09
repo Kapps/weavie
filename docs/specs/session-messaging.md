@@ -6,8 +6,8 @@ Status: built
 
 An agent in one session can find the other sessions on its host, read what they have been doing, and send them a
 message. The user says *"ask the auth-refactor session how it handled token refresh"* or *"tell the docs session
-the API changed"*, and their agent does it. A `/btw` side conversation is a session here too: it reports to the
-session it forked from, and can be answered, the same way.
+the API changed"*, and their agent does it. A `/btw` or `/aside` side conversation can send a message to its
+parent session and receive a reply the same way.
 
 ## Tools
 
@@ -31,9 +31,9 @@ since unloaded is refused.
 
 ## Side sessions
 
-A `/btw` side conversation that can still be continued is a session whose id is its session's id, `#`, and its
+A `/btw` or `/aside` side conversation that can still be continued is a session whose id is its session's id, `#`, and its
 conversation id. It exists while its parent session is loaded. `listSessions` lists it on request with its
-`parent` and the `prompt` that started it, titled **&lt;session&gt; BTW**; `readSession` returns its own
+`parent` and the `prompt` that started it, titled **&lt;session&gt; BTW** or **&lt;session&gt; Aside**; `readSession` returns its own
 conversation; `messageSession` delivers into it through the path a reply typed in its card takes
 (`IStructuredAgentSideConversations.ReplyAside`), reopening a finished one.
 
@@ -85,9 +85,9 @@ A message is submitted to the target exactly like a prompt the user typed there.
 running turn when it supports steering, otherwise queues it in the target's queue chip; an agent still starting
 queues it until ready. Weavie adds no second queue.
 
-The submission carries its sender (`AgentTurnSubmission.Sender`) as data, not text. The ACP client adds
-`EmbeddedAgentGuidance.SessionMessage` as an assistant-audience block — the agent learns who sent it and how to
-reply, the user never sees it — and the submitted pane message carries the sender, so the target pane heads the plain
+The submission carries its sender (`AgentTurnSubmission.Origin`, an `AgentTurnOrigin.Session`) as data, not text. The
+ACP client adds `EmbeddedAgentGuidance.TurnOrigin` as an assistant-audience block — the agent learns who sent it and how
+to reply, the user never sees it — and the submitted pane message carries the origin, so the target pane heads the plain
 message with **From &lt;session&gt;** instead of **Prompt**. `readSession` reports the sender's id as `from` on that
 entry.
 

@@ -16,6 +16,7 @@ test.use({ fakeScript: { steps: paths.flatMap((path) => appliedEdit(path, conten
 
 test("scrolled review completions stay at the caret and belong to their editor", async ({
   page,
+  weavie,
 }) => {
   await expect(page.locator(".editor-empty-review")).toContainText("2");
   await awaitEditorReady(page);
@@ -58,6 +59,10 @@ test("scrolled review completions stay at the caret and belong to their editor",
     const widget = page.locator(".suggest-widget.visible");
     await expect(widget).toContainText("reviewCompletion");
     await expect(widget).toBeInViewport();
+    // An autosave can resize a preceding file while the suggestion is open.
+    await expect
+      .poll(() => readFile(join(weavie.workspace, path), "utf8"))
+      .toContain(".export const");
     const bounds = await widget.boundingBox();
     const caret = await section.locator(".cursor").first().boundingBox();
     if (bounds === null || caret === null) throw new Error("Completion or caret is missing");
@@ -87,7 +92,7 @@ test("scrolled review completions stay at the caret and belong to their editor",
       .poll(async () =>
         page.evaluate(
           () =>
-            document.querySelectorAll(".unified-review-overflow-widgets").length -
+            document.querySelectorAll(".embedded-editor-overflow-widgets").length -
             document.querySelectorAll(".unified-review-editor-viewport > .monaco-editor").length,
         ),
       )

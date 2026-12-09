@@ -49,14 +49,7 @@ public sealed class ShellWorktreeProvisioner : IWorktreeProvisioner {
 	}
 
 	private static async Task<WorktreeCommandResult> ExecuteAsync(string command, string worktreePath, CancellationToken ct) {
-		bool windows = OperatingSystem.IsWindows();
-		var result = await ProcessCapture.RunAsync(
-			new ProcessCaptureRequest {
-				FileName = windows ? "cmd.exe" : "/bin/sh",
-				Arguments = [windows ? "/c" : "-c", command],
-				WorkingDirectory = worktreePath,
-			},
-			ct).ConfigureAwait(false);
+		var result = await ProcessCapture.RunAsync(SetupShell.Request(command, worktreePath), ct).ConfigureAwait(false);
 		// A shell that couldn't start is a failed run, not a throw, so setup can't crash session creation nor teardown block removal.
 		return result.StartFailure is { } failure
 			? new WorktreeCommandResult {

@@ -72,6 +72,9 @@ public static class WeaviePaths {
 	/// <summary>Downloaded ACP binary packages: <c>~/.weavie/acp/packages</c>.</summary>
 	public static string AcpPackages { get; } = Path.Combine(AcpRoot, "packages");
 
+	/// <summary>The empty folder, outside every repository, where the connector helper for <paramref name="providerId"/> runs.</summary>
+	public static string ConnectorHelperFolder(string providerId) => Path.Combine(AcpRoot, "connector-helpers", providerId);
+
 	/// <summary>
 	/// The registered remote agents: <c>~/.weavie/remote-agents.json</c>. Its own file, never settings.toml — it
 	/// holds bearer tokens, so it stays off the Claude-facing settings surface. See <see cref="Remote.RemoteAgentStore"/>.
@@ -110,6 +113,12 @@ public static class WeaviePaths {
 
 	/// <summary>A repository's own workflows, under <paramref name="worktree"/>.</summary>
 	public static string RepositoryWorkflowsDir(string worktree) => Path.Combine(worktree, ".weavie", "workflows");
+
+	/// <summary>The user's personal script library (<c>~/.weavie/scripts/&lt;name&gt;/SCRIPT.md</c>).</summary>
+	public static string ScriptsDir { get; } = Path.Combine(Root, "scripts");
+
+	/// <summary>A repository's own script library, under <paramref name="worktree"/>.</summary>
+	public static string RepositoryScriptsDir(string worktree) => Path.Combine(worktree, ".weavie", "scripts");
 
 	/// <summary>Root for host-internal caches (e.g. the WebView2 user-data folder): <c>~/.weavie/internals</c>.</summary>
 	public static string Internals { get; } = Path.Combine(Root, "internals");
@@ -187,6 +196,15 @@ public static class WeaviePaths {
 
 	/// <summary>The persisted run for one session worktree.</summary>
 	public static string WorkspaceWorkflowRunFile(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "workflow-run.json");
+
+	/// <summary>The armed scripts and pending wakes for one session worktree.</summary>
+	public static string WorkspaceArmedScriptsFile(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "armed-scripts.json");
+
+	/// <summary>The copies of library entries the scripts of one session worktree run from, one folder per script id.</summary>
+	public static string WorkspaceScriptCopiesDir(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "script-copies");
+
+	/// <summary>The workspace's archive of armed script entry-file revisions.</summary>
+	public static string WorkspaceScriptSourcesDir(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "script-sources");
 
 	/// <summary>A workspace's recent answered workflow decisions: <c>~/.weavie/workspaces/&lt;id&gt;/decision-history.json</c>.</summary>
 	public static string WorkspaceDecisionHistoryFile(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "decision-history.json");

@@ -1,5 +1,6 @@
 import {
   Activity,
+  BookOpen,
   Bot,
   ChartLine,
   ChevronLeft,
@@ -10,11 +11,13 @@ import {
   Globe,
   MessageSquare,
   Pin,
+  Timer,
   X,
 } from "lucide-solid";
 import { createEffect, createMemo, createSignal, For, type JSX, Show } from "solid-js";
 import { backgroundItem } from "../agent/agent-background-store";
 import { cardName } from "../agent/agent-cards";
+import { agentScript, scriptIdOf } from "../agent/agent-scripts-store";
 import { cardForTabEntry } from "../agent/card-tab";
 import { ContextMenu, type ContextMenuEntry, type ContextMenuState } from "../chrome/ContextMenu";
 import { createHorizontalOverflow } from "../chrome/horizontal-overflow";
@@ -47,9 +50,10 @@ interface TabView {
 // A card tab's name before its transcript has loaded.
 const cardKindNames = new Map<TabKind, string>([
   ["subagent", "Subagent"],
-  ["aside", "BTW"],
+  ["aside", "Side conversation"],
   ["dashboard", "Dashboard"],
   ["block", "Chart"],
+  ["walkthrough", "Walkthrough"],
 ]);
 
 // A web tab shows its URL host; source/plan tabs show their document title; file tabs show their basename.
@@ -76,6 +80,10 @@ function tabLabel(view: TabView, session: ClientSession | null): string {
   if (view.kind === "task") {
     const name = backgroundItem(session, view.path)?.name;
     return name === undefined ? "Task" : `Task · ${name}`;
+  }
+  if (view.kind === "script") {
+    const name = agentScript(session, scriptIdOf(view.path))?.name;
+    return name === undefined ? "Script" : `Script · ${name}`;
   }
   return basename(view.path);
 }
@@ -244,6 +252,7 @@ export function TabStrip(props: {
                 title={
                   view.kind === "plan" ||
                   view.kind === "task" ||
+                  view.kind === "script" ||
                   cardKindNames.has(view.kind ?? "file")
                     ? tabLabel(view, props.session())
                     : view.path
@@ -279,8 +288,14 @@ export function TabStrip(props: {
                   <Show when={view.kind === "dashboard" || view.kind === "block"}>
                     <ChartLine class="editor-tab-icon" />
                   </Show>
+                  <Show when={view.kind === "walkthrough"}>
+                    <BookOpen class="editor-tab-icon" />
+                  </Show>
                   <Show when={view.kind === "task"}>
                     <Activity class="editor-tab-icon" />
+                  </Show>
+                  <Show when={view.kind === "script"}>
+                    <Timer class="editor-tab-icon" />
                   </Show>
                   <Show when={view.kind === "plan"}>
                     <FileText class="editor-tab-icon" />

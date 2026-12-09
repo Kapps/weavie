@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ITEM_END, ITEM_START, markdownBlocks } from "./markdown-blocks";
+import { ITEM_END, ITEM_FULL_END, ITEM_START, markdownBlocks } from "./markdown-blocks";
 import { createMarkdownEngine } from "./markdown-renderer";
 
 const { markdown } = createMarkdownEngine({
   html: "any",
   images: "direct",
   allowMermaid: true,
+  math: true,
   safeLinksOnly: false,
 });
 const blocks = (content: string) => markdownBlocks(markdown, content);
@@ -21,6 +22,17 @@ describe("markdownBlocks", () => {
     expect(parsed.map((block) => block.code)).toEqual([false, false, true]);
   });
 
+  it("ends a multi-line <picture> at its closing tag", () => {
+    const picture = '<picture>\n  <source srcset="a.png">\n  <img src="b.png">\n</picture>';
+    expect(blocks(`${picture}\n\n# Title\n\nText\n`).map(({ start, end }) => [start, end])).toEqual(
+      [
+        [0, 4],
+        [5, 6],
+        [7, 8],
+      ],
+    );
+  });
+
   it("resolves a reference link defined in another block", () => {
     expect(blocks("[site][a]\n\n[a]: https://example.com\n")[0]?.html).toContain(
       'href="https://example.com"',
@@ -29,8 +41,23 @@ describe("markdownBlocks", () => {
 
   it("stamps list items with their own lines, stopping at a nested list", () => {
     const [list] = blocks("- one\n  - two\n- three\n");
-    for (const line of [0, 1, 2])
-      expect(list?.html).toContain(`<li ${ITEM_START}="${line}" ${ITEM_END}="${line + 1}">`);
+    for (const [start, end, fullEnd] of [
+      [0, 1, 2],
+      [1, 2, 2],
+      [2, 3, 3],
+    ])
+      expect(list?.html).toContain(
+        `<li ${ITEM_START}="${start}" ${ITEM_END}="${end}" ${ITEM_FULL_END}="${fullEnd}">`,
+      );
+  });
+
+  it("assigns unique anchors from heading text across the whole document", () => {
+    const parsed = blocks("# **Using** `git`!\n\n> ## Using git\n\nUsing git-1\n---\n");
+    expect(parsed.map((b) => /data-md-heading="([^"]+)"/.exec(b.html)?.[1])).toEqual([
+      "using-git",
+      "using-git-1",
+      "using-git-1-1",
+    ]);
   });
 
   it("keeps a block's HTML identical when lines above it move", () => {

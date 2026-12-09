@@ -20,7 +20,7 @@ internal sealed partial class AcpConversation {
 			return new([.. blocks], images);
 		}
 
-		if (submission.Sender is { } sender) blocks.Add(AcpContent.AssistantText(EmbeddedAgentGuidance.SessionMessage(sender)));
+		if (EmbeddedAgentGuidance.TurnOrigin(submission.Origin) is { } origin) blocks.Add(AcpContent.AssistantText(origin));
 		bool includesGuidance = false;
 		if (submission.Kind == AgentTurnSubmissionKind.McpPrompt) {
 			var prompt = McpPromptCatalog.Require(submission.CommandName);
@@ -34,15 +34,21 @@ internal sealed partial class AcpConversation {
 		foreach (var selection in submission.Attachments.OfType<AgentInputAttachment.Selection>()) {
 			blocks.Add(AcpContent.Text($"Attached selection ({selection.Label}):\n{selection.Text}"));
 		}
+		// The user's own words and the user's workflow's turns, so a message from another session or a script carries none; only the pane's own conversation is asked to pin.
+		// A slash command stays the last text block, which is how Claude recognizes one it runs itself; a bundled prompt is sent as its text.
+		if (submission.Origin is AgentTurnOrigin.User or AgentTurnOrigin.Workflow && (submission.Kind == AgentTurnSubmissionKind.McpPrompt || !submission.Text.StartsWith('/'))
+			&& AgentPromptPreferences.Compose(_context.Settings, _spec.Role == AcpConversationRole.Primary) is { } preferences) {
+			blocks.Add(AcpContent.Text(preferences));
+		}
 
 		if (_features.EmbeddedContext) {
 			lock (_gate) includesGuidance = !_guidanceSent;
 			if (includesGuidance) {
 				blocks.Add(AcpContent.AssistantResource(
 					"weavie://instructions",
-					EmbeddedAgentGuidance.Compose(_context.Runtime)));
+					EmbeddedAgentGuidance.ComposeForPane(_context.Runtime, _context.ScriptLibrary)));
 			}
-			if (_context.Editor.Active is { } editor) {
+			if (!_spec.Seed.Continuation.FreshAside && _context.Editor.Active is { } editor) {
 				string selection = $"Active file: {editor.FilePath}\n"
 					+ $"Language: {editor.LanguageId ?? "unknown"}\n"
 					+ $"Selection: {editor.Selection.Start.Line + 1}:{editor.Selection.Start.Character + 1}"
@@ -58,7 +64,8 @@ internal sealed partial class AcpConversation {
 		}
 
 		if (_spec.Role == AcpConversationRole.Side) {
-			blocks.Add(AcpContent.AssistantText(EmbeddedAgentGuidance.SideConversationInstructions));
+			blocks.Add(AcpContent.AssistantText(_spec.Seed.Continuation.FreshAside
+				? EmbeddedAgentGuidance.FreshAsideInstructions : EmbeddedAgentGuidance.SideConversationInstructions));
 		} else if (_binding.TurnContext.Compose() is { Length: > 0 } turnContext) {
 			blocks.Add(AcpContent.AssistantText(turnContext));
 		}
@@ -92,7 +99,8 @@ internal sealed partial class AcpConversation {
 				TurnId = TurnId(),
 				ItemId = submission.Id,
 				Text = submission.Text,
-				Sender = submission.Sender,
+				Origin = submission.Origin.Recorded,
+				Anchor = submission.Anchor,
 			});
 		}
 		foreach (var selection in submission.Attachments.OfType<AgentInputAttachment.Selection>()) {

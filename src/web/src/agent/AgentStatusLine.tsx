@@ -103,6 +103,7 @@ export function AgentStatusLine(props: {
       }
     >
       <div class="agent-status-line" classList={{ "agent-status-line-compact": props.compact }}>
+        <AgentUsageIndicator session={props.session} />
         <div
           class="agent-status-scroll"
           onFocusIn={(event) => {
@@ -112,7 +113,6 @@ export function AgentStatusLine(props: {
           }}
           onWheel={scrollWheelHorizontally}
         >
-          <AgentUsageIndicator session={props.session} />
           <Show when={hasDiff()}>
             <button
               type="button"

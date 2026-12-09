@@ -3,6 +3,7 @@ import type { ClientSession } from "../bridge";
 
 const bridge = vi.hoisted(() => ({
   invokeCommand: vi.fn(),
+  request: vi.fn(),
   installers: new Set<(session: ClientSession) => undefined | (() => void)>(),
   sessions: new Map<
     string,
@@ -65,9 +66,16 @@ function ensureSession(
   const handlers = new Map<string, (payload: Record<string, unknown>) => void>();
   const client = {
     closed: false,
-    connection: { id: backendId },
+    connection: {
+      id: backendId,
+      onHello: (callback: () => void) => {
+        callback();
+        return () => {};
+      },
+    },
     address: { slot, incarnation: `${slot}-incarnation-${++bridge.nextIncarnation}` },
     feature: (feature: string) => ({
+      request: bridge.request,
       on: (name: string, handler: (payload: Record<string, unknown>) => void) => {
         handlers.set(`${feature}.${name}`, handler);
         return () => handlers.delete(`${feature}.${name}`);
@@ -110,6 +118,7 @@ describe("agent composer attachments", () => {
     bridge.posted.length = 0;
     drafts.clear();
     bridge.invokeCommand.mockReset();
+    bridge.request.mockReset();
   });
 
   it("captures the backend and blocks submission until the remote upload is ready", async () => {
@@ -200,7 +209,7 @@ describe("agent composer attachments", () => {
     const session = owner("selection-send", "slot");
     store.setComposerDraft(session, "unrelated draft");
     store.attachAgentSelection(session, { label: "collected", text: "kept" });
-    store.sendAgentSelection(session, { label: "notes.txt:1:1-1:6", text: "plain" }, "why?");
+    store.sendAgentSelection(session, { label: "notes.txt:1:1-1:6", text: "plain" }, "why?", null);
     const submission = bridge.posted.find(({ name }) => name === "submit")!;
     expect(submission.payload).toMatchObject({
       prompt: "why?",
@@ -224,7 +233,7 @@ describe("agent composer attachments", () => {
 
   it("returns a refused selection send to the composer with its comment and the reason", () => {
     const session = owner("selection-refused", "slot");
-    store.sendAgentSelection(session, { label: "notes.txt:1:1-1:6", text: "plain" }, "why?");
+    store.sendAgentSelection(session, { label: "notes.txt:1:1-1:6", text: "plain" }, "why?", null);
     deliver("selection-refused", "slot", "submissionState", {
       id: bridge.posted.find(({ name }) => name === "submit")!.payload.id,
       attachmentIds: [],
@@ -334,10 +343,14 @@ describe("agent composer attachments", () => {
       pasteEvent(new Blob([new Uint8Array([1])], { type: "image/png" })),
       session,
     );
-    expect(store.submitAgentAside(session, "describe it", null, "btw")).toBe(false);
+    expect(
+      store.submitAgentAside(session, "weavie.agent.askAside", "describe it", null, "btw"),
+    ).toBe(false);
     await flushAsyncWork();
     const attachmentId = store.composerState(session).attachments[0]!.id;
-    expect(store.submitAgentAside(session, "describe it", null, "btw")).toBe(false);
+    expect(
+      store.submitAgentAside(session, "weavie.agent.askAside", "describe it", null, "btw"),
+    ).toBe(false);
     expect(bridge.invokeCommand).not.toHaveBeenCalled();
     deliver("remote-aside", "slot-aside", "attachmentState", {
       id: attachmentId,
@@ -345,8 +358,12 @@ describe("agent composer attachments", () => {
       error: "",
     });
     bridge.invokeCommand.mockResolvedValueOnce({ ok: false, error: "Fork unavailable" });
-    expect(store.submitAgentAside(session, "describe it", null, "btw")).toBe(true);
-    expect(store.submitAgentAside(session, "describe it", null, "btw")).toBe(false);
+    expect(
+      store.submitAgentAside(session, "weavie.agent.askAside", "describe it", null, "btw"),
+    ).toBe(true);
+    expect(
+      store.submitAgentAside(session, "weavie.agent.askAside", "describe it", null, "btw"),
+    ).toBe(false);
     expect(store.composerState(session).draft).toBe("/btw describe it");
     store.setComposerDraft(session, "edited while opening");
     expect(bridge.invokeCommand).toHaveBeenCalledWith(session, "weavie.agent.askAside", {
@@ -368,7 +385,9 @@ describe("agent composer attachments", () => {
     const other = owner("remote-aside", "other-slot");
     store.setComposerDraft(other, "keep this draft");
     bridge.invokeCommand.mockResolvedValueOnce({ ok: true });
-    expect(store.submitAgentAside(session, "describe it", null, "btw")).toBe(true);
+    expect(
+      store.submitAgentAside(session, "weavie.agent.askAside", "describe it", null, "btw"),
+    ).toBe(true);
     store.setComposerDraft(session, "next question");
     store.captureAgentImagePaste(
       pasteEvent(new Blob([new Uint8Array([2])], { type: "image/png" })),
@@ -393,7 +412,13 @@ describe("agent composer attachments", () => {
     store.setComposerDraft(session, "/btw /review details");
     bridge.invokeCommand.mockResolvedValueOnce({ ok: true });
     expect(
-      store.submitAgentAside(session, "/review details", { kind, name: "review" }, "btw"),
+      store.submitAgentAside(
+        session,
+        "weavie.agent.askAside",
+        "/review details",
+        { kind, name: "review" },
+        "btw",
+      ),
     ).toBe(true);
     expect(bridge.invokeCommand).toHaveBeenCalledWith(session, "weavie.agent.askAside", {
       question: "/review details",
@@ -410,7 +435,7 @@ describe("agent composer attachments", () => {
   it("accepts an image-only aside and rejects an empty aside", async () => {
     const session = owner("image-only", "aside");
     store.setComposerDraft(session, "/btw");
-    expect(store.submitAgentAside(session, "", null, "btw")).toBe(false);
+    expect(store.submitAgentAside(session, "weavie.agent.askAside", "", null, "btw")).toBe(false);
     expect(store.composerState(session).error).toContain("attach something");
     store.captureAgentImagePaste(
       pasteEvent(new Blob([new Uint8Array([1])], { type: "image/png" })),
@@ -424,7 +449,7 @@ describe("agent composer attachments", () => {
       error: "",
     });
     bridge.invokeCommand.mockResolvedValueOnce({ ok: true });
-    expect(store.submitAgentAside(session, "", null, "btw")).toBe(true);
+    expect(store.submitAgentAside(session, "weavie.agent.askAside", "", null, "btw")).toBe(true);
     await flushAsyncWork();
     expect(store.composerState(session).attachments).toHaveLength(0);
     expect(bridge.invokeCommand).toHaveBeenCalledWith(session, "weavie.agent.askAside", {
@@ -435,6 +460,41 @@ describe("agent composer attachments", () => {
       attachmentIds: [attachmentId],
       selections: [],
     });
+  });
+
+  it.each([
+    true,
+    false,
+  ])("recovers a missed receipt after reload (accepted: %s)", async (accepted) => {
+    const backend = `reload-receipt-${accepted}`;
+    const session = owner(backend, "slot");
+    store.setComposerDraft(session, "sent before reload");
+    expect(store.submitAgentTurn(session, null)).toBe(true);
+    const id = store.composerState(session).pendingSubmission!.id;
+    bridge.sessions.delete(`${backend}\u0000slot`);
+    bridge.request.mockResolvedValueOnce(accepted);
+    const reloaded = owner(backend, "slot");
+    await flushAsyncWork();
+
+    expect(bridge.request).toHaveBeenCalledWith("submissionAccepted", id);
+    expect(store.composerState(reloaded)).toMatchObject({
+      draft: accepted ? "" : "sent before reload",
+      pendingSubmission: null,
+      error: accepted ? null : expect.stringContaining("no record"),
+    });
+    expect(bridge.posted.filter(({ name }) => name === "submit")).toHaveLength(1);
+  });
+
+  it("preserves an edit made while a reload is checking the submitted draft", async () => {
+    const session = owner("reload-edited", "slot");
+    store.setComposerDraft(session, "same words");
+    store.submitAgentTurn(session, null);
+    bridge.sessions.delete("reload-edited\u0000slot");
+    bridge.request.mockResolvedValueOnce(true);
+    const reloaded = owner("reload-edited", "slot");
+    store.setComposerDraft(reloaded, "same words");
+    await flushAsyncWork();
+    expect(store.composerState(reloaded).draft).toBe("same words");
   });
 
   it("restores a draft into a new session incarnation for the same backend and slot", () => {
@@ -465,6 +525,30 @@ describe("agent composer attachments", () => {
 });
 
 describe("BTW reply composers", () => {
+  it("returns a refused standalone comment to its BTW and opens the reply box", () => {
+    const session = owner("side-comment", "slot");
+    const target = store.conversationSelections(session, { id: "side", unavailable: () => null });
+    const reply = store.replyComposer(session, "side");
+    target.sendSelection({ label: "Caller", text: "Lookup" }, "which one?");
+    const message = bridge.posted.find(({ name }) => name === "replyAside")!;
+    expect(message.payload).toMatchObject({
+      conversationId: "side",
+      submission: { prompt: "which one?", selections: [{ text: "Lookup" }] },
+    });
+    deliver("side-comment", "slot", "submissionState", {
+      id: (message.payload.submission as { id: string }).id,
+      attachmentIds: [],
+      status: "rejected",
+      error: "The agent is busy.",
+    });
+    expect(reply.state()).toMatchObject({
+      replyOpen: true,
+      attachments: [{ label: "Caller — which one?", text: "Lookup\n\nComment:\nwhich one?" }],
+      error: "The agent is busy.",
+    });
+    expect(store.composerState(session).attachments).toHaveLength(0);
+  });
+
   it("owns images and receipts independently from the main draft and other replies", async () => {
     const session = owner("reply-owners", "slot");
     store.setComposerDraft(session, "main stays");

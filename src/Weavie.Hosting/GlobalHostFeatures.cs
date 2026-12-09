@@ -37,6 +37,7 @@ internal sealed class GlobalHostFeatures : IDisposable {
 			_themeGroup = new("theme", "__WEAVIE_THEME__", ThemeSettings.Keys, () => ThemeJson.Build(settings, services.ThemeOverrides, log)),
 			new("editorOptions", "__WEAVIE_EDITOR_OPTIONS__", EditorSettings.Keys, () => EditorSettings.BuildJson(settings)),
 			new("notifications", "__WEAVIE_NOTIFICATIONS__", NotificationSettings.Keys, () => NotificationSettings.BuildJson(settings)),
+			new("motion", "__WEAVIE_MOTION__", MotionSettings.Keys, () => MotionSettings.BuildJson(settings)),
 			new("agentDisplay", "__WEAVIE_AGENT_DISPLAY__", AgentSettings.DisplayKeys, () => AgentSettings.BuildDisplayJson(settings)),
 		];
 		WireThemes();

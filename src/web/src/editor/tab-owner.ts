@@ -1,7 +1,7 @@
 import type { ClientSession } from "../bridge";
 import type { InlineDiffActions } from "./inline-diff";
 import type { TabViewState } from "./nav-history";
-import type { Placement } from "./session-store";
+import type { FilePlacement, Placement } from "./session-store";
 import type { EditorSessionEntry } from "./session-types";
 
 /** A tab's review actions; the unified review adds file picking to the inline-diff set. */
@@ -9,6 +9,10 @@ export type TabActions = Partial<InlineDiffActions> & {
   goToFile?(path: string | undefined): boolean;
   /** Reveals a line of a file in this review; false when the file isn't part of it. */
   revealLine?(path: string, line: number): boolean;
+  /** Keeps chapter `id`, or the one on screen, then moves to the next. */
+  keepChapter?(id: number | undefined): boolean;
+  /** Moves to the next or previous chapter's heading. */
+  stepChapter?(delta: 1 | -1): boolean;
 };
 
 export interface TabPresenter {
@@ -22,6 +26,8 @@ export interface TabPresenter {
 
 /** An open tab owns its mounted view; reopening a resource creates a new owner. */
 export class TabOwner {
+  /** Reapply an explicit reveal until the tab captures its own view state. */
+  pendingTarget: FilePlacement | undefined;
   private readonly lifetime = new AbortController();
   private readonly waiters = new Set<(value: TabPresenter | Error) => void>();
   private failure: Error | undefined;

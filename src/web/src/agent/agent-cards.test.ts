@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../commands/registry", () => ({ runCommandWithFeedback: vi.fn() }));
 vi.mock("../commands/keys-live", () => ({ liveKeyHint: () => "" }));
 vi.mock("./agent-command-owner", () => ({ ownsCommand: vi.fn(), ownTarget: vi.fn() }));
+vi.mock("./pane-store", () => ({ agentPaneModel: vi.fn() }));
+vi.mock("../notify/notify", () => ({ notify: vi.fn() }));
 
 import { cardForTab, cardTabPath } from "../editor/tab-entry";
 import { namedCard } from "./agent-cards";

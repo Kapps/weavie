@@ -3,6 +3,7 @@ using Weavie.Core;
 using Weavie.Core.Configuration;
 using Weavie.Hosting;
 using Weavie.Hosting.Web;
+using Weavie.Win.Hosting;
 
 namespace Weavie.Win;
 
@@ -22,7 +23,7 @@ internal sealed partial class WorkspaceWindow : IWebSurface {
 		} catch (Exception ex) {
 			Console.Error.WriteLine($"[weavie] initialization failed: {ex}");
 			if (!_closing) {
-				MessageBox.Show(this, ex.ToString(), "weavie failed to start", MessageBoxButtons.OK, MessageBoxIcon.Error);
+				MessageBox.Show(this, ex.ToString(), "Weavie Startup Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
 			}
 		}
 	}
@@ -33,15 +34,10 @@ internal sealed partial class WorkspaceWindow : IWebSurface {
 		// assets still opens (navigation 404s) instead of crashing.
 		Directory.CreateDirectory(wwwroot);
 
-		// WebView2 needs a writable user-data folder (the exe may live under Program Files), kept under the Weavie
-		// root (~/.weavie/internals/webview2).
-		string userDataFolder = WeaviePaths.Internal("webview2");
-		Directory.CreateDirectory(userDataFolder);
-
 		// Start the WebView2 runtime (its browser process spins up out-of-process) and overlap the backend
 		// bring-up (sessions + git) with it rather than waiting — the two largest serial startup costs are
 		// independent. StartAsync is idempotent, so the web launcher below joins this same run.
-		var environmentTask = CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);
+		var environmentTask = WebViewEnvironment.CreateAsync();
 		_ = _core.StartAsync();
 		var environment = await environmentTask;
 		if (_closing) {
@@ -64,7 +60,9 @@ internal sealed partial class WorkspaceWindow : IWebSurface {
 #else
 		core.Settings.AreDevToolsEnabled = _app.Services.Settings.RequireBool(DeveloperSettings.WebInspector);
 #endif
+		WebViewZoom.Attach(_webView, _app.Services.Settings);
 		core.Settings.IsStatusBarEnabled = false;
+		_core.AttachPageZoom(this);
 		// Let the web title bar declare its draggable caption via CSS `app-region: drag`; WebView2 then handles
 		// dragging, double-click-maximize, and the right-click system menu for the frameless window.
 		core.Settings.IsNonClientRegionSupportEnabled = true;
@@ -118,6 +116,8 @@ internal sealed partial class WorkspaceWindow : IWebSurface {
 
 	// IWebSurface — the native WebView2 ops the shared bring-up drives. Each marshals onto the UI thread (WebView2
 	// calls are UI-thread-affine), so the shared flow in Weavie.Hosting.Web stays thread-agnostic.
+	void IWebSurface.SetPageZoom(double factor) => _webView.ZoomFactor = factor;
+
 	Task IWebSurface.LoadAsync(string url, string startupScript) =>
 		_bridge.Security.LoadAsync(url, startupScript, "this.chrome.webview.postMessage.bind(this.chrome.webview)",
 			InjectStartupScriptAsync, url => _dispatcher.Post(() => _webView.CoreWebView2?.Navigate(url)));

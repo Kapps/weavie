@@ -17,14 +17,9 @@ produce a blueprint; you do not write the implementation.
     lives in the shared `HostCore`; the per-OS shells (Win/Mac/Linux/Headless) are thin adapters over
     `HostBridge` supplying only native bits. A feature should land once in the core, not four times
     per host.
-  - **Capabilities are commands.** A new user-facing action is registered as a command (a default
-    keybinding only for frequent, core actions) and surfaced over IDE-MCP as a command — not a bespoke MCP tool. Queries and
-    complex-arg editors stay tools. Every action advertises its shortcut (read from the command
-    catalog, never hardcoded).
-  - **Long-lived child processes** go through `ProcessSupervisor` with an explicit `RestartPolicy`.
-- Respect the code standards in the design itself: no fallbacks (no safety-net timeouts/caps/defaults
-  that hide failure), no optional/default-valued parameters (`WV0001`), no nullable injected deps
-  (provide a `Noop`/`Headless`), minimize LoC, keep files single-responsibility (~300 lines).
+- **Every rule in `AGENTS.md` constrains the design**, and `src/web/AGENTS.md` for UI: read them first.
+  A user-facing action is a command, surfaced over IDE-MCP as a command and not a bespoke tool; queries
+  and complex-arg editors stay tools.
 - Plan tests the Weavie way: full-stack journeys are deterministic by stubbing `claude` at
   `TerminalController.ResolveClaudeLaunch`, run on `headless` first. Say what to cover and at which
   seam.

@@ -37,6 +37,8 @@ export interface CommandResult {
   message?: string;
   error?: string;
   data?: unknown;
+  /** A persistent error toast owned by the addressed operation. */
+  errorToastKey?: string;
   /** The user declined a confirmation the command needed; nothing failed. */
   cancelled?: boolean;
 }
@@ -87,6 +89,7 @@ export const CommandIds = {
   prevTerminalTab: "weavie.terminal.prevTab",
   restartAgent: "weavie.agent.restart",
   clearAgentConversation: "weavie.agent.clearConversation",
+  askAgentFreshAside: "weavie.agent.askFreshAside",
   askAgentAside: "weavie.agent.askAside",
   rewindAgentConversation: "weavie.agent.rewind",
   reloadAgentHistory: "weavie.agent.reloadHistory",
@@ -100,13 +103,34 @@ export const CommandIds = {
   agentInterrupt: "weavie.agent.interrupt",
   agentJumpToTurn: "weavie.agent.jumpToTurn",
   agentJumpToLatest: "weavie.agent.jumpToLatest",
+  agentJumpToWorking: "weavie.agent.jumpToWorking",
   toggleAgentAside: "weavie.agent.toggleAside",
+  toggleWalkthroughDetails: "weavie.walkthrough.toggleDetails",
+  retryWalkthrough: "weavie.walkthrough.retry",
+  stopAgentAside: "weavie.agent.stopAside",
+  nextWalkthroughStop: "weavie.walkthrough.nextStop",
+  previousWalkthroughStop: "weavie.walkthrough.previousStop",
   stopBackgroundTask: "weavie.agent.stopBackgroundTask",
-  toggleSubagents: "weavie.agent.toggleSubagents",
+  toggleTurnWork: "weavie.agent.toggleTurnWork",
+  toggleBackgroundWork: "weavie.agent.toggleBackgroundWork",
   focusAgentStrip: "weavie.agent.focusStrip",
   openAgentCard: "weavie.agent.openCard",
   openBackgroundItem: "weavie.agent.openBackgroundItem",
+  stopScript: "weavie.script.stop",
+  showScripts: "weavie.script.show",
+  openScript: "weavie.script.open",
+  showScriptLibrary: "weavie.script.library",
+  previousAgentFinding: "weavie.agent.previousFinding",
+  nextAgentFinding: "weavie.agent.nextFinding",
+  focusAgentFinding: "weavie.agent.focusFinding",
+  playAgentFinding: "weavie.agent.playFinding",
+  playAgentResults: "weavie.agent.playResults",
+  notePlayWithoutPlainLanguage: "weavie.agent.notePlayWithoutPlainLanguage",
+  enablePlainLanguageFindings: "weavie.agent.enablePlainLanguageFindings",
+  showAgentFinding: "weavie.agent.showFinding",
+  revealWorkflowStage: "weavie.workflow.revealStage",
   toggleAgentToolOutput: "weavie.agent.toggleToolOutput",
+  viewAgentImage: "weavie.agent.viewImage",
   toggleAgentMermaidPreview: "weavie.agent.toggleMermaidPreview",
   commentAgentSelection: "weavie.agent.commentSelection",
   attachAgentSelection: "weavie.agent.attachSelection",
@@ -116,7 +140,13 @@ export const CommandIds = {
   dismissInlineReply: "weavie.agent.dismissInlineReply",
   toggleInlineReply: "weavie.agent.toggleInlineReply",
   replyToInlineReply: "weavie.agent.replyToInlineReply",
+  readAgentTable: "weavie.agent.readTable",
+  showAgentTableSheet: "weavie.agent.showTableSheet",
+  inspectAgentTable: "weavie.agent.inspectTable",
+  clearAgentTableFilters: "weavie.agent.clearTableFilters",
+  showAgentTableRow: "weavie.agent.showTableRow",
   attachAgentBlock: "weavie.agent.attachBlock",
+  commentAgentFinding: "weavie.agent.commentFinding",
   copyAgentCodeBlock: "weavie.agent.copyCodeBlock",
   openAgentPlan: "weavie.agent.openPlan",
   togglePlanMode: "weavie.agent.togglePlanMode",
@@ -159,6 +189,15 @@ export const CommandIds = {
   showBlame: "weavie.git.showBlame",
   reviewOpen: "weavie.review.open",
   reviewOverview: "weavie.review.overview",
+  reviewShowFiles: "weavie.review.showFiles",
+  reviewShowChapters: "weavie.review.showChapters",
+  reviewShowChapter: "weavie.review.showChapter",
+  reviewKeepChapter: "weavie.review.keepChapter",
+  reviewNextChapter: "weavie.review.nextChapter",
+  reviewPrevChapter: "weavie.review.prevChapter",
+  reviewRebuildChapters: "weavie.review.rebuildChapters",
+  reviewStopChapters: "weavie.review.stopChapters",
+  reviewWalkThroughConcept: "weavie.review.walkThroughConcept",
   reviewClose: "weavie.review.close",
   reviewToggleFile: "weavie.review.toggleFile",
   reviewToggleContext: "weavie.review.toggleContext",
@@ -215,6 +254,9 @@ export const CommandIds = {
   zoomEmbed: "weavie.editor.zoomEmbed",
   rotateMedia: "weavie.editor.rotateMedia",
   toggleMediaFullscreen: "weavie.editor.toggleMediaFullscreen",
+  zoomIn: "weavie.window.zoomIn",
+  zoomOut: "weavie.window.zoomOut",
+  resetZoom: "weavie.window.resetZoom",
   increaseFontSize: "weavie.font.increase",
   decreaseFontSize: "weavie.font.decrease",
   resetFontSize: "weavie.font.reset",
@@ -255,6 +297,7 @@ export const CommandIds = {
   unloadSession: "weavie.session.unload",
   deleteSession: "weavie.session.delete",
   deleteSessionPrompt: "weavie.session.deletePrompt",
+  connectRemoteAgent: "weavie.session.connectRemote",
   disconnectRemoteAgent: "weavie.session.disconnectRemote",
   restartForUpdate: "weavie.update.restartNow",
   sourceOpenInBrowser: "weavie.source.openInBrowser",
@@ -262,6 +305,12 @@ export const CommandIds = {
   sourceCommitEdit: "weavie.source.commitEdit",
   sourceCancelEdit: "weavie.source.cancelEdit",
 } as const;
+
+export const windowZoomCommands: ReadonlySet<string> = new Set([
+  CommandIds.zoomIn,
+  CommandIds.zoomOut,
+  CommandIds.resetZoom,
+]);
 
 declare global {
   interface Window {

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { JSHandle, Page } from "@playwright/test";
 import type { FakeStep } from "../harness/fake-claude";
@@ -28,11 +28,9 @@ const ENTERS = 5;
 // Budgets sit 20% over the measured counts; one read per visible row per frame adds thousands. `deferred` is
 // reads from debounced and observer callbacks.
 
-// Scrolling reads layout only to mount a file: the notches bring 4 files in at 40 reads (+21 deferred) each, and
-// 3 on the way back at 38 (+15).
+// Each new file costs 40 reads (+21 deferred) on the way down and 38 (+15) on the way back.
 const FILE_MOUNT = { reads: 48, deferred: 26 };
-const FILES_DOWN = 4;
-const FILES_BACK = 3;
+
 // A rest mounts the files ahead, so the notches that carry the review from its first file into its third build
 // no editor: measured 29 reads (+0 deferred) for the whole scroll.
 const RESTED_NOTCHES = 100;
@@ -54,8 +52,12 @@ const edited = base.flatMap((line, index) =>
       ? []
       : [line],
 );
-const names = Array.from({ length: FILES }, (_, index) => `budget${index}.ts`);
+const names = Array.from(
+  { length: FILES },
+  (_, index) => `budget${String(index).padStart(2, "0")}.ts`,
+);
 const addedLines = edited.flatMap((line, index) => (line.includes("added") ? [index + 1] : []));
+const editedText = edited.join("\n");
 const blameEveryLine: FakeStep = {
   op: "mcp",
   tool: "setSetting",
@@ -149,15 +151,15 @@ test.describe("a decorated multi-file review", () => {
       },
     },
     fakeScript: {
-      steps: [
-        blameEveryLine,
-        ...names.flatMap((name) => appliedEdit(name, edited.join("\n"))),
-        findings,
-      ],
+      steps: [blameEveryLine, ...names.flatMap((name) => appliedEdit(name, editedText)), findings],
     },
   });
 
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, weavie }) => {
+    // The agent writes one file per hook pair. Wait for the edits before checking their delivery to the review.
+    for (const name of names) {
+      await expect.poll(() => readFile(join(weavie.workspace, name), "utf8")).toBe(editedText);
+    }
     await awaitReviewSet(page, names);
     await page.locator(".editor-empty-review").click();
     await expect(page.locator(".unified-review-file .weavie-hint-pill").first()).toBeVisible();
@@ -178,16 +180,19 @@ test.describe("a decorated multi-file review", () => {
     await settle(page);
   }
 
-  // Wheels NOTCHES notches of `deltaY`: layout is read only to mount the `files` that arrive, never per frame,
-  // and nothing already shown is rebuilt or restyled.
-  async function expectScrollWithin(page: Page, deltaY: number, files: number): Promise<void> {
+  // Wheel travel varies by platform. The range that entered the viewport determines exactly which files must mount.
+  async function expectScrollWithin(page: Page, deltaY: number): Promise<void> {
+    const sections = page.locator(".unified-review-file");
+    const edge = deltaY > 0 ? sections.last() : sections.first();
+    const from = Number(await edge.getAttribute("data-index"));
     const created = await createdEditors(page);
     const sample = await measureRender(page, NOTCHES, FILES * FILE_MOUNT.reads, async () => {
       await page.mouse.wheel(0, deltaY);
       await frames(page, 1);
     });
     const report = describeSample(sample);
-    // An editor built twice for one file would otherwise raise its own budget.
+    const files = (Number(await edge.getAttribute("data-index")) - from) * Math.sign(deltaY);
+    expect(files, report).toBeGreaterThanOrEqual(2);
     expect(await created.jsonValue(), report).toHaveLength(files);
     expectWithin(sample, files, FILE_MOUNT);
     // A renamed bundle would drive the count to zero, passing while measuring nothing.
@@ -215,9 +220,9 @@ test.describe("a decorated multi-file review", () => {
       page,
     }) => {
       await hoverReview(page);
-      await expectScrollWithin(page, 120, FILES_DOWN);
+      await expectScrollWithin(page, 120);
       await settle(page);
-      await expectScrollWithin(page, -120, FILES_BACK);
+      await expectScrollWithin(page, -120);
     });
   });
 
@@ -274,17 +279,25 @@ test.describe("a decorated multi-file review", () => {
     expect(await created.jsonValue()).toHaveLength(0);
   });
 
-  // Load only widens the gaps between editors, so a slow machine cannot fail the first assertion.
-  test("a jump from rest builds only the files at hand, then the files ahead @perf", async ({
-    page,
-  }) => {
-    await hoverReview(page);
-    const created = await createdEditors(page);
-    await page.locator(".unified-review-tree-row", { hasText: names[8]! }).click();
-    // The file jumped to and one either side, then two more each side as the review rests.
-    await expect.poll(() => created.evaluate((times) => times.length)).toBe(7);
-    const times = await created.jsonValue();
-    expect(times.filter((time) => time - times[0]! < JUMP_BURST_MS).length).toBeLessThanOrEqual(3);
+  test.describe("with one screen mounted ahead", () => {
+    // Two neighboring files cover one screen at both their estimated and measured heights.
+    test.use({ reviewScreensAhead: 1 });
+
+    test("a jump from rest builds only the files at hand, then the files ahead @perf", async ({
+      page,
+    }) => {
+      await hoverReview(page);
+      const created = await createdEditors(page);
+      await page.locator(".unified-review-tree-row", { hasText: names[8]! }).click();
+      // The file jumped to and one either side, then two more each side as the review rests.
+      await expect(page.locator(".unified-review-file .monaco-editor")).toHaveCount(7);
+      await settle(page);
+      const times = await created.jsonValue();
+      expect(times).toHaveLength(7);
+      expect(times.filter((time) => time - times[0]! < JUMP_BURST_MS).length).toBeLessThanOrEqual(
+        3,
+      );
+    });
   });
 
   test("typing on a decorated line re-adds no widget @perf", async ({ page }) => {

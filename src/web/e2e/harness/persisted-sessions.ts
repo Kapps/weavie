@@ -28,3 +28,14 @@ export function persistedActiveTabs(home: string): string[] {
     return document.sessions.flatMap((session) => session.editorSession?.active ?? []);
   });
 }
+
+/** Every file path the host holds open as a tab, across its persisted sessions. */
+export function persistedOpenTabs(home: string): string[] {
+  return sessionDocuments(home).flatMap((serialized) => {
+    const document: { sessions: { editorSession?: { open?: { path: string }[] } }[] } =
+      JSON.parse(serialized);
+    return document.sessions.flatMap(
+      (session) => session.editorSession?.open?.map((entry) => entry.path) ?? [],
+    );
+  });
+}

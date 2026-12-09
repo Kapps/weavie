@@ -1,6 +1,41 @@
-import { createSignal } from "solid-js";
+import { type Accessor, createSignal } from "solid-js";
 import { LOCAL_BACKEND_ID, registerHostFeature } from "../bridge";
+import type { CommandResult } from "../commands/types";
 import { notify } from "../notify/notify";
+import { createConfirmRequest } from "./confirm-request";
+
+/** What a pending update waits on, and what Restart Now refuses over until told to interrupt it. */
+interface UpdateRefusal {
+  holds: UpdateHold[];
+  manual: boolean;
+}
+
+const [restartRequest, askRestart] = createConfirmRequest<
+  { ending: Accessor<UpdateHold[]> },
+  boolean
+>(false);
+
+/** The pending "Restart and end this work?" question, if any; `ending` follows the work live. */
+export const updateRestartRequest = restartRequest;
+
+/** Turns the host's refusal to restart over running work into the confirm; consent re-runs with `interrupt`. */
+export async function guardUpdateRestart(
+  backendId: string,
+  result: Promise<CommandResult>,
+  args: unknown,
+  run: (args: unknown) => Promise<CommandResult>,
+): Promise<CommandResult> {
+  const first = await result;
+  const refused = (first.data as Partial<UpdateRefusal> | undefined)?.holds;
+  if (first.ok || !Array.isArray(refused)) return first;
+  const interrupt = await askRestart({
+    ending: () =>
+      (updateStateOf(backendId).holds ?? refused).filter((hold) => hold.reason !== "recent-input"),
+  });
+  return interrupt
+    ? run({ ...(args as object | undefined), interrupt: true })
+    : { ok: false, cancelled: true };
+}
 
 export type UpdateHold = {
   session: string;
@@ -11,13 +46,15 @@ export interface UpdateState {
   holds: UpdateHold[] | null;
   restarting: boolean;
   pending: boolean;
+  /** The update waits for Restart Now alone; it never applies on its own. */
+  manual: boolean;
 }
 
 const UPDATED_KEY = "weavie-updated-to";
 const UPDATE_TOAST_KEY = "weavie-update-ready";
 // The identity Directory.Build.props stamps on any build release.yml didn't allocate; it says nothing about protocol.
 const DEV_BUILD = "0.1.0.0";
-const EMPTY: UpdateState = { holds: null, restarting: false, pending: false };
+const EMPTY: UpdateState = { holds: null, restarting: false, pending: false, manual: false };
 const [states, setStates] = createSignal(new Map<string, UpdateState>());
 const [builds, setBuilds] = createSignal(new Map<string, string>());
 
@@ -36,16 +73,18 @@ function updateState(backendId: string, update: (state: UpdateState) => UpdateSt
 registerHostFeature((connection) => {
   let buildNumber: string | null = null;
   const feature = connection.host.feature("updates");
-  const offPending = feature.on<{ holds: UpdateHold[] }>("pending", ({ holds }) => {
+  const offPending = feature.on<UpdateRefusal>("pending", ({ holds, manual }) => {
     updateState(connection.id, (state) => {
       if (!state.pending) {
         notify(
           "info",
-          "Update ready — it'll apply once your workspace is quiet.",
+          manual
+            ? "Update ready — restart to apply it."
+            : "Update ready — it'll apply once your workspace is quiet.",
           `${UPDATE_TOAST_KEY}:${connection.id}`,
         );
       }
-      return { holds, restarting: false, pending: true };
+      return { holds, restarting: false, pending: true, manual };
     });
   });
   const offRestarting = feature.on("restarting", () => {

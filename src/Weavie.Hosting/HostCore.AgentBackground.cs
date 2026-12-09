@@ -38,9 +38,11 @@ public sealed partial class HostCore {
 					WireJson.Default.BackgroundWorkRefusalData));
 	}
 
-	private static bool StopsBackgroundWork(string? argsJson) {
+	private static bool StopsBackgroundWork(string? argsJson) => ArgFlag(argsJson, "stopBackgroundWork");
+
+	private static bool ArgFlag(string? argsJson, string name) {
 		using var args = JsonDocument.Parse(argsJson ?? "{}");
-		return SessionCommands.Flag(args.RootElement, "stopBackgroundWork");
+		return SessionCommands.Flag(args.RootElement, name);
 	}
 
 	internal sealed record StopBackgroundTaskCommand(string? Id);

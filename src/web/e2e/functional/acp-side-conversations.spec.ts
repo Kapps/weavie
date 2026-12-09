@@ -1,4 +1,9 @@
-import { createAcpSession, expectHeaderOnlyCard, submitAcpDraft } from "../harness/acp-session";
+import {
+  createAcpSession,
+  expectHeaderOnlyCard,
+  setFakeAcpMode,
+  submitAcpDraft,
+} from "../harness/acp-session";
 import {
   activeSessionSlot,
   runCommand,
@@ -7,6 +12,49 @@ import {
 } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { pastePng } from "../harness/pasted-image";
+
+test("an unrelated aside opens a fresh session and its replies stay there while main is busy", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "fresh-aside");
+  const composer = surface.locator("[data-agent-composer] textarea");
+  await submitAcpDraft(surface, "hold");
+  await expect(composer).toHaveAttribute("placeholder", "Steer the running turn…");
+  await submitAcpDraft(surface, "/aside identify-session");
+  const aside = surface.locator(".agent-aside");
+  await expect(aside.getByRole("button", { name: "Collapse Aside", exact: true })).toBeVisible();
+  await expect(aside).toContainText("session: fake-session-2");
+
+  await aside.getByRole("button", { name: "Reply", exact: true }).click();
+  const reply = aside.getByRole("textbox", { name: "Reply to Aside" });
+  await reply.fill("another unrelated question");
+  await reply.press("Enter");
+  await expect(aside).toContainText("echo: another unrelated question");
+  await submitAcpDraft(surface, "finish main independently");
+  await expect(surface).toContainText("steered: finish main independently");
+  await expect(aside).not.toContainText("steered:");
+});
+
+test("reloading an aside on a provider without restore leaves its card readable and closes Reply", async ({
+  page,
+  weavie,
+}) => {
+  await setFakeAcpMode(page, weavie.home, "minimal-capabilities");
+  const surface = await createAcpSession(page, "read-only-aside");
+  await submitAcpDraft(surface, "/aside side question");
+  const aside = surface.locator(".agent-aside");
+  const reply = aside.getByRole("button", { name: "Reply", exact: true });
+  await expect(reply).toBeVisible();
+  await runCommand(page, "Unload Session");
+  await showParked(page);
+  await page.locator('.session-chip.unloaded[title^="read-only-aside"]').click();
+  await expect(surface.locator("[data-agent-composer]")).toHaveAttribute(
+    "data-agent-controls-ready",
+    "true",
+  );
+  await expect(aside).toContainText("echo: side question");
+  await expect(reply).toHaveCount(0);
+});
 
 for (const { primaryRunning, prompt } of [
   { primaryRunning: false, prompt: "image" },
@@ -59,6 +107,30 @@ for (const { primaryRunning, prompt } of [
   });
 }
 
+test("the working line names a side conversation that works while main is idle", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "acp-side-working");
+  await submitAcpDraft(surface, "/btw hold");
+  const working = surface.locator("[data-agent-turn-work] .agent-working");
+  await expect(working.locator(".agent-working-label")).toHaveText("Working");
+  const card = working.getByRole("button", { name: "BTW" });
+  const aside = surface.locator(".agent-aside");
+  await card.click();
+  await expect(aside).toBeInViewport();
+  await page.setViewportSize({ width: 900, height: 420 });
+  for (const prompt of ["one", "two", "three"]) {
+    await submitAcpDraft(surface, prompt);
+    await expect(surface).toContainText(`echo: ${prompt}`);
+  }
+  await expect(aside).not.toBeInViewport();
+  await surface.locator("[data-agent-composer] textarea").focus();
+  await runCommand(page, "Jump to Working Card");
+  await expect(aside).toBeInViewport();
+  await aside.getByRole("button", { name: "Stop" }).click();
+  await expect(working).toHaveCount(0);
+});
+
 test("BTW stays at its creation point and collapse state through later primary output, side replies, and reopening", async ({
   page,
 }) => {
@@ -109,10 +181,11 @@ test("BTW stays at its creation point and collapse state through later primary o
   await expect(unloaded).toBeVisible();
   await unloaded.click();
   await expect(aside).toHaveAttribute("data-agent-aside", conversationId!);
-  await expect(aside).toContainText("echo: one more side detail");
   await expect(aside.getByRole("button", { name: "Expand BTW", exact: true })).toBeVisible();
   await expectCreationOrder();
+  // A card reopened collapsed builds its transcript only when it opens.
   await aside.getByRole("button", { name: "Expand BTW", exact: true }).click();
+  await expect(aside).toContainText("echo: one more side detail");
   await expect(aside.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
   await expect(surface.locator(".agent-tone-error")).toHaveCount(0);
 });

@@ -23,7 +23,8 @@ export function SessionOverview(props: {
   files: () => ReviewFileView[];
   current: () => number | undefined;
   displayPath: (path: string) => string;
-  onChoose: (index: number) => void;
+  onChoose: (path: string) => void;
+  onChapter: (id: number) => void;
   setForSession: (session: ClientSession, section: string, collapsed: boolean) => void;
   /** Whether the review-submit control is in the overview (else the review header has it). */
   submit: () => boolean;
@@ -72,7 +73,8 @@ export function SessionOverview(props: {
         </>
       ),
     );
-  const reviewed = () => props.files().filter(isReviewed).length;
+  const all = () => props.overview().files;
+  const reviewed = () => all().filter(isReviewed).length;
   return (
     <div class="session-overview" ref={props.ref}>
       <OverviewTitle
@@ -151,25 +153,27 @@ export function SessionOverview(props: {
         () => (
           <>
             {props.overview().label === "" ? "agent edits" : props.overview().label} ·{" "}
-            {props.files().length} file{props.files().length === 1 ? "" : "s"}
+            {all().length} file{all().length === 1 ? "" : "s"}
             <DiffStats added={props.overview().added} removed={props.overview().removed} />
-            <Show when={props.files().length > 0}>
+            <Show when={all().length > 0}>
               <span>
-                · {reviewed()} of {props.files().length} reviewed
+                · {reviewed()} of {all().length} reviewed
               </span>
             </Show>
           </>
         ),
         () => (
           <Show
-            when={props.files().length > 0}
+            when={all().length > 0}
             fallback={<p class="session-overview-empty">Nothing to review yet.</p>}
           >
             <ReviewFileTree
+              overview={props.overview}
               files={props.files}
               current={props.current}
               displayPath={props.displayPath}
               onChoose={props.onChoose}
+              onChapter={props.onChapter}
             />
           </Show>
         ),

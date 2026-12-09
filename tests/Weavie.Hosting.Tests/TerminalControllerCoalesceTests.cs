@@ -2,17 +2,11 @@ using System.Text;
 using System.Text.Json;
 using Weavie.Core.Agents;
 using Weavie.Core.Configuration;
+using Weavie.Hosting.Messaging;
 using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-/// <summary>
-/// Pins the batching boundaries <see cref="TerminalController"/> gains when live output is coalesced (the
-/// default): output is held rather than posted per PTY chunk, a reattach flushes the buffer ahead of the
-/// mode-restore preamble, and a resync discards the buffer so the scrollback replay delivers those bytes exactly
-/// once (no double-paint). A long window keeps the time-flush from firing, so each test drives its own drain
-/// boundary — fully deterministic.
-/// </summary>
 public sealed class TerminalControllerCoalesceTests {
 	private const string ClaudeStartupModes = "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?2004h";
 
@@ -26,27 +20,50 @@ public sealed class TerminalControllerCoalesceTests {
 
 		h.Controller.OnReady(120, 40); // a reattach: flush the buffer, then the restore preamble
 
-		var outputs = h.Bridge.PostedEventsNamed("output");
-		Assert.Equal(2, outputs.Count);
-		Assert.False(outputs[0].GetProperty("replay").GetBoolean()); // the flushed live output, first
-		Assert.Equal(ClaudeStartupModes, DecodeData(outputs[0]));
-		Assert.True(outputs[1].GetProperty("replay").GetBoolean()); // the synthesized preamble, after it
+		Assert.Equal(ClaudeStartupModes, DecodeData(Assert.Single(h.Bridge.PostedEventsNamed("output"))));
+		Assert.Equal(ClaudeStartupModes, DecodeData(Assert.Single(h.Bridge.PostedEventsNamed("modes"))));
+		Assert.Contains("\"output\"", h.Bridge.Posted[0]);
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public void MountAndReconnectFlushLiveBytesToEveryoneBeforeReplacingOnePeersBuffer(bool mount) {
+		using var h = new Harness("shell", withScrollback: true);
+		h.Controller.OnReady(80, 24);
+		var terminal = h.Launcher.LastTerminal!;
+		terminal.EmitOutput("pending"u8.ToArray());
+		h.Bridge.Clear();
+		var peer = new WebPeer("reattaching");
+		var target = h.Bus.Peer(peer).Target.Feature("terminal.shell");
+		if (mount) h.Controller.OnReady(target, 120, 40);
+		else h.Controller.ResyncPane(target);
+
+		string live = Assert.Single(h.Bridge.Broadcasts);
+		var (recipient, snapshot) = Assert.Single(h.Bridge.Sent);
+		Assert.Equal(peer, recipient);
+		Assert.Equal([live, snapshot], h.Bridge.Posted);
+		Assert.Equal("pending", DecodeData(Assert.Single(h.Bridge.PostedEventsNamed("output"))));
+		Assert.Equal("pending", DecodeData(Assert.Single(h.Bridge.PostedEventsNamed("snapshot"))));
 	}
 
 	[Fact]
-	public void BatchedOutput_DuringResync_ReachesThePageOnce_ViaTheReplay() {
-		using var h = new Harness("shell", withScrollback: true);
+	public void AnAgentTurnWithNoChildToTakeIt_FailsInsteadOfVanishing() {
+		using var h = new Harness("claude", withScrollback: false);
+
+		var refused = Assert.Throws<InvalidOperationException>(() => h.Controller.WriteAgentTurn(["wake"]));
+
+		Assert.Equal("The agent's terminal is not running, so the turn was not sent.", refused.Message);
+	}
+
+	[Fact]
+	public void AnAgentTurnTheChildDidNotTake_FailsInsteadOfCountingAsSent() {
+		using var h = new Harness("claude", withScrollback: false);
 		h.Controller.OnReady(80, 24);
-		h.Launcher.LastTerminal!.EmitOutput(Encoding.UTF8.GetBytes("batched-line\r\n"));
-		Assert.Empty(h.Bridge.PostedEventsNamed("output")); // batched (and written to scrollback)
-		h.Bridge.Clear();
+		h.Launcher.LastTerminal!.Dispose();
 
-		h.Controller.ResyncPane();    // discards the buffer; the coming replay carries the same bytes
-		h.Controller.OnReady(80, 24); // the page's term-ready reply replays the log
-
-		var replay = Assert.Single(h.Bridge.PostedEventsNamed("output"));
-		Assert.Contains("batched-line", DecodeData(replay));
-		Assert.True(replay.GetProperty("replay").GetBoolean());
+		Assert.False(h.Controller.TryWrite("x"u8.ToArray()));
+		Assert.Throws<InvalidOperationException>(() => h.Controller.WriteAgentTurn(["wake"]));
 	}
 
 	private static string DecodeData(JsonElement message) =>
@@ -62,8 +79,9 @@ public sealed class TerminalControllerCoalesceTests {
 			_settings = CoreSettings.CreateStore(_root.Combine("settings.toml"), enableWatcher: false);
 			_settings.Set("terminal.outputCoalesceMs", JsonSerializer.SerializeToElement(LongWindowMs));
 			Launcher = new ScriptablePtyLauncher();
+			Bus = new SessionMessageBus(new SessionAddress("tab", "one"), Bridge.Broadcast, Bridge.Send, _ => { });
 			Controller = new TerminalController(
-				Bridge.SessionFeature($"terminal.{session}"),
+				Bus.Feature($"terminal.{session}"),
 				session,
 				_settings,
 				Launcher,
@@ -76,6 +94,7 @@ public sealed class TerminalControllerCoalesceTests {
 		}
 
 		public FakeHostBridge Bridge { get; } = new();
+		public SessionMessageBus Bus { get; }
 		public ScriptablePtyLauncher Launcher { get; }
 		public TerminalController Controller { get; }
 

@@ -86,7 +86,7 @@ internal sealed class WelcomeWindow : Form, IWebSurface {
 		} catch (Exception ex) {
 			Console.Error.WriteLine($"[weavie] welcome initialization failed: {ex}");
 			if (!_closing) {
-				MessageBox.Show(this, ex.ToString(), "weavie failed to start", MessageBoxButtons.OK, MessageBoxIcon.Error);
+				MessageBox.Show(this, ex.ToString(), "Weavie Startup Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
 			}
 		}
 	}
@@ -109,10 +109,7 @@ internal sealed class WelcomeWindow : Form, IWebSurface {
 		// without web assets still opens (navigation 404s) instead of crashing.
 		Directory.CreateDirectory(wwwroot);
 
-		string userDataFolder = WeaviePaths.Internal("webview2");
-		Directory.CreateDirectory(userDataFolder);
-
-		var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);
+		var environment = await WebViewEnvironment.CreateAsync();
 		if (_closing) {
 			return;
 		}
@@ -134,6 +131,7 @@ internal sealed class WelcomeWindow : Form, IWebSurface {
 #else
 		core.Settings.AreDevToolsEnabled = false;
 #endif
+		WebViewZoom.Attach(_webView, _app.Services.Settings);
 		core.Settings.IsStatusBarEnabled = false;
 
 		_bridge.Attach(_webView);
@@ -155,6 +153,8 @@ internal sealed class WelcomeWindow : Form, IWebSurface {
 	}
 
 	// IWebSurface — the WebView2 ops the shared welcome flow drives; WebView2 is UI-thread-affine, so each marshals.
+	void IWebSurface.SetPageZoom(double factor) => _webView.ZoomFactor = factor;
+
 	Task IWebSurface.LoadAsync(string url, string startupScript) =>
 		_bridge.Security.LoadAsync(url, startupScript, "this.chrome.webview.postMessage.bind(this.chrome.webview)",
 			InjectStartupScriptAsync, url => _dispatcher.Post(() => _webView.CoreWebView2?.Navigate(url)));

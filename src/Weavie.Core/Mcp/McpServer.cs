@@ -7,14 +7,17 @@ using System.Text.Json;
 using Weavie.Core.Agents;
 using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
+using Weavie.Core.Connectors;
 using Weavie.Core.Diffs;
 using Weavie.Core.Editor;
 using Weavie.Core.Json;
 using Weavie.Core.Layout;
 using Weavie.Core.Review.Hints;
+using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
+using Weavie.Scripts;
 using Weavie.Workflows;
 
 namespace Weavie.Core.Mcp;
@@ -31,20 +34,23 @@ public sealed partial class McpServer : IAsyncDisposable {
 	private readonly IDiffPresenter _presenter;
 	private readonly IReadOnlyList<string> _workspaceFolders;
 	private readonly string _settingsWorkspaceRoot;
-	private readonly SettingsStore? _settings;
 	private readonly SettingsTools? _settingsTools;
-	private readonly IDeviceSettings? _deviceSettings;
+	private readonly IDevice? _device;
 	private readonly LayoutStore? _layout;
 	private readonly EditorStore _editor;
 	private readonly CommandDispatcher? _commands;
 	private readonly KeybindingStore? _keybindings;
-	private readonly ThemeOverridesStore? _themeOverrides;
 	private readonly ISessionPeers _sessions;
 	private readonly AgentConsultation _agents;
+	private readonly IConnectorCalls _connectors;
 	private readonly IReviewHintSink _reviewHints;
+	private readonly WalkthroughCapture _walkthroughs;
 	private readonly IWorkflowRegistry _workflows;
+	private readonly IScriptRegistry _scripts;
 	private readonly string _toolsListJson;
-	private readonly string _paneToolsListJson;
+	private readonly string _soloToolsListJson;
+	// The pane tools before pinFinding, whose schema follows a setting; null without the registry.
+	private readonly string? _paneToolsPrefix;
 	private readonly IReadOnlyList<McpPrompt> _prompts;
 	private readonly SemaphoreSlim _sendLock = new(1, 1);
 
@@ -87,19 +93,20 @@ public sealed partial class McpServer : IAsyncDisposable {
 		_presenter = presenter;
 		_workspaceFolders = workspaceFolders;
 		_editor = editor;
-		_settings = registry?.Settings;
 		_settingsWorkspaceRoot = registry?.SettingsWorkspaceRoot ?? "";
 		_settingsTools = registry?.SettingsTools;
-		_deviceSettings = registry?.DeviceSettings;
+		_device = registry?.Device;
 		_layout = registry?.Layout;
 		_commands = registry?.Commands;
 		_keybindings = registry?.Keybindings;
-		_themeOverrides = registry?.ThemeOverrides;
 		_sessions = registry?.Sessions ?? NoSessionPeers.Instance;
 		_agents = registry?.Agents ?? AgentConsultation.None;
+		_connectors = registry?.Connectors ?? ConnectorCalls.None;
 		_reviewHints = registry?.ReviewHints ?? ReviewHintSink.None;
+		_walkthroughs = registry?.Walkthroughs ?? WalkthroughCapture.None;
 		_workflows = registry?.Workflows ?? WorkflowRegistry.None;
-		AddGrant(new AgentSessionCredential { Token = authToken }, _workflows.CaptureStageCall, _sessions);
+		_scripts = registry?.Scripts ?? ScriptRegistry.None;
+		AddGrant(() => new CapabilityRegistryGrant(this, new AgentSessionCredential { Token = authToken }, _workflows.CaptureStageCall, _sessions, consults: true));
 		// Push an unsolicited selection_changed to the connected client whenever the user's active
 		// file/selection changes, so the embedded claude knows what they're looking at.
 		_editor.Changed += OnActiveEditorChanged;
@@ -109,15 +116,17 @@ public sealed partial class McpServer : IAsyncDisposable {
 
 		// The registry advertises the capability tools and openFile (the model-facing .mcp.json server), kept separate
 		// from the IDE server whose openDiff-style tools Claude Code filters before they reach the model.
-		string entries = registry is null
-			? OpenFileToolEntry + "," + IdeToolEntries
-			: string.Join(",", [
-				OpenFileToolEntry, SettingsToolEntries, SessionToolEntries, AgentToolEntries, ReviewHintToolEntries, WorkflowToolEntries,
-				BuildPromptToolEntry(), .. registry.ExposeIdeTools ? [IdeToolEntries] : Array.Empty<string>(),
+		string[] listed = registry is null
+			? [OpenFileToolEntry, IdeToolEntries]
+			: [
+				OpenFileToolEntry, SettingsToolEntries, SessionToolEntries, ListAgentsToolEntry, ConsultAgentToolEntry, ConnectorToolEntries, ReviewHintToolEntries,
+				WorkflowToolEntries, ScriptToolEntries, BuildPromptToolEntry(), .. registry.ExposeIdeTools ? [IdeToolEntries] : Array.Empty<string>(),
 				LayoutToolEntries, CommandToolEntries, ThemeToolEntries,
-			]);
+			];
+		string entries = string.Join(",", listed);
 		_toolsListJson = "{\"tools\":[" + entries + "]}";
-		_paneToolsListJson = registry is null ? _toolsListJson : "{\"tools\":[" + entries + "," + BlockToolEntries + "]}";
+		_soloToolsListJson = "{\"tools\":[" + string.Join(",", listed.Where(entry => entry != ConsultAgentToolEntry)) + "]}";
+		_paneToolsPrefix = registry is null ? null : "{\"tools\":[" + entries + "," + BlockToolEntries + "," + WalkthroughToolEntries + ",";
 		IdeName = ideName;
 	}
 
@@ -185,6 +194,12 @@ public sealed partial class McpServer : IAsyncDisposable {
 					return;
 				}
 
+				if (!grant.Connects) {
+					Emit("rejected connection: the credential is for HTTP calls only");
+					await WebSocketHandshake.WriteStatusAsync(stream, "403 Forbidden", ct).ConfigureAwait(false);
+					return;
+				}
+
 				string? subProtocol = WebSocketHandshake.SelectSubProtocol(headers, McpSubProtocol);
 				await WebSocketHandshake.WriteUpgradeAsync(stream, wsKey, subProtocol, ct).ConfigureAwait(false);
 
@@ -209,7 +224,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 		}
 	}
 
-	private CapabilityRegistryGrant? ResolveGrant(IReadOnlyDictionary<string, string> headers) {
+	private RegistryGrant? ResolveGrant(IReadOnlyDictionary<string, string> headers) {
 		headers.TryGetValue("x-claude-code-ide-authorization", out string? ideToken);
 		string? bearer = null;
 		if (headers.TryGetValue("authorization", out string? authHeader)
@@ -225,7 +240,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 		presented is not null && CryptographicOperations.FixedTimeEquals(
 			Encoding.ASCII.GetBytes(presented), Encoding.ASCII.GetBytes(expected));
 
-	private async Task MessageLoopAsync(WebSocket ws, IMcpResponder responder, CapabilityRegistryGrant grant, CancellationToken ct) {
+	private async Task MessageLoopAsync(WebSocket ws, IMcpResponder responder, RegistryGrant grant, CancellationToken ct) {
 		byte[] buffer = new byte[16 * 1024];
 		var message = new MemoryStream();
 		while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested) {
@@ -254,7 +269,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 		}
 	}
 
-	private async Task DispatchAsync(IMcpResponder responder, string json, CapabilityRegistryGrant grant, CancellationToken ct) {
+	private async Task DispatchAsync(IMcpResponder responder, string json, RegistryGrant grant, CancellationToken ct) {
 		try {
 			using var doc = JsonDocument.Parse(json);
 			await DispatchAsync(responder, doc.RootElement, grant, ct).ConfigureAwait(false);
@@ -268,7 +283,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 		return responder.SendErrorAsync(null, -32700, "Parse error", ct);
 	}
 
-	private async Task DispatchAsync(IMcpResponder responder, JsonElement root, CapabilityRegistryGrant grant, CancellationToken ct) {
+	private async Task DispatchAsync(IMcpResponder responder, JsonElement root, RegistryGrant grant, CancellationToken ct) {
 		string? idForError = null;
 		InflightCall? call = null;
 		try {
@@ -296,7 +311,8 @@ public sealed partial class McpServer : IAsyncDisposable {
 					await responder.SendResultAsync(idRaw, "{}", ct).ConfigureAwait(false);
 					break;
 				case "tools/list":
-					await responder.SendResultAsync(idRaw, grant.Blocks.Bound ? _paneToolsListJson : _toolsListJson, ct).ConfigureAwait(false);
+					await responder.SendResultAsync(idRaw, grant.Channel.Bound && _paneToolsPrefix is { } pane ? pane + ListFindingTool(grant) + "]}"
+						: grant.Consults ? _toolsListJson : _soloToolsListJson, ct).ConfigureAwait(false);
 					break;
 				case "tools/call":
 					call = BeginCall(grant, responder.Client, idRaw, ct); {
@@ -353,15 +369,6 @@ public sealed partial class McpServer : IAsyncDisposable {
 			",\"capabilities\":{\"tools\":{\"listChanged\":false}" + promptsCapability +
 			"},\"serverInfo\":{\"name\":\"weavie\",\"version\":\"0.1.0\"}}";
 		await responder.SendResultAsync(idRaw, result, ct).ConfigureAwait(false);
-	}
-
-	private async Task HandleToolCallAsync(IMcpResponder responder, JsonElement root, string? idRaw, InflightCall call, CancellationToken ct) {
-		try {
-			await DispatchToolAsync(responder, root, idRaw, call, ct).ConfigureAwait(false);
-		} catch (ToolUnavailableException ex) {
-			// A handler asked for a registry the IDE-mode server wasn't wired with; report it as a tool error.
-			await SendToolErrorAsync(responder, idRaw, ex.Message, ct).ConfigureAwait(false);
-		}
 	}
 
 	private async Task DispatchToolAsync(IMcpResponder responder, JsonElement root, string? idRaw, InflightCall call, CancellationToken responseToken) {
@@ -459,13 +466,26 @@ public sealed partial class McpServer : IAsyncDisposable {
 				await SendToolTextAsync(responder, idRaw, BuildAgentRosterJson(), ct).ConfigureAwait(false);
 				break;
 			case "consultAgent":
+				if (!call.Consults) throw new ToolUnavailableException("An agent working for another agent's session can't consult a third.");
 				await HandleConsultAgentAsync(responder, args, idRaw, ct).ConfigureAwait(false);
+				break;
+			case CallConnectorTool:
+				await HandleCallConnectorAsync(responder, args, idRaw, call, ct).ConfigureAwait(false);
+				break;
+			case ListConnectorsTool:
+				await HandleListConnectorsAsync(responder, args, idRaw, ct).ConfigureAwait(false);
 				break;
 			case "addReviewHint":
 				await HandleAddReviewHintAsync(responder, args, idRaw, ct).ConfigureAwait(false);
 				break;
 			case ShowBlockTool or UpdateBlockTool:
-				await HandleBlockToolAsync(responder, args, idRaw, call, name == ShowBlockTool, ct).ConfigureAwait(false);
+				await SendStagedAsync(responder, idRaw, StageBlockTool(args, call, name == ShowBlockTool), ct).ConfigureAwait(false);
+				break;
+			case PinFindingTool:
+				await SendStagedAsync(responder, idRaw, StagePinFinding(args, call), ct).ConfigureAwait(false);
+				break;
+			case PublishWalkthroughTool or UpdateWalkthroughTool:
+				await SendStagedAsync(responder, idRaw, StageWalkthrough(args, call, name == PublishWalkthroughTool), ct).ConfigureAwait(false);
 				break;
 			case OpenDashboardTool:
 				await HandleOpenDashboardAsync(responder, args, idRaw, call, ct).ConfigureAwait(false);
@@ -489,23 +509,25 @@ public sealed partial class McpServer : IAsyncDisposable {
 			case FailStageTool:
 				await HandleFailStageAsync(responder, args, idRaw, call.Stage, responseToken).ConfigureAwait(false);
 				break;
+			case ArmScriptTool:
+				await HandleArmScriptAsync(responder, args, idRaw, ct).ConfigureAwait(false);
+				break;
+			case ListScriptsTool:
+				await SendToolTextAsync(responder, idRaw, ListScriptsJson(), ct).ConfigureAwait(false);
+				break;
+			case ListLibraryScriptsTool:
+				await (TryListLibraryScripts(out string listed)
+					? SendToolTextAsync(responder, idRaw, listed, ct)
+					: SendToolErrorAsync(responder, idRaw, listed, ct)).ConfigureAwait(false);
+				break;
+			case WakeTool:
+				await HandleWakeAsync(responder, args, idRaw, call, ct).ConfigureAwait(false);
+				break;
 			case "runPrompt":
 				await HandleRunPromptAsync(responder, args, idRaw, ct).ConfigureAwait(false);
 				break;
-			case "listThemes":
-				await HandleListThemesAsync(responder, idRaw, ct).ConfigureAwait(false);
-				break;
-			case "describeTheme":
-				await HandleDescribeThemeAsync(responder, args, idRaw, ct).ConfigureAwait(false);
-				break;
-			case "setThemeOverride":
-				await HandleSetThemeOverrideAsync(responder, args, idRaw, ct).ConfigureAwait(false);
-				break;
-			case "applyThemeTransform":
-				await HandleApplyThemeTransformAsync(responder, args, idRaw, ct).ConfigureAwait(false);
-				break;
-			case "removeThemeOverride":
-				await HandleRemoveThemeOverrideAsync(responder, args, idRaw, ct).ConfigureAwait(false);
+			case "listThemes" or "describeTheme" or "setThemeOverride" or "applyThemeTransform" or "removeThemeOverride":
+				await HandleThemeToolAsync(responder, name, args, idRaw, ct).ConfigureAwait(false);
 				break;
 			default:
 				await responder.SendErrorAsync(idRaw, -32601, $"Unknown tool: {name}", ct).ConfigureAwait(false);
@@ -551,14 +573,27 @@ public sealed partial class McpServer : IAsyncDisposable {
 		}
 	}
 
-	private IReadOnlyList<ResolvedKeybinding> Keybindings => _keybindings?.Resolved ?? [];
+	// The keys the user's page uses: client-owned commands' from the session's device, every other's from this host.
+	private async Task<(IReadOnlyList<ResolvedKeybinding> Bindings, string? DeviceUnavailable)> KeybindingsAsync(CancellationToken ct) {
+		var registry = Require(_commands, "Commands").Registry;
+		bool ClientOwned(ResolvedKeybinding binding) => registry.TryGet(binding.Command, out var definition) && definition.Owner == CommandOwner.Client;
+		var here = (_keybindings?.Resolved ?? []).Where(binding => !ClientOwned(binding));
+		try {
+			var device = await Require(_device, "Commands").KeybindingsAsync(ct).ConfigureAwait(false);
+			return ([.. here, .. device.Where(ClientOwned)], null);
+		} catch (DeviceUnavailableException ex) {
+			return ([.. here], ex.Message);
+		}
+	}
 
-	private Task HandleListCommandsAsync(IMcpResponder responder, string? idRaw, CancellationToken ct) =>
-		SendToolTextAsync(
+	private async Task HandleListCommandsAsync(IMcpResponder responder, string? idRaw, CancellationToken ct) {
+		var (bindings, unavailable) = await KeybindingsAsync(ct).ConfigureAwait(false);
+		await SendToolTextAsync(
 			responder,
 			idRaw,
-			CommandCatalog.BuildCommandIndexJson(Require(_commands, "Commands").Registry.Definitions, Keybindings),
-			ct);
+			CommandCatalog.BuildCommandIndexJson(Require(_commands, "Commands").Registry.Definitions, bindings, unavailable),
+			ct).ConfigureAwait(false);
+	}
 
 	private async Task HandleDescribeCommandAsync(IMcpResponder responder, JsonElement args, string? idRaw, CancellationToken ct) {
 		var commands = Require(_commands, "Commands");
@@ -569,7 +604,11 @@ public sealed partial class McpServer : IAsyncDisposable {
 		}
 
 		try {
-			string json = CommandCatalog.BuildCommandJson(commands.Registry.Require(id), Keybindings);
+			var definition = commands.Registry.Require(id);
+			var (bindings, unavailable) = definition.Owner == CommandOwner.Client
+				? await KeybindingsAsync(ct).ConfigureAwait(false)
+				: (_keybindings?.Resolved ?? [], null);
+			string json = CommandCatalog.BuildCommandJson(definition, bindings, unavailable);
 			await SendToolTextAsync(responder, idRaw, json, ct).ConfigureAwait(false);
 		} catch (UnknownCommandException ex) {
 			await SendToolErrorAsync(responder, idRaw, ex.Message, ct).ConfigureAwait(false);
@@ -622,7 +661,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 	}
 
 	private static Task SendToolErrorAsync(IMcpResponder responder, string? idRaw, string text, CancellationToken ct) =>
-		responder.SendResultAsync(idRaw, $"{{\"content\":[{{\"type\":\"text\",\"text\":{JsonString(text)}}}],\"isError\":true}}", ct);
+		responder.SendToolErrorResultAsync(idRaw, $"{{\"content\":[{{\"type\":\"text\",\"text\":{JsonString(text)}}}],\"isError\":true}}", ct);
 
 	private async Task HandleOpenDiffAsync(IMcpResponder responder, JsonElement args, string? idRaw, CancellationToken ct) {
 		string? GetArg(string key) => args.ValueKind == JsonValueKind.Object && args.TryGetProperty(key, out var v) ? v.GetString() : null;
@@ -851,7 +890,7 @@ public sealed partial class McpServer : IAsyncDisposable {
 			_cts.Dispose();
 		}
 
-		CapabilityRegistryGrant[] grants;
+		RegistryGrant[] grants;
 		lock (_grantsGate) grants = [.. _grants];
 		foreach (var grant in grants) await grant.DisposeAsync().ConfigureAwait(false);
 		_listener?.Stop();

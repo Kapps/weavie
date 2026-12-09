@@ -41,11 +41,12 @@ public sealed class HostCoreWorkflowStartTests {
 		await using var host = await StartAsync(new DecisionStub("flow", 0.9));
 
 		var catalog = await CatalogAsync(host, null);
-		Assert.Equal(["broken", "flow", "quick-fix", "spec-driven"], Ids(catalog));
+		Assert.True(catalog.GetProperty("automaticSuggestions").GetBoolean());
+		Assert.Equal(["basic-task", "broken", "flow", "spec-driven"], Ids(catalog));
 		var workflows = catalog.GetProperty("workflows");
-		Assert.Contains("run needs exactly one of prompt or skill", workflows[0].GetProperty("error").GetString(), StringComparison.Ordinal);
+		Assert.Contains("run needs exactly one of prompt or skill", workflows[1].GetProperty("error").GetString(), StringComparison.Ordinal);
 		Assert.Equal(("a stage the user approves, then a stage the model decides on", JsonValueKind.Null),
-			(workflows[1].GetProperty("description").GetString(), workflows[1].GetProperty("error").ValueKind));
+			(workflows[2].GetProperty("description").GetString(), workflows[2].GetProperty("error").ValueKind));
 		Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (catalog.GetProperty("default").ValueKind, catalog.GetProperty("defaultProblem").ValueKind));
 
 		host.Settings.Set(WorkflowSettings.Default, JsonSerializer.SerializeToElement("flow"));
@@ -58,6 +59,17 @@ public sealed class HostCoreWorkflowStartTests {
 		Assert.Contains("local", Ids(await CatalogAsync(host, host.SlotId("wf"))));
 		Assert.DoesNotContain("local", Ids(await CatalogAsync(host, null)));
 		await Assert.ThrowsAnyAsync<Exception>(() => CatalogAsync(host, "gone"));
+	}
+
+	[Fact]
+	public async Task AutomaticSuggestionsFollowTheHostsInferencePolicy() {
+		await using var host = await StartAsync(new DecisionStub("flow", 0.9));
+		await CatalogAsync(host, null);
+		host.Bridge.Clear();
+		host.Settings.Set(InferenceSettings.AllowAutomatic, JsonSerializer.SerializeToElement(false));
+		Assert.False((await CatalogAsync(host, null)).GetProperty("automaticSuggestions").GetBoolean());
+		Assert.Single(host.Bridge.PostedEvents("sessionCreation", "workflowCatalogChanged"));
+		Assert.Equal((false, (string?)null, (string?)null), await SuggestAsync(host));
 	}
 
 	[Fact]

@@ -4,15 +4,9 @@ import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
-test.use({
-  fakeScript: {
-    steps: [
-      { op: "mcp", tool: "setSetting", args: { key: "agent.progressDisplay", value: "latest" } },
-    ],
-  },
-});
+test.use({ progressDisplay: "folded" });
 
-test("earlier updates fold away while live work stays visible and tool failures stay in history", async ({
+test("a turn's work folds into one line that names the running step and opens to its history", async ({
   page,
   weavie,
 }) => {
@@ -22,69 +16,57 @@ test("earlier updates fold away while live work stays visible and tool failures 
   await writeFile(join(workspace, "hold-activity-progress"), "");
   await submitAcpDraft(surface, "activity-progress");
   const activities = surface.locator(".agent-entry-activity");
-  const earlier = surface.getByRole("button", { name: /Earlier updates/ });
-  const foldedUpdate = surface.locator(".agent-entry-message", { hasText: "Update 2:" });
-  await expect(earlier).toHaveAttribute("aria-expanded", "false");
-  await expect(foldedUpdate).toHaveCount(0);
-  await expect(activities).toHaveCount(1);
-  await expect(surface).toContainText("Checking the final verification result.");
-  await expect(activities.last().locator("summary").first()).toContainText(
-    "running search: Verify application",
-  );
-  await earlier.press("Enter");
-  await expect(earlier).toHaveAttribute("aria-expanded", "true");
-  await expect(activities).toHaveCount(1);
-  await expect(activities.locator(".agent-entry-head")).toHaveCount(0);
-  await expect(activities.locator("details[open]")).toHaveCount(0);
-  const rows = await activities.evaluateAll((elements) =>
-    elements.map((element) => {
-      const summary = element.querySelector("summary")!;
-      const style = getComputedStyle(element);
-      return {
-        height: element.getBoundingClientRect().height,
-        summaryHeight: summary.getBoundingClientRect().height,
-        border: style.borderTopWidth,
-        background: style.backgroundColor,
-      };
-    }),
-  );
-  for (const row of rows) {
-    expect(row.height).toBeLessThanOrEqual(32);
-    expect(row.height).toBeLessThanOrEqual(row.summaryHeight + 8);
-    expect(row.border).toBe("0px");
-    expect(row.background).toBe("rgba(0, 0, 0, 0)");
-  }
+  const line = surface.locator(".agent-updates-toggle");
+  const update = surface.locator(".agent-entry-message", { hasText: "Update 2:" });
+  await expect(line).toContainText("Working · 7 steps · 7 updates");
+  await expect(line).toContainText("running search: Verify application");
+  await expect(line).toHaveAttribute("aria-expanded", "false");
+  await expect(update).toHaveCount(0);
+  await expect(activities).toHaveCount(0);
+  await expect(surface.locator(".agent-entry-message.agent-tone-assistant")).toHaveCount(0);
+
+  await line.press("Enter");
+  await expect(line).toHaveAttribute("aria-expanded", "true");
+  // Opened, each run of work sits under the update that announced it.
+  await expect(activities).toHaveCount(7);
+  await expect(activities.first().locator("summary").first()).toHaveText("searched 1 time");
   for (let index = 1; index <= 6; index++) {
     await expect(
       surface.locator(".agent-entry-message", { hasText: `Update ${index}:` }),
     ).toBeInViewport();
   }
+  await line.click();
+  await expect(update).toHaveCount(0);
 
   await surface.locator(".pane-fullscreen").click();
-  const runningSummary = activities.last().locator(".agent-activity-summary");
-  await expect(runningSummary).toBeVisible();
-  const narrow = await runningSummary.evaluate((element) => ({
+  const narrow = await line.locator(".agent-thought-preview").evaluate((element) => ({
     width: element.clientWidth,
     content: element.scrollWidth,
     overflow: getComputedStyle(element).textOverflow,
   }));
   expect(narrow.content).toBeGreaterThan(narrow.width);
   expect(narrow.overflow).toBe("ellipsis");
+  const counts = await line.locator(".agent-turn-summary").evaluate((element) => ({
+    height: element.getBoundingClientRect().height,
+    line: Number.parseFloat(getComputedStyle(element).lineHeight),
+    width: element.clientWidth,
+    content: element.scrollWidth,
+  }));
+  expect(counts.height).toBeLessThan(counts.line * 1.5);
+  expect(counts.content).toBe(counts.width);
   await surface.locator(".pane-fullscreen").click();
-  await earlier.click();
-  await expect(foldedUpdate).toHaveCount(0);
-  await expect(activities).toHaveCount(1);
 
   await writeFile(join(workspace, "release-activity-progress"), "");
-  const settled = activities.last();
-  const failed = settled.locator(".agent-activity-step", { hasText: "Verify application" });
   await expect(surface.locator(".agent-entry-result")).toContainText(
     "The verification needs attention",
   );
+  await expect(line).toHaveText("Worked · 7 steps · 7 updates");
   await expect(activities).toHaveCount(0);
-  await earlier.click();
+  const settled = activities.last();
+  const failed = settled.locator(".agent-activity-step", { hasText: "Verify application" });
+  await line.click();
   await expect(settled).not.toHaveClass(/agent-tone-error/);
-  await expect(settled.locator("summary").first()).toHaveText("searched 7 times");
+  await expect(settled.locator("summary").first()).toHaveText("searched 1 time");
   await settled.locator("summary").first().focus();
   await page.keyboard.press("Enter");
   await expect(failed.locator(".agent-step-status")).toHaveText("failed");
@@ -95,30 +77,27 @@ test("earlier updates fold away while live work stays visible and tool failures 
 
   await page.reload();
   await surface.locator(".pane-fullscreen").click();
-  await expect(earlier).toHaveAttribute("aria-expanded", "false");
-  await expect(foldedUpdate).toHaveCount(0);
-  await expect(activities).toHaveCount(0);
-  await earlier.click();
-  await expect(settled.locator("summary").first()).toHaveText("searched 7 times");
+  await expect(line).toHaveAttribute("aria-expanded", "false");
+  await expect(update).toHaveCount(0);
+  await line.click();
   await settled.locator("summary").first().click();
   await failed.locator(".agent-tool-output-details > summary").click();
   await expect(failed.locator(".agent-tool-output")).toContainText(
     "Verification output: one assertion needs attention.",
   );
-  await earlier.click();
+  await line.click();
 
   await submitAcpDraft(surface, 'mcp:setSetting:{"key":"agent.progressDisplay","value":"all"}');
   await expect(surface.locator(".agent-entry-result").last()).toContainText("setSetting:");
-  await expect(earlier).toHaveCount(0);
+  await expect(line).toHaveCount(0);
   await surface.locator(".agent-body").press("Home");
-  await expect(foldedUpdate).toBeInViewport();
-  await submitAcpDraft(surface, 'mcp:setSetting:{"key":"agent.progressDisplay","value":"latest"}');
-  await expect(earlier).toHaveAttribute("aria-expanded", "false");
-  await expect(foldedUpdate).toHaveCount(0);
-  await expect(settled).toHaveCount(0);
+  await expect(update).toBeInViewport();
+  await submitAcpDraft(surface, 'mcp:setSetting:{"key":"agent.progressDisplay","value":"folded"}');
+  await expect(line.first()).toHaveAttribute("aria-expanded", "false");
+  await expect(update).toHaveCount(0);
 });
 
-test("replies the agent stopped on stay visible while the work of the turn folds into the one group of earlier updates", async ({
+test("replies the agent stopped on stay visible while the rest of the turn folds into its one line", async ({
   page,
   weavie,
 }) => {
@@ -126,40 +105,49 @@ test("replies the agent stopped on stay visible while the work of the turn folds
   const workspace = sessionWorktrees(weavie.workspace)[0]!;
   await writeFile(join(workspace, "hold-replies-wake"), "");
   await submitAcpDraft(surface, "replies-claude");
-  const earlier = surface.getByRole("button", { name: /Earlier updates/ });
-  const replies = surface.locator(".agent-entry-message.agent-tone-assistant");
-  const first = "Reading the settings first.";
+  const line = surface.locator(".agent-updates-toggle");
+  const replies = surface.locator(".agent-entry-message.agent-tone-assistant .agent-markdown");
   const answer = "Nothing is overridden, and the checks are running.";
-  await expect(replies).toContainText([first, answer]);
-  await expect(earlier).toHaveText("Earlier updates · 1");
+  await expect(replies).toHaveText([answer]);
+  await expect(line).toContainText("1 step · 1 update");
 
   // The agent is woken inside the open turn, then stops three more times.
   await writeFile(join(workspace, "release-replies-wake"), "");
   const stops = [
-    first,
     answer,
     "The review is clean.",
     "Publishing the change.",
     "Everything is published.",
   ];
-  await expect(replies).toContainText(stops);
-  await expect(earlier).toHaveText("Earlier updates · 2");
+  await expect(replies).toHaveText(stops);
+  await expect(line).toHaveText("Worked · 4 steps · 2 updates");
 
   // A background job wakes it after the turn completed.
   await writeFile(join(workspace, "release-replies-late"), "");
   const shown = [...stops, "The late job finished."];
-  await expect(replies).toContainText(shown);
-  await expect(earlier).toHaveText("Earlier updates · 3");
+  await expect(replies).toHaveText(shown);
+  await expect(line).toHaveText("Worked · 5 steps · 2 updates");
 
   await page.reload();
-  await expect(replies).toContainText(shown);
-  await expect(earlier).toHaveText("Earlier updates · 3");
-  await earlier.click();
+  await expect(replies).toHaveText(shown);
+  await expect(line).toHaveText("Worked · 5 steps · 2 updates");
+  await line.click();
   await expect(replies.filter({ hasText: "Checks pass; reading the review next." })).toBeVisible();
 });
 
+test("a reply a blocked stop sent the agent on from stays visible", async ({ page }) => {
+  const surface = await createAcpSession(page, "blocked-stop");
+  await submitAcpDraft(surface, "replies-blocked-stop");
+  await expect(
+    surface.locator(".agent-entry-message.agent-tone-assistant .agent-markdown"),
+  ).toHaveText(["It printed hi.", "It is sunny."]);
+  await expect(surface.locator(".agent-updates-toggle")).toHaveText(
+    "Worked · 1 step · 1 thought · 1 update",
+  );
+});
+
 for (const side of [false, true]) {
-  test(`expanding long earlier updates in ${side ? "BTW" : "main"} keeps their header and first text in view`, async ({
+  test(`opening a long work line in ${side ? "BTW" : "main"} keeps the line and its first text in view`, async ({
     page,
     weavie,
   }) => {
@@ -169,18 +157,19 @@ for (const side of [false, true]) {
     await writeFile(join(workspace, "hold-activity-progress"), "");
     await submitAcpDraft(surface, `${side ? "/btw " : ""}activity-progress-long`);
     const conversation = side ? surface.locator(".agent-aside") : surface;
-    const earlier = conversation.getByRole("button", { name: "Earlier updates · 23" });
-    await expect(earlier).toBeInViewport();
-    await earlier.click();
-    await expect(earlier).toHaveAttribute("aria-expanded", "true");
-    await expect(earlier).toBeInViewport();
+    const line = conversation.locator(".agent-updates-toggle");
+    await expect(line).toContainText("Working · 25 steps · 25 updates");
+    await expect(line).toBeInViewport();
+    await line.click();
+    await expect(line).toHaveAttribute("aria-expanded", "true");
+    await expect(line).toBeInViewport();
     await expect(
-      conversation.locator(".agent-entry-message", { hasText: "Update 2:" }),
+      conversation.locator(".agent-entry-message", { hasText: "Update 1:" }),
     ).toBeInViewport();
-    await earlier.click();
-    await expect(earlier).toHaveAttribute("aria-expanded", "false");
-    await expect(earlier).toBeInViewport();
-    await expect(conversation).toContainText("Checking the final verification result.");
+    await line.click();
+    await expect(line).toHaveAttribute("aria-expanded", "false");
+    await expect(line).toBeInViewport();
+    await expect(line).toContainText("running search: Verify application");
     await writeFile(join(workspace, "release-activity-progress"), "");
   });
 }

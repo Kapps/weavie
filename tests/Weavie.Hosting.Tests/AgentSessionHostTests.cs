@@ -8,6 +8,7 @@ using Weavie.Core.FileSystem;
 using Weavie.Core.Layout;
 using Weavie.Core.Mcp;
 using Weavie.Core.Review.Hints;
+using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
@@ -515,19 +516,20 @@ public sealed partial class AgentSessionHostTests {
 			"weavie",
 			new McpCapabilities {
 				ExposeIdeTools = true,
-				Settings = settings,
 				SettingsWorkspaceRoot = dir.Path,
 				SettingsTools = new SettingsTools(settings, "test-machine"),
-				DeviceSettings = new SettingsTools(settings, "test-device"),
+				Device = TestDevice.Home(settings),
 				Layout = new LayoutStore(fileSystem, LayoutPanes.CreateRegistry(), "/layout.json"),
 				Editor = new EditorStore(),
 				Commands = new CommandDispatcher(commandRegistry),
 				Keybindings = new KeybindingStore(commandRegistry, dir.Combine("keybindings.json"), enableWatcher: false),
-				ThemeOverrides = new ThemeOverridesStore(fileSystem, "/theme-overrides.json"),
 				Sessions = NoSessionPeers.Instance,
 				Agents = AgentConsultation.None,
+				Connectors = Weavie.Core.Connectors.ConnectorCalls.None,
 				ReviewHints = ReviewHintSink.None,
+				Walkthroughs = new WalkthroughCapture(fileSystem, dir.Path, _ => false),
 				Workflows = WorkflowRegistry.None,
+				Scripts = ScriptRegistry.None,
 			});
 		var session = new FakeStructuredSession { Saved = saved };
 		IAgentAuthenticationTerminal authenticationTerminal = withAuthenticationTerminal
@@ -550,6 +552,7 @@ public sealed partial class AgentSessionHostTests {
 				DiffPresenter = FakeDiffPresenter.AlwaysKeep(),
 				Editor = new EditorStore(),
 				Runtime = new HostRuntimeInfo(HostTransport.Local, Managed: false, "test"),
+				ScriptLibrary = TestScriptLibrary.Empty,
 				Events = new NullAgentEventSink(),
 				CurrentSessionId = slot,
 				AuthenticationTerminal = authenticationTerminal,
@@ -604,6 +607,10 @@ public sealed partial class AgentSessionHostTests {
 	}
 
 	private sealed class FakeStructuredSession : IStructuredAgentSession, IStructuredAgentUsage {
+		public long CurrentTurn => 0;
+
+		public event Action<long?>? HistoryCut { add { } remove { } }
+
 		public ConversationOutput Output { get; set; } = null!;
 		public event Action<AgentUsageSnapshot>? UsageChanged;
 
@@ -636,8 +643,6 @@ public sealed partial class AgentSessionHostTests {
 		}
 
 		public void Submit(AgentTurnSubmission submission) => throw new NotSupportedException();
-
-		public void PrefillPrompt(string prompt) => throw new NotSupportedException();
 
 		public void Notice(string text) => throw new NotSupportedException();
 

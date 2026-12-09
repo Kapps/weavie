@@ -114,6 +114,9 @@ test("reopened ACP transcript preserves images and clean history and resumes its
   expect(context[0]?.resource?.uri).toBe("weavie://instructions");
   expect(context[1]?.resource?.uri).toContain("#selection");
   expect(context[1]?.resource?.text).toContain("just plain text");
+  const sentence = "In your replies to me, I prefer";
+  expect(blocks.some((block) => block.text?.includes(sentence))).toBe(true);
+  await expect(surface).not.toContainText(sentence);
 
   await pastePng(composer, encodedImage);
   await expect(surface.locator(".agent-attachment")).toHaveAttribute("title", "ready");
@@ -138,7 +141,7 @@ test("reopened ACP transcript preserves images and clean history and resumes its
     (request) => request.parameters.sessionId === childId,
   )!.parameters.prompt;
   const scope = initialSide.find(
-    (block) => block.type === "text" && block.annotations?.audience.includes("assistant"),
+    (block) => block.type === "text" && block.text?.startsWith("You are a side agent"),
   );
   expect(scope).toMatchObject({
     text: expect.any(String),
@@ -176,6 +179,11 @@ test("reopened ACP transcript preserves images and clean history and resumes its
   await expect(sideImage).toHaveJSProperty("naturalWidth", 200);
   await expect(sideImage).toHaveJSProperty("naturalHeight", 80);
   await expect(surface).not.toContainText(reminder);
+  await image.click();
+  const viewer = page.getByRole("dialog", { name: "Zoomed embed" });
+  await expect(viewer.locator("img")).toHaveAttribute("src", ZOOM_IMAGE_SRC);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
   await expect(surface).not.toContainText("data:image/");
   await expect(surface).not.toContainText("You are running embedded in Weavie");
   await expect(surface).not.toContainText("#selection");

@@ -27,13 +27,13 @@ public sealed partial class HostCore {
 				return Task.FromResult(new ResponseWithCompletion<HostHello>(
 					BuildHello(home),
 					_ => {
-						// Getting Started covers inference, so the tip and inference offer wait until setup is done.
-						// Setup and the tip are a device's own, so only a page this host serves is offered them.
-						if (_settings.RequireBool(CoreSettings.GettingStartedCompleted)) {
-							if (home) OfferStartupTip();
-							OfferAutomaticInference();
-						} else if (home) {
+						// Setup and the tip are a device's own, so only a page this host serves is offered them. Setup
+						// covers this machine's inference, so a page from here gets the inference offer once set up.
+						if (home && !_settings.RequireBool(CoreSettings.GettingStartedCompleted)) {
 							_messages.Host.Feature("gettingStarted").Target(page).Publish("show", WireJson.Default.EmptyPayload, EmptyPayload.Value);
+						} else {
+							if (home) OfferStartupTip();
+							OfferAutomaticInference(home ? null : page);
 						}
 
 						return Task.CompletedTask;
@@ -151,7 +151,7 @@ public sealed partial class HostCore {
 		});
 
 		_messages.Host.Feature("git").Handle(
-			"branches", MessageActivity.ActionFailed("Listing branches"), WireJson.Default.BranchesRequest, WireJson.Default.StringArray,
+			"branches", MessageActivity.ActionFailed("Listing branches"), WireJson.Default.BranchesRequest, WireJson.Default.BranchChoices,
 			ListBranchesAsync);
 
 		_messages.Host.Feature("sessions").HandleKeyedOwned(
@@ -227,13 +227,14 @@ public sealed partial class HostCore {
 			SessionCommands.ReloadSession => await ReloadSessionAsync(
 				null, id, SessionCommands.Flag(args, "stopBackgroundWork"), new CommandInvocationContext(), ct).ConfigureAwait(false),
 			SessionCommands.CancelOperation => await CancelOperationAsync(id).ConfigureAwait(false),
-			SessionCommands.LoadSession => await LoadSessionAsync(id, ct).ConfigureAwait(false),
+			SessionCommands.LoadSession => await LoadSessionAsync(id, SessionCommands.Flag(args, "clearCorruptReview"), ct).ConfigureAwait(false),
 			SessionCommands.OpenHomeSession => await OpenHomeSessionAsync(ct).ConfigureAwait(false),
 			SessionCommands.ForgetRepo => await ForgetRepoAsync(ReadString(args, "repo"), ct).ConfigureAwait(false),
 			SessionCommands.UnloadSession => await UnloadSessionAsync(
 				null,
 				id,
 				SessionCommands.Flag(args, "stopBackgroundWork"),
+				SessionCommands.Flag(args, "pauseScripts"),
 				new CommandInvocationContext(),
 				ct).ConfigureAwait(false),
 			SessionCommands.DeleteSession when SessionCommands.Flag(args, "classify") =>

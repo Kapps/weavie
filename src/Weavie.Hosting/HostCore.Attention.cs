@@ -42,13 +42,8 @@ public sealed partial class HostCore {
 			});
 			return Task.CompletedTask;
 		});
-		// The machine delivers Changed serially (its delivery gate), so this closure-tracked previous status
-		// can't race its own handler.
-		var previous = session.Status.Status;
-		session.Status.Changed += status => {
-			var prior = previous;
-			previous = status;
-			if (AttentionRules.Classify(prior, status) is { } kind) {
+		session.Status.Changed += change => {
+			if (AttentionRules.Classify(change) is { } kind) {
 				PostForSession(session, () => PostSessionAttention(session, kind));
 			}
 		};

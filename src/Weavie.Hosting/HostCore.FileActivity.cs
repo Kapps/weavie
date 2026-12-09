@@ -79,13 +79,18 @@ public sealed partial class HostCore {
 	}
 
 	// Built as it is published, on the dispatcher, so it can never land after a newer push a review action made there
-	// — the page fetches baselines by the revisions in the last diff it saw. History before diff/changes: see
+	// — the page fetches baselines by the revisions in the last diff it saw. History before changes: see
 	// HostCore.WebBridge.ApplyHistoryResult's doc comment on why.
 	private Task RefreshReviewAsync(HostSession session, IReadOnlyCollection<string> paths) =>
 		InvokeForSessionAsync(() => {
+			// Files that joined may have taken a git review past its limit.
+			if (session.Changes.Review is { } review && session.Changes.TurnChanges().Count is > MaxReviewFiles and int files) {
+				RefuseOversizedReviewOnUi(session, review, files);
+				return;
+			}
+
 			PushReviewHistoryToWeb(session);
-			foreach (string path in paths) PushTurnDiffToWeb(session, path);
-			PushTurnChangesToWeb(session);
+			PushReviewToWeb(session, paths);
 		});
 
 	private Task FileActivityFailedAsync(HostSession session, FileActivityFailure failure) =>

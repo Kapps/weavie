@@ -7,9 +7,9 @@ relay was confirmed on raw frames from claude-agent-acp 0.102.0 and codex-acp 2.
 
 **What changes for the user.** An agent's reply can contain a chart or a table that Weavie draws in the
 pane's own colours and fonts, and that the agent can change in place later. Images the agent references
-appear inline. Dragging across a chart, clicking table cells, boxing part of an image, or explicitly attaching highlighted
-reply text puts that selection in the composer as an attachment, next to pasted images; the agent receives
-exactly what was selected.
+appear inline. Boxing part of an image puts it in the composer as an attachment, next to pasted images. Dragging across a
+chart, clicking table cells, or highlighting reply text offers to comment on that selection or attach it; the
+agent receives exactly what was selected.
 
 **The main pieces.**
 
@@ -490,17 +490,28 @@ protected override void OnCommitBlock(AcpConversationState state, AgentBlockOper
   gains `--chart-1` … `--chart-6`, derived from the theme's ANSI colours in `chrome-vars.ts`.
 - A drag is the brush (`brushType: "lineX"`), a click is the series point; both call the selection store.
 
-### Table — `AgentTable.tsx` (new)
+### Table views
 
-- Rows are `.ui-row-content`, virtualized with `@tanstack/solid-virtual`; header and rows share explicit column
-  widths sized from the data, because virtualized rows can't join one grid; sortable headers are `.ui-button`.
-- A table's sort and filters live in `block-store.ts`, keyed by its transcript row, so a row the transcript
-  unmounts when it scrolls away comes back as the user left it, and a block shown again starts fresh.
+- Reading wraps labels and values in the configured prose font. Sheet uses compact single-line cells.
+  Sheet fits complete numbers and local timestamps, scrolling horizontally as needed. The header
+  reserves space for its sort and filter controls.
+- The disclosure beside each row number opens the complete record under that row. Inspector shows the
+  sorted, filtered record list beside its fields, names active filters, and offers to clear them.
+  Selecting another record starts at its first field. Both lists use measured, virtualized rows.
+- The device setting `agent.tableView` selects the initial view and defaults to Reading.
+- The session stores the view, open record, sort, and filters by transcript entry. Scrolling away and back
+  restores those choices, and opening the same entry in a tab shares them.
+- The host assigns consecutive record IDs. Appending preserves the IDs of retained rows, including
+  duplicates. Replacing the table starts a new range.
+- The transcript and tab each remember their first visible grid record and unfiltered frame size.
+  A filtered grid keeps its measured height through rolling appends, even after every original row
+  has aged out. A full replacement increments the table’s replacement count and retires that measurement.
+  Switching between Reading and Sheet keeps the first visible record in sight even when row heights differ.
 - Each column filters from the button beside its name (`AgentTableFilter.tsx`): a phrase the cell must
   contain, and the column's eight most common values to pick from. A selection's text names the filters.
 - `level` cells take `--warn`, `--bad`, `--dim`. `time` cells render in local time.
-- Dragging across cells attaches that rectangle; the row number attaches its row. The gesture attaches when it
-  ends, like a chart brush.
+- Dragging across cells selects that rectangle; the row number selects its row. When the gesture ends, like a
+  chart brush, the selection stays drawn under the Comment and Attach actions highlighted text gets.
 
 ### Selection attachments
 
@@ -551,10 +562,21 @@ function attachRegion(session: ClientSession, source: CanvasImageSource, box: DO
 
 ### Agent guidance
 
-The guidance lives in the two tools' descriptions: use `showBlock` for data worth seeing as a chart or a large
-or live table; use a markdown table for a small static one; update in place instead of resending or reprinting;
-one update per block at a time. Every agent that lists the tools reads it, whereas the embedded instructions
-reach only agents with embedded context; terminal Claude never lists the tools.
+Weavie tells an agent what the pane can draw, never how to write a reply; that is the user's to decide.
+
+- **Tool descriptions** say what each tool is for: `showBlock` for data worth seeing as a chart or an
+  interactive table, a markdown table for a small static comparison, an update in place over resending
+  or reprinting, one update per block at a time.
+  Claude Code and Codex show an MCP tool by name only until the agent looks it up,
+  and an agent does not look up a tool it has no reason to want. `showBlock` is therefore listed with `_meta`
+  `anthropic/alwaysLoad`, which keeps its description in Claude's context. Codex ignores the marker.
+- **`EmbeddedAgentGuidance.PaneInstructions`** tells agents with embedded context in the native pane that it
+  draws a `mermaid` fence as a diagram and a markdown table as a table, and that `showBlock` shows charts and
+  tables. Terminal Claude never lists the tools and does not get it.
+- **`agent.preferVisuals`** (machine, on by default) adds the user's preference for diagrams and tables to
+  each prompt, one of the sentences [findings](../findings.md#what-the-agent-is-told) describes. It is in the
+  prompt, in the user's voice, because the same preference stated in Weavie's instructions is followed far
+  less often.
 
 ## Error handling
 

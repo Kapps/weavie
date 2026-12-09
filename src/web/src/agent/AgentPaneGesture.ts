@@ -10,6 +10,7 @@ import { notify } from "../notify/notify";
 export function createAgentPaneGesture(
   body: Accessor<HTMLDivElement | undefined>,
   onChanged: () => void,
+  onScrollEnd: () => void,
 ) {
   // The fingers that went down on the pane, which are the ones it hears lift.
   const fingers = new Set<number>();
@@ -58,7 +59,14 @@ export function createAgentPaneGesture(
     element.addEventListener("touchmove", drag, options);
     element.addEventListener("touchend", lift, options);
     element.addEventListener("touchcancel", lift, options);
-    element.addEventListener("scrollend", ended, options);
+    element.addEventListener(
+      "scrollend",
+      () => {
+        ended();
+        onScrollEnd();
+      },
+      options,
+    );
     onCleanup(() => listening.abort());
   });
 

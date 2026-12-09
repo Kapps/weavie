@@ -8,8 +8,7 @@ namespace Weavie.AgentClientProtocol;
 internal sealed partial class AcpConversation {
 	private async Task RestoreControlDefaultsAsync() {
 		var held = _binding.ControlHold.Values();
-		var pending = new Dictionary<string, string>(_port.ControlDefaults(), StringComparer.Ordinal);
-		foreach (var (axis, value) in held) pending[axis] = value;
+		var pending = RestoredControls(_port.ControlDefaults());
 		while (pending.Count > 0) {
 			AcpControlMutation? mutation = null;
 			AcpControlMutation? stale = null;
@@ -46,6 +45,13 @@ internal sealed partial class AcpConversation {
 			}
 			await DeliverControlMutationAsync(mutation, persist: false).ConfigureAwait(false);
 		}
+	}
+
+	// The values an opening restores: the held ones over the saved <paramref name="defaults"/>.
+	internal Dictionary<string, string> RestoredControls(IReadOnlyDictionary<string, string> defaults) {
+		var controls = new Dictionary<string, string>(defaults, StringComparer.Ordinal);
+		foreach (var (axis, value) in _binding.ControlHold.Values()) controls[axis] = value;
+		return controls;
 	}
 
 	private void ReadControlResultLocked(JsonElement result) {
@@ -143,30 +149,7 @@ internal sealed partial class AcpConversation {
 	// it, because session/set_config_option is what writes it back.
 	private void ReadModesLocked(JsonElement modes) {
 		if (_configOwnsMode) return;
-		string current = RequiredString(modes, "currentModeId", "session mode state");
-		if (!modes.TryGetProperty("availableModes", out var available) || available.ValueKind != JsonValueKind.Array) {
-			throw new AcpProtocolException("The ACP session mode state is missing availableModes.");
-		}
-		var options = available.EnumerateArray().Select(mode => new AgentControlOption {
-			Id = RequiredString(mode, "id", "session mode"),
-			Label = RequiredString(mode, "name", "session mode"),
-			Description = OptionalString(mode, "description"),
-		}).ToArray();
-		if (options.Select(option => option.Id).Distinct(StringComparer.Ordinal).Count() != options.Length) {
-			throw new AcpProtocolException("ACP session modes repeat an id.");
-		}
-		if (options.All(option => option.Id != current)) {
-			throw new AcpProtocolException($"ACP session modes omit currentModeId '{current}'.");
-		}
-		_controls["mode"] = new AgentControlAxis {
-			Id = "mode",
-			Label = "Mode",
-			Category = "mode",
-			Kind = "select",
-			Value = current,
-			ValueLabel = options.FirstOrDefault(option => option.Id == current)?.Label ?? current,
-			Options = options,
-		};
+		_controls["mode"] = AcpConfigurationOptions.LegacyMode(modes);
 	}
 
 	private static AgentControlAxis WithValue(AgentControlAxis control, string value) => control with {

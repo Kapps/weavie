@@ -224,6 +224,17 @@ internal sealed class ListShape(string description, WorkflowShape item) : Workfl
 		new() { ["type"] = "array", ["items"] = item.Schema(), ["minItems"] = 1 };
 }
 
+/// <summary>true, false, or text; every scalar reads as text, so the flags are the words true and false.</summary>
+internal sealed class FlagOrTextShape(string description) : WorkflowShape(description) {
+	public override void Check(JsonNode? node, string path, WorkflowCheck check) {
+		if (!IsText(node, out _)) {
+			check.Add(path, "expected true, false, or text");
+		}
+	}
+
+	protected override JsonObject SchemaCore() => new() { ["type"] = new JsonArray("boolean", "string") };
+}
+
 /// <summary>Text or a mapping, told apart by the node's kind.</summary>
 internal sealed class TextOrObjectShape(string description, WorkflowShape text, WorkflowShape mapping) : WorkflowShape(description) {
 	public override void Check(JsonNode? node, string path, WorkflowCheck check) {

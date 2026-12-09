@@ -93,6 +93,12 @@ credentials. Secured modes also pin the worker port, preserving the PWA's origin
 Worktree sessions are created inside the worker through the same shared `HostCore` flow used locally. The
 runner does not create one process per session and does not relay the message stream.
 
+An agent is added with **Add Remote Agent…** (`weavie.session.connectRemote`): the last entry of the New
+Session location list, the File menu, the palette, and the cloud panel that appears once one is registered. The
+same command adds one directly when an agent passes `name`, `url` and `token`; it runs on the user's device and
+saves nothing unless the runner answers. A token passed that way is recorded in the agent's conversation; the
+form keeps it out. `weavie.session.disconnectRemote` forgets one by name.
+
 Registered agents are persisted by the local host as `{name, url, token}`. The page resolves `GET /backend`
 on every connection attempt, so a restarted runner may advertise a new worker port without leaving a stale
 endpoint cached in the client. Changing the runner token or workspace identity rotates the worker token too.
@@ -132,6 +138,13 @@ A socket drop:
 - aborts inbound page handlers;
 - leaves the catalog and owned client state available for rendering as disconnected state;
 - starts transport reconnect with visible status.
+
+The page decides a connection has dropped; it does not wait to be told, because a connection that died while
+the device slept often fires no close event. Each attempt has thirty seconds to resolve its endpoint, open, and
+get hello answered. From then on the page sends a `{"$weaviePing":0}` frame every ten seconds, and at once when
+it becomes visible or the network returns. The worker's bridge sends the frame straight back, ahead of queued
+messages and without involving the host. A socket that is no longer open, or that leaves a ping unanswered while
+uploading nothing, is dropped as above. Becoming visible or online also starts a pending retry at once.
 
 Arbitrary mutations are never replayed. If a request lost the connection before its response, the caller
 gets a transport failure. Snapshot sync restores durable state after the next hello.

@@ -1,8 +1,20 @@
-import { type Accessor, batch, createSignal, type Signal } from "solid-js";
+import { type Accessor, batch, createSignal, type Signal, untrack } from "solid-js";
 import type { ClientSession } from "../../bridge";
 import { setContext } from "../../commands/context";
 import { normalizePath } from "../fs-path";
 import type { ReviewResume } from "../session-types";
+import {
+  applyChapters,
+  arrangeReview,
+  type ChapterBoard,
+  type ChapterGroup,
+  chaptersReady,
+  newChapterBoard,
+  type ReviewChaptersState,
+  type ReviewOrder,
+  receiveChapters,
+  shownOrder,
+} from "./review-chapters";
 
 /** One changed file in a review, including aggregate counts and its first changed line. */
 export interface ReviewFile {
@@ -28,6 +40,13 @@ export interface ReviewFileDiff {
   baselineRevision: string | null;
   /** The current text's revision. */
   revision: string | null;
+}
+
+/** One change to a review: its file list, and the diffs of the files the change touched. */
+export interface ReviewChange {
+  label: string;
+  files: ReviewFile[];
+  diffs: ReviewFileDiff[];
 }
 
 /** A 1-based inclusive line range of a file's live model. */
@@ -74,11 +93,32 @@ export interface ReviewOverview {
   label: string;
   /** The session overview's sections collapsed in this session (used when collapse is remembered per session). */
   collapsedSections: readonly string[];
+  /** Every file of the review, in its order. */
   files: ReviewFileView[];
+  /** The files on screen: all of them, or one chapter's in One Chapter order. */
+  shown: ReviewFileView[];
   added: number;
   removed: number;
   fullyLoaded: Accessor<boolean>;
   hasPending: Accessor<boolean>;
+  /** The order the review is in. */
+  order: ReviewOrder;
+  /** The review's chapters, empty in Files order. */
+  chapters: ChapterGroup<ReviewFileView>[];
+  /** The id of the chapter on screen in One Chapter order. */
+  shownChapter: number;
+  plan: ReviewPlanStatus;
+}
+
+/** What the chapter plan is doing, beside the order switch. */
+export interface ReviewPlanStatus {
+  /** The order the host holds, which the review moves to once a plan is applied. */
+  asked: ReviewOrder;
+  run: ReviewChaptersState["run"];
+  startedAtMs: number;
+  failure: string;
+  /** A plan arrived while the reader was scrolling and waits to be shown. */
+  ready: boolean;
 }
 
 interface ReviewEntry {
@@ -102,6 +142,8 @@ function reviewSignature(diff: ReviewFileDiff, pending: boolean): string {
 
 export interface SessionReviewBoard {
   files: ReviewFileView[];
+  shown: ReviewFileView[];
+  chapters: ChapterGroup<ReviewFileView>[];
   label: string;
   collapsedSections: readonly string[];
   added: number;
@@ -111,6 +153,11 @@ export interface SessionReviewBoard {
 
 interface MutableReviewBoard extends SessionReviewBoard {
   entries: Map<string, ReviewEntry>;
+  /** The review's files as the host lists them, by path. */
+  listed: ReviewFile[];
+  /** Each file's index in `files`, by normalized path. */
+  positions: Map<string, number>;
+  chapterBoard: ChapterBoard;
   revision: Accessor<number>;
   touch(): void;
 }
@@ -126,8 +173,18 @@ export interface ReviewStore {
   board(session: ClientSession): SessionReviewBoard;
   restore(session: ClientSession, resume: ReviewResume): void;
   select(session: ClientSession | null): void;
-  setFiles(session: ClientSession, files: ReviewFile[], label: string): SessionReviewBoard;
-  setDiff(session: ClientSession, diff: ReviewFileDiff): SessionReviewBoard;
+  /** Applies one review change as one notification and one save. */
+  apply(session: ClientSession, change: ReviewChange): SessionReviewBoard;
+  /** The index of `path` in the board's files, or -1. */
+  position(session: ClientSession, path: string): number;
+  /** Takes the host's order, plan and plan status. */
+  setChapters(session: ClientSession, chapters: ReviewChaptersState): SessionReviewBoard;
+  /** Shows a plan that was waiting for the reader. */
+  showReadyChapters(session: ClientSession): void;
+  /** The reader scrolled; a plan still being made will wait for them. */
+  noteScroll(session: ClientSession): void;
+  /** Puts the chapter holding `path`, or chapter `id`, on screen in One Chapter order. */
+  showChapter(session: ClientSession, target: { id: number } | { path: string }): void;
   /** The diff last pushed for `path`, or null when the file shows no review. */
   diffFor(session: ClientSession, path: string): ReviewFileDiff | null;
   setHistory(session: ClientSession, history: ReviewHistory): SessionReviewBoard;
@@ -142,10 +199,15 @@ const emptyOverview = (): ReviewOverview => ({
   label: "",
   collapsedSections: [],
   files: [],
+  shown: [],
   added: 0,
   removed: 0,
   fullyLoaded: () => true,
   hasPending: () => false,
+  order: "files",
+  chapters: [],
+  shownChapter: 0,
+  plan: { asked: "files", run: "idle", startedAtMs: 0, failure: "", ready: false },
 });
 
 /** Owns the authoritative web mirror of each session's review board and its selected projection. */
@@ -167,7 +229,12 @@ export function createReviewStore(
       revision,
       touch: () => setRevision((value) => value + 1),
       entries: new Map(),
+      listed: [],
+      positions: new Map(),
+      chapterBoard: newChapterBoard(),
       files: [],
+      shown: [],
+      chapters: [],
       label: "",
       collapsedSections: [],
       added: 0,
@@ -186,10 +253,21 @@ export function createReviewStore(
       label: state.label,
       collapsedSections: state.collapsedSections,
       files: state.files,
+      shown: state.shown,
       added: state.added,
       removed: state.removed,
       fullyLoaded: () => state.files.every((file) => file.loaded()),
       hasPending: () => state.files.some((file) => file.pending()),
+      order: shownOrder(state.chapterBoard),
+      chapters: state.chapters,
+      shownChapter: state.chapterBoard.shown,
+      plan: {
+        asked: state.chapterBoard.state.order,
+        run: state.chapterBoard.state.run,
+        startedAtMs: state.chapterBoard.state.startedAtMs,
+        failure: state.chapterBoard.state.failure,
+        ready: chaptersReady(state.chapterBoard),
+      },
     };
   };
   const publish = (session: ClientSession, state: MutableReviewBoard): void => {
@@ -199,6 +277,32 @@ export function createReviewStore(
     setOverview(overviewFor(session));
     setContext("reviewClosable", canCloseReview(state));
     setContext("reviewSetActive", state.files.length > 0);
+    setContext("reviewChaptersAvailable", state.label !== "" && state.files.length > 0);
+    setContext("reviewChaptersShown", shownOrder(state.chapterBoard) !== "files");
+    setContext("reviewChaptersMaking", state.chapterBoard.state.run === "making");
+  };
+
+  // The one order every surface reads: the listed files by path, or by the applied plan's chapters.
+  const arrange = (state: MutableReviewBoard): void => {
+    const views = state.listed.map((file) =>
+      attachView(ensureEntry(state, file.path, !file.currentExists), file),
+    );
+    const arranged = untrack(() =>
+      arrangeReview(
+        state.chapterBoard,
+        views,
+        state.listed.map((file) => file.path),
+        (file) => !file.loaded() || file.pending(),
+      ),
+    );
+    state.files = arranged.files;
+    state.shown = arranged.shown;
+    state.chapters = arranged.chapters;
+    state.positions = new Map(
+      untrack(() =>
+        arranged.files.map((file, index) => [normalizePath(file.summary().path), index]),
+      ),
+    );
   };
 
   const save = (session: ClientSession, state: MutableReviewBoard): void => {
@@ -285,34 +389,70 @@ export function createReviewStore(
     publish(session, state);
   };
 
-  const setFiles = (
+  const apply = (
     session: ClientSession,
-    files: ReviewFile[],
-    label: string,
+    { label, files, diffs }: ReviewChange,
   ): SessionReviewBoard => {
     const state = board(session);
-    const live = new Set(files.map((file) => normalizePath(file.path)));
-    for (const key of state.entries.keys()) {
-      if (!live.has(key)) {
-        state.entries.delete(key);
-      }
-    }
-    // One notification for the whole list, not one per file a reader of every summary would rerun on.
+    // One notification for the whole change, not one per file a reader of every file would rerun on.
     batch(() => {
-      state.files = files.map((file) =>
-        attachView(ensureEntry(state, file.path, !file.currentExists), file),
-      );
+      for (const diff of diffs) setDiff(state, diff);
+      const live = new Set(files.map((file) => normalizePath(file.path)));
+      for (const key of state.entries.keys()) {
+        if (!live.has(key)) {
+          state.entries.delete(key);
+        }
+      }
+      state.listed = files;
+      arrange(state);
       state.label = label;
       state.added = files.reduce((total, file) => total + file.added, 0);
       state.removed = files.reduce((total, file) => total + file.removed, 0);
-      if (files.length === 0) save(session, state);
+      if (diffs.length > 0 || files.length === 0) save(session, state);
       publish(session, state);
     });
     return state;
   };
+  const position = (session: ClientSession, path: string): number =>
+    board(session).positions.get(normalizePath(path)) ?? -1;
 
-  const setDiff = (session: ClientSession, diff: ReviewFileDiff): SessionReviewBoard => {
+  const rearrange = (
+    session: ClientSession,
+    change: (chapters: ChapterBoard) => void,
+  ): MutableReviewBoard => {
     const state = board(session);
+    batch(() => {
+      change(state.chapterBoard);
+      arrange(state);
+      publish(session, state);
+    });
+    return state;
+  };
+  const setChapters = (session: ClientSession, chapters: ReviewChaptersState): SessionReviewBoard =>
+    rearrange(session, (held) => receiveChapters(held, chapters));
+  const showReadyChapters = (session: ClientSession): void =>
+    void rearrange(session, applyChapters);
+  const noteScroll = (session: ClientSession): void => {
+    const chapters = board(session).chapterBoard;
+    if (chapters.state.run === "making") chapters.scrolled = true;
+  };
+  const showChapter = (session: ClientSession, target: { id: number } | { path: string }): void => {
+    const state = board(session);
+    if (shownOrder(state.chapterBoard) !== "chapter") return;
+    const id =
+      "id" in target
+        ? target.id
+        : state.chapters.find((group) =>
+            group.files.includes(state.files[position(session, target.path)]!),
+          )?.id;
+    if (id !== undefined && id !== state.chapterBoard.shown) {
+      rearrange(session, (chapters) => {
+        chapters.shown = id;
+      });
+    }
+  };
+
+  const setDiff = (state: MutableReviewBoard, diff: ReviewFileDiff): void => {
     const entry = ensureEntry(state, diff.path, diff.revision === null);
     const pending = isPending(diff);
     entry.diff = isFullyAccepted(diff) && diff.rejected.length === 0 ? null : diff;
@@ -333,8 +473,6 @@ export function createReviewStore(
     }
     entry.pending = pending;
     entry.touch?.();
-    save(session, state);
-    return state;
   };
 
   const diffFor = (session: ClientSession, path: string): ReviewFileDiff | null =>
@@ -385,7 +523,11 @@ export function createReviewStore(
   const reset = (session: ClientSession): SessionReviewBoard => {
     const state = board(session);
     state.entries.clear();
+    state.listed = [];
+    state.positions = new Map();
     state.files = [];
+    state.shown = [];
+    state.chapters = [];
     state.label = "";
     state.added = 0;
     state.removed = 0;
@@ -413,8 +555,12 @@ export function createReviewStore(
     board,
     restore,
     select,
-    setFiles,
-    setDiff,
+    apply,
+    position,
+    setChapters,
+    showReadyChapters,
+    noteScroll,
+    showChapter,
     diffFor,
     setHistory,
     setFileCollapsed,

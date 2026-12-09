@@ -128,7 +128,9 @@ test("ACP side replies survive session switches and run alongside the primary tu
 
   await submitAcpDraft(surface, "finish while the side question waits");
   await expect(surface).toContainText("steered: finish while the side question waits");
-  await expect(surface.locator(".agent-working")).toHaveCount(0);
+  const working = surface.locator("[data-agent-turn-work] .agent-working");
+  await expect(working.locator(".agent-working-label")).toHaveText("Waiting on your answer");
+  await expect(working.locator(".agent-working-card")).toHaveText("BTW");
   await expect(composer).toHaveAttribute(
     "placeholder",
     "Write a prompt — / for commands and skills",
@@ -136,6 +138,7 @@ test("ACP side replies survive session switches and run alongside the primary tu
   await expect(cancel).toBeVisible();
   await cancel.click();
   await expect(aside).toContainText("input action: cancel");
+  await expect(working).toHaveCount(0);
   await expect(aside.getByRole("button", { name: "Reply", exact: true })).toBeEnabled();
 });
 
@@ -163,6 +166,39 @@ test("BTW continues on its fork and returns control to the primary conversation"
   ).toBeVisible();
   await expect(surface.locator(".agent-working")).toHaveCount(0);
   await expect(surface.locator(".agent-tone-error")).toHaveCount(0);
+});
+
+test("ACP edits keep their review target in the turn's activity", async ({ page, weavie }) => {
+  const surface = await createAcpSession(page, "acp-edit-feedback");
+  const name = "permission-edit.txt";
+  const path = join(sessionWorktrees(weavie.workspace)[0]!, name);
+  await writeFile(path, "after permission\nbefore\n");
+  await submitAcpDraft(surface, "permission-lifecycle:edit");
+  await expect(surface).toContainText("permission lifecycle: allow");
+
+  const edits = surface.locator(".agent-entry-activity", { hasText: "edited 1 file" });
+  const notices = surface.locator(".agent-entry-notice", { hasText: name });
+  await expect(notices).toHaveCount(0);
+  await expect(edits).toHaveCount(1);
+  await edits.locator("summary").click();
+  await edits.getByRole("button", { name: "Review edit" }).click();
+  await expectRevealed(page, name, 2);
+
+  await submitAcpDraft(surface, `fs:${path}`);
+  await expect(surface).toContainText("fs: written through ACP");
+  await expect(notices).toHaveCount(0);
+  await expect(edits).toHaveCount(2);
+  await edits.last().locator("summary").click();
+  await expect(edits.last()).toContainText(`${name}:1`);
+  await edits.last().getByRole("button", { name: "Review edit" }).click();
+  await expectRevealed(page, name, 1);
+
+  await submitAcpDraft(surface, "permission-lifecycle:edit-only");
+  await expect(edits).toHaveCount(3);
+  await expect(notices).toHaveCount(0);
+  await edits.last().locator("summary").click();
+  await expect(edits.last()).toContainText(`${name}:1`);
+  await expect(edits.last().getByRole("button", { name: "Review edit" })).toBeVisible();
 });
 
 for (const switchDuringStartup of [false, true]) {
@@ -202,8 +238,14 @@ for (const switchDuringStartup of [false, true]) {
     await expect(surface.locator(".agent-working")).toHaveCount(0);
 
     // The agent reported 123 of 4096 context tokens; the circle renders that share.
-    const usage = surface.getByRole("button", { name: "Context window 3% used" });
-    await expect(usage.locator(".agent-usage-circle")).toBeVisible();
+    const usage = surface.getByRole("button", {
+      name: "Context window 3% used, Weekly limit: 62% used · approaching limit",
+      exact: true,
+    });
+    await expect(usage).toHaveText("");
+    const circle = usage.locator(".agent-usage-circle");
+    await expect(circle).toHaveCSS("outline-style", "none");
+    await expect(circle).toHaveCSS("--agent-usage-percent", "3%");
     await usage.hover();
     const tooltip = page.getByRole("tooltip");
     // The grouping separator follows the browser locale; the token counts do not.
@@ -333,7 +375,7 @@ test("ACP steering and background completion return the session to idle @cross",
   await expect(surface.locator(".agent-working")).toHaveCount(0);
 
   await submitAcpDraft(surface, "background");
-  const subagentActivity = surface.locator(".agent-entry-activity", {
+  const subagentActivity = surface.locator(".agent-turn-toggle", {
     hasText: "execute: Background agent",
   });
   await expect(subagentActivity).toContainText("running");

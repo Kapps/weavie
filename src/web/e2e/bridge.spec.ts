@@ -1,13 +1,19 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { CommandIds } from "../src/commands/types";
 import type { HostHello } from "../src/messaging/host-connection";
 import { test } from "./harness/network-fixtures";
 import { frames } from "./harness/render-budget";
 import { decodeTestWebSocketMessage, encodeTestWebSocketMessage } from "./harness/websocket-codec";
-import { type MessageEnvelope, MockHost, mockSession } from "./mock-host";
+import {
+  type MessageEnvelope,
+  MockHost,
+  mockBranches,
+  mockCommand,
+  mockSession,
+} from "./mock-host";
 
 const distDir = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 test.beforeAll(() => {
@@ -27,6 +33,33 @@ const NOTION_PROMPT = {
 
 const BRANCH_INFERENCE_DRAFT =
   "branch inference fails for this desktop draft and the composer has to ask the user to name it";
+
+const ADD_REMOTE_COMMAND = mockCommand({
+  id: CommandIds.connectRemoteAgent,
+  title: "Add Remote Agent…",
+  runsIn: "web",
+  owner: "client",
+  executionLane: CommandIds.connectRemoteAgent,
+  scope: "session",
+  keys: [],
+});
+
+// The page reports the lost connection to a remote whose hello is paused, connects again, and clears the report.
+/** Asserts the Sessions surface offers `name` for opening; its list shows only while the field has focus. */
+async function expectOpenChoice(inbox: Locator, name: string): Promise<void> {
+  const field = inbox.getByRole("combobox", { name: "Branch or folder for the session" });
+  await field.focus();
+  await expect(inbox.getByRole("option", { name, exact: true })).toBeVisible();
+  await field.blur();
+}
+
+async function expectReconnect(page: Page, remote: MockHost, checkpoint: number): Promise<void> {
+  const notice = page.locator(".toast-msg");
+  await expect(notice).toHaveText("Lost connection to devbox. Reconnecting…", { timeout: 30_000 });
+  await remote.waitUntilConnected(checkpoint);
+  remote.resumeHello();
+  await expect(notice).toHaveCount(0);
+}
 
 test.describe("session-addressed WebSocket transport", () => {
   let host: MockHost;
@@ -158,7 +191,9 @@ test.describe("session-addressed WebSocket transport", () => {
     page,
   }) => {
     let installed = false;
-    host.onHost("request", "git", "branches", (request) => host.respond(request, ["main"]));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(["main"])),
+    );
     host.onHost("request", "acpRegistry", "list", (request) =>
       host.respond(request, [
         {
@@ -201,7 +236,9 @@ test.describe("session-addressed WebSocket transport", () => {
 
   test("reinstalls an ACP agent whose recorded install can't be launched", async ({ page }) => {
     let broken = true;
-    host.onHost("request", "git", "branches", (request) => host.respond(request, ["main"]));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(["main"])),
+    );
     host.onHost("request", "acpRegistry", "list", (request) =>
       host.respond(request, [
         {
@@ -244,7 +281,9 @@ test.describe("session-addressed WebSocket transport", () => {
   }) => {
     const session = mockSession("main", "main", "acp");
     const branches = ["main"];
-    host.onHost("request", "git", "branches", (request) => host.respond(request, branches));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(branches)),
+    );
     host.setSessions([session]);
     await page.setViewportSize({ width: 1200, height: 800 });
     await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
@@ -277,7 +316,7 @@ test.describe("session-addressed WebSocket transport", () => {
     await expect(activeChip).toHaveCount(1);
 
     host.publishSession(session.address, "credentials", "prompt", NOTION_PROMPT);
-    const sourceModal = page.getByRole("dialog", { name: "Connect Notion" });
+    const sourceModal = page.getByRole("dialog", { name: "Connect service", exact: true });
     await expect(sourceModal).toBeVisible();
     await add.evaluate((button) => button.click());
     await expect(sourceModal).toBeVisible();
@@ -322,7 +361,7 @@ test.describe("session-addressed WebSocket transport", () => {
     await expect(modal).toBeVisible();
     await expect(inbox.getByRole("heading", { name: "Sessions" })).toBeVisible();
     await expect(inbox.getByRole("heading", { name: "Start a new session" })).toBeVisible();
-    const openGroup = inbox.getByRole("region", { name: "Open an existing branch" });
+    const openGroup = inbox.getByRole("region", { name: "Open a branch or folder" });
     await expect(openGroup).toBeVisible();
     await expect(openGroup.locator("textarea")).toHaveCount(0);
     await expect(page.locator(".layout-root")).toBeVisible();
@@ -378,9 +417,14 @@ test.describe("session-addressed WebSocket transport", () => {
     await add.click();
 
     await expect(
-      openGroup.getByRole("combobox", { name: "Existing branch for the session" }),
+      openGroup.getByRole("combobox", { name: "Branch or folder for the session" }),
     ).toBeVisible();
-    await expect(inbox.locator("#session-existing-branches option")).toHaveCount(1);
+    // Escape closes the open list first, and the dialog only once the list is gone.
+    await openGroup.getByRole("combobox", { name: "Branch or folder for the session" }).focus();
+    await expect(inbox.getByRole("option", { name: "main", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(inbox.getByRole("listbox", { name: "Matches" })).toHaveCount(0);
+    await expect(modal).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(modal).toBeHidden();
     await expect(activeChip).toHaveCount(1);
@@ -389,17 +433,15 @@ test.describe("session-addressed WebSocket transport", () => {
     await add.click();
     await expect(activeChip).toHaveCount(1);
     await expect(page.locator(".layout-root")).toBeVisible();
-    await expect(
-      inbox.locator('#session-existing-branches option[value="release/new-since-open"]'),
-    ).toHaveCount(1);
+    await expectOpenChoice(inbox, "release/new-since-open");
 
     await openGroup
-      .getByRole("combobox", { name: "Existing branch for the session" })
+      .getByRole("combobox", { name: "Branch or folder for the session" })
       .fill("release/new-since-open");
     const invocation = host.waitForHost("request", "sessions", "invoke");
     await openGroup.getByRole("button", { name: "Open", exact: true }).click();
     const openRequest = await invocation;
-    await expect(openGroup.getByRole("button", { name: "Opening branch" })).toBeDisabled();
+    await expect(openGroup.getByRole("button", { name: "Opening" })).toBeDisabled();
     await expect(inbox.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
     expect(openRequest.payload).toMatchObject({
       id: CommandIds.newSession,
@@ -432,9 +474,13 @@ test.describe("session-addressed WebSocket transport", () => {
   test("session destination switches to the selected backend's provider catalog", async ({
     page,
   }) => {
-    host.onHost("request", "git", "branches", (request) => host.respond(request, ["main"]));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(["main"])),
+    );
     const remote = await MockHost.start({ distDir });
-    remote.onHost("request", "git", "branches", (request) => remote.respond(request, ["main"]));
+    remote.onHost("request", "git", "branches", (request) =>
+      remote.respond(request, mockBranches(["main"])),
+    );
     try {
       await page.setViewportSize({ width: 1200, height: 800 });
       await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
@@ -451,6 +497,76 @@ test.describe("session-addressed WebSocket transport", () => {
       await inbox.getByRole("combobox", { name: "Session location" }).selectOption("remote:devbox");
 
       await expect(provider).toHaveValue("claude");
+    } finally {
+      await remote.close();
+    }
+  });
+
+  test("the first remote agent is added from the location list", async ({ page }) => {
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(["main"])),
+    );
+    host.onHost("event", "remoteAgents", "add", (message) =>
+      host.publishHost("remoteAgents", "changed", { agents: [message.payload] }),
+    );
+    const remote = await MockHost.start({ distDir });
+    try {
+      await page.setViewportSize({ width: 1200, height: 800 });
+      await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+      await host.waitUntilConnected();
+      host.publishHost("commands", "catalog", { commands: [ADD_REMOTE_COMMAND], keybindings: [] });
+
+      await page.locator(".session-rail-add").click();
+      const location = page.getByRole("combobox", { name: "Session location" });
+      const name = page.getByPlaceholder("name (e.g. devbox)");
+      await location.selectOption({ label: "Add remote agent…" });
+      await expect(name).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(location).toHaveValue("local");
+
+      await location.selectOption({ label: "Add remote agent…" });
+      await name.fill("devbox");
+      await page.getByPlaceholder("runner URL (http://host:8800)").fill(remote.url);
+      await page.getByPlaceholder("runner token").fill("runner-token");
+      await page.keyboard.press("Enter");
+
+      await remote.waitUntilConnected();
+      await expect(location).toHaveValue("remote:devbox");
+    } finally {
+      await remote.close();
+    }
+  });
+
+  test("an agent adds a remote agent by command, and hears why one can't be reached", async ({
+    page,
+  }) => {
+    const local = mockSession("local", "local", "acp");
+    host.setSessions([local]);
+    const remote = await MockHost.start({ distDir });
+    try {
+      await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+      await host.waitUntilConnected();
+      host.publishHost("commands", "catalog", { commands: [ADD_REMOTE_COMMAND], keybindings: [] });
+      const run = (url: string) =>
+        host.requestHost("device", "command", {
+          id: ADD_REMOTE_COMMAND.id,
+          args: { name: "devbox", url, token: "runner-token" },
+          session: local.address,
+        });
+
+      expect((await run("http://127.0.0.1:1")).payload).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("runner unreachable"),
+      });
+
+      const saved = host.waitForHost("event", "remoteAgents", "add", host.checkpoint());
+      expect((await run(remote.url)).payload).toEqual({ ok: true });
+      expect((await saved).payload).toEqual({
+        name: "devbox",
+        url: remote.url,
+        token: "runner-token",
+      });
+      await remote.waitUntilConnected();
     } finally {
       await remote.close();
     }
@@ -630,14 +746,14 @@ test.describe("session-addressed WebSocket transport", () => {
 
     host.publishSession(feature.address, "credentials", "prompt", {
       id: "acme",
-      displayName: "Acme",
+      displayName: "Acme Cloud Platform",
       keyNoun: "API key",
       keyPageUrl: "https://acme.example/keys",
     });
-    const prompt = page.getByRole("dialog", { name: "Connect Acme" });
+    const prompt = page.getByRole("dialog", { name: "Connect service", exact: true });
     await expect(prompt.getByRole("link", { name: "https://acme.example/keys" })).toBeVisible();
-    await expect(prompt.locator(".confirm-body")).toHaveText(
-      "Create your API key at https://acme.example/keys, then paste it here.",
+    await expect(prompt).toHaveAccessibleDescription(
+      "Create your Acme Cloud Platform API key at https://acme.example/keys, then paste it here.",
     );
     await expect(prompt.locator(".session-prompt-input")).toBeFocused();
     await page.keyboard.type("acme-key");
@@ -826,7 +942,12 @@ test.describe("session-addressed WebSocket transport", () => {
       host.publishHost("settings", "agentDisplay", {
         replyStartOffset: 0.5,
         thoughtDisplay: "all",
+        tableView: "reading",
         progressDisplay: "all",
+        foldWorkflowStages: true,
+        findingPreviewLines: 1,
+        findingCollapseOtherPoints: true,
+        playbackWordsPerMinute: 600,
       });
       host.publishHost("remoteAgents", "changed", {
         agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
@@ -924,9 +1045,10 @@ test.describe("session-addressed WebSocket transport", () => {
       await page.locator(".session-chip:not(.remote)").click();
       const localCheckpoint = host.checkpoint();
       const relayedInvocation = host.waitForHost("request", "commands", "invoke", localCheckpoint);
-      const clientResponse = remote.requestSession(remoteSession.address, "commands", "runClient", {
+      const clientResponse = remote.requestHost("device", "command", {
         id: fontCommand.id,
         args: null,
+        session: remoteSession.address,
       });
       expect((await relayedInvocation).payload).toMatchObject({ id: fontCommand.id });
       expect((await clientResponse).payload).toMatchObject({ ok: true });
@@ -1080,12 +1202,107 @@ test.describe("session-addressed WebSocket transport", () => {
     await expect(page.locator(".toast-msg")).toHaveCount(0);
   });
 
+  test("a remote connection that never finishes connecting is retried", async ({ page }) => {
+    const remote = await MockHost.start({ distDir });
+    try {
+      await page.clock.install();
+      await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+      await host.waitUntilConnected();
+      remote.pauseHello();
+      host.publishHost("remoteAgents", "changed", {
+        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
+      });
+      await remote.waitUntilConnected();
+
+      const checkpoint = remote.checkpoint();
+      await page.clock.fastForward(30_000);
+      await expectReconnect(page, remote, checkpoint);
+    } finally {
+      await remote.close();
+    }
+  });
+
+  test("a remote backend that stops answering is reconnected", async ({ page }) => {
+    test.slow();
+    const remote = await MockHost.start({ distDir });
+    try {
+      await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+      await host.waitUntilConnected();
+      host.publishHost("remoteAgents", "changed", {
+        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
+      });
+      await remote.waitUntilConnected();
+
+      const checkpoint = remote.checkpoint();
+      remote.pauseHello();
+      remote.silenceBridge();
+      await expectReconnect(page, remote, checkpoint);
+    } finally {
+      await remote.close();
+    }
+  });
+
+  test("a remote socket that closes without a close event is reconnected", async ({ page }) => {
+    test.slow();
+    // A page's sockets close silently once `__closeSilently` names their host: no close or error event arrives.
+    await page.addInitScript(() => {
+      const sockets: WebSocket[] = [];
+      const silenced = new WeakSet<WebSocket>();
+      window.WebSocket = class extends WebSocket {
+        constructor(url: string | URL, protocols?: string | string[]) {
+          super(url, protocols);
+          sockets.push(this);
+          for (const type of ["close", "error"]) {
+            this.addEventListener(type, (event) => {
+              if (silenced.has(this)) event.stopImmediatePropagation();
+            });
+          }
+        }
+      };
+      Object.assign(window, {
+        __closeSilently: (host: string) => {
+          for (const socket of sockets.filter(
+            (candidate) => new URL(candidate.url).host === host,
+          )) {
+            silenced.add(socket);
+            socket.close();
+          }
+        },
+      });
+    });
+    const remote = await MockHost.start({ distDir });
+    try {
+      await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+      await host.waitUntilConnected();
+      host.publishHost("remoteAgents", "changed", {
+        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
+      });
+      // A close before the page reads the hello answer drops it, leaving only the 30 s deadline.
+      await remote.waitUntilEstablished();
+
+      const checkpoint = remote.checkpoint();
+      remote.pauseHello();
+      await page.evaluate(
+        (remoteHost) =>
+          (window as unknown as { __closeSilently: (host: string) => void }).__closeSilently(
+            remoteHost,
+          ),
+        new URL(remote.url).host,
+      );
+      await expectReconnect(page, remote, checkpoint);
+    } finally {
+      await remote.close();
+    }
+  });
+
   test("mobile history streaming cannot block commands and reconnect catches up", async ({
     page,
   }) => {
     const session = mockSession("main", "main", "acp");
     const branches = ["main", "release/responsive-during-history"];
-    host.onHost("request", "git", "branches", (request) => host.respond(request, branches));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(branches)),
+    );
     host.setSessions([session]);
     const message = (itemId: string, text: string) => ({
       providerId: "acp",
@@ -1131,9 +1348,7 @@ test.describe("session-addressed WebSocket transport", () => {
     const branchCheckpoint = host.checkpoint();
     await page.getByRole("button", { name: "Sessions", exact: true }).click();
     await host.waitForHost("request", "git", "branches", branchCheckpoint);
-    await expect(
-      page.locator('#session-existing-branches option[value="release/responsive-during-history"]'),
-    ).toHaveCount(1);
+    await expectOpenChoice(page.locator(".session-inbox"), "release/responsive-during-history");
     host.resumeAgentHistory();
     await agentTab.click();
     await expect
@@ -1162,7 +1377,9 @@ test.describe("session-addressed WebSocket transport", () => {
   }) => {
     const primary = mockSession("main", "main", "acp");
     const branches = ["main"];
-    host.onHost("request", "git", "branches", (request) => host.respond(request, branches));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(branches)),
+    );
     const dormant = Array.from({ length: 12 }, (_, index) => ({
       ...mockSession(`dormant-${index}`, `feature/dormant-${index}`, "acp"),
       address: null,
@@ -1174,7 +1391,7 @@ test.describe("session-addressed WebSocket transport", () => {
     await host.waitUntilConnected();
 
     const inbox = page.locator(".session-inbox");
-    await expect(inbox.locator('#session-existing-branches option[value="main"]')).toHaveCount(1);
+    await expectOpenChoice(inbox, "main");
     const geometry = await inbox.evaluate((element) => {
       const composer = element.querySelector<HTMLElement>(".session-composer");
       const options = element.querySelector<HTMLElement>(".session-composer-options");
@@ -1291,11 +1508,9 @@ test.describe("session-addressed WebSocket transport", () => {
     host.resumeHello();
     await expect(primaryRow).not.toContainText("connection lost");
     await expect(toast).toHaveCount(0);
+    await expectOpenChoice(inbox, "release/available-after-reconnect");
     await expect(
-      inbox.locator('#session-existing-branches option[value="release/available-after-reconnect"]'),
-    ).toHaveCount(1);
-    await expect(
-      inbox.getByRole("region", { name: "Open an existing branch" }).getByRole("alert"),
+      inbox.getByRole("region", { name: "Open a branch or folder" }).getByRole("alert"),
     ).toHaveCount(0);
 
     const composerTargets = inbox.locator(
@@ -1310,7 +1525,7 @@ test.describe("session-addressed WebSocket transport", () => {
       ),
     ).toBeGreaterThanOrEqual(44);
     await expect(
-      inbox.getByRole("combobox", { name: "Existing branch for the session" }),
+      inbox.getByRole("combobox", { name: "Branch or folder for the session" }),
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Agent", exact: true }).click();
@@ -1363,7 +1578,7 @@ test.describe("session-addressed WebSocket transport", () => {
     expect(agentOverlay[0]).toBeLessThanOrEqual(agentOverlay[1]);
   });
 
-  test("replayed terminal device queries stay suppressed while live queries answer", async ({
+  test("repeated shell snapshots replace queued output and only live device queries answer", async ({
     page,
   }) => {
     const session = mockSession("main", "main", "claude");
@@ -1373,14 +1588,14 @@ test.describe("session-addressed WebSocket transport", () => {
     const shellFeature = `terminal.shell.${session.shellTerminals[0]}`;
     await host.waitForSession(session.address, "event", shellFeature, "ready");
 
-    host.publishSession(session.address, shellFeature, "output", {
-      dataB64: Buffer.from("AB\x1b[6n").toString("base64"),
-      replay: true,
-    });
-    host.publishSession(session.address, shellFeature, "output", {
-      dataB64: Buffer.from("WXYZ\x1b[6n").toString("base64"),
-      replay: false,
-    });
+    const send = (event: string, data: string): void =>
+      host.publishSession(session.address, shellFeature, event, {
+        dataB64: Buffer.from(data).toString("base64"),
+      });
+    send("output", "stale screen\x1b]0;partial title");
+    send("snapshot", "first replay\x1b[6n");
+    send("snapshot", "AB\x1b[6n\x1b[");
+    send("output", "32mWXYZ\x1b[6n");
 
     const input = await host.waitForSession(session.address, "event", shellFeature, "input");
     const payload = input.payload as { dataB64: string };

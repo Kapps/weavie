@@ -70,6 +70,10 @@ public sealed class WorkflowLoopAndFeedbackTests {
 		var capped = machine.Resolve(Done(machine, Done(machine, run, "{}").Run, """{"findings":"c"}""").Run, new WorkflowDecisionResult.Answered("fix", 1), 0.8);
 		Assert.Equal(WorkflowPhase.Asking, capped.Run.Phase);
 		Assert.Contains("2 times in a row", capped.Run.Asked!.Reason);
+
+		// Past the limit, an answer that leaves the loop is still the model's to give.
+		var left = machine.Resolve(Done(machine, Done(machine, run, "{}").Run, """{"findings":"c"}""").Run, new WorkflowDecisionResult.Answered("ok", 1), 0.8);
+		Assert.Equal(("wrap", WorkflowPhase.Open), (left.Run.Stage, left.Run.Phase));
 	}
 
 	[Fact]
@@ -107,11 +111,24 @@ public sealed class WorkflowLoopAndFeedbackTests {
 	}
 
 	[Fact]
-	public void FeedbackWithNoStageLeftIsInTheFinishedNotice() {
+	public void FeedbackWithNoStageLeftIsInTheSummaryTurn() {
 		var machine = Machine(Feedback, "feedback");
 		var asking = Done(machine, machine.Start(TestWorkflows.Start).Run, "{}");
 		var done = machine.Answer(asking.Run, "skip", "not worth it");
 		Assert.Equal(WorkflowPhase.Done, done.Run.Phase);
+		var summary = Single<WorkflowEffect.Kickoff>(done).Turn;
+		Assert.Equal(WorkflowKickoffPurpose.Summary, summary.Purpose);
+		Assert.StartsWith("Workflow feedback finished. User feedback: ", summary.Text, StringComparison.Ordinal);
+		Assert.Contains("not worth it", summary.Text, StringComparison.Ordinal);
+		Assert.EndsWith("links to what the run produced.", summary.Text, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public void FeedbackWithNoStageLeftIsInTheFinishedNoticeWhenTheWorkflowAsksForNoSummary() {
+		var machine = Machine(Feedback.Replace("stages:", "summary: false\nstages:", StringComparison.Ordinal), "feedback");
+		var asking = Done(machine, machine.Start(TestWorkflows.Start).Run, "{}");
+		var done = machine.Answer(asking.Run, "skip", "not worth it");
+		Assert.Equal((WorkflowPhase.Done, null), (done.Run.Phase, done.Run.Kickoff));
 		Assert.Contains("not worth it", Single<WorkflowEffect.Notify>(done).Message);
 	}
 

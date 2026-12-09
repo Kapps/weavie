@@ -70,6 +70,8 @@ internal sealed class WelcomeWindow : IWebSurface {
 	internal void RefreshRecents() => _ = _controller.RefreshAsync();
 
 	// IWebSurface — the WKWebView ops the shared welcome flow drives; each marshals onto the main thread.
+	void IWebSurface.SetPageZoom(double factor) => _webView.PageZoom = (nfloat)factor;
+
 	Task IWebSurface.LoadAsync(string url, string startupScript) =>
 		_bridge.Security.LoadAsync(url, startupScript, "this.webkit.messageHandlers.weavie.postMessage.bind(this.webkit.messageHandlers.weavie)",
 			InjectStartupScriptAsync, url => _app.Dispatcher.Post(() => _webView.LoadRequest(new NSUrlRequest(new NSUrl(url)))));

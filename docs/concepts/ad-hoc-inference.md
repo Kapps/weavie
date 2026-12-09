@@ -27,6 +27,11 @@ The caller chooses a provider-neutral category (`Utility` or `Reasoning`). A use
 model and effort plus a tri-state Fast Mode override for every query. Empty model/effort values retain the
 provider/category default; Fast Mode `inherit` leaves the provider state untouched.
 
+A query can instead be answered by a session's own agent (`InferenceOwner.OfSession`, category `Session`): it names
+that session's provider and the model and effort the session runs, and reads none of the `inference.*` profile
+settings. A blank model or effort names none, so the provider uses its own default. `inference.enabled` and the
+automatic-inference policy gate it like any other query. First consumer: [review chapters](../specs/review-chapters.md).
+
 ## Two providers, one contract
 
 **Terminal Claude** runs `claude --print` in safe mode with tools disabled, strict MCP configuration, no slash
@@ -53,7 +58,10 @@ Weavie starts exactly one process per query and never retries, repairs, escalate
 The query deadline is the outer latency bound.
 
 The transient process transport and profile application are shared with
-[agent consultation](../specs/agent-consultation.md), its free-text, read-capable sibling.
+[agent consultation](../specs/agent-consultation.md), its free-text, read-capable sibling. Profile application runs
+over any `IAcpSessionRequests`, so the [connector helper](../specs/token-free-waiting/connector.md) applies the same
+profile to its base session and every fork. `AcpUsage` reads a turn's tokens (cache reads and writes included) for
+all three.
 
 ## Provider-native profile
 

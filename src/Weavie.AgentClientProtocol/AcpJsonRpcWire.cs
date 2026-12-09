@@ -6,6 +6,9 @@ namespace Weavie.AgentClientProtocol;
 
 /// <summary>Writes JSON-RPC 2.0 lines. Payloads are JSON DOM, so nothing reaches the wire through reflection.</summary>
 internal static class AcpJsonRpcWire {
+	/// <summary>The error message for an agent request Weavie does not serve.</summary>
+	public static string NotServed(string method) => $"Weavie does not serve '{method}' here.";
+
 	public static string Request(long id, string method, JsonObject parameters) => Line(writer => {
 		writer.WriteNumber("id", id);
 		writer.WriteString("method", method);

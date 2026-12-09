@@ -101,7 +101,7 @@ public sealed class TurnChangeSummaryTests {
 		Assert.Equal(4, partial.Added + partial.Removed);
 		Assert.Equal(2, partial.PendingLines);
 
-		_tracker.KeepFile(path);
+		_tracker.KeepFiles([path]);
 		Assert.Equal(0, SummaryFor(path).PendingLines);
 	}
 
@@ -109,7 +109,7 @@ public sealed class TurnChangeSummaryTests {
 	public void AReEditAfterAKeepIsPendingAgain() {
 		Change("open.ts", "x\n", "y\n");
 		string path = Change("a.ts", "a\n", "A\n");
-		_tracker.KeepFile(path);
+		_tracker.KeepFiles([path]);
 
 		_tracker.CaptureBaseline(path);
 		_fileSystem.WriteAllText(path, "A\nb\n");

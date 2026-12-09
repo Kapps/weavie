@@ -1,3 +1,4 @@
+using Weavie.Core.Agents;
 using Weavie.Core.Workspaces;
 
 namespace Weavie.Core.Configuration;
@@ -33,6 +34,9 @@ public static class CoreSettings {
 
 	/// <summary>The pull-request review prompt setting.</summary>
 	public const string PullRequestAutoReviewPrompt = "pr.autoReviewPrompt";
+
+	/// <summary>The order a review of a pull request or a diff starts in.</summary>
+	public const string ReviewOrder = "review.order";
 
 	/// <summary>The worktree setup command setting.</summary>
 	public const string WorktreeSetupCommand = "worktree.setupCommand";
@@ -179,6 +183,61 @@ public static class CoreSettings {
 		});
 
 		registry.Register(new SettingDefinition {
+			Key = AgentSettings.PinFindings,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Machine,
+			Description = "Have agents pin what they find in the conversation as they work. Weavie adds this "
+				+ $"to each prompt you send: \"{AgentPromptPreferences.PinAsk}\"",
+			Aliases = ["pin findings", "findings", "pins"],
+			Apply = ApplyMode.Live,
+			Default = true,
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.PreferVisuals,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Machine,
+			Description = "Ask agents for diagrams and tables over paragraphs. Weavie adds this to each prompt you send: "
+				+ $"\"{AgentPromptPreferences.Visuals}\"",
+			Aliases = ["visual replies", "prefer diagrams", "diagrams and tables", "less text in replies", "wall of text"],
+			Apply = ApplyMode.Live,
+			Default = true,
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.PlainLanguageFindings,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Machine,
+			Description = "Have agents give each finding in a few plain spoken sentences, without code names or symbols, so Play reads it "
+				+ "cleanly. It adds a required field to the finding tool, which an agent learns when its session starts.",
+			Aliases = ["plain language findings", "plain findings", "spoken findings", "play findings", "word stream", "say"],
+			Apply = ApplyMode.NextSession,
+			Default = false,
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.AdhdReader,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Machine,
+			Description = "Ask agents for brief, plain replies. Weavie adds this to each prompt you send: "
+				+ $"\"{AgentPromptPreferences.AdhdReader}\"",
+			Aliases = ["adhd", "brief replies", "plain replies", "shorter replies", "reading style", "focus"],
+			Apply = ApplyMode.Live,
+			Default = false,
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.WalkthroughBeforeEditing,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Machine,
+			Description = "Have agents publish a walkthrough of the code they are about to change before editing it, and update it "
+				+ $"after. Weavie adds this to each prompt you send: \"{AgentPromptPreferences.WalkthroughAsk}\"",
+			Aliases = ["walkthrough", "code walkthrough", "explain before editing", "walkthrough before editing"],
+			Apply = ApplyMode.Live,
+			Default = false,
+		});
+
+		registry.Register(new SettingDefinition {
 			Key = AgentSettings.RemoteImages,
 			Kind = SettingKind.Bool,
 			Owner = SettingOwner.Machine,
@@ -220,11 +279,68 @@ public static class CoreSettings {
 			Key = AgentSettings.ProgressDisplay,
 			Kind = SettingKind.String,
 			Owner = SettingOwner.Device,
-			Description = "Show every agent reply, or only the first reply after your message, the latest update and final replies, with earlier updates and completed work collapsed. Pending questions and running work stay visible.",
+			Description = "Fold each turn's tool calls, thoughts and progress updates into one line that opens to show them, or show every one in the conversation. Folded, the conversation keeps what you sent, findings, questions, each reply the agent stopped on, and the first thought and reply after a message you send while it works.",
 			Aliases = ["progress updates", "collapse updates", "agent narration"],
 			Apply = ApplyMode.Live,
-			Default = "all",
-			AllowedValues = ["all", "latest"],
+			Default = "folded",
+			AllowedValues = ["folded", "all"],
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.FoldWorkflowStages,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Device,
+			Description = "While a workflow runs, fold each finished stage into one row on the run's rail that opens to show its conversation. Off, finished stages stay open; the prompts and reports Weavie sends the agent are still hidden.",
+			Aliases = ["fold workflow stages", "collapse workflow stages", "workflow rail"],
+			Apply = ApplyMode.Live,
+			Default = true,
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.TableView,
+			Kind = SettingKind.String,
+			Owner = SettingOwner.Device,
+			Description = "The view of an agent table until you choose one on the table.",
+			Aliases = ["default table view", "table reading mode", "table sheet mode"],
+			Apply = ApplyMode.Live,
+			Default = "reading",
+			AllowedValues = ["reading", "sheet", "inspector"],
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.FindingPreviewLines,
+			Kind = SettingKind.Int,
+			Owner = SettingOwner.Device,
+			Description = "How many lines of a finding point's text show, dimmed, under its head before you open the row; 0 shows the head only.",
+			Aliases = ["finding preview", "preview lines", "point preview", "finding rows"],
+			Apply = ApplyMode.Live,
+			Default = 1L,
+			Validate = static value => value is long lines && lines is >= 0 and <= 3
+				? ValidationResult.Success
+				: ValidationResult.Failure("agent.findings.previewLines must be a whole number from 0 to 3."),
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.FindingCollapseOtherPoints,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Device,
+			Description = "When you open a point in a finding, collapse the other points in that finding. Turn off to keep several points open.",
+			Aliases = ["collapse other finding rows", "one finding point at a time"],
+			Apply = ApplyMode.Live,
+			Default = true,
+		});
+
+		registry.Register(new SettingDefinition {
+			Key = AgentSettings.PlaybackWordsPerMinute,
+			Kind = SettingKind.Int,
+			Owner = SettingOwner.Device,
+			Description = "How fast Play shows a finding or a reply one word at a time, in words a minute.",
+			Aliases = ["playback speed", "reading speed", "words per minute", "wpm", "word stream speed", "play speed"],
+			Apply = ApplyMode.Live,
+			Default = 600L,
+			Validate = static value => value is long words && words is >= 200 and <= 1000
+				? ValidationResult.Success
+				: ValidationResult.Failure("agent.playback.wordsPerMinute must be a whole number from 200 to 1000."),
 		});
 
 		InferenceSettings.Register(registry);
@@ -279,6 +395,20 @@ public static class CoreSettings {
 		});
 
 		registry.Register(new SettingDefinition {
+			Key = ReviewOrder,
+			Kind = SettingKind.String,
+			Owner = SettingOwner.Machine,
+			Description = "The order a review of a pull request or a diff starts in: 'files' lists them by path; 'chapters' "
+				+ "groups them into named steps to read bottom-up; 'chapter' shows one of those steps at a time. Chapters are "
+				+ "made by a model call on the session's own agent the first time a review shows them; with 'files' that "
+				+ "happens only when you switch the review's order yourself. Takes effect the next time a review opens.",
+			Aliases = ["review order", "review chapters", "chapter view", "reading order", "pr review order"],
+			Apply = ApplyMode.Live,
+			Default = "files",
+			AllowedValues = ["files", "chapters", "chapter"],
+		});
+
+		registry.Register(new SettingDefinition {
 			Key = WorktreeSetupCommand,
 			Kind = SettingKind.String,
 			Owner = SettingOwner.Repo,
@@ -306,7 +436,9 @@ public static class CoreSettings {
 			Default = "",
 		});
 
+		WindowZoom.Register(registry);
 		FontSettings.Register(registry);
+		MotionSettings.Register(registry);
 		EditorSettings.Register(registry);
 		ThemeSettings.Register(registry);
 		TestSettings.Register(registry);
@@ -314,6 +446,7 @@ public static class CoreSettings {
 		NotificationSettings.Register(registry);
 		CorrectionsSettings.Register(registry);
 		WorkflowSettings.Register(registry);
+		ScriptSettings.Register(registry);
 		MessageSettings.Register(registry);
 		DeveloperSettings.Register(registry);
 

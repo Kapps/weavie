@@ -1,4 +1,5 @@
-import { expect, type Page } from "@playwright/test";
+import { basename } from "node:path";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { mediaTypeOf } from "../../src/editor/media/media-types";
 import { frames } from "./render-budget";
 import type { WeavieWindow } from "./weavie-window";
@@ -139,8 +140,11 @@ export async function awaitEditorLaidOut(page: Page): Promise<void> {
 }
 
 export async function openCommandPalette(page: Page): Promise<void> {
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".tb-omnibar-box")).not.toHaveClass(/\bopen\b/);
+  // Escape outside an open palette can interrupt the running agent.
+  if (await page.locator(".tb-omnibar-box.open").isVisible()) {
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".tb-omnibar-box")).not.toHaveClass(/\bopen\b/);
+  }
   await page.keyboard.press("ControlOrMeta+Shift+p");
   await expect(page.locator(".tb-omnibar-box")).toHaveClass(/\bopen\b/, { timeout: 1000 });
   await expect(page.locator(".tb-omnibar-input")).toBeFocused();
@@ -185,17 +189,43 @@ export async function allowAutomaticInference(page: Page): Promise<void> {
   await expect(page.locator(".toast", { hasText: "Automatic inference enabled." })).toBeVisible();
 }
 
-export async function createSession(
+async function composeSession(
   page: Page,
   seed: { branch: string; provider: string },
-): Promise<void> {
+): Promise<Locator> {
   await page.locator(".session-rail-add").click();
   const inbox = page.locator(".session-inbox");
   await inbox.getByRole("combobox", { name: "Agent provider" }).selectOption(seed.provider);
   await inbox.getByRole("textbox", { name: "Branch for the new session" }).fill(seed.branch);
+  return inbox;
+}
+
+export async function createSession(
+  page: Page,
+  seed: { branch: string; provider: string },
+): Promise<void> {
+  const inbox = await composeSession(page, seed);
   await inbox.getByRole("button", { name: "Start", exact: true }).click();
   await expect(inbox).toBeHidden();
   await expect(page.locator(`.session-chip.active[title^="${seed.branch} —"]`)).toBeVisible();
+}
+
+/** Starts a session in the repository at `repo`, picked by path, and waits for it to be the selected one. */
+export async function createSessionInRepo(
+  page: Page,
+  seed: { branch: string; provider: string; repo: string },
+): Promise<void> {
+  const inbox = await composeSession(page, seed);
+  await inbox
+    .getByRole("combobox", { name: "Repository", exact: true })
+    .selectOption({ label: "Other…" });
+  const path = inbox.getByRole("textbox", { name: "Repository path" }).first();
+  await path.fill(seed.repo);
+  await path.press("Enter");
+  await expect(inbox).toBeHidden();
+  await expect(
+    page.locator(`.session-chip.active[title^="${basename(seed.repo)} / ${seed.branch} —"]`),
+  ).toBeVisible();
 }
 
 // Asserts a reveal landed: the editor is showing `file` (a workspace-relative path) with the caret on `line`.
@@ -256,4 +286,15 @@ export function pressDocumentStart(page: Page): Promise<void> {
 /** Moves the caret to the end of the focused editor's document. */
 export function pressDocumentEnd(page: Page): Promise<void> {
   return page.keyboard.press(documentNavKeys.end);
+}
+
+/** Clicks the middle of `target` by its point, as a user does a view zone that Monaco's text layer covers. */
+export async function clickPoint(
+  page: Page,
+  target: Locator,
+): Promise<{ x: number; y: number; width: number; height: number }> {
+  await expect(target).toBeInViewport();
+  const box = (await target.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  return box;
 }

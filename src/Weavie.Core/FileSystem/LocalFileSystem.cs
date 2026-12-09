@@ -94,7 +94,7 @@ public sealed class LocalFileSystem : IFileSystem {
 	public void WriteAllTextAtomic(string path, string contents) =>
 		WriteAtomic(path, temporaryPath => File.WriteAllText(temporaryPath, contents, Utf8NoBom));
 
-	private static void WriteAtomic(string path, Action<string> write) {
+	internal static void WriteAtomic(string path, Action<string> write) {
 		string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
 		if (!string.IsNullOrEmpty(directory)) {
 			Directory.CreateDirectory(directory);

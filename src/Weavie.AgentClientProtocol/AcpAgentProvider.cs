@@ -1,11 +1,12 @@
 using Weavie.Core.Agents;
+using Weavie.Core.Connectors;
 using Weavie.Core.Inference;
 using Weavie.Core.Sessions;
 
 namespace Weavie.AgentClientProtocol;
 
 /// <summary>Creates native structured sessions for one installed ACP agent.</summary>
-public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, IAgentConsultProvider {
+public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, IAgentConsultProvider, IConnectorHelperProvider {
 	private readonly Func<AcpAgentDefinition> _currentDefinition;
 	private readonly AcpSessionStore _sessions;
 	private readonly AcpControlStore _controls;
@@ -46,7 +47,7 @@ public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, 
 			UnavailableReason = null,
 		};
 		InferenceInfo = new() {
-			Categories = [InferenceModelCategory.Utility, InferenceModelCategory.Reasoning],
+			Categories = [InferenceModelCategory.Utility, InferenceModelCategory.Reasoning, InferenceModelCategory.Session],
 			UtilityModel = $"{definition.Name}'s default model",
 			UtilityEffort = "",
 		};
@@ -59,8 +60,10 @@ public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, 
 	public void ClearConversation(string workspace) => _sessions.Replace(Info.Id, workspace, [], []);
 
 	/// <inheritdoc/>
-	public IReadOnlyList<AgentTranscriptEntry> ReadTranscript(string workspace) =>
-		AgentTranscript.FromPaneJournal([.. _sessions.ReadMessages(Info.Id, workspace).Where(message => message.ConversationId is null)]);
+	public IReadOnlyList<AgentTranscriptEntry> ReadTranscript(string workspace) {
+		IReadOnlyList<AgentPaneMessage> rows = [.. _sessions.ReadMessages(Info.Id, workspace).Where(message => message.ConversationId is null)];
+		return AgentTranscript.FromPaneJournal(rows, _sessions.ReadBlocks(Info.Id, workspace, rows));
+	}
 
 	/// <inheritdoc/>
 	public IAgentSession CreateSession(AgentSessionContext context) =>
@@ -93,5 +96,18 @@ public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, 
 	public Task<AgentConsultOutcome> ConsultAsync(AgentConsultRequest request, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(request);
 		return AcpConsultClient.ConsultAsync(_currentDefinition(), request, ct);
+	}
+
+	/// <inheritdoc/>
+	public Task<IHeadlessAgentConversation> OpenHeadlessAsync(AgentHeadlessOpening opening, CancellationToken ct) {
+		ArgumentNullException.ThrowIfNull(opening);
+		return AcpHeadlessConversation.OpenAsync(_currentDefinition, _controls, opening, ct);
+	}
+
+	/// <inheritdoc/>
+	public IConnectorHelper OpenConnectorHelper(InferenceProviderProfile profile, string folder) {
+		ArgumentNullException.ThrowIfNull(profile);
+		ArgumentException.ThrowIfNullOrEmpty(folder);
+		return new AcpConnectorHelper(_currentDefinition(), profile, folder, _log);
 	}
 }

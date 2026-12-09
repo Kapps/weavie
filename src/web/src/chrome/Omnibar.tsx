@@ -19,6 +19,7 @@ import { canonicalFsPath, repoRelativePath, samePath } from "../editor/fs-path";
 import type { DirEntry } from "../files/FileBrowser";
 import type { FileIndex } from "../files/file-index";
 import { type PathTreeRow, pathAncestorKeys, visiblePathTreeRows } from "../files/path-tree";
+import type { FileAnchor } from "../files/reveal";
 import { acquireDirectory, directoryListingsFor } from "../files/session-files";
 import { createListNavigation } from "../list-navigation";
 import { whileOnScreen } from "../messaging/on-screen";
@@ -59,7 +60,7 @@ export function Omnibar(props: {
   root: string | null;
   currentFile: string | null;
   workspaceLabel: string;
-  onOpenFile: (abs: string, line: number | undefined) => void;
+  onOpenFile: (abs: string, anchor: FileAnchor) => void;
   // The editor's Go-to-Symbol surface (query + live preview/commit), used by the @ / # modes.
   symbols: (session: ClientSession | null) => SymbolActions;
 }): JSX.Element {
@@ -82,9 +83,20 @@ export function Omnibar(props: {
   let inputRef!: HTMLInputElement;
   let rootRef!: HTMLDivElement;
 
-  // Element focused when the omnibar opened; restored on close so the focusin-derived `when`-context
-  // (editorFocused/terminalFocused) and editor-gated chords like Ctrl+Tab keep matching. See App's onFocusIn.
-  let priorFocus: HTMLElement | null = null;
+  // Moving focus can unmount the originating control, e.g. a Markdown block editor closing on blur.
+  const [priorFocus, setPriorFocus] = createSignal<{
+    element: HTMLElement;
+    context: ReturnType<typeof paneFocusContext>;
+  } | null>(null);
+  const rememberFocus = (element: Element | null): void => {
+    if (
+      element instanceof HTMLElement &&
+      element !== document.body &&
+      element.isConnected &&
+      !rootRef.contains(element)
+    )
+      setPriorFocus({ element, context: paneFocusContext(element) });
+  };
   // The omnibar belongs to the session it opened for: its commands and symbols act there, and it closes when that
   // session leaves the screen, so its rows and what they run are always that session's.
   let owner: ClientSession | null = null;
@@ -105,7 +117,7 @@ export function Omnibar(props: {
   // The 1-based line an open from this omnibar session reveals — a host-driven request resolving an
   // ambiguous `file:line` link carries the link's line, applied to whichever candidate the user picks.
   // Undefined for a plain quick-open, which leaves an already-open tab where the user left it.
-  let pendingLine: number | undefined;
+  let pendingAnchor: FileAnchor;
 
   // The command catalog, kept live as the host pushes keybinding/catalog changes.
   const [commandList, setCommandList] = createSignal<CommandInfo[]>(getCommands());
@@ -203,7 +215,7 @@ export function Omnibar(props: {
     }
     // Evaluate `when` against the pane focused when the palette opened, not the omnibar input it now holds —
     // otherwise every focus-gated command (Copy/Paste, etc.) would be filtered out the moment the palette opens.
-    const focus = paneFocusContext(priorFocus);
+    const focus = priorFocus()?.context ?? paneFocusContext(null);
     const all = commandList().filter((c) => c.showInPalette && evaluateWhen(c.when, focus));
     const q = query().slice(1).trim();
     return rankCommands(
@@ -334,13 +346,10 @@ export function Omnibar(props: {
           return;
         }
         setQuery(MODE_PREFIX[request.mode] + request.query);
-        pendingLine = request.line;
+        pendingAnchor = request.anchor;
         // Capture the element we're stealing focus from BEFORE focusing the input: a programmatic focus()
         // delivers a null relatedTarget, so the input's onFocus can't record it, and close would drop focus.
-        const active = document.activeElement as HTMLElement | null;
-        if (active !== null && active !== document.body && !rootRef.contains(active)) {
-          priorFocus = active;
-        }
+        rememberFocus(document.activeElement);
         show();
         queueMicrotask(() => {
           inputRef.focus();
@@ -358,8 +367,8 @@ export function Omnibar(props: {
   // Return focus to wherever it was before opening, restoring its `when`-context; falls back to blurring
   // the input when there's nothing valid to return to.
   const restorePriorFocus = (): void => {
-    const target = priorFocus;
-    priorFocus = null;
+    const target = priorFocus()?.element;
+    setPriorFocus(null);
     if (target?.isConnected && target !== document.body) {
       target.focus();
     } else {
@@ -370,7 +379,7 @@ export function Omnibar(props: {
   const close = (): void => {
     setShown(false);
     setQuery("");
-    pendingLine = undefined;
+    pendingAnchor = undefined;
     restorePriorFocus();
   };
 
@@ -380,8 +389,8 @@ export function Omnibar(props: {
   const dismiss = (): void => {
     setShown(false);
     setQuery("");
-    pendingLine = undefined;
-    priorFocus = null;
+    pendingAnchor = undefined;
+    setPriorFocus(null);
   };
   onCleanup(onModalOpened(dismiss));
   // It closes as its session leaves the screen: quietly when the user switched, with a reason when the session
@@ -403,7 +412,7 @@ export function Omnibar(props: {
     }
     // Canonical (lowercase-drive) form the editor keys working copies by, so an already-open file is reused
     // instead of opening a second editor. See editor/fs-path.ts.
-    props.onOpenFile(canonicalFsPath(abs), pendingLine);
+    props.onOpenFile(canonicalFsPath(abs), pendingAnchor);
     close();
   };
 
@@ -664,13 +673,9 @@ export function Omnibar(props: {
             show();
             setQuery(e.currentTarget.value);
           }}
+          onPointerDown={() => rememberFocus(document.activeElement)}
           onFocus={(e) => {
-            // Remember the element we're stealing focus from so close can hand it back. Ignore a target
-            // inside the omnibar itself so re-entry never overwrites it.
-            const from = e.relatedTarget as HTMLElement | null;
-            if (from !== null && !rootRef.contains(from)) {
-              priorFocus = from;
-            }
+            rememberFocus(e.relatedTarget as Element | null);
             show();
           }}
           onClick={show}

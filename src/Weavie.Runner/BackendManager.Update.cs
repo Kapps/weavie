@@ -12,6 +12,9 @@ namespace Weavie.Runner;
 public sealed partial class BackendManager {
 	private bool _updating;
 
+	private string DrainWaitDetail =>
+		_options.ManualRestart ? "waiting for Restart Now in Weavie" : "waiting for the workspace to go quiet";
+
 	/// <summary>
 	/// Applies a newly-staged version to the RUNNING worker: asks it to drain (it exits 0 at the first quiet
 	/// moment — unbounded by design; only the user's restart-now accelerates it), respawns the same backend
@@ -24,7 +27,7 @@ public sealed partial class BackendManager {
 		ArgumentNullException.ThrowIfNull(store);
 		ArgumentNullException.ThrowIfNull(report);
 		return RunExclusiveAsync(report, async backend => {
-			report("updating", "waiting for the workspace to go quiet");
+			report("updating", DrainWaitDetail);
 			await DrainUntilStoppedAsync(backend, report, ct).ConfigureAwait(false);
 
 			report("updating", "restarting the worker");
@@ -113,10 +116,10 @@ public sealed partial class BackendManager {
 		WorkspaceBackend backend,
 		Action<string, string?> report,
 		CancellationToken ct) {
-		using var deadline = HealthDeadline(ct);
+		using var deadline = Deadline(ControlRequestDeadline, ct);
 		try {
 			using var response = await _http.PostAsync(
-				ControlUrl(backend, "drain"),
+				ControlUrl(backend, _options.ManualRestart ? "drain/manual" : "drain"),
 				content: null,
 				deadline.Token).ConfigureAwait(false);
 			if (response.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable) {
@@ -129,7 +132,7 @@ public sealed partial class BackendManager {
 				return false;
 			}
 
-			report("updating", "waiting for the workspace to go quiet");
+			report("updating", DrainWaitDetail);
 			return true;
 		} catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or OperationCanceledException) {
 			report("updating", $"worker not answering the drain request yet: {ex.Message}");
@@ -231,7 +234,7 @@ public sealed partial class BackendManager {
 	}
 
 	internal async Task<WorkerStatusProbe> ProbeStatusAsync(WorkspaceBackend backend, CancellationToken ct) {
-		using var deadline = HealthDeadline(ct);
+		using var deadline = Deadline(ControlRequestDeadline, ct);
 		try {
 			using var response = await _http.GetAsync(ControlUrl(backend, "status"), deadline.Token).ConfigureAwait(false);
 			if (!response.IsSuccessStatusCode) {

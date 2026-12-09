@@ -19,16 +19,23 @@ import { cardFocusContext, namedCard, type OwnedCard, setCardCollapsed } from ".
 import { copyActiveAgentCodeBlock } from "./agent/agent-code-copy";
 import { ownedTarget } from "./agent/agent-command-owner";
 import { toggleActiveAgentMermaid } from "./agent/agent-mermaid";
+import { agentScripts, scriptsArmed } from "./agent/agent-scripts-store";
+import { registerTableCommands } from "./agent/agent-table-commands";
 import { BackgroundStopPrompt } from "./agent/BackgroundStopPrompt";
 import { confirmStopBackgroundWork } from "./agent/background-guard";
 import { backgroundItemToOpen, backgroundTab } from "./agent/background-tab";
 import { liveCard } from "./agent/card-tab";
+import { findingTarget } from "./agent/finding-target";
 import {
   type AgentPaneModel,
   agentAuthenticationTerminalActive,
   agentPaneModel,
 } from "./agent/pane-store";
+import { registerScriptCommands } from "./agent/script-commands";
+import { scriptPicker } from "./agent/script-picker";
+import { viewAgentImage } from "./agent/view-agent-image";
 import { WorkflowRunStatus } from "./agent/WorkflowRunStatus";
+import { walkthroughFocusContext } from "./agent/walkthrough/walkthrough-page";
 import {
   activeBackendId,
   activeBackendOffline,
@@ -40,7 +47,6 @@ import {
   clientSession,
   connectedBackends,
   hostConnection,
-  invokeSessionCommandOnBackend,
   isBrowserHostedShell,
   isSelected,
   LOCAL_BACKEND_ID,
@@ -55,6 +61,7 @@ import { AcpRegistryModal } from "./chrome/AcpRegistryModal";
 import { ChoicePicker } from "./chrome/ChoicePicker";
 import { ContextMenu, type ContextMenuEntry, type ContextMenuState } from "./chrome/ContextMenu";
 import { CredentialPrompt } from "./chrome/CredentialPrompt";
+import { confirm, confirmationRequest, settleConfirmation } from "./chrome/confirmation";
 import { DeleteSessionDialog, type DeleteSessionState } from "./chrome/DeleteSessionDialog";
 import { DiffAgainstPrompt } from "./chrome/DiffAgainstPrompt";
 import { DeferredFocus } from "./chrome/deferred-focus";
@@ -84,7 +91,7 @@ import { RegisterAgentModal } from "./chrome/RegisterAgentModal";
 import { RemoteAgentsPanel } from "./chrome/RemoteAgentsPanel";
 import { ResizeFrame } from "./chrome/ResizeFrame";
 import { lastLocation, panelPinned, setLastLocation } from "./chrome/rail-state";
-import { agentBackendId, removeAgent } from "./chrome/remote-agents";
+import { addAgent, agentBackendId, agentFromArgs, removeAgent } from "./chrome/remote-agents";
 import { SessionPanel } from "./chrome/SessionPanel";
 import { SessionReloadBar } from "./chrome/SessionReloadBar";
 import {
@@ -108,6 +115,7 @@ import {
 import { panelOrder } from "./chrome/session-summary";
 import { TitleBar } from "./chrome/TitleBar";
 import { UpdateOverlay } from "./chrome/UpdateOverlay";
+import { UpdateRestartPrompt } from "./chrome/UpdateRestartPrompt";
 import { UrlPrompt } from "./chrome/UrlPrompt";
 import {
   backendBuildMismatch,
@@ -115,6 +123,7 @@ import {
   updateStateOf,
 } from "./chrome/update-store";
 import { hostWindowFocused, windowChrome, windowMaximized } from "./chrome/window-state";
+import { registerWindowZoomCommands } from "./chrome/window-zoom";
 import { installClipboardTrimming } from "./clipboard";
 import { evaluateWhen, hasTextSelection, paneFocusContext, setContext } from "./commands/context";
 import { installDoubleShift } from "./commands/double-shift";
@@ -134,6 +143,7 @@ import {
   runCommandWithFeedback,
 } from "./commands/registry";
 import { selectedText, trackDocumentSelection } from "./commands/selection";
+import { invokeHostSessionCommand } from "./commands/session-recovery";
 import { CommandIds, type CommandResult } from "./commands/types";
 import { BlamePopover } from "./editor/BlamePopover";
 import { blameTarget } from "./editor/blame-store";
@@ -177,7 +187,7 @@ import { tabCommandBindings } from "./editor/tab-command-bindings";
 import { cardTabPath, isFileTab, tabKind } from "./editor/tab-entry";
 
 import { currentEditorOptions, onEditorOptionsChanged } from "./editor-options";
-import { revealFileIn } from "./files/reveal";
+import { type FileAnchor, revealFileIn } from "./files/reveal";
 import { fileIndexFor } from "./files/session-file-index";
 import { directoryListingsFor } from "./files/session-files";
 import { GettingStartedModal } from "./getting-started/GettingStarted";
@@ -192,21 +202,22 @@ import { ToolPanel } from "./layout/ToolPanel";
 import { createToolPanels } from "./layout/tool-panels";
 import { isTool, type LayoutNode } from "./layout/types";
 import { requireSessionAddress } from "./messaging/message-envelope";
-import type { MobileSurface, MobileSwipeDirection } from "./mobile/MobileSurfaceBar";
+import type { MobileSurface } from "./mobile/MobileSurfaceBar";
 import { MobileWorkspace } from "./mobile/MobileWorkspace";
 import { createMobileBackSwipe } from "./mobile/mobile-back-swipe";
 import { createMobileCommandPull } from "./mobile/mobile-command-pull";
 import { createMobileHistory, type MobilePreview } from "./mobile/mobile-history";
 import { createMobileVisualViewportStyle } from "./mobile/mobile-visual-viewport";
 import { createSessionsOpening } from "./mobile/sessions-opening";
+import type { SwipeSide } from "./mobile/sideways-drag";
 import { useCompactMode } from "./mobile/useCompactMode";
+import { reducedMotion } from "./motion";
 // Session-attention intake (sounds + OS notifications): module-load side effect, like the session store.
 import "./notifications/attention";
 import "./notifications/intake";
 import "./notifications/startup-tip";
 import { installComposerClipboardCommand } from "./agent/composer-clipboard";
-import { requestOverview } from "./editor/review/overview/overview-request";
-import { setNotifySink } from "./notify/notify";
+import { sessionRestoreKey, setNotifySink } from "./notify/notify";
 import { Suggestions } from "./notify/Suggestions";
 import { createToasts, Toasts } from "./notify/Toasts";
 import { dismissSplash } from "./splash";
@@ -236,12 +247,11 @@ const NATIVE_SHELL = ["win", "mac", "linux"].includes(SHELL?.platform ?? "");
 setContext("nativeShell", NATIVE_SHELL);
 
 const AGENT_PANE_KIND = "terminal:claude";
-const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 // Maps a terminal-backed pane kind ("terminal:claude" / "terminal:shell") to its pane id.
 const paneOf = (kind: string): TermSession => (kind === AGENT_PANE_KIND ? "claude" : "shell");
 
 interface MobileTransition {
-  direction: MobileSwipeDirection;
+  direction: SwipeSide;
   gesture: "back" | "bar";
   move: MobilePreview;
   phase: "tracking" | "canceling" | "committing";
@@ -324,7 +334,7 @@ export default function App(): JSX.Element {
   });
   const previewMobileSurface = (
     target: MobileSurface,
-    direction: MobileSwipeDirection,
+    direction: SwipeSide,
     progress: number,
   ): void => {
     const transition = mobileTransition();
@@ -386,7 +396,7 @@ export default function App(): JSX.Element {
     if (!commit) {
       transition.move.cancel();
     }
-    if (REDUCED_MOTION || transition.progress === progress) {
+    if (reducedMotion() || transition.progress === progress) {
       if (commit) {
         transition.move.commit();
       }
@@ -585,7 +595,8 @@ export default function App(): JSX.Element {
       ? null
       : backendBuildMismatch(activeBackendId()),
   );
-  const [registerAgentOpen, setRegisterAgentOpen] = createSignal(false);
+  // The Add Remote Agent form, and whether cancelling it returns to the Sessions dialog it was opened from.
+  const [registerAgent, setRegisterAgent] = createSignal<{ fromSessions: boolean } | null>(null);
   const [acpRegistryOpen, setAcpRegistryOpen] = createSignal(false);
   const [acpRegistryBackendId, setAcpRegistryBackendId] = createSignal(LOCAL_BACKEND_ID);
   // The cloud panel's anchor (computed from the cloud button's rect) when open, else null.
@@ -617,6 +628,18 @@ export default function App(): JSX.Element {
     setAcpRegistryBackendId(backendId);
     setAcpRegistryOpen(true);
   };
+  const openRegisterAgent = (): void => {
+    setRegisterAgent({ fromSessions: sessionsModalActive() });
+    closeSessions();
+    setRemotePanelAnchor(null);
+  };
+  const closeRegisterAgent = (): void => {
+    const form = registerAgent();
+    setRegisterAgent(null);
+    if (form?.fromSessions) {
+      openSessions();
+    }
+  };
   const sessionsModalActive = (): boolean => !compact() && sessionsModalOpen();
   createEffect(() => {
     if (compact()) {
@@ -644,19 +667,6 @@ export default function App(): JSX.Element {
   setNotifySink(addToast, dismissKeyed);
   // Now that toasts render, surface "updated to build N" if this page load followed an update reload.
   surfacePostUpdateNotice();
-  // A pending "discard unsaved scratch?" confirm: the names + the resolver the dialog settles. Every tab
-  // close routes through this guard (confirmDiscard below).
-  const [confirmReq, setConfirmReq] = createSignal<{
-    title: string;
-    body: string;
-    confirmLabel: string;
-    resolve: (ok: boolean) => void;
-  } | null>(null);
-  const confirm = (options: {
-    title: string;
-    body: string;
-    confirmLabel: string;
-  }): Promise<boolean> => new Promise<boolean>((resolve) => setConfirmReq({ ...options, resolve }));
   const confirmDiscard = (names: string[]): Promise<boolean> =>
     confirm({
       title: names.length > 1 ? "Discard unsaved files?" : "Discard unsaved file?",
@@ -666,13 +676,6 @@ export default function App(): JSX.Element {
           : `"${names[0]}" has unsaved changes and isn't saved to a file yet. Discard it?`,
       confirmLabel: "Discard",
     });
-  const settleConfirm = (ok: boolean): void => {
-    const req = confirmReq();
-    if (req !== null) {
-      setConfirmReq(null);
-      req.resolve(ok);
-    }
-  };
   // A pending in-app "Save as" prompt for a scratch buffer (browser-served host, no native dialog): the
   // suggested name + the resolver the dialog settles with the chosen name (null on cancel).
   const [scratchNameReq, setScratchNameReq] = createSignal<{
@@ -706,14 +709,15 @@ export default function App(): JSX.Element {
   const selectedFileIndex = () => fileIndexFor(selectedSession());
   const indexRoot = (): string | null => selectedFileIndex().root;
   const openTabs = () => openTabsFor(selectedSession());
-  const revealSelectedFile = (path: string, line: number | undefined): void =>
-    revealFileIn(selectedSession(), path, line, false);
+  const revealSelectedFile = (path: string, anchor: FileAnchor): void =>
+    revealFileIn(selectedSession(), path, anchor, false);
   const [browserFilterRequest, setBrowserFilterRequest] = createSignal<{
     session: ClientSession;
   } | null>(null);
 
   // The Monaco editor + all diff/review orchestration; App feeds it host messages and commands.
   const editor = createEditorController({
+    captureFocus: (session) => deferredFocus.capture(session),
     onEditorContextMenu: (connection, x, y) => editorCommands.openMenu(connection, x, y),
     onSaveError: (message) => addToast("error", message),
     onOpenError: (message) => addToast("warn", message),
@@ -743,6 +747,8 @@ export default function App(): JSX.Element {
     setContext("navigationBackAvailable", session !== null && editor.nav.canBack(session));
     setContext("navigationForwardAvailable", session !== null && editor.nav.canForward(session));
     setContext("reviewAvailable", editor.parkedReviewCount() > 0);
+    setContext("scriptsArmed", scriptsArmed(session));
+    setContext("scriptsListed", agentScripts(session).length > 0);
   });
   // Find-in-files results open through the editor controller (preview tab, cursor on the match's column).
   setSearchOpener((session, match, focus) =>
@@ -948,6 +954,7 @@ export default function App(): JSX.Element {
       branch?: string;
       base: "source" | "main";
       existing: boolean;
+      folder?: boolean;
       prompt?: string;
       attachments?: { id: string; mime: string; dataB64: string }[];
       workflow?: string;
@@ -960,6 +967,7 @@ export default function App(): JSX.Element {
       source: args.base === "source" && !args.existing ? source?.address : undefined,
     })
       .then((result) => {
+        if (result.cancelled) return false;
         if (!result.ok) {
           throw new Error(result.error ?? "The session could not be created.");
         }
@@ -997,18 +1005,12 @@ export default function App(): JSX.Element {
           throw new Error(result.error ?? "The pull request could not be opened.");
         }
         const opened = await applySessionActivation(backendId, result, commit);
-        if (opened !== null) showOverview(opened);
+        if (opened !== null) editor.showReviewOverview(opened);
       })
       .then(() => dismissKeyed(toastKey))
       .catch((error: unknown) =>
         addToast("warn", error instanceof Error ? error.message : String(error), toastKey),
       );
-  };
-
-  // A new review opens on the session overview.
-  const showOverview = (session: ClientSession): void => {
-    requestOverview(session);
-    editor.openReview(session, undefined, undefined);
   };
 
   // A new review's overview shows only if the user stayed on the same file and isn't choosing something in the
@@ -1033,7 +1035,8 @@ export default function App(): JSX.Element {
           !evaluateWhen("!omnibarOpen && !modalOpen")
         )
           return;
-        if (outcome === "opened") showOverview(session);
+        // A new review opens on the session overview.
+        if (outcome === "opened") editor.showReviewOverview(session);
         else editor.openReview(session, undefined, undefined);
       })
       .catch((error: unknown) =>
@@ -1052,6 +1055,7 @@ export default function App(): JSX.Element {
       );
       return Promise.resolve(false);
     }
+    const toastKey = sessionRestoreKey(session.backendId, session.id);
     const commit = beginClientSelection();
     const endSelection = beginSessionSelection(session.backendId, session.id);
     const leaving = selectedSession();
@@ -1061,13 +1065,10 @@ export default function App(): JSX.Element {
       .then(async () => {
         let target = clientSession(session.backendId, session.id);
         if (target === undefined) {
-          const loaded = await invokeSessionCommandOnBackend(
-            session.backendId,
-            CommandIds.loadSession,
-            {
-              id: session.id,
-            },
-          );
+          const loaded = await invokeHostSessionCommand(session.backendId, CommandIds.loadSession, {
+            id: session.id,
+          });
+          if (loaded.cancelled) return null;
           if (!loaded.ok) {
             throw new Error(loaded.error ?? `Couldn't load ${session.label}.`);
           }
@@ -1077,11 +1078,13 @@ export default function App(): JSX.Element {
         return target;
       })
       .then((activated) => {
+        if (activated === null) return false;
+        dismissKeyed(toastKey);
         presentSession(activated, false);
         return true;
       })
       .catch((error: unknown) => {
-        addToast("error", error instanceof Error ? error.message : String(error));
+        addToast("error", error instanceof Error ? error.message : String(error), toastKey);
         return false;
       })
       .finally(endSelection);
@@ -1407,7 +1410,7 @@ export default function App(): JSX.Element {
               <span class="pane-label">
                 {authenticationTerminalActive() ? "Agent sign in" : "Claude Code"}
               </span>
-              <WorkflowRunStatus session={selectedSession()} />
+              <WorkflowRunStatus session={selectedSession()} interactive={false} />
               {paneHeadEnd(kind)}
             </div>
             <div class="pane-body">
@@ -1598,8 +1601,10 @@ export default function App(): JSX.Element {
           }),
         session
           .feature("view")
-          .on<{ query: string; line: number | null }>("focusOmnibar", ({ query, line }) =>
-            focusOmnibarFileSearch(query, line ?? undefined),
+          .on<{ query: string; line: number | null; fragment: string | null }>(
+            "focusOmnibar",
+            ({ query, line, fragment }) =>
+              focusOmnibarFileSearch(query, fragment ?? line ?? undefined),
           ),
       ];
       return () => {
@@ -1620,6 +1625,7 @@ export default function App(): JSX.Element {
     // Commands: register the web-side handlers, then install the capture-phase keybinding resolver. Core
     // commands route to the host. See docs/specs/commands.md.
     const offCommands = [
+      ...registerTableCommands(),
       // Returns false when there's no pane at that number, so an unbound Ctrl+digit falls through to the
       // focused xterm/Monaco.
       registerCommand(CommandIds.focusPaneByIndex, (args) => {
@@ -1649,13 +1655,48 @@ export default function App(): JSX.Element {
           return true;
         }
         const collapsed = (args as { collapsed?: unknown }).collapsed;
-        if (named.kind !== "aside" && named.kind !== "dashboard")
-          throw new Error("Only a BTW or a dashboard card collapses.");
+        if (named.kind !== "aside" && named.kind !== "dashboard" && named.kind !== "walkthrough")
+          throw new Error("Only a BTW, dashboard or walkthrough card collapses.");
         if (typeof collapsed !== "boolean")
           throw new Error("Say whether to collapse the card: collapsed true or false.");
         setCardCollapsed(liveCard(context.session, named), named, collapsed);
         return true;
       }),
+      ...(
+        [
+          [CommandIds.nextWalkthroughStop, 1],
+          [CommandIds.previousWalkthroughStop, -1],
+        ] as const
+      ).map(([id, delta]) =>
+        registerCommand(id, () => {
+          const step = ownedTarget<(delta: number) => void>(walkthroughFocusContext);
+          step?.(delta);
+          return step !== undefined;
+        }),
+      ),
+      ...([CommandIds.stopAgentAside, CommandIds.retryWalkthrough] as const).map((id) =>
+        registerCommand(id, (args, context) => {
+          const named = (args as { conversationId?: unknown } | undefined)?.conversationId;
+          const owned = named === undefined ? ownedTarget<OwnedCard>(cardFocusContext) : undefined;
+          const conversationId =
+            typeof named === "string"
+              ? named
+              : owned?.card.kind === "aside"
+                ? owned.card.conversationId
+                : undefined;
+          if (conversationId === undefined) return false;
+          const session = liveCard(owned?.session ?? context.session, {
+            kind: "aside",
+            conversationId,
+          });
+          session
+            .feature("agent")
+            .publish(id === CommandIds.stopAgentAside ? "stopAside" : "retryWalkthrough", {
+              conversationId,
+            });
+          return true;
+        }),
+      ),
       registerCommand(CommandIds.openAgentCard, (args, context) => {
         const named = namedCard(args);
         const owned = named === null ? ownedTarget<OwnedCard>(cardFocusContext) : undefined;
@@ -1671,6 +1712,52 @@ export default function App(): JSX.Element {
         );
         return true;
       }),
+      registerCapturedCommand(
+        CommandIds.commentAgentFinding,
+        ({ session }) => findingTarget(session)?.comment ?? (() => false),
+      ),
+      ...(
+        [
+          [CommandIds.previousAgentFinding, -1],
+          [CommandIds.nextAgentFinding, 1],
+        ] as const
+      ).map(([id, direction]) =>
+        registerCommand(id, (_args, { session }) =>
+          session === null
+            ? false
+            : (findingTarget(session)?.step(direction) ??
+              agentPaneModel(session)?.findingNavigation.step(direction) ??
+              false),
+        ),
+      ),
+      registerCommand(
+        CommandIds.playAgentFinding,
+        (_args, { session }) => findingTarget(session)?.play() ?? false,
+      ),
+      registerCommand(
+        CommandIds.focusAgentFinding,
+        (_args, { session }) =>
+          (session !== null && agentPaneModel(session)?.findingNavigation.focus()) || false,
+      ),
+      registerCommand(CommandIds.showAgentFinding, (args, context) => {
+        const model = context.session === null ? null : agentPaneModel(context.session);
+        const entry = model?.findings().get(String((args as { id?: unknown } | undefined)?.id));
+        if (context.session === null || model == null || entry === undefined) return false;
+        // The pane first, so the row is revealed where it can be measured.
+        if ((fullscreenPane() ?? AGENT_PANE_KIND) !== AGENT_PANE_KIND || compact()) {
+          focusPane(AGENT_PANE_KIND);
+        }
+        model.findingNavigation.show(entry.id);
+        return true;
+      }),
+      registerCommand(CommandIds.revealWorkflowStage, (args, context) => {
+        const model = context.session === null ? null : agentPaneModel(context.session);
+        if (model == null) throw new Error("Select a session to show its workflow stage.");
+        if ((fullscreenPane() ?? AGENT_PANE_KIND) !== AGENT_PANE_KIND || compact()) {
+          focusPane(AGENT_PANE_KIND);
+        }
+        return model.revealStage(String((args as { visit?: unknown } | undefined)?.visit));
+      }),
       registerCommand(CommandIds.openBackgroundItem, (args, context) => {
         if (context.session === null)
           throw new Error("Select a session to open its background work.");
@@ -1680,7 +1767,12 @@ export default function App(): JSX.Element {
         );
         editor.openAgentTab(context.session, kind, path, "navigation");
       }),
+      registerScriptCommands(
+        (session, path) => editor.openAgentTab(session, "script", path, "navigation"),
+        (session, path) => editor.openFile(session, path, undefined),
+      ),
       registerCommand(CommandIds.toggleAgentToolOutput, toggleAgentToolOutput),
+      registerCommand(CommandIds.viewAgentImage, (_args, { session }) => viewAgentImage(session)),
       registerCommand(CommandIds.toggleAgentMermaidPreview, () => toggleActiveAgentMermaid()),
       registerCommand(CommandIds.copyAgentCodeBlock, () => copyActiveAgentCodeBlock()),
       registerCommand(CommandIds.toggleFileBrowser, () => toggleBrowser()),
@@ -1803,6 +1895,7 @@ export default function App(): JSX.Element {
         runMediaAction(session, "toggleFullscreen"),
       ),
       // Workspace/window menu commands always target the page-serving host, even while a remote session is active.
+      ...registerWindowZoomCommands(),
       registerCommand(CommandIds.openFolder, () =>
         NATIVE_SHELL ? publishMenuAction("open-folder") : false,
       ),
@@ -1929,8 +2022,16 @@ export default function App(): JSX.Element {
       // worktree. The raw delete (weavie.session.delete) is the programmatic/MCP path.
       registerCommand(CommandIds.deleteSessionPrompt, promptDeleteSession),
       registerCommand(CommandIds.reloadSessionPrompt, promptReloadSession),
-      // Disconnect a remote agent (rail right-click): close its bridge + forget it (the registry is
-      // client-side). Declines a missing/blank name.
+      // Add a remote agent: an agent names it in the arguments, the palette and menus open the form.
+      registerCommand(CommandIds.connectRemoteAgent, async (args) => {
+        const agent = agentFromArgs(args);
+        if (agent === null) {
+          openRegisterAgent();
+        } else {
+          await addAgent(agent);
+        }
+      }),
+      // Disconnect a remote agent: close its bridge and forget it. Declines a missing or blank name.
       registerCommand(CommandIds.disconnectRemoteAgent, (args) => {
         const name = (args as { agent?: unknown } | undefined)?.agent;
         if (typeof name !== "string" || name.length === 0) {
@@ -2048,7 +2149,7 @@ export default function App(): JSX.Element {
               index={selectedFileIndex()}
               root={indexRoot()}
               currentFile={currentFile()}
-              onOpenFile={(path, line) => revealSelectedFile(path, line)}
+              onOpenFile={revealSelectedFile}
               symbols={editor.symbols}
             />
             <Show when={chrome().resizeHandles}>
@@ -2074,7 +2175,7 @@ export default function App(): JSX.Element {
         <MobileWorkspace
           surface={mobileSurface()}
           compact={compact()}
-          modalOpen={sessionsModalActive()}
+          modalOpen={sessionsModalActive() && confirmationRequest() === null}
           inboxActive={inboxActive()}
           sessions={sessions()}
           inboxOpening={inboxOpening()}
@@ -2091,6 +2192,7 @@ export default function App(): JSX.Element {
                 branch: seed.branch,
                 base: seed.base,
                 existing: seed.existing,
+                folder: seed.folder,
                 prompt: seed.prompt,
                 attachments: seed.attachments,
                 ...(seed.workflow === null ? {} : { workflow: seed.workflow, roles: seed.roles }),
@@ -2114,10 +2216,7 @@ export default function App(): JSX.Element {
             fullscreen: desktopFullscreen(),
           }}
           style={fullscreenColumn.style()}
-          on:touchstart={mobileBackSwipe.onTouchStart}
-          on:touchmove={{ handleEvent: mobileBackSwipe.onTouchMove, passive: false }}
-          on:touchend={mobileBackSwipe.onTouchEnd}
-          on:touchcancel={mobileBackSwipe.onTouchCancel}
+          on:touchstart={mobileBackSwipe.touchstart}
         >
           <LayoutView
             root={displayRoot()}
@@ -2191,7 +2290,7 @@ export default function App(): JSX.Element {
                 `Opening PR #${target.number}…`,
                 openPrToastKey(session, target.number),
               );
-              // The host resolves the PR's branch refs by number, then checks it out in that session's repo.
+              // The host resolves the PR's branch refs by number, then checks it out in the repo the reference names.
               openPullRequestIn(session, target);
             }}
             onCancel={openPrPrompt.close}
@@ -2218,6 +2317,15 @@ export default function App(): JSX.Element {
           />
         )}
       </Show>
+      <Show when={scriptPicker()}>
+        {(picker) => (
+          <ChoicePicker
+            picker={picker()}
+            onPick={(id) => picker().settle(id)}
+            onClose={() => picker().settle(null)}
+          />
+        )}
+      </Show>
       <Show when={choicePickerOf(selectedSession())}>
         {(picker) => (
           <ChoicePicker
@@ -2227,11 +2335,11 @@ export default function App(): JSX.Element {
           />
         )}
       </Show>
-      <Show when={registerAgentOpen()}>
+      <Show when={registerAgent()}>
         <RegisterAgentModal
-          onClose={() => setRegisterAgentOpen(false)}
+          onClose={closeRegisterAgent}
           onAdded={(name) => {
-            setRegisterAgentOpen(false);
+            setRegisterAgent(null);
             // Preselect the just-added agent as the next prompt's location (it connected before onAdded fired).
             setLastLocation(agentBackendId(name));
             openSessions();
@@ -2250,10 +2358,7 @@ export default function App(): JSX.Element {
             agents={remoteAgentRows()}
             anchor={anchor()}
             onDisconnect={(name) => removeAgent(name)}
-            onAddRemote={() => {
-              setRemotePanelAnchor(null);
-              setRegisterAgentOpen(true);
-            }}
+            onAddRemote={openRegisterAgent}
             onClose={() => setRemotePanelAnchor(null)}
           />
         )}
@@ -2277,15 +2382,16 @@ export default function App(): JSX.Element {
       <Show when={contextMenu()}>
         {(m) => <ContextMenu menu={m()} onClose={() => setContextMenu(null)} />}
       </Show>
-      <Show when={confirmReq()}>
+      <Show when={confirmationRequest()} keyed>
         {(req) => (
           <ConfirmDialog
-            title={req().title}
-            body={req().body}
-            confirmLabel={req().confirmLabel}
+            title={req.title}
+            body={req.body}
+            confirmLabel={req.confirmLabel}
             cancelLabel="Cancel"
-            onConfirm={() => settleConfirm(true)}
-            onCancel={() => settleConfirm(false)}
+            destructive={req.destructive === true}
+            onConfirm={() => settleConfirmation(true)}
+            onCancel={() => settleConfirmation(false)}
           />
         )}
       </Show>
@@ -2322,6 +2428,7 @@ export default function App(): JSX.Element {
       <FixPrompt />
       <RecreateSessionPrompt />
       <BackgroundStopPrompt />
+      <UpdateRestartPrompt />
       <Show when={deleteReq()}>
         {(req) => (
           <DeleteSessionDialog

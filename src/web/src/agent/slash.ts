@@ -2,11 +2,16 @@ import type { AgentControlState, AgentSlashEntry } from "../bridge";
 import { type CommandUsage, rankCommands } from "../commands/ranking";
 import { CommandIds } from "../commands/types";
 
+export function isAsideCommand(
+  id: string | null | undefined,
+): id is typeof CommandIds.askAgentAside | typeof CommandIds.askAgentFreshAside {
+  return id === CommandIds.askAgentAside || id === CommandIds.askAgentFreshAside;
+}
+
 /** The command input and entries at the selected conversation destination. */
 export function slashCompletionScope(entries: readonly AgentSlashEntry[], draft: string) {
   const command = weavieCommandForDraft(entries, draft);
-  const prefix =
-    command?.commandId === CommandIds.askAgentAside ? (/^\s*\/\S+\s+/.exec(draft)?.[0] ?? "") : "";
+  const prefix = isAsideCommand(command?.commandId) ? (/^\s*\/\S+\s+/.exec(draft)?.[0] ?? "") : "";
   return {
     prefix,
     draft: draft.slice(prefix.length),
@@ -115,7 +120,7 @@ export function classifyAgentDraft(state: AgentControlState, draft: string): Age
 /** Resolves the submitted input after an optional side-conversation destination. */
 export function classifyAgentSubmission(state: AgentControlState, draft: string): AgentDraft {
   const action = classifyAgentDraft(state, draft);
-  return action.kind === "command" && action.entry.commandId === CommandIds.askAgentAside
+  return action.kind === "command" && isAsideCommand(action.entry.commandId)
     ? classifyAgentDraft(state, weavieCommandInput(action.entry, draft) ?? "")
     : action;
 }

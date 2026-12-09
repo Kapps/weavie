@@ -12,7 +12,8 @@ export function AgentCardReplyBox(props: {
   hint: string;
   /** The Reply button's tooltip: its command and shortcut where it has one. */
   replyTitle: string;
-  disabled: boolean;
+  /** Icon actions beside the Reply button. */
+  beside: JSX.Element;
 }): JSX.Element {
   // Read where it is used: its host hands over a new one when the transcript reloads.
   const composer = () => props.composer;
@@ -25,18 +26,20 @@ export function AgentCardReplyBox(props: {
     <Show
       when={composer().state().replyOpen}
       fallback={
-        <button
-          type="button"
-          class="agent-aside-reply-button ui-button"
-          disabled={props.disabled}
-          title={props.replyTitle}
-          onClick={() => {
-            setOpenedHere(true);
-            composer().setOpen(true);
-          }}
-        >
-          Reply
-        </button>
+        <div class="agent-aside-reply-row">
+          <button
+            type="button"
+            class="ui-button"
+            title={props.replyTitle}
+            onClick={() => {
+              setOpenedHere(true);
+              composer().setOpen(true);
+            }}
+          >
+            Reply
+          </button>
+          {props.beside}
+        </div>
       }
     >
       <AgentCardReply

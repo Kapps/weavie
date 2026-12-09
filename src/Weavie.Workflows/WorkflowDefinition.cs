@@ -19,6 +19,9 @@ public sealed record WorkflowDefinition {
 	/// <summary>The root list of stages, in file order.</summary>
 	public required IReadOnlyList<WorkflowStage> Stages { get; init; }
 
+	/// <summary>The prompt asking for the closing summary once the run finishes, or <see langword="null"/> when it asks for none.</summary>
+	public required WorkflowTemplate? Summary { get; init; }
+
 	/// <summary>The exact file text this definition was read from.</summary>
 	public required string SourceText { get; init; }
 
@@ -28,6 +31,7 @@ public sealed record WorkflowDefinition {
 	/// <summary>Whether any stage's work or question reads <c>{{run.prompt}}</c>.</summary>
 	public bool UsesPrompt => All
 		.SelectMany(stage => new[] { stage.Run?.Prompt, stage.Run?.Args, stage.If?.Ask, (stage.Then as WorkflowThen.Decide)?.Question.Ask })
+		.Append(Summary)
 		.Any(template => template?.References.Any(reference => reference.IsPrompt) == true);
 
 	/// <summary>The roles steps ask for, in first-use order.</summary>
@@ -72,6 +76,28 @@ public sealed record WorkflowDefinition {
 			: stage.Context != WorkflowContext.Continue ? stage
 			: Parent(stage) is { } parent ? Opener(parent)
 			: null;
+	}
+
+	/// <summary>
+	/// Whether entering <paramref name="target"/>, a sibling of <paramref name="stage"/> or done, leads back to that
+	/// stage before any other decision is answered.
+	/// </summary>
+	public bool LeadsBack(WorkflowStage stage, string target) {
+		ArgumentNullException.ThrowIfNull(stage);
+		var list = List(stage);
+		var seen = new HashSet<string>(StringComparer.Ordinal);
+		var pending = new Stack<string>([target]);
+		while (pending.TryPop(out string? id)) {
+			if (id == stage.Id) return true;
+			int at = list.Index().FirstOrDefault(entry => entry.Item.Id == id, (Index: -1, Item: stage)).Index;
+			if (at < 0 || !seen.Add(id)) continue;
+
+			string following = at + 1 < list.Count ? list[at + 1].Id : WorkflowSchema.Done;
+			// A stage skipped by its `if` moves to the following sibling whatever its `then` says.
+			if (list[at].Then is WorkflowThen.Sequential || list[at].If is not null) pending.Push(following);
+			if (list[at].Then is WorkflowThen.Goto fixedTarget) pending.Push(fixedTarget.Target);
+		}
+		return false;
 	}
 
 	private IReadOnlyDictionary<string, (WorkflowStage Stage, WorkflowStage? Parent)> Index => field ??= BuildIndex();

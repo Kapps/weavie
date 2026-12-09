@@ -31,6 +31,8 @@ export interface NewSessionSeed {
   branch: string;
   base: "source" | "main";
   existing: boolean;
+  /** Opens the repo's own folder, not a worktree; the branch is unused. */
+  folder: boolean;
   prompt: string;
   attachments: NewSessionSeedAttachment[];
   /** The workflow the session starts in, which takes the prompt and attachments; null for none. */
@@ -88,18 +90,20 @@ export function NewSessionComposer(props: {
     if (props.busy || images.some((attachment) => attachment.status !== "ready")) {
       return;
     }
-    // The workflow is the one on screen at the press: a suggestion landing during the branch wait is not it.
-    const start = workflowActions?.capture() ?? { workflow: null, roles: {} };
     if (
       await props.onStart(async () => {
-        // Starting is the last word on the prompt, so it names the branch now if nothing has landed yet.
-        const branch = (await branchActions?.resolve()) ?? "";
-        return branch.length === 0
+        // Starting is the last word on the prompt, so it names the branch and picks the workflow now if neither has landed.
+        const [branch, start] = await Promise.all([
+          branchActions?.resolve() ?? "",
+          workflowActions?.resolve() ?? { workflow: null, roles: {} },
+        ]);
+        return branch.length === 0 || start === null
           ? null
           : {
               branch,
               base: props.base,
               existing: false,
+              folder: false,
               prompt: text,
               attachments: images.map(({ id, mime, dataB64 }) => ({ id, mime, dataB64 })),
               workflow: start.workflow,

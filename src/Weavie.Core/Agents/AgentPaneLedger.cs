@@ -28,6 +28,10 @@ public sealed class AgentPaneLedger {
 		return ledger;
 	}
 
+	/// <summary>Whether the transcript records delivery of this client submission.</summary>
+	public bool HasSubmission(string id) => _messages.Exists(row =>
+		row.ItemId == id && row.Type is "user-message" or "user-command" or "user-steer");
+
 	/// <summary>The number of rows.</summary>
 	public int Count => _messages.Count;
 
@@ -109,6 +113,11 @@ public sealed class AgentPaneLedger {
 			buffer.Text.Append(message.Text);
 			_revisions[deltaIndex] = ++Revision;
 			return new(_ordinals[deltaIndex], _revisions[deltaIndex], message);
+		}
+
+		// A workflow row keeps the place its first state took, and shows its latest.
+		if (message.Type is AgentWorkflowRail.RunRow or AgentWorkflowRail.VisitRow or AgentWorkflowRail.RunEndRow && _itemIndexes.TryGetValue(key, out int railIndex)) {
+			return Replace(railIndex, message);
 		}
 
 		if (message.Type is "item-completed" or "item-retracted") {

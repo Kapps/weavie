@@ -6,6 +6,7 @@ using Weavie.Core;
 using Weavie.Core.Agents;
 using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
+using Weavie.Core.Connectors;
 using Weavie.Core.Corrections;
 using Weavie.Core.Diagnostics;
 using Weavie.Core.Editor;
@@ -49,12 +50,12 @@ public sealed partial class HostCore : IAsyncDisposable {
 	private readonly SettingsStore _settings;
 	private readonly DeviceIdentity _device;
 	private readonly SettingsTools _settingsTools;
+	private readonly HomeDevice _homeDevice;
 	private readonly TimeSpan _operationDeadline;
 	private readonly CommandRegistry _commandRegistry;
 	private readonly CommandDispatcher _clientCommands;
 	private readonly SuggestionRegistry _suggestionRegistry;
 	private readonly KeybindingStore _keybindings;
-	private readonly ThemeOverridesStore _themeOverrides;
 	// App-global Claude-session-id map (keyed by cwd); each session resumes its own worktree's conversation.
 	private readonly AcpSessionStore _acpSessions;
 	private readonly AgentProviderRegistry _agentProviders;
@@ -64,6 +65,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 	private readonly AgentModelCatalog _agentModels;
 	private readonly WorkflowRoleStore _workflowRoles;
 	private readonly AgentConsultation _agentConsultation;
+	private readonly IConnectorCalls _connectors;
 	// App-global remote-agent registry; included in hello and re-pushed on change (the web owns the
 	// connections, this owns persistence — see remote-agents.ts).
 	private readonly RemoteAgentStore _remoteAgents;
@@ -188,14 +190,15 @@ public sealed partial class HostCore : IAsyncDisposable {
 			_ui.Post(_platform.ToggleWindow);
 			return Task.FromResult(CommandResult.Success("Toggled the Weavie window."));
 		});
-		ThemeCommands.RegisterHandlers(_clientCommands, _settings, services.ThemeOverrides, VsixPicker);
+		var themeTools = new ThemeTools(_settings, services.ThemeOverrides, _messages, _device.Name);
+		_homeDevice = new HomeDevice(_settingsTools, themeTools, services.Keybindings);
+		ThemeCommands.RegisterHandlers(_clientCommands, _settings, services.ThemeOverrides, themeTools, VsixPicker);
 		FontCommands.RegisterHandlers(_clientCommands, _settings);
 		GitBlameCommands.RegisterHandlers(_clientCommands, _settings);
 		ReviewItemCommands.RegisterHandlers(_clientCommands, _settings);
 		_clientCommands.RegisterHandler(CoreCommands.SpellSetLocale, (args, ct) => _spellLanguages.SetLocaleAsync(_settings, args, ct));
 		_suggestionRegistry = services.SuggestionRegistry;
 		_keybindings = services.Keybindings;
-		_themeOverrides = services.ThemeOverrides;
 		_acpSessions = services.AcpSessions;
 		_agentProviders = services.AgentProviders;
 		_acpAgents = services.AcpAgents;
@@ -204,6 +207,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_agentModels = services.AgentModels;
 		_workflowRoles = services.WorkflowRoles;
 		_agentConsultation = services.AgentConsultation;
+		_connectors = services.Connectors;
 		_remoteAgents = services.RemoteAgents;
 		_railState = services.RailState;
 		_searchState = services.SearchState;
@@ -230,7 +234,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_decisionHistory = new WorkflowDecisionHistory(new LocalFileSystem(), WeaviePaths.WorkspaceDecisionHistoryFile(Id));
 		_decisionHistory.Log += Log;
 		_decisionHistory.Changed += EvaluateSuggestions;
-		_sessionServices = CreateSessionServices();
+		_sessionServices = CreateSessionServices(services.ScriptProcess);
 		_http = new WorkspaceHttpServer(this, httpOptions, httpBridge, _fileRoutes);
 		_windowFeature = new WindowFeature(_messages.Host, _platform.Window);
 		WireHostMessages();
@@ -321,7 +325,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		// One git probe shared by the rail label and the worktree manager (was two redundant is-repo calls).
 		var (git, isRepo) = await ProbeGitAsync().ConfigureAwait(false);
 		LogStartup("Git probe finished");
-		_workspaceSessionLabel = await ResolveWorkspaceSessionLabelAsync(git, isRepo).ConfigureAwait(false);
+		_workspaceSessionLabel = await FolderLabelAsync(git, HomeFolder, isRepo).ConfigureAwait(false);
 		LogStartup("branch resolved");
 
 		// Reconcile checkouts first, then restore per-slot runtime/editor state and the home folder's session.
@@ -365,6 +369,9 @@ public sealed partial class HostCore : IAsyncDisposable {
 		typeof(HostCore).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
 		?? throw new InvalidOperationException("Weavie.Hosting has no AssemblyInformationalVersion — the build-stamp target did not run.");
 
+	/// <summary>Connects the initialized native workspace WebView to the device zoom setting on its UI thread.</summary>
+	public void AttachPageZoom(Web.IWebSurface surface) => _windowFeature.AttachPageZoom(surface, _settings, _ui);
+
 	/// <summary>Pushes the native window's current state for title-bar chrome and attention delivery.</summary>
 	public void PushWindowState(bool maximized, bool focused) => _windowFeature.PushState(maximized, focused);
 
@@ -390,9 +397,9 @@ public sealed partial class HostCore : IAsyncDisposable {
 				Interlocked.Exchange(ref _automaticInferenceOffered, 1);
 			}
 
-			if (change.Key is InferenceSettings.Enabled or InferenceSettings.AllowAutomatic
-				&& AutomaticInferenceEnabled()) {
-				ClearAutomaticInferenceOffer();
+			if (change.Key is InferenceSettings.Enabled or InferenceSettings.AllowAutomatic) {
+				_messages.Host.Feature("sessionCreation").Publish("workflowCatalogChanged", WireJson.Default.EmptyPayload, EmptyPayload.Value);
+				if (AutomaticInferenceEnabled()) ClearAutomaticInferenceOffer();
 			}
 
 			if (change.Key is CoreSettings.WorktreeSetupCommand or TestSettings.Profile

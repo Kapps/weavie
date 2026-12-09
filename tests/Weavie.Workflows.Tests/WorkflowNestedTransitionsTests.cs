@@ -65,13 +65,12 @@ public sealed class WorkflowNestedTransitionsTests {
 	private static WorkflowRun Decide(WorkflowRun run, string choice) =>
 		Machine.Resolve(run, new WorkflowDecisionResult.Answered(choice, 1), 0.8).Run;
 
-	// Runs one group entry from plan to an accepted pr: one task per item, a review that fixes once, then hits its limit.
+	// Runs one group entry from plan to an accepted pr: one task per item, and a review that fixes once, then is clean.
 	private static WorkflowRun Group(WorkflowRun run, string url, params string[] tasks) {
 		run = Complete(run, JsonSerializer.Serialize(new { tasks }));
 		foreach (string task in tasks) run = Complete(run, JsonSerializer.Serialize(new { notes = $"notes on {task}" }));
 		run = Decide(Complete(run, """{"verdict":"two bugs"}"""), "fix");
 		run = Decide(Complete(Complete(run, "{}"), """{"verdict":"clean"}"""), "clean");
-		run = Machine.Answer(Claimed(run), "clean", "").Run;
 		run = Complete(run, $$"""{"pr":"{{url}}"}""");
 		return Machine.Answer(Claimed(run), "ready", "").Run;
 	}
@@ -340,10 +339,41 @@ public sealed class WorkflowNestedTransitionsTests {
 		run = machine.Complete(WorkflowTransitions.Claim(run, run.Kickoff!), Json("""{"items":["x"]}"""), "listed").Step.Run;
 		var first = run.Kickoff!.Conversation!;
 		run = machine.Complete(WorkflowTransitions.Claim(run, run.Kickoff), Json("{}"), "did x").Step.Run;
+		Assert.Contains("- again (starts this stage again)\n- stop (finishes the run)\n", run.Kickoff!.Text, StringComparison.Ordinal);
 		run = machine.Answer(WorkflowTransitions.Claim(run, run.Kickoff!), "again", "").Run;
 		var second = run.Kickoff!.Conversation!;
 		Assert.Equal(("each", false), (second.Opener, run.Kickoff.Continues));
 		Assert.NotEqual(first.Frame, second.Frame);
+	}
+
+	[Fact]
+	public void AQuestionToTheUserSaysWhereEachAnswerLeads() {
+		var definition = Read("""
+			id: leads
+			description: Where answers go.
+			stages:
+			  - id: list
+			    run: { prompt: List. }
+			    outputs: { items: list }
+			  - id: each
+			    foreach: "{{list.items}}"
+			    stages:
+			      - id: step
+			        run: { prompt: "Do {{each.item}}." }
+			        then: { ask: Next?, by: user, choices: { next: done, redo: step, back: check } }
+			      - id: check
+			        run: { prompt: Check. }
+			""");
+		var machine = TestWorkflows.Machine(definition);
+		var run = machine.Start(TestWorkflows.Start).Run;
+		run = machine.Complete(WorkflowTransitions.Claim(run, run.Kickoff!), Json("""{"items":["x"]}"""), "listed").Step.Run;
+		run = machine.Complete(WorkflowTransitions.Claim(run, run.Kickoff!), Json("{}"), "did x").Step.Run;
+		Assert.Contains("""
+			from stage "step", inside "each" (entry 1 of 1: "x"). The workflow always asks the user this.
+			- next (finishes this entry of "each")
+			- redo (reopens this stage)
+			- back (goes to stage "check")
+			""".ReplaceLineEndings("\n"), WorkflowStageBlock.PutToUser(run, definition, TestWorkflows.Environment()), StringComparison.Ordinal);
 	}
 
 	[Fact]
@@ -385,5 +415,22 @@ public sealed class WorkflowNestedTransitionsTests {
 		Assert.Equal(["noted a", "noted b"], run.Frames[0].Outputs["outer"]["notes"].Flat());
 		Assert.Equal(("each", "Read noted a and ."), (run.Stage, run.Kickoff!.Text));
 		Assert.Empty(run.Frames[0].Outputs["skipped"]["result"].Entries!);
+	}
+
+	[Fact]
+	public void TurnsInTasksAndOwnConversationsNameTheirVisitAndTheRunEndsWithTheSummaryInMain() {
+		var run = Complete(Complete(Machine.Start(TestWorkflows.Start).Run, """{"groups":["auth"]}"""), """{"tasks":["schema"]}""");
+		var task = run.Visits.Single(visit => visit.Kind == WorkflowVisitKind.Task && visit.Stage == "task");
+		Assert.Equal((task.Id, "schema"), (run.Kickoff!.Visit, task.Item));
+
+		run = Complete(run, """{"notes":"added"}""");
+		var review = run.Visits[^1];
+		Assert.Equal(("review", true, review.Id), (review.Stage, review.OwnConversation, run.Kickoff!.Visit));
+
+		run = Decide(Complete(run, """{"verdict":"clean"}"""), "clean");
+		run = Machine.Answer(Claimed(Complete(run, """{"pr":"https://example.com/pr/1"}""")), "ready", "").Run;
+		run = Complete(run, "{}");
+
+		Assert.Equal((WorkflowPhase.Done, WorkflowKickoffPurpose.Summary, null), (run.Phase, run.Kickoff!.Purpose, run.Kickoff.Conversation));
 	}
 }

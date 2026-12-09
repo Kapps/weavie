@@ -59,7 +59,6 @@ internal sealed partial class AcpConversation {
 	private bool _authenticationOpensSession;
 	private CancellationTokenSource? _authenticationCancellation;
 	private string? _authenticationItemId;
-	private long _authenticationSequence;
 	private bool _guidanceSent;
 	private bool _runtimeFailed;
 	private bool _cancelRequested;
@@ -138,16 +137,12 @@ internal sealed partial class AcpConversation {
 
 	internal AcpConversationState Continuation {
 		get {
-			lock (_gate) return new() {
-				ConversationId = _spec.Seed.Continuation.ConversationId,
+			lock (_gate) return _spec.Seed.Continuation with {
 				SessionId = SessionId(),
-				AnchorTurnNumber = _spec.Seed.Continuation.AnchorTurnNumber,
-				InitialPrompt = _spec.Seed.Continuation.InitialPrompt,
 				TurnNumber = _turnNumber,
 				GuidanceSent = _guidanceSent,
 				PlanTurns = new Dictionary<string, string>(_planTurns),
 				Failed = _runtimeFailed,
-				Owner = _spec.Seed.Continuation.Owner,
 			};
 		}
 	}
@@ -214,13 +209,12 @@ internal sealed partial class AcpConversation {
 		}
 	}
 
-	internal void Observe(AgentEvent value) {
+	internal AgentEventFeedback Observe(AgentEvent value) {
 		lock (_turnTransitionGate) {
 			if (value is AgentToolEvent tool) {
 				lock (_gate) value = tool with { RequiresUserInput = HasPendingInteractionLocked() };
 			}
-			var feedback = _port.Observe(value);
-			foreach (string message in feedback.Messages) Notice(message);
+			return _port.Observe(value);
 		}
 	}
 

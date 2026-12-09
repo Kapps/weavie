@@ -156,6 +156,8 @@ public sealed class WelcomeControllerTests : IDisposable {
 		public string LastScript { get; private set; } = string.Empty;
 		public string? LastNavigated { get; private set; }
 
+		public void SetPageZoom(double factor) { }
+
 		public void RenderHtml(string html) { }
 
 		public Task LoadAsync(string url, string script) {

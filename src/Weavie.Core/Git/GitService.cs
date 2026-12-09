@@ -62,11 +62,36 @@ public sealed partial class GitService : IGitService {
 	}
 
 	/// <inheritdoc/>
-	public async Task<IReadOnlyList<string>> ListBranchesAsync(string directory, CancellationToken ct = default) {
+	public async Task<IReadOnlyList<string>> ListBranchesAsync(string directory, CancellationToken ct = default) =>
+		[.. (await ListParsedRefsAsync(directory, ct).ConfigureAwait(false)).Select(r => r.Branch).Distinct(StringComparer.Ordinal)];
+
+	/// <inheritdoc/>
+	public async Task<IReadOnlyList<string>> ListRemotesAsync(string directory, CancellationToken ct = default) {
 		ArgumentException.ThrowIfNullOrEmpty(directory);
-		var result = await RunCheckedAsync(directory, ["for-each-ref", "--format=%(refname:short)", "refs/heads"], ct).ConfigureAwait(false);
-		return [.. result.StdOut.Replace("\r", "", StringComparison.Ordinal)
-			.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+		return SplitLines((await RunCheckedAsync(directory, ["remote"], ct).ConfigureAwait(false)).StdOut);
+	}
+
+	/// <inheritdoc/>
+	public Task<string> GetCheckoutDefaultRemoteAsync(string directory, CancellationToken ct = default) {
+		ArgumentException.ThrowIfNullOrEmpty(directory);
+		return GetConfigAsync(directory, "checkout.defaultRemote", ct);
+	}
+
+	private static string[] SplitLines(string output) =>
+		output.Replace("\r", "", StringComparison.Ordinal).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+	// One for-each-ref over both scopes: heads sort before remotes ("h" < "r"), so every listing is local-first.
+	private static async Task<List<(string Remote, string Branch)>> ListParsedRefsAsync(string directory, CancellationToken ct) {
+		ArgumentException.ThrowIfNullOrEmpty(directory);
+		var result = await RunCheckedAsync(directory, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes"], ct).ConfigureAwait(false);
+		List<(string Remote, string Branch)> refs = [];
+		foreach (string line in SplitLines(result.StdOut)) {
+			if (TryParseRef(line, out string remote, out string branch)) {
+				refs.Add((remote, branch));
+			}
+		}
+
+		return refs;
 	}
 
 	/// <inheritdoc/>
@@ -96,8 +121,7 @@ public sealed partial class GitService : IGitService {
 		List<string> mine = [];
 		List<string> others = [];
 		var seen = new HashSet<string>(StringComparer.Ordinal);
-		foreach (string line in refLines.Replace("\r", "", StringComparison.Ordinal)
-			.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) {
+		foreach (string line in SplitLines(refLines)) {
 			int tab = line.IndexOf('\t', StringComparison.Ordinal);
 			if (tab < 0 || !TryParseRef(line[..tab], out _, out string branch) || !seen.Add(branch)) {
 				continue;
@@ -141,32 +165,22 @@ public sealed partial class GitService : IGitService {
 		return branch.Length > 0 && branch != "HEAD";
 	}
 
-	private static async Task<string> GetAuthorEmailAsync(string directory, CancellationToken ct) {
-		var result = await RunAsync(directory, ["config", "--get", "user.email"], ct).ConfigureAwait(false);
+	private static Task<string> GetAuthorEmailAsync(string directory, CancellationToken ct) => GetConfigAsync(directory, "user.email", ct);
+
+	private static async Task<string> GetConfigAsync(string directory, string key, CancellationToken ct) {
+		var result = await RunAsync(directory, ["config", "--get", key], ct).ConfigureAwait(false);
 		// Only exit 1 means the key is unset — a fact about the repository. Any other failure is a real one.
 		return result.ExitCode switch {
 			0 => result.StdOut.Trim(),
 			1 => string.Empty,
 			_ => throw new GitException(
-				$"git config --get user.email failed (exit {result.ExitCode}): {result.StdErr.Trim()}"),
+				$"git config --get {key} failed (exit {result.ExitCode}): {result.StdErr.Trim()}"),
 		};
 	}
 
 	/// <inheritdoc/>
-	public async Task<IReadOnlyList<string>> ListRefsAsync(string directory, CancellationToken ct = default) {
-		ArgumentException.ThrowIfNullOrEmpty(directory);
-		// One for-each-ref over both scopes: heads sort before remotes ("h" < "r"), so the typeahead is local-first.
-		var result = await RunCheckedAsync(directory, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes"], ct).ConfigureAwait(false);
-		var refs = new List<string>();
-		foreach (string line in result.StdOut.Replace("\r", "", StringComparison.Ordinal)
-			.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) {
-			if (TryParseRef(line, out string remote, out string branch)) {
-				refs.Add(remote.Length == 0 ? branch : remote + "/" + branch);
-			}
-		}
-
-		return refs;
-	}
+	public async Task<IReadOnlyList<string>> ListRefsAsync(string directory, CancellationToken ct = default) =>
+		[.. (await ListParsedRefsAsync(directory, ct).ConfigureAwait(false)).Select(r => r.Remote.Length == 0 ? r.Branch : r.Remote + "/" + r.Branch)];
 
 	/// <summary>
 	/// Whether <paramref name="name"/> is a syntactically valid git branch name — a subset of
@@ -346,7 +360,7 @@ public sealed partial class GitService : IGitService {
 		}
 	}
 
-	/// <summary>Fetches <paramref name="branch"/> from <paramref name="remote"/> into its remote-tracking ref.</summary>
+	/// <inheritdoc/>
 	public async Task FetchBranchAsync(string repositoryDirectory, string remote, string branch, CancellationToken ct = default) {
 		ArgumentException.ThrowIfNullOrEmpty(repositoryDirectory);
 		ArgumentException.ThrowIfNullOrEmpty(remote);
@@ -355,7 +369,7 @@ public sealed partial class GitService : IGitService {
 		}
 
 		await RunCheckedAsync(repositoryDirectory,
-			["fetch", "--no-write-fetch-head", remote, $"+refs/heads/{branch}:refs/remotes/{remote}/{branch}"], ct).ConfigureAwait(false);
+			["fetch", "--no-write-fetch-head", "--", remote, $"+refs/heads/{branch}:refs/remotes/{remote}/{branch}"], ct).ConfigureAwait(false);
 	}
 
 	/// <inheritdoc/>
@@ -363,9 +377,10 @@ public sealed partial class GitService : IGitService {
 		ArgumentException.ThrowIfNullOrEmpty(repositoryDirectory);
 		ArgumentException.ThrowIfNullOrEmpty(remote);
 		ArgumentException.ThrowIfNullOrEmpty(branch);
-		var result = await RunCheckedAsync(repositoryDirectory, ["ls-remote", remote, HeadsPrefix + branch], ct).ConfigureAwait(false);
-		string sha = result.StdOut.Split('\t', 2)[0].Trim();
-		return sha.Length == 0 ? null : sha;
+		var result = await RunCheckedAsync(repositoryDirectory, ["ls-remote", "--", remote, HeadsPrefix + branch], ct).ConfigureAwait(false);
+		// ls-remote matches the pattern against ref-name tails, so only the row naming exactly this ref counts.
+		string suffix = "\t" + HeadsPrefix + branch;
+		return SplitLines(result.StdOut).FirstOrDefault(row => row.EndsWith(suffix, StringComparison.Ordinal))?[..^suffix.Length];
 	}
 
 	/// <inheritdoc/>

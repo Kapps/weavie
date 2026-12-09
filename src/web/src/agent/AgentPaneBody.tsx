@@ -1,12 +1,12 @@
 import { createEffect, createMemo, type JSX, on, onCleanup } from "solid-js";
 import { setContext } from "../commands/context";
-
+import { AgentBackgroundRoster } from "./AgentBackgroundRoster";
 import { AgentComposer } from "./AgentComposer";
 import { AgentStrip } from "./AgentStrip";
-import { AgentSubagents } from "./AgentSubagents";
 import { AgentTranscriptViewport } from "./AgentTranscriptViewport";
 import { agentBackground, backgroundRunning } from "./agent-background-store";
 import { agentControlState } from "./agent-controls-store";
+import { FindingMentions } from "./finding-mentions";
 import type { AgentPaneModel } from "./pane-store";
 
 export function AgentPaneBody(props: {
@@ -28,24 +28,32 @@ export function AgentPaneBody(props: {
   onCleanup(() => setContext("agentBackgroundActive", false));
   createEffect(() => setContext("agentStripActive", props.model.cards().length > 0));
   onCleanup(() => setContext("agentStripActive", false));
+  createEffect(() =>
+    setContext("agentFindingsAvailable", props.model.findingNavigation.rows().length > 0),
+  );
+  onCleanup(() => {
+    setContext("agentFindingsAvailable", false);
+  });
   let jumpToLatest = (): boolean => false;
   // Each transcript generation gets its own viewport, so /clear and Rewind carry no reading state across.
   const viewport = createMemo(
     on(props.model.generation, () => (
-      <AgentTranscriptViewport
-        compact={props.compact}
-        model={props.model}
-        onJumpToLatest={(jump) => {
-          jumpToLatest = jump;
-        }}
-        providerName={props.providerName}
-      />
+      <FindingMentions.Provider value={true}>
+        <AgentTranscriptViewport
+          compact={props.compact}
+          model={props.model}
+          onJumpToLatest={(jump) => {
+            jumpToLatest = jump;
+          }}
+          providerName={props.providerName}
+        />
+      </FindingMentions.Provider>
     )),
   );
   return (
     <>
       {viewport()}
-      <AgentSubagents model={props.model} />
+      <AgentBackgroundRoster model={props.model} />
       <AgentStrip session={props.model.session} cards={props.model.cards()} />
       <AgentComposer
         compact={props.compact}
@@ -58,7 +66,6 @@ export function AgentPaneBody(props: {
         pendingLegacyImageCount={props.model.pendingLegacyImageCount()}
         session={props.model.session}
         turnActive={props.model.turnActive()}
-        turnStartedAt={props.model.turnStartedAt()}
         onSubmitted={() => jumpToLatest()}
       />
     </>

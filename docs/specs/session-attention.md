@@ -19,6 +19,11 @@ host.
 
 Startup, ordinary waiting, and return-to-work transitions do not raise attention.
 
+A workflow run that owes the agent its next turn, or is deciding where to go, holds an idle session on
+`Waiting`, so a stage ending into the next stage raises nothing. That hand-off belongs to the turn before it:
+if the run then stops for the user (it asks, pauses, finishes or is cancelled), the change reads as
+`Working → Idle` and raises `turnComplete` once.
+
 ## Status presentation
 
 The session list, mobile inbox, workflow header, and terminal footer share one display status.
@@ -82,13 +87,18 @@ Presentation is the only layer allowed to consult focus and selection:
 | --- | --- | --- | --- |
 | yes | yes | no | no |
 | yes | no | yes | no |
-| no | either | yes | yes |
+| no | either | yes | first eligible event since leaving |
 
 The event has already reached and been processed by its owner before this policy runs. Suppression prevents
 redundant presentation; it never drops domain state.
 
 `windowFocused()` combines document focus, visibility, and native window focus where available. An
-unfocused event also sets a title badge, cleared when the window regains focus.
+unfocused event also sets a title badge. A native window can show one OS notification across all
+its sessions while the user is away. If the permission check fails before delivery, a later event
+can try again. A failed reply after submission keeps the reservation because delivery is uncertain.
+
+Browser tabs on the same origin share one notification per absence. Returning to any tab allows
+the next notification after the user leaves. Each window clears its title badge when it regains focus.
 
 ## Sound
 
@@ -100,7 +110,8 @@ manifest format:
 - `task.error`.
 
 The player reads current preferences for every event, picks an entry in the mapped category, and applies the
-configured volume. A failed pack load or browser autoplay rejection is surfaced as a keyed toast.
+configured volume. A failed pack load or browser autoplay rejection is surfaced as a keyed toast. The native
+hosts allow their web view to play sound with no click on the page first, so only a browser tab can reject it.
 
 OS notifications are silent; the pack player is the one audio source.
 

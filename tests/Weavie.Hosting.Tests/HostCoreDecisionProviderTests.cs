@@ -24,7 +24,7 @@ public sealed class HostCoreDecisionProviderTests {
 		var (session, run) = await ReachTheModelDecisionAsync(host);
 
 		await WaitForRunLineAsync(host, session, line => line?.GetProperty("state").GetString() == "needsAnswer"
-			&& line.Value.GetProperty("reason").GetString() == "Is v1 polished? (the decision confidence 0.6 is below the required 0.8)");
+			&& line.Value.GetProperty("reason").GetString() == "Is v1 polished? (the decision confidence 0.6 is below the required 0.7)");
 
 		var body = JsonDocument.Parse(Assert.Single(host.Http.Bodies)).RootElement;
 		Assert.Equal(SystemOne, Assert.Single(host.Http.Requests).RequestUri!.AbsoluteUri);

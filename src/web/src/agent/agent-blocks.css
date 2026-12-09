@@ -3,7 +3,8 @@
   flex-direction: column;
   padding: 7px 9px 8px;
   border-left: 3px solid var(--accent);
-  background: color-mix(in srgb, var(--bar) 38%, var(--bg));
+  --agent-block-bg: color-mix(in srgb, var(--bar) 70%, var(--bg));
+  background: var(--agent-block-bg);
   overflow: hidden;
 }
 
@@ -41,148 +42,6 @@
   color: var(--bad);
 }
 
-.agent-table {
-  /* Whole pixels, so the rows the table measures add up to the height it reserves for them. */
-  --agent-table-row-h: round(up, calc(var(--font-content-row-line) + 4px), 1px);
-  --agent-table-head-h: round(up, calc(var(--font-content-row-line) + 6px), 1px);
-}
-
-.agent-table-head,
-.agent-table-row {
-  display: grid;
-  grid-template-columns: var(--agent-table-columns);
-  column-gap: 12px;
-  width: 100%;
-  min-width: var(--agent-table-min-width);
-}
-
-/* Inside the scroller, so it scrolls sideways with the rows and stays put vertically. */
-.agent-table-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  box-sizing: border-box;
-  height: var(--agent-table-head-h);
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bar) 38%, var(--bg));
-}
-
-.agent-table-column {
-  display: flex;
-  min-width: 0;
-}
-
-.agent-table-rows {
-  position: relative;
-  min-width: var(--agent-table-min-width);
-}
-
-/* A column header is table content, so it keeps the table's editor-sized type. */
-.agent-table-sort {
-  --control-line: var(--font-content-row-line);
-  font: var(--font-content);
-  line-height: var(--font-content-row-line);
-  flex: 0 1 auto;
-  justify-content: flex-start;
-  min-width: 0;
-  height: 100%;
-  padding-inline: 0;
-  border: 0;
-  background: none;
-  color: var(--dim);
-}
-
-.agent-table-filter-toggle {
-  --icon-button-size: var(--font-content-row-line);
-  flex: none;
-  align-self: center;
-  color: var(--dim);
-  opacity: 0.45;
-}
-
-.agent-table-filter-toggle:hover,
-.agent-table-filter-toggle:focus-visible {
-  opacity: 1;
-}
-
-.agent-table-filter-toggle[aria-pressed="true"] {
-  color: var(--accent);
-  opacity: 1;
-}
-
-.agent-table-filter {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  color: var(--fg);
-}
-
-.agent-table-filter-check {
-  width: var(--icon-size);
-  color: var(--accent);
-}
-
-.agent-table-filter-value {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* As tall as every row up to a cap, counted before filtering, so a filter never moves the transcript. */
-.agent-table-body {
-  height: calc(var(--agent-table-head-h) + var(--agent-table-count) * var(--agent-table-row-h));
-  max-height: 270px;
-  overflow: auto;
-  user-select: none;
-}
-
-.agent-table-row {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: var(--agent-table-row-h);
-  padding-inline: 0;
-  cursor: cell;
-}
-
-.agent-table-row:hover {
-  background: var(--list-hover-bg);
-}
-
-.agent-table-gutter {
-  color: var(--dim);
-  text-align: right;
-  cursor: pointer;
-}
-
-.agent-table-cell {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.agent-table-number {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.agent-table-selected {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
-}
-
-.agent-table-cell[data-level="bad"] {
-  color: var(--bad);
-}
-
-.agent-table-cell[data-level="warn"] {
-  color: var(--warn);
-}
-
-.agent-table-cell[data-level="dim"] {
-  color: var(--dim);
-}
-
 /* A table the user sized in a tab fills that height, its rows included; one never sized keeps its own. */
 .agent-entry-block[data-sized][data-block="table"] .agent-block-body {
   flex: 1 1 0;
@@ -190,10 +49,12 @@
 
 .agent-entry-block[data-sized] .agent-table {
   height: 100%;
+  --agent-table-viewport: 100%;
 }
 
-.agent-entry-block[data-sized] .agent-table-body {
-  max-height: 100%;
+.agent-entry-block[data-sized] :is(.agent-table-body, .agent-table-inspector) {
+  flex: 1;
+  min-height: 0;
 }
 
 .agent-blocks-tab {
@@ -214,4 +75,9 @@
 .agent-blocks-tab-handle:focus-visible {
   background: color-mix(in srgb, var(--accent) 30%, transparent);
   outline: none;
+}
+
+/* The block's selection host, out of the layout. */
+.agent-block-content {
+  display: contents;
 }

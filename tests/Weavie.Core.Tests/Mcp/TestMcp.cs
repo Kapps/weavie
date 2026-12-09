@@ -7,9 +7,11 @@ using Weavie.Core.FileSystem;
 using Weavie.Core.Layout;
 using Weavie.Core.Mcp;
 using Weavie.Core.Review.Hints;
+using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
+using Weavie.Scripts;
 using Weavie.Workflows;
 using Xunit;
 
@@ -39,12 +41,14 @@ internal static class TestMcp {
 		EditorStore? editor = null,
 		CommandDispatcher? commands = null,
 		KeybindingStore? keybindings = null,
-		ThemeOverridesStore? themeOverrides = null,
 		ISessionPeers? sessions = null,
 		AgentConsultation? agents = null,
 		IReviewHintSink? reviewHints = null,
 		IWorkflowRegistry? workflows = null,
-		IDeviceSettings? deviceSettings = null) {
+		IDevice? device = null,
+		WalkthroughCapture? walkthroughs = null,
+		IScriptRegistry? scripts = null,
+		Weavie.Core.Connectors.IConnectorCalls? connectors = null) {
 		var defaults = Defaults(settings, settingsWorkspaceRoot ?? workspaceFolders[0]);
 		return new McpServer(authToken, presenter, workspaceFolders, "weavie", defaults with {
 			ExposeIdeTools = exposeIdeTools,
@@ -52,12 +56,14 @@ internal static class TestMcp {
 			Editor = editor ?? defaults.Editor,
 			Commands = commands ?? defaults.Commands,
 			Keybindings = keybindings ?? defaults.Keybindings,
-			ThemeOverrides = themeOverrides ?? defaults.ThemeOverrides,
 			Sessions = sessions ?? defaults.Sessions,
 			Agents = agents ?? defaults.Agents,
 			ReviewHints = reviewHints ?? defaults.ReviewHints,
 			Workflows = workflows ?? defaults.Workflows,
-			DeviceSettings = deviceSettings ?? defaults.DeviceSettings,
+			Device = device ?? defaults.Device,
+			Walkthroughs = walkthroughs ?? defaults.Walkthroughs,
+			Scripts = scripts ?? defaults.Scripts,
+			Connectors = connectors ?? defaults.Connectors,
 		});
 	}
 
@@ -66,8 +72,11 @@ internal static class TestMcp {
 		string authToken,
 		IDiffPresenter presenter,
 		IReadOnlyList<string> workspaceFolders,
-		SettingsStore settings) =>
-		new(new AgentSessionCredential { Token = authToken }, presenter, workspaceFolders, "weavie", Defaults(settings, workspaceFolders[0]));
+		SettingsStore settings,
+		IScriptRegistry? scripts = null) {
+		var defaults = Defaults(settings, workspaceFolders[0]);
+		return new(new AgentSessionCredential { Token = authToken }, presenter, workspaceFolders, "weavie", defaults with { Scripts = scripts ?? defaults.Scripts });
+	}
 
 	// A registry over isolated stores and refusing sinks, without the IDE tools.
 	private static McpCapabilities Defaults(SettingsStore settings, string settingsWorkspaceRoot) {
@@ -75,21 +84,28 @@ internal static class TestMcp {
 		var commands = CoreCommands.CreateRegistry();
 		return new() {
 			ExposeIdeTools = false,
-			Settings = settings,
 			SettingsWorkspaceRoot = settingsWorkspaceRoot,
 			SettingsTools = new SettingsTools(settings, "test-machine"),
-			DeviceSettings = new SettingsTools(settings, "test-device"),
+			Device = HomeDevice(settings, "test-device"),
 			Layout = new LayoutStore(fileSystem, LayoutPanes.CreateRegistry(), "/layout.json"),
 			Editor = new EditorStore(),
 			Commands = new CommandDispatcher(commands),
 			Keybindings = new KeybindingStore(commands, Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json"), enableWatcher: false),
-			ThemeOverrides = new ThemeOverridesStore(fileSystem, "/theme-overrides.json"),
 			Sessions = NoSessionPeers.Instance,
 			Agents = AgentConsultation.None,
+			Connectors = Weavie.Core.Connectors.ConnectorCalls.None,
 			ReviewHints = ReviewHintSink.None,
+			Walkthroughs = new WalkthroughCapture(fileSystem, settingsWorkspaceRoot, _ => false),
 			Workflows = WorkflowRegistry.None,
+			Scripts = ScriptRegistry.None,
 		};
 	}
+
+	/// <summary>A device home over <paramref name="settings"/> and isolated theme overrides, showing dark.</summary>
+	internal static HomeDevice HomeDevice(SettingsStore settings, string name) => new(
+		new SettingsTools(settings, name),
+		new ThemeTools(settings, new ThemeOverridesStore(new InMemoryFileSystem(), "/theme-overrides.json"), new TestScreen { Showing = "dark" }, name),
+		new KeybindingStore(CoreCommands.CreateRegistry(), Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json"), enableWatcher: false));
 
 	/// <summary>The JSON-RPC response carried by an MCP event-stream reply (the event with an <c>id</c>).</summary>
 	internal static async Task<JsonDocument> ReadResponseAsync(HttpResponseMessage response) {

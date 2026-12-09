@@ -2,6 +2,7 @@ using Weavie.Core;
 using Weavie.Core.Agents;
 using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
+using Weavie.Core.Connectors;
 using Weavie.Core.Inference;
 using Weavie.Core.Layout;
 using Weavie.Core.Mcp;
@@ -9,6 +10,7 @@ using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
 using Weavie.Core.Workspaces;
+using Weavie.Scripts;
 using Weavie.Workflows;
 
 namespace Weavie.Hosting;
@@ -23,11 +25,11 @@ internal sealed record SessionServices {
 
 	public required KeybindingStore Keybindings { get; init; }
 
-	public required ThemeOverridesStore ThemeOverrides { get; init; }
-
 	public required IInferenceService Inference { get; init; }
 
 	public required AgentConsultation AgentConsultation { get; init; }
+
+	public required IConnectorCalls Connectors { get; init; }
 
 	public required IPtyLauncher PtyLauncher { get; init; }
 
@@ -37,6 +39,12 @@ internal sealed record SessionServices {
 	public required SettingsTools SettingsTools { get; init; }
 
 	public required SessionWorkflowServices Workflow { get; init; }
+
+	/// <summary>The clock armed scripts tick on.</summary>
+	public required TimeProvider Time { get; init; }
+
+	/// <summary>Runs a session's armed scripts, from the session's Weavie folder.</summary>
+	public required Func<string, IScriptProcess> ScriptProcess { get; init; }
 }
 
 /// <summary>What a session's workflow runner and registry are built from.</summary>
@@ -93,8 +101,8 @@ internal sealed record SessionOwner {
 	/// <summary>The session's view of the other sessions on the host.</summary>
 	public required ISessionPeers Peers { get; init; }
 
-	/// <summary>The device settings of the device the session belongs to.</summary>
-	public required IDeviceSettings DeviceSettings { get; init; }
+	/// <summary>The device the session belongs to, which answers its device settings and theme tools.</summary>
+	public required IDevice Device { get; init; }
 
 	/// <summary>Whether terminal input is frozen while the host drains for an update.</summary>
 	public required Func<bool> InputFrozen { get; init; }

@@ -25,15 +25,16 @@ public sealed class HostCoreSessionPeersTests {
 			message => message.GetProperty("type").GetString() == "user-message");
 		Assert.Equal("ping", shown.GetProperty("text").GetString());
 		Assert.Equal(
-			(sender.SlotId, "peer sender"),
-			(shown.GetProperty("sender").GetProperty("id").GetString(), shown.GetProperty("sender").GetProperty("title").GetString()));
+			("session", sender.SlotId, "peer sender"),
+			(shown.GetProperty("origin").GetProperty("kind").GetString(), shown.GetProperty("origin").GetProperty("id").GetString(),
+				shown.GetProperty("origin").GetProperty("title").GetString()));
 		Assert.DoesNotContain(
 			host.Bridge.PostedEvents(sender.Address, "agent", "pane"),
 			message => message.GetProperty("text").GetString()?.Contains("ping", StringComparison.Ordinal) == true);
 
 		var transcript = await sender.Peers.ReadAsync(target.SlotId, 2, CancellationToken.None);
 		Assert.Equal(
-			[new(AgentTranscriptRole.User, "ping", null, sender.SlotId), new AgentTranscriptEntry(AgentTranscriptRole.Agent, "echo: ping", "completed", null)],
+			[new(AgentTranscriptRole.User, "ping", null, new AgentTurnOrigin.Session(sender.SlotId, "peer sender")), new AgentTranscriptEntry(AgentTranscriptRole.Agent, "echo: ping", "completed", null)],
 			transcript.Entries);
 	}
 

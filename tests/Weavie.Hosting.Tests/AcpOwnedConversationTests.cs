@@ -29,6 +29,19 @@ public sealed class AcpOwnedConversationTests {
 	}
 
 	[Fact]
+	public async Task StopAsideStopsAConversationAWorkflowOwns() {
+		await using var fixture = AcpAgentSessionFixture.Create(allowAllPermissions: true, persistedSessionId: null);
+		await fixture.StartAsync();
+		await using var owned = await fixture.Session.OpenFreshAsync(Binding(fixture), CancellationToken.None);
+		owned.Submit(AgentTurnSubmission.Prompt("hold"));
+		await fixture.WaitForHeldToolAsync(message => message.ConversationId == owned.Id);
+
+		fixture.Session.StopAside(owned.Id);
+
+		await fixture.WaitForMessageAsync(message => message.Type == "turn-completed" && message.ConversationId == owned.Id && message.Status == "cancelled");
+	}
+
+	[Fact]
 	public async Task RequiredControlFailureEndsOnlyItsOpeningConversation() {
 		await using var fixture = AcpAgentSessionFixture.Create(allowAllPermissions: true, persistedSessionId: null);
 		await fixture.StartAsync();

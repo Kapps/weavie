@@ -1,15 +1,29 @@
-import { type Accessor, createRoot, createSignal, type Setter } from "solid-js";
-import type { AgentBlockRecord, ClientSession } from "../bridge";
+import { type Accessor, createRoot, createSignal, type Setter, type Signal } from "solid-js";
+import type { AgentBlockRecord, AgentDisplay, ClientSession } from "../bridge";
 import { createSessionOwnedResource } from "../messaging/session-owned-state";
 import { blockKey } from "./AgentPaneIdentity";
+import { TableColumnWidths } from "./agent-table-columns";
 import type { ColumnFilter, TableSort } from "./agent-table-model";
 
-/** How the user has arranged a table: its sort, and each column's filter by column name. */
+/** Presentation and record selections shared by every surface showing this transcript table. */
 export interface TableView {
+  columns: TableColumnWidths;
+  layouts: { transcript: TableLayout; tab: TableLayout };
+  mode: Signal<AgentDisplay["tableView"] | null>;
+  expanded: Signal<number | null>;
+  inspected: Signal<number | null>;
   sort: Accessor<TableSort>;
   setSort: Setter<TableSort>;
   filters: Accessor<ReadonlyMap<string, ColumnFilter>>;
   setFilters: Setter<ReadonlyMap<string, ColumnFilter>>;
+}
+
+/** Each surface has its own reading position and measured frame at its last unfiltered width. */
+export interface TableLayout {
+  anchor?: number;
+  heights: Partial<
+    Record<AgentDisplay["tableView"], { width: number; height: number; replacementCount: number }>
+  >;
 }
 
 interface BlockSignals {
@@ -18,6 +32,14 @@ interface BlockSignals {
     [Accessor<AgentBlockRecord | undefined>, Setter<AgentBlockRecord | undefined>]
   >;
   views: Map<string, TableView>;
+  // What the user did to a finding's row: which points are open, the frame picked in its call path, and the lines
+  // loaded around each frame.
+  open: Map<string, Signal<readonly number[]>>;
+  // Which member each findings card shows, and the finding rows the user has been shown.
+  shown: Map<string, Signal<string | null>>;
+  seen: Map<string, Signal<boolean>>;
+  frames: Map<string, Signal<number | null>>;
+  excerpts: Map<string, Signal<FrameExcerpt>>;
   // The transcript generation the held blocks belong to; a newer one voids them all.
   generation: number;
   dispose: () => void;
@@ -25,7 +47,18 @@ interface BlockSignals {
 
 // One signal per block, so a refreshing chart re-renders only itself.
 const stores = createSessionOwnedResource<BlockSignals>(
-  () => createRoot((dispose) => ({ blocks: new Map(), views: new Map(), generation: -1, dispose })),
+  () =>
+    createRoot((dispose) => ({
+      blocks: new Map(),
+      views: new Map(),
+      open: new Map(),
+      shown: new Map(),
+      seen: new Map(),
+      frames: new Map(),
+      excerpts: new Map(),
+      generation: -1,
+      dispose,
+    })),
   (_session, store) => store.dispose(),
 );
 
@@ -61,7 +94,12 @@ export function putBlocks(session: ClientSession, records: readonly AgentBlockRe
 /** Forgets every block when the transcript is replaced. */
 export function clearBlocks(session: ClientSession): void {
   const store = stores.get(session);
-  if (store !== undefined) clear(store);
+  if (store === undefined) return;
+  store.open.clear();
+  store.frames.clear();
+  store.excerpts.clear();
+  store.views.clear();
+  clear(store);
 }
 
 function clear(store: BlockSignals): void {
@@ -79,11 +117,70 @@ export function tableView(session: ClientSession, entryId: string): TableView | 
   if (view === undefined) {
     const [sort, setSort] = createSignal<TableSort>(null);
     const [filters, setFilters] = createSignal<ReadonlyMap<string, ColumnFilter>>(new Map());
-    view = { sort, setSort, filters, setFilters };
+    view = {
+      sort,
+      setSort,
+      filters,
+      setFilters,
+      columns: new TableColumnWidths(),
+      layouts: { transcript: { heights: {} }, tab: { heights: {} } },
+      mode: createSignal<AgentDisplay["tableView"] | null>(null),
+      expanded: createSignal<number | null>(null),
+      inspected: createSignal<number | null>(null),
+    };
     store.views.set(entryId, view);
   }
   return view;
 }
+
+// View state of a transcript row, held for the session so a row scrolled away and back keeps it.
+function rowState<T>(rows: Map<string, Signal<T>> | undefined, key: string, initial: T): Signal<T> {
+  if (rows === undefined) return createSignal(initial);
+  let state = rows.get(key);
+  if (state === undefined) {
+    state = createSignal(initial);
+    rows.set(key, state);
+  }
+  return state;
+}
+
+/** The finding row findings card `cardId` shows; null until the user moves it off the first. */
+export const findingShown = (session: ClientSession, cardId: string): Signal<string | null> =>
+  rowState(stores.get(session)?.shown, cardId, null);
+
+/** Indices of the open points in this pin of a finding. */
+export const findingOpenPoints = (
+  session: ClientSession,
+  pinKey: string,
+): Signal<readonly number[]> => rowState(stores.get(session)?.open, pinKey, []);
+
+/** Whether finding row `entryId` has been shown in its card. */
+export const findingSeen = (session: ClientSession, entryId: string): Signal<boolean> =>
+  rowState(stores.get(session)?.seen, entryId, false);
+
+/**
+ * The frame open in call path `pathKey`, which names one pin of one row, or null when the user closed it; `initial`
+ * until the user picks one.
+ */
+export const pickedFrame = (
+  session: ClientSession,
+  pathKey: string,
+  initial: number,
+): Signal<number | null> => rowState(stores.get(session)?.frames, pathKey, initial);
+
+/** Lines of a file from line `from`, and the file's line count once it has been read. */
+export interface FrameExcerpt {
+  from: number;
+  code: string;
+  lineCount: number | null;
+}
+
+/** The lines shown at frame `frameKey`: `pinned` until the user loads more around it. */
+export const frameExcerpt = (
+  session: ClientSession,
+  frameKey: string,
+  pinned: FrameExcerpt,
+): Signal<FrameExcerpt> => rowState(stores.get(session)?.excerpts, frameKey, pinned);
 
 /** The latest state of the block `key` names, tracked reactively. */
 export function agentBlock(session: ClientSession, key: string): AgentBlockRecord | undefined {

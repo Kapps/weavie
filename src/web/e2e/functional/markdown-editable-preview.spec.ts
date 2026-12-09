@@ -9,6 +9,67 @@ test.use({ markdownView: "preview" });
 const preview = (page: Page) => page.locator(".editor-preview-body");
 const input = (page: Page) => page.locator(".wv-preview-block-input");
 
+test("a table of contents jumps to the requested repeated heading after an edit", async ({
+  page,
+  weavie,
+}) => {
+  const text =
+    "[Installation details](#installation-1)\n\n## Installation\n\n" +
+    Array.from({ length: 40 }, (_, index) => `Prerequisite ${index}\n\n`).join("") +
+    "## Setup\n";
+  await writeFile(join(weavie.workspace, "guide.md"), text);
+  await openFile(page, "guide.md");
+  const body = preview(page);
+  await body.getByRole("heading", { name: "Setup" }).click();
+  await input(page).fill("## Installation");
+  await input(page).press("Escape");
+  const link = body.getByRole("link", { name: "Installation details" });
+  await link.scrollIntoViewIfNeeded();
+  const destination = body.getByRole("heading", { name: "Installation", exact: true }).nth(1);
+  await expect(destination).not.toBeInViewport();
+  await link.click();
+  await expect(destination).toBeInViewport();
+});
+
+test("continuing a parent list item preserves its nested tasks and the next sibling", async ({
+  page,
+  weavie,
+}) => {
+  const path = join(weavie.workspace, "release.md");
+  const tasks = "- Ship desktop\n  - Sign installer\n  - Publish notes\n- Ship mobile\n";
+  await writeFile(path, tasks);
+  await openFile(page, "release.md");
+  const desktop = preview(page).locator("li").first();
+  await desktop.click({ position: { x: 12, y: 8 } });
+  await expect(input(page)).toHaveValue("- Ship desktop");
+  await input(page).press("End");
+  await input(page).press("Enter");
+  await expect(input(page)).toHaveValue("- ");
+  await page.keyboard.type("Update website");
+  await input(page).press("Escape");
+  await expect(desktop.locator("li")).toHaveText(["Sign installer", "Publish notes"]);
+  await expect
+    .poll(() => readFile(path, "utf8"))
+    .toBe(tasks.replace("- Ship mobile", "- Update website\n- Ship mobile"));
+});
+
+test("Enter continues the last list item typed in a multiline edit", async ({ page, weavie }) => {
+  const path = join(weavie.workspace, "rollout.md");
+  await writeFile(path, "1. Build\n2. Archive\n");
+  await openFile(page, "rollout.md");
+  await preview(page).getByText("Build", { exact: true }).click();
+  await input(page).press("End");
+  await input(page).press("Shift+Enter");
+  await input(page).pressSequentially("2. Publish");
+  await input(page).press("Enter");
+  await expect(input(page)).toHaveValue("3. ");
+  await input(page).pressSequentially("Announce");
+  await input(page).press("Escape");
+  await expect
+    .poll(() => readFile(path, "utf8"))
+    .toBe("1. Build\n2. Publish\n3. Announce\n2. Archive\n");
+});
+
 // Markdown opens rendered; a clicked block shows its source in place and writes straight to the working copy.
 test("markdown opens as a preview whose blocks edit in place", async ({ page }) => {
   await openFile(page, "README.md");
@@ -59,7 +120,7 @@ test("enter adds a block and an abandoned one disappears", async ({ page }) => {
 });
 
 // The block edit is one undo step on the same working copy, reachable from the rendered view.
-test("undo from the preview reverts a block edit", async ({ page }) => {
+test("undo and redo from the preview act on the edited block", async ({ page }) => {
   await openFile(page, "README.md");
   await preview(page).locator("strong").click();
   await input(page).press("End");
@@ -70,6 +131,13 @@ test("undo from the preview reverts a block edit", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+z");
   await expect(preview(page)).not.toContainText("undone");
   await expect(preview(page).locator("strong")).toHaveText("world");
+  await expect(
+    preview(page)
+      .locator(".md-unit")
+      .filter({ has: page.locator("strong") }),
+  ).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(preview(page)).toContainText("undone");
 });
 
 // The Source toggle is per-file and wins over the default.
@@ -158,6 +226,26 @@ test("an open block follows outside edits and yields when overwritten", async ({
   await expect(page.getByText("changed outside the preview")).toBeVisible();
   await expect(input(page)).toBeHidden();
   await expect(preview(page)).toContainText("All replaced");
+});
+
+test("overwriting an open status never redirects typing into another team's identical status", async ({
+  page,
+  weavie,
+}) => {
+  const path = join(weavie.workspace, "release-status.md");
+  const statuses = "## Desktop\n\nStatus: pending.\n\n## Mobile\n\nStatus: pending.\n";
+  await writeFile(path, statuses);
+  await openFile(page, "release-status.md");
+  await preview(page).getByText("Status: pending.", { exact: true }).first().click();
+  await expect(input(page)).toBeFocused();
+
+  const updated = statuses.replace("Status: pending.", "Status: approved.");
+  await writeFile(path, updated);
+  await expect(preview(page).getByText("Status: approved.", { exact: true })).toBeVisible();
+  await expect(input(page)).toBeHidden();
+  await expect(page.getByText("changed outside the preview")).toBeVisible();
+  await expect(preview(page).locator("p")).toHaveText(["Status: approved.", "Status: pending."]);
+  expect(await readFile(path, "utf8")).toBe(updated);
 });
 
 // Opening a block keeps it on the page: the text below stays put and a heading stays heading-sized.

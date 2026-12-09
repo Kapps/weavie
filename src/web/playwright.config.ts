@@ -55,6 +55,7 @@ export default defineConfig({
       name: "chromium",
       testMatch: [
         "agent-code-copy.spec.ts",
+        "agent-finding-scroll.spec.ts",
         "agent-markdown-links.spec.ts",
         "agent-pane-render-budget.spec.ts",
         "agent-scroll-smoothness.spec.ts",

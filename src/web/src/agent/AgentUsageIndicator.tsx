@@ -1,4 +1,13 @@
-import { createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  type JSX,
+  onCleanup,
+  Show,
+} from "solid-js";
 import { Portal } from "solid-js/web";
 import type { AgentUsageLimit, ClientSession } from "../bridge";
 import {
@@ -9,35 +18,36 @@ import {
   formatTokenCount,
 } from "./AgentUsageFormat";
 import { agentUsage } from "./agent-usage-store";
+import { observeLiveLimits, usageCircle } from "./live-usage-limits";
 
 export function AgentUsageIndicator(props: { session: ClientSession | null }): JSX.Element {
   const usage = () => agentUsage(props.session);
   const tooltipId = `agent-usage-${createUniqueId()}`;
   const [anchor, setAnchor] = createSignal<DOMRect | null>(null);
-  // Windows are stamped when the tooltip opens, so one whose reset has already passed is never shown.
-  const [openedAtMs, setOpenedAtMs] = createSignal(0);
+  const [liveLimits, setLiveLimits] = createSignal<AgentUsageLimit[]>([]);
+  createEffect(() => onCleanup(observeLiveLimits(usage()?.limits ?? [], setLiveLimits)));
+  const quotaLabel = createMemo(() =>
+    liveLimits()
+      .map((limit) => `${formatLimitLabel(limit.id)}: ${formatLimitValue(limit)}`)
+      .join(", "),
+  );
   let tooltip: HTMLDivElement | undefined;
   const open = (element: HTMLElement): void => {
     const bounds = element.getBoundingClientRect();
-    setOpenedAtMs(Date.now());
     setAnchor(bounds);
     queueMicrotask(() => tooltip !== undefined && placeTooltip(tooltip, bounds));
   };
-  const liveLimits = (): AgentUsageLimit[] =>
-    (usage()?.limits ?? []).filter(
-      (limit) => limit.resetsAtMs === null || limit.resetsAtMs > openedAtMs(),
-    );
-
   return (
     <Show when={usage()?.contextWindow}>
       {(context) => {
         const used = () => contextUsedPercent(context());
+        const circle = createMemo(() => usageCircle(liveLimits(), used()));
         return (
           <button
             type="button"
-            class="agent-status-usage"
-            aria-label={`Context window ${used()}% used`}
-            aria-describedby={tooltipId}
+            class="ui-link-button agent-status-segment agent-status-usage"
+            aria-label={[`Context window ${used()}% used`, quotaLabel()].filter(Boolean).join(", ")}
+            aria-describedby={anchor() ? tooltipId : undefined}
             onPointerEnter={(event) => open(event.currentTarget)}
             onPointerLeave={() => setAnchor(null)}
             onFocus={(event) => open(event.currentTarget)}
@@ -47,11 +57,15 @@ export function AgentUsageIndicator(props: { session: ClientSession | null }): J
               if (event.key === "Escape") setAnchor(null);
             }}
           >
-            <span
-              class="agent-usage-circle"
-              style={`--agent-usage-percent: ${used()}%`}
-              aria-hidden="true"
-            />
+            <span class="ui-icon" aria-hidden="true">
+              <span
+                class="agent-usage-circle"
+                style={{
+                  color: circle().color,
+                  "--agent-usage-percent": `${circle().fillPercent}%`,
+                }}
+              />
+            </span>
             <Show when={anchor() !== null}>
               <Portal>
                 <div id={tooltipId} ref={tooltip} class="agent-usage-tooltip" role="tooltip">

@@ -40,9 +40,9 @@ internal static class TestSessions {
 				Layout = new LayoutStore(files, LayoutPanes.CreateRegistry(), dir.Combine("layout.json")),
 				CommandRegistry = commands,
 				Keybindings = new KeybindingStore(commands, dir.Combine("keybindings.json"), enableWatcher: false),
-				ThemeOverrides = new ThemeOverridesStore(files, dir.Combine("theme-overrides.json")),
 				Inference = UnusedInferenceService.Instance,
 				AgentConsultation = AgentConsultation.None,
+				Connectors = Weavie.Core.Connectors.ConnectorCalls.None,
 				PtyLauncher = launcher,
 				Runtime = new HostRuntimeInfo(HostTransport.Local, Managed: false, "test"),
 				SettingsTools = new SettingsTools(settings, "test-machine"),
@@ -52,10 +52,12 @@ internal static class TestSessions {
 					Decider = _ => new UnusedWorkflowDecider(),
 					RoleResolver = _ => NoWorkflowRoles.Instance,
 				},
+				Time = TimeProvider.System,
+				ScriptProcess = _ => ExitingScriptProcess.Instance,
 			},
 			new SessionOwner {
 				Peers = NoSessionPeers.Instance,
-				DeviceSettings = new SettingsTools(settings, "test-device"),
+				Device = TestDevice.Home(settings),
 				InputFrozen = () => false,
 				AcceptTerminalInput = (_, accept) => accept(),
 				ShellResized = (_, _) => { },
@@ -76,7 +78,7 @@ internal static class TestSessions {
 			Suggestions = new SuggestionService(
 				CoreSuggestions.CreateRegistry(), settings, files, dir.Path,
 				new SuggestionDismissals(files, dir.Combine("suggestions.json")), TimeSpan.Zero, _ => { }, () => false,
-				() => new SuggestionSignals(corrections.Count, new DecisionHistorySummary(0, TimeSpan.Zero))),
+				() => new SuggestionSignals(corrections.Count, new DecisionHistorySummary(0, TimeSpan.Zero), false)),
 		};
 	}
 }

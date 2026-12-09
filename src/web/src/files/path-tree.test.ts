@@ -8,7 +8,7 @@ import {
 } from "./path-tree";
 
 describe("path tree", () => {
-  it("groups mixed separators and sorts directories before files", () => {
+  it("groups mixed separators and keeps the order of its entries", () => {
     const tree = buildPathTree([
       { path: "root.txt", value: 1 },
       { path: "src\\z.ts", value: 2 },
@@ -17,22 +17,22 @@ describe("path tree", () => {
     ]);
 
     expect(tree).toEqual([
+      { kind: "file", name: "root.txt", key: "root.txt", value: 1 },
+      {
+        kind: "directory",
+        name: "src",
+        key: "src",
+        children: [
+          { kind: "file", name: "z.ts", key: "src/z.ts", value: 2 },
+          { kind: "file", name: "a.ts", key: "src/a.ts", value: 4 },
+        ],
+      },
       {
         kind: "directory",
         name: "docs",
         key: "docs",
         children: [{ kind: "file", name: "readme.md", key: "docs/readme.md", value: 3 }],
       },
-      {
-        kind: "directory",
-        name: "src",
-        key: "src",
-        children: [
-          { kind: "file", name: "a.ts", key: "src/a.ts", value: 4 },
-          { kind: "file", name: "z.ts", key: "src/z.ts", value: 2 },
-        ],
-      },
-      { kind: "file", name: "root.txt", key: "root.txt", value: 1 },
     ]);
   });
 
@@ -60,8 +60,8 @@ describe("path tree", () => {
   it("merges single-folder chains into one row keyed by the deepest folder", () => {
     const tree = compactPathTree(
       buildPathTree([
-        { path: "src/components/forms/a.tsx", value: "a" },
         { path: "src/app/b.ts", value: "b" },
+        { path: "src/components/forms/a.tsx", value: "a" },
       ]),
     );
 

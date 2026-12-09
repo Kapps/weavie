@@ -28,6 +28,11 @@ registerViewFeature(
 /** The open lightbox state (null when closed); the app-level lightbox controller observes it. */
 export { zoomedEmbed };
 
+/** Shows a rendered embed in its owning session's full-app lightbox. */
+export function openEmbedZoom(session: ClientSession, targets: HTMLElement[], index: number): void {
+  if (isSelected(session)) setZoomedEmbed({ session, targets, index });
+}
+
 /** Closes the lightbox. */
 export function closeEmbedZoom(): void {
   setZoomedEmbed(null);
@@ -36,17 +41,15 @@ export function closeEmbedZoom(): void {
 /** Steps the open lightbox to an adjacent embed, wrapping at the ends; no-op while closed. */
 export function stepEmbedZoom(delta: number): void {
   setZoomedEmbed((state) => {
-    if (state === null) {
-      return null;
-    }
+    if (state === null || state.targets.length === 1) return state;
     const count = state.targets.length;
     return { ...state, index: (state.index + delta + count) % count };
   });
 }
 
-// Embeds worth zooming: images and rendered Mermaid diagrams.
+// Embeds worth zooming: images and rendered Mermaid diagrams. A <picture> is one embed: its <img> must stay its child.
 const zoomables = (root: ParentNode): HTMLElement[] => [
-  ...root.querySelectorAll<HTMLElement>("img, .mermaid-rendered"),
+  ...root.querySelectorAll<HTMLElement>("picture, :not(picture) > img, .mermaid-rendered"),
 ];
 
 const MAGNIFIER_SVG =
@@ -80,7 +83,7 @@ function installEmbedZoom(root: ParentNode, session: ClientSession): void {
     if (target.closest(".embed-zoom") !== null) {
       continue;
     }
-    // A Mermaid wrapper is already a block container the button can pin to; a bare <img> needs one.
+    // A Mermaid wrapper is already a block container the button can pin to; an image needs one.
     let holder = target;
     if (!target.classList.contains("mermaid-rendered")) {
       holder = document.createElement("span");
@@ -108,7 +111,7 @@ function zoomButton(
   button.addEventListener("click", () => {
     // Re-collect at click time so diagrams hydrated after this button was installed are in the set.
     const targets = zoomables(root);
-    setZoomedEmbed({ session, targets, index: targets.indexOf(target) });
+    openEmbedZoom(session, targets, targets.indexOf(target));
   });
   return button;
 }
@@ -132,6 +135,6 @@ export function zoomActiveEmbed(session: ClientSession | null): boolean {
   if (session === null || !isSelected(session) || targets.length === 0) {
     return false;
   }
-  setZoomedEmbed({ session, targets, index: 0 });
+  openEmbedZoom(session, targets, 0);
   return true;
 }

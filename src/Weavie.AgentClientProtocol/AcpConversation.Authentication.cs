@@ -15,7 +15,7 @@ internal sealed partial class AcpConversation {
 			_authenticationPending = true;
 			_authenticating = false;
 			_authenticationOpensSession = opensSession;
-			itemId = $"authentication:{++_authenticationSequence}";
+			itemId = $"authentication:{Guid.NewGuid():N}";
 			_authenticationItemId = itemId;
 		}
 		Observe(new AgentInputRequested());

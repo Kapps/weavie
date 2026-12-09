@@ -101,6 +101,9 @@ public static class SessionCommands {
 	/// <summary>Disconnects + forgets a registered remote agent by <c>agent</c> (its name); web-handled, no Core handler.</summary>
 	public const string DisconnectRemote = "weavie.session.disconnectRemote";
 
+	/// <summary>Registers + connects a remote agent from <c>name</c>/<c>url</c>/<c>token</c>, or opens the form when none are given; web-handled.</summary>
+	public const string ConnectRemote = "weavie.session.connectRemote";
+
 	/// <summary>Registers the session command definitions into <paramref name="registry"/>.</summary>
 	public static void Register(CommandRegistry registry) {
 		ArgumentNullException.ThrowIfNull(registry);
@@ -114,10 +117,11 @@ public static class SessionCommands {
 			RunsIn = CommandLocation.Core,
 			OnTimeout = OperationSeverity.NoDeadline,
 			Category = "Session",
-			Description = "Create a new session on its own git worktree + branch. 'branch' is required. 'repo' is the folder of the repository "
+			Description = "Create a new session on its own git worktree + branch. 'branch' is required unless 'folder' is true. 'repo' is the folder of the repository "
 				+ "to create it in, any repository on this machine; omitted, it is the invoking session's repository. 'base' is 'main' (the repository's "
 				+ "default branch; the default) or 'source' (the invoking session's HEAD, same repository only). Set 'existing' true to instead check out an existing branch named by 'branch' "
-				+ "(no new branch; 'base' is ignored), switching to that session if one already exists. An optional "
+				+ "(no new branch; 'base' is ignored), switching to that session if one already exists. Set 'folder' true to instead open the "
+				+ "session on the repository's own folder, not a worktree ('branch' is ignored, and no prompt, images or workflow is taken). An optional "
 				+ "'prompt' and optional image 'attachments' are sent as the new session's first input. "
 				+ "With 'workflow' (an id from listWorkflows) the new session starts that workflow instead, its first stage as the first input: "
 				+ "'prompt' and 'attachments' become the run's {{run.prompt}}, 'inputs' maps each input the workflow declares to its value, and "
@@ -128,7 +132,7 @@ public static class SessionCommands {
 			// Hidden from the palette: the human-facing entry is the Sessions surface. Still
 			// reachable by Claude via listCommands/runCommand.
 			ShowInPalette = false,
-			ArgsSchemaJson = "{\"branch\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\",\"description\":\"Path to the repository; defaults to the invoking session's\"},\"base\":{\"type\":\"string\",\"enum\":[\"source\",\"main\"]},\"existing\":{\"type\":\"boolean\"},\"prompt\":{\"type\":\"string\"},\"attachments\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"mime\":{\"type\":\"string\"},\"dataB64\":{\"type\":\"string\"}},\"required\":[\"id\",\"mime\",\"dataB64\"]}},\"workflow\":{\"type\":\"string\"},\"inputs\":{\"type\":\"object\"},\"roles\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"object\",\"properties\":{\"model\":{\"type\":\"string\"},\"options\":{\"type\":\"object\"}},\"required\":[\"model\"]}},\"agentProviderId\":{\"type\":\"string\",\"description\":\"Provider id advertised by the current host\"}}",
+			ArgsSchemaJson = "{\"branch\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\",\"description\":\"Path to the repository; defaults to the invoking session's\"},\"base\":{\"type\":\"string\",\"enum\":[\"source\",\"main\"]},\"existing\":{\"type\":\"boolean\"},\"folder\":{\"type\":\"boolean\",\"description\":\"Open the repository's own folder instead of a worktree\"},\"prompt\":{\"type\":\"string\"},\"attachments\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"mime\":{\"type\":\"string\"},\"dataB64\":{\"type\":\"string\"}},\"required\":[\"id\",\"mime\",\"dataB64\"]}},\"workflow\":{\"type\":\"string\"},\"inputs\":{\"type\":\"object\"},\"roles\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"object\",\"properties\":{\"model\":{\"type\":\"string\"},\"options\":{\"type\":\"object\"}},\"required\":[\"model\"]}},\"agentProviderId\":{\"type\":\"string\",\"description\":\"Provider id advertised by the current host\"}}",
 		});
 
 		registry.Register(new CommandDefinition {
@@ -333,7 +337,7 @@ public static class SessionCommands {
 			Aliases = ["load session", "start session", "wake session", "resume session in background"],
 			// id-targeted (a specific dormant chip); loading the selected session is meaningless, so not in the palette.
 			ShowInPalette = false,
-			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"Session id to load in the background\"}}",
+			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"Session id to load in the background\"},\"clearCorruptReview\":{\"type\":\"boolean\",\"description\":\"Clear a corrupt saved review only with the user confirmation\"}}",
 		});
 
 		registry.Register(new CommandDefinition {
@@ -381,7 +385,8 @@ public static class SessionCommands {
 				+ "entirely, use Delete Session.",
 			Aliases = ["unload session", "park session", "make session dormant", "suspend session"],
 			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"Session id to unload; omit for the invoking session\"},"
-				+ StopBackgroundWorkArg + "}",
+				+ StopBackgroundWorkArg + ",\"pauseScripts\":{\"type\":\"boolean\",\"description\":\"Pause the session's armed "
+				+ "scripts until it is loaded again; without it the command refuses and lists them\"}}",
 		});
 
 		registry.Register(new CommandDefinition {
@@ -488,15 +493,32 @@ public static class SessionCommands {
 		});
 
 		registry.Register(new CommandDefinition {
+			Id = ConnectRemote,
+			Title = "Add Remote Agent…",
+			RunsIn = CommandLocation.Web,
+			Owner = CommandOwner.Client,
+			Category = "Session",
+			Description = "Register a remote agent (a machine running the Weavie runner) on the user's device and connect "
+				+ "to it, so it becomes a New Session location. Pass 'name', 'url' and 'token' together to add it directly: "
+				+ "the runner is contacted first and nothing is saved when it can't be reached or rejects the token. A "
+				+ "same-named agent is replaced. With no arguments it opens the form for the user to fill in, which keeps the "
+				+ "token out of this conversation. The runner prints its URL and token at startup.",
+			Aliases = ["add remote agent", "add remote backend", "connect remote", "connect runner", "add runner", "register remote agent", "new remote"],
+			ArgsSchemaJson = "{\"name\":{\"type\":\"string\",\"description\":\"Display name for the agent, e.g. devbox\"},"
+				+ "\"url\":{\"type\":\"string\",\"description\":\"Runner control-plane base URL, e.g. http://host:8800\"},"
+				+ "\"token\":{\"type\":\"string\",\"description\":\"The runner token\"}}",
+		});
+
+		registry.Register(new CommandDefinition {
 			Id = DisconnectRemote,
 			Title = "Disconnect Remote Agent",
 			RunsIn = CommandLocation.Web,
+			Owner = CommandOwner.Client,
 			Category = "Session",
 			Description = "Disconnect a registered remote agent by 'agent' (its name): close its bridge, drop its "
-				+ "sessions from the rail, and forget it from this client's saved agents. Local sessions are unaffected. "
-				+ "Web-handled (the agent registry is client-side), targeted from the rail's right-click menu.",
+				+ "sessions from the rail, and forget it from the device's saved agents. Local sessions are unaffected.",
 			Aliases = ["disconnect remote agent", "remove remote agent", "forget remote agent", "disconnect agent", "remove agent"],
-			// Target-specific (which agent) with no meaningful no-arg palette row, like the id-targeted session ops.
+			// Names its agent, so it has no palette row.
 			ShowInPalette = false,
 			ArgsSchemaJson = "{\"agent\":{\"type\":\"string\",\"description\":\"Name of the registered remote agent to disconnect\"}}",
 		});
@@ -523,13 +545,13 @@ public static class SessionCommands {
 			dispatcher.RegisterContextualHandler(ReloadSession, (argsJson, context, ct) => host.ReloadSessionAsync(
 				GetString(argsJson, "id"), GetBool(argsJson, "stopBackgroundWork"), context, ct)),
 			dispatcher.RegisterHandler(CancelOperation, (argsJson, _) => host.CancelOperationAsync(GetString(argsJson, "id"))),
-			dispatcher.RegisterHandler(LoadSession, (argsJson, ct) => host.LoadSessionAsync(GetString(argsJson, "id"), ct)),
+			dispatcher.RegisterHandler(LoadSession, (argsJson, ct) => host.LoadSessionAsync(GetString(argsJson, "id"), GetBool(argsJson, "clearCorruptReview"), ct)),
 			dispatcher.RegisterHandler(OpenHomeSession, (_, ct) => host.OpenHomeSessionAsync(ct)),
 			dispatcher.RegisterHandler(ForgetRepo, (argsJson, ct) => host.ForgetRepoAsync(GetString(argsJson, "repo"), ct)),
 			dispatcher.RegisterContextualHandler(
 				UnloadSession,
 				(argsJson, context, ct) => host.UnloadSessionAsync(
-					GetString(argsJson, "id"), GetBool(argsJson, "stopBackgroundWork"), context, ct)),
+					GetString(argsJson, "id"), GetBool(argsJson, "stopBackgroundWork"), GetBool(argsJson, "pauseScripts"), context, ct)),
 			dispatcher.RegisterContextualHandler(DeleteSession, (argsJson, context, ct) => GetBool(argsJson, "classify")
 				? host.ClassifyDeleteAsync(GetString(argsJson, "id"), ct)
 				: host.DeleteSessionAsync(
@@ -572,6 +594,7 @@ public static class SessionCommands {
 			Attachments = GetAttachments(args),
 			AgentProviderId = GetString(args, "agentProviderId"),
 			Existing = GetBool(args, "existing"),
+			Folder = GetBool(args, "folder"),
 			Workflow = GetString(args, "workflow"),
 			Inputs = args.TryGetProperty("inputs", out var inputs) && inputs.ValueKind != JsonValueKind.Null ? inputs.Clone() : null,
 			Roles = args.TryGetProperty("roles", out var roles) && roles.ValueKind != JsonValueKind.Null ? roles.Clone() : null,

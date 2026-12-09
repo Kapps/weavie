@@ -2,7 +2,6 @@ using System.IO.Pipes;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Weavie.Core.Hooks;
 using Weavie.Fakes;
 
@@ -33,18 +32,23 @@ if (args.Contains("--print", StringComparer.Ordinal)) {
 	// draft the query carries grows past a handful of words.
 	string? mode = Environment.GetEnvironmentVariable("WEAVIE_FAKE_CLAUDE_INFERENCE");
 	string query = await Console.In.ReadToEndAsync().ConfigureAwait(false);
+	// A chapter plan numbers its files. A "workflow" run answers from its staged file once any hold file is gone.
+	if (mode == "workflow" && query.Contains("\n===== file 1: ", StringComparison.Ordinal)) {
+		while (File.Exists("inference-hold")) await Task.Delay(50).ConfigureAwait(false);
+		Console.Out.WriteLine("{\"is_error\":false,\"structured_output\":"
+			+ await File.ReadAllTextAsync("inference-answer.json").ConfigureAwait(false) + "}");
+		return 0;
+	}
 	// A decision asks for one probability per choice. A "workflow" run answers from its staged file; the other
 	// answering modes are unsure of every choice, so nothing built on the answer acts on it.
 	if (mode is "workflow" or "success" or "needsDetail" && query.Contains("\"choices\":", StringComparison.Ordinal)) {
 		string answer;
 		if (mode == "workflow") {
-			await InferenceReceipt.WriteAsync(Environment.CurrentDirectory, query).ConfigureAwait(false);
+			await ScriptedInference.RecordAsync(Environment.CurrentDirectory, query).ConfigureAwait(false);
 			if (File.Exists("inference-reject")) return 7;
-			answer = File.Exists("inference-answer.json")
-				? await File.ReadAllTextAsync("inference-answer.json").ConfigureAwait(false)
-				: "{\"accept\":1,\"revise\":0}";
+			answer = ScriptedInference.Answer(Environment.CurrentDirectory, query);
 		} else {
-			var labels = Regex.Matches(query, "\"label\":\"([^\"]+)\"").Select(match => match.Groups[1].Value).Distinct();
+			string[] labels = ScriptedInference.Labels(query);
 			answer = JsonSerializer.Serialize(labels.Select((label, i) => (label, i)).ToDictionary(choice => choice.label, choice => 0.3 / (choice.i + 1)));
 		}
 		Console.Out.WriteLine("{\"is_error\":false,\"structured_output\":" + answer + "}");
@@ -80,6 +84,8 @@ if (args.Contains("--print", StringComparer.Ordinal)) {
 	}
 	return 7;
 }
+
+if (OperatingSystem.IsWindows() && !Console.IsInputRedirected) WindowsTerminalInput.Enable();
 
 // The banner doubles as the startup marker a test can wait for in the claude pane.
 Emit("ready");

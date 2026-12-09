@@ -27,7 +27,7 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 		_backgroundChanged = backgroundChanged;
 		_definitionSource = definition;
 		Definition = definition() ?? throw new InvalidOperationException("The ACP agent definition is unavailable.");
-		_connection = new AcpJsonRpcConnection(ResolveDefinition, context.Workspace, log);
+		_connection = new AcpJsonRpcConnection(LaunchDefinition, context.Workspace, log);
 		_host = new AcpConversationHost(context, () => Definition, log, TransitionGate, Remove);
 		_connection.ProcessStarted += OnProcessStarted;
 		_connection.ProcessStateChanged += change => {
@@ -50,8 +50,12 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 		};
 	}
 
+	/// <summary>Raised under the transition gate when the new process has advertised its features, before opening its primary.</summary>
+	internal event Action? Initialized;
+
 	internal Lock TransitionGate { get; } = new();
 	internal AcpControlStore ControlDefaults { get; }
+	internal IReadOnlyDictionary<string, string> SavedControls => ControlDefaults.Resolve(Definition.Id);
 	internal IReadOnlyList<AgentBackgroundItem> Background => Volatile.Read(ref _background);
 	internal AcpAgentDefinition Definition { get; private set; }
 	internal AcpAgentFeatures Features { get; private set; } = AcpAgentFeatures.None;
@@ -185,6 +189,12 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 		return Definition = definition;
 	}
 
+	// The process starts on the controls its opening conversation restores, for the agents that take them at launch.
+	private AcpAgentDefinition LaunchDefinition() {
+		var definition = ResolveDefinition();
+		return AcpLaunchControls.Apply(definition, Volatile.Read(ref _ingress)?.RestoredControls(SavedControls) ?? SavedControls);
+	}
+
 	private void OnProcessStarted(AcpProcessGeneration started) {
 		AcpConversation conversation;
 		lock (TransitionGate) {
@@ -201,6 +211,7 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 		lock (TransitionGate) {
 			if (!conversation.Live) return;
 			(Features, Process) = (features, new AcpProcess(_connection, generation));
+			Initialized?.Invoke();
 		}
 		await conversation.OpenAsync(features).ConfigureAwait(false);
 	}

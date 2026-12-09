@@ -80,6 +80,8 @@ public sealed class ReviewHintStoreTests {
 		var store = Store();
 		store.Add([Finding("b.cs", 1), Finding("b.cs", 2), Finding("src/a.cs", 1)], null);
 		string hash = store.Hints[0].SourceHash;
+		// Saved hints name their sources as main always has, so a store saved before keeps loading.
+		Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("red\nblue\n"u8)), hash);
 
 		store.Dismiss(store.Hints[0].Id);
 		Assert.Equal("red\nblue\n", store.Source("b.cs", hash));

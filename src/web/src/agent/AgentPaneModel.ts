@@ -7,10 +7,10 @@ import {
   on,
   onCleanup,
 } from "solid-js";
-import type { AgentPaneUpdate, ClientSession } from "../bridge";
+import type { AgentAnchor, AgentPaneUpdate, ClientSession } from "../bridge";
 import { AgentConversationProjection } from "./AgentConversationProjection";
 import { clearAgentInputDrafts } from "./AgentInputDrafts";
-import { dashboardEntryId } from "./AgentPaneBlocks";
+import { cardOf, dashboardEntryId, findingsUpdatedSincePrompt, isCard } from "./AgentPaneBlocks";
 import {
   AgentPaneConversationRows,
   type ConversationRows,
@@ -22,14 +22,23 @@ import type {
   AgentTranscriptSnapshot,
 } from "./AgentPaneTranscriptTypes";
 import type { ThoughtDisplay } from "./AgentThoughtPresentation";
+import { sameItems } from "./AgentTranscriptSnapshot";
+import { createTurnPresentation } from "./AgentTurnPresentation";
 import type { ProgressDisplay } from "./AgentUpdatePresentation";
+import { visitKey } from "./AgentWorkflowExtents";
+import { stageTurn } from "./AgentWorkflowRail";
+import { type AgentWorkflowRailState, createWorkflowRailState } from "./AgentWorkflowRailState";
+import type { CollapsibleCard } from "./agent-cards";
 import { type AgentPlanIdentity, latestCompletedPlan } from "./agent-plan";
+import { createCardPresses } from "./card-presses";
+import { createFindingNavigation } from "./finding-navigation";
 import { submittedPrompts } from "./prompt-history";
 import type { PendingRequest, PendingRequestKind } from "./turn-progress";
 
 export type { AgentSectionLabel } from "./AgentPaneTranscriptTypes";
 
-export interface AgentPaneModel {
+export interface AgentPaneModel
+  extends Omit<AgentWorkflowRailState, "transcript" | "raw" | "openStagePath"> {
   readonly cardChanges: Accessor<readonly { id: string; delta: number }[]>;
   readonly generation: Accessor<number>;
   readonly history: Accessor<readonly string[]>;
@@ -49,8 +58,14 @@ export interface AgentPaneModel {
   readonly pendingRequestKind: Accessor<PendingRequestKind | null>;
   readonly session: ClientSession;
   readonly transcript: Accessor<AgentTranscriptSnapshot>;
+  readonly turns: ReturnType<typeof createTurnPresentation>;
   readonly turnActive: Accessor<boolean>;
-  readonly turnStartedAt: Accessor<number | null>;
+  /** What is working: main's turn, or the newest working side conversation when main is idle. */
+  readonly working: Accessor<AgentWorking | null>;
+  /** Main's turn alone, for a surface that main answers. */
+  readonly mainWorking: Accessor<AgentWorking | null>;
+  /** Whether reply `id` is a conversation's last from before the turn it now works on. */
+  overtakenReply(id: string): boolean;
   conversation(id: string): AgentTranscriptEntry | undefined;
   /** Dashboard `dashboardId`'s card in one conversation, tracked reactively. */
   dashboard(conversationId: string | null, dashboardId: string): AgentTranscriptEntry | undefined;
@@ -60,9 +75,26 @@ export interface AgentPaneModel {
   readonly cards: Accessor<readonly AgentTranscriptEntry[]>;
   /** Retained subagent conversations, independent of transcript placement. */
   readonly subagents: Accessor<readonly AgentTranscriptEntry[]>;
+  /** The side conversations asked from walkthroughs, which their walkthrough draws in place of the transcript. */
+  readonly questions: Accessor<readonly WalkthroughQuestion[]>;
+  /** The primary conversation's findings by block id, changing only when one is pinned or leaves. */
+  readonly findings: Accessor<ReadonlyMap<string, AgentTranscriptEntry>>;
+  readonly findingNavigation: ReturnType<typeof createFindingNavigation>;
+  /** Whether finding `entry` was pinned again since the user last spoke in its conversation. */
+  findingUpdated(entry: AgentTranscriptEntry): boolean;
   setActivityExpanded(id: string, expanded: boolean): void;
+  /** Collapses or expands `card` at once, until the host records it; the result takes the press back. */
+  pressCard(card: CollapsibleCard, collapsed: boolean): () => void;
+  /** Whether card `entry` shows collapsed: the user's press while the host has yet to record it, else what it recorded. */
+  collapsed(entry: AgentTranscriptEntry): boolean;
   /** The live activity step with transcript item id `itemId`, in the transcript or a nested one. */
   activityStep(itemId: string): AgentActivityStep | undefined;
+}
+
+/** A side conversation asked from a place in a walkthrough, about the text selected there. */
+export interface WalkthroughQuestion {
+  anchor: AgentAnchor;
+  entry: AgentTranscriptEntry;
 }
 
 export interface MutableAgentPaneModel extends AgentPaneModel {
@@ -76,10 +108,23 @@ export interface MutableAgentPaneModel extends AgentPaneModel {
   reset(): void;
 }
 
+/** Work in progress in a pane; `card` names the side conversation doing it, null for main's turn. */
+export interface AgentWorking {
+  readonly turnId: string | null;
+  readonly card: string | null;
+  /** The main transcript's row holding that card. */
+  readonly entryId: string | null;
+  /** What that conversation waits on the user for, or null while it works. */
+  readonly pending: PendingRequestKind | null;
+  readonly startedAt: number | null;
+}
+
 export function createAgentPaneModel(
   session: ClientSession,
   thoughtDisplay: Accessor<ThoughtDisplay>,
   progressDisplay: Accessor<ProgressDisplay>,
+  /** Whether a workflow run's finished stages fold to their rows. */
+  foldStages: Accessor<boolean>,
 ): MutableAgentPaneModel {
   const [cardChanges, setCardChanges] = createSignal<readonly { id: string; delta: number }[]>([]);
   const [generation, setGeneration] = createSignal(0);
@@ -93,10 +138,34 @@ export function createAgentPaneModel(
   const [pendingLegacyImageCount, setPendingLegacyImageCount] = createSignal(0);
   const [request, setRequest] = createSignal<PendingRequest | null>(null);
   const [interruptible, setInterruptible] = createSignal(false);
-  const [turnStartedAt, setTurnStartedAt] = createSignal<number | null>(null);
+  const sameWork = {
+    equals: (a: AgentWorking | null, b: AgentWorking | null) =>
+      a === b ||
+      (a !== null &&
+        b !== null &&
+        a.turnId === b.turnId &&
+        a.card === b.card &&
+        a.entryId === b.entryId &&
+        a.pending === b.pending &&
+        a.startedAt === b.startedAt),
+  };
+  const [working, setWorking] = createSignal<AgentWorking | null>(null, sameWork);
+  const [mainWorking, setMainWorking] = createSignal<AgentWorking | null>(null, sameWork);
   const [subagents, setSubagents] = createSignal<readonly AgentTranscriptEntry[]>([]);
+  // The conversations a workflow owns, which its rail draws after their stages' rows and never as cards.
+  const [stageViews, setStageViews] = createSignal<readonly AgentConversationProjection[]>([], {
+    equals: sameItems,
+  });
+  const [questions, setQuestions] = createSignal<readonly WalkthroughQuestion[]>([], {
+    equals: (a, b) =>
+      a.length === b.length && a.every((question, index) => question.entry === b[index]!.entry),
+  });
   const expanded = new Set<string>();
+  const presses = createCardPresses();
   const main = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay);
+  let primaryTurn: string | null = null;
+  const rail = createWorkflowRailState(main, foldStages, stageViews);
+  const findingNavigation = createFindingNavigation(session, main.transcript, rail.openStagePath);
   const views = new Map<string, AgentConversationProjection>([["", main]]);
   onCleanup(() => {
     for (const view of views.values()) view.dispose();
@@ -126,7 +195,7 @@ export function createAgentPaneModel(
       view = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay);
       views.set(scope.key, view);
     }
-    view.bind(scope.marker);
+    view.bind(scope.marker, () => anchorTurn(scope));
     if (scope.marker?.conversationId) {
       const cell = membership(scope.marker.conversationId);
       if (cell[0]() !== view) {
@@ -143,6 +212,9 @@ export function createAgentPaneModel(
     const cards = new Map<AgentPaneUpdate, AgentTranscriptEntry>();
     const indexes = [...scope.indexes];
     for (const child of scope.cards) {
+      // A question asked from a walkthrough is drawn there, never in its container's transcript, and a stage's
+      // own conversation on its run's rail.
+      if (child.marker?.anchor || isStageConversation(child)) continue;
       cards.set(child.marker!, viewFor(child).linked);
       indexes.push(child.markerIndex);
     }
@@ -180,10 +252,10 @@ export function createAgentPaneModel(
     if (view.active || view.card()?.asideActive === true) active.add(scope.key);
     else active.delete(scope.key);
     if (scope.key === "") {
+      primaryTurn = rows.findLast((message) => message.type === "turn-started")?.turnId ?? null;
       setHistory(submittedPrompts(rows));
       setLatestPlan(latestCompletedPlan(rows));
       setPendingLegacyImageCount(countPendingLegacyImages(rows));
-      setTurnStartedAt(view.startedAt);
     }
   };
 
@@ -212,6 +284,103 @@ export function createAgentPaneModel(
       );
       resizeAncestors(child.container, parent.estimatedHeight - before);
     }
+  };
+
+  const sideOf = (scope: ConversationRows | null): ConversationRows | null => {
+    for (let side = scope; side !== null; side = side.parent)
+      if (side.marker?.type === "side-conversation-started") return side;
+    return null;
+  };
+
+  // The latest row of stage conversation `side` that is in a stage, of turn `turn` when given.
+  const stageRow = (side: ConversationRows, turn: string | undefined) =>
+    viewFor(side)
+      .rawTranscript()
+      .entries.findLast(
+        (entry) => entry.visit !== undefined && (turn === undefined || entry.turnId === turn),
+      );
+
+  // The turn a card's line is drawn in: for a stage conversation's subagent the stage's turn that started it, else
+  // its anchor in main.
+  const anchorTurn = (scope: ConversationRows): string | undefined => {
+    const side = sideOf(scope);
+    if (side !== null && side !== scope && isStageConversation(side)) {
+      let low = 0;
+      let high = side.indexes.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (side.indexes[middle]! < scope.markerIndex) low = middle + 1;
+        else high = middle;
+      }
+      while (low > 0 && !source.messages[side.indexes[low - 1]!]!.turnId) low -= 1;
+      const row =
+        low > 0 ? stageRow(side, source.messages[side.indexes[low - 1]!]!.turnId!) : undefined;
+      if (row !== undefined) return stageTurn(row.visit!, row.turnId);
+    }
+    return scope.marker?.anchorTurnId ?? undefined;
+  };
+
+  const cardWorking = (
+    side: ConversationRows,
+    pending: PendingRequestKind | null,
+  ): AgentWorking => {
+    const card = viewFor(side).card()!;
+    if (isStageConversation(side)) {
+      // A stage's own conversation is named by its stage's row on the rail.
+      const last = stageRow(side, undefined);
+      const visit = last?.visit;
+      const stage = transcript().entries.find(
+        (entry) =>
+          entry.workflowVisit !== undefined &&
+          visitKey(entry.workflowVisit.run, entry.workflowVisit.id) === visit,
+      );
+      if (stage !== undefined)
+        return {
+          turnId: stageTurn(visit!, last!.turnId),
+          card: stage.label,
+          entryId: stage.id,
+          pending,
+          startedAt: card.asideStartedAt ?? null,
+        };
+    }
+    let row = side;
+    while (row.container !== null && row.container.key !== "") row = row.container;
+    return {
+      turnId: side.marker?.anchorTurnId ?? null,
+      card: card.label,
+      entryId: viewFor(row).linked.id,
+      pending,
+      startedAt: card.asideStartedAt ?? null,
+    };
+  };
+
+  // Main's turn, and the pane's: the conversation that owns the newest pending request, else main's turn, else
+  // the newest working card.
+  const publishWorking = (): void => {
+    let asked: [string, { request: PendingRequest; index: number }] | undefined;
+    for (const candidate of pending)
+      if (asked === undefined || candidate[1].index > asked[1].index) asked = candidate;
+    const asker = asked === undefined ? null : sideOf(source.get(asked[0]));
+    const kind = asked?.[1].request.kind ?? null;
+    const own = main.active
+      ? {
+          turnId: primaryTurn,
+          card: null,
+          entryId: null,
+          pending: asker === null ? kind : null,
+          startedAt: main.startedAt,
+        }
+      : null;
+    setMainWorking(own);
+    if (asker !== null && active.has(asker.key)) return void setWorking(cardWorking(asker, kind));
+    if (own !== null) return void setWorking(own);
+    let newest: ConversationRows | null = null;
+    for (const key of active) {
+      const side = sideOf(source.get(key));
+      if (side !== null && side.key === key && side.markerIndex > (newest?.markerIndex ?? -1))
+        newest = side;
+    }
+    setWorking(newest === null ? null : cardWorking(newest, null));
   };
 
   const apply = (
@@ -259,6 +428,14 @@ export function createAgentPaneModel(
         for (const scope of affected) retainRequests(scope);
       }
       source.placements.clear();
+      setStageViews([...source.conversations.values()].filter(isStageConversation).map(viewFor));
+      setQuestions(
+        [...source.get("").cards].flatMap((scope) =>
+          scope.marker?.anchor
+            ? [{ anchor: scope.marker.anchor, entry: viewFor(scope).linked }]
+            : [],
+        ),
+      );
       setCardChanges([...resized].map(([id, delta]) => ({ id, delta })));
       if (pendingChanged) {
         let latest: { request: PendingRequest; index: number } | undefined;
@@ -267,7 +444,9 @@ export function createAgentPaneModel(
         setRequest(latest?.request ?? null);
       }
       setInterruptible(active.size > 0);
+      publishWorking();
       if (outputChanged) setLatestOutput((count) => count + 1);
+      findingNavigation.sync(live);
       const { entries, latestResultIndex } = main.transcript();
       const replyId = latestResultIndex === null ? null : entries[latestResultIndex]!.id;
       if (replyId !== latestReplyId) {
@@ -284,19 +463,51 @@ export function createAgentPaneModel(
     ),
   );
 
+  const collapsed = (entry: AgentTranscriptEntry): boolean => {
+    const card = isCard(entry) ? (cardOf(entry) as CollapsibleCard | null) : null;
+    return (card && presses.collapsed(card)) ?? entry.asideCollapsed === true;
+  };
+  // The transcript as drawn: main's, with its workflow run's rail composed over it, then each turn's work behind its line.
+  const transcript = rail.transcript;
+  const turns = createTurnPresentation(rail.raw, progressDisplay, subagents, working);
+
   const transcriptOf = (conversationId: string | null): AgentTranscriptSnapshot | undefined =>
     conversationId === null ? main.transcript() : membership(conversationId)[0]()?.transcript();
   const expandedCards = (snapshot: AgentTranscriptSnapshot): AgentTranscriptEntry[] =>
     snapshot.cardIndexes.flatMap((index) => {
       const card = snapshot.entries[index]!;
-      if (card.asideCollapsed) return [];
+      if (collapsed(card)) return [];
+      if (card.walkthroughRequest) return [card];
       const nested = card.conversation?.transcript();
       return [card, ...(nested === undefined ? [] : expandedCards(nested))];
     });
 
+  const findings = createMemo(
+    () =>
+      new Map(
+        findingNavigation
+          .rows()
+          .filter((entry) => entry.block?.kind === "finding")
+          .map((entry) => [entry.block!.id, entry]),
+      ),
+    new Map<string, AgentTranscriptEntry>(),
+    {
+      equals: (a, b) =>
+        a.size === b.size && [...a].every(([id, entry]) => b.get(id)?.id === entry.id),
+    },
+  );
   const model: MutableAgentPaneModel = {
+    findings,
+    turns,
+    findingNavigation,
+    findingUpdated(entry) {
+      if (entry.block?.kind !== "finding") return false;
+      const transcript = transcriptOf(entry.conversationId ?? null);
+      return transcript !== undefined && findingsUpdatedSincePrompt(transcript).has(entry.block.id);
+    },
     cardChanges,
     subagents,
+    questions,
     generation,
     history,
     historyComplete,
@@ -307,14 +518,27 @@ export function createAgentPaneModel(
     liveReplyId,
     pendingLegacyImageCount,
     session,
-    turnStartedAt,
-    transcript: main.transcript,
+    working,
+    mainWorking,
+    overtakenReply: (id) =>
+      main.overtakenReply() === id || stageViews().some((view) => view.overtakenReply() === id),
+    transcript,
     turnActive: () => main.transcript().turnActive,
     pendingRequestKind: () => request()?.kind ?? null,
     keyboardRequestKey: () => request()?.key ?? null,
     keyboardApprovalId: () => (request()?.kind === "approval" ? request()!.requestId : null),
-    publish: (rows, changes) => apply(rows, changes, true),
-    load: (rows) => apply(rows, [], false),
+    publish: (rows, changes) => {
+      apply(rows, changes, true);
+      // After the projection, so a press gives way only once the card reads what the host recorded.
+      if (changes.length === 0) presses.forget();
+      else for (const message of changes) presses.recorded(message);
+    },
+    pressCard: presses.press,
+    collapsed,
+    load: (rows) => {
+      apply(rows, [], false);
+      presses.forget();
+    },
     conversation(id) {
       return membership(id)[0]()?.linked;
     },
@@ -326,12 +550,13 @@ export function createAgentPaneModel(
     block(conversationId, blockId) {
       for (const entry of transcriptOf(conversationId)?.entries ?? []) {
         for (const block of entry.kind === "dashboard" ? entry.asideEntries! : [entry]) {
-          if (block.block?.id === blockId) return block;
+          if (block.block?.id === blockId && block.block.kind !== "finding") return block;
         }
       }
       return undefined;
     },
-    cards: () => expandedCards(main.transcript()),
+    // The strip lists the cards the reader can see, so none from a folded stage.
+    cards: () => expandedCards(transcript()),
     setHistoryComplete(complete) {
       batch(() => {
         setHistoryComplete(complete);
@@ -340,7 +565,9 @@ export function createAgentPaneModel(
     },
     noteLive: () => setLive(true),
     reset() {
+      presses.forget();
       expanded.clear();
+      turns.reset();
       apply(new AgentPaneConversationRows([]), [], false);
       clearAgentInputDrafts(session);
       setGeneration((value) => value + 1);
@@ -352,6 +579,10 @@ export function createAgentPaneModel(
       }
       return undefined;
     },
+    holdFolds: rail.holdFolds,
+    revealStage: rail.revealStage,
+    takeStageReveal: rail.takeStageReveal,
+    setStageOpen: rail.setStageOpen,
     setActivityExpanded(id, expanded) {
       for (const [key, view] of views) {
         const before = view.estimatedHeight;
@@ -378,4 +609,8 @@ function countPendingLegacyImages(messages: readonly AgentPaneUpdate[]): number 
     }
   }
   return count;
+}
+
+function isStageConversation(scope: ConversationRows): boolean {
+  return scope.marker?.type === "side-conversation-started" && scope.marker.category === "workflow";
 }

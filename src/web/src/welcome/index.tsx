@@ -3,6 +3,12 @@ import { render } from "solid-js/web";
 import { log } from "../bridge";
 import "../fonts";
 import { windowChrome } from "../chrome/window-state";
+import { registerWindowZoomCommands } from "../chrome/window-zoom";
+import { setContext } from "../commands/context";
+import { installPageKeybindings, isWindowZoomCommand } from "../commands/keybindings";
+import { setNotifySink } from "../notify/notify";
+import { createToasts, Toasts } from "../notify/Toasts";
+import "../notify/notify.css";
 import { dismissSplash } from "../splash";
 import { applyChromeTheme } from "../theme/controller";
 import { ThemePicker } from "../theme/ThemePicker";
@@ -28,6 +34,11 @@ window.addEventListener("error", (e) => {
   log("error", `window.error: ${e.message} @ ${e.filename}:${e.lineno}:${e.colno}`);
 });
 
+const messages = createToasts();
+setNotifySink(messages.addToast, messages.dismissKeyed);
+setContext("nativeShell", true);
+registerWindowZoomCommands();
+installPageKeybindings(isWindowZoomCommand);
 applyChromeTheme();
 render(
   () => (
@@ -39,6 +50,13 @@ render(
         <Welcome />
       </div>
       <ThemePicker />
+      <Toasts
+        toasts={messages.toasts()}
+        onDismiss={messages.dismissToast}
+        isLeaving={messages.isLeaving}
+        onPause={messages.pauseToast}
+        onResume={messages.resumeToast}
+      />
     </>
   ),
   root,

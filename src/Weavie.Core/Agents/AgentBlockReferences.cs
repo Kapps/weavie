@@ -2,6 +2,9 @@ namespace Weavie.Core.Agents;
 
 /// <summary>The blocks a transcript still shows: a block lives while its reference row does.</summary>
 public static class AgentBlockReferences {
+	/// <summary>The item type of the row a replaced finding leaves at the turn that replaced it; it names the finding and holds no block.</summary>
+	public const string FindingUpdate = "findingUpdate";
+
 	/// <summary>The blocks the materialized rows of <paramref name="ledger"/> show.</summary>
 	public static HashSet<(string ProviderId, string? ConversationId, string BlockId)> Of(AgentPaneLedger ledger) {
 		ArgumentNullException.ThrowIfNull(ledger);

@@ -53,6 +53,20 @@ internal sealed class TestHost : IAsyncDisposable {
 		},
 		AcpSessions, new AcpControlStore(new LocalFileSystem(), Path.Combine(root, "acp-controls.json")), _ => { }));
 
+	/// <summary>Registers the fake connector helper agent as provider <paramref name="id"/>, steered by <paramref name="stateFile"/>.</summary>
+	public void RegisterConnectorFake(string id, string stateFile) => AgentProviders.Register(new AcpAgentProvider(
+		new AcpAgentDefinition {
+			Id = id,
+			Name = id,
+			Command = AcpAgentSessionFixture.ExecutablePath("tools", "Weavie.FakeAcp", "weavie-fake-acp"),
+			Arguments = ["connector", stateFile],
+			Environment = new Dictionary<string, string>(StringComparer.Ordinal),
+		},
+		AcpSessions, new AcpControlStore(new LocalFileSystem(), Path.Combine(Path.GetDirectoryName(stateFile)!, "acp-controls.json")), _ => { }));
+
+	/// <summary>The host's connector calls.</summary>
+	public Weavie.Core.Connectors.ConnectorCalls Connectors => _services.Connectors;
+
 	private readonly HostServices _services;
 
 	/// <summary>The app-global model catalog this host's sessions report into.</summary>
@@ -99,6 +113,8 @@ internal sealed class TestHost : IAsyncDisposable {
 
 	/// <summary>The host's settings store, for a test to tweak a setting before it creates a session.</summary>
 	public SettingsStore Settings => _services.Settings;
+
+	public ThemeOverridesStore ThemeOverrides => _services.ThemeOverrides;
 
 	public IEnumerable<JsonElement> UiDispatchFailures => Bridge.PostedEvents("notifications", "show")
 		.Where(message => message.TryGetProperty("key", out var key) && key.GetString() == "ui-dispatch-failure");
@@ -689,6 +705,7 @@ internal sealed class TestHost : IAsyncDisposable {
 			AgentModels = agentModels,
 			WorkflowRoles = new Weavie.Core.Workflows.WorkflowRoleStore(new LocalFileSystem(), Path.Combine(tempRoot, "workflow-roles.json")),
 			AgentConsultation = new AgentConsultation(agentProviders, agentModels),
+			Connectors = new Weavie.Core.Connectors.ConnectorCalls(settings, agentProviders, TimeProvider.System),
 			AcpAgents = acpAgents,
 			AcpSessions = new AcpSessionStore(Path.Combine(tempRoot, "acp-conversations.db")),
 			Inference = inference,
@@ -709,6 +726,7 @@ internal sealed class TestHost : IAsyncDisposable {
 			LastCrashFile = Path.Combine(tempRoot, "logs", "last-crash.log"),
 			PreviousCrashFile = Path.Combine(tempRoot, "logs", "previous-crash.log"),
 			ExitJournalFile = Path.Combine(tempRoot, "logs", "last-exit.log"),
+			ScriptProcess = _ => ExitingScriptProcess.Instance,
 		};
 	}
 
@@ -870,9 +888,10 @@ internal sealed class NoopTerminal : ITerminal {
 		_ = Exited;
 	}
 
-	public void Write(byte[] data) {
+	public bool Write(byte[] data) {
 		WriteCount++;
 		Writes.Add(data);
+		return true;
 	}
 
 	public void Resize(int columns, int rows) {

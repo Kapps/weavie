@@ -113,6 +113,13 @@ public sealed class RunnerOptionsTests : IDisposable {
 		Assert.Equal(channel != UpdateChannel.Off, options.AutoUpdate);
 	}
 
+	[Fact]
+	public void ManualRestartNeedsAutoUpdate() {
+		Assert.True(RunnerOptions.Resolve(Args("--auto-update", "--manual-restart")).Options!.ManualRestart);
+		Assert.False(RunnerOptions.Resolve(Args("--auto-update")).Options!.ManualRestart);
+		Assert.Contains("--auto-update", RunnerOptions.Resolve(Args("--manual-restart")).Error);
+	}
+
 	[Theory]
 	[InlineData("nightly")]
 	[InlineData("")]

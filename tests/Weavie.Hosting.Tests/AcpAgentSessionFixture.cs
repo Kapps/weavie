@@ -12,16 +12,17 @@ using Weavie.Core.FileSystem;
 using Weavie.Core.Layout;
 using Weavie.Core.Mcp;
 using Weavie.Core.Review.Hints;
+using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
+using Weavie.Scripts;
 using Weavie.Workflows;
 
 namespace Weavie.Hosting.Tests;
 
 internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 	private readonly TempDirectory _directory;
-	private readonly SettingsStore _settings;
 	private readonly KeybindingStore _keybindings;
 	private readonly RecordingConversationOutput _output;
 	private readonly Channel<AgentControlState> _controls = Channel.CreateUnbounded<AgentControlState>();
@@ -50,7 +51,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 		Workflow = workflow;
 		WorkflowKickoffs = workflowPort.Kickoffs;
 		ReviewHints = reviewHints;
-		_settings = settings;
+		Settings = settings;
 		_keybindings = keybindings;
 		Editor = editor;
 		Sessions = sessions;
@@ -74,11 +75,16 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 	public EditorStore Editor { get; }
 	public RecordingAgentEventSink Events { get; }
 	public string Workspace => _directory.Combine("workspace");
+	public SettingsStore Settings { get; }
 	public string FakeAcpStateDirectory => _directory.Combine("weavie", "fake-acp-state");
+
+	/// <summary>The personal script library folder the session's instructions list.</summary>
+	public string PersonalScriptsFolder => _directory.Combine("personal-scripts");
 	public AgentLaunch? AuthenticationLaunch =>
 		(_authenticationTerminal as RecordingAuthenticationTerminal)?.Launch;
 
 	public IReadOnlyList<AgentPaneMessage> Messages => _output.History.ToArray();
+	public IReadOnlyList<string> Prefills => _output.Prefills.ToArray();
 	public IReadOnlyList<AgentBlockRecord> PublishedBlocks => _output.Blocks.ToArray();
 
 	/// <summary>A started fixture that allows every permission and has no saved session.</summary>
@@ -98,6 +104,16 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			persistedSessionId,
 			failSessionPersistence: false);
 	}
+
+	/// <summary>The fake under Codex's provider id, which takes its launch model as Codex does.</summary>
+	public static AcpAgentSessionFixture CreateCodex() => Create(
+		"codex-acp",
+		"Codex",
+		ExecutablePath("tools", "Weavie.FakeAcp", "weavie-fake-acp"),
+		new Dictionary<string, string>(StringComparer.Ordinal),
+		allowAllPermissions: true,
+		persistedSessionId: null,
+		failSessionPersistence: false);
 
 	public static AcpAgentSessionFixture CreateWithFailingPersistence(bool allowAllPermissions) => Create(
 		"fake",
@@ -416,6 +432,9 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 		settings.Set(
 			AgentSettings.AllowAllPermissions,
 			JsonSerializer.SerializeToElement(allowAllPermissions));
+		// Off, so a test reading the prompt on the wire sees what it submitted; AcpFindingTests turns them on.
+		settings.Set(AgentSettings.PinFindings, JsonSerializer.SerializeToElement(false));
+		settings.Set(AgentSettings.PreferVisuals, JsonSerializer.SerializeToElement(false));
 		var commandRegistry = CoreCommands.CreateRegistry();
 		var keybindings = new KeybindingStore(
 			commandRegistry,
@@ -436,19 +455,20 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			"weavie-test",
 			new McpCapabilities {
 				ExposeIdeTools = true,
-				Settings = settings,
 				SettingsWorkspaceRoot = workspace,
 				SettingsTools = new SettingsTools(settings, "test-machine"),
-				DeviceSettings = new SettingsTools(settings, "test-device"),
+				Device = TestDevice.Home(settings),
 				Layout = new LayoutStore(fileSystem, LayoutPanes.CreateRegistry(), directory.Combine("layout.json")),
 				Editor = editor,
 				Commands = new CommandDispatcher(commandRegistry),
 				Keybindings = keybindings,
-				ThemeOverrides = new ThemeOverridesStore(fileSystem, directory.Combine("theme-overrides.json")),
 				Sessions = NoSessionPeers.Instance,
 				Agents = AgentConsultation.None,
+				Connectors = Weavie.Core.Connectors.ConnectorCalls.None,
 				ReviewHints = reviewHints,
+				Walkthroughs = new WalkthroughCapture(fileSystem, workspace, _ => false),
 				Workflows = new SessionWorkflowRegistry(workflowCatalog, workflow, new WorkflowRoleStore(fileSystem, directory.Combine("workflow-roles.json"))),
+				Scripts = ScriptRegistry.None,
 			});
 		IFileSystem sessionFileSystem = failSessionPersistence
 			? new AtomicWriteFailureFileSystem(fileSystem)
@@ -484,6 +504,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 				DiffPresenter = FakeDiffPresenter.AlwaysKeep(),
 				Editor = editor,
 				Runtime = new HostRuntimeInfo(HostTransport.Local, Managed: false, "test"),
+				ScriptLibrary = new ScriptLibrary(DiskScriptLibraryFiles.Instance, directory.Combine("personal-scripts"), directory.Combine("repository-scripts")),
 				Events = events,
 				CurrentSessionId = static () => "test-session",
 				AuthenticationTerminal = authenticationTerminal,
@@ -571,7 +592,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 
 	public void Submit(string text) => Session.Submit(Prompt(text));
 
-	public void AskAside(string text) => Session.AskAside(Prompt(text));
+	public void AskAside(string text) => Session.AskAside(fork: true, Prompt(text));
 
 	public void ReplyAside(string conversationId, string text) => Session.ReplyAside(conversationId, Prompt(text));
 
@@ -593,7 +614,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 		Workflow.Dispose();
 		await _authenticationTerminal.DisposeAsync().ConfigureAwait(false);
 		_keybindings.Dispose();
-		_settings.Dispose();
+		Settings.Dispose();
 		_directory.Dispose();
 	}
 

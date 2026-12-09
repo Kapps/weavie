@@ -6,6 +6,7 @@ import {
 } from "../../src/messaging/websocket-codec";
 import { activeSessionSlot, createSession, openCommandPalette } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
+import { decodeTestWebSocketMessage } from "../harness/websocket-codec";
 
 test("bundled native bridge restores history from the host resource bootstrap", async ({
   page,
@@ -117,6 +118,29 @@ test("incomplete HTTP history can be reloaded while agent messaging stays connec
   await expect(transcript).toContainText("echo: remember this response");
   await expect(transcript).toContainText("echo: messaging still works");
   await expect(page.locator(".footer-network-problem")).toHaveCount(0);
+});
+
+test("a page reload recovers an accepted prompt whose receipt never reached the composer", async ({
+  page,
+}) => {
+  await createSession(page, { branch: "missed-receipt", provider: "fake-acp" });
+  await page.routeWebSocket("**/*", (socket) => {
+    socket.connectToServer().onMessage((data) => {
+      const message = JSON.parse(decodeTestWebSocketMessage(data));
+      if (message.feature !== "agent" || message.name !== "submissionState") socket.send(data);
+    });
+  });
+  await page.reload();
+  const composer = page.locator("[data-agent-composer] textarea");
+  const transcript = page.locator('[data-surface="structured-agent"]');
+  await composer.fill("sent before reload");
+  await composer.press("Enter");
+  await expect(transcript).toContainText("echo: sent before reload");
+  await expect(composer).toHaveValue("sent before reload");
+
+  await page.reload();
+  await expect(transcript).toContainText("echo: sent before reload");
+  await expect(composer).toHaveValue("");
 });
 
 test("reconnect uses completed HTTP history revision without duplicating live output @cross", async ({

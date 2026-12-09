@@ -175,6 +175,115 @@ public sealed class WorktreeIntegrationTests : IDisposable {
 		Assert.NotNull(manager.Registry.FindByBranch("existing"));
 	}
 
+	// A clone of the test repo whose origin then gains `branch`, one commit past anything the clone has seen.
+	private string CloneThenAddRemoteBranch(string branch, bool fetched) {
+		string clone = _root.Combine("clone");
+		TempGitRepo.Run(_root.Path, "clone", "--quiet", "--origin", "origin", _repo, clone);
+		// The developer's own git config must not decide tracking or the remote.
+		TempGitRepo.Run(clone, "config", "branch.autoSetupMerge", "true");
+		TempGitRepo.Run(clone, "config", "checkout.defaultRemote", "");
+		TempGitRepo.Run(_repo, "branch", branch, "main");
+		if (fetched) {
+			TempGitRepo.Run(clone, "fetch", "--quiet");
+		}
+
+		string tree = TempGitRepo.Run(_repo, "rev-parse", "main^{tree}").Trim();
+		string tip = TempGitRepo.Run(_repo, "commit-tree", tree, "-p", "main", "-m", "teammate work").Trim();
+		TempGitRepo.Run(_repo, "update-ref", "refs/heads/" + branch, tip);
+		return clone;
+	}
+
+	private WorktreeManager NewManager(string repo) => new(
+		_git,
+		new WorktreeRegistry(new LocalFileSystem(), _root.Combine("clone-worktrees.json")),
+		repo,
+		_root.Combine("clone-worktrees"),
+		NullWorktreeProvisioner.Instance);
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task Attach_BranchOnlyOnTheRemote_CreatesALocalBranchTrackingIt(bool fetched) {
+		string clone = CloneThenAddRemoteBranch("teammate", fetched);
+
+		var (record, created) = await NewManager(clone).AttachAsync("teammate", "acp");
+
+		Assert.True(created);
+		Assert.Equal("teammate", await _git.GetCurrentBranchAsync(record.Path));
+		Assert.Equal("origin/teammate", TempGitRepo.Run(record.Path, "rev-parse", "--abbrev-ref", "@{upstream}").Trim());
+		Assert.Equal(TempGitRepo.Run(_repo, "rev-parse", "teammate"), TempGitRepo.Run(record.Path, "rev-parse", "HEAD"));
+	}
+
+	[Fact]
+	public async Task Attach_BranchOnSeveralRemotes_Throws() {
+		string clone = CloneThenAddRemoteBranch("teammate", fetched: false);
+		TempGitRepo.Run(clone, "remote", "add", "fork", _repo);
+
+		var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => NewManager(clone).AttachAsync("teammate", "acp"));
+
+		Assert.Contains("fork, origin", ex.Message, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task Attach_BranchOnSeveralRemotes_UsesGitsDefaultRemote() {
+		string clone = CloneThenAddRemoteBranch("teammate", fetched: false);
+		TempGitRepo.Run(clone, "remote", "add", "fork", _repo);
+		TempGitRepo.Run(clone, "config", "checkout.defaultRemote", "fork");
+
+		var (record, _) = await NewManager(clone).AttachAsync("teammate", "acp");
+
+		Assert.Equal("fork/teammate", TempGitRepo.Run(record.Path, "rev-parse", "--abbrev-ref", "@{upstream}").Trim());
+	}
+
+	[Fact]
+	public async Task Attach_BranchOnOneRemote_IgnoresADefaultRemoteWithoutIt() {
+		string clone = CloneThenAddRemoteBranch("teammate", fetched: false);
+		string empty = _root.CreateDirectory("empty");
+		TempGitRepo.InitCommitted(empty);
+		TempGitRepo.Run(clone, "remote", "add", "fork", empty);
+		TempGitRepo.Run(clone, "config", "checkout.defaultRemote", "fork");
+
+		var (record, _) = await NewManager(clone).AttachAsync("teammate", "acp");
+
+		Assert.Equal("origin/teammate", TempGitRepo.Run(record.Path, "rev-parse", "--abbrev-ref", "@{upstream}").Trim());
+	}
+
+	[Fact]
+	public async Task RemoteBranchCommit_IgnoresARefThatOnlyEndsWithTheBranchRef() {
+		string tip = TempGitRepo.Run(_repo, "rev-parse", "main").Trim();
+		TempGitRepo.Run(_repo, "update-ref", "refs/tags/archive/refs/heads/teammate", tip);
+
+		Assert.Null(await _git.RemoteBranchCommitAsync(_repo, _repo, "teammate"));
+		Assert.Equal(tip, await _git.RemoteBranchCommitAsync(_repo, _repo, "main"));
+	}
+
+	[Fact]
+	public async Task Attach_BranchOnTheDefaultRemote_NeverAsksTheOthers() {
+		string clone = CloneThenAddRemoteBranch("teammate", fetched: false);
+		TempGitRepo.Run(clone, "remote", "add", "dead", _root.Combine("missing"));
+		TempGitRepo.Run(clone, "config", "checkout.defaultRemote", "origin");
+
+		var (record, _) = await NewManager(clone).AttachAsync("teammate", "acp");
+
+		Assert.Equal("teammate", await _git.GetCurrentBranchAsync(record.Path));
+	}
+
+	[Fact]
+	public async Task Attach_BranchNowhere_Throws() {
+		string clone = CloneThenAddRemoteBranch("teammate", fetched: false);
+
+		await Assert.ThrowsAsync<InvalidOperationException>(() => NewManager(clone).AttachAsync("nope", "acp"));
+	}
+
+	[Fact]
+	public async Task ListBranches_NamesAFetchedRemoteBranchOnce() {
+		string clone = CloneThenAddRemoteBranch("teammate", fetched: true);
+
+		var branches = await _git.ListBranchesAsync(clone);
+
+		Assert.Equal(["main", "teammate"], branches);
+	}
+
 	[Fact]
 	public async Task Attach_BranchCheckedOutElsewhere_Throws() {
 		var manager = NewManager();

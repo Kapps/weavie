@@ -98,8 +98,8 @@ not depend on the provider advertising MCP prompts or scanning skill directories
 text prompts, not arbitrary external MCP prompt servers. Agents reach the same catalog entries through the
 registry's `runPrompt` tool when the user asks for one in plain language.
 
-`/btw /` completes provider commands and MCP prompts for a side conversation. The same typed submission
-executes through the fork's normal prompt path, validated against its own command catalog. Main-conversation
+`/btw /` or `/aside /` completes provider commands and MCP prompts for a side conversation. The same typed submission
+executes through the side conversation's normal prompt path, validated against its own command catalog. Main-conversation
 actions such as `/clear` are excluded from this nested command surface.
 
 Agent blocks depend on one behaviour ACP does not oblige: the agent reports a Weavie tool's result on that call's
@@ -161,14 +161,15 @@ loaded fork as the primary on the running process, closing the original session 
 the same way `/clear` does. The original provider history is left intact.
 
 Side conversations share the primary conversation's ACP process and run concurrently with one another and
-the primary turn. Each `/btw` immediately creates its own card and runtime; replies enter that runtime's
+the primary turn. Each `/aside` or `/btw` immediately creates its own card and runtime; replies enter that runtime's
 submission queue. Collapsible cards retain independent drafts and history expansion. Interrupt stops the
 primary while it has work, otherwise all active side conversations.
 Every side prompt carries a scope reminder in plain text, independent of embedded-context support.
 Inherited history supplies background; only requests made in the side conversation assign it work.
 The side agent is instructed to complete that work, report its result, and stop without resuming the
 primary agent's unfinished tasks or workflows.
-Before the primary has any turns, a side conversation starts with `session/new`: there is no history to fork,
+`/aside` always opens a new provider session with no parent history or automatic editor selection. Explicit attachments travel with the question.
+Before the primary has any turns, `/btw` also starts with `session/new`: there is no history to fork,
 and providers may not have created a transcript yet. Otherwise, the fork is loaded on the connection that
 created it: transferring it to another process can conflict with the provider's existing transcript writer.
 Each conversation owns a session endpoint bound to its provider identity and process generation. Endpoints
@@ -179,12 +180,12 @@ unknown-session messages to the endpoint that owns that opening request. Authent
 prompts do not hold this opening gate. The conversation owns its fork from startup.
 Retired endpoints reject requests and discard late updates until their generation ends. Closing a side conversation leaves the connection running;
 an unrecoverable runtime failure stops the shared process so failed work cannot continue invisibly.
-An explicit process restart interrupts side work but retains the saved child identities for later replies.
+An explicit process restart interrupts side work.
 
 **Only the current conversation can own live work.** Provider load replays are excluded from the pane and
 activity tracking. Weavie restores its own display journal and explicitly cancels work owned by the previous
-process. A saved `/btw` remains replyable through its exact persisted child identity; its runtime opens lazily
-when the user replies.
+process. A reply reopens the saved child by its exact provider session ID. If the new process supports neither load nor
+resume, Weavie closes the saved side cards. Their transcripts remain readable.
 
 Elicitation is an explicit trust boundary. Form and URL cards support accept, decline, and cancel; browser flows
 require absolute HTTP(S) URLs. Password fields and unsafe URL schemes are rejected visibly. Permissions default to
@@ -202,9 +203,14 @@ sessions show the context circle alone until it exposes structured data.
 ### Replies
 
 An agent message the agent stopped on is a reply; one it wrote before going on to more work is a progress note.
-The conversation marks a reply `Final` on its completed row. The pane shows every agent message; with
-`agent.progressDisplay` `latest` it keeps the first message after a user message, the latest one and every
-final one, and folds the rest of a turn into its one "Earlier updates" disclosure. Three things mark a stop:
+The conversation marks a reply `Final` on its completed row. With `agent.progressDisplay` `folded` (the default)
+the pane folds each turn's work behind one line: its tool calls, thoughts, progress notes and settled approvals.
+The line sits above the first reply or pending request after that work; with none, it is a running turn's last
+row and stays by the work of a stopped one. It counts the work, names the latest step while the turn runs, and
+opens to show it in order. A turn still shows what the user sent, blocks, cards, notices, questions, pending
+requests, every final reply, the reply being written until work follows it, and the first thought and first
+reply after a steer (Claude can answer a steer in a thought alone). `all` shows every row. Four things mark a
+stop:
 
 - The end of a prompt turn and the start of the next, for every agent: the last agent message before each is
   final.
@@ -212,6 +218,10 @@ final one, and folds the rest of a turn into its one "Earlier updates" disclosur
   the cycle: `human`, or `task-notification` for a background wake-up). The last agent message since the
   previous stop is final, inside an open turn and after it.
 - Codex's adapter tags every `agent_message_chunk` with `_meta.jetbrains.air.phase`; `final_answer` is final.
+- A message with no phase tag, followed by a thought or message with another `messageId` and no tool call
+  between, ended a model response and is final. A stop hook that blocks (as `/goal` does) sends Claude back to
+  work with no cycle end, so this is that stop's only trace. A response after a blocked stop that starts with a
+  tool call leaves none, and the message before it stays a progress note.
 
 A message whose row already completed, because a tool call followed it, is marked by publishing that row again.
 

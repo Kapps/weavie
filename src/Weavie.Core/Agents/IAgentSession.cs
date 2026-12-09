@@ -2,6 +2,13 @@ namespace Weavie.Core.Agents;
 
 /// <summary>The lifecycle of one provider session rooted at one Weavie worktree.</summary>
 public interface IAgentSession : IAsyncDisposable {
+	/// <summary>The primary conversation's current turn number; 0 for a provider whose turns Weavie can't number.</summary>
+	long CurrentTurn { get; }
+
+	/// <summary>
+	/// Raised after the primary history is cut: a rewind keeps only the turns before the given one; a clear passes null.
+	/// </summary>
+	event Action<long?> HistoryCut;
 }
 
 /// <summary>The terminal-facing lifecycle of one provider session rooted at one Weavie worktree.</summary>
@@ -36,9 +43,6 @@ public interface IStructuredAgentSession : IAgentSession {
 
 	/// <summary>Submits text and its exact staged attachments to the current provider thread.</summary>
 	void Submit(AgentTurnSubmission submission);
-
-	/// <summary>Places text in the provider's compose surface without submitting it.</summary>
-	void PrefillPrompt(string prompt);
 
 	/// <summary>Adds a host line to the primary transcript.</summary>
 	void Notice(string text);
@@ -79,24 +83,62 @@ public interface IStructuredAgentSession : IAgentSession {
 }
 
 /// <summary>A side conversation that can still be continued, with the question that started it.</summary>
-public sealed record AgentAside(string Id, string Prompt, bool Running);
+public sealed record AgentAside(string Id, string Prompt, bool Running, string Label);
 
-/// <summary>Context-preserving side conversations owned by one structured agent session.</summary>
+/// <summary>Side conversations owned by one structured agent session.</summary>
 public interface IStructuredAgentSideConversations {
 	/// <summary>The side conversations that can still be continued.</summary>
 	IReadOnlyList<AgentAside> Asides { get; }
 
-	/// <summary>Forks the current context and asks a question outside the primary transcript.</summary>
-	void AskAside(AgentTurnSubmission submission);
+	/// <summary>Asks a question in a side conversation, optionally forking the primary history.</summary>
+	void AskAside(bool fork, AgentTurnSubmission submission);
 
 	/// <summary>Continues one exact side conversation without adding either message to the primary transcript.</summary>
 	void ReplyAside(string conversationId, AgentTurnSubmission submission);
+
+	/// <summary>Stops the turn nested conversation <paramref name="conversationId"/>, a side question or one a workflow owns, is working on; one not working is left alone.</summary>
+	void StopAside(string conversationId);
+
+	/// <summary>Runs an unpublished walkthrough request again in its original card.</summary>
+	void RetryWalkthrough(string conversationId);
 }
 
-/// <summary>The cards of one structured agent session's transcript: side conversations and dashboards.</summary>
+/// <summary>The rows a workflow run keeps in a structured agent session's own conversation.</summary>
+public interface IStructuredAgentWorkflowRail {
+	/// <summary>
+	/// Records each of <paramref name="run"/>'s rows (see <see cref="AgentWorkflowRail"/>) that differs from the one the
+	/// session's conversation already holds under its item id.
+	/// </summary>
+	void RecordWorkflow(Weavie.Workflows.WorkflowRun run);
+}
+
+/// <summary>The code a structured agent session's walkthroughs recorded.</summary>
+public interface IStructuredAgentWalkthroughs {
+	/// <summary>The copy <paramref name="hash"/> names, as walkthrough <paramref name="blockId"/> recorded it.</summary>
+	string Source(string? conversationId, string blockId, string hash);
+}
+
+/// <summary>The cards of one structured agent session's transcript: side conversations, dashboards and the replies to
+/// prompts asked from a selection.</summary>
 public interface IStructuredAgentCards {
 	/// <summary>Records whether <paramref name="card"/> is collapsed, so it stays that way across restarts.</summary>
 	void SetCardCollapsed(AgentCardRef card, bool collapsed);
+
+	/// <summary>Records the state of the reply card whose first prompt is <paramref name="submissionId"/>, so it stays
+	/// that way across restarts.</summary>
+	void SetReplyCard(string submissionId, AgentReplyCardState state);
+}
+
+/// <summary>What the user made of a reply card, which its surface draws under the selection it was asked about.</summary>
+public enum AgentReplyCardState {
+	/// <summary>Shown whole.</summary>
+	Expanded,
+
+	/// <summary>Shown as its heading.</summary>
+	Collapsed,
+
+	/// <summary>Not shown.</summary>
+	Dismissed,
 }
 
 /// <summary>Rewinds one structured agent's primary conversation to just before an earlier prompt.</summary>

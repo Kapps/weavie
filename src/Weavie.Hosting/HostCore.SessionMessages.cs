@@ -84,18 +84,14 @@ public sealed partial class HostCore {
 			RevertFile(session, message);
 			return Task.CompletedTask;
 		});
-		review.Handle("keepFile", MessageActivity.ActionFailed("Keeping a file"), WireJson.Default.JsonElement, (message, _) => {
-			RunReviewAction(session, () => KeepFile(session, message));
+		review.Handle("keepFiles", MessageActivity.ActionFailed("Keeping files"), WireJson.Default.KeepFilesMessage, (message, _) => {
+			RunReviewAction(session, () => KeepFiles(session, message));
 			return Task.CompletedTask;
 		});
 		review.Handle("undo", MessageActivity.SessionCritical("Undoing a review action"), WireJson.Default.JsonElement, WireJson.Default.ReviewHistoryLocation, (message, _) =>
 			Task.FromResult(RunReviewAction(session, () => ReviewUndo(session, message))));
 		review.Handle("redo", MessageActivity.SessionCritical("Redoing a review action"), WireJson.Default.EmptyPayload, WireJson.Default.ReviewHistoryLocation, (_, _) =>
 			Task.FromResult(RunReviewAction(session, () => ReviewRedo(session))));
-		review.Handle("showFile", MessageActivity.ActionFailed("Showing a reviewed file"), WireJson.Default.FilePathMessage, (message, _) => {
-			PushTurnDiffToWeb(session, message.Path);
-			return Task.CompletedTask;
-		});
 		review.HandleConcurrent(
 			"text", MessageActivity.ActionFailed("Loading a review baseline"), WireJson.Default.ReviewTextRequest, WireJson.Default.ReviewTextResult,
 			(message, _) => Task.FromResult(new ReviewTextResult(session.Changes.ReviewText(message.Path, message.Revision))));
@@ -209,7 +205,17 @@ public sealed partial class HostCore {
 
 	internal sealed record SessionSyncResult(bool Ok);
 
-	internal sealed record CommandRequest(string Id, JsonElement? Args);
+	internal sealed record CommandRequest(string Id, JsonElement? Args) {
+		/// <summary>A request for <paramref name="id"/> with its raw <paramref name="argsJson"/>, if any.</summary>
+		internal static CommandRequest Of(string id, string? argsJson) {
+			if (string.IsNullOrWhiteSpace(argsJson)) {
+				return new(id, null);
+			}
+
+			using var document = JsonDocument.Parse(argsJson);
+			return new(id, document.RootElement.Clone());
+		}
+	}
 
 	internal sealed record HostBranchPreviewRequest(
 		string? SourceId,
@@ -276,8 +282,8 @@ public sealed partial class HostCore {
 
 		public Task<CommandResult> CancelOperationAsync(string? operationId) => _core.CancelOperationAsync(operationId);
 
-		public Task<CommandResult> LoadSessionAsync(string? sessionId, CancellationToken ct) =>
-			_core.LoadSessionAsync(sessionId, ct);
+		public Task<CommandResult> LoadSessionAsync(string? sessionId, bool clearCorruptReview, CancellationToken ct) =>
+			_core.LoadSessionAsync(sessionId, clearCorruptReview, ct);
 
 		public Task<CommandResult> OpenHomeSessionAsync(CancellationToken ct) => _core.OpenHomeSessionAsync(ct);
 
@@ -286,9 +292,10 @@ public sealed partial class HostCore {
 		public Task<CommandResult> UnloadSessionAsync(
 			string? sessionId,
 			bool stopBackgroundWork,
+			bool pauseScripts,
 			CommandInvocationContext context,
 			CancellationToken ct) =>
-			_core.UnloadSessionAsync(_source, TargetOrSource(sessionId), stopBackgroundWork, context, ct);
+			_core.UnloadSessionAsync(_source, TargetOrSource(sessionId), stopBackgroundWork, pauseScripts, context, ct);
 
 		public Task<CommandResult> DeleteSessionAsync(
 			string? sessionId,

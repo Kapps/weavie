@@ -31,6 +31,11 @@ A token-authenticated media request also answers `Access-Control-Allow-Origin: *
 so a remote client can fetch an image into a same-origin blob and crop it; a cookie-only request from another origin
 is refused.
 
+## Markdown preview images
+
+The Markdown preview points media a document addresses by path at `/weavie-media` for the session that owns the
+tab. A file keeps one revision per session until a file-change push names it or a sync follows a reconnect.
+
 ## Agent images
 
 Images in an agent's reply render as inert placeholders that the pane loads into same-origin blob URLs. A workspace
@@ -77,8 +82,10 @@ mtime/size ETag, Last-Modified, `Cache-Control: private, no-cache`, and `nosniff
 The web builds the URL from the backend's resource descriptor plus session/path/revision. The page-serving
 server injects an origin-relative base so a reverse-proxied remote worker uses the browser's authoritative
 origin; remote-agent handshakes return an absolute bridge/resource pair and replace both on reconnect. An
-unchanged file keeps the same URL across pane and session remounts, letting the browser reuse or conditionally
-validate it. A live file-change push increments only the visible URL's revision.
+open tab keeps the same URL across pane and session remounts, so the browser reuses what it holds. A browser
+redraws an image it holds for a URL without asking the host, whatever `Cache-Control` says, so the revision is
+one the page has not used before: the tab takes a new one when it opens, on each file-change push for its
+path, and on each sync after a reconnect.
 
 The removed path was `fs-stat` → `fs-read-bytes` → host `ReadAllBytes`/base64 JSON → browser JSON parse/`atob`
 and byte copy → Blob URL. Removing it also removes the media size cap and its extra stat round trip.

@@ -41,6 +41,28 @@ for (const [name, lang] of Object.entries({
   hljs.registerLanguage(name, lang);
 }
 
+const escaped: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
+
+/**
+ * `code` as HTML, one string per line, highlighted as the language `path`'s extension names; a token that runs
+ * across a line break is closed and opened again, so each line stands alone. An unregistered language is plain text.
+ */
+export function highlightLines(code: string, path: string): string[] {
+  const language = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  const html = hljs.getLanguage(language)
+    ? hljs.highlight(code, { language }).value
+    : code.replace(/[&<>]/g, (character) => escaped[character]!);
+  const open: string[] = [];
+  return html.split("\n").map((line) => {
+    const carried = open.join("");
+    for (const [tag] of line.matchAll(/<span[^>]*>|<\/span>/g)) {
+      if (tag === "</span>") open.pop();
+      else open.push(tag);
+    }
+    return carried + line + "</span>".repeat(open.length);
+  });
+}
+
 /**
  * Highlights a fenced code block, returning a complete `&lt;pre class="hljs"&gt;…&lt;/pre&gt;` string of
  * `&lt;span class="hljs-*"&gt;` tokens (themed via CSS), or `""` for an unregistered language so markdown-it

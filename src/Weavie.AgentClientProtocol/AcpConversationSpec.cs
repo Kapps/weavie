@@ -16,21 +16,20 @@ internal sealed record AcpConversationSpec(
 	AcpConversationHandoff Seed,
 	AcpConversationOpening Opening,
 	AcpConversationRole Role) {
-	/// <summary>Whether this is a <c>/btw</c> side conversation scoped to its own requests.</summary>
+	/// <summary>Whether this is a side or independently owned conversation scoped to its own requests.</summary>
 	public bool Side => Role is AcpConversationRole.Side or AcpConversationRole.Independent;
 }
 
-/// <summary>What a conversation is to its session: the primary, a <c>/btw</c> side, or a read-only subagent.</summary>
+/// <summary>Distinguishes the primary conversation, a user aside, an independently owned conversation, and a read-only subagent.</summary>
 internal enum AcpConversationRole { Primary, Side, Independent, Subagent }
 
 /// <summary>What a retired conversation leaves for its successor; interaction identities stay unique in its pane.</summary>
 internal sealed record AcpConversationHandoff(
 	AcpConversationState Continuation,
 	IReadOnlyList<AgentTurnSubmission> Pending,
-	IReadOnlyCollection<string> ResolvedRequests,
-	long AuthenticationSequence) {
+	IReadOnlyCollection<string> ResolvedRequests) {
 	/// <summary>A conversation starting from <paramref name="continuation"/> with no history in its pane.</summary>
-	public static AcpConversationHandoff Fresh(AcpConversationState continuation) => new(continuation, [], [], 0);
+	public static AcpConversationHandoff Fresh(AcpConversationState continuation) => new(continuation, [], []);
 }
 
 /// <summary>How a conversation opens its provider session.</summary>

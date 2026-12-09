@@ -141,6 +141,11 @@ across the swap.
      keeps working normally; new input is allowed and renews the wait. A passive *update pending*
      indicator names what is holding the update. There is **no drain timeout** — a busy box holds the
      update until quiet, and *restart now* (a command) lets the user accelerate; it is never automatic.
+     Restart-now refuses while a restart would end work (every hold but recent input), naming the
+     sessions; the page turns the refusal into a confirm that lists them, and consent re-runs it with
+     `interrupt: true`, which restarts at once.
+   - **Manual** (`--manual-restart`) — the runner requests `/control/drain/manual`, and the worker stays
+     pending whatever the sessions do: the update is downloaded and staged, and only restart-now applies it.
    - **Restarting** — the moment the gate is satisfied, the worker **stops forwarding input** and
      pushes a *restarting* state the client renders as a full-UI blocking overlay ("Updating…"), then
      exits `0`. The browser preserves pending structured-composer text per session across the reload.
@@ -167,6 +172,13 @@ across the swap.
      wakeup; `ScheduleWakeup` / a dynamic loop) or any in-flight `background_tasks` entry. A
      `recurring:true` cron is **excluded** — a standing routine survives the restart and would hold the
      update forever. `Waiting` clears the instant a turn ends with those registries empty.
+     A native ACP session has no `Stop` hook; it rests on `Waiting` while its background work runs
+     (docs/specs/background-work.md). Observed against claude-agent-acp 0.109: a watch (`Monitor`) and a
+     backgrounded command are announced as tasks, and a cron, one-shot or recurring, fires again after
+     `session/load`. A `ScheduleWakeup` is announced by nothing and never fires after a reload, so Weavie
+     holds it as a task itself.
+     A session whose workflow run owes the agent its next turn, or is deciding where to go, also rests on
+     `Waiting` until the agent takes that turn or the run stops for the user.
    - **Background shell jobs** (`&`, `nohup`) are invisible to the foreground check and die at
      restart; the pending indicator says so.
    - Terminal-generated device-query replies do not count as user input. Programmatic composer prefill
@@ -236,9 +248,9 @@ user is:
 
 - *Update pending — waiting on <the busy thing>* (a working session, an open permission prompt, a
   session waiting on a scheduled task, a foreground shell job, or recent keyboard input; background
-  jobs will be terminated) — a passive indicator in the web UI with a *restart now* action. Updates
-  never require confirmation: the indicator informs, and restart-now accelerates. Restart-now is a
-  **command**, not a bespoke button.
+  jobs will be terminated) — a passive indicator in the web UI with a *restart now* action. An automatic
+  update never requires confirmation: the indicator informs, and restart-now accelerates. Restart-now is a
+  **command**, not a bespoke button; it confirms only when it would end running work.
 - *Updating…* — the full-UI blocking overlay from the restart commit through reconnect/reload.
 - *Updated to build N* / *rolled back from build N* — web UI notice + runner status page.
 - *Runner is behind (build R < N) — restart the runner to apply* — runner status page; runner staleness
@@ -269,6 +281,7 @@ client never carries that decision across reconnects because the next worker may
 Runner CLI/env surface, matching the existing `RunnerOptions` pattern (args → env → default):
 
 - `--auto-update [stable|latest]` — omitted: off; bare flag: stable; explicit channel: that feed.
+- `--manual-restart` — with `--auto-update`: download and stage updates, apply one only on restart-now.
 - `--github-token` / `WEAVIE_RUNNER_GITHUB_TOKEN` — required for a private repo; anonymous
   otherwise.
 
@@ -303,4 +316,7 @@ Poll cadence is fixed (15 min) — a knob would be a liability before anyone nee
 - **Multi-workspace rolling updates** — the runner manages a single `WorkspaceBackend` today
   (`src/Weavie.Runner/BackendManager.cs:16`); per-workspace drain becomes relevant only if that
   changes.
-- **Non-Linux runners** — the release pipeline ships `runner-linux-x64` only.
+- **Non-Linux runners** — the release pipeline ships `runner-linux-x64` and `runner-linux-arm64` only
+  (`.github/runner-platforms.json`); a runner updates from the bundle matching its own runtime identifier.
+  A manually selected source whose updater downloads only the x64 bundle yields an arm64 bundle that cannot
+  update itself.

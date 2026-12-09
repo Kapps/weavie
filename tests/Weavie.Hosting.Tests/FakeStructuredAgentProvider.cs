@@ -46,7 +46,7 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 	public void ClearConversation(string workspace) => Transcripts.TryRemove(workspace, out _);
 
 	public IReadOnlyList<AgentTranscriptEntry> ReadTranscript(string workspace) =>
-		AgentTranscript.FromPaneJournal([.. Transcripts.GetOrAdd(workspace, static _ => []).Where(message => message.ConversationId is null)]);
+		AgentTranscript.FromPaneJournal([.. Transcripts.GetOrAdd(workspace, static _ => []).Where(message => message.ConversationId is null)], []);
 
 	public Action<AgentSessionContext> CreatingSession { get; set; } = _ => { };
 
@@ -66,6 +66,9 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 	public Task<AgentConsultOutcome> ConsultAsync(AgentConsultRequest request, CancellationToken ct) =>
 		throw new NotSupportedException();
 
+	public Task<IHeadlessAgentConversation> OpenHeadlessAsync(AgentHeadlessOpening opening, CancellationToken ct) =>
+		throw new NotSupportedException();
+
 	public IAgentSession CreateSession(AgentSessionContext context) {
 		ArgumentNullException.ThrowIfNull(context);
 		CreatingSession(context);
@@ -79,11 +82,15 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 	// Emits a deterministic, persistable turn (a user echo + a completed agent message) so the transcript store
 	// has real content to persist and replay. Keeps everything synchronous for race-free tests.
 	private sealed class FakeStructuredAgentSession(IAgentEventSink events, ConversationOutput output, List<AgentPaneMessage> transcript, ConcurrentQueue<string> controlChanges)
-		: IStructuredAgentSession, IStructuredAgentControls, IStructuredAgentBackgroundWork {
+		: IStructuredAgentSession, IStructuredAgentControls, IStructuredAgentBackgroundWork, IStructuredAgentWorkflowRail {
 		private bool _started;
 		private int _turns;
 
 		public IReadOnlyList<AgentBackgroundItem> BackgroundWork { get; private set; } = [];
+
+		public long CurrentTurn => _turns;
+
+		public event Action<long?>? HistoryCut;
 
 		public event Action<IReadOnlyList<AgentBackgroundItem>>? BackgroundWorkChanged;
 
@@ -100,6 +107,9 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 		public event Action<IReadOnlyList<AgentTurnSubmission>>? SubmissionsDropped { add { } remove { } }
 
 		public IReadOnlyList<AgentTurnSubmission> QueuedSubmissions => [];
+
+		public void RecordWorkflow(Weavie.Workflows.WorkflowRun run) =>
+			AgentWorkflowRail.Record(output.View("structured", null), "structured", run, Emit);
 
 		// Every replayable record the provider emits, so a reload can hand back the same conversation.
 		private void Emit(AgentPaneMessage message) => output.Write(message, () => transcript.Add(message));
@@ -233,7 +243,7 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 				ThreadId = "thread-fake",
 				TurnId = $"turn-{_turns}",
 				Text = submission.Text,
-				Sender = submission.Sender,
+				Origin = submission.Origin.Recorded,
 			});
 			Emit(new AgentPaneMessage {
 				Type = "item-completed",
@@ -251,9 +261,7 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 			transcript.Clear();
 			_turns = 0;
 			output.Write(new AgentPaneMessage { Type = "transcript-reset", ProviderId = "structured" }, static () => { });
-		}
-
-		public void PrefillPrompt(string prompt) {
+			HistoryCut?.Invoke(null);
 		}
 
 		public void Notice(string text) => Emit(new AgentPaneMessage { Type = "notice", ProviderId = "structured", Text = text });

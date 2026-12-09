@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import WebSocket from "ws";
-import { canonicalFsPath } from "../../src/editor/fs-path";
+import { canonicalFsPath, samePath } from "../../src/editor/fs-path";
 import {
   decodeWebSocketMessage,
   encodeWebSocketMessage,
@@ -14,7 +14,9 @@ import {
   waitForSessionSwitch,
 } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
-import { persistedSessions } from "../harness/persisted-sessions";
+import { PIXEL_BLUE, PIXEL_RED } from "../harness/git-workspace";
+import { LANDSCAPE_PNG } from "../harness/media-fixtures";
+import { persistedOpenTabs, persistedSessions } from "../harness/persisted-sessions";
 
 interface SessionAddress {
   slot: string;
@@ -74,6 +76,34 @@ async function selectedSessionAddress(
       }
     });
   });
+}
+
+// Opens `path` as the host would, for a file Go-to-File doesn't list.
+async function openPath(
+  page: import("@playwright/test").Page,
+  weavie: { url: string; token: string },
+  path: string,
+  scratch: boolean,
+): Promise<void> {
+  const address = await selectedSessionAddress(page, weavie.url, weavie.token);
+  await page.evaluate(
+    ({ path, scratch, session }) => {
+      window.__weavieReceive?.(
+        JSON.stringify({
+          scope: "session",
+          session,
+          kind: "event",
+          requestId: null,
+          feature: "editor",
+          name: "openFile",
+          // Injected straight into the page, not a host edit: revision 0 keeps the page on the host's basis.
+          payload: { path, line: 1, scratch, revision: 0 },
+          error: null,
+        }),
+      );
+    },
+    { path, scratch, session: address },
+  );
 }
 
 // Open the seeded PNG → the media pane streams it from the authenticated workspace endpoint; naturalWidth
@@ -224,25 +254,7 @@ test("same-named scratch media switches to the incoming session route", async ({
   };
 
   const openScratch = async (path: string): Promise<void> => {
-    const address = await selectedSessionAddress(page, weavie.url, weavie.token);
-    await page.evaluate(
-      ({ path, session }) => {
-        window.__weavieReceive?.(
-          JSON.stringify({
-            scope: "session",
-            session,
-            kind: "event",
-            requestId: null,
-            feature: "editor",
-            name: "openFile",
-            // Injected straight into the page, not a host edit: revision 0 keeps the page on the host's basis.
-            payload: { path, line: 1, scratch: true, revision: 0 },
-            error: null,
-          }),
-        );
-      },
-      { path, session: address },
-    );
+    await openPath(page, weavie, path, true);
     await expect(page.locator(".editor-media img")).toHaveJSProperty("naturalWidth", 8);
   };
 
@@ -322,3 +334,35 @@ test("worktree media switches owner and path without a transient 404", async ({ 
 
   expect(failedRequests).toEqual([]);
 });
+
+// A browser redraws an image it holds for a URL without asking the host, and the workspace watcher reports only
+// the files git lists: a reopened tab, and an open one in an ignored folder, still follow the file.
+for (const name of ["pixel.png", "ignored/shot.png"]) {
+  test(`image tab shows ${name} as it is on disk, reopened and while open @cross`, async ({
+    page,
+    weavie,
+  }) => {
+    const path = join(weavie.workspace, name);
+    writeFileSync(join(weavie.workspace, ".gitignore"), "ignored/\n");
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, PIXEL_RED);
+    const image = page.locator(".editor-media img");
+    // The host watches an open file from when it holds the tab until it holds its close.
+    const held = () => persistedOpenTabs(weavie.home).some((tab) => samePath(tab, path));
+    await openPath(page, weavie, path, false);
+    await expect(image).toHaveJSProperty("naturalWidth", 8);
+    const first = await image.getAttribute("src");
+    await expect.poll(held).toBe(true);
+
+    await page.locator(".editor-tab.active .editor-tab-close").click();
+    await expect.poll(held).toBe(false);
+    writeFileSync(path, LANDSCAPE_PNG);
+    await openPath(page, weavie, path, false);
+    await expect(image).toHaveJSProperty("naturalWidth", 1600);
+    expect(await image.getAttribute("src")).not.toBe(first);
+
+    await expect.poll(held).toBe(true);
+    writeFileSync(path, PIXEL_BLUE);
+    await expect(image).toHaveJSProperty("naturalWidth", 8);
+  });
+}

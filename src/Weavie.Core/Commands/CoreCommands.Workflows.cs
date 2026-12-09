@@ -17,6 +17,9 @@ public static partial class CoreCommands {
 	/// <summary>Cancels a run.</summary>
 	public const string WorkflowCancel = "weavie.workflow.cancel";
 
+	/// <summary>Shows a workflow stage's row in the agent pane, opened; clicking its block in the pane header runs it.</summary>
+	public const string WorkflowRevealStage = "weavie.workflow.revealStage";
+
 	/// <summary>Sets or clears what fills a workflow role in one provider's sessions.</summary>
 	public const string WorkflowSetRole = "weavie.workflow.setRole";
 
@@ -57,5 +60,15 @@ public static partial class CoreCommands {
 				ArgsSchemaJson = "{" + args + "}",
 			});
 		}
+
+		registry.Register(new CommandDefinition {
+			Id = WorkflowRevealStage,
+			Title = "Show Workflow Stage",
+			RunsIn = CommandLocation.Web,
+			Category = "Workflow",
+			Description = "Scroll the agent pane to a workflow stage's row and open it.",
+			ShowInPalette = false,
+			ArgsSchemaJson = "{\"visit\":{\"type\":\"string\",\"description\":\"The stage visit, as run id/visit number\"}}",
+		});
 	}
 }

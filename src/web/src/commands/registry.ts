@@ -3,6 +3,7 @@
 // commands.invoke request. See docs/specs/commands.md.
 
 import { guardBackgroundWork } from "../agent/background-guard";
+import { pickScriptToStop } from "../agent/script-picker";
 import {
   activeBackendId,
   beginClientSelectionCandidate,
@@ -10,19 +11,19 @@ import {
   hostInjected,
   invokeClientCommandOnHost,
   invokeCommandInSession,
-  invokeSessionCommandOnBackend,
   LOCAL_BACKEND_ID,
   log,
   onSelectedSession,
   registerHostFeature,
-  registerSessionFeature,
   registerViewFeature,
   selectedSession,
   waitForClientSession,
 } from "../bridge";
 import { trackSessionCommand } from "../chrome/session-store";
-import { requireSessionAddress } from "../messaging/message-envelope";
-import { notify } from "../notify/notify";
+import { guardUpdateRestart } from "../chrome/update-store";
+import { requireSessionAddress, type SessionAddress } from "../messaging/message-envelope";
+import { notify, sessionRestoreKey } from "../notify/notify";
+import { invokeHostSessionCommand } from "./session-recovery";
 import { CommandIds, type CommandInfo, type CommandResult, type ResolvedKeybinding } from "./types";
 
 // Session-lifecycle commands the user waits on the session to answer: while one is in flight, the session's
@@ -34,18 +35,24 @@ const SELECTED_SESSION_TARGETS = new Set<string>([
   CommandIds.deleteSession,
   CommandIds.reloadSession,
 ]);
-const SESSION_LIFECYCLE = new Set([...SELECTED_SESSION_TARGETS, CommandIds.recreateSession]);
+// Loads track each host request inside recovery, releasing the spinner while the user decides.
+const TRACKED_LIFECYCLE = new Set(
+  [...SELECTED_SESSION_TARGETS, CommandIds.recreateSession].filter(
+    (id) => id !== CommandIds.loadSession,
+  ),
+);
 
-// A web command handler. Return `false` to decline (let a keybinding's keystroke fall through);
-// anything else, including a Promise or undefined, consumes the event.
 export interface CommandContext {
   session: ClientSession | null;
 }
 
+type WithHandledFlag<T> = T | boolean;
+
+/** Returning or resolving to false declines the command. Only a synchronous decline passes a keystroke through. */
 export type CommandHandler = (
   args: unknown,
   context: CommandContext,
-) => void | boolean | Promise<void>;
+) => WithHandledFlag<void> | Promise<WithHandledFlag<void>>;
 
 interface CommandCatalog {
   commands: CommandInfo[];
@@ -379,7 +386,7 @@ async function routeCoreCommand(
     const result = await (command.owner === "client"
       ? invokeClientCommandOnHost(command.id, routedArgs)
       : command.scope === "host"
-        ? invokeSessionCommandOnBackend(target, command.id, routedArgs)
+        ? invokeHostSessionCommand(target, command.id, routedArgs)
         : session !== null && session.connection.id === target
           ? invokeCommandInSession(session, command.id, routedArgs)
           : Promise.resolve({
@@ -389,11 +396,13 @@ async function routeCoreCommand(
     if (result.ok) {
       await applySessionActivation(target, result, commit);
       await applyTerminalActivation(target, result);
+    } else if (command.id === CommandIds.loadSession && trackedId !== undefined) {
+      return { ...result, errorToastKey: sessionRestoreKey(target, trackedId) };
     }
     return result;
   };
   // A session-lifecycle op (not the delete's classify probe) flags its session as pending until it settles.
-  if (SESSION_LIFECYCLE.has(command.id) && trackedId !== undefined && fields?.classify !== true) {
+  if (TRACKED_LIFECYCLE.has(command.id) && trackedId !== undefined && fields?.classify !== true) {
     return trackSessionCommand(target, trackedId, run);
   }
   return run();
@@ -494,13 +503,11 @@ function dispatchFromCatalog(
     return Promise.resolve({ ok: false, error: `Unknown command '${id}'.` });
   }
   if (command.runsIn === "core") {
-    return guardBackgroundWork(
-      id,
-      backendId,
-      routeCoreCommand(command, args, backendId, scope.session),
-      args,
-      (consented) => routeCoreCommand(command, consented, backendId, scope.session),
-    );
+    const route = (routed: unknown) => routeCoreCommand(command, routed, backendId, scope.session);
+    if (id === CommandIds.restartForUpdate)
+      return guardUpdateRestart(backendId, route(args), args, route);
+    if (id === CommandIds.stopScript) return pickScriptToStop(scope.session, args, route);
+    return guardBackgroundWork(id, backendId, route(args), args, route);
   }
   const handler = scope.handlers.get(id);
   if (handler === undefined) {
@@ -556,15 +563,13 @@ export async function runCommandWithFeedback(id: string, args?: unknown): Promis
   return result;
 }
 
-/** Dispatches as `session`, whichever session is selected, and surfaces its outcome. */
-export async function runCommandInSessionWithFeedback(
+/** Dispatches as `session`, whichever session is selected, and surfaces its outcome once: the runner reports it. */
+export function runCommandInSessionWithFeedback(
   session: ClientSession,
   id: string,
   args?: unknown,
 ): Promise<CommandResult> {
-  const result = await captureCommandRunnerFor(session, new Map())(id, args);
-  reportCommandResult(result);
-  return result;
+  return captureCommandRunnerFor(session, new Map())(id, args);
 }
 
 /** Dispatches from one backend's catalog and surfaces its outcome. */
@@ -582,7 +587,8 @@ function reportCommandResult(result: CommandResult): void {
   // A Core command round-trips over JSON, so an absent message/error arrives as `null`, not `undefined` —
   // compare with `!= null` so a silent success (e.g. a normal font zoom) doesn't fire an empty toast.
   if (!result.ok && result.error != null) {
-    notify("warn", result.error);
+    if (result.errorToastKey !== undefined) notify("error", result.error, result.errorToastKey);
+    else notify("warn", result.error);
   } else if (result.ok && result.message != null) {
     notify("info", result.message);
   }
@@ -646,22 +652,32 @@ registerViewFeature((session) =>
     ),
 );
 
-registerSessionFeature((session) =>
-  session
-    .feature("commands")
-    .handleConcurrent<{ id: string; args: unknown }, CommandResult>("runClient", ({ id, args }) => {
-      const command = findCommandInCatalog(LOCAL_BACKEND_ID, id);
-      if (command?.owner !== "client") {
-        return Promise.resolve({
-          ok: false,
-          error: `Command '${id}' is not owned by the local presentation client.`,
-        });
-      }
-      return dispatchFromCatalog(
-        LOCAL_BACKEND_ID,
-        id,
-        args,
-        captureScope(session, new Map(), args),
-      );
-    }),
+// A client-owned command an agent runs on this page's device, in the context of the agent's session.
+registerHostFeature((connection) =>
+  connection.host
+    .feature("device")
+    .handleConcurrent<{ id: string; args: unknown; session: SessionAddress }, CommandResult>(
+      "command",
+      ({ id, args, session: address }) => {
+        if (findCommandInCatalog(LOCAL_BACKEND_ID, id)?.owner !== "client") {
+          return Promise.resolve({
+            ok: false,
+            error: `Command '${id}' doesn't belong to the device.`,
+          });
+        }
+        const session = connection.session(address);
+        if (session === undefined) {
+          return Promise.resolve({
+            ok: false,
+            error: "This page doesn't have the agent's session.",
+          });
+        }
+        return dispatchFromCatalog(
+          LOCAL_BACKEND_ID,
+          id,
+          args,
+          captureScope(session, new Map(), args),
+        );
+      },
+    ),
 );

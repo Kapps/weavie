@@ -25,7 +25,7 @@ public sealed class TerminalControllerReattachTests {
 
 		h.Controller.OnReady(80, 24);
 
-		Assert.Empty(h.Bridge.PostedEventsNamed("output"));
+		Assert.Empty(h.Bridge.PostedEventsNamed("modes"));
 		Assert.Empty(h.Launcher.LastTerminal!.Resizes); // fresh launch is sized at spawn, not nudged
 	}
 
@@ -38,10 +38,9 @@ public sealed class TerminalControllerReattachTests {
 
 		h.Controller.OnReady(120, 40); // a second client mounts (reload / background session first viewed)
 
-		var outputs = h.Bridge.PostedEventsNamed("output");
+		var outputs = h.Bridge.PostedEventsNamed("modes");
 		var posted = Assert.Single(outputs);
 		Assert.Equal(ClaudeStartupModes, DecodeData(posted));
-		Assert.True(posted.GetProperty("replay").GetBoolean()); // synthesized preamble, not fresh child output
 		Assert.Equal([(120, 39), (120, 40)], h.Launcher.LastTerminal!.Resizes);
 	}
 
@@ -60,7 +59,7 @@ public sealed class TerminalControllerReattachTests {
 		// A reattach to the NEW child (which set nothing yet) must replay nothing from the old one.
 		h.Controller.OnReady(80, 24);
 
-		Assert.Empty(h.Bridge.PostedEventsNamed("output"));
+		Assert.Empty(h.Bridge.PostedEventsNamed("modes"));
 		Assert.Equal([(80, 23), (80, 24)], relaunched.Resizes);
 	}
 

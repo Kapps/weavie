@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Weavie.Core.Agents;
 using Weavie.Core.Configuration;
 using Weavie.Core.FileSystem;
@@ -69,8 +70,24 @@ public sealed partial class HostSession {
 			Workflow.RefuseOpen(owed.Kickoff, refusal);
 			return;
 		}
-		if (Workflow.TryClaimKickoff(owed.Kickoff)) {
-			SendAgentInput(owed.Submission());
+		TrySendWorkflowTurn(owed.Kickoff, () => SendAgentInput(owed.Submission()), ExceptionDispatchInfo.Throw);
+	}
+
+	// The claim ends the run's hand-off before the agent takes the turn, so the session holds it until the agent submits.
+	private void TrySendWorkflowTurn(WorkflowKickoff kickoff, Action send, Action<Exception> failed) {
+		Status.ObserveWorkflowTurnSending(true);
+		bool claimed = false;
+		try {
+			claimed = Workflow.TryClaimKickoff(kickoff);
+		} finally {
+			if (!claimed) Status.ObserveWorkflowTurnSending(false);
+		}
+		if (!claimed) return;
+		try {
+			send();
+		} catch (Exception ex) {
+			Status.ObserveWorkflowTurnSending(false);
+			failed(ex);
 		}
 	}
 
@@ -112,6 +129,13 @@ public sealed partial class HostSession {
 		}
 		ForgetWorkflowConversations(kept => !live.Contains(kept.Scope));
 	};
+
+	// Runner changes fire under its lock, so the machine sees each run state in order; its handlers never take that lock.
+	private void WireWorkflowHandOff() {
+		void Observe() => Status.ObserveWorkflowHandOff(Workflow.Current is { Kickoff: not null } or { Phase: WorkflowPhase.Deciding });
+		Workflow.Changed += Observe;
+		Observe();
+	}
 
 	private static AgentConversationKey KeyOf(WorkflowConversationRef conversation) => new(conversation.Frame, conversation.Opener);
 
@@ -158,7 +182,8 @@ public sealed partial class HostSession {
 		public void Notify(string message) => session.Notify("warn", message);
 
 		public string? Refusal(WorkflowLaunch launch) => WorkflowAgentControls.Refusal(
-			launch.Definition, launch.Roles, session.Agent.Provider, session.Agent.Controls?.ControlState is { Ready: true } state ? state.Axes : null);
+			launch.Definition, launch.Roles, session.Agent.Provider, session.Agent.Controls?.ControlState is { Ready: true } state ? state.Axes : null,
+			session._consultation);
 	}
 
 	private sealed class WorkflowTurnContext(HostSession session) : IAgentTurnContext {

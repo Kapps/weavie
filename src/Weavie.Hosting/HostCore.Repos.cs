@@ -112,7 +112,7 @@ public sealed partial class HostCore {
 		var suggestions = new SuggestionService(
 			_suggestionRegistry, _settings, fileSystem, root, dismissals, TimeSpan.FromMilliseconds(500),
 			active => PushSuggestions(root, active), () => RunAutoConfigProbe(root, autoConfig, fileSystem),
-			() => new SuggestionSignals(corrections.Count, _decisionHistory.Summary()));
+			() => new SuggestionSignals(corrections.Count, _decisionHistory.Summary(), _playedWithoutPlainLanguage));
 		// Its count gates the corrections.learn card.
 		corrections.Changed += suggestions.Evaluate;
 		return new Repo {

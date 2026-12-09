@@ -1,46 +1,55 @@
 import { type ClientSession, mediaResourceUrl, sessionResourceUrl } from "../bridge";
-import { samePath } from "../editor/fs-path";
+import { hasUrlScheme, samePath } from "../editor/fs-path";
 import { fileIndexFor } from "../files/session-file-index";
+import { createImageUrl, releaseImageUrl, retainImageUrl } from "../image-object-url";
 import { createSessionOwnedResource } from "../messaging/session-owned-state";
+import type { PresentAgentImage } from "./AgentImage";
 import { AGENT_IMAGE_HEIGHT } from "./AgentPaneEstimate";
 import { cropPng, type Rect, sourceRect } from "./agent-crop";
 
-// Each image loads once per session as a same-origin object URL, so a streaming or remounted reply never fetches it
-// again; a workspace file that changes is fetched again by the next reply that shows it. A failure is kept only for
-// the mounted reply that saw it, so its streamed re-renders don't refetch, while a new or remounted reply retries.
+interface ImageLoad {
+  bytes: Promise<Blob>;
+  url: string | null;
+}
+
 interface SessionImages {
-  outcomes: Map<string, Promise<string>>;
-  ready: Map<string, string>;
+  loads: Map<string, ImageLoad>;
   off: () => void;
 }
+
 const failures = new WeakMap<HTMLElement, Map<string, string>>();
 const loaded = createSessionOwnedResource<SessionImages>(
   (session) => {
-    const outcomes = new Map<string, Promise<string>>();
-    const ready = new Map<string, string>();
+    const loads = new Map<string, ImageLoad>();
     const off = session
       .feature("files")
       .on<{ changes: { path: string }[] }>("changed", ({ changes }) => {
-        for (const source of [...outcomes.keys()]) {
+        for (const [source, load] of loads) {
           const path = workspacePath(session, source);
           if (path === null || !changes.some((change) => samePath(change.path, path))) continue;
-          outcomes.delete(source);
-          const url = ready.get(source);
-          if (url !== undefined) URL.revokeObjectURL(url);
-          ready.delete(source);
+          if (load.url !== null) releaseImageUrl(load.url);
+          loads.delete(source);
         }
       });
-    return { outcomes, ready, off };
+    return { loads, off };
   },
-  (_session, images) => {
-    images.off();
-    for (const url of images.ready.values()) URL.revokeObjectURL(url);
+  (_session, { loads, off }) => {
+    off();
+    for (const load of loads.values()) {
+      if (load.url !== null) releaseImageUrl(load.url);
+    }
+    loads.clear();
   },
 );
 
 /** Loads the `.agent-image` placeholders a hosted-image reply rendered; returns a function that stops it. */
-export function hydrateAgentImages(root: HTMLElement, session: ClientSession): () => void {
+export function hydrateAgentImages(
+  root: HTMLElement,
+  session: ClientSession,
+  presentImage: PresentAgentImage,
+): () => void {
   let live = true;
+  const urls: string[] = [];
   const images = loaded.get(session);
   if (images === undefined) return () => {};
   let failed = failures.get(root);
@@ -53,14 +62,15 @@ export function hydrateAgentImages(root: HTMLElement, session: ClientSession): (
     holder.style.height = `${AGENT_IMAGE_HEIGHT}px`;
     const source = holder.dataset.src ?? "";
     const show = (url: string): void => {
+      urls.push(url);
       const image = document.createElement("img");
       image.alt = holder.dataset.alt ?? "";
       image.src = url;
-      holder.replaceChildren(image);
+      holder.replaceChildren(presentImage(image, holder.closest("a")));
     };
-    const ready = images.ready.get(source);
-    if (ready !== undefined) {
-      show(ready);
+    const cached = images.loads.get(source);
+    if (cached?.url != null) {
+      show(retainImageUrl(cached.url));
       continue;
     }
     const status = document.createElement("span");
@@ -69,7 +79,7 @@ export function hydrateAgentImages(root: HTMLElement, session: ClientSession): (
     status.textContent = "Loading image…";
     holder.replaceChildren(status);
     // Not an outcome to keep: the next render, once the root is known, loads it.
-    if (!isRemote(source) && workspacePath(session, source) === null) {
+    if (!hasUrlScheme(source) && workspacePath(session, source) === null) {
       status.textContent = "Image unavailable: the workspace folder isn't known yet.";
       continue;
     }
@@ -78,25 +88,21 @@ export function hydrateAgentImages(root: HTMLElement, session: ClientSession): (
       status.textContent = reason;
       continue;
     }
-    let outcome = images.outcomes.get(source);
-    if (outcome === undefined) {
-      const fetched = fetchImage(session, source);
-      images.outcomes.set(source, fetched);
-      fetched.then(
-        (url) => {
-          if (images.outcomes.get(source) === fetched) images.ready.set(source, url);
-        },
-        () => {
-          if (images.outcomes.get(source) === fetched) images.outcomes.delete(source);
-        },
-      );
-      outcome = fetched;
-    }
-    outcome
-      .then((url) => {
-        if (live) show(url);
+    const load = cached ?? { bytes: fetchImage(session, source), url: null };
+    images.loads.set(source, load);
+    load.bytes
+      .then((blob) => {
+        if (!live) return;
+        // An invalidated in-flight read can still finish for the reply that requested those bytes.
+        if (images.loads.get(source) !== load) {
+          show(createImageUrl(blob));
+          return;
+        }
+        load.url ??= createImageUrl(blob);
+        show(retainImageUrl(load.url));
       })
       .catch((error: unknown) => {
+        if (images.loads.get(source) === load) images.loads.delete(source);
         const message = `Image unavailable: ${error instanceof Error ? error.message : String(error)}`;
         seen.set(source, message);
         if (live) status.textContent = message;
@@ -104,6 +110,7 @@ export function hydrateAgentImages(root: HTMLElement, session: ClientSession): (
   }
   return () => {
     live = false;
+    for (const url of urls) releaseImageUrl(url);
   };
 }
 
@@ -143,12 +150,12 @@ export function cropAgentImage(
     : cropPng(image, area);
 }
 
-async function fetchImage(session: ClientSession, source: string): Promise<string> {
+async function fetchImage(session: ClientSession, source: string): Promise<Blob> {
   const response = await fetch(imageUrl(session, source));
   if (!response.ok) {
     throw new Error((await response.text()).trim() || `the host answered ${response.status}.`);
   }
-  return URL.createObjectURL(await response.blob());
+  return response.blob();
 }
 
 // A URL with a scheme goes to the host, which loads only https images; anything else is a workspace path.
@@ -164,14 +171,10 @@ function imageUrl(session: ClientSession, source: string): string {
   return media;
 }
 
-function isRemote(source: string): boolean {
-  return /^[A-Za-z][A-Za-z\d+.-]*:/.test(source) && !/^[A-Za-z]:[\\/]/.test(source);
-}
-
 // The absolute workspace path a source names, or null for a remote address or before the root is known.
 function workspacePath(session: ClientSession, source: string): string | null {
-  if (isRemote(source)) return null;
-  const path = decodeURI(source);
+  if (hasUrlScheme(source)) return null;
+  const path = decodeURIComponent(source);
   if (/^([\\/]|[A-Za-z]:[\\/])/.test(path)) return path;
   const root = fileIndexFor(session).root;
   return root === null ? null : `${root}/${path.replace(/^\.\//, "")}`;

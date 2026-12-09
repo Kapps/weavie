@@ -85,7 +85,8 @@ public sealed partial class AcpAgentSession : IStructuredAgentRewind {
 		Output.Replace(kept, blocks);
 		if (adopted is null) Launch(successor, process);
 		else adopted.Promote();
-		if (plan.Prompt.Length > 0) successor.Prefill(plan.Prompt);
+		if (plan.Prompt.Length > 0) Output.Prefill(plan.Prompt);
+		HistoryCut?.Invoke(plan.Turn);
 	}
 
 	private static AcpConversationState RewindContinuation(AcpConversation predecessor, AcpRewindPlan plan) {

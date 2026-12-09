@@ -2,6 +2,7 @@ using System.Text.Json;
 using Weavie.AcpDistribution;
 using Weavie.Core;
 using Weavie.Core.Agents;
+using Weavie.Core.Changes;
 using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
 using Weavie.Core.Editor;
@@ -13,12 +14,31 @@ using Weavie.Core.Workflows;
 using Weavie.Core.Workspaces;
 using Weavie.Core.Worktrees;
 using Weavie.Hosting.Messaging;
+using Weavie.Scripts;
 using Weavie.Workflows;
 
 namespace Weavie.Hosting;
 
 // HostCore's worktree/slot orchestration: one SessionSlot per checkout, each loaded or dormant.
 public sealed partial class HostCore {
+	private CommandResult AskAside(HostSession session, string? argsJson, bool fork) {
+		try {
+			if (session.Agent.SideConversations is not { } sideConversations) {
+				return CommandResult.Failure("This agent does not support side conversations.");
+			}
+			if (_drainInputFrozen) throw new InvalidOperationException("Agent input is paused while Weavie restarts.");
+			var args = JsonSerializer.Deserialize(argsJson ?? "{}", WireJson.Default.AgentAsideCommand)
+				?? throw new ArgumentException("Ask Agent Aside requires a question or image.");
+			session.AcceptAgentSubmission(new HostSession.AgentSubmitMessage(
+				args.SubmissionId ?? Guid.NewGuid().ToString("N"), args.Question ?? string.Empty,
+				args.Kind ?? "prompt", args.CommandName ?? string.Empty, args.AttachmentIds, args.Selections, args.Anchor),
+				submission => sideConversations.AskAside(fork, submission));
+			return CommandResult.Success();
+		} catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException) {
+			return CommandResult.Failure(ex.Message);
+		}
+	}
+
 	/// <summary>Wires behavior to the owning session bus. No callback observes client selection.</summary>
 	private void WireSession(HostSession session) {
 		// Off the raising thread (any observer's, including the UI's): closing a session is lifecycle work.
@@ -41,7 +61,6 @@ public sealed partial class HostCore {
 		};
 		session.Editor.Changed += editor => RecordRecentFile(session, editor);
 		session.Commands.WebInvoker = (id, args, ct) => InvokeWebCommandAsync(session, id, args, ct);
-		session.Commands.ClientInvoker = (id, args, ct) => InvokeClientCommandAsync(session, id, args, ct);
 		RegisterShellTerminalHandlers(session);
 		// Succeeds only once the restart has happened, so the caller never acts on the agent it replaced.
 		session.Commands.RegisterHandler(CoreCommands.RestartAgent, (argsJson, ct) =>
@@ -69,23 +88,8 @@ public sealed partial class HostCore {
 				return Task.FromResult(CommandResult.Failure(ex.Message));
 			}
 		});
-		session.Commands.RegisterHandler(CoreCommands.AskAgentAside, (argsJson, _) => {
-			try {
-				if (session.Agent.SideConversations is not { } sideConversations) {
-					return Task.FromResult(CommandResult.Failure(
-						"This agent does not support context-preserving side conversations."));
-				}
-				if (_drainInputFrozen) throw new InvalidOperationException("Agent input is paused while Weavie restarts.");
-				var args = JsonSerializer.Deserialize(argsJson ?? "{}", WireJson.Default.AgentAsideCommand)
-					?? throw new ArgumentException("Ask Agent Aside requires a question or image.");
-				session.AcceptAgentSubmission(new HostSession.AgentSubmitMessage(
-					args.SubmissionId ?? Guid.NewGuid().ToString("N"), args.Question ?? string.Empty,
-					args.Kind ?? "prompt", args.CommandName ?? string.Empty, args.AttachmentIds, args.Selections), sideConversations.AskAside);
-				return Task.FromResult(CommandResult.Success());
-			} catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException) {
-				return Task.FromResult(CommandResult.Failure(ex.Message));
-			}
-		});
+		session.Commands.RegisterHandler(CoreCommands.AskAgentAside, (args, _) => Task.FromResult(AskAside(session, args, fork: true)));
+		session.Commands.RegisterHandler(CoreCommands.AskAgentFreshAside, (args, _) => Task.FromResult(AskAside(session, args, fork: false)));
 		session.Commands.RegisterHandler(CoreCommands.RewindAgentConversation, async (argsJson, _) => {
 			try {
 				if (session.Agent.Rewind is not { } rewind) return CommandResult.Failure("This agent cannot rewind its conversation.");
@@ -98,10 +102,10 @@ public sealed partial class HostCore {
 				return CommandResult.Failure(ex.Message);
 			}
 		});
-		// Restart-now for a pending update: the user's explicit choice to skip the drain gate (kills
-		// running shell jobs); fails cleanly when no update is pending.
-		session.Commands.RegisterHandler(CoreCommands.RestartForUpdate, (_, _) =>
-			Task.FromResult(RestartNowForUpdate()));
+		// Restart-now for a pending update: the user's explicit choice to skip the drain gate; fails cleanly
+		// when no update is pending.
+		session.Commands.RegisterHandler(CoreCommands.RestartForUpdate, (args, _) =>
+			Task.FromResult(RestartNowForUpdate(ArgFlag(args, "interrupt"))));
 		// Session-bound command handlers always act on their owner, even while another client session is selected.
 		session.Commands.RegisterHandler(CoreCommands.SetupWorkspace, (_, _) => {
 			_ui.Post(() => SeedWorkspaceSetup(session));
@@ -113,28 +117,30 @@ public sealed partial class HostCore {
 		RegisterCredentialHandlers(session);
 		RegisterDecisionProviderHandler(session);
 		session.Commands.RegisterHandler(CoreCommands.ResetCommandLearning, (_, _) => Task.FromResult(ResetCommandLearning()));
+		session.Commands.RegisterHandler(CoreCommands.NotePlayWithoutPlainLanguage, (_, _) => Task.FromResult(NotePlayWithoutPlainLanguage()));
+		session.Commands.RegisterHandler(CoreCommands.EnablePlainLanguageFindings, (_, _) => Task.FromResult(EnablePlainLanguageFindings()));
 		InferenceCommands.RegisterHandlers(session.Commands, _settings);
 		// View Logs: snapshot the captured console output into a read-only tab + return the recent tail (see
 		// HostCore.Logs.cs). The tab opens on the invoking session's bus.
 		session.Commands.RegisterHandler(CoreCommands.ViewLogs, (_, _) => Task.FromResult(ShowLogs(session)));
 		RegisterTestRunHandlers(session);
 		RegisterAgentBackgroundHandlers(session);
+		WireScripts(session);
 		SessionCommands.RegisterHandlers(session.Commands, new BoundSessionHost(this, session));
 		WireCoreSessionMessages(session);
 		WireReviewHints(session);
+		WireReviewChapters(session);
 		WireWorkflow(session);
 		WireSpelling(session);
 
 		WireFileActivity(session);
 		WireAttention(session);
 		WireActivity(session);
-		// Delivered serially by the machine, so this closure-tracked previous status can't race its own handler.
-		var previous = session.Status.Status;
-		session.Status.Changed += status => {
+		session.Status.Changed += change => {
+			var status = change.Next;
 			session.PullRequestStatus.UpdateStatus(status);
-			bool marksActive = SessionStatusMachine.MarksLastActive(previous, status);
-			bool finished = AttentionRules.Classify(previous, status) == AttentionKind.TurnComplete;
-			previous = status;
+			bool marksActive = SessionStatusMachine.MarksLastActive(change.Previous, status);
+			bool finished = AttentionRules.Classify(change) == AttentionKind.TurnComplete;
 			PostForSession(session, () => {
 				if (marksActive && OwnedSlot(session) is { } slot) {
 					slot.LastActiveAt = _time.GetUtcNow();
@@ -155,7 +161,9 @@ public sealed partial class HostCore {
 	}
 
 	internal sealed record AgentAsideCommand(
-		string? Question, string? SubmissionId, string[]? AttachmentIds, HostSession.AgentSelectionWire[]? Selections, string? Kind, string? CommandName);
+		string? Question, string? SubmissionId, string[]? AttachmentIds, HostSession.AgentSelectionWire[]? Selections, string? Kind, string? CommandName,
+		AgentAnchor? Anchor);
+
 	internal sealed record AgentRewindCommand(string? TurnId);
 
 	private void PostForSession(HostSession session, Action action) {
@@ -196,13 +204,13 @@ public sealed partial class HostCore {
 	private bool IsWorkspaceCheckout(string worktreePath) => PathIdentity.Equals(worktreePath, HomeFolder);
 
 	/// <summary>The worktree git has <paramref name="branch"/> checked out in, if any.</summary>
-	private static async Task<string?> WorktreeOnBranchAsync(Repo repo, string branch, CancellationToken ct) =>
-		(await new GitService().ListWorktreesAsync(repo.Root, ct).ConfigureAwait(false))
+	private static async Task<string?> WorktreeOnBranchAsync(string repoRoot, string branch, CancellationToken ct) =>
+		(await new GitService().ListWorktreesAsync(repoRoot, ct).ConfigureAwait(false))
 			.FirstOrDefault(worktree => string.Equals(worktree.Branch, branch, StringComparison.Ordinal))?.Path;
 
 	/// <summary>The session on the worktree git has <paramref name="branch"/> checked out in, loaded or dormant.</summary>
-	private async Task<SessionSlot?> SlotOnBranchAsync(Repo repo, string branch, CancellationToken ct) =>
-		await WorktreeOnBranchAsync(repo, branch, ct).ConfigureAwait(false) is { } worktree
+	private async Task<SessionSlot?> SlotOnBranchAsync(string repoRoot, string branch, CancellationToken ct) =>
+		await WorktreeOnBranchAsync(repoRoot, branch, ct).ConfigureAwait(false) is { } worktree
 			? _sessions?.Find(SessionSlot.IdFor(worktree))
 			: null;
 
@@ -235,15 +243,15 @@ public sealed partial class HostCore {
 		}
 	}
 
-	/// <summary>Creates the session on the home folder, which has none; a failure leaves none behind.</summary>
-	private SessionSlot OpenHomeSession(string providerId) {
+	/// <summary>Creates the session on <paramref name="repo"/>'s own folder, which has none; a failure leaves none behind.</summary>
+	private SessionSlot OpenFolderSession(Repo repo, string label, string providerId, DeviceIdentity? device) {
 		var sessions = _sessions
 			?? throw new InvalidOperationException("The session catalog is not initialized.");
 		var slot = new SessionSlot {
-			Label = _workspaceSessionLabel,
-			Device = NewDevice(null),
-			Repo = Home,
-			WorktreePath = HomeFolder,
+			Label = label,
+			Device = NewDevice(device),
+			Repo = repo,
+			WorktreePath = repo.Root,
 			AgentProviderId = providerId,
 			EditorSession = EditorSession.Empty,
 			ShellTerminals = [ShellTerminalId.New()],
@@ -251,11 +259,15 @@ public sealed partial class HostCore {
 		bool closed = _sessionStore.HomeClosed;
 		try {
 			var session = slot.Session = CreateSession(slot);
+			Join(repo);
 			sessions.Add(slot);
 			session.Scratch.GarbageCollect([]);
 			ActivateSessionRuntimeAndMessages(session);
 			PushSessionList();
-			_sessionStore.HomeClosed = false;
+			if (repo == Home) {
+				_sessionStore.HomeClosed = false;
+			}
+
 			PersistSessionState();
 			return slot;
 		} catch (Exception error) {
@@ -266,11 +278,11 @@ public sealed partial class HostCore {
 
 	/// <summary>Brings back the home folder's session after it was deleted, or loads the one that is there.</summary>
 	private Task<CommandResult> OpenHomeSessionAsync(CancellationToken ct) =>
-		GatedAsync(_sessionCatalog, () => OpenHomeSessionCoreAsync(ResolveNewSessionProvider(null), ct), ct);
+		GatedAsync(_sessionCatalog, () => OpenFolderSessionAsync(Home, ResolveNewSessionProvider(null), null, ct), ct);
 
-	// Under the catalog gate. The provider is only for a session created now: one that is there keeps its own.
-	private async Task<CommandResult> OpenHomeSessionCoreAsync(string providerId, CancellationToken ct) {
-		if (_sessions?.Slots.FirstOrDefault(IsWorkspaceCheckout) is { } existing) {
+	// Under the catalog gate. The provider and device are only for a session created now: one that is there keeps its own.
+	private async Task<CommandResult> OpenFolderSessionAsync(Repo repo, string providerId, DeviceIdentity? device, CancellationToken ct) {
+		if (_sessions?.Find(SessionSlot.IdFor(repo.Root)) is { } existing) {
 			return await LoadExistingAsync(existing, existing.Label, ct).ConfigureAwait(false);
 		}
 
@@ -280,10 +292,14 @@ public sealed partial class HostCore {
 			return CommandResult.Failure(ex.Message);
 		}
 
-		// The branch checked out there may have changed while it had no session.
-		_workspaceSessionLabel = await ResolveWorkspaceSessionLabelAsync(new GitService(), Home.Worktrees is not null).ConfigureAwait(false);
+		// Named for the branch checked out there now, which may have changed while the folder had no session.
+		string label = await FolderLabelAsync(new GitService(), repo.Root, repo.Worktrees is not null).ConfigureAwait(false);
+		if (repo == Home) {
+			_workspaceSessionLabel = label;
+		}
+
 		return await _ui.InvokeAsync(() => Task.FromResult(CommandResult.Success(
-			$"Opened the session on {HomeFolder}.", CreatedSessionActivationJson(OpenHomeSession(providerId)))), ct).ConfigureAwait(false);
+			$"Opened the session on {repo.Root}.", CreatedSessionActivationJson(OpenFolderSession(repo, label, providerId, device)))), ct).ConfigureAwait(false);
 	}
 
 	/// <summary>
@@ -362,7 +378,7 @@ public sealed partial class HostCore {
 		var replacement = _agentProviders.Providers.Select(provider => provider.Info).FirstOrDefault(info => info.Available)
 			?? throw new InvalidOperationException($"No agent provider is available to replace '{preferred}'.");
 		_sessionStartupNotices.Add(
-			("warn", $"Your default agent '{preferred}' isn't available — this session opened with {replacement.Name}."));
+			ToastMessage.Plain("warn", $"Your default agent '{preferred}' isn't available — this session opened with {replacement.Name}."));
 		return replacement.Id;
 	}
 
@@ -493,10 +509,11 @@ public sealed partial class HostCore {
 		string RepoLabel,
 		string Worktree);
 
-	private async Task<string> ResolveWorkspaceSessionLabelAsync(GitService git, bool isRepo) {
+	/// <summary>What a session on <paramref name="folder"/> is called: the branch checked out there, else the folder's name.</summary>
+	private static async Task<string> FolderLabelAsync(GitService git, string folder, bool isRepo) {
 		try {
 			if (isRepo) {
-				string? branch = await git.GetCurrentBranchAsync(HomeFolder).ConfigureAwait(false);
+				string? branch = await git.GetCurrentBranchAsync(folder).ConfigureAwait(false);
 				if (!string.IsNullOrWhiteSpace(branch)) {
 					return branch;
 				}
@@ -505,7 +522,7 @@ public sealed partial class HostCore {
 			// Branch read failed → fall back to the folder name for the rail label.
 		}
 
-		return Path.GetFileName(HomeFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+		return Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 	}
 
 	private static void PostSessionStatus(HostSession session, SessionStatus status) =>
@@ -528,14 +545,14 @@ public sealed partial class HostCore {
 
 	private readonly SessionServices _sessionServices;
 
-	private SessionServices CreateSessionServices() => new() {
+	private SessionServices CreateSessionServices(Func<string, IScriptProcess> scriptProcess) => new() {
 		Settings = _settings,
 		Layout = _layout,
 		CommandRegistry = _commandRegistry,
 		Keybindings = _keybindings,
-		ThemeOverrides = _themeOverrides,
 		Inference = _inference,
 		AgentConsultation = _agentConsultation,
+		Connectors = _connectors,
 		PtyLauncher = _platform.PtyLauncher,
 		Runtime = _runtime,
 		SettingsTools = _settingsTools,
@@ -545,6 +562,8 @@ public sealed partial class HostCore {
 			Decider = worktree => new ModelWorkflowDecider(_decisions, worktree, _decisionHistory),
 			RoleResolver = RoleResolver,
 		},
+		Time = _time,
+		ScriptProcess = scriptProcess,
 	};
 
 	/// <summary>Builds + wires a new <see cref="HostSession"/>: the live backend for <paramref name="slot"/>.</summary>
@@ -557,6 +576,7 @@ public sealed partial class HostCore {
 		var endpoint = _messages.OpenSession(address);
 		endpoint.Bus.ReloadRequiredChanged += () => _ui.Post(PushSessionList);
 		HostSession? session = null;
+		var device = new BoundDevice(this, slot.Device, address);
 		try {
 			session = new HostSession(
 				endpoint,
@@ -566,7 +586,7 @@ public sealed partial class HostCore {
 				_sessionServices,
 				new SessionOwner {
 					Peers = new BoundSessionPeers(this, address, side: null),
-					DeviceSettings = new BoundDeviceSettings(this, slot.Device),
+					Device = device,
 					InputFrozen = () => _drainInputFrozen,
 					AcceptTerminalInput = (userInitiated, accept) => TryAcceptInput(slotId, userInitiated, accept),
 					ShellResized = _sessionStore.RecordShellSize,
@@ -580,6 +600,7 @@ public sealed partial class HostCore {
 
 			session.DisplayLabel = label;
 			TrackDevice(session, slot.Device);
+			session.Commands.ClientInvoker = device.CommandAsync;
 			WireSession(session);
 			_fileRoutes.Register(session.Incarnation, session.WorkspaceRoot);
 			LogStartup($"session {slotId}: constructed");
@@ -672,7 +693,7 @@ public sealed partial class HostCore {
 			PushSessionList();
 			PersistSessionState();
 			if (removeSlot) {
-				ForgetWorkflowRun(slot.WorktreePath);
+				ForgetSessionRuns(slot.WorktreePath);
 				_workflowDocuments.Bind(slot.WorktreePath, null);
 			}
 		} catch (Exception catalogError) {
@@ -734,9 +755,11 @@ public sealed partial class HostCore {
 			}
 
 			var start = new SessionStart(repo, input, provider, documents.Directory, device(source));
-			return await (request.Existing
-				? AttachExistingSessionAsync(start, request.Branch, ct)
-				: CreateWorktreeSessionAsync(start, source, request.Branch, request.Base, ct)).ConfigureAwait(false);
+			return await (request.Folder
+				? OpenFolderSessionAsync(start, ct)
+				: request.Existing
+					? AttachExistingSessionAsync(start, request.Branch, ct)
+					: CreateWorktreeSessionAsync(start, source, request.Branch, request.Base, ct)).ConfigureAwait(false);
 		}, ct);
 	}
 
@@ -759,17 +782,17 @@ public sealed partial class HostCore {
 		}, ct);
 	}
 
-	private Task<CommandResult> LoadSessionAsync(string? sessionId, CancellationToken ct) =>
+	private Task<CommandResult> LoadSessionAsync(string? sessionId, bool clearCorruptReview, CancellationToken ct) =>
 		string.IsNullOrWhiteSpace(sessionId)
 			? Task.FromResult(CommandResult.Failure("Load needs a session id."))
-			: RunSlotLifecycleAsync(sessionId, NoSuchSession(sessionId), target => LoadSessionCoreAsync(target, ct), ct);
+			: RunSlotLifecycleAsync(sessionId, NoSuchSession(sessionId), target => LoadSessionCoreAsync(target, clearCorruptReview, ct), ct);
 
 	// A session git couldn't place has no repository to run in.
 	private CommandResult? LostRefusal(SessionSlot slot) => slot.Lost is { } lost
 		? CommandResult.Failure($"'{NameOf(slot)}' can't find its repository, so it can't be loaded: {lost.Reason}")
 		: null;
 
-	private Task<CommandResult> LoadSessionCoreAsync(SessionSlot target, CancellationToken ct) {
+	private Task<CommandResult> LoadSessionCoreAsync(SessionSlot target, bool clearCorruptReview, CancellationToken ct) {
 		ct.ThrowIfCancellationRequested();
 		if (LostRefusal(target) is { } lost) {
 			return Task.FromResult(lost);
@@ -790,12 +813,23 @@ public sealed partial class HostCore {
 		var result = new TaskCompletionSource<CommandResult>(TaskCreationOptions.RunContinuationsAsynchronously);
 		_ui.Post(() => {
 			try {
-				LoadSlotInBackground(target);
+				try {
+					LoadSlotInBackground(target);
+				} catch (InvalidReviewCheckpointException) when (clearCorruptReview) {
+					ct.ThrowIfCancellationRequested();
+					new SavedReview(target.WorktreePath).Clear();
+					LoadSlotInBackground(target);
+				}
 				result.SetResult(CommandResult.Success(
 					$"Loaded session '{NameOf(target)}' in the background.",
 					SessionAddressJson(target)));
+			} catch (OperationCanceledException) when (ct.IsCancellationRequested) {
+				result.SetCanceled(ct);
 			} catch (Exception ex) {
-				result.SetException(ex);
+				string message = ReportSessionRestoreFailure(target, ex);
+				result.SetResult(ex is InvalidReviewCheckpointException invalid && !clearCorruptReview
+					? CommandResult.Failure(message, JsonSerializer.Serialize(new CorruptReviewRefusal(target.Id, NameOf(target), invalid.InnerException!.Message), WireJson.Default.CorruptReviewRefusal))
+					: CommandResult.Failure(message));
 			}
 		});
 		return result.Task;
@@ -805,40 +839,48 @@ public sealed partial class HostCore {
 		HostSession? source,
 		string? sessionId,
 		bool stopBackgroundWork,
+		bool pauseScripts,
 		CommandInvocationContext context,
 		CancellationToken ct) =>
 		await RunSlotLifecycleAsync(
 			sessionId,
 			NoSuchSession(sessionId),
-			target => BackgroundWorkRefusal(target.Session, stopBackgroundWork) is { } refusal
+			target => (BackgroundWorkRefusal(target.Session, stopBackgroundWork) ?? ArmedScriptsRefusal(target.Session, pauseScripts)) is { } refusal
 				? Task.FromResult(refusal)
 				: UnloadSessionCoreAsync(source, target, context, ct),
 			ct).ConfigureAwait(false);
 
+	// The scripts refuse arms from the consent check on, so an unload that does not happen opens them again.
 	private async Task<CommandResult> UnloadSessionCoreAsync(
 		HostSession? source,
 		SessionSlot target,
 		CommandInvocationContext context,
 		CancellationToken ct) {
-		ct.ThrowIfCancellationRequested();
-		if (!target.Loaded) {
+		if (target.Session is not { } session) {
 			return CommandResult.Success("That session is already unloaded.");
 		}
 
-		if (await FlushSessionViewAsync(target.Session!, ct).ConfigureAwait(false) is { } flushFailure) {
-			return flushFailure;
-		}
+		bool deferred = false;
+		try {
+			ct.ThrowIfCancellationRequested();
+			if (await FlushSessionViewAsync(session, ct).ConfigureAwait(false) is { } flushFailure) {
+				return flushFailure;
+			}
 
-		if (ReferenceEquals(target.Session, source)) {
-			context.AfterReply(ct => UnloadAfterReplyAsync(target, ct));
+			if (ReferenceEquals(session, source)) {
+				deferred = true;
+				context.AfterReply(ct => UnloadAfterReplyAsync(target, session, ct));
+				return CommandResult.Success();
+			}
+
+			await UnloadSlotAndNotifyAsync(target, ct).ConfigureAwait(false);
 			return CommandResult.Success();
+		} finally {
+			if (!deferred) session.Scripts.Reopen();
 		}
-
-		await UnloadSlotAndNotifyAsync(target, ct).ConfigureAwait(false);
-		return CommandResult.Success();
 	}
 
-	private async Task UnloadAfterReplyAsync(SessionSlot target, CancellationToken ct) {
+	private async Task UnloadAfterReplyAsync(SessionSlot target, HostSession session, CancellationToken ct) {
 		try {
 			await GatedAsync(
 				target.Lifecycle,
@@ -849,6 +891,8 @@ public sealed partial class HostCore {
 		} catch (Exception ex) {
 			Notify("error", $"Couldn't unload session '{NameOf(target)}': {ex.Message}");
 			throw;
+		} finally {
+			session.Scripts.Reopen();
 		}
 	}
 
@@ -1078,7 +1122,7 @@ public sealed partial class HostCore {
 	/// interleave with a concurrent switch reading the slot set.
 	/// </summary>
 	private async Task RetireSlotAsync(SessionSlot slot) {
-		ForgetWorkflowRun(slot.WorktreePath);
+		ForgetSessionRuns(slot.WorktreePath);
 		_acpSessions.ClearWorkspace(slot.WorktreePath);
 		await _ui.InvokeAsync(() => {
 			RemoveSlot(slot);
@@ -1185,9 +1229,14 @@ public sealed partial class HostCore {
 			.ConfigureAwait(false);
 	}
 
+	// A session on a folder Weavie did not make starts with no first input, as one that already exists does.
+	private async Task<CommandResult> OpenFolderSessionAsync(SessionStart start, CancellationToken ct) =>
+		ExistingSessionInputError(start.Input)
+			?? await OpenFolderSessionAsync(start.Repo, start.AgentProviderId, start.Device, ct).ConfigureAwait(false);
+
 	/// <summary>
 	/// Creates a session by checking out an existing branch into a new worktree. If Weavie already has a session
-	/// for that branch — or it's the workspace checkout's own branch — switches to that instead of duplicating.
+	/// for that branch, or it is checked out in the repo's own folder, switches to that instead of duplicating.
 	/// </summary>
 	private async Task<CommandResult> AttachExistingSessionAsync(
 		SessionStart start,
@@ -1213,15 +1262,14 @@ public sealed partial class HostCore {
 		}
 
 		// A branch is checked out in one worktree at most (git refuses a second), so a session already on it is
-		// switched to, and the home folder's is opened again when the branch is there and its session was deleted.
+		// switched to, and the repo's own folder is opened when the branch is there and it has no session.
 		try {
-			string? checkedOutAt = await WorktreeOnBranchAsync(start.Repo, branch, ct).ConfigureAwait(false);
+			string? checkedOutAt = await WorktreeOnBranchAsync(start.Repo.Root, branch, ct).ConfigureAwait(false);
 			if (checkedOutAt is not null && _sessions?.Find(SessionSlot.IdFor(checkedOutAt)) is { } holder) {
 				return ExistingSessionInputError(start.Input) ?? await LoadExistingAsync(holder, branch, ct).ConfigureAwait(false);
 			}
-			if (checkedOutAt is not null && IsWorkspaceCheckout(checkedOutAt)) {
-				return ExistingSessionInputError(start.Input)
-					?? await OpenHomeSessionCoreAsync(start.AgentProviderId, ct).ConfigureAwait(false);
+			if (checkedOutAt is not null && PathIdentity.Equals(checkedOutAt, start.Repo.Root)) {
+				return await OpenFolderSessionAsync(start, ct).ConfigureAwait(false);
 			}
 		} catch (GitException ex) {
 			return CommandResult.Failure($"Couldn't read where '{branch}' is checked out: {ex.Message}");
@@ -1400,7 +1448,9 @@ public sealed partial class HostCore {
 
 		public static WorkflowStartPrompt WorkflowPrompt(InitialSessionInput? input) => input is null
 			? WorkflowStartPrompt.None
-			: new(input.Text, [.. input.Attachments.Select(image => new WorkflowStartImage(image.Extension, image.Mime, image.Bytes))]);
+			: new(input.Text, [.. input.Attachments.Select(image => new WorkflowStartImage(image.Extension, image.Mime, image.Bytes))]) {
+				OpensSession = true,
+			};
 
 		public static InitialSessionInput? FromText(string? text) => Create(text, []);
 	}
@@ -1409,27 +1459,12 @@ public sealed partial class HostCore {
 		RunSlotLifecycleAsync(
 			existing.Id,
 			$"Session '{branch}' was deleted while opening it.",
-			slot => LoadExistingCoreAsync(slot, branch),
-			ct);
-
-	private Task<CommandResult> LoadExistingCoreAsync(SessionSlot slot, string branch) {
-		if (LostRefusal(slot) is { } lost) {
-			return Task.FromResult(lost);
-		}
-
-		var result = new TaskCompletionSource<CommandResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-		_ui.Post(() => {
-			try {
-				LoadSlotInBackground(slot);
-				result.SetResult(CommandResult.Success(
-					$"Loaded the existing session for '{branch}'.",
-					SessionActivationJson(slot)));
-			} catch (Exception ex) {
-				result.SetException(ex);
-			}
-		});
-		return result.Task;
-	}
+			async slot => {
+				var loaded = await LoadSessionCoreAsync(slot, clearCorruptReview: false, ct).ConfigureAwait(false);
+				return loaded.Ok
+					? CommandResult.Success($"Loaded the existing session for '{branch}'.", SessionActivationJson(slot))
+					: loaded;
+			}, ct);
 
 	private static string SessionAddressJson(SessionSlot slot) {
 		var address = slot.Session?.Address

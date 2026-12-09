@@ -1,6 +1,6 @@
 namespace Weavie.Core.Sessions;
 
-/// <summary>Durable continuation state for the primary conversation or one exact BTW fork.</summary>
+/// <summary>Durable state used to continue one ACP conversation.</summary>
 public sealed record AcpConversationState {
 	/// <summary>The Weavie side identity; empty for the primary conversation.</summary>
 	public required string ConversationId { get; init; }
@@ -18,6 +18,8 @@ public sealed record AcpConversationState {
 	public required IReadOnlyDictionary<string, string> PlanTurns { get; init; }
 	/// <summary>Whether a side conversation was explicitly retired after a terminal failure.</summary>
 	public required bool Failed { get; init; }
-	/// <summary>Who keeps this independently owned conversation; null for the primary and <c>/btw</c> asides.</summary>
+	/// <summary>Whether the user opened this side conversation with fresh context.</summary>
+	public bool FreshAside { get; init; }
+	/// <summary>The owner of an independently opened conversation, or null for the primary conversation and user asides.</summary>
 	public Weavie.Core.Agents.AgentConversationKey? Owner { get; init; }
 }

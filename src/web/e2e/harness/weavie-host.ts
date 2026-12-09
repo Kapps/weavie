@@ -51,7 +51,7 @@ export async function restartAndReconnect(page: Page, weavie: HeadlessHost): Pro
 }
 
 export interface WorkspaceSeed {
-  run(workspace: string): Promise<void>;
+  run(workspace: string, host: Pick<FakeScaffold, "home" | "env">): Promise<void>;
 }
 
 export interface LaunchOptions {
@@ -63,6 +63,10 @@ export interface LaunchOptions {
   setupCompleted: boolean;
   /** The seeded `editor.markdownView`. */
   markdownView: "preview" | "source";
+  /** The seeded `agent.progressDisplay`. */
+  progressDisplay: "all" | "folded";
+  /** The seeded `agent.foldWorkflowStages`. */
+  foldWorkflowStages: boolean;
   /** The seeded `editor.reviewScreensAhead`. */
   reviewScreensAhead: number;
   /** Remote agents the host starts registered with, as a native app that has added a runner. */
@@ -218,9 +222,10 @@ export async function prepareFake(options: LaunchOptions): Promise<FakeScaffold>
   const weavieRoot = join(home, ".weavie");
   await mkdir(join(weavieRoot, "acp"), { recursive: true });
   // Most journeys drive Monaco on the seeded README.md, so they pin source; preview specs opt back in.
+  // Most journeys assert on a turn's own rows, so they show every one; the work-line specs opt back in.
   await writeFile(
     join(weavieRoot, "settings.toml"),
-    `[editor]\nmarkdownView = "${options.markdownView}"\nreviewScreensAhead = ${options.reviewScreensAhead}\n${options.setupCompleted ? "[gettingStarted]\ncompleted = true\n" : ""}`,
+    `[agent]\nprogressDisplay = "${options.progressDisplay}"\nfoldWorkflowStages = ${options.foldWorkflowStages}\n[editor]\nmarkdownView = "${options.markdownView}"\nreviewScreensAhead = ${options.reviewScreensAhead}\n${options.setupCompleted ? "[gettingStarted]\ncompleted = true\n" : ""}`,
   );
   if (options.remoteAgents) {
     await writeFile(
@@ -300,7 +305,7 @@ export async function prepareFake(options: LaunchOptions): Promise<FakeScaffold>
     cleanup: () => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
   };
   try {
-    if (options.workspaceSeed !== null) await options.workspaceSeed.run(workspace);
+    if (options.workspaceSeed !== null) await options.workspaceSeed.run(workspace, scaffold);
     return scaffold;
   } catch (error) {
     await scaffold.cleanup();

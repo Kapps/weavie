@@ -64,16 +64,20 @@ function AgentTextPartView(props: {
   );
 }
 
-/** A shortened path linking to its full one: the directory ellipsizes first, so the file name stays readable. */
+/**
+ * A shortened path linking to its full one, at `line` when it names one: the directory ellipsizes first, so the file
+ * name stays readable.
+ */
 export function AgentPathLink(props: {
   session: ClientSession | null;
   path: string;
+  line: number | undefined;
   text: string;
 }): JSX.Element {
   const split = (): number =>
     Math.max(props.text.lastIndexOf("/"), props.text.lastIndexOf("\\"), 0);
   return (
-    <FileLink session={props.session} path={props.path} line={undefined}>
+    <FileLink session={props.session} path={props.path} line={props.line}>
       <span class="agent-path-dir">{props.text.slice(0, split())}</span>
       <span class="agent-path-leaf">{props.text.slice(split())}</span>
     </FileLink>

@@ -379,12 +379,13 @@ if (message.type === "item-completed" && message.itemType === "block" && message
 | A creating-turn member, no dashboard row | Nothing | The card appears above |
 | The dashboard row without its first member | The card with the members loaded so far | The card gains its earlier members |
 
-### Card — `AgentCardShell.tsx`, `AgentDashboardEntry.tsx` (new)
+### Card — `AgentCard.tsx`, `AgentDashboardEntry.tsx` (new)
 
-- `AgentCardShell` is the box and head taken out of `AsideEntry` (`AgentAsideEntry.tsx:37-53`): label, status,
-  collapsed, `onToggle`, an actions slot, a meta slot. The head becomes a row holding the toggle button and
-  Open as siblings, since a button cannot hold a button. A `/btw` keeps its look and gains Open.
-- `AgentDashboardEntry` is the shell plus one `AgentBlockEntry` per member.
+- `AgentCard` is every transcript card's box and head: BTW, walkthrough, inline reply, dashboard and finding. Its
+  head is the toggle, with a boxed +/− on its edge and the card's icon actions (Open, Stop, Dismiss, Comment) beside
+  it; a skin class gives each kind its look. Its body folds through `CollapsibleCardContent`, which builds it the
+  first time it opens and keeps it.
+- `AgentDashboardEntry` is the card plus one `AgentBlockEntry` per member.
   - Expanded header: title and Open.
   - Collapsed header: adds counts by block kind and the newest `updatedAtMs` from the block store.
 - `.agent-dashboard .agent-entry-block { border-left: 0 }` removes the member accent.
@@ -464,7 +465,7 @@ The path mirrors `openFile`: presenter → `HostSession.OpenEditorOverlay(path, 
 - The strip is one roving-focus toolbar over `model.cards()`: a memo over `transcript().cardIndexes` filtered by
   `asideCollapsed !== true`. An expanded `/btw` is followed by the expanded dashboards inside it. `cardIndexes` is
   computed in the projection pass and joins `shareTranscript`'s unchanged check, so the memo costs O(cards) per
-  flush. Background tasks are listed in the Subagents roster ([background work](../background-work.md)).
+  flush. Background tasks are listed in the Background Work roster ([background work](../background-work.md)).
 - A card entry is a pill that runs `openCard` with the explicit ref, and a ✕ that runs `toggleAside` with
   `{ …ref, collapsed: true }`.
 - The strip shows while a card is expanded, and `AgentPaneBody` sets `agentStripActive` to match.

@@ -100,6 +100,11 @@ failure stops the supervisor so the error page's Retry gets a clean start. This 
 5173 that a second instance silently *reused*) is what lets multiple worktrees / Debug instances run side by
 side without cross-talk.
 
+**Implemented — connector helper** (`AcpConnectorHelper`): the host's one helper agent behind `callConnector` runs on
+`AcpJsonRpcConnection`, so it is supervised with policy `Never`. A crash fails the calls in flight and drops the
+helper; only the next call builds a new one, so a crash-looping adapter spends nothing with no caller. See
+[connector.md](token-free-waiting/connector.md).
+
 **Planned:**
 
 - **Language servers** (`LspConnection` / `LspBridgeServer`): policy `OnFailure` (or `Always`). Caveat: a
@@ -119,6 +124,21 @@ job, children inherit it, and when the host dies by any means the OS closes the 
 everything still inside. This covers *every* child (Vite, ConPTY shells, language servers, `claude`), not just
 supervised ones — so it's the backstop behind the supervisor, not a replacement for it. Mac/Linux hosts need
 their own equivalent (`PR_SET_PDEATHSIG` / a process group) — not yet wired.
+
+## Short runs
+
+`ProcessCapture` (one short run whose exit code and output are the answer) starts each child with
+`OwnedProcess.Start`. Cancelling a run kills the child's process tree; the run reads its output until every holder
+closes it, so a setup command can leave a service running.
+
+A request with `GroupEndsOnExit` (an armed script's run) starts with `OwnedProcess.StartGroup` instead: the child
+leads a process group of its own (a Unix process group, set at spawn; a Windows job) with stdin closed. The shell's
+exit kills the group, and so do cancellation and a failed read or sink. Every writer left in the group is then dead,
+so the run waits for its pipes to end, bounded by its cancellation: a process that started a session of its own,
+and so left the group, holds the run only until it is cancelled, when the run disposes the pipes and finishes. The
+Windows job exists before the child, which is assigned as soon as it exists; a child that already exited keeps its
+exit code, and one that can't be assigned is killed. `Process.Start` can't start it suspended, so a descendant it
+starts in that gap of microseconds is outside the job.
 
 ## Follow-ups
 

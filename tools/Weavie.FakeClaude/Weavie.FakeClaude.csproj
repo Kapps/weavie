@@ -16,7 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Weavie.Core\Weavie.Core.csproj" />
-    <Compile Include="..\Weavie.FakeShared\InferenceReceipt.cs" />
+    <Compile Include="..\Weavie.FakeShared\ScriptedInference.cs" />
   </ItemGroup>
 
 </Project>

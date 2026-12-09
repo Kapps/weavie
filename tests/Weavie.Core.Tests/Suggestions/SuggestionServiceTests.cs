@@ -1,3 +1,4 @@
+using Weavie.Core.Agents;
 using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
 using Weavie.Core.FileSystem;
@@ -17,7 +18,8 @@ public sealed class SuggestionServiceTests : IDisposable {
 	private const string SetupId = "workspace.setup";
 	private const string LearnId = "corrections.learn";
 	private const string DecisionModelId = "decisions.model";
-	private static readonly SuggestionSignals NoSignals = new(0, new DecisionHistorySummary(0, TimeSpan.Zero));
+	private const string PlainLanguageId = "findings.plainLanguage";
+	private static readonly SuggestionSignals NoSignals = new(0, new DecisionHistorySummary(0, TimeSpan.Zero), false);
 	private static readonly Func<bool> ManifestPresent = () => true;
 	private static readonly Func<bool> NoManifest = () => false;
 
@@ -115,6 +117,24 @@ public sealed class SuggestionServiceTests : IDisposable {
 
 		Assert.Contains(SetupId, harness.ActiveIds());
 		gate.Set(); // release the blocked probe thread
+	}
+
+	[Fact]
+	public async Task PlayingAFindingWithoutPlainSentences_OffersThePlainLanguageSetting_UntilItIsOn() {
+		var settings = EmptySettings();
+		bool played = false;
+		var harness = await StartAsync(settings, NoManifest, () => NoSignals with { PlayedWithoutPlainLanguage = played });
+		Assert.DoesNotContain(PlainLanguageId, harness.ActiveIds());
+
+		played = true;
+		harness.Service.Evaluate();
+		var card = Assert.Single(harness.Active(), active => active.Definition.Id == PlainLanguageId);
+		Assert.Equal(CoreCommands.EnablePlainLanguageFindings, card.Definition.Actions[0].CommandId);
+
+		Assert.True(PlainLanguageFindings.Enable(settings).Ok);
+		Assert.True(settings.RequireBool(AgentSettings.PlainLanguageFindings));
+		harness.Service.Evaluate();
+		Assert.DoesNotContain(PlainLanguageId, harness.ActiveIds());
 	}
 
 	[Fact]

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Weavie.Core;
 using Weavie.Core.Agents;
 using Weavie.Core.Changes;
 using Weavie.Core.Commands;
@@ -15,14 +16,17 @@ using Weavie.Core.Layout;
 using Weavie.Core.Lsp;
 using Weavie.Core.Mcp;
 using Weavie.Core.Review;
+using Weavie.Core.Review.Chapters;
 using Weavie.Core.Review.Hints;
 using Weavie.Core.Revise;
+using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting.Agents;
 using Weavie.Hosting.Messaging;
+using Weavie.Scripts;
 using Weavie.Workflows;
 
 namespace Weavie.Hosting;
@@ -35,10 +39,15 @@ namespace Weavie.Hosting;
 /// injected <see cref="IPtyLauncher"/>; a <c>HostCore</c> owns a set of exact-addressed session buses.
 /// </summary>
 public sealed partial class HostSession : IAsyncDisposable {
-	private readonly CapabilityRegistryHost _registry;
 
-	/// <summary>Test seam for the device settings of the device this session belongs to.</summary>
-	internal IDeviceSettings DeviceSettingsForTest { get; }
+	/// <summary>Test seam for the device this session belongs to.</summary>
+	internal IDevice DeviceForTest { get; }
+
+	/// <summary>The session's capability registry.</summary>
+	internal CapabilityRegistryHost Registry { get; }
+	private readonly AgentConsultation _consultation;
+	private readonly IFileSystem _fileSystem;
+	private readonly SettingsStore _settings;
 
 	private readonly SessionEndpoint _endpoint;
 	private readonly MessageFeatureChannel _editorMessages;
@@ -86,18 +95,21 @@ public sealed partial class HostSession : IAsyncDisposable {
 		ArgumentNullException.ThrowIfNull(paths);
 		ArgumentNullException.ThrowIfNull(services);
 		ArgumentNullException.ThrowIfNull(owner);
-		DeviceSettingsForTest = owner.DeviceSettings;
+		DeviceForTest = owner.Device;
 		var settings = services.Settings;
 		string workspaceRoot = paths.WorkspaceRoot;
 
 		var fileSystem = new LocalFileSystem();
-		string reviewDirectory = Path.Combine(Core.WeaviePaths.WorkspaceDir(WorkspaceId.ForPath(workspaceRoot)), "review");
+		var savedReview = new SavedReview(workspaceRoot);
+		string reviewDirectory = savedReview.DirectoryPath;
 		SecureFile.CreateDirectory(reviewDirectory);
 		// state.db held the superseded uncompacted format, hundreds of MB for large generated files; it cannot load.
 		File.Delete(Path.Combine(reviewDirectory, "state.db"));
-		var reviewPersistence = new ReviewPersistence(Path.Combine(reviewDirectory, "review.db"));
 
 		_endpoint = endpoint;
+		_consultation = services.AgentConsultation;
+		_fileSystem = fileSystem;
+		_settings = settings;
 		Background = new SessionTaskScope(Tagged("[session]"));
 		State = new SessionState(Bus);
 		WorkspaceRoot = workspaceRoot;
@@ -117,7 +129,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 			Changes = new SessionChangeTracker(fileSystem, FileActivity, workspaceRoot,
 				path => PathBoundary.Contains(workspaceRoot, path) || PathBoundary.Contains(paths.ScratchDir, path),
 				new IgnoredPathCache(FindIgnored, TimeProvider.System).IgnoredAmong,
-				reviewPersistence);
+				savedReview.Open());
 			// Disk may have moved under a restored git review while nothing watched it, so it is listed before it is trusted.
 			if (Changes.Review is not null) ReviewListing.RequireFull();
 			ReviewHints = new ReviewHintStore(
@@ -147,8 +159,8 @@ public sealed partial class HostSession : IAsyncDisposable {
 			FileActivity,
 			ReportObservedPathsFailure,
 			debounceMs: 250);
-		EditorSessionChanged += editorSession =>
-			ObservedPaths.Watch(FilesOutsideWorkspace(workspaceRoot, editorSession));
+		EditorSessionChanged += _ => WatchUnlistedOpenFiles();
+		Inventory.Changed += _ => WatchUnlistedOpenFiles();
 		Browser = new WorkspaceBrowser(fileSystem, workspaceRoot);
 		Shells = new ShellTerminalSet(
 			Bus,
@@ -193,6 +205,9 @@ public sealed partial class HostSession : IAsyncDisposable {
 		};
 		// Isolated in-place revision of a bounded region, published as in-flight on this session's bus.
 		Revise = new ReviseService(services.Inference, Changes, new SessionReviseSurface(this));
+		ChapterSurface = new SessionChapterSurface(this);
+		Chapters = new ReviewChapterService(services.Inference, Changes, ChapterSurface, TimeProvider.System);
+		Changes.ReviewChanged += Chapters.ReviewChanged;
 		var eventRouter = new AgentEventRouter(Changes, ObservedMode, Status, Activity, ReviewHints);
 		Events = eventRouter;
 		var agentDiffPresenter = new PermissionModeDiffPresenter(DiffPresenter, ObservedMode);
@@ -208,28 +223,32 @@ public sealed partial class HostSession : IAsyncDisposable {
 			: UnavailableAgentAuthenticationTerminal.Instance;
 		WorkflowCatalog = WeavieWorkflows.Catalog(workspaceRoot);
 		_workflowTurns = CreateWorkflowTurns();
+		_scriptWakes = CreateScriptWakes(owner.AcceptTerminalInput);
+		var scriptPort = new ScriptPort(this);
+		var scriptLibrary = new ScriptLibrary(DiskScriptLibraryFiles.Instance, WeaviePaths.ScriptsDir, WeaviePaths.RepositoryScriptsDir(workspaceRoot));
 		_workflowRelease = CreateWorkflowRelease();
 		Workflow = CreateWorkflowRunner(fileSystem, settings, services.Workflow, agentProvider.Info, workspaceRoot);
-		var registry = _registry = new CapabilityRegistryHost(
+		var registry = Registry = new CapabilityRegistryHost(
 			AgentSessionCredential.Create(),
 			agentDiffPresenter,
 			[workspaceRoot],
 			"weavie",
 			new McpCapabilities {
 				ExposeIdeTools = exposeRegistryIdeTools,
-				Settings = settings,
 				SettingsWorkspaceRoot = Repo.Root,
 				SettingsTools = services.SettingsTools,
-				DeviceSettings = owner.DeviceSettings,
+				Device = owner.Device,
 				Layout = services.Layout,
 				Editor = Editor,
 				Commands = Commands,
 				Keybindings = services.Keybindings,
-				ThemeOverrides = services.ThemeOverrides,
 				Sessions = owner.Peers,
 				Agents = services.AgentConsultation,
+				Connectors = services.Connectors,
 				ReviewHints = ReviewHints,
+				Walkthroughs = new WalkthroughCapture(fileSystem, workspaceRoot, Changes.HasPendingAgentLines),
 				Workflows = new SessionWorkflowRegistry(WorkflowCatalog, Workflow, services.Workflow.Roles),
+				Scripts = scriptPort,
 			});
 
 		Agent = new AgentSessionHost(
@@ -243,6 +262,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 				DiffPresenter = agentDiffPresenter,
 				Editor = Editor,
 				Runtime = services.Runtime,
+				ScriptLibrary = scriptLibrary,
 				Events = eventRouter,
 				CurrentSessionId = () => SlotId,
 				AuthenticationTerminal = authenticationTerminal,
@@ -252,6 +272,8 @@ public sealed partial class HostSession : IAsyncDisposable {
 				Bus.Feature("terminal.agent"),
 				settings,
 			services.PtyLauncher);
+		Scripts = CreateScripts(scriptPort, services, registry, workspaceRoot, scriptLibrary);
+		_scriptHistorySetting = settings.Subscribe(ScriptSettings.KeptRuns, _ => Scripts.ApplyRetention());
 		Agent.PlansChanged += plans => UpdateAgentPlans(plans, settings.RequireBool(AgentSettings.PlanReviewAutoOpen));
 		Claude = Agent.Terminal;
 		// When the agent flips into an auto-apply mode (e.g. Shift+Tab to acceptEdits, clearing a pending openDiff in
@@ -285,6 +307,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 		WireMessages(owner.InputFrozen, owner.AcceptTerminalInput);
 		WireWorkflowHold();
 		WireWorkflowConversations();
+		WireWorkflowHandOff();
 		Workflow.Activate();
 	}
 
@@ -307,6 +330,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 		_endpoint.Activate();
 		_ = Background.Run(RunWorkspaceObservationAsync);
 		Agent.StartStructured();
+		Scripts.Resume();
 	}
 
 	private async Task RunWorkspaceObservationAsync(CancellationToken ct) {
@@ -451,7 +475,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 	/// <summary>Orders this session's completed file activity and owned workspace invalidations.</summary>
 	public SessionFileActivity FileActivity { get; }
 
-	/// <summary>Observes this session's open outside files and cached directory listings.</summary>
+	/// <summary>Observes this session's open files the workspace watcher does not report, and cached directory listings.</summary>
 	public ObservedPathWatcher ObservedPaths { get; }
 
 	/// <summary>Owns this workspace's scratch (untitled-buffer) directory; New File creates a file here.</summary>
@@ -490,18 +514,19 @@ public sealed partial class HostSession : IAsyncDisposable {
 	/// <summary>Tracks the editor's active file + selection so the agent knows what the user is looking at.</summary>
 	public EditorStore Editor { get; }
 
-	/// <summary>
-	/// The open files the workspace watcher does not cover. Scratch buffers are excluded — they are Weavie's own
-	/// temp files, and the editor is the writer whose saves would echo back.
-	/// </summary>
-	private static IReadOnlyList<string> FilesOutsideWorkspace(string workspaceRoot, EditorSession session) => [
-		.. session.Open
-			.Where(entry =>
-				entry.IsFile
-				&& !entry.Scratch
-				&& !PathBoundary.Contains(workspaceRoot, entry.Path))
-			.Select(entry => entry.Path),
-	];
+	// The workspace watcher reports only the files its inventory lists, so every other open file (outside the
+	// workspace, or ignored) is observed here. Scratch buffers are Weavie's own: their saves would echo back.
+	private void WatchUnlistedOpenFiles() {
+		lock (_editorSessionGate) {
+			ObservedPaths.Watch([.. _editorSession.Open
+				.Where(entry => entry.IsFile && !entry.Scratch && !WorkspaceWatcherReports(entry.Path))
+				.Select(entry => entry.Path)]);
+		}
+	}
+
+	// Until the first listing, every workspace file counts as listed: observing them all would cost a native watcher.
+	private bool WorkspaceWatcherReports(string path) =>
+		PathBoundary.Contains(WorkspaceRoot, path) && (Inventory.LastSnapshot is null || Inventory.Lists(path));
 
 	private void ReportObservedPathsFailure(string message) {
 		if (!EndIfWorkspaceRootIsGone(message)) {
@@ -529,6 +554,12 @@ public sealed partial class HostSession : IAsyncDisposable {
 
 	/// <summary>Runs this session's in-place revisions against its own agent and worktree.</summary>
 	public ReviseService Revise { get; }
+
+	/// <summary>Where this session's review order and chapters reach its pages.</summary>
+	internal SessionChapterSurface ChapterSurface { get; }
+
+	/// <summary>Makes and places this session's review chapters on its own agent. See docs/specs/review-chapters.md.</summary>
+	public ReviewChapterService Chapters { get; }
 
 	/// <summary>The event sink provider integrations feed — the router fanning to tracker/mode/status.</summary>
 	public IAgentEventSink Events { get; }
@@ -635,7 +666,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 			return;
 		}
 
-		Agent.Structured?.PrefillPrompt(text);
+		Agent.Output.Prefill(text);
 	}
 
 	/// <summary>Sends an image path to the active agent using the provider's native input path.</summary>

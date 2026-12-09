@@ -1,13 +1,26 @@
 import { createSignal } from "solid-js";
 import type { AgentBlock, AgentBlockValue, AgentChart } from "../bridge";
 import type { AgentSelection } from "./composer-state";
+import type { SelectionPoint } from "./selection-actions";
 
-// The block row a gesture is in progress on stays mounted until the gesture ends.
-const [selecting, setSelecting] = createSignal<string | null>(null);
-export const selectingBlockEntry = selecting;
+/** A finished selection in a chart or table, and the screen point its actions open at. */
+export type BlockSelect = (selection: AgentSelection, point: SelectionPoint) => void;
 
-export function noteBlockSelecting(entryId: string, active: boolean): void {
-  setSelecting((current) => (active ? entryId : current === entryId ? null : current));
+/** Why a row is held: a gesture in progress on it, or its selection actions being open. */
+export type RowHold = "gesture" | "comment";
+
+// A held row stays mounted until its hold ends; a gesture and a comment each hold one row at a time.
+const [held, setHeld] = createSignal<Partial<Record<RowHold, string>>>({});
+export const heldRows = (): string[] => Object.values(held());
+
+export function holdRow(hold: RowHold, rowId: string, active: boolean): void {
+  setHeld(({ [hold]: current, ...rest }) =>
+    active
+      ? { ...rest, [hold]: rowId }
+      : current === rowId || current === undefined
+        ? rest
+        : { ...rest, [hold]: current },
+  );
 }
 
 /** A value as the agent receives it: a time as ISO 8601, anything else as written. */

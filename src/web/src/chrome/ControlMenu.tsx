@@ -1,6 +1,7 @@
 import { createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import type { AgentControlAxis, AgentControlOption } from "../bridge";
 import { createListNavigation } from "../list-navigation";
+import { initialOptionIndex } from "./control-menu-initial";
 import { dismissOnOutsideInteraction } from "./popover-dismiss";
 import "./control-menu.css";
 
@@ -8,6 +9,12 @@ const [openMenus, setOpenMenus] = createSignal(0);
 
 /** Whether a control menu is open, so an enclosing dialog leaves Enter and Escape to it. */
 export const controlMenuOpen = (): boolean => openMenus() > 0;
+
+/** Counts a menu as open until the returned release runs. */
+export function claimOpenMenu(): () => void {
+  setOpenMenus((count) => count + 1);
+  return () => setOpenMenus((count) => count - 1);
+}
 
 /** An option the menu may list without letting it be picked; its description says why. */
 export interface ControlMenuOption extends AgentControlOption {
@@ -58,10 +65,7 @@ export function ControlMenu(props: {
   const nav = createListNavigation({
     count: () => props.axis.options.length,
     edges: "wrap",
-    initialIndex: Math.max(
-      0,
-      props.axis.options.findIndex((option) => option.id === props.axis.value),
-    ),
+    initialIndex: initialOptionIndex(props.axis.options, props.axis.value),
     acceptKeys: ["Enter", "Tab"],
     // An axis with no options has nothing to pick (index -1), so accepting just closes it.
     onAccept: (index) => {
@@ -72,14 +76,11 @@ export function ControlMenu(props: {
     onDismiss: props.onClose,
   });
   onMount(() => {
-    setOpenMenus((count) => count + 1);
+    onCleanup(claimOpenMenu());
     window.addEventListener("keydown", nav.onKeyDown, { capture: true });
     nav.reveal("nearest");
   });
-  onCleanup(() => {
-    setOpenMenus((count) => count - 1);
-    window.removeEventListener("keydown", nav.onKeyDown, { capture: true });
-  });
+  onCleanup(() => window.removeEventListener("keydown", nav.onKeyDown, { capture: true }));
   if (props.inside !== null) {
     dismissOnOutsideInteraction(props.inside, props.onClose);
   }

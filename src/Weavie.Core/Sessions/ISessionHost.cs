@@ -48,6 +48,12 @@ public sealed record NewSessionRequest {
 	/// (no new branch, no base); if a session already exists for it, the host switches to that instead.
 	/// </summary>
 	public bool Existing { get; init; }
+
+	/// <summary>
+	/// When true, the session opens on the repository's own folder, not a worktree, and <see cref="Branch"/> is
+	/// ignored; a session already on that folder is switched to.
+	/// </summary>
+	public bool Folder { get; init; }
 }
 
 /// <summary>Arguments for forking the invoking session into a new worktree off its HEAD.</summary>
@@ -88,7 +94,7 @@ public interface ISessionHost {
 	Task<CommandResult> CancelOperationAsync(string? operationId);
 
 	/// <summary>Loads a dormant session's backend (by <paramref name="sessionId"/>) in the background, without switching to it.</summary>
-	Task<CommandResult> LoadSessionAsync(string? sessionId, CancellationToken ct = default);
+	Task<CommandResult> LoadSessionAsync(string? sessionId, bool clearCorruptReview, CancellationToken ct = default);
 
 	/// <summary>Opens the session on the workspace's home folder when there is none, and loads it.</summary>
 	Task<CommandResult> OpenHomeSessionAsync(CancellationToken ct = default);
@@ -98,11 +104,13 @@ public interface ISessionHost {
 
 	/// <summary>
 	/// Unloads the invoking session, or the given <paramref name="sessionId"/>, into a dormant chip while keeping its
-	/// worktree. Running background work refuses it, listing that work, unless <paramref name="stopBackgroundWork"/>.
+	/// worktree. Running background work refuses it, listing that work, unless <paramref name="stopBackgroundWork"/>;
+	/// live armed scripts refuse it, listing them, unless <paramref name="pauseScripts"/>.
 	/// </summary>
 	Task<CommandResult> UnloadSessionAsync(
 		string? sessionId,
 		bool stopBackgroundWork,
+		bool pauseScripts,
 		CommandInvocationContext context,
 		CancellationToken ct = default);
 

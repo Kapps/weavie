@@ -61,7 +61,7 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 
 		_scheme = new AppSchemeHandler(wwwroot);
 		_scheme.Register(WebKit.webkit_web_context_get_default());
-		_webView = WebKit.webkit_web_view_new();
+		_webView = WebKit.NewWebView();
 		_contentManager = WebKit.webkit_web_view_get_user_content_manager(_webView);
 		_bridge.RegisterOn(_contentManager);
 		_bridge.Attach(_webView);
@@ -121,6 +121,7 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 			root,
 			WorkspaceHttpServerOptions.Native(_wwwroot!),
 			UnavailableWorkspaceWebSocketBridge.Instance);
+		_core.AttachPageZoom(this);
 		_core.Ready += PushWindowState;
 
 		// Linux can't enumerate monitor work-areas (no GDK binding), so the on-screen guard is inert and saved
@@ -225,6 +226,8 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 
 	// IWebSurface — the WelcomeController drives the welcome page through these. Every caller (Start + the bridge's
 	// main-thread message handler) is already on the GTK main thread, so these touch the view directly.
+	void IWebSurface.SetPageZoom(double factor) => WebKit.webkit_web_view_set_zoom_level(_webView, factor);
+
 	Task IWebSurface.LoadAsync(string url, string startupScript) =>
 		_bridge.Security.LoadAsync(url, startupScript,
 			"this.webkit.messageHandlers.weavie.postMessage.bind(this.webkit.messageHandlers.weavie)",

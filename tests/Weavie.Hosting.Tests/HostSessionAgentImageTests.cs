@@ -112,6 +112,10 @@ public sealed class HostSessionAgentImageTests : IDisposable {
 	}
 
 	private sealed class RecordingStructuredSession : IStructuredAgentSession {
+		public long CurrentTurn => 0;
+
+		public event Action<long?>? HistoryCut { add { } remove { } }
+
 		public ConversationOutput Output { get; set; } = null!;
 
 		public event Action<IReadOnlyList<AgentTurnSubmission>>? QueuedSubmissionsChanged { add { } remove { } }
@@ -136,8 +140,6 @@ public sealed class HostSessionAgentImageTests : IDisposable {
 			Submissions.Add(submission);
 			Submitted.TrySetResult();
 		}
-
-		public void PrefillPrompt(string prompt) { }
 
 		public void Notice(string text) { }
 

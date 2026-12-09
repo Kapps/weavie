@@ -23,12 +23,6 @@ internal static class AcpConfigurationOptions {
 		return Read(options);
 	}
 
-	public static JsonObject SetParameters(string sessionId, AgentControlAxis control, string value) {
-		var parameters = SetParameters(control, value);
-		parameters["sessionId"] = sessionId;
-		return parameters;
-	}
-
 	public static JsonObject SetParameters(AgentControlAxis control, string value) {
 		if (control.Options.All(option => option.Id != value)) {
 			throw new AcpProtocolException(
@@ -42,6 +36,43 @@ internal static class AcpConfigurationOptions {
 			_ => throw new AcpProtocolException($"Unsupported ACP config option type '{control.Kind}'."),
 		};
 	}
+
+	/// <summary>The mode axis of an agent that offers modes only through the legacy <c>modes</c> block.</summary>
+	public static AgentControlAxis LegacyMode(JsonElement modes) {
+		string current = RequiredString(modes, "currentModeId", "session mode state");
+		if (!modes.TryGetProperty("availableModes", out var available) || available.ValueKind != JsonValueKind.Array) {
+			throw new AcpProtocolException("The ACP session mode state is missing availableModes.");
+		}
+		var options = available.EnumerateArray().Select(mode => new AgentControlOption {
+			Id = RequiredString(mode, "id", "session mode"),
+			Label = RequiredString(mode, "name", "session mode"),
+			Description = OptionalString(mode, "description"),
+		}).ToArray();
+		if (options.Select(option => option.Id).Distinct(StringComparer.Ordinal).Count() != options.Length) {
+			throw new AcpProtocolException("ACP session modes repeat an id.");
+		}
+		if (options.All(option => option.Id != current)) {
+			throw new AcpProtocolException($"ACP session modes omit currentModeId '{current}'.");
+		}
+		return new AgentControlAxis {
+			Id = "mode",
+			Label = "Mode",
+			Category = "mode",
+			Kind = "select",
+			Value = current,
+			ValueLabel = options.FirstOrDefault(option => option.Id == current)?.Label ?? current,
+			Options = options,
+		};
+	}
+
+	/// <summary>Why <paramref name="agent"/> can't set <paramref name="axis"/> to <paramref name="value"/>, or <see langword="null"/> when it advertises both.</summary>
+	public static string? Unadvertised(string agent, IEnumerable<AgentControlAxis> controls, string axis, string value) =>
+		controls.FirstOrDefault(control => control.Id == axis) is not { } control
+			? $"{agent} doesn't advertise the '{axis}' control; it advertises {string.Join(", ", controls.Select(c => c.Id))}."
+			: control.Options.All(option => option.Id != value)
+				? $"{agent} doesn't advertise '{value}' for the '{axis}' control; it advertises "
+					+ $"{string.Join(", ", control.Options.Select(option => option.Id))}."
+				: null;
 
 	private static IReadOnlyList<AgentControlAxis> Read(JsonElement options) {
 		var result = new List<AgentControlAxis>();

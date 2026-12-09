@@ -48,14 +48,14 @@ public sealed partial class AcpAgentSession : IStructuredAgentConversations {
 	}
 
 	private void ForgetKept(AcpConversationState state) {
-		_sideConversations.Remove(state.ConversationId);
 		_sessions.Forget(_definition.Id, _context.Workspace, state.ConversationId);
 		_primary.Publish(SideMessage(Side(state), "side-conversation-closed", "closed"));
+		_sideConversations.Remove(state.ConversationId);
 	}
 
 	// A new conversation replaces any its owner kept before; its card sits after main's current turn.
 	private AcpConversationSpec NewChild(AcpConversation primary, AcpConversation source, bool fork, AgentConversationBinding binding) {
-		if (fork) EnsureSideConversationSupport(primary);
+		if (fork) EnsureForkSupport();
 		if (binding.Owner is { } key) Forget(owner => owner == key);
 		var spec = ChildSpec(primary, source, fork, binding.Title, AcpConversationRole.Independent);
 		return spec with { Seed = spec.Seed with { Continuation = spec.Seed.Continuation with { Owner = binding.Owner } } };
@@ -104,9 +104,12 @@ public sealed partial class AcpAgentSession : IStructuredAgentConversations {
 		}
 	}
 
-	private static AcpConversationSpec ChildSpec(AcpConversation primary, AcpConversation source, bool fork, string prompt, AcpConversationRole role) => new(
-		AcpConversationHandoff.Fresh(NewContinuation(Guid.NewGuid().ToString("N"), primary.TurnNumber, prompt, fork && source.GuidanceSent)),
-		fork && source.HasHistory ? new ForkFromOpening(source, MessageId: null) : AcpConversationOpening.Continue, role);
+	private static AcpConversationSpec ChildSpec(AcpConversation primary, AcpConversation source, bool fork, string prompt, AcpConversationRole role) {
+		var continuation = NewContinuation(Guid.NewGuid().ToString("N"), primary.TurnNumber, prompt, fork && source.GuidanceSent)
+			with { FreshAside = role == AcpConversationRole.Side && !fork };
+		var opening = fork && source.HasHistory ? new ForkFromOpening(source, MessageId: null) : AcpConversationOpening.Continue;
+		return new(AcpConversationHandoff.Fresh(continuation), opening, role);
+	}
 
 	private AcpConversationHandle StartOwned(AcpConversationSpec spec, AgentConversationBinding binding) {
 		lock (_turnTransitionGate) {
@@ -117,8 +120,11 @@ public sealed partial class AcpAgentSession : IStructuredAgentConversations {
 			var handle = new AcpConversationHandle(this, _runtime, conversation, Output.View(_definition.Id, side.ConversationId));
 			if (spec.Role == AcpConversationRole.Side) _sides.Add(side.ConversationId, handle);
 			try {
-				if (spec.Seed.Continuation.SessionId is null) conversation.Publish(SideMarker(side, "forking") with {
-					Summary = conversation.Independent ? binding.Title : null,
+				var request = spec.Seed.Pending.FirstOrDefault();
+				if (spec.Seed.Continuation.SessionId is null) conversation.Publish(SideMarker(side, spec.Opening is ForkFromOpening ? "forking" : "opening") with {
+					Summary = conversation.Independent ? binding.Title : request?.WalkthroughTopic ?? AsideLabel(spec.Seed.Continuation),
+					Category = conversation.Independent ? AgentWorkflowRail.ConversationCategory : request?.WalkthroughTopic is null ? null : WalkthroughCategory,
+					Anchor = request?.Anchor,
 				});
 				_runtime.Open(conversation, _runtime.Process!);
 			} catch (Exception error) {

@@ -37,7 +37,7 @@ flowchart LR
     Controller <-->|owned endpoint| Process[External agent process]
     Controller -->|normalized output| Ledger[Session conversation output]
     Ledger --> View[Scoped views]
-    View --> Pane[Main, child card, or transcript tab]
+    View --> Pane[Main, child card, run rail, or transcript tab]
     Query[Consult or inference] --> Transient[Transient ACP connection]
     Transient --> Reducer[Consumer result reducer]
 ```
@@ -64,7 +64,8 @@ in the same batch. Unrelated main and sibling histories are neither scanned nor 
 Completion, retraction, reset, replay, and history/live reconciliation use this same path. Child completion
 never ends the parent's turn. Subagents retain their actual parent links; BTW descendants stay in that BTW transcript.
 Cards start collapsed across providers, explicit expansion survives completion, and pending approvals stay
-visible. Navigation and transcript tabs address the same scoped model.
+visible. A workflow's own conversations are no cards: the run's rail draws each after its stage's row
+([workflow-run-rail](workflow-run-rail/design.md)). Navigation and transcript tabs address the same scoped model.
 
 The ledger also assembles interactive text before journaling and publishing `item-completed`, preserving
 first non-null media/URI metadata. This replaces ACP's separate text accumulator and recovery's duplicate
@@ -145,10 +146,9 @@ accumulates bounded text for typed validation. Process-wide capabilities keep re
 own transient processes. Provider probes reuse open/configure without inventing a prompt or transcript.
 Terminal Claude retains its PTY and `--print` adapters and refuses independent workflow contexts.
 
-Another-provider workflow execution is deferred. Its extension point is a fresh owned conversation on a
-separately supervised runtime, with the same binding and read model; it must not switch main's provider or
-copy history across providers. That process acquisition and authentication policy is not implemented by
-this change. All supported conversations share the worktree; forking context never forks files.
+A workflow stage on another provider runs as a [headless conversation](agent-consultation.md#headless-conversations):
+the same binding with no ledger, on a transient process per turn. It never switches main's provider or copies
+history across providers. All supported conversations share the worktree; forking context never forks files.
 
 ## Workflow and tool ownership
 
@@ -182,6 +182,11 @@ retain it, reopening resets it, and only an accepted submission consumes the ima
 Native subagents may inherit the parent's credential. ACP adoption does not let Weavie install an independent
 one, so calls through it act within that parent's binding. The design claims no finer attribution without
 provider support and no isolation from an agent's own process tools.
+
+An [armed script](../concepts/armed-scripts.md) run gets its own grant, minted when the run starts and revoked when
+it ends, which cancels its calls still in flight. Its block calls apply at once, with no claim token or tool row, and
+are refused while the conversation restarts or a rewind is staged. The grant logs each call (tool, outcome, duration,
+connector usage) on the run; arguments are not stored. `wake` is refused for any other caller.
 
 ## Replacement and verification
 

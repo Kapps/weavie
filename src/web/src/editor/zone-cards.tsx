@@ -30,6 +30,8 @@ export function createZoneCards<T>(
   renderCard: (data: Accessor<T>) => JSX.Element,
   /** How far in from the code's left edge the cards start, kept clear on the right too. */
   inset: number,
+  /** Whether a card under a hidden line still shows, after the nearest shown line above it. */
+  showInHiddenAreas: boolean,
 ): () => void {
   const slots = new Map<string, Slot<T>>();
   const [list, setList] = createSignal<Slot<T>[]>([]);
@@ -59,6 +61,7 @@ export function createZoneCards<T>(
         const zone = {
           afterLineNumber: card.afterLine,
           heightInPx: 0,
+          showInHiddenAreas,
           domNode: document.createElement("div"),
           onDomNodeTop: setTop,
         };
@@ -111,7 +114,7 @@ export function createZoneCards<T>(
     layer.addEventListener(type, (event) => event.stopPropagation());
   }
   // The layer sits outside Monaco's scrollable element, so a wheel over a card scrolls the code explicitly —
-  // unless something in the card (a long draft, a wide code block) can scroll that way itself.
+  // unless something in the card (a long draft, a wide code block) can scroll that way itself, which then owns it.
   layer.addEventListener(
     "wheel",
     (event) => {
@@ -122,7 +125,10 @@ export function createZoneCards<T>(
       // Shift turns a vertical wheel sideways, as it does over the code.
       const [dx, dy] =
         event.shiftKey && event.deltaX === 0 ? [event.deltaY, 0] : [event.deltaX, event.deltaY];
-      if (scrollsItself(event.target as Element, dx, dy)) return;
+      if (scrollsItself(event.target as Element, dx, dy)) {
+        event.stopPropagation();
+        return;
+      }
       editor.setScrollPosition({
         scrollTop: editor.getScrollTop() + dy * scale,
         scrollLeft: editor.getScrollLeft() + dx * scale,

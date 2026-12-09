@@ -1,4 +1,5 @@
 using Weavie.Core.Agents;
+using Weavie.Core.FileSystem;
 using Weavie.Core.Mcp;
 using Xunit;
 
@@ -49,7 +50,7 @@ public sealed class AgentBlockTests {
 
 		Assert.Equal("dashboard.id must be 1-64 letters, digits, '.', '_' or '-'.", Assert.Throws<AgentBlockException>(() => AgentBlockRules.Validate(
 			new() { Id = "p95", Title = "t", Chart = Line, Dashboard = new() { Id = "roll out", Title = "t" } }, null, show: true)).Message);
-		Assert.Equal("dashboard.title must not be empty.", Assert.Throws<AgentBlockException>(() => AgentBlockRules.Validate(
+		Assert.Equal("dashboard.title is required.", Assert.Throws<AgentBlockException>(() => AgentBlockRules.Validate(
 			new() { Id = "p95", Title = "t", Chart = Line, Dashboard = new() { Id = "rollout", Title = " " } }, null, show: true)).Message);
 		Assert.StartsWith("updateBlock cannot move a block into a dashboard", Assert.Throws<AgentBlockException>(() => AgentBlockRules.Validate(
 			new() { Id = "p95", Chart = Line, Dashboard = new() { Id = "rollout", Title = "t" } }, show.Block, show: false)).Message);
@@ -103,7 +104,28 @@ public sealed class AgentBlockTests {
 		Assert.Equal([2.0, 3.0], updated.Chart!.Series[0].Points.Select(point => point[1].Number!.Value));
 		Assert.Equal(42, updated.UpdatedAtMs);
 		Assert.Null(AgentBlockRules.Apply(null, append, 42));
-		Assert.Null(AgentBlockRules.Apply(updated, new AgentBlockOperation.Show(shown, null), 42));
+		Assert.Null(AgentBlockRules.Apply(updated, new AgentBlockOperation.Show(shown, null, new Dictionary<string, string>()), 42));
+	}
+
+	[Fact]
+	public void RetainedTableRowsKeepTheirIdsAcrossAppendsAndReplacementsStartANewRange() {
+		var table = new AgentTable { Columns = [new() { Name = "n", Type = "number" }], Rows = [[new(1, null)], [new(1, null)], [new(1, null)]] };
+		var shown = new AgentBlock { Id = "t", Title = "t", Table = table };
+		static AgentBlock Update(AgentBlock block, AgentBlockRequest request) =>
+			AgentBlockRules.Apply(block, AgentBlockRules.Validate(request, block, show: false), 1)!;
+		var append = new AgentBlockRequest { Id = "t", Append = new() { Keep = 3, Rows = [[new(1, null)]] } };
+		var updated = Update(Update(shown, append), append);
+		Assert.Equal(2, updated.Table!.FirstRowId);
+		var replaced = Update(updated, new() { Id = "t", Table = table });
+		Assert.Equal(5, replaced.Table!.FirstRowId);
+
+		var turnover = Update(updated, append).Table!;
+		var replacement = Update(shown, new() { Id = "t", Table = table });
+		Assert.Equal(replacement.Table!.FirstRowId, turnover.FirstRowId);
+		Assert.Equal(0, turnover.ReplacementCount);
+		Assert.Equal(1, replacement.Table.ReplacementCount);
+		Assert.Equal(1, Update(replacement, append).Table!.ReplacementCount);
+		Assert.Equal(2, Update(replacement, new() { Id = "t", Table = table }).Table!.ReplacementCount);
 	}
 
 	[Fact]
@@ -117,7 +139,109 @@ public sealed class AgentBlockTests {
 		Assert.Single(AgentBlockRules.Apply(shown, append, 1)!.Table!.Rows);
 	}
 
+	private static WalkthroughReads NoFiles() => WalkthroughCapture.None.Begin();
+
+	[Fact]
+	public void AFindingsEvidenceIsChecked_AndEachFrameKeepsTheLinesAroundIt() {
+		var files = new InMemoryFileSystem();
+		files.WriteAllText("/repo/src/A.cs", string.Join('\n', Enumerable.Range(1, 12).Select(n => n == 6 ? "\tStart();" : n == 9 ? "\tRestore();" : $"\t// {n}")));
+		WalkthroughReads Reads() => new WalkthroughCapture(files, "/repo", _ => false).Begin();
+		static AgentCallFrame Frame(string path, int line, string token) => new() { Path = path, Line = line, Token = token, Text = " It runs. ", Flag = " " };
+		string Refused(params AgentCallFrame[] frames) => Assert.Throws<AgentBlockException>(
+			() => AgentBlockRules.Pin(new() { Id = "a", Title = "T", Path = new() { Frames = frames } }, null, Reads(), false)).Message;
+		var table = new AgentTable { Columns = [new() { Name = "ms", Type = "number" }], Rows = [[new(null, "12")]] };
+
+		var pin = Assert.IsType<AgentBlockOperation.Pin>(AgentBlockRules.Pin(new() {
+			Id = "a",
+			Title = "T",
+			Path = new() { Title = " Startup ", Frames = [Frame("/repo/src/A.cs", 6, " Start"), Frame("src/A.cs", 9, "Restore") with { Flag = "waits here", Code = "from the agent" }] },
+			Chart = Line,
+			Table = table,
+		}, null, Reads(), false));
+
+		var finding = pin.Block.Finding!;
+		Assert.Equal(("Startup", 318, 12), (finding.Path!.Title, finding.Chart!.Series[0].Points[0][1].Number, finding.Table!.Rows[0][0].Number));
+		Assert.Equal(new AgentCallFrame { Path = "src/A.cs", Line = 6, Token = "Start", Text = "It runs.", From = 2, Lines = 12, Code = "\t// 2\n\t// 3\n\t// 4\n\t// 5\n\tStart();\n\t// 7\n\t// 8\n\tRestore();\n\t// 10" }, finding.Path.Frames[0]);
+		Assert.Equal(("waits here", 5, "\t// 5\n\tStart();\n\t// 7\n\t// 8\n\tRestore();\n\t// 10\n\t// 11\n\t// 12"), (finding.Path.Frames[1].Flag, finding.Path.Frames[1].From, finding.Path.Frames[1].Code));
+		Assert.Equal("path.frames[1]: line 8 of 'src/A.cs' does not contain 'Restore'. Line 8 is \"// 8\". 'Restore' is on line 9.",
+			Refused(Frame("src/A.cs", 6, "Start"), Frame("src/A.cs", 8, "Restore")));
+		Assert.Equal("path.frames[0]: Line 13 is outside 'src/A.cs', which has 12 line(s).", Refused(Frame("src/A.cs", 13, "Start"), Frame("src/A.cs", 9, "Restore")));
+		Assert.Equal("path.frames[0].path: 'src/B.cs' doesn't exist.", Refused(Frame("src/B.cs", 1, "Start"), Frame("src/A.cs", 9, "Restore")));
+		Assert.Equal("path.frames needs at least two frames; one place is a link in 'detail'.", Refused(Frame("src/A.cs", 6, "Start")));
+		files.WriteAllText("/repo/min.js", new string('x', 9000));
+		Assert.Equal("path.frames[0]: the lines around line 1 of 'min.js' hold 9,000 characters; a frame shows at most 8,000.",
+			Refused(Frame("min.js", 1, "missing"), Frame("src/A.cs", 9, "Restore")));
+	}
+
+	[Fact]
+	public void AFindingIsReplacedByItsNextPin_AndNeverSharesAnIdWithAChart() {
+		var chart = new AgentBlock { Id = "a", Title = "Chart", Chart = Line };
+		var first = AgentBlockRules.Pin(new() { Id = "a", Title = "First", Detail = "why", Change = "Nothing yet." }, null, NoFiles(), false);
+		var finding = AgentBlockRules.Apply(null, first, 1)!;
+		var second = AgentBlockRules.Pin(new() { Id = "a", Title = "Second", Detail = " ", Change = " Now second. " }, finding, NoFiles(), false);
+
+		Assert.Equal(("finding", "why", null), (finding.Kind, finding.Finding!.Detail, finding.UpdatedAtMs));
+		Assert.Equal(("Second", null, 2), AgentBlockRules.Apply(finding, second, 2) is { } replaced ? (replaced.Title, replaced.Finding!.Detail, replaced.UpdatedAtMs) : default);
+		Assert.Equal((null, "Now second."), (((AgentBlockOperation.Pin)first).Change, ((AgentBlockOperation.Pin)second).Change));
+		Assert.StartsWith("Finding 'a' is already pinned, so this pin replaces it. Say what changed in one sentence in 'change'",
+			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = "Third", Change = " " }, finding, NoFiles(), false)).Message, StringComparison.Ordinal);
+		Assert.Null(AgentBlockRules.Apply(finding, first, 3));
+		Assert.Null(AgentBlockRules.Apply(chart, first, 3));
+		Assert.Equal("'a' is a chart you showed; pin the finding under another id.",
+			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = "x" }, chart, NoFiles(), false)).Message);
+		Assert.Equal("pinFinding requires a 'title'.",
+			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = " " }, null, NoFiles(), false)).Message);
+		Assert.Equal("Block 'a' is a finding; change it with pinFinding.",
+			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Validate(new() { Id = "a", Title = "x" }, finding, show: false)).Message);
+		Assert.Equal("Block 'a' is already shown; change it with pinFinding.",
+			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Validate(new() { Id = "a", Title = "x" }, finding, show: true)).Message);
+	}
+
+	[Fact]
+	public void AFindingKeepsItsPointsAndPlainText_WithinTheirLimits() {
+		AgentFindingPoint Point(string head, string? mark = null, IReadOnlyList<AgentFindingPoint>? points = null) =>
+			new() { Head = head, Text = $" {head} in full. ", Mark = mark, Points = points };
+		AgentFinding Pinned(AgentFindingRequest request) =>
+			((AgentBlockOperation.Pin)AgentBlockRules.Pin(request, null, NoFiles(), false)).Block.Finding!;
+		string Refused(IReadOnlyList<AgentFindingPoint?> points) =>
+			Assert.Throws<AgentBlockException>(() => AgentBlockRules.Pin(new() { Id = "a", Title = "T", Points = points }, null, NoFiles(), false)).Message;
+
+		var finding = Pinned(new() {
+			Id = "a",
+			Title = "T",
+			Say = " Plain words. ",
+			Points = [Point("Where", "fix", [Point("Deeper", points: [Point("Deepest")])]) with { Where = " src/A.cs:3 " }],
+		});
+		var empty = Pinned(new() { Id = "a", Title = "T", Say = " ", Points = [] });
+
+		Assert.Equal("Plain words.", finding.Say);
+		var point = Assert.Single(finding.Points!);
+		Assert.Equal(("Where", "Where in full.", "src/A.cs:3", "fix"), (point.Head, point.Text, point.Where, point.Mark));
+		Assert.Equal("Deepest", point.Points![0].Points![0].Head);
+		Assert.Equal((null, null), (empty.Say, empty.Points));
+		Assert.Equal("points[0].points[0].points[0].points is a level 4 list; points nest at most 3 levels.",
+			Refused([Point("1", points: [Point("2", points: [Point("3", points: [Point("4")])])])]));
+		Assert.Equal("points has 21 items; the limit is 20.", Refused([.. Enumerable.Range(0, 21).Select(index => Point($"{index}"))]));
+		Assert.Equal("points[0].mark must be unverified, gap, fix.", Refused([Point("Odd", "maybe")]));
+		Assert.Equal("points[0].head is required.", Refused([Point(" ")]));
+		Assert.Equal("points[0].text is required.", Refused([Point("Head") with { Text = " " }]));
+		Assert.Equal("points[1] must not be null.", Refused([Point("Head"), null]));
+	}
+
+	[Fact]
+	public void AFindingSavedWithOnlyItsDetail_StillReads_AndPointsRoundTrip() {
+		var saved = System.Text.Json.JsonSerializer.Deserialize(
+			"""{"id":"a","title":"T","finding":{"detail":"why"}}""", AgentBlockJson.Default.AgentBlock)!;
+		var block = new AgentBlock { Id = "b", Title = "T", Finding = new() { Points = [new() { Head = "H", Text = "Body", Points = [new() { Head = "I", Text = "In" }] }] } };
+		var read = System.Text.Json.JsonSerializer.Deserialize(
+			System.Text.Json.JsonSerializer.Serialize(block, AgentBlockJson.Default.AgentBlock), AgentBlockJson.Default.AgentBlock)!;
+
+		Assert.Equal(("why", null, null), (saved.Finding!.Detail, saved.Finding.Say, saved.Finding.Points));
+		Assert.Equal("In", read.Finding!.Points![0].Points![0].Text);
+	}
+
 	[Theory]
+	[InlineData("mcp__weavie__pinFinding", true)]
 	[InlineData("mcp__weavie__updateBlock", true)]
 	[InlineData("mcp.weavie.updateBlock", true)]
 	[InlineData("updateBlock", true)]
@@ -125,8 +249,8 @@ public sealed class AgentBlockTests {
 	[InlineData("grep -r updateBlock", false)]
 	[InlineData("mcp__weavie__showBlock", false)]
 	[InlineData(null, false)]
-	public void OnlyAToolTitleNamesAnUpdate(string? title, bool names) =>
-		Assert.Equal(names, AgentBlockRules.NamesUpdate(title));
+	public void OnlyAToolTitleNamesAnUndrawnTool(string? title, bool names) =>
+		Assert.Equal(names, AgentBlockRules.NamesUndrawnTool(title));
 
 	[Theory]
 	[InlineData("", true, false)]
@@ -140,7 +264,7 @@ public sealed class AgentBlockTests {
 	[Fact]
 	public void ClaimsAreSingleUseAndFoundInAnyRelayShape() {
 		var claims = new AgentBlockClaims();
-		var operation = new AgentBlockOperation.Show(new() { Id = "a", Title = "a" }, null);
+		var operation = new AgentBlockOperation.Show(new() { Id = "a", Title = "a" }, null, new Dictionary<string, string>());
 		string token = claims.Stage(operation);
 
 		Assert.Null(claims.Take("weavie-block:" + new string('0', 32), null));
@@ -176,7 +300,7 @@ public sealed class AgentBlockTests {
 	[Fact]
 	public void StagedShowsNameTheDashboardTheyWillCreate() {
 		var claims = new AgentBlockClaims();
-		claims.Stage(new AgentBlockOperation.Show(new() { Id = "a", Title = "a" }, new() { Id = "rollout", Title = "Checkout rollout" }));
+		claims.Stage(new AgentBlockOperation.Show(new() { Id = "a", Title = "a" }, new() { Id = "rollout", Title = "Checkout rollout" }, new Dictionary<string, string>()));
 		Assert.Equal("Checkout rollout", claims.StagedTitle("rollout"));
 		Assert.Null(claims.StagedTitle("other"));
 	}
@@ -197,6 +321,7 @@ public sealed class AgentBlockTests {
 	}
 
 	private sealed class NullSink : IConversationOutputSink {
+		public void Prefill(string text) { }
 		public void Live(AgentPaneRecord record) { }
 		public void Reset() { }
 		public void Block(AgentBlockRecord record) { }

@@ -9,22 +9,48 @@ using Weavie.Core.Mcp;
 namespace Weavie.AgentClientProtocol;
 
 /// <summary>
-/// One read-only consult turn on a transient ACP process: no filesystem, terminal, or MCP servers are offered and every
-/// permission request is rejected. See docs/specs/agent-consultation.md.
+/// One transient ACP process that works with no pane: it collects the reply after the last tool call and answers each
+/// permission request itself, since nobody can be asked. See docs/specs/agent-consultation.md.
 /// </summary>
-internal sealed class AcpConsultClient {
-	private readonly AcpTransientConnection _connection;
+internal sealed class AcpConsultClient : IAsyncDisposable {
 	private readonly Lock _gate = new();
 	private readonly StringBuilder _reply = new();
 	private readonly List<string> _denied = [];
+	private readonly Func<bool> _allows;
 
-	private AcpConsultClient(AcpTransientConnection connection) {
-		_connection = connection;
+	private AcpConsultClient(AcpTransientConnection connection, Func<bool> allows) {
+		Connection = connection;
+		_allows = allows;
 		connection.ListenReply(OnRequest, text => { lock (_gate) _reply.Append(text); },
 			() => { lock (_gate) _reply.Clear(); });
 	}
 
-	private string Name => _connection.Definition.Name;
+	private string Name => Connection.Definition.Name;
+
+	/// <summary>The process's connection.</summary>
+	public AcpTransientConnection Connection { get; }
+
+	/// <summary>The reply so far, followed by the requests denied so far.</summary>
+	public string Reply {
+		get { lock (_gate) return AgentConsultSuccess.WithDenied(_reply.ToString().Trim(), _denied); }
+	}
+
+	/// <summary>
+	/// Launches <paramref name="definition"/> in <paramref name="workspace"/>; throws when its command can't start. While
+	/// <paramref name="allows"/> holds, a permission request gets the agent's allow option, as the user's setting says.
+	/// </summary>
+	public static AcpConsultClient Start(AcpAgentDefinition definition, string workspace, Func<bool> allows) =>
+		new(AcpTransientConnection.Start(definition, workspace), allows);
+
+	/// <summary>Forgets what was collected, such as the history a restored session replays.</summary>
+	public void Reset() {
+		lock (_gate) {
+			_reply.Clear();
+			_denied.Clear();
+		}
+	}
+
+	public ValueTask DisposeAsync() => Connection.DisposeAsync();
 
 	/// <summary>Opens one throwaway session and returns the controls it advertises, or throws why it couldn't.</summary>
 	public static Task<IReadOnlyList<AgentControlAxis>> ProbeAsync(AcpAgentDefinition definition, CancellationToken ct) =>
@@ -41,7 +67,7 @@ internal sealed class AcpConsultClient {
 			if (model.Length > 0) {
 				var profile = new InferenceProviderProfile { Model = model, Effort = "", FastMode = InferenceFastMode.Inherit };
 				try {
-					selected = await client._connection.ApplyProfileAsync(profile, ct).ConfigureAwait(false);
+					selected = await client.Connection.ApplyProfileAsync(profile, ct).ConfigureAwait(false);
 				} catch (AcpInferenceProfileException) {
 					// The refused model stays configured and selected; the pickers flag it as not offered.
 				}
@@ -56,7 +82,7 @@ internal sealed class AcpConsultClient {
 		string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 		await using var connection = AcpTransientConnection.Start(definition, home);
 		try {
-			var client = new AcpConsultClient(connection);
+			var client = new AcpConsultClient(connection, static () => false);
 			return await read(client, await client.OpenSessionAsync(home, ct).ConfigureAwait(false)).ConfigureAwait(false);
 		} catch (AcpAuthenticationRequiredException) {
 			throw new InvalidOperationException(connection.AuthenticationRequired);
@@ -78,13 +104,13 @@ internal sealed class AcpConsultClient {
 		}
 
 		await using (connection) {
-			return await new AcpConsultClient(connection).RunAsync(request, ct).ConfigureAwait(false);
+			return await new AcpConsultClient(connection, static () => false).RunAsync(request, ct).ConfigureAwait(false);
 		}
 	}
 
 	private async Task<JsonElement> OpenSessionAsync(string workspace, CancellationToken ct) {
-		await _connection.InitializeAsync(ct).ConfigureAwait(false);
-		return await _connection.OpenSessionAsync(workspace, ct).ConfigureAwait(false);
+		await Connection.InitializeAsync(ct).ConfigureAwait(false);
+		return await Connection.OpenSessionAsync(workspace, ct).ConfigureAwait(false);
 	}
 
 	private async Task<AgentConsultOutcome> RunAsync(AgentConsultRequest request, CancellationToken ct) {
@@ -94,7 +120,7 @@ internal sealed class AcpConsultClient {
 			controls = AcpConfigurationOptions.ReadIfPresent(setup);
 			if (request.Model.Length > 0) {
 				try {
-					controls = await _connection.ApplyProfileAsync(new InferenceProviderProfile {
+					controls = await Connection.ApplyProfileAsync(new InferenceProviderProfile {
 						Model = request.Model,
 						Effort = string.Empty,
 						FastMode = InferenceFastMode.Inherit,
@@ -104,13 +130,13 @@ internal sealed class AcpConsultClient {
 				}
 			}
 
-			var (stopReason, _) = await _connection.PromptAsync(
+			var (stopReason, _) = await Connection.PromptAsync(
 				new JsonArray(AcpContent.Text(EmbeddedAgentGuidance.ConsultInstructions + "\n\n" + request.Prompt)), ct).ConfigureAwait(false);
-			return Complete(stopReason, Model(controls, request.Model), controls);
+			return Complete(stopReason, InferenceControlAxes.Model(controls)?.Value ?? request.Model, controls);
 		} catch (OperationCanceledException) {
 			throw;
 		} catch (AcpAuthenticationRequiredException) {
-			return Failure(request.Model, controls, _connection.AuthenticationRequired);
+			return Failure(request.Model, controls, Connection.AuthenticationRequired);
 		} catch (Exception ex) when (ex is AcpProtocolException or IOException or InvalidOperationException) {
 			return Failure(request.Model, controls, $"{Name} did not complete the consult: {ex.Message}");
 		}
@@ -128,26 +154,22 @@ internal sealed class AcpConsultClient {
 
 	private void OnRequest(long id, string method, JsonElement parameters) {
 		if (method != "session/request_permission" || parameters.ValueKind != JsonValueKind.Object) {
-			_ = _connection.RefuseAsync(id, method);
+			_ = Connection.RefuseAsync(id, method);
 			return;
 		}
 
 		string title = parameters.TryGetProperty("toolCall", out var tool) ? tool.GetStringOrEmpty("title") : string.Empty;
+		// A mode change is the user's own choice even when everything else is allowed.
+		if (_allows() && tool.GetStringOrNull("kind") != "switch_mode" && AcpPermissionOptions.Allow(parameters) is { } allowed) {
+			_ = Connection.RespondAsync(id, allowed);
+			return;
+		}
 		lock (_gate) _denied.Add(title.Length > 0 ? title : "an unnamed action");
-		string? reject = parameters.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Array
-			? options.EnumerateArray()
-				.OrderBy(option => option.GetStringOrNull("kind") == "reject_once" ? 0 : 1)
-				.FirstOrDefault(option => option.GetStringOrNull("kind") is "reject_once" or "reject_always")
-				.GetStringOrNull("optionId")
-			: null;
-		_ = _connection.RespondAsync(id, reject is null ? AcpContent.Cancelled() : AcpContent.Selected(reject));
+		_ = Connection.RespondAsync(id, AcpPermissionOptions.Reject(parameters));
 	}
 
-	private static string Model(IReadOnlyList<AgentControlAxis> controls, string requested) =>
-		controls.FirstOrDefault(control => control.Category == "model")?.Value ?? requested;
-
 	private static string AdvertisedModels(IReadOnlyList<AgentControlAxis> controls) =>
-		controls.FirstOrDefault(control => control.Category == "model") is { } model
+		InferenceControlAxes.Model(controls) is { } model
 			? "Advertised models: " + string.Join(", ", model.Options.Select(option => $"{option.Id} ({option.Label})")) + "."
 			: "It advertises no model selector.";
 

@@ -3,10 +3,10 @@ import type { ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
 import { CommandIds } from "../commands/types";
 import { AgentBlockEntry } from "./AgentBlockEntry";
+import { AgentCard } from "./AgentCard";
 import { AgentCardOpenButton } from "./AgentCardOpenButton";
-import { AgentCardShell } from "./AgentCardShell";
 import type { AgentBlockTranscriptEntry, AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
-import { blockUpdatedAt, ownCardOnFocus, setCardCollapsed } from "./agent-cards";
+import { blockUpdatedAt, cardCollapsed, ownCardOnFocus, setCardCollapsed } from "./agent-cards";
 import { agentBlock } from "./block-store";
 
 /** A dashboard's card: its blocks at full size, or, collapsed, what it holds and when it last changed. */
@@ -17,13 +17,16 @@ export function AgentDashboardEntry(props: {
   const dashboardId = props.entry.dashboardId!;
   const conversationId = props.entry.conversationId ?? null;
   const card = { kind: "dashboard", conversationId, dashboardId } as const;
-  const collapsed = () => props.entry.asideCollapsed === true;
+  const collapsed = () => cardCollapsed(props.session, props.entry);
   const blocks = () => (props.entry.asideEntries ?? []) as AgentBlockTranscriptEntry[];
   const toggle = () => setCardCollapsed(props.session, card, !collapsed());
-  const own = ownCardOnFocus(() => ({ session: props.session, card, toggle }));
+  const own = ownCardOnFocus(() => ({ session: props.session, card, toggle, play: null }));
 
   return (
-    <AgentCardShell
+    <AgentCard
+      class="agent-aside"
+      title={null}
+      expandable={true}
       label={`Dashboard · ${props.entry.summary ?? dashboardId}`}
       collapsed={collapsed()}
       headOnly={collapsed()}
@@ -34,19 +37,18 @@ export function AgentDashboardEntry(props: {
       }
       wrapLabel={false}
       onToggle={toggle}
+      toggleName={null}
       toggleHint={liveKeyHint(CommandIds.toggleAgentAside)}
-      actions={<AgentCardOpenButton card={card} />}
+      actions={<AgentCardOpenButton session={props.session} card={card} />}
       onOwn={own}
       data={{ "data-agent-dashboard": dashboardId }}
     >
-      <Show when={!collapsed()}>
-        <div class="agent-dashboard-blocks">
-          <For each={blocks()}>
-            {(block) => <AgentBlockEntry entry={block} session={props.session} height={null} />}
-          </For>
-        </div>
-      </Show>
-    </AgentCardShell>
+      <div class="agent-dashboard-blocks">
+        <For each={blocks()}>
+          {(block) => <AgentBlockEntry entry={block} session={props.session} height={null} />}
+        </For>
+      </div>
+    </AgentCard>
   );
 }
 

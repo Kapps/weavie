@@ -13,14 +13,16 @@ public static class SecureFile {
 
 	/// <summary>Creates <paramref name="directory"/> (and parents), restricting it to the owner on POSIX.</summary>
 	public static void CreateDirectory(string directory) {
-		Directory.CreateDirectory(directory);
-		if (!OperatingSystem.IsWindows()) {
+		if (OperatingSystem.IsWindows()) {
+			Directory.CreateDirectory(directory);
+		} else {
+			Directory.CreateDirectory(directory, OwnerDir);
 			File.SetUnixFileMode(directory, OwnerDir);
 		}
 	}
 
 	/// <summary>Writes <paramref name="bytes"/> to <paramref name="path"/> owner-only on POSIX.</summary>
-	public static void WriteAllBytes(string path, byte[] bytes) {
+	public static void WriteAllBytes(string path, ReadOnlySpan<byte> bytes) {
 		if (OperatingSystem.IsWindows()) {
 			File.WriteAllBytes(path, bytes);
 			return;

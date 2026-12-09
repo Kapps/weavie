@@ -54,6 +54,7 @@ test("an agent's chart sits between its reply text, keeps its height, and update
   page,
 }) => {
   const surface = await createAcpSession(page, "agent-blocks-chart");
+  const run = surface.getByRole("button", { name: "Run", exact: true });
 
   await submitAcpDraft(surface, `block:claude:showBlock:${JSON.stringify(chart)}`);
 
@@ -61,6 +62,7 @@ test("an agent's chart sits between its reply text, keeps its height, and update
   await expect(block).toHaveCount(1);
   await expect(block.locator(".agent-block-title")).toHaveText("p95 latency");
   await expect(block.locator(".agent-chart canvas")).toBeVisible();
+  await expect(run).toBeVisible();
   expect(await block.evaluate((element) => element.getBoundingClientRect().height)).toBe(300);
   const order = await surface
     .locator(".agent-entry-message.agent-tone-assistant, .agent-entry-block")
@@ -79,6 +81,7 @@ test("an agent's chart sits between its reply text, keeps its height, and update
   await submitAcpDraft(surface, `block-parallel:codex:updateBlock:${appends.join("\n")}`);
 
   await expect(block.locator(".agent-entry-status")).toContainText("updated");
+  await expect(run).toBeVisible();
   await expect(surface.locator(".agent-entry-block")).toHaveCount(1);
   expect(await block.evaluate((element) => element.getBoundingClientRect().height)).toBe(300);
 
@@ -87,7 +90,7 @@ test("an agent's chart sits between its reply text, keeps its height, and update
   await expect(restored.locator(".agent-chart canvas")).toBeVisible();
   await expect(restored.locator(".agent-entry-status")).toContainText("updated");
 
-  // Dragging across the chart attaches that range to the next prompt.
+  // Dragging across the chart offers that range to the next prompt.
   await restored.scrollIntoViewIfNeeded();
   const plot = (await restored.locator(".agent-chart").boundingBox())!;
   await page.mouse.move(plot.x + plot.width * 0.2, plot.y + plot.height * 0.5);
@@ -97,11 +100,13 @@ test("an agent's chart sits between its reply text, keeps its height, and update
   const chip = page.locator(
     '[data-surface="structured-agent"] [data-agent-composer] .agent-attachment-selection',
   );
+  await expect(chip).toHaveCount(0);
+  await page.getByRole("button", { name: "Attach Selection to Prompt", exact: true }).click();
   await expect(chip).toHaveCount(1);
   await expect(chip).toContainText("p95 latency ·");
 });
 
-test("an agent's table sorts, filters, and attaches dragged cells", async ({ page }) => {
+test("an agent's table sorts, filters, and offers dragged cells to attach", async ({ page }) => {
   const surface = await createAcpSession(page, "agent-blocks-table");
 
   await submitAcpDraft(surface, `block:codex:showBlock:${JSON.stringify(table)}`);
@@ -114,7 +119,21 @@ test("an agent's table sorts, filters, and attaches dragged cells", async ({ pag
   await block.getByRole("button", { name: "time", exact: true }).click();
   await expect(messages).toHaveText(["deploy started", "upstream timed out", "retrying"]);
 
-  // Three rows are three rows tall, and a filter narrows them without moving what's below.
+  // Sheet keeps three single-line rows compact, and a filter leaves the transcript in place.
+  await block.getByRole("button", { name: "Sheet", exact: true }).click();
+  const sheetRows = block.locator('.agent-table[data-mode="sheet"] .agent-table-rows');
+  await expect
+    .poll(() =>
+      sheetRows.evaluate((rows) => {
+        const items = [...rows.children];
+        const measured = items.reduce(
+          (height, item) => height + item.getBoundingClientRect().height,
+          0,
+        );
+        return items.length === 3 && rows.getBoundingClientRect().height === measured;
+      }),
+    )
+    .toBe(true);
   const height = (await block.boundingBox())!.height;
   expect(height).toBeLessThan(200);
   await block.getByRole("button", { name: "Filter message" }).click();
@@ -151,16 +170,32 @@ test("an agent's table sorts, filters, and attaches dragged cells", async ({ pag
 
   const first = block.locator('[data-cell="0:1"]');
   const last = block.locator('[data-cell="1:2"]');
-  await first.hover();
-  await page.mouse.down();
-  await last.hover();
-  await page.mouse.up();
+  const drag = async () => {
+    await first.hover();
+    await page.mouse.down();
+    await last.hover();
+    await page.mouse.up();
+  };
   const chip = surface.locator("[data-agent-composer] .agent-attachment-selection");
+  const selected = block.locator(".agent-table-selected");
+  const attach = page.getByRole("button", { name: "Attach Selection to Prompt", exact: true });
+  // A selection stays drawn under its actions and attaches nothing until asked.
+  await drag();
+  await expect(selected).toHaveCount(4);
+  await expect(chip).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(attach).toBeHidden();
+  await expect(selected).toHaveCount(0);
+  await expect(chip).toHaveCount(0);
+  await drag();
+  await attach.click();
+  await expect(selected).toHaveCount(0);
   await expect(chip).toHaveCount(1);
   await expect(chip).toContainText("Recent errors · rows 1-2");
 
   // A second gesture stacks a second chip.
   await block.locator('[data-cell="2"]').click();
+  await attach.click();
   await expect(chip).toHaveCount(2);
   await expect(chip.nth(1)).toContainText("Recent errors · row 3");
 });
@@ -217,6 +252,8 @@ test("a table scrolled out of the transcript and back keeps its sort and filters
   await expect(messages).toHaveText(["retrying", "upstream timed out"]);
   await page.keyboard.press("Escape");
 
+  const filteredHeight = (await block.boundingBox())!.height;
+
   // Enough replies to push the table's row out of the mounted part of the transcript.
   const filler = Array.from({ length: 60 }, (_, line) => `filler line ${line}`).join("\n");
   for (let reply = 0; reply < 4; reply++) {
@@ -230,6 +267,7 @@ test("a table scrolled out of the transcript and back keeps its sort and filters
     await page.mouse.wheel(0, -2000);
     await expect(block).toBeVisible({ timeout: 500 });
   }).toPass();
+  await expect.poll(async () => (await block.boundingBox())!.height).toBe(filteredHeight);
   await expect(messages).toHaveText(["retrying", "upstream timed out"]);
   await expect(block.getByRole("button", { name: "Filter level" })).toHaveAttribute(
     "aria-pressed",
@@ -276,7 +314,7 @@ test("an agent that can't report a block's result says it wasn't shown", async (
   await expect(surface.locator(".agent-entry-block")).toHaveCount(0);
 });
 
-test("a long cell ellipsizes in its own column, and the focused block attaches whole from the palette", async ({
+test("a long unbroken cell stays in its own column, and the focused block attaches whole from the palette", async ({
   page,
 }) => {
   const surface = await createAcpSession(page, "agent-blocks-wide");
@@ -299,7 +337,7 @@ test("a long cell ellipsizes in its own column, and the focused block attaches w
   await expect(block.locator(".agent-table-row")).toHaveCount(2);
   const left = (locator: Locator) =>
     locator.evaluate((element) => Math.round(element.getBoundingClientRect().left));
-  const header = await left(block.locator(".agent-table-sort").nth(1));
+  const header = await left(block.locator(".agent-table-column").nth(1));
   expect(await left(block.locator('[data-cell="0:1"]'))).toBe(header);
   expect(await left(block.locator('[data-cell="1:1"]'))).toBe(header);
   const [client, scroll] = await block

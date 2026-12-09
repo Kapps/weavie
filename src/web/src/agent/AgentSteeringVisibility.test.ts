@@ -14,6 +14,7 @@ it("keeps Thinking after its steer and owns late tool updates in the original se
       {} as ClientSession,
       () => "all",
       () => "all",
+      () => true,
     );
     let flush = () => {};
     const accumulator = new AgentPaneAccumulator((callback) => {

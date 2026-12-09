@@ -1,8 +1,13 @@
-import type { Locator, Page } from "@playwright/test";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { createAcpSession } from "../harness/acp-session";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { answerWorkflow, workflowTool, writeWorkflowSource } from "../harness/workflows";
+
+// The harness calls tools through the composer and waits for each reply row, which folding a finished stage would hide.
+// Tall enough that the virtualized transcript keeps every row of the run mounted.
+test.use({ foldWorkflowStages: false, viewport: { width: 1280, height: 2400 } });
 
 const GROUPS = `id: groups
 description: Each group in its own conversation, each task forking its group.
@@ -29,20 +34,6 @@ stages:
     run: { prompt: "Publish {{group.note}}" }
 `;
 
-// The card whose title is exactly `title`.
-const card = (page: Page, surface: Locator, title: string) =>
-  surface.locator(".agent-aside").filter({
-    has: page.locator(".agent-aside-toggle-label", { hasText: new RegExp(`^${title}$`) }),
-  });
-
-async function reply(card: Locator, text: string): Promise<void> {
-  const box = card.getByRole("textbox", { name: "Reply to BTW" });
-  if (!(await box.isVisible()))
-    await card.getByRole("button", { name: "Reply", exact: true }).click();
-  await box.fill(text);
-  await box.press("Enter");
-}
-
 const complete = (outputs: unknown) =>
   `mcp:completeStage:${JSON.stringify({ outputs, summary: "Finished the stage" })}`;
 
@@ -51,32 +42,41 @@ test("a repeated group runs each entry in its own conversation and asks its ques
   weavie,
 }) => {
   const surface = await createAcpSession(page, "workflow-nested");
-  await writeWorkflowSource(sessionWorktrees(weavie.workspace)[0]!, "groups", GROUPS);
+  const worktree = sessionWorktrees(weavie.workspace)[0]!;
+  await writeWorkflowSource(worktree, "groups", GROUPS);
+  // Nobody types into a stage's own conversation, so the fake agent answers each entry's plan and task.
+  await writeFile(
+    join(worktree, "respond-when"),
+    JSON.stringify(
+      ["auth", "billing"].flatMap((item) => [
+        { contains: `Plan ${item}`, with: complete({}) },
+        { contains: `Build ${item}`, with: complete({ note: `${item} built` }) },
+      ]),
+    ),
+  );
   await workflowTool(surface, "runCommand", {
     id: "weavie.workflow.run",
     args: { workflow: "groups", inputs: {} },
   });
-  const run = surface.locator(".pane-head .pane-run");
+  const label = surface.locator(".pane-head .pane-run-label");
   const mainRows = surface.locator(".agent-transcript > .agent-virtual-row").filter({
     has: page.locator(".agent-entry-message.agent-tone-assistant"),
-    hasNot: page.locator(".agent-aside"),
   });
+  const row = (name: string) =>
+    surface.locator(".agent-transcript .agent-rail-stage").filter({
+      has: page.locator(".agent-rail-name", { hasText: new RegExp(`^${name}$`) }),
+    });
   await workflowTool(surface, "completeStage", {
     outputs: { groups: ["auth", "billing"] },
     summary: "Listed the groups",
   });
 
   for (const [index, item] of ["auth", "billing"].entries()) {
-    const group = card(page, surface, `group ${index + 1}`);
-    await expect(group).toContainText(`echo: Plan ${item}`);
-    await expect(run).toHaveText(`groups · group ${index + 1}/2 › plan`);
-    await reply(group, complete({}));
-
-    const task = card(page, surface, `group ${index + 1} › task`);
-    await expect(task).toContainText(`echo: Build ${item}`);
-    await expect(run).toHaveText(`groups · group ${index + 1}/2 › task`);
-    await reply(task, complete({ note: `${item} built` }));
-
+    // Each entry is a row on the rail, its plan and task a step further in.
+    await expect(row(`${index + 1} · ${item}`)).toHaveAttribute("data-visit-state", "running");
+    await expect(label).toHaveText(`group ${index + 1}/2 · needs you`);
+    await expect(row("task").last()).toHaveAttribute("data-visit-state", "asking");
+    await expect(row("task").last()).toHaveCSS("--rail-depth", "2");
     await expect(
       mainRows.filter({ hasText: `Weavie now asks the user: Ship ${item} built?` }),
     ).toHaveCount(1);
@@ -85,12 +85,11 @@ test("a repeated group runs each entry in its own conversation and asks its ques
         hasText: new RegExp(`inside .group. [(]entry ${index + 1} of 2: .${item}.[)]`),
       }),
     ).not.toHaveCount(0);
-    await answerWorkflow(surface, weavie.home, "ship", "");
-    await expect(task.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
-    await expect(group.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
+    await answerWorkflow(surface, "ship", "");
   }
 
+  await expect(surface.locator(".agent-aside")).toHaveCount(0);
   await expect(mainRows.filter({ hasText: "Publish - auth: auth built" })).toHaveCount(1);
   await expect(mainRows.last()).toContainText("billing: billing built");
-  await expect(run).toHaveText("groups · publish");
+  await expect(label).toHaveText("publish");
 });

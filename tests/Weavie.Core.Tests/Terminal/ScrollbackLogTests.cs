@@ -18,12 +18,12 @@ public sealed class ScrollbackLogTests : IDisposable {
 
 	private static byte[] Bytes(string s) => Encoding.UTF8.GetBytes(s);
 
-	private static string Text(byte[] b) => Encoding.UTF8.GetString(b);
+	private static string Text(byte[]? bytes) => Encoding.UTF8.GetString(Assert.IsType<byte[]>(bytes));
 
 	[Fact]
 	public void EmptyLog_BuildReplay_IsEmpty() {
 		using var log = new ScrollbackLog(LogPath, 4096);
-		Assert.Empty(log.BuildReplay());
+		Assert.Empty(Assert.IsType<byte[]>(log.BuildReplay()));
 	}
 
 	[Fact]
@@ -109,6 +109,45 @@ public sealed class ScrollbackLogTests : IDisposable {
 	}
 
 	[Fact]
+	public void TrimmedModesPrecedeRetainedBytesAndEndAtTheProcessBoundary() {
+		using var log = new ScrollbackLog(LogPath, 32);
+		byte[] output = Bytes("\x1b[?2004h" + new string('a', 64) + "\nkept\x1b[");
+		log.Append(output);
+		Assert.Equal("\x1b[?2004hkept\x1b[", Text(log.BuildReplay()));
+
+		log.MarkBoundary();
+		log.Append(Bytes("next"));
+		Assert.DoesNotContain("\x1b[?2004h", Text(log.BuildReplay()));
+	}
+
+	[Fact]
+	public void RetainedBufferSwitchTakesEffectWhereItWasWritten() {
+		using var log = new ScrollbackLog(LogPath, 32);
+		byte[] output = Bytes(new string('x', 80) + "\nnormal\x1b[?1049halt");
+		log.Append(output);
+
+		Assert.Equal("normal\x1b[?1049halt", Text(log.BuildReplay()));
+	}
+
+	[Fact]
+	public void ModesSurviveATrimInsideTheirControlSequence() {
+		using var log = new ScrollbackLog(LogPath, 12);
+		byte[] output = Bytes(new string('x', 16) + "\x1b[?2004habcdefgh");
+		log.Append(output);
+
+		Assert.Equal("\x1b[?2004habcdefgh", Text(log.BuildReplay()));
+	}
+
+	[Fact]
+	public void TrimmedControlCompletesAcrossAppends() {
+		using var log = new ScrollbackLog(LogPath, 12);
+		log.Append(Bytes("\x1b]2;" + new string('t', 32)));
+		log.Append(Bytes("itle\x07prompt"));
+
+		Assert.Equal("\x1b]0;" + new string('t', 32) + "itle\x07prompt", Text(log.BuildReplay()));
+	}
+
+	[Fact]
 	public void Reopen_TreatsPriorContentAsFaded() {
 		using (var first = new ScrollbackLog(LogPath, 4096)) {
 			first.MarkBoundary();
@@ -134,6 +173,6 @@ public sealed class ScrollbackLogTests : IDisposable {
 		log.MarkBoundary();
 		log.Append(Bytes("nothing"));
 
-		Assert.Empty(log.BuildReplay()); // no crash, no content
+		Assert.Null(log.BuildReplay());
 	}
 }

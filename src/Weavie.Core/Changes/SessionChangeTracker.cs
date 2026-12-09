@@ -31,7 +31,7 @@ public sealed partial class SessionChangeTracker {
 	// Each held file's before; holding a file means having one.
 	private readonly TrackedMap<string> _acceptedAnchor;
 	private readonly TrackedSet _missingAcceptedAnchor;
-	// Each file's content at the most recent edit's PreToolUse; diffed against post-edit in EditLocationFor.
+	// Each file's content at the most recent edit's PreToolUse; diffed against post-edit in EditLocationsFor.
 	private readonly TrackedMap<string> _preEdit;
 	// The running tool's pre-edit capture per path, so its completion holds the right before even if a git review
 	// closed between the two.
@@ -43,7 +43,7 @@ public sealed partial class SessionChangeTracker {
 	/// <param name="fileActivity">The owning session's ordered file-activity sink.</param>
 	/// <param name="workspaceRoot">
 	/// The session's worktree root — the root <c>reveal-file</c> resolves relative paths against, so every
-	/// <see cref="EditLocationFor"/> jump link is relative to it (never to Claude's drifting cwd).
+	/// <see cref="EditLocationsFor"/> jump link is relative to it (never to Claude's drifting cwd).
 	/// </param>
 	/// <param name="isInScope">
 	/// Predicate over an absolute path: only edits it accepts are tracked. See the type remarks.
@@ -495,19 +495,22 @@ public sealed partial class SessionChangeTracker {
 	}
 
 	/// <summary>
-	/// Keeps a whole file: advances its kept text to current content so the file leaves the pending diff, without
-	/// touching disk. No-op for a path the review doesn't hold.
+	/// Keeps whole files as one undoable step: each one's kept text advances to its current content, so it leaves the
+	/// pending diff without touching disk. A path the review doesn't hold is skipped.
 	/// </summary>
-	/// <param name="path">Absolute file path.</param>
-	public void KeepFile(string path) {
-		if (!TryScope(path, out path)) {
-			return;
+	/// <param name="paths">Absolute file paths.</param>
+	public void KeepFiles(IReadOnlyList<string> paths) {
+		ArgumentNullException.ThrowIfNull(paths);
+		var scoped = new List<string>();
+		foreach (string path in paths) {
+			if (TryScope(path, out string inScope)) scoped.Add(inScope);
 		}
 
 		lock (_gate) {
 			// A git review keeps what it shows; a change it hasn't listed yet stays pending.
-			if (_review is null) ReconcilePath(path);
-			if (!_nonText.ContainsKey(path) && _current.ContainsKey(path)) KeepLocked([path]);
+			if (_review is null) scoped.ForEach(ReconcilePath);
+			string[] held = [.. scoped.Where(path => !_nonText.ContainsKey(path) && _current.ContainsKey(path))];
+			if (held.Length > 0) KeepLocked(held);
 			// A keep retried after its save failed finds the review already scrapped in memory; this saves that.
 			else Checkpoint();
 		}
@@ -605,28 +608,15 @@ public sealed partial class SessionChangeTracker {
 			action.ReplacePatches(path, [.. action.PatchesFor(path).Select(patch => patch with { Stale = true })]);
 	}
 
-	/// <summary>
-	/// A workspace-root-relative <c>path:line</c> jump target for the first line a just-recorded edit changed,
-	/// with <c>/</c> separators so it's clickable on every platform. Always the full path from the workspace
-	/// root — computed here, never echoed from the model or Claude's cwd — so <c>reveal-file</c> can resolve it.
-	/// <see langword="null"/> for non-edit/non-PostToolUse events, notebooks, and no-op edits. Call after
-	/// <see cref="Observe"/> folds in the PostToolUse event.
-	/// </summary>
-	/// <param name="value">The completed tool event whose mutation may yield a location.</param>
-	public string? EditLocationFor(AgentEvent value) {
-		ArgumentNullException.ThrowIfNull(value);
-		return EditLocationsFor(value).FirstOrDefault();
-	}
-
 	/// <summary>The edit locations changed by a completed tool event, one per directly reported file.</summary>
 	/// <param name="value">The completed tool event whose mutation may yield locations.</param>
-	public IReadOnlyList<string> EditLocationsFor(AgentEvent value) {
+	public IReadOnlyList<AgentEditLocation> EditLocationsFor(AgentEvent value) {
 		ArgumentNullException.ThrowIfNull(value);
 		if (value is not AgentToolCompleted completed) {
 			return [];
 		}
 
-		var locations = new List<string>();
+		var locations = new List<AgentEditLocation>();
 		foreach (string path in ExtractEditLocationPaths(completed.Mutation)) {
 			string before, after;
 			lock (_gate) {
@@ -639,7 +629,7 @@ public sealed partial class SessionChangeTracker {
 
 			int? line = LineDiff.FirstChangedLine(before, after);
 			if (line is not null) {
-				locations.Add($"{Relativize(path)}:{line}");
+				locations.Add(new(path, Relativize(path), line.Value));
 			}
 		}
 
@@ -680,10 +670,12 @@ public sealed partial class SessionChangeTracker {
 		}
 	}
 
-	// The turn change set. Caller holds _gate.
+	// The turn change set in git's diff order ('/'-separated ordinal paths), files outside the worktree last. Caller holds _gate.
 	private List<FileChange> TurnChangesLocked() {
 		var changes = new List<FileChange>();
-		foreach (var (path, accepted) in _acceptedAnchor) {
+		foreach (var (path, accepted) in _acceptedAnchor
+			.OrderBy(file => !PathBoundary.Contains(_workspaceRoot, file.Key))
+			.ThenBy(file => file.Key.Replace(Path.DirectorySeparatorChar, '/'), StringComparer.Ordinal)) {
 			if (_nonText.ContainsKey(path)) continue;
 			if (_current.TryGetValue(path, out string? current)
 				&& (!string.Equals(accepted, current, StringComparison.Ordinal)
@@ -736,7 +728,7 @@ public sealed partial class SessionChangeTracker {
 	/// <paramref name="revision"/>, or <see langword="null"/> once neither holds it (a newer turn diff supersedes it).
 	/// </summary>
 	/// <param name="path">Absolute file path.</param>
-	/// <param name="revision">The revision a <see cref="ChangeMessages.TurnDiff"/> named.</param>
+	/// <param name="revision">The revision a <see cref="ChangeMessages.TurnChanges"/> diff named.</param>
 	public string? ReviewText(string path, string revision) {
 		path = NormalizePath(path);
 		ArgumentNullException.ThrowIfNull(revision);

@@ -1,4 +1,4 @@
-import { registerSessionFeature } from "../bridge";
+import { backendPhase, onBackendPhase, registerSessionFeature } from "../bridge";
 import { formatKey } from "../commands/keybindings";
 import { findCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
@@ -60,6 +60,11 @@ export function createSpellCheck(editor: monaco.editor.IStandaloneCodeEditor): S
     if (session === undefined) {
       return;
     }
+    // A check needs its link: the connection notice reports the outage and coming back online checks again.
+    const offline = (): boolean => backendPhase(session.connection.id) !== "online";
+    if (offline()) {
+      return;
+    }
     const pending = new AbortController();
     request = pending;
     const version = model.getVersionId();
@@ -95,7 +100,7 @@ export function createSpellCheck(editor: monaco.editor.IStandaloneCodeEditor): S
       }
       setWords(result);
     } catch (error) {
-      if (!pending.signal.aborted && !isCancellation(error)) {
+      if (!pending.signal.aborted && !isCancellation(error) && !offline()) {
         notify("error", `Spell check failed: ${String(error)}`, "spell-check");
       }
     }
@@ -174,6 +179,16 @@ export function createSpellCheck(editor: monaco.editor.IStandaloneCodeEditor): S
       }
     }),
   );
+  const offPhase = onBackendPhase((backendId, phase) => {
+    const model = editor.getModel();
+    if (
+      phase === "online" &&
+      model !== null &&
+      sessionForUri(model.uri)?.connection.id === backendId
+    ) {
+      schedule();
+    }
+  });
   schedule();
 
   return {
@@ -189,6 +204,7 @@ export function createSpellCheck(editor: monaco.editor.IStandaloneCodeEditor): S
       tokensSource.dispose();
       offOptions();
       offSessions();
+      offPhase();
       decorations.clear();
     },
   };

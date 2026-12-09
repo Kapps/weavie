@@ -1,7 +1,7 @@
 import { MessageSquare, Plus } from "lucide-solid";
 import { createSignal, Show } from "solid-js";
 import { render } from "solid-js/web";
-import { type ClientSession, registerViewFeature } from "../bridge";
+import { registerViewFeature } from "../bridge";
 import { modalActive, onModalOpened } from "../chrome/modal-state";
 import { insideOmnibar } from "../chrome/omnibar-controller";
 import { evaluateWhen, setContext } from "../commands/context";
@@ -10,51 +10,89 @@ import { type CommandHandler, dispatchCommand, registerCommand } from "../comman
 import { CommandIds } from "../commands/types";
 import {
   type AgentSelection,
-  attachAgentSelection,
+  type ConversationSelections,
   commentedSelection,
-  sendAgentSelection,
 } from "./composer-store";
 import "./selection-actions.css";
 
+/** The screen position of a selection and the source that scrolls it. */
+export interface SelectionPoint {
+  x: number;
+  y: number;
+  source: Node;
+}
+
 let releaseCurrent: (() => void) | null = null;
 
-/** A captured excerpt belongs to its source and exact session, even while a command takes focus. */
-export function createSelectionActions(host: HTMLElement, session: ClientSession) {
+/** Where Send takes a selection and its comment. */
+export type SelectionSend = (selection: AgentSelection, comment: string) => void;
+
+/** The selection toolbar of one surface. */
+export type SelectionActions = ReturnType<typeof createSelectionActions>;
+
+/**
+ * A captured excerpt belongs to its source and exact session, even while a command takes focus. `blocked` says why
+ * Send can't go where the surface sends, or null when it can; `held` hears the toolbar or comment box open and close.
+ */
+export function createSelectionActions(
+  { session, attachSelection, unavailable }: ConversationSelections,
+  blocked: () => string | null,
+  held: (open: boolean) => void,
+) {
   let release: (() => void) | null = null;
   let commentOpen = (): boolean => false;
+  let draft: HTMLTextAreaElement | null = null;
   const clear = (): void => release?.();
   /** The selection moved on screen: a toolbar would sit off it, while a comment being written stays. */
   const moved = (): void => {
     if (!commentOpen()) clear();
   };
-  /** `sent` receives the submission id and comment of a selection sent as its own prompt. */
-  const show = (
+  /**
+   * `deliver` sends the selection and its comment, as Send asks. `whole` names the comment box of something picked
+   * whole, which opens with no toolbar before it. Returns whether it opened.
+   */
+  const open = (
     selection: AgentSelection,
-    point: { x: number; y: number },
-    sent: (submissionId: string, comment: string) => void,
-  ): void => {
+    point: SelectionPoint,
+    deliver: SelectionSend,
+    whole: string | null,
+  ): boolean => {
+    // Asked again for the comment being written: its draft stays.
+    if (whole !== null && draft !== null) {
+      draft.focus();
+      return true;
+    }
+    if (session.closed || modalActive() || unavailable() !== null) return false;
     releaseCurrent?.();
-    if (session.closed || modalActive()) return;
+    // A queued scroll can arrive after the toolbar opens. Only an offset changed since opening moved it.
+    const scrollOffsets = new Map<Element, { left: number; top: number }>();
+    for (
+      let node: Node | null = whole === null ? point.source : null;
+      node !== null;
+      node = node.parentNode
+    ) {
+      if (node instanceof Element)
+        scrollOffsets.set(node, { left: node.scrollLeft, top: node.scrollTop });
+    }
     const above = point.y > window.innerHeight / 2;
     const inset = Math.max(8, above ? window.innerHeight - point.y + 24 : point.y + 4);
     const previousFocus = document.activeElement;
     const root = document.createElement("div");
     document.body.append(root);
-    const [commenting, setCommenting] = createSignal(false);
+    const [commenting, setCommenting] = createSignal(whole !== null);
     commentOpen = commenting;
     const [comment, setComment] = createSignal("");
     const note = (): string => comment().trim();
     const attach = (): boolean => {
-      attachAgentSelection(
-        session,
-        note() === "" ? selection : commentedSelection(selection, note()),
-      );
+      if (unavailable() !== null) return true;
+      attachSelection(note() === "" ? selection : commentedSelection(selection, note()));
       clear();
       return true;
     };
+    const sendBlocked = (): string | null => unavailable() ?? blocked();
     const send = (): boolean => {
-      const id = sendAgentSelection(session, selection, note());
-      if (id !== null) sent(id, note());
+      if (sendBlocked() !== null) return true;
+      deliver(selection, note());
       clear();
       return true;
     };
@@ -69,7 +107,7 @@ export function createSelectionActions(host: HTMLElement, session: ClientSession
       registerCommand(CommandIds.attachAgentSelection, owned(attach)),
       registerCommand(
         CommandIds.commentAgentSelection,
-        owned(() => setCommenting(true)),
+        owned(() => unavailable() !== null || setCommenting(true)),
       ),
       registerCommand(CommandIds.sendAgentSelectionComment, owned(commented(send))),
       registerCommand(CommandIds.addAgentSelectionComment, owned(commented(attach))),
@@ -93,7 +131,10 @@ export function createSelectionActions(host: HTMLElement, session: ClientSession
                 type="button"
                 class="ui-icon-button"
                 aria-label="Comment on Selection"
-                title={title(CommandIds.commentAgentSelection, "Comment on Selection")}
+                disabled={unavailable() !== null}
+                title={
+                  unavailable() ?? title(CommandIds.commentAgentSelection, "Comment on Selection")
+                }
                 onClick={() => void dispatchCommand(CommandIds.commentAgentSelection)}
               >
                 <MessageSquare aria-hidden="true" />
@@ -102,7 +143,11 @@ export function createSelectionActions(host: HTMLElement, session: ClientSession
                 type="button"
                 class="ui-icon-button"
                 aria-label="Attach Selection to Prompt"
-                title={title(CommandIds.attachAgentSelection, "Attach Selection to Prompt")}
+                disabled={unavailable() !== null}
+                title={
+                  unavailable() ??
+                  title(CommandIds.attachAgentSelection, "Attach Selection to Prompt")
+                }
                 onClick={() => void dispatchCommand(CommandIds.attachAgentSelection)}
               >
                 <Plus aria-hidden="true" />
@@ -114,7 +159,7 @@ export function createSelectionActions(host: HTMLElement, session: ClientSession
             class="selection-comment"
             data-comment-box
             role="dialog"
-            aria-label="Comment on Selection"
+            aria-label={whole ?? "Comment on Selection"}
             style={`left:clamp(8px, ${point.x}px, calc(100vw - 368px));${above ? "bottom" : "top"}:${inset}px;max-height:calc(100vh - ${inset + 8}px)`}
           >
             <label class="ui-draft ui-field ui-draft-resize">
@@ -123,11 +168,17 @@ export function createSelectionActions(host: HTMLElement, session: ClientSession
                 aria-label="Comment"
                 placeholder="Comment"
                 rows={3}
-                ref={(element) => queueMicrotask(() => element.focus())}
+                ref={(element) => {
+                  draft = element;
+                  queueMicrotask(() => element.focus());
+                }}
                 value={comment()}
                 onInput={(event) => setComment(event.currentTarget.value)}
               />
             </label>
+            <Show when={unavailable()}>
+              {(reason) => <div role="status">{reason()}. Your comment is available to copy.</div>}
+            </Show>
             <div class="selection-comment-actions">
               <button type="button" class="ui-button" title="Cancel (Esc)" onClick={clear}>
                 Cancel
@@ -135,8 +186,10 @@ export function createSelectionActions(host: HTMLElement, session: ClientSession
               <button
                 type="button"
                 class="ui-button"
-                disabled={note() === ""}
-                title={title(CommandIds.addAgentSelectionComment, "Add to context")}
+                disabled={note() === "" || unavailable() !== null}
+                title={
+                  unavailable() ?? title(CommandIds.addAgentSelectionComment, "Add to context")
+                }
                 onClick={attach}
               >
                 Add to context
@@ -144,11 +197,12 @@ export function createSelectionActions(host: HTMLElement, session: ClientSession
               <button
                 type="button"
                 class="ui-button ui-button-primary"
-                disabled={note() === ""}
+                disabled={note() === "" || sendBlocked() !== null}
                 title={
-                  evaluateWhen("compact")
+                  sendBlocked() ??
+                  (evaluateWhen("compact")
                     ? "Send"
-                    : title(CommandIds.sendAgentSelectionComment, "Send")
+                    : title(CommandIds.sendAgentSelectionComment, "Send"))
                 }
                 onClick={send}
               >
@@ -165,11 +219,11 @@ export function createSelectionActions(host: HTMLElement, session: ClientSession
       clear();
     };
     const onScroll = (event: Event): void => {
-      if (
-        event.target instanceof Node &&
-        (host.contains(event.target) || event.target.contains(host))
-      )
-        moved();
+      if (commentOpen()) return;
+      const node = event.target === document ? document.scrollingElement : event.target;
+      if (!(node instanceof Element)) return;
+      const offset = scrollOffsets.get(node);
+      if (offset && (node.scrollLeft !== offset.left || node.scrollTop !== offset.top)) clear();
     };
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
@@ -181,6 +235,8 @@ export function createSelectionActions(host: HTMLElement, session: ClientSession
     release = () => {
       if (releaseCurrent === release) releaseCurrent = null;
       release = null;
+      draft = null;
+      held(false);
       commentOpen = () => false;
       for (const off of offCommands) off();
       setContext("agentSelectionAttachable", false);
@@ -197,12 +253,23 @@ export function createSelectionActions(host: HTMLElement, session: ClientSession
     document.addEventListener("pointerdown", onPress, true);
     document.addEventListener("scroll", onScroll, true);
     document.addEventListener("keydown", onKey);
+    held(true);
+    return true;
   };
   const offModal = onModalOpened(clear);
   const offSession = registerViewFeature((shown) => (shown === session ? clear : undefined));
   session.signal.addEventListener("abort", clear);
   return {
-    show,
+    /** The toolbar for a completed selection. */
+    show: (selection: AgentSelection, point: SelectionPoint, deliver: SelectionSend) =>
+      open(selection, point, deliver, null),
+    /** The comment box named `name`, for something picked whole. */
+    comment: (
+      name: string,
+      selection: AgentSelection,
+      point: SelectionPoint,
+      deliver: SelectionSend,
+    ) => open(selection, point, deliver, name),
     clear,
     moved,
     dispose: () => {

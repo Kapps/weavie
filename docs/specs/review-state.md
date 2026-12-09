@@ -15,8 +15,12 @@ surface, hunks, and actions are in [turn-review.md](turn-review.md); the entry p
    or closed.
 4. **External changes are never diffed in bulk against a stored before.** A pull, rebase, merge or shell
    change makes the review re-resolve its base and ask git again.
-5. **Closing scraps.** It approves nothing and remembers nothing; opening the same diff again starts over.
-6. **Agent line provenance is not review state.** It survives a replace and a close, so corrections over
+5. **Closing scraps.** It approves nothing and remembers nothing; opening the same diff again starts over. The
+   one thing that outlives it is the [chapter plan](review-chapters.md), which is a reading order and not a decision.
+6. **Files list in git's diff order**: ordinal comparison of full paths with `/` separators, in every mode, with
+   files outside the worktree after it. The order depends on the paths alone, and every surface (diffs, overview
+   tree, file switcher, file map, item stepping) reads in it.
+7. **Agent line provenance is not review state.** It survives a replace and a close, so corrections over
    agent lines are still captured after either.
 
 ## Modes
@@ -111,11 +115,25 @@ review closes keeps the before it captured when it started, so a file it changes
 Keep, Revert and undo reconcile only the paths they act on. Agent tool completion does no per-file work
 over a git review's list. The budgets are pinned in `GitOperationBudgetTests`.
 
+A git review holds at most 999 files (`HostCore.MaxReviewFiles`). A listing past that opens nothing and closes a
+review of the same source; a file joining an open review past it closes that review. Both say so in a toast, so a
+review is never partial. The file map is drawn up to 200 files.
+
+A review change reaches the page as one `review.changes` message: the file list plus the diffs of the paths the
+change touched (every path when a review opens or a page connects). The page applies it in one batch with one save,
+and its work per file doesn't grow with the number of files. Pinned by `OpeningAReview_SendsEveryFilesDiffInOneChange`
+and the path-lookup test in `editor-controller.test.ts`.
+
 ## Persistence
 
 `review.db` stores the review identity, each held path's texts, undo history, and provenance for files
 with pending agent lines. A restored git review is not reconciled against disk; it is re-listed, so keeps
 survive a restart where the before is unchanged. A restored default review reconciles its held paths.
+
+If the checkpoint is corrupt, the session stays parked. Loading it offers **Clear review and load** or
+**Cancel**. Confirmation revalidates the checkpoint under the session lifecycle lock. If it is still
+corrupt, Weavie resets that worktree’s review database and loads the session. Cancel preserves the checkpoint.
+Storage access failures offer an error with the reason.
 
 ## Not covered
 

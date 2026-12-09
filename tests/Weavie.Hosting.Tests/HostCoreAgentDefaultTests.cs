@@ -21,10 +21,20 @@ public sealed class HostCoreAgentDefaultTests {
 		Assert.Contains("\"id\":\"claude\",\"name\":\"Claude Code\"", bootstrap);
 	}
 
+	[Theory]
+	[InlineData(AgentSettings.FindingPreviewLines, 4)]
+	[InlineData(AgentSettings.FindingPreviewLines, -1)]
+	[InlineData(AgentSettings.PlaybackWordsPerMinute, 150)]
+	[InlineData(AgentSettings.PlaybackWordsPerMinute, 1200)]
+	public async Task AgentDisplay_RejectsANumberOutOfRange(string key, int value) {
+		await using var host = await TestHost.StartAsync();
+		Assert.Throws<SettingValidationException>(() => host.Settings.Set(key, JsonSerializer.SerializeToElement(value)));
+	}
+
 	[Fact]
 	public async Task AgentDisplay_IsInjectedSentInTheHelloAndRepushedOnChange() {
 		await using var host = await TestHost.StartAsync();
-		const string defaults = "{\"replyStartOffset\":0.5,\"thoughtDisplay\":\"collapsed\",\"progressDisplay\":\"all\"}";
+		const string defaults = "{\"replyStartOffset\":0.5,\"thoughtDisplay\":\"collapsed\",\"progressDisplay\":\"folded\",\"foldWorkflowStages\":true,\"tableView\":\"reading\",\"findingPreviewLines\":1,\"findingCollapseOtherPoints\":true,\"playbackWordsPerMinute\":600}";
 		Assert.Contains($"window.__WEAVIE_AGENT_DISPLAY__ = {defaults};", host.Core.BuildBootstrap());
 		var hello = await host.HostRequestAsync<JsonElement>("connection", "hello", new { });
 		Assert.Equal(defaults, hello.GetProperty("home").GetProperty("deviceSettings").GetProperty("agentDisplay").GetRawText());
@@ -33,7 +43,12 @@ public sealed class HostCoreAgentDefaultTests {
 		(string Key, string Property, object Value)[] changes = [
 			(AgentSettings.ReplyStartOffset, "replyStartOffset", 0.25),
 			(AgentSettings.ThoughtDisplay, "thoughtDisplay", "all"),
-			(AgentSettings.ProgressDisplay, "progressDisplay", "latest"),
+			(AgentSettings.ProgressDisplay, "progressDisplay", "all"),
+			(AgentSettings.FoldWorkflowStages, "foldWorkflowStages", false),
+			(AgentSettings.TableView, "tableView", "sheet"),
+			(AgentSettings.FindingPreviewLines, "findingPreviewLines", 2),
+			(AgentSettings.FindingCollapseOtherPoints, "findingCollapseOtherPoints", false),
+			(AgentSettings.PlaybackWordsPerMinute, "playbackWordsPerMinute", 700),
 		];
 		foreach (var (key, property, value) in changes) {
 			host.Bridge.Clear();
@@ -50,6 +65,7 @@ public sealed class HostCoreAgentDefaultTests {
 	[Theory]
 	[InlineData(AgentSettings.ThoughtDisplay)]
 	[InlineData(AgentSettings.ProgressDisplay)]
+	[InlineData(AgentSettings.TableView)]
 	public async Task AgentDisplay_RejectsAnUnknownChoice(string key) {
 		await using var host = await TestHost.StartAsync();
 		Assert.Throws<SettingValidationException>(() => host.Settings.Set(key, JsonSerializer.SerializeToElement("guessed-replies")));

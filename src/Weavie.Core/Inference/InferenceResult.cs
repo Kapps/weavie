@@ -44,6 +44,9 @@ public sealed record InferenceUsage {
 	/// <summary>Cached input tokens.</summary>
 	public required long CachedInputTokens { get; init; }
 
+	/// <summary>Input tokens written to the cache.</summary>
+	public required long CachedWriteTokens { get; init; }
+
 	/// <summary>Output tokens.</summary>
 	public required long OutputTokens { get; init; }
 }

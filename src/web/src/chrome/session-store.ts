@@ -12,6 +12,7 @@ import {
   registerSessionFeature,
   type SessionChip,
   type SessionRun,
+  type SessionRunProgress,
   type SessionStatusName,
 } from "../bridge";
 import { whileOnScreen } from "../messaging/on-screen";
@@ -128,6 +129,7 @@ registerHostFeature((connection) =>
             status: entry.status,
             activity: owner === null ? null : (carried.get(owner)?.activity ?? null),
             run: owner === null ? null : (carried.get(owner)?.run ?? null),
+            runProgress: owner === null ? null : (carried.get(owner)?.runProgress ?? null),
             workflowProblem: owner === null ? "" : (carried.get(owner)?.workflowProblem ?? ""),
             lastActiveAt: entry.lastActiveAt,
             unseen: entry.unseen,
@@ -171,8 +173,16 @@ registerSessionFeature((session) => {
   const offActivity = status.on<{ activity: string | null }>("activity", (message) =>
     patchOwned(session, { activity: message.activity }),
   );
-  const offRun = status.on<{ run: SessionRun | null; problem: string }>("run", (message) =>
-    patchOwned(session, { run: message.run, workflowProblem: message.problem }),
+  const offRun = status.on<{
+    run: SessionRun | null;
+    progress: SessionRunProgress | null;
+    problem: string;
+  }>("run", (message) =>
+    patchOwned(session, {
+      run: message.run,
+      runProgress: message.progress,
+      workflowProblem: message.problem,
+    }),
   );
   return () => {
     offStatus();

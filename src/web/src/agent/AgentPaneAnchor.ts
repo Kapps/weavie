@@ -7,6 +7,7 @@ import type { VirtualItem, Virtualizer } from "@tanstack/solid-virtual";
 export function createReadingAnchor(
   virtualizer: () => Virtualizer<HTMLDivElement, HTMLDivElement>,
   rowOf: (id: string) => VirtualItem | undefined,
+  startOf: (row: VirtualItem) => number,
 ) {
   // `placed`: the row was placed on its start line, so it stays there when the viewport resizes.
   let anchor: { id: string; top: number; unsized: Map<string, number>; placed: boolean } | null =
@@ -36,16 +37,12 @@ export function createReadingAnchor(
       }
       anchor = { id, top: row.end - position, unsized, placed: false };
     },
-    /** Anchors on a row just placed on its start line; every measurement moves the position toward it. */
-    reveal(row: VirtualItem, position: number): void {
-      anchor = { id: String(row.key), top: row.end - position, unsized: new Map(), placed: true };
+    /** A clicked row stays under the pointer. A row reached by jumping follows the start line on resize. */
+    hold(row: VirtualItem, position: number, placed: boolean): void {
+      anchor = { id: String(row.key), top: row.end - position, unsized: new Map(), placed };
     },
-    /** Keeps a placed row `top` above the bottom of a resized viewport; false when no row was placed. */
-    keepStart(top: number): boolean {
-      if (anchor?.placed !== true) return false;
-      anchor.top = top;
-      return true;
-    },
+    /** A jump keeps its target row as the viewport and its scroll range change. */
+    placed: (): boolean => anchor?.placed === true,
     /** Whether every rendered row from the newest through virtual `index` has been measured. */
     measuredThrough: (index: number): boolean =>
       virtualizer()
@@ -55,6 +52,7 @@ export function createReadingAnchor(
     target(): number | null {
       const row = anchor === null ? undefined : rowOf(anchor.id);
       if (anchor === null || row === undefined) return null;
+      if (anchor.placed) return startOf(row);
       for (const [id, size] of anchor.unsized) {
         if (!sized.has(id)) continue;
         anchor.unsized.delete(id);

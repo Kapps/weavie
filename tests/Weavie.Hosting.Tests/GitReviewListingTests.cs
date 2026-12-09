@@ -34,7 +34,7 @@ public sealed class GitReviewListingTests {
 		changes.CaptureBaseline(path);
 		File.WriteAllText(path, Doc + "agent line\n");
 		changes.RecordChange(path);
-		changes.KeepFile(path);                // the user accepts the turn
+		changes.KeepFiles([path]);                // the user accepts the turn
 		Assert.Empty(changes.TurnChanges());
 		File.WriteAllText(path, Doc);           // changed back by a shell command (git checkout, sed, ...)
 
@@ -49,11 +49,11 @@ public sealed class GitReviewListingTests {
 		changes.CaptureBaseline(path);
 		File.WriteAllText(path, Doc + "agent line\n");
 		changes.RecordChange(path);
-		changes.KeepFile(path);
+		changes.KeepFiles([path]);
 		changes.CaptureBaseline(path);
 		File.WriteAllText(path, Doc);
 		changes.RecordChange(path);
-		changes.KeepFile(path);
+		changes.KeepFiles([path]);
 
 		Assert.Equal(["readme.txt +1 -0"], await ReviewAsync(host));
 	}
@@ -66,7 +66,7 @@ public sealed class GitReviewListingTests {
 		changes.CaptureBaseline(path);
 		File.Delete(path);
 		changes.RecordChange(path);
-		changes.KeepFile(path);
+		changes.KeepFiles([path]);
 		File.WriteAllText(path, Doc);           // git checkout -- big.md
 
 		Assert.Equal(["readme.txt +1 -0"], await ReviewAsync(host));
@@ -106,7 +106,7 @@ public sealed class GitReviewListingTests {
 		string path = Path.Combine(host.RepoRoot, "big.md");
 		File.WriteAllText(path, Doc + "uncommitted\n");
 		Assert.Equal(["big.md +1 -0", "readme.txt +1 -0"], (await ReviewAsync(host)).Order().ToList());
-		host.SelectedSession.Changes.KeepFile(path);
+		host.SelectedSession.Changes.KeepFiles([path]);
 		File.WriteAllText(path, Doc);
 
 		Assert.Equal(["readme.txt +1 -0"], await ReviewAsync(host));

@@ -65,6 +65,8 @@ export function ReviewFileSection(props: {
   openCopy: (diff: ReviewFileDiff) => Promise<ReviewCopy>;
   register: ReviewSectionRegistry;
   top: number;
+  /** What sits above the file's header: its chapter's heading, on the chapter's first file. */
+  lead: () => JSX.Element;
 }): JSX.Element {
   const summary = () => props.file().summary();
   const collapsed = () => props.file().collapsed();
@@ -79,19 +81,22 @@ export function ReviewFileSection(props: {
 
   let article: HTMLElement | undefined;
   let header!: HTMLElement;
-  let borderTop = 0;
+  let headerTop = 0;
   let headerLimit = 0;
   const sectionTop = createMemo(() => props.top);
   const layoutHeader = (): void => {
     const offset = Math.max(
       0,
-      Math.min(props.scroller().getScrollTop() - sectionTop() - borderTop, headerLimit),
+      Math.min(props.scroller().getScrollTop() - sectionTop() - headerTop, headerLimit),
     );
     header.style.transform = `translateY(${offset}px)`;
   };
+  // The header pins from where it sits in the section: below the border, and below a lead when there is one. Only a
+  // led file pays for the extra read; with nothing before it the header is at the article's padding edge.
   const measureHeader = (): void => {
-    borderTop = article!.clientTop;
-    headerLimit = article!.clientHeight - header.offsetHeight;
+    const lead = header.previousElementSibling === null ? 0 : header.offsetTop;
+    headerTop = article!.clientTop + lead;
+    headerLimit = article!.clientHeight - lead - header.offsetHeight;
   };
   const [editor, setEditor] = createSignal<ReviewEditor>();
   let appliedTop = 0;
@@ -142,6 +147,7 @@ export function ReviewFileSection(props: {
         if (!props.active()) props.onFocus(summary().line);
       }}
     >
+      {props.lead()}
       <header class="unified-review-file-header" ref={header}>
         <button
           type="button"

@@ -1,0 +1,141 @@
+id: basic-task
+description: A concrete change to the project, including bug reports, confusing behavior, small features, docs and chores. Investigates and implements the change, gets it reviewed unless trivial, and opens a draft PR with green checks.
+stages:
+  - id: investigate
+    outputs: { decisions: list }
+    run:
+      prompt: >
+        Investigate the task without changing the worktree. Resolve what you can from the code.
+        List in decisions any material choices that still belong to the user, including a request
+        to see a mockup, plan, or proposal before implementation. Return an empty list when the
+        next step is clear and authorized.
+
+        {{run.prompt}}
+
+  - id: propose
+    foreach: "{{investigate.decisions}}"
+    outputs: { proposal: text }
+    run:
+      prompt: >
+        Prepare a concrete proposal for this decision: {{propose.item}}. Show any requested
+        artifact and keep it under {{run.documents}}. Report the proposed choice and artifact
+        path in proposal. When revising, update the existing proposal from the user's feedback.
+        Leave product files untouched.
+    then:
+      ask: |
+        Should implementation proceed on this basis?
+
+        {{propose.proposal}}
+      by: user
+      choices:
+        approve: change
+        revise: propose
+
+  - id: change
+    outputs:
+      kind: text
+      scope: text
+      visible: text
+      decisions: text
+    run:
+      prompt: >
+        Implement the task using the investigation and any approved proposals below. If new evidence
+        requires a different user decision, ask before making the affected change. Fix the cause,
+        run the covering tests, and commit. Report the user's decisions, including any conditions
+        and approved artifact paths, as decisions (or "none"). Report kind as one of typo, comment,
+        formatting, docs, CI configuration, test, refactor, bug fix, or feature. Report scope as
+        one or two plain sentences a reviewer could check against the diff: what was changed, how
+        many files and lines, and whether any logic or behaviour changed. Report visible as what a
+        user now sees or does differently, or "none".
+
+        {{run.prompt}}
+
+        Approved proposals: {{propose.proposal}}
+
+  - id: reviewed
+    if: >
+      The change: "{{change.scope}}" Does it need a code review? A change that alters logic or
+      behaviour, or that is more than a few lines of simple edits, needs one; a small mechanical
+      edit with no change in logic or behaviour does not.
+    stages:
+      - id: review
+        role: reviewer
+        context: fresh
+        outputs:
+          open: text
+        run:
+          prompt: >
+            Review the branch's changes against its base, the repository's own instructions, and the
+            task and the user's decisions below. Report any unresolved design choice as a finding for
+            the main conversation. Write each finding to review.md under {{run.documents}} with
+            an id, its severity (bug, warn, or nit), its location, and a status of open, fixed, rejected, or
+            deferred, with a short reason, or write that there are none. Report open as the ids of
+            the findings still open, or "none". Change no code.
+
+            {{run.prompt}}
+
+            User decisions: {{change.decisions}}
+        then:
+          ask: >
+            The review reports these findings still open: "{{review.open}}". Is any finding still
+            open?
+          choices:
+            clean: { then: done, description: "No finding is still open." }
+            fix: { then: address, description: "At least one finding is still open." }
+
+      - id: address
+        run:
+          prompt: >
+            Work through the open findings in review.md under {{run.documents}}: fix the bugs and
+            warns, fix the nits you judge worth it, and reject any finding you disagree with, giving
+            the evidence. Commit, and set each finding's status to fixed, rejected, or deferred (left
+            for later, such as to the pull request), with a short reason.
+
+      - id: recheck
+        context: { reuse: review }
+        outputs:
+          open: text
+        run:
+          prompt: >
+            Read only the commits since you last looked. Confirm each fix, weigh each rejection,
+            reopen what did not hold, and add a finding only where one of those commits caused it.
+            Give each finding a status of open, fixed, rejected, or deferred, with a short reason.
+            Update review.md, and report open as the ids of the bug and warn findings still open, or
+            "none".
+        then:
+          ask: >
+            The recheck reports these bug and warn findings still open: "{{recheck.open}}". Is any
+            bug or warn finding still open?
+          choices:
+            clean: { then: done, description: "No bug or warn finding is still open." }
+            fix: { then: address, description: "At least one bug or warn finding is still open." }
+          limit: 1
+
+  - id: draft-pr
+    outputs:
+      pr: pr
+    run:
+      prompt: >
+        Push the branch and open a draft pull request describing the change. List any finding in
+        review.md under {{run.documents}} left open, rejected, or deferred, with the reason. Report
+        it as pr.
+
+  - id: video
+    if: >
+      A user now sees or does this differently: "{{change.visible}}". The change is of kind
+      "{{change.kind}}". Is it a new feature, or a change that meaningfully alters what a user sees or
+      does?
+    run:
+      prompt: >
+        Show the change working in the running app with the repository's test or capture skill or
+        agent, and attach the recording to {{draft-pr.pr}}. If the repository has none, say so in one
+        line.
+
+  - id: watch
+    run:
+      prompt: >
+        Watch {{draft-pr.pr}} with an armed script, not by polling it yourself. Arm the script library's
+        `watch-pr` entry; if there is none, write that script, arm it, and save it as `watch-pr`. The
+        script wakes you for each failed check, for each new comment, and once every check has passed.
+        Fix each failure at its cause. Tell the user about each comment, with the response you propose.
+        Finish when all checks are green. Leave it a draft and do not merge it.

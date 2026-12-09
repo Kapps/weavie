@@ -20,7 +20,6 @@ import { notify } from "../notify/notify";
 import { sendPastedImage, sendPastedImagesFromClipboard } from "../terminal/paste-image";
 import { AgentAttachmentStrip } from "./AgentAttachmentStrip";
 import { AgentSlashMenu } from "./AgentSlashMenu";
-import { AgentWorkingStatus } from "./AgentWorkingStatus";
 import { agentControlForCommand } from "./agent-control-commands";
 import { agentControlState, openControlPicker, setAgentControl } from "./agent-controls-store";
 import {
@@ -52,6 +51,7 @@ import {
   classifyAgentDraft,
   classifyAgentSubmission,
   invocationForAction,
+  isAsideCommand,
   rankSlash,
   slashCompletionScope,
   slashQuery,
@@ -71,7 +71,6 @@ export function AgentComposer(props: {
   pendingLegacyImageCount: number;
   session: ClientSession | null;
   turnActive: boolean;
-  turnStartedAt: number | null;
   onSubmitted: () => void;
 }): JSX.Element {
   let textareaRef: HTMLTextAreaElement | undefined;
@@ -111,7 +110,7 @@ export function AgentComposer(props: {
     if (
       action.kind === "command" &&
       action.entry.kind !== "mcpPrompt" &&
-      action.entry.commandId !== CommandIds.askAgentAside
+      !isAsideCommand(action.entry.commandId)
     )
       return true;
     return (
@@ -168,14 +167,14 @@ export function AgentComposer(props: {
       asideChoice = null;
   });
   const learnedQuery = (entry: AgentSlashEntry) => {
-    const selected = entry.commandId === CommandIds.askAgentAside ? asideChoice : choice;
+    const selected = isAsideCommand(entry.commandId) ? asideChoice : choice;
     return selected?.session === props.session && selected.name === entry.name
       ? selected.query
       : entry.name;
   };
   const rememberChoice = (session: ClientSession, entry: AgentSlashEntry, query: string) => {
     const selected = { session, name: entry.name, query };
-    if (entry.commandId === CommandIds.askAgentAside) asideChoice = selected;
+    if (isAsideCommand(entry.commandId)) asideChoice = selected;
     else choice = selected;
   };
   const invocation = (action: ReturnType<typeof classifyAgentDraft>) => {
@@ -291,14 +290,22 @@ export function AgentComposer(props: {
     const weavieCommand = action.kind === "command" ? action.entry : null;
     if (weavieCommand?.kind === "weavieCommand") {
       const input = weavieCommandInput(weavieCommand, composer().draft);
-      if (weavieCommand.commandId === CommandIds.askAgentAside) {
+      if (isAsideCommand(weavieCommand.commandId)) {
         const inner = submissionAction();
         if (inner.kind === "loading") return true;
         if (inner.kind === "command" && inner.entry.kind === "weavieCommand") {
           setComposerError(session, `/${inner.entry.name} cannot run in a side conversation.`);
           return true;
         }
-        if (submitAgentAside(session, input ?? "", invocation(inner), learnedQuery(weavieCommand)))
+        if (
+          submitAgentAside(
+            session,
+            weavieCommand.commandId,
+            input ?? "",
+            invocation(inner),
+            learnedQuery(weavieCommand),
+          )
+        )
           submitted();
         return true;
       }
@@ -443,15 +450,6 @@ export function AgentComposer(props: {
         void dispatchCommand(CommandIds.agentSubmit);
       }}
     >
-      <Show when={!props.compact}>
-        <AgentWorkingStatus
-          compact={false}
-          interruptHint
-          pendingKind={props.pendingKind}
-          turnActive={props.turnActive}
-          turnStartedAt={props.turnStartedAt}
-        />
-      </Show>
       <Show when={queued().length > 0}>
         <div class="agent-compose-queued">
           <span>Queued</span>

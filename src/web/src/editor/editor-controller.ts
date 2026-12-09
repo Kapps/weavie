@@ -1,3 +1,4 @@
+import type { FileAnchor } from "../files/reveal";
 import { sessionNeedsReload, sessionReplaced } from "./carried-edits";
 // Owns the Monaco editor lifecycle and diff/review orchestration on App's behalf. Drives the editor host +
 // inline-diff layer (editor-host.ts / inline-diff.ts).
@@ -54,6 +55,7 @@ export type { TabActions } from "./tab-actions";
 
 import { removeAgentPlan, setAgentPlan } from "./plan/plan-store";
 import { REVEAL_SCROLL } from "./reveal-scroll";
+import type { ReviewChaptersState, ReviewOrder } from "./review/review-chapters";
 import {
   canCloseReview,
   createReviewStore,
@@ -62,6 +64,7 @@ import {
   isFullyAccepted,
   isPending,
   type LineSpan,
+  type ReviewChange,
   type ReviewFile,
   type ReviewFileDiff,
   type ReviewFileView,
@@ -99,6 +102,8 @@ import { SESSION_FILE_SCHEME, sessionUriHostPath } from "./session-uri-owner";
 const EDITOR_INIT_MS = 60_000;
 
 export interface EditorControllerDeps {
+  /** Captures an activation's claim to focus before its presenter starts restoring. */
+  captureFocus: (session: ClientSession) => (focus: () => void) => void;
   /** Surface a debounced save that failed to reach disk. */
   onSaveError: (message: string) => void;
   /** Surface a file that couldn't be opened (read), so a failed open errors loudly instead of a blank tab. */
@@ -170,12 +175,12 @@ export interface EditorController {
   /** Reveals a file in `session`'s preview tab (a review surfacing its first file). */
   revealFile(session: ClientSession, path: string, line: number | undefined): void;
   /**
-   * Opens one of `session`'s agent cards or background tasks as a read-only, live tab; a background open never
+   * Opens one of `session`'s agent cards, background tasks or scripts as a read-only, live tab; a background open never
    * takes the editor from what the user is doing in it.
    */
   openAgentTab(
     session: ClientSession,
-    kind: AgentCardKind | "task",
+    kind: AgentCardKind | "task" | "script",
     path: string,
     intent: "navigation" | "background",
   ): void;
@@ -205,8 +210,10 @@ export interface EditorController {
   flushSession(session: ClientSession): Promise<void>;
   /** Saves one file's pending edits, then runs `send`; a failed save is reported as blocking `action`. */
   afterFlush(session: ClientSession, path: string, action: string, send: () => void): void;
-  /** Open the review overview, or a specific file when a path is supplied. */
+  /** Open the review where it was, or a specific file when a path is supplied. */
   openReview(session: ClientSession, path: string | undefined, line: number | undefined): boolean;
+  /** Open the review at its session overview, with no file selected. */
+  showReviewOverview(session: ClientSession): boolean;
   /** The active file's current working-copy text (reactive), for the Preview overlay; "" when none. */
   activeContent(): string;
   /** Whether an inline openDiff review is showing (reactive), so Preview suspends rather than hiding it. */
@@ -244,6 +251,14 @@ export interface EditorController {
     revealFileContext(session: ClientSession, path: string, span: LineSpan): void;
     revert(session: ClientSession): boolean;
     keepFile(session: ClientSession, path: string | undefined): boolean;
+    /** Asks the host for `order`, showing a plan that was waiting for the reader. */
+    setOrder(session: ClientSession, order: ReviewOrder): boolean;
+    /** Keeps every pending file of chapter `id`; false when it has none. */
+    keepChapter(session: ClientSession, id: number): boolean;
+    /** Puts a chapter on screen in One Chapter order: the one with this id, or the one holding this path. */
+    showChapter(session: ClientSession, target: { id: number } | { path: string }): void;
+    /** The reader scrolled; a plan still being made waits for them. */
+    noteScroll(session: ClientSession): void;
     revertFile(session: ClientSession, path: string | undefined): boolean;
     close(session: ClientSession): boolean;
     keepAll(session: ClientSession): boolean;
@@ -281,7 +296,8 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     resolveEditorHost = resolve;
     rejectEditorHost = reject;
   });
-  void editorHostReady.catch(() => undefined);
+  // Startup reports a failed load. Drafts remain stored until an editor is available.
+  const editorForDrafts = editorHostReady.catch(() => undefined);
   const editorSessions = new Set<ClientSession>();
   const pendingReconciliations = new Set<ClientSession>();
   const pendingActivations = new WeakMap<ClientSession, Promise<unknown>>();
@@ -434,13 +450,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       }
       if (shown.kind === "superseded")
         throw new DOMException("Tab activation cancelled", "AbortError");
-      placed(
-        "line" in placement
-          ? placement.line
-          : "selection" in placement
-            ? placement.selection.startLineNumber
-            : undefined,
-      );
+      placed(shown.line);
     },
     focus: () => {
       const element = content();
@@ -461,6 +471,8 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     if (tab === undefined) return Promise.resolve(undefined);
     deps.onCurrentFileChanged(isFileTab(tab.entry) ? tab.entry.path : null);
     const signal = navigation.signal(session);
+    const focus = !("focus" in result.placement) || result.placement.focus !== false;
+    const completeFocus = focus ? deps.captureFocus(session) : undefined;
     return trackActivation(
       session,
       signal,
@@ -468,13 +480,18 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         const presenter = await tab.wait(signal);
         const validity = AbortSignal.any([signal, presenter.signal]);
         validity.throwIfAborted();
+        const focusPresenter = () => {
+          if (!evaluateWhen("omnibarOpen")) completeFocus?.(() => presenter.focus());
+        };
+        // A mounted preview owns focus before Monaco replaces the input beneath it.
+        if (!presenter.text) focusPresenter();
         await presenter.restore(result.placement, validity);
         validity.throwIfAborted();
+        // The review bar belongs to the editor only while the tab shows it.
+        inlineDiff?.refreshPresentation();
         const location = captureLocation(tab);
         if (location !== undefined) navigation.record(session, location);
-        // An activation can land long after it began; the keyboard stays with a palette opened meanwhile.
-        const focus = !("focus" in result.placement) || result.placement.focus !== false;
-        if (focus && !evaluateWhen("omnibarOpen")) presenter.focus();
+        if (presenter.text) focusPresenter();
         return editorContexts.forTab(tab);
       })(),
     );
@@ -525,7 +542,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
   const openFileFor = (
     session: ClientSession,
     path: string,
-    line: number | undefined,
+    anchor: FileAnchor,
     preview: boolean,
     scratch: boolean,
     intent: EditorOpenIntent,
@@ -533,7 +550,11 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     const options = backgroundOpen(session, intent);
     const foreground = activateDestinationFor(session, intent);
     const result = openTabFor(session, path, {
-      ...(line === undefined ? {} : { line }),
+      ...(anchor === undefined
+        ? {}
+        : typeof anchor === "string"
+          ? { fragment: anchor }
+          : { line: anchor }),
       ...options,
       preview,
       scratch,
@@ -726,7 +747,6 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         host = created;
         for (const session of editorSessions) {
           reconcileOpenFiles(session);
-          void created.restoreEdits(session);
         }
         window.addEventListener("pagehide", () => {
           for (const session of editorSessions) {
@@ -751,20 +771,18 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
           setViewMode(connection.session, connection.tab.entry.path, "source");
           return true;
         };
+        // A rendered preview reviewing this model counts as showing it; a card tab over the editor doesn't.
+        const shown = (): boolean => {
+          const connection = editorContexts.fromEditor(created.editor);
+          return (
+            connection !== undefined &&
+            (editorContexts.displayed(connection) || activePreviewReview() !== undefined)
+          );
+        };
         inlineDiff = diff.createInlineDiff(created.editor, {
           scope: reviewScope,
-          // A rendered preview reviewing this model counts as showing it.
-          active: () => {
-            const connection = editorContexts.fromEditor(created.editor);
-            return (
-              connection !== undefined &&
-              (editorContexts.displayed(connection) || activePreviewReview() !== undefined)
-            );
-          },
-          toolbarHost: () =>
-            editorContexts.fromEditor(created.editor) === undefined
-              ? null
-              : created.editor.getDomNode(),
+          active: shown,
+          toolbarHost: () => (shown() ? created.editor.getDomNode() : null),
           revealLine: (line) => {
             if (activePreviewReview()?.revealLine(line)) return;
             showUnderPreviewSource();
@@ -840,34 +858,36 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       });
   };
 
-  // Open a review file on its first change as a preview tab (so ← / → reuses one tab); re-requests its turn-diff
-  // so applied markers render even if the push was missed.
+  // Open a review file on its first change as a preview tab (so ← / → reuses one tab).
   const openReviewFile = (session: ClientSession, file: ReviewFile, line: number): void => {
     if (!isSelected(session)) {
       return;
     }
     if (!file.currentExists) {
-      showUnifiedReview(session, { path: file.path, line });
+      showUnifiedReview(session, { location: { path: file.path, line }, scrollTop: 0 });
       return;
     }
     navigation.depart(session);
     showForReview(session, file.path);
     openFileFor(session, file.path, line, true, false, "navigation");
-    session.feature("review").publish("showFile", { path: file.path });
   };
 
   const reviewFileView = (
     session: ClientSession,
     path: string | undefined,
   ): ReviewFileView | undefined =>
-    reviews
-      .overviewFor(session)
-      .files.find((candidate) => path !== undefined && samePath(candidate.summary().path, path));
+    path === undefined
+      ? undefined
+      : reviews.overviewFor(session).files[reviews.position(session, path)];
 
-  const showUnifiedReview = (session: ClientSession, location: TextLocation | null): boolean => {
+  // Without a view state the review opens where it was.
+  const showUnifiedReview = (
+    session: ClientSession,
+    viewState: { location: TextLocation | null; scrollTop: number } | null,
+  ): boolean => {
     if (!activateDestinationFor(session, "navigation")) return false;
     const result = openTabFor(session, REVIEW_TAB_KEY, { kind: "review" });
-    if (location !== null) result.placement = { viewState: { location, scrollTop: 0 } };
+    if (viewState !== null) result.placement = { viewState };
     presentTab(session, result);
     return true;
   };
@@ -905,7 +925,11 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     const view = reviewView(session);
     const text = activeTabFor(session)?.presentation?.capture().text;
     const here = text == null ? null : { path: text.path, line: text.line };
-    if (view !== "all") return showUnifiedReview(session, view === "file" ? here : null);
+    if (view !== "all")
+      return showUnifiedReview(
+        session,
+        view === "file" && here !== null ? { location: here, scrollTop: 0 } : null,
+      );
     const target = here ?? reviews.board(session).files[0]?.summary();
     if (target === undefined) return false;
     if (reviewFileView(session, target.path)?.summary().currentExists === false) {
@@ -982,7 +1006,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     reveal: (file: ReviewFile, line: number) => void,
   ): boolean => {
     const files = reviews.board(session).files;
-    const idx = files.findIndex((file) => samePath(file.summary().path, fromPath));
+    const idx = reviews.position(session, fromPath);
     for (let step = 1; step <= files.length; step++) {
       const candidate = files[(idx + step) % files.length]!;
       const summary = candidate.summary();
@@ -1039,11 +1063,18 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
 
   // Keep every change in one file: the host advances its review baseline to current, so the file leaves the
   // review set for good. No confirm — keeping is non-destructive.
-  const keepFile = (session: ClientSession, path: string): void => {
-    afterFlush(session, path, "keeping it", () =>
-      session.feature("review").publish("keepFile", { path }),
-    );
+  const keepFiles = (session: ClientSession, paths: string[]): void => {
+    const send = (): void => session.feature("review").publish("keepFiles", { paths });
+    const flushes = paths.flatMap((path) => host?.flush(session, path) ?? []);
+    if (flushes.length === 0) send();
+    else
+      Promise.all(flushes).then(send, (error: unknown) =>
+        deps.onSaveError(
+          `Couldn't save ${paths.length === 1 ? basename(paths[0]!) : "the chapter's files"} before keeping: ${String(error)}`,
+        ),
+      );
   };
+  const keepFile = (session: ClientSession, path: string): void => keepFiles(session, [path]);
 
   const pendingReviewFile = (
     session: ClientSession,
@@ -1115,9 +1146,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
           !isSelected(session)
         )
           return;
-        const file = reviews
-          .board(session)
-          .files.find((file) => samePath(file.summary().path, path));
+        const file = reviewFileView(session, path);
         if (file !== undefined) openReviewFile(session, file.summary(), line);
       };
     });
@@ -1186,21 +1215,22 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     reveal: (file: ReviewFile, line: number) => void,
   ): InlineDiffOptions => {
     const state = reviews.board(session);
-    const files = state.files.map((file) => file.summary());
-    const index = files.findIndex((file) => samePath(file.path, message.path));
+    const index = reviews.position(session, message.path);
+    // Resolved when the user navigates, against the review as it is then.
+    const step = (by: number): void => {
+      const files = reviews.board(session).files;
+      const from = reviews.position(session, message.path);
+      if (from === -1) return;
+      const file = files[(from + by + files.length) % files.length]!.summary();
+      reveal(file, file.line);
+    };
     const fileNavigation =
-      files.length > 1 && index !== -1
+      state.files.length > 1 && index !== -1
         ? {
-            onPrevFile: (): void => {
-              const file = files[(index - 1 + files.length) % files.length]!;
-              reveal(file, file.line);
-            },
-            onNextFile: (): void => {
-              const file = files[(index + 1) % files.length]!;
-              reveal(file, file.line);
-            },
+            onPrevFile: (): void => step(-1),
+            onNextFile: (): void => step(1),
             fileIndex: index + 1,
-            fileCount: files.length,
+            fileCount: state.files.length,
           }
         : {};
     return {
@@ -1284,23 +1314,20 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     commentProse?.refresh();
   };
 
-  const setReviewFilesFor = (session: ClientSession, files: ReviewFile[], label: string): void => {
-    if (canCloseReview(reviews.board(session)) && !canCloseReview({ files, label }))
+  const applyReviewFor = (session: ClientSession, change: ReviewChange): void => {
+    if (canCloseReview(reviews.board(session)) && !canCloseReview(change))
       void tabs.capture(session, REVIEW_TAB_KEY).close();
-    const state = reviews.setFiles(session, files, label);
+    const state = reviews.apply(session, change);
     reviewTexts.retain(
       session,
       state.files.flatMap((file) => file.diff() ?? []),
     );
     renderReviewState(session);
-  };
-
-  const setTurnDiffFor = (session: ClientSession, message: ReviewFileDiff): void => {
-    reviews.setDiff(session, message);
-    if (isSelected(session)) {
-      renderTurnDiff(session, message);
-      commentProse?.refresh();
-    }
+    if (!isSelected(session)) return;
+    // A file that just became fully kept holds no diff to render; it still moves the reader on.
+    for (const diff of change.diffs)
+      if (isFullyAccepted(diff) && reviews.diffFor(session, diff.path) === null)
+        renderTurnDiff(session, diff);
   };
 
   const resetReviewFor = (session: ClientSession): void => {
@@ -1369,15 +1396,14 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         continue;
       }
       const entry = openTabsFor(session).find((tab) => samePath(tab.path, change.path));
-      if (entry === undefined) {
-        continue;
+      if (entry !== undefined) {
+        const wasActive = activePathFor(session) === entry.path;
+        const result = closeTabFor(session, entry.path);
+        if (result !== null && wasActive) {
+          applyOrClear(session, result.next);
+        }
       }
-      const wasActive = activePathFor(session) === entry.path;
-      const result = closeTabFor(session, entry.path);
-      if (result !== null && wasActive) {
-        applyOrClear(session, result.next);
-      }
-      host?.closeFile(session, entry.path, true);
+      host?.closeFile(session, entry?.path ?? change.path, true);
     }
     renderReviewState(session);
   };
@@ -1392,6 +1418,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       reviews.overviewFor(session).files.map((file) => file.summary().path),
     );
     editorSessions.add(session);
+    let restoringEdits = Promise.resolve();
     const editor = session.feature("editor");
     const review = session.feature("review");
     const files = session.feature("files");
@@ -1408,6 +1435,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       onHostEditorEdit<{
         path: string;
         line: number | null;
+        fragment: string | null;
         preview?: boolean;
         rendered?: boolean;
         scratch?: boolean;
@@ -1422,7 +1450,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         openFileFor(
           session,
           message.path,
-          message.line ?? undefined,
+          message.fragment ?? message.line ?? undefined,
           message.preview === true,
           message.scratch === true,
           message.intent,
@@ -1450,10 +1478,12 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       onHostEditorEdit<{ path: string }>(session, "closeTab", ({ path }) =>
         tabs.capture(session, path).close(),
       ),
-      review.on<{ label: string; files: ReviewFile[] }>("changes", ({ label, files }) =>
-        setReviewFilesFor(session, files, label),
-      ),
-      review.on<ReviewFileDiff>("diff", (message) => setTurnDiffFor(session, message)),
+      review.on<ReviewChange>("changes", (change) => applyReviewFor(session, change)),
+      review.on<ReviewChaptersState>("chapters", (chapters) => {
+        reviews.setChapters(session, chapters);
+        // The file navigator walks the new order; the diffs themselves are unchanged, so nothing is re-rendered.
+        if (isSelected(session)) updateParkedReview(session);
+      }),
       review.on("reset", () => resetReviewFor(session)),
       revise.on<{ regions: ReviseRegion[] }>("state", ({ regions }) =>
         reviseMarks?.set(session, regions),
@@ -1479,7 +1509,13 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
           reviews.restore(session, restored.session.review);
         }
         if (restored !== null) {
-          void host?.restoreEdits(session);
+          // A reconnect can replay the session while its previous sync is still saving the draft.
+          restoringEdits = restoringEdits
+            .then(async () => {
+              const ready = await editorForDrafts;
+              if (editorSessions.has(session)) await ready?.restoreEdits(session);
+            })
+            .catch((error: unknown) => session.connection.reportError(error));
         }
         if (restored !== null && editorMounted && isSelected(session)) {
           void rebindSession(session, "restore the editor session");
@@ -1637,6 +1673,9 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     flushSession: (session) => host?.flushSession(session) ?? Promise.resolve(),
     afterFlush,
     openReview,
+    // The overview is the activation's own placement, so no restore of a saved place lands after it.
+    showReviewOverview: (session) =>
+      isSelected(session) && showUnifiedReview(session, { location: null, scrollTop: 0 }),
     hostReady: editorHostReady,
     filePresenter,
     previewDocument: (tab) => createPreviewDocument(() => editorContexts.forTab(tab)),
@@ -1670,9 +1709,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
                     activeTabFor(session) !== tab
                   )
                     return;
-                  const file = reviews
-                    .board(session)
-                    .files.find((file) => samePath(file.summary().path, path));
+                  const file = reviewFileView(session, path);
                   if (file !== undefined) reveal(file.summary(), line);
                 };
               }),
@@ -1719,6 +1756,24 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         keepFile(session, file.path);
         return true;
       },
+      setOrder: (session, order) => {
+        if (order !== "files") reviews.showReadyChapters(session);
+        session.feature("review").publish("setOrder", { order });
+        return true;
+      },
+      keepChapter: (session, id) => {
+        const paths =
+          reviews
+            .board(session)
+            .chapters.find((group) => group.id === id)
+            ?.files.filter((file) => file.pending())
+            .map((file) => file.summary().path) ?? [];
+        if (paths.length === 0) return false;
+        keepFiles(session, paths);
+        return true;
+      },
+      showChapter: reviews.showChapter,
+      noteScroll: reviews.noteScroll,
       revertFile: (session, path) => {
         const file = pendingReviewFile(session, path);
         if (file === null) {

@@ -50,6 +50,25 @@ public sealed class SessionChangeTrackerTests {
 	}
 
 	[Fact]
+	public void TurnChanges_ListInGitDiffOrder_WhateverOrderFilesWereTouchedOrKept() {
+		var fileSystem = new InMemoryFileSystem();
+		var tracker = new SessionChangeTracker(fileSystem, NoopFileActivitySink.Instance, "/w", _ => true);
+		void Touch(string path) {
+			tracker.Observe(Edit(HookEventKind.PreToolUse, path));
+			fileSystem.WriteAllText(path, "new\n");
+			tracker.Observe(Edit(HookEventKind.PostToolUse, path));
+		}
+
+		foreach (string path in new[] { "/w/src/b.cs", "/a/plan.md", "/w/kept.cs", "/w/src/a/x.cs", "/w/src/B.cs" }) Touch(path);
+		tracker.KeepFiles(["/w/kept.cs"]);
+		foreach (string path in new[] { "/w/src/a.b/x.cs", "/w/src/a.cs" }) Touch(path);
+
+		Assert.Equal(
+			["/w/kept.cs", "/w/src/B.cs", "/w/src/a.b/x.cs", "/w/src/a.cs", "/w/src/a/x.cs", "/w/src/b.cs", "/a/plan.md"],
+			tracker.TurnChanges().Select(change => change.Path));
+	}
+
+	[Fact]
 	public void Observe_IgnoredPath_IsNeverTrackedAndTrackedPathsSkipTheQuery() {
 		var fileSystem = new InMemoryFileSystem();
 		var queries = new List<string[]>();
@@ -741,7 +760,7 @@ public sealed class SessionChangeTrackerTests {
 		fileSystem.WriteAllText("/w/a.txt", "A\nb\nC\n"); // two hunks (lines 1 and 3)
 		tracker.RecordChange("/w/a.txt");
 
-		tracker.KeepFile("/w/a.txt");
+		tracker.KeepFiles(["/w/a.txt"]);
 
 		Assert.Empty(tracker.TurnChanges());
 		Assert.False(tracker.CanUndoKeep);
@@ -751,7 +770,7 @@ public sealed class SessionChangeTrackerTests {
 	[Fact]
 	public void KeepFile_Untracked_NoOp() {
 		var tracker = Tracker(new InMemoryFileSystem());
-		tracker.KeepFile("/w/never.txt"); // never recorded — must not throw or invent a change
+		tracker.KeepFiles(["/w/never.txt"]); // never recorded — must not throw or invent a change
 		Assert.Empty(tracker.TurnChanges());
 	}
 
@@ -939,7 +958,7 @@ public sealed class SessionChangeTrackerTests {
 		Assert.Equal(existedAtRef, pending.BaselineExists);
 		Assert.Equal(existsOnDisk, pending.CurrentExists);
 
-		tracker.KeepFile("/w/empty.txt");
+		tracker.KeepFiles(["/w/empty.txt"]);
 		Assert.Equal(existsOnDisk, tracker.GetTurn("/w/empty.txt")!.BaselineExists);
 		Assert.True(tracker.UndoLastKeep().Acted);
 		Assert.Equal(existedAtRef, tracker.GetTurn("/w/empty.txt")!.BaselineExists);

@@ -9,119 +9,93 @@ clients, builds, or wire-protocol versions unless the user explicitly requests i
 in lockstep and delete the superseded path. Never add capability negotiation, version gates, legacy
 adapters, fallback branches, or tests whose only purpose is supporting an older client.
 
+## Commands
+
+.NET 10 and Node 22. Web commands run from `src/web` through Corepack (`cd src/web`, never `pnpm -C`).
+
+| Task | Command |
+|---|---|
+| Web setup | `corepack pnpm install` |
+| Web typecheck + lint | `corepack pnpm run verify` |
+| Web unit tests | `corepack pnpm run test`, one file: `corepack pnpm exec vitest run <path>` |
+| Web format | `corepack pnpm run lint:fix` |
+| Host build | `dotnet build src/Weavie.Headless` |
+| .NET tests | `dotnet test tests/Weavie.Core.Tests --filter "FullyQualifiedName~<Class>"` (one project per area under `tests/`) |
+| .NET format | `python3 .github/scripts/format-dotnet.py`, from the repo root |
+| One e2e spec | `corepack pnpm exec playwright test --project=headless e2e/functional/<spec>.spec.ts` |
+
+- **End-to-end tests are slow: run only the specs that cover your change.** The suite is 160+ specs on one
+  worker. CI runs all of it, sharded, on Linux for every PR, and on the other platforms for a stable
+  release; never run the full suite locally.
+- **e2e serves built output.** After any web change run `corepack pnpm run build` and then
+  `dotnet build src/Weavie.Headless`, or the spec runs against the old page. A fresh worktree also needs
+  `dotnet build tools/Weavie.FakeClaude` and `dotnet build tools/Weavie.FakeAcp`.
+- **Read a gate's exit code.** A check piped through `tail` or `head` always passes.
+- The macOS and Windows hosts build only on their own OS; CI covers them.
+
 ## Concepts
 
-High-level architecture concepts. Each line is the whole idea; follow the link for detail and
-load it only when you need it.
+One sentence per concept. Read the linked doc before working in that area.
 
-- **Claude-facing capability registry** — Weavie embeds Claude Code and exposes its own
-  capabilities back to it over the IDE-MCP server, so the user can drive Weavie by talking to
-  Claude. Capabilities are *registered* in Core and surfaced as MCP tools: **settings**, **commands**
-  (named actions), and **prompts** (bundled instructions an agent starts via `runPrompt`). See
-  [docs/concepts/mcp-registry.md](docs/concepts/mcp-registry.md).
-- **Settings ownership** — a setting belongs to whoever reads it: the device showing the page (fonts, theme,
-  editor options), the machine running the session, or a repo on it. Device settings live at the device's
-  home, the host that serves its page, and an agent's settings tools send them there from any session. See
-  [docs/specs/settings-ownership.md](docs/specs/settings-ownership.md).
-- **Hook bridge** — the spawned `claude` runs a standalone relay binary (`Weavie.HookRelay`, co-located with the host
-  by the build) as its hooks — PermissionRequest (the permission gate, fires only when a tool would prompt)
-  plus PreToolUse/PostToolUse (the change-tracking feed) — via a per-instance `--settings` file. The relay forwards
-  each tool call over a current-user-only named pipe (no token) to the in-process `HookBridgeServer`,
-  which records every mutating tool call and returns an allow/deny/pass-through
-  decision — letting Weavie observe + gate tools without `--dangerously-skip-permissions`. See
-  [docs/concepts/hook-bridge.md](docs/concepts/hook-bridge.md).
-- **Host core** — every platform host (Win/Mac/Linux/Headless) is a thin shell over one shared
-  `HostCore` (`Weavie.Hosting`) that owns the Core graph, the web-message dispatch, and the session
-  set; each shell supplies only its native bits through `IHostPlatform` (bridge, UI-thread marshal, PTY
-  launcher, optional window/hotkeys/dialogs). **Add host-facing features to the core, not per-OS** — a
-  new web message, push, or session behavior goes in `HostCore` so all four hosts get it at once. See
-  [docs/specs/host-core-unification.md](docs/specs/host-core-unification.md).
-- **Session-owned message bus** — every loaded session owns an exact `(slot, incarnation)` endpoint
-  on both sides of the bridge. Domain messages route to that owner by construction; client selection
-  only chooses what to render and never gates state mutation. See
-  [docs/concepts/session-message-bus.md](docs/concepts/session-message-bus.md).
-- **Operation severity** — every message handler declares what its deadline means: droppable, action failed, session
-  critical (a persistent Reload that carries unsaved edits across), or no deadline. A timeout ends one operation, never
-  its session or worker; only unresponsive ingress restarts a worker. See
-  [docs/specs/message-operation-supervision.md](docs/specs/message-operation-supervision.md).
-- **Session file activity** — each loaded session orders completed buffer saves, known file changes/deletions,
-  and watcher invalidations through one drainable stream. Facts describe boundaries, never who caused a change;
-  review, corrections, spellcheck, and persistence remain separate domain concerns. See
-  [docs/concepts/session-file-activity.md](docs/concepts/session-file-activity.md).
-- **Multi-repo workspaces** — a workspace is the window: it has a home folder and holds sessions from any
-  number of repos. Every session is one worktree of one `Repo`, which owns what a git or repo-settings question
-  is asked of (worktrees, setup command, test profile, auto-config, suggestions, corrections); the host has no
-  root to ask git about. See [docs/specs/multi-repo-workspaces.md](docs/specs/multi-repo-workspaces.md).
-- **Contextual suggestions** — a Core-owned surface for dismissible nudge cards that teach users what
-  Weavie can do. Declared once (`SuggestionDefinition`/`CoreSuggestions`), evaluated per repo by
-  `SuggestionService` (with a bounded, fail-open manifest probe off the hot path), and rendered as cards;
-  acting on one runs a command (never spends model tokens until the user clicks). First instance: the
-  `workspace.setup` nudge — have Claude configure the repo's worktree setup command + test profile. See
-  [docs/concepts/suggestions.md](docs/concepts/suggestions.md).
-- **Built-in workspace auto-config** — when a repo joins a workspace with its setup settings unset, Weavie
-  detects the language from a curated, hardcoded catalog (TS/C#/Go/Python/Rust) and writes
-  `worktree.setupCommand` + `test.profile` itself — deterministic, zero tokens, instant. The Claude
-  setup flow is demoted to the override / unsupported-language fallback. Supersedes the "no bundled
-  presets" stance. See [docs/concepts/workspace-autoconfig.md](docs/concepts/workspace-autoconfig.md).
-- **Typed ad-hoc inference** — isolated typed queries owned by the session worktree and routed through the live
-  configured inference provider/profile. Terminal Claude answers via `claude --print`; any ACP agent
-  answers via one transient process and one throwaway session, starved of tools by advertising only typed boolean
-  configuration and refusing every agent request. Model/effort values remain provider-native and explicit; Weavie never guesses from
-  cost semantics. Strict typed JSON, one attempt, feature-owned failure handling. First consumer:
-  convention-aware branch naming, which leaves the field blank for manual input when inference fails. See
-  [docs/concepts/ad-hoc-inference.md](docs/concepts/ad-hoc-inference.md).
-- **Decision providers** — one choice question over evidence answered with a probability per label by the
-  live `inference.decisionProvider`: the agent, OpenAI Decisions, or TypeSafe Jev, the vendors over keys held in the
-  host-supplied credential store and connected with Connect Service…. Workflow decisions and the new-session workflow suggestion consume it. See
-  [docs/specs/inference-providers.md](docs/specs/inference-providers.md).
-- **Agent consultation** — any embedded agent can consult another configured agent by name ("check with
-  Astra") through the registry tools `listAgents`/`consultAgent`: a Core-owned model catalog (refreshed at
-  startup, on provider changes, and from live sessions — never on a timer) resolves the name, and one transient,
-  read-only ACP turn with no Weavie MCP answers it. See [docs/specs/agent-consultation.md](docs/specs/agent-consultation.md).
-- **Session messaging** — agents list, read, and message the other sessions on their host through registry tools
-  (`listSessions`/`readSession`/`messageSession`), bound to the calling session by construction. Reads come from each
-  provider's own saved conversation (ACP journal, Claude `.jsonl`); a message is a prompt, headed with its sender,
-  queued into a loaded ACP session. A `/btw` side conversation is a session there too, with its own id.
-  Terminal Claude can be read but not messaged. See
-  [docs/specs/session-messaging.md](docs/specs/session-messaging.md).
-- **Native ACP agents** — the native pane is one provider-neutral ACP client; registry distributions and custom
-  commands launch external ACP agents directly, with no private provider protocol inside Weavie. See
-  [docs/concepts/native-acp-agents.md](docs/concepts/native-acp-agents.md).
-- **ACP conversations** — each ACP session is an owned `AcpConversation` incarnation (endpoint, lifetime,
-  output port); replacing one retires the object, so late work can't reach its successor and no
-  conversation code takes a generation or session id. `/clear` and Rewind replace it on the running process
-  when the agent can close sessions. See
-  [docs/concepts/acp-conversations.md](docs/concepts/acp-conversations.md).
-- **Background work** — native ACP subagents run as owned read-only `AcpConversation`s adopted from their
-  parent's announcement, and AIR async tasks join the root conversation's background work; the pane renders
-  a collapsed roster of subagents and tasks with Stop, plus workflow cards, and actions that would end running work confirm first. See
-  [docs/specs/background-work.md](docs/specs/background-work.md).
-- **Agent blocks** — an ACP agent shows charts and tables in its pane through `showBlock`/`updateBlock`; Weavie
-  draws them (ECharts, theme-driven) and keeps only each block's latest state. The tool returns a random token,
-  and the conversation that sees it on its own tool row claims that row, so no provider id or ordering is needed.
-  Selecting chart ranges, table cells, image regions, or reply text attaches them to the next prompt. See
-  [docs/specs/acp-rich-content/design.md](docs/specs/acp-rich-content/design.md).
-- **Card tabs** — blocks an agent names a `dashboard` on share one journaled card; that card, a `/btw`, or a lone
-  block opens in an editor tab showing the same live content at editor width. The strip above the composer lists
-  expanded cards; ✕ collapses a card. See
-  [docs/specs/card-tabs/design.md](docs/specs/card-tabs/design.md).
-- **Learn from corrections** — Weavie uniquely sees the user's *edit over the agent's output*, invisible to
-  the model's transcript. Each correction is captured as a discrete event **at the moment the user acts** —
-  an editor save that lands over an agent hunk, or a review-UI revert — gated to the lines the agent wrote
-  (never by scanning the tree). It rings those per repo and the palette command `Learn From My
-  Corrections` (`weavie.learn.fromCorrections`) prefills the corpus into the invoking session's agent to
-  propose `AGENTS.md` rules — Weavie stores the signal, Claude does the reasoning (no classifier in Core). A
-  contextual-suggestion card nudges once enough accumulate. See
-  [docs/specs/learn-from-corrections.md](docs/specs/learn-from-corrections.md).
-- **Workflows** — user-defined, agent-authored YAML processes (a tree of stages that run a prompt or skill or hold
-  stages, optionally repeated per entry of a list, typed outputs, `if`/`then` decisions answered by a model or the user) that a session runs, started from the new-session composer
-  or by an agent with the prompt it reads as `{{run.prompt}}`; Weavie owns the run and the agent does each stage. A
-  stage can run on a role (`planner`) the user fills with a model per provider, so workflows name no model. The engine is the standalone `Weavie.Workflows` project; Core holds only adapters. See
-  [docs/specs/workflows.md](docs/specs/workflows.md).
-- **Design system** — chrome type roles sized by `interface.font.size`, content and prose roles that follow the editor font, and
-  layered primitives (row, button, field, section label, key hint, icon box, square card, `ModalShell`) that make
-  alignment and height automatic; a Biome plugin rejects raw typography. See
-  [docs/concepts/design-system.md](docs/concepts/design-system.md).
+- **Capability registry** — Weavie exposes settings, commands and prompts to its embedded agent as MCP tools,
+  registered once in Core. [docs/concepts/mcp-registry.md](docs/concepts/mcp-registry.md)
+- **Settings ownership** — a setting belongs to whoever reads it: the device showing the page, the machine
+  running the session, or a repo. [docs/specs/settings-ownership.md](docs/specs/settings-ownership.md)
+- **Hook bridge** — the spawned `claude` runs a relay binary as its hooks, so Weavie observes every
+  tool call and gates the ones that would prompt, without skipping permissions. [docs/concepts/hook-bridge.md](docs/concepts/hook-bridge.md)
+- **Host core** — every platform host is a thin shell over one shared `HostCore`; **add host-facing features
+  to the core, not per OS**. [docs/specs/host-core-unification.md](docs/specs/host-core-unification.md)
+- **Session-owned message bus** — every loaded session owns an exact endpoint on both sides of the bridge;
+  selection chooses what to render and never routes or gates a mutation.
+  [docs/concepts/session-message-bus.md](docs/concepts/session-message-bus.md)
+- **Operation severity** — every message handler declares what its deadline means; a timeout ends one
+  operation, never its session. [docs/specs/message-operation-supervision.md](docs/specs/message-operation-supervision.md)
+- **Session file activity** — each session orders saves, file changes and watcher invalidations through one
+  drainable stream of facts. [docs/concepts/session-file-activity.md](docs/concepts/session-file-activity.md)
+- **Multi-repo workspaces** — a workspace holds sessions from any number of repos; git and repo-settings
+  questions are asked of a session's `Repo`, never of the host.
+  [docs/specs/multi-repo-workspaces.md](docs/specs/multi-repo-workspaces.md)
+- **Contextual suggestions** — dismissible nudge cards declared once in Core; acting on one runs a command.
+  [docs/concepts/suggestions.md](docs/concepts/suggestions.md)
+- **Workspace auto-config** — a repo joining a workspace gets its setup command and test profile from a
+  hardcoded language catalog, with no model call. [docs/concepts/workspace-autoconfig.md](docs/concepts/workspace-autoconfig.md)
+- **Typed ad-hoc inference** — isolated one-shot typed queries answered by the session's configured provider,
+  strict JSON, one attempt. [docs/concepts/ad-hoc-inference.md](docs/concepts/ad-hoc-inference.md)
+- **Decision providers** — one choice question over evidence, answered with a probability per label by the
+  configured decision provider. [docs/specs/inference-providers.md](docs/specs/inference-providers.md)
+- **Agent consultation** — an agent consults another configured agent by name through
+  `listAgents`/`consultAgent`. [docs/specs/agent-consultation.md](docs/specs/agent-consultation.md)
+- **Session messaging** — agents list, read and message the other sessions on their host through registry
+  tools. [docs/specs/session-messaging.md](docs/specs/session-messaging.md)
+- **Native ACP agents** — the native pane is one provider-neutral ACP client, with no private provider
+  protocol inside Weavie. [docs/concepts/native-acp-agents.md](docs/concepts/native-acp-agents.md)
+- **ACP conversations** — each ACP session is an owned `AcpConversation`; replacing one retires the object, so
+  no conversation code takes a generation or session id.
+  [docs/concepts/acp-conversations.md](docs/concepts/acp-conversations.md)
+- **Background work** — subagents run as owned read-only conversations and async tasks join their root
+  conversation's background work, both shown in a roster with Stop. [docs/specs/background-work.md](docs/specs/background-work.md)
+- **Armed scripts** — an agent arms a shell script that Weavie runs with no model, calling Weavie through the `weavie`
+  CLI and waking the agent only when needed, or arms a saved entry of the personal or repository script library by
+  name; the engine is the standalone `Weavie.Scripts` project.
+  [docs/concepts/armed-scripts.md](docs/concepts/armed-scripts.md)
+- **Agent blocks** — an agent shows charts and tables in its pane through `showBlock`/`updateBlock`.
+  [docs/specs/acp-rich-content/design.md](docs/specs/acp-rich-content/design.md)
+- **Findings** — an agent pins what it learns through `pinFinding`; a turn's findings read as one card, one at a time.
+  [docs/specs/findings.md](docs/specs/findings.md)
+- **Code walkthroughs** — an agent publishes a guided read of whole functions, drawn in an editor tab.
+  [docs/specs/code-walkthroughs/design.md](docs/specs/code-walkthroughs/design.md)
+- **Card tabs** — blocks sharing a `dashboard` form one card that opens in an editor tab.
+  [docs/specs/card-tabs/design.md](docs/specs/card-tabs/design.md)
+- **Review chapters** — a review of a pull request or a diff can be read as named chapters, bottom-up: one model
+  call on the session's own agent makes the plan, which is saved and never reshuffled.
+  [docs/specs/review-chapters.md](docs/specs/review-chapters.md)
+- **Learn from corrections** — each user edit over agent output is captured when the user acts, gated to the
+  lines the agent wrote, and offered to the agent to propose rules.
+  [docs/specs/learn-from-corrections.md](docs/specs/learn-from-corrections.md)
+- **Workflows** — user-defined YAML processes of stages that a session runs; the engine is the standalone
+  `Weavie.Workflows` project. [docs/specs/workflows.md](docs/specs/workflows.md)
+- **Design system** — chrome type roles and layered primitives that make alignment and height automatic; the
+  rules are in [src/web/AGENTS.md](src/web/AGENTS.md).
 
 ## Keyboard-first navigation
 
@@ -173,23 +147,22 @@ delegates so it works for both PTY children and `System.Diagnostics.Process`. Tr
 
 ## Custom agents
 
-Four project agents live in `.claude/agents/` — prefer them over reinventing their job inline:
+Project agents live in `.claude/agents/` — prefer them over reinventing their job inline:
 
-- **`weavie-reviewer`** — reviews a change set for correctness and for the standards below.
-  **Invoke it on the result of any non-trivial change before treating the work as done**, and act on
-  what it finds. It reviews only your change set, never pre-existing issues (see above).
-- **`weavie-architect`** — designs a feature's implementation against Weavie's patterns (Core-first,
-  capabilities-as-commands, `ProcessSupervisor`) and returns a blueprint. Use it before building
-  anything with real architectural surface.
+- **`weavie-reviewer`** — reviews a change set for correctness and for the standards below. **A change
+  that alters logic or behaviour, or is more than a few lines of simple edits, is reviewed once before
+  the work is done**, whatever kind of file it touches: by a running workflow's review stage, or by this
+  agent when no workflow is running — never both. A small mechanical edit with no change in logic or
+  behaviour needs no review.
+- **`weavie-architect`** — designs a feature's implementation against Weavie's patterns and returns a
+  blueprint. Use it before building anything with real architectural surface.
 - **`weavie-tester`** — proves a change works by running the real app, exercising the scenarios a PR
-  should cover, and recording a video that **shows the feature in action** as evidence. **When
-  running in a remote (sandbox) environment, invoke it to validate any change before treating the work
-  as done** — there it can build the host and drive the full stack; locally it's optional. **Always
-  transcode each recorded `.webm` to Linux-friendly H.264 MP4** with `ffmpeg -i <clip>.webm -c:v
-  libx264 -crf 20 -preset medium -pix_fmt yuv420p -movflags +faststart -c:a aac -b:a 128k
-  <clip>.mp4`. Relay each `.mp4` as a **repo-relative path** (e.g.
-  `src/web/e2e/.recordings/<clip>.mp4`, not an absolute `/home/...` path) so Weavie renders it as a
-  clickable, viewable link — one path per line with a one-line label of what it shows.
+  should cover, and recording a video that **shows the feature in action**. **Invoke it for a new
+  feature or a change that meaningfully alters what a user sees or does**; a typo, a small fix, a
+  refactor, docs or CI configuration gets no video. Relay each `.mp4` path it reports as it gives it,
+  one per line with its label.
+- **`weavie-behavior-auditor`** — scans a range of landed commits for cost-pathological approaches and
+  cross-session misroutes that per-change review misses.
 - **`product-strategist`** — proposes features that fit the product thesis. Use it when deciding
   *what* to build, not *how*.
 
@@ -204,35 +177,7 @@ run the full functional suite on `headless`, only the transport-sensitive delta 
 
 ## Code standards
 
-- **Type comes from roles, never from values.** Chrome has two sizes, `interface.font.size` (13px by default)
-  and a badge role 1px smaller (key hints, counts, session names): `font: var(--font-chrome-body | -body-wrap | -badge | -mono |
-  -display)`, with `-hero` and `-lead` for landing surfaces only. Content (editor, terminal,
-  transcript, composer text) uses `var(--font-content)`, small content text `--font-content-secondary-size`,
-  and rendered documents `var(--font-prose)`; only these follow the editor font. Controls, dialog inputs and
-  the labels around content are chrome. Emphasis is the same role plus
-  `--font-weight-emphasis` (`--font-weight-mono-bold` in the mono face), never a second `font-family`. Raw
-  `font`, `font-size`, `font-weight` and `line-height`, and `--font-*` declarations outside `styles.css`, fail
-  `biome check`. `em` font sizes live only in prose (`*.prose.css`, `SOURCE_STYLES`); new chrome geometry is
-  px, with `em` only where it should scale with the content font. See
-  [docs/concepts/design-system.md](docs/concepts/design-system.md).
-- **Build chrome from the primitives.** Lists and menus use `.ui-row` (a row that names a thing and reports on
-  it: `.ui-row-name` over `.ui-row-note`), buttons `.ui-button`, inputs `.ui-field`, textareas `.ui-draft`,
-  section headings `.ui-section-label` (the only uppercase style), key hints `.ui-kbd`, icons `.ui-icon`;
-  editor-font-sized surfaces take the `-content` variant. Dialogs are `ModalShell` (its `title` and `actions`) with
-  `PromptButton`s; a titled panel is a `.ui-card` with a `.ui-card-tag`, and any other modal surface sits on
-  `.ui-scrim` with `--shadow-modal`. Related buttons join in a `.ui-button-group`, with at most one `-primary`
-  and one `-danger` action per group. Add the primitive beside the feature class; never restyle a button, row
-  or field from scratch, never set a font on a control, and never set a `border-radius` on a card or the
-  controls inside one.
-- **Alignment and height by construction.** Text beside text aligns on the baseline; an icon or control
-  beside text sits in a box one line tall (`.ui-icon`). Rows and controls take their height from the row and
-  control tokens — never from `em` padding, a literal height, or `align-items: center` over mixed sizes.
-  Touch sizes set the primitives' variables (`--row-pad`, `--control-h`, `--icon-button-size`,
-  `--pane-head-h`), not `min-height`.
-- **UI text is a title and control labels.** Any other line needs a reason: a warning, an input format, a
-  limitation, a keyboard hint. No description by default — rename the options instead (data-supplied
-  descriptions are exempt). No heading that restates its container. A tooltip is the command name plus its
-  shortcut. No "you can", no "please", no trailing period on labels.
+Web UI has its own rules: read [src/web/AGENTS.md](src/web/AGENTS.md) before editing under `src/web`.
 
 - **Do the proper fix, not the smallest fix — and never stage a hack first.** Optimize for the simplest
   correct architecture, not the fewest changed lines. When a defect exposes a broken ownership boundary,
@@ -277,13 +222,8 @@ run the full functional suite on `headless`, only the transport-sensitive delta 
   carve-outs: `CancellationToken` and `Caller*`). Use overloads or the test factory.
 - **Enforce, don't suppress.** Strict enforcement is the default; never silence an analyzer or
   warning to make a problem disappear. Ask before any build-config, enforcement, or philosophy call.
-- **Per-frame and per-keystroke code runs `pnpm e2e:perf` before pushing.** A change under `src/web/src/editor`,
-  or to anything running per scroll frame or keystroke, must pass the render budgets
-  (`e2e/functional/editor-render-budget.spec.ts`): forced-layout reads, content-widget churn and stylesheet
-  changes, counted per keystroke and per file scrolled into view.
-- **Run the formatter before calling a change done.** Web/TS: `biome check --write` (Biome,
-  `lineWidth: 100`); .NET: `dotnet format`. Both are CI gates — hand-fixing wrap after the fact, or a
-  red check, means it wasn't run.
+- **Run the formatter before calling a change done.** Both formatters in [Commands](#commands) are CI
+  gates — hand-fixing wrap after the fact, or a red check, means it wasn't run.
 
 ## File size & single responsibility
 

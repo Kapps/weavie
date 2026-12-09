@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Weavie.Core.Agents;
 using Weavie.Core.Json;
 using Weavie.Core.Sessions;
 
@@ -55,7 +56,8 @@ public sealed partial class McpServer {
 				writer.WriteString("role", JsonNamingPolicy.CamelCase.ConvertName(entry.Role.ToString()));
 				writer.WriteString("text", entry.Text);
 				if (entry.Status is { } status) writer.WriteString("status", status);
-				if (entry.From is { } from) writer.WriteString("from", from);
+				if (entry.Origin is AgentTurnOrigin.Session from) writer.WriteString("from", from.Id);
+				if (entry.Origin is AgentTurnOrigin.Script script) writer.WriteString("script", script.Label);
 				writer.WriteEndObject();
 			}
 			writer.WriteEndArray();

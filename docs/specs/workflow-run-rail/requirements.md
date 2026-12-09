@@ -128,7 +128,7 @@ user message in main during it, a reused conversation split across two visits, a
 | working | blue outline |
 | waiting on the user | amber outline |
 | paused | red outline |
-| finished and open | grey outline with a 2px left bar |
+| finished and open | green outline (the rail's done colour) with a 2px left bar |
 
 - R5.7 Nothing in a frame is indented. Rows of a frame keep their own colours.
 - R5.8 A group, a task list, or a task that holds stages is a label over its steps: a ring, its id, its marks and

@@ -20,11 +20,15 @@ internal sealed partial class AcpConversation {
 
 	internal AcpConversation CreateSubagent(AcpConversationSpec spec) => _port.CreateSubagent(spec, _binding);
 
+	internal AcpDelegatedUsage DelegatedUsage(string activity) => new(_turnUsage with { Activity = activity }, Definition.Id, _binding.Tools);
+	private AcpDelegatedUsage? _subagentUsage;
 	internal void RaiseBackground() => _port.BackgroundChanged();
 
 	/// <summary>Takes over the announced subagent session on its parent's process and starts its single read-only turn.</summary>
 	internal void Adopt(AcpConversation announcer, string name, long startedAtMs) {
 		var opening = (AdoptedOpening)_spec.Opening;
+		_turnUsage = announcer._turnUsage;
+		_subagentUsage = announcer.DelegatedUsage("Subagent");
 		_endpoint.Set(announcer._endpoint.Value.OpenChild(opening.SessionId, HandleNotification, RegisterClientRequest, FailRuntime));
 		lock (_gate) {
 			_ready = true;
@@ -64,6 +68,7 @@ internal sealed partial class AcpConversation {
 				tools = TerminalizeActiveToolsLocked(state == "failed" ? "failed" : "cancelled");
 			}
 			if (!running || !Live) return;
+			_subagentUsage?.Observe(null, true);
 			SettleInteractions();
 			_terminals.Close();
 			ObserveTerminalizedTools(tools);
@@ -81,10 +86,11 @@ internal sealed partial class AcpConversation {
 	}
 
 	private void HandleBackgroundUpdate(string kind, JsonElement update) {
+		if (kind != "async_task_progress") _usagePrompt.ObserveBackground(kind, update);
 		switch (kind) {
 			case "subagent_spawned": Background.Spawn(this, update); break;
 			case "subagent_state_update": Background.Finish(update); break;
-			case "async_task_spawned": Background.SpawnTask(update); break;
+			case "async_task_spawned": Background.SpawnTask(this, update); break;
 			case "async_task_progress": Background.ProgressTask(update); break;
 			default: Background.UpdateTaskState(update); break;
 		}

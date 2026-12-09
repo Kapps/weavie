@@ -22,6 +22,7 @@ using Weavie.Core.Revise;
 using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
 using Weavie.Core.Theming;
+using Weavie.Core.Usage;
 using Weavie.Core.Workflows;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting.Agents;
@@ -110,7 +111,8 @@ public sealed partial class HostSession : IAsyncDisposable {
 		_consultation = services.AgentConsultation;
 		_fileSystem = fileSystem;
 		_settings = settings;
-		Background = new SessionTaskScope(Tagged("[session]"));
+		ModelUsage = services.AcpSessions.AttachUsage(SlotId, workspaceRoot, services.Time, agentProvider.Info.Capabilities.HasFlag(AgentProviderCapabilities.StructuredPane), owner.PreviouslyActive);
+		Background = new SessionTaskScope(Tagged("[session]"), ModelUsage);
 		State = new SessionState(Bus);
 		WorkspaceRoot = workspaceRoot;
 		Repo = paths.Repo;
@@ -194,6 +196,8 @@ public sealed partial class HostSession : IAsyncDisposable {
 
 		// Agent integration: start the provider-specific loopback server, render openDiff to Monaco, and expose
 		// the standard registry tools to the embedded model.
+		Bus.BindModelAccount(ModelUsage);
+		ModelUsage.Failed += NotifyUsageFailure;
 		Status = new SessionStatusMachine();
 		Activity = new SessionActivityTracker(Status);
 		// Appends the user's corrections (editor saves over an agent hunk, and review-UI reverts) into the
@@ -228,12 +232,17 @@ public sealed partial class HostSession : IAsyncDisposable {
 		var scriptLibrary = new ScriptLibrary(DiskScriptLibraryFiles.Instance, WeaviePaths.ScriptsDir, WeaviePaths.RepositoryScriptsDir(workspaceRoot));
 		_workflowRelease = CreateWorkflowRelease();
 		Workflow = CreateWorkflowRunner(fileSystem, settings, services.Workflow, agentProvider.Info, workspaceRoot);
+		void ObserveRun() { if (Workflow.Current is { } run) ModelUsage.Observe(run); }
+		ObserveRun();
+		Workflow.Changed += ObserveRun;
+		ModelUsage.Changed += PublishUsage;
 		var registry = Registry = new CapabilityRegistryHost(
 			AgentSessionCredential.Create(),
 			agentDiffPresenter,
 			[workspaceRoot],
 			"weavie",
 			new McpCapabilities {
+				ModelAccount = ModelUsage,
 				ExposeIdeTools = exposeRegistryIdeTools,
 				SettingsWorkspaceRoot = Repo.Root,
 				SettingsTools = services.SettingsTools,
@@ -320,7 +329,12 @@ public sealed partial class HostSession : IAsyncDisposable {
 	/// <summary>This session's view of the other sessions on the host.</summary>
 	internal ISessionPeers Peers { get; }
 
+	private void NotifyUsageFailure(string error) => Notify("error", error);
+	private void PublishUsage(long revision) => Bus.Feature("agent").Publish("spend", WireJson.Default.Int64, revision);
+
+	internal SessionUsageAccount ModelUsage { get; }
 	/// <summary>The session-owned message bus.</summary>
+
 	internal SessionMessageBus Bus => _endpoint.Bus;
 
 	/// <summary>Starts this session's structured runtime and advertises its bus after its exact address enters

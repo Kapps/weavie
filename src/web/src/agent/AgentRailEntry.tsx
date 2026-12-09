@@ -1,4 +1,4 @@
-import { batch, createSignal, type JSX, Show, useContext } from "solid-js";
+import { batch, createSignal, For, type JSX, Show, useContext } from "solid-js";
 import type { AgentWorkflowRunRow, ClientSession } from "../bridge";
 import { DisclosureIcon, RowDisclosure } from "./AgentDisclosure";
 import { AgentMarkdown } from "./AgentMarkdown";
@@ -6,8 +6,11 @@ import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { headline } from "./AgentWorkflowRailSteps";
 import { AgentRowContext } from "./agent-row-context";
 import { liveNow } from "./live-clock";
+import { inspectUsage, tokenLabel } from "./model-usage";
 import { agentPaneModel } from "./pane-store";
 import { formatElapsed } from "./turn-progress";
+import { UsageDetail, UsageRow } from "./UsageDetail";
+import { createUsagePreview } from "./UsagePreview";
 
 const runStates: Record<AgentWorkflowRunRow["state"], string> = {
   running: "running",
@@ -76,11 +79,30 @@ export function AgentStageEntry(props: {
   pinned: boolean;
 }): JSX.Element {
   const visit = () => props.entry.workflowVisit!;
+  const preview = createUsagePreview(() =>
+    [props.session.address.incarnation, visit().run, visit().id].join("/"),
+  );
+  const inspection = inspectUsage(
+    () => props.session,
+    preview.visible,
+    () => ({ run: visit().run, visit: visit().id }),
+  );
+  const timing = () => inspection.detail()?.timing;
+  const durations = () => {
+    const times = new Map<string, number>();
+    for (const period of timing()?.periods ?? [])
+      times.set(
+        period.kind,
+        (times.get(period.kind) ?? 0) + Math.max(0, (period.end ?? now()) - period.start),
+      );
+    return [...times.entries()];
+  };
   const row = useContext(AgentRowContext);
   const fold = () => props.entry.railFold;
   const heads = () => props.entry.railFrame?.head === props.entry.id;
   // A fold keeps the row the reader clicked where they clicked it. Read first: the pinned head goes with the scroll.
   const toggle = () => {
+    preview.close();
     const key = fold()!;
     const open = props.entry.railState === "folded";
     const model = agentPaneModel(props.session);
@@ -90,7 +112,7 @@ export function AgentStageEntry(props: {
     });
   };
   const live = () => visit().endedAtMs === null && visit().state !== "skipped";
-  const now = liveNow(live);
+  const now = liveNow(() => live() || timing()?.visit.ended === null);
   const name = () =>
     props.entry.railDecision
       ? "decision"
@@ -138,9 +160,6 @@ export function AgentStageEntry(props: {
           </span>
         )}
       </Show>
-      <Show when={time()}>
-        {(text) => <span class="ui-row-note agent-rail-time">{text()}</span>}
-      </Show>
     </>
   );
   const box = () => (
@@ -153,9 +172,6 @@ export function AgentStageEntry(props: {
           <span class="ui-row-note agent-rail-outcome">{description()}</span>
         </Show>
         <span class="ui-row-note agent-rail-mark">{marks()}</span>
-        <Show when={time()}>
-          {(text) => <span class="ui-row-note agent-rail-time">{text()}</span>}
-        </Show>
       </span>
       <Show when={props.entry.railState !== "live" && description()}>
         {(text) => <span class="agent-rail-outcome agent-rail-box-title">{text()}</span>}
@@ -163,16 +179,28 @@ export function AgentStageEntry(props: {
     </>
   );
   const head = (classes: string, content: () => JSX.Element) => (
-    <Show when={fold() !== undefined} fallback={<div class={classes}>{content()}</div>}>
-      <button
-        type="button"
-        class={classes}
-        aria-expanded={props.entry.railState === "opened"}
-        onClick={toggle}
-      >
-        {content()}
-      </button>
-    </Show>
+    <div class="agent-stage-controls">
+      <Show when={fold() !== undefined} fallback={<div class={classes}>{content()}</div>}>
+        <button
+          type="button"
+          class={classes}
+          aria-expanded={props.entry.railState === "opened"}
+          onClick={toggle}
+        >
+          {content()}
+        </button>
+      </Show>
+      <Show when={!props.entry.railDecision}>
+        <button
+          type="button"
+          class="ui-link-button agent-stage-duration"
+          aria-label={`Usage for ${name()}${time() ? `, ${time()} elapsed` : ""}`}
+          {...preview.bind}
+        >
+          {time() ?? "Usage"}
+        </button>
+      </Show>
+    </div>
   );
   return (
     <article
@@ -217,6 +245,47 @@ export function AgentStageEntry(props: {
           )}
         </Show>
       </Show>
+      {preview.render(() => (
+        <>
+          <UsageDetail
+            title={`${name()} · visit ${visit().pass} · usage estimate`}
+            summary={inspection.detail()?.summary ?? undefined}
+            status={inspection.detail() ? undefined : inspection.status()}
+          />
+          <Show when={(inspection.detail()?.turns.length ?? 0) > 1}>
+            <For each={inspection.detail()?.turns}>
+              {(turn) => (
+                <UsageRow
+                  title={`Turn ${turn.number}`}
+                  value={tokenLabel(turn.figures)}
+                  detail={[
+                    turn.provider,
+                    turn.model,
+                    turn.unscopedReading?.totalTokens != null &&
+                    Number.isSafeInteger(turn.unscopedReading.totalTokens)
+                      ? `Agent reading ${turn.unscopedReading.totalTokens.toLocaleString()} tokens · scope uncertain`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                />
+              )}
+            </For>
+          </Show>
+          <UsageRow
+            title="Elapsed"
+            value={formatElapsed(
+              (timing() ? (timing()!.visit.ended ?? now()) : (visit().endedAtMs ?? now())) -
+                visit().startedAtMs,
+            )}
+            detail={[timing()?.visit.entry, visit().reason].filter(Boolean).join(" · ")}
+          />
+          <For each={durations()}>
+            {([kind, duration]) => <UsageRow title={kind} value={formatElapsed(duration)} />}
+          </For>
+          <UsageRow title="Model time" value="Unavailable" />
+        </>
+      ))}
     </article>
   );
 }

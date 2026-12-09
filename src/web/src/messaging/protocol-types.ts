@@ -685,10 +685,10 @@ export interface ScriptCall {
 
 /** A connector call's tokens, cost (null when the agent reports none) and model. */
 export interface ScriptCallUsage {
-  inputTokens: number;
-  outputTokens: number;
-  cachedReadTokens: number;
-  cachedWriteTokens: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cachedReadTokens: number | null;
+  cachedWriteTokens: number | null;
   cost: { amount: number; currency: string } | null;
   model: string;
 }

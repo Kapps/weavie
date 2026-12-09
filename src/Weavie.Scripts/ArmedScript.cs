@@ -53,7 +53,7 @@ public sealed record ScriptCall(string Tool, string? CommandId, bool Ok, long Du
 /// <param name="CachedWriteTokens">Input tokens written to the cache.</param>
 /// <param name="Cost">The turn's cost, or null for an agent that reports none.</param>
 /// <param name="Model">The model the turn ran on.</param>
-public sealed record ScriptCallUsage(long InputTokens, long OutputTokens, long CachedReadTokens, long CachedWriteTokens, ScriptCost? Cost, string Model);
+public sealed record ScriptCallUsage(long? InputTokens, long? OutputTokens, long? CachedReadTokens, long? CachedWriteTokens, ScriptCost? Cost, string Model);
 
 /// <summary>A cost an agent reported.</summary>
 /// <param name="Amount">The amount.</param>

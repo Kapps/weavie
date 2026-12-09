@@ -68,7 +68,7 @@ public sealed partial class WorkflowRunner {
 		var stage = _definition!.Stage(run.Stage);
 		var live = WorkflowTransitions.Live(run);
 		bool turns = stage.Run is not null && (!stage.Repeats || live.IsEntryOf(stage.Id));
-		return new(this, run.Id, stage,
+		return new(this, run.Id, WorkflowTransitions.Leaf(run, stage.Id), stage,
 			turns && WorkflowTransitions.TurnConversation(run, _definition) is { } key ? Describe(run, key) : null);
 	}
 

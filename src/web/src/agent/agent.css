@@ -1353,6 +1353,7 @@ a:has(> .agent-path-dir) {
 }
 
 .agent-usage-tooltip {
+  box-sizing: border-box;
   font: var(--font-chrome-body);
   position: fixed;
   top: 0;
@@ -1367,7 +1368,8 @@ a:has(> .agent-path-dir) {
   color: var(--fg);
   background: color-mix(in srgb, var(--bar) 94%, var(--bg));
   box-shadow: 0 6px 20px color-mix(in srgb, var(--bg) 70%, transparent);
-  pointer-events: none;
+  overflow-y: auto;
+  max-height: calc(100dvh - 16px);
   white-space: normal;
 }
 

@@ -8,9 +8,6 @@ public static class AgentSettings {
 	/// <summary>The provider id new sessions default to; the New Session prompt both reads and updates it.</summary>
 	public const string DefaultProvider = "agent.defaultProvider";
 
-	/// <summary>Setting key for the role new sessions start on.</summary>
-	public const string DefaultRole = "agent.defaultRole";
-
 	/// <summary>How long (ms) to batch a structured pane's live messages into one bridge frame; 0 sends each inline.</summary>
 	public const string PaneCoalesceMs = "agent.paneCoalesceMs";
 

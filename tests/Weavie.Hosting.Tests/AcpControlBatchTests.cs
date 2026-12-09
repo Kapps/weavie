@@ -88,7 +88,7 @@ public sealed class AcpControlBatchTests {
 		fixture.Roles.Set("fake", new Dictionary<string, Weavie.Core.Workflows.WorkflowRoleAgent> {
 			["builder"] = new("fake", "beta", new Dictionary<string, string> { ["fast"] = "true" }),
 		});
-		fixture.Settings.Set(Weavie.Core.Configuration.AgentSettings.DefaultRole, System.Text.Json.JsonSerializer.SerializeToElement("builder"));
+		fixture.Roles.SetDefault("fake", "builder");
 
 		await fixture.StartAsync();
 

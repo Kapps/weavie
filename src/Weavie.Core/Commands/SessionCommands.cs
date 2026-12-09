@@ -127,7 +127,7 @@ public static class SessionCommands {
 				+ "'roles' maps a role the workflow asks for to { model, options } of the new session's provider, saved for every workspace as it starts. "
 				+ "'agentProviderId' is any provider advertised by the current host; "
 				+ "omitting it uses agent.defaultProvider. 'role' is a saved role of that provider (see listWorkflows' roles) whose model and "
-				+ "options the session starts on; omitting it uses agent.defaultRole. The interactive UI is the Sessions surface.",
+				+ "options the session starts on; omitting it uses that provider's default role. The interactive UI is the Sessions surface.",
 			Aliases = ["new session", "create session", "new worktree", "branch session", "new agent", "another claude", "spin up a session", "check out branch", "open existing branch"],
 			// Hidden from the palette: the human-facing entry is the Sessions surface. Still
 			// reachable by Claude via listCommands/runCommand.

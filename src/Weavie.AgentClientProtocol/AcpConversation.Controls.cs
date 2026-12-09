@@ -8,12 +8,11 @@ namespace Weavie.AgentClientProtocol;
 internal sealed partial class AcpConversation {
 	private async Task RestoreControlDefaultsAsync() {
 		var held = _binding.ControlHold.Values();
+		// The port takes the transition gate, which is always taken before this conversation's own, never inside it.
+		var defaults = _port.ControlDefaults();
 		IReadOnlyList<AgentControlAxis> opened;
-		Dictionary<string, string> pending;
-		lock (_gate) {
-			opened = [.. _controls.Values];
-			pending = RestoredControls(_port.ControlDefaults(), opened);
-		}
+		lock (_gate) opened = [.. _controls.Values];
+		var pending = RestoredControls(defaults, opened);
 		while (pending.Count > 0) {
 			AcpControlMutation? mutation = null;
 			AcpControlMutation? stale = null;

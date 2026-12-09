@@ -5,6 +5,7 @@ using Weavie.Core.FileSystem;
 using Weavie.Core.Sessions;
 using Weavie.Core.Workflows;
 using Weavie.TestSupport;
+using Weavie.Workflows;
 using Xunit;
 
 namespace Weavie.Core.Tests.Sessions;
@@ -21,7 +22,7 @@ public sealed class SessionAgentControlsTests : IDisposable {
 		_saved = new AcpControlStore(files, "/config/acp-controls.json");
 		_roles = new WorkflowRoleStore(files, "/config/workflow-roles.json");
 		_settings = CoreSettings.CreateStore(_dir.Combine("settings.toml"), enableWatcher: false);
-		_defaults = new AgentControlDefaults(_saved, _roles, _settings);
+		_defaults = new AgentControlDefaults(_saved, _roles);
 	}
 
 	public void Dispose() {
@@ -45,7 +46,7 @@ public sealed class SessionAgentControlsTests : IDisposable {
 		Axis("mode", "mode", mode, "default", "plan"),
 	];
 
-	private void DefaultRole(string role) => _settings.Set(AgentSettings.DefaultRole, JsonSerializer.SerializeToElement(role));
+	private void DefaultRole(string role) => _roles.SetDefault("fake", role);
 
 	private void Role(string provider, string name, string onProvider, string model, string effort) =>
 		_roles.Set(provider, new Dictionary<string, WorkflowRoleAgent> { [name] = new(onProvider, model, new Dictionary<string, string> { ["effort"] = effort }) });
@@ -142,16 +143,20 @@ public sealed class SessionAgentControlsTests : IDisposable {
 	}
 
 	[Fact]
-	public void MakingADefaultSavesTheValuesAndTheRoleForEveryReader() {
+	public void MakingADefaultSavesTheValuesAndTheRoleOfThatProviderAlone() {
 		Role("fake", "builder", "fake", "beta", "high");
+		Role("other", "builder", "other", "gamma", "low");
+		Role("other", "cheap", "other", "delta", "low");
+		_roles.SetDefault("other", "cheap");
 
 		_defaults.Set("fake", new Dictionary<string, string> { ["mode"] = "plan" }, "builder");
 
-		Assert.Equal("builder", _defaults.DefaultRole);
+		Assert.Equal(("builder", "cheap"), (_defaults.DefaultRole("fake"), _defaults.DefaultRole("other")));
 		Assert.Equal(("beta", "plan", "high"), (_defaults.Resolve("fake").Model, _defaults.Resolve("fake").Values["mode"], _defaults.Resolve("fake").Values["effort"]));
-		Assert.Null(_defaults.Resolve("other").Model);
-		_defaults.Set("fake", new Dictionary<string, string>(), null);
-		Assert.Null(_defaults.DefaultRole);
+		Assert.Equal("delta", _defaults.Resolve("other").Model);
+		Assert.Throws<WorkflowException>(() => _roles.SetDefault("fake", "never-saved"));
+		_roles.Clear("other", "cheap");
+		Assert.Null(_defaults.DefaultRole("other"));
 	}
 
 	[Fact]

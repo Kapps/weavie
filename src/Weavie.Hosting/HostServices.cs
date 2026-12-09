@@ -157,7 +157,7 @@ public sealed record HostServices : IDisposable {
 		var acpAgents = AcpDistributionService.CreateDefault();
 		var acpSessions = new AcpSessionStore(WeaviePaths.AcpSessionsFile);
 		var workflowRoles = new WorkflowRoleStore(new LocalFileSystem(), WeaviePaths.WorkflowRolesFile);
-		var agentDefaults = new AgentControlDefaults(new AcpControlStore(new LocalFileSystem(), WeaviePaths.AcpControlsFile), workflowRoles, settings);
+		var agentDefaults = new AgentControlDefaults(new AcpControlStore(new LocalFileSystem(), WeaviePaths.AcpControlsFile), workflowRoles);
 		var agentProviders = AgentProviderComposition.Create(settings, claudeSessions, acpAgents, acpSessions, agentDefaults);
 		var agentModels = new AgentModelCatalog(agentProviders);
 		agentModels.Start();

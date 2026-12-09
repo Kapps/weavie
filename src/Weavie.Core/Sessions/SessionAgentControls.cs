@@ -58,7 +58,7 @@ public sealed class SessionAgentControls : IAgentSessionControls {
 	/// <summary>The role an unseeded session will start on.</summary>
 	public string? SeedRole {
 		get {
-			lock (_gate) return _seedRole ?? _defaults.DefaultRole;
+			lock (_gate) return _seedRole ?? _defaults.DefaultRole(_provider);
 		}
 	}
 
@@ -67,7 +67,7 @@ public sealed class SessionAgentControls : IAgentSessionControls {
 		lock (_gate) {
 			return _saved is { } saved
 				? new(new Dictionary<string, string>(saved.Values, StringComparer.Ordinal), null)
-				: _defaults.Resolve(_provider, _seedRole ?? _defaults.DefaultRole);
+				: _defaults.Resolve(_provider, _seedRole ?? _defaults.DefaultRole(_provider));
 		}
 	}
 
@@ -78,7 +78,7 @@ public sealed class SessionAgentControls : IAgentSessionControls {
 		ArgumentNullException.ThrowIfNull(held);
 		lock (_gate) {
 			if (_saved is not null) return;
-			string? role = _seedRole ?? _defaults.DefaultRole;
+			string? role = _seedRole ?? _defaults.DefaultRole(_provider);
 			var seed = _defaults.Resolve(_provider, role).For(live);
 			// A held axis shows a workflow stage's value, so the session takes what it was seeded with where the agent
 			// offers that, else what the agent opened on.

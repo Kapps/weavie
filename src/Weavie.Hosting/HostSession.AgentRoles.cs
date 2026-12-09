@@ -16,7 +16,6 @@ public sealed partial class HostSession {
 	private readonly WorkflowRoleStore _roles;
 	private readonly AgentProviderRegistry _agentProviders;
 	private readonly string _agentProviderId;
-	private IDisposable? _defaultRoleWatch;
 
 	private void WireAgentRoles() {
 		Agent.Roles = RoleState;
@@ -24,14 +23,12 @@ public sealed partial class HostSession {
 		AgentControls.Changed += ReplayRoles;
 		Workflow.Changed += ReplayRoles;
 		_roles.Changed += ReplayRoles;
-		_defaultRoleWatch = _settings.Subscribe(AgentSettings.DefaultRole, _ => ReplayRoles());
 	}
 
 	private void UnwireAgentRoles() {
 		AgentControls.Changed -= ReplayRoles;
 		Workflow.Changed -= ReplayRoles;
 		_roles.Changed -= ReplayRoles;
-		_defaultRoleWatch?.Dispose();
 	}
 
 	// Every controls push reads the record, the run and the agent, so it runs apart from all their locks; one at a time,
@@ -61,7 +58,7 @@ public sealed partial class HostSession {
 		var switches = axes.Where(AgentControlRules.IsSwitch).ToArray();
 		return new(
 			role,
-			_agentDefaults.DefaultRole,
+			_agentDefaults.DefaultRole(_agentProviderId),
 			edited,
 			changed,
 			axes.FirstOrDefault(AgentControlRules.IsPlanControl)?.Id,
@@ -170,7 +167,7 @@ public sealed partial class HostSession {
 				_agentProviderId,
 				state.Axes.Where(axis => !AgentControlRules.RoleSettable(axis) && !AgentControlRules.Planning(axis))
 					.ToDictionary(axis => axis.Id, axis => axis.Value, StringComparer.Ordinal),
-				roles.Role);
+				roles.Role!);
 		} finally {
 			_controlGate.Release();
 		}

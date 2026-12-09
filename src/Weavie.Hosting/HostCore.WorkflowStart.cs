@@ -105,7 +105,7 @@ public sealed partial class HostCore {
 		IReadOnlyList<AgentControlAxis> axes = entry is { Status: AgentModelStatus.Ready, Models: var models }
 			? [new AgentControlAxis { Id = "model", Label = "Model", Category = "model", Kind = "select", Value = "", ValueLabel = "", Options = models }]
 			: [];
-		string? role = _agentDefaults.DefaultRole;
+		string? role = _agentDefaults.DefaultRole(info.Id);
 		return new(
 			AgentRoleCatalog.For(info.Id, _workflowRoles, axes, id => _agentProviders.FindInfo(id)?.Name ?? id),
 			_agentDefaults.Role(info.Id, role) is null ? null : role);

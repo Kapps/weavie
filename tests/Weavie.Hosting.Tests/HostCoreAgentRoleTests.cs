@@ -96,7 +96,7 @@ public sealed class HostCoreAgentRoleTests {
 		await one.MakeDefaultAsync();
 		var three = await NewSessionAsync(host, "three", null);
 
-		Assert.Equal("mine", host.Settings.RequireString(AgentSettings.DefaultRole));
+		Assert.Equal("mine", host.AgentDefaults.DefaultRole(Provider));
 		Assert.Equal(("GPT Next", "GPT Test", "GPT Next"), (Model(one), Model(two), Model(three)));
 		Assert.Equal(("mine", "mine"), (one.AgentControls.Saved!.Role, three.AgentControls.Saved!.Role));
 		await Eventually(() => Roles(host, two).GetProperty("defaultRole").GetString() == "mine");
@@ -117,7 +117,7 @@ public sealed class HostCoreAgentRoleTests {
 
 		Assert.Contains("on no role", roleless.Message, StringComparison.Ordinal);
 		Assert.Contains("differs from cheap", edited.Message, StringComparison.Ordinal);
-		Assert.Equal("cheap", host.Settings.RequireString(AgentSettings.DefaultRole));
+		Assert.Equal("cheap", host.AgentDefaults.DefaultRole(Provider));
 		Assert.Equal(("GPT Next", "cheap"), (Model(two), two.AgentControls.Saved!.Role));
 		await Eventually(() => Roles(host, one).GetProperty("noDefault").GetString()?.Contains("differs from cheap", StringComparison.Ordinal) == true);
 	}

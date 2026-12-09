@@ -27,7 +27,7 @@ owner captured.
 
 ```mermaid
 flowchart LR
-  Defaults["Provider defaults<br/>acp-controls.json + agent.defaultRole"] -- "seeds once, at the first open" --> Own["Session's controls<br/>Role · Stock · Values"]
+  Defaults["Provider defaults<br/>acp-controls.json + default role per provider"] -- "seeds once, at the first open" --> Own["Session's controls<br/>Role · Stock · Values"]
   Pick["A pick, or the agent's own mode switch"] --> Own
   Role["Apply a role · Reset · Save as"] --> Own
   Own -- "restored at every open" --> Conv[Primary conversation]
@@ -35,7 +35,7 @@ flowchart LR
   Defaults --> Headless["Consultations and cross-provider stages"]
 ```
 
-- **Seeding.** A session with no record starts on `AgentControlDefaults`: the provider's saved values with the default
+- **Seeding.** A session with no record starts on `AgentControlDefaults`: the provider's saved values with its default
   role's model and options over them. `weavie.session.new` takes `role` to start on another one; a role that doesn't
   run on the provider refuses the start before a worktree exists. A fork starts on its source's values and role.
 - **A pick** is recorded once the agent confirms it. A pick can move other controls (a model with different efforts),
@@ -54,7 +54,7 @@ are the same thing.
 | Apply a role | `weavie.agent.selectRole` | Its model, then its options; every other control a role sets returns to the provider default: the saved one, else what the agent opened on. This session only. |
 | Reset | `weavie.agent.resetToRole` | Every control a role sets returns to `Stock`. |
 | Save as | `weavie.agent.saveRole` | Saves the session's model and role-settable controls as a role of its provider and puts the session on it. An existing name is replaced only on request. |
-| Make default | `weavie.agent.makeDefault` | Moves the star: `agent.defaultRole` becomes the session's role, and its permission mode becomes the provider's (never plan mode). A session on no role, or edited from its role, is refused with the reason: save it as a role first. |
+| Make default | `weavie.agent.makeDefault` | Moves the star: the session's role becomes its provider's default role (kept per provider in `workflow-roles.json`), and its permission mode becomes the provider's (never plan mode). A session on no role, or edited from its role, is refused with the reason: save it as a role first. |
 
 All four ship unbound and run in the web, which asks the host over the session's `agent` feature. A failed apply
 returns the session to the values it had.

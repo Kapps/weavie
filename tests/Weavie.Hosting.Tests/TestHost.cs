@@ -42,6 +42,9 @@ internal sealed class TestHost : IAsyncDisposable {
 	public AcpSessionStore AcpSessions => _services.AcpSessions;
 	public AgentProviderRegistry AgentProviders => _services.AgentProviders;
 
+	/// <summary>What sessions of each provider start on.</summary>
+	public AgentControlDefaults AgentDefaults => _services.AgentDefaults;
+
 	/// <summary>Registers the fake ACP agent as provider <paramref name="id"/>, in <paramref name="mode"/>, keeping its state under <paramref name="root"/>.</summary>
 	public void RegisterFakeAcp(string id, string mode, string root) => AgentProviders.Register(new AcpAgentProvider(
 		new AcpAgentDefinition {
@@ -705,7 +708,7 @@ internal sealed class TestHost : IAsyncDisposable {
 			AgentProviders = agentProviders,
 			AgentModels = agentModels,
 			WorkflowRoles = workflowRoles,
-			AgentDefaults = TestAgentDefaults.Over(new AcpControlStore(new LocalFileSystem(), Path.Combine(tempRoot, "acp-controls.json")), workflowRoles, settings),
+			AgentDefaults = TestAgentDefaults.Over(new AcpControlStore(new LocalFileSystem(), Path.Combine(tempRoot, "acp-controls.json")), workflowRoles),
 			AgentConsultation = new AgentConsultation(agentProviders, agentModels),
 			Connectors = new Weavie.Core.Connectors.ConnectorCalls(settings, agentProviders, TimeProvider.System),
 			AcpAgents = acpAgents,

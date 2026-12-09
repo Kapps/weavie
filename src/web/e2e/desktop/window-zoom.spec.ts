@@ -1,18 +1,21 @@
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { expect } from "@playwright/test";
 import { test } from "./fixture";
+import { clickWindowCenter, sendControlChord } from "./windows-input";
 
 test("welcome and workspace zoom the WebView and share its saved level", async ({ desktop }) => {
   const finished = Promise.withResolvers<string>();
   const embeddedPreview = Promise.withResolvers<void>();
+  const focused = Promise.withResolvers<void>();
   const resetPreview = Promise.withResolvers<void>();
   const server = createServer((req, res) => {
-    if (req.url?.startsWith("/step/")) console.log(decodeURIComponent(req.url.slice(6)));
-    else if (req.url === "/preview-focused") embeddedPreview.resolve();
-    else if (req.url === "/preview-zoomed") resetPreview.resolve();
-    else finished.resolve(decodeURIComponent(req.url!.slice(1)));
+    const path = decodeURIComponent(req.url ?? "");
+    console.log(path);
+    if (path === "/preview-ready") embeddedPreview.resolve();
+    else if (path === "/preview-focused") focused.resolve();
+    else if (path === "/preview-zoomed") resetPreview.resolve();
+    else if (!path.startsWith("/step/")) finished.resolve(path.slice(1));
     res.writeHead(200, { "Access-Control-Allow-Origin": "*" }).end();
   });
   server.listen(0, "127.0.0.1");
@@ -57,13 +60,17 @@ test("welcome and workspace zoom the WebView and share its saved level", async (
             press('0');
             await until(() => Math.abs(innerWidth - normal) < 3);
             const frame = document.createElement('iframe');
-            frame.srcdoc = '<input autofocus>';
+            frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:9999;border:0';
+            frame.srcdoc = '<input style="position:fixed;inset:0;width:100%;height:100%">';
             const loaded = new Promise(resolve => frame.onload = resolve);
             document.body.append(frame);
             await loaded;
-            frame.contentDocument.querySelector('input').focus();
-            await step('preview focus ' + (document.activeElement === frame));
-            await finish('preview-focused');
+            frame.contentDocument.addEventListener('click', event => {
+              if (event.isTrusted && document.activeElement === frame) void finish('preview-focused');
+            });
+            frame.contentDocument.addEventListener('keydown', event => step('frame key ' + event.key + ' ctrl=' + event.ctrlKey));
+            document.addEventListener('keydown', event => step('app key ' + event.key + ' ctrl=' + event.ctrlKey), true);
+            await finish('preview-ready');
             await until(() => innerWidth < normal - 3);
             await finish('preview-zoomed');
             await until(() => Math.abs(innerWidth - normal) < 3);`
@@ -74,24 +81,17 @@ test("welcome and workspace zoom the WebView and share its saved level", async (
       });
     `,
     );
-    const sendKey = (keys: string): void => {
-      execFileSync("powershell.exe", [
-        "-NoProfile",
-        "-Command",
-        `$shell = New-Object -ComObject WScript.Shell
-         if (-not $shell.AppActivate(${app.pid})) { throw 'Could not focus Weavie' }
-         Add-Type -AssemblyName System.Windows.Forms
-         [System.Windows.Forms.SendKeys]::SendWait('${keys}')`,
-      ]);
-    };
     if (process.platform === "win32") {
       const stopped = finished.promise.then((message) => {
         throw Error(message);
       });
       await Promise.race([embeddedPreview.promise, stopped, app.exited]);
-      sendKey("^=");
+      // A DOM focus() does not give the embedded WebView keyboard focus in the Windows desktop.
+      clickWindowCenter(app.pid);
+      await Promise.race([focused.promise, stopped, app.exited]);
+      sendControlChord(app.pid, 0xbb);
       await Promise.race([resetPreview.promise, stopped, app.exited]);
-      sendKey("^0");
+      sendControlChord(app.pid, 0x30);
     }
     expect(await Promise.race([finished.promise, app.exited])).toBe("passed");
   } finally {

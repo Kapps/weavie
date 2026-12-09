@@ -169,9 +169,13 @@ export function AgentStageEntry(props: {
           {name()}
         </span>
         <Show when={props.entry.railState === "live"}>
-          <span class="ui-row-note agent-rail-outcome">{description()}</span>
+          <span class="ui-row-note agent-rail-outcome" title={description()}>
+            {description()}
+          </span>
         </Show>
-        <span class="ui-row-note agent-rail-mark">{marks()}</span>
+        <span class="ui-row-note agent-rail-mark" title={marks()}>
+          {marks()}
+        </span>
       </span>
       <Show when={props.entry.railState !== "live" && description()}>
         {(text) => <span class="agent-rail-outcome agent-rail-box-title">{text()}</span>}

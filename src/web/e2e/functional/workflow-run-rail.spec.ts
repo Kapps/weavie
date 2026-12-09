@@ -131,7 +131,7 @@ stages:
     ).toHaveClass(/agent-row-rail-past/);
   });
 
-  test("a long task name in a stage's head is cut short of its duration", async ({
+  test("a long task name in a paused stage's head is cut to one line short of its duration", async ({
     page,
     weavie,
   }) => {
@@ -151,7 +151,7 @@ stages:
     outputs: { items: list }
   - id: propose
     foreach: "{{list.items}}"
-    run: { prompt: ${done({})} }
+    run: { prompt: Propose it }
 `,
     );
     await workflowTool(surface, "runCommand", {
@@ -159,9 +159,16 @@ stages:
       args: { workflow: "long", inputs: {} },
     });
     const stage = stageOf(page, surface, `1 · ${item}`);
-    await expect(stage).toHaveAttribute("data-rail-box", "past");
+    await expect(stage).toHaveAttribute("data-rail-box", "live");
+    await workflowTool(surface, "failStage", { reason: "no access to the registry" });
+    await expect(stage).toHaveAttribute("data-visit-state", "paused");
+    await expect(stage.locator(".agent-rail-outcome")).toContainText("no access to the registry");
     const name = stage.locator(".agent-rail-name");
     const right = (box: { x: number; width: number } | null) => box!.x + box!.width;
+
+    expect((await stage.locator(".agent-rail-box-top").boundingBox())!.height).toBe(
+      (await name.boundingBox())!.height,
+    );
 
     expect(right(await name.boundingBox())).toBeLessThanOrEqual(
       (await stage.locator(".agent-stage-duration").boundingBox())!.x,

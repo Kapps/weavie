@@ -231,6 +231,7 @@ div.agent-rail-box-head {
   gap: 8px;
   align-items: baseline;
   min-width: 0;
+  white-space: nowrap;
 }
 
 .agent-stage-controls:has(.agent-stage-duration) .agent-rail-box-top {
@@ -251,7 +252,6 @@ div.agent-rail-box-head {
 .agent-rail-box-top > .agent-rail-mark {
   flex: 0 1 auto;
   text-align: left;
-  white-space: nowrap;
 }
 
 .agent-rail-box-title {

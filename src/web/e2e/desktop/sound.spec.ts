@@ -3,9 +3,10 @@ import { createServer } from "node:http";
 import { expect } from "@playwright/test";
 import { test } from "./fixture";
 
+// Flake 2026-12-09 05:03 UTC (https://github.com/Kapps/weavie/actions/runs/48232047057, Linux): play() never
+// settled, nor did the `play` event fire, once the audio sink stalled. Admission unpauses the element inside play()
+// itself, so the page reads the verdict from `paused` before WebKit's media pipeline runs.
 test("an attention sound plays before the user has clicked the page", async ({ desktop }) => {
-  // When a macOS CI machine's audio service is unhealthy, WebKit's play() never settles, allowed or not.
-  test.skip(process.platform === "darwin", "macOS CI audio can leave play() pending forever");
   const played = Promise.withResolvers<string>();
   const server = createServer((req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
@@ -28,17 +29,19 @@ test("an attention sound plays before the user has clicked the page", async ({ d
         } else {
           const sound = '/sounds/weavie/sounds/turn-complete.wav';
           fetch(sound)
-            .then(response => response.ok ? new Audio(sound).play() : Promise.reject({name: 'missing'}))
+            .then(response => {
+              if (!response.ok) return Promise.reject({name: 'missing'});
+              const audio = new Audio(sound);
+              const playing = audio.play();
+              return audio.paused ? playing : 'played';
+            })
             .then(() => 'played', error => error.name)
             .then(result => fetch(${JSON.stringify(origin)} + '/?result=' + result));
         }
       }
     `,
     );
-    // A machine with no audio device fails differently; only the autoplay refusal is the host's to prevent.
-    expect(["NotAllowedError", "missing"]).not.toContain(
-      await Promise.race([played.promise, app.exited]),
-    );
+    expect(await Promise.race([played.promise, app.exited])).toBe("played");
   } finally {
     server.closeAllConnections();
     server.close();

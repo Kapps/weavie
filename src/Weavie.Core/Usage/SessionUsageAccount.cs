@@ -19,12 +19,12 @@ public sealed partial class SessionUsageAccount : IModelAccount {
 	private string? _persistenceError;
 
 	/// <summary>Restores previously dispatched attempts without resubmitting them.</summary>
-	public SessionUsageAccount(AcpSessionStore store, string session, string workspace, TimeProvider time, bool structured) {
+	public SessionUsageAccount(AcpSessionStore store, string session, string workspace, TimeProvider time, bool structured, bool previouslyActive) {
 		_store = store;
 		_key = store.UsageKey(session, workspace);
 		_time = time;
 
-		var coverage = store.OpenUsage(_key, workspace, time.GetUtcNow().ToUnixTimeMilliseconds(), structured);
+		var coverage = store.OpenUsage(_key, workspace, time.GetUtcNow().ToUnixTimeMilliseconds(), structured, previouslyActive);
 		_identity = coverage.Identity;
 		_since = coverage.Since;
 		_structured = structured;
@@ -50,7 +50,7 @@ public sealed partial class SessionUsageAccount : IModelAccount {
 		lock (_gate) {
 			if (_structured == structured) return;
 			if (!structured) {
-				_store.OpenUsage(_key, workspace, _since, false);
+				_store.OpenUsage(_key, workspace, _since, false, false);
 				const string gap = "Terminal agent usage is unavailable";
 				if (!_historyGaps.Contains(gap)) _historyGaps.Add(gap);
 			}

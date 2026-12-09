@@ -100,6 +100,9 @@ internal sealed record SessionPaths {
 
 /// <summary>What a session asks of the host that owns it.</summary>
 internal sealed record SessionOwner {
+	/// <summary>Observed session activity predating the opening of its usage account.</summary>
+	public required bool PreviouslyActive { get; init; }
+
 	/// <summary>The session's view of the other sessions on the host.</summary>
 	public required ISessionPeers Peers { get; init; }
 

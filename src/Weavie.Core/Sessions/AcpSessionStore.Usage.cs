@@ -10,20 +10,20 @@ public sealed partial class AcpSessionStore {
 	private readonly Dictionary<(string Session, string Workspace), WeakReference<SessionUsageAccount>> _accounts = [];
 
 	/// <summary>Attaches a session endpoint to the account held by its in-flight dispatches.</summary>
-	public SessionUsageAccount AttachUsage(string session, string workspace, TimeProvider time, bool structured) {
+	public SessionUsageAccount AttachUsage(string session, string workspace, TimeProvider time, bool structured, bool previouslyActive) {
 		var key = (session, NormalizeWorkspace(workspace));
 		lock (_accountAdmissions) {
 			if (_accounts.TryGetValue(key, out var reference) && reference.TryGetTarget(out var account)) {
 				account.SetProvider(structured, workspace);
 				return account;
 			}
-			var opened = new SessionUsageAccount(this, session, workspace, time, structured);
+			var opened = new SessionUsageAccount(this, session, workspace, time, structured, previouslyActive);
 			_accounts[key] = new(opened);
 			return opened;
 		}
 	}
 
-	internal (bool Historic, long Since, bool Terminal, string Identity) OpenUsage(string owner, string workspace, long now, bool structured) => Execute(connection => {
+	internal (bool Historic, long Since, bool Terminal, string Identity) OpenUsage(string owner, string workspace, long now, bool structured, bool previouslyActive) => Execute(connection => {
 		using var transaction = connection.BeginTransaction();
 		using var command = connection.CreateCommand();
 		command.Transaction = transaction;
@@ -31,8 +31,9 @@ public sealed partial class AcpSessionStore {
 		command.Parameters.AddWithValue("$cwd", NormalizeWorkspace(workspace));
 		command.Parameters.AddWithValue("$now", now);
 		command.Parameters.AddWithValue("$terminal", !structured);
+		command.Parameters.AddWithValue("$previous", previouslyActive);
 		command.CommandText = """
-			INSERT OR IGNORE INTO model_accounts SELECT $owner, EXISTS(SELECT 1 FROM pane_events WHERE json_extract(owner,'$[1]')=$cwd)
+			INSERT OR IGNORE INTO model_accounts SELECT $owner, $previous OR EXISTS(SELECT 1 FROM pane_events WHERE json_extract(owner,'$[1]')=$cwd)
 				OR EXISTS(SELECT 1 FROM conversations WHERE json_extract(owner,'$[1]')=$cwd AND json_extract(state,'$.TurnNumber')>0), $now, $terminal, hex(randomblob(16));
 			UPDATE model_accounts SET terminal=1 WHERE owner=$owner AND $terminal;
 			SELECT historic,since,terminal,identity FROM model_accounts WHERE owner=$owner;

@@ -586,6 +586,7 @@ public sealed partial class HostCore {
 				SessionPaths.For(Id, repo, cwd),
 				_sessionServices,
 				new SessionOwner {
+					PreviouslyActive = slot.LastActiveAt is not null,
 					Peers = new BoundSessionPeers(this, address, side: null),
 					Device = device,
 					InputFrozen = () => _drainInputFrozen,

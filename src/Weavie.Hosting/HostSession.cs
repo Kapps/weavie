@@ -111,7 +111,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 		_consultation = services.AgentConsultation;
 		_fileSystem = fileSystem;
 		_settings = settings;
-		ModelUsage = services.AcpSessions.AttachUsage(SlotId, workspaceRoot, services.Time, agentProvider.Info.Capabilities.HasFlag(AgentProviderCapabilities.StructuredPane));
+		ModelUsage = services.AcpSessions.AttachUsage(SlotId, workspaceRoot, services.Time, agentProvider.Info.Capabilities.HasFlag(AgentProviderCapabilities.StructuredPane), owner.PreviouslyActive);
 		Background = new SessionTaskScope(Tagged("[session]"), ModelUsage);
 		State = new SessionState(Bus);
 		WorkspaceRoot = workspaceRoot;

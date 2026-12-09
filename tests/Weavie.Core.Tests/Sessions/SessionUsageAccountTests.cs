@@ -9,7 +9,7 @@ namespace Weavie.Core.Tests;
 public sealed class SessionUsageAccountTests : IDisposable {
 	private readonly TempDirectory _dir = new();
 	private AcpSessionStore Store => new(_dir.Combine("usage.db"));
-	private SessionUsageAccount Open(bool structured) => new(Store, "session", _dir.Path, TimeProvider.System, structured);
+	private SessionUsageAccount Open(bool structured) => new(Store, "session", _dir.Path, TimeProvider.System, structured, false);
 	private static ModelAttempt Receipt(string id, UsageOwner owner, long tokens, bool fresh) =>
 		new(id, owner, "Agent turn", new("agent", "model", "conversation", fresh), "settled", new(new() { TotalTokens = tokens }, null, "model", null));
 
@@ -77,6 +77,14 @@ public sealed class SessionUsageAccountTests : IDisposable {
 	}
 
 	[Fact]
+	public void OlderSessionWithoutAPaneJournalMarksItsLifetimeUsageIncomplete() {
+		var account = Store.AttachUsage("session", _dir.Path, TimeProvider.System, true, true);
+		account.Record(Receipt("known", UsageOwner.Outside, 250, true));
+		Assert.Equal("partial", account.Snapshot.Session.Figures.Coverage);
+		Assert.Contains("Earlier session work has no usage records", Open(true).Snapshot.Session.Figures.Gaps);
+	}
+
+	[Fact]
 	public void TerminalHistoryRemainsIncompleteAfterSwitchingProvidersAndDeletingClearsTheAccount() {
 		Open(false);
 		var account = Open(true);
@@ -90,7 +98,7 @@ public sealed class SessionUsageAccountTests : IDisposable {
 	[Fact]
 	public void LateReceiptFollowsReloadAndCannotRecreateADeletedAccount() {
 		var store = Store;
-		SessionUsageAccount Attach() => store.AttachUsage("session", _dir.Path, TimeProvider.System, true);
+		SessionUsageAccount Attach() => store.AttachUsage("session", _dir.Path, TimeProvider.System, true, false);
 		var original = Attach();
 		var receipt = Receipt("a", new("run", 1), 400, true);
 		original.Record(receipt with { State = "pending", Report = null });

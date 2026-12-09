@@ -70,7 +70,9 @@ test.describe("with folding off", () => {
     await expect(stage(page, "polish").locator(".agent-rail-outcome")).toHaveText(
       "skipped · you answered no",
     );
-    await expect(stage(page, "polish").locator(".agent-rail-time")).toHaveCount(0);
+    await expect(
+      stage(page, "polish").getByRole("button", { name: "Usage for polish" }),
+    ).toHaveText("Usage");
     // With nothing folded, each finished stage heads a frame around the rows it shows.
     await expect(stage(page, "change")).toHaveAttribute("data-rail-box", "past");
     await expect(stage(page, "ship")).toHaveAttribute("data-rail-box", "live");
@@ -173,7 +175,7 @@ test("a finished stage folds to its row once the next starts, and opens framed w
   await expect(outcome).toHaveText(outcomeText);
 
   const top = (await draft.boundingBox())!.y;
-  await draft.locator("button").click();
+  await draft.locator("button[aria-expanded]").click();
   await expect(draft).toHaveAttribute("data-rail-state", "opened");
   await expect(draft).toHaveAttribute("data-rail-box", "past");
   await expect(draftReply).toHaveClass(/agent-row-rail-past/);
@@ -186,7 +188,7 @@ test("a finished stage folds to its row once the next starts, and opens framed w
   await expect(draft).toContainText("The final session resumed without replaying the warning.");
   expect(Math.abs((await draft.boundingBox())!.y - top)).toBeLessThan(2);
 
-  await draft.locator("button").click();
+  await draft.locator("button[aria-expanded]").click();
   await expect(draft).toHaveAttribute("data-rail-state", "folded");
   await expect(draftReply).toHaveCount(0);
   await page.setViewportSize({ width: 780, height: 1600 });
@@ -239,19 +241,19 @@ stages:
     await expect(polish).toHaveAttribute("data-rail-state", "folded");
 
     await draft.scrollIntoViewIfNeeded();
-    await draft.locator("button").click();
+    await draft.locator("button[aria-expanded]").click();
     await expect(draft).toHaveAttribute("data-rail-state", "opened");
     await polish.scrollIntoViewIfNeeded();
     await expect(polish).toBeInViewport();
     const top = (await polish.boundingBox())!.y;
-    await polish.locator("button").click();
+    await polish.locator("button[aria-expanded]").click();
     await expect(polish).toHaveAttribute("data-rail-state", "opened");
     await expect(draft).toHaveAttribute("data-rail-state", "folded");
     await expect.poll(async () => Math.abs((await polish.boundingBox())!.y - top)).toBeLessThan(2);
 
     // Read from inside the long stage: its own row is above the pane, so its head is held at the top.
     await draft.scrollIntoViewIfNeeded();
-    await draft.locator("button").click();
+    await draft.locator("button[aria-expanded]").click();
     await expect(draft).toHaveAttribute("data-rail-state", "opened");
     const pinned = surface.locator(".agent-rail-pinned");
     await expect(pinned).toHaveCount(0);
@@ -263,7 +265,7 @@ stages:
     expect(Math.abs((await pinned.boundingBox())!.y - paneTop)).toBeLessThan(2);
 
     // Folding from the held head leaves the stage's row in view.
-    await pinned.locator("button").click();
+    await pinned.locator("button[aria-expanded]").click();
     await expect(draft).toHaveAttribute("data-rail-state", "folded");
     await expect(pinned).toHaveCount(0);
     await expect(draft).toBeInViewport();
@@ -303,7 +305,7 @@ stages:
     await expect(stageOf(page, surface, "ship")).toHaveAttribute("data-rail-state", "live");
     await expect(draft).toHaveAttribute("data-rail-state", "folded");
     await expect(workLines).toHaveCount(0);
-    await draft.locator("button").click();
+    await draft.locator("button[aria-expanded]").click();
     await expect(workLines).not.toHaveCount(0);
   });
 });
@@ -427,7 +429,7 @@ test("a finished run asks for its closing summary, which follows its folded stag
   await expect(surface.locator(".pane-head .pane-run-label")).toHaveText("done");
 
   // The summary belongs to no stage, so opening one shows that stage's rows and leaves it in place.
-  await stageOf(page, surface, "ship").locator("button").click();
+  await stageOf(page, surface, "ship").locator("button[aria-expanded]").click();
   await expect(stageOf(page, surface, "ship")).toHaveAttribute("data-rail-state", "opened");
   await expect(summary).toHaveCount(1);
   await expect(summary).not.toHaveClass(/agent-row-rail-frame/);

@@ -85,12 +85,20 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
     surface.locator(".agent-transcript .agent-rail-stage").filter({
       has: page.locator(".agent-rail-name", { hasText: new RegExp(`^${name}$`) }),
     });
-  const header = (name: string) => stage(name).locator(".agent-rail-head, .agent-rail-box-head");
+  const duration = (name: string) =>
+    stage(name).getByRole("button", { name: `Usage for ${name}`, exact: false });
   const session = surface.locator(".agent-status-usage");
 
   await test.step("hover a finished visit without opening its transcript", async () => {
     await expect(stage("review")).toHaveAttribute("data-rail-state", "folded");
-    await header("review").hover();
+    const disclosure = stage("review").locator("button[aria-expanded]");
+    await disclosure.hover();
+    await expect(preview).toBeHidden();
+    await disclosure.click();
+    await expect(stage("review")).toHaveAttribute("data-rail-state", "opened");
+    await expect(preview).toBeHidden();
+    await disclosure.click();
+    await duration("review").hover();
     await expect(headline).toHaveText("1,000 reported tokens");
     await expect(figure("Input / output")).toHaveText("800 / 200");
     await expect(figure("Cache read / write")).toHaveText("300 / Unavailable");
@@ -101,9 +109,9 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
 
   await test.step("inspect the unreported visit by keyboard", async () => {
     await page.mouse.move(0, 0);
-    await header("handoff").focus();
+    await duration("handoff").focus();
     await expect(headline).toHaveText("Unavailable");
-    await header("handoff").press("Escape");
+    await duration("handoff").press("Escape");
     await expect(preview).toBeHidden();
   });
 
@@ -129,8 +137,8 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
       model: "beta",
       prompt: "Verify the release notes",
     });
-    await header("handoff").scrollIntoViewIfNeeded();
-    await header("handoff").hover();
+    await duration("handoff").scrollIntoViewIfNeeded();
+    await duration("handoff").hover();
     await expect(headline).toHaveText("At least 125 tokens");
     await expect(preview).toContainText(/reviewer-acp.*beta/);
   });
@@ -149,7 +157,10 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
     await expectSession("At least 1,375 tokens");
     const currentStage = surface.locator(".agent-rail-pinned .agent-rail-name");
     await expect(currentStage).toHaveText("handoff");
-    await currentStage.hover();
+    await surface
+      .locator(".agent-rail-pinned")
+      .getByRole("button", { name: /Usage for handoff/ })
+      .hover();
     await expect(headline).toHaveText("At least 125 tokens");
     await expect(preview).toContainText(/reviewer-acp.*beta/);
   });

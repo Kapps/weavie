@@ -1516,12 +1516,3 @@ a:has(> .agent-path-dir) {
   color: var(--dim);
   font: var(--font-chrome-badge);
 }
-
-.agent-usage-touch {
-  display: none;
-}
-@media (pointer: coarse) {
-  .agent-usage-touch {
-    display: inline-block;
-  }
-}

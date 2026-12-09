@@ -6,12 +6,12 @@ A session owns one durable account of model work. Each operation records who sta
 
 | Surface | Presentation |
 | --- | --- |
-| Stage header | Keep the name, outcome, pass and elapsed time. Hover or keyboard-focus the header for **Review · visit 2 · usage estimate**. Folded, open and sticky copies use the same visit key. A group summarizes its subtree. |
+| Stage header | Keep the name, outcome, pass and elapsed time. Hover, tap or keyboard-focus the duration for **Review · visit 2 · usage estimate**. Folded, open and sticky copies use the same visit key. A group summarizes its subtree. |
 | Stage preview | Lead with tokens and coverage, then input, cached reads and writes, output, model request count and estimated API cost. Include fresh input and reasoning as subsets when known. Follow with measured contributors and timing. Name a missing source when known. |
 | Disclosure | Clicking or pressing Enter folds the transcript as usual. Expansion adds no usage panel. Opening a preview preserves focus, selection, fold state and scroll anchor. |
 | Session indicator | Hover or focus the status-line usage indicator. Show the session figures and largest measured contributors, work outside workflows and unresolved ownership. Keep context occupancy and quota windows separately labeled. Enable the indicator when session accounting exists even without context-window data. |
 
-Use the existing anchored usage-tooltip pattern. Keep it within the viewport and open while the pointer moves into it. Dismiss on leaving the anchor and preview, focus departure, Escape, session change or removal of the anchor. Update values in place. Give each mounted header a unique accessible description. Give non-foldable headers a focus target. On touch, a usage affordance on the header opens the same transient preview and tapping the disclosure still folds. Preserve effective shortcut hints. A synthetic decision row does not create another visit.
+Use the existing anchored usage-tooltip pattern. Keep it within the viewport and open while the pointer moves into it. Dismiss on leaving the anchor and preview, focus departure, Escape, session change or removal of the anchor. Update values in place. Give the duration its own focusable button and accessible description in each mounted header. A skipped visit displays “Usage” in the duration position. The stage disclosure has a separate target for folding. Preserve effective shortcut hints. A synthetic decision row does not create another visit.
 
 **Labels describe the evidence.** A complete report reads “18,400 reported tokens”. When a decision is missing, show “At least 18,400 tokens” and identify the missing decision. “Pending” can accompany a verified lower bound. Display a bound at full precision or round down. An interim estimate that can decrease is provisional. With no verifiable contribution, show “Unavailable”. A reported zero remains zero. Put “Estimated API cost” beside every monetary estimate. A price estimate supplies no guaranteed minimum charge.
 
@@ -27,7 +27,7 @@ flowchart LR
     V[Visit and tool transitions] --> L
     L --> P[Core totals and coverage]
     P --> S[Session message bus]
-    S --> H[Stage hover or focus]
+    S --> H[Stage duration hover or focus]
     S --> I[Session status line]
 ```
 
@@ -98,7 +98,7 @@ Opening a preview reads the current session or visit from its endpoint, includin
 | Requirement | Acceptance test |
 | --- | --- |
 | R1, R4 | Two visits report 600 and 400, a side turn reports 250. Session 1,250, workflow 1,000, outside 250. Repeat with concurrent sibling forks, a reused conversation, a late cross-provider consult and a routing decision. Changing the focused session cannot reroute a receipt. |
-| R2 | Hover each review pass and its sticky header. Verify the correct figures, keyboard focus, Escape, touch access and narrow bounds. Live updates preserve scroll and fold choices. Expanding shows only the transcript. Inspect a session with recorded usage and no context-window reading. |
+| R2 | Hover the duration in each review pass and its sticky header. Hovering the disclosure leaves the preview closed. Verify the correct figures, keyboard focus, Escape, touch access and narrow bounds. Live updates preserve scroll and fold choices. Expanding shows only the transcript. Inspect a session with recorded usage and no context-window reading. |
 | R3 | Test inclusive and disjoint input, cache write, reasoning subsets, absent components and true zero. Test missing request counts, unpriced work, mixed units, inclusive parent costs and cumulative resets. Verify the exact “At least” lower bound, estimate label and unavailable states. |
 | R4, R5 | Inject duplicate and out-of-order reports, interim 400 then final 600, an unknown overlap and a genuinely repeated request. Kill the host after fake provider execution but before receipt commit. Test both recoverable and unrecoverable responses and replay twice. Verify journal cuts preserve usage and session deletion removes it. |
 | R2 timing | Drive overlapping tools, permission waits, measured model work, an agent without model timing, and an outage gap using a controlled clock. Assert elapsed wall time, category unions and unavailable model time. |

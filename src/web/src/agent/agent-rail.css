@@ -61,8 +61,30 @@ div.agent-rail-head {
   border: 1px solid var(--ok);
 }
 
-.agent-rail-stage .agent-rail-head {
+.agent-stage-controls {
   --rail-time-width: 8ch;
+  display: grid;
+}
+
+.agent-stage-controls > * {
+  grid-area: 1 / 1;
+}
+
+.agent-stage-duration {
+  position: relative;
+  place-self: start end;
+  margin-right: var(--row-pad-x);
+  padding-block: var(--row-pad-y-compact);
+  color: var(--dim);
+  font: var(--font-chrome-badge);
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-rail-box-head + .agent-stage-duration {
+  padding-block: var(--row-pad-y);
+}
+
+.agent-rail-stage .agent-rail-head {
   display: grid;
   grid-template-columns: var(--icon-size-sm) clamp(90px, 15cqi, 126px) minmax(0, 1fr) fit-content(
       34%
@@ -209,6 +231,10 @@ div.agent-rail-box-head {
   gap: 8px;
   align-items: baseline;
   min-width: 0;
+}
+
+.agent-stage-controls:has(.agent-stage-duration) .agent-rail-box-top {
+  padding-right: var(--rail-time-width);
 }
 
 .agent-rail-box-top > .agent-rail-name {

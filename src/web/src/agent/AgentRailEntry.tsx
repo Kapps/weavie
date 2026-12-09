@@ -1,6 +1,5 @@
 import { batch, createSignal, For, type JSX, Show, useContext } from "solid-js";
 import type { AgentWorkflowRunRow, ClientSession } from "../bridge";
-import { useMediaQuery } from "../mobile/useCompactMode";
 import { DisclosureIcon, RowDisclosure } from "./AgentDisclosure";
 import { AgentMarkdown } from "./AgentMarkdown";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
@@ -80,7 +79,6 @@ export function AgentStageEntry(props: {
   pinned: boolean;
 }): JSX.Element {
   const visit = () => props.entry.workflowVisit!;
-  const touch = useMediaQuery("(pointer: coarse)");
   const preview = createUsagePreview(() =>
     [props.session.address.incarnation, visit().run, visit().id].join("/"),
   );
@@ -162,9 +160,6 @@ export function AgentStageEntry(props: {
           </span>
         )}
       </Show>
-      <Show when={time()}>
-        {(text) => <span class="ui-row-note agent-rail-time">{text()}</span>}
-      </Show>
     </>
   );
   const box = () => (
@@ -177,9 +172,6 @@ export function AgentStageEntry(props: {
           <span class="ui-row-note agent-rail-outcome">{description()}</span>
         </Show>
         <span class="ui-row-note agent-rail-mark">{marks()}</span>
-        <Show when={time()}>
-          {(text) => <span class="ui-row-note agent-rail-time">{text()}</span>}
-        </Show>
       </span>
       <Show when={props.entry.railState !== "live" && description()}>
         {(text) => <span class="agent-rail-outcome agent-rail-box-title">{text()}</span>}
@@ -187,24 +179,29 @@ export function AgentStageEntry(props: {
     </>
   );
   const head = (classes: string, content: () => JSX.Element) => (
-    <Show
-      when={fold() !== undefined}
-      fallback={
-        <div class={classes} tabindex={0} {...(props.entry.railDecision ? {} : preview.bind)}>
+    <div class="agent-stage-controls">
+      <Show when={fold() !== undefined} fallback={<div class={classes}>{content()}</div>}>
+        <button
+          type="button"
+          class={classes}
+          aria-expanded={props.entry.railState === "opened"}
+          onClick={toggle}
+        >
           {content()}
-        </div>
-      }
-    >
-      <button
-        type="button"
-        class={classes}
-        {...(props.entry.railDecision ? {} : preview.bind)}
-        aria-expanded={props.entry.railState === "opened"}
-        onClick={toggle}
-      >
-        {content()}
-      </button>
-    </Show>
+        </button>
+      </Show>
+      <Show when={!props.entry.railDecision}>
+        <button
+          type="button"
+          class="ui-link-button agent-stage-duration"
+          aria-label={`Usage for ${name()}${time() ? `, ${time()} elapsed` : ""}`}
+          {...preview.bind}
+          onClick={preview.open}
+        >
+          {time() ?? "Usage"}
+        </button>
+      </Show>
+    </div>
   );
   return (
     <article
@@ -248,16 +245,6 @@ export function AgentStageEntry(props: {
             </RowDisclosure>
           )}
         </Show>
-      </Show>
-      <Show when={touch() && !props.entry.railDecision}>
-        <button
-          class="ui-link-button agent-usage-touch"
-          type="button"
-          aria-label={`Usage for ${name()}`}
-          onClick={preview.open}
-        >
-          Usage
-        </button>
       </Show>
       {preview.render(() => (
         <>

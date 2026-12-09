@@ -1,19 +1,14 @@
 import { formatKey } from "./keybindings";
 import { findCommand, findCommandInCatalog, getKeybindings } from "./registry";
 
-function labels(keys: string[]): string {
-  return keys.map(formatKey).join(" / ");
-}
-
-/** One backend catalog's effective shortcuts as a bare label, independent of the selected session. */
-export function keyLabelInCatalog(backendId: string, commandId: string): string {
-  return labels(findCommandInCatalog(backendId, commandId)?.keys ?? []);
+/** A parenthesized shortcut list for a tooltip, empty when no binding applies. */
+export function formatKeyHint(keys: string[]): string {
+  return keys.length ? ` (${keys.map(formatKey).join(" / ")})` : "";
 }
 
 /** One backend catalog's effective shortcut as a parenthesized label suffix. */
 export function keyHintInCatalog(backendId: string, commandId: string): string {
-  const keys = keyLabelInCatalog(backendId, commandId);
-  return keys.length > 0 ? ` (${keys})` : "";
+  return formatKeyHint(findCommandInCatalog(backendId, commandId)?.keys ?? []);
 }
 
 /**
@@ -21,8 +16,7 @@ export function keyHintInCatalog(backendId: string, commandId: string): string {
  * advertise the real (user-overridable) binding; empty when the command is unbound.
  */
 export function keyHint(commandId: string): string {
-  const keys = labels(findCommand(commandId)?.keys ?? []);
-  return keys.length > 0 ? ` (${keys})` : "";
+  return formatKeyHint(findCommand(commandId)?.keys ?? []);
 }
 
 /**

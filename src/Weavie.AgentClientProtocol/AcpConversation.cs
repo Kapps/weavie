@@ -59,7 +59,6 @@ internal sealed partial class AcpConversation {
 	private bool _authenticationOpensSession;
 	private CancellationTokenSource? _authenticationCancellation;
 	private string? _authenticationItemId;
-	private long _authenticationSequence;
 	private bool _guidanceSent;
 	private bool _runtimeFailed;
 	private bool _cancelRequested;

@@ -248,3 +248,38 @@
   display: grid;
   gap: 2px;
 }
+
+.agent-walkthrough-request .agent-card-toggle {
+  color: var(--fg);
+}
+.agent-walkthrough-request .agent-card-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.agent-walkthrough-request .agent-card-label > .ui-icon {
+  align-self: center;
+  color: var(--accent);
+}
+.walkthrough-request-content,
+.walkthrough-request-outcome {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.walkthrough-request-actions {
+  justify-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.walkthrough-request-actions > .agent-disclosure-row {
+  width: auto;
+  margin-inline-start: auto;
+}
+.walkthrough-request-prompt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

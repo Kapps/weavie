@@ -44,16 +44,14 @@ public sealed partial class AcpAgentSession {
 				}
 				_storageFailed = false;
 				var recovery = AgentPaneRecovery.Interrupt(messages).ToList();
-				var ended = messages.Where(message => message.Type is "side-conversation-closed" or "side-conversation-failed")
-					.Select(message => message.ConversationId).ToHashSet(StringComparer.Ordinal);
-				recovery.AddRange(messages.Where(message => message.Type == "side-conversation-started"
-					&& message.ConversationId is { } id && !_sideConversations.ContainsKey(id) && !ended.Contains(id))
+				var latestSideMarkers = messages.Where(message => message.Type is "side-conversation-started" or "side-conversation-closed" or "side-conversation-failed")
+					.GroupBy(message => message.ConversationId!).ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
+				recovery.AddRange(latestSideMarkers.Values.Where(message => message.Type == "side-conversation-started"
+					&& !_sideConversations.ContainsKey(message.ConversationId!))
 					.Select(message => message with { Type = "side-conversation-closed", Text = null, Summary = null, Status = "closed" }));
 				if (recovery.Count > 0) _primary.Save(recovery);
-				var terminalSides = messages.Where(message => message.Type == "side-conversation-failed")
-					.Select(message => message.ConversationId).ToHashSet(StringComparer.Ordinal);
 				foreach (var state in _sideConversations.Values.ToArray()) {
-					if ((!state.Failed && state.SessionId is not null) || terminalSides.Contains(state.ConversationId)) continue;
+					if ((!state.Failed && state.SessionId is not null) || latestSideMarkers.GetValueOrDefault(state.ConversationId)?.Type is "side-conversation-failed" or "side-conversation-closed") continue;
 					var failed = state with { Failed = true };
 					var terminal = SideTerminal(Side(state));
 					_sessions.Save(_definition.Id, _context.Workspace, failed, [terminal]);

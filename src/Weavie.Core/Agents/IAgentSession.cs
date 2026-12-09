@@ -98,6 +98,9 @@ public interface IStructuredAgentSideConversations {
 
 	/// <summary>Stops the turn nested conversation <paramref name="conversationId"/>, a side question or one a workflow owns, is working on; one not working is left alone.</summary>
 	void StopAside(string conversationId);
+
+	/// <summary>Runs an unpublished walkthrough request again in its original card.</summary>
+	void RetryWalkthrough(string conversationId);
 }
 
 /// <summary>The rows a workflow run keeps in a structured agent session's own conversation.</summary>

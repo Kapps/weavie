@@ -27,10 +27,9 @@ internal enum AcpConversationRole { Primary, Side, Independent, Subagent }
 internal sealed record AcpConversationHandoff(
 	AcpConversationState Continuation,
 	IReadOnlyList<AgentTurnSubmission> Pending,
-	IReadOnlyCollection<string> ResolvedRequests,
-	long AuthenticationSequence) {
+	IReadOnlyCollection<string> ResolvedRequests) {
 	/// <summary>A conversation starting from <paramref name="continuation"/> with no history in its pane.</summary>
-	public static AcpConversationHandoff Fresh(AcpConversationState continuation) => new(continuation, [], [], 0);
+	public static AcpConversationHandoff Fresh(AcpConversationState continuation) => new(continuation, [], []);
 }
 
 /// <summary>How a conversation opens its provider session.</summary>

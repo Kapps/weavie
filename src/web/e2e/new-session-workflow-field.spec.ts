@@ -157,6 +157,19 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
     host.respond(asked, { applies: true, workflow: "basic-task", error: null });
     await expect(workflow).toHaveText("basic-task");
 
+    const provider = inbox.getByRole("combobox", { name: "Agent provider" });
+    await expect(provider).toHaveValue("claude");
+    const catalogRead = host.waitForHost(
+      "request",
+      "sessionCreation",
+      "workflows",
+      host.checkpoint(),
+    );
+    await provider.selectOption("acp");
+    expect((await catalogRead).payload).toMatchObject({ providerId: "acp" });
+    await expect(workflow).toBeEnabled();
+    await expect(workflow).toHaveText("basic-task");
+
     // Reached by Tab from the branch row; the menu takes the keys while it is open, the dialog after.
     await inbox.getByRole("button", { name: "Suggest a branch name again" }).focus();
     await page.keyboard.press("Tab");

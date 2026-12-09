@@ -154,7 +154,7 @@ public static partial class CoreCommands {
 	/// <summary>Jumps to the latest structured-agent activity and resumes following it.</summary>
 	public const string AgentJumpToLatest = "weavie.agent.jumpToLatest";
 
-	/// <summary>Scrolls the agent pane to the card whose conversation is working while main is idle.</summary>
+	/// <summary>Reveals the named card, the walkthrough request focused in the strip, or the current working card.</summary>
 	public const string AgentJumpToWorking = "weavie.agent.jumpToWorking";
 
 	/// <summary>Collapses or expands one card of the agent pane: a named one, or the one last pressed or focused.</summary>
@@ -258,6 +258,12 @@ public static partial class CoreCommands {
 
 	/// <summary>Stops the turn the focused or named side conversation is working on.</summary>
 	public const string StopAgentAside = "weavie.agent.stopAside";
+
+	/// <summary>Shows or hides generation details on the focused walkthrough request.</summary>
+	public const string ToggleWalkthroughDetails = "weavie.walkthrough.toggleDetails";
+
+	/// <summary>Retries the focused or named walkthrough request.</summary>
+	public const string RetryWalkthrough = "weavie.walkthrough.retry";
 
 	/// <summary>Moves the focused walkthrough to its next stop.</summary>
 	public const string NextWalkthroughStop = "weavie.walkthrough.nextStop";
@@ -1252,7 +1258,8 @@ public static partial class CoreCommands {
 			Title = "Jump to Working Card",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Scroll the agent pane to the card that is working while the main conversation is idle.",
+			Description = "Jump to the walkthrough request focused in the card strip, or to the working card while the main conversation is idle.",
+			ArgsSchemaJson = """{"rowId":{"type":"string","description":"The transcript card to focus explicitly."}}""",
 			Aliases = ["working card", "running step", "workflow step", "what is running"],
 			When = "agentFocused",
 		});
@@ -1572,6 +1579,24 @@ public static partial class CoreCommands {
 			Description = "Stop the current turn in the focused side conversation or the one 'conversationId' names. The main conversation keeps working.",
 			Aliases = ["stop btw", "stop aside", "stop question"],
 			ArgsSchemaJson = """{"conversationId":{"type":"string","description":"The side conversation; omit for the focused side conversation"}}""",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = ToggleWalkthroughDetails,
+			Title = "Toggle Walkthrough Details",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Show or hide the generated prompt and the link to the walkthrough's conversation on the focused request card.",
+			When = "walkthroughRequestFocused",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = RetryWalkthrough,
+			Title = "Retry Walkthrough",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Generate the focused or named walkthrough again after it stopped or finished without publishing.",
+			ArgsSchemaJson = """{"conversationId":{"type":"string","description":"The walkthrough request; omit for the focused card"}}""",
 		});
 
 		registry.Register(new CommandDefinition {

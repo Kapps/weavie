@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
-import { indexedKeyLabel, keyHint, keyLabel } from "./key-hint";
-import { onCommandsChanged } from "./registry";
+import { formatKeyHint, indexedKeyLabel, keyHint, keyLabel } from "./key-hint";
+import { getKeybindings, onCommandsChanged } from "./registry";
 
 // App-lifetime subscription: visible key labels re-resolve when the catalog/keybindings change.
 const [version, setVersion] = createSignal(0);
@@ -16,6 +16,16 @@ export function liveKeyLabel(commandId: string): string {
 export function liveKeyHint(commandId: string): string {
   version();
   return keyHint(commandId);
+}
+
+/** A target-specific tooltip includes only bindings whose arguments select that target. */
+export function liveKeyHintForArgs(commandId: string, matches: (args: unknown) => boolean): string {
+  version();
+  return formatKeyHint(
+    getKeybindings()
+      .filter((binding) => binding.command === commandId && matches(binding.args))
+      .map((binding) => binding.key),
+  );
 }
 
 /** `indexedKeyLabel` that tracks catalog changes. */

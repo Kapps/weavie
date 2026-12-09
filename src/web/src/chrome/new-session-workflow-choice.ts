@@ -48,14 +48,13 @@ type SuggestionRequest = (
   signal: AbortSignal,
 ) => Promise<WorkflowSuggestion>;
 
-const sameTarget = (left: WorkflowTarget | null, right: WorkflowTarget | null): boolean =>
+const sameOrigin = (left: WorkflowTarget | null, right: WorkflowTarget | null): boolean =>
   left === right ||
   (left !== null &&
     right !== null &&
     left.backendId === right.backendId &&
     left.origin.sourceId === right.origin.sourceId &&
-    left.origin.repo === right.origin.repo &&
-    left.providerId === right.providerId);
+    left.origin.repo === right.origin.repo);
 
 /** The text of a failed request. */
 export const errorMessage = (error: unknown): string =>
@@ -111,10 +110,11 @@ export class NewSessionWorkflowChoice {
       this.dropSuggestion();
       return;
     }
-    if (!sameTarget(this.target, target)) {
+    const sameLaunch = sameOrigin(this.target, target);
+    if (!sameLaunch || this.target?.providerId !== target.providerId) {
+      if (!sameLaunch) this.held = this.picked;
       this.target = target;
       this.judged = null;
-      this.held = this.picked;
       this.dropSuggestion();
       this.loaded = false;
       this.catalogProblem = null;

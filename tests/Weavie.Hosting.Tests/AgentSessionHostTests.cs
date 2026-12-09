@@ -644,8 +644,6 @@ public sealed partial class AgentSessionHostTests {
 
 		public void Submit(AgentTurnSubmission submission) => throw new NotSupportedException();
 
-		public void PrefillPrompt(string prompt) => throw new NotSupportedException();
-
 		public void Notice(string text) => throw new NotSupportedException();
 
 		public void Interrupt() => throw new NotSupportedException();

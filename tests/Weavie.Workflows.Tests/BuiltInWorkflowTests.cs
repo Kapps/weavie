@@ -40,7 +40,7 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 	private WorkflowRun Changed(string kind, string visible) {
 		var ready = Complete(Started(), new { decisions = Array.Empty<string>() });
 		Assert.Equal("change", ready.Stage);
-		return Complete(ready, new { kind, visible, decisions = "none" });
+		return Complete(ready, new { kind, scope = "one file", visible, decisions = "none" });
 	}
 
 	[Fact]
@@ -64,7 +64,7 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 		Assert.Contains("Center it vertically", run.Kickoff.Text, StringComparison.Ordinal);
 
 		const string agreed = "Use the colored circle, centered vertically";
-		var review = Decide(Complete(run, new { kind = "feature", visible = "quota color", decisions = agreed }), "yes");
+		var review = Decide(Complete(run, new { kind = "feature", scope = "one file", visible = "quota color", decisions = agreed }), "yes");
 		Assert.Contains(agreed, review.Kickoff!.Text, StringComparison.Ordinal);
 	}
 

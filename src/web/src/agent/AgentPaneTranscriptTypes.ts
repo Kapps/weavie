@@ -91,6 +91,8 @@ export interface AgentTranscriptEntry {
   /** The user's row a pending request came after, which says whose it is once it moves to the end. */
   promptedBy?: string;
   conversation?: AgentConversationProjection;
+  /** An explicitly requested walkthrough owns its generation and its published block in one card. */
+  walkthroughRequest?: { stopped: boolean; error: string | null } | undefined;
   asideActive?: boolean | undefined;
   /** When a side conversation's running turn began. */
   asideStartedAt?: number | null | undefined;

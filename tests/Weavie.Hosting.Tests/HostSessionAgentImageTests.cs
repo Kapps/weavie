@@ -141,8 +141,6 @@ public sealed class HostSessionAgentImageTests : IDisposable {
 			Submitted.TrySetResult();
 		}
 
-		public void PrefillPrompt(string prompt) { }
-
 		public void Notice(string text) { }
 
 		public void Interrupt() => Interruptions++;

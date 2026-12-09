@@ -321,6 +321,7 @@ public sealed class AgentBlockTests {
 	}
 
 	private sealed class NullSink : IConversationOutputSink {
+		public void Prefill(string text) { }
 		public void Live(AgentPaneRecord record) { }
 		public void Reset() { }
 		public void Block(AgentBlockRecord record) { }

@@ -189,6 +189,8 @@ public sealed partial class HostSession {
 			PublishAttachmentState(message.Id, "removed", string.Empty);
 			return Task.CompletedTask;
 		});
+		messages.Handle("submissionAccepted", MessageActivity.ActionFailed("Checking prompt delivery"), WireJson.Default.String, WireJson.Default.Boolean,
+			(id, _) => Task.FromResult(AgentAttachments.Accepted(id) || Agent.Output.HasSubmission(id)));
 		messages.Handle("submit", MessageActivity.ActionFailed("Sending your prompt to the agent"), WireJson.Default.AgentSubmitMessage, (message, _) => {
 			HandleAgentSubmit(message, inputFrozen, submission => {
 				var agent = Agent.Structured
@@ -220,7 +222,12 @@ public sealed partial class HostSession {
 			});
 			return Task.CompletedTask;
 		});
-		messages.Handle("stopAside", MessageActivity.ActionFailed("Stopping the side conversation"), WireJson.Default.AgentStopAsideMessage, (message, _) => {
+		messages.Handle("retryWalkthrough", MessageActivity.ActionFailed("Retrying the walkthrough"), WireJson.Default.AgentSideIdMessage, (message, _) => {
+			if (inputFrozen()) throw new InvalidOperationException("Agent input is paused while Weavie restarts.");
+			(Agent.SideConversations ?? throw new InvalidOperationException("This agent does not support walkthrough requests.")).RetryWalkthrough(message.ConversationId);
+			return Task.CompletedTask;
+		});
+		messages.Handle("stopAside", MessageActivity.ActionFailed("Stopping the side conversation"), WireJson.Default.AgentSideIdMessage, (message, _) => {
 			(Agent.SideConversations ?? throw new InvalidOperationException("This agent does not support side conversations.")).StopAside(message.ConversationId);
 			return Task.CompletedTask;
 		});
@@ -409,7 +416,7 @@ public sealed partial class HostSession {
 
 	internal sealed record AgentCardCollapsedMessage(string? ConversationId, string? DashboardId, string? BlockId, bool Collapsed);
 
-	internal sealed record AgentStopAsideMessage(string ConversationId);
+	internal sealed record AgentSideIdMessage(string ConversationId);
 
 	internal sealed record AgentReplyCardMessage(string SubmissionId, string State);
 

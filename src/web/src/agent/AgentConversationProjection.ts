@@ -110,6 +110,9 @@ export class AgentConversationProjection {
       get tone() {
         return view.card()!.tone;
       },
+      get walkthroughRequest() {
+        return view.card()?.walkthroughRequest;
+      },
       get asideActive() {
         return view.card()?.asideActive;
       },
@@ -215,15 +218,18 @@ export class AgentConversationProjection {
 
   measure(): void {
     const snapshot = this.transcript();
-    const entries = this.linked.asideCollapsed
-      ? snapshot.pendingRowIndexes.map((index) => snapshot.entries[index]!)
-      : snapshot.entries;
+    const request = this.linked.walkthroughRequest !== undefined;
+    const entries =
+      this.linked.asideCollapsed || request
+        ? snapshot.pendingRowIndexes.map((index) => snapshot.entries[index]!)
+        : snapshot.entries;
     this.estimatedHeight =
-      76 + entries.reduce((height, entry) => height + estimateEntrySize(entry), 0);
+      (request && !this.linked.asideCollapsed ? 168 : 76) +
+      entries.reduce((height, entry) => height + estimateEntrySize(entry), 0);
   }
 
   childResized(id: string, delta: number): void {
-    if (this.progressDisplay() === "folded") this.measure();
+    if (this.progressDisplay() === "folded" || this.linked.walkthroughRequest) this.measure();
     else if (this.linked.asideCollapsed !== true || this.pendingCards.has(id))
       this.estimatedHeight += delta;
   }

@@ -160,7 +160,7 @@ internal sealed record EmptyPayload {
 [JsonSerializable(typeof(GlobalHostFeatures.AgentProviderRequest))]
 [JsonSerializable(typeof(HostSession.AgentSideReplyMessage))]
 [JsonSerializable(typeof(HostSession.AgentCardCollapsedMessage))]
-[JsonSerializable(typeof(HostSession.AgentStopAsideMessage))]
+[JsonSerializable(typeof(HostSession.AgentSideIdMessage))]
 [JsonSerializable(typeof(HostSession.AgentReplyCardMessage))]
 [JsonSerializable(typeof(HostSession.WalkthroughSourceRequest))]
 [JsonSerializable(typeof(HostSession.CodeLinesRequest))]

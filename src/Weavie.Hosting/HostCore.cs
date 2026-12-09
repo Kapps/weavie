@@ -369,6 +369,9 @@ public sealed partial class HostCore : IAsyncDisposable {
 		typeof(HostCore).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
 		?? throw new InvalidOperationException("Weavie.Hosting has no AssemblyInformationalVersion — the build-stamp target did not run.");
 
+	/// <summary>Connects the initialized native workspace WebView to the device zoom setting on its UI thread.</summary>
+	public void AttachPageZoom(Web.IWebSurface surface) => _windowFeature.AttachPageZoom(surface, _settings, _ui);
+
 	/// <summary>Pushes the native window's current state for title-bar chrome and attention delivery.</summary>
 	public void PushWindowState(bool maximized, bool focused) => _windowFeature.PushState(maximized, focused);
 

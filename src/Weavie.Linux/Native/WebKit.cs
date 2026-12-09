@@ -71,6 +71,9 @@ internal static partial class WebKit {
 	internal static partial IntPtr webkit_web_view_get_user_content_manager(IntPtr webView);
 
 	[LibraryImport(Lib)]
+	internal static partial void webkit_web_view_set_zoom_level(IntPtr webView, double zoomLevel);
+
+	[LibraryImport(Lib)]
 	internal static partial IntPtr webkit_web_view_get_settings(IntPtr webView);
 
 	[LibraryImport(Lib)]

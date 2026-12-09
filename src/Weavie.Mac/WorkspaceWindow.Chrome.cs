@@ -1,5 +1,6 @@
 using Foundation;
 using Weavie.Core.Shell;
+using Weavie.Hosting.Web;
 using Weavie.Mac.Hosting;
 
 namespace Weavie.Mac;
@@ -9,6 +10,7 @@ namespace Weavie.Mac;
 internal sealed partial class WorkspaceWindow : IShellWindow {
 	private int _barHeight;
 	private ChromeInset _inset;
+	private double _pageZoom = 1;
 	private bool _fullScreen;
 	private Action? _chromeChanged;
 	private NSObject? _enterFullScreenObserver;
@@ -17,7 +19,17 @@ internal sealed partial class WorkspaceWindow : IShellWindow {
 	// In fullscreen the traffic lights leave with the menu bar and the bar keeps its stylesheet height.
 	WindowChrome IShellWindow.Chrome => _fullScreen
 		? new(false, CaptionMode.Press, false, null, WindowControls.None, default)
-		: new(false, CaptionMode.Press, false, _barHeight, WindowControls.None, _inset);
+		: new(false, CaptionMode.Press, false, Math.Max(_barHeight, PagePixels(_barHeight)), WindowControls.None,
+			new ChromeInset(PagePixels(_inset.Start), PagePixels(_inset.End)));
+
+	private int PagePixels(int points) => (int)Math.Ceiling(points / _pageZoom);
+
+	void IWebSurface.SetPageZoom(double factor) {
+		_pageZoom = factor;
+		_webView.PageZoom = (nfloat)factor;
+		_webView.CaptionHeight = Math.Max(_barHeight, _barHeight * factor);
+		_chromeChanged?.Invoke();
+	}
 
 	event Action? IShellWindow.ChromeChanged {
 		add => _chromeChanged += value;

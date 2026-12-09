@@ -123,6 +123,7 @@ import {
   updateStateOf,
 } from "./chrome/update-store";
 import { hostWindowFocused, windowChrome, windowMaximized } from "./chrome/window-state";
+import { registerWindowZoomCommands } from "./chrome/window-zoom";
 import { installClipboardTrimming } from "./clipboard";
 import { evaluateWhen, hasTextSelection, paneFocusContext, setContext } from "./commands/context";
 import { installDoubleShift } from "./commands/double-shift";
@@ -1886,6 +1887,7 @@ export default function App(): JSX.Element {
         runMediaAction(session, "toggleFullscreen"),
       ),
       // Workspace/window menu commands always target the page-serving host, even while a remote session is active.
+      ...registerWindowZoomCommands(),
       registerCommand(CommandIds.openFolder, () =>
         NATIVE_SHELL ? publishMenuAction("open-folder") : false,
       ),

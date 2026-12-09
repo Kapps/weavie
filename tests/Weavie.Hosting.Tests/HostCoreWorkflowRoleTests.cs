@@ -24,6 +24,18 @@ public sealed class HostCoreWorkflowRoleTests {
 			  - id: ship
 			    run: { prompt: "ship it" }
 			""");
+		File.WriteAllText(Path.Combine(repo, ".weavie", "workflows", "reviewed.yaml"), """
+			id: reviewed
+			description: build on the builder, then review in a conversation of its own
+			stages:
+			  - id: build
+			    role: builder
+			    run: { prompt: "build it" }
+			  - id: review
+			    role: reviewer
+			    context: fresh
+			    run: { prompt: "review it" }
+			""");
 		TempGitRepo.Run(repo, "add", ".");
 		TempGitRepo.Run(repo, "commit", "-m", "roles");
 	}
@@ -40,9 +52,13 @@ public sealed class HostCoreWorkflowRoleTests {
 	private static Task<CommandResult> SetBuilderAsync(TestHost host, string model) => host.InvokeCommandAsync("wf", CoreCommands.WorkflowSetRole,
 		new { role = "builder", provider = "structured", agent = new { provider = "structured", model } }, CancellationToken.None);
 
-	private static async Task<JsonElement> RolesWorkflowAsync(TestHost host, string providerId) =>
-		(await host.HostRequestAsync<JsonElement>("sessionCreation", "workflows", new { sourceId = (string?)null, providerId }))
-			.GetProperty("workflows").EnumerateArray().Single(workflow => workflow.GetProperty("id").GetString() == "roles");
+	private static Task<JsonElement> CatalogAsync(TestHost host, string providerId) =>
+		host.HostRequestAsync<JsonElement>("sessionCreation", "workflows", new { sourceId = (string?)null, providerId });
+
+	private static JsonElement Workflow(JsonElement catalog, string id) =>
+		catalog.GetProperty("workflows").EnumerateArray().Single(workflow => workflow.GetProperty("id").GetString() == id);
+
+	private static async Task<JsonElement> RolesWorkflowAsync(TestHost host, string providerId) => Workflow(await CatalogAsync(host, providerId), "roles");
 
 	[Fact]
 	public async Task AFilledRoleRunsItsModelBeforeTheTurnAndAnUnfilledOneLeavesNoRun() {
@@ -85,16 +101,16 @@ public sealed class HostCoreWorkflowRoleTests {
 		};
 
 		var unfilled = await host.CreateSessionAsync(Request("unfilled", "{}"));
-		var bad = await host.CreateSessionAsync(Request("bad", """{"builder":{"model":"GPT Retired"}}"""));
-		var stray = await host.CreateSessionAsync(Request("stray", """{"builder":{"model":"GPT Next"},"Planner":{"model":"GPT Next"}}"""));
-		var badInput = await host.CreateSessionAsync(Request("input", """{"builder":{"model":"GPT Next"}}""") with {
+		var bad = await host.CreateSessionAsync(Request("bad", """{"builder":{"provider":"structured","model":"GPT Retired"}}"""));
+		var stray = await host.CreateSessionAsync(Request("stray", """{"builder":{"provider":"structured","model":"GPT Next"},"Planner":{"provider":"structured","model":"GPT Next"}}"""));
+		var badInput = await host.CreateSessionAsync(Request("input", """{"builder":{"provider":"structured","model":"GPT Next"}}""") with {
 			Inputs = JsonSerializer.SerializeToElement(new { bogus = 1 }),
 		});
 		var loose = await host.CreateSessionAsync(new NewSessionRequest {
 			Branch = "loose",
 			Base = "main",
 			AgentProviderId = "structured",
-			Roles = Json("""{"builder":{"model":"GPT Next"}}"""),
+			Roles = Json("""{"builder":{"provider":"structured","model":"GPT Next"}}"""),
 		});
 
 		Assert.Contains("role \"builder\" has no agent for structured sessions", unfilled.Error, StringComparison.Ordinal);
@@ -105,11 +121,54 @@ public sealed class HostCoreWorkflowRoleTests {
 		Assert.All(new[] { "unfilled", "bad", "stray", "input", "loose" }, branch => Assert.Null(host.Core.SessionForTest(branch)));
 		Assert.Empty(host.WorkflowRoles.All());
 
-		Assert.True((await host.CreateSessionAsync(Request("picked", """{"builder":{"model":"GPT Next","options":{"fast":true}}}"""))).Ok);
+		Assert.True((await host.CreateSessionAsync(Request("picked", """{"builder":{"provider":"structured","model":"GPT Next","options":{"fast":true}}}"""))).Ok);
 		var picked = host.Session("picked").Workflow.AgentOf("build")!;
 		Assert.Equal(("GPT Next", "true"), (picked.Model, picked.Options["fast"]));
 		Assert.Equal("true", host.WorkflowRoles.Find("structured", "builder")!.Options["fast"]);
-		Assert.Empty((await RolesWorkflowAsync(host, "structured")).GetProperty("roles").EnumerateArray());
+		var filled = (await RolesWorkflowAsync(host, "structured")).GetProperty("roles")[0];
+		Assert.Equal(("builder", "GPT Next · fast true", JsonValueKind.Null),
+			(filled.GetProperty("role").GetString(), filled.GetProperty("agent").GetProperty("summary").GetString(), filled.GetProperty("problem").ValueKind));
+	}
+
+	[Fact]
+	public async Task TheComposerOffersAnotherProviderOnlyForARoleThatCanRunThereAndAStartSavesItThere() {
+		var (host, _, _) = await StartAsync();
+		await using var _ = host;
+		using var state = new TempDirectory("weavie-role-provider");
+		host.RegisterFakeAcp("reviewer-acp", "model-effort", state.Path);
+
+		var catalog = await CatalogAsync(host, "structured");
+		var providers = catalog.GetProperty("providers").EnumerateArray().Select(provider => provider.GetProperty("id").GetString()).ToList();
+		Assert.Equal("structured", providers[0]);
+		Assert.Contains("reviewer-acp", providers);
+		Assert.DoesNotContain("claude", providers);
+		var roles = Workflow(catalog, "reviewed").GetProperty("roles");
+		Assert.Equal(["builder", "reviewer"], roles.EnumerateArray().Select(role => role.GetProperty("role").GetString()));
+		Assert.EndsWith("only a stage with context fresh can run on another provider.", roles[0].GetProperty("immovable").GetString(), StringComparison.Ordinal);
+		Assert.Equal(JsonValueKind.Null, roles[1].GetProperty("immovable").ValueKind);
+
+		var moved = await host.CreateSessionAsync(new NewSessionRequest {
+			Branch = "moved",
+			Base = "main",
+			AgentProviderId = "structured",
+			Workflow = "reviewed",
+			Roles = Json("""{"builder":{"provider":"reviewer-acp","model":"beta"},"reviewer":{"provider":"reviewer-acp","model":"beta"}}"""),
+		});
+		Assert.EndsWith("only a stage with context fresh can run on another provider.", moved.Error, StringComparison.Ordinal);
+		Assert.Empty(host.WorkflowRoles.All());
+
+		Assert.True((await host.CreateSessionAsync(new NewSessionRequest {
+			Branch = "reviewed",
+			Base = "main",
+			AgentProviderId = "structured",
+			Workflow = "reviewed",
+			Roles = Json("""{"builder":{"provider":"structured","model":"GPT Next"},"reviewer":{"provider":"reviewer-acp","model":"beta"}}"""),
+		})).Ok);
+		Assert.Equal("reviewer-acp", host.WorkflowRoles.Find("structured", "reviewer")!.Provider);
+		var saved = Workflow(await CatalogAsync(host, "structured"), "reviewed").GetProperty("roles")[1];
+		Assert.Equal(("reviewer-acp", "beta · reviewer-acp", JsonValueKind.Null), (
+			saved.GetProperty("agent").GetProperty("provider").GetString(), saved.GetProperty("agent").GetProperty("summary").GetString(),
+			saved.GetProperty("problem").ValueKind));
 	}
 
 	[Fact]

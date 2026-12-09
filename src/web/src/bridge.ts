@@ -625,11 +625,28 @@ export function requestBranchPreview(
   );
 }
 
-/** A role the workflow asks for that the chosen provider has no usable model for. */
-export interface WorkflowRoleNeed {
+/** What fills a role: the agent's ids and the one line that names it. */
+export interface RoleAgent {
+  provider: string;
+  model: string;
+  options: Record<string, string>;
+  summary: string;
+}
+
+/** A role the workflow asks for, as it stands in the chosen provider's sessions. */
+export interface WorkflowRole {
   role: string;
-  /** Why its saved model can't be used; null when nothing is saved. */
+  /** Its saved agent; null when nothing is saved. */
+  agent: RoleAgent | null;
+  /** Why its saved agent can't be used; null when it can, or nothing is saved. */
   problem: string | null;
+  /** Why no other provider's agent can fill it; null when one can. */
+  immovable: string | null;
+}
+
+export interface RoleProvider {
+  id: string;
+  name: string;
 }
 
 export interface WorkflowStartOption {
@@ -637,12 +654,13 @@ export interface WorkflowStartOption {
   description: string;
   /** Why the workflow can't run with the chosen provider; null when it can. */
   error: string | null;
-  /** The roles that need a model before it can start. */
-  roles: WorkflowRoleNeed[];
+  roles: WorkflowRole[];
 }
 
 export interface WorkflowStartCatalog {
   workflows: WorkflowStartOption[];
+  /** The providers a role's agent can be on: the session's first. */
+  providers: RoleProvider[];
   automaticSuggestions: boolean;
   default: string | null;
   /** Why the configured default workflow isn't preselected; null when it is, or none is configured. */
@@ -663,8 +681,9 @@ export interface RoleControls {
   error: string | null;
 }
 
-/** What a start saves for one role: the model and the option values chosen with it, by the provider's ids. */
+/** What a start saves for one role: the provider, its model, and the option values chosen with it, by the provider's ids. */
 export interface RolePick {
+  provider: string;
   model: string;
   options: Record<string, string>;
 }

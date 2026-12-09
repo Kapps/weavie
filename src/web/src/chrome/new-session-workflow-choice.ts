@@ -1,5 +1,6 @@
 import type {
   LaunchOrigin,
+  RoleProvider,
   WorkflowStartCatalog,
   WorkflowStartOption,
   WorkflowSuggestion,
@@ -16,6 +17,8 @@ export interface WorkflowTarget {
 
 export interface WorkflowChoiceState {
   options: readonly WorkflowStartOption[];
+  /** The providers a role's agent can be on: the session's first. */
+  providers: readonly RoleProvider[];
   /** The workflow a start would run; null for none. */
   workflow: string | null;
   problem: string | null;
@@ -85,6 +88,7 @@ export class NewSessionWorkflowChoice {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private state: WorkflowChoiceState = {
     options: [],
+    providers: [],
     workflow: null,
     problem: null,
     status: "loading",
@@ -296,7 +300,7 @@ export class NewSessionWorkflowChoice {
     }
     this.fallback = catalog.default;
     this.catalogProblem = catalog.defaultProblem;
-    this.state = { ...this.state, options: catalog.workflows };
+    this.state = { ...this.state, options: catalog.workflows, providers: catalog.providers };
     this.held &&= this.selectable(this.state.workflow);
     this.picked &&= this.held;
     if (!this.held) {

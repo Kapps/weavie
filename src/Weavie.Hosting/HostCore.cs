@@ -325,7 +325,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		// One git probe shared by the rail label and the worktree manager (was two redundant is-repo calls).
 		var (git, isRepo) = await ProbeGitAsync().ConfigureAwait(false);
 		LogStartup("Git probe finished");
-		_workspaceSessionLabel = await ResolveWorkspaceSessionLabelAsync(git, isRepo).ConfigureAwait(false);
+		_workspaceSessionLabel = await FolderLabelAsync(git, HomeFolder, isRepo).ConfigureAwait(false);
 		LogStartup("branch resolved");
 
 		// Reconcile checkouts first, then restore per-slot runtime/editor state and the home folder's session.

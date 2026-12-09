@@ -45,6 +45,9 @@ public sealed partial class HostSession : IAsyncDisposable {
 
 	/// <summary>The session's capability registry.</summary>
 	internal CapabilityRegistryHost Registry { get; }
+	private readonly AgentConsultation _consultation;
+	private readonly IFileSystem _fileSystem;
+	private readonly SettingsStore _settings;
 
 	private readonly SessionEndpoint _endpoint;
 	private readonly MessageFeatureChannel _editorMessages;
@@ -104,6 +107,9 @@ public sealed partial class HostSession : IAsyncDisposable {
 		File.Delete(Path.Combine(reviewDirectory, "state.db"));
 
 		_endpoint = endpoint;
+		_consultation = services.AgentConsultation;
+		_fileSystem = fileSystem;
+		_settings = settings;
 		Background = new SessionTaskScope(Tagged("[session]"));
 		State = new SessionState(Bus);
 		WorkspaceRoot = workspaceRoot;

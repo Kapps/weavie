@@ -87,12 +87,7 @@ internal sealed partial class AcpConversation {
 	}
 
 	private string? UnadvertisedLocked(AcpControlMutation mutation) =>
-		!_controls.TryGetValue(mutation.Axis, out var control)
-			? $"{Definition.Name} doesn't advertise the '{mutation.Axis}' control; it advertises {string.Join(", ", _controls.Keys)}."
-			: control.Options.All(option => option.Id != mutation.Value)
-				? $"{Definition.Name} doesn't advertise '{mutation.Value}' for the '{mutation.Axis}' control; it advertises "
-					+ $"{string.Join(", ", control.Options.Select(option => option.Id))}."
-				: null;
+		AcpConfigurationOptions.Unadvertised(Definition.Name, _controls.Values, mutation.Axis, mutation.Value);
 
 	private static AgentControlException Replaced() =>
 		new("The conversation was replaced before the agent confirmed the control change.");

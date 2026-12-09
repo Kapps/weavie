@@ -103,6 +103,7 @@ internal sealed partial class AcpConversation {
 		if (OwnsWork) Background.End("cancelled");
 		RaiseControls();
 		foreach (var message in DrainContentStreams()) _pendingTerminalMessages.Enqueue(message);
+		ObserveTerminalizedTools(tools);
 		foreach (var tool in tools) {
 			if (tool.Tool is { NotificationReported: true, Subagent: false }) _pendingTerminalMessages.Enqueue(ToolMessage(tool.Tool));
 		}
@@ -118,7 +119,6 @@ internal sealed partial class AcpConversation {
 		}
 		_terminals.Close();
 		PublishQueue();
-		ObserveTerminalizedTools(tools);
 		if (promptActive || tools.Length > 0) Observe(new AgentTurnStopped(WillResume: false));
 		while (_pendingTerminalMessages.TryPeek(out var message)) {
 			Emit(message);

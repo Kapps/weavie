@@ -10,6 +10,12 @@ const [openMenus, setOpenMenus] = createSignal(0);
 /** Whether a control menu is open, so an enclosing dialog leaves Enter and Escape to it. */
 export const controlMenuOpen = (): boolean => openMenus() > 0;
 
+/** Counts a menu as open until the returned release runs. */
+export function claimOpenMenu(): () => void {
+  setOpenMenus((count) => count + 1);
+  return () => setOpenMenus((count) => count - 1);
+}
+
 /** An option the menu may list without letting it be picked; its description says why. */
 export interface ControlMenuOption extends AgentControlOption {
   unavailable?: boolean;
@@ -70,14 +76,11 @@ export function ControlMenu(props: {
     onDismiss: props.onClose,
   });
   onMount(() => {
-    setOpenMenus((count) => count + 1);
+    onCleanup(claimOpenMenu());
     window.addEventListener("keydown", nav.onKeyDown, { capture: true });
     nav.reveal("nearest");
   });
-  onCleanup(() => {
-    setOpenMenus((count) => count - 1);
-    window.removeEventListener("keydown", nav.onKeyDown, { capture: true });
-  });
+  onCleanup(() => window.removeEventListener("keydown", nav.onKeyDown, { capture: true }));
   if (props.inside !== null) {
     dismissOnOutsideInteraction(props.inside, props.onClose);
   }

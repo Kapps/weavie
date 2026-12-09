@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { CommandIds } from "../src/commands/types";
 import { test } from "./harness/network-fixtures";
-import { MockHost, mockSession, NEW_SESSION_COMMAND } from "./mock-host";
+import { MockHost, mockBranches, mockSession, NEW_SESSION_COMMAND } from "./mock-host";
 
 const distDir = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const DRAFT =
@@ -95,7 +95,9 @@ test.beforeAll(() => {
 
 async function openSessions(page: Page, host: MockHost, catalog: typeof CATALOG): Promise<void> {
   host.setSessions([mockSession("main", "main", "acp")]);
-  host.onHost("request", "git", "branches", (request) => host.respond(request, ["main"]));
+  host.onHost("request", "git", "branches", (request) =>
+    host.respond(request, mockBranches(["main"])),
+  );
   host.onHost("request", "sessionCreation", "workflows", (request) =>
     host.respond(request, catalog),
   );

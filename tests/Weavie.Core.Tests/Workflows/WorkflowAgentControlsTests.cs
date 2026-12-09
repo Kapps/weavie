@@ -29,6 +29,9 @@ public sealed class WorkflowAgentControlsTests {
 		Options = [.. options.Select(o => new AgentControlOption { Id = o, Label = char.ToUpperInvariant(o[0]) + o[1..] })],
 	};
 
+	private static string? Refusal(WorkflowDefinition definition, IReadOnlyList<WorkflowAgent> roles, AgentProviderInfo provider, IReadOnlyList<AgentControlAxis>? axes) =>
+		WorkflowAgentControls.Refusal(definition, roles, provider, axes, AgentConsultation.None);
+
 	private static WorkflowAgent Agent(string? model, params (string Id, string Value)[] options) => new() {
 		Name = "builder",
 		Provider = "fake-acp",
@@ -61,13 +64,13 @@ public sealed class WorkflowAgentControlsTests {
 	[InlineData(null, "fast:maybe", "Stage \"build\" sets option \"fast\" to \"maybe\"; the agent advertises true, false for it.")]
 	public void RunStartRefusesWhatTheCurrentAxesRuleOut(string? model, string option, string refusal) {
 		string[] pair = option.Split(':');
-		Assert.Equal(refusal, WorkflowAgentControls.Refusal(Definition(Agent(model, (pair[0], pair[1]))), [], Acp, Axes));
+		Assert.Equal(refusal, Refusal(Definition(Agent(model, (pair[0], pair[1]))), [], Acp, Axes));
 	}
 
 	[Fact]
 	public void OptionsOfAnotherModelWaitForTheStageToOpen() {
 		var agent = Agent("beta", ("effort", "high"));
-		Assert.Null(WorkflowAgentControls.Refusal(Definition(agent), [], Acp, Axes));
+		Assert.Null(Refusal(Definition(agent), [], Acp, Axes));
 		var error = Assert.Throws<AgentControlException>(() => WorkflowAgentControls.CheckOptions("build", agent, Axes));
 		Assert.Contains("\"effort\", which the agent doesn't advertise", error.Message, StringComparison.Ordinal);
 	}
@@ -75,15 +78,15 @@ public sealed class WorkflowAgentControlsTests {
 	[Fact]
 	public void UnreadyControlsLeaveOnlyTheProviderChecks() {
 		var agent = Agent("gamma", ("mode", "auto"));
-		Assert.Null(WorkflowAgentControls.Refusal(Definition(agent), [], Acp, null));
-		Assert.Contains(
-			"of provider fake-acp, so workflow flow runs only in fake-acp sessions; this session runs other",
-			WorkflowAgentControls.Refusal(Definition(agent), [], Acp with { Id = "other" }, null), StringComparison.Ordinal);
+		Assert.Null(Refusal(Definition(agent), [], Acp, null));
+		Assert.Equal(
+			"Stage \"build\" runs on agent \"builder\" of provider fake-acp, but this session runs other; only a stage with context fresh can run on another provider.",
+			Refusal(Definition(agent), [], Acp with { Id = "other" }, null));
 		Assert.Contains(
 			"but Fake ACP runs in a terminal",
-			WorkflowAgentControls.Refusal(Definition(agent), [], Acp with { Capabilities = AgentProviderCapabilities.Terminal }, null),
+			Refusal(Definition(agent), [], Acp with { Capabilities = AgentProviderCapabilities.Terminal }, null),
 			StringComparison.Ordinal);
-		Assert.Null(WorkflowAgentControls.Refusal(Definition(agent) with { Stages = [] }, [], Acp with { Id = "other" }, null));
+		Assert.Null(Refusal(Definition(agent) with { Stages = [] }, [], Acp with { Id = "other" }, null));
 	}
 
 	[Fact]
@@ -92,8 +95,42 @@ public sealed class WorkflowAgentControlsTests {
 		var inner = nested.Stages[0] with { Id = "task", Agent = null, Context = WorkflowContext.Fork };
 		nested = nested with { Stages = [nested.Stages[0] with { Id = "group", Agent = null, Run = null, Stages = [inner] }] };
 		Assert.Equal("Stage \"task\" requires its own conversation; Fake ACP runs in a terminal.",
-			WorkflowAgentControls.Refusal(nested, [], Acp with { Capabilities = AgentProviderCapabilities.Terminal }, null));
-		Assert.Null(WorkflowAgentControls.Refusal(nested, [], Acp, null));
+			Refusal(nested, [], Acp with { Capabilities = AgentProviderCapabilities.Terminal }, null));
+		Assert.Null(Refusal(nested, [], Acp, null));
+	}
+
+	[Fact]
+	public void AFreshStageRunsOnAnotherProviderThatCanBeConsultedAndOffersItsModel() {
+		var agent = Agent("gamma");
+		var fresh = Definition(agent);
+		fresh = fresh with { Stages = [fresh.Stages[0] with { Context = WorkflowContext.Fresh }] };
+		var other = Acp with { Id = "other" };
+		Assert.Equal(
+			"Stage \"build\" runs on agent \"builder\" of provider fake-acp: No agent provider 'fake-acp' is registered. Call listAgents for the exact provider id.",
+			Refusal(fresh, [], other, Axes));
+
+		var providers = new AgentProviderRegistry();
+		providers.Register(new FakeConsultProvider("fake-acp"));
+		using var models = new AgentModelCatalog(providers);
+		models.Start();
+		var agents = new AgentConsultation(providers, models);
+		Assert.Null(WorkflowAgentControls.Refusal(fresh, [], other, Axes, agents));
+		models.Observe("fake-acp", [FakeConsultProvider.Models("alpha", "beta")], AgentModelSource.Session);
+		Assert.Equal("Stage \"build\" asks for model \"gamma\"; fake-acp advertises alpha, beta.", WorkflowAgentControls.Refusal(fresh, [], other, Axes, agents));
+		Assert.Null(WorkflowAgentControls.Refusal(Definition(Agent("beta")) with { Stages = fresh.Stages }, [], other, Axes, agents));
+
+		var skill = fresh.Stages[0] with { Run = fresh.Stages[0].Run! with { Skill = "review" } };
+		Assert.Equal(
+			"Stage \"build\" runs skill \"review\" on agent \"builder\" of provider fake-acp, where Weavie can't check that the agent offers it; give the stage a prompt.",
+			WorkflowAgentControls.Refusal(Definition(Agent("beta")) with { Stages = [skill] }, [], other, Axes, agents));
+
+		var reuse = fresh.Stages[0] with { Id = "recheck", Agent = null, Reuse = "build" };
+		Assert.Null(WorkflowAgentControls.Refusal(Definition(Agent("beta")) with { Stages = [fresh.Stages[0], reuse] }, [], other, Axes, agents));
+		var fork = fresh.Stages[0] with { Id = "inner", Agent = null, Context = WorkflowContext.Fork };
+		var group = fresh.Stages[0] with { Run = null, Stages = [fork] };
+		Assert.Equal(
+			"Stage \"inner\" forks the conversation of stage \"build\", which runs on provider fake-acp; a conversation there can't be forked.",
+			WorkflowAgentControls.Refusal(Definition(Agent("beta")) with { Stages = [group] }, [], other, Axes, agents));
 	}
 
 	private static WorkflowDefinition RoleDefinition() {
@@ -107,14 +144,14 @@ public sealed class WorkflowAgentControlsTests {
 		var definition = RoleDefinition();
 		Assert.Equal(
 			"Stage \"build\" asks for model \"gamma\"; the agent advertises alpha, beta.",
-			WorkflowAgentControls.Refusal(definition, [Agent("gamma")], Acp, Axes));
+			Refusal(definition, [Agent("gamma")], Acp, Axes));
 		Assert.Contains(
 			"runs on role \"builder\" of provider fake-acp",
-			WorkflowAgentControls.Refusal(definition, [Agent("beta")], Acp with { Id = "other" }, null), StringComparison.Ordinal);
-		Assert.Null(WorkflowAgentControls.Refusal(definition, [], Acp, Axes));
+			Refusal(definition, [Agent("beta")], Acp with { Id = "other" }, null), StringComparison.Ordinal);
+		Assert.Null(Refusal(definition, [], Acp, Axes));
 		Assert.Equal(
 			"Stage \"build\" runs on role \"builder\", but Fake ACP runs in a terminal, where a stage can't choose its model; run the workflow in a native agent session.",
-			WorkflowAgentControls.Refusal(definition, [], Acp with { Capabilities = AgentProviderCapabilities.Terminal }, null));
+			Refusal(definition, [], Acp with { Capabilities = AgentProviderCapabilities.Terminal }, null));
 	}
 
 	[Fact]

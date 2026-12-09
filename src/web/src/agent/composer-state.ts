@@ -44,6 +44,7 @@ export interface AgentComposerState {
   pendingSubmission: {
     id: string;
     draftRevision: number;
+    attachmentIds: string[];
     recordUsage?: () => void;
   } | null;
   error: string | null;
@@ -59,8 +60,18 @@ const EMPTY: AgentComposerState = {
   error: null,
   replyOpen: false,
 };
-let sequence = 0;
+
 const DRAFT_KIND = "agent-composer";
+const SUBMISSION_KIND = "agent-composer-submission";
+
+function restoreMain(session: ClientSession): AgentComposerState {
+  const id = sessionDraft(session, SUBMISSION_KIND);
+  return {
+    ...EMPTY,
+    draft: sessionDraft(session, DRAFT_KIND),
+    pendingSubmission: id ? { id, draftRevision: 0, attachmentIds: [] } : null,
+  };
+}
 export interface ComposerOwner {
   session: ClientSession;
   key: string | symbol;
@@ -77,7 +88,7 @@ const states = createSessionOwnedResource(
         MAIN_COMPOSER,
         {
           owner: { session, key: MAIN_COMPOSER },
-          state: { ...EMPTY, draft: sessionDraft(session, DRAFT_KIND) },
+          state: restoreMain(session),
         },
       ],
     ]),
@@ -114,8 +125,7 @@ export function clearReplyComposer(session: ClientSession, key: string): void {
 }
 
 /** A fresh submission or attachment id under `prefix`. */
-export const nextId = (prefix: string): string =>
-  `${prefix}-${Date.now().toString(36)}-${(++sequence).toString(36)}`;
+export const nextId = (prefix: string): string => `${prefix}-${crypto.randomUUID()}`;
 
 export function composerState(owner: ComposerOwner | null): AgentComposerState {
   return owner === null ? EMPTY : stateFor(owner);
@@ -244,10 +254,12 @@ export function prepareSubmission(
     return null;
   }
   const id = nextId("submission");
+  const attachments = command ? [] : state.attachments;
   update(owner, (current) => ({
     ...current,
     pendingSubmission: {
       id,
+      attachmentIds: attachments.map((item) => item.id),
       draftRevision: current.draftRevision,
       ...(invocation === null
         ? {}
@@ -261,7 +273,7 @@ export function prepareSubmission(
     },
     error: null,
   }));
-  return submission(id, prompt, invocation, command ? [] : state.attachments);
+  return submission(id, prompt, invocation, attachments);
 }
 
 export function uploadAgentImage(owner: ComposerOwner, blob: Blob): void {
@@ -318,6 +330,28 @@ export interface SubmissionState {
 
 registerSessionFeature((session) => {
   const feature = session.feature("agent");
+  const offPrefill = feature.on<string>("prefill", (text) =>
+    setComposerDraft(composerOwner(session, MAIN_COMPOSER), text),
+  );
+  const offHello = session.connection.onHello(() => {
+    for (const { owner, state } of states.get(session)?.values() ?? []) {
+      const pending = state.pendingSubmission;
+      if (!pending) continue;
+      void feature.request<boolean, string>("submissionAccepted", pending.id).then(
+        (accepted) =>
+          settleSubmission(owner, {
+            ...pending,
+            status: accepted ? "accepted" : "rejected",
+            error: accepted ? "" : "The host has no record of accepting this prompt.",
+          }),
+        (error: unknown) => {
+          if (stateFor(owner).pendingSubmission?.id === pending.id) {
+            setComposerError(owner, `Couldn't check prompt delivery: ${String(error)}`);
+          }
+        },
+      );
+    }
+  });
   const offAttachment = feature.on<AttachmentState>("attachmentState", (message) => {
     const owner = [...(states.get(session)?.values() ?? [])].find(({ state }) =>
       state.attachments.some((item) => item.id === message.id),
@@ -356,6 +390,8 @@ registerSessionFeature((session) => {
     if (owner !== undefined) settleSubmission(owner, message);
   });
   return () => {
+    offHello();
+    offPrefill();
     offAttachment();
     offSubmission();
   };
@@ -445,11 +481,25 @@ function update(
 ): void {
   if (isLive(owner)) {
     states.update(owner.session, (current) => {
-      const next = apply(current.get(owner.key)!.state);
-      if (owner.key === MAIN_COMPOSER) persistSessionDraft(owner.session, DRAFT_KIND, next.draft);
+      const previous = current.get(owner.key)!.state;
+      const next = apply(previous);
+      if (owner.key === MAIN_COMPOSER) {
+        const before = submittedDraftId(previous);
+        const after = submittedDraftId(next);
+        if (before !== after) persistSessionDraft(owner.session, SUBMISSION_KIND, after);
+        if (previous.draft !== next.draft)
+          persistSessionDraft(owner.session, DRAFT_KIND, next.draft);
+      }
       return new Map(current).set(owner.key, { owner, state: next });
     });
   }
+}
+
+// Only the exact draft revision sent can be cleared by a recovered receipt.
+function submittedDraftId(state: AgentComposerState): string {
+  return state.pendingSubmission?.draftRevision === state.draftRevision
+    ? state.pendingSubmission.id
+    : "";
 }
 
 function stateFor(owner: ComposerOwner): AgentComposerState {

@@ -665,7 +665,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 			return;
 		}
 
-		Agent.Structured?.PrefillPrompt(text);
+		Agent.Output.Prefill(text);
 	}
 
 	/// <summary>Sends an image path to the active agent using the provider's native input path.</summary>

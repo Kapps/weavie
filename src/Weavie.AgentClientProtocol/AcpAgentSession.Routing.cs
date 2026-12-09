@@ -35,9 +35,6 @@ public sealed partial class AcpAgentSession {
 	public Task ApplyControlsAsync(IReadOnlyList<AgentControlValue> values) => Primary.ApplyControlsAsync(values);
 
 	/// <inheritdoc/>
-	public void PrefillPrompt(string prompt) => Primary.Prefill(prompt);
-
-	/// <inheritdoc/>
 	public void Notice(string text) {
 		lock (_turnTransitionGate) {
 			ObjectDisposedException.ThrowIf(_disposed, this);

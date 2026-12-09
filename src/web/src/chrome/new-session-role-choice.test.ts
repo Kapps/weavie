@@ -317,4 +317,28 @@ describe("NewSessionRoleChoice", () => {
     expect(row("builder")?.problem).toBe("Couldn't list models: signed out");
     expect(labels(row("builder")?.axes)).toEqual(["Agent: Codex"]);
   });
+
+  it("asks again only for the list that failed, so what was picked on another role stands", async () => {
+    let failing = true;
+    const { choice, row, asked } = harness((model) =>
+      model === "" && failing ? { axes: [], error: "probe failed" } : controls(model),
+    );
+    choice.show(filledPair);
+    choice.open("reviewer");
+    await flush();
+    choice.pick("reviewer", "reasoning", "low");
+    expect(row("builder")?.problem).toBe("Couldn't list models: probe failed");
+
+    // The field shows the same pair again whenever the composer changes, such as on each word typed.
+    choice.show(filledPair);
+    choice.show(filledPair);
+    failing = false;
+    await flush();
+    choice.show(filledPair);
+    await flush();
+    expect(row("reviewer")).toMatchObject({ open: true, options: { reasoning: "low" } });
+    expect(row("builder")?.problem).toBeNull();
+    expect(labels(row("builder")?.axes)).toEqual(["Agent: Codex", "Model: Choose a model"]);
+    expect(asked).toEqual(["", "astra", "", ""]);
+  });
 });

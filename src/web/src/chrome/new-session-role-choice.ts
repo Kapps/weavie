@@ -98,11 +98,14 @@ export class NewSessionRoleChoice {
     private readonly changed: (state: RoleChoiceState) => void,
   ) {}
 
-  /** Shows the pickers `pair` needs; null for none. The same pair again changes nothing unless its models failed to list. */
+  /** Shows the roles of `pair`; null for none. The same pair again only asks again for the models that failed to list. */
   show(pair: RolePair | null): void {
     const key =
       pair === null ? "" : JSON.stringify([pair.target, pair.workflow, pair.roles, pair.providers]);
-    if (key === this.key && this.unlisted.size === 0) {
+    if (key === this.key) {
+      for (const row of this.state.rows) {
+        if (this.unlisted.has(row.role) && !row.pending) this.list(row.role, row.provider);
+      }
       return;
     }
 
@@ -136,11 +139,18 @@ export class NewSessionRoleChoice {
     this.publish({ rows });
     for (const row of rows.filter((candidate) => candidate.open)) {
       this.saved.add(row.role);
-      // A saved agent that can't be used is the user's to replace; only a role with nothing saved is suggested.
-      this.offer(row.role, row.provider, "").then((listed) => {
-        if (listed && row.problem === null) this.suggest(row.role);
-      });
+      this.list(row.role, row.provider);
     }
+  }
+
+  // Lists the models for a role that needs an agent, as the catalog described it. A saved agent that can't be used
+  // is the user's to replace; only a role with nothing saved is suggested.
+  private list(role: string, providerId: string): void {
+    const described = this.pair?.roles.find((candidate) => candidate.role === role);
+    this.update(role, { problem: described?.problem ?? null });
+    this.offer(role, providerId, "").then((listed) => {
+      if (listed && described?.problem === null && !this.picked.has(role)) this.suggest(role);
+    });
   }
 
   /** Shows a filled role's pickers, as its saved agent stands. */

@@ -137,8 +137,9 @@ jobs:
       - name: Build .NET projects
         run: python3 temp/workflow/.github/scripts/dotnet-solution.py build -c Debug
 
+      # One assembly at a time: the file-watcher tests' deadlines assume no other suite shares the runner's CPU.
       - name: Test .NET projects
-        run: python3 temp/workflow/.github/scripts/dotnet-solution.py test -c Debug --no-build
+        run: python3 temp/workflow/.github/scripts/dotnet-solution.py test -c Debug --no-build -m:1
 
   native_build:
     needs: platforms

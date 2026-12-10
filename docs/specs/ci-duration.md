@@ -377,7 +377,9 @@ Locally, publishing Headless takes 113s with Native AOT and 27s without.
 - **Format:** the build already fails on style and analyzer warnings (`EnforceCodeStyleInBuild`,
   `TreatWarningsAsErrors`), so `.NET tests` checks only whitespace (`dotnet format whitespace --folder`, 9s
   locally, Mac sources included) and macOS no longer formats at all. One build of every non-macOS project
-  (`dotnet-solution.py build`) covers the tools no test references, and the tests run `--no-build`.
+  (`dotnet-solution.py build`) covers the tools no test references, and the tests run `--no-build`,
+  one assembly at a time: run together, Core's file-watcher tests shared 4 cores with Hosting and missed their
+  deadlines.
 - **Hosting tests:** the serial `host-integration` collection is gone. Only the open-file limit test, which
   lowers the whole process's limit, runs alone, after the rest. Weavie's git reads run with
   `GIT_OPTIONAL_LOCKS=0`, so a read never rewrites `.git/index` and wakes the metadata watcher; that

@@ -43,11 +43,11 @@ public sealed partial class HostCore {
 		runner.Changed += Publish;
 		session.Status.Changed += _ => Publish();
 		session.Scripts.Changed += Publish;
-		var rail = new Lock();
-		runner.Changed += () => PublishRail(session, rail);
+		var rail = new WorkflowRailPublisher(session);
+		runner.Changed += rail.Publish;
 		// A rewind or /clear cuts the conversation's rows but never the run, so the rows it cut are recorded again.
-		session.Agent.Session.HistoryCut += _ => PublishRail(session, rail);
-		PublishRail(session, rail);
+		session.Agent.Session.HistoryCut += _ => rail.Publish();
+		rail.Publish();
 	}
 
 	private static int Question(JsonElement args) =>

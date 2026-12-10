@@ -55,10 +55,12 @@ export interface LineSpan {
   end: number;
 }
 
-/** A test on show in a reviewed test file, by its name, and whether the reader opened it. */
+/** A test on show in a reviewed test file, by its name (numbered when repeated), and whether it is open. */
 export interface ReviewTest {
   name: string;
   open: boolean;
+  /** A hint or comment points into it, so it has already opened for one and stays as the reader left it. */
+  pointed: boolean;
 }
 
 /** The revealed span that shows every unchanged line, however long the file grows. */

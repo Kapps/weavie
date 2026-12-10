@@ -64,7 +64,13 @@ export function createReviewTests(options: {
   let disposed = false;
   let drawn: ReviewCollapse = { context: [], folded: [], opened: [] };
   // Tests a hint or comment pointed into at the last layout, and those it newly opened that the review hasn't kept.
-  let pointedBefore = new Set<string>();
+  // Kept by the review, so a remounted file doesn't reopen a test the reader closed.
+  let pointedBefore = new Set(
+    options
+      .tests()
+      .filter((test) => test.pointed)
+      .map((test) => test.name),
+  );
   const opening = new Set<string>();
   const load = async (): Promise<void> => {
     if (!active) return;
@@ -74,7 +80,13 @@ export function createReviewTests(options: {
     found = model.getVersionId();
     const hits = smallestTests(await documentTestHits(model, rule!, mine.token));
     if (request !== mine || mine.token.isCancellationRequested) return;
-    names = hits.map((hit) => hit.name);
+    // A repeated name is numbered, so two tests that share one keep their own open state.
+    const seen = new Map<string, number>();
+    names = hits.map(({ name }) => {
+      const count = (seen.get(name) ?? 0) + 1;
+      seen.set(name, count);
+      return count === 1 ? name : `${name} #${count}`;
+    });
     ranges.set(
       hits.map(({ fullRange }) => ({
         range: fullRange,
@@ -160,11 +172,20 @@ export function createReviewTests(options: {
       if (
         opening.size > 0 ||
         shown.length !== kept.length ||
-        shown.some((test) => !kept.some((held) => held.name === test.name))
+        shown.some(
+          (test) =>
+            !kept.some(
+              (held) => held.name === test.name && held.pointed === pointedBefore.has(test.name),
+            ),
+        )
       )
         queueMicrotask(() => {
           if (disposed) return;
-          const next = shown.map(({ name }) => ({ name, open: isOpen(name) }));
+          const next = shown.map(({ name }) => ({
+            name,
+            open: isOpen(name),
+            pointed: pointedBefore.has(name),
+          }));
           opening.clear();
           options.setTests(next);
         });

@@ -161,5 +161,15 @@ test.describe("a hint inside a test", () => {
     await expect(line(section, "multiplies34).toBe(false)")).toBeVisible();
     await expect(folds).toHaveCount(1);
     await expect(line(section, "adds8).toBe(false)")).toHaveCount(0);
+
+    // Closed by the reader, it stays closed when the file mounts again.
+    await section.locator(".codicon-folding-expanded").click();
+    await expect(folds).toHaveCount(2);
+    await line(section, 'it("adds"').click();
+    await page.keyboard.press("Alt+BracketLeft");
+    await expect(section.locator(".view-line")).toHaveCount(0);
+    await page.keyboard.press("Alt+BracketLeft");
+    await expect(folds).toHaveCount(2);
+    await expect(line(section, "multiplies34).toBe(false)")).toHaveCount(0);
   });
 });

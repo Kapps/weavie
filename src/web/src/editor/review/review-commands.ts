@@ -93,6 +93,10 @@ export function reviewCommandBindings(editor: EditorController): ReviewCommandBi
       atUnifiedFile((session, path) => editor.review.toggleFileContext(session, path)),
     ],
     [
+      CommandIds.reviewToggleTests,
+      atUnifiedFile((session, path) => editor.review.toggleFileTests(session, path)),
+    ],
+    [
       CommandIds.reviewGoToFile,
       whileDisplayed(({ session }, args) => {
         const goToFile =

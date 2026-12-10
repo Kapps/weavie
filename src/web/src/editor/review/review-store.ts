@@ -55,6 +55,14 @@ export interface LineSpan {
   end: number;
 }
 
+/** A test on show in a reviewed test file, by its name (numbered when repeated), and whether it is open. */
+export interface ReviewTest {
+  name: string;
+  open: boolean;
+  /** A hint or comment points into it, so it has already opened for one and stays as the reader left it. */
+  pointed: boolean;
+}
+
 /** The revealed span that shows every unchanged line, however long the file grows. */
 export const FULL_CONTEXT: LineSpan = { start: 1, end: Number.POSITIVE_INFINITY };
 
@@ -82,6 +90,8 @@ export interface ReviewFileView {
   collapsed: Accessor<boolean>;
   /** Unchanged lines the user expanded; everything else beyond the changes' context stays collapsed. */
   context: Accessor<readonly LineSpan[]>;
+  /** The file's tests on show, each closed until the reader opens it; empty for a file with none. */
+  tests: Accessor<readonly ReviewTest[]>;
   /** Whether the host has pushed this file's diff yet — a fully reviewed file has no diff but is loaded. */
   loaded: Accessor<boolean>;
   /** Whether anything in this file still needs review. The authoritative answer; never re-derive it. */
@@ -127,6 +137,7 @@ interface ReviewEntry {
   pending: boolean | null;
   collapsed: boolean;
   context: Signal<readonly LineSpan[]>;
+  tests: Signal<readonly ReviewTest[]>;
   /** This file's last pushed state, so "reviewed" can be pinned to the exact thing the user reviewed. */
   signature: string;
   /** The signature the file was marked reviewed at; null while it still needs review. */
@@ -190,6 +201,7 @@ export interface ReviewStore {
   setHistory(session: ClientSession, history: ReviewHistory): SessionReviewBoard;
   setFileCollapsed(session: ClientSession, path: string, collapsed: boolean): SessionReviewBoard;
   setFileContext(session: ClientSession, path: string, context: readonly LineSpan[]): void;
+  setFileTests(session: ClientSession, path: string, tests: readonly ReviewTest[]): void;
   setSectionCollapsed(session: ClientSession, section: string, collapsed: boolean): void;
   reset(session: ClientSession): SessionReviewBoard;
 }
@@ -337,6 +349,7 @@ export function createReviewStore(
       pending: null,
       collapsed,
       context: createSignal<readonly LineSpan[]>([]),
+      tests: createSignal<readonly ReviewTest[]>([]),
       signature: "",
       reviewedAt: null,
       view: null,
@@ -368,6 +381,7 @@ export function createReviewStore(
         return entry.collapsed;
       },
       context: entry.context[0],
+      tests: entry.tests[0],
       loaded: () => {
         revision();
         return entry.pending !== null;
@@ -507,6 +521,13 @@ export function createReviewStore(
   ): void => {
     board(session).entries.get(normalizePath(path))?.context[1](context);
   };
+  const setFileTests = (
+    session: ClientSession,
+    path: string,
+    tests: readonly ReviewTest[],
+  ): void => {
+    board(session).entries.get(normalizePath(path))?.tests[1](tests);
+  };
   const setSectionCollapsed = (
     session: ClientSession,
     section: string,
@@ -565,6 +586,7 @@ export function createReviewStore(
     setHistory,
     setFileCollapsed,
     setFileContext,
+    setFileTests,
     setSectionCollapsed,
     reset,
   };

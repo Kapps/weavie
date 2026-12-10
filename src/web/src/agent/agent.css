@@ -1369,6 +1369,8 @@ a:has(> .agent-path-dir) {
   left: 0;
   z-index: 1000;
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: 12px;
   width: max-content;
   min-width: 230px;
   max-width: min(400px, calc(100vw - 16px));
@@ -1382,8 +1384,11 @@ a:has(> .agent-path-dir) {
   white-space: normal;
 }
 
+/* Groups and rows share the popup's columns, so values line up across every row: label, value, second value. */
 .agent-usage-tooltip-group {
   display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
   padding: 4px 0;
 }
 
@@ -1393,9 +1398,9 @@ a:has(> .agent-path-dir) {
 
 .agent-usage-tooltip-section {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
   align-items: baseline;
-  column-gap: 12px;
   padding: 1px 0;
 }
 
@@ -1420,6 +1425,7 @@ a:has(> .agent-path-dir) {
 /* Every value keeps room on its right for a hanging asterisk, so digits line up with or without one. */
 .agent-usage-tooltip-value {
   margin-right: 6px;
+  text-align: right;
   color: color-mix(in srgb, var(--fg) 82%, var(--dim));
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1433,12 +1439,13 @@ a:has(> .agent-path-dir) {
   width: 6px;
   vertical-align: baseline;
   color: var(--dim);
+  margin-right: -6px;
   transform: scale(0.8);
   transform-origin: left top;
 }
 
-.agent-usage-tooltip-mark-hang {
-  margin-right: -6px;
+.agent-usage-tooltip-value-wide {
+  grid-column: 2 / -1;
 }
 
 .agent-usage-tooltip-value[data-status="warning"] {

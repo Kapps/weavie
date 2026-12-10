@@ -80,7 +80,8 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
         has: page.getByText(label, { exact: true }),
       })
       .locator(".agent-usage-tooltip-value");
-  const headline = figure("Tokens");
+  const headline = figure("Tokens · cost").first();
+  const cost = figure("Tokens · cost").nth(1);
   const stage = (name: string) =>
     surface.locator(".agent-transcript .agent-rail-stage").filter({
       has: page.locator(".agent-rail-name", { hasText: new RegExp(`^${name}$`) }),
@@ -100,10 +101,10 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
     await disclosure.click();
     await duration("review").hover();
     await expect(headline).toHaveText("1,000");
-    await expect(figure("Input / output")).toHaveText("800 / 200");
-    await expect(figure("Cache read / write")).toHaveText("300 / —");
+    await expect(figure("Input / output")).toHaveText(["800", "200"]);
+    await expect(figure("Cache read / write")).toHaveText(["300", "—"]);
     await expect(figure("Reasoning")).toHaveText("50");
-    await expect(figure("Estimated API cost")).toHaveText("$0.05");
+    await expect(cost).toHaveText("$0.05");
     await expect(stage("review")).toHaveAttribute("data-rail-state", "folded");
   });
 
@@ -137,8 +138,8 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
   const expectSession = async (total: string) => {
     await session.hover();
     await expect(headline).toHaveText(total);
-    await expect(figure("Estimated API cost")).toHaveText("$0.05*");
-    await expect(figure("Outside workflows")).toHaveText("250");
+    await expect(cost).toHaveText("$0.05*");
+    await expect(figure("Outside workflows")).toHaveText(["250", ""]);
   };
 
   await test.step("inspect session usage without a context-window reading", () =>

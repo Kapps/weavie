@@ -266,6 +266,15 @@ test("BTW collapse and nested history expansion preserve per-thread state across
   await aside.getByRole("button", { name: "Expand BTW", exact: true }).click();
   await expect(reply).toHaveValue("draft belongs to this thread");
   await expect(activity.locator("details").first()).toHaveAttribute("open", "");
+  // Flaked 2026-12-10 20:34 UTC on linux (main push https://github.com/Kapps/weavie/actions/runs/48638875336): the
+  // click landed mid-fold while the opening card moved its rows; it now clicks once the fold transition has run.
+  await aside.evaluate((card) =>
+    Promise.all(
+      [...card.querySelectorAll(".agent-card-content")]
+        .flatMap((box) => box.getAnimations())
+        .map((animation) => animation.finished),
+    ),
+  );
   await progress.getByText("show output", { exact: true }).click();
   await expect(progress.locator(".agent-tool-output")).toContainText("Inspect");
 

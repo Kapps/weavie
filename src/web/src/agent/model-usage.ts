@@ -1,7 +1,7 @@
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { createSessionOwnedResource } from "../messaging/session-owned-state";
-import { formatTokenCount } from "./AgentUsageFormat";
+import { formatCost, formatTokenCount } from "./AgentUsageFormat";
 
 export interface UsageFigures {
   tokens: {
@@ -15,6 +15,7 @@ export interface UsageFigures {
   };
   coverage: "complete" | "partial" | "unavailable" | "pending";
   cost: { amount: string; currency: string } | null;
+  costCoverage: "complete" | "partial" | "unavailable";
   requests: number | null;
   gaps: string[];
   partialComponents: string[];
@@ -30,8 +31,6 @@ export interface UsageSummary {
     model: string | null;
     count: number;
     figures: UsageFigures;
-    lastReading: { tokens: UsageFigures["tokens"] | null; provisional: boolean } | null;
-    reportedCosts: { amount: string; currency: string }[];
   }[];
 }
 
@@ -43,7 +42,6 @@ interface UsageInspection {
     provider: string;
     model: string | null;
     figures: UsageFigures;
-    unscopedReading: UsageFigures["tokens"] | null;
   }[];
   timing: {
     visit: { ended: number | null; entry: string };
@@ -109,6 +107,12 @@ export function tokenLabel(figures: UsageFigures | undefined): string {
   if (total == null || !Number.isSafeInteger(total))
     return figures?.coverage === "pending" ? "Pending" : "Unavailable";
   return figures?.coverage === "complete"
-    ? `${formatTokenCount(total)} reported tokens`
-    : `At least ${formatTokenCount(total)} tokens`;
+    ? formatTokenCount(total)
+    : `At least ${formatTokenCount(total)}`;
+}
+
+export function costLabel(figures: UsageFigures | undefined): string {
+  if (!figures?.cost) return "Unavailable";
+  const cost = formatCost(figures.cost);
+  return figures.costCoverage === "complete" ? cost : `At least ${cost}`;
 }

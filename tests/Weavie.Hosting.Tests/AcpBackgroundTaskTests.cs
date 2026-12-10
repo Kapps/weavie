@@ -37,6 +37,8 @@ public sealed class AcpBackgroundTaskTests {
 		fixture.Submit("hello");
 		await fixture.WaitForMessageAsync(message => message.Type == "item-completed" && message.Text == "echo: hello");
 		Assert.Empty(fixture.Session.BackgroundWork);
+		// A background command spends no model tokens, so it never leaves an unreported share.
+		Assert.DoesNotContain(fixture.Usage.Attempts, attempt => attempt.Activity.StartsWith("Background", StringComparison.Ordinal));
 	}
 
 	[Fact]
@@ -174,6 +176,7 @@ public sealed class AcpBackgroundTaskTests {
 
 		var completed = await fixture.WaitForMessageAsync(message => message.ItemType == "backgroundTask" && message.Type == "item-completed");
 		Assert.Equal(("completed", item.Id), (completed.Status, completed.ItemId));
+		Assert.Contains(fixture.Usage.Attempts, attempt => attempt is { Activity: "Background workflow", State: "settled" });
 		Assert.NotNull(completed.CompletedAtMs);
 		Assert.Contains(fixture.Sessions.ReadMessages("fake", fixture.Workspace), message => message.ItemType == "backgroundTask" && message.Type == "item-completed");
 	}

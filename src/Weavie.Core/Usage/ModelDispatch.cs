@@ -3,14 +3,14 @@ using Weavie.Core.Inference;
 
 namespace Weavie.Core.Usage;
 
-/// <summary>The evidence returned by one model operation. An ambiguous ACP reading stays available for inspection.</summary>
+/// <summary>The evidence returned by one model operation.</summary>
 public sealed record ModelReport(InferenceUsage? Tokens, ConnectorCost? Cost, string? Model, long? Requests) {
 	/// <summary>The source may still revise this reading.</summary>
 	public bool Provisional { get; init; }
 }
 
-/// <summary>The provider scope in which a report was measured.</summary>
-public sealed record ModelSource(string Provider, string? Model, string Conversation, bool Attributable);
+/// <summary>The provider and model that answered an operation.</summary>
+public sealed record ModelSource(string Provider, string? Model);
 
 /// <summary>The causal owner of a model dispatch, captured before any work begins.</summary>
 public sealed record UsageOwner(string? Run, int Visit) {
@@ -49,7 +49,7 @@ public sealed record ModelDispatch(IModelAccount Account, UsageOwner Owner, stri
 			Forwarder.Value = forwarded;
 			try { return await send().ConfigureAwait(false); } finally { Forwarder.Value = previous; }
 		}
-		return ExecuteAsync(new(provider, null, "", true), Forward,
+		return ExecuteAsync(new(provider, null), Forward,
 			result => new(result.Usage, null, result.ModelId, result.Requests), () => forwarded.Delegated);
 	}
 

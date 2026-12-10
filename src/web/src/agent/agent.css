@@ -1381,8 +1381,8 @@ a:has(> .agent-path-dir) {
   display: grid;
   width: max-content;
   min-width: 230px;
-  max-width: min(320px, calc(100vw - 16px));
-  padding: 7px 9px;
+  max-width: min(400px, calc(100vw - 16px));
+  padding: 3px 9px;
   border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border));
   color: var(--fg);
   background: color-mix(in srgb, var(--bar) 94%, var(--bg));
@@ -1392,20 +1392,39 @@ a:has(> .agent-path-dir) {
   white-space: normal;
 }
 
-.agent-usage-tooltip-section {
+.agent-usage-tooltip-group {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 12px;
-  padding: 5px 0;
+  padding: 4px 0;
 }
 
-.agent-usage-tooltip-section + .agent-usage-tooltip-section {
+.agent-usage-tooltip-group + .agent-usage-tooltip-group {
   border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
 }
 
+.agent-usage-tooltip-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 12px;
+  padding: 1px 0;
+}
+
+.agent-usage-tooltip-head {
+  margin-bottom: 3px;
+}
+
+/* The title never sets the popup's width; the figures do, and a long name is cut. */
 .agent-usage-tooltip-title {
-  min-width: 0;
+  contain: inline-size;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-weight: var(--font-weight-emphasis);
+}
+
+.agent-usage-tooltip-label {
+  min-width: 0;
+  color: color-mix(in srgb, var(--fg) 82%, var(--dim));
 }
 
 .agent-usage-tooltip-value {

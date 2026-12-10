@@ -8,17 +8,21 @@ public sealed record UsagePrice(string Amount, string Currency) {
 	internal static UsagePrice From(ConnectorCost cost) => new(cost.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture), cost.Currency);
 }
 
-/// <summary>One attributable contribution or an individually identified coverage gap.</summary>
-public sealed record UsageContribution(string Activity, string Provider, string? Model, int Count, UsageFigures Figures, ModelReport? LastReading, IReadOnlyList<UsagePrice> ReportedCosts);
+/// <summary>One activity, provider and model's share of a scope.</summary>
+public sealed record UsageContribution(string Activity, string Provider, string? Model, int Count, UsageFigures Figures);
 
-/// <summary>Token and monetary coverage are independent. Raw observations of uncertain scope are separate.</summary>
-public sealed record UsageFigures(InferenceUsage Tokens, string Coverage, UsagePrice? Cost, long? Requests, IReadOnlyList<string> Gaps, IReadOnlyList<string> PartialComponents);
+/// <summary>
+/// Tokens and cost each carry their own coverage: complete, partial (a lower bound) or unavailable. A component named
+/// in <paramref name="PartialComponents"/> is a lower bound.
+/// </summary>
+public sealed record UsageFigures(InferenceUsage Tokens, string Coverage, UsagePrice? Cost, string CostCoverage, long? Requests, IReadOnlyList<string> Gaps,
+	IReadOnlyList<string> PartialComponents);
 
 /// <summary>A named run, visit or session subtotal with ranked contributing activities.</summary>
 public sealed record UsageSummary(string? Run, int Visit, UsageFigures Figures, IReadOnlyList<UsageContribution> Contributors);
 
 /// <summary>One turn in the selected visit, in dispatch order.</summary>
-public sealed record UsageTurn(int Number, string Provider, string? Model, UsageFigures Figures, InferenceUsage? UnscopedReading);
+public sealed record UsageTurn(int Number, string Provider, string? Model, UsageFigures Figures);
 
 /// <summary>A ranked workflow or non-workflow subtotal for the session indicator.</summary>
 public sealed record UsageSubtotal(string Label, UsageFigures Figures);
@@ -32,29 +36,11 @@ public sealed record UsageProjection(long Revision, UsageSummary Session, IReadO
 	public VisitTiming[] Timings { get; init; } = [];
 
 	internal static UsageProjection Build(long revision, ModelAttempt[] attempts, IReadOnlyList<string> gaps, Func<UsageOwner, IReadOnlyList<string>> scopeGaps, IReadOnlyDictionary<(string, int), int> parents) {
-		attempts = [.. attempts, .. ConversationBounds(attempts)];
 		var groups = attempts.SelectMany(attempt => ScopesOf(attempt.Owner, parents).Select(scope => (scope, attempt)))
 			.GroupBy(pair => pair.scope, pair => pair.attempt);
 		return new(revision, Summary(null, 0, attempts, gaps),
 			[.. groups.Select(group => Summary(group.Key.Run, group.Key.Visit, [.. group], scopeGaps(group.Key)))
 				.OrderByDescending(scope => scope.Figures.Tokens.TotalTokens)]);
-	}
-
-	// On a fresh ACP conversation both interpretations cover at least the largest reading seen.
-	// The first prompt was already charged. Only the increase is safe, and its visit may be unknowable.
-	private static IEnumerable<ModelAttempt> ConversationBounds(ModelAttempt[] attempts) {
-		foreach (var stream in attempts.Where(a => a.Source.Conversation.Length > 0).GroupBy(a => a.Source.Conversation)) {
-			var first = stream.FirstOrDefault(a => a.Source.Attributable);
-			if (first is null) continue;
-			long maximum = stream.Where(a => a.State == "settled" && a.Report?.Provisional != true).Max(a => a.Report?.Tokens?.TotalTokens) ?? 0;
-			long increase = maximum - (first.State == "settled" && first.Report?.Provisional == false ? first.Report.Tokens?.TotalTokens ?? 0 : 0);
-			if (increase <= 0) continue;
-			UsageOwner[] owners = [.. stream.Select(a => a.Owner).Distinct()];
-			var owner = owners.Length == 1 ? owners[0] : owners.All(o => o.Run == owners[0].Run) && owners[0].Run is not null
-				? new(owners[0].Run, 0) : new(null, -1);
-			yield return new(first.Id, owner, "Conversation lower bound", first.Source with { Model = null }, "bound",
-				new(new() { TotalTokens = increase }, null, null, null));
-		}
 	}
 
 	private static IEnumerable<UsageOwner> ScopesOf(UsageOwner owner, IReadOnlyDictionary<(string, int), int> parents) {
@@ -66,36 +52,35 @@ public sealed record UsageProjection(long Revision, UsageSummary Session, IReadO
 
 	private static UsageSummary Summary(string? run, int visit, ModelAttempt[] attempts, IReadOnlyList<string> gaps) => new(run, visit,
 		Figures(attempts, gaps), [.. attempts.GroupBy(attempt => (attempt.Activity, attempt.Source.Provider, Model: attempt.Report?.Model ?? attempt.Source.Model))
-			.Select(group => new UsageContribution(group.Key.Activity, group.Key.Provider, group.Key.Model, group.Count(), Figures([.. group], []),
-				group.LastOrDefault(a => a.Report?.Tokens is not null && (!a.Source.Attributable || a.Report.Provisional || a.State is "pending" or "unresolved"))?.Report,
-				[.. group.Where(a => a.State == "settled" && a.Report?.Provisional == false).Select(a => a.Report?.Cost).OfType<ConnectorCost>().Select(UsagePrice.From)]))
+			.Select(group => new UsageContribution(group.Key.Activity, group.Key.Provider, group.Key.Model, group.Count(), Figures([.. group], [])))
 			.OrderByDescending(row => row.Figures.Tokens.TotalTokens)]);
 
 	internal static UsageFigures Figures(ModelAttempt[] attempts, IReadOnlyList<string> inheritedGaps) {
 		var gaps = inheritedGaps.ToHashSet(StringComparer.Ordinal);
 		var tokens = new List<InferenceUsage>();
+		var costs = new List<ConnectorCost>();
+		// Each gap names what is missing, so the preview lists them after "Not reported:".
 		foreach (var attempt in attempts) {
-			if (attempt.State == "opaque") gaps.Add("Tool execution may include unreported model work");
-			else if (attempt.State == "conflict") gaps.Add(attempt.Activity + " has conflicting final reports");
-			else if (attempt.State == "bound") gaps.Add("Conversation readings have uncertain scope");
-			else if (attempt.State == "pending") gaps.Add(attempt.Activity + " pending");
-			else if (attempt.Report?.Provisional == true) gaps.Add(attempt.Activity + " has a provisional reading");
-			else if (attempt.State == "unresolved") gaps.Add(attempt.Activity + " interrupted");
-			else if (attempt.Report?.Tokens?.TotalTokens is null) gaps.Add(attempt.Activity + " has no reported total");
-			if (!attempt.Source.Attributable && attempt.Report?.Tokens is not null) {
-				gaps.Add(attempt.Activity + " reported tokens of uncertain scope");
-			} else if (attempt.State is "settled" or "bound" && attempt.Report is { Tokens: { } reported, Provisional: false }) tokens.Add(reported);
+			string name = char.ToLowerInvariant(attempt.Activity[0]) + attempt.Activity[1..];
+			if (attempt.State == "opaque") gaps.Add(name + " usage");
+			else if (attempt.State == "conflict") gaps.Add(name + " tokens (conflicting reports)");
+			else if (attempt.State == "pending") gaps.Add(name + " tokens (pending)");
+			else if (attempt.Report?.Provisional == true) gaps.Add(name + " tokens (provisional)");
+			else if (attempt.State == "unresolved") gaps.Add(name + " tokens (interrupted)");
+			else if (attempt.Report?.Tokens?.TotalTokens is null) gaps.Add(name + " tokens");
+			if (attempt is not { State: "settled", Report: { Provisional: false } report }) continue;
+			if (report.Tokens is { } reported) tokens.Add(reported);
+			if (report.Cost is { } cost) costs.Add(cost);
 		}
+		// A component that some counted reports leave out, or that sits beside a gap, is the lower bound of what it sums.
 		var partial = new List<string>();
 		long? Component(string name, Func<InferenceUsage, long?> read) {
 			long[] known = [.. tokens.Select(read).OfType<long>()];
-			if (known.Length == 0) return null;
-			if (known.Length != attempts.Length || inheritedGaps.Count > 0 || gaps.Count > 0) partial.Add(name);
+			if (known.Length > 0 && (known.Length != tokens.Count || gaps.Count > 0)) partial.Add(name);
 			return Sum(known);
 		}
-		long[] totals = [.. tokens.Select(t => t.TotalTokens).OfType<long>()];
 		var value = new InferenceUsage {
-			TotalTokens = Sum(totals),
+			TotalTokens = Sum([.. tokens.Select(t => t.TotalTokens).OfType<long>()]),
 			InputTokens = Component("inputTokens", t => t.InputTokens),
 			OutputTokens = Component("outputTokens", t => t.OutputTokens),
 			CachedInputTokens = Component("cachedInputTokens", t => t.CachedInputTokens),
@@ -103,16 +88,15 @@ public sealed record UsageProjection(long Revision, UsageSummary Session, IReadO
 			ThoughtTokens = Component("thoughtTokens", t => t.ThoughtTokens),
 			FreshInputTokens = Component("freshInputTokens", t => t.FreshInputTokens),
 		};
-		ModelAttempt[] pricedAttempts = [.. attempts.Where(a => a.State != "bound")];
-		var costs = pricedAttempts.Where(a => a.State == "settled" && a.Report?.Provisional == false).Select(attempt => attempt.Report?.Cost).OfType<ConnectorCost>().ToArray();
-		var cost = inheritedGaps.Count == 0 && costs.Length > 0 && costs.Length == pricedAttempts.Length && costs.All(c => c.Currency == costs[0].Currency)
-			? CombinedPrice(costs) : null;
+		var price = costs.Count > 0 && costs.All(c => c.Currency == costs[0].Currency) ? CombinedPrice(costs) : null;
+		string costCoverage = price is null ? "unavailable" : costs.Count == attempts.Length && inheritedGaps.Count == 0 ? "complete" : "partial";
 		long? requests = inheritedGaps.Count == 0 && attempts.Length > 0 && attempts.All(a => a.State == "settled" && a.Report is { Requests: not null, Provisional: false })
 			? Sum([.. attempts.Select(a => a.Report!.Requests!.Value)]) : null;
 		return new(value, attempts.Any(a => a.State == "pending") ? "pending" : value.TotalTokens is null ? "unavailable" : gaps.Count == 0 ? "complete" : "partial",
-			cost, requests, [.. gaps.Order()], partial);
+			price, costCoverage, requests, [.. gaps.Order()], partial);
 	}
-	private static UsagePrice? CombinedPrice(ConnectorCost[] costs) {
+
+	private static UsagePrice? CombinedPrice(List<ConnectorCost> costs) {
 		decimal sum = 0;
 		foreach (var price in costs) {
 			if (price.Amount < 0 || decimal.MaxValue - sum < price.Amount) return null;

@@ -78,6 +78,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 	public TestControlHold ControlHold { get; }
 	public EditorStore Editor { get; }
 	public RecordingAgentEventSink Events { get; }
+	public required RecordingModelAccount Usage { get; init; }
 	public string Workspace => _directory.Combine("workspace");
 	public SettingsStore Settings { get; }
 	public string FakeAcpStateDirectory => _directory.Combine("weavie", "fake-acp-state");
@@ -452,6 +453,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			new UnusedWorkflowDecider(), new WorkflowFileReader(fileSystem), workflowPort,
 			WeavieWorkflows.Environment(settings, workspace, id => Path.Combine(workspace, "documents", id)));
 		var reviewHints = new ReviewHintStore(fileSystem, workspace, new MemoryReviewPersistence(), providerName, _ => { }, _ => { });
+		var usage = new RecordingModelAccount();
 		var registry = new CapabilityRegistryHost(
 			AgentSessionCredential.Create(),
 			FakeDiffPresenter.AlwaysKeep(),
@@ -459,7 +461,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			"weavie-test",
 			new McpCapabilities {
 				ExposeIdeTools = true,
-				ModelAccount = Weavie.Core.Usage.ModelDispatch.Workspace.Account,
+				ModelAccount = usage,
 				SettingsWorkspaceRoot = workspace,
 				SettingsTools = new SettingsTools(settings, "test-machine"),
 				Device = TestDevice.Home(settings),
@@ -536,7 +538,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			reviewHints,
 			workflow,
 			workflowPort,
-			controlHold, registry);
+			controlHold, registry) { Usage = usage };
 	}
 
 	internal static void SeedSession(AcpSessionStore store, string provider, string workspace, string sessionId, long turnNumber) =>
@@ -704,6 +706,12 @@ internal sealed class HeldAuthenticationTerminal : IAgentAuthenticationTerminal 
 	}
 
 	public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
+internal sealed class RecordingModelAccount : Weavie.Core.Usage.IModelAccount {
+	public ConcurrentQueue<Weavie.Core.Usage.ModelAttempt> Attempts { get; } = [];
+	public void Record(Weavie.Core.Usage.ModelAttempt attempt) => Attempts.Enqueue(attempt);
+	public void Interval(Weavie.Core.Usage.UsageInterval interval) { }
 }
 
 internal sealed class RecordingAgentEventSink : IAgentEventSink {

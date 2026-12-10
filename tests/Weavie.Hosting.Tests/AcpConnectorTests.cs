@@ -41,10 +41,10 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		Assert.Equal("echo {\"q\":2}", second.Result);
 		Assert.Equal(0, second.OtherContent);
 		await LoggedAsync("close s2");
-		Assert.Equal(new ConnectorUsage(
-			new InferenceUsage { TotalTokens = 27607, InputTokens = 2, OutputTokens = 73, CachedInputTokens = 27532, CachedWriteTokens = 0 },
-			new ConnectorCost(0.0003m, "USD"), "haiku"), first.Usage);
-		Assert.Equal(new ConnectorUsage(new(), null, "haiku"), second.Usage);
+		var tokens = new InferenceUsage { TotalTokens = 27607, InputTokens = 2, OutputTokens = 73, CachedInputTokens = 27532, CachedWriteTokens = 0 };
+		Assert.Equal(new ConnectorUsage(tokens, new ConnectorCost(0.0003m, "USD"), "haiku"), first.Usage);
+		// A fork's prompt reports its own tokens; its cost reading continues the base's balance, so it has no price.
+		Assert.Equal(new ConnectorUsage(tokens, null, "haiku"), second.Usage);
 		string[] log = Log();
 		Assert.Contains("open s2 from=s1", log);
 		Assert.Contains("prompt s1 model=haiku effort=low mode=default", log);

@@ -28,8 +28,8 @@ public sealed partial class SessionUsageAccount : IModelAccount {
 		_identity = coverage.Identity;
 		_since = coverage.Since;
 		_structured = structured;
-		if (coverage.Historic) _historyGaps.Add("Earlier session work has no usage records");
-		if (coverage.Terminal) _historyGaps.Add("Terminal agent usage is unavailable");
+		if (coverage.Historic) _historyGaps.Add("earlier session work");
+		if (coverage.Terminal) _historyGaps.Add("terminal agent usage");
 		_visits = store.ReadVisits(_key).ToDictionary(v => (v.Run, v.Id));
 		foreach (var (key, visit) in _visits) _parents[key] = visit.Parent;
 		_intervals = store.ReadIntervals(_key).ToDictionary(span => span.Id);
@@ -51,7 +51,7 @@ public sealed partial class SessionUsageAccount : IModelAccount {
 			if (_structured == structured) return;
 			if (!structured) {
 				_store.OpenUsage(_key, workspace, _since, false, false);
-				const string gap = "Terminal agent usage is unavailable";
+				const string gap = "terminal agent usage";
 				if (!_historyGaps.Contains(gap)) _historyGaps.Add(gap);
 			}
 			_structured = structured;
@@ -85,7 +85,7 @@ public sealed partial class SessionUsageAccount : IModelAccount {
 			var turns = _attempts.Values.Where(a => a.Activity == "Agent turn" && a.Owner.Run == scope.Run &&
 				(a.Owner.Visit == scope.Visit || _visits.TryGetValue((scope.Run, a.Owner.Visit), out var visit) && ContainsVisit(visit, scope.Visit)))
 				.Select((a, i) => new UsageTurn(i + 1, a.Source.Provider, a.Report?.Model ?? a.Source.Model,
-					UsageProjection.Figures([a], []), a.Source.Attributable ? null : a.Report?.Tokens));
+					UsageProjection.Figures([a], [])));
 			return new(summary, timing, [], [.. turns]);
 		}
 	}
@@ -97,9 +97,9 @@ public sealed partial class SessionUsageAccount : IModelAccount {
 		if (_persistenceError is not null) gaps.Add(_persistenceError);
 		if (scope.Visit != -1 && _attempts.Values.Any(a => a.State is not ("delegated" or "control") &&
 			(a.Owner.Visit == -1 || scope.Visit > 0 && a.Owner.Visit == 0 && a.Owner.Run == scope.Run)))
-			gaps.Add("Additional work has unresolved ownership");
+			gaps.Add("work with no known stage");
 		if (_visits.Values.Any(v => v.Run == scope.Run && v.Incomplete && (scope.Visit == 0 || ContainsVisit(v, scope.Visit))))
-			gaps.Add("Earlier work in this workflow has incomplete coverage");
+			gaps.Add("earlier work in this workflow");
 		else if (scope.Run is null) gaps.AddRange(_historyGaps);
 		return gaps;
 	}
@@ -132,7 +132,7 @@ public sealed partial class SessionUsageAccount : IModelAccount {
 
 	private void Persist(Action save) {
 		try { save(); } catch (AcpSessionStoreException error) {
-			_persistenceError = "Usage could not be saved";
+			_persistenceError = "usage since a save failed";
 			Publish();
 			Failed?.Invoke(error.Message);
 			throw;

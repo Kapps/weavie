@@ -10,7 +10,20 @@ namespace Weavie.Runner;
 // exact contract. All lifecycle mutations run behind the same _gate Ensure() uses, so a concurrent /backend
 // hit can't re-provision mid-swap. See docs/specs/runner-auto-update.md.
 public sealed partial class BackendManager {
-	private bool _updating;
+	// Held from the worker restart through confirmation, and by staging: a build staged while the worker drains is
+	// the one the restart spawns, and none is staged under a confirmation. Released only after the apply ends.
+	private readonly SemaphoreSlim _swap = new(1, 1);
+	// The in-flight update's latest (phase, detail); null when none runs.
+	private (string Phase, string? Detail)? _applyProgress;
+
+	/// <summary>The in-flight update's latest progress report, or <c>null</c> when no update runs.</summary>
+	public (string Phase, string? Detail)? ApplyProgress {
+		get {
+			lock (_gate) {
+				return _applyProgress;
+			}
+		}
+	}
 
 	private string DrainWaitDetail =>
 		_options.ManualRestart ? "waiting for Restart Now in Weavie" : "waiting for the workspace to go quiet";
@@ -20,17 +33,18 @@ public sealed partial class BackendManager {
 	/// moment — unbounded by design; only the user's restart-now accelerates it), respawns the same backend
 	/// from the staged version, confirms its exact identity and health probation, and rolls back to the
 	/// confirmed-good version when the new one trips the breaker. Progress and the terminal outcome go to
-	/// <paramref name="report"/> as (phase, detail). No-op when an apply is already in flight (the staged build
-	/// only got newer; the respawn resolves the newest).
+	/// <paramref name="report"/> as (phase, detail). No-op while an update is in flight: a build staged during its
+	/// drain is the one its restart spawns.
 	/// </summary>
 	public Task ApplyStagedUpdateAsync(VersionStore store, Action<string, string?> report, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(store);
 		ArgumentNullException.ThrowIfNull(report);
-		return RunExclusiveAsync(report, async backend => {
-			report("updating", DrainWaitDetail);
-			await DrainUntilStoppedAsync(backend, report, ct).ConfigureAwait(false);
+		return RunExclusiveAsync(report, ct, async (backend, progress, enterSwap) => {
+			progress("updating", DrainWaitDetail);
+			await DrainUntilStoppedAsync(backend, progress, ct).ConfigureAwait(false);
 
-			report("updating", "restarting the worker");
+			await enterSwap().ConfigureAwait(false);
+			progress("updating", "restarting the worker");
 			lock (_gate) {
 				// Stop() (not just a respawn) so the swap starts with a clean crash history — a rollback
 				// restarted straight from Failed would inherit the bad build's crashes and insta-trip the breaker.
@@ -38,7 +52,7 @@ public sealed partial class BackendManager {
 				backend.Supervisor.Start();
 			}
 
-			await ConfirmOrRollbackAsync(backend, store, report, ct).ConfigureAwait(false);
+			await ConfirmOrRollbackAsync(backend, store, progress, ct).ConfigureAwait(false);
 		});
 	}
 
@@ -50,34 +64,78 @@ public sealed partial class BackendManager {
 	public Task ConfirmStagedWorkerAsync(VersionStore store, Action<string, string?> report, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(store);
 		ArgumentNullException.ThrowIfNull(report);
-		return RunExclusiveAsync(report, backend => ConfirmOrRollbackAsync(backend, store, report, ct));
+		return RunExclusiveAsync(report, ct, async (backend, progress, enterSwap) => {
+			await enterSwap().ConfigureAwait(false);
+			await ConfirmOrRollbackAsync(backend, store, progress, ct).ConfigureAwait(false);
+		});
 	}
 
-	// Serializes an update action behind the _updating guard (a concurrent Ensure() hands the backend back
-	// as-is while it runs). A null backend means none was ever provisioned — the next Ensure() spawns
-	// straight from the staged version, so there is nothing to confirm.
-	private async Task RunExclusiveAsync(Action<string, string?> report, Func<WorkspaceBackend, Task> body) {
+	/// <summary>
+	/// Stages a verified bundle into <paramref name="store"/> outside any worker restart or confirmation, so a
+	/// confirmation always checks the build its restart spawned.
+	/// </summary>
+	public async Task StageAsync(
+		VersionStore store,
+		BundleManifest manifest,
+		string extractedVersionDir,
+		string digest,
+		CancellationToken ct) {
+		ArgumentNullException.ThrowIfNull(store);
+		await _swap.WaitAsync(ct).ConfigureAwait(false);
+		try {
+			store.Stage(manifest, extractedVersionDir, digest);
+		} finally {
+			_swap.Release();
+		}
+	}
+
+	// Serializes update actions: one runs at a time (a concurrent Ensure() hands the backend back as-is while it
+	// runs) and a second request is a no-op. A null backend means none was ever provisioned — the next Ensure()
+	// spawns straight from the staged version, so there is nothing to confirm.
+	private async Task RunExclusiveAsync(
+		Action<string, string?> report,
+		CancellationToken ct,
+		Func<WorkspaceBackend, Action<string, string?>, Func<Task>, Task> body) {
 		WorkspaceBackend? backend;
 		lock (_gate) {
-			if (_updating) {
+			if (_applyProgress is not null) {
 				return;
 			}
 
-			_updating = true;
+			_applyProgress = ("updating", null);
 			backend = _backend;
 		}
 
+		bool swapHeld = false;
 		try {
 			if (backend is null) {
 				report("idle", null);
 				return;
 			}
 
-			await body(backend).ConfigureAwait(false);
+			await body(backend, Progress, EnterSwapAsync).ConfigureAwait(false);
 		} finally {
 			lock (_gate) {
-				_updating = false;
+				_applyProgress = null;
 			}
+
+			// After the apply ends, so a build staged the moment the swap frees starts its own apply.
+			if (swapHeld) {
+				_swap.Release();
+			}
+		}
+
+		void Progress(string phase, string? detail) {
+			lock (_gate) {
+				_applyProgress = (phase, detail);
+			}
+
+			report(phase, detail);
+		}
+
+		async Task EnterSwapAsync() {
+			await _swap.WaitAsync(ct).ConfigureAwait(false);
+			swapHeld = true;
 		}
 	}
 

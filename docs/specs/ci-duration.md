@@ -1,6 +1,7 @@
 # CI duration: measurements and proposals
 
-Status: #1, #3, #4, #5 and #6 implemented; #2 deferred (see its section); the rest are proposals.
+Status: #1, #3, #4, #6 and #7 implemented; #5 replaced by [December 2026](#december-2026-native-aot-format-and-hosting-tests);
+#2 deferred (see its section); the rest are proposals.
 
 ## Summary
 
@@ -259,7 +260,7 @@ Together these took an 18-test sample (`session.spec.ts`, `close-review.spec.ts`
 
 `native build (macos)` runs `dotnet format weavie.slnx --verify-no-changes` over the whole solution
 (94s), while `.NET tests` already verifies every non-mac project, plus whitespace on the mac sources,
-via `format-dotnet.py`. Have macOS verify only the projects Linux can't evaluate (the `-macos` target
+via the solution format script. Have macOS verify only the projects Linux can't evaluate (the `-macos` target
 frameworks, with full analyzers), and drop the whitespace-only mac pass from Linux. Coverage is the
 same, each project gets checked once, and the duplication goes away.
 
@@ -353,3 +354,30 @@ Shards were planned at ~250s each in run 41584165279 and their Playwright steps 
 Playwright time varies by ±10% between runs of the same suite (2040–2470s), and single-run timings
 carry that noise per file. Averaging each file's time over several runs when recording is the next
 step if the spread stays wide.
+
+## December 2026: Native AOT, format, and Hosting tests
+
+The median green PR run rose from ~10 min (August) to ~17 min (week of 2026-12-07) with no single cause.
+In the first ten days of December the Linux e2e leg finished last in 27 of 48 sampled runs, the macOS
+native build in 21. `.NET tests` grew to 9.2 min behind them.
+
+| Step | Aug 1–15 p50 | Dec 1–10 p50 | Cause |
+|---|---|---|---|
+| macOS native build | 2.6 min | 12.8 min | its `Build` step (526s), which includes the Native AOT compile |
+| e2e bundle publish | 81s | 190s | Runner and Headless publish with Native AOT since #997 |
+| `.NET tests` | 2.6 min | 9.2 min | format re-ran every analyzer (149s); 63 Hosting classes ran serially (246s) |
+
+Locally, publishing Headless takes 113s with Native AOT and 27s without.
+
+- **Native AOT on pull requests:** on a `pull_request` run the macOS native build and the e2e bundle publish
+  without Native AOT. The Linux native build keeps it, so the AOT compiler still sees the shared code on every
+  PR. Pushes to `main`, which the `latest` channel ships from, and releases compile and test every AOT app. Runner
+  forwards the opt-out to its worker publish.
+- **Format:** the build already fails on style and analyzer warnings (`EnforceCodeStyleInBuild`,
+  `TreatWarningsAsErrors`), so `.NET tests` checks only whitespace (`dotnet format whitespace --folder`, 9s
+  locally, Mac sources included) and macOS no longer formats at all. One build of every non-macOS project
+  (`dotnet-solution.py build`) covers the tools no test references, and the tests run `--no-build`.
+- **Hosting tests:** the serial `host-integration` collection is gone. Only the open-file limit test, which
+  lowers the whole process's limit, runs alone, after the rest. Weavie's git reads run with
+  `GIT_OPTIONAL_LOCKS=0`, so a read never rewrites `.git/index` and wakes the metadata watcher; that
+  self-triggered refresh was what pushed `GitOperationBudgetTests` over budget under load.

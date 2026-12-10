@@ -5,7 +5,6 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreEditorViewBindingTests {
 	[Fact]
 	public async Task OnlyTheBoundPageAuthorsEditorSessionState() {

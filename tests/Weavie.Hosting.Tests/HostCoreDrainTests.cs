@@ -9,7 +9,6 @@ namespace Weavie.Hosting.Tests;
 /// host commits immediately; busy sessions, foreground jobs, and recent user input hold it; commit freezes
 /// terminal input and pushes <c>update-restarting</c>; restart-now skips the gate.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreDrainTests {
 	[Fact]
 	public async Task QuietHost_CommitsImmediately_AndFreezesInput() {

@@ -10,7 +10,6 @@ namespace Weavie.Hosting.Tests;
 /// prompt's preselection: it's injected into the page at bootstrap, and a <c>set-agent-default</c> from the
 /// prompt updates it and re-pushes the resolved value so the next prompt tracks it. Requires <c>git</c> on PATH.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreAgentDefaultTests {
 	[Fact]
 	public async Task Bootstrap_InjectsTheDefaultProvider() {

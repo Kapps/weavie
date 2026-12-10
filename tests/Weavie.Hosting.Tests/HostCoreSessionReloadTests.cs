@@ -5,7 +5,6 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreSessionReloadTests {
 	private static IEnumerable<JsonElement> CatalogEntries(TestHost host, string label) =>
 		host.Bridge.PostedEvents("sessions", "catalog")

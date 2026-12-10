@@ -22,7 +22,7 @@ public sealed partial class HostCore {
 				commits.RequestRefresh();
 				reviewHead.RefreshNow();
 			},
-			// Weavie's own status reads take the index lock too, so only a review waiting on it looks again.
+			// Another process's read releases the index lock with no change, so only a review waiting on it looks again.
 			() => {
 				if (reviewHead.Latest == ReviewHeadSnapshot.Waiting) reviewHead.RefreshNow();
 			},

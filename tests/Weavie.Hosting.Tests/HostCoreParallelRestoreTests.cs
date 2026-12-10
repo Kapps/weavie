@@ -4,7 +4,6 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreParallelRestoreTests {
 	[Fact]
 	public async Task RestorationConstructsSessionsConcurrently() {

@@ -15,7 +15,6 @@ namespace Weavie.Hosting.Tests;
 
 // A session's armed scripts: wakes reach the agent as one turn when it is free, the scripts publish their rows, and the
 // session's lifecycle pauses, ends or forgets them. ExitingScriptProcess ends each run with the code its text names.
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreScriptTests {
 	[Fact]
 	public async Task WakesHeldWhileWorkingArriveAsOneScriptTurnOnIdle() {

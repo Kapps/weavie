@@ -21,7 +21,7 @@ adapters, fallback branches, or tests whose only purpose is supporting an older 
 | Web format | `corepack pnpm run lint:fix` |
 | Host build | `dotnet build src/Weavie.Headless` |
 | .NET tests | `dotnet test tests/Weavie.Core.Tests --filter "FullyQualifiedName~<Class>"` (one project per area under `tests/`) |
-| .NET format | `python3 .github/scripts/format-dotnet.py`, from the repo root |
+| .NET format | `python3 .github/scripts/dotnet-solution.py format`, from the repo root |
 | One e2e spec | `corepack pnpm exec playwright test --project=headless e2e/functional/<spec>.spec.ts` |
 
 - **End-to-end tests are slow: run only the specs that cover your change.** The suite is 160+ specs on one

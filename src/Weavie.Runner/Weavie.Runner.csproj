@@ -35,7 +35,7 @@
     fallback page and throws the moment it spawns claude. So publish the worker as a complete unit into a
     `worker/` subfolder of the runner's publish output; ProbeCandidates() looks there. A subfolder — not
     the runner's own dir — keeps the two Sdk.Web apps' same-named files (web.config, etc.) from colliding.
-    Configuration / RID / self-contained are propagated so the worker's RID-specific bits (NativeAOT relay,
+    Configuration / RID / self-contained / an AOT opt-out are propagated so the worker's RID-specific bits (NativeAOT relay,
     apphost) match the runner's.
   -->
   <!--
@@ -58,9 +58,11 @@
       <_WorkerOut>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(PublishDir)', 'worker'))</_WorkerOut>
       <_WorkerRid Condition="'$(RuntimeIdentifier)' != ''">-r $(RuntimeIdentifier)</_WorkerRid>
       <_WorkerSelfContained Condition="'$(SelfContained)' != ''">--self-contained $(SelfContained)</_WorkerSelfContained>
+      <!-- Only an opt-out travels: a global PublishAot=true would reach the analyzer project, which can't AOT. -->
+      <_WorkerAot Condition="'$(PublishAot)' != 'true'">-p:PublishAot=false</_WorkerAot>
     </PropertyGroup>
     <Message Importance="high" Text="weavie: publishing Weavie.Headless worker -> $(_WorkerOut)" />
-    <Exec Command="dotnet publish &quot;$(_WorkerProj)&quot; -c $(Configuration) $(_WorkerRid) $(_WorkerSelfContained) -p:PublicVersion=$(PublicVersion) -p:BuildNumber=$(BuildNumber) -o &quot;$(_WorkerOut)&quot; --nologo" />
+    <Exec Command="dotnet publish &quot;$(_WorkerProj)&quot; -c $(Configuration) $(_WorkerRid) $(_WorkerSelfContained) $(_WorkerAot) -p:PublicVersion=$(PublicVersion) -p:BuildNumber=$(BuildNumber) -o &quot;$(_WorkerOut)&quot; --nologo" />
   </Target>
 
   <!-- The bundle manifest the auto-updater reads before applying a downloaded build.

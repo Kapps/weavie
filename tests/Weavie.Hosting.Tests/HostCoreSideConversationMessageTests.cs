@@ -10,7 +10,6 @@ using static Weavie.Hosting.Tests.HostCoreWorkflowTests;
 namespace Weavie.Hosting.Tests;
 
 /// <summary>A /btw side session is listed, read, and messaged like any session, through real MCP calls from the fake ACP agent.</summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreSideConversationMessageTests {
 	[Theory]
 	[InlineData(true, "user-steer")]

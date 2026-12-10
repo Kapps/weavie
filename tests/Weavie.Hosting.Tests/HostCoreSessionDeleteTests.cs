@@ -13,7 +13,6 @@ namespace Weavie.Hosting.Tests;
 /// Session lifecycle commands default to their owning session, never a focused session on some page. Explicit
 /// ids still target another known slot. Runs against a real <see cref="HostCore"/> over a temp git repo.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreSessionDeleteTests {
 	private static IReadOnlyList<string?> SessionIds(TestHost host) =>
 		[.. host.SessionCatalog.Select(s => s.GetProperty("id").GetString())];

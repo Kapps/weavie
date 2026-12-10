@@ -6,7 +6,6 @@ namespace Weavie.Hosting.Tests;
 /// A session whose working directory is deleted out from under it ends, instead of staying on the rail and
 /// reporting git's missing-directory words on every reconnect.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreVanishedWorktreeTests {
 	// git's account of a directory that isn't there — the words this fix exists to stop republishing.
 	private const string MissingDirectory = "Git working directory does not exist";

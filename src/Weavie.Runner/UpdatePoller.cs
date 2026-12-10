@@ -15,7 +15,7 @@ namespace Weavie.Runner;
 public sealed class UpdatePoller : IDisposable {
 	private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(15);
 	private readonly UpdateChannel _channel;
-	private static readonly string AssetName = $"weavie-runner-{RuntimeInformation.RuntimeIdentifier}.tar.gz";
+	internal static readonly string AssetName = $"weavie-runner-{RuntimeInformation.RuntimeIdentifier}.tar.gz";
 
 	private readonly VersionStore _store;
 	private readonly BackendManager _backends;
@@ -30,16 +30,20 @@ public sealed class UpdatePoller : IDisposable {
 	private string? _detail;
 
 	/// <summary>Creates a poller over <paramref name="store"/>, updating <paramref name="backends"/>'s worker.</summary>
-	public UpdatePoller(RunnerOptions options, VersionStore store, BackendManager backends, Action<string> log) {
+	public UpdatePoller(RunnerOptions options, VersionStore store, BackendManager backends, Action<string> log)
+		: this(options, store, backends, log, new HttpClient()) { }
+
+	internal UpdatePoller(RunnerOptions options, VersionStore store, BackendManager backends, Action<string> log, HttpClient http) {
 		ArgumentNullException.ThrowIfNull(options);
 		ArgumentNullException.ThrowIfNull(store);
 		ArgumentNullException.ThrowIfNull(backends);
 		ArgumentNullException.ThrowIfNull(log);
+		ArgumentNullException.ThrowIfNull(http);
 		_channel = options.UpdateChannel;
 		_store = store;
 		_backends = backends;
 		_log = log;
-		_http = new HttpClient();
+		_http = http;
 		_http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("weavie-runner", RunnerIdentity.BuildNumber));
 		_http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
 		if (!string.IsNullOrEmpty(options.GitHubToken)) {
@@ -81,6 +85,8 @@ public sealed class UpdatePoller : IDisposable {
 
 	/// <summary>The updater's current state for the runner status page.</summary>
 	public UpdateStatus Snapshot() {
+		// A running apply's progress outranks whatever the polls running beside it last set.
+		var running = _backends.ApplyProgress;
 		lock (_statusGate) {
 			return new UpdateStatus {
 				Enabled = true,
@@ -88,8 +94,8 @@ public sealed class UpdatePoller : IDisposable {
 				RunnerBuild = RunnerIdentity.BuildNumber,
 				Staged = _store.StagedBuild,
 				Confirmed = _store.ConfirmedGoodBuild,
-				Phase = _phase,
-				Detail = _detail,
+				Phase = running?.Phase ?? _phase,
+				Detail = running is { } apply ? apply.Detail : _detail,
 				RunnerBehind = RunnerIsBehind(),
 			};
 		}
@@ -102,7 +108,7 @@ public sealed class UpdatePoller : IDisposable {
 		Phase = "off",
 	};
 
-	private async Task PollOnceAsync(CancellationToken ct) {
+	internal async Task PollOnceAsync(CancellationToken ct) {
 		using var release = await UpdateFeed.ReadAsync(_http, _channel, ct).ConfigureAwait(false);
 		if (release is null) {
 			SetPhase("idle", $"no {_channel.ToString().ToLowerInvariant()} release published yet");
@@ -156,7 +162,7 @@ public sealed class UpdatePoller : IDisposable {
 					return;
 			}
 
-			_store.Stage(manifest, versionDir, found.Digest);
+			await _backends.StageAsync(_store, manifest, versionDir, found.Digest, ct).ConfigureAwait(false);
 		} finally {
 			try {
 				Directory.Delete(scratch, recursive: true);
@@ -165,8 +171,21 @@ public sealed class UpdatePoller : IDisposable {
 			}
 		}
 
-		// The apply flow reports its own outcome, including the sticky terminal ones (rolled-back, failed).
-		await _backends.ApplyStagedUpdateAsync(_store, SetPhase, ct).ConfigureAwait(false);
+		// Not awaited: a drain can wait days for Restart Now, and polling must go on staging newer builds meanwhile.
+		_ = ApplyInBackgroundAsync(ct);
+	}
+
+	// The apply reports its own outcome, including the sticky terminal ones (rolled-back, failed); any other
+	// failure ends it as failed, since nothing awaits it to see the exception.
+	private async Task ApplyInBackgroundAsync(CancellationToken ct) {
+		try {
+			await _backends.ApplyStagedUpdateAsync(_store, SetPhase, ct).ConfigureAwait(false);
+		} catch (OperationCanceledException) when (_stop.IsCancellationRequested) {
+			// disposal
+		} catch (Exception ex) {
+			SetPhase("failed", ex.Message);
+			_log($"update apply failed: {ex}");
+		}
 	}
 
 	internal static UpdateCandidateDisposition ClassifyCandidate(BundleManifest manifest, int? stagedBuild) {

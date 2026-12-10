@@ -13,7 +13,7 @@ public sealed class BackendManagerTests {
 			new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
 			new HttpResponseMessage(HttpStatusCode.Accepted),
 		]);
-		using var http = new HttpClient(new StubHttpHandler(_ => responses.Dequeue()));
+		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(_ => responses.Dequeue()));
 		await using var manager = new BackendManager(
 			Options(),
 			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
@@ -33,6 +33,84 @@ public sealed class BackendManagerTests {
 		Assert.Equal(("updating", "waiting for the workspace to go quiet"), reports[^1]);
 
 		void Report(string phase, string? detail) => reports.Add((phase, detail));
+	}
+
+	[Fact]
+	public async Task Apply_RestartsIntoTheNewestBuildStagedWhileTheWorkerDrained() {
+		using var root = new TempDirectory("weavie-apply");
+		var store = UpdateFixture.StoreRunning(root, 100);
+		var drained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var spawned = new List<int>();
+		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(request => Task.FromResult(request.RequestUri!.AbsolutePath switch {
+			"/control/drain" => UpdateFixture.Drained(drained),
+			"/control/status" => UpdateFixture.Status(spawned[^1]),
+			_ => UpdateFixture.Healthy(),
+		})));
+		await using var manager = UpdateFixture.Manager(http);
+		var launches = UpdateFixture.AttachWorker(manager, store, spawned);
+		UpdateFixture.StageBuild(store, root, 101);
+		var reports = new List<(string Phase, string? Detail)>();
+
+		var apply = manager.ApplyStagedUpdateAsync(store, Report, CancellationToken.None);
+		await drained.Task;
+		await UpdateFixture.StageBuildAsync(manager, store, root, 102);
+		await manager.ApplyStagedUpdateAsync(store, Report, CancellationToken.None);
+		Assert.Equal(("updating", "waiting for the workspace to go quiet"), manager.ApplyProgress);
+		launches[^1].NotifyExited(0);
+		await apply;
+
+		Assert.Equal([100, 102], spawned);
+		Assert.Equal(102, store.ConfirmedGoodBuild);
+		Assert.Equal(("idle", null), reports[^1]);
+		Assert.Null(manager.ApplyProgress);
+
+		void Report(string phase, string? detail) {
+			lock (reports) {
+				reports.Add((phase, detail));
+			}
+		}
+	}
+
+	[Fact]
+	public async Task Stage_WaitsForTheRestartedWorkerToBeConfirmed() {
+		using var root = new TempDirectory("weavie-apply");
+		var store = UpdateFixture.StoreRunning(root, 100);
+		var drained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var probing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var healthy = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var spawned = new List<int>();
+		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(async request => {
+			switch (request.RequestUri!.AbsolutePath) {
+				case "/control/drain":
+					return UpdateFixture.Drained(drained);
+				case "/control/status":
+					return UpdateFixture.Status(spawned[^1]);
+				default:
+					if (spawned.Count > 1) {
+						probing.TrySetResult();
+						await healthy.Task;
+					}
+
+					return UpdateFixture.Healthy();
+			}
+		}));
+		await using var manager = UpdateFixture.Manager(http);
+		var launches = UpdateFixture.AttachWorker(manager, store, spawned);
+		UpdateFixture.StageBuild(store, root, 101);
+
+		var apply = manager.ApplyStagedUpdateAsync(store, (_, _) => { }, CancellationToken.None);
+		await drained.Task;
+		launches[^1].NotifyExited(0);
+		await probing.Task;
+		var staging = UpdateFixture.StageBuildAsync(manager, store, root, 102);
+		Assert.False(staging.IsCompleted);
+		healthy.SetResult();
+		await apply;
+		await staging;
+
+		Assert.Equal([100, 101], spawned);
+		Assert.Equal(101, store.ConfirmedGoodBuild);
+		Assert.Equal(102, store.StagedBuild);
 	}
 
 	[Fact]
@@ -121,7 +199,7 @@ public sealed class BackendManagerTests {
 
 	[Fact]
 	public async Task StrictWorkerStatus_ParsesBuildAndSpawnContract() {
-		using var http = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) {
+		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) {
 			Content = new StringContent(
 				$$"""{"buildNumber":"0.2.1.42","spawnContract":{{RunnerIdentity.SpawnContract}},"draining":false}"""),
 		}));
@@ -146,7 +224,7 @@ public sealed class BackendManagerTests {
 	[InlineData("{\"buildNumber\":\"0.2.1.42\"}")]
 	[InlineData("{\"buildNumber\":\"0.2.1.42\",\"spawnContract\":\"2\"}")]
 	public async Task MalformedWorkerStatus_IsAProtocolFailure(string body) {
-		using var http = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) {
+		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) {
 			Content = new StringContent(body),
 		}));
 		await using var manager = new BackendManager(
@@ -168,7 +246,7 @@ public sealed class BackendManagerTests {
 	public async Task WorkerStatus_DistinguishesStartupFromProtocolFailure(
 		HttpStatusCode status,
 		string expected) {
-		using var http = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(status)));
+		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(_ => new HttpResponseMessage(status)));
 		await using var manager = new BackendManager(
 			Options(),
 			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
@@ -200,7 +278,7 @@ public sealed class BackendManagerTests {
 	public async Task StatusAsync_RejectsAWorkerFromAnotherContract() {
 		using var supervisor = Supervisor();
 		supervisor.Start();
-		using var http = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) {
+		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) {
 			Content = new StringContent(
 				$$"""{"buildNumber":"0.2.1.42","spawnContract":{{RunnerIdentity.SpawnContract - 1}}}"""),
 		}));
@@ -219,7 +297,7 @@ public sealed class BackendManagerTests {
 	public async Task StatusAsync_DiscardsAReplyFromAReplacedGeneration() {
 		using var supervisor = Supervisor();
 		supervisor.Start();
-		using var http = new HttpClient(new StubHttpHandler(_ => {
+		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(_ => {
 			supervisor.ReportUnhealthy(supervisor.Generation, "replace during status request");
 			return new HttpResponseMessage(HttpStatusCode.OK) {
 				Content = new StringContent(
@@ -253,7 +331,7 @@ public sealed class BackendManagerTests {
 
 	[Fact]
 	public async Task HealthProbe_ReportsTheExactTimedOutMessageOperation() {
-		using var http = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) {
+		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) {
 			Content = new StringContent(
 				"""{"healthy":true,"activeOperations":[],"lastFailure":{"id":"msg-7","endpoint":"session:mobile/i2","feature":"lifecycle","name":"sync","stage":"handler","elapsedMs":60001}}"""),
 		}));
@@ -272,7 +350,7 @@ public sealed class BackendManagerTests {
 
 	[Fact]
 	public async Task HealthProbe_ReportsIngressAndOldestActiveOperationBeforeTimeout() {
-		using var http = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) {
+		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) {
 			Content = new StringContent(
 				"""{"healthy":false,"ingressResponsive":false,"activeOperations":[{"id":"msg-9","endpoint":"session:mobile/i2","feature":"lifecycle","name":"sync","stage":"handler-dispatch","elapsedMs":4100}],"lastFailure":null}"""),
 		}));
@@ -293,7 +371,7 @@ public sealed class BackendManagerTests {
 
 	[Fact]
 	public async Task HealthProbe_RejectsAValidJsonPayloadWithTheWrongShape() {
-		using var http = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) {
+		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) {
 			Content = new StringContent("[]"),
 		}));
 		await using var manager = new BackendManager(
@@ -375,7 +453,7 @@ public sealed class BackendManagerTests {
 		HttpStatusCode status,
 		string body,
 		string expected) {
-		using var http = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(status) {
+		using var http = new HttpClient(new UpdateFixture.StubHttpHandler(_ => new HttpResponseMessage(status) {
 			Content = new StringContent(body),
 		}));
 		await using var manager = new BackendManager(
@@ -389,11 +467,7 @@ public sealed class BackendManagerTests {
 		Assert.Equal(expected, health.State.ToString());
 	}
 
-	private static RunnerOptions Options() => new() {
-		WorkspaceRoot = Path.GetTempPath(),
-		HeadlessPath = "headless",
-		RunnerToken = "runner",
-	};
+	private static RunnerOptions Options() => UpdateFixture.Options();
 
 	private static WorkspaceBackend Backend() => new() {
 		WorkspaceRoot = Path.GetTempPath(),
@@ -418,11 +492,6 @@ public sealed class BackendManagerTests {
 		} finally {
 			listener.Stop();
 		}
-	}
-
-	private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler {
-		protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-			Task.FromResult(respond(request));
 	}
 
 	private sealed class HangingHttpHandler : HttpMessageHandler {

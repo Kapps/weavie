@@ -85,9 +85,13 @@ public sealed class UpdatePoller : IDisposable {
 
 	/// <summary>The updater's current state for the runner status page.</summary>
 	public UpdateStatus Snapshot() {
-		// A running apply's progress outranks whatever the polls running beside it last set.
+		// A running apply's progress outranks the polls beside it, except a poll's error, which needs the user.
 		var running = _backends.ApplyProgress;
 		lock (_statusGate) {
+			if (_phase == "error") {
+				running = null;
+			}
+
 			return new UpdateStatus {
 				Enabled = true,
 				Channel = _channel.ToString().ToLowerInvariant(),
@@ -180,7 +184,7 @@ public sealed class UpdatePoller : IDisposable {
 	private async Task ApplyInBackgroundAsync(CancellationToken ct) {
 		try {
 			await _backends.ApplyStagedUpdateAsync(_store, SetPhase, ct).ConfigureAwait(false);
-		} catch (OperationCanceledException) when (_stop.IsCancellationRequested) {
+		} catch (OperationCanceledException) when (ct.IsCancellationRequested) {
 			// disposal
 		} catch (Exception ex) {
 			SetPhase("failed", ex.Message);

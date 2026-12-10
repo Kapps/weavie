@@ -56,17 +56,24 @@ public sealed class UpdatePollerTests {
 
 		Assert.Equal(102, store.StagedBuild);
 		Assert.Equal("waiting for the workspace to go quiet", poller.Snapshot().Detail);
+		published = Bundle(root, 103, RunnerIdentity.SpawnContract - 1);
+		await poller.PollOnceAsync(stop.Token).WaitAsync(TimeSpan.FromSeconds(30));
+		Assert.Equal("error", poller.Snapshot().Phase);
+		Assert.Contains("install the matching runner bundle", poller.Snapshot().Detail, StringComparison.Ordinal);
 		await stop.CancelAsync();
 	}
 
 	// A release bundle tarball for <paramref name="build"/>, with the digest the release API reports for it.
-	private static (int Build, byte[] Bytes, string Digest) Bundle(TempDirectory root, int build) {
+	private static (int Build, byte[] Bytes, string Digest) Bundle(TempDirectory root, int build) =>
+		Bundle(root, build, RunnerIdentity.SpawnContract);
+
+	private static (int Build, byte[] Bytes, string Digest) Bundle(TempDirectory root, int build, int spawnContract) {
 		string layout = root.CreateDirectory("bundles", build.ToString());
 		string version = Directory.CreateDirectory(Path.Combine(layout, "versions", build.ToString(), "worker")).Parent!.FullName;
 		File.WriteAllText(Path.Combine(version, "worker", "Weavie.Headless.dll"), "bin");
 		File.WriteAllText(
 			Path.Combine(version, "manifest.json"),
-			$$"""{ "buildNumber": {{build}}, "spawnContract": {{RunnerIdentity.SpawnContract}} }""");
+			$$"""{ "buildNumber": {{build}}, "spawnContract": {{spawnContract}} }""");
 		using var tarball = new MemoryStream();
 		using (var gzip = new GZipStream(tarball, CompressionMode.Compress, leaveOpen: true)) {
 			TarFile.CreateFromDirectory(layout, gzip, includeBaseDirectory: false);

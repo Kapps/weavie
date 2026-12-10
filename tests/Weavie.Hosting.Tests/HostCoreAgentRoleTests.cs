@@ -165,4 +165,28 @@ public sealed class HostCoreAgentRoleTests {
 		Assert.Contains("No role \"missing\" runs on structured; it has cheap.", refused.Error, StringComparison.Ordinal);
 		Assert.DoesNotContain("nope", host.SessionLabels);
 	}
+
+	[Fact]
+	public async Task ASessionStartsOnAModelWithNoRoleAndTheComposerListsTheModelsAndWhatAStartOpensOn() {
+		var (host, one) = await StartAsync();
+		await using var __ = host;
+		var provider = Assert.IsType<FakeStructuredAgentProvider>(host.AgentProviders.RequireAvailable(Provider));
+		provider.Probed = one.Agent.Controls!.ControlState.Axes;
+		host.AgentModels.Start();
+		await Eventually(() => host.AgentModels.Find(Provider) is { Status: AgentModelStatus.Ready, Opening: not null });
+
+		Assert.True((await host.CreateSessionAsync(new NewSessionRequest { Branch = "next", Base = "main", AgentProviderId = Provider, Model = "GPT Next" })).Ok);
+		var next = host.Session("next");
+		await Eventually(() => next.AgentControls.Saved is not null);
+		var unknown = await host.CreateSessionAsync(new NewSessionRequest { Branch = "nope", Base = "main", AgentProviderId = Provider, Model = "GPT Nine" });
+		var both = await host.CreateSessionAsync(new NewSessionRequest { Branch = "nope", Base = "main", AgentProviderId = Provider, Model = "GPT Next", Role = "cheap" });
+		var listing = await host.HostRequestAsync<JsonElement>("sessionCreation", "roles", new { providerId = Provider });
+
+		Assert.Equal(("GPT Next", null), (Model(next), next.AgentControls.Saved!.Role));
+		Assert.Equal("structured offers no model \"GPT Nine\"; it has GPT Test, GPT Next, GPT Gone.", unknown.Error);
+		Assert.Equal("Pass 'role' or 'model', not both.", both.Error);
+		Assert.DoesNotContain("nope", host.SessionLabels);
+		Assert.Equal(["GPT Test", "GPT Next", "GPT Gone"], listing.GetProperty("models").EnumerateArray().Select(model => model.GetProperty("id").GetString()));
+		Assert.Equal(("GPT Test", JsonValueKind.Null), (listing.GetProperty("opening").GetString(), listing.GetProperty("error").ValueKind));
+	}
 }

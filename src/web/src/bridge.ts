@@ -13,6 +13,7 @@ import { parseEnvelope } from "./messaging/message-envelope";
 import { PAGE_EPOCH } from "./messaging/page-epoch";
 import type {
   AgentControlAxis,
+  AgentControlOption,
   AgentRoleEntry,
   BackendEndpoint,
   BackendInfo,
@@ -750,13 +751,21 @@ export const requestRoleControls = (
 ): Promise<RoleControls> =>
   requestSessionCreation(backendId, "roleControls", { providerId, model }, signal);
 
-/** A provider's saved roles and the one new sessions start on. */
+/** A provider's saved roles and the one new sessions start on, its models, and the model a start on no role runs. */
 export interface SessionRoles {
   roles: AgentRoleEntry[];
   default: string | null;
+  models: AgentControlOption[];
+  /** The id of the model a start on no role opens on; null when the agent never said. */
+  opening: string | null;
+  /** Why the provider's models couldn't be listed. */
+  error: string | null;
 }
 
-/** The roles a new `providerId` session can start on; answers once the provider's models are known. */
+/** What a new session's agent starts on: a saved role or a bare model; null for the default role. */
+export type AgentStart = { role: string } | { model: string } | null;
+
+/** What a new `providerId` session can start on; answers once the provider's models are known. */
 export const requestSessionRoles = (
   backendId: string,
   providerId: string,

@@ -20,6 +20,8 @@ export interface RoleRow {
   open: boolean;
   /** Why no other provider's agent can fill the role; null when one can. */
   immovable: string | null;
+  /** Whether a start saves the role: it needed an agent, or the user changed it. */
+  saves: boolean;
   /** The model a start saves for the role; null until one is picked or suggested. */
   model: string | null;
   /** The option values picked with the model, by the provider's ids; an option left on Default is absent. */
@@ -86,8 +88,6 @@ export class NewSessionRoleChoice {
   private readonly base = new Map<string, readonly AgentControlAxis[]>();
   private readonly suggestions = new Map<string, AbortController>();
   private readonly picked = new Set<string>();
-  /** The roles a start saves: those that needed an agent, and those the user changed. */
-  private readonly saved = new Set<string>();
   /** The roles whose provider's models couldn't be listed, which showing the same pair again asks for again. */
   private readonly unlisted = new Set<string>();
   private state: RoleChoiceState = { rows: [] };
@@ -116,7 +116,6 @@ export class NewSessionRoleChoice {
     this.controls.clear();
     this.base.clear();
     this.picked.clear();
-    this.saved.clear();
     this.unlisted.clear();
     const rows = (pair?.roles ?? []).map((role): RoleRow => {
       const filled = role.problem === null ? role.agent : null;
@@ -127,6 +126,7 @@ export class NewSessionRoleChoice {
         provider: provider?.id ?? pair?.target.providerId ?? "",
         summary: filled?.summary ?? null,
         open: filled === null,
+        saves: filled === null,
         immovable: role.immovable,
         model: filled?.model ?? null,
         options: { ...filled?.options },
@@ -138,7 +138,6 @@ export class NewSessionRoleChoice {
     });
     this.publish({ rows });
     for (const row of rows.filter((candidate) => candidate.open)) {
-      this.saved.add(row.role);
       this.list(row.role, row.provider);
     }
   }
@@ -170,7 +169,7 @@ export class NewSessionRoleChoice {
     if (row === undefined || axis === undefined) {
       return;
     }
-    this.saved.add(role);
+    this.update(role, { saves: true });
     if (axisId === AGENT) {
       this.picked.add(role);
       this.dropSuggestion(role);
@@ -203,7 +202,7 @@ export class NewSessionRoleChoice {
     }
     return Object.fromEntries(
       this.state.rows.flatMap((row) =>
-        row.model === null || !this.saved.has(row.role)
+        row.model === null || !row.saves
           ? []
           : [[row.role, { provider: row.provider, model: row.model, options: { ...row.options } }]],
       ),

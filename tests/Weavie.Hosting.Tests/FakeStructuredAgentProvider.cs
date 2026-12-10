@@ -59,9 +59,10 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 	/// <summary>Text that makes the fake refuse the turn carrying it, as an agent does a turn it cannot take.</summary>
 	public const string RefusedTurn = "refuse this turn";
 
-	// Probes report nothing, so any model in the catalog was harvested from a live session.
-	public Task<IReadOnlyList<AgentControlAxis>> ProbeControlsAsync(CancellationToken ct) =>
-		Task.FromResult<IReadOnlyList<AgentControlAxis>>([]);
+	/// <summary>What a probe reports; nothing by default, so any model in the catalog was harvested from a live session.</summary>
+	public IReadOnlyList<AgentControlAxis> Probed { get; set; } = [];
+
+	public Task<IReadOnlyList<AgentControlAxis>> ProbeControlsAsync(CancellationToken ct) => Task.FromResult(Probed);
 
 	public Task<AgentConsultOutcome> ConsultAsync(AgentConsultRequest request, CancellationToken ct) =>
 		throw new NotSupportedException();

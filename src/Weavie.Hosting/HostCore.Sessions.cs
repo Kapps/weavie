@@ -253,7 +253,7 @@ public sealed partial class HostCore {
 			Repo = repo,
 			WorktreePath = repo.Root,
 			AgentProviderId = providerId,
-			AgentControls = NewAgentControls(providerId, null, null),
+			AgentControls = NewAgentControls(providerId, null, AgentSeed.Default),
 			EditorSession = EditorSession.Empty,
 			ShellTerminals = [ShellTerminalId.New()],
 		};
@@ -335,7 +335,7 @@ public sealed partial class HostCore {
 					Repo = Home,
 					WorktreePath = status.Path,
 					AgentProviderId = agentProviderId,
-					AgentControls = NewAgentControls(agentProviderId, null, null),
+					AgentControls = NewAgentControls(agentProviderId, null, AgentSeed.Default),
 					Session = null,
 					EditorSession = EditorSession.Empty,
 					ShellTerminals = [ShellTerminalId.New()],
@@ -761,12 +761,18 @@ public sealed partial class HostCore {
 				}
 			}
 
+			if (request.Role is not null && request.Model is not null) return CommandResult.Failure("Pass 'role' or 'model', not both.");
 			if (request.Role is { } role && _agentDefaults.Role(provider, role) is null) {
 				string known = string.Join(", ", _workflowRoles.All().Where(r => r.Provider == provider && r.Agent.Provider == provider).Select(r => r.Role));
 				return CommandResult.Failure($"No role \"{role}\" runs on {provider}; it has {(known.Length > 0 ? known : "none")}.");
 			}
 
-			var start = new SessionStart(repo, input, provider, new(null, request.Role), documents.Directory, device(source));
+			if (request.Model is { } model && await _agentModels.SettledAsync(provider, ct).ConfigureAwait(false) is { Status: AgentModelStatus.Ready } models
+				&& models.Models.All(option => option.Id != model)) {
+				return CommandResult.Failure($"{provider} offers no model \"{model}\"; it has {string.Join(", ", models.Models.Select(option => option.Id))}.");
+			}
+			var seed = request.Model is { } picked ? AgentSeed.OnModel(picked) : AgentSeed.OnRole(request.Role);
+			var start = new SessionStart(repo, input, provider, new(null, seed), documents.Directory, device(source));
 			return await (request.Folder
 				? OpenFolderSessionAsync(start, ct)
 				: request.Existing
@@ -786,7 +792,7 @@ public sealed partial class HostCore {
 			if (await CurrentSourceAsync(source.Address, ct).ConfigureAwait(false) is not { } sourceSlot) return SourceGone();
 			using var documents = _workflowDocuments.Acquire(sourceSlot.WorktreePath);
 			return await CreateWorktreeSessionAsync(
-					new(sourceSlot.Repo, input, sourceSlot.AgentProviderId, new(sourceSlot.AgentControls.Saved, sourceSlot.AgentControls.SeedRole), documents.Directory, SourceDevice(sourceSlot)),
+					new(sourceSlot.Repo, input, sourceSlot.AgentProviderId, new(sourceSlot.AgentControls.Saved, sourceSlot.AgentControls.Seed), documents.Directory, SourceDevice(sourceSlot)),
 					sourceSlot,
 					request.Branch,
 					"source",
@@ -1185,8 +1191,8 @@ public sealed partial class HostCore {
 	private sealed record SessionStart(
 		Repo Repo, InitialSessionInput? Input, string AgentProviderId, SessionControlsSeed Controls, string? WorkflowDocumentsDirectory, DeviceIdentity? Device);
 
-	// What a new session's controls start from: a record to copy (a fork's), else a role to seed on (null for the default).
-	private sealed record SessionControlsSeed(SessionAgentControlsRecord? Saved, string? Role);
+	// What a new session's controls start from: a record to copy (a fork's), else what to seed on.
+	private sealed record SessionControlsSeed(SessionAgentControlsRecord? Saved, AgentSeed Seed);
 
 	private async Task<CommandResult> CreateWorktreeSessionAsync(
 		SessionStart start,
@@ -1347,7 +1353,7 @@ public sealed partial class HostCore {
 					WorktreePath = record.Path,
 					WorkflowDocumentsDirectory = start.WorkflowDocumentsDirectory,
 					AgentProviderId = start.AgentProviderId,
-					AgentControls = NewAgentControls(start.AgentProviderId, start.Controls.Saved, start.Controls.Role),
+					AgentControls = NewAgentControls(start.AgentProviderId, start.Controls.Saved, start.Controls.Seed),
 					EditorSession = EditorSession.Empty,
 					ShellTerminals = shellTerminals,
 				};

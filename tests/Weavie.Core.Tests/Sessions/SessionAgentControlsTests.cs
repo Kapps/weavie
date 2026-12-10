@@ -57,7 +57,7 @@ public sealed class SessionAgentControlsTests : IDisposable {
 		_saved.Set("fake", "effort", "low");
 		Role("fake", "builder", "fake", "beta", "high");
 		DefaultRole("builder");
-		var controls = new SessionAgentControls("fake", null, null, _defaults);
+		var controls = new SessionAgentControls("fake", null, AgentSeed.Default, _defaults);
 
 		var targets = controls.Restore();
 
@@ -68,11 +68,25 @@ public sealed class SessionAgentControlsTests : IDisposable {
 	}
 
 	[Fact]
+	public void ASessionStartedOnAModelTakesItOverTheSavedDefaultsWithNoRole() {
+		_saved.Set("fake", "effort", "low");
+		Role("fake", "builder", "fake", "alpha", "high");
+		DefaultRole("builder");
+		var controls = new SessionAgentControls("fake", null, AgentSeed.OnModel("beta"), _defaults);
+
+		Assert.Equal(
+			new Dictionary<string, string> { ["effort"] = "low", ["llm"] = "beta" },
+			controls.Restore().For(Axes("alpha", "high", "default")));
+		controls.Restored(Axes("alpha", "high", "default"), Axes("beta", "low", "default"), []);
+		Assert.Equal((null, "beta"), (controls.Saved!.Role, controls.Saved.Values["llm"]));
+	}
+
+	[Fact]
 	public void SeedingSnapshotsEveryControlOnceAndARoleThatRunsElsewhereNamesNone() {
 		Role("fake", "reviewer", "other", "gamma", "high");
-		var elsewhere = new SessionAgentControls("fake", null, "reviewer", _defaults);
+		var elsewhere = new SessionAgentControls("fake", null, AgentSeed.OnRole("reviewer"), _defaults);
 		Role("fake", "builder", "fake", "beta", "high");
-		var controls = new SessionAgentControls("fake", null, "builder", _defaults);
+		var controls = new SessionAgentControls("fake", null, AgentSeed.OnRole("builder"), _defaults);
 		int changes = 0;
 		controls.Changed += () => changes++;
 
@@ -91,7 +105,7 @@ public sealed class SessionAgentControlsTests : IDisposable {
 	public void AnAxisAStageHoldsSeedsFromTheSessionsOwnValueNotTheStages() {
 		Role("fake", "builder", "fake", "beta", "high");
 		_saved.Set("fake", "effort", "gone");
-		var controls = new SessionAgentControls("fake", null, null, _defaults);
+		var controls = new SessionAgentControls("fake", null, AgentSeed.Default, _defaults);
 
 		controls.Restored(Axes("alpha", "low", "default"), Axes("beta", "high", "default"), ["llm", "effort"]);
 
@@ -101,7 +115,7 @@ public sealed class SessionAgentControlsTests : IDisposable {
 
 	[Fact]
 	public void APickReadsEveryOwnedValueAgainButNeverAHeldOne() {
-		var controls = new SessionAgentControls("fake", null, null, _defaults);
+		var controls = new SessionAgentControls("fake", null, AgentSeed.Default, _defaults);
 		controls.Restored(Axes("alpha", "high", "default"), Axes("alpha", "high", "default"), []);
 
 		// The new model moved the effort; the mode shows a stage's value and is not the session's.
@@ -114,7 +128,7 @@ public sealed class SessionAgentControlsTests : IDisposable {
 
 	[Fact]
 	public void ApplyingARoleRestocksWhatARoleSetsAndLeavesTheModeAlone() {
-		var controls = new SessionAgentControls("fake", null, null, _defaults);
+		var controls = new SessionAgentControls("fake", null, AgentSeed.Default, _defaults);
 		controls.Restored(Axes("alpha", "low", "default"), Axes("alpha", "low", "default"), []);
 
 		controls.Applied("cheap", Axes("beta", "high", "plan"));
@@ -127,7 +141,7 @@ public sealed class SessionAgentControlsTests : IDisposable {
 
 	[Fact]
 	public void ADroppedValueLeavesOnlyThatSessionAndAnotherProvidersRecordReadsAsNone() {
-		var controls = new SessionAgentControls("fake", null, null, _defaults);
+		var controls = new SessionAgentControls("fake", null, AgentSeed.Default, _defaults);
 		controls.Restored(Axes("alpha", "low", "default"), Axes("alpha", "low", "default"), []);
 
 		controls.Dropped("effort", "high");
@@ -135,11 +149,11 @@ public sealed class SessionAgentControlsTests : IDisposable {
 		controls.Dropped("effort", "low");
 		Assert.False(controls.Saved!.Values.ContainsKey("effort"));
 
-		var moved = new SessionAgentControls("other", controls.Saved, "builder", _defaults);
+		var moved = new SessionAgentControls("other", controls.Saved, AgentSeed.OnRole("builder"), _defaults);
 		Assert.Null(moved.Saved);
-		Assert.Equal("builder", moved.SeedRole);
-		controls.Reseed("cheap");
-		Assert.Equal((null, "cheap"), (controls.Saved, controls.SeedRole));
+		Assert.Equal("builder", moved.Seed.Role);
+		controls.Reseed(AgentSeed.OnRole("cheap"));
+		Assert.Equal((null, "cheap"), (controls.Saved, controls.Seed.Role));
 	}
 
 	[Fact]

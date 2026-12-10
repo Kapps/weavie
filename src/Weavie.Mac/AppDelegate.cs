@@ -26,6 +26,8 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 	private MacAppMenu? _menu;
 	private WorkspaceWindow? _lastActive;
 	private WelcomeWindow? _welcome;
+	private readonly List<Task> _coreDisposals = [];
+	private Task? _quit;
 
 	/// <summary>App-global Core stores (settings, keybindings, theme/remote/rail), shared by every window.</summary>
 	internal HostServices Services => _services!;
@@ -97,18 +99,37 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 	/// <summary>Quits the app when its last window is closed.</summary>
 	public override bool ApplicationShouldTerminateAfterLastWindowClosed(NSApplication sender) => true;
 
-	/// <summary>Tears down every still-open window's core, then disposes the app-level hotkeys and shared stores on exit.</summary>
+	/// <summary>Defers quitting until every window's core, open or closing, has been disposed.</summary>
+	public override NSApplicationTerminateReply ApplicationShouldTerminate(NSApplication sender) {
+		if (_quit is not null) {
+			return NSApplicationTerminateReply.Later;
+		}
+
+		foreach (var window in _windows.ToArray()) {
+			window.SaveWindowState();
+			_coreDisposals.Add(ReportFailure(window.DisposeCoreAsync()));
+		}
+
+		_windows.Clear();
+		var disposed = Task.WhenAll(_coreDisposals);
+		if (disposed.IsCompleted) {
+			return NSApplicationTerminateReply.Now;
+		}
+
+		_quit = ReplyWhenDisposedAsync(sender, disposed);
+		return NSApplicationTerminateReply.Later;
+	}
+
+	private static async Task ReplyWhenDisposedAsync(NSApplication sender, Task disposed) {
+		await disposed;
+		sender.ReplyToApplicationShouldTerminate(true);
+	}
+
+	/// <summary>Disposes the app-level hotkeys and shared stores on exit, after every window's core.</summary>
 	public override void WillTerminate(NSNotification notification) {
 		// AppKit ends the app without the runtime seeing an exit, so the ending is stamped here — otherwise a
 		// quit is indistinguishable from being killed, which is the whole question when a window just vanishes.
 		ExitJournal.Record("terminated by AppKit");
-
-		foreach (var window in _windows.ToArray()) {
-			window.SaveWindowState();
-			window.DisposeCore();
-		}
-
-		_windows.Clear();
 		_hotkeys?.Dispose(); // also disposes the global hotkey registrar
 		_notifications?.Dispose();
 		_services?.Dispose();
@@ -131,7 +152,8 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 			_lastActive = _windows.LastOrDefault();
 		}
 
-		window.DisposeCore();
+		_coreDisposals.RemoveAll(disposal => disposal.IsCompleted);
+		_coreDisposals.Add(ReportFailure(window.DisposeCoreAsync()));
 		_lastActive?.ActivateApplicationMenu();
 		if (_windows.Count == 0 && window.ClosedToWelcome) {
 			ShowWelcome();
@@ -173,6 +195,14 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 	internal MacAppMenuChannel CreateApplicationMenu() =>
 		(_menu ?? throw new InvalidOperationException("The macOS application menu is not initialized."))
 			.CreateChannel();
+
+	private static async Task ReportFailure(Task disposal) {
+		try {
+			await disposal;
+		} catch (Exception ex) {
+			MacUiFailure.Report(ex);
+		}
+	}
 
 	private static void Log(string line) {
 		Console.WriteLine(line);

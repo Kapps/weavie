@@ -154,7 +154,8 @@ across the swap.
 
    The gate is: **no session `Working`, `NeedsInput`, or `Waiting`** — `Working`/`NeedsInput` is an
    in-flight turn or a pending permission prompt whose tool call a kill would discard; `Waiting` is a
-   turn that *ended* but armed a self-continuation that a restart would destroy (see below) — **no shell
+   turn that *ended* but armed a self-continuation that a restart would destroy (see below); `Watching`, an idle
+   session with a live armed script, does not hold it, since scripts survive the restart — **no shell
    pane with a foreground job**, and **no user input within the last two minutes**. Input admission and
    commit share the same Core lock: either input lands first and renews the hold, or commit freezes first
    and rejects it. Notes on the gate:

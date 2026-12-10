@@ -55,17 +55,25 @@ export function UsageDetail(props: {
   const figures = () => props.summary?.figures;
   const io = () => pair(figures(), "inputTokens", "outputTokens");
   const cache = () => pair(figures(), "cachedInputTokens", "cachedWriteTokens");
-  const unreported = () =>
-    [
-      io() ? null : "input / output",
-      cache() ? null : "cache",
-      count(figures()?.requests) ? null : "requests",
-      ...(figures()?.costCoverage === "partial"
-        ? (props.summary?.contributors ?? [])
-            .filter((row) => row.figures.costCoverage !== "complete")
-            .map((row) => `${row.activity[0]?.toLowerCase()}${row.activity.slice(1)} cost`)
-        : []),
-    ].filter(Boolean);
+  const contributors = () => props.summary?.contributors ?? [];
+  const unreported = () => [
+    ...new Set(
+      [
+        io() ? null : "input / output",
+        cache() ? null : "cache",
+        count(figures()?.requests) ? null : "requests",
+        !figures()?.cost && contributors().some((row) => row.figures.cost)
+          ? "cost (mixed units)"
+          : null,
+        ...(figures()?.costCoverage === "partial"
+          ? contributors()
+              .filter((row) => row.figures.costCoverage !== "complete")
+              .map((row) => `${row.activity[0]?.toLowerCase()}${row.activity.slice(1)} cost`)
+          : []),
+        ...(figures()?.gaps ?? []),
+      ].filter(Boolean),
+    ),
+  ];
   return (
     <>
       <UsageGroup>
@@ -96,9 +104,6 @@ export function UsageDetail(props: {
           </Show>
           <Show when={unreported().length > 0}>
             <span class="agent-usage-tooltip-detail">Not reported: {unreported().join(", ")}</span>
-          </Show>
-          <Show when={figures()?.gaps.length}>
-            <span class="agent-usage-tooltip-detail">{figures()!.gaps.join(" · ")}</span>
           </Show>
         </Show>
       </UsageGroup>

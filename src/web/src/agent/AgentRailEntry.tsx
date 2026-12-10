@@ -8,7 +8,7 @@ import { AgentRowContext } from "./agent-row-context";
 import { liveNow } from "./live-clock";
 import { inspectUsage } from "./model-usage";
 import { agentPaneModel } from "./pane-store";
-import { formatElapsed } from "./turn-progress";
+import { formatElapsed, stateDurations } from "./turn-progress";
 import { spendLabel, UsageDetail, UsageGroup, UsageRow } from "./UsageDetail";
 import { createUsagePreview } from "./UsagePreview";
 
@@ -88,16 +88,7 @@ export function AgentStageEntry(props: {
     () => ({ run: visit().run, visit: visit().id }),
   );
   const timing = () => inspection.detail()?.timing;
-  const durations = () => {
-    const times = new Map<string, number>();
-    for (const period of timing()?.periods ?? [])
-      times.set(
-        period.kind,
-        (times.get(period.kind) ?? 0) + Math.max(0, (period.end ?? now()) - period.start),
-      );
-    // Under a second reads "0s", which tells the reader nothing.
-    return [...times.entries()].filter(([, duration]) => duration >= 1000);
-  };
+  const durations = () => stateDurations(timing()?.periods ?? [], now());
   const row = useContext(AgentRowContext);
   const fold = () => props.entry.railFold;
   const heads = () => props.entry.railFrame?.head === props.entry.id;
@@ -266,9 +257,9 @@ export function AgentStageEntry(props: {
               </For>
             </UsageGroup>
           </Show>
-          <Show when={durations().length > 1 || visit().reason}>
+          <Show when={durations().length > 0 || visit().reason}>
             <UsageGroup>
-              <For each={durations().length > 1 ? durations() : []}>
+              <For each={durations()}>
                 {([kind, duration]) => <UsageRow title={kind} value={formatElapsed(duration)} />}
               </For>
               <Show when={visit().reason}>

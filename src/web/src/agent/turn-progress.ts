@@ -129,3 +129,21 @@ export function formatElapsed(ms: number): string {
   }
   return `${seconds}s`;
 }
+
+/**
+ * Time per recorded state, worth showing only when it splits the elapsed time: a state under a second reads "0s",
+ * and a single state repeats the elapsed time.
+ */
+export function stateDurations(
+  periods: { kind: string; start: number; end: number | null }[],
+  now: number,
+): [string, number][] {
+  const times = new Map<string, number>();
+  for (const period of periods)
+    times.set(
+      period.kind,
+      (times.get(period.kind) ?? 0) + Math.max(0, (period.end ?? now) - period.start),
+    );
+  const shown = [...times.entries()].filter(([, duration]) => duration >= 1000);
+  return shown.length > 1 ? shown : [];
+}

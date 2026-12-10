@@ -40,7 +40,7 @@ public sealed class SessionUsageAccountTests : IDisposable {
 		var figures = account.Snapshot.Session.Figures;
 		Assert.Equal(("partial", "partial"), (figures.Coverage, figures.CostCoverage));
 		Assert.Equal(new UsagePrice("0.2859", "USD"), figures.Cost);
-		Assert.Contains("Subagent usage unreported", figures.Gaps);
+		Assert.Contains("subagent usage", figures.Gaps);
 		account.Record(Receipt("unsplit", UsageOwner.Outside, 50) with { Report = new(new() { TotalTokens = 50 }, new(1m, "credits"), "model", null) });
 		figures = account.Snapshot.Session.Figures;
 		Assert.Equal(650, figures.Tokens.TotalTokens);
@@ -57,7 +57,7 @@ public sealed class SessionUsageAccountTests : IDisposable {
 		Assert.Null(account.Snapshot.Session.Figures.Tokens.TotalTokens);
 		var restored = Open(true);
 		Assert.Null(restored.Snapshot.Session.Figures.Tokens.TotalTokens);
-		Assert.Contains("Agent turn has a provisional reading", restored.Snapshot.Session.Figures.Gaps);
+		Assert.Contains("agent turn tokens (provisional)", restored.Snapshot.Session.Figures.Gaps);
 		restored.Record(Receipt("a", UsageOwner.Outside, 600));
 		Assert.Equal(600, restored.Snapshot.Session.Figures.Tokens.TotalTokens);
 	}
@@ -75,7 +75,7 @@ public sealed class SessionUsageAccountTests : IDisposable {
 		Assert.Equal(600, restored.Snapshot.Session.Figures.Tokens.TotalTokens);
 		restored.Record(final with { Report = new(new() { TotalTokens = 400 }, null, null, null) });
 		Assert.Null(restored.Snapshot.Session.Figures.Tokens.TotalTokens);
-		Assert.Contains("Agent turn has conflicting final reports", restored.Snapshot.Session.Figures.Gaps);
+		Assert.Contains("agent turn tokens (conflicting reports)", restored.Snapshot.Session.Figures.Gaps);
 	}
 
 	[Fact]
@@ -101,7 +101,7 @@ public sealed class SessionUsageAccountTests : IDisposable {
 		var account = Store.AttachUsage("session", _dir.Path, TimeProvider.System, true, true);
 		account.Record(Receipt("known", UsageOwner.Outside, 250));
 		Assert.Equal("partial", account.Snapshot.Session.Figures.Coverage);
-		Assert.Contains("Earlier session work has no usage records", Open(true).Snapshot.Session.Figures.Gaps);
+		Assert.Contains("earlier session work", Open(true).Snapshot.Session.Figures.Gaps);
 	}
 
 	[Fact]

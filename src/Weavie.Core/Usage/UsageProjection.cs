@@ -55,13 +55,15 @@ public sealed record UsageProjection(long Revision, UsageSummary Session, IReadO
 		var gaps = inheritedGaps.ToHashSet(StringComparer.Ordinal);
 		var tokens = new List<InferenceUsage>();
 		var costs = new List<ConnectorCost>();
+		// Each gap names what is missing, so the preview lists them after "Not reported:".
 		foreach (var attempt in attempts) {
-			if (attempt.State == "opaque") gaps.Add(attempt.Activity + " usage unreported");
-			else if (attempt.State == "conflict") gaps.Add(attempt.Activity + " has conflicting final reports");
-			else if (attempt.State == "pending") gaps.Add(attempt.Activity + " pending");
-			else if (attempt.Report?.Provisional == true) gaps.Add(attempt.Activity + " has a provisional reading");
-			else if (attempt.State == "unresolved") gaps.Add(attempt.Activity + " interrupted");
-			else if (attempt.Report?.Tokens?.TotalTokens is null) gaps.Add(attempt.Activity + " has no reported total");
+			string name = char.ToLowerInvariant(attempt.Activity[0]) + attempt.Activity[1..];
+			if (attempt.State == "opaque") gaps.Add(name + " usage");
+			else if (attempt.State == "conflict") gaps.Add(name + " tokens (conflicting reports)");
+			else if (attempt.State == "pending") gaps.Add(name + " tokens (pending)");
+			else if (attempt.Report?.Provisional == true) gaps.Add(name + " tokens (provisional)");
+			else if (attempt.State == "unresolved") gaps.Add(name + " tokens (interrupted)");
+			else if (attempt.Report?.Tokens?.TotalTokens is null) gaps.Add(name + " tokens");
 			if (attempt is not { State: "settled", Report: { Provisional: false } report }) continue;
 			if (report.Tokens is { } reported) tokens.Add(reported);
 			if (report.Cost is { } cost) costs.Add(cost);

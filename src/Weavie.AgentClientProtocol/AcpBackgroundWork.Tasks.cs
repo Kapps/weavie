@@ -35,7 +35,8 @@ internal sealed partial class AcpBackgroundWork {
 			EndedAtMs = null,
 			TranscriptItemId = null,
 		});
-		task.Account = sender.DelegatedUsage("Background " + type);
+		// A background command or monitor is a tool call and spends no model tokens; other tasks run a model.
+		task.Account = type is "shell" or "monitor" ? null : sender.DelegatedUsage("Background " + type);
 		task.Attribute(update);
 		lock (_gate) {
 			if (!_tasks.TryAdd(id, task)) throw new AcpProtocolException($"ACP announced async task '{id}' twice.");

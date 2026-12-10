@@ -12,6 +12,8 @@ namespace Weavie.Core.Tests.Scripts;
 
 [Collection("Settings")]
 public sealed class ScriptSourceTests {
+	// Flake 2026-12-10T02:29Z, https://github.com/Kapps/weavie/actions/runs/48456354887/job/148845304838: a tick timed out
+	// because the runner published Armed before creating its next-tick timer; the runner now creates the timer first.
 	[Fact]
 	public async Task TicksShareVersionsAndPruneThemWithRunsWhileTheBaselineSurvivesReload() {
 		await using var fixture = new ScriptFixture();

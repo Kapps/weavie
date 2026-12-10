@@ -120,6 +120,12 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 		persistedSessionId: null,
 		failSessionPersistence: false);
 
+	/// <summary>The fake as Codex's adapter: it never answers background work that ends after its prompt.</summary>
+	public static AcpAgentSessionFixture CreateWithoutBackgroundReports() => Create(
+		"fake", "Codex-like ACP", ExecutablePath("tools", "Weavie.FakeAcp", "weavie-fake-acp"),
+		new Dictionary<string, string>(StringComparer.Ordinal) { ["WEAVIE_FAKE_ACP_MODE"] = "no-background-subagents" },
+		allowAllPermissions: true, persistedSessionId: null, failSessionPersistence: false);
+
 	public static AcpAgentSessionFixture CreateWithFailingPersistence(bool allowAllPermissions) => Create(
 		"fake",
 		"Fake ACP",

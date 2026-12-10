@@ -201,11 +201,12 @@ public sealed class SessionCommandsTests {
 	public async Task Delete_ParsesId_AndForce() {
 		var (dispatcher, host) = NewWired();
 
-		await dispatcher.InvokeAsync(SessionCommands.DeleteSession, "{\"id\":\"abcd\",\"force\":true}", CancellationToken.None);
+		await dispatcher.InvokeAsync(SessionCommands.DeleteSession, "{\"id\":\"abcd\",\"force\":true,\"reason\":\"PR merged\"}", CancellationToken.None);
 
 		Assert.True(host.DeleteCalled);
 		Assert.Equal("abcd", host.LastDeletedId);
 		Assert.True(host.LastDeleteForce);
+		Assert.Equal("PR merged", host.LastDeleteReason);
 	}
 
 	[Fact]
@@ -277,6 +278,8 @@ public sealed class SessionCommandsTests {
 
 		public bool DeleteCalled { get; private set; }
 
+		public string? LastDeleteReason { get; private set; }
+
 		public Task<CommandResult> NewSessionAsync(NewSessionRequest request, CancellationToken ct = default) {
 			LastNew = request;
 			return Task.FromResult(CommandResult.Success("created"));
@@ -326,16 +329,12 @@ public sealed class SessionCommandsTests {
 			return Task.FromResult(CommandResult.Success("unloaded"));
 		}
 
-		public Task<CommandResult> DeleteSessionAsync(
-			string? sessionId,
-			SessionDeleteConsent consent,
-			bool stopBackgroundWork,
-			CommandInvocationContext context,
-			CancellationToken ct = default) {
+		public Task<CommandResult> DeleteSessionAsync(SessionDeleteRequest request, CommandInvocationContext context, CancellationToken ct = default) {
 			DeleteCalled = true;
-			LastDeletedId = sessionId;
-			LastDeleteForce = consent == SessionDeleteConsent.LoseWork;
-			LastDeleteConsent = consent;
+			LastDeletedId = request.Id;
+			LastDeleteForce = request.Consent == SessionDeleteConsent.LoseWork;
+			LastDeleteConsent = request.Consent;
+			LastDeleteReason = request.Reason;
 			return Task.FromResult(CommandResult.Success("deleted"));
 		}
 

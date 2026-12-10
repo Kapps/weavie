@@ -134,7 +134,7 @@ public static class SessionCommands {
 			// Hidden from the palette: the human-facing entry is the Sessions surface. Still
 			// reachable by Claude via listCommands/runCommand.
 			ShowInPalette = false,
-			ArgsSchemaJson = "{\"branch\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\",\"description\":\"Path to the repository; defaults to the invoking session's\"},\"base\":{\"type\":\"string\",\"enum\":[\"source\",\"main\"]},\"existing\":{\"type\":\"boolean\"},\"folder\":{\"type\":\"boolean\",\"description\":\"Open the repository's own folder instead of a worktree\"},\"prompt\":{\"type\":\"string\"},\"attachments\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"mime\":{\"type\":\"string\"},\"dataB64\":{\"type\":\"string\"}},\"required\":[\"id\",\"mime\",\"dataB64\"]}},\"workflow\":{\"type\":\"string\"},\"inputs\":{\"type\":\"object\"},\"roles\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"object\",\"properties\":{\"model\":{\"type\":\"string\"},\"options\":{\"type\":\"object\"}},\"required\":[\"model\"]}},\"agentProviderId\":{\"type\":\"string\",\"description\":\"Provider id advertised by the current host\"},\"role\":{\"type\":\"string\",\"description\":\"A saved role of that provider to start on; omitted starts on the default role\"},\"model\":{\"type\":\"string\",\"description\":\"A model id of that provider to start on with no role; exclusive with role\"}}",
+			ArgsSchemaJson = "{\"branch\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\",\"description\":\"Path to the repository; defaults to the invoking session's\"},\"base\":{\"type\":\"string\",\"enum\":[\"source\",\"main\"]},\"existing\":{\"type\":\"boolean\"},\"resume\":{\"type\":\"boolean\",\"description\":\"With existing: reopen the conversation of the session deleted from that branch's folder\"},\"folder\":{\"type\":\"boolean\",\"description\":\"Open the repository's own folder instead of a worktree\"},\"prompt\":{\"type\":\"string\"},\"attachments\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"mime\":{\"type\":\"string\"},\"dataB64\":{\"type\":\"string\"}},\"required\":[\"id\",\"mime\",\"dataB64\"]}},\"workflow\":{\"type\":\"string\"},\"inputs\":{\"type\":\"object\"},\"roles\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"object\",\"properties\":{\"model\":{\"type\":\"string\"},\"options\":{\"type\":\"object\"}},\"required\":[\"model\"]}},\"agentProviderId\":{\"type\":\"string\",\"description\":\"Provider id advertised by the current host\"},\"role\":{\"type\":\"string\",\"description\":\"A saved role of that provider to start on; omitted starts on the default role\"},\"model\":{\"type\":\"string\",\"description\":\"A model id of that provider to start on with no role; exclusive with role\"}}",
 		});
 
 		registry.Register(new CommandDefinition {
@@ -409,7 +409,8 @@ public static class SessionCommands {
 				+ "'classify' true it deletes nothing and instead returns the worktree's state "
 				+ "(clean/untracked/modified, or kept when the folder stays) "
 				+ "for a confirm prompt. This is the programmatic entry (for agents); the interactive UI uses "
-				+ "'Delete Session…' (weavie.session.deletePrompt).",
+				+ "'Delete Session…' (weavie.session.deletePrompt). Every delete is recorded with who made it and why; "
+				+ "listSessions with includeDeleted lists them.",
 			Aliases = ["delete session", "remove session", "delete worktree", "remove worktree", "discard session"],
 			// The human-facing entry is the guarded prompt (DeleteSessionPrompt); the raw delete stays reachable by Claude.
 			ShowInPalette = false,
@@ -417,6 +418,7 @@ public static class SessionCommands {
 				+ "\"force\":{\"type\":\"boolean\",\"description\":\"Delete even if the worktree has uncommitted changes\"},"
 				+ "\"keepFolder\":{\"type\":\"boolean\",\"description\":\"Refuse unless the session's folder is kept (a 'kept' classification)\"},"
 				+ "\"classify\":{\"type\":\"boolean\",\"description\":\"Don't delete; return the worktree state {state,label} for a confirm prompt\"},"
+				+ "\"reason\":{\"type\":\"string\",\"description\":\"Required from an agent: why, kept with the deletion, e.g. 'PR #12 merged; the user asked to ship it'\"},"
 				+ StopBackgroundWorkArg + "}",
 		});
 
@@ -557,9 +559,11 @@ public static class SessionCommands {
 			dispatcher.RegisterContextualHandler(DeleteSession, (argsJson, context, ct) => GetBool(argsJson, "classify")
 				? host.ClassifyDeleteAsync(GetString(argsJson, "id"), ct)
 				: host.DeleteSessionAsync(
-					GetString(argsJson, "id"),
-					DeleteConsent(GetBool(argsJson, "force"), GetBool(argsJson, "keepFolder")),
-					GetBool(argsJson, "stopBackgroundWork"),
+					new SessionDeleteRequest(
+						GetString(argsJson, "id"),
+						DeleteConsent(GetBool(argsJson, "force"), GetBool(argsJson, "keepFolder")),
+						GetBool(argsJson, "stopBackgroundWork"),
+						GetString(argsJson, "reason")),
 					context,
 					ct)),
 		};
@@ -598,6 +602,7 @@ public static class SessionCommands {
 			Role = GetString(args, "role"),
 			Model = GetString(args, "model"),
 			Existing = GetBool(args, "existing"),
+			Resume = GetBool(args, "resume"),
 			Folder = GetBool(args, "folder"),
 			Workflow = GetString(args, "workflow"),
 			Inputs = args.TryGetProperty("inputs", out var inputs) && inputs.ValueKind != JsonValueKind.Null ? inputs.Clone() : null,

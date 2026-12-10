@@ -40,6 +40,8 @@ internal sealed partial class AcpBackgroundWork {
 		task.Attribute(update);
 		lock (_gate) {
 			if (!_tasks.TryAdd(id, task)) throw new AcpProtocolException($"ACP announced async task '{id}' twice.");
+			// The turn the agent starts itself is the one that answers finished work.
+			if (task.Item.Kind == AgentBackgroundKind.Turn) _turnOwed = false;
 		}
 		task.PublishCard();
 		root.RaiseBackground();
@@ -103,7 +105,7 @@ internal sealed partial class AcpBackgroundWork {
 		root.RaiseBackground();
 	}
 
-	public void UpdateTaskState(JsonElement update) {
+	public void UpdateTaskState(AcpConversation sender, JsonElement update) {
 		var state = RequiredString(update, "state", "async_task_state_update") switch {
 			"running" => AgentBackgroundState.Running,
 			"paused" => AgentBackgroundState.Paused,
@@ -114,6 +116,7 @@ internal sealed partial class AcpBackgroundWork {
 		};
 		BackgroundTask? task;
 		bool changed;
+		bool reported = state is AgentBackgroundState.Completed or AgentBackgroundState.Failed && Reported(sender);
 		lock (_gate) {
 			task = TaskLocked(update);
 			if (task is null) return;
@@ -131,6 +134,7 @@ internal sealed partial class AcpBackgroundWork {
 					Usage = ReadUsage(update) ?? previous.Usage,
 				};
 			}
+			if (reported && previous.Kind != AgentBackgroundKind.Turn && previous.State is not (AgentBackgroundState.Completed or AgentBackgroundState.Failed)) OweTurnLocked();
 		}
 		task.Account?.Observe(ReadUsage(update)?.TotalTokens, !task.Item.Running);
 		if (changed) task.PublishCard();
@@ -151,16 +155,18 @@ internal sealed partial class AcpBackgroundWork {
 
 	private bool EndTasks(AgentBackgroundState state) {
 		BackgroundTask[] ending;
+		bool owed;
 		long ended = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 		lock (_gate) {
 			ending = [.. _tasks.Values.Where(task => task.Item.Running)];
 			foreach (var task in ending) task.Item = task.Item with { State = state, CanStop = false, EndedAtMs = ended };
+			(owed, _turnOwed) = (_turnOwed, false);
 		}
 		foreach (var task in ending) {
 			task.Account?.Abandon();
 			task.PublishCard();
 		}
-		return ending.Length > 0;
+		return ending.Length > 0 || owed;
 	}
 
 	private int ClearFinishedTasksLocked() {

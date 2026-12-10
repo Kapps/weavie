@@ -206,6 +206,9 @@ public static class WeaviePaths {
 	/// <summary>The workspace's archive of armed script entry-file revisions.</summary>
 	public static string WorkspaceScriptSourcesDir(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "script-sources");
 
+	/// <summary>Every session deleted from a workspace, and why: <c>~/.weavie/workspaces/&lt;id&gt;/deleted-sessions.json</c>.</summary>
+	public static string WorkspaceDeletedSessionsFile(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "deleted-sessions.json");
+
 	/// <summary>A workspace's recent answered workflow decisions: <c>~/.weavie/workspaces/&lt;id&gt;/decision-history.json</c>.</summary>
 	public static string WorkspaceDecisionHistoryFile(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "decision-history.json");
 

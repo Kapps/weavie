@@ -57,7 +57,12 @@ public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, 
 	public AgentProviderInfo Info { get; }
 
 	/// <inheritdoc/>
-	public void ClearConversation(string workspace) => _sessions.Replace(Info.Id, workspace, [], []);
+	public string? ConversationId(string workspace) => _sessions.Resolve(Info.Id, workspace);
+
+	/// <inheritdoc/>
+	public void SetConversation(string workspace, string? conversationId) => _sessions.Replace(Info.Id, workspace, conversationId is null ? [] : [new AcpConversationState {
+		ConversationId = "", SessionId = conversationId, AnchorTurnNumber = 0, InitialPrompt = "", TurnNumber = 0, GuidanceSent = true, PlanTurns = new Dictionary<string, string>(), Failed = false,
+	}], []);
 
 	/// <inheritdoc/>
 	public IReadOnlyList<AgentTranscriptEntry> ReadTranscript(string workspace) {

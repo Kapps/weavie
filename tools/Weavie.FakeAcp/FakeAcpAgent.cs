@@ -121,6 +121,9 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		if (!_supportsPlanUpdates && !_isolated) {
 			throw new AcpAdapterException(-32600, "Fake ACP requires plan document support.", null);
 		}
+		// Claude's adapter advertises background subagents and answers work that ends after its prompt unprompted; Codex's does not.
+		var meta = ReportsBack ? Air("capabilities", new JsonArray("backgroundSubagents")) : [];
+		meta["steering"] = new JsonObject { ["supported"] = _fakeMode != "no-steering" };
 		var response = new JsonObject {
 			["protocolVersion"] = 1,
 			["agentInfo"] = new JsonObject { ["name"] = "weavie-fake-acp", ["version"] = "1" },
@@ -138,7 +141,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 						["name"] = "Fake login",
 					})
 				: [],
-			["_meta"] = new JsonObject { ["steering"] = new JsonObject { ["supported"] = _fakeMode != "no-steering" } },
+			["_meta"] = meta,
 		};
 		if (_fakeMode != "minimal-capabilities") response["agentCapabilities"] = new JsonObject {
 			["loadSession"] = _fakeMode != "resume-only",

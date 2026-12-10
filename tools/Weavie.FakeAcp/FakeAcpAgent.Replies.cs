@@ -29,12 +29,10 @@ internal sealed partial class FakeAcpAgent {
 	// A finished background job wakes Claude after its prompt resolved, as a task of type "turn".
 	private async Task LateReplyAsync(CancellationToken ct) {
 		await WaitForFileAsync("release-replies-late", ct).ConfigureAwait(false);
-		string turn = "autonomous-turn-" + Guid.NewGuid().ToString("N")[..8];
-		SpawnTask(_sessionId!, turn, "Claude is working", "turn", null);
-		Update(Tool("replies-late", "Read job output", "completed"));
-		Message("The late job finished.");
-		_tasks.TryRemove(turn, out _);
-		TaskState(_sessionId!, turn, "completed");
+		AutonomousTurn(_sessionId!, _ => {
+			Update(Tool("replies-late", "Read job output", "completed"));
+			Message("The late job finished.");
+		});
 		CycleEnd("task-notification");
 	}
 

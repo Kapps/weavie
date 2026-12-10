@@ -100,8 +100,14 @@ public interface IAgentProvider {
 	/// <summary>The provider identity.</summary>
 	AgentProviderInfo Info { get; }
 
-	/// <summary>Forgets the saved conversation for this provider and checkout before creating a fresh session.</summary>
-	void ClearConversation(string workspace);
+	/// <summary>The provider's id for the saved main conversation of <paramref name="workspace"/>, or <see langword="null"/>.</summary>
+	string? ConversationId(string workspace);
+
+	/// <summary>
+	/// Sets the main conversation the next session on <paramref name="workspace"/> opens: the provider's
+	/// <paramref name="conversationId"/>, or a fresh one when it is <see langword="null"/>.
+	/// </summary>
+	void SetConversation(string workspace, string? conversationId);
 
 	/// <summary>Reads this provider's saved primary conversation for <paramref name="workspace"/>, loaded or not.</summary>
 	/// <exception cref="InvalidOperationException">The provider cannot read conversations; the message says why.</exception>

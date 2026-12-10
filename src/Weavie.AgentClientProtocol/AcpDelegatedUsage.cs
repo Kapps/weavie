@@ -4,7 +4,7 @@ using Weavie.Core.Usage;
 
 namespace Weavie.AgentClientProtocol;
 
-// The harness owns this model work. ACP doesn't establish whether it also appears in the parent's receipt.
+// The harness owns this model work. The parent turn's reported usage covers its own agent loop only.
 internal sealed class AcpDelegatedUsage {
 	private readonly ModelDispatch _dispatch;
 	private ModelAttempt _attempt;
@@ -14,7 +14,7 @@ internal sealed class AcpDelegatedUsage {
 	public AcpDelegatedUsage(ModelDispatch dispatch, string provider, CapabilityRegistryGrant grant) {
 		_dispatch = dispatch;
 		_grant = grant;
-		_attempt = new(Guid.NewGuid().ToString("N"), dispatch.Owner, dispatch.Activity, new(provider, null, "", false), "pending", null);
+		_attempt = new(Guid.NewGuid().ToString("N"), dispatch.Owner, dispatch.Activity, new(provider, null), "pending", null);
 		dispatch.Account.Record(_attempt);
 		grant.ShareUsage(_attempt.Id, dispatch.Owner);
 	}

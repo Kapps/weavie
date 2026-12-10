@@ -9,8 +9,8 @@ import {
 } from "./AgentUsageFormat";
 import { agentUsage } from "./agent-usage-store";
 import { observeLiveLimits, usageCircle } from "./live-usage-limits";
-import { inspectUsage, tokenLabel, usageRevision } from "./model-usage";
-import { UsageDetail, UsageRow } from "./UsageDetail";
+import { inspectUsage, usageRevision } from "./model-usage";
+import { spendLabel, UsageDetail, UsageGroup, UsageRow } from "./UsageDetail";
 import { createUsagePreview } from "./UsagePreview";
 
 export function AgentUsageIndicator(props: { session: ClientSession | null }): JSX.Element {
@@ -57,36 +57,49 @@ export function AgentUsageIndicator(props: { session: ClientSession | null }): J
       {preview.render(() => (
         <>
           <UsageDetail
-            title="Session usage estimate"
+            title="Session usage"
             summary={inspection.detail()?.summary ?? undefined}
-            status={inspection.detail() ? undefined : inspection.status()}
+            status={inspection.detail() ? "" : inspection.status()}
           />
-          <For each={inspection.detail()?.subtotals}>
-            {(subtotal) => <UsageRow title={subtotal.label} value={tokenLabel(subtotal.figures)} />}
-          </For>
-          <Show when={usage()?.contextWindow}>
-            {(context) => (
-              <UsageRow
-                title="Context window"
-                value={`${used()}% used`}
-                detail={`${formatTokenCount(context().usedTokens)} of ${formatTokenCount(context().capacityTokens)} tokens`}
-              />
-            )}
+          <Show when={inspection.detail()?.subtotals.length}>
+            <UsageGroup>
+              <For each={inspection.detail()?.subtotals}>
+                {(subtotal) => (
+                  <UsageRow
+                    title={subtotal.label}
+                    value={spendLabel(subtotal.figures) ?? "Not reported"}
+                  />
+                )}
+              </For>
+            </UsageGroup>
           </Show>
-          <For each={liveLimits()}>
-            {(limit) => (
-              <UsageRow
-                title={formatLimitLabel(limit.id)}
-                value={formatLimitValue(limit)}
-                status={limit.status}
-                detail={
-                  limit.resetsAtMs === null
-                    ? undefined
-                    : `Resets ${formatResetTime(limit.resetsAtMs)}`
-                }
-              />
-            )}
-          </For>
+          <Show when={usage()?.contextWindow || liveLimits().length > 0}>
+            <UsageGroup>
+              <Show when={usage()?.contextWindow}>
+                {(context) => (
+                  <UsageRow
+                    title="Context window"
+                    value={`${used()}% used`}
+                    detail={`${formatTokenCount(context().usedTokens)} of ${formatTokenCount(context().capacityTokens)} tokens`}
+                  />
+                )}
+              </Show>
+              <For each={liveLimits()}>
+                {(limit) => (
+                  <UsageRow
+                    title={formatLimitLabel(limit.id)}
+                    value={formatLimitValue(limit)}
+                    status={limit.status}
+                    detail={
+                      limit.resetsAtMs === null
+                        ? undefined
+                        : `Resets ${formatResetTime(limit.resetsAtMs)}`
+                    }
+                  />
+                )}
+              </For>
+            </UsageGroup>
+          </Show>
         </>
       ))}
     </Show>

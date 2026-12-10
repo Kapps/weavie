@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AgentUsageLimit } from "../bridge";
-import { contextUsedPercent, formatLimitLabel, formatLimitValue } from "./AgentUsageFormat";
+import {
+  contextUsedPercent,
+  formatCost,
+  formatLimitLabel,
+  formatLimitValue,
+} from "./AgentUsageFormat";
 
 describe("contextUsedPercent", () => {
   it.each([
@@ -10,6 +15,19 @@ describe("contextUsedPercent", () => {
     [{ usedTokens: 10, capacityTokens: 0 }, 0],
   ])("bounds the visible percentage", (context, expected) => {
     expect(contextUsedPercent(context)).toBe(expected);
+  });
+});
+
+describe("formatCost", () => {
+  it.each([
+    ["0.2859199999999998", "USD", "$0.28"],
+    ["0.29", "USD", "$0.29"],
+    ["1234.5", "USD", "$1,234.50"],
+    ["0", "USD", "$0.00"],
+    ["0.0004567", "USD", "$0.000456"],
+    ["12.5", "credits", "12.50 credits"],
+  ])("cuts %s %s without rounding up", (amount, currency, expected) => {
+    expect(formatCost({ amount, currency })).toBe(expected);
   });
 });
 

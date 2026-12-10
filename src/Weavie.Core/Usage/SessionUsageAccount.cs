@@ -85,7 +85,7 @@ public sealed partial class SessionUsageAccount : IModelAccount {
 			var turns = _attempts.Values.Where(a => a.Activity == "Agent turn" && a.Owner.Run == scope.Run &&
 				(a.Owner.Visit == scope.Visit || _visits.TryGetValue((scope.Run, a.Owner.Visit), out var visit) && ContainsVisit(visit, scope.Visit)))
 				.Select((a, i) => new UsageTurn(i + 1, a.Source.Provider, a.Report?.Model ?? a.Source.Model,
-					UsageProjection.Figures([a], []), a.Source.Attributable ? null : a.Report?.Tokens));
+					UsageProjection.Figures([a], [])));
 			return new(summary, timing, [], [.. turns]);
 		}
 	}

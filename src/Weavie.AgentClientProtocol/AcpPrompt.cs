@@ -9,7 +9,6 @@ namespace Weavie.AgentClientProtocol;
 /// <summary>The common ACP prompt transport. Cumulative cost belongs to one continuous provider conversation.</summary>
 internal sealed class AcpPrompt {
 	private readonly Lock _gate = new();
-	private readonly string _stream = Guid.NewGuid().ToString("N");
 	private ConnectorCost? _cost;
 	private long _sequence;
 	private long _externalWork;
@@ -32,11 +31,16 @@ internal sealed class AcpPrompt {
 	}
 	private ModelDispatch? _active;
 
+	/// <summary>A tool or background task ran; it proves the prompt was not local but spends no model tokens itself.</summary>
 	public void ObserveExternalWork() {
+		lock (_gate) _externalWork++;
+	}
+
+	/// <summary>A subagent's model work is outside the turn's reported usage, so it is an unreported share.</summary>
+	public void ObserveSubagent(string provider) {
 		ModelDispatch? dispatch;
 		lock (_gate) { dispatch = _active; _externalWork++; }
-		dispatch?.Account.Record(new(Guid.NewGuid().ToString("N"), dispatch.Owner, "Tool execution",
-			new("Agent harness", null, "", false), "opaque", null));
+		dispatch?.Account.Record(new(Guid.NewGuid().ToString("N"), dispatch.Owner, "Subagent", new(provider, null), "opaque", null));
 	}
 
 	public void Observe(JsonElement update) {
@@ -49,14 +53,15 @@ internal sealed class AcpPrompt {
 		}
 	}
 
-	public Task<AcpPromptResult> SendAsync(IAcpSessionRequests session, JsonArray prompt, ModelDispatch dispatch, ModelSource source, CancellationToken ct) =>
-		SendCoreAsync(session, prompt, dispatch, source, false, ct);
+	/// <summary>Sends a prompt. <paramref name="freshCost"/> says the conversation has spent nothing before it.</summary>
+	public Task<AcpPromptResult> SendAsync(IAcpSessionRequests session, JsonArray prompt, ModelDispatch dispatch, ModelSource source, bool freshCost, CancellationToken ct) =>
+		SendCoreAsync(session, prompt, dispatch, source, freshCost, false, ct);
 
 	// The connector dialect's status operation is local. Any model or tool evidence overrides that contract.
-	public Task<AcpPromptResult> ReadConnectorStatusAsync(IAcpSessionRequests session, JsonArray prompt, ModelDispatch dispatch, ModelSource source, CancellationToken ct) =>
-		SendCoreAsync(session, prompt, dispatch, source, true, ct);
+	public Task<AcpPromptResult> ReadConnectorStatusAsync(IAcpSessionRequests session, JsonArray prompt, ModelDispatch dispatch, ModelSource source, bool freshCost, CancellationToken ct) =>
+		SendCoreAsync(session, prompt, dispatch, source, freshCost, true, ct);
 
-	private Task<AcpPromptResult> SendCoreAsync(IAcpSessionRequests session, JsonArray prompt, ModelDispatch dispatch, ModelSource source, bool statusRead, CancellationToken ct) {
+	private Task<AcpPromptResult> SendCoreAsync(IAcpSessionRequests session, JsonArray prompt, ModelDispatch dispatch, ModelSource source, bool freshCost, bool statusRead, CancellationToken ct) {
 		async Task<AcpPromptResult> Send() {
 			(ConnectorCost? Cost, long Sequence, long Reset, long ExternalWork) before;
 			lock (_gate) {
@@ -70,12 +75,12 @@ internal sealed class AcpPrompt {
 				lock (_gate) {
 					observed = _sequence > before.Sequence;
 					var delta = observed && _background.Count == 0 && _reset == before.Reset && _cost is { } after
-						&& (before.Cost is not null || source.Attributable)
+						&& (before.Cost is not null || freshCost)
 						? after with { Amount = after.Amount - (before.Cost?.Amount ?? 0) } : null;
 					var tokens = AcpUsage.Read(response);
 					local = statusRead && response.GetStringOrNull("stopReason") == "end_turn" && tokens is null
 						&& !observed && _externalWork == before.ExternalWork && _reset == before.Reset;
-					return new(response, new(tokens, delta, source.Model, null), source.Attributable, local);
+					return new(response, new(tokens, delta, source.Model, null), local);
 				}
 			} finally {
 				// An unpriced or interrupted prompt breaks this chain of attributable differences.
@@ -85,8 +90,8 @@ internal sealed class AcpPrompt {
 				}
 			}
 		}
-		return dispatch.SendAsync(source with { Conversation = _stream }, Send, result => result.Local ? null : result.Report);
+		return dispatch.SendAsync(source, Send, result => result.Local ? null : result.Report);
 	}
 }
 
-internal sealed record AcpPromptResult(JsonElement Response, ModelReport Report, bool Attributable, bool Local);
+internal sealed record AcpPromptResult(JsonElement Response, ModelReport Report, bool Local);

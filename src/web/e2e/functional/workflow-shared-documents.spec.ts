@@ -120,7 +120,7 @@ test("workflow documents cross worktrees, open and save in the editor, survive r
   await page.locator('.session-chip[title^="feature-task —"]').click();
   await workflowTool(surface, "runCommand", {
     id: "weavie.session.delete",
-    args: { id: planSlot, force: true },
+    args: { id: planSlot, force: true, reason: "the plan session is done" },
   });
   await expect(page.locator('.session-chip[title^="feature-plan —"]')).toHaveCount(0);
   expect(await readFile(monitoring, "utf8")).toBe(saved(plan + update));

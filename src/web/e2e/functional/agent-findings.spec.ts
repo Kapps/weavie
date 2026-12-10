@@ -761,3 +761,27 @@ test("in a narrow pane a collapsed point's head and preview each keep one line",
     );
   expect(lines).toEqual(heads.flatMap(() => [1, 1]));
 });
+
+test("opening a point below an open one keeps the clicked head where it was", async ({ page }) => {
+  const surface = await createAcpSession(page, "held-point");
+  const text = "A sentence long enough to wrap across the pane a few times over. ".repeat(12);
+  const points = Array.from({ length: 8 }, (_, i) => ({ head: `Point ${i + 1}`, text }));
+  await submitAcpDraft(
+    surface,
+    `block:claude:pinFinding:${JSON.stringify({ id: "tall", title: "Tall", points })}`,
+  );
+  const rows = surface.locator(".agent-finding [data-finding-point]");
+  await expect(rows).toHaveCount(points.length);
+  await rows.first().click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
+
+  const target = rows.nth(5);
+  await target.scrollIntoViewIfNeeded();
+  await frames(page, 2);
+  const before = (await target.boundingBox())!.y;
+  await target.click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "false");
+  await expect(target).toHaveAttribute("aria-expanded", "true");
+  await frames(page, 4);
+  expect((await target.boundingBox())!.y).toBeCloseTo(before, 0);
+});

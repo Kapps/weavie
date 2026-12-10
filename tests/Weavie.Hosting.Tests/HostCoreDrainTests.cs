@@ -198,11 +198,13 @@ public sealed class HostCoreDrainTests {
 
 		File.WriteAllText(Path.Combine(session.WorkspaceRoot, "release-task"), string.Empty);
 		await Eventually(() => session.Agent.Background!.BackgroundWork.Single().State == AgentBackgroundState.Completed);
-		host.Core.EvaluateDrainForTest();
-
+		// The task's tool reports its completion after the task does, so the session reads Working until that update settles.
+		await Eventually(() => {
+			host.Core.EvaluateDrainForTest();
+			return host.Bridge.LastEvent("updates", "pending")!.Value.GetProperty("holds").EnumerateArray()
+				.Any(hold => hold.GetProperty("reason").GetString() == "waiting-on-task");
+		});
 		Assert.False(exited);
-		Assert.Contains(host.Bridge.LastEvent("updates", "pending")!.Value.GetProperty("holds").EnumerateArray(),
-			hold => hold.GetProperty("reason").GetString() == "waiting-on-task");
 		File.WriteAllText(Path.Combine(session.WorkspaceRoot, "start-notification-turn"), string.Empty);
 		await Eventually(() => exited);
 	}

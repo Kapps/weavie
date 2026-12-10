@@ -261,6 +261,7 @@ export function AgentTranscriptViewport(props: {
           }
           providerName={props.providerName}
           readFromRow={scroll.readFromRow}
+          readAt={scroll.readAt}
           beforeFindingSwitch={scroll.beforeFindingSwitch}
           takePlay={scroll.takePlay}
           revealEntry={scroll.revealEntry}
@@ -289,6 +290,10 @@ export function AgentTranscriptViewport(props: {
                 reveal: scroll.revealEntry,
                 // Folding from the pinned head brings the stage's row to where the reader is.
                 read: () => scroll.revealEntry(stage().id),
+                readAt: (_element, change) => {
+                  scroll.revealEntry(stage().id);
+                  change();
+                },
                 beforeFindingSwitch: () => {},
                 takePlay: () => false,
               }}

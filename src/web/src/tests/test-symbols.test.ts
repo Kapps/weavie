@@ -3,6 +3,7 @@ import {
   collectTests,
   innermostHitAt,
   type SymbolNode,
+  smallestTests,
   type TestHit,
   testRunTargetAt,
 } from "./test-match";
@@ -137,6 +138,13 @@ describe("innermostHitAt", () => {
 
   it("returns undefined when the cursor is in no test block", () => {
     expect(nameAt(20, 1)).toBeUndefined();
+  });
+
+  it("keeps only the tests that hold no other test", () => {
+    expect(smallestTests(hits).map((test) => test.name)).toEqual([
+      "outer inner-a",
+      "outer inner-b",
+    ]);
   });
 
   it("declines a file fallback when the runner cannot target the file", () => {

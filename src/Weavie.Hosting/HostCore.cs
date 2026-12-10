@@ -96,6 +96,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 	// Per-workspace session overlay, so reopen restores each slot's runtime and editor state.
 	private readonly SessionStore _sessionStore;
 	private readonly WorkflowDecisionHistory _decisionHistory;
+	private readonly DeletedSessionLog _deletedSessions;
 	private readonly WorkspaceFileRoutes _fileRoutes = new();
 	private readonly WorkspaceHttpServer _http;
 	// Every loaded or dormant session slot. Which one a page displays is client state and never appears here.
@@ -235,6 +236,8 @@ public sealed partial class HostCore : IAsyncDisposable {
 		// Workspace-level, and every repo's suggestions read it.
 		_decisionHistory = new WorkflowDecisionHistory(new LocalFileSystem(), WeaviePaths.WorkspaceDecisionHistoryFile(Id));
 		_decisionHistory.Log += Log;
+		_deletedSessions = new DeletedSessionLog(new LocalFileSystem(), WeaviePaths.WorkspaceDeletedSessionsFile(Id));
+		_deletedSessions.Log += Log;
 		_decisionHistory.Changed += EvaluateSuggestions;
 		_sessionServices = CreateSessionServices(services.ScriptProcess);
 		_http = new WorkspaceHttpServer(this, httpOptions, httpBridge, _fileRoutes);

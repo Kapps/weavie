@@ -81,6 +81,10 @@
   pointer-events: auto;
 }
 
+.agent-scroll-nav-icon:not(.ui-icon) {
+  display: grid;
+}
+
 /* Unseen output is announced whether or not the navigation is revealed. */
 .agent-scroll-nav:has(.agent-scroll-nav-new-output) {
   opacity: 1;
@@ -94,11 +98,6 @@
 .agent-scroll-nav-button:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: 2px;
-}
-
-.agent-scroll-nav-icon {
-  width: 16px;
-  height: 16px;
 }
 
 @media (hover: none), (pointer: coarse) {
@@ -325,11 +324,6 @@ div.agent-card-toggle {
   cursor: pointer;
 }
 
-.agent-card-plus > .ui-icon,
-.agent-card-head > .ui-icon-button > .ui-icon {
-  align-self: center;
-}
-
 .agent-card-head > .ui-icon-button {
   width: auto;
   min-width: var(--icon-button-size);
@@ -419,10 +413,6 @@ div.agent-card-toggle {
   padding: 0 10px;
 }
 
-.agent-aside-reply-row > .ui-icon-button > .ui-icon {
-  align-self: center;
-}
-
 .agent-aside-reply {
   padding: 6px 10px 10px;
 }
@@ -434,6 +424,7 @@ div.agent-card-toggle {
   margin-top: 6px;
 }
 
+/* Its type is its label's, so the icons beside the label centre on it. */
 .agent-entry-head {
   display: flex;
   align-items: baseline;
@@ -441,6 +432,7 @@ div.agent-card-toggle {
   min-width: 0;
   margin-bottom: 2px;
   color: var(--dim);
+  font: var(--font-chrome-mono);
 }
 
 .agent-entry-label {
@@ -1029,12 +1021,17 @@ a:has(> .agent-path-dir) {
   white-space: nowrap;
 }
 
-.agent-attachment > .ui-icon-button {
+/* A boxed corner button with no text beside it: its icon centres in the box. */
+.agent-attachment-remove {
   position: absolute;
   inset: 1px 1px auto auto;
+  display: grid;
+  place-items: center;
   width: 17px;
   height: 17px;
+  padding: 0;
   border: 1px solid var(--border);
+  cursor: pointer;
   color: var(--fg);
   background: color-mix(in srgb, var(--bg) 88%, transparent);
 }
@@ -1314,9 +1311,6 @@ a:has(> .agent-path-dir) {
 
 /* Hints that the totals open a menu of the session's other diffs. */
 .agent-status-diff-more {
-  --icon-size: var(--icon-size-sm);
-  /* An SVG's baseline is its bottom edge, so baseline alignment would seat it on the text's baseline. */
-  align-self: center;
   opacity: 0.6;
 }
 
@@ -1332,12 +1326,8 @@ a:has(> .agent-path-dir) {
   color: color-mix(in srgb, var(--fg) 72%, var(--dim));
 }
 
-/* A changed switch reads as one icon on the text's centre line: outlined when off, filled when on. */
+/* A changed switch reads as one icon: outlined when off, filled when on. */
 .agent-status-glyph {
-  flex: none;
-  align-self: center;
-  width: 1em;
-  height: 1em;
   color: var(--dim);
 }
 
@@ -1381,8 +1371,8 @@ a:has(> .agent-path-dir) {
   display: grid;
   width: max-content;
   min-width: 230px;
-  max-width: min(320px, calc(100vw - 16px));
-  padding: 7px 9px;
+  max-width: min(400px, calc(100vw - 16px));
+  padding: 3px 9px;
   border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border));
   color: var(--fg);
   background: color-mix(in srgb, var(--bar) 94%, var(--bg));
@@ -1392,26 +1382,63 @@ a:has(> .agent-path-dir) {
   white-space: normal;
 }
 
-.agent-usage-tooltip-section {
+.agent-usage-tooltip-group {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 12px;
-  padding: 5px 0;
+  padding: 4px 0;
 }
 
-.agent-usage-tooltip-section + .agent-usage-tooltip-section {
+.agent-usage-tooltip-group + .agent-usage-tooltip-group {
   border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
 }
 
+.agent-usage-tooltip-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 12px;
+  padding: 1px 0;
+}
+
+.agent-usage-tooltip-head {
+  margin-bottom: 3px;
+}
+
+/* The title never sets the popup's width; the figures do, and a long name is cut. */
 .agent-usage-tooltip-title {
-  min-width: 0;
+  contain: inline-size;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-weight: var(--font-weight-emphasis);
 }
 
+.agent-usage-tooltip-label {
+  min-width: 0;
+  color: color-mix(in srgb, var(--fg) 82%, var(--dim));
+}
+
+/* Every value keeps room on its right for a hanging asterisk, so digits line up with or without one. */
 .agent-usage-tooltip-value {
+  margin-right: 6px;
   color: color-mix(in srgb, var(--fg) 82%, var(--dim));
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* Raised by offset and shrunk by scale, never by vertical-align or font, so it never makes its line taller. */
+.agent-usage-tooltip-mark {
+  display: inline-block;
+  position: relative;
+  top: -1px;
+  width: 6px;
+  vertical-align: baseline;
+  color: var(--dim);
+  transform: scale(0.8);
+  transform-origin: left top;
+}
+
+.agent-usage-tooltip-mark-hang {
+  margin-right: -6px;
 }
 
 .agent-usage-tooltip-value[data-status="warning"] {

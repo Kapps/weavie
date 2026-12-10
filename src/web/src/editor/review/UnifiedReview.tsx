@@ -38,6 +38,7 @@ import type {
   ReviewFileDiff,
   ReviewFileView,
   ReviewOverview,
+  ReviewTest,
 } from "./review-store";
 import { createReviewSurface, type UnifiedReviewSurface } from "./review-surface";
 import { createParkedNavigation, createParkedToolbar, mountReviewToolbar } from "./review-toolbar";
@@ -56,6 +57,7 @@ export function UnifiedReview(props: {
   onFileCollapsed: (session: ClientSession, path: string, collapsed: boolean) => void;
   onSectionCollapsed: (session: ClientSession, section: string, collapsed: boolean) => void;
   onRevealContext: (session: ClientSession, path: string, span: LineSpan) => void;
+  onSetTests: (session: ClientSession, path: string, tests: readonly ReviewTest[]) => void;
   /** The reader scrolled. */
   onScrolled: (session: ClientSession) => void;
   /** Puts a chapter on screen in One Chapter order. */
@@ -638,6 +640,9 @@ export function UnifiedReview(props: {
                           }
                           openCopy={(diff) =>
                             copies.open(diff.path, diff.revision === null ? "" : null)
+                          }
+                          setTests={(tests) =>
+                            props.onSetTests(props.session, view().summary().path, tests)
                           }
                           revealContext={(span) =>
                             props.onRevealContext(props.session, view().summary().path, span)

@@ -23,6 +23,7 @@ internal static class WorkflowStageBlock {
 		if (independent && !ownsStage) text.Append($"The stage runs in its own conversation; only that conversation can call {words.CompleteStage} or {words.FailStage} for it. ");
 		text.Append(run.Phase switch {
 			WorkflowPhase.Open when independent && !ownsStage => $"Keep helping the user; {words.Host} will send its result here.",
+			WorkflowPhase.Open when stage.Continuation is { } continuation => $"{words.Host} is continuing the run in workflow \"{continuation.Workflow}\"; wait for its next message.",
 			WorkflowPhase.Open => OpenInstructions(stage, words),
 			WorkflowPhase.Asking when independent && ownsStage => $"{words.Host} is asking the user in the main conversation; wait for its answer.",
 			WorkflowPhase.Asking => AnswerRules(run, words),

@@ -67,7 +67,12 @@ export function AgentAttachmentStrip(props: {
 
 function RemoveButton(props: { onRemove: () => void }): JSX.Element {
   return (
-    <button type="button" class="ui-icon-button" title="Remove attachment" onClick={props.onRemove}>
+    <button
+      type="button"
+      class="agent-attachment-remove"
+      title="Remove attachment"
+      onClick={props.onRemove}
+    >
       <X aria-hidden="true" />
     </button>
   );

@@ -30,6 +30,18 @@ export function formatTokenCount(value: number): string {
   return tokens.format(value);
 }
 
+/**
+ * An exact decimal estimate cut, never rounded up, to cents, or to three significant digits below a cent, so a
+ * lower bound stays one. USD reads `$0.28`; any other unit keeps its name.
+ */
+export function formatCost(cost: { amount: string; currency: string }): string {
+  const [whole = "0", fraction = ""] = cost.amount.split(".");
+  const lead = whole === "0" ? fraction.search(/[1-9]/) : -1;
+  const digits = lead >= 2 ? lead + 3 : 2;
+  const value = `${tokens.format(BigInt(whole))}.${fraction.padEnd(digits, "0").slice(0, digits)}`;
+  return cost.currency === "USD" ? `$${value}` : `${value} ${cost.currency}`;
+}
+
 export function formatLimitLabel(id: string): string {
   return limitLabels[id] ?? id;
 }

@@ -1,18 +1,36 @@
 import { For, type JSX, Show } from "solid-js";
 import { formatTokenCount } from "./AgentUsageFormat";
-import { tokenLabel, type UsageSummary } from "./model-usage";
+import { costValue, tokenValue, type UsageFigures, type UsageValue } from "./model-usage";
 
+/** A label and its value. A partial figure carries an asterisk that the footnote explains. */
 export function UsageRow(props: {
   title: string;
-  value: string;
+  value: string | readonly UsageValue[];
   detail?: string | undefined;
   status?: string | undefined;
 }): JSX.Element {
+  const parts = () =>
+    typeof props.value === "string" ? [{ text: props.value, partial: false }] : props.value;
   return (
     <div class="agent-usage-tooltip-section">
-      <span class="agent-usage-tooltip-title">{props.title}</span>
+      <span class="agent-usage-tooltip-label">{props.title}</span>
       <span class="agent-usage-tooltip-value" data-status={props.status}>
-        {props.value}
+        <For each={parts()}>
+          {(part, index) => (
+            <>
+              {index() > 0 ? " · " : ""}
+              {part.text}
+              <Show when={part.partial}>
+                <sup
+                  class="agent-usage-tooltip-mark"
+                  classList={{ "agent-usage-tooltip-mark-hang": index() === parts().length - 1 }}
+                >
+                  *
+                </sup>
+              </Show>
+            </>
+          )}
+        </For>
       </span>
       <Show when={props.detail}>
         {(detail) => <span class="agent-usage-tooltip-detail">{detail()}</span>}
@@ -21,83 +39,84 @@ export function UsageRow(props: {
   );
 }
 
+/** Rows read together; groups are divided from each other. */
+export function UsageGroup(props: { children: JSX.Element }): JSX.Element {
+  return <div class="agent-usage-tooltip-group">{props.children}</div>;
+}
+
+type TokenKey = keyof UsageFigures["tokens"];
+
+const count = (value: number | null | undefined) =>
+  value != null && Number.isSafeInteger(value) ? formatTokenCount(value) : null;
+
+/** Components share a row; when one is partial, the row's value is a lower bound. */
+function components(figures: UsageFigures | undefined, ...keys: TokenKey[]): UsageValue | null {
+  const values = keys.map((key) => count(figures?.tokens[key]));
+  if (values.every((value) => !value)) return null;
+  return {
+    text: values.map((value) => value ?? "—").join(" / "),
+    partial: keys.some((key) => figures?.partialComponents.includes(key)),
+  };
+}
+
+/** The tokens and cost that are known, or null when neither is. */
+export function spendValues(figures: UsageFigures): UsageValue[] | null {
+  const parts = [
+    figures.coverage === "unavailable" ? null : tokenValue(figures),
+    figures.cost ? costValue(figures) : null,
+  ].filter((part) => part !== null);
+  return parts.length > 0 ? parts : null;
+}
+
+/** A scope's headline figures and the token breakdown that was reported. */
 export function UsageDetail(props: {
   title: string;
-  summary: UsageSummary | undefined;
-  status?: string | undefined;
+  note?: string | undefined;
+  figures: UsageFigures | undefined;
+  status: string;
 }): JSX.Element {
-  const figures = () => props.summary?.figures;
-  const count = (value: number | null | undefined) =>
-    value != null && Number.isSafeInteger(value) ? formatTokenCount(value) : "Unavailable";
-  const component = (key: keyof UsageSummary["figures"]["tokens"]) => {
-    const f = figures();
-    const value = f?.tokens[key];
-    if (value == null || !Number.isSafeInteger(value)) return "Unavailable";
-    return f?.partialComponents.includes(key) ? `At least ${count(value)}` : count(value);
-  };
-  const cost = () => figures()?.cost;
+  const row = (title: string, ...keys: TokenKey[]) => (
+    <Show when={components(props.figures, ...keys)}>
+      {(value) => <UsageRow title={title} value={[value()]} />}
+    </Show>
+  );
   return (
-    <>
-      <UsageRow
-        title={props.title}
-        value={props.status || tokenLabel(figures())}
-        detail={
-          figures()
-            ? [
-                ...figures()!.gaps,
-                "Covers reported model activity. Hidden provider or tool work may add usage.",
-              ].join(" · ")
-            : undefined
-        }
-      />
-      <Show when={figures()}>
-        {(f) => (
-          <>
-            <UsageRow
-              title="Input / output"
-              value={`${component("inputTokens")} / ${component("outputTokens")}`}
-            />
-            <UsageRow
-              title="Cache read / write"
-              value={`${component("cachedInputTokens")} / ${component("cachedWriteTokens")}`}
-            />
-            <Show when={f().tokens.freshInputTokens !== null}>
-              <UsageRow title="Fresh input" value={component("freshInputTokens")} />
-            </Show>
-            <Show when={f().tokens.thoughtTokens !== null}>
-              <UsageRow title="Reasoning" value={component("thoughtTokens")} />
-            </Show>
-            <UsageRow title="Model requests" value={count(f().requests)} />
-            <UsageRow
-              title="Estimated API cost"
-              value={cost() ? `${cost()!.amount} ${cost()!.currency}` : "Unavailable"}
-            />
-          </>
-        )}
+    <UsageGroup>
+      <div class="agent-usage-tooltip-section agent-usage-tooltip-head">
+        <span class="agent-usage-tooltip-title" title={props.title}>
+          {props.title}
+        </span>
+        <span class="agent-usage-tooltip-value">{props.note}</span>
+      </div>
+      <Show
+        when={!props.status}
+        fallback={<span class="agent-usage-tooltip-detail">{props.status}</span>}
+      >
+        <UsageRow title="Tokens" value={[tokenValue(props.figures)]} />
+        <UsageRow title="Estimated API cost" value={[costValue(props.figures)]} />
+        {row("Input / output", "inputTokens", "outputTokens")}
+        {row("Cache read / write", "cachedInputTokens", "cachedWriteTokens")}
+        {row("Fresh input", "freshInputTokens")}
+        {row("Reasoning", "thoughtTokens")}
+        <Show when={count(props.figures?.requests)}>
+          {(value) => <UsageRow title="Model requests" value={value()} />}
+        </Show>
       </Show>
-      <For each={props.summary?.contributors}>
-        {(row) => (
-          <UsageRow
-            title={row.activity}
-            value={tokenLabel(row.figures)}
-            detail={[
-              `${row.count} ×`,
-              row.provider,
-              row.model,
-              row.lastReading?.tokens?.totalTokens != null
-                ? `${row.lastReading.provisional ? "Provisional agent reading" : "Last agent reading"} ${count(row.lastReading.tokens.totalTokens)} tokens · scope uncertain`
-                : "",
-              row.figures.cost
-                ? `Estimated API cost ${row.figures.cost.amount} ${row.figures.cost.currency}`
-                : row.reportedCosts
-                    .map((c) => `Estimated API cost ${c.amount} ${c.currency} (individual report)`)
-                    .join(" · "),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          />
-        )}
-      </For>
-    </>
+    </UsageGroup>
+  );
+}
+
+/** The popup's last line: the work whose usage was not reported, which is why a figure is starred. */
+export function UsageFootnote(props: { figures: UsageFigures | undefined }): JSX.Element {
+  const names = () => {
+    const gaps = props.figures?.gaps ?? [];
+    return gaps.length === 0 && props.figures?.costCoverage === "partial" ? ["some prices"] : gaps;
+  };
+  return (
+    <Show when={names().length > 0}>
+      <UsageGroup>
+        <span class="agent-usage-tooltip-detail">* Not reported: {names().join(", ")}</span>
+      </UsageGroup>
+    </Show>
   );
 }

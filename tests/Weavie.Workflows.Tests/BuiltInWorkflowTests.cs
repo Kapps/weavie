@@ -71,16 +71,29 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 	[Theory]
 	[InlineData("basic-task")]
 	[InlineData("spec-driven")]
+	[InlineData("watch-pr")]
 	public void ABuiltInWorkflowRaisesNoWarning(string id) =>
 		Assert.Empty(TestWorkflows.Catalog(_dir.Combine("worktree"), _dir.Combine("personal")).Validate(id));
 
 	[Fact]
-	public void BothBuiltInsWatchThePullRequestWithTheSameLibraryScript() {
-		string[] prompts = [.. new[] { "basic-task", "spec-driven" }
-			.Select(id => Definition(id).All.Single(stage => stage.Id == "watch").Run!.Prompt!.Source)];
-		Assert.Contains("`watch-pr` entry", prompts[0], StringComparison.Ordinal);
-		Assert.Equal(prompts[0], prompts[1]);
+	public void WatchPrWatchesTheGivenPullRequestWithTheLibraryScriptAndIsNotOfferedForAPrompt() {
+		var entry = TestWorkflows.Catalog(_dir.Combine("worktree"), _dir.Combine("personal")).List().Single(entry => entry.Id == "watch-pr");
+		Assert.False(entry.OfferedForPrompt);
+		Assert.Equal([("pr", WorkflowValueType.Pr, false)], entry.Definition!.Inputs.Select(input => (input.Name, input.Type, input.Optional)));
+		string prompt = Assert.Single(entry.Definition.Stages).Run!.Prompt!.Source;
+		Assert.Contains("{{inputs.pr}}", prompt, StringComparison.Ordinal);
+		Assert.Contains("`watch-pr` entry", prompt, StringComparison.Ordinal);
+		Assert.Empty(entry.Definition.Roles);
 	}
+
+	// Each built-in ends by handing its pull request to watch-pr, whose roles and summary it then takes on.
+	private static void ContinuesInWatchPr(WorkflowStep step) {
+		Assert.Equal(("watch", WorkflowPhase.Open, null), (step.Run.Stage, step.Run.Phase, step.Run.Kickoff));
+		var continuation = Assert.IsType<WorkflowEffect.ContinueIn>(Assert.Single(step.Effects, effect => effect is not WorkflowEffect.EnterStage));
+		Assert.Equal(("watch-pr", Pr), (continuation.Workflow, continuation.Inputs.GetProperty("pr").GetString()));
+	}
+
+	private WorkflowStep DecideStep(WorkflowRun run, string choice) => _machine.Resolve(run, new WorkflowDecisionResult.Answered(choice, 1), 0.8);
 
 	[Theory]
 	[InlineData("basic-task")]
@@ -103,10 +116,9 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 		var run = Decide(Changed("typo", "none"), "no");
 		Assert.Equal("draft-pr", run.Stage);
 
-		run = Decide(Complete(run, new { pr = Pr }), "no");
-		Assert.Equal("watch", run.Stage);
-		Assert.Contains(Pr, run.Kickoff!.Text, StringComparison.Ordinal);
-		Assert.Equal(WorkflowPhase.Done, Complete(run, new { }).Phase);
+		var watching = DecideStep(Complete(run, new { pr = Pr }), "no");
+		ContinuesInWatchPr(watching);
+		Assert.Equal(WorkflowPhase.Done, _machine.ContinuedIn(watching.Run).Run.Phase);
 	}
 
 	[Fact]
@@ -174,6 +186,6 @@ public sealed class BuiltInWorkflowTests : IDisposable {
 		Assert.Equal("recheck", run.Stage);
 		run = Decide(Complete(run, new { open = "1" }), "clean");
 		Assert.Equal(("draft-pr", null), (run.Stage, run.Asked));
-		Assert.Equal("watch", Decide(Complete(run, new { pr = Pr }), "no").Stage);
+		ContinuesInWatchPr(DecideStep(Complete(run, new { pr = Pr }), "no"));
 	}
 }

@@ -598,7 +598,9 @@ public sealed partial class AgentSessionHostTests {
 			Available = true,
 		};
 
-		public void ClearConversation(string workspace) { }
+		public string? ConversationId(string workspace) => null;
+
+		public void SetConversation(string workspace, string? conversationId) { }
 
 		public IReadOnlyList<AgentTranscriptEntry> ReadTranscript(string workspace) => throw new NotSupportedException();
 

@@ -29,14 +29,35 @@ public sealed class AcpBackgroundTaskTests {
 		Assert.Equal("tool:" + item.Id["task:".Length..], item.TranscriptItemId);
 		Assert.Equal(SessionStatus.Waiting, fixture.Events.Status.Status);
 		Assert.DoesNotContain(fixture.Messages, message => message.ItemType == "backgroundTask");
-		Signal(fixture, "release-task");
-
-		await Wait.UntilAsync(() => fixture.Session.BackgroundWork.Single().State == AgentBackgroundState.Completed);
-		await fixture.Events.WaitForAsync(value => value is AgentBackgroundChanged { Running: false });
-		Assert.Equal(SessionStatus.Idle, fixture.Events.Status.Status);
 		fixture.Submit("hello");
 		await fixture.WaitForMessageAsync(message => message.Type == "item-completed" && message.Text == "echo: hello");
-		Assert.Empty(fixture.Session.BackgroundWork);
+		Assert.True(fixture.Session.BackgroundWork.Single().Running);
+		// A background command spends no model tokens, so it never leaves an unreported share.
+		Assert.DoesNotContain(fixture.Usage.Attempts, attempt => attempt.Activity.StartsWith("Background", StringComparison.Ordinal));
+	}
+
+	[Fact]
+	public async Task ATaskThatFinishesAfterItsPromptHoldsTheSessionUntilTheTurnAnsweringItEnds() {
+		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
+		await FinishAfterPromptAsync(fixture);
+
+		Assert.Equal(SessionStatus.Waiting, fixture.Events.Status.Status);
+		Assert.True(LastBackgroundChange(fixture).Running);
+		Signal(fixture, "start-notification-turn");
+
+		await Wait.UntilAsync(() => !LastBackgroundChange(fixture).Running);
+		Assert.Equal(SessionStatus.Idle, fixture.Events.Status.Status);
+		Assert.Equal([true, false], fixture.Events.Values.OfType<AgentBackgroundChanged>().Select(change => change.Running));
+	}
+
+	[Fact]
+	public async Task AnAgentThatNeverAnswersItsBackgroundWorkSettlesWhenTheWorkEnds() {
+		await using var fixture = AcpAgentSessionFixture.CreateWithoutBackgroundReports();
+		await fixture.StartAsync();
+		await FinishAfterPromptAsync(fixture);
+
+		await Wait.UntilAsync(() => !LastBackgroundChange(fixture).Running);
+		Assert.Equal(SessionStatus.Idle, fixture.Events.Status.Status);
 	}
 
 	[Fact]
@@ -174,6 +195,7 @@ public sealed class AcpBackgroundTaskTests {
 
 		var completed = await fixture.WaitForMessageAsync(message => message.ItemType == "backgroundTask" && message.Type == "item-completed");
 		Assert.Equal(("completed", item.Id), (completed.Status, completed.ItemId));
+		Assert.Contains(fixture.Usage.Attempts, attempt => attempt is { Activity: "Background workflow", State: "settled" });
 		Assert.NotNull(completed.CompletedAtMs);
 		Assert.Contains(fixture.Sessions.ReadMessages("fake", fixture.Workspace), message => message.ItemType == "backgroundTask" && message.Type == "item-completed");
 	}
@@ -209,6 +231,15 @@ public sealed class AcpBackgroundTaskTests {
 		await fixture.WaitForMessageAsync(message => message.Type == "turn-completed" && message.ConversationId is null && message.TurnId == turnId);
 		return fixture.Session.BackgroundWork.Last(item => item.Kind == AgentBackgroundKind.Task);
 	}
+
+	// The released task completes after its prompt, while the agent has yet to start the turn that answers it.
+	private static async Task FinishAfterPromptAsync(AcpAgentSessionFixture fixture) {
+		await StartTaskAsync(fixture, "task-held", "1");
+		Signal(fixture, "release-task");
+		await Wait.UntilAsync(() => fixture.Session.BackgroundWork.Single().State == AgentBackgroundState.Completed);
+	}
+
+	private static AgentBackgroundChanged LastBackgroundChange(AcpAgentSessionFixture fixture) => fixture.Events.Values.OfType<AgentBackgroundChanged>().Last();
 
 	private static string[] Stops(AcpAgentSessionFixture fixture) => File.ReadAllLines(Path.Combine(fixture.FakeAcpStateDirectory, "stops.log"));
 }

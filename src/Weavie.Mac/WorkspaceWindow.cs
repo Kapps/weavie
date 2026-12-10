@@ -47,6 +47,8 @@ internal sealed partial class WorkspaceWindow : IWebSurface, IShellMenuActions {
 
 		var config = new WKWebViewConfiguration();
 		config.UserContentController.AddScriptMessageHandler(_bridge, "weavie");
+		// Monaco keys its WebKit text measurement on this token; without it the cursor drifts off the typed text.
+		config.ApplicationNameForUserAgent = "Safari/605.1.15";
 #if DEBUG
 		// Allow the Web Inspector for local debugging (Debug builds only).
 		config.Preferences.SetValueForKey(NSNumber.FromBoolean(true), new NSString("developerExtrasEnabled"));

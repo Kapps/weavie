@@ -110,12 +110,12 @@ public sealed partial class HostCore {
 	private static HostSession RequireLoaded(SessionSlot slot) => slot.Session
 		?? throw new SessionPeerException($"Session '{slot.Id}' isn't loaded. Load it with weavie.session.load (id '{slot.Id}') first.");
 
-	private static AgentAside RequireSide(HostSession session, string side) =>
+	private AgentAside RequireSide(HostSession session, string side) =>
 		session.Agent.SideConversations?.Asides.FirstOrDefault(aside => aside.Id == side) ?? throw UnknownPeer(SideId(session.SlotId, side));
 
 	private static SessionPeerException SenderGone() => new("The sending session no longer exists.");
 
-	private static SessionPeerException UnknownPeer(string sessionId) => new(NoSuchSession(sessionId));
+	private SessionPeerException UnknownPeer(string sessionId) => new(NoSuchSession(sessionId));
 
 	/// <summary>The peer view owned by the session at <paramref name="self"/>, or by its side session <paramref name="side"/>.</summary>
 	private sealed class BoundSessionPeers(HostCore core, SessionAddress self, string? side) : ISessionPeers {
@@ -126,6 +126,8 @@ public sealed partial class HostCore {
 		public ISessionPeers Side(string conversationId) => new BoundSessionPeers(core, self, conversationId);
 
 		public Task<IReadOnlyList<SessionPeer>> ListAsync(bool includeSides, CancellationToken ct) => core.ListSessionPeersAsync(includeSides, ct);
+
+		public IReadOnlyList<DeletedSession> Deleted() => core._deletedSessions.All();
 
 		public Task<SessionPeerTranscript> ReadAsync(string sessionId, int count, CancellationToken ct) =>
 			core.ReadSessionPeerAsync(sessionId, count, ct);

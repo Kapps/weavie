@@ -46,6 +46,7 @@ export default function VideoControls(props: { video: HTMLVideoElement }): JSX.E
     <div class="editor-media-controls">
       <button
         type="button"
+        class="ui-icon-button"
         aria-label={paused() ? "Play" : "Pause"}
         onClick={() => togglePlayback(video)}
       >
@@ -66,6 +67,7 @@ export default function VideoControls(props: { video: HTMLVideoElement }): JSX.E
       <span class="editor-media-time">{clock(duration())}</span>
       <button
         type="button"
+        class="ui-icon-button"
         aria-label={muted() ? "Unmute" : "Mute"}
         onClick={() => {
           video.muted = !video.muted;

@@ -25,7 +25,7 @@ public sealed class HostCoreAgentBackgroundTests {
 		Assert.Equal(("sleep 30", "shell", "running", 1L), (work.GetProperty("name").GetString(), work.GetProperty("type").GetString(),
 			work.GetProperty("state").GetString(), work.GetProperty("startedAtMs").GetInt64()));
 		Assert.True((await host.InvokeCommandAsync(session.SlotId, command,
-			new { id = session.SlotId, stopBackgroundWork = true }, CancellationToken.None)).Ok);
+			new { id = session.SlotId, stopBackgroundWork = true, reason = "done" }, CancellationToken.None)).Ok);
 	}
 
 	// /finish-session deletes its own session from the turn a finished CI watch started.
@@ -36,7 +36,7 @@ public sealed class HostCoreAgentBackgroundTests {
 		await using var host = await TestHost.StartAsync();
 		var session = await StartBackgroundAsync(host, "unprompted", FakeStructuredAgentProvider.AutonomousTurnPrompt);
 
-		var result = await host.InvokeCommandAsync(session.SlotId, command, new { id = session.SlotId, force = true }, CancellationToken.None);
+		var result = await host.InvokeCommandAsync(session.SlotId, command, new { id = session.SlotId, force = true, reason = "shipped" }, CancellationToken.None);
 
 		Assert.True(result.Ok, result.Error);
 	}

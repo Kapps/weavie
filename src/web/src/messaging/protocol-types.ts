@@ -18,6 +18,7 @@ export type SessionStatusName =
   | "needsInput"
   | "idle"
   | "waiting"
+  | "watching"
   | "error";
 
 export interface SessionChip {
@@ -641,6 +642,7 @@ export interface EditorOptionsSpec {
   reviewComments: boolean;
   reviewHints: boolean;
   reviewStepSettled: boolean;
+  reviewCollapseTests: boolean;
   inlineReplies: boolean;
   /** Files past the ones on screen the unified review mounts while it rests. */
   reviewScreensAhead: number;

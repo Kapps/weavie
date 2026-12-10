@@ -319,6 +319,15 @@ visibility, so the commands stay runnable from the palette regardless of focus.
 | `weavie.review.open` | `$mod+Shift+u` | open the Review Changes tab; while reviewing, switch unified ⇄ file review at the current change; `path` + `line` opens file review |
 | `weavie.review.toggleFile` | `alt+[` | expand/collapse the current unified-review file |
 | `weavie.review.toggleContext` | `alt+]` | show the current unified-review file's unchanged lines, or collapse them back |
+| `weavie.review.toggleTests` | `alt+\` | open every test on show in the current unified-review test file, or close them all |
+
+In a test file the workspace's `test.profile` matches, each smallest test (one with no test inside it, so
+`describe` groups stay open) starts folded under its name line, with a fold chevron in the gutter and the counts
+of the changed lines it hides after the name. The tests come from one document-symbol request when the file
+mounts; the file paints with its diff at once, and its tests fold when the request answers. A click on the
+chevron or the counts toggles one test, a cursor landing inside a closed test (Next Change, links, find) or a
+review hint or comment pointing into it opens it, and opened tests stay open, by name, while the review is open.
+`editor.reviewCollapseTests` turns this off.
 
 Every step of the walk — Next/Previous Change and Next/Previous File — is routed by the mode the session is
 reviewing on, so it acts on the surface the user is looking at. In file review it drives the inline toolbar; in

@@ -1,0 +1,13 @@
+id: watch-pr
+description: Watches a pull request until its checks are green, fixing each failing check and bringing each new comment to the user. Takes the pull request as pr.
+inputs:
+  pr: pr
+stages:
+  - id: watch
+    run:
+      prompt: >
+        Watch {{inputs.pr}} with an armed script, not by polling it yourself. Arm the script library's
+        `watch-pr` entry; if there is none, write that script, arm it, and save it as `watch-pr`. The
+        script wakes you for each failed check, for each new comment, and once every check has passed.
+        Fix each failure at its cause. Tell the user about each comment, with the response you propose.
+        Finish when all checks are green. Do not mark it ready for review or merge it.

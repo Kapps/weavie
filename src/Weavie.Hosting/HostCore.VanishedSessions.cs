@@ -1,3 +1,4 @@
+using Weavie.Core.Sessions;
 namespace Weavie.Hosting;
 
 // A session is rooted at a working directory. When that directory is deleted out from under it — a worktree
@@ -40,8 +41,9 @@ public sealed partial class HostCore {
 		}
 
 		string name = NameOf(slot);
+		var deleted = await DeletedRecordAsync(slot, new SessionDeletion("Weavie", $"its folder {slot.WorktreePath} was gone")).ConfigureAwait(false);
 		await _ui.InvokeAsync(() => UnloadSlotAsync(slot), CancellationToken.None).ConfigureAwait(false);
-		await RetireSlotAsync(slot).ConfigureAwait(false);
+		await RetireSlotAsync(slot, deleted).ConfigureAwait(false);
 		// A repository that is gone too has nothing to reconcile against; its registry is left for its return.
 		if (slot.Repo.Worktrees is { } worktrees && Directory.Exists(slot.Repo.Root)) {
 			await worktrees.ReconcileAsync(CancellationToken.None).ConfigureAwait(false);

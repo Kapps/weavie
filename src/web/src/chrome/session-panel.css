@@ -13,7 +13,7 @@
 }
 .session-panel-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
   padding: 4px var(--row-pad-x) 8px;
   color: var(--dim);

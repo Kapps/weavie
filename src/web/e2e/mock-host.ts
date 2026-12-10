@@ -27,7 +27,7 @@ export interface MockSession {
   providerId: string;
   agentSurface: "terminal" | "structured";
   agentInputProtocol: number;
-  status: "starting" | "working" | "needsInput" | "idle" | "waiting" | "error";
+  status: "starting" | "working" | "needsInput" | "idle" | "waiting" | "watching" | "error";
   lastActiveAt: number | null;
   reloadRequired: string | null;
   external: boolean;

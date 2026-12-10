@@ -21,9 +21,9 @@ public sealed partial class HostCore {
 			: Task.FromResult(CommandResult.Failure(missing)), ct);
 	}
 
-	// An id is never a branch name, so the refusal says where ids come from.
-	private static string NoSuchSession(string? sessionId) =>
-		$"No session has id '{sessionId}'. Call listSessions for the exact ids.";
+	// An id is never a branch name, so the refusal says where ids come from, and who deleted a session that had it.
+	private string NoSuchSession(string? sessionId) =>
+		$"No session has id '{sessionId}'.{(sessionId is null ? "" : DeletionOf(sessionId))} Call listSessions for the exact ids.";
 
 	/// <summary>Waits out lifecycle work already admitted on the source, then returns it if still that exact live session.</summary>
 	private async Task<SessionSlot?> CurrentSourceAsync(SessionAddress source, CancellationToken ct) {

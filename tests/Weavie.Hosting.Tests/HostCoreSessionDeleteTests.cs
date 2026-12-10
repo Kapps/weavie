@@ -36,7 +36,7 @@ public sealed class HostCoreSessionDeleteTests {
 		var result = await host.InvokeCommandAsync(
 			"feature",
 			SessionCommands.DeleteSession,
-			new { },
+			new { reason = "done" },
 			CancellationToken.None);
 
 		Assert.True(result.Ok, result.Error);
@@ -55,7 +55,7 @@ public sealed class HostCoreSessionDeleteTests {
 
 		var result = await host.InvokeClientCommandAsync(
 			SessionCommands.DeleteSession,
-			new { });
+			new { reason = "done" });
 
 		Assert.True(result.Ok, result.Error);
 		Assert.Null(result.Message);
@@ -99,7 +99,7 @@ public sealed class HostCoreSessionDeleteTests {
 					"invoke",
 					JsonSerializer.SerializeToElement(new {
 						id = SessionCommands.DeleteSession,
-						args = new { id = host.SlotId("feature") },
+						args = new { id = host.SlotId("feature"), reason = "done" },
 					})).ToJson());
 			flush = await Wait.ForReferenceAsync(() => PostedEnvelope(
 				host,
@@ -169,7 +169,7 @@ public sealed class HostCoreSessionDeleteTests {
 					"invoke",
 					JsonSerializer.SerializeToElement(new {
 						id = SessionCommands.DeleteSession,
-						args = new { id = host.SlotId("feature") },
+						args = new { id = host.SlotId("feature"), reason = "done" },
 					})).ToJson());
 			flush = await Wait.ForReferenceAsync(() => PostedEnvelope(
 				host,
@@ -272,7 +272,7 @@ public sealed class HostCoreSessionDeleteTests {
 					"invoke",
 					JsonSerializer.SerializeToElement(new {
 						id = SessionCommands.DeleteSession,
-						args = new { id = source.Slot, force = true },
+						args = new { id = source.Slot, force = true, reason = "done" },
 					})).ToJson());
 			flush = await Wait.ForReferenceAsync(() => PostedEnvelope(
 				host,
@@ -464,7 +464,7 @@ public sealed class HostCoreSessionDeleteTests {
 				"invoke",
 				JsonSerializer.SerializeToElement(new {
 					id = SessionCommands.DeleteSession,
-					args = JsonSerializer.SerializeToElement(new { force = true }),
+					args = JsonSerializer.SerializeToElement(new { force = true, reason = "done" }),
 				})).ToJson());
 		await dispatcher.WaitForPostAsync().WaitAsync(TimeSpan.FromSeconds(2));
 		Assert.True(dispatcher.RunNext());
@@ -689,7 +689,7 @@ public sealed class HostCoreSessionDeleteTests {
 		var result = await host.InvokeCommandAsync(
 			host.WorkspaceSession.SlotId,
 			SessionCommands.DeleteSession,
-			new { id = host.SlotId("feature"), force = true, keepFolder = true },
+			new { id = host.SlotId("feature"), force = true, keepFolder = true, reason = "done" },
 			CancellationToken.None);
 
 		Assert.Contains("deleting it now would remove its worktree", result.Error);

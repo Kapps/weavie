@@ -25,6 +25,12 @@ public enum SessionStatus {
 	/// </summary>
 	Waiting,
 
+	/// <summary>
+	/// The last turn ended and nothing else is pending, but an armed script is live and can wake the agent. Shown as
+	/// background work; unlike <see cref="Waiting"/> it never holds the update drain, since a script can run for days.
+	/// </summary>
+	Watching,
+
 	/// <summary>Claude's process crashed or crash-looped (reported by the supervisor).</summary>
 	Error,
 }
@@ -32,5 +38,7 @@ public enum SessionStatus {
 /// <summary>
 /// A status change: the status the session left and the one it is in now. A workflow hand-off that ends idle
 /// reports the status that entered it, since the hand-off belongs to the turn before it.
+/// <paramref name="ScriptArmedThisTurn"/> marks a turn that rests on <see cref="SessionStatus.Watching"/> because it
+/// armed the session's first live script.
 /// </summary>
-public readonly record struct SessionStatusChange(SessionStatus Previous, SessionStatus Next);
+public readonly record struct SessionStatusChange(SessionStatus Previous, SessionStatus Next, bool ScriptArmedThisTurn);

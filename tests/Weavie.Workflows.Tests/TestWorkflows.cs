@@ -34,6 +34,8 @@ internal static class TestWorkflows {
 		Hold = null,
 		Prompt = WorkflowPrompt.None,
 		Roles = [],
+		PromptImagesSent = false,
+		Note = "",
 	};
 
 	public static WorkflowTransitions Machine(WorkflowDefinition definition) => new(definition, Environment());

@@ -70,15 +70,17 @@
   .ui-icon {
     display: inline-flex;
     flex: none;
-    align-items: center;
+    align-items: baseline;
     justify-content: center;
-    align-self: flex-start;
-    height: var(--row-line, var(--font-chrome-line));
+    height: 1lh;
   }
 
-  /* A zero-width line of text, so an icon-only button or row keeps the same baseline as a labelled one. */
-  .ui-icon::before {
-    content: "\200b";
+  /* A zero-width line of text, so an icon-only button or row keeps the same baseline as a labelled one. Its
+     empty alternative text keeps it out of the accessible name, which a button takes from its `title`. */
+  .ui-icon::before,
+  .ui-icon-button::before,
+  .ui-stepper button::before {
+    content: "\200b" / "";
   }
 
   .ui-icon-sm {
@@ -92,6 +94,17 @@
   .ui-icon-button > svg {
     width: var(--icon-size);
     height: var(--icon-size);
+  }
+
+  /* The icon's centre sits half a capital above the baseline, on whole pixels: the middle of the text beside it.
+     It stands on that baseline by its bottom edge, and the margin keeps a tall icon from pushing the baseline down. */
+  .ui-icon > *,
+  .ui-icon-button > :not(.ui-icon),
+  .ui-stepper button > svg,
+  .ui-button > :is(svg, .ui-spinner) {
+    contain: layout;
+    margin-top: -1lh;
+    translate: 0 round(50% - 0.5cap, 1px);
   }
 
   .ui-button {
@@ -215,9 +228,13 @@
     z-index: 1;
   }
 
+  /* One line of the row's text centred in the box, so its icon shares the baseline of the text beside the button. */
   .ui-icon-button {
-    display: inline-grid;
-    place-items: center;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-content: center;
+    align-items: baseline;
+    justify-content: center;
     width: var(--icon-button-size);
     height: var(--icon-button-size);
     padding: 0;
@@ -389,12 +406,10 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Overhangs the count's line by 1px each way, so the arrows centre on the count. */
   .ui-stepper button {
     display: inline-flex;
-    align-self: center;
-    margin-block: -1px;
-    padding: 2px;
+    align-items: baseline;
+    padding: 0 2px;
     border: 0;
     border-radius: var(--control-radius);
     background: transparent;

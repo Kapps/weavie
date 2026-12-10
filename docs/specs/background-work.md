@@ -81,6 +81,13 @@ Running work keeps the session status on Waiting unless it works or needs input,
 The runtime reports whether work runs in the transition that records it, so a turn ending over running work
 settles straight to Waiting; only the item list sent to the pane is coalesced.
 
+Work that ends `completed` or `failed` while its root has no turn open (no prompt, no `turn` task) is answered in a
+turn the agent starts itself, which Claude announces only later as a `turn` task. Until then the root owes that turn,
+which counts as running, so the session stays on Waiting across the gap. The next `turn` task or prompt takes it; a
+restart, `/clear`, Rewind or unload drops it. Only an agent whose initialize result lists `backgroundSubagents` among
+its AIR capabilities owes such a turn (claude-agent-acp does, codex-acp does not, and Codex starts no turn on its own),
+and a stop, a replayed item, or work reported on a subagent's session owes none.
+
 ## Presentation
 
 - **Turn activity** — the turn's disclosure in the transcript shows its progress, elapsed time while

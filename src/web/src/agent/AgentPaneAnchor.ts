@@ -41,7 +41,7 @@ export function createReadingAnchor(
     hold(row: VirtualItem, position: number, placed: boolean): void {
       anchor = { id: String(row.key), top: row.end - position, unsized: new Map(), placed };
     },
-    /** Holds the row's top `by` pixels lower, as when what the reader clicked moved `by` pixels down inside it. */
+    /** Holds the row's top `by` pixels higher, as when what the reader clicked moved `by` pixels down inside it. */
     shift(by: number): void {
       if (anchor !== null) anchor.top += by;
     },

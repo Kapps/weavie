@@ -34,7 +34,8 @@ export function NewSessionModelField(props: {
   // A resource whose source went inactive stays "ready" with no value, so the value itself is checked.
   const listed = (): SessionRoles | null => {
     const value = listing.state === "ready" ? listing() : undefined;
-    return value !== undefined && (value.roles.length > 0 || value.models.length > 0)
+    return value !== undefined &&
+      (value.roles.length > 0 || value.models.length > 0 || value.error !== null)
       ? value
       : null;
   };

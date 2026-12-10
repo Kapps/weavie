@@ -499,3 +499,26 @@ test("the Model field offers the provider's roles and models, reads as the sessi
     await host.close();
   }
 });
+
+test("a provider whose models couldn't be listed says why in the Model field", async ({ page }) => {
+  const host = await MockHost.start({ distDir });
+  try {
+    host.onHost("request", "sessionCreation", "roles", (request) =>
+      host.respond(request, {
+        roles: [],
+        default: null,
+        models: [],
+        opening: null,
+        error: "Couldn't list Claude Code's models: signed out",
+      }),
+    );
+    await openSessions(page, host, { ...CATALOG, automaticSuggestions: false });
+    await page.locator(".session-rail-add").click();
+    const inbox = page.locator(".session-inbox");
+
+    await expect(inbox.getByRole("button", { name: /^Model / })).toHaveText("Agent's default");
+    await expect(inbox.getByText("Couldn't list Claude Code's models: signed out")).toBeVisible();
+  } finally {
+    await host.close();
+  }
+});

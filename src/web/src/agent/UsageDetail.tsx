@@ -68,10 +68,13 @@ export function UsageDetail(props: {
         !figures()?.cost && contributors().some((row) => row.figures.cost)
           ? "cost (mixed units)"
           : null,
+        // "<activity> usage" already names an unreported share's cost.
         ...(figures()?.costCoverage === "partial"
           ? contributors()
               .filter((row) => row.figures.costCoverage !== "complete")
-              .map((row) => `${row.activity[0]?.toLowerCase()}${row.activity.slice(1)} cost`)
+              .map((row) => `${row.activity[0]?.toLowerCase()}${row.activity.slice(1)}`)
+              .filter((name) => !figures()?.gaps.includes(`${name} usage`))
+              .map((name) => `${name} cost`)
           : []),
         ...(figures()?.gaps ?? []),
       ].filter(Boolean),

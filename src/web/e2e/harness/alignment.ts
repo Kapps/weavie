@@ -1,8 +1,8 @@
 import type { Locator } from "@playwright/test";
 
 /**
- * Every icon in `row` whose centre is more than half a pixel from the centre of the capitals in the text beside
- * it, as `"<offset>px <icon path> beside <text>"`.
+ * Every icon in `row` that pokes out of its button, or whose centre is more than half a pixel from the centre of
+ * the capitals in the text beside it, as `"<offset>px <icon path> beside <text>"`.
  */
 export function iconsOffText(row: Locator): Promise<string[]> {
   return row.evaluate(async (root) => {
@@ -20,6 +20,11 @@ export function iconsOffText(row: Locator): Promise<string[]> {
     for (const icon of new Set(icons)) {
       const box = icon.getBoundingClientRect();
       if (box.height === 0 || icon.parentElement?.closest("svg")) continue;
+      const frame = icon.closest("button")?.getBoundingClientRect();
+      if (frame !== undefined && (box.top < frame.top || box.bottom > frame.bottom)) {
+        offenders.push(`outside its button: ${describe(icon)}`);
+        continue;
+      }
       // The nearest text on the icon's own line, searching outwards from the icon.
       let beside: { gap: number; top: number; node: Text } | null = null;
       for (let scope = icon.parentElement; scope && root.contains(scope) && !beside; ) {

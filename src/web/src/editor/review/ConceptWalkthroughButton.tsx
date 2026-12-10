@@ -60,7 +60,9 @@ export function ConceptWalkthroughButton(props: {
         onClick={() => void activate()}
       >
         <Show when={busy()}>
-          <span class="ui-spinner" aria-hidden="true" />
+          <span class="ui-icon" aria-hidden="true">
+            <span class="ui-spinner" />
+          </span>
         </Show>
         {label()}
       </button>

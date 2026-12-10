@@ -1,4 +1,5 @@
 import { openFile, openSearch, runCommand } from "../harness/actions";
+import { iconsOffText } from "../harness/alignment";
 import { expect, test } from "../harness/fixtures";
 import {
   documentFullscreen,
@@ -154,6 +155,7 @@ test("a video tab plays through its own controls, zoomed and rotated, and fullsc
   const paused = () => video.evaluate((element) => element.paused);
   const play = pane.getByRole("button", { name: "Play" });
   const pause = pane.getByRole("button", { name: "Pause" });
+  expect(await iconsOffText(pane.locator(".editor-media-controls"))).toEqual([]);
 
   await play.click();
   await expect.poll(paused).toBe(false);

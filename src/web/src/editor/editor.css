@@ -467,11 +467,16 @@ button.editor-review-action:not(:disabled):hover {
   gap: 6px;
 }
 
-.editor-media-chrome button {
+/* No text sits beside the corner tools, so each icon centres in its box. */
+.editor-media-tools button {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+}
+
+.editor-media-chrome button {
+  --icon-button-size: 32px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--bar);
@@ -500,7 +505,7 @@ button.editor-review-action:not(:disabled):hover {
   bottom: 8px;
   left: 8px;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
   padding: 4px;
   border: 1px solid var(--border);
@@ -518,6 +523,7 @@ button.editor-review-action:not(:disabled):hover {
 
 .editor-media-controls input {
   flex: 1;
+  align-self: center;
   min-width: 0;
   accent-color: var(--accent);
 }

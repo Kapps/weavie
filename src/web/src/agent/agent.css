@@ -424,6 +424,7 @@ div.agent-card-toggle {
   margin-top: 6px;
 }
 
+/* Its type is its label's, so the icons beside the label centre on it. */
 .agent-entry-head {
   display: flex;
   align-items: baseline;
@@ -431,6 +432,7 @@ div.agent-card-toggle {
   min-width: 0;
   margin-bottom: 2px;
   color: var(--dim);
+  font: var(--font-chrome-mono);
 }
 
 .agent-entry-label {

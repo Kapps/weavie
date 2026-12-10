@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
+import { iconsOffText } from "../harness/alignment";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
@@ -340,6 +341,9 @@ test("a long unbroken cell stays in its own column, and the focused block attach
   const header = await left(block.locator(".agent-table-column").nth(1));
   expect(await left(block.locator('[data-cell="0:1"]'))).toBe(header);
   expect(await left(block.locator('[data-cell="1:1"]'))).toBe(header);
+  for (const row of await block.locator(".agent-table-head, .agent-table-row").all()) {
+    expect(await iconsOffText(row)).toEqual([]);
+  }
   const [client, scroll] = await block
     .locator(".agent-table-body")
     .evaluate((element) => [element.clientWidth, element.scrollWidth]);

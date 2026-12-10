@@ -149,10 +149,11 @@
   justify-content: flex-start;
   padding-left: 16px;
 }
-/* The cloud and "+" stay centered under the chips' faces; expanded, the panel's shortcut and pin sit at the far end. */
+/* The cloud and "+" stay centered under the chips' faces; expanded, the panel's shortcut and pin sit at the far end,
+   on the last tool's baseline. */
 .session-rail-foot {
   display: flex;
-  align-items: flex-end;
+  align-items: last baseline;
   gap: 8px;
   padding: 0 14px 0 var(--chip-inset);
   color: var(--dim);

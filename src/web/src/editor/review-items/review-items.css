@@ -2,8 +2,6 @@
 .review-tool {
   border-radius: 5px;
   color: var(--dim);
-  /* Buttons take the platform's font by default; the icon box's baseline must come from the row's own text role. */
-  font: inherit;
 }
 
 .review-tool:hover:not(:disabled) {

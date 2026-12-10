@@ -415,7 +415,7 @@ public sealed class SessionStatusMachineTests {
 	}
 
 	[Fact]
-	public void LiveScript_RestsOnWatching_OnlyWhenNothingElseIsPending() {
+	public void ATurnThatArmsAScript_RestsQuietlyOnWatching_OnlyWhenNothingElseIsPending() {
 		var machine = new SessionStatusMachine();
 		var changes = new List<SessionStatusChange>();
 		machine.Observe(new AgentPromptSubmitted(null, "arm"));
@@ -435,6 +435,23 @@ public sealed class SessionStatusMachineTests {
 	}
 
 	[Fact]
+	public void ATurnStartedWhileAScriptIsLive_CompletesOnWatching() {
+		var machine = new SessionStatusMachine();
+		var changes = new List<SessionStatusChange>();
+		machine.Observe(new AgentSessionStarted("startup"));
+		machine.ObserveScriptsLive(() => true);
+		machine.Changed += changes.Add;
+
+		machine.Observe(new AgentPromptSubmitted(null, "script wake"));
+		machine.Observe(new AgentPermissionResolved(RequiresUserInput: true));
+		machine.Observe(new AgentPermissionResolved(RequiresUserInput: false));
+		machine.Observe(new AgentTurnStopped(WillResume: false));
+
+		Assert.Equal(new SessionStatusChange(SessionStatus.Working, SessionStatus.Watching, false), changes[^1]);
+		Assert.Equal(AttentionKind.TurnComplete, AttentionRules.Classify(changes[^1]));
+	}
+
+	[Fact]
 	public void WorkflowHandOffEndingOnALiveScript_CompletesTheTurnItHandedOffFrom() {
 		var machine = new SessionStatusMachine();
 		SessionStatusChange? last = null;
@@ -447,7 +464,7 @@ public sealed class SessionStatusMachineTests {
 
 		machine.ObserveWorkflowHandOff(owed: false);
 
-		Assert.Equal(new SessionStatusChange(SessionStatus.Working, SessionStatus.Watching, true), last);
+		Assert.Equal(new SessionStatusChange(SessionStatus.Working, SessionStatus.Watching, false), last);
 		Assert.Equal(AttentionKind.TurnComplete, AttentionRules.Classify(last!.Value));
 	}
 
@@ -485,7 +502,7 @@ public sealed class SessionStatusMachineTests {
 
 		machine.ObserveWorkflowTurnSending(sending: false);
 
-		Assert.Equal(new SessionStatusChange(SessionStatus.Working, SessionStatus.Idle, true), last);
+		Assert.Equal(new SessionStatusChange(SessionStatus.Working, SessionStatus.Idle, false), last);
 		Assert.Equal(AttentionKind.TurnComplete, AttentionRules.Classify(last!.Value));
 	}
 

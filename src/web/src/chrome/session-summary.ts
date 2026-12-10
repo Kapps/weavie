@@ -92,17 +92,17 @@ export function runStatus(state: SessionRunState): ShownStatus {
 /** A loaded session's state, including workflow attention and unseen completed turns. */
 function loadedState(session: RailSession): ShownStatus | "finished" {
   // A pending workflow question or pause needs attention once the agent rests, not during a follow-up. A live
-  // script leaves the agent resting, and shows as background work.
+  // script leaves the agent resting, and shows as background work once its last turn is seen.
   if (session.status !== "idle" && session.status !== "watching") {
     return session.status;
   }
   if (session.run !== null) {
     return runStatus(session.run.state);
   }
-  if (session.status === "watching") {
-    return "waiting";
+  if (session.unseen) {
+    return "finished";
   }
-  return session.unseen ? "finished" : "idle";
+  return session.status === "watching" ? "waiting" : "idle";
 }
 
 export type SessionDisplayStatus = ShownStatus | "finished" | "offline" | "unloaded";

@@ -52,7 +52,8 @@ describe("sessionGroup", () => {
     expect(sessionGroup(session({ status: "needsInput" }))).toBe("needs");
     expect(sessionGroup(session({ status: "error" }))).toBe("needs");
     expect(sessionGroup(session({ status: "waiting" }))).toBe("working");
-    expect(sessionGroup(session({ status: "watching", unseen: true }))).toBe("working");
+    expect(sessionGroup(session({ status: "watching" }))).toBe("working");
+    expect(sessionGroup(session({ status: "watching", unseen: true }))).toBe("finished");
     expect(sessionStatusLabel(session({ status: "watching" }))).toBe("Background work");
     expect(sessionGroup(session({ status: "idle" }))).toBe("idle");
     expect(sessionGroup(session({ status: "idle", unseen: true }))).toBe("finished");

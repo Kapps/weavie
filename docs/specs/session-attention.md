@@ -13,12 +13,12 @@ host.
 
 | transition | kind |
 | --- | --- |
-| `Working → Idle` | `turnComplete` |
+| `Working → Idle`, `Working → Watching` | `turnComplete` |
 | any transition into `NeedsInput` | `needsInput` |
 | any transition into `Error` | `failed` |
 
-Startup, ordinary waiting, and return-to-work transitions do not raise attention. A turn ending on `Watching` (an idle
-agent with a live armed script) is quiet too, unless it ends a workflow hand-off.
+Startup, ordinary waiting, and return-to-work transitions do not raise attention. The turn that arms the session's first live
+script ends on `Watching` quietly; a later turn ending on `Watching` (one a script woke, or one the user sent) completes.
 
 A workflow run that owes the agent its next turn, or is deciding where to go, holds an idle session on
 `Waiting`, so a stage ending into the next stage raises nothing. That hand-off belongs to the turn before it:

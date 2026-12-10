@@ -16,6 +16,7 @@ public sealed class SessionStatusMachine {
 	private readonly Dictionary<string, SessionStatus> _conversationStatuses = new(StringComparer.Ordinal);
 	private bool _backgroundRunning;
 	private bool _scriptsLive;
+	private bool _scriptsLiveAtTurnStart;
 	private bool _workflowHandOff;
 	private bool _workflowTurnSending;
 	private bool _restingOnHandOff;
@@ -193,6 +194,7 @@ public sealed class SessionStatusMachine {
 	private void Apply(Action transition) {
 		SessionStatus next;
 		bool handOff;
+		bool armedThisTurn;
 		long version;
 		lock (_gate) {
 			transition();
@@ -201,6 +203,8 @@ public sealed class SessionStatusMachine {
 				return;
 			}
 
+			if (IsActive(candidate) && !IsActive(_status)) _scriptsLiveAtTurnStart = _scriptsLive;
+			armedThisTurn = candidate == SessionStatus.Watching && !_scriptsLiveAtTurnStart;
 			_status = candidate;
 			next = candidate;
 			handOff = _restingOnHandOff;
@@ -215,7 +219,7 @@ public sealed class SessionStatusMachine {
 			_deliveredVersion = version;
 			var origin = _handOffFrom ?? _delivered;
 			bool rests = next is SessionStatus.Idle or SessionStatus.Watching;
-			var change = new SessionStatusChange(rests ? origin : _delivered, next, rests && _handOffFrom is not null);
+			var change = new SessionStatusChange(rests ? origin : _delivered, next, armedThisTurn && _handOffFrom is null);
 			_handOffFrom = handOff ? origin : null;
 			_delivered = next;
 			Changed?.Invoke(change);

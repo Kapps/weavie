@@ -17,8 +17,13 @@ public sealed class AttentionRulesTests {
 	[InlineData(SessionStatus.Idle, SessionStatus.Error, AttentionKind.Failed)]
 	[InlineData(SessionStatus.Starting, SessionStatus.Error, AttentionKind.Failed)]
 	[InlineData(SessionStatus.Waiting, SessionStatus.Error, AttentionKind.Failed)]
+	[InlineData(SessionStatus.Working, SessionStatus.Watching, AttentionKind.TurnComplete)]
 	public void AttentionTransitions_Classify(SessionStatus previous, SessionStatus next, AttentionKind expected) =>
 		Assert.Equal(expected, AttentionRules.Classify(new(previous, next, false)));
+
+	[Fact]
+	public void TheTurnThatArmedTheScript_RestsQuietly() =>
+		Assert.Null(AttentionRules.Classify(new(SessionStatus.Working, SessionStatus.Watching, true)));
 
 	[Theory]
 	[InlineData(SessionStatus.Starting, SessionStatus.Idle)]   // claude booted — nothing finished

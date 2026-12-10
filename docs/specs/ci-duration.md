@@ -369,10 +369,11 @@ native build in 21. `.NET tests` grew to 9.2 min behind them.
 
 Locally, publishing Headless takes 113s with Native AOT and 27s without.
 
-- **Native AOT on pull requests:** on a `pull_request` run the macOS native build and the e2e bundle publish
-  without Native AOT. The Linux native build keeps it, so the AOT compiler still sees the shared code on every
-  PR. Pushes to `main`, which the `latest` channel ships from, and releases compile and test every AOT app. Runner
-  forwards the opt-out to its worker publish.
+- **Native AOT on pull requests:** on a `pull_request` run the macOS native build publishes without Native
+  AOT (`Build` 526s → 357s, though its desktop tests ran ~40s slower). The Linux native build keeps it, so the
+  AOT compiler still sees the shared code on every PR; pushes to `main`, which `latest` ships from, and releases
+  compile and test every AOT app. The e2e bundle keeps Native AOT: without it the bundle published 104s faster
+  but every shard ran 25–45% slower, since each test starts its own worker.
 - **Format:** the build already fails on style and analyzer warnings (`EnforceCodeStyleInBuild`,
   `TreatWarningsAsErrors`), so `.NET tests` checks only whitespace (`dotnet format whitespace --folder`, 9s
   locally, Mac sources included) and macOS no longer formats at all. One build of every non-macOS project

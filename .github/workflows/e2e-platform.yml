@@ -68,14 +68,13 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run build
 
-      # Runner publish stages the matching self-contained Headless worker, Vite UI, and hook relay. A pull
-      # request skips Native AOT; main and releases test the AOT apps they ship.
+      # Runner publish stages the matching self-contained Headless worker, Vite UI, and hook relay.
       # The generic ACP fake exercises the external agent process seam.
       - name: Publish self-contained test bundle
         shell: bash
         run: |
           dotnet publish src/Weavie.Runner/Weavie.Runner.csproj \
-            -c Release -r ${{ inputs.rid }} --self-contained ${{ github.event_name == 'pull_request' && '-p:PublishAot=false' || '' }} \
+            -c Release -r ${{ inputs.rid }} --self-contained \
             -o artifacts/e2e-bundle/runner
           dotnet publish tools/Weavie.FakeClaude/Weavie.FakeClaude.csproj \
             -c Release -r ${{ inputs.rid }} --self-contained \

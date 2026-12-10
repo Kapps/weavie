@@ -4,7 +4,6 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-[Collection(TestCollections.HostIntegration)]
 public sealed class AgentHistoryHttpTests {
 	[Fact]
 	public async Task History_requires_authentication_and_exact_session_and_validates_its_baseline() {

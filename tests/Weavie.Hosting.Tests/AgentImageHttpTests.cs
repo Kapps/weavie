@@ -3,7 +3,6 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-[Collection(TestCollections.HostIntegration)]
 public sealed class AgentImageHttpTests {
 	[Fact]
 	public async Task Agent_images_answer_their_refusal_as_text_to_the_exact_session_only() {

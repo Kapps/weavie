@@ -9,7 +9,6 @@ namespace Weavie.Hosting.Tests;
 /// <c>about:logs</c> document with the buffer as pre-rendered <c>html</c> AND open the source overlay — the host
 /// owns tab opening, so a document without an <c>openOverlay</c> is a toast with nothing behind it.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreLogsTests {
 	[Fact]
 	public async Task ViewLogs_OpensTheTabAndFillsItWithEscapedHtml() {

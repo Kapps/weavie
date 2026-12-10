@@ -8,7 +8,6 @@ namespace Weavie.Hosting.Tests;
 
 // Choose Decision Model… over the real host: the picker, connecting a vendor before choosing it, and the reset when the
 // chosen vendor is disconnected.
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreDecisionModelPickerTests {
 	private const string Choose = "weavie.inference.chooseDecisionProvider";
 

@@ -21,7 +21,6 @@ namespace Weavie.Hosting.Tests;
 /// The loaded-session overlay survives a worker restart. Selection is client-owned and is deliberately absent
 /// from both persistence and the host catalog.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreSessionRestoreTests {
 	[Fact]
 	public async Task LoadedSessionsSurviveRestart_WhileClientSelectionResetsIndependently() {

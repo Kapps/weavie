@@ -6,7 +6,6 @@ using Xunit;
 namespace Weavie.Hosting.Tests;
 
 /// <summary>Every session delete is recorded with who made it and why, and a new session on its branch can reopen its conversation.</summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreDeletedSessionsTests {
 	[Fact]
 	public async Task AnAgentsDeleteNeedsAReasonAndAnUnknownIdSaysWhoDeletedIt() {

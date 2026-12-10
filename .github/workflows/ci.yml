@@ -130,36 +130,16 @@ jobs:
             wayland-utils \
             weston
 
-      - name: Verify .NET formatting
-        run: python3 temp/workflow/.github/scripts/format-dotnet.py --verify-no-changes
+      # Style rules and analyzers are build errors, so the build verifies them; whitespace is all format adds.
+      - name: Verify .NET whitespace
+        run: dotnet format whitespace --folder --verify-no-changes
 
-      - name: Test workflow engine
-        run: dotnet test tests/Weavie.Workflows.Tests/Weavie.Workflows.Tests.csproj -c Debug
+      - name: Build .NET projects
+        run: python3 temp/workflow/.github/scripts/dotnet-solution.py build -c Debug
 
-      - name: Test armed-script engine
-        run: dotnet test tests/Weavie.Scripts.Tests/Weavie.Scripts.Tests.csproj -c Debug
-
-      - name: Test Core
-        run: dotnet test tests/Weavie.Core.Tests/Weavie.Core.Tests.csproj -c Debug
-
-      - name: Test Hosting
-        run: dotnet test tests/Weavie.Hosting.Tests/Weavie.Hosting.Tests.csproj -c Debug
-
-      - name: Test Linux environment boundary
-        run: dotnet test tests/Weavie.Linux.Tests/Weavie.Linux.Tests.csproj -c Debug
-
-      # Runner's build target builds its sibling Headless worker, so restore that worker first.
-      - name: Test headless host
-        run: dotnet test tests/Weavie.Headless.Tests/Weavie.Headless.Tests.csproj -c Debug
-
-      - name: Test Runner
-        run: dotnet test tests/Weavie.Runner.Tests/Weavie.Runner.Tests.csproj -c Debug
-
-      - name: Test worktree preview launcher
-        run: dotnet test tests/Weavie.WorktreeServe.Tests/Weavie.WorktreeServe.Tests.csproj -c Debug
-
-      - name: Test remote host
-        run: dotnet test tests/Weavie.Remote.Tests/Weavie.Remote.Tests.csproj -c Debug
+      # One assembly at a time: the file-watcher tests' deadlines assume no other suite shares the runner's CPU.
+      - name: Test .NET projects
+        run: python3 temp/workflow/.github/scripts/dotnet-solution.py test -c Debug --no-build -m:1
 
   native_build:
     needs: platforms
@@ -214,11 +194,13 @@ jobs:
       - name: Restore
         run: dotnet restore ${{ matrix.platform.restore }}
 
-      # The release publish, so the desktop tests below run exactly what each platform ships.
+      # The release publish, so the desktop tests below run what each platform ships. A pull request skips
+      # macOS's Native AOT compile, the slowest step; Linux still runs the AOT compiler over the shared code,
+      # and main, which `latest` ships from, keeps it everywhere.
       - name: Build
         shell: bash
         run: |
-          dotnet publish ${{ matrix.platform.project }} -c Release -r ${{ matrix.platform.rid }} ${{ matrix.platform.extra }}
+          dotnet publish ${{ matrix.platform.project }} -c Release -r ${{ matrix.platform.rid }} ${{ matrix.platform.extra }} ${{ github.event_name == 'pull_request' && matrix.platform.name == 'macos' && '-p:PublishAot=false' || '' }}
           dotnet build tools/Weavie.FakeClaude
           dotnet build tools/Weavie.FakeAcp
 
@@ -256,10 +238,6 @@ jobs:
       - name: Test macOS GUI process-tree termination
         if: matrix.platform.name == 'macos'
         run: python3 tests/native/macos-process-tree.py tests/Weavie.Mac.Tests/bin/Debug/net10.0-macos/osx-arm64/Weavie.Mac.Tests.app --control
-
-      - name: Verify .NET formatting
-        if: matrix.platform.name == 'macos'
-        run: python3 temp/workflow/.github/scripts/format-dotnet.py --macos --verify-no-changes --no-restore
 
   e2e:
     needs: platforms

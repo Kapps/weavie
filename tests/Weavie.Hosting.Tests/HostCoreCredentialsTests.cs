@@ -9,7 +9,6 @@ namespace Weavie.Hosting.Tests;
 /// Connect Service… / Disconnect Service… over the real host: the prompt, the validated save against a stubbed
 /// Notion <c>GET /v1/users/me</c>, the host-driven picker, and deleting a key — all without the network.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreCredentialsTests {
 	private const string Acme = """{ "bot": { "workspace_name": "Acme" } }""";
 

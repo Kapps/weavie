@@ -7,7 +7,6 @@ namespace Weavie.Hosting.Tests;
 /// and retains the rejected proposal in the review set. Mirrors the per-hunk
 /// reject + whole-turn undo paths scoped to one path; the underlying restore is covered by SessionChangeTracker.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class TurnRevertTests {
 	[Fact]
 	public async Task RevertFile_RestoresBaseline_AndRetainsTheRejectedProposal() {

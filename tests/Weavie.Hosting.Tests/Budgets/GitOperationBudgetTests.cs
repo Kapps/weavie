@@ -13,7 +13,6 @@ namespace Weavie.Hosting.Tests;
 /// machine instead of surfacing as "it feels slow" on a large repository.
 /// The test output lists every process and message counted, so a failure names what started doing more work.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class GitOperationBudgetTests(ITestOutputHelper output) {
 	private const int CommittedFiles = 200;
 	private const int UncommittedFiles = 20;

@@ -2,7 +2,6 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreRecentFilesTests {
 	[Fact]
 	public async Task ActiveEditorRecordsOnlyFilesInsideItsCheckout() {

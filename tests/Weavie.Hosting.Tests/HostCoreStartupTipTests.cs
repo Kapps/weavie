@@ -4,7 +4,6 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreStartupTipTests {
 	[Fact]
 	public async Task Hello_OffersOneStartupTipPerHostLifetime() {

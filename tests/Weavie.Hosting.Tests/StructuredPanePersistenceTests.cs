@@ -13,7 +13,6 @@ namespace Weavie.Hosting.Tests;
 /// stream with no self-repainting TUI, so without a persisted transcript a reopened session comes up blank), and
 /// a fresh thread drops the stale transcript. Requires <c>git</c> on PATH.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class StructuredPanePersistenceTests {
 	private static async Task<TestHost> StartWithStructuredSessionAsync(string branch) {
 		var host = await TestHost.StartAsync();

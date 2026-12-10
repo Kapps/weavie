@@ -61,17 +61,28 @@ async function provideSymbols(page: Page): Promise<void> {
       },
       children,
     });
+    // Each block runs from its opening line to the next line closing at the same indent, read from the live text.
+    const block = (lines: string[], label: string, children: unknown[]) => {
+      // The label without its closing parenthesis, which the source line follows with the callback.
+      const start = lines.findIndex((text) => text.includes(label.slice(0, -1)));
+      const indent = lines[start]!.length - lines[start]!.trimStart().length;
+      const end = lines.findIndex(
+        (text, index) => index > start && text === `${" ".repeat(indent)}});`,
+      );
+      return symbol(label, start + 1, end + 1, children);
+    };
     monaco.languages.registerDocumentSymbolProvider("*", {
-      provideDocumentSymbols: (model) =>
-        model.uri.path.endsWith(`/${name}`)
-          ? ([
-              symbol('describe("math")', 3, 43, [
-                symbol('it("adds")', 4, 15, []),
-                symbol('it("subtracts")', 17, 28, []),
-                symbol('it("multiplies")', 30, 41, []),
-              ]),
-            ] as never)
-          : [],
+      provideDocumentSymbols: (model) => {
+        if (!model.uri.path.endsWith(`/${name}`)) return [];
+        const lines = model.getLinesContent();
+        return [
+          block(lines, 'describe("math")', [
+            block(lines, 'it("adds")', []),
+            block(lines, 'it("subtracts")', []),
+            block(lines, 'it("multiplies")', []),
+          ]),
+        ] as never;
+      },
     });
   }, testName);
 }
@@ -103,15 +114,26 @@ test("a changed test shows as its name and counts, and opens by click, by Alt+\\
   await expect(line(section, "adds8).toBe(false)")).toBeVisible();
   await expect(folds).toHaveCount(1);
 
+  // A line typed above an opened test moves it, and it stays open.
   await line(section, 'it("adds"').click();
-  await page.keyboard.press("Alt+Backslash");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(section.locator(".line-numbers", { hasText: /^5$/ }).first()).toBeVisible();
+  await expect(line(section, "adds8).toBe(false)")).toBeVisible();
+  await expect(folds).toHaveCount(1);
+
+  await folds.first().click();
   await expect(folds).toHaveCount(0);
   await expect(line(section, "multiplies34).toBe(false)")).toBeVisible();
-  await expect(section.locator(".unified-review-file-tests")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  const toggle = section.locator(".unified-review-file-tests");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
 
+  // With every test on show open, Alt+\ closes them all, and opens them all again.
+  await line(section, 'it("adds"').click();
+  await page.keyboard.press("Alt+Backslash");
+  await expect(folds).toHaveCount(2);
+  await page.keyboard.press("Alt+Backslash");
+  await expect(folds).toHaveCount(0);
   await page.keyboard.press("Alt+Backslash");
   await expect(folds).toHaveCount(2);
 

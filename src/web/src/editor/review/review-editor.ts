@@ -20,7 +20,7 @@ import { CONTEXT_LINES, collapseReview } from "./review-context";
 import { createReviewEditorViewport } from "./review-editor-viewport";
 import type { ReviewScroll } from "./review-scroll";
 import type { LineSpan, ReviewFileDiff, ReviewTest } from "./review-store";
-import { createReviewTests, TEST_LANE_WIDTH } from "./review-tests";
+import { createReviewTests } from "./review-tests";
 
 const HIDDEN_AREAS_SOURCE = "weavie.review";
 
@@ -74,7 +74,6 @@ export function createReviewEditor(options: {
   const horizontalScrollbarSize =
     monaco.editor.EditorOptions.scrollbar.defaultValue.horizontalScrollbarSize;
   let view!: CodeView;
-  const rule = ruleForModel(model);
   // The height is the section's once the first diff has laid out its collapsed context.
   let geometryReady = false;
   let height = 0;
@@ -98,7 +97,6 @@ export function createReviewEditor(options: {
           // Visible-line width changes must not change the section's height.
           scrollbar: { horizontalScrollbarSize, ignoreHorizontalScrollbarInContentHeight: true },
           padding: { top: 6, bottom: 6 + horizontalScrollbarSize },
-          ...(rule === undefined ? {} : { lineDecorationsWidth: TEST_LANE_WIDTH }),
         },
         hiddenSource: HIDDEN_AREAS_SOURCE,
         onHeight: measure,
@@ -118,7 +116,7 @@ export function createReviewEditor(options: {
   const tests = createReviewTests({
     editor,
     model,
-    rule,
+    rule: ruleForModel(model),
     tests: options.tests,
     setTests: options.setTests,
     onChange: () => refreshContext(),

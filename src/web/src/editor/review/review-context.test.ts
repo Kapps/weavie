@@ -64,8 +64,8 @@ describe("collapseReview", () => {
     acceptedHunks: [],
   } as unknown as DiffMarkers;
   const tests = (open: boolean) => [
-    { start: 40, end: 60, open },
-    { start: 70, end: 80, open: false },
+    { name: "changed", start: 40, end: 60, open },
+    { name: "unchanged", start: 70, end: 80, open: false },
   ];
   const spans = (ranges: { startLineNumber: number; endLineNumber: number }[]) =>
     ranges.map((range) => [range.startLineNumber, range.endLineNumber]);
@@ -74,7 +74,7 @@ describe("collapseReview", () => {
     const collapse = collapseReview(changed, 100, [], tests(false));
 
     expect(collapse.folded).toEqual([
-      { line: 40, body: { start: 41, end: 60 }, added: 1, removed: 2 },
+      { name: "changed", line: 40, body: { start: 41, end: 60 }, added: 1, removed: 2 },
     ]);
     expect(spans(collapse.context)).toEqual([
       [1, 39],
@@ -87,7 +87,7 @@ describe("collapseReview", () => {
     const collapse = collapseReview(changed, 100, [], tests(true));
 
     expect(collapse.folded).toEqual([]);
-    expect(collapse.opened).toEqual([40]);
+    expect(collapse.opened).toEqual([{ name: "changed", line: 40 }]);
     expect(spans(collapse.context)).toEqual([
       [1, 39],
       [41, 46],

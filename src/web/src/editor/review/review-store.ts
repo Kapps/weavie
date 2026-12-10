@@ -55,10 +55,9 @@ export interface LineSpan {
   end: number;
 }
 
-/** A test block of a reviewed test file: its name line, its last line, and whether the reader opened it. */
+/** A test on show in a reviewed test file, by its name, and whether the reader opened it. */
 export interface ReviewTest {
-  start: number;
-  end: number;
+  name: string;
   open: boolean;
 }
 
@@ -89,7 +88,7 @@ export interface ReviewFileView {
   collapsed: Accessor<boolean>;
   /** Unchanged lines the user expanded; everything else beyond the changes' context stays collapsed. */
   context: Accessor<readonly LineSpan[]>;
-  /** The file's test blocks once found, each closed until the reader opens it; empty for a file with no tests. */
+  /** The file's tests on show, each closed until the reader opens it; empty for a file with none. */
   tests: Accessor<readonly ReviewTest[]>;
   /** Whether the host has pushed this file's diff yet — a fully reviewed file has no diff but is loaded. */
   loaded: Accessor<boolean>;

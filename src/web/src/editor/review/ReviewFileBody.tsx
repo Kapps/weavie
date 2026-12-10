@@ -87,6 +87,12 @@ export function ReviewFileBody(props: {
     const editor = mounted();
     untrack(() => editor?.inline.refreshPresentation());
   });
+  // Which tests the reader opened: the tests on show changing alone moves no line.
+  const openTests = (tests: readonly ReviewTest[]): string =>
+    tests
+      .filter((test) => test.open)
+      .map((test) => test.name)
+      .join("\0");
   // A remounted editor applies the context itself; only a change to the same file's context while mounted needs a
   // refresh. While the review reorders, a row can briefly read another file, which is no change to this one.
   createEffect(
@@ -96,7 +102,7 @@ export function ReviewFileBody(props: {
         if (
           previous !== undefined &&
           previous[0] === file &&
-          (previous[1] !== context || previous[2] !== tests)
+          (previous[1] !== context || openTests(previous[2]) !== openTests(tests))
         )
           untrack(mounted)?.refreshContext();
       },

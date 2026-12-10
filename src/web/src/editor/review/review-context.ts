@@ -1,6 +1,6 @@
 import { monaco } from "../monaco-setup";
 import type { DiffMarkers } from "./diff-markers";
-import type { LineSpan, ReviewTest } from "./review-store";
+import type { LineSpan } from "./review-store";
 
 // Unchanged lines kept either side of a change, matching the file-review reading distance.
 export const CONTEXT_LINES = 3;
@@ -64,9 +64,22 @@ export function collapseUnchanged(
   return hidden;
 }
 
-/** A collapsed test: its name line and hidden body, with the changed lines the body hides. */
-export interface FoldedTest {
+/** A test block of a reviewed file: its name, its first and last lines, and whether the reader opened it. */
+export interface TestBlock {
+  name: string;
+  start: number;
+  end: number;
+  open: boolean;
+}
+
+/** A test on show: its name and name line. */
+export interface ShownTest {
+  name: string;
   line: number;
+}
+
+/** A collapsed test: its name line and hidden body, with the changed lines the body hides. */
+export interface FoldedTest extends ShownTest {
   body: LineSpan;
   added: number;
   removed: number;
@@ -76,7 +89,7 @@ export interface FoldedTest {
 export interface ReviewCollapse {
   context: monaco.IRange[];
   folded: FoldedTest[];
-  opened: number[];
+  opened: ShownTest[];
 }
 
 /**
@@ -88,7 +101,7 @@ export function collapseReview(
   markers: DiffMarkers | null,
   lineCount: number,
   revealed: readonly LineSpan[],
-  tests: readonly ReviewTest[],
+  tests: readonly TestBlock[],
 ): ReviewCollapse {
   const plain = collapseUnchanged(markers, lineCount, revealed);
   const shown = tests.filter(
@@ -115,7 +128,7 @@ export function collapseReview(
           hunk.currentEndExclusive > hunk.currentStart ? hunk.currentStart : hunk.currentStart - 1;
         if (inside(at)) removed += hunk.baselineEndExclusive - hunk.baselineStart;
       }
-      return { line: test.start, body, added, removed };
+      return { name: test.name, line: test.start, body, added, removed };
     });
   const names = shown.map((test) => ({ start: test.start, end: test.start }));
   const context = collapseUnchanged(markers, lineCount, [...revealed, ...names]).flatMap((range) =>
@@ -146,7 +159,13 @@ export function collapseReview(
       [range],
     ),
   );
-  return { context, folded, opened: shown.filter((test) => test.open).map((test) => test.start) };
+  return {
+    context,
+    folded,
+    opened: shown
+      .filter((test) => test.open)
+      .map((test) => ({ name: test.name, line: test.start })),
+  };
 }
 
 // Every changed line range in live-model coordinates: the bright pending hunks plus the faded accepted ones.

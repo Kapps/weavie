@@ -17,7 +17,8 @@ host.
 | any transition into `NeedsInput` | `needsInput` |
 | any transition into `Error` | `failed` |
 
-Startup, ordinary waiting, and return-to-work transitions do not raise attention.
+Startup, ordinary waiting, and return-to-work transitions do not raise attention. A turn ending on `Watching` (an idle
+agent with a live armed script) is quiet too, unless it ends a workflow hand-off.
 
 A workflow run that owes the agent its next turn, or is deciding where to go, holds an idle session on
 `Waiting`, so a stage ending into the next stage raises nothing. That hand-off belongs to the turn before it:
@@ -28,14 +29,14 @@ if the run then stops for the user (it asks, pauses, finishes or is cancelled), 
 
 The session list, mobile inbox, workflow header, and terminal footer share one display status.
 Workflow state contributes to that status; an idle agent in an unfinished stage is waiting on the user,
-not a finished workflow. Non-idle agent status takes precedence over workflow state: follow-up work during a
+not a finished workflow. Non-idle agent status takes precedence over workflow state (`Watching` counts as idle here): follow-up work during a
 pending decision or paused run shows Working, and the unresolved workflow needs attention again when the
 agent rests. Its question or pause reason stays in the tooltip. Agent errors and pending input still need attention.
 
 | State | Colour | Session group |
 | --- | --- | --- |
 | Starting, working, deciding | Blue | Working |
-| Scheduled or background work | Blue | Working |
+| Scheduled or background work, live armed script | Blue | Working |
 | Input required, workflow answer, paused run | Amber | Needs you |
 | Error, stalled run, reload required | Red | Needs you |
 | Unseen completed turn without a live workflow | Green | Finished |

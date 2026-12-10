@@ -18,6 +18,7 @@ export type SessionStatusName =
   | "needsInput"
   | "idle"
   | "waiting"
+  | "watching"
   | "error";
 
 export interface SessionChip {

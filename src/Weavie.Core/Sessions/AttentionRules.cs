@@ -21,6 +21,7 @@ public static class AttentionRules {
 	/// <summary>The attention event for <paramref name="change"/>, or <c>null</c> when it warrants none.</summary>
 	public static AttentionKind? Classify(SessionStatusChange change) => change.Next switch {
 		SessionStatus.Idle when change.Previous == SessionStatus.Working => AttentionKind.TurnComplete,
+		SessionStatus.Watching when change.EndsHandOff && change.Previous == SessionStatus.Working => AttentionKind.TurnComplete,
 		SessionStatus.NeedsInput => AttentionKind.NeedsInput,
 		SessionStatus.Error => AttentionKind.Failed,
 		_ => null,

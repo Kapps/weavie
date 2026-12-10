@@ -15,6 +15,7 @@ public sealed class SessionStatusMachine {
 	private SessionStatus _primaryStatus = SessionStatus.Starting;
 	private readonly Dictionary<string, SessionStatus> _conversationStatuses = new(StringComparer.Ordinal);
 	private bool _backgroundRunning;
+	private bool _scriptsLive;
 	private bool _workflowHandOff;
 	private bool _workflowTurnSending;
 	private bool _restingOnHandOff;
@@ -101,6 +102,16 @@ public sealed class SessionStatusMachine {
 	public void ObserveWorkflowTurnSending(bool sending) => Apply(() => _workflowTurnSending = sending);
 
 	/// <summary>
+	/// Feeds whether the session has a live armed script, read under the machine's lock so racing script changes can't
+	/// leave a stale answer. While one is, a session that would rest on Idle rests on Watching: a script can wake the
+	/// agent, but it may run for days, so it never holds the update drain.
+	/// </summary>
+	public void ObserveScriptsLive(Func<bool> live) {
+		ArgumentNullException.ThrowIfNull(live);
+		Apply(() => _scriptsLive = live());
+	}
+
+	/// <summary>
 	/// Feeds the user's keystrokes into the claude pane — wire to the claude terminal's input stream. No hook
 	/// fires when a permission prompt is answered (the approved tool only reports back at PostToolUse, which for
 	/// a long build is minutes later), but answering IS typing, so it resolves NeedsInput to Working. Anything
@@ -159,7 +170,9 @@ public sealed class SessionStatusMachine {
 	private SessionStatus AggregateStatus() {
 		var settled = SettledStatus();
 		_restingOnHandOff = settled == SessionStatus.Idle && (_workflowHandOff || _workflowTurnSending);
-		return _restingOnHandOff ? SessionStatus.Waiting : settled;
+		return _restingOnHandOff ? SessionStatus.Waiting
+			: settled == SessionStatus.Idle && _scriptsLive ? SessionStatus.Watching
+			: settled;
 	}
 
 	private SessionStatus SettledStatus() {
@@ -201,7 +214,8 @@ public sealed class SessionStatusMachine {
 
 			_deliveredVersion = version;
 			var origin = _handOffFrom ?? _delivered;
-			var change = new SessionStatusChange(next == SessionStatus.Idle ? origin : _delivered, next);
+			bool rests = next is SessionStatus.Idle or SessionStatus.Watching;
+			var change = new SessionStatusChange(rests ? origin : _delivered, next, rests && _handOffFrom is not null);
 			_handOffFrom = handOff ? origin : null;
 			_delivered = next;
 			Changed?.Invoke(change);

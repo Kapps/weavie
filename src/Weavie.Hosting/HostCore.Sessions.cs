@@ -541,6 +541,7 @@ public sealed partial class HostCore {
 		SessionStatus.NeedsInput => "needsInput",
 		SessionStatus.Idle => "idle",
 		SessionStatus.Waiting => "waiting",
+		SessionStatus.Watching => "watching",
 		SessionStatus.Error => "error",
 		_ => throw new ArgumentOutOfRangeException(nameof(status), status, "unhandled session status"),
 	};

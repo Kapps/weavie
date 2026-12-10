@@ -71,7 +71,10 @@ const RUN_PHRASE: Record<SessionRunState, string> = {
   stalled: "stalled",
 };
 
-const RUN_STATUS: Record<SessionRunState, SessionStatusName> = {
+/** A status as shown: a live script shows as background work. */
+type ShownStatus = Exclude<SessionStatusName, "watching">;
+
+const RUN_STATUS: Record<SessionRunState, ShownStatus> = {
   working: "working",
   waitingOnYou: "needsInput",
   needsAnswer: "needsInput",
@@ -82,23 +85,27 @@ const RUN_STATUS: Record<SessionRunState, SessionStatusName> = {
 };
 
 /** A workflow's status, shared by the session indicators and its pane header. */
-export function runStatus(state: SessionRunState): SessionStatusName {
+export function runStatus(state: SessionRunState): ShownStatus {
   return RUN_STATUS[state];
 }
 
 /** A loaded session's state, including workflow attention and unseen completed turns. */
-function loadedState(session: RailSession): SessionStatusName | "finished" {
-  // A pending workflow question or pause needs attention once the agent rests, not during a follow-up.
-  if (session.status !== "idle") {
+function loadedState(session: RailSession): ShownStatus | "finished" {
+  // A pending workflow question or pause needs attention once the agent rests, not during a follow-up. A live
+  // script leaves the agent resting, and shows as background work once its last turn is seen.
+  if (session.status !== "idle" && session.status !== "watching") {
     return session.status;
   }
   if (session.run !== null) {
     return runStatus(session.run.state);
   }
-  return session.unseen ? "finished" : "idle";
+  if (session.unseen) {
+    return "finished";
+  }
+  return session.status === "watching" ? "waiting" : "idle";
 }
 
-export type SessionDisplayStatus = SessionStatusName | "finished" | "offline" | "unloaded";
+export type SessionDisplayStatus = ShownStatus | "finished" | "offline" | "unloaded";
 
 const STATUS_LABEL: Record<SessionDisplayStatus, string> = {
   starting: "Starting",

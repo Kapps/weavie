@@ -42,7 +42,6 @@ public sealed partial class HostCore {
 		runner.Changed += () => _workflowDocuments.Bind(session.WorkspaceRoot, session.WorkflowDocumentsDirectory);
 		runner.Changed += Publish;
 		session.Status.Changed += _ => Publish();
-		session.Scripts.Changed += Publish;
 		var rail = new WorkflowRailPublisher(session);
 		runner.Changed += rail.Publish;
 		// A rewind or /clear cuts the conversation's rows but never the run, so the rows it cut are recorded again.
@@ -79,7 +78,7 @@ public sealed partial class HostCore {
 
 	private static SessionRunChanged SessionRunLine(HostSession session) =>
 		new(
-			WorkflowRunSummary.From(session.Workflow.Current, session.Status.Status, session.Scripts.Snapshot().Any(script => script.Live)) is { } summary
+			WorkflowRunSummary.From(session.Workflow.Current, session.Status.Status) is { } summary
 				? new SessionRunWire(summary.RunId, summary.Workflow, summary.Stage, summary.State, summary.Reason,
 					summary.Agent.Length > 0 ? summary.Agent : Elsewhere(session))
 				: null,

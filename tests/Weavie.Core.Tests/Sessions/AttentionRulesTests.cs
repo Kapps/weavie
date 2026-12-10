@@ -17,8 +17,13 @@ public sealed class AttentionRulesTests {
 	[InlineData(SessionStatus.Idle, SessionStatus.Error, AttentionKind.Failed)]
 	[InlineData(SessionStatus.Starting, SessionStatus.Error, AttentionKind.Failed)]
 	[InlineData(SessionStatus.Waiting, SessionStatus.Error, AttentionKind.Failed)]
+	[InlineData(SessionStatus.Working, SessionStatus.Watching, AttentionKind.TurnComplete)]
 	public void AttentionTransitions_Classify(SessionStatus previous, SessionStatus next, AttentionKind expected) =>
-		Assert.Equal(expected, AttentionRules.Classify(new(previous, next)));
+		Assert.Equal(expected, AttentionRules.Classify(new(previous, next, false)));
+
+	[Fact]
+	public void TheTurnThatArmedTheScript_RestsQuietly() =>
+		Assert.Null(AttentionRules.Classify(new(SessionStatus.Working, SessionStatus.Watching, true)));
 
 	[Theory]
 	[InlineData(SessionStatus.Starting, SessionStatus.Idle)]   // claude booted — nothing finished
@@ -30,8 +35,10 @@ public sealed class AttentionRulesTests {
 	[InlineData(SessionStatus.Waiting, SessionStatus.Idle)]    // drain bookkeeping, not a fresh completion
 	[InlineData(SessionStatus.Idle, SessionStatus.Working)]
 	[InlineData(SessionStatus.Error, SessionStatus.Starting)]  // post-crash restart
+	[InlineData(SessionStatus.Idle, SessionStatus.Watching)]   // a script was armed
+	[InlineData(SessionStatus.Watching, SessionStatus.Idle)]   // the script ended
 	public void QuietTransitions_ClassifyAsNull(SessionStatus previous, SessionStatus next) =>
-		Assert.Null(AttentionRules.Classify(new(previous, next)));
+		Assert.Null(AttentionRules.Classify(new(previous, next, false)));
 
 	[Theory]
 	[InlineData(AttentionKind.TurnComplete, "turnComplete", "Turn complete — waiting on you.")]

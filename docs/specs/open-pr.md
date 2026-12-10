@@ -108,7 +108,7 @@ into at most one pending lookup. Sync replays its cached snapshot immediately an
 starts a second lookup that can race the session's broadcast state.
 
 The monitor refreshes immediately when a session enters `Working` or `Waiting`, every 30 seconds while it stays
-there, and once more when it leaves. GitHub requests use the exact `owner:branch` filter across all PR states
+there, and once more when it leaves. `Watching`, an idle session with a live armed script, polls at the quiet rate. GitHub requests use the exact `owner:branch` filter across all PR states
 and send the cached ETag so unchanged responses return `304`. They use the provider's existing ambient
 credential discovery (environment, `gh`, or git's credential helper), so no separate Weavie sign-in is added.
 Open PRs win if a branch has multiple historical PRs, otherwise the newest merged or closed PR remains visible.

@@ -28,7 +28,7 @@ public sealed partial class HostSession {
 	// until the agent has accepted their turn, and a turn that could not be sent is tried again at the next status change.
 	private IdleTurnDelivery<ScriptWakesDue> CreateScriptWakes(Action<bool, Action> acceptInput) => new(
 		Status,
-		new HashSet<SessionStatus> { SessionStatus.Idle, SessionStatus.Waiting },
+		new HashSet<SessionStatus> { SessionStatus.Idle, SessionStatus.Waiting, SessionStatus.Watching },
 		_ => {
 			acceptInput(false, () => Scripts.Deliver(wakes => SendAgentInput(ScriptWakeTurn(wakes))));
 			return Task.CompletedTask;
@@ -54,6 +54,9 @@ public sealed partial class HostSession {
 			KeptRuns = () => services.Settings.RequireInt(ScriptSettings.KeptRuns),
 		}, port);
 		scripts.Changed += PublishScriptsSoon;
+		void ObserveLive() => Status.ObserveScriptsLive(() => scripts.Snapshot().Any(script => script.Live));
+		scripts.Changed += ObserveLive;
+		ObserveLive();
 		Agent.Session.HistoryCut += keepsBeforeTurn => _ = Background.Run(ct => keepsBeforeTurn is { } turn
 			? scripts.EndArmedFromAsync(turn, ct)
 			: scripts.EndAllAsync("the conversation was cleared", ct));

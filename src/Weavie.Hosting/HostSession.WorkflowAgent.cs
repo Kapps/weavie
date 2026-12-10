@@ -13,7 +13,7 @@ public sealed partial class HostSession {
 
 	private IdleTurnDelivery<WorkflowRun> CreateWorkflowRelease() => new(
 		Status,
-		new HashSet<SessionStatus> { SessionStatus.Idle, SessionStatus.Waiting },
+		new HashSet<SessionStatus> { SessionStatus.Idle, SessionStatus.Waiting, SessionStatus.Watching },
 		_ => ReleaseWorkflowAsync(),
 		(_, ex) => Notify("error", ReturnFailed + ex.Message));
 

@@ -51,10 +51,9 @@ public sealed record WorkflowRunSummary {
 	public required string Reason { get; init; }
 
 	/// <summary>
-	/// The summary of <paramref name="run"/> in a session whose agent is <paramref name="status"/>;
-	/// <paramref name="scriptLive"/> says an armed script of the session still runs and can wake the agent.
+	/// The summary of <paramref name="run"/> in a session whose agent is <paramref name="status"/>.
 	/// </summary>
-	public static WorkflowRunSummary? From(WorkflowRun? run, SessionStatus status, bool scriptLive) {
+	public static WorkflowRunSummary? From(WorkflowRun? run, SessionStatus status) {
 		if (run is null || run.IsFinished) {
 			return null;
 		}
@@ -64,9 +63,8 @@ public sealed record WorkflowRunSummary {
 			WorkflowPhase.Deciding => WorkflowRunState.Deciding,
 			WorkflowPhase.Paused => WorkflowRunState.Paused,
 			_ => status switch {
-				SessionStatus.Idle when scriptLive => WorkflowRunState.Watching,
 				SessionStatus.Idle or SessionStatus.NeedsInput => WorkflowRunState.WaitingOnYou,
-				SessionStatus.Waiting => WorkflowRunState.Watching,
+				SessionStatus.Waiting or SessionStatus.Watching => WorkflowRunState.Watching,
 				SessionStatus.Error => WorkflowRunState.Stalled,
 				_ => WorkflowRunState.Working,
 			},

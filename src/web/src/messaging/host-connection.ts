@@ -14,7 +14,7 @@ export interface SessionCatalogEntry {
   providerId: string;
   agentSurface: "terminal" | "structured" | "unavailable";
   agentInputProtocol: number;
-  status: "starting" | "working" | "needsInput" | "idle" | "waiting" | "error";
+  status: "starting" | "working" | "needsInput" | "idle" | "waiting" | "watching" | "error";
   lastActiveAt: number | null;
   unseen: boolean;
   external: boolean;

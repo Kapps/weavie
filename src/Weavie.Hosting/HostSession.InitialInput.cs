@@ -34,7 +34,7 @@ public sealed partial class HostSession {
 
 			_initialInput = new IdleTurnDelivery<AgentTurnSubmission>(
 				Status,
-				new HashSet<SessionStatus> { SessionStatus.Idle },
+				new HashSet<SessionStatus> { SessionStatus.Idle, SessionStatus.Watching },
 				turn => {
 					SendAgentInput(turn);
 					return Task.CompletedTask;

@@ -59,17 +59,28 @@ public sealed class HostCoreScriptTests {
 	}
 
 	[Fact]
-	public async Task AnArmedScriptLeavesTheSessionIdleAndHoldsNoDrain() {
+	public async Task ALiveScriptRestsTheSessionOnWatchingAndHoldsNoDrain() {
 		await using var host = await TestHost.StartAsync();
 		var session = await StartAsync(host, "idle");
 		var script = await ArmAsync(session, "poll", "exit 0", 60);
 		await Eventually(() => Script(session, script.Id) is { State: ScriptState.Armed, Runs.Count: 1 });
 
-		Assert.Equal(SessionStatus.Idle, session.Status.Status);
+		Assert.Equal(SessionStatus.Watching, session.Status.Status);
 		bool exited = false;
 		host.Core.BeginDrain(() => exited = true, manual: false);
 		Assert.True(exited);
 		Assert.Equal(ScriptState.Armed, Assert.Single(Saved(session).Scripts).State);
+	}
+
+	[Fact]
+	public async Task StoppingTheLastLiveScriptReturnsTheSessionToIdle() {
+		await using var host = await TestHost.StartAsync();
+		var session = await StartAsync(host, "idle");
+		var script = await ArmAsync(session, "poll", "exit 0", 60);
+		await Eventually(() => session.Status.Status == SessionStatus.Watching);
+
+		Assert.True(await session.Scripts.StopAsync(script.Id, CancellationToken.None));
+		Assert.Equal(SessionStatus.Idle, session.Status.Status);
 	}
 
 	[Fact]
@@ -84,7 +95,7 @@ public sealed class HostCoreScriptTests {
 
 		var script = await ArmAsync(session, "poll", "exit 0", 60);
 		await WaitForRunLineAsync(host, session, line => line?.GetProperty("state").GetString() == "watching");
-		Assert.Equal(SessionStatus.Idle, session.Status.Status);
+		Assert.Equal(SessionStatus.Watching, session.Status.Status);
 
 		Assert.True(await session.Scripts.StopAsync(script.Id, CancellationToken.None));
 		await WaitForRunLineAsync(host, session, line => line?.GetProperty("state").GetString() == "waitingOnYou");

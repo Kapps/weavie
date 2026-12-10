@@ -370,7 +370,7 @@ interviewing you. Weavie does nothing on turn end. There are no stage kinds.
 Waiting on external events (PR comments, CI) is the agent's job, through its own background tasks, monitors, or
 scheduled wakeups, or through a script it arms (`armScript`, see [armed scripts](../concepts/armed-scripts.md)) that
 polls with no model and wakes it only when something changes. The session's existing `Waiting` status distinguishes "idle with background work pending" from idle,
-and the run shows it as *watching in background*; an idle session with a live armed script shows the same. Unloading a session with a waiting run confirms first; a dead agent
+and the run shows it as *watching in background*; an idle session with a live armed script rests on `Watching` and shows the same. Unloading a session with a waiting run confirms first; a dead agent
 process marks the run stalled. Workflow-declared event triggers are deferred.
 
 ## Completing a stage
@@ -531,7 +531,7 @@ Run state is distinct from session status: an idle session is not a finished tas
 | `running` | a stage is open and the agent is working |
 | `waiting-on-user` | a stage is open and the agent is idle |
 | `needs-answer` | a decision waits for the user's answer |
-| `watching` | a stage is open and the session is `Waiting` on background work or the run's next turn, or idle with a live armed script |
+| `watching` | a stage is open and the session is `Waiting` on background work or the run's next turn, or rests on `Watching` with a live armed script |
 | `paused` | `workflow.maxStageAttempts` or `failStage` needs the user |
 | `stalled` | the agent process ended with a stage open |
 | `done` / `cancelled` | terminal |

@@ -61,52 +61,6 @@ public sealed class AcpBackgroundTaskTests {
 	}
 
 	[Fact]
-	public async Task APromptInTheGapIsTheTurnThatAnswersTheFinishedTask() {
-		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
-		await FinishAfterPromptAsync(fixture);
-
-		fixture.Submit("hello");
-
-		await fixture.WaitForMessageAsync(message => message.Type == "item-completed" && message.Text == "echo: hello");
-		await Wait.UntilAsync(() => fixture.Events.Status.Status == SessionStatus.Idle);
-		Assert.Empty(fixture.Session.BackgroundWork);
-	}
-
-	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
-	public async Task EndingTheConversationInTheGapOwesNoTurn(bool fresh) {
-		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
-		await FinishAfterPromptAsync(fixture);
-
-		if (fresh) fixture.Session.StartNewConversation();
-		else fixture.Session.Restart();
-
-		await Wait.UntilAsync(() => !LastBackgroundChange(fixture).Running);
-	}
-
-	[Fact]
-	public async Task AFailureReportedInsideItsPromptOwesNoTurn() {
-		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
-		await StartTaskAsync(fixture, "task-failed", "1");
-
-		Assert.False(LastBackgroundChange(fixture).Running);
-		Assert.Equal(SessionStatus.Idle, fixture.Events.Status.Status);
-	}
-
-	[Fact]
-	public async Task AUserStopOwesNoTurn() {
-		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
-		var item = await StartTaskAsync(fixture, "task-held", "1");
-
-		Assert.True(await fixture.Session.StopBackgroundTaskAsync(item.Id));
-
-		await Wait.UntilAsync(() => fixture.Session.BackgroundWork.Single().State == AgentBackgroundState.Stopped);
-		await Wait.UntilAsync(() => fixture.Events.Status.Status == SessionStatus.Idle);
-		Assert.False(LastBackgroundChange(fixture).Running);
-	}
-
-	[Fact]
 	public async Task RunningWorkHoldsTheStatusWhileItsItemListIsUndelivered() {
 		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
 		var delivery = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

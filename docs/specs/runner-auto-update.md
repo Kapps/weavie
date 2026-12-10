@@ -177,7 +177,7 @@ across the swap.
      backgrounded command are announced as tasks, and a cron, one-shot or recurring, fires again after
      `session/load`. A `ScheduleWakeup` is announced by nothing and never fires after a reload, so Weavie
      holds it as a task itself.
-     A task or subagent that finishes after its prompt keeps the session on `Waiting` until the turn in
+     A background task that finishes after its prompt keeps the session on `Waiting` until the turn in
      which Claude answers it starts, since Claude announces that turn only after the task has ended.
      A session whose workflow run owes the agent its next turn, or is deciding where to go, also rests on
      `Waiting` until the agent takes that turn or the run stops for the user.

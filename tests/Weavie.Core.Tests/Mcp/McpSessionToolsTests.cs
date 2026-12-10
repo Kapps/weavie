@@ -102,7 +102,7 @@ public sealed class McpSessionToolsTests : IAsyncLifetime {
 		Assert.False(JsonDocument.Parse(Text(plain)).RootElement.TryGetProperty("deleted", out _));
 		var deleted = JsonDocument.Parse(Text(asked)).RootElement.GetProperty("deleted")[0];
 		Assert.Equal(
-			("feat/gone", "Agent", "PR #7 merged", "c-1"),
+			("feat/gone", "the agent of 'gone'", "PR #7 merged", "c-1"),
 			(deleted.GetProperty("id").GetString(), deleted.GetProperty("by").GetString(), deleted.GetProperty("reason").GetString(),
 				deleted.GetProperty("conversationId").GetString()));
 	}
@@ -202,11 +202,8 @@ public sealed class McpSessionToolsTests : IAsyncLifetime {
 			.. includeSides ? [new SessionPeer("feat/self#b7", "Self BTW", "/repo", "/repo/wt/self", "codex", true, "idle", SessionPeerReceive.Ready, "feat/self", "why?")] : Array.Empty<SessionPeer>(),
 		]);
 
-		public IReadOnlyList<DeletedSession> Deleted() => [new() {
-			Id = "feat/gone", Label = "gone", Repo = "/repo", Worktree = "/repo/wt/gone", Branch = "gone", ProviderId = "claude-acp",
-			ConversationId = "c-1", PullRequest = "https://github.com/o/r/pull/7", PullRequestState = "merged",
-			DeletedAt = DateTimeOffset.UnixEpoch, By = DeletedBy.Agent, BySession = "gone", Reason = "PR #7 merged",
-		}];
+		public IReadOnlyList<DeletedSession> Deleted() =>
+			[new("feat/gone", "/repo", "gone", "claude-acp", "c-1", null, DateTimeOffset.UnixEpoch, "the agent of 'gone'", "PR #7 merged")];
 
 		public Task<SessionPeerTranscript> ReadAsync(string sessionId, int count, CancellationToken ct) {
 			Read = (sessionId, count);

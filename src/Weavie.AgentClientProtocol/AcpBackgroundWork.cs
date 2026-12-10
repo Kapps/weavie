@@ -65,7 +65,7 @@ internal sealed partial class AcpBackgroundWork(AcpConversation root) {
 		root.RaiseBackground();
 	}
 
-	public void Finish(AcpConversation sender, JsonElement update) {
+	public void Finish(JsonElement update) {
 		string sessionId = RequiredString(update, "subagentSessionId", "subagent_state_update");
 		string state = RequiredString(update, "state", "subagent_state_update");
 		if (state is not ("completed" or "failed" or "cancelled" or "disconnected")) {
@@ -76,18 +76,17 @@ internal sealed partial class AcpBackgroundWork(AcpConversation root) {
 				throw new AcpProtocolException($"ACP finished an unknown subagent '{sessionId}'.");
 			}
 		}
-		bool reported = state is "completed" or "failed" && Reported(sender);
-		if (End(subagent => subagent.SessionId == sessionId, state, reported)) root.RaiseBackground();
+		if (End(subagent => subagent.SessionId == sessionId, state)) root.RaiseBackground();
 	}
 
 	/// <summary>A subagent whose own runtime failed ends as failed.</summary>
 	public void Failed(string conversationId) {
-		if (End(subagent => subagent.Item.Id == conversationId, "failed", reported: false)) root.RaiseBackground();
+		if (End(subagent => subagent.Item.Id == conversationId, "failed")) root.RaiseBackground();
 	}
 
 	/// <summary>Ends every running subagent with the root's own fate.</summary>
 	public void End(string state) {
-		bool subagents = End(static _ => true, state, reported: false);
+		bool subagents = End(static _ => true, state);
 		if (EndTasks(state == "failed" ? AgentBackgroundState.Failed : AgentBackgroundState.Stopped) || subagents) root.RaiseBackground();
 	}
 
@@ -128,13 +127,12 @@ internal sealed partial class AcpBackgroundWork(AcpConversation root) {
 		if (changed) root.RaiseBackground();
 	}
 
-	private bool End(Func<Subagent, bool> scope, string state, bool reported) {
+	private bool End(Func<Subagent, bool> scope, string state) {
 		Subagent[] ending;
 		long ended = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 		lock (_gate) {
 			ending = [.. _subagents.Values.Where(subagent => subagent.Item.Running && scope(subagent))];
 			foreach (var subagent in ending) subagent.Item = subagent.Item with { State = State(state), EndedAtMs = ended };
-			if (reported && ending.Length > 0) OweTurnLocked();
 		}
 		if (ending.Length > 0) root.RaiseBackground();
 		foreach (var subagent in ending) subagent.Conversation.EndSubagent(state);

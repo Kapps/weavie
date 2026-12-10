@@ -88,15 +88,11 @@ public sealed class AcpSubagentTests {
 		try {
 			await retirement.Entered.WaitAsync(TimeSpan.FromSeconds(10));
 			await fixture.WaitForMessageAsync(message => message.ConversationId == marker.ConversationId && message.Type == "turn-completed");
-			// The agent answers the finished subagent in a turn of its own, so the session waits on until it does.
-			Assert.Equal(SessionStatus.Waiting, fixture.Events.Status.Status);
+			await fixture.Events.WaitForAsync(value => value is AgentBackgroundChanged { Running: false });
+			Assert.Equal(SessionStatus.Idle, fixture.Events.Status.Status);
 		} finally {
 			retirement.Release();
 		}
-		Signal(fixture, "start-notification-turn");
-
-		await fixture.Events.WaitForAsync(value => value is AgentBackgroundChanged { Running: false });
-		Assert.Equal(SessionStatus.Idle, fixture.Events.Status.Status);
 	}
 
 	[Fact]

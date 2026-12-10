@@ -94,7 +94,7 @@ internal sealed partial class AcpConversation {
 		if (kind != "async_task_progress") _usagePrompt.ObserveBackground(kind, update);
 		switch (kind) {
 			case "subagent_spawned": Background.Spawn(this, update); break;
-			case "subagent_state_update": Background.Finish(this, update); break;
+			case "subagent_state_update": Background.Finish(update); break;
 			case "async_task_spawned": Background.SpawnTask(this, update); break;
 			case "async_task_progress": Background.ProgressTask(update); break;
 			default: Background.UpdateTaskState(this, update); break;

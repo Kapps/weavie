@@ -4,60 +4,18 @@ using Weavie.Core.FileSystem;
 
 namespace Weavie.Core.Sessions;
 
-/// <summary>Who deleted a session.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<DeletedBy>))]
-public enum DeletedBy {
-	/// <summary>The user, from the Delete Session dialog.</summary>
-	User,
-
-	/// <summary>The agent of the session named by <see cref="DeletedSession.BySession"/>.</summary>
-	Agent,
-
-	/// <summary>Weavie, because the session's folder was gone.</summary>
-	Vanished,
-}
-
-/// <summary>One deleted session: what it was, and who deleted it and why.</summary>
-public sealed record DeletedSession {
-	/// <summary>The session id; a new session on the same folder gets the same id.</summary>
-	public required string Id { get; init; }
-
-	/// <summary>The session's label, usually its branch.</summary>
-	public required string Label { get; init; }
-
-	/// <summary>The repository root.</summary>
-	public required string Repo { get; init; }
-
-	/// <summary>The folder the session ran in.</summary>
-	public required string Worktree { get; init; }
-
-	/// <summary>The branch checked out there, or <see langword="null"/> when it had none.</summary>
-	public required string? Branch { get; init; }
-
-	/// <summary>The agent provider the session ran.</summary>
-	public required string ProviderId { get; init; }
-
-	/// <summary>The provider's id for the session's main conversation, which a new session on the same folder can resume.</summary>
-	public required string? ConversationId { get; init; }
-
-	/// <summary>The session's pull request URL, when it had one.</summary>
-	public required string? PullRequest { get; init; }
-
-	/// <summary>That pull request's state when the session was deleted: open, merged or closed.</summary>
-	public required string? PullRequestState { get; init; }
-
-	/// <summary>When it was deleted.</summary>
-	public required DateTimeOffset DeletedAt { get; init; }
-
-	/// <summary>Who deleted it.</summary>
-	public required DeletedBy By { get; init; }
-
-	/// <summary>The label of the session whose agent deleted it, for <see cref="DeletedBy.Agent"/>.</summary>
-	public required string? BySession { get; init; }
-
-	/// <summary>Why, as the deleting agent stated it or Weavie observed it; <see langword="null"/> for the user's own delete.</summary>
-	public required string? Reason { get; init; }
-}
+/// <summary>One deleted session, and who deleted it and why.</summary>
+/// <param name="Id">The session id; a new session on the same folder gets the same one.</param>
+/// <param name="Repo">The repository root.</param>
+/// <param name="Branch">The branch checked out in its folder, if any.</param>
+/// <param name="ProviderId">The agent provider it ran.</param>
+/// <param name="ConversationId">The provider's id for its main conversation, which a resume reopens.</param>
+/// <param name="PullRequest">Its pull request's URL and state when deleted, if it had one.</param>
+/// <param name="DeletedAt">When it was deleted.</param>
+/// <param name="By">Who deleted it: the user, the agent of a named session, or Weavie.</param>
+/// <param name="Reason">Why, as the deleting agent said or Weavie saw; none for the user's own delete.</param>
+public sealed record DeletedSession(
+	string Id, string Repo, string? Branch, string ProviderId, string? ConversationId, string? PullRequest, DateTimeOffset DeletedAt, string By, string? Reason);
 
 /// <summary>Every session deleted from a workspace, oldest first, at <c>~/.weavie/workspaces/&lt;id&gt;/deleted-sessions.json</c>.</summary>
 public sealed partial class DeletedSessionLog : JsonDocumentStore {

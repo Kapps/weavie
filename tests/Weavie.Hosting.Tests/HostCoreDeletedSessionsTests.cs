@@ -9,11 +9,13 @@ namespace Weavie.Hosting.Tests;
 [Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreDeletedSessionsTests {
 	[Fact]
-	public async Task AnAgentsDeleteRecordsItsSessionAndReasonAndAnUnknownIdSaysSo() {
+	public async Task AnAgentsDeleteNeedsAReasonAndAnUnknownIdSaysWhoDeletedIt() {
 		await using var host = await TestHost.StartAsync();
 		Assert.True((await host.CreateSessionAsync("feature")).Ok);
 		string id = host.SlotId("feature");
 		host.SelectWorkspaceSession();
+		var unexplained = await host.InvokeCommandAsync(host.WorkspaceSession.SlotId, SessionCommands.DeleteSession, new { id }, CancellationToken.None);
+		Assert.Contains("Say why with 'reason'", unexplained.Error, StringComparison.Ordinal);
 
 		Assert.True((await host.DeleteSessionAsync("feature", force: false, classify: false)).Ok);
 
@@ -22,18 +24,6 @@ public sealed class HostCoreDeletedSessionsTests {
 		Assert.Contains(
 			"': test cleanup; its branch 'feature' was kept",
 			again.Error, StringComparison.Ordinal);
-	}
-
-	[Fact]
-	public async Task AnAgentMustSayWhyAndARefusedDeleteRecordsNothing() {
-		await using var host = await TestHost.StartAsync();
-		Assert.True((await host.CreateSessionAsync("feature")).Ok);
-		string id = host.SlotId("feature");
-
-		var unexplained = await host.InvokeCommandAsync(host.WorkspaceSession.SlotId, SessionCommands.DeleteSession, new { id }, CancellationToken.None);
-
-		Assert.Contains("Say why with 'reason'", unexplained.Error, StringComparison.Ordinal);
-		Assert.Contains("feature", host.SessionLabels);
 	}
 
 	[Fact]

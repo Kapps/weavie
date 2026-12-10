@@ -41,7 +41,7 @@ public sealed partial class HostCore {
 		}
 
 		string name = NameOf(slot);
-		var deleted = await DeletedRecordAsync(slot, new SessionDeletion(DeletedBy.Vanished, null, session.WorkspaceRootGoneCause)).ConfigureAwait(false);
+		var deleted = await DeletedRecordAsync(slot, new SessionDeletion("Weavie", $"its folder {slot.WorktreePath} was gone")).ConfigureAwait(false);
 		await _ui.InvokeAsync(() => UnloadSlotAsync(slot), CancellationToken.None).ConfigureAwait(false);
 		await RetireSlotAsync(slot, deleted).ConfigureAwait(false);
 		// A repository that is gone too has nothing to reconcile against; its registry is left for its return.

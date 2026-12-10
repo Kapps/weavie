@@ -34,7 +34,6 @@ internal sealed partial class FakeAcpAgent {
 					await WaitForFileAsync("release-subagent", ct).ConfigureAwait(false);
 					SubagentWork(child, "held subagent finished");
 					FinishSubagent(_sessionId!, child, "completed");
-					if (ReportsBack) await AnswerNotificationAsync(_sessionId!, ct).ConfigureAwait(false);
 				}, ct);
 				break;
 			case "subagent-nested":

@@ -931,8 +931,8 @@ public sealed partial class HostCore {
 			return Task.FromResult(CommandResult.Failure("Say why with 'reason'; it is kept with the deletion."));
 		}
 		var deletion = source is null
-			? new SessionDeletion(DeletedBy.User, null, null)
-			: new SessionDeletion(DeletedBy.Agent, NameOf(source), request.Reason!.Trim());
+			? new SessionDeletion("the user", null)
+			: new SessionDeletion($"the agent of '{NameOf(source)}'", request.Reason!.Trim());
 		return RunSlotLifecycleAsync(
 			request.Id,
 			NoSuchSession(request.Id),
@@ -1144,7 +1144,7 @@ public sealed partial class HostCore {
 	/// </summary>
 	private async Task RetireSlotAsync(SessionSlot slot, DeletedSession deleted) {
 		_deletedSessions.Record(deleted);
-		Log($"[sessions] deleted '{deleted.Label}' by {deleted.By}{(deleted.BySession is { } by ? $" of '{by}'" : "")}{(deleted.Reason is { } why ? $": {why}" : "")}");
+		Log($"[sessions] deleted '{NameOf(slot)}' by {deleted.By}{(deleted.Reason is { } why ? $": {why}" : "")}");
 		ForgetSessionRuns(slot.WorktreePath);
 		_acpSessions.ClearWorkspace(slot.WorktreePath);
 		await _ui.InvokeAsync(() => {

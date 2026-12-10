@@ -453,10 +453,14 @@ button.pane-run-block:hover {
 /* A pane head's fullscreen toggle leads its trailing controls; anything after it drops its own auto margin,
    or the two would split the free space between them. */
 .pane-fullscreen {
-  align-self: center;
   margin-left: auto;
   border-radius: 3px;
   color: var(--dim);
+}
+
+/* A tab strip stretches its children; a pane head aligns them on its text. */
+.pane-tabs > .pane-fullscreen {
+  align-self: center;
 }
 
 .pane-fullscreen:hover,

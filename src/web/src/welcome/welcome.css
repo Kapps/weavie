@@ -74,7 +74,6 @@
 /* One text size beside an icon, so the icon centres on the label. */
 .welcome-open,
 .welcome-setup {
-  align-items: center;
   gap: 8px;
 }
 

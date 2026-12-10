@@ -36,7 +36,7 @@
   top: 8px;
   right: 8px;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 2px;
   opacity: 0;
 }
@@ -49,12 +49,6 @@
 
 .weavie-pr-thread-actions .review-item-position {
   margin-right: 4px;
-}
-
-/* No text sits beside the card's count, so it centres on its arrows: its box is trimmed to its digits, without the
-   descender room that would lift them a pixel. */
-.weavie-pr-thread-actions .review-item-count {
-  text-box: trim-both cap alphabetic;
 }
 
 /* The item Next / Previous Comment or Hint is on. */
@@ -151,8 +145,8 @@
 
 .weavie-pr-comment-actions {
   display: flex;
+  align-items: baseline;
   gap: 2px;
-  align-self: center;
   opacity: 0;
 }
 

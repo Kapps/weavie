@@ -159,7 +159,9 @@ export function AgentStatusLine(props: {
               <span class="agent-status-diff-added">+{diffAdded()}</span>
               <span aria-hidden="true">/</span>
               <span class="agent-status-diff-removed">-{diffRemoved()}</span>
-              <ChevronDown class="agent-status-diff-more" aria-hidden="true" />
+              <span class="ui-icon ui-icon-sm agent-status-diff-more" aria-hidden="true">
+                <ChevronDown />
+              </span>
             </button>
           </Show>
           <Show when={diffError()}>
@@ -218,13 +220,17 @@ export function AgentStatusLine(props: {
               >
                 <Switch fallback={<span class="agent-status-value">{axis.valueLabel}</span>}>
                   <Match when={changedGlyph(axis, state().roles) === "fast"}>
-                    <Zap
-                      class="agent-status-glyph"
-                      fill={glyphOn(axis) ? "currentColor" : "none"}
-                    />
+                    <span class="ui-icon ui-icon-sm">
+                      <Zap
+                        class="agent-status-glyph"
+                        fill={glyphOn(axis) ? "currentColor" : "none"}
+                      />
+                    </span>
                   </Match>
                   <Match when={changedGlyph(axis, state().roles) === "plan"}>
-                    <MapIcon class="agent-status-glyph" fill="currentColor" />
+                    <span class="ui-icon ui-icon-sm">
+                      <MapIcon class="agent-status-glyph" fill="currentColor" />
+                    </span>
                   </Match>
                 </Switch>
               </button>

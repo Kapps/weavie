@@ -23,8 +23,10 @@ Rules for `src/web`, on top of the root [AGENTS.md](../../AGENTS.md).
   or field from scratch, never set a font on a control, and never set a `border-radius` on a card or the
   controls inside one.
 - **Alignment and height by construction.** Text beside text aligns on the baseline; an icon or control
-  beside text sits in a box one line tall (`.ui-icon`). Rows and controls take their height from the row and
-  control tokens — never from `em` padding, a literal height, or `align-items: center` over mixed sizes.
+  beside text sits in a box one line tall (`.ui-icon`) or is a `.ui-icon-button`, which centre it on the
+  text's capitals; never a bare `svg`, and never `align-self` or a nudge on the icon. Rows and controls take
+  their height from the row and control tokens — never from `em` padding, a literal height, or
+  `align-items: center` over mixed sizes.
   Touch sizes set the primitives' variables (`--row-pad`, `--control-h`, `--icon-button-size`,
   `--pane-head-h`), not `min-height`.
 - **UI text is a title and control labels.** Any other line needs a reason: a warning, an input format, a

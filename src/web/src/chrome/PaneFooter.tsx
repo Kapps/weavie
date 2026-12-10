@@ -43,7 +43,9 @@ export function PaneFooter(props: { session: ClientSession | null }): JSX.Elemen
       <Show when={session()}>
         {(current) => (
           <span class="footer-seg" title={sessionTooltip(current())}>
-            <span class={`session-status status-${statusDot(current())}`} />
+            <span class="ui-icon">
+              <span class={`session-status status-${statusDot(current())}`} />
+            </span>
             {sessionStatusLabel(current())}
           </span>
         )}

@@ -95,7 +95,9 @@ export function ThemeStep(props: { run: SetupRun }): JSX.Element {
         </span>
         <button type="button" class="gs-link" onClick={browseThemes}>
           Browse more themes
-          <ChevronRight aria-hidden="true" />
+          <span class="ui-icon ui-icon-sm" aria-hidden="true">
+            <ChevronRight />
+          </span>
         </button>
       </p>
       <p class="gs-later">

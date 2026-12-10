@@ -134,7 +134,7 @@ test.describe("workflow roles", () => {
       .click();
 
     // Each role's pickers are the agent's own: the suggested model, then the Fast mode that model offers.
-    await expect(inbox.getByText("Roles for spec-driven")).toBeVisible();
+    await expect(inbox.getByRole("button", { name: "Expand Roles" })).toBeVisible();
     const planner = inbox.getByRole("group", { name: "planner role" });
     const builder = inbox.getByRole("group", { name: "builder role" });
     const reviewer = inbox.getByRole("group", { name: "reviewer role" });
@@ -199,10 +199,11 @@ test.describe("workflow roles", () => {
       .getByRole("listbox", { name: "Workflow" })
       .getByRole("option", { name: /^spec-driven/ })
       .click();
-    await expect(inbox.getByRole("button", { name: /^planner role Beta/ })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
+    // Every role is set, so the Roles card is one collapsed line until it is opened.
+    const savedPlanner = inbox.getByRole("button", { name: /^planner role Beta/ });
+    await expect(savedPlanner).toBeHidden();
+    await inbox.getByRole("button", { name: "Expand Roles" }).click();
+    await expect(savedPlanner).toHaveAttribute("aria-expanded", "false");
     await expect(
       inbox.getByRole("button", { name: "reviewer role Alpha · Reviewer ACP" }),
     ).toBeVisible();

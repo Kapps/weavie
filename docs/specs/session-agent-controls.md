@@ -90,8 +90,10 @@ control whose two options are the agent's own off and on.
 
 ## The new-session composer
 
-A provider with roles gets a "Model and role" field that reads as the status line will and lists the provider's
-roles (`sessionCreation` / `roles`). Untouched, the session starts on the default role.
+The "Model" field picks what the session starts on and reads as the status line will. It lists the provider's roles
+as presets, then its models (`sessionCreation` / `roles`). A model starts the session on it with no role, over the
+saved defaults; untouched, the session starts on the default role, or with none on the model a fresh conversation
+opens on, which the field names. A start sends `role` or `model`, never both.
 
 ## Code map
 

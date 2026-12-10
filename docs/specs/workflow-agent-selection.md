@@ -64,9 +64,10 @@ sessions and Astra in Codex sessions. Workflows carry no description of a role a
 agent and an undefined `agent` still fails at load.
 
 - **Filling one.** The agent saves a role with `weavie.workflow.setRole` (role, session provider, and an agent of
-  provider, model, and options) and reads them from `listWorkflows`. The new-session composer lists each role the chosen
-  workflow asks for: a filled one as its saved agent, opened to change it, and one that needs an agent with the
-  Agent, Model, Effort, and Fast mode pickers, the model prefilled by the decision provider when it is confident
+  provider, model, and options) and reads them from `listWorkflows`. The new-session composer shows the chosen workflow's roles
+  in a Roles card under the session's Model field, collapsed by default: collapsed it shows only a role that needs an
+  agent, so a workflow whose roles are all set is one line, and opened it lists each filled one as its saved agent,
+  opened to change it. A role that needs an agent has the Agent, Model, Effort, and Fast mode pickers, the model prefilled by the decision provider when it is confident
   (evidence: the role's name and the prompts of the stages that use it; choices: the provider's models). The Agent
   picker puts a role on another provider where its stages can run there, and Start saves what was picked or changed.
 - **Resolving.** Preparing a run resolves every role for the session's provider, so a launch never holds an unfilled

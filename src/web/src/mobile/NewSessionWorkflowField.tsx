@@ -1,14 +1,5 @@
-import { ChevronDown, RefreshCw, Workflow } from "lucide-solid";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  Index,
-  type JSX,
-  onCleanup,
-  onMount,
-  Show,
-} from "solid-js";
+import { RefreshCw, Workflow } from "lucide-solid";
+import { createEffect, createMemo, createSignal, type JSX, onCleanup, onMount } from "solid-js";
 import {
   backendPhase,
   hostConnection,
@@ -20,9 +11,7 @@ import {
   requestWorkflowSuggestion,
 } from "../bridge";
 import { agentProviders } from "../chrome/agent-default";
-import { ControlBar } from "../chrome/ControlBar";
 import {
-  AGENT,
   NewSessionRoleChoice,
   type RoleChoiceState,
   rolesReady,
@@ -37,6 +26,7 @@ import { keyHint } from "../commands/key-hint";
 import { registerCommand, runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { NewSessionPicker } from "./NewSessionPicker";
+import type { NewSessionRolesView } from "./NewSessionRolesCard";
 
 /** What a start runs: the workflow (null for none) and what to save for each role it still needs. */
 export interface NewSessionWorkflowStart {
@@ -49,15 +39,16 @@ export interface NewSessionWorkflowActions {
   resolve: () => Promise<NewSessionWorkflowStart | null>;
   flush: () => void;
   reset: () => void;
+  /** The shown workflow's roles, which the composer shows in its Roles card. */
+  roles: NewSessionRolesView;
 }
 
 const NONE = "";
 const NONE_HINT = "Tell your agent how you like to work and ask it to create a workflow around it.";
 
 /**
- * The workflow a new session starts in, suggested from the changing prompt and the user's to change, and under it the
- * roles it asks for: a filled one as its saved agent, opened to change it, and the rest with the agent, model, effort,
- * and Fast Mode pickers.
+ * The workflow a new session starts in, suggested from the changing prompt and the user's to change, and the roles it
+ * asks for, which the composer shows in its Roles card.
  */
 export function NewSessionWorkflowField(props: {
   active: boolean;
@@ -113,6 +104,15 @@ export function NewSessionWorkflowField(props: {
     },
     flush: () => choice.flush(),
     reset: () => choice.reset(),
+    roles: {
+      state: roles,
+      manyProviders: () => state().providers.length > 1,
+      providerName: () =>
+        agentProviders(props.backendId).find((provider) => provider.id === props.providerId)
+          ?.name ?? props.providerId,
+      open: (role) => roleChoice.open(role),
+      pick: (role, axisId, value) => roleChoice.pick(role, axisId, value),
+    },
   });
 
   const online = createMemo(() => backendPhase(props.backendId) === "online");
@@ -159,9 +159,6 @@ export function NewSessionWorkflowField(props: {
     ),
   );
 
-  const providerName = (): string =>
-    agentProviders(props.backendId).find((provider) => provider.id === props.providerId)?.name ??
-    props.providerId;
   const startable = () => state().options.filter((option) => option.error === null);
   const broken = () => state().options.filter((option) => option.error !== null);
 
@@ -208,58 +205,6 @@ export function NewSessionWorkflowField(props: {
           </button>
         }
       />
-      <Show when={roles().rows.length > 0}>
-        <section class="session-composer-roles" aria-labelledby="new-session-roles-label">
-          <span id="new-session-roles-label" class="ui-section-label">
-            Roles for {state().workflow}
-          </span>
-          <span class="session-composer-roles-note">
-            Start saves changes for all your {providerName()} sessions.
-          </span>
-          <Index each={roles().rows}>
-            {(row) => (
-              <div class="session-composer-role">
-                <span>{row().role}</span>
-                <Show
-                  when={row().open}
-                  fallback={
-                    <button
-                      type="button"
-                      class="session-composer-workflow-toggle ui-field"
-                      aria-label={`${row().role} role ${row().summary}`}
-                      aria-expanded="false"
-                      title="Change"
-                      onClick={() => roleChoice.open(row().role)}
-                    >
-                      <span class="session-composer-workflow-value">{row().summary}</span>
-                      <span class="ui-icon" aria-hidden="true">
-                        <ChevronDown />
-                      </span>
-                    </button>
-                  }
-                >
-                  <ControlBar
-                    label={`${row().role} role`}
-                    axes={row().axes}
-                    placeholders={state().providers.length > 1 ? ["Agent", "Model"] : ["Model"]}
-                    disabled={false}
-                    busy={row().pending}
-                    locked={row().immovable === null ? {} : { [AGENT]: row().immovable as string }}
-                    menuClass="session-composer-workflow-menu"
-                    onPick={(axisId, value) => roleChoice.pick(row().role, axisId, value)}
-                  />
-                </Show>
-                <Show when={row().suggesting}>
-                  <span class="ui-row-desc">Suggesting…</span>
-                </Show>
-                <Show when={row().problem}>
-                  {(problem) => <small role="alert">{problem()}</small>}
-                </Show>
-              </div>
-            )}
-          </Index>
-        </section>
-      </Show>
     </>
   );
 }

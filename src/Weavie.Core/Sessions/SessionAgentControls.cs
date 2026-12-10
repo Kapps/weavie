@@ -28,20 +28,21 @@ public sealed class SessionAgentControls : IAgentSessionControls {
 	private readonly Lock _gate = new();
 	private readonly string _provider;
 	private readonly AgentControlDefaults _defaults;
-	private string? _seedRole;
+	private AgentSeed _seed;
 	private SessionAgentControlsRecord? _saved;
 
 	/// <summary>Creates the controls of a <paramref name="provider"/> session.</summary>
 	/// <param name="provider">The session's provider.</param>
 	/// <param name="saved">The persisted record, or <see langword="null"/>.</param>
-	/// <param name="seedRole">The role an unseeded session starts on, or <see langword="null"/> for the default role.</param>
+	/// <param name="seed">What an unseeded session starts on.</param>
 	/// <param name="defaults">What an unseeded session starts on.</param>
-	public SessionAgentControls(string provider, SessionAgentControlsRecord? saved, string? seedRole, AgentControlDefaults defaults) {
+	public SessionAgentControls(string provider, SessionAgentControlsRecord? saved, AgentSeed seed, AgentControlDefaults defaults) {
 		ArgumentException.ThrowIfNullOrEmpty(provider);
+		ArgumentNullException.ThrowIfNull(seed);
 		ArgumentNullException.ThrowIfNull(defaults);
 		_provider = provider;
 		_saved = saved?.Provider == provider ? saved : null;
-		_seedRole = seedRole;
+		_seed = seed;
 		_defaults = defaults;
 	}
 
@@ -55,10 +56,10 @@ public sealed class SessionAgentControls : IAgentSessionControls {
 		}
 	}
 
-	/// <summary>The role an unseeded session will start on.</summary>
-	public string? SeedRole {
+	/// <summary>What an unseeded session will start on, with the default role named.</summary>
+	public AgentSeed Seed {
 		get {
-			lock (_gate) return _seedRole ?? _defaults.DefaultRole(_provider);
+			lock (_gate) return SeedLocked();
 		}
 	}
 
@@ -67,7 +68,7 @@ public sealed class SessionAgentControls : IAgentSessionControls {
 		lock (_gate) {
 			return _saved is { } saved
 				? new(new Dictionary<string, string>(saved.Values, StringComparer.Ordinal), null)
-				: _defaults.Resolve(_provider, _seedRole ?? _defaults.DefaultRole(_provider));
+				: _defaults.Resolve(_provider, SeedLocked());
 		}
 	}
 
@@ -78,8 +79,8 @@ public sealed class SessionAgentControls : IAgentSessionControls {
 		ArgumentNullException.ThrowIfNull(held);
 		lock (_gate) {
 			if (_saved is not null) return;
-			string? role = _seedRole ?? _defaults.DefaultRole(_provider);
-			var seed = _defaults.Resolve(_provider, role).For(live);
+			string? role = SeedLocked().Role;
+			var seed = _defaults.Resolve(_provider, SeedLocked()).For(live);
 			// A held axis shows a workflow stage's value, so the session takes what it was seeded with where the agent
 			// offers that, else what the agent opened on.
 			var values = live.ToDictionary(
@@ -140,14 +141,17 @@ public sealed class SessionAgentControls : IAgentSessionControls {
 		Changed?.Invoke();
 	}
 
-	/// <summary>Forgets the record, so the next conversation open seeds the session on <paramref name="seedRole"/>.</summary>
-	public void Reseed(string? seedRole) {
+	/// <summary>Forgets the record, so the next conversation open seeds the session on <paramref name="seed"/>.</summary>
+	public void Reseed(AgentSeed seed) {
+		ArgumentNullException.ThrowIfNull(seed);
 		lock (_gate) {
 			_saved = null;
-			_seedRole = seedRole;
+			_seed = seed;
 		}
 		Changed?.Invoke();
 	}
+
+	private AgentSeed SeedLocked() => _seed.Model is null ? AgentSeed.OnRole(_seed.Role ?? _defaults.DefaultRole(_provider)) : _seed;
 
 	private static bool Same(Dictionary<string, string> left, Dictionary<string, string> right) =>
 		left.Count == right.Count && left.All(entry => right.GetValueOrDefault(entry.Key) == entry.Value);

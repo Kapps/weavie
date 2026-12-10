@@ -54,7 +54,7 @@ public sealed partial class HostCore {
 				}
 				// Another provider's axes mean nothing here, so the session seeds again, on the role it was on.
 				if (target.AgentProviderId != provider.Info.Id) {
-					target.AgentControls = NewAgentControls(provider.Info.Id, null, target.AgentControls.Saved?.Role);
+					target.AgentControls = NewAgentControls(provider.Info.Id, null, AgentSeed.OnRole(target.AgentControls.Saved?.Role));
 				}
 				target.AgentProviderId = provider.Info.Id;
 			}).ConfigureAwait(false);

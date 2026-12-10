@@ -40,6 +40,12 @@ public sealed record AgentModelEntry {
 
 	/// <summary>When this state began.</summary>
 	public required DateTimeOffset At { get; init; }
+
+	/// <summary>The model axis's id, or <see langword="null"/> before one was advertised.</summary>
+	public string? ModelAxisId { get; init; }
+
+	/// <summary>The model a fresh conversation opens on, as the last probe saw it; <see langword="null"/> before one did.</summary>
+	public string? Opening { get; init; }
 }
 
 /// <summary>
@@ -94,7 +100,8 @@ public sealed class AgentModelCatalog : IDisposable {
 		lock (_gate) {
 			if (!_slots.TryGetValue(providerId, out var slot)) return;
 			slot.Version = ++_sequence;
-			slot.Entry = Ready(controls, source);
+			// A live conversation's model is its own choice, not what a fresh one opens on.
+			slot.Entry = Ready(controls, source) with { Opening = slot.Entry.Opening };
 			SignalLocked();
 		}
 	}
@@ -129,8 +136,11 @@ public sealed class AgentModelCatalog : IDisposable {
 
 	private async Task ProbeAsync(IAgentConsultProvider provider, Slot slot, long version, CancellationTokenSource probe) {
 		AgentModelEntry? entry;
+		string? opening = null;
 		try {
-			entry = Ready(await provider.ProbeControlsAsync(probe.Token).ConfigureAwait(false), AgentModelSource.Probe);
+			var controls = await provider.ProbeControlsAsync(probe.Token).ConfigureAwait(false);
+			entry = Ready(controls, AgentModelSource.Probe);
+			opening = entry.Opening;
 		} catch (OperationCanceledException) when (probe.IsCancellationRequested) {
 			entry = null;
 		} catch (Exception ex) {
@@ -142,6 +152,9 @@ public sealed class AgentModelCatalog : IDisposable {
 			if (entry is not null && slot.Version == version && _slots.ContainsValue(slot)) {
 				slot.Entry = entry;
 				SignalLocked();
+			} else if (opening is not null && _slots.ContainsValue(slot)) {
+				// A newer observation keeps its models, but only a probe sees what a fresh conversation opens on.
+				slot.Entry = slot.Entry with { Opening = opening };
 			}
 		}
 	}
@@ -154,10 +167,14 @@ public sealed class AgentModelCatalog : IDisposable {
 		changed.SetResult();
 	}
 
-	private static AgentModelEntry Ready(IReadOnlyList<AgentControlAxis> controls, AgentModelSource source) =>
-		State(AgentModelStatus.Ready, controls.FirstOrDefault(c => c.Category == "model")?.Options ?? [], null) with {
+	private static AgentModelEntry Ready(IReadOnlyList<AgentControlAxis> controls, AgentModelSource source) {
+		var model = controls.FirstOrDefault(c => c.Category == "model");
+		return State(AgentModelStatus.Ready, model?.Options ?? [], null) with {
 			Source = source,
+			ModelAxisId = model?.Id,
+			Opening = source == AgentModelSource.Probe ? model?.Value : null,
 		};
+	}
 
 	private static AgentModelEntry State(AgentModelStatus status, IReadOnlyList<AgentControlOption> models, string? error) =>
 		new() { Status = status, Models = models, Source = AgentModelSource.Probe, Error = error, At = DateTimeOffset.UtcNow };

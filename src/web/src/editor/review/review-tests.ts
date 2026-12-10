@@ -18,8 +18,6 @@ import type { ReviewTest } from "./review-store";
 const TEST_LANE_WIDTH = 20;
 
 export interface ReviewTests {
-  /** False until a test file's tests are first known, so its first layout is already collapsed. */
-  ready(): boolean;
   /** The file's tests where they sit now: none while the setting is off. */
   current(): readonly TestBlock[];
   /** Draws a chevron on each shown test and the counts after each closed one, and records which tests show. */
@@ -58,7 +56,6 @@ export function createReviewTests(options: {
     editor.updateOptions({ lineDecorationsWidth: on ? TEST_LANE_WIDTH : plainLane });
   let active = rule !== undefined && currentEditorOptions().reviewCollapseTests;
   widen(active);
-  let ready = !active;
   let found: number | undefined;
   let request: CancellationTokenSource | undefined;
   let disposed = false;
@@ -96,7 +93,6 @@ export function createReviewTests(options: {
         },
       })),
     );
-    ready = true;
     options.onChange();
   };
   const isOpen = (name: string): boolean =>
@@ -119,14 +115,12 @@ export function createReviewTests(options: {
         return;
       }
       request?.cancel();
-      ready = true;
       names = [];
       ranges.clear();
       options.onChange();
     }),
   ];
   return {
-    ready: () => ready,
     current: () => {
       if (!active) return [];
       const lines = options.pointed();

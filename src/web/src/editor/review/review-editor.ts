@@ -166,24 +166,8 @@ export function createReviewEditor(options: {
       },
     };
   };
-  let painted = false;
-  const show = (): void => {
-    if (!painted || !geometryReady) return;
-    if (loading.parentNode !== null) {
-      loading.remove();
-      editor.render(true);
-      mount.style.removeProperty("visibility");
-    }
-    if (constructing) queueMicrotask(publish);
-    else publish();
-  };
   const applyContext = (): void => {
     if (markers === undefined) return;
-    // The first layout waits for the test blocks, so a test file never paints expanded.
-    if (!tests.ready()) {
-      loading.textContent = "Finding tests…";
-      return;
-    }
     const collapse = collapseReview(
       markers,
       model.getLineCount(),
@@ -200,10 +184,8 @@ export function createReviewEditor(options: {
       context.map((range) => band({ start: range.startLineNumber, end: range.endLineNumber })),
     );
     tests.draw(collapse);
-    const first = !geometryReady;
     geometryReady = true;
     measure();
-    if (first) show();
   };
   const presentation: InlineDiffPresentation = {
     scope: options.scope,
@@ -243,8 +225,13 @@ export function createReviewEditor(options: {
       applyContext();
     },
     painted: () => {
-      painted = true;
-      show();
+      if (loading.parentNode !== null) {
+        loading.remove();
+        editor.render(true);
+        mount.style.removeProperty("visibility");
+      }
+      if (constructing) queueMicrotask(publish);
+      else publish();
     },
   };
   const capture = (): TextLocation => {

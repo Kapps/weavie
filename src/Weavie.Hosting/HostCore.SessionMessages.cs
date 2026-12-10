@@ -297,13 +297,8 @@ public sealed partial class HostCore {
 			CancellationToken ct) =>
 			_core.UnloadSessionAsync(_source, TargetOrSource(sessionId), stopBackgroundWork, pauseScripts, context, ct);
 
-		public Task<CommandResult> DeleteSessionAsync(
-			string? sessionId,
-			SessionDeleteConsent consent,
-			bool stopBackgroundWork,
-			CommandInvocationContext context,
-			CancellationToken ct) =>
-			_core.DeleteSessionAsync(_source, TargetOrSource(sessionId), consent, stopBackgroundWork, context, ct);
+		public Task<CommandResult> DeleteSessionAsync(SessionDeleteRequest request, CommandInvocationContext context, CancellationToken ct) =>
+			_core.DeleteSessionAsync(_source, request with { Id = TargetOrSource(request.Id) }, context, ct);
 
 		public Task<CommandResult> ClassifyDeleteAsync(string? sessionId, CancellationToken ct) =>
 			_core.ClassifyDeleteAsync(TargetOrSource(sessionId), ct);

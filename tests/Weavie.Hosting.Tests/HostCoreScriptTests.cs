@@ -159,7 +159,7 @@ public sealed class HostCoreScriptTests {
 		Assert.True(Directory.Exists(session.Scripts.CopyFolder(fromLibrary)));
 
 		Assert.True((await host.InvokeCommandAsync(host.WorkspaceSession.SlotId, SessionCommands.DeleteSession,
-			new { id = session.SlotId, force = true }, CancellationToken.None)).Ok);
+			new { id = session.SlotId, force = true, reason = "done" }, CancellationToken.None)).Ok);
 
 		Assert.False(File.Exists(saved));
 		Assert.False(Directory.Exists(WeaviePaths.WorkspaceScriptCopiesDir(WorkspaceId.ForPath(session.WorkspaceRoot))));
@@ -272,7 +272,7 @@ public sealed class HostCoreScriptTests {
 		try {
 			await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(10));
 			Assert.True((await host.InvokeCommandAsync(host.WorkspaceSession.SlotId, SessionCommands.DeleteSession,
-				new { id = session.SlotId, force = true }, CancellationToken.None)).Ok);
+				new { id = session.SlotId, force = true, reason = "done" }, CancellationToken.None)).Ok);
 			Assert.False(File.Exists(saved));
 		} finally {
 			resume.Set();

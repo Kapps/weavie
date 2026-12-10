@@ -58,9 +58,8 @@ skill's CI-to-merge or session-deletion workflow.
 - Print the wrap-up first — PR link and what landed — because this step tears down the session
   (including this Claude) immediately.
 - Get *your own* session id from the `mcp__weavie__currentSession` MCP tool (it returns
-  `{"id":"…"}`). Delete targets an explicit id and no longer defaults to the active session — the
-  user may have a *different* session focused, so never rely on a no-arg delete.
+  `{"id":"…"}`). The user may have a *different* session focused, so always pass it.
 - Then run the Weavie command `weavie.session.delete` via the `mcp__weavie__runCommand` MCP tool,
-  passing that id as `args` (i.e. `{"id":"<your-session-id>"}`). It keeps the branch and refuses on
+  passing that id and why as `args` (e.g. `{"id":"<your-session-id>","reason":"PR #N merged; the user asked to ship it"}`). It keeps the branch and refuses on
   a dirty worktree — if it refuses, do NOT pass `force`; something is unshipped, find out what.
 - If it reports the primary session can't be deleted, the work still shipped — say so and finish.

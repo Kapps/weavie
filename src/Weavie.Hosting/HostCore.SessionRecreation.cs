@@ -48,7 +48,7 @@ public sealed partial class HostCore {
 		ct.ThrowIfCancellationRequested();
 		try {
 			await ReplaceSlotAsync(target, () => {
-				provider.ClearConversation(target.WorktreePath);
+				provider.SetConversation(target.WorktreePath, null);
 				if (target.Repo.Worktrees?.Registry is { } registry && registry.FindByPath(target.WorktreePath) is { } record) {
 					registry.Add(record with { AgentProviderId = provider.Info.Id });
 				}

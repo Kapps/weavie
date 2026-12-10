@@ -28,6 +28,10 @@ public sealed partial class McpServer {
 				writer.WriteEndObject();
 			}
 			writer.WriteEndArray();
+			if (ReadLenientBool(args, "includeDeleted")) {
+				writer.WritePropertyName("deleted");
+				JsonSerializer.Serialize(writer, [.. sessions.Deleted()], DeletedSessionLog.DeletedJson.Default.ListDeletedSession);
+			}
 		}), ct).ConfigureAwait(false);
 	}
 

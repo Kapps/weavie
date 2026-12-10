@@ -40,7 +40,7 @@ public sealed class SessionUsageAccountTests : IDisposable {
 		var figures = account.Snapshot.Session.Figures;
 		Assert.Equal(("partial", "partial"), (figures.Coverage, figures.CostCoverage));
 		Assert.Equal(new UsagePrice("0.2859", "USD"), figures.Cost);
-		Assert.Contains("subagent usage", figures.Gaps);
+		Assert.Contains("subagent", figures.Gaps);
 		account.Record(Receipt("unsplit", UsageOwner.Outside, 50) with { Report = new(new() { TotalTokens = 50 }, new(1m, "credits"), "model", null) });
 		figures = account.Snapshot.Session.Figures;
 		Assert.Equal(650, figures.Tokens.TotalTokens);
@@ -58,7 +58,7 @@ public sealed class SessionUsageAccountTests : IDisposable {
 		Assert.Null(account.Snapshot.Session.Figures.Tokens.TotalTokens);
 		var restored = Open(true);
 		Assert.Null(restored.Snapshot.Session.Figures.Tokens.TotalTokens);
-		Assert.Contains("agent turn tokens (provisional)", restored.Snapshot.Session.Figures.Gaps);
+		Assert.Contains("agent turn (provisional)", restored.Snapshot.Session.Figures.Gaps);
 		restored.Record(Receipt("a", UsageOwner.Outside, 600));
 		Assert.Equal(600, restored.Snapshot.Session.Figures.Tokens.TotalTokens);
 	}
@@ -76,7 +76,7 @@ public sealed class SessionUsageAccountTests : IDisposable {
 		Assert.Equal(600, restored.Snapshot.Session.Figures.Tokens.TotalTokens);
 		restored.Record(final with { Report = new(new() { TotalTokens = 400 }, null, null, null) });
 		Assert.Null(restored.Snapshot.Session.Figures.Tokens.TotalTokens);
-		Assert.Contains("agent turn tokens (conflicting reports)", restored.Snapshot.Session.Figures.Gaps);
+		Assert.Contains("agent turn (conflicting reports)", restored.Snapshot.Session.Figures.Gaps);
 	}
 
 	[Fact]
@@ -93,7 +93,6 @@ public sealed class SessionUsageAccountTests : IDisposable {
 		Assert.Equal("complete", result.Figures.Coverage);
 		Assert.Equal(1650, result.Figures.Tokens.TotalTokens);
 		Assert.Equal(new UsagePrice("0.17", "USD"), result.Figures.Cost);
-		Assert.Equal(2, result.Contributors.Count);
 		Assert.Null(result.Figures.Requests);
 	}
 
@@ -113,7 +112,7 @@ public sealed class SessionUsageAccountTests : IDisposable {
 		Assert.Equal(0, account.Snapshot.Session.Figures.Tokens.TotalTokens);
 		Assert.Equal("partial", account.Snapshot.Session.Figures.Coverage);
 		Store.ClearWorkspace(_dir.Path);
-		Assert.Empty(Open(true).Snapshot.Session.Contributors);
+		Assert.Null(Open(true).Snapshot.Session.Figures.Tokens.TotalTokens);
 	}
 
 	[Fact]
@@ -130,7 +129,7 @@ public sealed class SessionUsageAccountTests : IDisposable {
 		store.ClearWorkspace(_dir.Path);
 		Attach();
 		original.Record(Receipt("late", new("run", 2), 200));
-		Assert.Empty(Open(true).Snapshot.Session.Contributors);
+		Assert.Null(Open(true).Snapshot.Session.Figures.Tokens.TotalTokens);
 	}
 
 	[Fact]
@@ -147,7 +146,6 @@ public sealed class SessionUsageAccountTests : IDisposable {
 		Assert.Equal("partial", preview.Summary!.Figures.Coverage);
 		Assert.Equal(250, preview.Summary.Figures.Tokens.TotalTokens);
 		Assert.Equal((new UsagePrice("0.15", "USD"), "partial"), (preview.Summary.Figures.Cost, preview.Summary.Figures.CostCoverage));
-		Assert.Equal(new UsagePrice("0.15", "USD"), Assert.Single(preview.Turns).Figures.Cost);
 	}
 
 	[Fact]

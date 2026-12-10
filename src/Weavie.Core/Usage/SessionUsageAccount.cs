@@ -78,15 +78,11 @@ public sealed partial class SessionUsageAccount : IModelAccount {
 				var subtotals = snapshot.Scopes.Where(s => s.Visit <= 0).Select(s => new UsageSubtotal(
 					s.Run is { } run ? "Workflow " + (_visits.Values.FirstOrDefault(v => v.Run == run)?.Workflow ?? run)
 						: s.Visit < 0 ? "Unresolved ownership" : "Outside workflows", s.Figures));
-				return new(snapshot.Session, null, [.. subtotals], []);
+				return new(snapshot.Session, null, [.. subtotals]);
 			}
 			var summary = snapshot.Scopes.FirstOrDefault(s => s.Run == scope.Run && s.Visit == scope.Visit);
 			var timing = snapshot.Timings.FirstOrDefault(t => t.Visit.Run == scope.Run && t.Visit.Id == scope.Visit);
-			var turns = _attempts.Values.Where(a => a.Activity == "Agent turn" && a.Owner.Run == scope.Run &&
-				(a.Owner.Visit == scope.Visit || _visits.TryGetValue((scope.Run, a.Owner.Visit), out var visit) && ContainsVisit(visit, scope.Visit)))
-				.Select((a, i) => new UsageTurn(i + 1, a.Source.Provider, a.Report?.Model ?? a.Source.Model,
-					UsageProjection.Figures([a], [])));
-			return new(summary, timing, [], [.. turns]);
+			return new(summary, timing, []);
 		}
 	}
 

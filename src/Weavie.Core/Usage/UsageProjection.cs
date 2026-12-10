@@ -8,9 +8,6 @@ public sealed record UsagePrice(string Amount, string Currency) {
 	internal static UsagePrice From(ConnectorCost cost) => new(cost.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture), cost.Currency);
 }
 
-/// <summary>One activity, provider and model's share of a scope.</summary>
-public sealed record UsageContribution(string Activity, string Provider, string? Model, int Count, UsageFigures Figures);
-
 /// <summary>
 /// Tokens and cost each carry their own coverage: complete, partial (a lower bound) or unavailable. A component named
 /// in <paramref name="PartialComponents"/> is a lower bound.
@@ -18,17 +15,14 @@ public sealed record UsageContribution(string Activity, string Provider, string?
 public sealed record UsageFigures(InferenceUsage Tokens, string Coverage, UsagePrice? Cost, string CostCoverage, long? Requests, IReadOnlyList<string> Gaps,
 	IReadOnlyList<string> PartialComponents);
 
-/// <summary>A named run, visit or session subtotal with ranked contributing activities.</summary>
-public sealed record UsageSummary(string? Run, int Visit, UsageFigures Figures, IReadOnlyList<UsageContribution> Contributors);
-
-/// <summary>One turn in the selected visit, in dispatch order.</summary>
-public sealed record UsageTurn(int Number, string Provider, string? Model, UsageFigures Figures);
+/// <summary>A named run, visit or session subtotal.</summary>
+public sealed record UsageSummary(string? Run, int Visit, UsageFigures Figures);
 
 /// <summary>A ranked workflow or non-workflow subtotal for the session indicator.</summary>
 public sealed record UsageSubtotal(string Label, UsageFigures Figures);
 
 /// <summary>The local evidence for one open usage preview.</summary>
-public sealed record UsageInspection(UsageSummary? Summary, VisitTiming? Timing, IReadOnlyList<UsageSubtotal> Subtotals, IReadOnlyList<UsageTurn> Turns);
+public sealed record UsageInspection(UsageSummary? Summary, VisitTiming? Timing, IReadOnlyList<UsageSubtotal> Subtotals);
 
 /// <summary>A revision of the session account with its run and visit subtotals.</summary>
 public sealed record UsageProjection(long Revision, UsageSummary Session, IReadOnlyList<UsageSummary> Scopes) {
@@ -50,24 +44,21 @@ public sealed record UsageProjection(long Revision, UsageSummary Session, IReadO
 		yield return new(owner.Run, owner.Visit == -1 ? -1 : 0);
 	}
 
-	private static UsageSummary Summary(string? run, int visit, ModelAttempt[] attempts, IReadOnlyList<string> gaps) => new(run, visit,
-		Figures(attempts, gaps), [.. attempts.GroupBy(attempt => (attempt.Activity, attempt.Source.Provider, Model: attempt.Report?.Model ?? attempt.Source.Model))
-			.Select(group => new UsageContribution(group.Key.Activity, group.Key.Provider, group.Key.Model, group.Count(), Figures([.. group], [])))
-			.OrderByDescending(row => row.Figures.Tokens.TotalTokens)]);
+	private static UsageSummary Summary(string? run, int visit, ModelAttempt[] attempts, IReadOnlyList<string> gaps) =>
+		new(run, visit, Figures(attempts, gaps));
 
 	internal static UsageFigures Figures(ModelAttempt[] attempts, IReadOnlyList<string> inheritedGaps) {
 		var gaps = inheritedGaps.ToHashSet(StringComparer.Ordinal);
 		var tokens = new List<InferenceUsage>();
 		var costs = new List<ConnectorCost>();
-		// Each gap names what is missing, so the preview lists them after "Not reported:".
+		// Each gap names the work whose usage is missing, so the preview lists them after "Not reported:".
 		foreach (var attempt in attempts) {
 			string name = char.ToLowerInvariant(attempt.Activity[0]) + attempt.Activity[1..];
-			if (attempt.State == "opaque") gaps.Add(name + " usage");
-			else if (attempt.State == "conflict") gaps.Add(name + " tokens (conflicting reports)");
-			else if (attempt.State == "pending") gaps.Add(name + " tokens (pending)");
-			else if (attempt.Report?.Provisional == true) gaps.Add(name + " tokens (provisional)");
-			else if (attempt.State == "unresolved") gaps.Add(name + " tokens (interrupted)");
-			else if (attempt.Report?.Tokens?.TotalTokens is null) gaps.Add(name + " tokens");
+			if (attempt.State == "conflict") gaps.Add(name + " (conflicting reports)");
+			else if (attempt.State == "pending") gaps.Add(name + " (pending)");
+			else if (attempt.Report?.Provisional == true) gaps.Add(name + " (provisional)");
+			else if (attempt.State == "unresolved") gaps.Add(name + " (interrupted)");
+			else if (attempt.State == "opaque" || attempt.Report?.Tokens?.TotalTokens is null) gaps.Add(name);
 			if (attempt is not { State: "settled", Report: { Provisional: false } report }) continue;
 			if (report.Tokens is { } reported) tokens.Add(reported);
 			if (report.Cost is { } cost) costs.Add(cost);

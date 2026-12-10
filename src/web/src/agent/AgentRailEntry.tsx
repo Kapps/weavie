@@ -9,7 +9,7 @@ import { liveNow } from "./live-clock";
 import { inspectUsage } from "./model-usage";
 import { agentPaneModel } from "./pane-store";
 import { formatElapsed, stateDurations } from "./turn-progress";
-import { spendLabel, UsageDetail, UsageGroup, UsageRow } from "./UsageDetail";
+import { UsageDetail, UsageFootnote, UsageGroup, UsageRow } from "./UsageDetail";
 import { createUsagePreview } from "./UsagePreview";
 
 const runStates: Record<AgentWorkflowRunRow["state"], string> = {
@@ -246,21 +246,9 @@ export function AgentStageEntry(props: {
           <UsageDetail
             title={name()}
             note={time() ?? undefined}
-            summary={inspection.detail()?.summary ?? undefined}
+            figures={inspection.detail()?.summary?.figures}
             status={inspection.detail() ? "" : inspection.status()}
           />
-          <Show when={(inspection.detail()?.turns.length ?? 0) > 1}>
-            <UsageGroup>
-              <For each={inspection.detail()?.turns}>
-                {(turn) => (
-                  <UsageRow
-                    title={[`Turn ${turn.number}`, turn.model ?? turn.provider].join(" · ")}
-                    value={spendLabel(turn.figures) ?? "Not reported"}
-                  />
-                )}
-              </For>
-            </UsageGroup>
-          </Show>
           <Show when={durations().length > 0 || visit().reason}>
             <UsageGroup>
               <For each={durations()}>
@@ -271,6 +259,7 @@ export function AgentStageEntry(props: {
               </Show>
             </UsageGroup>
           </Show>
+          <UsageFootnote figures={inspection.detail()?.summary?.figures} />
         </>
       ))}
     </article>

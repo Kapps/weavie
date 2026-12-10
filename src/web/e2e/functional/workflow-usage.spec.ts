@@ -137,17 +137,17 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
   const expectSession = async (total: string) => {
     await session.hover();
     await expect(headline).toHaveText(total);
-    await expect(figure("Estimated API cost")).toHaveText("At least $0.05");
+    await expect(figure("Estimated API cost")).toHaveText("$0.05*");
     await expect(figure("Outside workflows")).toHaveText("250");
   };
 
   await test.step("inspect session usage without a context-window reading", () =>
-    expectSession("At least 1,250"));
+    expectSession("1,250*"));
   await test.step("a later turn in the same conversation counts its own reported usage", async () => {
     await submitAcpDraft(surface, "Check the handoff again");
     await expect(surface.getByText("Handoff checked again.", { exact: true })).toBeVisible();
     await session.click();
-    await expect(headline).toHaveText("At least 1,500");
+    await expect(headline).toHaveText("1,500*");
   });
   await test.step("the same visit owns its cross-provider consult", async () => {
     await workflowTool(surface, "consultAgent", {
@@ -157,14 +157,14 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
     });
     await duration("handoff").scrollIntoViewIfNeeded();
     await duration("handoff").hover();
-    await expect(headline).toHaveText("At least 375");
-    await expect(preview).toContainText(/consultAgent · beta/);
+    await expect(headline).toHaveText("375*");
+    await expect(preview).toContainText("* Not reported: agent turn");
   });
   await test.step("unload and reopen the session with its recorded spend", async () => {
     await runCommand(page, "Unload Session");
     await showParked(page);
     await page.locator('.session-chip.unloaded[title^="usage-review"]').click();
-    await expectSession("At least 1,625");
+    await expectSession("1,625*");
   });
   await test.step("restart the host and reconcile the same totals", async () => {
     await restartAndReconnect(page, weavie as HeadlessHost);
@@ -172,7 +172,7 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
       "data-agent-controls-ready",
       "true",
     );
-    await expectSession("At least 1,625");
+    await expectSession("1,625*");
     const currentStage = surface.locator(".agent-rail-pinned .agent-rail-name");
     await expect(currentStage).toHaveText("handoff");
     await page.mouse.move(0, 0);
@@ -181,7 +181,7 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
       .locator(".agent-rail-pinned")
       .getByRole("button", { name: /Usage for handoff/ })
       .hover();
-    await expect(headline).toHaveText("At least 375");
-    await expect(preview).toContainText(/consultAgent · beta/);
+    await expect(headline).toHaveText("375*");
+    await expect(preview).toContainText("* Not reported: agent turn");
   });
 });

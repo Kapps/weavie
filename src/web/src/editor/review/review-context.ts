@@ -1,6 +1,6 @@
 import { monaco } from "../monaco-setup";
 import type { DiffMarkers } from "./diff-markers";
-import type { LineSpan } from "./review-store";
+import type { LineSpan, ReviewTest } from "./review-store";
 
 // Unchanged lines kept either side of a change, matching the file-review reading distance.
 export const CONTEXT_LINES = 3;
@@ -62,6 +62,91 @@ export function collapseUnchanged(
     hidden.push(new monaco.Range(line, 1, lineCount, 1));
   }
   return hidden;
+}
+
+/** A collapsed test: its name line and hidden body, with the changed lines the body hides. */
+export interface FoldedTest {
+  line: number;
+  body: LineSpan;
+  added: number;
+  removed: number;
+}
+
+/** What a review file hides: unchanged stretches (each drawn as a band), collapsed tests, and opened tests' lines. */
+export interface ReviewCollapse {
+  context: monaco.IRange[];
+  folded: FoldedTest[];
+  opened: number[];
+}
+
+/**
+ * The unchanged stretches `collapseUnchanged` hides, plus the body of every closed test that has a line on show.
+ * Every shown test keeps its name line visible: a folded one with the counts of what it hides, an opened one with
+ * the chevron that closes it.
+ */
+export function collapseReview(
+  markers: DiffMarkers | null,
+  lineCount: number,
+  revealed: readonly LineSpan[],
+  tests: readonly ReviewTest[],
+): ReviewCollapse {
+  const plain = collapseUnchanged(markers, lineCount, revealed);
+  const shown = tests.filter(
+    (test) =>
+      test.end > test.start &&
+      !plain.some(
+        (range) => range.startLineNumber <= test.start + 1 && test.end <= range.endLineNumber,
+      ),
+  );
+  const hunks = markers?.hunks ?? [];
+  const folded = shown
+    .filter((test) => !test.open)
+    .map((test): FoldedTest => {
+      const body = { start: test.start + 1, end: test.end };
+      const inside = (line: number): boolean => body.start <= line && line <= body.end;
+      let added = 0;
+      let removed = 0;
+      for (const hunk of hunks) {
+        for (let line = hunk.currentStart; line < hunk.currentEndExclusive; line++) {
+          if (inside(line)) added++;
+        }
+        // A pure deletion's ghost hangs off the line above it.
+        const at =
+          hunk.currentEndExclusive > hunk.currentStart ? hunk.currentStart : hunk.currentStart - 1;
+        if (inside(at)) removed += hunk.baselineEndExclusive - hunk.baselineStart;
+      }
+      return { line: test.start, body, added, removed };
+    });
+  const names = shown.map((test) => ({ start: test.start, end: test.start }));
+  const context = collapseUnchanged(markers, lineCount, [...revealed, ...names]).flatMap((range) =>
+    folded.reduce(
+      (pieces, test) =>
+        pieces.flatMap((piece) => [
+          ...(piece.startLineNumber < test.body.start
+            ? [
+                new monaco.Range(
+                  piece.startLineNumber,
+                  1,
+                  Math.min(piece.endLineNumber, test.body.start - 1),
+                  1,
+                ),
+              ]
+            : []),
+          ...(piece.endLineNumber > test.body.end
+            ? [
+                new monaco.Range(
+                  Math.max(piece.startLineNumber, test.body.end + 1),
+                  1,
+                  piece.endLineNumber,
+                  1,
+                ),
+              ]
+            : []),
+        ]),
+      [range],
+    ),
+  );
+  return { context, folded, opened: shown.filter((test) => test.open).map((test) => test.start) };
 }
 
 // Every changed line range in live-model coordinates: the bright pending hunks plus the faded accepted ones.

@@ -2,6 +2,7 @@ import type { ClientSession } from "../../bridge";
 import { keyHint } from "../../commands/key-hint";
 import { runCommandWithFeedback } from "../../commands/registry";
 import { CommandIds } from "../../commands/types";
+import { ruleForModel } from "../../tests/test-lens";
 import { type CodeBand, type CodeView, createCodeView } from "../code-view";
 import { editorContexts } from "../editor-context";
 import { connectTextEditor } from "../editor-contributions";
@@ -15,10 +16,11 @@ import { monaco } from "../monaco-setup";
 import type { TextLocation } from "../nav-history";
 import type { TabOwner } from "../tab-owner";
 import type { DiffMarkers } from "./diff-markers";
-import { CONTEXT_LINES, collapseUnchanged } from "./review-context";
+import { CONTEXT_LINES, collapseReview } from "./review-context";
 import { createReviewEditorViewport } from "./review-editor-viewport";
 import type { ReviewScroll } from "./review-scroll";
-import type { LineSpan, ReviewFileDiff } from "./review-store";
+import type { LineSpan, ReviewFileDiff, ReviewTest } from "./review-store";
+import { createReviewTests, TEST_LANE_WIDTH } from "./review-tests";
 
 const HIDDEN_AREAS_SOURCE = "weavie.review";
 
@@ -55,6 +57,8 @@ export function createReviewEditor(options: {
   configure: (inline: InlineDiff, uri: string, diff: ReviewFileDiff) => void;
   context: () => readonly LineSpan[];
   revealContext: (span: LineSpan) => void;
+  tests: () => readonly ReviewTest[];
+  setTests: (tests: readonly ReviewTest[]) => void;
   onHeight: (height: number) => void;
   onPainted: () => void;
   onCursor: (line: number) => void;
@@ -70,6 +74,7 @@ export function createReviewEditor(options: {
   const horizontalScrollbarSize =
     monaco.editor.EditorOptions.scrollbar.defaultValue.horizontalScrollbarSize;
   let view!: CodeView;
+  const rule = ruleForModel(model);
   // The height is the section's once the first diff has laid out its collapsed context.
   let geometryReady = false;
   let height = 0;
@@ -93,10 +98,12 @@ export function createReviewEditor(options: {
           // Visible-line width changes must not change the section's height.
           scrollbar: { horizontalScrollbarSize, ignoreHorizontalScrollbarInContentHeight: true },
           padding: { top: 6, bottom: 6 + horizontalScrollbarSize },
+          ...(rule === undefined ? {} : { lineDecorationsWidth: TEST_LANE_WIDTH }),
         },
         hiddenSource: HIDDEN_AREAS_SOURCE,
         onHeight: measure,
         onClick: (event) => {
+          if (tests.click(event)) return;
           if (options.diff.revision !== null && isLineNumber(event.target))
             void runCommandWithFeedback(CommandIds.reviewOpen, {
               path: options.diff.path,
@@ -108,10 +115,21 @@ export function createReviewEditor(options: {
     },
   );
   const { editor } = viewport;
+  const tests = createReviewTests({
+    editor,
+    model,
+    rule,
+    tests: options.tests,
+    setTests: options.setTests,
+    onChange: () => refreshContext(),
+  });
   const { widgets } = view;
   // Undefined until InlineDiff first lays out the diff; null for a failed diff.
   let markers: DiffMarkers | null | undefined;
   let hidden: monaco.IRange[] = [];
+  let context: monaco.IRange[] = [];
+  // A refresh restores the cursor it captured, which may sit in a test it just closed.
+  let refreshing = false;
   let bandAnchor: number | undefined;
   let constructing = true;
   let disposed = false;
@@ -147,15 +165,39 @@ export function createReviewEditor(options: {
       },
     };
   };
+  let painted = false;
+  const show = (): void => {
+    if (!painted || !geometryReady) return;
+    if (loading.parentNode !== null) {
+      loading.remove();
+      editor.render(true);
+      mount.style.removeProperty("visibility");
+    }
+    if (constructing) queueMicrotask(publish);
+    else publish();
+  };
   const applyContext = (): void => {
-    if (markers === undefined) return;
-    hidden = collapseUnchanged(markers, model.getLineCount(), options.context());
+    if (markers === undefined || !tests.ready()) return;
+    const collapse = collapseReview(
+      markers,
+      model.getLineCount(),
+      options.context(),
+      tests.current(),
+    );
+    context = collapse.context;
+    hidden = [
+      ...context,
+      ...collapse.folded.map(({ body }) => new monaco.Range(body.start, 1, body.end, 1)),
+    ];
     view.setHidden(
       hidden,
-      hidden.map((range) => band({ start: range.startLineNumber, end: range.endLineNumber })),
+      context.map((range) => band({ start: range.startLineNumber, end: range.endLineNumber })),
     );
+    tests.draw(collapse);
+    const first = !geometryReady;
     geometryReady = true;
     measure();
+    if (first) show();
   };
   const presentation: InlineDiffPresentation = {
     scope: options.scope,
@@ -191,16 +233,12 @@ export function createReviewEditor(options: {
     },
     prepareGeometry: (next) => {
       markers = next;
+      tests.refresh();
       applyContext();
     },
     painted: () => {
-      if (loading.parentNode !== null) {
-        loading.remove();
-        editor.render(true);
-        mount.style.removeProperty("visibility");
-      }
-      if (constructing) queueMicrotask(publish);
-      else publish();
+      painted = true;
+      show();
     },
   };
   const capture = (): TextLocation => {
@@ -224,6 +262,25 @@ export function createReviewEditor(options: {
     if (anchor === undefined) revealLine(location.line);
     else viewport.reveal(editor.getTopForLineNumber(anchor.line) + anchor.offset);
   };
+  function refreshContext(): void {
+    // Before the first layout there is no view to hold still: the layout applies the change itself.
+    if (!geometryReady) {
+      applyContext();
+      return;
+    }
+    const location = capture();
+    if (bandAnchor !== undefined) {
+      const offset = viewport.bounds().top - editor.getTopForLineNumber(bandAnchor);
+      location.anchor = { line: bandAnchor, offset };
+    }
+    refreshing = true;
+    try {
+      viewport.update(applyContext);
+      restore(location);
+    } finally {
+      refreshing = false;
+    }
+  }
   const binding = connectTextEditor({
     session: options.session,
     tab: options.tab,
@@ -242,7 +299,10 @@ export function createReviewEditor(options: {
   constructing = false;
   container.classList.toggle("navigable", options.diff.revision !== null);
   const subscriptions = [
-    editor.onDidChangeCursorPosition((event) => options.onCursor(event.position.lineNumber)),
+    editor.onDidChangeCursorPosition((event) => {
+      if (!refreshing) tests.openAt(event.position.lineNumber);
+      options.onCursor(event.position.lineNumber);
+    }),
     editor.onMouseMove((event) => {
       if (options.diff.revision !== null && isLineNumber(event.target))
         event.target.element!.title = "Open file at this line";
@@ -252,7 +312,7 @@ export function createReviewEditor(options: {
     capture,
     restore,
     reveal: (location) => {
-      const fold = hidden.find(
+      const fold = context.find(
         (range) => range.startLineNumber <= location.line && location.line <= range.endLineNumber,
       );
       if (fold !== undefined)
@@ -271,15 +331,7 @@ export function createReviewEditor(options: {
       editor.focus();
     },
     layout: viewport.layout,
-    refreshContext: () => {
-      const location = capture();
-      if (bandAnchor !== undefined) {
-        const offset = viewport.bounds().top - editor.getTopForLineNumber(bandAnchor);
-        location.anchor = { line: bandAnchor, offset };
-      }
-      viewport.update(applyContext);
-      restore(location);
-    },
+    refreshContext,
     shift: viewport.shift,
     inline,
     update: (diff) => options.configure(inline, model.uri.toString(), diff),
@@ -292,6 +344,7 @@ export function createReviewEditor(options: {
       for (const subscription of subscriptions) subscription.dispose();
       viewport.dispose();
       inline.dispose();
+      tests.dispose();
       view.dispose();
       loading.remove();
       mount.remove();

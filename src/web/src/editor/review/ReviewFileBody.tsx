@@ -20,6 +20,7 @@ import {
   type LineSpan,
   type ReviewFileDiff,
   type ReviewFileView,
+  type ReviewTest,
 } from "./review-store";
 import type { ReviewSectionRegistry } from "./review-surface";
 
@@ -39,6 +40,7 @@ export function ReviewFileBody(props: {
   ) => void;
   onCursor: (line: number) => void;
   revealContext: (span: LineSpan) => void;
+  setTests: (tests: readonly ReviewTest[]) => void;
   file: Accessor<ReviewFileView>;
   scroller: () => ReviewScroll;
   editorHeight: () => number;
@@ -89,9 +91,13 @@ export function ReviewFileBody(props: {
   // refresh. While the review reorders, a row can briefly read another file, which is no change to this one.
   createEffect(
     on(
-      () => [props.file(), props.file().context()] as const,
-      ([file, context], previous) => {
-        if (previous !== undefined && previous[0] === file && previous[1] !== context)
+      () => [props.file(), props.file().context(), props.file().tests()] as const,
+      ([file, context, tests], previous) => {
+        if (
+          previous !== undefined &&
+          previous[0] === file &&
+          (previous[1] !== context || previous[2] !== tests)
+        )
           untrack(mounted)?.refreshContext();
       },
     ),
@@ -158,6 +164,8 @@ export function ReviewFileBody(props: {
             configure: (inline, uri, value) => props.configureDiff(inline, uri, value, fail),
             context: props.file().context,
             revealContext: props.revealContext,
+            tests: props.file().tests,
+            setTests: props.setTests,
             onCursor: props.onCursor,
           });
           setMounted(live);

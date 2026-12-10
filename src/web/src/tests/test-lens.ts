@@ -130,7 +130,8 @@ async function runOwnedTest(uri: monaco.Uri, args: { file: string; name?: string
   }
 }
 
-function ruleForModel(model: monaco.editor.ITextModel): TestRule | undefined {
+/** The test rule whose glob matches `model`'s workspace-relative path, or undefined for a file no rule covers. */
+export function ruleForModel(model: monaco.editor.ITextModel): TestRule | undefined {
   const relative = relativePath(model.uri);
   if (relative === undefined) {
     return undefined;

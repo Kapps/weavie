@@ -9,7 +9,7 @@ import { collectTests, type SymbolNode, type TestHit } from "./test-match";
 import type { TestRule } from "./test-profile";
 
 export type { SymbolNode, SymbolRange, TestHit } from "./test-match";
-export { collectTests, innermostHitAt } from "./test-match";
+export { collectTests, innermostHitAt, smallestTests } from "./test-match";
 
 /** Queries the registered document-symbol providers for `model` and returns the raw hierarchical symbols. */
 export async function getDocumentSymbols(model: monaco.editor.ITextModel): Promise<SymbolNode[]> {
@@ -24,6 +24,13 @@ export async function getDocumentSymbols(model: monaco.editor.ITextModel): Promi
     }
   }
   return [];
+}
+
+/** Calls `listener` whenever a document-symbol provider is registered or removed; returns the unsubscribe. */
+export function onDocumentSymbolProvidersChanged(listener: () => void): () => void {
+  const subscription =
+    StandaloneServices.get(ILanguageFeaturesService).documentSymbolProvider.onDidChange(listener);
+  return () => subscription.dispose();
 }
 
 /** Discovers the test hits in `model` under `rule`, slicing header text from the model for `header` matching. */

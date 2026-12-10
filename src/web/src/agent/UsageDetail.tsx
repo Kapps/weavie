@@ -31,9 +31,12 @@ type TokenKey = keyof UsageFigures["tokens"];
 const count = (value: number | null | undefined) =>
   value != null && Number.isSafeInteger(value) ? formatTokenCount(value) : null;
 
-function pair(figures: UsageFigures | undefined, a: TokenKey, b: TokenKey): string | null {
-  const [first, second] = [count(figures?.tokens[a]), count(figures?.tokens[b])];
-  return first || second ? `${first ?? "—"} / ${second ?? "—"}` : null;
+/** Components share a row; a partial one is the lower bound of what was reported, so its whole row reads "At least". */
+function components(figures: UsageFigures | undefined, ...keys: TokenKey[]): string | null {
+  const values = keys.map((key) => count(figures?.tokens[key]));
+  if (values.every((value) => !value)) return null;
+  const bound = keys.some((key) => figures?.partialComponents.includes(key));
+  return `${bound ? "At least " : ""}${values.map((value) => value ?? "—").join(" / ")}`;
 }
 
 /** The tokens and cost that are known, or null when neither is. */
@@ -53,8 +56,8 @@ export function UsageDetail(props: {
   status: string;
 }): JSX.Element {
   const figures = () => props.summary?.figures;
-  const io = () => pair(figures(), "inputTokens", "outputTokens");
-  const cache = () => pair(figures(), "cachedInputTokens", "cachedWriteTokens");
+  const io = () => components(figures(), "inputTokens", "outputTokens");
+  const cache = () => components(figures(), "cachedInputTokens", "cachedWriteTokens");
   const contributors = () => props.summary?.contributors ?? [];
   const unreported = () => [
     ...new Set(
@@ -93,10 +96,10 @@ export function UsageDetail(props: {
           <Show when={cache()}>
             {(value) => <UsageRow title="Cache read / write" value={value()} />}
           </Show>
-          <Show when={count(figures()?.tokens.freshInputTokens)}>
+          <Show when={components(figures(), "freshInputTokens")}>
             {(value) => <UsageRow title="Fresh input" value={value()} />}
           </Show>
-          <Show when={count(figures()?.tokens.thoughtTokens)}>
+          <Show when={components(figures(), "thoughtTokens")}>
             {(value) => <UsageRow title="Reasoning" value={value()} />}
           </Show>
           <Show when={count(figures()?.requests)}>

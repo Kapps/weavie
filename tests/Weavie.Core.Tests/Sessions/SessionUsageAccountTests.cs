@@ -44,7 +44,8 @@ public sealed class SessionUsageAccountTests : IDisposable {
 		account.Record(Receipt("unsplit", UsageOwner.Outside, 50) with { Report = new(new() { TotalTokens = 50 }, new(1m, "credits"), "model", null) });
 		figures = account.Snapshot.Session.Figures;
 		Assert.Equal(650, figures.Tokens.TotalTokens);
-		Assert.Null(figures.Tokens.InputTokens);
+		Assert.Equal(500, figures.Tokens.InputTokens);
+		Assert.Contains("inputTokens", figures.PartialComponents);
 		Assert.Equal(("unavailable", null), (figures.CostCoverage, figures.Cost));
 	}
 

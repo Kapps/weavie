@@ -11,8 +11,12 @@ public sealed record UsagePrice(string Amount, string Currency) {
 /// <summary>One activity, provider and model's share of a scope.</summary>
 public sealed record UsageContribution(string Activity, string Provider, string? Model, int Count, UsageFigures Figures);
 
-/// <summary>Tokens and cost each carry their own coverage: complete, partial (a lower bound) or unavailable.</summary>
-public sealed record UsageFigures(InferenceUsage Tokens, string Coverage, UsagePrice? Cost, string CostCoverage, long? Requests, IReadOnlyList<string> Gaps);
+/// <summary>
+/// Tokens and cost each carry their own coverage: complete, partial (a lower bound) or unavailable. A component named
+/// in <paramref name="PartialComponents"/> is a lower bound.
+/// </summary>
+public sealed record UsageFigures(InferenceUsage Tokens, string Coverage, UsagePrice? Cost, string CostCoverage, long? Requests, IReadOnlyList<string> Gaps,
+	IReadOnlyList<string> PartialComponents);
 
 /// <summary>A named run, visit or session subtotal with ranked contributing activities.</summary>
 public sealed record UsageSummary(string? Run, int Visit, UsageFigures Figures, IReadOnlyList<UsageContribution> Contributors);
@@ -68,26 +72,28 @@ public sealed record UsageProjection(long Revision, UsageSummary Session, IReadO
 			if (report.Tokens is { } reported) tokens.Add(reported);
 			if (report.Cost is { } cost) costs.Add(cost);
 		}
-		// A component sums only when every counted report gives it, so it never reads as more complete than it is.
-		long? Component(Func<InferenceUsage, long?> read) {
+		// A component that some counted reports leave out, or that sits beside a gap, is the lower bound of what it sums.
+		var partial = new List<string>();
+		long? Component(string name, Func<InferenceUsage, long?> read) {
 			long[] known = [.. tokens.Select(read).OfType<long>()];
-			return known.Length == tokens.Count ? Sum(known) : null;
+			if (known.Length > 0 && (known.Length != tokens.Count || gaps.Count > 0)) partial.Add(name);
+			return Sum(known);
 		}
 		var value = new InferenceUsage {
 			TotalTokens = Sum([.. tokens.Select(t => t.TotalTokens).OfType<long>()]),
-			InputTokens = Component(t => t.InputTokens),
-			OutputTokens = Component(t => t.OutputTokens),
-			CachedInputTokens = Component(t => t.CachedInputTokens),
-			CachedWriteTokens = Component(t => t.CachedWriteTokens),
-			ThoughtTokens = Component(t => t.ThoughtTokens),
-			FreshInputTokens = Component(t => t.FreshInputTokens),
+			InputTokens = Component("inputTokens", t => t.InputTokens),
+			OutputTokens = Component("outputTokens", t => t.OutputTokens),
+			CachedInputTokens = Component("cachedInputTokens", t => t.CachedInputTokens),
+			CachedWriteTokens = Component("cachedWriteTokens", t => t.CachedWriteTokens),
+			ThoughtTokens = Component("thoughtTokens", t => t.ThoughtTokens),
+			FreshInputTokens = Component("freshInputTokens", t => t.FreshInputTokens),
 		};
 		var price = costs.Count > 0 && costs.All(c => c.Currency == costs[0].Currency) ? CombinedPrice(costs) : null;
 		string costCoverage = price is null ? "unavailable" : costs.Count == attempts.Length && inheritedGaps.Count == 0 ? "complete" : "partial";
 		long? requests = inheritedGaps.Count == 0 && attempts.Length > 0 && attempts.All(a => a.State == "settled" && a.Report is { Requests: not null, Provisional: false })
 			? Sum([.. attempts.Select(a => a.Report!.Requests!.Value)]) : null;
 		return new(value, attempts.Any(a => a.State == "pending") ? "pending" : value.TotalTokens is null ? "unavailable" : gaps.Count == 0 ? "complete" : "partial",
-			price, costCoverage, requests, [.. gaps.Order()]);
+			price, costCoverage, requests, [.. gaps.Order()], partial);
 	}
 
 	private static UsagePrice? CombinedPrice(List<ConnectorCost> costs) {

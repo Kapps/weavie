@@ -18,6 +18,7 @@ export interface UsageFigures {
   costCoverage: "complete" | "partial" | "unavailable";
   requests: number | null;
   gaps: string[];
+  partialComponents: string[];
 }
 
 export interface UsageSummary {

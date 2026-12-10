@@ -2,6 +2,7 @@
 // tracked through edits, and drawn with Monaco's fold chevrons plus the counts of what each closed test hides.
 
 import type { Accessor } from "solid-js";
+import { CancellationTokenSource } from "vscode-jsonrpc";
 import { currentEditorOptions, onEditorOptionsChanged } from "../../editor-options";
 import type { TestRule } from "../../tests/test-profile";
 import {
@@ -42,6 +43,8 @@ export function createReviewTests(options: {
   /** The tests on show and whether the reader opened each, kept by the review for as long as it is open. */
   tests: Accessor<readonly ReviewTest[]>;
   setTests: (tests: readonly ReviewTest[]) => void;
+  /** The lines of this file a review hint or comment points at; a test opens when one first points into it. */
+  pointed: Accessor<readonly number[]>;
   /** Re-applies the file's collapsed lines after the tests or the setting changed. */
   onChange: () => void;
 }): ReviewTests {
@@ -57,15 +60,20 @@ export function createReviewTests(options: {
   widen(active);
   let ready = !active;
   let found: number | undefined;
-  let token = 0;
+  let request: CancellationTokenSource | undefined;
   let disposed = false;
   let drawn: ReviewCollapse = { context: [], folded: [], opened: [] };
+  // Tests a hint or comment pointed into at the last layout, and those it newly opened that the review hasn't kept.
+  let pointedBefore = new Set<string>();
+  const opening = new Set<string>();
   const load = async (): Promise<void> => {
     if (!active) return;
-    const mine = ++token;
+    request?.cancel();
+    const mine = new CancellationTokenSource();
+    request = mine;
     found = model.getVersionId();
-    const hits = smallestTests(await documentTestHits(model, rule!));
-    if (mine !== token || disposed) return;
+    const hits = smallestTests(await documentTestHits(model, rule!, mine.token));
+    if (request !== mine || mine.token.isCancellationRequested) return;
     names = hits.map((hit) => hit.name);
     ranges.set(
       hits.map(({ fullRange }) => ({
@@ -80,7 +88,7 @@ export function createReviewTests(options: {
     options.onChange();
   };
   const isOpen = (name: string): boolean =>
-    options.tests().some((test) => test.name === name && test.open);
+    opening.has(name) || options.tests().some((test) => test.name === name && test.open);
   const toggle = (name: string): void =>
     options.setTests(
       options.tests().map((test) => (test.name === name ? { ...test, open: !test.open } : test)),
@@ -98,7 +106,8 @@ export function createReviewTests(options: {
         void load();
         return;
       }
-      token++;
+      request?.cancel();
+      ready = true;
       names = [];
       ranges.clear();
       options.onChange();
@@ -106,22 +115,23 @@ export function createReviewTests(options: {
   ];
   return {
     ready: () => ready,
-    current: () =>
-      active
-        ? names.flatMap((name, index) => {
-            const range = ranges.getRange(index);
-            return range === null
-              ? []
-              : [
-                  {
-                    name,
-                    start: range.startLineNumber,
-                    end: range.endLineNumber,
-                    open: isOpen(name),
-                  },
-                ];
-          })
-        : [],
+    current: () => {
+      if (!active) return [];
+      const lines = options.pointed();
+      const pointed = new Set<string>();
+      const tests = names.flatMap((name, index) => {
+        const range = ranges.getRange(index);
+        if (range === null) return [];
+        const { startLineNumber: start, endLineNumber: end } = range;
+        if (lines.some((line) => start < line && line <= end)) {
+          pointed.add(name);
+          if (!pointedBefore.has(name)) opening.add(name);
+        }
+        return [{ name, start, end, open: isOpen(name) }];
+      });
+      pointedBefore = pointed;
+      return tests;
+    },
     draw: (collapse) => {
       drawn = collapse;
       const chevron = (line: number, icon: string): monaco.editor.IModelDeltaDecoration => ({
@@ -148,11 +158,15 @@ export function createReviewTests(options: {
       const shown = [...collapse.opened, ...collapse.folded];
       const kept = options.tests();
       if (
+        opening.size > 0 ||
         shown.length !== kept.length ||
         shown.some((test) => !kept.some((held) => held.name === test.name))
       )
         queueMicrotask(() => {
-          if (!disposed) options.setTests(shown.map(({ name }) => ({ name, open: isOpen(name) })));
+          if (disposed) return;
+          const next = shown.map(({ name }) => ({ name, open: isOpen(name) }));
+          opening.clear();
+          options.setTests(next);
         });
     },
     openAt: (line) => {
@@ -181,6 +195,7 @@ export function createReviewTests(options: {
     },
     dispose: () => {
       disposed = true;
+      request?.cancel();
       for (const stop of unsubscribe) stop();
       decorations.clear();
       ranges.clear();

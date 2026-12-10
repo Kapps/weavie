@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { runCommand } from "../harness/actions";
+import type { FakeStep } from "../harness/fake-claude";
 import { expect, test } from "../harness/fixtures";
 import { awaitReviewSet } from "../harness/navigator";
 import { appliedEdit } from "../harness/review";
@@ -32,15 +33,13 @@ const rule = {
   nameSeparator: " > ",
 };
 
-test.use({
-  fakeScript: {
-    steps: [
-      { op: "mcp", tool: "setSetting", args: { key: "test.profile", value: [rule] } },
-      { op: "edit", path: `{{WORKSPACE}}/${testName}`, content: baseline.join("\n") },
-      ...appliedEdit(testName, changed.join("\n")),
-    ],
-  },
-});
+const steps: FakeStep[] = [
+  { op: "mcp", tool: "setSetting", args: { key: "test.profile", value: [rule] } },
+  { op: "edit", path: `{{WORKSPACE}}/${testName}`, content: baseline.join("\n") },
+  ...appliedEdit(testName, changed.join("\n")),
+];
+
+test.use({ fakeScript: { steps } });
 
 // The e2e host runs no TypeScript server, so the page answers document symbols the way tsgo shapes vitest blocks.
 async function provideSymbols(page: Page): Promise<void> {
@@ -140,4 +139,27 @@ test("a changed test shows as its name and counts, and opens by click, by Alt+\\
   await runCommand(page, "Next Change");
   await expect(line(section, "adds8).toBe(false)")).toBeVisible();
   await expect(folds).toHaveCount(1);
+});
+
+test.describe("a hint inside a test", () => {
+  test.use({
+    fakeScript: {
+      steps: [
+        ...steps,
+        {
+          op: "mcp",
+          tool: "addReviewHint",
+          args: { path: testName, line: 34, severity: "bug", text: "Inside multiplies" },
+        },
+      ],
+    },
+  });
+
+  test("opens the test it points into", async ({ page }) => {
+    const section = await openReview(page);
+    const folds = section.locator(".review-test-fold");
+    await expect(line(section, "multiplies34).toBe(false)")).toBeVisible();
+    await expect(folds).toHaveCount(1);
+    await expect(line(section, "adds8).toBe(false)")).toHaveCount(0);
+  });
 });

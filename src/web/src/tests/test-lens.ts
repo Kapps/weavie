@@ -4,6 +4,7 @@
 // tooltip, so each lens title carries its command's keybinding (read live from the catalog via formatKey).
 
 import * as monaco from "monaco-editor";
+import { CancellationToken } from "vscode-jsonrpc";
 import { formatKey } from "../commands/keybindings";
 import { findCommand } from "../commands/registry";
 import { CommandIds, type CommandResult } from "../commands/types";
@@ -47,7 +48,7 @@ export function installTestLenses(): void {
         // uriHostPath, never fsPath: this path is dispatched to Core to compose a shell command, so it must be
         // host-native — a Windows client's fsPath backslashes a POSIX host's path and no test rule would match.
         const file = sessionUriHostPath(model.uri);
-        const hits = await documentTestHits(model, rule);
+        const hits = await documentTestHits(model, rule, CancellationToken.None);
         const lenses: monaco.languages.CodeLens[] = [];
         if (hits.length > 0 && rule.runFile !== undefined) {
           lenses.push({
@@ -95,7 +96,7 @@ export async function runTestAtCursor(
   if (rule === undefined) {
     return false;
   }
-  const hits = await documentTestHits(model, rule);
+  const hits = await documentTestHits(model, rule, CancellationToken.None);
   const target = testRunTargetAt(hits, position, rule.runFile);
   if (target === undefined) {
     notify(

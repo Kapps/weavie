@@ -59,6 +59,8 @@ export function createReviewEditor(options: {
   revealContext: (span: LineSpan) => void;
   tests: () => readonly ReviewTest[];
   setTests: (tests: readonly ReviewTest[]) => void;
+  /** The lines a review hint or comment points at in this file. */
+  pointed: () => readonly number[];
   onHeight: (height: number) => void;
   onPainted: () => void;
   onCursor: (line: number) => void;
@@ -119,6 +121,7 @@ export function createReviewEditor(options: {
     rule: ruleForModel(model),
     tests: options.tests,
     setTests: options.setTests,
+    pointed: options.pointed,
     onChange: () => refreshContext(),
   });
   const { widgets } = view;
@@ -175,7 +178,12 @@ export function createReviewEditor(options: {
     else publish();
   };
   const applyContext = (): void => {
-    if (markers === undefined || !tests.ready()) return;
+    if (markers === undefined) return;
+    // The first layout waits for the test blocks, so a test file never paints expanded.
+    if (!tests.ready()) {
+      loading.textContent = "Finding tests…";
+      return;
+    }
     const collapse = collapseReview(
       markers,
       model.getLineCount(),

@@ -187,6 +187,6 @@ public sealed class HostCoreAgentRoleTests {
 		Assert.Equal("Pass 'role' or 'model', not both.", both.Error);
 		Assert.DoesNotContain("nope", host.SessionLabels);
 		Assert.Equal(["GPT Test", "GPT Next", "GPT Gone"], listing.GetProperty("models").EnumerateArray().Select(model => model.GetProperty("id").GetString()));
-		Assert.Equal("GPT Test", listing.GetProperty("opening").GetString());
+		Assert.Equal(("GPT Test", JsonValueKind.Null), (listing.GetProperty("opening").GetString(), listing.GetProperty("error").ValueKind));
 	}
 }

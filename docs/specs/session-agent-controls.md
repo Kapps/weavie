@@ -97,9 +97,9 @@ opens on, which the field names. A start sends `role` or `model`, never both.
 
 ## Code map
 
-- Core: `Agents/AgentControlRules.cs`, `Agents/AgentControlDefaults.cs`, `Agents/AgentRoleCatalog.cs`,
+- Core: `Agents/AgentControlRules.cs`, `Agents/AgentControlDefaults.cs`, `Agents/AgentRoleCatalog.cs`, `Agents/AgentSeed.cs`,
   `Agents/IAgentSessionControls.cs`, `Sessions/SessionAgentControls.cs`.
 - ACP: `AcpConversation.Controls.cs`, `AcpConversationPort.cs` (`PrimaryPort`).
 - Host: `HostSession.AgentRoles.cs`, `Agents/AgentControlsProtocol.cs`, `HostCore.WorkflowStart.cs`.
 - Web: `agent/agent-roles.ts`, `agent/AgentRoleMenu.tsx`, `agent/AgentStatusLine.tsx`, `chrome/ChangeMark.tsx`,
-  `mobile/NewSessionRoleField.tsx`.
+  `mobile/NewSessionModelField.tsx`, `mobile/new-session-start.ts`, `mobile/NewSessionRolesCard.tsx`.

@@ -22,7 +22,7 @@ public sealed class AgentControlDefaults(AcpControlStore saved, WorkflowRoleStor
 		ArgumentNullException.ThrowIfNull(seed);
 		return seed.Model is { } model
 			? new(new Dictionary<string, string>(saved.Resolve(providerId), StringComparer.Ordinal), model)
-			: Resolve(providerId, seed.Role ?? DefaultRole(providerId));
+			: Resolve(providerId, seed.Role);
 	}
 
 	/// <summary>What a <paramref name="providerId"/> conversation starts on under <paramref name="role"/>; a role that runs elsewhere adds nothing.</summary>

@@ -15,13 +15,13 @@ export interface NewSessionRolesView {
 }
 
 /**
- * The roles the shown workflow asks for, as a card like a BTW's: collapsed it shows only the roles that need a model,
- * so a workflow whose roles are all set is one line; opened it shows every role to change.
+ * The roles the shown workflow asks for, as a card like a BTW's: collapsed it shows only the roles a start saves (those
+ * that need a model, and those changed), so a workflow whose roles are all set is one line; opened it shows every role.
  */
 export function NewSessionRolesCard(props: { view: NewSessionRolesView }): JSX.Element {
   const [collapsed, setCollapsed] = createSignal(true);
   const rows = (): readonly RoleRow[] => props.view.state().rows;
-  const needing = () => rows().filter((row) => row.summary === null);
+  const needing = () => rows().filter((row) => row.saves);
   const shown = () => (collapsed() ? needing() : rows());
   return (
     <Show when={rows().length > 0}>

@@ -455,7 +455,8 @@ test("the Model field offers the provider's roles and models, reads as the sessi
         ],
         default: "builder",
         models: [option("fable", "Fable 5.2", null), option("opus", "Opus 5.5", null)],
-        opening: "Opus 5.5",
+        opening: "opus",
+        error: null,
       }),
     );
     await page.setViewportSize({ width: 1200, height: 800 });

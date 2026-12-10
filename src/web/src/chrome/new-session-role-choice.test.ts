@@ -278,7 +278,10 @@ describe("NewSessionRoleChoice", () => {
     await flush();
     expect(labels(row("reviewer")?.axes)).toEqual(["Agent: Codex", "Model: Astra", "Effort: High"]);
     expect(Object.keys(choice.capture())).toEqual(["builder"]);
+    expect(row("reviewer")?.saves).toBe(false);
+    // An option change keeps the summary, but the start saves it, so the collapsed card keeps showing the row.
     choice.pick("reviewer", "reasoning", "low");
+    expect(row("reviewer")).toMatchObject({ saves: true, summary: "Astra" });
     expect(choice.capture().reviewer).toEqual({
       provider: "codex",
       model: "astra",

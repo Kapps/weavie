@@ -132,8 +132,8 @@ public sealed partial class HostCore {
 	private async Task<SessionRolesReply> SessionRolesAsync(SessionRolesRequest request, CancellationToken ct) {
 		var info = RequireProvider(request.ProviderId);
 		// A terminal agent chooses its model in its own terminal, so a role can't apply to it.
-		if (!info.Capabilities.HasFlag(AgentProviderCapabilities.StructuredPane)) return new([], null, [], null);
-		var entry = await _agentModels.SettledAsync(info.Id, ct).ConfigureAwait(false);
+		if (!info.Capabilities.HasFlag(AgentProviderCapabilities.StructuredPane)) return new([], null, [], null, null);
+		var entry = await _agentModels.ProbedAsync(info.Id, ct).ConfigureAwait(false);
 		var models = entry is { Status: AgentModelStatus.Ready } ? entry.Models : [];
 		IReadOnlyList<AgentControlAxis> axes = models.Count > 0
 			? [new AgentControlAxis { Id = "model", Label = "Model", Category = "model", Kind = "select", Value = "", ValueLabel = "", Options = models }]
@@ -144,7 +144,8 @@ public sealed partial class HostCore {
 			AgentRoleCatalog.For(info.Id, _workflowRoles, axes, id => _agentProviders.FindInfo(id)?.Name ?? id),
 			_agentDefaults.Role(info.Id, role) is null ? null : role,
 			models,
-			opening is null ? null : models.FirstOrDefault(option => option.Id == opening)?.Label ?? opening);
+			opening,
+			entry is { Status: AgentModelStatus.Failed } ? $"Couldn't list {info.Name}'s models: {entry.Error}" : null);
 	}
 
 	private async Task<RoleSuggestionResult> SuggestRoleAsync(RoleSuggestionRequest request, CancellationToken ct) {
@@ -190,10 +191,11 @@ public sealed partial class HostCore {
 	internal sealed record SessionRolesRequest(string ProviderId);
 
 	/// <summary>
-	/// A provider's roles and which of them new sessions start on, its models, and the model a start on no role runs,
-	/// in the agent's words; null while unknown.
+	/// A provider's roles and which of them new sessions start on, its models, the id of the model a start on no role
+	/// runs (null when the agent never said), and why its models couldn't be listed.
 	/// </summary>
-	internal sealed record SessionRolesReply(IReadOnlyList<AgentRoleEntry> Roles, string? Default, IReadOnlyList<AgentControlOption> Models, string? Opening);
+	internal sealed record SessionRolesReply(
+		IReadOnlyList<AgentRoleEntry> Roles, string? Default, IReadOnlyList<AgentControlOption> Models, string? Opening, string? Error);
 
 	internal sealed record RoleSuggestionRequest(string? SourceId, string? Repo, string ProviderId, string Workflow, string Role);
 

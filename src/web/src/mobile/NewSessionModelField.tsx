@@ -53,12 +53,12 @@ export function NewSessionModelField(props: {
             label="Model"
             icon={<Cpu />}
             value={sessionStartLabel(available(), props.start)}
-            selected={sessionStartId(props.start, available())}
+            selected={sessionStartId(available(), props.start)}
             options={sessionStartOptions(available())}
             action={null}
             busy={null}
             disabled={false}
-            problem={null}
+            problem={available().error}
             open={props.active}
             onFocus={() => {}}
             onBlur={() => {}}

@@ -82,12 +82,22 @@ public sealed class AgentModelCatalog : IDisposable {
 	/// <paramref name="providerId"/>'s snapshot once it isn't probing, or <c>null</c> when it isn't consultable. A probe
 	/// has no deadline, so this waits as long as a hung probe stays visibly probing.
 	/// </summary>
-	public async Task<AgentModelEntry?> SettledAsync(string providerId, CancellationToken ct) {
+	public Task<AgentModelEntry?> SettledAsync(string providerId, CancellationToken ct) =>
+		WhenAsync(providerId, slot => slot.Entry.Status != AgentModelStatus.Probing, ct);
+
+	/// <summary>
+	/// <paramref name="providerId"/>'s snapshot once its probe has finished, so <see cref="AgentModelEntry.Opening"/> is
+	/// what it saw even when a live session's models landed first; <c>null</c> when it isn't consultable.
+	/// </summary>
+	public Task<AgentModelEntry?> ProbedAsync(string providerId, CancellationToken ct) =>
+		WhenAsync(providerId, slot => slot.Probe is null, ct);
+
+	private async Task<AgentModelEntry?> WhenAsync(string providerId, Func<Slot, bool> ready, CancellationToken ct) {
 		while (true) {
 			Task changed;
 			lock (_gate) {
-				var entry = _slots.TryGetValue(providerId, out var slot) ? slot.Entry : null;
-				if (entry is not { Status: AgentModelStatus.Probing }) return entry;
+				if (!_slots.TryGetValue(providerId, out var slot)) return null;
+				if (ready(slot)) return slot.Entry;
 				changed = _changed.Task;
 			}
 			await changed.WaitAsync(ct).ConfigureAwait(false);
@@ -151,11 +161,11 @@ public sealed class AgentModelCatalog : IDisposable {
 			// A newer observation or a refresh supersedes this probe's result.
 			if (entry is not null && slot.Version == version && _slots.ContainsValue(slot)) {
 				slot.Entry = entry;
-				SignalLocked();
 			} else if (opening is not null && _slots.ContainsValue(slot)) {
 				// A newer observation keeps its models, but only a probe sees what a fresh conversation opens on.
 				slot.Entry = slot.Entry with { Opening = opening };
 			}
+			SignalLocked();
 		}
 	}
 

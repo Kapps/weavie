@@ -25,24 +25,11 @@ export interface UsageSummary {
   run: string | null;
   visit: number;
   figures: UsageFigures;
-  contributors: {
-    activity: string;
-    provider: string;
-    model: string | null;
-    count: number;
-    figures: UsageFigures;
-  }[];
 }
 
 interface UsageInspection {
   summary: UsageSummary | null;
   subtotals: { label: string; figures: UsageFigures }[];
-  turns: {
-    number: number;
-    provider: string;
-    model: string | null;
-    figures: UsageFigures;
-  }[];
   timing: {
     visit: { ended: number | null; entry: string };
     periods: { kind: string; start: number; end: number | null }[];
@@ -102,17 +89,20 @@ export function inspectUsage(
   return { detail, status };
 }
 
-export function tokenLabel(figures: UsageFigures | undefined): string {
-  const total = figures?.tokens.totalTokens;
-  if (total == null || !Number.isSafeInteger(total))
-    return figures?.coverage === "pending" ? "Pending" : "Unavailable";
-  return figures?.coverage === "complete"
-    ? formatTokenCount(total)
-    : `At least ${formatTokenCount(total)}`;
+/** A displayed figure; a partial one is the lower bound of what was reported. */
+export interface UsageValue {
+  text: string;
+  partial: boolean;
 }
 
-export function costLabel(figures: UsageFigures | undefined): string {
-  if (!figures?.cost) return "Unavailable";
-  const cost = formatCost(figures.cost);
-  return figures.costCoverage === "complete" ? cost : `At least ${cost}`;
+export function tokenValue(figures: UsageFigures | undefined): UsageValue {
+  const total = figures?.tokens.totalTokens;
+  if (total == null || !Number.isSafeInteger(total))
+    return { text: figures?.coverage === "pending" ? "Pending" : "Unavailable", partial: false };
+  return { text: formatTokenCount(total), partial: figures?.coverage !== "complete" };
+}
+
+export function costValue(figures: UsageFigures | undefined): UsageValue {
+  if (!figures?.cost) return { text: "Unavailable", partial: false };
+  return { text: formatCost(figures.cost), partial: figures.costCoverage !== "complete" };
 }

@@ -1417,10 +1417,28 @@ a:has(> .agent-path-dir) {
   color: color-mix(in srgb, var(--fg) 82%, var(--dim));
 }
 
+/* Every value keeps room on its right for a hanging asterisk, so digits line up with or without one. */
 .agent-usage-tooltip-value {
+  margin-right: 6px;
   color: color-mix(in srgb, var(--fg) 82%, var(--dim));
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* Raised by offset and shrunk by scale, never by vertical-align or font, so it never makes its line taller. */
+.agent-usage-tooltip-mark {
+  display: inline-block;
+  position: relative;
+  top: -1px;
+  width: 6px;
+  vertical-align: baseline;
+  color: var(--dim);
+  transform: scale(0.8);
+  transform-origin: left top;
+}
+
+.agent-usage-tooltip-mark-hang {
+  margin-right: -6px;
 }
 
 .agent-usage-tooltip-value[data-status="warning"] {

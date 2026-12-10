@@ -10,7 +10,7 @@ import {
 import { agentUsage } from "./agent-usage-store";
 import { observeLiveLimits, usageCircle } from "./live-usage-limits";
 import { inspectUsage, usageRevision } from "./model-usage";
-import { spendLabel, UsageDetail, UsageGroup, UsageRow } from "./UsageDetail";
+import { spendValues, UsageDetail, UsageFootnote, UsageGroup, UsageRow } from "./UsageDetail";
 import { createUsagePreview } from "./UsagePreview";
 
 export function AgentUsageIndicator(props: { session: ClientSession | null }): JSX.Element {
@@ -58,7 +58,7 @@ export function AgentUsageIndicator(props: { session: ClientSession | null }): J
         <>
           <UsageDetail
             title="Session usage"
-            summary={inspection.detail()?.summary ?? undefined}
+            figures={inspection.detail()?.summary?.figures}
             status={inspection.detail() ? "" : inspection.status()}
           />
           <Show when={inspection.detail()?.subtotals.length}>
@@ -67,7 +67,7 @@ export function AgentUsageIndicator(props: { session: ClientSession | null }): J
                 {(subtotal) => (
                   <UsageRow
                     title={subtotal.label}
-                    value={spendLabel(subtotal.figures) ?? "Not reported"}
+                    value={spendValues(subtotal.figures) ?? "Not reported"}
                   />
                 )}
               </For>
@@ -100,6 +100,7 @@ export function AgentUsageIndicator(props: { session: ClientSession | null }): J
               </For>
             </UsageGroup>
           </Show>
+          <UsageFootnote figures={inspection.detail()?.summary?.figures} />
         </>
       ))}
     </Show>

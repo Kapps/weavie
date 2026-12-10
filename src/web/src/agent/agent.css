@@ -1423,14 +1423,16 @@ a:has(> .agent-path-dir) {
   white-space: nowrap;
 }
 
-/* Raised by offset, not vertical-align, so an asterisk never makes its line taller. */
+/* Raised by offset and shrunk by scale, never by vertical-align or font, so it never makes its line taller. */
 .agent-usage-tooltip-mark {
   display: inline-block;
   position: relative;
-  top: -4px;
+  top: -2px;
   width: 6px;
   vertical-align: baseline;
   color: var(--dim);
+  transform: scale(0.8);
+  transform-origin: left top;
 }
 
 .agent-usage-tooltip-mark-hang {

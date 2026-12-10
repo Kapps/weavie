@@ -78,12 +78,16 @@ function AgentScrollNavigationButton(props: {
       <Show when={props.newOutput}>
         <span>New output</span>
       </Show>
-      <Show
-        when={props.edge === "start"}
-        fallback={<ArrowDown class="agent-scroll-nav-icon" aria-hidden="true" />}
+      {/* Alone, the arrow centres in the button; beside the label it centres on the text. */}
+      <span
+        class="agent-scroll-nav-icon"
+        classList={{ "ui-icon": props.newOutput }}
+        aria-hidden="true"
       >
-        <ArrowUp class="agent-scroll-nav-icon" aria-hidden="true" />
-      </Show>
+        <Show when={props.edge === "start"} fallback={<ArrowDown />}>
+          <ArrowUp />
+        </Show>
+      </span>
     </button>
   );
 }

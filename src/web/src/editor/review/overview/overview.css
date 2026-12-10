@@ -186,10 +186,10 @@
 
 /* As wide as a file header's collapse toggle, so the two columns line up. */
 .session-overview-chevron {
-  flex: none;
-  align-self: center;
   width: var(--icon-button-size);
-  height: var(--icon-size);
+}
+
+.session-overview-chevron > svg {
   transition: transform 120ms ease;
 }
 
@@ -197,7 +197,7 @@
   padding-left: var(--overview-indent);
 }
 
-.session-overview-heading[aria-expanded="true"] .session-overview-chevron {
+.session-overview-heading[aria-expanded="true"] .session-overview-chevron > svg {
   transform: rotate(90deg);
 }
 

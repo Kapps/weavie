@@ -21,7 +21,7 @@ export function WalkthroughStrip(props: {
           disabled={props.current === 0}
           onClick={() => props.go(props.current - 1)}
         >
-          <ChevronLeft class="ui-icon" />
+          <ChevronLeft />
         </button>
         <button
           type="button"
@@ -30,7 +30,7 @@ export function WalkthroughStrip(props: {
           disabled={props.current >= props.stops.length - 1}
           onClick={() => props.go(props.current + 1)}
         >
-          <ChevronRight class="ui-icon" />
+          <ChevronRight />
         </button>
       </span>
       <For each={props.stops}>

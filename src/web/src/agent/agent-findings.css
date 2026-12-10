@@ -240,10 +240,6 @@
   padding: 0;
 }
 
-.agent-finding .agent-card-meta .ui-icon {
-  align-self: center;
-}
-
 .agent-finding .agent-card-meta > .ui-icon-button:not(:disabled):is(:hover, :focus-visible) {
   color: var(--fg);
 }

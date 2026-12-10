@@ -85,7 +85,6 @@
 .agent-table-sort {
   min-width: 0;
   height: auto;
-  align-self: flex-start;
   padding: 0;
   border: 0;
   background: none;
@@ -170,7 +169,7 @@
 }
 .agent-table-gutter {
   display: flex;
-  align-items: start;
+  align-items: baseline;
   justify-content: space-between;
   padding-block: var(--agent-table-row-padding);
   color: var(--dim);

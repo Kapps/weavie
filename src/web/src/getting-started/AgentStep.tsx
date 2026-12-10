@@ -67,7 +67,9 @@ export function AgentStep(props: { run: SetupRun }): JSX.Element {
       fallback={
         <>
           <button type="button" class="gs-link" onClick={() => setBrowsing(false)}>
-            <ChevronLeft aria-hidden="true" />
+            <span class="ui-icon ui-icon-sm" aria-hidden="true">
+              <ChevronLeft />
+            </span>
             Back to your agents
           </button>
           <div class="gs-registry">
@@ -145,7 +147,9 @@ export function AgentStep(props: { run: SetupRun }): JSX.Element {
       <div class="gs-links">
         <button type="button" class="gs-link" onClick={() => setBrowsing(true)}>
           Browse more agents
-          <ChevronRight aria-hidden="true" />
+          <span class="ui-icon ui-icon-sm" aria-hidden="true">
+            <ChevronRight />
+          </span>
         </button>
         <Show
           when={agentProviders(props.run.machine).some((provider) => provider.warning !== null)}

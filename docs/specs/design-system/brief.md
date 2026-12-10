@@ -83,8 +83,8 @@ its harness) measured:
   keeps a larger landing scale (a hero and a lead role) rather than free sizes.
 - **Heights baked into code** (review section header, diff badge zone, review gap) must still match their CSS
   after migration.
-- **WebKit minimum** (macOS 14 / WebKitGTK 2.42 ≈ Safari 17): no `text-box-trim`, `cap` units or relative
-  colour syntax; `lh`, `color-mix` and `@layer` are available.
+- **WebKit minimum** (macOS 15 / WebKitGTK 2.46 ≈ Safari 18): no `text-box-trim`; `cap` and `lh` units,
+  `round()`, relative colour syntax, `color-mix` and `@layer` are available.
 - **Two-line and wrapping rows**: the icon/shortcut stays on the first line.
 - **Monaco and xterm internals** are untouched.
 

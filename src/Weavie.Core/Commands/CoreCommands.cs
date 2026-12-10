@@ -415,6 +415,9 @@ public static partial class CoreCommands {
 	/// <summary>Shows or re-collapses the current unified-review file's unchanged lines; bound to <c>alt+]</c>.</summary>
 	public const string ReviewToggleContext = "weavie.review.toggleContext";
 
+	/// <summary>Opens every test of the current unified-review file, or collapses them all; bound to <c>alt+\</c>.</summary>
+	public const string ReviewToggleTests = "weavie.review.toggleTests";
+
 	/// <summary>Walks to the next changed file in the review set; bound to <c>ctrl+$mod+Right</c>.</summary>
 	public const string ReviewNextFile = "weavie.review.nextFile";
 
@@ -2207,6 +2210,18 @@ public static partial class CoreCommands {
 			Aliases = ["show full file", "expand diff", "expand context", "show unchanged lines", "collapse context"],
 			ArgsSchemaJson = "{\"path\":{\"type\":\"string\",\"description\":\"Review file to expand; omit for the current file\"}}",
 			DefaultKeybindings = [new CommandKeybinding { Key = "alt+]" }],
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = ReviewToggleTests,
+			Title = "Toggle All Tests (Review)",
+			RunsIn = CommandLocation.Web,
+			Category = "Review",
+			When = "unifiedReviewActive && editorFocused",
+			Description = "Open every collapsed test of the current unified-review test file, or collapse them all when none is collapsed.",
+			Aliases = ["toggle tests", "collapse tests", "expand tests", "fold tests", "show tests"],
+			ArgsSchemaJson = "{\"path\":{\"type\":\"string\",\"description\":\"Review file to toggle; omit for the current file\"}}",
+			DefaultKeybindings = [new CommandKeybinding { Key = "alt+\\" }],
 		});
 
 		registry.Register(new CommandDefinition {

@@ -6,10 +6,10 @@ import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { headline } from "./AgentWorkflowRailSteps";
 import { AgentRowContext } from "./agent-row-context";
 import { liveNow } from "./live-clock";
-import { inspectUsage, tokenLabel } from "./model-usage";
+import { inspectUsage } from "./model-usage";
 import { agentPaneModel } from "./pane-store";
-import { formatElapsed } from "./turn-progress";
-import { UsageDetail, UsageRow } from "./UsageDetail";
+import { formatElapsed, stateDurations } from "./turn-progress";
+import { spendLabel, UsageDetail, UsageGroup, UsageRow } from "./UsageDetail";
 import { createUsagePreview } from "./UsagePreview";
 
 const runStates: Record<AgentWorkflowRunRow["state"], string> = {
@@ -88,15 +88,7 @@ export function AgentStageEntry(props: {
     () => ({ run: visit().run, visit: visit().id }),
   );
   const timing = () => inspection.detail()?.timing;
-  const durations = () => {
-    const times = new Map<string, number>();
-    for (const period of timing()?.periods ?? [])
-      times.set(
-        period.kind,
-        (times.get(period.kind) ?? 0) + Math.max(0, (period.end ?? now()) - period.start),
-      );
-    return [...times.entries()];
-  };
+  const durations = () => stateDurations(timing()?.periods ?? [], now());
   const row = useContext(AgentRowContext);
   const fold = () => props.entry.railFold;
   const heads = () => props.entry.railFrame?.head === props.entry.id;
@@ -252,42 +244,33 @@ export function AgentStageEntry(props: {
       {preview.render(() => (
         <>
           <UsageDetail
-            title={`${name()} · visit ${visit().pass} · usage estimate`}
+            title={name()}
+            note={time() ?? undefined}
             summary={inspection.detail()?.summary ?? undefined}
-            status={inspection.detail() ? undefined : inspection.status()}
+            status={inspection.detail() ? "" : inspection.status()}
           />
           <Show when={(inspection.detail()?.turns.length ?? 0) > 1}>
-            <For each={inspection.detail()?.turns}>
-              {(turn) => (
-                <UsageRow
-                  title={`Turn ${turn.number}`}
-                  value={tokenLabel(turn.figures)}
-                  detail={[
-                    turn.provider,
-                    turn.model,
-                    turn.unscopedReading?.totalTokens != null &&
-                    Number.isSafeInteger(turn.unscopedReading.totalTokens)
-                      ? `Agent reading ${turn.unscopedReading.totalTokens.toLocaleString()} tokens · scope uncertain`
-                      : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                />
-              )}
-            </For>
+            <UsageGroup>
+              <For each={inspection.detail()?.turns}>
+                {(turn) => (
+                  <UsageRow
+                    title={[`Turn ${turn.number}`, turn.model ?? turn.provider].join(" · ")}
+                    value={spendLabel(turn.figures) ?? "Not reported"}
+                  />
+                )}
+              </For>
+            </UsageGroup>
           </Show>
-          <UsageRow
-            title="Elapsed"
-            value={formatElapsed(
-              (timing() ? (timing()!.visit.ended ?? now()) : (visit().endedAtMs ?? now())) -
-                visit().startedAtMs,
-            )}
-            detail={[timing()?.visit.entry, visit().reason].filter(Boolean).join(" · ")}
-          />
-          <For each={durations()}>
-            {([kind, duration]) => <UsageRow title={kind} value={formatElapsed(duration)} />}
-          </For>
-          <UsageRow title="Model time" value="Unavailable" />
+          <Show when={durations().length > 0 || visit().reason}>
+            <UsageGroup>
+              <For each={durations()}>
+                {([kind, duration]) => <UsageRow title={kind} value={formatElapsed(duration)} />}
+              </For>
+              <Show when={visit().reason}>
+                <span class="agent-usage-tooltip-detail">{visit().reason}</span>
+              </Show>
+            </UsageGroup>
+          </Show>
         </>
       ))}
     </article>

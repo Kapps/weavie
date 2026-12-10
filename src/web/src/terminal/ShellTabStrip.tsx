@@ -66,7 +66,9 @@ export function ShellTabStrip(props: {
         title={`New terminal${liveKeyHint(CommandIds.newTerminal)}`}
         onClick={() => props.onNew()}
       >
-        <Plus />
+        <span class="ui-icon">
+          <Plus />
+        </span>
       </button>
       {props.trailing}
     </div>

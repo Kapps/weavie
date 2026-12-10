@@ -10,9 +10,9 @@ public sealed partial class WorkflowRunner {
 		get { lock (_gate) return _execution; }
 	}
 
-	/// <summary>Captures the current visit and round for one tool admission.</summary>
+	/// <summary>Captures the current visit and round for one tool admission; a continuation stage takes none.</summary>
 	public WorkflowStageCall? CaptureStageCall() {
-		lock (_gate) return _execution is { Conversation: null } ? _execution.Capture() : null;
+		lock (_gate) return _execution is { Conversation: null } && _definition!.Stage(_run!.Stage).Continuation is null ? _execution.Capture() : null;
 	}
 
 	internal WorkflowStageCall Capture(WorkflowStageExecution execution) {

@@ -146,6 +146,25 @@ public sealed class WorkflowRolesTests : IDisposable {
 	}
 
 	[Fact]
+	public void AWorkflowAsksForTheRolesOfEveryWorkflowItContinuesIn() {
+		_dir.WriteFile("repository/review.yaml", "id: review\ndescription: d\nstages:\n  - id: r\n    role: reviewer\n    run: { prompt: Review. }\n");
+		_dir.WriteFile("repository/task.yaml",
+			"id: task\ndescription: d\nstages:\n  - id: a\n    role: builder\n    run: { prompt: Build. }\n  - id: h\n    workflow: { id: review }\n");
+		var task = new WorkflowCatalog(_dir.Path, _dir.Combine("personal"), _dir.Combine("repository"))
+			.List().Single(entry => entry.Id == "task").Definition!;
+		Assert.Equal(["builder", "reviewer"], task.Roles);
+
+		_roles.Offer("alpha");
+		_roles.Save("builder", "alpha");
+		Assert.Contains("role \"reviewer\" has no agent for fake-acp sessions",
+			Assert.Throws<WorkflowException>(() => _roles.Resolver().Resolve(task)).Message, StringComparison.Ordinal);
+		Assert.Equal("Stage \"r\" of workflow review runs on role \"reviewer\", but Fake fake-acp offers no model to choose.",
+			WorkflowAgentControls.NoModelChoice(task, "reviewer", _roles.Provider.Info));
+		var terminal = _roles.Provider.Info with { Id = "claude", Name = "Claude Code", Capabilities = AgentProviderCapabilities.Terminal };
+		Assert.StartsWith("Stage \"a\" runs on role \"builder\"", _roles.Resolver(terminal).Read(task).Refusal, StringComparison.Ordinal);
+	}
+
+	[Fact]
 	public void PicksAreSavedOnlyOnceTheirLaunchWasPrepared() {
 		_roles.Offer("alpha", "beta");
 		var picked = _roles.Resolver().Picking(WorkflowRolePick.Read(Json(

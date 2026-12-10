@@ -35,10 +35,9 @@
   border-left: 0;
 }
 
-.control-bar-pick span {
-  --icon-size: var(--icon-size-sm);
+.control-bar-pick > span {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 4px;
   overflow: hidden;
   white-space: nowrap;
@@ -53,7 +52,7 @@
   cursor: default;
 }
 
-.control-bar-pick:is(:disabled, [aria-disabled="true"]) span {
+.control-bar-pick:is(:disabled, [aria-disabled="true"]) > span {
   opacity: 0.5;
 }
 

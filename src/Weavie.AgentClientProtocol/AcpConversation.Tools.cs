@@ -70,11 +70,6 @@ internal sealed partial class AcpConversation {
 	}
 
 	private void ObserveToolUsage(AcpToolState tool) {
-		if (!tool.ExposureRecorded && tool.Status is "in_progress" or "completed" or "failed") {
-			tool.ExposureRecorded = true;
-			_turnUsage.Account.Record(new(Guid.NewGuid().ToString("N"), _turnUsage.Owner, "Tool execution",
-				new(Definition.Id, null, "", false), "opaque", null));
-		}
 		if (tool.UsageSpan is null && tool.Status == "in_progress") {
 			tool.Account = _turnUsage;
 			tool.UsageSpan = new(Guid.NewGuid().ToString("N"), tool.Account.Owner, "Tools active", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), null);
@@ -247,7 +242,6 @@ internal sealed partial class AcpConversation {
 		public bool Backgrounded { get; set; }
 		public bool Subagent { get; set; }
 		public bool Shown { get; set; }
-		public bool ExposureRecorded { get; set; }
 		public IReadOnlyList<AgentPaneLocation>? Locations { get; set; }
 		public Dictionary<string, AgentEditLocation>? TrackedEdits { get; set; }
 		public IReadOnlyList<AgentPaneDiff>? Diffs { get; set; }

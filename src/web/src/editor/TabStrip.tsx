@@ -56,6 +56,25 @@ const cardKindNames = new Map<TabKind, string>([
   ["walkthrough", "Walkthrough"],
 ]);
 
+const kindIcons = new Map<TabKind, () => JSX.Element>([
+  ["web", () => <Globe />],
+  ["subagent", () => <Bot />],
+  ["aside", () => <MessageSquare />],
+  ["dashboard", () => <ChartLine />],
+  ["block", () => <ChartLine />],
+  ["walkthrough", () => <BookOpen />],
+  ["task", () => <Activity />],
+  ["script", () => <Timer />],
+  ["plan", () => <FileText />],
+]);
+
+// A tab's icon: none for a file, or for a source the host has not named.
+function tabIcon(view: TabView, session: ClientSession | null): JSX.Element | null {
+  return view.kind === "source"
+    ? sourceTabIcon(session, view.path)
+    : (kindIcons.get(view.kind ?? "file")?.() ?? null);
+}
+
 // A web tab shows its URL host; source/plan tabs show their document title; file tabs show their basename.
 function tabLabel(view: TabView, session: ClientSession | null): string {
   if (view.kind === "review") return "Review Changes";
@@ -230,7 +249,9 @@ export function TabStrip(props: {
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => nudge(-1)}
           >
-            <ChevronLeft />
+            <span class="ui-icon">
+              <ChevronLeft />
+            </span>
           </button>
         </Show>
         <div
@@ -273,32 +294,8 @@ export function TabStrip(props: {
                   }}
                   onContextMenu={(event) => openMenu(event, view)}
                 >
-                  <Show when={view.kind === "web"}>
-                    <Globe class="editor-tab-icon" />
-                  </Show>
-                  <Show when={view.kind === "source"}>
-                    {sourceTabIcon(props.session(), view.path)}
-                  </Show>
-                  <Show when={view.kind === "subagent"}>
-                    <Bot class="editor-tab-icon" />
-                  </Show>
-                  <Show when={view.kind === "aside"}>
-                    <MessageSquare class="editor-tab-icon" />
-                  </Show>
-                  <Show when={view.kind === "dashboard" || view.kind === "block"}>
-                    <ChartLine class="editor-tab-icon" />
-                  </Show>
-                  <Show when={view.kind === "walkthrough"}>
-                    <BookOpen class="editor-tab-icon" />
-                  </Show>
-                  <Show when={view.kind === "task"}>
-                    <Activity class="editor-tab-icon" />
-                  </Show>
-                  <Show when={view.kind === "script"}>
-                    <Timer class="editor-tab-icon" />
-                  </Show>
-                  <Show when={view.kind === "plan"}>
-                    <FileText class="editor-tab-icon" />
+                  <Show when={tabIcon(view, props.session())}>
+                    {(icon) => <span class="ui-icon ui-icon-sm editor-tab-icon">{icon()}</span>}
                   </Show>
                   <span class="editor-tab-label pane-tab-label">
                     {tabLabel(view, props.session())}
@@ -339,7 +336,9 @@ export function TabStrip(props: {
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => nudge(1)}
           >
-            <ChevronRight />
+            <span class="ui-icon">
+              <ChevronRight />
+            </span>
           </button>
         </Show>
         {/* Source/Preview toggle: shown only for previewable files. Routes through the command so button /
@@ -353,7 +352,7 @@ export function TabStrip(props: {
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => dispatchCommand(CommandIds.toggleEditorPreview)}
           >
-            {previewing() ? <Code /> : <Eye />}
+            <span class="ui-icon">{previewing() ? <Code /> : <Eye />}</span>
           </button>
         </Show>
         {props.trailing}

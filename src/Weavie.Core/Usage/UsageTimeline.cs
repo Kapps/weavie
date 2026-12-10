@@ -31,7 +31,7 @@ internal static class UsageTimeline {
 		long? previous = null;
 		string Category() {
 			string[] categories = [.. active.Where(p => p.Value > 0 && p.Key != "working").Select(p => p.Key).Order()];
-			if (categories.Length == 0) return active.GetValueOrDefault("working") > 0 ? "Working · activity unclassified" : "Unclassified";
+			if (categories.Length == 0) return active.GetValueOrDefault("working") > 0 ? "Working" : "Unclassified";
 			return string.Join(" + ", categories);
 		}
 		foreach (var (time, changes) in events) {

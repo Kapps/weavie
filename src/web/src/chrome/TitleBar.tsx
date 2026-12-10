@@ -40,7 +40,7 @@ export function TitleBar(props: {
       <div class="tb-left" data-caption>
         <WindowControls actions={props.chrome.controls.start} maximized={props.maximized} />
         <Show when={props.chrome.menus}>
-          <span class="tb-icon" aria-hidden="true" data-caption>
+          <span class="tb-icon ui-icon" aria-hidden="true" data-caption>
             <WeavieIcon />
           </span>
           <Menu />

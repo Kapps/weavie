@@ -7,8 +7,7 @@
     <AssemblyName>Weavie</AssemblyName>
     <ApplicationDisplayVersion>$(PublicVersion)</ApplicationDisplayVersion>
     <ApplicationVersion>$(BuildNumber)</ApplicationVersion>
-    <!-- This machine is macOS 26; floor at 14.0 so modern (non-deprecated) AppKit APIs
-         pass the CA1422 obsolete-API gate. -->
+    <!-- The floor lets modern (non-deprecated) AppKit APIs pass the CA1422 obsolete-API gate. -->
     <SupportedOSPlatformVersion>$(WeavieMacOSMinimumVersion)</SupportedOSPlatformVersion>
     <!-- LibraryImport (objc_msgSend SPI for the WebKit refresh-rate feature flag) needs unsafe. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

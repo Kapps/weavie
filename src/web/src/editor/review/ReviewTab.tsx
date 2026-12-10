@@ -32,6 +32,7 @@ export default function ReviewTab(props: {
       onFileCollapsed={controller.review.setFileCollapsed}
       onSectionCollapsed={controller.review.setSectionCollapsed}
       onRevealContext={controller.review.revealFileContext}
+      onSetTests={controller.review.setFileTests}
       onScrolled={controller.review.noteScroll}
       onShowChapter={controller.review.showChapter}
       onKeepChapter={controller.review.keepChapter}

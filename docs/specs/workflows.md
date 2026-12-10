@@ -8,15 +8,17 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
 
 - **Definitions** — YAML from all three scopes (parsed with YamlDotNet's low-level parser, AOT-safe), one field table
   that drives both the JSON Schema and positioned diagnostics, `listWorkflows` / `getWorkflowSchema` /
-  `validateWorkflow` / `forkWorkflow`, and the `author-workflow` prompt. Built-ins: `basic-task`, `spec-driven`. A workflow's `id`
+  `validateWorkflow` / `forkWorkflow`, and the `author-workflow` prompt. Built-ins: `basic-task`, `spec-driven`, `watch-pr`. A workflow's `id`
   equals its file name.
 - **Fields** — `inputs`, `agents` (`provider`, `model`, `options`), and stages with `if`, `foreach`, `agent` or
-  `role`, `context`, `outputs`, exactly one of `run` (`prompt` or `skill`, `args`) or `stages`, and `then` (a sibling,
+  `role`, `context`, `outputs`, exactly one of `run` (`prompt` or `skill`, `args`), `stages`, or `workflow` (`id`, `args`), and `then` (a sibling,
   `done`, or a decision with `ask`, `choices`, `limit`, `by`, `confidence`). Every other field is rejected as an unknown
   key.
 - **Nested and repeated stages** — a stage with `stages` runs them in order and finishes with outputs it copies from
   them; `foreach` repeats a stage once per entry of a list, each entry with its own conversations. The run keeps a
   record per level it is inside. See [workflow-nested-stages](workflow-nested-stages/design.md).
+- **Continuation** — a top-level stage with `workflow` ends the run and starts that workflow in the same session; see
+  [Continuation](#continuation) and [workflow-continuation](workflow-continuation/design.md).
 - **Agents and context** — relative to the conversation a stage sits in: `continue` borrows it; `fork` and `fresh` own a separate native ACP conversation,
   which a `fresh` stage keeps for the run and `{ reuse: <stage> }` continues
   ([workflow-context-reuse](workflow-context-reuse/brief.md)).
@@ -44,8 +46,7 @@ The first slice runs a workflow end to end in one session, for terminal Claude a
   decision provider, at Start if not before, and started with the prompt and its images. See
   [new-session-workflow-picker/design.md](new-session-workflow-picker/design.md).
 
-Not built yet: `check`, child runs (`workflow`, `in`, `wait`, milestones), a stage that runs
-in its own session, run history, suggestions, and model overrides on decisions.
+Not built yet: `check`, a stage that runs in its own session, run history, suggestions, and model overrides on decisions.
 
 ## Purpose
 
@@ -61,9 +62,9 @@ iteration, typed outputs, decisions, checks — is held by Weavie. The agent onl
 
 ## Concepts
 
-- **Workflow** — a YAML definition: inputs, milestones, ordered stages.
+- **Workflow** — a YAML definition: inputs and ordered stages.
 - **Run** — one execution of a workflow, owned by a session and persisted with it. A session hosts many runs over its
-  life; at most one run chain (a run plus the `in: here` children it is waiting on) is active at a time.
+  life; at most one is live at a time, and a continuation replaces it with the run it starts.
 - **Stage** — one unit of a run. It does work (`run`) or holds stages (`stages`); `check` and `then` decide what
   happens after.
 - **Decision** — a question with choices, answered by a model or by the user (`by`). `if` and `then` take one;
@@ -162,8 +163,8 @@ never drift. It tells the agent to:
 - Leave `agent` unset unless the user names a model, so a workflow stays portable across providers.
 - Keep checks to confirming state, never redoing work; put long work in `run`.
 - Choose each step's `context` by the rule in [Choosing context](#choosing-context).
-- Put a `by: user` decision where the user wants to sign off, `in: new-session` where each item needs its own branch
-  and PR, and `limit` on every decision that can loop.
+- Put a `by: user` decision where the user wants to sign off and `limit` on every decision that can loop.
+- End on a continuation to share a tail between workflows (as both built-ins end on `watch-pr`) instead of copying its prompt.
 - Ask about observable criteria, one concern per question. A model decision has no tools or conversation history;
   [what it sees](#choosing-context) is its rendered question and referenced file contents, plus, for a `then`, the
   stage's output values and completion summary. Declare typed values and explicitly reference the files it needs.
@@ -185,7 +186,6 @@ snapshot it started with, so editing a file never changes a run in flight. A vis
 id: <kebab-case>                 # unique within its scope
 description: <one line>          # shown in the picker; read by the workflow suggestion
 inputs: { <name>: <type> }       # `?` suffix marks optional; a workflow the composer starts declares none
-milestones: [<name>]             # optional; points a parent can wait for
 agents: { <name>: <agent> }      # optional; `{ provider, model, options }`, all provider-native
 stages: [<stage>]
 summary: true | false | <text>   # optional; the closing summary asked for once the run is done (default true)
@@ -197,7 +197,7 @@ summary: true | false | <text>   # optional; the closing summary asked for once 
 | --- | --- |
 | `id` | unique within the workflow file |
 | `if` | a yes/no decision; on no the stage is skipped and the run moves to the next sibling. Text is shorthand for a question the model answers. |
-| `run` | the work step; a stage has `run` or `stages`, not both |
+| `run` | the work step; a stage has exactly one of `run`, `stages`, or `workflow` |
 | `stages` | stages it holds, run in order; it finishes when their list finishes |
 | `agent` | the name of an entry in the workflow's `agents` that runs the stage's conversation ([workflow-agent-selection.md](workflow-agent-selection.md)) |
 | `role` | a role the user fills per provider, e.g. `planner`; a stage takes `agent` or `role`, not both |
@@ -206,10 +206,7 @@ summary: true | false | <text>   # optional; the closing summary asked for once 
 | `foreach` | one reference to a `list` or `files` value: the stage runs once per entry, in order; `{{<stage>.item}}` and `{{<stage>.index}}` name the entry inside it |
 | `check` | step that must pass when the stage completes (see [Completing a stage](#completing-a-stage)) |
 | `then` | what follows: a sibling, `done` (finishes the list the stage is in), or a decision whose `choices` map each answer to a sibling or `done` |
-| `reaches` | milestone reached when the stage completes |
-| `workflow` + `args` | run another workflow as this stage |
-| `in` | `here` (this session) or `new-session` (Weavie creates a linked session). Required with `workflow`. |
-| `wait` | for `workflow` stages: a child milestone, `done`, or `none` |
+| `workflow` | `{ id, args }`: continue the run in that workflow ([Continuation](#continuation)), `args` giving each of its inputs by name as a template; top-level stages only, with `id` and `if` |
 
 Stages advance in order unless `then` says otherwise; a skipped stage falls through to the next sibling. A stage reads
 its siblings' outputs, everything the stage holding it can read, and the entry of each repeated stage holding it; a
@@ -501,16 +498,29 @@ viewing, the tab waits there and shows when they switch to it. In the session th
 selects the requested tab and focuses the editor, including when another tab is being edited. Without `focus`,
 `openFile` preserves keyboard focus and only adds the tab while the user is typing in the editor.
 
-## Child runs
+## Continuation
 
-A `workflow` stage starts a child run. With `foreach`, Weavie iterates the list itself — the position and per-item
-status live in the parent run, never in a prompt.
+A top-level stage with `workflow` continues the run in another workflow: reaching it, once its `if` says yes, ends the run as done and
+starts that workflow in the same session and conversation. Nothing returns to the run that ended. Design and
+requirements: [workflow-continuation](workflow-continuation/design.md).
 
-- `in: here` runs children sequentially in this session; the parent waits on each.
-- `in: new-session` — Weavie calls the session-creation path directly (branch suggestion included), and the parent
-  holds a handle to the child run. Each child owns its worktree, branch, and PR.
-- `wait` names the child milestone that advances the parent (`pr-ready` lets the next task start while the child keeps
-  addressing feedback), `done`, or `none`.
+```yaml
+- id: watch
+  workflow:
+    id: watch-pr
+    args: { pr: "{{draft-pr.pr}}" }
+```
+
+- **Checked at start** — the catalog checks each continuation against the winning workflow of that id: it exists, is valid,
+  and takes exactly the `args` given, and the chain never loops. A workflow's roles and its need for a prompt include
+  its whole chain's, so a start is refused before the first stage when anything in the chain can't run.
+- **Args** — an arg that is one reference passes that value with its type; any other is rendered text.
+- **Carried over** — the documents folder, the prompt and its images (not sent again), the session's own control
+  values, and any user feedback or stage report still owed.
+- **Ending** — the run that ends asks no closing summary; its last row reads `continued in <workflow>`. The new run
+  is a new block on the rail, and the header and status line follow it.
+- **When it can't start** — the run pauses at the continuation stage with the reason, and Resume tries again. Jump to the
+  stage and a reload mid-continuation continue again; a cancel in between drops it.
 
 ### Run state
 
@@ -522,14 +532,13 @@ Run state is distinct from session status: an idle session is not a finished tas
 | `waiting-on-user` | a stage is open and the agent is idle |
 | `needs-answer` | a decision waits for the user's answer |
 | `watching` | a stage is open and the session is `Waiting` on background work or the run's next turn, or rests on `Watching` with a live armed script |
-| `waiting-on-children` | a `workflow` stage awaits its `wait` condition |
 | `paused` | `workflow.maxStageAttempts` or `failStage` needs the user |
 | `stalled` | the agent process ended with a stage open |
 | `done` / `cancelled` | terminal |
 
 Each run is persisted with its session. A workspace-level **run registry** resolves a run by id and publishes its state
-changes; the parent's `foreach`, the session rail, attention notifications, and the agent (`getRun`, `listRuns`) all
-read it. Milestones reached and `done` raise attention events.
+changes; the session rail, attention notifications, and the agent (`getRun`, `listRuns`) all read it. `done` raises an
+attention event.
 
 ## Commands
 
@@ -601,7 +610,8 @@ through `runPrompt`; "workflow" means only this feature.
 The shipped [basic-task workflow](../../src/Weavie.Workflows/BuiltIn/basic-task.yaml) investigates the request before implementation.
 Any outstanding user decisions, including a requested mockup, go through proposal and user approval in the main conversation.
 With no pending decisions the change starts immediately. The independent reviewer receives the agreed choices and artifact paths.
-After review and any fixes, the workflow opens a draft PR, records a video for visible changes, and watches the checks.
+After review and any fixes, the workflow opens a draft PR, records a video for visible changes, and continues in
+`watch-pr` with the PR.
 The change stage reports its scope, and a small mechanical edit with no change in logic or behaviour skips review, whatever its kind.
 Each review finding carries an id and a status of `open`, `fixed`, `rejected` or `deferred` with a short reason.
 Review and recheck report an `open` text output, the ids of the findings their decision is about or `none`, and the
@@ -614,7 +624,6 @@ reviews the same way.
 id: ship-task
 description: Implement one task, get an independent review, record proof, open a PR, then address its feedback.
 inputs: { task: text, spec: url? }
-milestones: [pr-ready]
 stages:
   - id: implement
     run: { prompt: "Implement: {{inputs.task}}. Spec, if any: {{inputs.spec}}" }
@@ -646,7 +655,6 @@ stages:
     run:
       prompt: "Push and open a draft PR. Embed these videos: {{record.videos}}"
     outputs: { pr: pr }
-    reaches: pr-ready
 
   - id: respond
     run:
@@ -659,23 +667,29 @@ stages:
 ### spec-driven
 
 The shipped text is [`src/Weavie.Workflows/BuiltIn/spec-driven.yaml`](../../src/Weavie.Workflows/BuiltIn/spec-driven.yaml): an interview, then a
-design, requirements and task list approved together in one question, then the same review, draft PR, video and
-watch stages as `basic-task`. The design is one plain-language page that says why; it goes in the repository's specs
+design, requirements and task list approved together in one question, then the same review, draft PR and video stages
+as `basic-task`, and the same continuation to `watch-pr`. The design is one plain-language page that says why; it goes in the repository's specs
 folder if it keeps one and in the run's documents otherwise.
 
 The shipped `spec-driven` repeats one `implement` stage over the approved task list with `foreach`, on this branch.
+
+### watch-pr
+
+The shipped [watch-pr workflow](../../src/Weavie.Workflows/BuiltIn/watch-pr.yaml) takes a pull request as `pr` and
+watches it with the script library's `watch-pr` script, fixing each failing check and bringing each comment to the
+user, until its checks are green. It names no role, so it runs on the session's own model. Both built-ins end on it;
+an agent starts it on an existing pull request with Run Workflow and `inputs: { pr: <url> }`.
 
 ### diagnose
 
 ```yaml
 id: diagnose
-description: Investigate a reported problem, then route it to basic-task or spec-driven by complexity.
-inputs: { report: text }
+description: Investigate a reported problem, then continue in basic-task or spec-driven by complexity.
 stages:
   - id: research
     run:
       prompt: >
-        Investigate "{{inputs.report}}" with whatever observability and chat tools you have (logs,
+        Investigate "{{run.prompt}}" with whatever observability and chat tools you have (logs,
         metrics, Slack threads). Change no code. Report the likely cause, blast radius, and files involved.
     outputs: { findings: text }
     then:
@@ -685,18 +699,13 @@ stages:
         complex: { then: spec, description: It needs a design agreed before coding. }
 
   - id: quick
-    workflow: basic-task
-    args: { task: "{{research.findings}}" }
-    in: here
-    wait: done
-    then: done
+    workflow: { id: basic-task }
 
   - id: spec
-    workflow: spec-driven
-    args: { feature: "Fix: {{research.findings}}" }
-    in: here
-    wait: done
+    workflow: { id: spec-driven }
 ```
+
+Both continuations keep the run's prompt, and the research stays in the conversation they continue.
 
 ## Personal example: Notion spec
 
@@ -710,11 +719,7 @@ inputs: { idea: text }
 stages:
   - id: just-ship
     if: "Is {{inputs.idea}} small enough to ship without a written spec?"
-    workflow: ship-task
-    args: { task: "{{inputs.idea}}" }
-    in: here
-    wait: done
-    then: done
+    workflow: { id: ship-task, args: { task: "{{inputs.idea}}" } }
 
   - id: spec
     run:
@@ -726,13 +731,9 @@ stages:
       by: user
       choices: { approve: build, revise: spec }
 
-  - id: build
-    foreach: spec.tasks
-    workflow: ship-task
-    args: { spec: "{{spec.notionUrl}}", task: "{{item}}" }
-    in: new-session
-    wait: pr-ready
 ```
+
+Shipping each task in its own session needs a stage that starts sessions, which is [deferred](#deferred).
 
 ## Integration tests
 
@@ -741,21 +742,26 @@ Full-stack on `headless` ([integration-testing-strategy.md](integration-testing-
 
 1. **basic-task** — a small mechanical change skips the review, the `pr` output is recorded, and the video stage runs only for a visible change.
 2. **spec-driven** — each `by: user` decision waits for the answer; `revise` with feedback reopens the stage;
-   `foreach … in: here` walks three tasks with per-item progress in the strip.
+   `foreach` walks three tasks with per-item progress in the strip.
 3. **ship-task** — the model sends `review → fix` three times in a row, then the fourth asks the user (`limit: 3`);
-   answering continues to `pr-ready`; the `respond` stage shows `watching` while the agent holds background work.
+   answering continues to the PR; the `respond` stage shows `watching` while the agent holds background work.
 4. **diagnose** — the routing decision picks `quick`; a low-confidence answer puts the question to the user instead of
    advancing.
 5. **status line** (`workflow-status-line.spec.ts`, built) — a fake-ACP session runs a two-stage repository workflow
    whose first stage ends in a `by: user` question; its line moves through `implement · …`,
    `implement · waiting on you`, `implement · needs your answer` under *Needs you*, `ship · waiting on you`, and back to
    idle when the run ends.
+6. **continuation** (`workflow-continuation.spec.ts`, built) — a run that continues in another workflow ends finished on its `continued in` row, and
+   the run it starts follows it on the rail and in the header.
 
 ## Deferred
 
 - Repository trust flag.
 - Workflow-declared event triggers (`on: pr.comment` fed by the PR monitor); an agent arms a script to wait instead.
 - A visual workflow viewer.
+- Embedded child runs, which return to the stage that started them; a continuation covers every current use.
+- `in: new-session` (a stage that starts each run in a session of its own, for one branch and PR per task), and the
+  `wait` and `milestones`/`reaches` a parent would wait on. Possibly never.
 
 Provider agent files (`.claude/agents`, `.codex/agents`) are not supported: they are provider-specific, and a prompt
 can already ask the agent to use one.

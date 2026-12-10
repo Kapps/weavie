@@ -256,7 +256,6 @@ button.editor-review-action:not(:disabled):hover {
 .editor-review-segment {
   --icon-size: var(--icon-size-sm);
   --control-h: calc(var(--control-height) - 2px);
-  align-items: center;
   padding-inline: 6px;
   border: 0;
   border-radius: 0;
@@ -370,13 +369,8 @@ button.editor-review-action:not(:disabled):hover {
   opacity: 0.8;
 }
 
-/* Web-tab icon in the tab strip (a globe before the host label). */
+/* A tab's icon, before its label. */
 .editor-tab-icon {
-  --icon-size: var(--icon-size-sm);
-  flex: 0 0 auto;
-  /* The Notion mark isn't a lucide icon. */
-  width: var(--icon-size);
-  height: var(--icon-size);
   margin-right: 5px;
   color: var(--dim);
 }

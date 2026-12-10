@@ -107,7 +107,8 @@ public sealed partial class WorkflowSuggester(IDecisionService decisions, Workfl
 			return new WorkflowSuggestion.Unchanged();
 		}
 
-		IReadOnlyList<string> prompts = [.. definition.All.Where(stage => (definition.Opener(stage) ?? stage).Role == role)
+		IReadOnlyList<string> prompts = [.. definition.Chain
+			.SelectMany(owner => owner.All.Where(stage => (owner.Opener(stage) ?? stage).Role == role))
 			.Select(stage => stage.Run).OfType<WorkflowWork>()
 			.Select(work => work.Prompt?.Source ?? $"/{work.Skill} {work.Args?.Source}".TrimEnd())];
 		return await AskAsync(decisions, history, Request(worktree, InferenceInvocationOrigin.Automatic,

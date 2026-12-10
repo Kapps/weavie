@@ -6,11 +6,6 @@
   font: inherit;
 }
 
-/* The icon's one-line box gives the tool a baseline; the primitive's top alignment would lift it off centre. */
-.review-tool > .ui-icon {
-  align-self: center;
-}
-
 .review-tool:hover:not(:disabled) {
   background: var(--list-active-bg);
 }

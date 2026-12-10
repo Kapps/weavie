@@ -49,7 +49,7 @@ internal sealed partial class AcpConversation {
 					string? model = InferenceControlAxes.Model(Snapshot.Axes)?.Value;
 					bool fresh = TurnNumber == 1 && _spec.Opening is not ForkFromOpening && _spec.Seed.Continuation.SessionId is null;
 					request = _usagePrompt.SendAsync(_endpoint.Value, prompt.Blocks, _turnUsage,
-						new(Definition.Id, model, threadId, fresh), CancellationToken.None);
+						new(Definition.Id, model), fresh, CancellationToken.None);
 				}
 			}
 			if (request is not null) result = (await request.ConfigureAwait(false)).Response;

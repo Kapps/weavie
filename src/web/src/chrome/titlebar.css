@@ -27,8 +27,6 @@
 
 .tb-icon {
   --icon-size: var(--font-chrome-line);
-  display: flex;
-  align-items: center;
   color: var(--accent);
   padding: 0 6px 0 2px;
 }

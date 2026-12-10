@@ -492,7 +492,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 		var roles = new Weavie.Core.Workflows.WorkflowRoleStore(sessionFileSystem, directory.Combine("workflow-roles.json"));
 		var defaults = new AcpControlStore(sessionFileSystem, directory.Combine("acp-controls.json"));
 		var controls = new TestSessionControls(
-			defaults, roles, new SessionAgentControls(providerId, null, null, TestAgentDefaults.Over(defaults, roles)));
+			defaults, roles, new SessionAgentControls(providerId, null, AgentSeed.Default, TestAgentDefaults.Over(defaults, roles)));
 		if (persistedSessionId is not null) SeedSession(store, providerId, workspace, persistedSessionId, 0);
 		var events = new RecordingAgentEventSink();
 		var controlHold = new TestControlHold();

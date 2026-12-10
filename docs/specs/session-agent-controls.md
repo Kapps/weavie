@@ -90,14 +90,16 @@ control whose two options are the agent's own off and on.
 
 ## The new-session composer
 
-A provider with roles gets a "Model and role" field that reads as the status line will and lists the provider's
-roles (`sessionCreation` / `roles`). Untouched, the session starts on the default role.
+The "Model" field picks what the session starts on and reads as the status line will. It lists the provider's roles
+as presets, then its models (`sessionCreation` / `roles`). A model starts the session on it with no role, over the
+saved defaults; untouched, the session starts on the default role, or with none on the model a fresh conversation
+opens on, which the field names. A start sends `role` or `model`, never both.
 
 ## Code map
 
-- Core: `Agents/AgentControlRules.cs`, `Agents/AgentControlDefaults.cs`, `Agents/AgentRoleCatalog.cs`,
+- Core: `Agents/AgentControlRules.cs`, `Agents/AgentControlDefaults.cs`, `Agents/AgentRoleCatalog.cs`, `Agents/AgentSeed.cs`,
   `Agents/IAgentSessionControls.cs`, `Sessions/SessionAgentControls.cs`.
 - ACP: `AcpConversation.Controls.cs`, `AcpConversationPort.cs` (`PrimaryPort`).
 - Host: `HostSession.AgentRoles.cs`, `Agents/AgentControlsProtocol.cs`, `HostCore.WorkflowStart.cs`.
 - Web: `agent/agent-roles.ts`, `agent/AgentRoleMenu.tsx`, `agent/AgentStatusLine.tsx`, `chrome/ChangeMark.tsx`,
-  `mobile/NewSessionRoleField.tsx`.
+  `mobile/NewSessionModelField.tsx`, `mobile/new-session-start.ts`, `mobile/NewSessionRolesCard.tsx`.

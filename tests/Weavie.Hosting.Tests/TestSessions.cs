@@ -62,7 +62,7 @@ internal static class TestSessions {
 				PreviouslyActive = false,
 				Peers = NoSessionPeers.Instance,
 				Device = TestDevice.Home(settings),
-				AgentControls = new SessionAgentControls(provider.Info.Id, null, null, TestAgentDefaults.At(dir.Path)),
+				AgentControls = new SessionAgentControls(provider.Info.Id, null, AgentSeed.Default, TestAgentDefaults.At(dir.Path)),
 				InputFrozen = () => false,
 				AcceptTerminalInput = (_, accept) => accept(),
 				ShellResized = (_, _) => { },

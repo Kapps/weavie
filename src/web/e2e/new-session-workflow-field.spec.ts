@@ -231,8 +231,9 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
     await expect(workflow).toBeFocused();
     expect(host.received.filter((message) => message.name === "suggestWorkflow")).toHaveLength(1);
 
-    // The roles spec-driven still needs sit under their own heading, and Start waits for each one's model.
-    await expect(inbox.getByText("Roles for spec-driven")).toBeVisible();
+    // The roles spec-driven still needs show in the collapsed Roles card, and Start waits for each one's model.
+    const rolesCard = inbox.getByRole("button", { name: "Expand Roles" });
+    await expect(rolesCard).toBeVisible();
     const planner = inbox.getByRole("group", { name: "planner role" });
     const builder = inbox.getByRole("group", { name: "builder role" });
     const start = inbox.getByRole("button", { name: "Start", exact: true });
@@ -294,8 +295,10 @@ test("the composer suggests a workflow once, lets the keyboard change it, and st
       "ModelAstra",
       "EffortHigh",
     ]);
-    // A filled role is one line until it is opened, and a start leaves it as saved.
+    // A filled role shows only once the card is opened, as one line until it is opened, and a start leaves it as saved.
     const saved = inbox.getByRole("button", { name: "reviewer role Sol · Other" });
+    await expect(saved).toBeHidden();
+    await rolesCard.click();
     await expect(saved).toHaveAttribute("aria-expanded", "false");
     await expect(start).toBeEnabled();
     expect(host.received.filter((message) => message.name === "suggestRole")).toHaveLength(1);
@@ -348,8 +351,11 @@ test("a filled role opens to its agent's pickers and moves to another provider's
     await page.locator(".session-rail-add").click();
     const inbox = page.locator(".session-inbox");
 
-    // Nothing is asked of the agent until the role is opened, from the keyboard like any other field.
+    // A workflow whose roles are all set is one collapsed line; nothing is asked of the agent until a role is
+    // opened, from the keyboard like any other field.
     const saved = inbox.getByRole("button", { name: "reviewer role Sol · Other" });
+    await expect(saved).toBeHidden();
+    await inbox.getByRole("button", { name: "Expand Roles" }).click();
     await expect(saved).toBeVisible();
     expect(asked).toEqual([]);
     await saved.focus();
@@ -420,7 +426,7 @@ test("a start that picks a workflow whose roles need a model is refused and show
     expect(asked.payload).toMatchObject({ prompt: "add a picker", userInitiated: false });
     host.respond(asked, { applies: true, workflow: "spec-driven", error: null });
 
-    await expect(inbox.getByText("Roles for spec-driven")).toBeVisible();
+    await expect(inbox.getByRole("group", { name: "planner role" })).toBeVisible();
     await expect(inbox.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
     expect(host.received.filter((message) => message.name === "invoke")).toHaveLength(0);
   } finally {
@@ -428,7 +434,7 @@ test("a start that picks a workflow whose roles need a model is refused and show
   }
 });
 
-test("a provider with roles offers them, reads as the session will, and starts on the one picked", async ({
+test("the Model field offers the provider's roles and models, reads as the session will, and starts on the one picked", async ({
   page,
 }) => {
   const host = await MockHost.start({ distDir });
@@ -440,7 +446,6 @@ test("a provider with roles offers them, reads as the session will, and starts o
       host.respond(request, {
         roles: [
           { name: "builder", model: "Opus 5.5", summary: "Opus 5.5 · Xhigh", unavailable: null },
-          { name: "cheap", model: "Haiku 5.5", summary: "Haiku 5.5", unavailable: null },
           {
             name: "reviewer",
             model: "gpt-6.2-astra",
@@ -449,6 +454,9 @@ test("a provider with roles offers them, reads as the session will, and starts o
           },
         ],
         default: "builder",
+        models: [option("fable", "Fable 5.2", null), option("opus", "Opus 5.5", null)],
+        opening: "opus",
+        error: null,
       }),
     );
     await page.setViewportSize({ width: 1200, height: 800 });
@@ -458,14 +466,15 @@ test("a provider with roles offers them, reads as the session will, and starts o
     await inbox.getByRole("textbox", { name: "Prompt for a new session" }).fill(DRAFT);
 
     // Untouched it reads the default role, model first, as the session's status line will.
-    const role = inbox.getByRole("button", { name: /^Model and role / });
-    await expect(role).toHaveText("Opus 5.5 (builder)");
-    await role.click();
-    const menu = page.getByRole("listbox", { name: "Model and role" });
+    const model = inbox.getByRole("button", { name: /^Model / });
+    await expect(model).toHaveText("Opus 5.5 (builder)");
+    await model.click();
+    const menu = page.getByRole("listbox", { name: "Model" });
     await expect(menu.getByRole("option")).toHaveText([
       "builderOpus 5.5 · Xhigh",
-      "cheapHaiku 5.5",
       "reviewergpt-6.2-astraRuns on Codex",
+      "Fable 5.2",
+      "Opus 5.5",
     ]);
     await expect(menu.getByRole("option", { name: /builder/ })).toHaveAttribute(
       "aria-selected",
@@ -475,17 +484,40 @@ test("a provider with roles offers them, reads as the session will, and starts o
       "aria-disabled",
       "true",
     );
-    await menu.getByRole("option", { name: /cheap/ }).click();
-    await expect(role).toHaveText("Haiku 5.5 (cheap)");
+    // A bare model starts the session on it with no role.
+    await menu.getByRole("option", { name: "Fable 5.2" }).click();
+    await expect(model).toHaveText("Fable 5.2");
 
     const start = inbox.getByRole("button", { name: "Start", exact: true });
     await expect(start).toBeEnabled();
     const invocation = host.waitForHost("request", "sessions", "invoke");
     await start.click();
-    expect((await invocation).payload).toMatchObject({
-      id: CommandIds.newSession,
-      args: { branch: "bug/webm-reload", prompt: DRAFT, role: "cheap" },
-    });
+    const args = ((await invocation).payload as { args: Record<string, unknown> }).args;
+    expect(args).toMatchObject({ branch: "bug/webm-reload", prompt: DRAFT, model: "fable" });
+    expect(args).not.toHaveProperty("role");
+  } finally {
+    await host.close();
+  }
+});
+
+test("a provider whose models couldn't be listed says why in the Model field", async ({ page }) => {
+  const host = await MockHost.start({ distDir });
+  try {
+    host.onHost("request", "sessionCreation", "roles", (request) =>
+      host.respond(request, {
+        roles: [],
+        default: null,
+        models: [],
+        opening: null,
+        error: "Couldn't list Claude Code's models: signed out",
+      }),
+    );
+    await openSessions(page, host, { ...CATALOG, automaticSuggestions: false });
+    await page.locator(".session-rail-add").click();
+    const inbox = page.locator(".session-inbox");
+
+    await expect(inbox.getByRole("button", { name: /^Model / })).toHaveText("Agent's default");
+    await expect(inbox.getByText("Couldn't list Claude Code's models: signed out")).toBeVisible();
   } finally {
     await host.close();
   }

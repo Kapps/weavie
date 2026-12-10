@@ -59,6 +59,20 @@ public sealed class AgentConsultationTests : IDisposable {
 	}
 
 	[Fact]
+	public async Task AnAnswerAfterTheProbeKnowsWhatAFreshConversationOpensOnEvenWhenALiveSessionLandedFirst() {
+		_models.Start();
+		_models.Observe("codex", [FakeConsultProvider.Models("astra", "gpt")], AgentModelSource.Session);
+		var probed = _models.ProbedAsync("codex", CancellationToken.None);
+
+		Assert.False(probed.IsCompleted);
+		await _codex.CompleteProbe(0, FakeConsultProvider.Models("gpt", "astra"));
+
+		var entry = (await probed)!;
+		Assert.Equal("gpt", entry.Opening);
+		Assert.Equal(["astra", "gpt"], entry.Models.Select(model => model.Id));
+	}
+
+	[Fact]
 	public void ACatalogChangeCancelsInFlightProbesAndDropsRemovedProviders() {
 		_models.Start();
 

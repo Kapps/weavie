@@ -130,6 +130,55 @@ stages:
       surface.locator(".agent-virtual-row", { hasText: "Check it?" }).first(),
     ).toHaveClass(/agent-row-rail-past/);
   });
+
+  test("a long task name in a paused stage's head is cut to one line short of its duration", async ({
+    page,
+    weavie,
+  }) => {
+    const surface = await createAcpSession(page, "workflow-long-task");
+    const item =
+      "Starting on Fable: make the composer's field list the provider's models as well as the saved roles, and let a session start on a bare model";
+    const done = (outputs: unknown) =>
+      JSON.stringify(`mcp:completeStage:${JSON.stringify({ outputs, summary: "Done" })}`);
+    await writeWorkflowSource(
+      sessionWorktrees(weavie.workspace)[0]!,
+      "long",
+      `id: long
+description: One task with a long item.
+stages:
+  - id: list
+    run: { prompt: ${done({ items: [item] })} }
+    outputs: { items: list }
+  - id: propose
+    foreach: "{{list.items}}"
+    run: { prompt: Propose it }
+`,
+    );
+    await workflowTool(surface, "runCommand", {
+      id: "weavie.workflow.run",
+      args: { workflow: "long", inputs: {} },
+    });
+    const stage = stageOf(page, surface, `1 · ${item}`);
+    await expect(stage).toHaveAttribute("data-rail-box", "live");
+    await workflowTool(surface, "failStage", { reason: "no access to the registry" });
+    await expect(stage).toHaveAttribute("data-visit-state", "paused");
+    await expect(stage.locator(".agent-rail-outcome")).toContainText("no access to the registry");
+    const name = stage.locator(".agent-rail-name");
+    const right = (box: { x: number; width: number } | null) => box!.x + box!.width;
+
+    expect((await stage.locator(".agent-rail-box-top").boundingBox())!.height).toBe(
+      (await name.boundingBox())!.height,
+    );
+
+    expect(right(await name.boundingBox())).toBeLessThanOrEqual(
+      (await stage.locator(".agent-stage-duration").boundingBox())!.x,
+    );
+    expect(right(await stage.boundingBox())).toBeLessThanOrEqual(
+      right(await surface.locator(".agent-transcript").boundingBox()),
+    );
+    expect(await name.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+    await expect(name).toHaveAttribute("title", `1 · ${item}`);
+  });
 });
 
 // The first stage completes itself, so no composer call of the harness lands in a stage that folds.

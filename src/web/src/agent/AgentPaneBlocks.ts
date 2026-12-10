@@ -17,6 +17,14 @@ const labels = { chart: "Chart", table: "Table", finding: "Finding", walkthrough
 export const isCard = (entry: AgentTranscriptEntry): boolean =>
   entry.kind === "aside" || entry.kind === "dashboard" || entry.kind === "walkthrough";
 
+/** The reader published by this request, scoped to its own conversation. */
+export const requestedWalkthrough = (
+  entry: AgentTranscriptEntry,
+): AgentTranscriptEntry | undefined =>
+  entry.walkthroughRequest
+    ? entry.asideEntries?.find((row) => row.kind === "walkthrough")
+    : undefined;
+
 /** The card `entry` is, for opening its tab; null for an entry that is not one. */
 export function cardOf(entry: AgentTranscriptEntry): AgentCardRef | null {
   const conversationId = entry.conversationId ?? null;

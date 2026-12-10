@@ -36,6 +36,7 @@ import { liveNow } from "./live-clock";
 import { PlayResults } from "./PlayResults";
 import type { AgentSectionLabel } from "./pane-store";
 import { WalkthroughCard } from "./walkthrough/WalkthroughCard";
+import { WalkthroughRequestCard } from "./walkthrough/WalkthroughRequestCard";
 import { playReply } from "./word-player";
 
 export function TranscriptEntry(props: {
@@ -134,13 +135,14 @@ export function TranscriptEntry(props: {
   }
   if (props.entry.kind === "run") return <AgentRunEntry entry={props.entry} />;
   if (props.entry.kind === "stage")
-    return <AgentStageEntry entry={props.entry} session={props.session} />;
+    return <AgentStageEntry entry={props.entry} session={props.session} pinned={false} />;
   if (props.entry.kind === "workflow") {
     return <AgentWorkflowEntry entry={props.entry} session={props.session} />;
   }
   if (props.entry.kind === "aside") {
+    const Card = props.entry.walkthroughRequest ? WalkthroughRequestCard : AsideEntry;
     return (
-      <AsideEntry
+      <Card
         entry={props.entry}
         expandedDetails={props.expandedDetails}
         onDetailsToggle={props.onDetailsToggle}

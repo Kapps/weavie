@@ -1,0 +1,25 @@
+.height-resize-handle {
+  display: block;
+  width: 100%;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.height-resize-handle::after {
+  content: "";
+  display: block;
+  width: 32px;
+  height: 2px;
+  margin: 0 auto;
+  background: var(--dim);
+}
+
+.height-resize-handle:hover,
+.height-resize-handle:focus-visible {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  outline: none;
+}

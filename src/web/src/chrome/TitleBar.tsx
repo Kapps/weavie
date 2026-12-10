@@ -1,6 +1,7 @@
 import { type JSX, Show } from "solid-js";
 import type { ClientSession } from "../bridge";
 import type { FileIndex } from "../files/file-index";
+import type { FileAnchor } from "../files/reveal";
 import type { SymbolActions } from "../symbols/symbol-match";
 import { onCaptionContextMenu, onCaptionMouseDown } from "./caption-press";
 import { Menu } from "./Menu";
@@ -19,7 +20,7 @@ export function TitleBar(props: {
   index: FileIndex;
   root: string | null;
   currentFile: string | null;
-  onOpenFile: (abs: string, line: number | undefined) => void;
+  onOpenFile: (abs: string, anchor: FileAnchor) => void;
   symbols: (session: ClientSession | null) => SymbolActions;
 }): JSX.Element {
   const shell = window.__WEAVIE_SHELL__;
@@ -39,7 +40,7 @@ export function TitleBar(props: {
       <div class="tb-left" data-caption>
         <WindowControls actions={props.chrome.controls.start} maximized={props.maximized} />
         <Show when={props.chrome.menus}>
-          <span class="tb-icon" aria-hidden="true" data-caption>
+          <span class="tb-icon ui-icon" aria-hidden="true" data-caption>
             <WeavieIcon />
           </span>
           <Menu />

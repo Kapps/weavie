@@ -222,6 +222,7 @@ export interface AgentPaneUpdate {
   blockId?: string | null;
   /** Where a prompt or side conversation was asked from. */
   anchor?: AgentAnchor | null;
+  reviewConceptId?: string | null;
   /** Who sent a submitted prompt, when the user did not type it. */
   origin?: AgentTurnOrigin | null;
   /** The workflow run a `workflow-run` row shows. */
@@ -497,10 +498,45 @@ export type AgentSlashEntry =
       inputName: null;
     } & ({ kind: "providerCommand" } | { kind: "mcpPrompt" }));
 
+/** One saved role as a session lists it. */
+export interface AgentRoleEntry {
+  name: string;
+  /** Its model in the agent's words. */
+  model: string;
+  /** Its model and options in the agent's words. */
+  summary: string;
+  /** Why this session can't take it, or null. */
+  unavailable: string | null;
+}
+
+/** The session's role, and how its controls differ from it. */
+export interface AgentRoles {
+  role: string | null;
+  defaultRole: string | null;
+  /** Whether a control a role sets is no longer the role's value. */
+  edited: boolean;
+  /** The axis ids whose value is not the role's, or not the session's usual mode. */
+  changed: string[];
+  /** The axis id that enters and leaves plan mode, or null. */
+  plan: string | null;
+  /** The axis id of the fast-mode switch, or null. */
+  fast: string | null;
+  /** The axis ids of the on/off controls. */
+  switches: string[];
+  /** The axis ids of the switches that are on. */
+  on: string[];
+  available: AgentRoleEntry[];
+  /** Why a role can't be picked right now, or null. */
+  locked: string | null;
+  /** Why Make Default can't take this session, or null. */
+  noDefault: string | null;
+}
+
 export interface AgentControlState {
   ready: boolean;
   rewindable: boolean;
   axes: AgentControlAxis[];
+  roles: AgentRoles;
   slash: AgentSlashEntry[];
 }
 
@@ -605,6 +641,7 @@ export interface EditorOptionsSpec {
   reviewComments: boolean;
   reviewHints: boolean;
   reviewStepSettled: boolean;
+  reviewCollapseTests: boolean;
   inlineReplies: boolean;
   /** Files past the ones on screen the unified review mounts while it rests. */
   reviewScreensAhead: number;
@@ -684,16 +721,17 @@ export interface ScriptCall {
 
 /** A connector call's tokens, cost (null when the agent reports none) and model. */
 export interface ScriptCallUsage {
-  inputTokens: number;
-  outputTokens: number;
-  cachedReadTokens: number;
-  cachedWriteTokens: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cachedReadTokens: number | null;
+  cachedWriteTokens: number | null;
   cost: { amount: number; currency: string } | null;
   model: string;
 }
 
 /** One kept run; `outcome` is null while it runs. */
 export interface ScriptRun {
+  source: ScriptCapture | null;
   startedAtMs: number;
   endedAtMs: number | null;
   exitCode: number | null;
@@ -706,8 +744,15 @@ export interface ScriptRun {
   wakes: string[];
 }
 
+/** A retained entry-file version, or why it could not be captured. */
+export interface ScriptCapture {
+  version: string | null;
+  error: string | null;
+}
+
 /** The `scripts/detail {id}` response: one script's full record, runs oldest first, and how many runs are kept. */
 export interface ScriptDetail {
+  source: { path: string; armed: ScriptCapture } | null;
   id: string;
   name: string;
   description: string;

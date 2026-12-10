@@ -52,3 +52,28 @@
   padding: 5px 8px;
   color: var(--dim);
 }
+
+.control-menu-rule {
+  margin: 3px 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+/* The label and its value share a line; a description, when there is one, sits under them. */
+.control-menu-option-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.control-menu-option-detail {
+  flex: none;
+}
+
+.control-menu-star {
+  width: 0.8em;
+  height: 0.8em;
+  margin-inline-start: 5px;
+  color: var(--dim);
+  fill: currentcolor;
+  vertical-align: -0.05em;
+}

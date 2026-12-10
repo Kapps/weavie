@@ -223,6 +223,27 @@ describe("walkthroughs", () => {
     blockId: "claims",
   });
 
+  it("keeps a concept on its retry when the stopped conversation receives later output", () => {
+    const marker = (conversationId: string) =>
+      row({
+        type: "side-conversation-started",
+        conversationId,
+        reviewConceptId: "concept",
+        status: "opening",
+      });
+    withLiveModel((model, publish) => {
+      const state = () => model.conceptWalkthroughs.state("concept");
+      publish([
+        marker("first"),
+        row({ conversationId: "first", type: "turn-completed", status: "cancelled" }),
+      ]);
+      expect(state()?.failure).toBe("Walkthrough generation stopped");
+      publish([marker("retry"), { ...walkthrough, conversationId: "retry" }]);
+      publish([row({ type: "side-conversation-closed", conversationId: "first" })]);
+      expect(state()).toMatchObject({ conversationId: "retry", blockId: "claims", failure: null });
+    }, "all");
+  });
+
   it("is a card of its own that collapses by its block", () => {
     withModel(
       [

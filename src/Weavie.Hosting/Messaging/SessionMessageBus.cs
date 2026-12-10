@@ -12,7 +12,7 @@ internal partial class MessageBus : IAsyncDisposable {
 	private readonly Action<WebTransportMessage> _broadcast;
 	private readonly Action<WebPeer, WebTransportMessage> _sendToPeer;
 	private readonly DiagnosticWorker _diagnostics;
-	private readonly IMessageHandlerExecutor _handlerExecutor;
+	private protected readonly IMessageHandlerExecutor _handlerExecutor;
 	private readonly MessageOperationRegistry _operations;
 	private readonly object _lifecycle = new();
 	private readonly Dictionary<(string Feature, string Name), HandlerRegistration> _handlers = [];

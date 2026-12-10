@@ -67,8 +67,8 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		method switch {
 			"initialize" => Initialize(parameters),
 			"authenticate" => await AuthenticateAsync(ct).ConfigureAwait(false),
-			"session/new" => _isolated
-				? OpenIsolated(parameters)
+			"session/new" => _isolated && AcpJson.RequiredArray(parameters, "mcpServers", "session open").GetArrayLength() == 0
+				? OpenIsolated()
 				: await OpenAsync(parameters, NewSessionId(), replay: false, ct).ConfigureAwait(false),
 			"session/load" => await OpenAsync(
 				parameters,
@@ -115,7 +115,8 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		_supportsPlanUpdates = parameters.TryGetProperty("clientCapabilities", out var capabilities)
 			&& capabilities.TryGetProperty("plan", out var plan)
 			&& plan.ValueKind == JsonValueKind.Object;
-		// Weavie's transient helpers (probes, consults, inference) offer no filesystem: they're isolated, not sessions.
+		// Weavie's transient clients offer no filesystem. One that offers no MCP servers either (a probe, a consult, an
+		// inference) is isolated; a headless conversation offers Weavie's and opens a session that later processes continue.
 		_isolated = capabilities.ValueKind == JsonValueKind.Object && !capabilities.TryGetProperty("fs", out _);
 		if (!_supportsPlanUpdates && !_isolated) {
 			throw new AcpAdapterException(-32600, "Fake ACP requires plan document support.", null);
@@ -155,11 +156,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		return response;
 	}
 
-	// An isolated helper session must be offered no MCP servers at all.
-	private JsonObject OpenIsolated(JsonElement parameters) {
-		if (AcpJson.RequiredArray(parameters, "mcpServers", "session open").GetArrayLength() != 0) {
-			throw AcpAdapterException.InvalidParams("An isolated session must not be offered MCP servers.");
-		}
+	private JsonObject OpenIsolated() {
 		_sessionId = "fake-isolated-session";
 		var response = Setup();
 		response["sessionId"] = _sessionId;
@@ -194,6 +191,8 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		if (_fakeMode == "minimal-capabilities") RequireStdioMcp(parameters);
 		else _weavieMcp = RequireMcp(parameters);
 		_sessionId = sessionId;
+		// Which process last opened the session, for a test to watch; session ids repeat across worktrees, so it claims nothing.
+		File.WriteAllText(StatePath(sessionId + ".pid"), Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
 		if (replay) {
 			File.AppendAllText(
 				StatePath("loads.log"),
@@ -440,7 +439,14 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 			text = File.ReadAllText(staged);
 			File.Delete(staged);
 		}
-		text = RespondWhen(text);
+		var rule = TakePromptRule(text);
+		if (rule?["update"] is JsonObject update) Update(update.DeepClone().AsObject());
+		var result = await AnswerPromptAsync(prompt, rule?["with"]?.GetValue<string>() ?? text, ct).ConfigureAwait(false);
+		if (rule?["usage"] is { } usage) result["usage"] = usage.DeepClone();
+		return result;
+	}
+
+	private async Task<JsonNode> AnswerPromptAsync(JsonElement prompt, string text, CancellationToken ct) {
 		// "hold-then:<prompt>" waits for the test's release-hold, then answers <prompt>, so a test can act while it waits.
 		if (text.StartsWith("hold-then:", StringComparison.Ordinal)) {
 			string release = Path.Combine(Environment.CurrentDirectory, "release-hold");
@@ -1518,23 +1524,22 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 	}
 
 	// The user's text: assistant-audience blocks are Weavie's context for the model, not the prompt.
-	// A test lists in respond-when the prompts to answer as others, as [{"contains": text, "with": prompt}]: the first
-	// entry a prompt contains answers it and is used up, so a test can script a conversation it can't type into.
+	// Each respond-when entry can script its matching prompt, send an update, and attach a provider usage receipt.
 	private static readonly Lock RespondWhenGate = new();
 
-	private static string RespondWhen(string text) {
+	private static JsonNode? TakePromptRule(string text) {
 		string rules = Path.Combine(Environment.CurrentDirectory, "respond-when");
 		lock (RespondWhenGate) {
-			if (!File.Exists(rules)) return text;
+			if (!File.Exists(rules)) return null;
 			var entries = JsonNode.Parse(File.ReadAllText(rules))!.AsArray();
 			for (int i = 0; i < entries.Count; i++) {
 				if (!text.Contains(entries[i]!["contains"]!.GetValue<string>(), StringComparison.Ordinal)) continue;
-				string answer = entries[i]!["with"]!.GetValue<string>();
+				var entry = entries[i]!;
 				entries.RemoveAt(i);
 				File.WriteAllText(rules, entries.ToJsonString());
-				return answer;
+				return entry;
 			}
-			return text;
+			return null;
 		}
 	}
 

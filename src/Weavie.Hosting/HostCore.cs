@@ -64,6 +64,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 	private readonly IDecisionService _decisions;
 	private readonly AgentModelCatalog _agentModels;
 	private readonly WorkflowRoleStore _workflowRoles;
+	private readonly AgentControlDefaults _agentDefaults;
 	private readonly AgentConsultation _agentConsultation;
 	private readonly IConnectorCalls _connectors;
 	// App-global remote-agent registry; included in hello and re-pushed on change (the web owns the
@@ -206,6 +207,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_decisions = services.Decisions;
 		_agentModels = services.AgentModels;
 		_workflowRoles = services.WorkflowRoles;
+		_agentDefaults = services.AgentDefaults;
 		_agentConsultation = services.AgentConsultation;
 		_connectors = services.Connectors;
 		_remoteAgents = services.RemoteAgents;
@@ -325,7 +327,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		// One git probe shared by the rail label and the worktree manager (was two redundant is-repo calls).
 		var (git, isRepo) = await ProbeGitAsync().ConfigureAwait(false);
 		LogStartup("Git probe finished");
-		_workspaceSessionLabel = await ResolveWorkspaceSessionLabelAsync(git, isRepo).ConfigureAwait(false);
+		_workspaceSessionLabel = await FolderLabelAsync(git, HomeFolder, isRepo).ConfigureAwait(false);
 		LogStartup("branch resolved");
 
 		// Reconcile checkouts first, then restore per-slot runtime/editor state and the home folder's session.
@@ -368,6 +370,9 @@ public sealed partial class HostCore : IAsyncDisposable {
 	public static string BuildNumber =>
 		typeof(HostCore).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
 		?? throw new InvalidOperationException("Weavie.Hosting has no AssemblyInformationalVersion — the build-stamp target did not run.");
+
+	/// <summary>Connects the initialized native workspace WebView to the device zoom setting on its UI thread.</summary>
+	public void AttachPageZoom(Web.IWebSurface surface) => _windowFeature.AttachPageZoom(surface, _settings, _ui);
 
 	/// <summary>Pushes the native window's current state for title-bar chrome and attention delivery.</summary>
 	public void PushWindowState(bool maximized, bool focused) => _windowFeature.PushState(maximized, focused);

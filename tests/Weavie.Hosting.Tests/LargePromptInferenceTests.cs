@@ -67,7 +67,7 @@ public sealed class LargePromptInferenceTests : IDisposable {
 			Environment = new Dictionary<string, string>(StringComparer.Ordinal),
 		},
 		new AcpSessionStore(_dir.Combine("sessions")),
-		new AcpControlStore(new LocalFileSystem(), _dir.Combine("controls")),
+		TestAgentDefaults.At(_dir.Path),
 		_ => { });
 
 	private ClaudeCliInference Claude() {

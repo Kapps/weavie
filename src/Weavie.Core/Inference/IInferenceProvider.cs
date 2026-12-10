@@ -71,6 +71,9 @@ public abstract record InferenceProviderResult {
 	/// <summary>Provider-reported usage, when available.</summary>
 	public InferenceUsage? Usage { get; init; }
 
+	/// <summary>The number of distinct model requests established by the response.</summary>
+	public long? Requests { get; init; }
+
 	/// <summary>The receipt for this attempt, made through <paramref name="providerId"/> in <paramref name="duration"/>.</summary>
 	public InferenceReceipt Receipt(string providerId, TimeSpan duration) =>
 		new() { ProviderId = providerId, ModelId = ModelId, Duration = duration, RequestId = RequestId, Usage = Usage };

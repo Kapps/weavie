@@ -2,6 +2,7 @@ import {
   type Accessor,
   batch,
   createEffect,
+  createMemo,
   createSignal,
   type JSX,
   on,
@@ -11,7 +12,9 @@ import {
 } from "solid-js";
 import type { ClientSession } from "../../bridge";
 import type { ReviewCopy } from "../editor-host";
+import { samePath } from "../fs-path";
 import type { InlineDiff, ReviewScopeState } from "../inline-diff";
+import { reviewItems } from "../review-items/review-items";
 import type { TabOwner } from "../tab-owner";
 import { createReviewEditor, type ReviewEditor } from "./review-editor";
 import type { ReviewScroll } from "./review-scroll";
@@ -20,6 +23,7 @@ import {
   type LineSpan,
   type ReviewFileDiff,
   type ReviewFileView,
+  type ReviewTest,
 } from "./review-store";
 import type { ReviewSectionRegistry } from "./review-surface";
 
@@ -39,6 +43,7 @@ export function ReviewFileBody(props: {
   ) => void;
   onCursor: (line: number) => void;
   revealContext: (span: LineSpan) => void;
+  setTests: (tests: readonly ReviewTest[]) => void;
   file: Accessor<ReviewFileView>;
   scroller: () => ReviewScroll;
   editorHeight: () => number;
@@ -85,13 +90,35 @@ export function ReviewFileBody(props: {
     const editor = mounted();
     untrack(() => editor?.inline.refreshPresentation());
   });
+  // Which tests the reader opened: the tests on show changing alone moves no line.
+  const openTests = (tests: readonly ReviewTest[]): string =>
+    tests
+      .filter((test) => test.open)
+      .map((test) => test.name)
+      .join("\0");
+  // The lines this file's hints and comments sit on, as one key so an unrelated sequence change moves nothing.
+  const pointed = createMemo(
+    () =>
+      reviewItems
+        .sequence(props.session)
+        .filter((item) => samePath(item.path, props.file().summary().path))
+        .map((item) => item.line),
+    [],
+    { equals: (a, b) => a.length === b.length && a.every((line, index) => line === b[index]) },
+  );
   // A remounted editor applies the context itself; only a change to the same file's context while mounted needs a
   // refresh. While the review reorders, a row can briefly read another file, which is no change to this one.
   createEffect(
     on(
-      () => [props.file(), props.file().context()] as const,
-      ([file, context], previous) => {
-        if (previous !== undefined && previous[0] === file && previous[1] !== context)
+      () => [props.file(), props.file().context(), props.file().tests(), pointed()] as const,
+      ([file, context, tests, lines], previous) => {
+        if (
+          previous !== undefined &&
+          previous[0] === file &&
+          (previous[1] !== context ||
+            openTests(previous[2]) !== openTests(tests) ||
+            previous[3] !== lines)
+        )
           untrack(mounted)?.refreshContext();
       },
     ),
@@ -158,6 +185,9 @@ export function ReviewFileBody(props: {
             configure: (inline, uri, value) => props.configureDiff(inline, uri, value, fail),
             context: props.file().context,
             revealContext: props.revealContext,
+            tests: props.file().tests,
+            setTests: props.setTests,
+            pointed,
             onCursor: props.onCursor,
           });
           setMounted(live);

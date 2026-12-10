@@ -36,7 +36,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 		KeybindingStore keybindings,
 		EditorStore editor,
 		AcpSessionStore sessions,
-		AcpControlStore controlDefaults,
+		TestSessionControls controls,
 		AcpAgentSession session,
 		RecordingConversationOutput output,
 		RecordingAgentEventSink events,
@@ -55,7 +55,9 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 		_keybindings = keybindings;
 		Editor = editor;
 		Sessions = sessions;
-		ControlDefaults = controlDefaults;
+		ControlDefaults = controls.Defaults;
+		Roles = controls.Roles;
+		SessionControls = controls.Session;
 		Session = session;
 		_output = output;
 		Events = events;
@@ -68,12 +70,15 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 	public AcpAgentSession Session { get; }
 	public AcpSessionStore Sessions { get; }
 	public AcpControlStore ControlDefaults { get; }
+	public Weavie.Core.Workflows.WorkflowRoleStore Roles { get; }
+	public SessionAgentControls SessionControls { get; }
 	public ReviewHintStore ReviewHints { get; }
 	public WorkflowRunner Workflow { get; }
 	public ConcurrentQueue<WorkflowKickoff> WorkflowKickoffs { get; }
 	public TestControlHold ControlHold { get; }
 	public EditorStore Editor { get; }
 	public RecordingAgentEventSink Events { get; }
+	public required RecordingModelAccount Usage { get; init; }
 	public string Workspace => _directory.Combine("workspace");
 	public SettingsStore Settings { get; }
 	public string FakeAcpStateDirectory => _directory.Combine("weavie", "fake-acp-state");
@@ -84,6 +89,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 		(_authenticationTerminal as RecordingAuthenticationTerminal)?.Launch;
 
 	public IReadOnlyList<AgentPaneMessage> Messages => _output.History.ToArray();
+	public IReadOnlyList<string> Prefills => _output.Prefills.ToArray();
 	public IReadOnlyList<AgentBlockRecord> PublishedBlocks => _output.Blocks.ToArray();
 
 	/// <summary>A started fixture that allows every permission and has no saved session.</summary>
@@ -447,6 +453,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			new UnusedWorkflowDecider(), new WorkflowFileReader(fileSystem), workflowPort,
 			WeavieWorkflows.Environment(settings, workspace, id => Path.Combine(workspace, "documents", id)));
 		var reviewHints = new ReviewHintStore(fileSystem, workspace, new MemoryReviewPersistence(), providerName, _ => { }, _ => { });
+		var usage = new RecordingModelAccount();
 		var registry = new CapabilityRegistryHost(
 			AgentSessionCredential.Create(),
 			FakeDiffPresenter.AlwaysKeep(),
@@ -454,6 +461,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			"weavie-test",
 			new McpCapabilities {
 				ExposeIdeTools = true,
+				ModelAccount = usage,
 				SettingsWorkspaceRoot = workspace,
 				SettingsTools = new SettingsTools(settings, "test-machine"),
 				Device = TestDevice.Home(settings),
@@ -481,7 +489,10 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			failure.CommandText = "CREATE TRIGGER deny_turn BEFORE UPDATE ON conversations WHEN json_extract(NEW.state, '$.TurnNumber') > 0 BEGIN SELECT RAISE(ABORT, 'persistence failure'); END";
 			failure.ExecuteNonQuery();
 		}
-		var controls = new AcpControlStore(sessionFileSystem, directory.Combine("acp-controls.json"));
+		var roles = new Weavie.Core.Workflows.WorkflowRoleStore(sessionFileSystem, directory.Combine("workflow-roles.json"));
+		var defaults = new AcpControlStore(sessionFileSystem, directory.Combine("acp-controls.json"));
+		var controls = new TestSessionControls(
+			defaults, roles, new SessionAgentControls(providerId, null, AgentSeed.Default, TestAgentDefaults.Over(defaults, roles)));
 		if (persistedSessionId is not null) SeedSession(store, providerId, workspace, persistedSessionId, 0);
 		var events = new RecordingAgentEventSink();
 		var controlHold = new TestControlHold();
@@ -504,6 +515,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 				Editor = editor,
 				Runtime = new HostRuntimeInfo(HostTransport.Local, Managed: false, "test"),
 				ScriptLibrary = new ScriptLibrary(DiskScriptLibraryFiles.Instance, directory.Combine("personal-scripts"), directory.Combine("repository-scripts")),
+				Controls = controls.Session,
 				Events = events,
 				CurrentSessionId = static () => "test-session",
 				AuthenticationTerminal = authenticationTerminal,
@@ -511,7 +523,6 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			},
 			launches(definition),
 			store,
-			controls,
 			events.Logs.Enqueue);
 		return new AcpAgentSessionFixture(
 			directory,
@@ -527,7 +538,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			reviewHints,
 			workflow,
 			workflowPort,
-			controlHold, registry);
+			controlHold, registry) { Usage = usage };
 	}
 
 	internal static void SeedSession(AcpSessionStore store, string provider, string workspace, string sessionId, long turnNumber) =>
@@ -695,6 +706,12 @@ internal sealed class HeldAuthenticationTerminal : IAgentAuthenticationTerminal 
 	}
 
 	public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
+internal sealed class RecordingModelAccount : Weavie.Core.Usage.IModelAccount {
+	public ConcurrentQueue<Weavie.Core.Usage.ModelAttempt> Attempts { get; } = [];
+	public void Record(Weavie.Core.Usage.ModelAttempt attempt) => Attempts.Enqueue(attempt);
+	public void Interval(Weavie.Core.Usage.UsageInterval interval) { }
 }
 
 internal sealed class RecordingAgentEventSink : IAgentEventSink {

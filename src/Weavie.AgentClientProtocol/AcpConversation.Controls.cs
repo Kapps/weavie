@@ -8,7 +8,11 @@ namespace Weavie.AgentClientProtocol;
 internal sealed partial class AcpConversation {
 	private async Task RestoreControlDefaultsAsync() {
 		var held = _binding.ControlHold.Values();
-		var pending = RestoredControls(_port.ControlDefaults());
+		// The port takes the transition gate, which is always taken before this conversation's own, never inside it.
+		var defaults = _port.ControlDefaults();
+		IReadOnlyList<AgentControlAxis> opened;
+		lock (_gate) opened = [.. _controls.Values];
+		var pending = RestoredControls(defaults, opened);
 		while (pending.Count > 0) {
 			AcpControlMutation? mutation = null;
 			AcpControlMutation? stale = null;
@@ -33,7 +37,7 @@ internal sealed partial class AcpConversation {
 			if (stale is not null) {
 				_port.ForgetControl(stale.Axis, stale.Value);
 				EmitFailure(new AcpProtocolException(
-					$"Saved {Definition.Name} control '{stale.Axis}' value '{stale.Value}' is no longer advertised and was forgotten."));
+					$"This session's {Definition.Name} control '{stale.Axis}' value '{stale.Value}' is no longer advertised and was forgotten."));
 				continue;
 			}
 			if (mutation is null) {
@@ -45,11 +49,17 @@ internal sealed partial class AcpConversation {
 			}
 			await DeliverControlMutationAsync(mutation, persist: false).ConfigureAwait(false);
 		}
+		IReadOnlyList<AgentControlAxis> live;
+		lock (_gate) live = [.. _controls.Values];
+		_port.ControlsRestored(opened, live, [.. held.Keys]);
 	}
 
-	// The values an opening restores: the held ones over the saved <paramref name="defaults"/>.
-	internal Dictionary<string, string> RestoredControls(IReadOnlyDictionary<string, string> defaults) {
-		var controls = new Dictionary<string, string>(defaults, StringComparer.Ordinal);
+	/// <summary>The values a workflow stage holds over this conversation's own.</summary>
+	internal IReadOnlyDictionary<string, string> HeldControls => _binding.ControlHold.Values();
+
+	// The values an opening restores on an agent advertising <paramref name="axes"/>: the held ones over <paramref name="defaults"/>.
+	private Dictionary<string, string> RestoredControls(AgentControlTargets defaults, IEnumerable<AgentControlAxis> axes) {
+		var controls = defaults.For(axes);
 		foreach (var (axis, value) in _binding.ControlHold.Values()) controls[axis] = value;
 		return controls;
 	}
@@ -78,16 +88,16 @@ internal sealed partial class AcpConversation {
 		ApplyReportedControls(() => ReplaceConfigOptionsLocked(config));
 	}
 
-	// A mode the agent switches itself, such as on an approved plan, is the user's latest choice to restore.
+	// A mode the agent switches itself, such as on an approved plan, is the session's latest choice to restore.
 	private void ApplyReportedControls(Action updateLocked) {
-		string? mode;
+		IReadOnlyList<AgentControlAxis>? live = null;
 		lock (_gate) {
 			string? before = _controls.GetValueOrDefault("mode")?.Value;
 			updateLocked();
-			mode = _controls.GetValueOrDefault("mode")?.Value;
-			if (_loadingTranscript || mode == before) mode = null;
+			string? mode = _controls.GetValueOrDefault("mode")?.Value;
+			if (!_loadingTranscript && mode is not null && mode != before) live = [.. _controls.Values];
 		}
-		if (mode is not null) _port.RememberControl("mode", mode);
+		if (live is not null) _port.RememberControl("mode", live, [.. _binding.ControlHold.Values().Keys]);
 		RaiseControls();
 	}
 
@@ -149,30 +159,7 @@ internal sealed partial class AcpConversation {
 	// it, because session/set_config_option is what writes it back.
 	private void ReadModesLocked(JsonElement modes) {
 		if (_configOwnsMode) return;
-		string current = RequiredString(modes, "currentModeId", "session mode state");
-		if (!modes.TryGetProperty("availableModes", out var available) || available.ValueKind != JsonValueKind.Array) {
-			throw new AcpProtocolException("The ACP session mode state is missing availableModes.");
-		}
-		var options = available.EnumerateArray().Select(mode => new AgentControlOption {
-			Id = RequiredString(mode, "id", "session mode"),
-			Label = RequiredString(mode, "name", "session mode"),
-			Description = OptionalString(mode, "description"),
-		}).ToArray();
-		if (options.Select(option => option.Id).Distinct(StringComparer.Ordinal).Count() != options.Length) {
-			throw new AcpProtocolException("ACP session modes repeat an id.");
-		}
-		if (options.All(option => option.Id != current)) {
-			throw new AcpProtocolException($"ACP session modes omit currentModeId '{current}'.");
-		}
-		_controls["mode"] = new AgentControlAxis {
-			Id = "mode",
-			Label = "Mode",
-			Category = "mode",
-			Kind = "select",
-			Value = current,
-			ValueLabel = options.FirstOrDefault(option => option.Id == current)?.Label ?? current,
-			Options = options,
-		};
+		_controls["mode"] = AcpConfigurationOptions.LegacyMode(modes);
 	}
 
 	private static AgentControlAxis WithValue(AgentControlAxis control, string value) => control with {

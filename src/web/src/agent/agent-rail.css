@@ -34,10 +34,6 @@ div.agent-rail-head {
   top: var(--node-y);
 }
 
-.agent-rail-stage[data-rail-state="live"] .agent-rail-head::before {
-  height: var(--node-y);
-}
-
 .agent-rail-node {
   position: absolute;
   left: calc(var(--node-x) - 3px);
@@ -59,27 +55,36 @@ div.agent-rail-head {
   border: 1.5px dashed var(--dim);
 }
 
-.agent-rail-stage[data-rail-state="live"] .agent-rail-node {
-  background: var(--busy);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--busy) 25%, transparent);
+/* A group or task list is a label over its steps: a ring, as on the run's own title. */
+.agent-rail-label .agent-rail-node {
+  background: var(--bg);
+  border: 1px solid var(--ok);
 }
 
-.agent-rail-stage[data-visit-state="asking"] .agent-rail-node {
-  background: var(--warn);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 25%, transparent);
+.agent-stage-controls {
+  --rail-time-width: 8ch;
+  display: grid;
 }
 
-.agent-rail-stage[data-visit-state="paused"] .agent-rail-node {
-  background: var(--bad);
-  box-shadow: none;
+.agent-stage-controls > * {
+  grid-area: 1 / 1;
 }
 
-.agent-rail-stage[data-rail-state="live"] .agent-rail-head {
-  background: color-mix(in srgb, var(--busy) 12%, transparent);
+.agent-stage-duration {
+  position: relative;
+  place-self: start end;
+  margin-right: var(--row-pad-x);
+  padding-block: var(--row-pad-y-compact);
+  color: var(--dim);
+  font: var(--font-chrome-badge);
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-rail-box-head + .agent-stage-duration {
+  padding-block: var(--row-pad-y);
 }
 
 .agent-rail-stage .agent-rail-head {
-  --rail-time-width: 8ch;
   display: grid;
   grid-template-columns: var(--icon-size-sm) clamp(90px, 15cqi, 126px) minmax(0, 1fr) fit-content(
       34%
@@ -121,16 +126,6 @@ div.agent-rail-head {
   color: var(--dim);
 }
 
-.agent-rail-stage[data-rail-state="opened"]
-  :is(.agent-rail-name, .agent-rail-outcome, .agent-rail-mark) {
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
-.agent-rail-stage[data-rail-state="live"] .agent-rail-outcome {
-  color: var(--busy);
-}
-
 .agent-rail-stage[data-visit-state="paused"] .agent-rail-outcome {
   color: var(--bad);
 }
@@ -164,16 +159,130 @@ button.agent-rail-head:hover {
   background: color-mix(in srgb, var(--fg) 7%, transparent);
 }
 
-.agent-rail-stage[data-rail-state="opened"] .agent-disclosure-icon > svg {
+.agent-rail-stage[data-rail-state="opened"] .agent-rail-head > .agent-disclosure-icon > svg {
   transform: rotate(90deg);
 }
 
-/* An opened folded stage's rows sit on a grey panel, the gap between two of them included. */
-.agent-row-rail-panel {
-  --rail-panel: color-mix(in srgb, var(--fg) 5%, var(--bg));
-  background: var(--rail-panel);
+/* A stage that shows its rows heads a frame around them, in the colour of where it stands. */
+/* A finished stage takes the rail's done green, not the accent the current turn's rows use. */
+.agent-row-rail-past {
+  --rail-tone: var(--ok);
+  --rail-bar: 2px;
 }
 
-.agent-row-rail-panel + .agent-row-rail-panel {
-  box-shadow: 0 -12px 0 var(--rail-panel);
+.agent-row-rail-live {
+  --rail-tone: var(--busy);
+}
+
+.agent-row-rail-asking {
+  --rail-tone: var(--warn);
+}
+
+.agent-row-rail-paused {
+  --rail-tone: var(--bad);
+}
+
+.agent-row-rail-frame {
+  position: relative;
+}
+
+.agent-row-rail-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-inline: 1px solid var(--rail-tone);
+  border-left-width: var(--rail-bar, 1px);
+  pointer-events: none;
+}
+
+/* The frame closes under its last row: the next row is another stage's, or no stage's. */
+.agent-row-rail-frame:not(:has(+ .agent-row-rail-frame:not(.agent-row-rail-frame-head)))::after {
+  border-bottom: 1px solid var(--rail-tone);
+}
+
+/* The frame's top edge is its head's, under the space every row keeps above itself. */
+.agent-row-rail-frame-head::after {
+  top: 5px;
+  border-top: 1px solid var(--rail-tone);
+}
+
+.agent-rail-box-head {
+  display: grid;
+  gap: 2px;
+  align-items: start;
+  width: 100%;
+  background: color-mix(in srgb, var(--rail-tone) 12%, var(--bg));
+  text-align: left;
+}
+
+div.agent-rail-box-head {
+  cursor: default;
+}
+
+/* The head is one column: its label line, then its outcome; neither takes a column of the folded row's grid. */
+.agent-rail-box-head > * {
+  grid-area: auto;
+  min-width: 0;
+}
+
+.agent-rail-box-top {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.agent-stage-controls:has(.agent-stage-duration) .agent-rail-box-top {
+  padding-right: var(--rail-time-width);
+}
+
+.agent-rail-box-top > .agent-rail-name {
+  flex: 0 1 auto;
+  color: var(--rail-tone);
+}
+
+/* A live outcome gives up its room before the name does. */
+.agent-rail-box-top > .agent-rail-outcome {
+  flex: 0 100 auto;
+  color: var(--rail-tone);
+}
+
+.agent-rail-box-top > .agent-rail-mark {
+  flex: 0 1 auto;
+  text-align: left;
+}
+
+.agent-rail-box-title {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  color: var(--fg);
+  font: var(--font-prose);
+}
+
+button.agent-rail-box-head:hover {
+  background: color-mix(in srgb, var(--rail-tone) 18%, var(--bg));
+}
+
+/* The head of the stage being read, held at the pane's top while its own row is scrolled past. */
+.agent-rail-pinned {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  padding-top: 0;
+  background: var(--bg);
+}
+
+.agent-rail-pinned::after {
+  top: 0;
+  border-bottom: 1px solid var(--rail-tone);
+}
+
+.agent-rail-pinned .agent-rail-box-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }

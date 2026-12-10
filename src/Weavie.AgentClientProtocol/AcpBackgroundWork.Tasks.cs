@@ -14,7 +14,7 @@ internal sealed partial class AcpBackgroundWork {
 		lock (_gate) _replayedTasks.Add(asyncTaskId);
 	}
 
-	public void SpawnTask(JsonElement update) {
+	public void SpawnTask(AcpConversation sender, JsonElement update) {
 		string id = RequiredString(update, "asyncTaskId", "async_task_spawned update");
 		string type = RequiredString(update, "taskType", "async_task_spawned update");
 		string itemId = "task:" + id;
@@ -35,6 +35,8 @@ internal sealed partial class AcpBackgroundWork {
 			EndedAtMs = null,
 			TranscriptItemId = null,
 		});
+		// A background command or monitor is a tool call and spends no model tokens; other tasks run a model.
+		task.Account = type is "shell" or "monitor" ? null : sender.DelegatedUsage("Background " + type);
 		task.Attribute(update);
 		lock (_gate) {
 			if (!_tasks.TryAdd(id, task)) throw new AcpProtocolException($"ACP announced async task '{id}' twice.");
@@ -95,6 +97,7 @@ internal sealed partial class AcpBackgroundWork {
 					?? OptionalString(update, "lastToolName") ?? task.Item.LastActivity,
 				Usage = ReadUsage(update) ?? task.Item.Usage,
 			};
+			task.Account?.Observe(ReadUsage(update)?.TotalTokens, !task.Item.Running);
 		}
 		if (wakeupFired) EndWakeup();
 		root.RaiseBackground();
@@ -125,9 +128,11 @@ internal sealed partial class AcpBackgroundWork {
 					CanStop = !terminal && previous.CanStop,
 					EndedAtMs = terminal ? previous.EndedAtMs ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() : null,
 					Summary = OptionalString(update, "summary") ?? previous.Summary,
+					Usage = ReadUsage(update) ?? previous.Usage,
 				};
 			}
 		}
+		task.Account?.Observe(ReadUsage(update)?.TotalTokens, !task.Item.Running);
 		if (changed) task.PublishCard();
 		root.RaiseBackground();
 	}
@@ -151,7 +156,10 @@ internal sealed partial class AcpBackgroundWork {
 			ending = [.. _tasks.Values.Where(task => task.Item.Running)];
 			foreach (var task in ending) task.Item = task.Item with { State = state, CanStop = false, EndedAtMs = ended };
 		}
-		foreach (var task in ending) task.PublishCard();
+		foreach (var task in ending) {
+			task.Account?.Abandon();
+			task.PublishCard();
+		}
 		return ending.Length > 0;
 	}
 
@@ -179,6 +187,7 @@ internal sealed partial class AcpBackgroundWork {
 
 	private sealed class BackgroundTask(AcpConversation owner, string turnId, AgentBackgroundItem item) {
 		public AgentBackgroundItem Item { get; set; } = item;
+		public AcpDelegatedUsage? Account { get; set; }
 		public string? ToolCallId { get; private set; }
 		public bool WakeupFired { get; set; }
 

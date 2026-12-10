@@ -51,7 +51,7 @@ public sealed class WorkflowProgressTests : IDisposable {
 
 	[Fact]
 	public void BasicTaskShowsOutcomesAndTheLatestPassOfALoop() {
-		var run = Decide(Complete(AtChange(), new { kind = "bug fix", visible = "none", decisions = "none" }, "Fixed in the status machine.\nDetails follow."), "yes");
+		var run = Decide(Complete(AtChange(), new { kind = "bug fix", scope = "one file", visible = "none", decisions = "none" }, "Fixed in the status machine.\nDetails follow."), "yes");
 		run = Decide(Complete(run, new { open = "1" }, "1 bug open"), "fix");
 		run = Decide(Complete(Complete(run, new { }, "bug fixed"), new { open = "2" }, "1 new warn"), "fix");
 
@@ -64,7 +64,7 @@ public sealed class WorkflowProgressTests : IDisposable {
 
 	[Fact]
 	public void AFinishedGroupComesToItsLatestStagesOutcome() {
-		var run = Decide(Complete(AtChange(), new { kind = "bug fix", visible = "none", decisions = "none" }, "fixed"), "yes");
+		var run = Decide(Complete(AtChange(), new { kind = "bug fix", scope = "one file", visible = "none", decisions = "none" }, "fixed"), "yes");
 		run = Decide(Complete(run, new { open = "1" }, "1 bug open"), "fix");
 		run = Decide(Complete(Complete(run, new { }, "bug fixed"), new { open = "none" }, "All clear\nDetails."), "clean");
 
@@ -75,7 +75,7 @@ public sealed class WorkflowProgressTests : IDisposable {
 
 	[Fact]
 	public void AGroupWaitingOnItsIfShowsOnItsFirstStage() {
-		var run = Complete(AtChange(), new { kind = "bug fix", visible = "none", decisions = "none" }, "fixed");
+		var run = Complete(AtChange(), new { kind = "bug fix", scope = "one file", visible = "none", decisions = "none" }, "fixed");
 		var group = run.Visits.Single(visit => visit.Stage == "reviewed");
 		Assert.Equal(WorkflowVisitState.Deciding, group.State);
 		var review = WorkflowProgress.Of(_definition, run)[3];
@@ -114,7 +114,7 @@ public sealed class WorkflowProgressTests : IDisposable {
 
 	[Fact]
 	public void ASkippedGroupAndStageShowAsSkipped() {
-		var run = Decide(Complete(AtChange(), new { kind = "typo", visible = "none", decisions = "none" }, "typo fixed"), "no");
+		var run = Decide(Complete(AtChange(), new { kind = "typo", scope = "one file", visible = "none", decisions = "none" }, "typo fixed"), "no");
 		run = Decide(Complete(run, new { pr = "https://github.com/acme/app/pull/7" }, "opened"), "no");
 
 		Assert.Equal([("investigate", Done), ("propose", Done), ("change", Done), ("review", Skipped), ("address", Skipped), ("recheck", Skipped), ("draft-pr", Done), ("video", Skipped), ("watch", Current)],

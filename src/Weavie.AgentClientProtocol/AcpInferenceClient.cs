@@ -63,15 +63,15 @@ internal sealed class AcpInferenceClient {
 			model = InferenceControlAxes.Model(configured)?.Value ?? _connection.Definition.Id;
 
 			var (stopReason, turn) = await _connection.PromptAsync(BuildPrompt(request), ct).ConfigureAwait(false);
+			var usage = AcpUsage.Read(turn);
 			if (stopReason == "refusal") {
-				return Failure(model, InferenceFailureKind.Refused, "The ACP agent refused the inference request.");
+				return Failure(model, InferenceFailureKind.Refused, "The ACP agent refused the inference request.", usage);
 			}
 			if (stopReason != "end_turn") {
 				return Failure(model, InferenceFailureKind.InvalidResponse,
-					$"The ACP agent ended the inference turn with stop reason '{stopReason}'.");
+					$"The ACP agent ended the inference turn with stop reason '{stopReason}'.", usage);
 			}
 
-			var usage = AcpUsage.Read(turn);
 			if (_replyOverflowed) {
 				return Failure(model, InferenceFailureKind.InvalidResponse,
 					"The ACP agent streamed more content than the query's output limit allows.", usage);

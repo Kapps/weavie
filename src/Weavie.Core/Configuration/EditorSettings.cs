@@ -118,6 +118,9 @@ public static class EditorSettings {
 	/// <summary>Whether a prompt sent from an editor selection shows the agent's reply under that selection.</summary>
 	public const string InlineReplies = "editor.inlineReplies";
 
+	/// <summary>Whether the unified review shows each test of a test file collapsed to its name line.</summary>
+	public const string ReviewCollapseTests = "editor.reviewCollapseTests";
+
 	/// <summary>How many screens of files past the ones on screen the unified review mounts while it rests.</summary>
 	public const string ReviewScreensAhead = "editor.reviewScreensAhead";
 
@@ -129,7 +132,7 @@ public static class EditorSettings {
 		MiddleClickAutoscroll, WordWrap, LineNumbers, CursorBlinking, RenderLineHighlight,
 		StickyScroll, StickyScrollMaxLines, FontLigatures, IndentGuides, HoverDelay, SuggestExpandDocs, CommentProse, PaneShortcutHints,
 		VideoAutoplay, GitBlame, GitBlameMaxLines, ReviewOverviewCollapse, MarkdownView, MarkdownChangeMarks, FullscreenCenter,
-		ReviewComments, ReviewHints, ReviewStepSettled, ReviewScreensAhead, InlineReplies,
+		ReviewComments, ReviewHints, ReviewStepSettled, ReviewCollapseTests, ReviewScreensAhead, InlineReplies,
 	];
 
 	/// <summary>The <see cref="GitBlame"/> value meaning "no annotation" — what the toggle command turns off to.</summary>
@@ -348,6 +351,10 @@ public static class EditorSettings {
 			"Include resolved and outdated pull request threads when stepping with Next Comment or Hint.",
 			["resolved comments", "outdated comments", "step resolved threads"], false));
 
+		registry.Register(Toggle(ReviewCollapseTests,
+			"Collapse each test in a reviewed test file to its name line, for files the workspace's test profile matches.",
+			["collapse tests", "fold tests", "test blocks in review", "review test files"], true));
+
 		registry.Register(Toggle(InlineReplies,
 			"Show the agent's reply under an editor selection after sending a comment on it, as well as in the agent pane.",
 			["inline replies", "inline reply", "inline response", "reply in editor", "answer next to code"], true));
@@ -407,6 +414,7 @@ public static class EditorSettings {
 		writer.WriteBoolean("reviewComments", store.RequireBool(ReviewComments));
 		writer.WriteBoolean("reviewHints", store.RequireBool(ReviewHints));
 		writer.WriteBoolean("reviewStepSettled", store.RequireBool(ReviewStepSettled));
+		writer.WriteBoolean("reviewCollapseTests", store.RequireBool(ReviewCollapseTests));
 		writer.WriteNumber("reviewScreensAhead", store.RequireInt(ReviewScreensAhead));
 		writer.WriteBoolean("inlineReplies", store.RequireBool(InlineReplies));
 		writer.WriteEndObject();

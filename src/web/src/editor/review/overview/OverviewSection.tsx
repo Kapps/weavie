@@ -19,7 +19,9 @@ export function OverviewSection(props: {
         aria-expanded={!props.collapsed}
         onClick={() => props.onToggle(!props.collapsed)}
       >
-        <ChevronRight class="session-overview-chevron" />
+        <span class="ui-icon session-overview-chevron">
+          <ChevronRight />
+        </span>
         <span class="session-overview-title ui-section-label">{props.title}</span>
         <span class="session-overview-meta">{props.meta}</span>
       </button>

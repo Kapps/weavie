@@ -2,6 +2,7 @@ using System.Text.Json;
 using Weavie.Core;
 using Weavie.Core.Agents;
 using Weavie.Core.Commands;
+using Weavie.Core.Configuration;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Scripts;
 using Weavie.Core.Sessions;
@@ -253,6 +254,48 @@ public sealed class HostCoreScriptTests {
 			items[0].GetProperty("description").ValueKind, items[0].GetProperty("headerPath").ValueKind));
 		Assert.Equal(("repository", Path.Combine(repository, "watch-pr", "SCRIPT.md"), "Watch a PR."),
 			(items[1].GetProperty("scope").GetString(), items[1].GetProperty("headerPath").GetString(), items[1].GetProperty("description").GetString()));
+	}
+
+	[Fact]
+	public async Task AnAlreadyDispatchedHistoryChangeCannotRecreateADeletedSessionsScripts() {
+		await using var host = await TestHost.StartAsync();
+		var dispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		using var resume = new ManualResetEventSlim();
+		using var subscriber = host.Settings.Subscribe(ScriptSettings.KeptRuns, _ => {
+			dispatched.TrySetResult();
+			resume.Wait();
+		});
+		var session = await StartAsync(host, "late-retention");
+		await ArmAsync(session, "poll", "exit 0", null);
+		string saved = SavedPath(session.WorkspaceRoot);
+		var setting = Task.Run(() => host.Settings.Set(ScriptSettings.KeptRuns, JsonSerializer.SerializeToElement(2)));
+		try {
+			await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(10));
+			Assert.True((await host.InvokeCommandAsync(host.WorkspaceSession.SlotId, SessionCommands.DeleteSession,
+				new { id = session.SlotId, force = true }, CancellationToken.None)).Ok);
+			Assert.False(File.Exists(saved));
+		} finally {
+			resume.Set();
+			await setting;
+		}
+		Assert.False(File.Exists(saved));
+	}
+
+	[Fact]
+	public async Task ChangingTheHistoryLimitUpdatesEndedScriptsWithoutAnotherTick() {
+		await using var host = await TestHost.StartAsync();
+		var session = await StartAsync(host, "retention");
+		var script = await ArmAsync(session, "poll", "exit 0", 60);
+		await Eventually(() => Script(session, script.Id) is { State: ScriptState.Armed, Runs.Count: 1 });
+		host.Time.Advance(TimeSpan.FromMinutes(1));
+		await Eventually(() => Script(session, script.Id) is { State: ScriptState.Armed, Runs.Count: 2 });
+		await session.Scripts.StopAsync(script.Id, CancellationToken.None);
+
+		host.Settings.Set(ScriptSettings.KeptRuns, JsonSerializer.SerializeToElement(1));
+		Assert.Single(Saved(session).Scripts.Single().Runs);
+		var detail = await host.SessionRequestAsync<JsonElement>(session, "scripts", "detail", new { id = script.Id });
+		Assert.Equal(1, detail.GetProperty("keptRuns").GetInt32());
+		Assert.Single(detail.GetProperty("runs").EnumerateArray());
 	}
 
 	[Fact]

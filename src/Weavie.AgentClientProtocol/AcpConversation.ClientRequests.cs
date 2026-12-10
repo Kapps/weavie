@@ -107,12 +107,16 @@ internal sealed partial class AcpConversation {
 	private JsonObject WriteTextFile(AcpClientRequest request) {
 		string path = RequestedPath(request.Parameters);
 		string content = RequiredText(request.Parameters, "content", "fs/write_text_file request");
+		string turnId = TurnId();
 		var mutation = new AgentMutation.File(path, null, ProvidesEditLocation: true);
 		Observe(new AgentToolStarting(mutation));
 		try {
 			_context.FileSystem.WriteAllText(path, content);
 		} finally {
-			Observe(new AgentToolCompleted(mutation));
+			lock (_turnTransitionGate) {
+				var feedback = Observe(new AgentToolCompleted(mutation));
+				EmitFileEdits(turnId, $"write:{Guid.NewGuid():N}", feedback.EditLocations);
+			}
 		}
 		return [];
 	}

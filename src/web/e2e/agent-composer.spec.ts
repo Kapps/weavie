@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { CommandInfo } from "../src/commands/types";
+import { iconsOffText } from "./harness/alignment";
 import { withHeldAnimationFrames } from "./harness/animation-frames";
 import { test } from "./harness/network-fixtures";
 import { fromReplyStart } from "./harness/reply-start";
@@ -79,6 +80,20 @@ const controls = {
         ],
       },
     ],
+    // The host names the plan and fast controls; nothing differs from the role until a test says so.
+    roles: {
+      role: null as string | null,
+      defaultRole: null as string | null,
+      edited: false,
+      changed: [] as string[],
+      plan: "mode",
+      fast: "fast",
+      available: [] as { name: string; summary: string; unavailable: string | null }[],
+      locked: null as string | null,
+      noDefault: null as string | null,
+      switches: ["fast"],
+      on: [] as string[],
+    },
     slash: [
       {
         id: "weavie:clear",
@@ -134,9 +149,19 @@ const fastOnControls = {
   ...controls,
   state: {
     ...controls.state,
+    roles: { ...controls.state.roles, edited: true, changed: ["fast"], on: ["fast"] },
     axes: controls.state.axes.map((axis) =>
       axis.id === "fast" ? { ...axis, value: "true", valueLabel: "On" } : axis,
     ),
+  },
+};
+
+// Every control differs from what the session started on, so each has a segment beside the model's.
+const changedControls = {
+  ...controls,
+  state: {
+    ...controls.state,
+    roles: { ...controls.state.roles, changed: ["reasoning", "fast", "mode"] },
   },
 };
 
@@ -144,6 +169,7 @@ const planControls = {
   ...controls,
   state: {
     ...controls.state,
+    roles: { ...controls.state.roles, changed: ["mode"] },
     axes: controls.state.axes.map((axis) =>
       axis.id === "mode" ? { ...axis, value: "plan", valueLabel: "Plan" } : axis,
     ),
@@ -322,6 +348,15 @@ test.describe("ACP composer", () => {
       )
       .at(-1)?.payload as Record<string, unknown> | undefined;
 
+  // Opens one control's own picker through the model segment's menu; a two-option control flips in place instead.
+  async function openControl(page: Page, label: string): Promise<void> {
+    await page.getByRole("button", { name: /^Model / }).click();
+    await page
+      .locator(".agent-role-menu .control-menu-option")
+      .filter({ has: page.getByText(label, { exact: true }) })
+      .click();
+  }
+
   // Mounts the ACP session and its control surface after the exact-session hello creates its owner.
   async function mountAgent(page: Page): Promise<void> {
     await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
@@ -382,14 +417,21 @@ test.describe("ACP composer", () => {
   }) => {
     await mountAgent(page);
 
-    await test.step("status line reflects all provider axes", async () => {
-      const segments = page.locator(".agent-status-segment");
-      await expect(segments).toHaveCount(4);
-      await expect(segments).toHaveText(["GPT-5.5", "Medium", "Off", "Default"]);
+    await test.step("status line names the model and lists every provider axis in its menu", async () => {
+      await expect(page.getByRole("button", { name: "Session usage", exact: true })).toBeVisible();
+      const segments = page.locator(".agent-status-axis");
+      await expect(segments).toHaveText(["GPT-5.5"]);
       await expect(segments.nth(0)).toHaveAccessibleName("Model GPT-5.5");
-      await expect(segments.nth(1)).toHaveAccessibleName("Reasoning Medium");
-      await expect(segments.nth(2)).toHaveAccessibleName("Fast Off");
-      await expect(segments.nth(3)).toHaveAccessibleName("Mode Default");
+      await segments.nth(0).click();
+      await expect(page.locator(".agent-role-menu .control-menu-option")).toHaveText([
+        "ModelGPT-5.5",
+        "ReasoningMedium",
+        "FastOff",
+        "ModeDefault",
+        "Save as…",
+        "Make default",
+      ]);
+      await page.keyboard.press("Escape");
       await page.screenshot({ path: join(shotsDir, "01-status-line.png") });
       await page
         .locator(".agent-compose")
@@ -398,7 +440,7 @@ test.describe("ACP composer", () => {
 
     await test.step("model selection sends the provider value", async () => {
       const checkpoint = host.received.length;
-      await page.getByRole("button", { name: /^Model / }).click();
+      await openControl(page, "Model");
       const picker = page.locator(".agent-control-picker");
       await expect(picker).toBeVisible();
       await expect(picker.locator(".control-menu-option")).toHaveCount(2);
@@ -414,7 +456,7 @@ test.describe("ACP composer", () => {
 
     await test.step("reasoning selection sends the thought level", async () => {
       const checkpoint = host.received.length;
-      await page.getByRole("button", { name: /^Reasoning / }).click();
+      await openControl(page, "Reasoning");
       const sub = page.locator(".agent-control-picker .control-menu-option");
       await expect(sub).toHaveCount(3);
       await page.screenshot({ path: join(shotsDir, "02b-effort-submenu.png") });
@@ -429,16 +471,14 @@ test.describe("ACP composer", () => {
 
     await test.step("boolean selection reflects the host acknowledgement", async () => {
       const checkpoint = host.received.length;
-      await page.getByRole("button", { name: /^Fast / }).click();
-      const fastItems = page.locator(".agent-control-picker .control-menu-option");
-      await expect(fastItems).toHaveCount(2);
-      await fastItems.filter({ hasText: "On" }).click();
+      await openControl(page, "Fast");
 
       const set = await waitForAgentPayload("setControl", checkpoint);
       expect(set).toMatchObject({ axis: "fast", value: "true" });
 
       publishControls(fastOnControls);
-      await expect(page.getByRole("button", { name: /^Fast / })).toContainText("On");
+      await expect(page.getByRole("button", { name: "Fast On" })).toBeVisible();
+      await expect(page.locator(".agent-status-role .change-mark")).toBeVisible();
       await page.screenshot({ path: join(shotsDir, "12-fast-on.png") });
     });
   });
@@ -1503,8 +1543,11 @@ test.describe("ACP composer", () => {
     await mountAgent(page);
     publishCatalog();
 
-    const mode = page.locator(".agent-status-segment", { hasText: "Default" });
-    await expect(mode).toHaveAttribute("title", /Shift\+Tab/);
+    await page.getByRole("button", { name: /^Model / }).click();
+    await expect(
+      page.locator(".agent-role-menu .control-menu-option", { hasText: "ModeDefault" }),
+    ).toHaveAttribute("title", /Shift\+Tab/);
+    await page.keyboard.press("Escape");
     const textarea = page.locator("[data-agent-composer] textarea");
     await textarea.click();
     await page.keyboard.press("Shift+Tab");
@@ -1514,7 +1557,10 @@ test.describe("ACP composer", () => {
     });
 
     publishControls(planControls);
-    await expect(page.locator(".agent-status-segment", { hasText: "Plan" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Mode Plan" })).toHaveAttribute(
+      "title",
+      /Shift\+Tab/,
+    );
     await textarea.fill("/plan");
     const row = page.locator(".agent-slash-option", { hasText: "/plan" });
     await expect(row).toContainText("Shift+Tab");
@@ -1634,7 +1680,8 @@ test.describe("ACP composer", () => {
     await mountAgent(page);
     publishCatalog();
 
-    await expect(page.locator(".agent-status-segment", { hasText: "Default" })).toHaveAttribute(
+    publishControls(planControls);
+    await expect(page.getByRole("button", { name: "Mode Plan" })).toHaveAttribute(
       "title",
       /Shift\+Tab/,
     );
@@ -1838,7 +1885,7 @@ test.describe("ACP composer", () => {
       if (width < 760) await page.getByRole("button", { name: "Agent", exact: true }).click();
       publishControls({
         state: {
-          ...controls.state,
+          ...changedControls.state,
           axes: controls.state.axes.map((axis) => ({
             ...axis,
             valueLabel: `${axis.valueLabel} — provider-specific configuration`,
@@ -1854,10 +1901,6 @@ test.describe("ACP composer", () => {
       const circle = page.locator(".agent-usage-circle");
       await expect(circle).toBeVisible();
       const initialCircle = (await circle.boundingBox())!;
-      const model = (await page.locator(".agent-status-value").first().boundingBox())!;
-      expect(
-        Math.abs(initialCircle.y + initialCircle.height / 2 - (model.y + model.height / 2)),
-      ).toBeLessThanOrEqual(0.5);
       const bar = page.locator(".agent-status-scroll");
       const first = page.getByRole("button", { name: /^Model / });
       const last = page.getByRole("button", { name: /^Mode / });
@@ -1923,7 +1966,7 @@ test.describe("ACP composer", () => {
 
       await last.evaluate((element) => element.style.removeProperty("width"));
       await page.setViewportSize({ width: 1600, height: 900 });
-      publishControls(controls);
+      publishControls(changedControls);
       await expect
         .poll(() => bar.evaluate((element) => element.scrollWidth - element.clientWidth))
         .toBe(0);
@@ -1938,6 +1981,10 @@ test.describe("ACP composer", () => {
           ),
         )
         .toBe(1);
+      await expect(bar.locator(".agent-status-glyph")).not.toHaveCount(0);
+      for (const row of await page.locator(".agent-status-line, .pane-footer").all()) {
+        expect(await iconsOffText(row)).toEqual([]);
+      }
     });
   }
 
@@ -1961,6 +2008,7 @@ test.describe("ACP composer", () => {
     await expect(picker).toBeHidden();
 
     // Another axis's segment switches the picker instead of leaving the first one open.
+    publishControls(fastOnControls);
     await model.click();
     await page.getByRole("button", { name: /^Fast / }).click();
     await expect(picker).toHaveCount(1);
@@ -1972,7 +2020,7 @@ test.describe("ACP composer", () => {
     await mountAgent(page);
 
     await test.step("reasoning highlight survives", async () => {
-      await page.getByRole("button", { name: /^Reasoning / }).click();
+      await openControl(page, "Reasoning");
       await page.keyboard.press("ArrowDown");
       const high = page.locator(".control-menu-option", { hasText: "High" });
       await expect(high).toHaveClass(/active/);
@@ -1983,7 +2031,7 @@ test.describe("ACP composer", () => {
     await page.keyboard.press("Escape");
 
     await test.step("model highlight survives and selects the highlighted value", async () => {
-      await page.getByRole("button", { name: /^Model / }).click();
+      await openControl(page, "Model");
       const options = page.locator(".agent-control-picker .control-menu-option");
       await expect(options.nth(0)).toHaveClass(/active/); // seeded on the current value
       await page.keyboard.press("ArrowDown");

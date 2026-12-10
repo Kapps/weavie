@@ -40,6 +40,23 @@ export async function createAcpSession(page: import("@playwright/test").Page, br
   return surface;
 }
 
+/** A row of the model segment's menu: the roles, every control, then the role actions. */
+export async function openRoleMenu(surface: Locator): Promise<Locator> {
+  await surface.locator(".agent-status-role").click();
+  const menu = surface.page().locator(".agent-role-menu");
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** Opens `label`'s row in the model segment's menu: a switch flips in place, any other control opens its picker. */
+export async function pickControlRow(surface: Locator, label: string): Promise<void> {
+  const menu = await openRoleMenu(surface);
+  await menu
+    .locator(".control-menu-option")
+    .filter({ has: surface.page().getByText(label, { exact: true }) })
+    .click();
+}
+
 export async function submitAcpDraft(surface: Locator, draft: string): Promise<void> {
   const composer = surface.locator("[data-agent-composer]");
   await composer.locator("textarea").fill(draft);

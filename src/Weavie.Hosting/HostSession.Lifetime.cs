@@ -37,6 +37,12 @@ public sealed partial class HostSession {
 			return Task.CompletedTask;
 		}).ConfigureAwait(false);
 		ProjectDictionary.Dispose();
+		await DisposeStepAsync(failures, "usage accounting", () => {
+			ModelUsage.Changed -= PublishUsage;
+			ModelUsage.Failed -= NotifyUsageFailure;
+			ModelUsage.Detach();
+			return Task.CompletedTask;
+		}).ConfigureAwait(false);
 		await DisposeStepAsync(failures, "message endpoint", () => _endpoint.DisposeAsync().AsTask()).ConfigureAwait(false);
 		if (failures.Count > 0) {
 			throw new AggregateException(failures);

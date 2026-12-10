@@ -1,6 +1,6 @@
 import { For, type JSX } from "solid-js";
 import type { ClientSession } from "../bridge";
-import { createResizeDrag } from "../chrome/resize-drag";
+import { createHeightResize } from "../chrome/height-resize";
 import { AgentBlockEntry } from "./AgentBlockEntry";
 import { AgentCardTabFrame } from "./AgentCardTabFrame";
 import type { AgentBlockTranscriptEntry } from "./AgentPaneTranscriptTypes";
@@ -12,7 +12,6 @@ export interface BlocksTabViewState {
 }
 
 const minimumHeight = 160;
-const keyStep = 40;
 
 /** A dashboard's blocks, or one block, one per row at editor width; each row's height is the user's to drag. */
 export default function AgentBlocksTab(props: {
@@ -26,7 +25,7 @@ export default function AgentBlocksTab(props: {
   const heightOf = (id: string): number | null => props.viewState()?.heights[id] ?? null;
   const setHeight = (id: string, height: number): void =>
     props.setViewState({
-      heights: { ...props.viewState()?.heights, [id]: Math.max(minimumHeight, height) },
+      heights: { ...props.viewState()?.heights, [id]: height },
     });
   return (
     <AgentCardTabFrame
@@ -66,40 +65,22 @@ function BlockRow(props: {
   setHeight: (height: number) => void;
 }): JSX.Element {
   let frame!: HTMLDivElement;
-  // Read only as a drag or a key starts, never while rendering.
-  const current = (): number => props.height ?? frame.getBoundingClientRect().height;
-  const drag = createResizeDrag({
-    saved: current,
+  const resize = createHeightResize({
+    measure: () => frame.getBoundingClientRect().height,
+    saved: () => props.height,
     save: props.setHeight,
-    measure: (start) => {
-      const from = current();
-      return (move) => Math.max(minimumHeight, from + move.clientY - start.clientY);
-    },
+    minimum: minimumHeight,
   });
-  // Until the user sizes it, a block is as tall here as in the transcript.
-  const height = (): number | null =>
-    drag.dragging() || props.height !== null
-      ? drag.size()
-      : props.block.block.kind === "chart"
-        ? chartHeight
-        : null;
   return (
     <div class="agent-blocks-tab-row">
       <div ref={frame}>
-        <AgentBlockEntry entry={props.block} session={props.session} height={height()} />
+        <AgentBlockEntry
+          entry={props.block}
+          session={props.session}
+          height={resize.height() ?? (props.block.block.kind === "chart" ? chartHeight : null)}
+        />
       </div>
-      <button
-        type="button"
-        class="agent-blocks-tab-handle"
-        aria-label={`Resize ${props.block.summary ?? props.block.label}`}
-        title="Drag, or press ArrowUp or ArrowDown, to resize"
-        onPointerDown={drag.start}
-        onKeyDown={(event) => {
-          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-          event.preventDefault();
-          props.setHeight(current() + (event.key === "ArrowDown" ? keyStep : -keyStep));
-        }}
-      />
+      <resize.Handle label={`Resize ${props.block.summary ?? props.block.label}`} hint="" />
     </div>
   );
 }

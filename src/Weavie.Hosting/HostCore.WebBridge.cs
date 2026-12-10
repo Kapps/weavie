@@ -520,9 +520,10 @@ public sealed partial class HostCore {
 	public void ClearNotify(string key) =>
 		_messages.Host.Feature("notifications").Publish("clear", WireJson.Default.ToastKey, new(key));
 
-	private async Task<string[]> ListBranchesAsync(BranchesRequest request, CancellationToken ct) {
+	private async Task<BranchChoices> ListBranchesAsync(BranchesRequest request, CancellationToken ct) {
 		var git = new GitService();
 		string[] branches = [];
+		string? folderBranch = null;
 		// A repo that can't be opened fails the request, so the composer shows why.
 		string repoRoot = (await LaunchAsync(request.SourceId, request.Repo, ct).ConfigureAwait(false)).RepoRoot;
 		try {
@@ -535,12 +536,18 @@ public sealed partial class HostCore {
 					.Select(w => w.Branch!),
 				StringComparer.Ordinal);
 			branches = [.. all.Where(b => !checkedOut.Contains(b))];
+			folderBranch = worktrees.FirstOrDefault(w => PathIdentity.Equals(w.Path, repoRoot))?.Branch;
 		} catch (GitException ex) {
 			Log($"[weavie] list-branches failed: {ex.Message}");
 		}
 
-		return branches;
+		return new(branches, new(repoRoot, folderBranch));
 	}
+
+	/// <summary>What a session can open in a repo: its own folder with the branch checked out there, and its branches.</summary>
+	internal sealed record BranchChoices(string[] Branches, RepoFolder Folder);
+
+	internal sealed record RepoFolder(string Path, string? Branch);
 
 	internal sealed record BranchesRequest(string? SourceId, string? Repo);
 

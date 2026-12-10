@@ -18,10 +18,13 @@ import { nextPaint } from "../next-paint";
 import { estimateEntrySize } from "./AgentPaneEstimate";
 import { createAgentPaneLayout, observedRowHeight } from "./AgentPaneLayout";
 import { type AgentPaneScrollState, createAgentPaneScroll } from "./AgentPaneScroll";
+import { AgentStageEntry } from "./AgentRailEntry";
 import { AgentTranscript } from "./AgentTranscript";
+import { AgentRowContext } from "./agent-row-context";
 import { leaveAsideFinding } from "./finding-target";
 import { toggleMember } from "./nested-expansion";
 import type { AgentPaneModel } from "./pane-store";
+import { transcriptRowClasses } from "./transcript-row";
 
 interface ViewportSnapshot extends AgentPaneScrollState {
   expandedDetails: ReadonlySet<string>;
@@ -75,12 +78,16 @@ function AgentScrollNavigationButton(props: {
       <Show when={props.newOutput}>
         <span>New output</span>
       </Show>
-      <Show
-        when={props.edge === "start"}
-        fallback={<ArrowDown class="agent-scroll-nav-icon" aria-hidden="true" />}
+      {/* Alone, the arrow centres in the button; beside the label it centres on the text. */}
+      <span
+        class="agent-scroll-nav-icon"
+        classList={{ "ui-icon": props.newOutput }}
+        aria-hidden="true"
       >
-        <ArrowUp class="agent-scroll-nav-icon" aria-hidden="true" />
-      </Show>
+        <Show when={props.edge === "start"} fallback={<ArrowDown />}>
+          <ArrowUp />
+        </Show>
+      </span>
     </button>
   );
 }
@@ -262,6 +269,35 @@ export function AgentTranscriptViewport(props: {
           virtualizer={virtualizer}
         />
       </div>
+      <Show
+        when={(() => {
+          const id = scroll.pinnedStage();
+          return id === null
+            ? undefined
+            : scroll.shown().entries[scroll.shown().entryIndexes.get(id)!];
+        })()}
+      >
+        {(stage) => (
+          <div
+            class="agent-row agent-rail-pinned"
+            classList={transcriptRowClasses(stage(), undefined)}
+            style={`right: ${scrollbarInlineSize()}px`}
+          >
+            <AgentRowContext.Provider
+              value={{
+                rowId: stage().id,
+                reveal: scroll.revealEntry,
+                // Folding from the pinned head brings the stage's row to where the reader is.
+                read: () => scroll.revealEntry(stage().id),
+                beforeFindingSwitch: () => {},
+                takePlay: () => false,
+              }}
+            >
+              <AgentStageEntry entry={stage()} session={props.model.session} pinned={true} />
+            </AgentRowContext.Provider>
+          </div>
+        )}
+      </Show>
       <div
         class="agent-scroll-nav"
         classList={{

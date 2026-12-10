@@ -1,5 +1,6 @@
 /* A finding reads as the agent's prose at one size: its title, and the detail it opens to. */
-.agent-finding {
+.agent-finding,
+.agent-walkthrough-request {
   /* Switching findings replaces the body at its reading position in one layout. */
   --agent-fold-duration: 0s;
   --row-line: calc(var(--font-prose-size) * var(--font-prose-line));
@@ -237,10 +238,6 @@
 .agent-finding > .agent-card-head > .agent-card-meta:empty {
   display: block;
   padding: 0;
-}
-
-.agent-finding .agent-card-meta .ui-icon {
-  align-self: center;
 }
 
 .agent-finding .agent-card-meta > .ui-icon-button:not(:disabled):is(:hover, :focus-visible) {

@@ -42,6 +42,9 @@ public sealed record WorkflowFrame {
 	/// <summary>The opening stages whose conversation in this record has taken a turn of this pass.</summary>
 	public required IReadOnlyList<string> Prompted { get; init; }
 
+	/// <summary>The agent's own id of a conversation the host can't keep itself, by opening stage, so a later turn continues it.</summary>
+	public Dictionary<string, string> Sessions { get; set; } = [];
+
 	/// <summary>Whether this record is one entry of repeated stage <paramref name="stage"/>.</summary>
 	public bool IsEntryOf(string stage) => Entry > 0 && Stage == stage;
 }

@@ -7,15 +7,18 @@ public sealed class WorkflowStageExecution {
 	private readonly WorkflowRunner _runner;
 	private readonly TaskCompletionSource<bool> _retired = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-	internal WorkflowStageExecution(WorkflowRunner runner, string runId, WorkflowStage stage, WorkflowStageConversation? conversation) {
+	internal WorkflowStageExecution(WorkflowRunner runner, string runId, int visit, WorkflowStage stage, WorkflowStageConversation? conversation) {
 		_runner = runner;
 		RunId = runId;
+		Visit = visit;
 		Stage = stage;
 		Conversation = conversation;
 	}
 
 	/// <summary>The run that owns this visit.</summary>
 	public string RunId { get; }
+	/// <summary>The immutable visit number within the run.</summary>
+	public int Visit { get; }
 	/// <summary>The stage definition for this visit.</summary>
 	public WorkflowStage Stage { get; }
 	/// <summary>The stage conversation this visit's turns run in, or null for main or a stage that takes no turn.</summary>
@@ -31,6 +34,8 @@ public sealed class WorkflowStageExecution {
 	public string Compose(bool continues) => _runner.StageBlock(this, continues);
 	/// <summary>Pauses this visit if its conversation ends while the visit is still current.</summary>
 	public void ConversationEnded(string reason) => _runner.ConversationEnded(this, reason);
+	/// <summary>Pauses this visit when a turn nobody can reply to ended with its stage still open; <paramref name="reply"/> is what the agent last said.</summary>
+	public void TurnEnded(string reply) => _runner.TurnEnded(this, reply);
 }
 
 /// <summary>A tool call's exact execution and completion round.</summary>
@@ -41,7 +46,8 @@ public sealed class WorkflowStageCall {
 		Execution = execution;
 		Round = round;
 	}
-	internal WorkflowStageExecution Execution { get; }
+	/// <summary>The execution captured at admission.</summary>
+	public WorkflowStageExecution Execution { get; }
 	internal int Round { get; }
 
 	/// <summary>Validates and completes the captured stage visit and round.</summary>

@@ -105,6 +105,8 @@ export const CommandIds = {
   agentJumpToLatest: "weavie.agent.jumpToLatest",
   agentJumpToWorking: "weavie.agent.jumpToWorking",
   toggleAgentAside: "weavie.agent.toggleAside",
+  toggleWalkthroughDetails: "weavie.walkthrough.toggleDetails",
+  retryWalkthrough: "weavie.walkthrough.retry",
   stopAgentAside: "weavie.agent.stopAside",
   nextWalkthroughStop: "weavie.walkthrough.nextStop",
   previousWalkthroughStop: "weavie.walkthrough.previousStop",
@@ -137,6 +139,7 @@ export const CommandIds = {
   dismissInlineReplies: "weavie.agent.dismissInlineReplies",
   dismissInlineReply: "weavie.agent.dismissInlineReply",
   toggleInlineReply: "weavie.agent.toggleInlineReply",
+  resizeInlineReply: "weavie.agent.resizeInlineReply",
   replyToInlineReply: "weavie.agent.replyToInlineReply",
   readAgentTable: "weavie.agent.readTable",
   showAgentTableSheet: "weavie.agent.showTableSheet",
@@ -149,6 +152,10 @@ export const CommandIds = {
   openAgentPlan: "weavie.agent.openPlan",
   togglePlanMode: "weavie.agent.togglePlanMode",
   selectModel: "weavie.agent.selectModel",
+  selectRole: "weavie.agent.selectRole",
+  saveRole: "weavie.agent.saveRole",
+  resetToRole: "weavie.agent.resetToRole",
+  makeDefaultRole: "weavie.agent.makeDefault",
   selectApprovalPolicy: "weavie.agent.selectApprovalPolicy",
   selectSandbox: "weavie.agent.selectSandbox",
   selectEffort: "weavie.agent.selectEffort",
@@ -199,6 +206,7 @@ export const CommandIds = {
   reviewClose: "weavie.review.close",
   reviewToggleFile: "weavie.review.toggleFile",
   reviewToggleContext: "weavie.review.toggleContext",
+  reviewToggleTests: "weavie.review.toggleTests",
   reviewNextFile: "weavie.review.nextFile",
   reviewPrevFile: "weavie.review.prevFile",
   reviewGoToFile: "weavie.review.goToFile",
@@ -252,6 +260,9 @@ export const CommandIds = {
   zoomEmbed: "weavie.editor.zoomEmbed",
   rotateMedia: "weavie.editor.rotateMedia",
   toggleMediaFullscreen: "weavie.editor.toggleMediaFullscreen",
+  zoomIn: "weavie.window.zoomIn",
+  zoomOut: "weavie.window.zoomOut",
+  resetZoom: "weavie.window.resetZoom",
   increaseFontSize: "weavie.font.increase",
   decreaseFontSize: "weavie.font.decrease",
   resetFontSize: "weavie.font.reset",
@@ -300,6 +311,12 @@ export const CommandIds = {
   sourceCommitEdit: "weavie.source.commitEdit",
   sourceCancelEdit: "weavie.source.cancelEdit",
 } as const;
+
+export const windowZoomCommands: ReadonlySet<string> = new Set([
+  CommandIds.zoomIn,
+  CommandIds.zoomOut,
+  CommandIds.resetZoom,
+]);
 
 declare global {
   interface Window {

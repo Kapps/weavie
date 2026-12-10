@@ -49,8 +49,7 @@ internal sealed class AcpConnectorTurn {
 
 	/// <summary>Runs the call to the turn's limit; a cancelled limit cancels the turn and throws.</summary>
 	public async Task<ConnectorCallOutcome> RunAsync(bool cold) {
-		var before = _session.Cost;
-		JsonElement prompt;
+		AcpPromptResult prompt;
 		try {
 			prompt = await _session.PromptAsync(this, Prompt(), _limit).ConfigureAwait(false);
 		} catch (OperationCanceledException) {
@@ -58,7 +57,8 @@ internal sealed class AcpConnectorTurn {
 			CloseAndCancel();
 			throw;
 		}
-		var usage = AcpUsage.Read(prompt) is { } tokens ? new ConnectorUsage(tokens, Spent(before), _session.Model) : null;
+		var usage = prompt.Report is { Tokens: not null } or { Cost: not null }
+			? new ConnectorUsage(prompt.Report.Tokens ?? new(), prompt.Report.Cost, _session.Model) : null;
 		lock (_gate) {
 			_admissionClosed = true;
 			return _result switch {
@@ -208,7 +208,4 @@ internal sealed class AcpConnectorTurn {
 		return (text.ToString(), other, failed);
 	}
 
-	// The agent reports a session's running cost, so a turn's cost is the rise across it.
-	private ConnectorCost? Spent(ConnectorCost? before) =>
-		_session.Cost is { } after ? after with { Amount = after.Amount - (before?.Amount ?? 0) } : null;
 }

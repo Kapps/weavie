@@ -15,6 +15,8 @@ export function ControlBar(props: {
   disabled: boolean;
   /** A change is being applied, so no segment can be opened. */
   busy: boolean;
+  /** The segments that can't be opened, by axis id, each with why; trying one says why under the bar. */
+  locked: Readonly<Record<string, string>>;
   /** The class the open menu takes, for its stacking order. */
   menuClass: string;
   onPick: (axisId: string, value: string) => void;
@@ -22,9 +24,12 @@ export function ControlBar(props: {
   // The open segment's id and where it sat; a menu and its toggles are told apart from every other bar's by `scope`.
   const [open, setOpen] = createSignal<{ id: string; anchor: DOMRect } | null>(null);
   const scope = createUniqueId();
+  // Why the locked segment last tried can't be opened: a tooltip reaches neither touch nor the keyboard.
+  const [refused, setRefused] = createSignal<string | null>(null);
   // A busy segment stays focusable, so the focus survives the change it is waiting on; it just doesn't open.
   const toggle = (id: string, segment: HTMLElement): void => {
-    if (props.busy) {
+    setRefused(props.locked[id] ?? null);
+    if (props.busy || id in props.locked) {
       return;
     }
     setOpen((current) =>
@@ -50,10 +55,10 @@ export function ControlBar(props: {
               classList={{
                 "control-bar-unset": !axis().options.some((option) => option.id === axis().value),
               }}
-              aria-disabled={props.busy}
+              aria-disabled={props.busy || axis().id in props.locked}
               aria-haspopup="listbox"
               aria-expanded={open()?.id === axis().id}
-              title={`${axis().label}: ${axis().valueLabel}`}
+              title={props.locked[axis().id] ?? `${axis().label}: ${axis().valueLabel}`}
               onClick={(event) => toggle(axis().id, event.currentTarget)}
               onKeyDown={(event) => {
                 if (event.key === "ArrowDown" && open() === null) {
@@ -65,7 +70,9 @@ export function ControlBar(props: {
               <small class="ui-section-label">{axis().label}</small>
               <span>
                 {axis().valueLabel}
-                <ChevronDown aria-hidden="true" />
+                <span class="ui-icon ui-icon-sm" aria-hidden="true">
+                  <ChevronDown />
+                </span>
               </span>
             </button>
           )}
@@ -85,6 +92,13 @@ export function ControlBar(props: {
           </For>
         </Show>
       </fieldset>
+      <Show when={refused()}>
+        {(reason) => (
+          <span class="ui-row-desc" role="status">
+            {reason()}
+          </span>
+        )}
+      </Show>
       <Show when={open()} keyed>
         {(at) => (
           <Show when={props.axes?.find((candidate) => candidate.id === at.id)}>

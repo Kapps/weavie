@@ -3,6 +3,7 @@ import type { ScriptDetail, ScriptRun } from "../messaging/protocol-types";
 import { byteSize, scheduleText, scriptRunViews, usageText } from "./script-format";
 
 const run = (startedAtMs: number, overrides: Partial<ScriptRun>): ScriptRun => ({
+  source: null,
   startedAtMs,
   endedAtMs: startedAtMs + 4000,
   exitCode: 0,
@@ -27,6 +28,7 @@ const detail = (runs: ScriptRun[]): ScriptDetail => ({
   runs,
   keptRuns: 10,
   library: null,
+  source: null,
 });
 
 describe("script format", () => {
@@ -53,8 +55,12 @@ describe("script format", () => {
       0,
     );
     expect(views.map((view) => view.output)).toEqual(["boom", "first"]);
-    expect(views[0]!.summary).toMatch(/^failed · exit 2 · .+ · 4s$/);
-    expect(views[1]!.summary).toMatch(/^succeeded · exit 0 · /);
+    expect([views[0]!.outcome, views[0]!.record.exitCode, views[0]!.duration]).toEqual([
+      "failed",
+      2,
+      "4s",
+    ]);
+    expect(views[1]!.record.exitCode).toBe(0);
   });
 
   it("times a running run against now and has no exit code yet", () => {
@@ -63,8 +69,8 @@ describe("script format", () => {
       8000,
     );
     expect(view!.outcome).toBe("running");
-    expect(view!.summary).not.toContain("exit");
-    expect(view!.summary).toMatch(/ · 7s$/);
+    expect(view!.record.exitCode).toBeNull();
+    expect(view!.duration).toBe("7s");
   });
 
   it("shows what each connector call spent and the run's total", () => {
@@ -94,7 +100,7 @@ describe("script format", () => {
       "ok · 1503 ms · 2 in · 27.5k cached · 73 out",
       "ok · 4 ms",
     ]);
-    expect(view!.summary).toMatch(/ · 4s · 4 in · 55.1k cached · 146 out$/);
+    expect(view!.usage).toBe("4 in · 55.1k cached · 146 out");
     expect(usageText([usage, usage])).toBe("4 in · 55.1k cached · 146 out · $0.00062");
   });
 

@@ -1,7 +1,9 @@
 import { For, type JSX, Show } from "solid-js";
+import type { ClientSession } from "../../bridge";
 import { keyHint } from "../../commands/key-hint";
 import { runCommandWithFeedback } from "../../commands/registry";
 import { CommandIds } from "../../commands/types";
+import { ConceptWalkthroughButton } from "./ConceptWalkthroughButton";
 import type { ChapterGroup } from "./review-chapters";
 import type { ReviewFileView } from "./review-store";
 
@@ -38,8 +40,7 @@ export function ChapterKeep(props: { chapter: ChapterGroup<ReviewFileView> }): J
 /** What to know before a chapter's diffs: its title, pre-read, and the concepts it builds on. */
 export function ReviewChapterHeading(props: {
   chapter: ChapterGroup<ReviewFileView>;
-  /** Why Walk Through can't run here, or empty. */
-  walkRefusal: () => string;
+  session: ClientSession;
   onChapter: (number: number) => void;
 }): JSX.Element {
   return (
@@ -70,20 +71,11 @@ export function ReviewChapterHeading(props: {
                   Chapter {concept.from}
                 </button>
               </Show>
-              <button
-                type="button"
-                class="ui-button"
-                disabled={props.walkRefusal() !== ""}
-                title={props.walkRefusal() || "Walk Through Concept"}
-                onClick={() =>
-                  void runCommandWithFeedback(CommandIds.reviewWalkThroughConcept, {
-                    chapter: props.chapter.id,
-                    concept: concept.name,
-                  })
-                }
-              >
-                Walk Through
-              </button>
+              <ConceptWalkthroughButton
+                session={props.session}
+                chapter={props.chapter.id}
+                concept={concept}
+              />
             </div>
           )}
         </For>

@@ -127,7 +127,8 @@
 }
 
 .unified-review-file-toggle:focus-visible,
-.unified-review-file-context:focus-visible {
+.unified-review-file-context:focus-visible,
+.unified-review-file-tests:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -267,7 +268,8 @@
 }
 
 .unified-review-file-toggle,
-.unified-review-file-context {
+.unified-review-file-context,
+.unified-review-file-tests {
   flex: 0 0 auto;
   align-self: center;
   border-radius: 4px;
@@ -275,9 +277,16 @@
 }
 
 .unified-review-file-toggle:hover,
-.unified-review-file-context:hover {
+.unified-review-file-context:hover,
+.unified-review-file-tests:hover {
   background: var(--list-active-bg);
   color: var(--fg);
+}
+
+/* The counts after a closed test's name, in Monaco's fold placeholder colour; a click opens the test. */
+.unified-review-editor-viewport .review-test-fold {
+  color: var(--dim);
+  cursor: pointer;
 }
 
 .unified-review-file.collapsed .unified-review-file-header {

@@ -41,9 +41,10 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		Assert.Equal("echo {\"q\":2}", second.Result);
 		Assert.Equal(0, second.OtherContent);
 		await LoggedAsync("close s2");
-		Assert.Equal(new ConnectorUsage(
-			new InferenceUsage { InputTokens = 2, OutputTokens = 73, CachedInputTokens = 27532, CachedWriteTokens = 0 },
-			new ConnectorCost(0.0003m, "USD"), "haiku"), second.Usage);
+		var tokens = new InferenceUsage { TotalTokens = 27607, InputTokens = 2, OutputTokens = 73, CachedInputTokens = 27532, CachedWriteTokens = 0 };
+		Assert.Equal(new ConnectorUsage(tokens, new ConnectorCost(0.0003m, "USD"), "haiku"), first.Usage);
+		// A fork's prompt reports its own tokens; its cost reading continues the base's balance, so it has no price.
+		Assert.Equal(new ConnectorUsage(tokens, null, "haiku"), second.Usage);
 		string[] log = Log();
 		Assert.Contains("open s2 from=s1", log);
 		Assert.Contains("prompt s1 model=haiku effort=low mode=default", log);
@@ -79,7 +80,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 	public async Task DeadlineDuringAStatusRead_ReportsTheLastObservedConnectorState() {
 		using var limit = new CancellationTokenSource();
 		var request = new ConnectorCallRequest(Echo, default, TimeSpan.FromSeconds(1));
-		var profile = new AcpConnectorProfile("Fake ACP", Profile, ClaudeConnectorDialect.Instance);
+		var profile = new AcpConnectorProfile("fake-acp", "Fake ACP", Profile, ClaudeConnectorDialect.Instance);
 		int reads = 0;
 		Task<IReadOnlyList<ConnectorServer>> Status(CancellationToken ct) {
 			if (++reads == 1) return Task.FromResult<IReadOnlyList<ConnectorServer>>([new("fake", ConnectorState.Connecting, "", "mcp__fake__")]);
@@ -309,7 +310,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		using var arguments = JsonDocument.Parse("{}");
 		// The session is reached only by a running prompt, and this turn never runs one.
 		var turn = new AcpConnectorTurn(null!,
-			new AcpConnectorProfile("Fake ACP", Profile, ClaudeConnectorDialect.Instance),
+			new AcpConnectorProfile("fake-acp", "Fake ACP", Profile, ClaudeConnectorDialect.Instance),
 			new ConnectorCallRequest(Echo, arguments.RootElement.Clone(), TimeSpan.FromSeconds(30)), inBase: false, limit.Token);
 		using var request = JsonDocument.Parse("""
 			{"toolCall":{"toolCallId":"call-1","rawInput":{},"_meta":{"claudeCode":{"toolName":"mcp__fake__echo"}}},
@@ -428,7 +429,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 				Environment = new Dictionary<string, string>(StringComparer.Ordinal),
 			},
 			new AcpSessionStore(Path.Combine(_root.Path, "missing.db")),
-			new AcpControlStore(new LocalFileSystem(), Path.Combine(_root.Path, "missing.json")),
+			TestAgentDefaults.At(_root.Path),
 			_ => { }).OpenConnectorHelper(Profile, Path.Combine(_root.Path, "missing"));
 
 		var refused = await Assert.ThrowsAsync<ConnectorException>(() => helper.ListAsync(TimeSpan.FromSeconds(30), CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(10));
@@ -478,6 +479,6 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 			Environment = new Dictionary<string, string>(StringComparer.Ordinal),
 		},
 		new AcpSessionStore(Path.Combine(_root.Path, "sessions.db")),
-		new AcpControlStore(new LocalFileSystem(), Path.Combine(_root.Path, "controls.json")),
+		TestAgentDefaults.At(_root.Path),
 		_ => { });
 }

@@ -12,13 +12,14 @@ public sealed partial class McpServer {
 	private async Task HandleToolCallAsync(IMcpResponder responder, JsonElement root, string? idRaw, InflightCall call, CancellationToken ct) {
 		long started = Stopwatch.GetTimestamp();
 		var outcome = new OutcomeResponder(responder);
+		var parameters = root.TryGetProperty("params", out var p) ? p : default;
+		string tool = parameters.GetStringOrEmpty("name");
 		try {
+			using var owner = (call.Dispatch with { Activity = tool }).Enter();
 			await DispatchToolAsync(outcome, root, idRaw, call, ct).ConfigureAwait(false);
 		} catch (ToolUnavailableException ex) {
 			await SendToolErrorAsync(outcome, idRaw, ex.Message, ct).ConfigureAwait(false);
 		} finally {
-			var parameters = root.TryGetProperty("params", out var p) ? p : default;
-			string tool = parameters.GetStringOrEmpty("name");
 			string? command = tool == RunCommandTool && parameters.ValueKind == JsonValueKind.Object && parameters.TryGetProperty("arguments", out var args)
 				? args.GetStringOrNull("id")
 				: null;

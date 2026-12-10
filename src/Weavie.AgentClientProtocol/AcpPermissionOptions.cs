@@ -17,6 +17,14 @@ internal static class AcpPermissionOptions {
 		Options(parameters).FirstOrDefault(option => option.GetStringOrNull("kind") == "allow_once").GetStringOrNull("optionId")
 			is { } id ? AcpContent.Selected(id) : null;
 
+	/// <summary>The strongest allow option the agent offered, or null when it offers none.</summary>
+	public static JsonObject? Allow(JsonElement parameters) =>
+		Options(parameters)
+			.Where(option => option.GetStringOrNull("kind") is "allow_always" or "allow_once")
+			.OrderBy(option => option.GetStringOrNull("kind") == "allow_always" ? 0 : 1)
+			.Select(option => option.GetStringOrNull("optionId"))
+			.FirstOrDefault(id => id is not null) is { } id ? AcpContent.Selected(id) : null;
+
 	private static JsonObject Answer(JsonElement option) =>
 		option.GetStringOrNull("optionId") is { } id ? AcpContent.Selected(id) : AcpContent.Cancelled();
 

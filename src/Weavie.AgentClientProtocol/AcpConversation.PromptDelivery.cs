@@ -2,19 +2,23 @@ using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Weavie.Core.Agents;
+using Weavie.Core.Inference;
 using Weavie.Core.Sessions;
 using static Weavie.AgentClientProtocol.AcpJson;
 
 namespace Weavie.AgentClientProtocol;
 
 internal sealed partial class AcpConversation {
+	private Core.Usage.ModelDispatch _turnUsage = Core.Usage.ModelDispatch.Workspace;
+	private readonly AcpPrompt _usagePrompt = new();
+
 	private async Task DeliverPromptAsync(string threadId, AgentTurnSubmission submission) {
 		bool guidanceSentBefore = false;
 		JsonElement result = default;
 		Exception? failure = null;
 		bool emitted = false;
 		try {
-			Task<JsonElement>? request = null;
+			Task<AcpPromptResult>? request = null;
 			lock (_turnTransitionGate) {
 				if (Live) {
 					lock (_gate) guidanceSentBefore = _guidanceSent;
@@ -41,13 +45,14 @@ internal sealed partial class AcpConversation {
 					emitted = true;
 					Observe(new AgentPromptSubmitted(threadId, submission.Text));
 					Background.ClearFinished();
-					request = _endpoint.Value.RequestAsync(
-						"session/prompt",
-						new JsonObject { ["prompt"] = prompt.Blocks },
-						CancellationToken.None);
+					_turnUsage = _binding.Tools.BeginTurn(submission, Independent || submission.Kind == AgentTurnSubmissionKind.Prompt || submission.CarriesTurnContext);
+					string? model = InferenceControlAxes.Model(Snapshot.Axes)?.Value;
+					bool fresh = TurnNumber == 1 && _spec.Opening is not ForkFromOpening && _spec.Seed.Continuation.SessionId is null;
+					request = _usagePrompt.SendAsync(_endpoint.Value, prompt.Blocks, _turnUsage,
+						new(Definition.Id, model), fresh, CancellationToken.None);
 				}
 			}
-			if (request is not null) result = await request.ConfigureAwait(false);
+			if (request is not null) result = (await request.ConfigureAwait(false)).Response;
 		} catch (Exception error) {
 			failure = error;
 		}

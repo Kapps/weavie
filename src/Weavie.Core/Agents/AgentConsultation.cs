@@ -41,18 +41,35 @@ public sealed class AgentConsultation {
 		AgentConsultRequest request,
 		CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(request);
-		var provider = _providers.Providers.FirstOrDefault(candidate => candidate.Info.Id == providerId);
-		string? refusal = provider is null
-			? $"No agent provider '{providerId}' is registered. Call listAgents for the exact provider id."
-			: Unconsultable(provider);
-		if (refusal is not null || provider is not IAgentConsultProvider consultable) {
-			return new AgentConsultFailure { ModelId = request.Model, Controls = [], Detail = refusal! };
+		if (Unconsultable(providerId) is { } refusal) {
+			return new AgentConsultFailure { ModelId = request.Model, Controls = [], Detail = refusal };
 		}
+
+		var consultable = (IAgentConsultProvider)Find(providerId)!;
 
 		var outcome = await consultable.ConsultAsync(request, ct).ConfigureAwait(false);
 		if (outcome.Controls.Count > 0) _models.Observe(providerId, outcome.Controls, AgentModelSource.Consult);
 		return outcome;
 	}
+
+	/// <summary>Opens a headless conversation on <paramref name="providerId"/>; throws with the reason it can't.</summary>
+	public async Task<IHeadlessAgentConversation> OpenHeadlessAsync(string providerId, AgentHeadlessOpening opening, CancellationToken ct) {
+		ArgumentNullException.ThrowIfNull(opening);
+		if (Unconsultable(providerId) is { } refusal) throw new InvalidOperationException(refusal);
+		var conversation = await ((IAgentConsultProvider)Find(providerId)!).OpenHeadlessAsync(opening, ct).ConfigureAwait(false);
+		_models.Observe(providerId, conversation.ControlState.Axes, AgentModelSource.Consult);
+		return conversation;
+	}
+
+	/// <summary>Why <paramref name="providerId"/> can't be consulted, or <see langword="null"/> when it can.</summary>
+	public string? Unconsultable(string providerId) => Find(providerId) is { } provider
+		? Unconsultable(provider)
+		: $"No agent provider '{providerId}' is registered. Call listAgents for the exact provider id.";
+
+	/// <summary><paramref name="providerId"/>'s latest model snapshot, or <see langword="null"/> when none was taken.</summary>
+	public AgentModelEntry? Models(string providerId) => _models.Find(providerId);
+
+	private IAgentProvider? Find(string providerId) => _providers.Providers.FirstOrDefault(candidate => candidate.Info.Id == providerId);
 
 	private static string? Unconsultable(IAgentProvider provider) =>
 		!provider.Info.Available

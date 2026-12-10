@@ -32,7 +32,7 @@ public sealed class TypeSafeDecisionProvider : VendorDecisionProvider {
 	private InferenceProviderResult Read(TypeSafeDecisionResponse response, string? requestId) {
 		string model = response.Model ?? Model;
 		var usage = response.Usage is { } reported
-			? new InferenceUsage { InputTokens = reported.InputTokens, CachedInputTokens = 0, CachedWriteTokens = 0, OutputTokens = reported.OutputTokens }
+			? InferenceUsage.Inclusive(reported.InputTokens, reported.OutputTokens, null)
 			: null;
 		if (response.Answers?.GetValueOrDefault(Question)?.Probabilities is not { } probabilities) {
 			return Missing(Label, requestId) with { ModelId = model, Usage = usage };

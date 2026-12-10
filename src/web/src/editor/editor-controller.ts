@@ -1,3 +1,4 @@
+import type { FileAnchor } from "../files/reveal";
 import { sessionNeedsReload, sessionReplaced } from "./carried-edits";
 // Owns the Monaco editor lifecycle and diff/review orchestration on App's behalf. Drives the editor host +
 // inline-diff layer (editor-host.ts / inline-diff.ts).
@@ -69,6 +70,7 @@ import {
   type ReviewFileView,
   type ReviewHistory,
   type ReviewOverview,
+  type ReviewTest,
 } from "./review/review-store";
 import { createReviewTexts, type ReviewDiffTexts } from "./review/review-texts";
 import { reviewItems } from "./review-items/review-items";
@@ -248,6 +250,9 @@ export interface EditorController {
     /** Shows every unchanged line of the file, or collapses them back when it already shows them all. */
     toggleFileContext(session: ClientSession, path: string | undefined): boolean;
     revealFileContext(session: ClientSession, path: string, span: LineSpan): void;
+    /** Opens every test of the file when any is closed, or closes them all. */
+    toggleFileTests(session: ClientSession, path: string | undefined): boolean;
+    setFileTests(session: ClientSession, path: string, tests: readonly ReviewTest[]): void;
     revert(session: ClientSession): boolean;
     keepFile(session: ClientSession, path: string | undefined): boolean;
     /** Asks the host for `order`, showing a plan that was waiting for the reader. */
@@ -449,13 +454,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       }
       if (shown.kind === "superseded")
         throw new DOMException("Tab activation cancelled", "AbortError");
-      placed(
-        "line" in placement
-          ? placement.line
-          : "selection" in placement
-            ? placement.selection.startLineNumber
-            : undefined,
-      );
+      placed(shown.line);
     },
     focus: () => {
       const element = content();
@@ -547,7 +546,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
   const openFileFor = (
     session: ClientSession,
     path: string,
-    line: number | undefined,
+    anchor: FileAnchor,
     preview: boolean,
     scratch: boolean,
     intent: EditorOpenIntent,
@@ -555,7 +554,11 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     const options = backgroundOpen(session, intent);
     const foreground = activateDestinationFor(session, intent);
     const result = openTabFor(session, path, {
-      ...(line === undefined ? {} : { line }),
+      ...(anchor === undefined
+        ? {}
+        : typeof anchor === "string"
+          ? { fragment: anchor }
+          : { line: anchor }),
       ...options,
       preview,
       scratch,
@@ -1436,6 +1439,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       onHostEditorEdit<{
         path: string;
         line: number | null;
+        fragment: string | null;
         preview?: boolean;
         rendered?: boolean;
         scratch?: boolean;
@@ -1450,7 +1454,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         openFileFor(
           session,
           message.path,
-          message.line ?? undefined,
+          message.fragment ?? message.line ?? undefined,
           message.preview === true,
           message.scratch === true,
           message.intent,
@@ -1747,6 +1751,19 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         if (target !== undefined)
           reviews.setFileContext(session, path, [...target.context(), span]);
       },
+      toggleFileTests: (session, path) => {
+        const target = reviewFileView(session, path);
+        const tests = target?.tests() ?? [];
+        if (tests.length === 0) return false;
+        const open = tests.some((test) => !test.open);
+        reviews.setFileTests(
+          session,
+          target!.summary().path,
+          tests.map((test) => ({ ...test, open })),
+        );
+        return true;
+      },
+      setFileTests: reviews.setFileTests,
       revert: tryRevertAll,
       keepFile: (session, path) => {
         const file = pendingReviewFile(session, path);

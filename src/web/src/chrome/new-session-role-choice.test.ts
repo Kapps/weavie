@@ -43,10 +43,34 @@ const pair = (problem: string | null = null): RolePair => ({
   target: TARGET,
   workflow: "spec-driven",
   roles: [
-    { role: "planner", problem },
-    { role: "builder", problem: null },
+    { role: "planner", agent: null, problem, immovable: null },
+    { role: "builder", agent: null, problem: null, immovable: null },
   ],
+  providers: [{ id: "codex", name: "Codex" }],
 });
+/** A workflow whose reviewer is saved and can be on another provider, and whose builder can't. */
+const filledPair: RolePair = {
+  target: TARGET,
+  workflow: "basic-task",
+  roles: [
+    {
+      role: "reviewer",
+      agent: {
+        provider: "codex",
+        model: "astra",
+        options: { reasoning: "high" },
+        summary: "Astra",
+      },
+      problem: null,
+      immovable: null,
+    },
+    { role: "builder", agent: null, problem: null, immovable: "Only a fresh stage can move." },
+  ],
+  providers: [
+    { id: "codex", name: "Codex" },
+    { id: "claude", name: "Claude" },
+  ],
+};
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -58,8 +82,8 @@ const harness = (answer: (model: string) => RoleControls | Promise<RoleControls>
     { resolve: (result: RoleSuggestion) => void; signal: AbortSignal }
   >();
   const choice = new NewSessionRoleChoice(
-    async (_, model) => {
-      asked.push(model);
+    async (_, providerId, model) => {
+      asked.push(providerId === TARGET.providerId ? model : `${providerId}:${model}`);
       return answer(model);
     },
     (_, role, signal) => new Promise((resolve) => suggestions.set(role, { resolve, signal })),
@@ -100,8 +124,8 @@ describe("NewSessionRoleChoice", () => {
     await flush();
     expect(rolesReady(state())).toBe(true);
     expect(choice.capture()).toEqual({
-      planner: { model: "sol", options: {} },
-      builder: { model: "sol", options: {} },
+      planner: { provider: "codex", model: "sol", options: {} },
+      builder: { provider: "codex", model: "sol", options: {} },
     });
   });
 
@@ -116,15 +140,19 @@ describe("NewSessionRoleChoice", () => {
 
     choice.pick("planner", "reasoning", "high");
     expect(labels(row("planner")?.axes)).toEqual(["Model: Astra", "Effort: High"]);
-    expect(choice.capture().planner).toEqual({ model: "astra", options: { reasoning: "high" } });
+    expect(choice.capture().planner).toEqual({
+      provider: "codex",
+      model: "astra",
+      options: { reasoning: "high" },
+    });
     choice.pick("planner", "reasoning", "");
-    expect(choice.capture().planner).toEqual({ model: "astra", options: {} });
+    expect(choice.capture().planner).toEqual({ provider: "codex", model: "astra", options: {} });
 
     // Another model has its own options, so the old ones go; the agent is asked once per model.
     choice.pick("planner", "reasoning", "high");
     choice.pick("planner", "model", "sol");
     await flush();
-    expect(choice.capture().planner).toEqual({ model: "sol", options: {} });
+    expect(choice.capture().planner).toEqual({ provider: "codex", model: "sol", options: {} });
     choice.pick("builder", "model", "astra");
     await flush();
     expect(asked).toEqual(["", "astra", "sol"]);
@@ -161,20 +189,24 @@ describe("NewSessionRoleChoice", () => {
     expect(row("planner")?.suggesting).toBe(false);
   });
 
-  it("reports a failed model list, asks nothing, and lists again when shown again", async () => {
+  it("reports a failed model list on its row, asks nothing, and lists again when shown again", async () => {
     let failing = true;
     const { choice, state, row, suggestions } = harness((model) =>
       failing ? { axes: [], error: "probe failed" } : controls(model),
     );
     choice.show(pair());
     await flush();
-    expect(state().error).toBe("Couldn't list models: probe failed");
+    expect(row("planner")).toMatchObject({
+      pending: false,
+      problem: "Couldn't list models: probe failed",
+      axes: [],
+    });
     expect(suggestions.size).toBe(0);
     expect(rolesReady(state())).toBe(false);
 
     failing = false;
     choice.show(pair());
-    expect(state().error).toBeNull();
+    expect(row("planner")?.problem).toBeNull();
     await flush();
     expect(labels(row("planner")?.axes)).toEqual(["Model: Choose a model"]);
     expect([...suggestions.keys()]).toEqual(["planner", "builder"]);
@@ -194,7 +226,7 @@ describe("NewSessionRoleChoice", () => {
       pending: false,
       problem: "Couldn't get the options: agent refused",
     });
-    expect(choice.capture().planner).toEqual({ model: "astra", options: {} });
+    expect(choice.capture().planner).toEqual({ provider: "codex", model: "astra", options: {} });
 
     failing = false;
     choice.pick("builder", "model", "astra");
@@ -228,5 +260,88 @@ describe("NewSessionRoleChoice", () => {
     await suggest("planner", { applies: true, model: "sol", error: null });
     expect(row("planner")?.model).toBeNull();
     expect(state().rows.every((candidate) => !candidate.suggesting)).toBe(true);
+  });
+
+  it("shows a filled role as its saved agent and saves it only once it is opened and changed", async () => {
+    const { choice, state, row, asked } = harness();
+    choice.show(filledPair);
+    await flush();
+    expect(row("reviewer")).toMatchObject({ open: false, summary: "Astra", model: "astra" });
+    expect(asked).toEqual([""]);
+    choice.pick("builder", "model", "sol");
+    await flush();
+    expect(rolesReady(state())).toBe(true);
+    expect(Object.keys(choice.capture())).toEqual(["builder"]);
+
+    choice.open("reviewer");
+    expect(row("reviewer")).toMatchObject({ open: true, pending: true });
+    await flush();
+    expect(labels(row("reviewer")?.axes)).toEqual(["Agent: Codex", "Model: Astra", "Effort: High"]);
+    expect(Object.keys(choice.capture())).toEqual(["builder"]);
+    expect(row("reviewer")?.saves).toBe(false);
+    // An option change keeps the summary, but the start saves it, so the collapsed card keeps showing the row.
+    choice.pick("reviewer", "reasoning", "low");
+    expect(row("reviewer")).toMatchObject({ saves: true, summary: "Astra" });
+    expect(choice.capture().reviewer).toEqual({
+      provider: "codex",
+      model: "astra",
+      options: { reasoning: "low" },
+    });
+  });
+
+  it("moves a role to another provider, whose models and options replace the ones shown", async () => {
+    const { choice, state, row, asked } = harness();
+    choice.show(filledPair);
+    choice.open("reviewer");
+    await flush();
+    choice.pick("reviewer", "agent", "claude");
+    expect(row("reviewer")).toMatchObject({ provider: "claude", model: null, options: {} });
+    expect(labels(row("reviewer")?.axes)).toEqual(["Agent: Claude"]);
+    expect(rolesReady(state())).toBe(false);
+    await flush();
+    expect(labels(row("reviewer")?.axes)).toEqual(["Agent: Claude", "Model: Choose a model"]);
+    choice.pick("reviewer", "model", "sol");
+    await flush();
+    expect(choice.capture().reviewer).toEqual({ provider: "claude", model: "sol", options: {} });
+    expect(asked).toEqual(["", "astra", "claude:", "claude:sol"]);
+    expect(row("builder")?.immovable).toBe("Only a fresh stage can move.");
+  });
+
+  it("keeps a role's agent picker when that agent's models can't be listed, so the role can move back", async () => {
+    const { choice, row } = harness(() => ({ axes: [], error: "signed out" }));
+    choice.show(filledPair);
+    choice.open("reviewer");
+    await flush();
+    expect(row("reviewer")).toMatchObject({
+      problem: "Couldn't get the options: signed out",
+      model: "astra",
+    });
+    expect(labels(row("reviewer")?.axes)).toEqual(["Agent: Codex"]);
+    expect(row("builder")?.problem).toBe("Couldn't list models: signed out");
+    expect(labels(row("builder")?.axes)).toEqual(["Agent: Codex"]);
+  });
+
+  it("asks again only for the list that failed, so what was picked on another role stands", async () => {
+    let failing = true;
+    const { choice, row, asked } = harness((model) =>
+      model === "" && failing ? { axes: [], error: "probe failed" } : controls(model),
+    );
+    choice.show(filledPair);
+    choice.open("reviewer");
+    await flush();
+    choice.pick("reviewer", "reasoning", "low");
+    expect(row("builder")?.problem).toBe("Couldn't list models: probe failed");
+
+    // The field shows the same pair again whenever the composer changes, such as on each word typed.
+    choice.show(filledPair);
+    choice.show(filledPair);
+    failing = false;
+    await flush();
+    choice.show(filledPair);
+    await flush();
+    expect(row("reviewer")).toMatchObject({ open: true, options: { reasoning: "low" } });
+    expect(row("builder")?.problem).toBeNull();
+    expect(labels(row("builder")?.axes)).toEqual(["Agent: Codex", "Model: Choose a model"]);
+    expect(asked).toEqual(["", "astra", "", ""]);
   });
 });

@@ -20,8 +20,8 @@ test("opening a parked branch confirms clearing its damaged review from the Sess
 
   await runCommand(page, "Sessions");
   const inbox = page.locator(".session-inbox");
-  const group = inbox.getByRole("region", { name: "Open an existing branch" });
-  const existing = group.getByRole("combobox", { name: "Existing branch for the session" });
+  const group = inbox.getByRole("region", { name: "Open a branch or folder" });
+  const existing = group.getByRole("combobox", { name: "Branch or folder for the session" });
   const open = group.getByRole("button", { name: "Open", exact: true });
   await existing.fill(branch);
   await open.click();

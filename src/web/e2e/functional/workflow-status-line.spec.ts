@@ -157,7 +157,9 @@ test("the pane header shows the session's own run until it ends", async ({ page,
   await expect(dot).toHaveCSS("background-color", await tokenColor(page, "--warn"));
   await expect(sessionDot).toHaveCSS("background-color", await tokenColor(page, "--warn"));
   await expect(footerDot).toHaveCSS("background-color", await tokenColor(page, "--warn"));
-  await expect(footerDot.locator("..")).toHaveText("Needs input");
+  await expect(footerDot.locator("xpath=ancestor::*[contains(@class, 'footer-seg')]")).toHaveText(
+    "Needs input",
+  );
 
   await submitAcpDraft(
     surface,
@@ -174,7 +176,9 @@ test("the pane header shows the session's own run until it ends", async ({ page,
   await expect(dot).toHaveCSS("background-color", await tokenColor(page, "--warn"));
   await expect(sessionDot).toHaveCSS("background-color", await tokenColor(page, "--warn"));
   await expect(footerDot).toHaveCSS("background-color", await tokenColor(page, "--warn"));
-  await expect(footerDot.locator("..")).toHaveText("Needs input");
+  await expect(footerDot.locator("xpath=ancestor::*[contains(@class, 'footer-seg')]")).toHaveText(
+    "Needs input",
+  );
   await expect(dot).toHaveCSS("box-shadow", "none");
   await expectBar(run, "implement · needs you", ["needsYou", "todo"]);
   await expect(run.locator(".pane-run-block").first()).toHaveCSS(
@@ -242,7 +246,9 @@ for (const state of ["needs your answer", "paused"] as const) {
       await expect(page.locator(".session-panel-row.active .session-status")).toHaveClass(
         /status-working/,
       );
-      await expect(footer.locator("..")).toHaveText("Working");
+      await expect(footer.locator("xpath=ancestor::*[contains(@class, 'footer-seg')]")).toHaveText(
+        "Working",
+      );
     };
     await assertWorking();
     await page.reload();
@@ -252,7 +258,9 @@ for (const state of ["needs your answer", "paused"] as const) {
     await expect(surface.locator(".agent-working")).toHaveCount(0);
     await expect(page.locator(".session-panel-group").first()).toHaveText("Needs you");
     await expect(run).toHaveAttribute("title", restingTitle);
-    await expect(footer.locator("..")).toHaveText("Needs input");
+    await expect(footer.locator("xpath=ancestor::*[contains(@class, 'footer-seg')]")).toHaveText(
+      "Needs input",
+    );
   });
 }
 

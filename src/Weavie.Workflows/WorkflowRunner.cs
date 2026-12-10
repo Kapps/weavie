@@ -371,7 +371,7 @@ public sealed partial class WorkflowRunner : IDisposable {
 			switch (effect) {
 				case WorkflowEffect.Kickoff kickoff: Deliver(run, kickoff.Turn); break;
 				case WorkflowEffect.Notify notify: _port.Notify(notify.Message); break;
-				case WorkflowEffect.Decide decide: _pending = new PendingDecision(decide.Plan, _files, _decider, Resolve); break;
+				case WorkflowEffect.Decide decide: _pending = new PendingDecision((run.Id, decide.Visit), decide.Plan, _files, _decider, Resolve); break;
 				case WorkflowEffect.ContinueIn continuation: ContinueIn(run, continuation); break;
 			}
 		}

@@ -23,7 +23,7 @@ stages:
 `;
 
 const stageOf = (page: Page, surface: Locator, name: string) =>
-  surface.locator(".agent-rail-stage").filter({
+  surface.locator(".agent-transcript .agent-rail-stage").filter({
     has: page.locator(".agent-rail-name", { hasText: new RegExp(`^${name}$`) }),
   });
 
@@ -70,13 +70,12 @@ test.describe("with folding off", () => {
     await expect(stage(page, "polish").locator(".agent-rail-outcome")).toHaveText(
       "skipped · you answered no",
     );
-    await expect(stage(page, "polish").locator(".agent-rail-time")).toHaveCount(0);
-    await surface.locator(".pane-fullscreen").click();
-    const timeColumn = (name: string) =>
-      stage(page, name)
-        .locator(".agent-rail-head")
-        .evaluate((head) => getComputedStyle(head).gridTemplateColumns.split(" ").at(-1));
-    expect(await timeColumn("polish")).toBe(await timeColumn("change"));
+    await expect(
+      stage(page, "polish").getByRole("button", { name: "Usage for polish" }),
+    ).toHaveText("Usage");
+    // With nothing folded, each finished stage heads a frame around the rows it shows.
+    await expect(stage(page, "change")).toHaveAttribute("data-rail-box", "past");
+    await expect(stage(page, "ship")).toHaveAttribute("data-rail-box", "live");
     await expect(surface.locator(".agent-rail-row .agent-rail-name")).toHaveText([
       "rail",
       "change",
@@ -91,6 +90,95 @@ test.describe("with folding off", () => {
     );
     await expect(surface.locator(".agent-rail-title .agent-rail-outcome")).toHaveText("paused");
   });
+
+  test("a group is a label over its steps, the first of them its decision", async ({
+    page,
+    weavie,
+  }) => {
+    const surface = await createAcpSession(page, "workflow-decision");
+    await writeWorkflowSource(
+      sessionWorktrees(weavie.workspace)[0]!,
+      "gated",
+      `id: gated
+description: A group the user lets in, holding one stage.
+stages:
+  - id: checked
+    if: { ask: "Check it?", by: user }
+    stages:
+      - id: check
+        run: { prompt: Check it }
+`,
+    );
+    await workflowTool(surface, "runCommand", {
+      id: "weavie.workflow.run",
+      args: { workflow: "gated", inputs: {} },
+    });
+    const group = stageOf(page, surface, "checked");
+    const decision = stageOf(page, surface, "decision");
+    // Waiting on the answer, the decision is the working step.
+    await expect(group).toHaveClass(/agent-rail-label/);
+    await expect(decision).toHaveAttribute("data-rail-box", "asking");
+    await answerWorkflow(surface, "yes", "");
+
+    // Answered, it is a finished step that says who answered, and the stage it let in is the working one.
+    await expect(stageOf(page, surface, "check")).toHaveAttribute("data-rail-box", "live");
+    await expect(group).not.toHaveAttribute("data-rail-box");
+    await expect(decision).toHaveAttribute("data-rail-box", "past");
+    await expect(decision.locator(".agent-rail-outcome")).toHaveText("you answered yes");
+    await expect(decision).toHaveCSS("--rail-depth", "1");
+    await expect(
+      surface.locator(".agent-virtual-row", { hasText: "Check it?" }).first(),
+    ).toHaveClass(/agent-row-rail-past/);
+  });
+
+  test("a long task name in a paused stage's head is cut to one line short of its duration", async ({
+    page,
+    weavie,
+  }) => {
+    const surface = await createAcpSession(page, "workflow-long-task");
+    const item =
+      "Starting on Fable: make the composer's field list the provider's models as well as the saved roles, and let a session start on a bare model";
+    const done = (outputs: unknown) =>
+      JSON.stringify(`mcp:completeStage:${JSON.stringify({ outputs, summary: "Done" })}`);
+    await writeWorkflowSource(
+      sessionWorktrees(weavie.workspace)[0]!,
+      "long",
+      `id: long
+description: One task with a long item.
+stages:
+  - id: list
+    run: { prompt: ${done({ items: [item] })} }
+    outputs: { items: list }
+  - id: propose
+    foreach: "{{list.items}}"
+    run: { prompt: Propose it }
+`,
+    );
+    await workflowTool(surface, "runCommand", {
+      id: "weavie.workflow.run",
+      args: { workflow: "long", inputs: {} },
+    });
+    const stage = stageOf(page, surface, `1 · ${item}`);
+    await expect(stage).toHaveAttribute("data-rail-box", "live");
+    await workflowTool(surface, "failStage", { reason: "no access to the registry" });
+    await expect(stage).toHaveAttribute("data-visit-state", "paused");
+    await expect(stage.locator(".agent-rail-outcome")).toContainText("no access to the registry");
+    const name = stage.locator(".agent-rail-name");
+    const right = (box: { x: number; width: number } | null) => box!.x + box!.width;
+
+    expect((await stage.locator(".agent-rail-box-top").boundingBox())!.height).toBe(
+      (await name.boundingBox())!.height,
+    );
+
+    expect(right(await name.boundingBox())).toBeLessThanOrEqual(
+      (await stage.locator(".agent-stage-duration").boundingBox())!.x,
+    );
+    expect(right(await stage.boundingBox())).toBeLessThanOrEqual(
+      right(await surface.locator(".agent-transcript").boundingBox()),
+    );
+    expect(await name.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+    await expect(name).toHaveAttribute("title", `1 · ${item}`);
+  });
 });
 
 // The first stage completes itself, so no composer call of the harness lands in a stage that folds.
@@ -103,22 +191,27 @@ stages:
     run: { prompt: Ship it }
 `;
 
-test("a finished stage folds to its row once the next starts, and opens on its panel where it was clicked", async ({
+const rowOf = (stage: Locator) =>
+  stage.locator("xpath=ancestor::div[contains(@class,'agent-virtual-row')]");
+
+test("a finished stage folds to its row once the next starts, and opens framed where it was clicked", async ({
   page,
   weavie,
 }) => {
   const surface = await createAcpSession(page, "workflow-fold");
-  const summary =
-    "Traced the model warning to four saved sessions. Each time a session resumed, it replayed a stored warning even when the selected model already matched.\nThe final session resumed without replaying the warning.";
+  const outcomeText = "Traced the model warning to four saved sessions.";
+  const summary = `${outcomeText} Each time a session resumed, it replayed a stored warning even when the selected model already matched.\nThe final session resumed without replaying the warning.`;
   await writeWorkflowSource(sessionWorktrees(weavie.workspace)[0]!, "folding", folding(summary));
   await workflowTool(surface, "runCommand", {
     id: "weavie.workflow.run",
     args: { workflow: "folding", inputs: {} },
   });
   const draft = stageOf(page, surface, "draft");
+  const ship = stageOf(page, surface, "ship");
   const draftReply = surface.locator(".agent-virtual-row", { hasText: "completeStage: Complete." });
 
-  await expect(stageOf(page, surface, "ship")).toHaveAttribute("data-rail-state", "live");
+  await expect(ship).toHaveAttribute("data-rail-box", "live");
+  await expect(rowOf(ship)).toHaveClass(/agent-row-rail-live/);
   await expect(draft).toHaveAttribute("data-rail-state", "folded");
   await expect(draftReply).toHaveCount(0);
   // Flake 2026-12-06 23:48 UTC, https://github.com/Kapps/weavie/actions/runs/47717391690 — top was read before ship's
@@ -126,32 +219,25 @@ test("a finished stage folds to its row once the next starts, and opens on its p
   // measure once ship's reply is in.
   await expect(surface.getByText("echo: Ship it")).toBeVisible();
 
-  const ship = stageOf(page, surface, "ship");
-  for (const slot of [".agent-rail-name", ".agent-rail-outcome"]) {
-    expect((await draft.locator(slot).boundingBox())!.x).toBe(
-      (await ship.locator(slot).boundingBox())!.x,
-    );
-  }
+  // Folded, the row is the summary's first sentence on one line.
   const outcome = draft.locator(".agent-rail-outcome");
-  await expect(outcome).toHaveText(summary.split("\n")[0]!);
-  const foldedHeight = (await outcome.boundingBox())!.height;
-  expect(await outcome.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  await expect(outcome).toHaveText(outcomeText);
 
   const top = (await draft.boundingBox())!.y;
-  await draft.getByRole("button").click();
+  await draft.locator("button[aria-expanded]").click();
   await expect(draft).toHaveAttribute("data-rail-state", "opened");
-  await expect(draftReply).toHaveClass(/agent-row-rail-panel/);
-  await expect(outcome).toHaveText(summary);
-  expect((await outcome.boundingBox())!.height).toBeGreaterThan(foldedHeight);
-  expect(await outcome.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(draft).toHaveAttribute("data-rail-box", "past");
+  await expect(draftReply).toHaveClass(/agent-row-rail-past/);
+  await expect(outcome).toHaveText(outcomeText);
   expect(Math.abs((await draft.boundingBox())!.y - top)).toBeLessThan(2);
-  await expect(
-    stageOf(page, surface, "ship").locator(
-      "xpath=ancestor::div[contains(@class,'agent-virtual-row')]",
-    ),
-  ).not.toHaveClass(/agent-row-rail-panel/);
 
-  await draft.getByRole("button").click();
+  // The rest of the summary is behind its own line.
+  await expect(draft).not.toContainText("The final session resumed");
+  await draft.locator("summary", { hasText: "Summary" }).click();
+  await expect(draft).toContainText("The final session resumed without replaying the warning.");
+  expect(Math.abs((await draft.boundingBox())!.y - top)).toBeLessThan(2);
+
+  await draft.locator("button[aria-expanded]").click();
   await expect(draft).toHaveAttribute("data-rail-state", "folded");
   await expect(draftReply).toHaveCount(0);
   await page.setViewportSize({ width: 780, height: 1600 });
@@ -160,6 +246,84 @@ test("a finished stage folds to its row once the next starts, and opens on its p
     .poll(async () => (await outcome.boundingBox())!.y - (await name.boundingBox())!.y)
     .toBeGreaterThan(0);
   expect((await outcome.boundingBox())!.x).toBe((await name.boundingBox())!.x);
+});
+
+const lines = (count: number) =>
+  Array.from({ length: count }, (_, index) => `Draft line ${index}.`).join("\\n\\n");
+
+test.describe("with two finished stages", () => {
+  test.use({ viewport: { width: 1280, height: 700 } });
+
+  test("opening one folds the other, and the open one's head stays at the top while it is read", async ({
+    page,
+    weavie,
+  }) => {
+    const surface = await createAcpSession(page, "workflow-one-open");
+    await writeWorkflowSource(
+      sessionWorktrees(weavie.workspace)[0]!,
+      "three",
+      `id: three
+description: A long stage, one that completes itself, and one that keeps working.
+stages:
+  - id: draft
+    run: { prompt: "say:${lines(40)}" }
+  - id: polish
+    run: { prompt: 'mcp:completeStage:{"outputs":{},"summary":"Polished it."}' }
+  - id: ship
+    run: { prompt: "say:${lines(40).replaceAll("Draft", "Ship")}" }
+`,
+    );
+    await workflowTool(surface, "runCommand", {
+      id: "weavie.workflow.run",
+      args: { workflow: "three", inputs: {} },
+    });
+    await expect(surface.getByText("Draft line 39.")).toBeVisible();
+    // Sent without waiting on its reply, which folds away with the stage it completes.
+    await submitAcpDraft(
+      surface,
+      `mcp:completeStage:${JSON.stringify({ outputs: {}, summary: "Drafted it." })}`,
+    );
+    const draft = stageOf(page, surface, "draft");
+    const polish = stageOf(page, surface, "polish");
+    await expect(surface.getByText("Ship line 39.")).toBeVisible();
+    // A long reply can pin the reader at its start. Finished stages fold when the reader returns to the bottom.
+    await surface.locator(".agent-transcript-scroller").press("End");
+    await expect(draft).toHaveAttribute("data-rail-state", "folded");
+    // Flake 2026-12-09 04:06 UTC, https://github.com/Kapps/weavie/actions/runs/48222829942 — polish stayed open: the
+    // short pane pinned polish's reply at its start line before ship began, and any pin held folds. Fix: only a reader
+    // who scrolled away holds folds (AgentPaneScroll).
+    await expect(polish).toHaveAttribute("data-rail-state", "folded");
+
+    await draft.scrollIntoViewIfNeeded();
+    await draft.locator("button[aria-expanded]").click();
+    await expect(draft).toHaveAttribute("data-rail-state", "opened");
+    await polish.scrollIntoViewIfNeeded();
+    await expect(polish).toBeInViewport();
+    const top = (await polish.boundingBox())!.y;
+    await polish.locator("button[aria-expanded]").click();
+    await expect(polish).toHaveAttribute("data-rail-state", "opened");
+    await expect(draft).toHaveAttribute("data-rail-state", "folded");
+    await expect.poll(async () => Math.abs((await polish.boundingBox())!.y - top)).toBeLessThan(2);
+
+    // Read from inside the long stage: its own row is above the pane, so its head is held at the top.
+    await draft.scrollIntoViewIfNeeded();
+    await draft.locator("button[aria-expanded]").click();
+    await expect(draft).toHaveAttribute("data-rail-state", "opened");
+    const pinned = surface.locator(".agent-rail-pinned");
+    await expect(pinned).toHaveCount(0);
+    await surface.locator(".agent-transcript-scroller").hover();
+    await page.mouse.wheel(0, 400);
+    await expect(surface.getByText("Draft line 20.")).toBeVisible();
+    await expect(pinned.locator(".agent-rail-name")).toHaveText("draft");
+    const paneTop = (await surface.locator(".agent-transcript-scroller").boundingBox())!.y;
+    expect(Math.abs((await pinned.boundingBox())!.y - paneTop)).toBeLessThan(2);
+
+    // Folding from the held head leaves the stage's row in view.
+    await pinned.locator("button[aria-expanded]").click();
+    await expect(draft).toHaveAttribute("data-rail-state", "folded");
+    await expect(pinned).toHaveCount(0);
+    await expect(draft).toBeInViewport();
+  });
 });
 
 test.describe("with progress folded, as the app ships", () => {
@@ -195,7 +359,7 @@ stages:
     await expect(stageOf(page, surface, "ship")).toHaveAttribute("data-rail-state", "live");
     await expect(draft).toHaveAttribute("data-rail-state", "folded");
     await expect(workLines).toHaveCount(0);
-    await draft.getByRole("button").click();
+    await draft.locator("button[aria-expanded]").click();
     await expect(workLines).not.toHaveCount(0);
   });
 });
@@ -280,7 +444,7 @@ stages:
     await expect(draft).toBeInViewport();
     await expect(
       surface.locator(".agent-virtual-row", { hasText: "completeStage: Complete." }),
-    ).toHaveClass(/agent-row-rail-panel/);
+    ).toHaveClass(/agent-row-rail-past/);
   });
 });
 
@@ -312,17 +476,17 @@ test("a finished run asks for its closing summary, which follows its folded stag
   await expect(summary).toHaveCount(1);
   await expect(summary.locator(".agent-tone-user")).toHaveCount(0);
   await expect(summary).toContainText("echo: Workflow finishing finished.");
-  await expect(summary).not.toHaveClass(/agent-row-rail-panel/);
+  await expect(summary).not.toHaveClass(/agent-row-rail-frame/);
   await expect(surface.locator(".agent-rail-title .agent-rail-outcome")).toHaveText("finished");
   for (const name of ["draft", "ship"])
     await expect(stageOf(page, surface, name)).toHaveAttribute("data-rail-state", "folded");
   await expect(surface.locator(".pane-head .pane-run-label")).toHaveText("done");
 
   // The summary belongs to no stage, so opening one shows that stage's rows and leaves it in place.
-  await stageOf(page, surface, "ship").getByRole("button").click();
+  await stageOf(page, surface, "ship").locator("button[aria-expanded]").click();
   await expect(stageOf(page, surface, "ship")).toHaveAttribute("data-rail-state", "opened");
   await expect(summary).toHaveCount(1);
-  await expect(summary).not.toHaveClass(/agent-row-rail-panel/);
+  await expect(summary).not.toHaveClass(/agent-row-rail-frame/);
 });
 
 // The first stage completes itself once the test releases it, so the reader can scroll up while it finishes.

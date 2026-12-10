@@ -1,5 +1,10 @@
 /* One bar of pickers echoing the agent status line; --control-bar-line sets its rules. */
 
+/* A segment's side padding, for a neighbour whose text starts where a segment's does. */
+:root {
+  --control-bar-pad: 10px;
+}
+
 .control-bar {
   --control-bar-line: color-mix(in srgb, var(--fg) 18%, transparent);
   display: flex;
@@ -17,7 +22,7 @@
   flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
-  padding: 4px 10px;
+  padding: 4px var(--control-bar-pad);
   border: 0;
   border-left: 1px solid var(--control-bar-line);
   background: none;
@@ -30,10 +35,9 @@
   border-left: 0;
 }
 
-.control-bar-pick span {
-  --icon-size: var(--icon-size-sm);
+.control-bar-pick > span {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 4px;
   overflow: hidden;
   white-space: nowrap;
@@ -48,7 +52,7 @@
   cursor: default;
 }
 
-.control-bar-pick:is(:disabled, [aria-disabled="true"]) span {
+.control-bar-pick:is(:disabled, [aria-disabled="true"]) > span {
   opacity: 0.5;
 }
 

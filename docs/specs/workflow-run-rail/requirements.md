@@ -27,7 +27,8 @@ flowchart LR
 | Engine transition | Visit change |
 | --- | --- |
 | a stage with `if` is entered | opened as deciding |
-| its `if` is answered no | skipped, closed |
+| its `if` is answered no | skipped, closed, with who answered as its reason |
+| its `if` is answered yes, or its `then` decision is answered | who answered and how, as its reason |
 | a stage with stages begins | a group visit opens |
 | a `foreach` stage begins | a task list visit opens |
 | a task starts | a task visit opens under the list |
@@ -94,7 +95,10 @@ with a stage in the session's conversation, and a `/clear` with a stage in its o
 - R4.3 Workflow-origin prompt rows are never drawn as prompts.
 - R4.4 A user message inside a main stage's extent belongs to that stage. The count of such messages is the row's
   `N from you` mark.
-- R4.5 Findings pinned inside an extent belong to the stage; the row shows `N findings`. BTW cards belong to no stage.
+- R4.5 Findings pinned inside an extent belong to the stage; the row shows `N findings`. A BTW card belongs to the
+  stage it was asked in: the one whose extent it falls in; else the stage reached last, when that stage has not spoken
+  in main, as one working in its own conversation never does; else the next stage to start. Outside a running run it
+  belongs to no stage.
 - R4.6 A row belongs to a stage by where it falls as the journal is read in order, whatever kind of row it is: tools,
   replies, thoughts, errors, warnings, cards and the grouped work line alike. It keeps that stage when a later step
   moves it for display, such as a pending approval drawn last, and no grouped work line spans two stages.
@@ -107,26 +111,46 @@ user message in main during it, a reused conversation split across two visits, a
 
 - R5.1 Order in the transcript: the prompt that started the run, the run's title row, then visits at their positions.
 - R5.2 Title row: workflow id, state (running, needs you, paused, stopped, finished) and elapsed time.
-- R5.3 Finished visit row: stage id, first line of its summary, duration. Marks, when they apply: `2nd pass` (pass
-  number above one), the role when the stage ran under a role, `N from you`, `N findings`.
+- R5.3 A folded visit is one row: stage id, its outcome, duration. The outcome is the first sentence of the first line
+  of its summary. Marks, when they apply: `2nd pass` (pass number above one), the role when the stage ran under a
+  role, `N from you`, `N findings`.
 - R5.4 A skipped stage is a row reading `skipped` and who said no (`skipped · you answered no`). It opens only when it
   holds rows, such as the question and answer that skipped it.
-- R5.5 A group, task list or task is a row. While it is open its children are indented one step under it. When it
-  finishes it is one row whose outcome is its last child's.
-- R5.6 The current stage is a highlighted row. Its rows follow it at full width with no panel. A stage that is asking,
-  paused or failed stays open; a paused or failed row shows its reason.
-- R5.7 Rows sit on a line that starts at the title row's node, has a node per row, and ends at the current stage.
-- R5.8 A finished stage folds when a later stage's turn opens, not when it completes.
-- R5.9 Folds are applied only while the pane follows the bottom. A reader who has scrolled up sees no change until
-  they return to the bottom.
-- R5.10 Opening a finished row splices that stage's rows after it, as ordinary virtual rows at full width and normal
-  size on a grey-tinted panel. There is no reply box and no closing row. Closing it removes them. The clicked row
-  keeps its place on screen in both directions.
-- R5.11 Subagent cards inside an extent fold with it.
-- R5.12 A pending approval inside a current stage that runs in its own conversation is shown under that stage's row.
-- R5.13 The working line above the composer names the current stage's row and jumps to it.
-- R5.14 With `agent.foldWorkflowStages` off, R5.8 never folds anything; R4.3 still applies.
-- R5.15 A session with no run renders exactly as today. A run with no visit log renders as today.
+- R5.5 A row has a fold control only when it holds something to show. A finished task list that ran no task reads
+  `none`.
+- R5.6 A stage that shows its rows heads a frame around them: the working stage, and a finished stage that is open.
+  Its head is a label line (stage id, marks, duration, and `working`, `needs you` or the pause reason while it works)
+  over its outcome as a whole sentence. Under the head of a finished stage a closed `Summary` line opens the full
+  summary as markdown, when the summary says more than its outcome.
+
+| Stage | Frame |
+| --- | --- |
+| working | blue outline |
+| waiting on the user | amber outline |
+| paused | red outline |
+| finished and open | green outline (the rail's done colour) with a 2px left bar |
+
+- R5.7 Nothing in a frame is indented. Rows of a frame keep their own colours.
+- R5.8 A group, a task list, or a task that holds stages is a label over its steps: a ring, its id, its marks and
+  duration, with no frame. While it runs it shows no outcome. Its steps sit one step in.
+- R5.9 Each run of a group's own rows is a `decision` step inside it, where the rows fall: the question of its `if`
+  or `then` and the answer. While the group waits on it, it is the working step. Once answered it is a finished step
+  whose outcome is who answered and how (`you answered yes`). A visit records its latest answer only, so only a
+  group's latest decision shows one.
+- R5.10 A finished stage folds when a later stage's turn opens, not when it completes. A decision folds once a stage
+  of its run has started after it.
+- R5.11 Folds are applied unless the reader has scrolled up: such a reader sees no change until they return to the
+  bottom. A reply the pane itself holds at its start line does not hold folds.
+- R5.12 One folded stage or decision is open at a time. Opening one folds the other; the groups holding it stay open.
+- R5.13 A click that opens or folds rows keeps the clicked row at its place on screen.
+- R5.14 While a framed stage's head is above the pane's top and its last row still reaches below it, the head is held
+  at the pane's top. Folding from the held head brings the stage's row into view.
+- R5.15 Subagent cards and BTW cards inside an extent fold with it.
+- R5.16 A pending approval inside a current stage that runs in its own conversation is shown under that stage's row.
+- R5.17 The working line above the composer names the current stage's row and jumps to it.
+- R5.18 With `agent.foldWorkflowStages` off, R5.10 never folds anything, so every finished stage is open; R4.3 still
+  applies.
+- R5.19 A session with no run renders exactly as today. A run with no visit log renders as today.
 
 Acceptance: a headless e2e spec drives a three-stage run with a review loop through the fake agent and asserts: rows
 and marks; that stage one folds when stage two opens; that a scrolled-up reader's top row does not move; open and
@@ -189,5 +213,5 @@ Acceptance: settings test; the display payload carries it; the e2e harness seeds
 
 ## Out of scope
 
-A docked graph or ledger; a one-stage view; a pinned stage row; stage navigation commands beyond R6.4; converting runs
-saved before this ships; any change to BTW cards or to sessions with no run.
+A docked graph or ledger; a one-stage view; stage navigation commands beyond R6.4; converting runs saved before this
+ships; any change to sessions with no run.

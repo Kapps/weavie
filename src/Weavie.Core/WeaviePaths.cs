@@ -203,6 +203,9 @@ public static class WeaviePaths {
 	/// <summary>The copies of library entries the scripts of one session worktree run from, one folder per script id.</summary>
 	public static string WorkspaceScriptCopiesDir(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "script-copies");
 
+	/// <summary>The workspace's archive of armed script entry-file revisions.</summary>
+	public static string WorkspaceScriptSourcesDir(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "script-sources");
+
 	/// <summary>A workspace's recent answered workflow decisions: <c>~/.weavie/workspaces/&lt;id&gt;/decision-history.json</c>.</summary>
 	public static string WorkspaceDecisionHistoryFile(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "decision-history.json");
 

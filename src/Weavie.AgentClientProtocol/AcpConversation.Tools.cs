@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Weavie.Core.Agents;
+using Weavie.Core.FileSystem;
 using static Weavie.AgentClientProtocol.AcpJson;
 
 namespace Weavie.AgentClientProtocol;
@@ -23,6 +24,7 @@ internal sealed partial class AcpConversation {
 		if (!initial && UnknownMetadataOnly(update)) return;
 		var tool = MergeTool(update, initial ? ToolUpdateSource.Initial : ToolUpdateSource.Update);
 		if (tool.LocallyTerminalized || tool.Claimed) return;
+		ObserveToolUsage(tool);
 		ClaimBlock(tool);
 		// Stopping a backgrounded command kills it, which its agent reports as a failure.
 		if (tool is { Backgrounded: true, Status: "failed" } && Background.Stopped(tool.Id)) tool.Status = "cancelled";
@@ -65,6 +67,17 @@ internal sealed partial class AcpConversation {
 		PublishTool(tool);
 		if (settled) SignalSettled();
 		if (dispatchPending) DispatchPendingSubmission();
+	}
+
+	private void ObserveToolUsage(AcpToolState tool) {
+		if (tool.UsageSpan is null && tool.Status == "in_progress") {
+			tool.Account = _turnUsage;
+			tool.UsageSpan = new(Guid.NewGuid().ToString("N"), tool.Account.Owner, "Tools active", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), null);
+			tool.Account.Account.Interval(tool.UsageSpan);
+		} else if (tool.UsageSpan is { End: null } span && tool.Status is "completed" or "failed" or "cancelled") {
+			tool.UsageSpan = span with { End = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+			tool.Account!.Account.Interval(tool.UsageSpan);
+		}
 	}
 
 	private AcpToolState MergeTool(JsonElement update, ToolUpdateSource source) {
@@ -162,9 +175,8 @@ internal sealed partial class AcpConversation {
 
 	private void ObserveTerminalizedTools(IEnumerable<TerminalizedTool> tools) {
 		foreach (var terminalized in tools) {
-			foreach (var mutation in terminalized.CompletionMutations) {
-				Observe(new AgentToolCompleted(mutation));
-			}
+			ObserveToolUsage(terminalized.Tool);
+			CompleteToolMutations(terminalized.Tool, terminalized.CompletionMutations);
 		}
 	}
 
@@ -195,13 +207,24 @@ internal sealed partial class AcpConversation {
 		_ => throw new InvalidOperationException("Unknown agent mutation type."),
 	};
 
-	private void CompleteToolMutations(AcpToolState tool) {
-		foreach (var mutation in PendingMutationCompletions(tool)) Observe(new AgentToolCompleted(mutation));
+	private void CompleteToolMutations(AcpToolState tool) => CompleteToolMutations(tool, PendingMutationCompletions(tool));
+
+	private void CompleteToolMutations(AcpToolState tool, IReadOnlyList<AgentMutation> mutations) {
+		foreach (var mutation in mutations) {
+			var edits = Observe(new AgentToolCompleted(mutation)).EditLocations;
+			if (edits.Count == 0) continue;
+			tool.TrackedEdits ??= new(PathIdentity.Comparer);
+			foreach (var edit in edits) tool.TrackedEdits[edit.Path] = edit;
+			// A permission can be the only notification for a tool that really wrote a file.
+			if (!tool.NotificationReported) EmitFileEdits(tool.TurnId, ToolItemId(tool.Id), tool.TrackedEdits.Values);
+		}
 	}
 
 	private sealed class AcpToolState {
 		public required string Id { get; init; }
 		public required string TurnId { get; init; }
+		public Core.Usage.ModelDispatch? Account { get; set; }
+		public Core.Usage.UsageInterval? UsageSpan { get; set; }
 		public string? Title { get; set; }
 		public string? Name { get; set; }
 		/// <summary>The input of Claude's ScheduleWakeup call, which arms or stops the conversation's wake-up.</summary>
@@ -220,6 +243,7 @@ internal sealed partial class AcpConversation {
 		public bool Subagent { get; set; }
 		public bool Shown { get; set; }
 		public IReadOnlyList<AgentPaneLocation>? Locations { get; set; }
+		public Dictionary<string, AgentEditLocation>? TrackedEdits { get; set; }
 		public IReadOnlyList<AgentPaneDiff>? Diffs { get; set; }
 		public IReadOnlyList<AgentPaneContent>? Content { get; set; }
 		public string? TerminalId { get; set; }

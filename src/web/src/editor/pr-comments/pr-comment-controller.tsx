@@ -239,8 +239,7 @@ export function createPrComments(
           </Show>
         );
       },
-      12,
-      false,
+      { inset: 12, showInHiddenAreas: false, scrollOwner: "editor" },
     );
 
     const fixItem = (placement: ThreadPlacement): FixItem | null =>

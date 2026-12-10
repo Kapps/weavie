@@ -37,14 +37,15 @@ Each task is testable on its own. Host and wire tasks come before the client tas
 - [x] 13. Projection: run and stage entries, extents, hidden workflow prompts, `from you` and findings counts. Test:
   `AgentPaneMessages.test.ts`. (R4)
 - [x] 14. `composeRail`: folding, nesting depth, splicing an opened or current own-conversation stage, recomputed
-  indexes. Test: `AgentWorkflowRail.test.ts`. (R5.5, R5.8, R5.10, R5.11, R5.14)
+  indexes. Test: `AgentWorkflowRail.test.ts`. (R5.6, R5.8, R5.10, R5.15, R5.18)
 - [x] 15. Wire the composed transcript into the pane model; stop drawing workflow conversations as cards; point the
-  working line at the stage row. Test: model tests. (R5.12, R5.13, R9)
+  working line at the stage row. Test: model tests. (R5.16, R5.17, R9)
 - [x] 16. Title row and stage row components with the rail line, marks, skipped and reason states. Test: first cases
-  of `e2e/functional/workflow-run-rail.spec.ts`. (R5.1 to R5.7)
-- [x] 17. Open and close a finished stage on its panel, keeping the clicked row in place. Test: e2e. (R5.10)
+  of `e2e/functional/workflow-run-rail.spec.ts`. (R5.1 to R5.9)
+- [x] 17. Open and close a finished stage in its frame, one at a time, keeping the clicked row in place, and hold its head at the
+  pane's top while it is read. Test: e2e. (R5.12 to R5.14)
 - [x] 18. Apply folds only while following the bottom. Test: e2e with a scrolled-up reader; `corepack pnpm run
-  e2e:perf`. (R5.8, R5.9)
+  e2e:perf`. (R5.10, R5.11)
 - [x] 19. Header bar with states, tooltips and compact layout; remove the old header text and styles. Test: rewrite
   `workflow-status-line.spec.ts`. (R6.1 to R6.3, R6.5, R6.7)
 - [x] 20. The reveal command and click-to-jump. Test: e2e. (R6.4)

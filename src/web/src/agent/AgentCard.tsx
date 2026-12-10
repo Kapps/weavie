@@ -2,6 +2,7 @@ import { Minus, Plus } from "lucide-solid";
 import { type JSX, Show } from "solid-js";
 import { AgentCardToggleContext } from "./agent-row-context";
 import { CollapsibleCardContent } from "./CollapsibleCardContent";
+import { InlineReplyContent, type InlineReplyLayout, ownReplyResize } from "./inline-reply-size";
 
 /** Every card in the transcript: a head that folds its body, with its actions and the boxed toggle on its edge. */
 export function AgentCard(props: {
@@ -32,8 +33,24 @@ export function AgentCard(props: {
   /** Attributes the article carries for its kind: its `data-` markers, and whether it is the current finding. */
   data: Record<`data-${string}`, string> & { "aria-current"?: "true" | undefined };
   ref?: (element: HTMLElement) => void;
+  inlineReply?: InlineReplyLayout | undefined;
+  footer?: JSX.Element;
   children: JSX.Element;
 }): JSX.Element {
+  let handle: HTMLButtonElement | undefined;
+  const ownResize =
+    props.inlineReply &&
+    ownReplyResize({
+      session: props.inlineReply.session,
+      focus: () => {
+        if (props.collapsed) props.onToggle();
+        queueMicrotask(() => handle?.focus());
+      },
+    });
+  const own = (event: Event) => {
+    props.onOwn(event);
+    ownResize?.(event);
+  };
   const toggleLabel = () => `${props.collapsed ? "Expand" : "Collapse"} ${props.label}`;
   const toggleTitle = () => `${props.toggleName ?? toggleLabel()}${props.toggleHint}`;
   const label = (): JSX.Element => (
@@ -42,11 +59,12 @@ export function AgentCard(props: {
   return (
     <article
       class={`ui-card agent-card ${props.class}`}
+      classList={{ "agent-inline-reply": !!props.inlineReply }}
       data-open={props.expandable && !props.collapsed ? "" : undefined}
       {...props.data}
       ref={props.ref}
-      onFocusIn={props.onOwn}
-      onPointerDown={props.onOwn}
+      onFocusIn={own}
+      onPointerDown={own}
     >
       <div class="agent-card-head">
         <Show
@@ -85,7 +103,28 @@ export function AgentCard(props: {
       <CollapsibleCardContent collapsed={props.headOnly}>
         <div class="agent-card-body">
           <AgentCardToggleContext.Provider value={props.onToggle}>
-            {props.children}
+            <Show
+              when={props.inlineReply}
+              fallback={
+                <>
+                  {props.children}
+                  {props.footer}
+                </>
+              }
+            >
+              {(layout) => (
+                <InlineReplyContent
+                  layout={layout()}
+                  collapsed={props.collapsed}
+                  bindHandle={(element) => {
+                    handle = element;
+                  }}
+                  footer={props.footer}
+                >
+                  {props.children}
+                </InlineReplyContent>
+              )}
+            </Show>
           </AgentCardToggleContext.Provider>
         </div>
       </CollapsibleCardContent>

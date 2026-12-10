@@ -53,8 +53,8 @@ export function presentUpdates(
   let stage: string | undefined;
   for (let index = 0; index <= source.entries.length; index++) {
     const entry = source.entries[index];
-    // A workflow stage's span is a boundary too, so one line never holds two stages' work; rows that are never in a
-    // stage, such as a BTW card asked mid-turn, sit inside a span without ending it.
+    // A workflow stage's span is a boundary too, so one line never holds two stages' work; the rail's own rows sit
+    // inside a span without ending it.
     const spanned = entry !== undefined && !isUnowned(entry);
     const boundary =
       entry !== undefined &&
@@ -186,7 +186,7 @@ export function workLine(
   return {
     id: line.id,
     ...(visit === undefined ? {} : { visit }),
-    ...(latest?.railPanel ? { railPanel: true } : {}),
+    ...(latest?.railFrame ? { railFrame: latest.railFrame } : {}),
     kind: "updates",
     label: line.live ? "Working" : "Worked",
     tone: "system",

@@ -19,15 +19,22 @@ import { MobileActionLabel } from "../mobile/MobileActionLabel";
 import { notify } from "../notify/notify";
 import { sendPastedImage, sendPastedImagesFromClipboard } from "../terminal/paste-image";
 import { AgentAttachmentStrip } from "./AgentAttachmentStrip";
+import { promptForRoleName } from "./AgentRoleMenu";
 import { AgentSlashMenu } from "./AgentSlashMenu";
 import { agentControlForCommand } from "./agent-control-commands";
-import { agentControlState, openControlPicker, setAgentControl } from "./agent-controls-store";
+import {
+  agentControlState,
+  changeAgentRole,
+  openControlPicker,
+  setAgentControl,
+} from "./agent-controls-store";
 import {
   type AgentPlanIdentity,
   planIdentityArgsSupplied,
   planIdentityFromArgs,
 } from "./agent-plan";
 import { agentQueuedSubmissions, queuedSubmissionLabel } from "./agent-queue-store";
+import { ROLE_MENU } from "./agent-roles";
 import { registerComposerPasteTarget } from "./composer-clipboard";
 import {
   captureAgentImagePaste,
@@ -366,7 +373,7 @@ export function AgentComposer(props: {
       if (session === null) {
         return false;
       }
-      const axis = agentControlForCommand(agentControlState(session).axes, commandId);
+      const axis = agentControlForCommand(agentControlState(session), commandId);
       if (axis === undefined) {
         return false;
       }
@@ -403,7 +410,7 @@ export function AgentComposer(props: {
     if (session === null) {
       return false;
     }
-    const mode = agentControlForCommand(agentControlState(session).axes, CommandIds.togglePlanMode);
+    const mode = agentControlForCommand(agentControlState(session), CommandIds.togglePlanMode);
     const plan = mode?.options.find((option) => option.id === "plan");
     const other = mode?.options.find((option) => option.id !== "plan");
     const target = mode?.value === "plan" ? other : plan;
@@ -422,7 +429,7 @@ export function AgentComposer(props: {
     if (session === null) {
       return false;
     }
-    const fast = agentControlForCommand(agentControlState(session).axes, CommandIds.toggleFastMode);
+    const fast = agentControlForCommand(agentControlState(session), CommandIds.toggleFastMode);
     const target = fast?.options.find((option) => option.id !== fast.value);
     if (fast === undefined || target === undefined) {
       return false;
@@ -430,6 +437,43 @@ export function AgentComposer(props: {
     setAgentControl(session, fast.id, target.id);
     return true;
   });
+  // The role actions name no axis: the host owns what a role is and what the default becomes.
+  const registerRole = (commandId: string, run: (session: ClientSession, args: unknown) => void) =>
+    registerCommand(commandId, (args: unknown) => {
+      const session = props.session;
+      if (session === null) return false;
+      run(session, args);
+      return true;
+    });
+  const text = (args: unknown, name: string): string | null => {
+    const value = (args as Record<string, unknown> | undefined)?.[name];
+    return typeof value === "string" && value.length > 0 ? value : null;
+  };
+  onCleanup(
+    registerRole(CommandIds.selectRole, (session, args) => {
+      const role = text(args, "value");
+      if (role === null) openControlPicker(ROLE_MENU);
+      else changeAgentRole(session, "applyRole", { role });
+    }),
+  );
+  onCleanup(
+    registerRole(CommandIds.saveRole, (session, args) => {
+      const role = text(args, "name");
+      if (role === null) promptForRoleName(session);
+      else {
+        const replace = (args as { replace?: unknown }).replace === true;
+        changeAgentRole(session, "saveRole", { role, replace });
+      }
+    }),
+  );
+  onCleanup(
+    registerRole(CommandIds.resetToRole, (session) => changeAgentRole(session, "resetRole", {})),
+  );
+  onCleanup(
+    registerRole(CommandIds.makeDefaultRole, (session) =>
+      changeAgentRole(session, "makeDefault", {}),
+    ),
+  );
   onCleanup(offSubmit);
   onCleanup(offInterrupt);
   onCleanup(offOpenPlan);

@@ -135,7 +135,6 @@
 /* Icon-only, so no baseline: centred on the toast instead. */
 .toast-close {
   flex: 0 0 auto;
-  align-self: center;
   color: var(--dim);
 }
 

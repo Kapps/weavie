@@ -72,6 +72,8 @@ One sentence per concept. Read the linked doc before working in that area.
 - **ACP conversations** — each ACP session is an owned `AcpConversation`; replacing one retires the object, so
   no conversation code takes a generation or session id.
   [docs/concepts/acp-conversations.md](docs/concepts/acp-conversations.md)
+- **Session agent controls** — a session owns its model, options and permission mode and sits on a role; a pick never
+  reaches another session. [docs/specs/session-agent-controls.md](docs/specs/session-agent-controls.md)
 - **Background work** — subagents run as owned read-only conversations and async tasks join their root
   conversation's background work, both shown in a roster with Stop. [docs/specs/background-work.md](docs/specs/background-work.md)
 - **Armed scripts** — an agent arms a shell script that Weavie runs with no model, calling Weavie through the `weavie`
@@ -150,9 +152,10 @@ delegates so it works for both PTY children and `System.Diagnostics.Process`. Tr
 Project agents live in `.claude/agents/` — prefer them over reinventing their job inline:
 
 - **`weavie-reviewer`** — reviews a change set for correctness and for the standards below. **A change
-  to product or test code is reviewed once before the work is done**: by a running workflow's review
-  stage, or by this agent when no workflow is running — never both. Typos, comments, formatting, docs
-  and CI configuration need no review.
+  that alters logic or behaviour, or is more than a few lines of simple edits, is reviewed once before
+  the work is done**, whatever kind of file it touches: by a running workflow's review stage, or by this
+  agent when no workflow is running — never both. A small mechanical edit with no change in logic or
+  behaviour needs no review.
 - **`weavie-architect`** — designs a feature's implementation against Weavie's patterns and returns a
   blueprint. Use it before building anything with real architectural surface.
 - **`weavie-tester`** — proves a change works by running the real app, exercising the scenarios a PR

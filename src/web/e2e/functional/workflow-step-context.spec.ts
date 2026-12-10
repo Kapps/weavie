@@ -57,7 +57,7 @@ stages:
   const mainRows = surface.locator(".agent-transcript > .agent-virtual-row").filter({
     has: page.locator(".agent-entry-message.agent-tone-assistant"),
   });
-  const review = surface.locator(".agent-rail-stage").filter({
+  const review = surface.locator(".agent-transcript .agent-rail-stage").filter({
     has: page.locator(".agent-rail-name", { hasText: /^review$/ }),
   });
   const completed = surface.locator(".agent-virtual-row", {
@@ -99,15 +99,22 @@ stages:
   // 2nd pass row was still the latest (0). Fix: read it only once the visit's question to the user has landed.
   await expect(mainRows.last()).toContainText("Accept cancellation checked?");
   // The row right below it is the same conversation's reply to this visit; the pane counts rows up from the latest.
-  const at = Number(
-    await surface
-      .locator(".agent-virtual-row")
-      .filter({ has: page.locator(".agent-rail-mark", { hasText: "2nd pass" }) })
-      .getAttribute("data-index"),
-  );
-  await expect(surface.locator(`.agent-virtual-row[data-index="${at - 1}"]`)).toContainText(
-    "completeStage: Complete. The main conversation receives the result",
-  );
+  // Flake 2026-12-10 01:40 UTC, https://github.com/Kapps/weavie/actions/runs/48448104426 — a row landed between
+  // reading the 2nd pass row's index and looking up the one below it. Fix: read both from one snapshot of the rows.
+  await expect
+    .poll(() =>
+      surface.locator(".agent-virtual-row").evaluateAll((rows) => {
+        const index = (row: Element) => Number(row.getAttribute("data-index"));
+        const pass = rows.find((row) =>
+          [...row.querySelectorAll(".agent-rail-mark")].some((mark) =>
+            mark.textContent?.includes("2nd pass"),
+          ),
+        );
+        const below = pass && rows.find((row) => index(row) === index(pass) - 1);
+        return below?.textContent ?? "";
+      }),
+    )
+    .toContain("completeStage: Complete. The main conversation receives the result");
   await expect(run).toHaveAttribute("title", /needs your answer/);
   await answerWorkflow(surface, "approve", "");
   await expect(mainRows.last()).toContainText("echo: Publish after cancellation checked");

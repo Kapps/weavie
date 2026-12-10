@@ -1,11 +1,13 @@
 import {
   type Accessor,
   batch,
+  createComputed,
   createEffect,
   createMemo,
   createSignal,
   on,
   onCleanup,
+  type Signal,
 } from "solid-js";
 import type { AgentAnchor, AgentPaneUpdate, ClientSession } from "../bridge";
 import { AgentConversationProjection } from "./AgentConversationProjection";
@@ -31,6 +33,7 @@ import { type AgentWorkflowRailState, createWorkflowRailState } from "./AgentWor
 import type { CollapsibleCard } from "./agent-cards";
 import { type AgentPlanIdentity, latestCompletedPlan } from "./agent-plan";
 import { createCardPresses } from "./card-presses";
+import { createConceptWalkthroughs } from "./concept-walkthroughs";
 import { createFindingNavigation } from "./finding-navigation";
 import { submittedPrompts } from "./prompt-history";
 import type { PendingRequest, PendingRequestKind } from "./turn-progress";
@@ -75,6 +78,7 @@ export interface AgentPaneModel
   readonly cards: Accessor<readonly AgentTranscriptEntry[]>;
   /** Retained subagent conversations, independent of transcript placement. */
   readonly subagents: Accessor<readonly AgentTranscriptEntry[]>;
+  readonly conceptWalkthroughs: ReturnType<typeof createConceptWalkthroughs>;
   /** The side conversations asked from walkthroughs, which their walkthrough draws in place of the transcript. */
   readonly questions: Accessor<readonly WalkthroughQuestion[]>;
   /** The primary conversation's findings by block id, changing only when one is pinned or leaves. */
@@ -95,6 +99,7 @@ export interface AgentPaneModel
 export interface WalkthroughQuestion {
   anchor: AgentAnchor;
   entry: AgentTranscriptEntry;
+  height: Signal<number | null>;
 }
 
 export interface MutableAgentPaneModel extends AgentPaneModel {
@@ -160,6 +165,16 @@ export function createAgentPaneModel(
     equals: (a, b) =>
       a.length === b.length && a.every((question, index) => question.entry === b[index]!.entry),
   });
+  const questionHeights = new Map<string, Signal<number | null>>();
+  // A rewind rebuilds the conversation views. Only complete history can retire a missing question.
+  createComputed(() => {
+    if (!historyComplete()) return;
+    const live = new Set(questions().map((question) => question.height));
+    for (const [key, height] of questionHeights) {
+      if (!live.has(height)) questionHeights.delete(key);
+    }
+  });
+  const conceptWalkthroughs = createConceptWalkthroughs();
   const expanded = new Set<string>();
   const presses = createCardPresses();
   const main = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay);
@@ -234,6 +249,7 @@ export function createAgentPaneModel(
         : null,
       scope.marker,
     );
+    conceptWalkthroughs.project(scope, source.messages, view.card()?.asideActive === true);
     resizeAncestors(scope, view.estimatedHeight - height);
     outputChanged ||=
       scope.marker?.type !== "subagent-started" &&
@@ -394,6 +410,7 @@ export function createAgentPaneModel(
       resized = new Map();
       source = rows;
       if (changes.length === 0) {
+        conceptWalkthroughs.clearHistory();
         setSubagents([]);
         pending.clear();
         active.clear();
@@ -430,11 +447,16 @@ export function createAgentPaneModel(
       source.placements.clear();
       setStageViews([...source.conversations.values()].filter(isStageConversation).map(viewFor));
       setQuestions(
-        [...source.get("").cards].flatMap((scope) =>
-          scope.marker?.anchor
-            ? [{ anchor: scope.marker.anchor, entry: viewFor(scope).linked }]
-            : [],
-        ),
+        [...source.get("").cards].flatMap((scope) => {
+          const anchor = scope.marker?.anchor;
+          if (!anchor) return [];
+          let height = questionHeights.get(scope.key);
+          if (height === undefined) {
+            height = createSignal<number | null>(null);
+            questionHeights.set(scope.key, height);
+          }
+          return [{ anchor, entry: viewFor(scope).linked, height }];
+        }),
       );
       setCardChanges([...resized].map(([id, delta]) => ({ id, delta })));
       if (pendingChanged) {
@@ -477,6 +499,7 @@ export function createAgentPaneModel(
     snapshot.cardIndexes.flatMap((index) => {
       const card = snapshot.entries[index]!;
       if (collapsed(card)) return [];
+      if (card.walkthroughRequest) return [card];
       const nested = card.conversation?.transcript();
       return [card, ...(nested === undefined ? [] : expandedCards(nested))];
     });
@@ -507,6 +530,7 @@ export function createAgentPaneModel(
     cardChanges,
     subagents,
     questions,
+    conceptWalkthroughs,
     generation,
     history,
     historyComplete,
@@ -564,6 +588,7 @@ export function createAgentPaneModel(
     },
     noteLive: () => setLive(true),
     reset() {
+      conceptWalkthroughs.clearSubmissions();
       presses.forget();
       expanded.clear();
       turns.reset();

@@ -170,7 +170,7 @@ describe("the pane model's workflow rail", () => {
         "review:live",
         "reviewing",
       ]);
-      expect(model.transcript().entries[2]!.railPanel).toBe(true);
+      expect(model.transcript().entries[2]!.railFrame?.tone).toBe("past");
       model.setStageOpen("r-1/1", false);
       setFold(false);
       expect(drawn()).toEqual([
@@ -181,7 +181,7 @@ describe("the pane model's workflow rail", () => {
         "review:live",
         "reviewing",
       ]);
-      expect(model.transcript().entries[2]!.railPanel).toBeUndefined();
+      expect(model.transcript().entries[1]!.railFold).toBeUndefined();
       dispose();
     }));
 

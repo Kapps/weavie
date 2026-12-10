@@ -83,12 +83,13 @@ row hover and selection colours stay in feature CSS. Add the primitive class bes
   A row that names a thing and reports on it (a session and where its work stands) uses `.ui-row-name`
   (500) for the name and `.ui-row-note` (12px, dim, regular)
   for the line under it and for a value at the name's end.
-- **`.ui-icon`** — inline box one line tall (`--row-line`, which a `.ui-button` sets to its own line),
-  top-aligned; `-sm` takes `--icon-size-sm`. Every lucide icon and the Weavie mark are `--icon-size` square, so a
+- **`.ui-icon`** — inline box one line tall (`1lh`) that carries the text baseline and centres its icon on the
+  capitals; `-sm` takes `--icon-size-sm`. Every lucide icon and the Weavie mark are `--icon-size` square, so a
   container that needs another size sets the variable (`--icon-size: var(--icon-size-sm)`), never the icon.
 - **`.ui-button`** — 26px text button. Variants: `-lg` (32px), `-xl` (40px, lead role; landing surfaces),
   `-primary`, `-danger`. **`.ui-button-group`** joins related buttons into
-  one frame. **`.ui-icon-button`** — 22px square, no border. **`.ui-link-button`** — text inside a line that
+  one frame. **`.ui-icon-button`** — 22px square, no border, its icon
+  centred on the capitals of the text beside it. **`.ui-link-button`** — text inside a line that
   acts when pressed: no box, the line's own type and colour, underlined on hover. See [Buttons](#buttons).
 - **`.ui-field`** — 32px text input; a `<select>` is a flat well with a drawn chevron. Variants: `-mono`, and
   `-content` for a multi-line field of content text.
@@ -166,8 +167,12 @@ flowchart TB
 - **Rows and controls are fixed-height.** Baseline alignment of mixed sizes makes an auto-height row grow by
   a sub-pixel (28 vs 28.5px), so `.ui-row` sets `height: --row-line + 2 × --row-pad` and absorbs it. The
   same construction gives `-content` rows a height that grows with the editor font instead of clipping.
-- **Icons and controls beside text** sit in `.ui-icon`, a box one line tall, top-aligned so they stay on the
-  first line of a wrapping row.
+- **Icons and controls beside text** sit in `.ui-icon` or are a `.ui-icon-button`. Both hold a zero-width
+  line of text, so they share the row's baseline whether the row aligns on the baseline or the centre, and
+  both place the icon's centre half a capital (`0.5cap`) above that baseline, rounded to a whole pixel. A line
+  box's centre is not the centre of its capitals (0.74px lower for Sora at 13px), so an icon centred in the
+  line or the row sits low. A bare `svg` beside text is that bug; `iconsOffText` (`e2e/harness/alignment.ts`)
+  measures a row for it.
 - **Touch sizes** set the primitives' variables (`--row-pad`, `--control-h`, `--icon-button-size`,
   `--pane-head-h`) on the compact-mode selectors; a `min-height` on a fixed-height row would leave the text
   top-aligned.
@@ -179,7 +184,7 @@ flowchart TB
     padTop["--row-pad (5px)"]
     subgraph line["line box: --row-line (18px), children on one baseline"]
       direction LR
-      icon[".ui-icon: one line tall, svg centred"] --- text[".ui-row-text: label (body 13px)"]
+      icon[".ui-icon: one line tall, svg centred on the capitals"] --- text[".ui-row-text: label (body 13px)"]
       text --- trail[".ui-row-end: .ui-kbd (badge 12px)"]
     end
     padBottom["--row-pad (5px)"]

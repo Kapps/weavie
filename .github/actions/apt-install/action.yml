@@ -1,0 +1,25 @@
+name: Install apt packages
+description: Install Ubuntu packages, restoring the Ubuntu archive source when the runner image lacks it.
+inputs:
+  packages:
+    description: Space-separated package names
+    required: true
+runs:
+  using: composite
+  steps:
+    # Flake 2026-12-10T01:53Z, https://github.com/Kapps/weavie/actions/runs/48451735883: a hosted ubuntu-26.04
+    # VM (image 20261207.23, AWS us-west-2) had no Ubuntu archive source, so apt saw only packages.microsoft.com.
+    - shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        sources=/etc/apt/sources.list.d/ubuntu.sources
+        . /etc/os-release
+        if ! grep -qs "^Suites:.*\b$VERSION_CODENAME\b" "$sources"; then
+          echo "::warning::Runner image has no Ubuntu archive in $sources; restoring it"
+          [ "$(dpkg --print-architecture)" = amd64 ] && archive=http://archive.ubuntu.com/ubuntu || archive=http://ports.ubuntu.com/ubuntu-ports
+          printf 'Types: deb\nURIs: %s\nSuites: %s %s-updates %s-backports %s-security\nComponents: main restricted universe multiverse\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
+            "$archive" "$VERSION_CODENAME" "$VERSION_CODENAME" "$VERSION_CODENAME" "$VERSION_CODENAME" | sudo tee "$sources"
+        fi
+        sudo apt-get update
+        sudo apt-get install --no-install-recommends $PACKAGES

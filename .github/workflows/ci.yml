@@ -119,16 +119,9 @@ jobs:
       # libdrm's headers describe the structs the display-sync library rewrites; libwebkitgtk-6.0-4 pulls
       # in the GTK 4 stack the host renders through.
       - name: Install Linux native host test dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends \
-            dbus-daemon \
-            gstreamer1.0-plugins-good \
-            libdrm-dev \
-            libwebkitgtk-6.0-4 \
-            pkg-config \
-            wayland-utils \
-            weston
+        uses: ./temp/workflow/.github/actions/apt-install
+        with:
+          packages: dbus-daemon gstreamer1.0-plugins-good libdrm-dev libwebkitgtk-6.0-4 pkg-config wayland-utils weston
 
       - name: Verify .NET formatting
         run: python3 temp/workflow/.github/scripts/format-dotnet.py --verify-no-changes
@@ -187,10 +180,13 @@ jobs:
       # The Linux host compiles its display-sync library against libdrm's headers.
       - name: Install Linux native build dependencies
         if: matrix.platform.name == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends libdrm-dev pkg-config dbus-daemon gstreamer1.0-plugins-good libwebkitgtk-6.0-4 xvfb xauth apparmor scrot xdotool
-          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+        uses: ./temp/workflow/.github/actions/apt-install
+        with:
+          packages: libdrm-dev pkg-config dbus-daemon gstreamer1.0-plugins-good libwebkitgtk-6.0-4 xvfb xauth apparmor scrot xdotool
+
+      - name: Reload the bubblewrap AppArmor profile
+        if: matrix.platform.name == 'linux'
+        run: sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
 
       # Restores the one solution-wide format workspace that can evaluate every platform project.
       - uses: ./temp/workflow/.github/actions/setup-macos-workload

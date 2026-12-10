@@ -146,9 +146,9 @@ jobs:
       # The Linux host compiles its display-sync library against libdrm's headers.
       - name: Install Linux native build dependencies
         if: matrix.platform.name == 'linux'
-        uses: ./temp/workflow/.github/actions/apt-install
-        with:
-          packages: libdrm-dev pkg-config
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends libdrm-dev pkg-config
 
       - uses: ./temp/workflow/.github/actions/setup-macos-workload
         if: matrix.platform.name == 'macos'

@@ -95,7 +95,23 @@ export const test = base.extend<{
       try {
         await Promise.allSettled(launch ? [launch] : []);
         if (proc) {
+          const pid = proc.pid!;
+          const stacks = setTimeout(() => {
+            const path = info.outputPath("hang-sample.txt");
+            for (const [cmd, args] of [
+              ["sample", [String(pid), "3", "-file", path]],
+              ["dotnet-stack", ["report", "-p", String(pid)]],
+            ] as const) {
+              try {
+                log.write(`\n==== ${cmd}\n${execFileSync(cmd, [...args], { encoding: "utf8", timeout: 60_000 })}`);
+              } catch (error) {
+                log.write(`\n==== ${cmd} failed: ${error}\n`);
+              }
+            }
+            process.kill(pid, "SIGKILL");
+          }, 15_000);
           await killProcessTree(proc);
+          clearTimeout(stacks);
           if (process.platform !== "win32")
             expect(proc.exitCode, `Desktop exited via ${proc.signalCode ?? "exit code"}`).toBe(0);
         }

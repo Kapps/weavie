@@ -209,6 +209,13 @@ jobs:
         run: |
           prefix=()
           if [[ "${{ matrix.platform.name }}" == linux ]]; then prefix=(dbus-run-session -- xvfb-run -a); fi
+          if [[ "${{ matrix.platform.name }}" == macos ]]; then
+            dotnet tool install -g dotnet-stack
+            export PATH="$PATH:$HOME/.dotnet/tools"
+            "${prefix[@]}" pnpm exec playwright test -c e2e/desktop/desktop.config.ts --repeat-each 25 window-chrome shutdown || true
+            grep -l "==== sample" test-results/*/desktop.log || echo "NO HANG CAPTURED"
+            exit 1
+          fi
           "${prefix[@]}" pnpm exec playwright test -c e2e/desktop/desktop.config.ts
 
       - uses: actions/upload-artifact@v4

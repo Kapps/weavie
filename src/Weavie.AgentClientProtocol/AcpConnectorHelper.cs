@@ -134,7 +134,7 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 		Task<System.Text.Json.JsonElement>? forking = null;
 		try {
 			return await AcpConnectorSession.OpenAsync(process, endpoint => forking = endpoint.ForkFromAsync(root.Endpoint, SessionParameters(profile.Dialect)),
-				profile, limit).ConfigureAwait(false);
+				profile, fork: true, limit).ConfigureAwait(false);
 		} catch (OperationCanceledException) when (forking is { IsCompleted: false }) {
 			Fail(new TimeoutException($"{_definition.Name} did not open a session before the call gave up."));
 			throw;
@@ -190,10 +190,10 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 			string missing = !features.Fork ? "session fork" : !features.Close ? "session close" : "connector status check";
 			var dialect = (features.Fork && features.Close ? ConnectorDialects.For(initialized) : null)
 				?? throw new ConnectorException($"Connector calls through {_definition.Name} are not supported: it has no {missing}.");
-			var profile = new AcpConnectorProfile(_definition.Name, _profile, dialect);
+			var profile = new AcpConnectorProfile(_definition.Id, _definition.Name, _profile, dialect);
 			var process = new AcpProcess(_connection, generation);
 			var root = await AcpConnectorSession.OpenAsync(
-				process, endpoint => endpoint.CreateAsync(SessionParameters(dialect)), profile, CancellationToken.None).ConfigureAwait(false);
+				process, endpoint => endpoint.CreateAsync(SessionParameters(dialect)), profile, fork: false, CancellationToken.None).ConfigureAwait(false);
 			root.Endpoint.ReportHealthy();
 			Volatile.Write(ref _dialect, dialect);
 			return new Started(root, profile, process);

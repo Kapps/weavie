@@ -64,6 +64,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 	private readonly IDecisionService _decisions;
 	private readonly AgentModelCatalog _agentModels;
 	private readonly WorkflowRoleStore _workflowRoles;
+	private readonly AgentControlDefaults _agentDefaults;
 	private readonly AgentConsultation _agentConsultation;
 	private readonly IConnectorCalls _connectors;
 	// App-global remote-agent registry; included in hello and re-pushed on change (the web owns the
@@ -95,6 +96,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 	// Per-workspace session overlay, so reopen restores each slot's runtime and editor state.
 	private readonly SessionStore _sessionStore;
 	private readonly WorkflowDecisionHistory _decisionHistory;
+	private readonly DeletedSessionLog _deletedSessions;
 	private readonly WorkspaceFileRoutes _fileRoutes = new();
 	private readonly WorkspaceHttpServer _http;
 	// Every loaded or dormant session slot. Which one a page displays is client state and never appears here.
@@ -206,6 +208,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_decisions = services.Decisions;
 		_agentModels = services.AgentModels;
 		_workflowRoles = services.WorkflowRoles;
+		_agentDefaults = services.AgentDefaults;
 		_agentConsultation = services.AgentConsultation;
 		_connectors = services.Connectors;
 		_remoteAgents = services.RemoteAgents;
@@ -233,6 +236,8 @@ public sealed partial class HostCore : IAsyncDisposable {
 		// Workspace-level, and every repo's suggestions read it.
 		_decisionHistory = new WorkflowDecisionHistory(new LocalFileSystem(), WeaviePaths.WorkspaceDecisionHistoryFile(Id));
 		_decisionHistory.Log += Log;
+		_deletedSessions = new DeletedSessionLog(new LocalFileSystem(), WeaviePaths.WorkspaceDeletedSessionsFile(Id));
+		_deletedSessions.Log += Log;
 		_decisionHistory.Changed += EvaluateSuggestions;
 		_sessionServices = CreateSessionServices(services.ScriptProcess);
 		_http = new WorkspaceHttpServer(this, httpOptions, httpBridge, _fileRoutes);
@@ -325,7 +330,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		// One git probe shared by the rail label and the worktree manager (was two redundant is-repo calls).
 		var (git, isRepo) = await ProbeGitAsync().ConfigureAwait(false);
 		LogStartup("Git probe finished");
-		_workspaceSessionLabel = await ResolveWorkspaceSessionLabelAsync(git, isRepo).ConfigureAwait(false);
+		_workspaceSessionLabel = await FolderLabelAsync(git, HomeFolder, isRepo).ConfigureAwait(false);
 		LogStartup("branch resolved");
 
 		// Reconcile checkouts first, then restore per-slot runtime/editor state and the home folder's session.
@@ -368,6 +373,9 @@ public sealed partial class HostCore : IAsyncDisposable {
 	public static string BuildNumber =>
 		typeof(HostCore).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
 		?? throw new InvalidOperationException("Weavie.Hosting has no AssemblyInformationalVersion — the build-stamp target did not run.");
+
+	/// <summary>Connects the initialized native workspace WebView to the device zoom setting on its UI thread.</summary>
+	public void AttachPageZoom(Web.IWebSurface surface) => _windowFeature.AttachPageZoom(surface, _settings, _ui);
 
 	/// <summary>Pushes the native window's current state for title-bar chrome and attention delivery.</summary>
 	public void PushWindowState(bool maximized, bool focused) => _windowFeature.PushState(maximized, focused);

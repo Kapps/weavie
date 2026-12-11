@@ -41,10 +41,16 @@ public static class PhysicalPath {
 		if (!OperatingSystem.IsMacOS() || Entry(candidate) is null || !Directory.Exists(parent)) {
 			return candidate;
 		}
-		string?[] names = [.. Directory.EnumerateFileSystemEntries(parent).Select(Path.GetFileName)];
-		string? actual = names.FirstOrDefault(name => string.Equals(name, segment, StringComparison.Ordinal))
-			?? names.FirstOrDefault(name => string.Equals(name, segment, StringComparison.OrdinalIgnoreCase));
-		return actual is null ? candidate : Path.Combine(parent, actual);
+		return Path.Combine(parent, StoredName(segment, Directory.EnumerateFileSystemEntries(parent).Select(Path.GetFileName)));
+	}
+
+	internal static string StoredName(string segment, IEnumerable<string?> names) {
+		string? alias = null;
+		foreach (string? name in names) {
+			if (name == segment) return segment;
+			if (string.Equals(name, segment, StringComparison.OrdinalIgnoreCase)) alias ??= name;
+		}
+		return alias ?? segment;
 	}
 
 	private static FileSystemInfo? Entry(string path) {

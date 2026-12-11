@@ -77,6 +77,19 @@ export function innermostHitAt(
     .sort((a, b) => lineSpan(a.fullRange) - lineSpan(b.fullRange))[0];
 }
 
+/** The hits that contain no other hit: the smallest test units, leaving groups such as `describe` out. */
+export function smallestTests(hits: readonly TestHit[]): TestHit[] {
+  return hits.filter(
+    (hit) =>
+      !hits.some(
+        (inner) =>
+          inner !== hit &&
+          inner.fullRange.startLineNumber >= hit.fullRange.startLineNumber &&
+          inner.fullRange.endLineNumber <= hit.fullRange.endLineNumber,
+      ),
+  );
+}
+
 /** Selects an individual test, the whole file, or no runnable target for the cursor position. */
 export function testRunTargetAt(
   hits: TestHit[],

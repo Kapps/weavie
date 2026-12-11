@@ -213,34 +213,84 @@
   color: var(--accent);
 }
 
-/* A session's live workflow run in an agent pane head. */
+/* A session's workflow run in a pane head: a block per stage, then where it stands. */
 .pane-run {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   margin-left: auto;
   overflow: hidden;
   color: var(--dim);
   white-space: pre;
 }
 
-/* The text, not the status dot, gives the run its baseline in the head. */
-.pane-run-text {
+.pane-run-blocks,
+.pane-run-tasks {
   display: flex;
-  align-self: baseline;
-  overflow: hidden;
+  flex: none;
+  align-items: center;
+  gap: 3px;
 }
 
-.pane-run-workflow,
-.pane-run-stage {
+.pane-run-tasks {
+  gap: 1px;
+}
+
+.pane-run-block {
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 5px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--fg) 18%, transparent);
+}
+
+button.pane-run-block {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+button.pane-run-block:hover {
+  outline: 1.5px solid var(--fg);
+  outline-offset: 1px;
+}
+
+.pane-run-tasks .pane-run-block {
+  width: 6px;
+}
+
+.pane-run-block[data-state="done"] {
+  background: var(--ok);
+}
+
+.pane-run-block[data-state="current"] {
+  background: var(--busy);
+}
+
+.pane-run-block[data-state="needsYou"],
+.pane-run[data-run-state="needsAnswer"] .pane-run-block[data-state="current"] {
+  background: var(--warn);
+}
+
+.pane-run-block[data-state="failed"],
+.pane-run[data-run-state="stalled"] .pane-run-block[data-state="current"] {
+  background: var(--bad);
+}
+
+.pane-run-block[data-state="skipped"] {
+  border: 1px dashed color-mix(in srgb, var(--fg) 30%, transparent);
+  background: none;
+}
+
+/* The text gives the run its baseline in the head, and gives way first as space runs out. */
+.pane-run-label {
+  align-self: baseline;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/* The stage keeps its width, so the workflow name gives way first. */
-.pane-run-stage {
-  flex: none;
-  max-width: 100%;
 }
 
 .pane-body {
@@ -403,10 +453,14 @@
 /* A pane head's fullscreen toggle leads its trailing controls; anything after it drops its own auto margin,
    or the two would split the free space between them. */
 .pane-fullscreen {
-  align-self: center;
   margin-left: auto;
   border-radius: 3px;
   color: var(--dim);
+}
+
+/* A tab strip stretches its children; a pane head aligns them on its text. */
+.pane-tabs > .pane-fullscreen {
+  align-self: center;
 }
 
 .pane-fullscreen:hover,

@@ -8,7 +8,6 @@ namespace Weavie.Hosting.Tests;
 /// worktree-setup card is correctly absent — the assertions cover the host plumbing, not relevance (which
 /// <c>SuggestionServiceTests</c> covers).
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreSuggestionsTests {
 	[Fact]
 	public async Task Ready_PushesTheActiveSuggestionSet() {

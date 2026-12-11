@@ -6,6 +6,10 @@ export interface AgentRow {
   reveal(entryId: string): void;
   /** A reading action is about to change this row's height: keep the row where the reader sees it. */
   read(): void;
+  /** A reading action is about to move `element` inside this row: keep it where the reader sees it. */
+  readAt(element: HTMLElement, change: () => void): void;
+  /** Stepping a finding keeps the bottom edge or, while reading above it, the card's top. */
+  beforeFindingSwitch(): void;
   /** Whether Play Results owes a play to entry `entryId`, tracked; taking it clears the debt. */
   takePlay(entryId: string): boolean;
 }

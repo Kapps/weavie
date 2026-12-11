@@ -19,8 +19,7 @@
   .app.compact .session-rail-slot,
   .app.compact .session-panel,
   .app.compact .split-handle,
-  .app.compact .pane-shortcut,
-  .app.compact .pane-run {
+  .app.compact .pane-shortcut {
     display: none;
   }
 
@@ -156,26 +155,6 @@
     width: var(--touch-target);
     flex: 0 0 var(--touch-target);
     padding-inline: 0;
-  }
-
-  .app.compact .agent-working-compact {
-    grid-column: auto;
-    flex: 0 0 auto;
-    gap: 4px;
-    padding: 0;
-  }
-
-  .app.compact .agent-working-compact .agent-working-label,
-  .app.compact .agent-working-compact .agent-working-dot,
-  .app.compact .agent-working-compact .agent-working-card {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
   }
 
   /* Spans the head's padding so each segment is a full-height tap target on the head's baseline. */

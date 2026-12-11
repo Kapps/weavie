@@ -15,7 +15,6 @@ namespace Weavie.Hosting.Tests;
 /// prompt pushes <c>needsInput</c>; a self-resuming stop (Waiting) and the trailing idle notice push nothing.
 /// This asserts the exact JSON at the bridge seam — the same payload the WSS carries to the web client.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class SessionAttentionTests {
 	[Fact]
 	public async Task TurnComplete_PushesSessionAttention_WithSlotIdentity() {

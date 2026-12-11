@@ -82,6 +82,12 @@ const REQUEST_KIND = new Map<string, RequestKind>([
   ["input-requested", "input"],
 ]);
 
+export function requestKind(message: AgentPaneUpdate): RequestKind | undefined {
+  return message.type === "approval-requested" && message.itemType === "plan-review"
+    ? "plan-review"
+    : REQUEST_KIND.get(message.type);
+}
+
 /** How each request item ended, by pane identity — including a plan review whose item became the approved plan. */
 export function requestResolutions(
   messages: readonly AgentPaneUpdate[],
@@ -114,10 +120,7 @@ export function requestLifecycles(messages: readonly AgentPaneUpdate[]): Request
     }
     const key = paneItemIdentity(message);
     // A plan review is answered from its editor tab, never by the approval chords.
-    const kind =
-      message.type === "approval-requested" && message.itemType === "plan-review"
-        ? "plan-review"
-        : REQUEST_KIND.get(message.type);
+    const kind = requestKind(message);
     if (key !== null && kind !== undefined && !byKey.has(key)) {
       if (message.requestId === null || message.requestId === undefined) {
         throw new Error(`${message.type} is missing its provider request id.`);

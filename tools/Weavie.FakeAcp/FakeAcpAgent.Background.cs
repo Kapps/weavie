@@ -44,6 +44,13 @@ internal sealed partial class FakeAcpAgent {
 				FinishSubagent(child, nested, "completed");
 				FinishSubagent(_sessionId!, child, "completed");
 				break;
+			case "subagent-question":
+			case "subagent-late-question":
+				Update(Tool("read-switcher", "Read session switcher", "completed"));
+				SpawnSubagent(_sessionId!, child, "Keyboard review", "Check the keyboard path");
+				var question = AskShortcutAsync(_sessionId!, child, ct);
+				if (text == "subagent-question") await question.ConfigureAwait(false);
+				break;
 			case "subagent-permission":
 			case "subagent-permission-outside":
 				SpawnSubagent(_sessionId!, child, "Editor", "Edit with approval");
@@ -79,6 +86,18 @@ internal sealed partial class FakeAcpAgent {
 		}
 		Message("subagent turn done");
 		return new JsonObject { ["stopReason"] = "end_turn" };
+	}
+
+	private async Task AskShortcutAsync(string parent, string child, CancellationToken ct) {
+		await WaitForFileAsync("ask-review-question", ct).ConfigureAwait(false);
+		var question = FormElicitation(new JsonObject {
+			["shortcut"] = new JsonObject { ["type"] = "string", ["title"] = "Shortcut" },
+		});
+		question["sessionId"] = child;
+		question["message"] = "Which shortcut should I check first?";
+		var answer = await Connection().RequestAsync("elicitation/create", question, ct).ConfigureAwait(false);
+		UpdateOn(child, MessageUpdate("Reviewing " + answer.GetProperty("content").GetProperty("shortcut").GetString()));
+		FinishSubagent(parent, child, "completed");
 	}
 
 	// Claude replays a loaded session's subagents under distinct ids, nested ones on their replayed parent.

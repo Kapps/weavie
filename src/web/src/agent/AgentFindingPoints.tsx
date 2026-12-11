@@ -18,12 +18,20 @@ export function AgentFindingPoints(props: {
   const state = createMemo(() => findingOpenPoints(props.session, props.pinKey));
   const open = () => state()[0]();
   const row = useContext(AgentRowContext);
-  const toggle = (index: number) => {
-    row?.read();
+  // Closing another point above it moves the clicked head inside the card, so the head is what stays still.
+  const toggle = (index: number, head: HTMLElement) => {
     const [read, write] = state();
     const points = read();
-    if (points.includes(index)) write(points.filter((point) => point !== index));
-    else write(agentDisplay().findingCollapseOtherPoints ? [index] : [...points, index]);
+    const change = () =>
+      write(
+        points.includes(index)
+          ? points.filter((point) => point !== index)
+          : agentDisplay().findingCollapseOtherPoints
+            ? [index]
+            : [...points, index],
+      );
+    if (row === undefined) change();
+    else row.readAt(head, change);
   };
   return (
     <ul
@@ -35,7 +43,7 @@ export function AgentFindingPoints(props: {
           <Point
             point={point}
             open={open().includes(index())}
-            onToggle={() => toggle(index())}
+            onToggle={(head) => toggle(index(), head)}
             session={props.session}
           />
         )}
@@ -47,7 +55,7 @@ export function AgentFindingPoints(props: {
 function Point(props: {
   point: AgentFindingPoint;
   open: boolean;
-  onToggle: () => void;
+  onToggle: (head: HTMLElement) => void;
   session: ClientSession;
 }): JSX.Element {
   return (
@@ -57,7 +65,7 @@ function Point(props: {
         class="ui-row ui-row-stack agent-finding-point-row"
         aria-expanded={props.open}
         data-finding-point=""
-        onClick={props.onToggle}
+        onClick={(event) => props.onToggle(event.currentTarget)}
       >
         <span class="ui-row-text">
           <PointHead point={props.point} />

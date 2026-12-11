@@ -8,7 +8,6 @@ namespace Weavie.Hosting.Tests;
 /// A page gets a session's file list as one download and every later change as its own small message, each a
 /// single step from the revision before it.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreFileIndexTests {
 	private static async Task<JsonElement[]> DownloadAsync(TestHost host, HostSession session, long? knownRevision) {
 		using var output = new MemoryStream();

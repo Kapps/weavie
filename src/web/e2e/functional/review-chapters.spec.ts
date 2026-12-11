@@ -2,8 +2,11 @@ import { execFileSync } from "node:child_process";
 import { appendFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page, Route } from "@playwright/test";
+import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { runCommand } from "../harness/actions";
+import { iconsOffText } from "../harness/alignment";
 import { expect, test } from "../harness/fixtures";
+import { sessionWorktrees } from "../harness/git-workspace";
 
 // A git review's reading order (docs/specs/review-chapters.md): the switch in the review's top bar makes a chapter
 // plan on demand, the review reorders into it, and Keep Chapter moves on. The fake agent answers the plan's query
@@ -49,7 +52,12 @@ const fileNames = (page: Page): Promise<string[]> =>
 
 async function stageReview(workspace: string): Promise<void> {
   // The staged answer and hold file live in the worktree, where the query runs, without joining the review.
-  await appendFile(join(workspace, ".git", "info", "exclude"), "inference-*\n");
+  const exclude = execFileSync(
+    "git",
+    ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
+    { cwd: workspace, encoding: "utf8" },
+  ).trim();
+  await appendFile(exclude, "inference-*\nrespond-when\nrelease-hold\nfake-session-sequence\n");
   await Promise.all(
     FILES.map((name) => writeFile(join(workspace, name), `export const ${name[0]} = 1;\n`)),
   );
@@ -85,6 +93,7 @@ test("the order switch makes chapters on demand, shows them, and Keep Chapter mo
     Math.abs(centre(control) - centre(await box(".unified-review-heading strong"))),
   ).toBeLessThanOrEqual(0.5);
   expect(control.height).toBe((await box(".unified-review-header-actions .ui-icon-button")).height);
+  expect(await iconsOffText(order)).toEqual([]);
   await expect(order.getByRole("button", { name: "Show Files by Path" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -94,6 +103,7 @@ test("the order switch makes chapters on demand, shows them, and Keep Chapter mo
   // Asking shows the wait beside the switch and leaves the review on Files.
   await order.getByRole("button", { name: "Show Chapters" }).click();
   await expect(page.locator(".review-order-status")).toContainText("Making chapters");
+  expect(await iconsOffText(order)).toEqual([]);
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await expect(order.getByRole("button", { name: "Show Files by Path" })).toHaveAttribute(
     "aria-pressed",
@@ -132,6 +142,196 @@ test("the order switch makes chapters on demand, shows them, and Keep Chapter mo
   await expect.poll(() => fileNames(page)).toEqual(["beta.ts", "alpha.ts"]);
   await order.getByRole("button", { name: "Show Files by Path" }).click();
   await expect.poll(() => fileNames(page)).toEqual(FILES);
+});
+
+test("each concept opens its own walkthrough from the aligned review action", async ({
+  page,
+  weavie,
+}) => {
+  await createAcpSession(page, "walk-concepts");
+  const workspace = sessionWorktrees(weavie.workspace)[0]!;
+  await openReview(page, workspace);
+  const result = (name: string) =>
+    "block:claude:publishWalkthrough:" +
+    JSON.stringify({
+      id: "read",
+      title: name,
+      problem: "How is this used?",
+      gist: "Read the export.",
+      stops: [
+        {
+          id: "export",
+          name: "Export",
+          title: "The export",
+          lead: "Read gamma.",
+          code: [{ path: "gamma.ts", from: 1, to: 1 }],
+        },
+      ],
+    });
+  await writeFile(
+    join(workspace, "respond-when"),
+    JSON.stringify([
+      { contains: "Prepare this change for a human reviewer", with: `say:${JSON.stringify(PLAN)}` },
+      { contains: 'Concept: "Module"', with: "say:No walkthrough" },
+      { contains: 'Concept: "Module"', with: `hold-then:${result("Module walkthrough")}` },
+      { contains: 'Concept: "Gamma"', with: result("Gamma walkthrough") },
+    ]),
+  );
+  const order = page.locator(".review-order-switch");
+  await order.getByRole("button", { name: "Show Chapters" }).click();
+  const concept = (name: string) =>
+    page.locator(".review-chapter-concept").filter({
+      has: page.locator(".review-chapter-concept-name", { hasText: name }),
+    });
+  const module = concept("Module");
+  const gamma = concept("Gamma");
+  const start = (row: ReturnType<typeof concept>) =>
+    row.getByRole("button", { name: "Walk Through", exact: true });
+  const actionRight = (row: ReturnType<typeof concept>) =>
+    row.locator(".review-concept-walkthrough").evaluate((el) => el.getBoundingClientRect().right);
+  await expect(start(module)).toBeEnabled();
+  expect(await actionRight(module)).toBe(await actionRight(gamma));
+  await start(module).click();
+  await expect(module.getByRole("status")).toContainText("without publishing");
+  await start(module).click();
+  await expect(module.getByRole("button", { name: "Generating…" })).toBeDisabled();
+  await runCommand(page, "Next Chapter");
+  await start(gamma).click();
+  const ready = (row: ReturnType<typeof concept>) =>
+    row.getByRole("button", { name: "Open walkthrough" });
+  await expect(ready(gamma)).toBeEnabled();
+  await expect(page.locator("[data-walkthrough-request]")).toHaveCount(2);
+  expect(await actionRight(module)).toBe(await actionRight(gamma));
+  await ready(gamma).press("Enter");
+  await expect(page.locator(".walkthrough-title")).toHaveText("Gamma walkthrough");
+  await writeFile(join(workspace, "release-hold"), "");
+  await runCommand(page, "Show Session Overview");
+  await ready(module).click();
+  await expect(page.locator(".walkthrough-title")).toHaveText("Module walkthrough");
+});
+
+test.describe("Walkthrough requests", () => {
+  test.use({
+    fakeScript: {
+      steps: [
+        { op: "mcp", tool: "setSetting", args: { key: "agent.allowAllPermissions", value: false } },
+      ],
+    },
+  });
+  test("a walkthrough request keeps its permission, retry and published reader on one card", async ({
+    page,
+    weavie,
+  }) => {
+    const surface = await createAcpSession(page, "walkthrough-request");
+    const worktree = sessionWorktrees(weavie.workspace)[0]!;
+    await openReview(page, worktree);
+    const answer = (contains: string, instruction: string) =>
+      writeFile(join(worktree, "respond-when"), JSON.stringify([{ contains, with: instruction }]));
+    const walkthroughPrompt = "Publish a walkthrough of one concept";
+    await answer("Group its files into chapters", `say:${JSON.stringify(PLAN)}`);
+    await page.getByRole("button", { name: "Show Chapters" }).click();
+    const walk = page
+      .locator(".review-chapter-concept", { hasText: "Module" })
+      .getByRole("button", { name: "Walk Through" });
+    await expect(walk).toBeEnabled();
+    await answer(walkthroughPrompt, "permission");
+    await walk.click();
+
+    const card = surface.locator("[data-walkthrough-request]");
+    const strip = surface.getByRole("toolbar", { name: "Cards" });
+    const request = strip.getByRole("button", { name: "Module", exact: true });
+    const head = card.getByRole("button", { name: "Collapse Module" });
+    await expect(card.getByRole("status")).toHaveText("Needs input");
+    await expect(card).not.toContainText("Publish a walkthrough of one concept");
+    await request.click();
+    await expect(head).toBeFocused();
+    await head.click();
+    await expect(request).toHaveCount(0);
+    await card.getByRole("button", { name: "Allow", exact: true }).click();
+    await expect(card).toContainText("finished without publishing");
+    await card.getByRole("button", { name: "Expand Module" }).click();
+    await writeFile(
+      join(weavie.home, ".weavie", "keybindings.json"),
+      JSON.stringify([
+        { key: "alt+shift+j", command: "weavie.agent.jumpToWorking" },
+        {
+          key: "alt+shift+k",
+          command: "weavie.agent.jumpToWorking",
+          args: { rowId: "another-card" },
+        },
+      ]),
+    );
+    await expect(request).toHaveAttribute("title", "Show walkthrough request (Alt+Shift+J)");
+    await request.press("Alt+Shift+j");
+    await expect(head).toBeFocused();
+    await submitAcpDraft(surface, "/btw hold");
+    const aside = surface.locator(".agent-aside");
+    const stop = aside.getByRole("button", { name: "Stop" });
+    await expect(stop).toBeVisible();
+    await request.press("Alt+Shift+j");
+    await expect(head).toBeFocused();
+    await request.focus();
+    await runCommand(page, "Jump to Working Card");
+    await expect(head).toBeFocused();
+    await stop.click();
+    await aside.getByRole("button", { name: /^Collapse / }).click();
+    await head.click();
+    const published = {
+      id: "module",
+      title: "What gamma exports",
+      problem: "Where does the shared value come from?",
+      gist: "Gamma exports a value that its consumers can import.",
+      stops: [
+        {
+          id: "declaration",
+          name: "Declaration",
+          title: "The exported value",
+          lead: "Read the declaration.",
+          code: [{ path: "gamma.ts", from: 1, to: 1 }],
+        },
+      ],
+    };
+    await answer(
+      walkthroughPrompt,
+      `hold-then:block:claude:publishWalkthrough:${JSON.stringify(published)}`,
+    );
+    await card.getByRole("button", { name: "Try again" }).click();
+    await expect(card.getByRole("status")).toHaveText("Generating…");
+    await card.getByRole("button", { name: "Expand Module" }).focus();
+    await runCommand(page, "Toggle Walkthrough Details");
+    const details = card.getByRole("button", { name: "Details", exact: true });
+    await expect(details).toHaveAttribute("aria-expanded", "true");
+    await expect(card).toContainText("Publish a walkthrough of one concept");
+    await card.getByRole("button", { name: "View conversation" }).click();
+    await expect(page.locator(".editor-agent-view")).toContainText(
+      "Publish a walkthrough of one concept",
+    );
+    await details.click();
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+    await request.click();
+    await expect(head).toBeFocused();
+    await writeFile(join(worktree, "release-hold"), "");
+    await expect(card).toHaveCount(1);
+    await expect(card.getByRole("status")).toHaveText("1 stop");
+    await expect(card.locator(".agent-card-label")).toHaveText(published.title);
+    await expect(card).toContainText(published.gist);
+    await runCommand(page, "Open Card in Tab");
+    await expect(page.locator(".walkthrough-title")).toHaveText(published.title);
+    await card.getByRole("button", { name: "Open walkthrough", exact: true }).click();
+    await expect(page.locator(".walkthrough-title")).toHaveText(published.title);
+    await card.getByRole("button", { name: "Open", exact: true }).click();
+    await expect(page.locator(".editor-tab", { hasText: published.title })).toHaveCount(1);
+    await page.reload();
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText(published.gist);
+    await expect(surface.locator("[data-strip-card]")).toHaveCount(1);
+    await details.click();
+    await card.getByRole("button", { name: "View conversation" }).click();
+    await expect(page.locator(".editor-agent-view")).toBeVisible();
+    await strip.getByRole("button", { name: published.title, exact: true }).click();
+    await expect(page.locator(".walkthrough-title")).toHaveText(published.title);
+    await expect(page.locator(".editor-tab", { hasText: published.title })).toHaveCount(1);
+  });
 });
 
 test("stopping leaves the review on files and says nothing; a refused plan says why", async ({

@@ -1,5 +1,9 @@
+using Weavie.Core.Agents;
 using Weavie.Core.Hooks;
+using Weavie.Core.Sessions;
+using Weavie.TestSupport;
 using Xunit;
+using static Weavie.Hosting.Tests.HostCoreWorkflowTests;
 using static Weavie.Hosting.Tests.TestHooks;
 
 namespace Weavie.Hosting.Tests;
@@ -9,7 +13,6 @@ namespace Weavie.Hosting.Tests;
 /// host commits immediately; busy sessions, foreground jobs, and recent user input hold it; commit freezes
 /// terminal input and pushes <c>update-restarting</c>; restart-now skips the gate.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreDrainTests {
 	[Fact]
 	public async Task QuietHost_CommitsImmediately_AndFreezesInput() {
@@ -178,6 +181,32 @@ public sealed class HostCoreDrainTests {
 		session.Status.ObserveHook(Stop(sessionWillResume: false));
 		Assert.True(exited);
 		Assert.NotNull(host.Bridge.LastEvent("updates", "restarting"));
+	}
+
+	[Fact]
+	public async Task BackgroundTaskFinishedAfterItsPrompt_HoldsDrain_UntilTheTurnAnsweringItEnds() {
+		using var state = new TempDirectory("weavie-drain-owed-turn");
+		await using var host = await TestHost.StartAsync();
+		host.RegisterFakeAcp("fake-acp", "", state.Path);
+		Assert.True((await host.CreateSessionAsync(new NewSessionRequest { Branch = "owed-turn", Base = "main", AgentProviderId = "fake-acp" })).Ok);
+		var session = host.Session("owed-turn");
+		await Eventually(() => session.Agent.Controls!.ControlState.Ready);
+		session.Agent.Structured!.Submit(AgentTurnSubmission.Prompt("task-held"));
+		await Eventually(() => session.Status.Status == SessionStatus.Waiting);
+		bool exited = false;
+		host.Core.BeginDrain(() => exited = true, manual: false);
+
+		File.WriteAllText(Path.Combine(session.WorkspaceRoot, "release-task"), string.Empty);
+		await Eventually(() => session.Agent.Background!.BackgroundWork.Single().State == AgentBackgroundState.Completed);
+		// The task's tool reports its completion after the task does, so the session reads Working until that update settles.
+		await Eventually(() => {
+			host.Core.EvaluateDrainForTest();
+			return host.Bridge.LastEvent("updates", "pending")!.Value.GetProperty("holds").EnumerateArray()
+				.Any(hold => hold.GetProperty("reason").GetString() == "waiting-on-task");
+		});
+		Assert.False(exited);
+		File.WriteAllText(Path.Combine(session.WorkspaceRoot, "start-notification-turn"), string.Empty);
+		await Eventually(() => exited);
 	}
 
 	[Fact]

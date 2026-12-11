@@ -5,6 +5,7 @@ using Weavie.Core.Agents;
 using Weavie.Core.Connectors;
 using Weavie.Core.Inference;
 using Weavie.Core.Json;
+using Weavie.Core.Usage;
 
 namespace Weavie.AgentClientProtocol;
 
@@ -18,7 +19,13 @@ internal sealed class AcpConnectorSession {
 	private readonly StringBuilder _reply = new();
 	private AcpConnectorTurn? _turn;
 
-	private AcpConnectorSession(AcpProcess process) {
+	private readonly AcpPrompt _prompt = new();
+	private bool _used;
+	private readonly string _provider;
+
+	private AcpConnectorSession(AcpProcess process, string provider, bool fork) {
+		_provider = provider;
+		_used = fork;
 		Endpoint = process.OpenEndpoint(OnNotification, OnRequest, static _ => { });
 	}
 
@@ -26,9 +33,6 @@ internal sealed class AcpConnectorSession {
 
 	/// <summary>The model the session's profile selected.</summary>
 	public string Model { get; private set; } = "";
-
-	/// <summary>The running cost the agent last reported for this session, or null before any.</summary>
-	public ConnectorCost? Cost { get; private set; }
 
 	/// <summary>Once the agent has answered every prompt sent so far; never faults.</summary>
 	public Task Settled { get; private set; } = Task.CompletedTask;
@@ -38,8 +42,8 @@ internal sealed class AcpConnectorSession {
 	/// gives up leaves the session to close once its opening settles.
 	/// </summary>
 	public static async Task<AcpConnectorSession> OpenAsync(
-		AcpProcess process, Func<AcpSessionEndpoint, Task<JsonElement>> open, AcpConnectorProfile profile, CancellationToken ct) {
-		var session = new AcpConnectorSession(process);
+		AcpProcess process, Func<AcpSessionEndpoint, Task<JsonElement>> open, AcpConnectorProfile profile, bool fork, CancellationToken ct) {
+		var session = new AcpConnectorSession(process, profile.Provider, fork);
 		session.Endpoint.Open();
 		try {
 			var setup = await open(session.Endpoint).WaitAsync(ct).ConfigureAwait(false);
@@ -61,23 +65,37 @@ internal sealed class AcpConnectorSession {
 	}
 
 	/// <summary>Sends <paramref name="text"/> as a prompt and returns the agent's reply text.</summary>
-	public async Task<string> CommandAsync(string text, CancellationToken ct) {
+	public async Task<string> ReadStatusAsync(string text, CancellationToken ct) {
 		lock (_gate) _reply.Clear();
 		await Send(null, text).WaitAsync(ct).ConfigureAwait(false);
 		lock (_gate) return _reply.ToString();
 	}
 
 	/// <summary>Runs one prompt with <paramref name="turn"/> receiving its traffic until the agent answers it.</summary>
-	public Task<JsonElement> PromptAsync(AcpConnectorTurn turn, string text, CancellationToken ct) => Send(turn, text).WaitAsync(ct);
+	public Task<AcpPromptResult> PromptAsync(AcpConnectorTurn turn, string text, CancellationToken ct) => Send(turn, text).WaitAsync(ct);
 
-	private Task<JsonElement> Send(AcpConnectorTurn? turn, string text) {
+	private Task<AcpPromptResult> Send(AcpConnectorTurn? turn, string text) {
 		lock (_gate) _turn = turn;
-		var prompt = Endpoint.RequestAsync("session/prompt", new JsonObject { ["prompt"] = new JsonArray(AcpContent.Text(text)) }, CancellationToken.None);
-		var settled = prompt.ContinueWith(_ => {
-			lock (_gate) if (_turn == turn) _turn = null;
-		}, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-		Settled = settled;
-		return prompt;
+		bool fresh = !_used;
+		_used = true;
+		var blocks = new JsonArray(AcpContent.Text(text));
+		var source = new ModelSource(_provider, Model);
+		var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		Settled = settled.Task;
+		return RunAsync();
+
+		async Task<AcpPromptResult> RunAsync() {
+			try {
+				var result = await (turn is null
+					? _prompt.ReadConnectorStatusAsync(Endpoint, blocks, ModelDispatch.Caller, source, fresh, CancellationToken.None)
+					: _prompt.SendAsync(Endpoint, blocks, ModelDispatch.Caller, source, fresh, CancellationToken.None)).ConfigureAwait(false);
+				if (result.Local) _used = !fresh;
+				return result;
+			} finally {
+				lock (_gate) if (_turn == turn) _turn = null;
+				settled.SetResult();
+			}
+		}
 	}
 
 	private void OnNotification(JsonElement message) {
@@ -87,8 +105,10 @@ internal sealed class AcpConnectorSession {
 		lock (_gate) {
 			turn = _turn;
 			switch (update.GetStringOrNull("sessionUpdate")) {
-				case "usage_update" when AcpUsage.Cost(update) is { } cost:
-					Cost = cost;
+				case "tool_call" or "async_task_spawned": _prompt.ObserveExternalWork(); break;
+				case "subagent_spawned": _prompt.ObserveSubagent(_provider); break;
+				case "usage_update":
+					_prompt.Observe(update);
 					break;
 				case "agent_message_chunk" when turn is null && update.TryGetProperty("content", out var content):
 					_reply.Append(content.GetStringOrEmpty("text"));
@@ -111,4 +131,4 @@ internal sealed class AcpConnectorSession {
 }
 
 /// <summary>What every helper session is set to: the agent's name for errors, the inference profile, and the dialect.</summary>
-internal sealed record AcpConnectorProfile(string AgentName, InferenceProviderProfile Profile, IConnectorDialect Dialect);
+internal sealed record AcpConnectorProfile(string Provider, string AgentName, InferenceProviderProfile Profile, IConnectorDialect Dialect);

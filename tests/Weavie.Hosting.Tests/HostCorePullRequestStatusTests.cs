@@ -3,7 +3,6 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCorePullRequestStatusTests {
 	[Theory]
 	[InlineData(PullRequestState.Open, "open")]

@@ -27,7 +27,7 @@ export interface MockSession {
   providerId: string;
   agentSurface: "terminal" | "structured";
   agentInputProtocol: number;
-  status: "starting" | "working" | "needsInput" | "idle" | "waiting" | "error";
+  status: "starting" | "working" | "needsInput" | "idle" | "waiting" | "watching" | "error";
   lastActiveAt: number | null;
   reloadRequired: string | null;
   external: boolean;
@@ -74,6 +74,11 @@ export function mockCommand(
   info: Pick<CommandInfo, "id" | "title" | "runsIn" | "owner" | "executionLane" | "scope" | "keys">,
 ): CommandInfo {
   return { ...info, description: "", aliases: [], showInPalette: false };
+}
+
+/** The host's answer to what a session can open in the mock workspace, with its own folder on no branch. */
+export function mockBranches(branches: string[]) {
+  return { branches, folder: { path: "/workspace", branch: null } };
 }
 
 /** The command the Sessions surface invokes to create a session. */
@@ -621,6 +626,7 @@ export class MockHost {
     ) {
       this.respond(message, {
         workflows: [],
+        providers: [],
         default: null,
         defaultProblem: null,
         automaticSuggestions: false,
@@ -1002,7 +1008,7 @@ function sameAddress(left: SessionAddress | null, right: SessionAddress | null):
     : left.slot === right.slot && left.incarnation === right.incarnation;
 }
 
-const FONT_SPEC = { family: "monospace", size: 13, weight: "normal" };
+const FONT_SPEC = { family: '"Go Mono", monospace', size: 13, weight: "normal" };
 export function mockEditorOptions(overrides: Partial<EditorOptionsSpec>): EditorOptionsSpec {
   return { ...DEFAULT_EDITOR_OPTIONS, gitBlame: "off", spellCheck: false, ...overrides };
 }
@@ -1030,6 +1036,7 @@ export const MOCK_DEVICE_SETTINGS: Record<string, unknown> = {
     replyStartOffset: 0.5,
     thoughtDisplay: "collapsed",
     progressDisplay: "all",
+    foldWorkflowStages: true,
     tableView: "reading",
     findingPreviewLines: 1,
     findingCollapseOtherPoints: true,

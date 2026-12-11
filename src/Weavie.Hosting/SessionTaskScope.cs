@@ -1,3 +1,5 @@
+using Weavie.Core.Usage;
+
 namespace Weavie.Hosting;
 
 internal sealed class SessionTaskScope : IAsyncDisposable {
@@ -5,13 +7,23 @@ internal sealed class SessionTaskScope : IAsyncDisposable {
 	private readonly HashSet<Task> _tasks = [];
 	private readonly CancellationTokenSource _stopping = new();
 	private readonly Action<string> _log;
+	private readonly Func<ModelDispatch> _caller;
 	private readonly TaskCompletionSource _stopped =
 		new(TaskCreationOptions.RunContinuationsAsynchronously);
 	private bool _closed;
 
-	public SessionTaskScope(Action<string> log) {
+	public SessionTaskScope(Action<string> log) : this(log, static () => ModelDispatch.Caller) { }
+
+	public SessionTaskScope(Action<string> log, IModelAccount account)
+		: this(log, () => {
+			var caller = ModelDispatch.Caller;
+			return ReferenceEquals(caller.Account, account) ? caller : new(account, UsageOwner.Outside, "Session work");
+		}) { }
+
+	private SessionTaskScope(Action<string> log, Func<ModelDispatch> caller) {
 		ArgumentNullException.ThrowIfNull(log);
 		_log = log;
+		_caller = caller;
 		Stopping = _stopping.Token;
 	}
 
@@ -64,6 +76,7 @@ internal sealed class SessionTaskScope : IAsyncDisposable {
 	private async Task RunCoreAsync(Func<CancellationToken, Task> work, Task admitted) {
 		try {
 			await admitted.ConfigureAwait(false);
+			using var scope = _caller().Enter();
 			await work(_stopping.Token).ConfigureAwait(false);
 		} catch (OperationCanceledException) when (_stopping.IsCancellationRequested) {
 		} catch (Exception ex) {

@@ -22,6 +22,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 			Inputs = start.Inputs,
 			Prompt = start.Prompt,
 			Roles = start.Roles,
+			PromptImagesSent = start.PromptImagesSent,
 			Stage = definition.Stages[0].Id,
 			Frame = root.Id,
 			Frames = [root],
@@ -33,7 +34,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 			Asked = null,
 			Attempts = 0,
 			Summary = "",
-			Note = "",
+			Note = start.Note,
 			PausedReason = null,
 			Kickoff = null,
 			Hold = start.Hold,
@@ -49,6 +50,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 		var values = ReadOutputs(stage, outputs, Files(run), errors);
 		if (errors.Count > 0) {
 			int attempts = run.Attempts + 1;
+			run = Rejected(run);
 			return new WorkflowCompletion(attempts >= environment.MaxStageAttempts()
 				? Pause(run with { Attempts = attempts }, $"Stage \"{stage.Id}\" was rejected {attempts} times: {string.Join("; ", errors)}")
 				: new WorkflowStep(run with { Attempts = attempts }, []), errors);
@@ -58,7 +60,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 		var live = Live(run);
 		var entry = live.IsEntryOf(stage.Id) ? live : null;
 		var sits = Scope(run);
-		run = Report(run with { Summary = summary, Attempts = 0, Kickoff = null }, stage, entry, sits, values, summary);
+		run = Report(Completed(run with { Summary = summary, Attempts = 0, Kickoff = null }, stage, entry is not null, summary), stage, entry, sits, values, summary);
 		var step = entry is not null ? EndEntry(run, entry, values) : Advance(Store(run, sits, stage, values), sits, stage);
 		// A main-conversation caller receives its question in the completion reply; independent work reports to main.
 		return new WorkflowCompletion(!inMain || step.Run.Phase != WorkflowPhase.Asking ? step : new WorkflowStep(
@@ -98,7 +100,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 		Require(run, WorkflowPhase.Paused, "resume");
 		var stage = definition.Stage(run.Stage);
 		var lost = run.Lost;
-		run = run with { PausedReason = null, Attempts = 0, Lost = null };
+		run = Unpaused(run with { PausedReason = null, Attempts = 0, Lost = null });
 		var scope = Scope(run);
 		var live = Live(run);
 		var step = run.Decision switch {
@@ -124,6 +126,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 			throw new WorkflowException($"Stage \"{stageId}\" isn't beside stage \"{current.Id}\"; jump to one of {string.Join(", ", siblings.Select(s => s.Id))}, or done.");
 		}
 
+		run = Left(run, current);
 		var scope = Scope(run);
 		var entries = run.Frames.Where(f => f.Parent == scope.Id && f.Stage == current.Id && f.Entry > 0).Select(f => f.Id).ToList();
 		run = Discard(run with { PausedReason = null, Lost = null, Decision = null, Asked = null, Kickoff = null }, entries);
@@ -132,15 +135,15 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 		return step with { Effects = [new WorkflowEffect.EnterStage(), .. step.Effects] };
 	}
 
-	/// <summary>The user cancels the run; needs no definition, so a run whose saved definition no longer reads can end.</summary>
-	public static WorkflowStep Cancel(WorkflowRun run) {
+	/// <summary>The user cancels the run at <paramref name="at"/>; needs no definition, so a run whose saved definition no longer reads can end.</summary>
+	public static WorkflowStep Cancel(WorkflowRun run, DateTimeOffset at) {
 		if (run.IsFinished) {
 			throw new WorkflowException($"Run {run.Id} has ended.");
 		}
 
-		run = run with { Phase = WorkflowPhase.Cancelled, Decision = null, Asked = null, Note = "", Kickoff = null };
+		run = Cancelled(run with { Phase = WorkflowPhase.Cancelled, Decision = null, Asked = null, Note = "", Kickoff = null }, at);
 		return OwedTo(run, null).Length == 0 ? new WorkflowStep(run, [])
-			: Send(run, WorkflowKickoff.Prompt($"Workflow {run.WorkflowId} cancelled."), "");
+			: Send(run, WorkflowKickoff.Prompt($"Workflow {run.WorkflowId} cancelled.") with { Purpose = WorkflowKickoffPurpose.Notice }, "");
 	}
 
 	/// <summary>The run with <paramref name="turn"/> claimed: owed reports it carries delivered, its conversation used.</summary>
@@ -174,7 +177,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 		var stage = definition.Stage(target);
 		run = run with { Stage = stage.Id };
 		var step = stage.If is { } condition
-			? Ask(run, WorkflowDecisionKind.If, condition, [new(Yes, null), new(No, null)], new Dictionary<string, string>())
+			? Ask(Visit(run, frame, stage, WorkflowVisitState.Deciding), WorkflowDecisionKind.If, condition, [new(Yes, null), new(No, null)], new Dictionary<string, string>())
 			: Begin(run, frame, stage);
 		return startsExecution ? step with { Effects = [new WorkflowEffect.EnterStage(), .. step.Effects] } : step;
 	}
@@ -210,6 +213,7 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 	private static WorkflowKickoff StageTurn(WorkflowRun run, WorkflowFrame frame, WorkflowStage stage, WorkflowKickoff turn) {
 		var conversation = TurnConversation(frame, stage);
 		return turn with {
+			Visit = Leaf(run, stage.Id),
 			Conversation = conversation,
 			Continues = conversation is not null && Prompted(run, conversation),
 			CarriesPromptImages = (conversation is not null || !run.PromptImagesSent)
@@ -240,12 +244,12 @@ internal sealed partial class WorkflowTransitions(WorkflowDefinition definition,
 		if (owed.Length > 0) {
 			kickoff = kickoff with { Text = kickoff.Command.Length == 0 ? Join(owed, kickoff.Text) : Join(kickoff.Text, owed) };
 		}
-		kickoff = kickoff with { Id = run.NextTurn };
+		kickoff = kickoff with { Id = run.NextTurn, Run = run.Id };
 		return new(run with { Kickoff = kickoff, NextTurn = run.NextTurn + 1 }, [new WorkflowEffect.Kickoff(kickoff)]);
 	}
 
 	private static WorkflowStep Pause(WorkflowRun run, string reason) => new(
-		run with { Phase = WorkflowPhase.Paused, PausedReason = reason, Kickoff = null },
+		Paused(run, reason) with { Phase = WorkflowPhase.Paused, PausedReason = reason, Kickoff = null },
 		[new WorkflowEffect.Notify($"Workflow {run.WorkflowId} paused: {reason}")]);
 
 	private static string Join(string first, string second) =>

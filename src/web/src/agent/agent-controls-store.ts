@@ -3,13 +3,15 @@
 
 import { createSignal } from "solid-js";
 import type { AgentControlState, ClientSession } from "../bridge";
-import { CommandIds } from "../commands/types";
+import type { CommandIds } from "../commands/types";
 import { createSessionFeatureValue } from "../messaging/session-feature-value";
+import { NO_AGENT_ROLES } from "./agent-roles";
 
 const EMPTY: AgentControlState = {
   ready: false,
   rewindable: false,
   axes: [],
+  roles: NO_AGENT_ROLES,
   slash: [],
 };
 const stateFor = createSessionFeatureValue<{ state: AgentControlState }, AgentControlState>(
@@ -29,6 +31,17 @@ export function agentControlState(session: ClientSession | null): AgentControlSt
 export function setAgentControl(session: ClientSession, axis: string, value: string): void {
   if (!session.closed) {
     session.feature("agent").publish("setControl", { axis, value });
+  }
+}
+
+/** Asks a session's host for one of the role actions: applyRole, resetRole, saveRole, makeDefault. */
+export function changeAgentRole(
+  session: ClientSession,
+  action: "applyRole" | "resetRole" | "saveRole" | "makeDefault",
+  payload: Record<string, unknown>,
+): void {
+  if (!session.closed) {
+    session.feature("agent").publish(action, payload);
   }
 }
 
@@ -52,8 +65,11 @@ export function closeControlPicker(): void {
   setOpenAxis(null);
 }
 
-/** Why `session`'s agent can't take a side question, or null: only an agent with a /btw can. */
-export const asideRefusal = (session: ClientSession | null): string | null =>
-  agentControlState(session).slash.some((entry) => entry.commandId === CommandIds.askAgentAside)
+/** Why the session cannot take this kind of side question. */
+export const asideRefusal = (
+  session: ClientSession | null,
+  command: typeof CommandIds.askAgentAside | typeof CommandIds.askAgentFreshAside,
+): string | null =>
+  agentControlState(session).slash.some((entry) => entry.commandId === command)
     ? null
     : "This agent can't answer side questions";

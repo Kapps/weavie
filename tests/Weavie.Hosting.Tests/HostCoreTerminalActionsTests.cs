@@ -10,7 +10,6 @@ namespace Weavie.Hosting.Tests;
 /// End-to-end tests for native host actions, driving the same web messages the page sends and asserting the
 /// host routes them to the platform with UI affinity.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreTerminalActionsTests {
 	[Fact]
 	public async Task ClipboardWrite_WritesTheTextToThePlatform() {

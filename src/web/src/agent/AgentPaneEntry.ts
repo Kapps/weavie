@@ -17,6 +17,7 @@ export function entry(
     detailCount: 0,
     details: [],
     id: paneItemIdentity(message) ?? `${message.type}-${sequence}`,
+    turnId: message.turnId ?? undefined,
     turnKey: paneTurnIdentity(message) ?? undefined,
     kind,
     label,

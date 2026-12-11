@@ -12,14 +12,19 @@ import {
 } from "solid-js";
 import { setContext } from "../commands/context";
 import { liveKeyLabel } from "../commands/keys-live";
+import { registerCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
+import { nextPaint } from "../next-paint";
 import { estimateEntrySize } from "./AgentPaneEstimate";
 import { createAgentPaneLayout, observedRowHeight } from "./AgentPaneLayout";
 import { type AgentPaneScrollState, createAgentPaneScroll } from "./AgentPaneScroll";
+import { AgentStageEntry } from "./AgentRailEntry";
 import { AgentTranscript } from "./AgentTranscript";
+import { AgentRowContext } from "./agent-row-context";
 import { leaveAsideFinding } from "./finding-target";
 import { toggleMember } from "./nested-expansion";
 import type { AgentPaneModel } from "./pane-store";
+import { transcriptRowClasses } from "./transcript-row";
 
 interface ViewportSnapshot extends AgentPaneScrollState {
   expandedDetails: ReadonlySet<string>;
@@ -73,12 +78,16 @@ function AgentScrollNavigationButton(props: {
       <Show when={props.newOutput}>
         <span>New output</span>
       </Show>
-      <Show
-        when={props.edge === "start"}
-        fallback={<ArrowDown class="agent-scroll-nav-icon" aria-hidden="true" />}
+      {/* Alone, the arrow centres in the button; beside the label it centres on the text. */}
+      <span
+        class="agent-scroll-nav-icon"
+        classList={{ "ui-icon": props.newOutput }}
+        aria-hidden="true"
       >
-        <ArrowUp class="agent-scroll-nav-icon" aria-hidden="true" />
-      </Show>
+        <Show when={props.edge === "start"} fallback={<ArrowDown />}>
+          <ArrowUp />
+        </Show>
+      </span>
     </button>
   );
 }
@@ -143,6 +152,35 @@ export function AgentTranscriptViewport(props: {
   });
   // The pane keeps the reader still from these measurements; the virtualizer never corrects the position.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
+  const latestTurnWork = () =>
+    scroll.shown().entries.findLast((entry) => entry.kind === "turn-work");
+  createEffect(() => setContext("agentTurnWorkAvailable", latestTurnWork() !== undefined));
+  onCleanup(() => setContext("agentTurnWorkAvailable", false));
+  onCleanup(
+    registerCommand(CommandIds.toggleTurnWork, (args, context) => {
+      if (context.session !== props.model.session) return false;
+      const explicit = args && typeof args === "object" && "rowId" in args ? args.rowId : undefined;
+      const focused =
+        document.activeElement?.closest<HTMLElement>("[data-agent-turn-work]")?.dataset
+          .agentTurnWork;
+      const id = explicit ?? focused ?? latestTurnWork()?.id;
+      if (typeof id !== "string") return false;
+      const row = scroll.shown().entries[scroll.shown().entryIndexes.get(id) ?? -1];
+      if (row?.kind !== "turn-work") return false;
+      if (explicit === undefined) scroll.revealEntry(id);
+      scroll.readFromRow(id);
+      props.model.turns.toggle(id, !row.updatesOpen);
+      if (explicit === undefined)
+        void nextPaint().then(() =>
+          body
+            ?.querySelector<HTMLButtonElement>(
+              `[data-agent-turn-work="${CSS.escape(id)}"] .agent-turn-toggle`,
+            )
+            ?.focus({ preventScroll: true }),
+        );
+      return true;
+    }),
+  );
   createEffect(() => setContext("agentTurnNavigable", scroll.turnNavigable()));
   createEffect(() => {
     const asked = props.model.findingNavigation.takeReveal();
@@ -151,6 +189,10 @@ export function AgentTranscriptViewport(props: {
         if (!asked.automatic) leaveAsideFinding(props.model.session);
         scroll.revealFinding(asked);
       });
+  });
+  createEffect(() => {
+    const id = props.model.takeStageReveal();
+    if (id !== null) untrack(() => scroll.revealEntry(id));
   });
   onCleanup(() => setContext("agentTurnNavigable", false));
   onMount(() => {
@@ -219,6 +261,8 @@ export function AgentTranscriptViewport(props: {
           }
           providerName={props.providerName}
           readFromRow={scroll.readFromRow}
+          readAt={scroll.readAt}
+          beforeFindingSwitch={scroll.beforeFindingSwitch}
           takePlay={scroll.takePlay}
           revealEntry={scroll.revealEntry}
           session={props.model.session}
@@ -226,6 +270,39 @@ export function AgentTranscriptViewport(props: {
           virtualizer={virtualizer}
         />
       </div>
+      <Show
+        when={(() => {
+          const id = scroll.pinnedStage();
+          return id === null
+            ? undefined
+            : scroll.shown().entries[scroll.shown().entryIndexes.get(id)!];
+        })()}
+      >
+        {(stage) => (
+          <div
+            class="agent-row agent-rail-pinned"
+            classList={transcriptRowClasses(stage(), undefined)}
+            style={`right: ${scrollbarInlineSize()}px`}
+          >
+            <AgentRowContext.Provider
+              value={{
+                rowId: stage().id,
+                reveal: scroll.revealEntry,
+                // Folding from the pinned head brings the stage's row to where the reader is.
+                read: () => scroll.revealEntry(stage().id),
+                readAt: (_element, change) => {
+                  scroll.revealEntry(stage().id);
+                  change();
+                },
+                beforeFindingSwitch: () => {},
+                takePlay: () => false,
+              }}
+            >
+              <AgentStageEntry entry={stage()} session={props.model.session} pinned={true} />
+            </AgentRowContext.Provider>
+          </div>
+        )}
+      </Show>
       <div
         class="agent-scroll-nav"
         classList={{

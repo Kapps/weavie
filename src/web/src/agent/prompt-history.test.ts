@@ -36,6 +36,13 @@ describe("submittedPrompts", () => {
     expect(submittedPrompts(messages)).toEqual(["mine"]);
   });
 
+  it("leaves out the turns a workflow run sent", () => {
+    const origin = { kind: "workflow", run: "r-1", visit: 2, purpose: "stage" } as const;
+    const messages: AgentPaneUpdate[] = [user("mine"), { ...user("Do this task."), origin }];
+
+    expect(submittedPrompts(messages)).toEqual(["mine"]);
+  });
+
   it("collects user prompts and steers oldest-first, dropping blanks and adjacent dupes", () => {
     const messages: AgentPaneUpdate[] = [
       user("first"),

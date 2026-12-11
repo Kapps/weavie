@@ -7,7 +7,6 @@ using static Weavie.Hosting.Tests.HostCoreWorkflowTests;
 namespace Weavie.Hosting.Tests;
 
 /// <summary>A queued prompt is named on the queue feed, and an accepted prompt the agent discards undelivered is reported.</summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreSubmissionDropTests {
 	[Fact]
 	public async Task RestartingTheAgentReportsTheQueuedPromptItDropped() {

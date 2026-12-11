@@ -13,6 +13,11 @@
   border-left: 0;
 }
 
+/* A block's head is its title, in the transcript's type. */
+.agent-entry-block > .agent-entry-head {
+  font: var(--font-content);
+}
+
 .agent-block-title {
   flex: 1 1 auto;
   min-width: 0;
@@ -59,22 +64,6 @@
 
 .agent-blocks-tab {
   overflow: auto;
-}
-
-.agent-blocks-tab-handle {
-  display: block;
-  width: 100%;
-  height: 8px;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: row-resize;
-}
-
-.agent-blocks-tab-handle:hover,
-.agent-blocks-tab-handle:focus-visible {
-  background: color-mix(in srgb, var(--accent) 30%, transparent);
-  outline: none;
 }
 
 /* The block's selection host, out of the layout. */

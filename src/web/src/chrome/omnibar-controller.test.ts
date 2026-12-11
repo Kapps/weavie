@@ -12,7 +12,7 @@ describe("focusOmnibar", () => {
     expect(omnibarRequest()).toMatchObject({
       mode: "file",
       query: "",
-      line: undefined,
+      anchor: undefined,
       select: true,
     });
     focusOmnibar("command");
@@ -31,7 +31,7 @@ describe("focusOmnibar", () => {
 describe("focusOmnibarFileSearch", () => {
   it("carries the preload query and the link's line for a host-driven Go-to-File open", () => {
     focusOmnibarFileSearch("web/foo.ts", 42);
-    expect(omnibarRequest()).toMatchObject({ mode: "file", query: "web/foo.ts", line: 42 });
+    expect(omnibarRequest()).toMatchObject({ mode: "file", query: "web/foo.ts", anchor: 42 });
   });
 });
 

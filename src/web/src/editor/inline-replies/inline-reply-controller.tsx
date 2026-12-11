@@ -45,8 +45,7 @@ export function createInlineReplies(
           (card) => (
             <InlineReplyCard reply={card().reply} moved={card().place.moved} session={session} />
           ),
-          0,
-          false,
+          { inset: 0, showInHiddenAreas: false, scrollOwner: "editor" },
         ),
       );
     });

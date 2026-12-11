@@ -18,6 +18,7 @@ export type SessionStatusName =
   | "needsInput"
   | "idle"
   | "waiting"
+  | "watching"
   | "error";
 
 export interface SessionChip {
@@ -34,6 +35,8 @@ export interface SessionChip {
   activity: string | null;
   /** The session's live workflow run, or null when none is running. */
   run: SessionRun | null;
+  /** The session's latest run's progress, finished or not, until another starts; null when it has had none. */
+  runProgress: SessionRunProgress | null;
   /** Why the session's saved workflow run couldn't be loaded, or empty. */
   workflowProblem: string;
   /** When the agent last started or finished work (Unix ms), or null if it never has. */
@@ -58,6 +61,35 @@ export type SessionRunState =
   | "deciding"
   | "paused"
   | "stalled";
+
+/** Where a stage or task of a run stands. */
+export type SessionRunBlockState = "todo" | "current" | "done" | "skipped" | "needsYou" | "failed";
+
+/** One task of a task list's block, numbered from 1; `visit` is 0 before it starts. */
+export interface SessionRunTask {
+  task: number;
+  item: string;
+  state: SessionRunBlockState;
+  outcome: string;
+  visit: number;
+}
+
+/** One stage with work or task list; `outcome` is the first line of its summary, `visit` 0 before it is reached. */
+export interface SessionRunBlock {
+  stage: string;
+  state: SessionRunBlockState;
+  outcome: string;
+  visit: number;
+  tasks: SessionRunTask[];
+}
+
+/** A run's progress through its workflow as written, groups flattened; `ended` is empty while it runs. */
+export interface SessionRunProgress {
+  run: string;
+  workflow: string;
+  ended: "" | "done" | "cancelled";
+  blocks: SessionRunBlock[];
+}
 
 /** A live workflow run as the session list shows it. */
 export interface SessionRun {
@@ -93,6 +125,8 @@ export interface AgentDisplay {
   tableView: "reading" | "sheet" | "inspector";
   thoughtDisplay: "collapsed" | "all";
   progressDisplay: "folded" | "all";
+  /** Whether a workflow run's finished stages fold into one row each on its rail. */
+  foldWorkflowStages: boolean;
   /** Lines of a finding point's text shown under its head while the row is closed. */
   findingPreviewLines: number;
   findingCollapseOtherPoints: boolean;
@@ -109,11 +143,48 @@ export interface AgentProviderInfo {
   surface: "terminal" | "structured";
 }
 
-/** Who sent a prompt: the user, another session's agent, or the session's armed scripts. */
+/** Who sent a prompt: the user, another session's agent, the session's armed scripts, or its workflow run. */
 export type AgentTurnOrigin =
   | { kind: "user" }
   | { kind: "session"; id: string; title: string }
-  | { kind: "script"; names: string[] };
+  | { kind: "script"; names: string[] }
+  | {
+      kind: "workflow";
+      run: string;
+      visit: number;
+      purpose: "stage" | "revise" | "question" | "summary" | "notice";
+    };
+
+/** A workflow run's title row in the session's conversation; times are Unix ms, images are file paths. */
+export interface AgentWorkflowRunRow {
+  id: string;
+  workflow: string;
+  state: "running" | "needsYou" | "paused" | "done" | "cancelled";
+  startedAtMs: number;
+  endedAtMs: number | null;
+  prompt: string;
+  images: string[];
+}
+
+/** One visit of a run: a pass through a stage, group, task list or task; `parent` is 0 at the top level. */
+export interface AgentWorkflowVisitRow {
+  run: string;
+  id: number;
+  parent: number;
+  stage: string;
+  kind: "work" | "group" | "list" | "task";
+  task: number;
+  item: string;
+  pass: number;
+  state: "deciding" | "running" | "asking" | "paused" | "done" | "skipped" | "left" | "cancelled";
+  summary: string;
+  reason: string;
+  role: string | null;
+  ownConversation: boolean;
+  startedAtMs: number;
+  endedAtMs: number | null;
+  attempts: number;
+}
 
 export interface AgentPaneUpdate {
   type: string;
@@ -152,8 +223,13 @@ export interface AgentPaneUpdate {
   blockId?: string | null;
   /** Where a prompt or side conversation was asked from. */
   anchor?: AgentAnchor | null;
+  reviewConceptId?: string | null;
   /** Who sent a submitted prompt, when the user did not type it. */
   origin?: AgentTurnOrigin | null;
+  /** The workflow run a `workflow-run` row shows. */
+  run?: AgentWorkflowRunRow | null;
+  /** The workflow visit a `workflow-visit` row shows. */
+  visit?: AgentWorkflowVisitRow | null;
 }
 
 /** Block fields the host leaves out arrive as `null`. */
@@ -423,10 +499,45 @@ export type AgentSlashEntry =
       inputName: null;
     } & ({ kind: "providerCommand" } | { kind: "mcpPrompt" }));
 
+/** One saved role as a session lists it. */
+export interface AgentRoleEntry {
+  name: string;
+  /** Its model in the agent's words. */
+  model: string;
+  /** Its model and options in the agent's words. */
+  summary: string;
+  /** Why this session can't take it, or null. */
+  unavailable: string | null;
+}
+
+/** The session's role, and how its controls differ from it. */
+export interface AgentRoles {
+  role: string | null;
+  defaultRole: string | null;
+  /** Whether a control a role sets is no longer the role's value. */
+  edited: boolean;
+  /** The axis ids whose value is not the role's, or not the session's usual mode. */
+  changed: string[];
+  /** The axis id that enters and leaves plan mode, or null. */
+  plan: string | null;
+  /** The axis id of the fast-mode switch, or null. */
+  fast: string | null;
+  /** The axis ids of the on/off controls. */
+  switches: string[];
+  /** The axis ids of the switches that are on. */
+  on: string[];
+  available: AgentRoleEntry[];
+  /** Why a role can't be picked right now, or null. */
+  locked: string | null;
+  /** Why Make Default can't take this session, or null. */
+  noDefault: string | null;
+}
+
 export interface AgentControlState {
   ready: boolean;
   rewindable: boolean;
   axes: AgentControlAxis[];
+  roles: AgentRoles;
   slash: AgentSlashEntry[];
 }
 
@@ -531,6 +642,7 @@ export interface EditorOptionsSpec {
   reviewComments: boolean;
   reviewHints: boolean;
   reviewStepSettled: boolean;
+  reviewCollapseTests: boolean;
   inlineReplies: boolean;
   /** Files past the ones on screen the unified review mounts while it rests. */
   reviewScreensAhead: number;
@@ -585,6 +697,8 @@ export interface ScriptListItem {
   lastRunAtMs: number | null;
   nextRunAtMs: number | null;
   failure: string | null;
+  /** The script library entry it was armed from, or null for a script written inline. */
+  library: string | null;
   /** Changes whenever anything about this script does; ask for `scripts/detail` again when it moves. */
   revision: number;
 }
@@ -608,16 +722,17 @@ export interface ScriptCall {
 
 /** A connector call's tokens, cost (null when the agent reports none) and model. */
 export interface ScriptCallUsage {
-  inputTokens: number;
-  outputTokens: number;
-  cachedReadTokens: number;
-  cachedWriteTokens: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cachedReadTokens: number | null;
+  cachedWriteTokens: number | null;
   cost: { amount: number; currency: string } | null;
   model: string;
 }
 
 /** One kept run; `outcome` is null while it runs. */
 export interface ScriptRun {
+  source: ScriptCapture | null;
   startedAtMs: number;
   endedAtMs: number | null;
   exitCode: number | null;
@@ -630,8 +745,15 @@ export interface ScriptRun {
   wakes: string[];
 }
 
+/** A retained entry-file version, or why it could not be captured. */
+export interface ScriptCapture {
+  version: string | null;
+  error: string | null;
+}
+
 /** The `scripts/detail {id}` response: one script's full record, runs oldest first, and how many runs are kept. */
 export interface ScriptDetail {
+  source: { path: string; armed: ScriptCapture } | null;
   id: string;
   name: string;
   description: string;
@@ -643,6 +765,32 @@ export interface ScriptDetail {
   failure: string | null;
   runs: ScriptRun[];
   keptRuns: number;
+  library: ScriptLibrarySource | null;
+}
+
+/** The `scripts/library` response: every entry of the session's script library, by name, the winning scope first. */
+export interface ScriptLibraryListMessage {
+  items: ScriptLibraryEntry[];
+}
+
+/** One library entry: its header file, and its description, the scope shadowing it, or why it is invalid. */
+export interface ScriptLibraryEntry {
+  name: string;
+  scope: "personal" | "repository";
+  /** The entry's SCRIPT.md, or null when it has none. */
+  headerPath: string | null;
+  description: string | null;
+  shadowedBy: "personal" | "repository" | null;
+  error: string | null;
+}
+
+/** The library entry a script was armed from: its scope and folder, the values it was given, and its copied files. */
+export interface ScriptLibrarySource {
+  entry: string;
+  scope: "personal" | "repository";
+  parameters: { name: string; value: string }[];
+  /** Each copied file by its path in the entry, and the absolute path of the script's copy of it. */
+  files: { name: string; path: string }[];
 }
 
 /** A live script an unload would pause. */

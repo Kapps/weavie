@@ -5,14 +5,14 @@ internal interface IMessageHandlerExecutor {
 }
 
 internal sealed class ThreadPoolMessageHandlerExecutor : IMessageHandlerExecutor {
-	public static ThreadPoolMessageHandlerExecutor Instance { get; } = new();
-
-	private ThreadPoolMessageHandlerExecutor() {
-	}
+	public Core.Usage.ModelDispatch Owner { get; set; } = Core.Usage.ModelDispatch.Workspace;
 
 	public Task<T> InvokeAsync<T>(Func<Task<T>> handler, CancellationToken ct) {
 		ct.ThrowIfCancellationRequested();
-		return Task.Run(handler, ct);
+		return Task.Run(async () => {
+			using var scope = Owner.Enter();
+			return await handler().ConfigureAwait(false);
+		}, ct);
 	}
 }
 

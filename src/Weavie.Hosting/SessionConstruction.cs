@@ -17,6 +17,8 @@ namespace Weavie.Hosting;
 
 /// <summary>The services every session of one workspace shares.</summary>
 internal sealed record SessionServices {
+	public required AcpSessionStore AcpSessions { get; init; }
+
 	public required SettingsStore Settings { get; init; }
 
 	public required LayoutStore Layout { get; init; }
@@ -28,6 +30,12 @@ internal sealed record SessionServices {
 	public required IInferenceService Inference { get; init; }
 
 	public required AgentConsultation AgentConsultation { get; init; }
+
+	/// <summary>What a conversation of a provider starts on, and where Make Default saves.</summary>
+	public required AgentControlDefaults AgentDefaults { get; init; }
+
+	/// <summary>The installed agent providers, for naming another provider's role.</summary>
+	public required AgentProviderRegistry AgentProviders { get; init; }
 
 	public required IConnectorCalls Connectors { get; init; }
 
@@ -98,11 +106,17 @@ internal sealed record SessionPaths {
 
 /// <summary>What a session asks of the host that owns it.</summary>
 internal sealed record SessionOwner {
+	/// <summary>Observed session activity predating the opening of its usage account.</summary>
+	public required bool PreviouslyActive { get; init; }
+
 	/// <summary>The session's view of the other sessions on the host.</summary>
 	public required ISessionPeers Peers { get; init; }
 
 	/// <summary>The device the session belongs to, which answers its device settings and theme tools.</summary>
 	public required IDevice Device { get; init; }
+
+	/// <summary>The control values the session owns, which outlive this backend.</summary>
+	public required SessionAgentControls AgentControls { get; init; }
 
 	/// <summary>Whether terminal input is frozen while the host drains for an update.</summary>
 	public required Func<bool> InputFrozen { get; init; }

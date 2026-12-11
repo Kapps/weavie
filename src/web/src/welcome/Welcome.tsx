@@ -50,7 +50,9 @@ export function Welcome(): JSX.Element {
               class="welcome-open ui-button ui-button-xl ui-button-primary"
               onClick={openFolder}
             >
-              <FolderOpen aria-hidden="true" />
+              <span class="ui-icon" aria-hidden="true">
+                <FolderOpen />
+              </span>
               <span>Open Folder…</span>
             </button>
             <button
@@ -58,7 +60,9 @@ export function Welcome(): JSX.Element {
               class="welcome-setup ui-button ui-button-xl"
               onClick={() => setSettingUp(true)}
             >
-              <Sparkles aria-hidden="true" />
+              <span class="ui-icon" aria-hidden="true">
+                <Sparkles />
+              </span>
               <span>Getting Started</span>
             </button>
           </div>

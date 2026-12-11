@@ -18,7 +18,8 @@ Claude and every native ACP agent — can use them:
 - `listSessions({includeBtw})` returns every session on the host: id, title, `repo`, the `worktree` its files
   are in, provider, loaded, status, and
   `receive` — `ready`, `needsLoad` (load it with `weavie.session.load` first), or `unsupported`. `self` is the
-  caller's id. With `includeBtw` it also lists side sessions.
+  caller's id. With `includeBtw` it also lists side sessions, and with `includeDeleted` every session deleted from
+  the workspace, with who deleted it and why ([multi-session-and-worktrees.md](multi-session-and-worktrees.md)).
 - `readSession({id, count})` returns the last `count` entries of a session's conversation and the `total`.
   `count` is required and has no upper bound.
 - `messageSession({id, message})` submits a message to a session's agent and returns once it is delivered, with the

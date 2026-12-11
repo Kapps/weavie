@@ -9,7 +9,6 @@ using Xunit;
 namespace Weavie.Hosting.Tests;
 
 /// <summary>One workspace holding sessions from two repositories. See docs/specs/multi-repo-workspaces.md.</summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed partial class HostCoreMultiRepoTests {
 	// The second repository sits beside the home repo, so their labels are "repo" and "infra".
 	private static string InfraOf(string home) => Path.Combine(Path.GetDirectoryName(home)!, "infra");
@@ -31,6 +30,10 @@ public sealed partial class HostCoreMultiRepoTests {
 
 	private static Task<CommandResult> CreateInInfraAsync(TestHost host, string branch) =>
 		host.CreateSessionAsync(new NewSessionRequest { Branch = branch, Repo = InfraOf(host.RepoRoot), Base = "main" });
+
+	private static async Task<string[]> BranchesAsync(TestHost host, string? repo) =>
+		[.. (await host.HostRequestAsync<JsonElement>("git", "branches", new { sourceId = (string?)null, repo }))
+			.GetProperty("branches").EnumerateArray().Select(branch => branch.GetString()!)];
 
 	private static JsonElement InfraEntry(TestHost host, string label) => host.SessionCatalog.Single(entry =>
 		entry.GetProperty("label").GetString() == label && entry.GetProperty("repoLabel").GetString() == "infra");
@@ -197,9 +200,8 @@ public sealed partial class HostCoreMultiRepoTests {
 	public async Task AStartNamesItsRepoForBranchesAndRefusesASourceBaseAcrossRepos() {
 		await using var host = await StartWithInfraAsync(infra => TempGitRepo.Run(infra, "branch", "infra-only"));
 
-		string[] home = await host.HostRequestAsync<string[]>("git", "branches", new { sourceId = (string?)null, repo = (string?)null });
-		string[] infra = await host.HostRequestAsync<string[]>(
-			"git", "branches", new { sourceId = (string?)null, repo = InfraOf(host.RepoRoot) });
+		string[] home = await BranchesAsync(host, null);
+		string[] infra = await BranchesAsync(host, InfraOf(host.RepoRoot));
 		Assert.DoesNotContain("infra-only", home);
 		Assert.Contains("infra-only", infra);
 

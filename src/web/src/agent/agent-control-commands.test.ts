@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentControlAxis } from "../bridge";
 import { CommandIds } from "../commands/types";
 import { agentControlCommand, agentControlForCommand } from "./agent-control-commands";
+import { NO_AGENT_ROLES } from "./agent-roles";
 
 function axis(id: string, category: string | null, values: string[]): AgentControlAxis {
   return {
@@ -21,25 +22,35 @@ function axis(id: string, category: string | null, values: string[]): AgentContr
   };
 }
 
-describe("plan control command", () => {
-  it("finds planning by category despite a preceding permission mode", () => {
-    const permission = axis("mode", "mode", ["read-only", "auto", "full-access"]);
-    const collaboration = axis("provider-planning", "collaboration_mode", ["default", "plan"]);
+describe("control commands", () => {
+  const permission = axis("mode", "mode", ["read-only", "auto", "full-access"]);
+  const planning = axis("provider-planning", "collaboration_mode", ["default", "plan"]);
+  const fast = axis("fast-mode", "speed", ["off", "on"]);
+  const roles = { plan: planning.id, fast: fast.id };
 
-    expect(agentControlCommand(permission)).toBeNull();
-    expect(agentControlForCommand([permission, collaboration], CommandIds.togglePlanMode)).toBe(
-      collaboration,
-    );
+  it("takes the plan and fast controls from the host, whatever their ids", () => {
+    expect(agentControlCommand(permission, roles)).toBeNull();
+    expect(agentControlCommand(planning, roles)).toBe(CommandIds.togglePlanMode);
+    expect(agentControlCommand(fast, roles)).toBe(CommandIds.toggleFastMode);
+    expect(
+      agentControlForCommand(
+        { axes: [permission, planning, fast], roles: { ...NO_AGENT_ROLES, ...roles } },
+        CommandIds.toggleFastMode,
+      ),
+    ).toBe(fast);
   });
 
-  it.each([
-    "mode",
-    "collaboration_mode",
-  ])("recognizes an uncategorized %s axis only when planning can be toggled", (id) => {
-    expect(agentControlCommand(axis(id, null, ["default", "plan"]))).toBe(
-      CommandIds.togglePlanMode,
+  it("names neither when the host reports none", () => {
+    expect(agentControlCommand(planning, NO_AGENT_ROLES)).toBeNull();
+    expect(agentControlCommand(fast, NO_AGENT_ROLES)).toBeNull();
+  });
+
+  it("finds the model and effort by the protocol's kind", () => {
+    expect(agentControlCommand(axis("m", "model", ["a"]), NO_AGENT_ROLES)).toBe(
+      CommandIds.selectModel,
     );
-    expect(agentControlCommand(axis(id, null, ["default"]))).toBeNull();
-    expect(agentControlCommand(axis(id, null, ["plan"]))).toBeNull();
+    expect(agentControlCommand(axis("e", "thought_level", ["a"]), NO_AGENT_ROLES)).toBe(
+      CommandIds.selectEffort,
+    );
   });
 });

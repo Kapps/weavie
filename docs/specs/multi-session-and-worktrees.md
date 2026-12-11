@@ -38,8 +38,9 @@ A workspace opens with one ordinary session on its home folder, the checkout the
 usually the current branch (`main` in a typical new repository).
 
 This session has no routing privilege. Weavie does not own that directory, so deleting the session drops it and
-leaves the folder untouched. It stays deleted across restarts until Open Home Folder Session
-(`weavie.session.openHome`) opens it again.
+leaves the folder untouched. It stays deleted across restarts until it is opened again: by Open Home Folder
+Session (`weavie.session.openHome`), or by picking the folder under "Open a branch or folder" on the Sessions
+surface, which lists the repository's own folder ahead of its branches.
 
 Managed sessions are backed by git worktrees:
 
@@ -105,7 +106,17 @@ folder, or a worktree whose repository is gone) is unloaded and dropped, and its
 tracked and untracked changes; a non-forced dirty delete fails before teardown. After confirmation it unloads
 the backend, removes the worktree the session sits on while keeping its branch — whoever created that worktree
 — removes the slot, and publishes the catalog. Git's own refusals are refusals here: a locked worktree can't be
-removed, and a non-forced delete of a branchless checkout fails rather than orphaning its commits.
+removed, and a non-forced delete of a branchless checkout fails rather than orphaning its commits. The confirm
+names the session's pull request while it is still open (known only while the session is loaded).
+
+Every completed delete is recorded in the workspace's `deleted-sessions.json` with the session's branch, pull
+request and its state, the provider's id for its main conversation, the time, and who deleted it: the user (any
+delete from a page), the agent of a named session, or Weavie (a vanished folder). An agent's delete must give a
+`reason`, which is kept; the user's is not asked for. A refused delete records nothing. `listSessions` lists the
+records with `includeDeleted`, and an id that names no session says who deleted the session that had it and why.
+Weavie's own copy of the conversation still goes with the session. The provider keeps its transcript by folder,
+and a new session on the same branch gets the same folder, so `weavie.session.new` with `existing` and `resume`
+reopens the deleted session's conversation when it ran the same provider.
 
 A working directory deleted outside Weavie ends its session the same way. Any session-scoped observer that
 fails asks one question first — does the working directory still exist — and a missing one is reported once as
@@ -190,6 +201,8 @@ Sharing a widget must not imply shared domain state.
 - selection changes neither host routing nor background processing;
 - unload drains all owned work and preserves the worktree;
 - dirty delete fails before unload; confirmed delete removes only the target;
+- every completed delete is recorded with who made it and why, an agent's delete without a reason is refused, and
+  `resume` reopens the deleted session's conversation;
 - a session whose working directory is deleted underneath it closes itself, with one notice naming it;
 - the workspace checkout's vanished folder reports the workspace failure and keeps its slot;
 - a discovered checkout's delete removes its worktree; the main working tree and a locked one are refused;

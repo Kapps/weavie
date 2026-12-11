@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -37,12 +38,17 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 		_environment = environment;
 		_host = host;
 		var saved = environment.Store.Document;
-		_document = saved with {
-			Scripts = [.. saved.Scripts.Select(script => script.State != ScriptState.Running ? script : script with {
-				State = ScriptState.Armed,
-				NextRun = script.NextRun ?? environment.Time.GetUtcNow(),
-				Runs = [.. script.Runs.Select(run => run.Outcome is null ? run with { Outcome = ScriptRunOutcome.Interrupted } : run)],
-			})],
+		_document = saved with { Scripts = [.. saved.Scripts.Select(RestoreScript)] };
+	}
+
+	private ArmedScript RestoreScript(ArmedScript script) {
+		if (script.Source is null && WorkspaceEntry(script) is { } path) {
+			script = script with { Source = new(path, new(null, "No source was captured at arm time.")) };
+		}
+		return script.State != ScriptState.Running ? script : script with {
+			State = ScriptState.Armed,
+			NextRun = script.NextRun ?? _environment.Time.GetUtcNow(),
+			Runs = [.. script.Runs.Select(run => run.Outcome is null ? run with { Outcome = ScriptRunOutcome.Interrupted } : run)],
 		};
 	}
 
@@ -50,7 +56,10 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	public event Action? Changed;
 
 	/// <summary>How many of each script's most recent runs, and of the most recent ended scripts, are kept.</summary>
-	public int KeptRuns => (int)Math.Max(1, _environment.KeptRuns());
+	public int KeptRuns => int.CreateSaturating(Math.Max(1, _environment.KeptRuns()));
+
+	/// <inheritdoc/>
+	public ScriptLibrary Library => _environment.Library;
 
 	/// <inheritdoc/>
 	public IReadOnlyList<ArmedScript> Snapshot() {
@@ -60,13 +69,14 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	/// <summary>Starts each live script at its saved next run, or at once when that has passed, and re-queues saved wakes.</summary>
 	public void Resume() {
 		if (_environment.Store.LoadFailure is { } failure) _host.Notify(failure);
+		DeleteOrphanCopies();
 		IReadOnlyList<ScriptWake> wakes;
 		lock (_gate) {
 			ObjectDisposedException.ThrowIf(_disposed, this);
 			foreach (var script in _document.Scripts.Where(script => script.Live)) StartLocked(script, script.NextRun ?? _environment.Time.GetUtcNow());
 			wakes = _document.PendingWakes;
 		}
-		Commit(document => document);
+		ApplyRetention();
 		foreach (var wake in wakes) _host.QueueWake(wake);
 	}
 
@@ -74,9 +84,13 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 	/// Arms a script, replacing any of the same name and dropping every wake of that name. The replaced run is killed
 	/// without waiting: the new script's first run waits for it, so a script can re-arm itself.
 	/// </summary>
-	public async Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) {
+	public Task<ArmedScript> ArmAsync(ScriptArming arming, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(arming);
 		Validate(arming);
+		return ArmAsync(arming, NewId(), null, ct);
+	}
+
+	private async Task<ArmedScript> ArmAsync(ScriptArming arming, string id, ScriptLibrarySource? source, CancellationToken ct) {
 		ct.ThrowIfCancellationRequested();
 		string name = arming.Name.Trim();
 		var now = _environment.Time.GetUtcNow();
@@ -85,7 +99,7 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 		long turn = _host.CurrentTurnId();
 		ScriptRunner? replaced = null;
 		var script = new ArmedScript {
-			Id = NewId(),
+			Id = id,
 			Name = name,
 			Description = arming.Description,
 			Script = arming.Script,
@@ -96,11 +110,13 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 			Failure = null,
 			NextRun = now,
 			Runs = [],
+			Library = source,
 		};
 		await DropWakesAsync(document => {
 			ThrowIfClosedLocked();
 			if (_cuts.Skip(cuts).Any(cut => turn >= cut)) throw new ScriptException("The conversation was rewound; nothing was armed.");
 			replaced = _runners.GetValueOrDefault(name);
+			if (WorkspaceEntry(script) is { } path) script = script with { Source = new(path, _environment.Sources.Capture(path)) };
 			StartLocked(script, now);
 			return document with {
 				Scripts = [.. document.Scripts.Where(row => row.Name != name), script],
@@ -212,6 +228,9 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 		}, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 	}
 
+	private string? WorkspaceEntry(ArmedScript script) =>
+		script.Library is null ? ScriptLauncher.EntryPath(script.Script, _environment.WorkingDirectory) : null;
+
 	internal static string NewId() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
 
 	private static void Validate(ScriptArming arming) {
@@ -219,7 +238,7 @@ public sealed partial class ArmedScripts : IScriptRegistry, IAsyncDisposable {
 		if (arming.Description.Trim().Length == 0) throw new ScriptException("armScript needs a 'description'.");
 		if (arming.Script.Trim().Length == 0) throw new ScriptException("armScript needs a 'script'.");
 		int bytes = Encoding.UTF8.GetByteCount(arming.Script);
-		if (bytes > MaxScriptBytes) throw new ScriptException($"The script is {bytes:N0} bytes; the limit is {MaxScriptBytes:N0}. Nothing was armed.");
+		if (bytes > MaxScriptBytes) throw new ScriptException(string.Create(CultureInfo.InvariantCulture, $"The script is {bytes:N0} bytes; the limit is {MaxScriptBytes:N0}. Nothing was armed."));
 		if (arming.IntervalSeconds is < 1 or > MaxSeconds) {
 			throw new ScriptException($"'interval' must be a whole number of seconds from 1 to {MaxSeconds} (about 49 days), or \"once\". Nothing was armed.");
 		}

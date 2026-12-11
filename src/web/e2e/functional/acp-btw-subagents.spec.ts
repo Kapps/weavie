@@ -11,8 +11,9 @@ test("BTW subagents stay accessible independently of BTW collapse and survive re
   const surface = await createAcpSession(page, "btw-subagent-result");
   await submitAcpDraft(surface, "/btw subagent-held");
   const aside = surface.locator(".agent-aside");
-  const group = surface.locator("[data-agent-subagents]");
-  await group.getByRole("button", { name: "Expand Subagents", exact: true }).click();
+  const group = surface.locator(".agent-transcript");
+  const toggle = group.locator(".agent-turn-toggle");
+  await toggle.click();
   const card = group.locator("[data-agent-subagent]");
   await expect(card).toHaveAttribute("data-state", "running");
   await expect(aside.locator("[data-agent-subagent]")).toHaveCount(0);
@@ -33,7 +34,7 @@ test("BTW subagents stay accessible independently of BTW collapse and survive re
 
   await page.reload();
   await expect(page.locator("#splash")).toHaveCount(0);
-  await group.getByRole("button", { name: "Expand Subagents", exact: true }).click();
+  await toggle.click();
   await expect(card).toHaveAttribute("data-agent-subagent", identity!);
   await expect(card).toHaveAttribute("data-state", "completed");
   await expect(group.locator("[data-agent-subagent]")).toHaveCount(1);
@@ -51,11 +52,12 @@ test.describe("BTW child ownership", () => {
     },
   });
 
-  test("one roster retains descendants and shows approvals while collapsed", async ({ page }) => {
+  test("the turn retains descendants and shows approvals while folded", async ({ page }) => {
     const surface = await createAcpSession(page, "btw-subagent-children");
     await submitAcpDraft(surface, "/btw subagent-nested");
-    const group = surface.locator("[data-agent-subagents]");
-    await group.getByRole("button", { name: "Expand Subagents", exact: true }).click();
+    const group = surface.locator(".agent-transcript");
+    const toggle = group.locator(".agent-turn-toggle");
+    await toggle.click();
     const children = group.locator("[data-agent-subagent]");
     await expect(children).toHaveCount(2);
     await expect(children.nth(0)).toContainText("Planner");
@@ -64,25 +66,23 @@ test.describe("BTW child ownership", () => {
     await expect(children.nth(1)).toHaveAttribute("data-state", "completed");
     await children.nth(1).getByRole("button", { name: "Reader", exact: true }).click();
     await expect(page.locator(".editor-agent-view")).toContainText("nested finished");
-    await group.getByRole("button", { name: "Collapse Subagents", exact: true }).click();
+    await toggle.click();
 
     await submitAcpDraft(surface, "/btw subagent-permission");
     const child = group.locator("[data-agent-subagent]", { hasText: "Editor" });
     const approval = child.locator(".agent-entry-request");
-    await expect(
-      group.getByRole("button", { name: "Expand Subagents", exact: true }),
-    ).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(approval).toContainText("README.md");
     await expect(approval).toBeVisible();
     await expect(surface.locator(".agent-aside .agent-entry-request")).toHaveCount(0);
-    await group.getByRole("button", { name: "Expand Subagents", exact: true }).click();
+    await toggle.click();
     await expect(children).toHaveCount(3);
     await expect(children.first()).toContainText("Editor");
-    await group.getByRole("button", { name: "Collapse Subagents", exact: true }).click();
+    await toggle.click();
     await expect(approval).toBeVisible();
     await approval.getByRole("button", { name: "Allow" }).click();
     await expect(approval).toHaveCount(0);
-    await group.getByRole("button", { name: "Expand Subagents", exact: true }).click();
+    await toggle.click();
     await expect(children).toHaveCount(3);
     await expect(child).toHaveAttribute("data-state", "completed");
     await child.getByRole("button", { name: "Editor", exact: true }).click();

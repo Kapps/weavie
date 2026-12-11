@@ -11,6 +11,7 @@ internal sealed partial class AcpBackgroundWork(AcpConversation root) {
 	private readonly Dictionary<string, Subagent> _subagents = new(StringComparer.Ordinal);
 	// Replayed subagents and forgotten finished ones: their states are acknowledged, never rendered.
 	private readonly HashSet<string> _settled = new(StringComparer.Ordinal);
+	private bool _turnOwed;
 
 	public IReadOnlyList<AgentBackgroundItem> Items {
 		get { lock (_gate) return [.. _subagents.Values.Select(subagent => subagent.Item), .. _tasks.Values.Select(task => task.Item).Where(item => item.Listed)]; }
@@ -89,26 +90,41 @@ internal sealed partial class AcpBackgroundWork(AcpConversation root) {
 		if (EndTasks(state == "failed" ? AgentBackgroundState.Failed : AgentBackgroundState.Stopped) || subagents) root.RaiseBackground();
 	}
 
+	/// <summary>Whether work that ended with no turn open still awaits the turn in which the agent answers it.</summary>
+	public bool TurnOwed {
+		get { lock (_gate) return _turnOwed; }
+	}
+
+	// The root's own work ending outside every turn is answered in the next turn the agent starts itself.
+	private bool Reported(AcpConversation sender) => sender == root && root.AwaitsReport;
+
+	private void OweTurnLocked() => _turnOwed |= !_tasks.Values.Any(task => task.Item is { Kind: AgentBackgroundKind.Turn, Running: true });
+
 	/// <summary>Retires every subagent without publishing; the saved display's recovery settles their cards.</summary>
 	public void Abandon() {
 		Subagent[] subagents;
-		lock (_gate) subagents = [.. _subagents.Values.Where(subagent => !subagent.Retired)];
+		lock (_gate) {
+			subagents = [.. _subagents.Values.Where(subagent => !subagent.Retired)];
+			foreach (var task in _tasks.Values) task.Account?.Abandon();
+			_turnOwed = false;
+		}
 		foreach (var subagent in subagents) {
 			subagent.Retired = true;
 			subagent.Conversation.Retire();
 		}
 	}
 
-	/// <summary>Forgets finished items at the root's next prompt.</summary>
+	/// <summary>Forgets finished items and the turn they owed at the root's next prompt.</summary>
 	public void ClearFinished() {
-		int removed;
+		bool changed;
 		lock (_gate) {
 			string[] finished = [.. _subagents.Where(entry => entry.Value.Retired).Select(entry => entry.Key)];
 			foreach (string id in finished) _subagents.Remove(id);
 			_settled.UnionWith(finished);
-			removed = finished.Length + ClearFinishedTasksLocked();
+			changed = finished.Length + ClearFinishedTasksLocked() > 0 || _turnOwed;
+			_turnOwed = false;
 		}
-		if (removed > 0) root.RaiseBackground();
+		if (changed) root.RaiseBackground();
 	}
 
 	private bool End(Func<Subagent, bool> scope, string state) {

@@ -11,3 +11,10 @@ public enum SessionDeleteConsent {
 	/// <summary>Only the session goes; a delete that would remove its folder is refused.</summary>
 	KeepFolder,
 }
+
+/// <summary>A session delete: which session, what it may cost, and why.</summary>
+/// <param name="Id">The session to delete; a blank id names the invoking session.</param>
+/// <param name="Consent">What the delete may cost.</param>
+/// <param name="StopBackgroundWork">Whether running background work may be stopped.</param>
+/// <param name="Reason">Why, required from an agent and recorded with the deletion.</param>
+public sealed record SessionDeleteRequest(string? Id, SessionDeleteConsent Consent, bool StopBackgroundWork, string? Reason);

@@ -21,7 +21,7 @@ adapters, fallback branches, or tests whose only purpose is supporting an older 
 | Web format | `corepack pnpm run lint:fix` |
 | Host build | `dotnet build src/Weavie.Headless` |
 | .NET tests | `dotnet test tests/Weavie.Core.Tests --filter "FullyQualifiedName~<Class>"` (one project per area under `tests/`) |
-| .NET format | `python3 .github/scripts/format-dotnet.py`, from the repo root |
+| .NET format | `python3 .github/scripts/dotnet-solution.py format`, from the repo root |
 | One e2e spec | `corepack pnpm exec playwright test --project=headless e2e/functional/<spec>.spec.ts` |
 
 - **End-to-end tests are slow: run only the specs that cover your change.** The suite is 160+ specs on one
@@ -72,10 +72,13 @@ One sentence per concept. Read the linked doc before working in that area.
 - **ACP conversations** — each ACP session is an owned `AcpConversation`; replacing one retires the object, so
   no conversation code takes a generation or session id.
   [docs/concepts/acp-conversations.md](docs/concepts/acp-conversations.md)
+- **Session agent controls** — a session owns its model, options and permission mode and sits on a role; a pick never
+  reaches another session. [docs/specs/session-agent-controls.md](docs/specs/session-agent-controls.md)
 - **Background work** — subagents run as owned read-only conversations and async tasks join their root
   conversation's background work, both shown in a roster with Stop. [docs/specs/background-work.md](docs/specs/background-work.md)
 - **Armed scripts** — an agent arms a shell script that Weavie runs with no model, calling Weavie through the `weavie`
-  CLI and waking the agent only when needed; the engine is the standalone `Weavie.Scripts` project.
+  CLI and waking the agent only when needed, or arms a saved entry of the personal or repository script library by
+  name; the engine is the standalone `Weavie.Scripts` project.
   [docs/concepts/armed-scripts.md](docs/concepts/armed-scripts.md)
 - **Agent blocks** — an agent shows charts and tables in its pane through `showBlock`/`updateBlock`.
   [docs/specs/acp-rich-content/design.md](docs/specs/acp-rich-content/design.md)
@@ -149,9 +152,10 @@ delegates so it works for both PTY children and `System.Diagnostics.Process`. Tr
 Project agents live in `.claude/agents/` — prefer them over reinventing their job inline:
 
 - **`weavie-reviewer`** — reviews a change set for correctness and for the standards below. **A change
-  to product or test code is reviewed once before the work is done**: by a running workflow's review
-  stage, or by this agent when no workflow is running — never both. Typos, comments, formatting, docs
-  and CI configuration need no review.
+  that alters logic or behaviour, or is more than a few lines of simple edits, is reviewed once before
+  the work is done**, whatever kind of file it touches: by a running workflow's review stage, or by this
+  agent when no workflow is running — never both. A small mechanical edit with no change in logic or
+  behaviour needs no review.
 - **`weavie-architect`** — designs a feature's implementation against Weavie's patterns and returns a
   blueprint. Use it before building anything with real architectural surface.
 - **`weavie-tester`** — proves a change works by running the real app, exercising the scenarios a PR

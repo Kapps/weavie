@@ -86,11 +86,7 @@ export function InlineReplyCard(props: {
             <small class="inline-reply-error">Not sent</small>
           </Match>
           <Match when={answer()?.working}>
-            <AgentWorkingStatus
-              compact={false}
-              interruptHint={false}
-              working={pane()?.mainWorking() ?? null}
-            />
+            <AgentWorkingStatus working={pane()?.mainWorking() ?? null} />
           </Match>
           <Match when={queued()}>
             <small>Queued</small>
@@ -121,45 +117,46 @@ export function InlineReplyCard(props: {
           </span>
         </button>
       }
+      inlineReply={{ session: props.session, height: props.reply.height }}
+      footer={
+        <Show when={answer() !== null}>
+          <CollapsibleCardContent collapsed={collapsed()}>
+            <div data-inline-follow-up>
+              <AgentCardReplyBox
+                session={props.session}
+                composer={followUp()}
+                label="Reply"
+                hint="Paste text or images"
+                replyTitle={`Reply to Inline Reply${liveKeyHint(CommandIds.replyToInlineReply)}`}
+                beside={null}
+              />
+            </div>
+          </CollapsibleCardContent>
+        </Show>
+      }
       onOwn={own}
       // A comment box throughout, so typing in its reply or an agent's question never acts on the editor.
       data={{ "data-inline-reply": props.reply.id, "data-comment-box": "" }}
     >
-      <div class="inline-reply-body agent-body">
-        <Show when={props.moved}>
-          <p class="anchor-moved">Asked about code that has since changed</p>
-        </Show>
-        <Show when={props.reply.error}>
-          {(error) => (
-            <p class="inline-reply-error" role="alert">
-              {error()}
-            </p>
-          )}
-        </Show>
-        <NestedTranscript
-          pendingOnly={collapsed()}
-          entries={entries()}
-          expandedDetails={expansion.expandedDetails()}
-          keyboardRequestKey={null}
-          onUpdatesToggle={expansion.onUpdatesToggle}
-          onDetailsToggle={expansion.onDetailsToggle}
-          session={props.session}
-        />
-      </div>
-      <Show when={answer() !== null}>
-        <CollapsibleCardContent collapsed={collapsed()}>
-          <div data-inline-follow-up>
-            <AgentCardReplyBox
-              session={props.session}
-              composer={followUp()}
-              label="Reply"
-              hint="Paste text or images"
-              replyTitle={`Reply to Inline Reply${liveKeyHint(CommandIds.replyToInlineReply)}`}
-              beside={null}
-            />
-          </div>
-        </CollapsibleCardContent>
+      <Show when={props.moved}>
+        <p class="anchor-moved">Asked about code that has since changed</p>
       </Show>
+      <Show when={props.reply.error}>
+        {(error) => (
+          <p class="inline-reply-error" role="alert">
+            {error()}
+          </p>
+        )}
+      </Show>
+      <NestedTranscript
+        pendingOnly={collapsed()}
+        entries={entries()}
+        expandedDetails={expansion.expandedDetails()}
+        keyboardRequestKey={null}
+        onUpdatesToggle={expansion.onUpdatesToggle}
+        onDetailsToggle={expansion.onDetailsToggle}
+        session={props.session}
+      />
     </AgentCard>
   );
 }

@@ -37,6 +37,9 @@ public sealed class SessionSlot {
 	/// <summary>The provider this session uses. Existing sessions default to Claude.</summary>
 	public required string AgentProviderId { get; set; }
 
+	/// <summary>The agent control values this session owns, across its conversations and live backends.</summary>
+	public required SessionAgentControls AgentControls { get; set; }
+
 	/// <summary>The device the session belongs to.</summary>
 	public required SessionDevice Device { get; init; }
 

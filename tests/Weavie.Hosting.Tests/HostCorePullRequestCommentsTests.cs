@@ -4,7 +4,6 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCorePullRequestCommentsTests {
 	private const string Origin = "git@github.com:Kapps/weavie.git";
 

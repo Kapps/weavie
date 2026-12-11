@@ -43,7 +43,9 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 		Available = true,
 	};
 
-	public void ClearConversation(string workspace) => Transcripts.TryRemove(workspace, out _);
+	public string? ConversationId(string workspace) => null;
+
+	public void SetConversation(string workspace, string? conversationId) => Transcripts.TryRemove(workspace, out _);
 
 	public IReadOnlyList<AgentTranscriptEntry> ReadTranscript(string workspace) =>
 		AgentTranscript.FromPaneJournal([.. Transcripts.GetOrAdd(workspace, static _ => []).Where(message => message.ConversationId is null)], []);
@@ -59,11 +61,15 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 	/// <summary>Text that makes the fake refuse the turn carrying it, as an agent does a turn it cannot take.</summary>
 	public const string RefusedTurn = "refuse this turn";
 
-	// Probes report nothing, so any model in the catalog was harvested from a live session.
-	public Task<IReadOnlyList<AgentControlAxis>> ProbeControlsAsync(CancellationToken ct) =>
-		Task.FromResult<IReadOnlyList<AgentControlAxis>>([]);
+	/// <summary>What a probe reports; nothing by default, so any model in the catalog was harvested from a live session.</summary>
+	public IReadOnlyList<AgentControlAxis> Probed { get; set; } = [];
+
+	public Task<IReadOnlyList<AgentControlAxis>> ProbeControlsAsync(CancellationToken ct) => Task.FromResult(Probed);
 
 	public Task<AgentConsultOutcome> ConsultAsync(AgentConsultRequest request, CancellationToken ct) =>
+		throw new NotSupportedException();
+
+	public Task<IHeadlessAgentConversation> OpenHeadlessAsync(AgentHeadlessOpening opening, CancellationToken ct) =>
 		throw new NotSupportedException();
 
 	public IAgentSession CreateSession(AgentSessionContext context) {
@@ -73,13 +79,16 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 			context.Events,
 			context.Output,
 			Transcripts.GetOrAdd(context.Workspace, static _ => []),
-			ControlChanges);
+			new FakeControls(ControlChanges, context.Controls));
 	}
 
 	// Emits a deterministic, persistable turn (a user echo + a completed agent message) so the transcript store
 	// has real content to persist and replay. Keeps everything synchronous for race-free tests.
-	private sealed class FakeStructuredAgentSession(IAgentEventSink events, ConversationOutput output, List<AgentPaneMessage> transcript, ConcurrentQueue<string> controlChanges)
-		: IStructuredAgentSession, IStructuredAgentControls, IStructuredAgentBackgroundWork {
+	// The fake's control log and the session-owned controls it reports restores and picks to, as an ACP conversation does.
+	private sealed record FakeControls(ConcurrentQueue<string> Changes, IAgentSessionControls Session);
+
+	private sealed class FakeStructuredAgentSession(IAgentEventSink events, ConversationOutput output, List<AgentPaneMessage> transcript, FakeControls controls)
+		: IStructuredAgentSession, IStructuredAgentControls, IStructuredAgentBackgroundWork, IStructuredAgentWorkflowRail {
 		private bool _started;
 		private int _turns;
 
@@ -105,6 +114,9 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 
 		public IReadOnlyList<AgentTurnSubmission> QueuedSubmissions => [];
 
+		public void RecordWorkflow(Weavie.Workflows.WorkflowRun run) =>
+			AgentWorkflowRail.Record(output.View("structured", null), "structured", run, Emit);
+
 		// Every replayable record the provider emits, so a reload can hand back the same conversation.
 		private void Emit(AgentPaneMessage message) => output.Write(message, () => transcript.Add(message));
 
@@ -121,7 +133,12 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 					],
 				},
 				Axis("approvalPolicy", "Approvals", "On request"),
-				Axis("sandbox", "Sandbox", "Workspace write"),
+				Axis("sandbox", "Sandbox", "Workspace write") with {
+					Options = [
+						new AgentControlOption { Id = "Workspace write", Label = "Workspace write" },
+						new AgentControlOption { Id = "Read only", Label = "Read only" },
+					],
+				},
 			],
 			Slash = [],
 		};
@@ -139,6 +156,10 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 			events.Observe(new AgentSessionStarted("startup"));
 			output.Write(new AgentPaneMessage { Type = "thread-ready", ProviderId = "structured", Status = "ready" }, static () => { });
 
+			foreach (var (axis, value) in controls.Session.Restore().For(ControlState.Axes)) {
+				ControlState = ControlState with { Axes = [.. ControlState.Axes.Select(a => a.Id == axis ? a with { Value = value, ValueLabel = value } : a)] };
+			}
+			controls.Session.Restored(ControlState.Axes, ControlState.Axes, []);
 			ControlStateChanged?.Invoke(ControlState);
 		}
 
@@ -258,9 +279,6 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 			HistoryCut?.Invoke(null);
 		}
 
-		public void PrefillPrompt(string prompt) {
-		}
-
 		public void Notice(string text) => Emit(new AgentPaneMessage { Type = "notice", ProviderId = "structured", Text = text });
 
 		public void Interrupt() {
@@ -290,13 +308,15 @@ internal sealed class FakeStructuredAgentProvider : IAgentConsultProvider {
 		}
 
 		public void SetControl(string axis, string value) {
-			controlChanges.Enqueue($"set {axis}={value}");
+			controls.Changes.Enqueue($"set {axis}={value}");
 			Take(axis, value);
+			controls.Session.Picked(axis, ControlState.Axes, []);
 		}
 
 		public Task ApplyControlsAsync(IReadOnlyList<AgentControlValue> values) {
-			foreach (var value in values) {
-				controlChanges.Enqueue($"apply {value.Axis}={value.Value}");
+			// As an ACP conversation does, a value already in effect needs no request.
+			foreach (var value in values.Where(v => ControlState.Axes.Any(a => a.Id == v.Axis && a.Value != v.Value))) {
+				controls.Changes.Enqueue($"apply {value.Axis}={value.Value}");
 				if (value.Value == RefusedModel) return Task.FromException(new AgentControlException($"{RefusedModel} is gone."));
 				Take(value.Axis, value.Value);
 			}

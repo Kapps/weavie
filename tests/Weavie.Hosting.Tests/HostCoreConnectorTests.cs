@@ -12,7 +12,6 @@ namespace Weavie.Hosting.Tests;
 
 // The host's one connector helper serves every session: unloading a session cancels only its own calls, and a live
 // helper never holds an update.
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreConnectorTests {
 	private const string Call = """{"name":"callConnector","arguments":{"tool":"mcp__fake__echo","arguments":{},"timeLimitSeconds":60}}""";
 

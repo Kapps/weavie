@@ -185,11 +185,50 @@ public sealed class WorkflowStartTests : IDisposable {
 		var spec = WorkflowStartOptions.From(Catalog, "spec-driven", _roles.Resolver()).Offered.Single(option => option.Entry.Id == "spec-driven");
 
 		Assert.Null(spec.Problem);
-		Assert.Equal([new WorkflowRoleGap("builder", "gone"), new WorkflowRoleGap("reviewer", null)], spec.Roles!.Unfilled);
+		Assert.Equal([("builder", "gone"), ("reviewer", null)], spec.Roles!.Unfilled.Select(gap => (gap.Role, gap.Saved?.Model)));
 		var terminal = _roles.Provider.Info with { Name = "Claude Code", Capabilities = Weavie.Core.Agents.AgentProviderCapabilities.Terminal };
 		var options = WorkflowStartOptions.From(Catalog, "spec-driven", _roles.Resolver(terminal));
 		Assert.Null(options.Default);
 		Assert.StartsWith("The default workflow \"spec-driven\" can't run here: Stage \"interview\" runs on role \"planner\", but Claude Code runs in a terminal", options.DefaultProblem, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public void ARoleCanBeOnAnotherProviderOnlyWhereRunStartWouldAllowIt() {
+		var providers = new Weavie.Core.Agents.AgentProviderRegistry();
+		providers.Register(_roles.Provider);
+		providers.Register(new FakeConsultProvider("other-acp"));
+		using var models = new Weavie.Core.Agents.AgentModelCatalog(providers);
+		models.Start();
+		models.Observe("fake-acp", [FakeConsultProvider.Models("alpha", "beta")], Weavie.Core.Agents.AgentModelSource.Session);
+		var definition = Catalog.List().Single(entry => entry.Id == "spec-driven").Definition!;
+		var resolver = new WorkflowRoleResolver(_roles.Store, _roles.Provider.Info, new Weavie.Core.Agents.AgentConsultation(providers, models));
+
+		Assert.Null(resolver.Immovable(definition, "reviewer", "other-acp"));
+		Assert.Equal(
+			"Stage \"implement\" runs on role \"builder\" of provider other-acp, but this session runs fake-acp; only a stage with context fresh can run on another provider.",
+			resolver.Immovable(definition, "builder", "other-acp"));
+
+		// A pick on another provider is saved there, and reads as filled from then on.
+		Dictionary<string, WorkflowRolePick> picks = new() {
+			["planner"] = new("fake-acp", "alpha", new Dictionary<string, string>()),
+			["builder"] = new("fake-acp", "alpha", new Dictionary<string, string>()),
+			["reviewer"] = new("other-acp", "gamma", new Dictionary<string, string>()),
+		};
+		var picked = resolver.Picking(picks);
+		Assert.Equal("other-acp", picked.Resolve(definition).Single(agent => agent.Name == "reviewer").Provider);
+		picked.Save();
+		Assert.Empty(resolver.Read(definition).Unfilled);
+
+		// Once that provider lists its models, one it doesn't offer is a gap, and so is a provider that has gone.
+		models.Observe("other-acp", [FakeConsultProvider.Models("delta")], Weavie.Core.Agents.AgentModelSource.Session);
+		Assert.Equal(
+			[("reviewer", (string?)"The saved model \"gamma\" is no longer offered.")],
+			resolver.Read(definition).Unfilled.Select(gap => (gap.Role, gap.Problem)));
+		Assert.Equal(
+			"Role \"reviewer\" can't take model \"gamma\": Fake other-acp offers delta.",
+			Assert.Throws<WorkflowException>(() => resolver.Picking(picks).Resolve(definition)).Message);
+		_roles.Save("reviewer", new WorkflowRoleAgent("gone-acp", "delta", new Dictionary<string, string>()));
+		Assert.Equal("Its agent gone-acp is no longer installed.", resolver.Read(definition).Unfilled.Single().Problem);
 	}
 
 	[Fact]
@@ -204,7 +243,7 @@ public sealed class WorkflowStartTests : IDisposable {
 
 		Assert.Equal(new WorkflowSuggestion.Chosen("alpha"), suggestion);
 		var request = provider.LastRequest!;
-		Assert.Equal(("builder", 5), (request.Evidence.GetProperty("role").GetString(), request.Evidence.GetProperty("prompts").GetArrayLength()));
+		Assert.Equal(("builder", 4), (request.Evidence.GetProperty("role").GetString(), request.Evidence.GetProperty("prompts").GetArrayLength()));
 		Assert.Equal(["Alpha: For hard work", "Beta"], request.Question.Choices.Select(choice => choice.Description));
 		Assert.Equal(new WorkflowSuggestion.Unchanged(), await suggester.SuggestRoleAsync(definition, "builder", [models[0]], _dir.Path, 0.8, CancellationToken.None));
 		Assert.Equal(new WorkflowSuggestion.Unchanged(), await suggester.SuggestRoleAsync(definition, "builder", null, _dir.Path, 0.8, CancellationToken.None));

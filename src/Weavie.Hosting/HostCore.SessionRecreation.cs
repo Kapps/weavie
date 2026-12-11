@@ -48,9 +48,13 @@ public sealed partial class HostCore {
 		ct.ThrowIfCancellationRequested();
 		try {
 			await ReplaceSlotAsync(target, () => {
-				provider.ClearConversation(target.WorktreePath);
+				provider.SetConversation(target.WorktreePath, null);
 				if (target.Repo.Worktrees?.Registry is { } registry && registry.FindByPath(target.WorktreePath) is { } record) {
 					registry.Add(record with { AgentProviderId = provider.Info.Id });
+				}
+				// Another provider's axes mean nothing here, so the session seeds again, on the role it was on.
+				if (target.AgentProviderId != provider.Info.Id) {
+					target.AgentControls = NewAgentControls(provider.Info.Id, null, AgentSeed.OnRole(target.AgentControls.Saved?.Role));
 				}
 				target.AgentProviderId = provider.Info.Id;
 			}).ConfigureAwait(false);

@@ -7,6 +7,7 @@ import type { VirtualItem, Virtualizer } from "@tanstack/solid-virtual";
 export function createReadingAnchor(
   virtualizer: () => Virtualizer<HTMLDivElement, HTMLDivElement>,
   rowOf: (id: string) => VirtualItem | undefined,
+  startOf: (row: VirtualItem) => number,
 ) {
   // `placed`: the row was placed on its start line, so it stays there when the viewport resizes.
   let anchor: { id: string; top: number; unsized: Map<string, number>; placed: boolean } | null =
@@ -40,12 +41,12 @@ export function createReadingAnchor(
     hold(row: VirtualItem, position: number, placed: boolean): void {
       anchor = { id: String(row.key), top: row.end - position, unsized: new Map(), placed };
     },
-    /** Moves a row placed by a jump to the viewport's new start line. */
-    keepStart(top: number): boolean {
-      if (anchor?.placed !== true) return false;
-      anchor.top = top;
-      return true;
+    /** Holds the row's top `by` pixels higher, as when what the reader clicked moved `by` pixels down inside it. */
+    shift(by: number): void {
+      if (anchor !== null) anchor.top += by;
     },
+    /** A jump keeps its target row as the viewport and its scroll range change. */
+    placed: (): boolean => anchor?.placed === true,
     /** Whether every rendered row from the newest through virtual `index` has been measured. */
     measuredThrough: (index: number): boolean =>
       virtualizer()
@@ -55,6 +56,7 @@ export function createReadingAnchor(
     target(): number | null {
       const row = anchor === null ? undefined : rowOf(anchor.id);
       if (anchor === null || row === undefined) return null;
+      if (anchor.placed) return startOf(row);
       for (const [id, size] of anchor.unsized) {
         if (!sized.has(id)) continue;
         anchor.unsized.delete(id);

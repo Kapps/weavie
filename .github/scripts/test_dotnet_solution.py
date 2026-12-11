@@ -9,10 +9,10 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 
-SCRIPT = Path(__file__).with_name("format-dotnet.py").resolve()
+SCRIPT = Path(__file__).with_name("dotnet-solution.py").resolve()
 
 
-class FormatDotnetTests(unittest.TestCase):
+class DotnetSolutionTests(unittest.TestCase):
     def run_script(self, *args):
         """Runs the helper over an App + Mac solution; returns each dotnet command after the first two words."""
         with tempfile.TemporaryDirectory() as scratch:
@@ -44,12 +44,12 @@ class FormatDotnetTests(unittest.TestCase):
                     runpy.run_path(str(SCRIPT), run_name="__main__")
             return root, commands
 
-    def test_linux_formats_every_non_macos_project_and_propagates_failures(self):
-        root, commands = self.run_script("--verify-no-changes")
+    def test_linux_runs_over_every_non_macos_project_and_propagates_failures(self):
+        root, commands = self.run_script("format", "--verify-no-changes")
         self.assertEqual([([str(root / "App" / "App.csproj")], ["--verify-no-changes"])], commands)
 
     def test_macos_formats_only_the_macos_projects(self):
-        _, commands = self.run_script("--macos", "--verify-no-changes", "--no-restore")
+        _, commands = self.run_script("--macos", "format", "--verify-no-changes", "--no-restore")
         self.assertEqual([(["App/App.csproj", "Mac/Mac.csproj"],
                            ["--verify-no-changes", "--no-restore", "--include", "Mac/"])], commands)
 

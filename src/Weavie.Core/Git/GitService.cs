@@ -16,11 +16,8 @@ public sealed partial class GitService : IGitService {
 	private const string HeadsPrefix = "refs/heads/";
 	private const string RemotesPrefix = "refs/remotes/";
 
-	// A read-only dirty probe: `--no-optional-locks` refreshes the index in-core instead of taking
-	// `.git/index.lock`, so this background/footer probe can never collide with a concurrent `git diff` or
-	// `git add` on the same repo (the index-lock race behind the diff-against CI flakes).
-	private static readonly string[] PorcelainStatusArgs = ["--no-optional-locks", "status", "--porcelain"];
-	private static readonly string[] PorcelainStatusZArgs = ["--no-optional-locks", "status", "--porcelain", "-z"];
+	private static readonly string[] PorcelainStatusArgs = ["status", "--porcelain"];
+	private static readonly string[] PorcelainStatusZArgs = ["status", "--porcelain", "-z"];
 
 	/// <inheritdoc/>
 	public async Task<bool> IsRepositoryAsync(string directory, CancellationToken ct = default) {
@@ -301,7 +298,7 @@ public sealed partial class GitService : IGitService {
 		ArgumentException.ThrowIfNullOrEmpty(worktreeDirectory);
 		var result = await RunCheckedAsync(
 			worktreeDirectory,
-			["--no-optional-locks", "status", "--porcelain=v2", "--branch"],
+			["status", "--porcelain=v2", "--branch"],
 			ct).ConfigureAwait(false);
 		return ParseStatusSummary(result.StdOut);
 	}
@@ -850,6 +847,7 @@ public sealed partial class GitService : IGitService {
 				Environment = new Dictionary<string, string>(StringComparer.Ordinal) {
 					["LC_ALL"] = "C",
 					["GIT_TERMINAL_PROMPT"] = "0", // Weavie owns no terminal to answer a prompt on.
+					["GIT_OPTIONAL_LOCKS"] = "0", // A read takes no index lock: it never blocks a `git add` or wakes the .git watcher.
 				},
 			},
 			ct).ConfigureAwait(false);

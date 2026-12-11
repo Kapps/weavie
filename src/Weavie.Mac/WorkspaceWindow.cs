@@ -31,7 +31,7 @@ internal sealed partial class WorkspaceWindow : IWebSurface, IShellMenuActions {
 	private NSObject? _resignKeyObserver;
 	private NSObject? _miniaturizeObserver;
 	private NSObject? _deminiaturizeObserver;
-	private bool _disposed;
+	private Task? _disposal;
 
 	/// <summary>Opens a window onto <paramref name="workspace"/>, restoring its saved geometry, and starts the web app.</summary>
 	public WorkspaceWindow(AppDelegate app, string workspace) {
@@ -47,6 +47,8 @@ internal sealed partial class WorkspaceWindow : IWebSurface, IShellMenuActions {
 
 		var config = new WKWebViewConfiguration();
 		config.UserContentController.AddScriptMessageHandler(_bridge, "weavie");
+		// Monaco keys its WebKit text measurement on this token; without it the cursor drifts off the typed text.
+		config.ApplicationNameForUserAgent = "Safari/605.1.15";
 #if DEBUG
 		// Allow the Web Inspector for local debugging (Debug builds only).
 		config.Preferences.SetValueForKey(NSNumber.FromBoolean(true), new NSString("developerExtrasEnabled"));
@@ -89,6 +91,7 @@ internal sealed partial class WorkspaceWindow : IWebSurface, IShellMenuActions {
 			ContentView = _webView,
 		};
 		ApplyChrome();
+		_core.AttachPageZoom(this);
 		if (!placement.UseSaved) {
 			Window.Center();
 		} else if (placement.Maximized) {
@@ -131,13 +134,13 @@ internal sealed partial class WorkspaceWindow : IWebSurface, IShellMenuActions {
 		_core.SaveWindow(CaptureWindowState());
 	}
 
-	/// <summary>Tears the window's core down (terminals / IDE-MCP / LSP) and removes its notification observers.</summary>
-	public void DisposeCore() {
-		if (_disposed) {
-			return;
-		}
+	/// <summary>
+	/// Tears the window's core down (terminals / IDE-MCP / LSP) and removes its notification observers. Awaited, never
+	/// blocked on: a disposal step can need the main thread this is called from.
+	/// </summary>
+	public Task DisposeCoreAsync() => _disposal ??= DisposeCoreOnceAsync();
 
-		_disposed = true;
+	private async Task DisposeCoreOnceAsync() {
 		if (_resizeObserver is not null) {
 			NSNotificationCenter.DefaultCenter.RemoveObserver(_resizeObserver);
 			_resizeObserver = null;
@@ -161,7 +164,7 @@ internal sealed partial class WorkspaceWindow : IWebSurface, IShellMenuActions {
 		_bridge.Security.Revoke();
 
 		try {
-			_core.DisposeAsync().AsTask().GetAwaiter().GetResult();
+			await _core.DisposeAsync();
 		} finally {
 			_notifications.Dispose();
 			_applicationMenu.Dispose();

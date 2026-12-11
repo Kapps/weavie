@@ -55,7 +55,7 @@ public sealed class DecisionService : IDecisionService {
 		}
 
 		var (result, elapsed, timedOut) = await InferencePolicy.AttemptAsync(
-			request.TimeBudget, token => selected.DecideAsync(request, token), ct).ConfigureAwait(false);
+			request.TimeBudget, token => Usage.ModelDispatch.Caller.ThroughProviderAsync(id, () => selected.DecideAsync(request, token)), ct).ConfigureAwait(false);
 		if (timedOut) {
 			return Failure(InferenceFailureKind.TimedOut, "The decision exceeded its time budget.", null);
 		}

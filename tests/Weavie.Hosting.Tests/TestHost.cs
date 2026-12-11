@@ -42,6 +42,9 @@ internal sealed class TestHost : IAsyncDisposable {
 	public AcpSessionStore AcpSessions => _services.AcpSessions;
 	public AgentProviderRegistry AgentProviders => _services.AgentProviders;
 
+	/// <summary>What sessions of each provider start on.</summary>
+	public AgentControlDefaults AgentDefaults => _services.AgentDefaults;
+
 	/// <summary>Registers the fake ACP agent as provider <paramref name="id"/>, in <paramref name="mode"/>, keeping its state under <paramref name="root"/>.</summary>
 	public void RegisterFakeAcp(string id, string mode, string root) => AgentProviders.Register(new AcpAgentProvider(
 		new AcpAgentDefinition {
@@ -51,7 +54,7 @@ internal sealed class TestHost : IAsyncDisposable {
 			Arguments = [],
 			Environment = new Dictionary<string, string> { ["WEAVIE_FAKE_ACP_MODE"] = mode, ["WEAVIE_ROOT"] = root },
 		},
-		AcpSessions, new AcpControlStore(new LocalFileSystem(), Path.Combine(root, "acp-controls.json")), _ => { }));
+		AcpSessions, TestAgentDefaults.At(root), _ => { }));
 
 	/// <summary>Registers the fake connector helper agent as provider <paramref name="id"/>, steered by <paramref name="stateFile"/>.</summary>
 	public void RegisterConnectorFake(string id, string stateFile) => AgentProviders.Register(new AcpAgentProvider(
@@ -62,7 +65,7 @@ internal sealed class TestHost : IAsyncDisposable {
 			Arguments = ["connector", stateFile],
 			Environment = new Dictionary<string, string>(StringComparer.Ordinal),
 		},
-		AcpSessions, new AcpControlStore(new LocalFileSystem(), Path.Combine(Path.GetDirectoryName(stateFile)!, "acp-controls.json")), _ => { }));
+		AcpSessions, TestAgentDefaults.At(Path.GetDirectoryName(stateFile)!), _ => { }));
 
 	/// <summary>The host's connector calls.</summary>
 	public Weavie.Core.Connectors.ConnectorCalls Connectors => _services.Connectors;
@@ -474,7 +477,7 @@ internal sealed class TestHost : IAsyncDisposable {
 		InvokeCommandAsync(
 			_selectedSlot,
 			SessionCommands.DeleteSession,
-			new { id = SlotId(slot), force, classify },
+			new { id = SlotId(slot), force, classify, reason = "test cleanup" },
 			CancellationToken.None);
 
 	/// <summary>Performs the host hello and session sync sequence used by a real client connection.</summary>
@@ -694,6 +697,7 @@ internal sealed class TestHost : IAsyncDisposable {
 		var inference = inferenceFor(settings);
 		var connected = ConnectedServicesComposition.Create(
 			new HttpClient(http), new FileCredentialStore(credentialsDir), settings, inference);
+		var workflowRoles = new Weavie.Core.Workflows.WorkflowRoleStore(new LocalFileSystem(), Path.Combine(tempRoot, "workflow-roles.json"));
 		return new HostServices {
 			Settings = settings,
 			Device = DeviceIdentity.LoadOrCreate(Path.Combine(tempRoot, "device.json")),
@@ -703,7 +707,8 @@ internal sealed class TestHost : IAsyncDisposable {
 			ThemeOverrides = themeOverrides,
 			AgentProviders = agentProviders,
 			AgentModels = agentModels,
-			WorkflowRoles = new Weavie.Core.Workflows.WorkflowRoleStore(new LocalFileSystem(), Path.Combine(tempRoot, "workflow-roles.json")),
+			WorkflowRoles = workflowRoles,
+			AgentDefaults = TestAgentDefaults.Over(new AcpControlStore(new LocalFileSystem(), Path.Combine(tempRoot, "acp-controls.json")), workflowRoles),
 			AgentConsultation = new AgentConsultation(agentProviders, agentModels),
 			Connectors = new Weavie.Core.Connectors.ConnectorCalls(settings, agentProviders, TimeProvider.System),
 			AcpAgents = acpAgents,

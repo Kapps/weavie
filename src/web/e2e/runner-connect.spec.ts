@@ -13,6 +13,7 @@ test.describe("runner browser entry", () => {
       setupCompleted: true,
       markdownView: "source",
       progressDisplay: "all",
+      foldWorkflowStages: true,
       reviewScreensAhead: 2,
       workspaceSeed: null,
     });

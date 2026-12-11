@@ -81,9 +81,12 @@ it drops the session and keeps the folder.
 
 - A workspace opens with a session on its home folder. Weavie did not make that folder, so deleting the session
   drops it and keeps the folder; it stays deleted across restarts until Open Home Folder Session
-  (`weavie.session.openHome`) or opening the branch checked out there brings it back. When the home folder is a
+  (`weavie.session.openHome`) or opening the folder brings it back. When the home folder is a
   repository, its existing worktrees are listed as dormant sessions.
 - Any other repo shows only the sessions created in this workspace.
+- Every repo's own folder can host one session. `weavie.session.new` with `folder: true` opens it, and so does
+  opening the branch checked out there, since git checks a branch out once. The Sessions surface lists the
+  folder first under "Open a branch or folder", with that branch. Deleting such a session keeps the folder.
 - `weavie.session.new` takes `repo`, the folder of any repository on the host or of one of its worktrees
   (relative to the invoking session's worktree, `~` allowed), defaulting to the invoking session's repo. A folder
   inside a repository names none, and a start from no session has to name its repo. An agent asked to "create a session for the
@@ -93,7 +96,10 @@ it drops the session and keeps the folder.
   that has no session here.
 - A repo joins the workspace once a session's worktree exists in it and leaves with its last session, so a
   refused start configures nothing.
-- Fork, Open PR, and `base: "source"` stay in the source session's repo.
+- Fork and `base: "source"` stay in the source session's repo. So does Open PR, except for a pasted URL of
+  another repository: that opens in the workspace's repo whose `origin` it names (a session's, a remembered
+  one, or the home folder's) and is refused when there is none. When several repos share that `origin`, the
+  first in session order is used.
 - A slot's id is the digest of its worktree path, so two repos with the same branch name are two sessions with
   two addresses. The session on a branch is the one on the worktree git has that branch checked out in, never
   a match on an id or a label.
@@ -131,7 +137,9 @@ through that repository's git, so what a repository ignores stays out of it.
 
 - the same branch name in two repos gives two sessions with distinct addresses;
 - setup command, teardown command, test profile, and auto-config come from the session's repo;
-- pull request status and Open PR use the session's repo's origin;
+- pull request status, and Open PR by number, use the session's repo's origin;
+- a pull request URL of another of the workspace's repos opens there, whether that repo has a session or is only
+  remembered and whether or not the source session's repo has a GitHub origin; one of an unknown repo is refused;
 - a restart restores a session in another repo and lists none of that repo's other worktrees;
 - deleting a session in another repo removes that repo's worktree;
 - a plain home folder hosts a session in a repository beneath it;
@@ -141,6 +149,8 @@ through that repository's git, so what a repository ignores stays out of it.
   returns to its repo at a later start;
 - the home folder's session is deleted with its folder kept, stays deleted across a restart, and is reopened by
   command;
+- a repo's own folder is opened as a session by name and by the branch checked out there, for the home folder
+  and for another repo, whose session survives a restart and keeps its folder when deleted;
 - a repo is still offered for a new session after its last session and a restart, until its folder is gone or
   it is forgotten;
 - a restart restores several sessions of one other repo into that one repo;

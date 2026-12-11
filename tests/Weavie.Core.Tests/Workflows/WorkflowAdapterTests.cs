@@ -2,6 +2,7 @@ using System.Text.Json;
 using Weavie.Core.Agents;
 using Weavie.Core.Configuration;
 using Weavie.Core.FileSystem;
+using Weavie.Core.Mcp;
 using Weavie.Core.Sessions;
 using Weavie.Core.Workflows;
 using Weavie.Workflows;
@@ -100,7 +101,7 @@ public sealed class WorkflowAdapterTests : IDisposable {
 		var paused = run with { Phase = WorkflowPhase.Paused, PausedReason = "stuck" };
 		Assert.Equal("stuck", WorkflowRunSummary.From(paused, SessionStatus.Idle)!.Reason);
 		Assert.Equal("", WorkflowRunSummary.From(run, SessionStatus.Idle)!.Agent);
-		var hold = new WorkflowHold { Agent = "builder", Stage = "a", Own = new() { ["model"] = "alpha" }, Held = [] };
+		var hold = new WorkflowHold { Agent = "builder", Stage = "a", Held = [] };
 		Assert.Equal("", WorkflowRunSummary.From(run with { Hold = hold }, SessionStatus.Idle)!.Agent);
 		hold.Held["model"] = "beta";
 		Assert.Equal("builder", WorkflowRunSummary.From(run with { Hold = hold }, SessionStatus.Idle)!.Agent);
@@ -133,10 +134,11 @@ public sealed class WorkflowAdapterTests : IDisposable {
 	[InlineData(WorkflowPhase.Open, SessionStatus.Working, WorkflowRunState.Working)]
 	[InlineData(WorkflowPhase.Open, SessionStatus.Starting, WorkflowRunState.Working)]
 	[InlineData(WorkflowPhase.Open, SessionStatus.Idle, WorkflowRunState.WaitingOnYou)]
+	[InlineData(WorkflowPhase.Open, SessionStatus.Watching, WorkflowRunState.Watching)]
 	[InlineData(WorkflowPhase.Open, SessionStatus.NeedsInput, WorkflowRunState.WaitingOnYou)]
 	[InlineData(WorkflowPhase.Open, SessionStatus.Waiting, WorkflowRunState.Watching)]
 	[InlineData(WorkflowPhase.Open, SessionStatus.Error, WorkflowRunState.Stalled)]
-	[InlineData(WorkflowPhase.Asking, SessionStatus.Idle, WorkflowRunState.NeedsAnswer)]
+	[InlineData(WorkflowPhase.Asking, SessionStatus.Watching, WorkflowRunState.NeedsAnswer)]
 	[InlineData(WorkflowPhase.Deciding, SessionStatus.Idle, WorkflowRunState.Deciding)]
 	[InlineData(WorkflowPhase.Paused, SessionStatus.Working, WorkflowRunState.Paused)]
 	public void SummaryCombinesPhaseAndSessionStatus(WorkflowPhase phase, SessionStatus status, WorkflowRunState state) {
@@ -181,5 +183,18 @@ public sealed class WorkflowAdapterTests : IDisposable {
 		}
 
 		public string? Refusal(WorkflowLaunch launch) => null;
+	}
+
+	[Theory]
+	[InlineData(WorkflowKickoffPurpose.Stage, "stage")]
+	[InlineData(WorkflowKickoffPurpose.Question, "question")]
+	[InlineData(WorkflowKickoffPurpose.Summary, "summary")]
+	public void AKickoffIsSentAsItsRunsTurnAndTheTerminalAgentGetsNoPrefix(WorkflowKickoffPurpose purpose, string named) {
+		var turn = (WorkflowKickoff.Prompt("go") with { Run = "r-1", Visit = 4, Purpose = purpose }).Submission([]);
+
+		Assert.Equal(new AgentTurnOrigin.Workflow("r-1", 4, named), turn.Origin);
+		Assert.Equal(turn.Origin, turn.Origin.Recorded);
+		Assert.Null(EmbeddedAgentGuidance.TurnOrigin(turn.Origin));
+		Assert.Equal(["go"], turn.TerminalParts());
 	}
 }

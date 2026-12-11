@@ -10,9 +10,9 @@ public sealed partial class WorkflowRunner {
 		get { lock (_gate) return _execution; }
 	}
 
-	/// <summary>Captures the current visit and round for one tool admission.</summary>
+	/// <summary>Captures the current visit and round for one tool admission; a continuation stage takes none.</summary>
 	public WorkflowStageCall? CaptureStageCall() {
-		lock (_gate) return _execution is { Conversation: null } ? _execution.Capture() : null;
+		lock (_gate) return _execution is { Conversation: null } && _definition!.Stage(_run!.Stage).Continuation is null ? _execution.Capture() : null;
 	}
 
 	internal WorkflowStageCall Capture(WorkflowStageExecution execution) {
@@ -46,6 +46,16 @@ public sealed partial class WorkflowRunner {
 		}
 	}
 
+	// A turn nobody can answer ended with the stage still open, so nothing would ever move the run on.
+	internal void TurnEnded(WorkflowStageExecution execution, string reply) {
+		lock (_gate) {
+			if (_closed || !ReferenceEquals(_execution, execution) || _run is not { Phase: WorkflowPhase.Open, Kickoff: null } run) return;
+			Apply(Transitions().Fail(run, reply.Length > 0
+				? $"its agent ended the turn without completing or failing the stage, saying: {reply}"
+				: "its agent ended the turn without completing or failing the stage."));
+		}
+	}
+
 	private void Validate(WorkflowStageCall call) {
 		if (!ReferenceEquals(call.Execution, _execution) || call.Round != _execution.Round) {
 			throw new WorkflowException("This tool call belongs to a stage execution or completion round that has ended.");
@@ -58,7 +68,7 @@ public sealed partial class WorkflowRunner {
 		var stage = _definition!.Stage(run.Stage);
 		var live = WorkflowTransitions.Live(run);
 		bool turns = stage.Run is not null && (!stage.Repeats || live.IsEntryOf(stage.Id));
-		return new(this, run.Id, stage,
+		return new(this, run.Id, WorkflowTransitions.Leaf(run, stage.Id), stage,
 			turns && WorkflowTransitions.TurnConversation(run, _definition) is { } key ? Describe(run, key) : null);
 	}
 
@@ -81,6 +91,22 @@ public sealed partial class WorkflowRunner {
 		ArgumentNullException.ThrowIfNull(key);
 		lock (_gate) {
 			if (!_closed && _run is { IsFinished: false } run && run.FrameOf(key.Frame) is not null) Commit(WorkflowTransitions.Opened(run, key), []);
+		}
+	}
+
+	/// <summary>The agent's own id kept for conversation <paramref name="key"/> of the live run, or <see langword="null"/>.</summary>
+	public string? ConversationSession(WorkflowConversationRef key) {
+		ArgumentNullException.ThrowIfNull(key);
+		lock (_gate) return _run?.FrameOf(key.Frame)?.Sessions.GetValueOrDefault(key.Opener);
+	}
+
+	/// <summary>Keeps <paramref name="sessionId"/> as conversation <paramref name="key"/>'s; nothing changes once its record is gone.</summary>
+	public void KeepConversationSession(WorkflowConversationRef key, string sessionId) {
+		ArgumentNullException.ThrowIfNull(key);
+		lock (_gate) {
+			if (!_closed && _run is { IsFinished: false } run && run.FrameOf(key.Frame) is not null) {
+				Commit(WorkflowTransitions.Update(run, key.Frame, frame => frame with { Sessions = new(frame.Sessions) { [key.Opener] = sessionId } }), []);
+			}
 		}
 	}
 

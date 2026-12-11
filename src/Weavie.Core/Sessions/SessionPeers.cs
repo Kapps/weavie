@@ -20,6 +20,9 @@ public interface ISessionPeers {
 	/// <summary>Every session on this host, including the caller's own, and with <paramref name="includeSides"/> the loaded ones' side sessions.</summary>
 	Task<IReadOnlyList<SessionPeer>> ListAsync(bool includeSides, CancellationToken ct);
 
+	/// <summary>Every session deleted from this host's workspace, newest first, with who deleted it and why.</summary>
+	IReadOnlyList<DeletedSession> Deleted();
+
 	/// <summary>The last <paramref name="count"/> entries of <paramref name="sessionId"/>'s conversation.</summary>
 	/// <exception cref="SessionPeerException">The session is unknown or its conversation can't be read.</exception>
 	Task<SessionPeerTranscript> ReadAsync(string sessionId, int count, CancellationToken ct);
@@ -85,6 +88,9 @@ public sealed class NoSessionPeers : ISessionPeers {
 
 	/// <inheritdoc/>
 	public Task<IReadOnlyList<SessionPeer>> ListAsync(bool includeSides, CancellationToken ct) => throw Unbound();
+
+	/// <inheritdoc/>
+	public IReadOnlyList<DeletedSession> Deleted() => throw Unbound();
 
 	/// <inheritdoc/>
 	public Task<SessionPeerTranscript> ReadAsync(string sessionId, int count, CancellationToken ct) => throw Unbound();

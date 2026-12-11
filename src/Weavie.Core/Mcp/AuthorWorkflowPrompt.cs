@@ -11,7 +11,8 @@ public static class AuthorWorkflowPrompt {
 		Description = "Create, fork, change, or improve a Weavie workflow with the user.",
 		Text = """
 			Help the user create, fork, change, or improve a Weavie workflow: a YAML file of stages that Weavie
-			runs in a session. A stage either does work (`run`) or holds stages (`stages`), so a workflow is a tree. Weavie owns the run (which stage is current, decisions, typed outputs); the
+			runs in a session. A stage does work (`run`), holds stages (`stages`), or continues the run in another workflow
+			(`workflow`), so a workflow is a tree. Weavie owns the run (which stage is current, decisions, typed outputs); the
 			agent does each stage's work.
 
 			1. Call `listWorkflows` to see what exists and `getWorkflowSchema` for the exact fields. Never write a
@@ -49,6 +50,10 @@ public static class AuthorWorkflowPrompt {
 			5. Route with `then`: a sibling's id, or `done` to finish the list the stage is in, or a decision (`ask` +
 			   `choices`, each answer naming the sibling it leads to). Stages without `then` move to the next sibling. Use `if` to run
 			   a stage only when a yes/no question says so; a skipped stage falls through to the following one.
+			   To end by running another workflow, add a top-level stage with `workflow: { id: <id>, args: … }`, the args filling its
+			   inputs (it takes only `if` besides): reaching it finishes this run and starts that one in the same
+			   session and conversation, with this run's documents and prompt. Nothing comes back, so put it last.
+			   Continue in a shared tail (both built-ins end on `watch-pr`) instead of copying its prompt.
 			6. Approvals are decisions the user answers: `by: user`, with choices such as `approve` → the next
 			   stage and `revise` → this stage (an answer leading back to the stage reopens it with the user's
 			   feedback). Put one wherever the user wants to sign off.
@@ -94,7 +99,10 @@ public static class AuthorWorkflowPrompt {
 			   intentional warnings. They never block saving or running. Flags identify unreferenced `files`
 			   outputs and literal/composed paths that supply no file contents. Then save with your normal edit
 			   or write tool, not a script.
-			14. Summarize the workflow's stages for the user and say where the file lives.
+			14. Once a run is done Weavie asks the agent for a closing summary for the user. Leave `summary` out for the
+			   default request; set `summary: false` when the last stage already reports to the user, or text to ask
+			   in your own words, which may reference only `{{run.prompt}}`, `{{run.documents}}` and `{{inputs.<name>}}`.
+			15. Summarize the workflow's stages for the user and say where the file lives.
 			""",
 	};
 }

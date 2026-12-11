@@ -22,9 +22,21 @@ internal static class WorkflowSemantics {
 			}
 		}
 
+		CheckSummary(definition, check);
 		if (!unique) return;
 		foreach (var (stage, path) in Paths(definition.Stages, "stages")) {
 			CheckStage(definition, stage, path, check);
+		}
+	}
+
+	// The summary is asked once the run is done, when a skipped stage's value is missing and nothing is left to pause.
+	private static void CheckSummary(WorkflowDefinition definition, WorkflowCheck check) {
+		foreach (var reference in definition.Summary?.References ?? []) {
+			if (!reference.IsRunValue) {
+				check.Add("summary", $"{reference} isn't a run or input value; the summary reads only {{{{run.prompt}}}}, {{{{run.documents}}}}, and {{{{inputs.…}}}}");
+			} else if (reference.IsInput && WorkflowReferences.TypeOf(definition, reference) is null) {
+				check.Add("summary", $"{reference} names no declared input");
+			}
 		}
 	}
 
@@ -32,8 +44,17 @@ internal static class WorkflowSemantics {
 		list.SelectMany((stage, i) => new[] { (stage, $"{path}[{i}]") }.Concat(Paths(stage.Stages, $"{path}[{i}].stages")));
 
 	private static void CheckStage(WorkflowDefinition definition, WorkflowStage stage, string path, WorkflowCheck check) {
-		if ((stage.Run is null) == (stage.Stages.Count == 0)) {
-			check.Add(path, "a stage has exactly one of run or stages");
+		if (new[] { stage.Run is not null, stage.Stages.Count > 0, stage.Continuation is not null }.Count(has => has) != 1) {
+			check.Add(path, "a stage has exactly one of run, stages, or workflow");
+		}
+
+		if (stage.Continuation is { } continuation) {
+			if (definition.Parent(stage) is not null) {
+				check.Add($"{path}.workflow", "a stage with workflow ends the run, so it sits in the top-level stages");
+			}
+			foreach (var (name, value) in continuation.Args) {
+				CheckReferences(definition, stage, value, Field.Run, $"{path}.workflow.args.{name}", check);
+			}
 		}
 
 		if (stage.Run is { } work) {

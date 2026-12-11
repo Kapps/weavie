@@ -7,7 +7,7 @@ import { finished } from "node:stream/promises";
 import { test as base, expect } from "@playwright/test";
 import { killProcessTree, prepareFake } from "../harness/weavie-host";
 
-type Desktop = { workspace: string; exited: Promise<never> };
+type Desktop = { workspace: string; pid: number; exited: Promise<never> };
 export const test = base.extend<{
   desktopDocument: "app" | "bridge";
   desktop: (driver: (workspace: string) => string) => Promise<Desktop>;
@@ -22,6 +22,7 @@ export const test = base.extend<{
       setupCompleted: true,
       markdownView: "source",
       progressDisplay: "all",
+      foldWorkflowStages: true,
       reviewScreensAhead: 2,
     });
     const logPath = info.outputPath("desktop.log");
@@ -82,7 +83,8 @@ export const test = base.extend<{
           throw new Error(`Desktop exited (${code ?? signal}); see desktop.log`);
         });
         void exited.catch(() => {});
-        return { workspace: fake.workspace, exited };
+        if (proc.pid === undefined) throw new Error("Desktop process failed to start");
+        return { workspace: fake.workspace, pid: proc.pid, exited };
       };
       await use((driver) => {
         if (launch) throw new Error("A desktop fixture owns one application process");

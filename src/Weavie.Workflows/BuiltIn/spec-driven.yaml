@@ -121,8 +121,6 @@ stages:
         line.
 
   - id: watch
-    role: builder
-    run:
-      prompt: >
-        Watch the checks on {{draft-pr.pr}} and fix each failure at its cause until all are green. Leave
-        it a draft and do not merge it.
+    workflow:
+      id: watch-pr
+      args: { pr: "{{draft-pr.pr}}" }

@@ -1,5 +1,6 @@
 import { Quote, X } from "lucide-solid";
 import { For, type JSX, Match, Show, Switch } from "solid-js";
+import { AgentImage } from "./AgentImage";
 
 export type AgentAttachmentViewStatus = "reading" | "transferring" | "ready" | "failed";
 
@@ -49,7 +50,7 @@ export function AgentAttachmentStrip(props: {
                   classList={{ failed: image().status === "failed" }}
                   title={image().error ?? attachmentLabel(image().status)}
                 >
-                  <img src={image().previewUrl} alt="Pasted attachment" />
+                  <AgentImage src={image().previewUrl} alt="Pasted attachment" />
                   <Show when={image().status !== "ready"}>
                     <span>{attachmentLabel(image().status)}</span>
                   </Show>
@@ -66,7 +67,12 @@ export function AgentAttachmentStrip(props: {
 
 function RemoveButton(props: { onRemove: () => void }): JSX.Element {
   return (
-    <button type="button" class="ui-icon-button" title="Remove attachment" onClick={props.onRemove}>
+    <button
+      type="button"
+      class="agent-attachment-remove"
+      title="Remove attachment"
+      onClick={props.onRemove}
+    >
       <X aria-hidden="true" />
     </button>
   );

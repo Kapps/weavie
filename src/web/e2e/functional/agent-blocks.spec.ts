@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
+import { iconsOffText } from "../harness/alignment";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
@@ -54,6 +55,7 @@ test("an agent's chart sits between its reply text, keeps its height, and update
   page,
 }) => {
   const surface = await createAcpSession(page, "agent-blocks-chart");
+  const run = surface.getByRole("button", { name: "Run", exact: true });
 
   await submitAcpDraft(surface, `block:claude:showBlock:${JSON.stringify(chart)}`);
 
@@ -61,6 +63,7 @@ test("an agent's chart sits between its reply text, keeps its height, and update
   await expect(block).toHaveCount(1);
   await expect(block.locator(".agent-block-title")).toHaveText("p95 latency");
   await expect(block.locator(".agent-chart canvas")).toBeVisible();
+  await expect(run).toBeVisible();
   expect(await block.evaluate((element) => element.getBoundingClientRect().height)).toBe(300);
   const order = await surface
     .locator(".agent-entry-message.agent-tone-assistant, .agent-entry-block")
@@ -79,6 +82,7 @@ test("an agent's chart sits between its reply text, keeps its height, and update
   await submitAcpDraft(surface, `block-parallel:codex:updateBlock:${appends.join("\n")}`);
 
   await expect(block.locator(".agent-entry-status")).toContainText("updated");
+  await expect(run).toBeVisible();
   await expect(surface.locator(".agent-entry-block")).toHaveCount(1);
   expect(await block.evaluate((element) => element.getBoundingClientRect().height)).toBe(300);
 
@@ -118,6 +122,19 @@ test("an agent's table sorts, filters, and offers dragged cells to attach", asyn
 
   // Sheet keeps three single-line rows compact, and a filter leaves the transcript in place.
   await block.getByRole("button", { name: "Sheet", exact: true }).click();
+  const sheetRows = block.locator('.agent-table[data-mode="sheet"] .agent-table-rows');
+  await expect
+    .poll(() =>
+      sheetRows.evaluate((rows) => {
+        const items = [...rows.children];
+        const measured = items.reduce(
+          (height, item) => height + item.getBoundingClientRect().height,
+          0,
+        );
+        return items.length === 3 && rows.getBoundingClientRect().height === measured;
+      }),
+    )
+    .toBe(true);
   const height = (await block.boundingBox())!.height;
   expect(height).toBeLessThan(200);
   await block.getByRole("button", { name: "Filter message" }).click();
@@ -177,10 +194,8 @@ test("an agent's table sorts, filters, and offers dragged cells to attach", asyn
   await expect(chip).toHaveCount(1);
   await expect(chip).toContainText("Recent errors · rows 1-2");
 
-  // A second gesture stacks a second chip; scrolled to first, as a click's own scroll would close its actions.
-  const gutter = block.locator('[data-cell="2"]');
-  await gutter.scrollIntoViewIfNeeded();
-  await gutter.click();
+  // A second gesture stacks a second chip.
+  await block.locator('[data-cell="2"]').click();
   await attach.click();
   await expect(chip).toHaveCount(2);
   await expect(chip.nth(1)).toContainText("Recent errors · row 3");
@@ -326,6 +341,9 @@ test("a long unbroken cell stays in its own column, and the focused block attach
   const header = await left(block.locator(".agent-table-column").nth(1));
   expect(await left(block.locator('[data-cell="0:1"]'))).toBe(header);
   expect(await left(block.locator('[data-cell="1:1"]'))).toBe(header);
+  for (const row of await block.locator(".agent-table-head, .agent-table-row").all()) {
+    expect(await iconsOffText(row)).toEqual([]);
+  }
   const [client, scroll] = await block
     .locator(".agent-table-body")
     .evaluate((element) => [element.clientWidth, element.scrollWidth]);

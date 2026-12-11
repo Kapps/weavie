@@ -12,10 +12,16 @@ internal abstract record WorkflowEffect {
 	public sealed record Kickoff(WorkflowKickoff Turn) : WorkflowEffect;
 
 	/// <summary>Ask the decision model using <paramref name="Plan"/>.</summary>
-	public sealed record Decide(WorkflowDecisionPlan Plan) : WorkflowEffect;
+	public sealed record Decide(int Visit, WorkflowDecisionPlan Plan) : WorkflowEffect;
 
 	/// <summary>Tell the user <paramref name="Message"/>.</summary>
 	public sealed record Notify(string Message) : WorkflowEffect;
+
+	/// <summary>
+	/// Start <paramref name="Workflow"/> with <paramref name="Inputs"/>, passing it <paramref name="Note"/> for its first
+	/// stage, then end the run with <see cref="WorkflowTransitions.ContinuedIn"/>, or pause it at the stage when it can't start.
+	/// </summary>
+	public sealed record ContinueIn(string Workflow, System.Text.Json.JsonElement Inputs, string Note) : WorkflowEffect;
 }
 
 /// <summary>What a new run starts with.</summary>
@@ -40,6 +46,12 @@ internal sealed record WorkflowRunStart {
 
 	/// <summary>The agent filling each of the definition's roles, named for it.</summary>
 	public required IReadOnlyList<WorkflowAgent> Roles { get; init; }
+
+	/// <summary>Whether the main conversation already has the prompt's images, from the run this one continues.</summary>
+	public required bool PromptImagesSent { get; init; }
+
+	/// <summary>Feedback owed to the first stage that opens, from the run this one continues; empty when none.</summary>
+	public required string Note { get; init; }
 }
 
 /// <summary>A run after a transition, and what its owner must do next.</summary>

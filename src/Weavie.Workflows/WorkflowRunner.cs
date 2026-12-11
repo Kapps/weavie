@@ -61,6 +61,13 @@ public sealed partial class WorkflowRunner : IDisposable {
 		}
 	}
 
+	/// <summary>The run's progress through its workflow as written; empty with no run or no readable definition.</summary>
+	public IReadOnlyList<WorkflowStageProgress> Progress() {
+		lock (_gate) {
+			return _run is { } run && _definition is { } definition ? WorkflowProgress.Of(definition, run) : [];
+		}
+	}
+
 	/// <summary>Why the session's saved run couldn't be loaded, until a new run starts; otherwise <see langword="null"/>.</summary>
 	public string? Problem { get; private set; }
 
@@ -94,7 +101,8 @@ public sealed partial class WorkflowRunner : IDisposable {
 				return;
 			}
 			if (run.Kickoff is { } kickoff) Deliver(run, kickoff);
-			if (run.Phase == WorkflowPhase.Deciding) {
+			// A continuation in flight when the session stopped is made again.
+			if (run.Phase == WorkflowPhase.Deciding || run.Phase == WorkflowPhase.Open && _definition.Stage(run.Stage).Continuation is not null) {
 				Apply(Transitions().Resume(run with { Phase = WorkflowPhase.Paused }));
 			}
 		}
@@ -130,26 +138,34 @@ public sealed partial class WorkflowRunner : IDisposable {
 				throw new WorkflowException($"Run {live.Id} of {live.WorkflowId} is still live; cancel it first.");
 			}
 
-			_definition = launch.Definition;
-			Problem = null;
-			string id = $"r-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6))}";
+			string id = NewRunId();
 			string documents = _environment.DocumentsDirectory(id);
 			try {
 				Directory.CreateDirectory(documents);
 			} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
 				throw new WorkflowException($"Could not create workflow documents directory {documents}: {ex.Message}");
 			}
-			Apply(Transitions().Start(new WorkflowRunStart {
-				RunId = id,
-				SourcePath = launch.SourcePath,
-				Inputs = launch.Inputs,
-				DocumentsDirectory = documents,
-				Hold = _run?.Hold,
-				Prompt = SavePrompt(launch.Prompt, documents, id),
-				Roles = launch.Roles,
-			}));
+			StartLocked(launch, id, documents, SavePrompt(launch.Prompt, documents, id), false, "");
 			return _run!;
 		}
+	}
+
+	private static string NewRunId() => $"r-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6))}";
+
+	private void StartLocked(WorkflowLaunch launch, string id, string documents, WorkflowPrompt prompt, bool promptImagesSent, string note) {
+		_definition = launch.Definition;
+		Problem = null;
+		Apply(Transitions().Start(new WorkflowRunStart {
+			RunId = id,
+			SourcePath = launch.SourcePath,
+			Inputs = launch.Inputs,
+			DocumentsDirectory = documents,
+			Hold = _run?.Hold,
+			Prompt = prompt,
+			Roles = launch.Roles,
+			PromptImagesSent = promptImagesSent,
+			Note = note,
+		}));
 	}
 
 	// A run's images sit under its own id, so a run sharing an inherited folder never meets another's.
@@ -159,6 +175,7 @@ public sealed partial class WorkflowRunner : IDisposable {
 			if (prompt.Images.Count > 0) Directory.CreateDirectory(Path.Combine(documents, folder));
 			return new WorkflowPrompt {
 				Text = prompt.Text,
+				OpensSession = prompt.OpensSession,
 				Images = [.. prompt.Images.Select((image, i) => {
 					string file = Path.Combine(folder, $"image-{i + 1}{image.Extension}");
 					File.WriteAllBytes(Path.Combine(documents, file), image.Bytes);
@@ -194,6 +211,8 @@ public sealed partial class WorkflowRunner : IDisposable {
 
 			return _run!.Phase switch {
 				WorkflowPhase.Asking => $"Complete. {WorkflowStageBlock.PutToUser(_run, _definition!, _environment)}",
+				WorkflowPhase.Done when _run.Kickoff?.Purpose == WorkflowKickoffPurpose.Summary =>
+					"Complete. The workflow is finished; end your turn now. The next turn asks for its closing summary.",
 				WorkflowPhase.Done => "Complete. The workflow is finished.",
 				_ => "Complete. The next stage starts after this turn — end your turn now.",
 			};
@@ -246,7 +265,7 @@ public sealed partial class WorkflowRunner : IDisposable {
 	public void Jump(string runId, string stage) => Mutate(runId, run => Transitions().Jump(run, stage));
 
 	/// <summary>The user cancels run <paramref name="runId"/>, even one whose saved definition no longer reads.</summary>
-	public void Cancel(string runId) => Mutate(runId, WorkflowTransitions.Cancel);
+	public void Cancel(string runId) => Mutate(runId, run => WorkflowTransitions.Cancel(run, _environment.Time.GetUtcNow()));
 
 	/// <summary>
 	/// The agent that runs stage <paramref name="stage"/> of the run's definition: its pinned agent or its role's, or
@@ -352,7 +371,8 @@ public sealed partial class WorkflowRunner : IDisposable {
 			switch (effect) {
 				case WorkflowEffect.Kickoff kickoff: Deliver(run, kickoff.Turn); break;
 				case WorkflowEffect.Notify notify: _port.Notify(notify.Message); break;
-				case WorkflowEffect.Decide decide: _pending = new PendingDecision(decide.Plan, _files, _decider, Resolve); break;
+				case WorkflowEffect.Decide decide: _pending = new PendingDecision((run.Id, decide.Visit), decide.Plan, _files, _decider, Resolve); break;
+				case WorkflowEffect.ContinueIn continuation: ContinueIn(run, continuation); break;
 			}
 		}
 
@@ -369,14 +389,19 @@ public sealed partial class WorkflowRunner : IDisposable {
 				var step = Transitions().Resolve(_run!, result, decision.MinimumConfidence);
 				Commit(step.Run, step.Effects, replaceDecision: true, completed: true);
 			} catch (Exception ex) when (ex is WorkflowException or IOException or UnauthorizedAccessException) {
-				_pending?.Dispose();
-				_pending = null;
-				string reason = $"Could not save workflow progress: {ex.Message}. The run is paused in memory; fix storage and resume. The saved run still holds the pending decision.";
-				_run = _run! with { Phase = WorkflowPhase.Paused, PausedReason = reason, Kickoff = null };
-				_port.Notify(reason);
-				Changed?.Invoke();
+				PauseUnsaved(_run!, ex, "The saved run still holds the pending decision.");
 			}
 		}
+	}
+
+	// A step whose save failed leaves run paused in memory only, so the user sees why and can resume once storage works.
+	private void PauseUnsaved(WorkflowRun run, Exception ex, string saved) {
+		_pending?.Dispose();
+		_pending = null;
+		string reason = $"Could not save workflow progress: {ex.Message}. The run is paused in memory; fix storage and resume. {saved}";
+		_run = run with { Phase = WorkflowPhase.Paused, PausedReason = reason, Kickoff = null };
+		_port.Notify(reason);
+		Changed?.Invoke();
 	}
 
 }

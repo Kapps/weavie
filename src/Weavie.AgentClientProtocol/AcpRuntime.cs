@@ -21,13 +21,12 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 	private bool _disposed;
 	private Task? _disposal;
 
-	internal AcpRuntime(AgentSessionContext context, Func<AcpAgentDefinition> definition, AcpControlStore controls, Action<string> log, Action backgroundChanged) {
+	internal AcpRuntime(AgentSessionContext context, Func<AcpAgentDefinition> definition, Action<string> log, Action backgroundChanged) {
 		_context = context;
-		ControlDefaults = controls;
 		_backgroundChanged = backgroundChanged;
 		_definitionSource = definition;
 		Definition = definition() ?? throw new InvalidOperationException("The ACP agent definition is unavailable.");
-		_connection = new AcpJsonRpcConnection(ResolveDefinition, context.Workspace, log);
+		_connection = new AcpJsonRpcConnection(LaunchDefinition, context.Workspace, log);
 		_host = new AcpConversationHost(context, () => Definition, log, TransitionGate, Remove);
 		_connection.ProcessStarted += OnProcessStarted;
 		_connection.ProcessStateChanged += change => {
@@ -54,7 +53,6 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 	internal event Action? Initialized;
 
 	internal Lock TransitionGate { get; } = new();
-	internal AcpControlStore ControlDefaults { get; }
 	internal IReadOnlyList<AgentBackgroundItem> Background => Volatile.Read(ref _background);
 	internal AcpAgentDefinition Definition { get; private set; }
 	internal AcpAgentFeatures Features { get; private set; } = AcpAgentFeatures.None;
@@ -171,9 +169,11 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 	// Recording the work and reporting whether any runs are one transition, so no turn stops ahead of work it started.
 	internal void UpdateBackground() {
 		lock (TransitionGate) {
-			IReadOnlyList<AgentBackgroundItem> items = [.. _conversations.Where(conversation => conversation.OwnsWork).SelectMany(conversation => conversation.Background.Items)];
+			AcpConversation[] roots = [.. _conversations.Where(conversation => conversation.OwnsWork)];
+			IReadOnlyList<AgentBackgroundItem> items = [.. roots.SelectMany(root => root.Background.Items)];
 			Volatile.Write(ref _background, items);
-			bool running = items.Any(item => item.Running);
+			// Finished work the agent has yet to answer runs on until the turn that answers it starts.
+			bool running = items.Any(item => item.Running) || roots.Any(root => root.Background.TurnOwed);
 			if (running != _backgroundRunning) {
 				_backgroundRunning = running;
 				_context.Events.Observe(new AgentBackgroundChanged(running));
@@ -186,6 +186,12 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 		var definition = _definitionSource() ?? throw new InvalidOperationException("The ACP agent definition is unavailable.");
 		if (definition.Id != Definition.Id) throw new InvalidOperationException("An ACP agent definition cannot change provider identity.");
 		return Definition = definition;
+	}
+
+	// The process starts on the controls its opening conversation restores, for the agents that take them at launch.
+	private AcpAgentDefinition LaunchDefinition() {
+		var definition = ResolveDefinition();
+		return AcpLaunchControls.Apply(definition, _context.Controls.Restore(), Volatile.Read(ref _ingress)?.HeldControls ?? AgentControlHold.None.Values());
 	}
 
 	private void OnProcessStarted(AcpProcessGeneration started) {

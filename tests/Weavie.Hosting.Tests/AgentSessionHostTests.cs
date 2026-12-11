@@ -516,6 +516,7 @@ public sealed partial class AgentSessionHostTests {
 			"weavie",
 			new McpCapabilities {
 				ExposeIdeTools = true,
+				ModelAccount = Weavie.Core.Usage.ModelDispatch.Workspace.Account,
 				SettingsWorkspaceRoot = dir.Path,
 				SettingsTools = new SettingsTools(settings, "test-machine"),
 				Device = TestDevice.Home(settings),
@@ -549,9 +550,11 @@ public sealed partial class AgentSessionHostTests {
 				Workspace = dir.Path,
 				FileSystem = fileSystem,
 				Registry = registry,
+				Controls = AgentSessionControls.None,
 				DiffPresenter = FakeDiffPresenter.AlwaysKeep(),
 				Editor = new EditorStore(),
 				Runtime = new HostRuntimeInfo(HostTransport.Local, Managed: false, "test"),
+				ScriptLibrary = TestScriptLibrary.Empty,
 				Events = new NullAgentEventSink(),
 				CurrentSessionId = slot,
 				AuthenticationTerminal = authenticationTerminal,
@@ -595,7 +598,9 @@ public sealed partial class AgentSessionHostTests {
 			Available = true,
 		};
 
-		public void ClearConversation(string workspace) { }
+		public string? ConversationId(string workspace) => null;
+
+		public void SetConversation(string workspace, string? conversationId) { }
 
 		public IReadOnlyList<AgentTranscriptEntry> ReadTranscript(string workspace) => throw new NotSupportedException();
 
@@ -642,8 +647,6 @@ public sealed partial class AgentSessionHostTests {
 		}
 
 		public void Submit(AgentTurnSubmission submission) => throw new NotSupportedException();
-
-		public void PrefillPrompt(string prompt) => throw new NotSupportedException();
 
 		public void Notice(string text) => throw new NotSupportedException();
 

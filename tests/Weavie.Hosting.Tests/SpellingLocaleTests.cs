@@ -5,7 +5,6 @@ using Xunit;
 namespace Weavie.Hosting.Tests;
 
 /// <summary>The page names the dictionary on every spelling request; the host holds no locale of its own.</summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class SpellingLocaleTests {
 	[Fact]
 	public async Task EachCheckAndSuggestionIsAnsweredInTheLocaleItNames() {

@@ -89,7 +89,8 @@ public static partial class WorkflowSchema {
 			new("by", by, false),
 			confidence,
 		]);
-		var stage = new ObjectShape("One stage: work it runs (run) or stages it holds (stages), exactly one of the two.", [
+		var stage = new ObjectShape(
+			"One stage: work it runs (run), stages it holds (stages), or a workflow the run continues in (workflow), exactly one of the three.", [
 			new("id", new TextShape("Unique within the workflow file; run is reserved for built-in references.", IdPattern(), idHint), true),
 			new("if", condition, false),
 			new("foreach", new TextShape(
@@ -104,6 +105,14 @@ public static partial class WorkflowSchema {
 			new("context", context, false),
 			new("run", work, false),
 			new("stages", new ListShape("The stages it holds, run in order unless a stage's then says otherwise.", StageRef), false),
+			new("workflow", new ObjectShape(
+				"Continue in another workflow: reaching the stage finishes this run and starts that workflow in the same session and "
+				+ "conversation, with this run's documents and prompt. Top-level stages only; the stage takes only id and if besides.", [
+				new("id", new TextShape("The id of the workflow to continue in.", IdPattern(), idHint), true),
+				new("args", new MapShape(
+					"That workflow's inputs by name; each value may use the references a prompt here may.",
+					NamePattern(), nameHint, new TextShape("The input's value; may use {{…}} references.")), false),
+			]), false),
 			new("outputs", outputs, false),
 			new("then", new TextOrObjectShape(
 				"What follows: a sibling's id, done (finishes the list this stage is in), or a decision. Without it the run moves to the "
@@ -120,6 +129,10 @@ public static partial class WorkflowSchema {
 				NamePattern(), nameHint, new EnumShape("The value's type.", inputTypes)), false),
 			new("agents", new MapShape("Agents steps refer to by name.", IdPattern(), idHint, agent), false),
 			new("stages", new ListShape("The stages, run in order unless a stage's then says otherwise.", StageRef), true),
+			new("summary", new FlagOrTextShape(
+				"The closing summary the agent gives in the session's conversation once the run finishes; not when it fails or is "
+				+ "cancelled. Omit or true for the default request, false for none, or text to ask in your own words; text may "
+				+ "reference only {{run.prompt}}, {{run.documents}}, and {{inputs.name}}."), false),
 		]);
 	}
 

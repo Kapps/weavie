@@ -7,7 +7,6 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreSessionPeersTests {
 	[Fact]
 	public async Task AMessageReachesTheTargetAgentAttributedToTheSender() {

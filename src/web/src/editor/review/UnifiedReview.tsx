@@ -11,7 +11,6 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { asideRefusal } from "../../agent/agent-controls-store";
 import type { ClientSession } from "../../bridge";
 import { isSelected } from "../../bridge";
 import { setContext } from "../../commands/context";
@@ -39,6 +38,7 @@ import type {
   ReviewFileDiff,
   ReviewFileView,
   ReviewOverview,
+  ReviewTest,
 } from "./review-store";
 import { createReviewSurface, type UnifiedReviewSurface } from "./review-surface";
 import { createParkedNavigation, createParkedToolbar, mountReviewToolbar } from "./review-toolbar";
@@ -57,6 +57,7 @@ export function UnifiedReview(props: {
   onFileCollapsed: (session: ClientSession, path: string, collapsed: boolean) => void;
   onSectionCollapsed: (session: ClientSession, section: string, collapsed: boolean) => void;
   onRevealContext: (session: ClientSession, path: string, span: LineSpan) => void;
+  onSetTests: (session: ClientSession, path: string, tests: readonly ReviewTest[]) => void;
   /** The reader scrolled. */
   onScrolled: (session: ClientSession) => void;
   /** Puts a chapter on screen in One Chapter order. */
@@ -290,6 +291,11 @@ export function UnifiedReview(props: {
     setControlsRevision((value) => value + 1);
     props.changed();
   };
+  const scrollToFileStart = (index: number): void => {
+    // The file anchor handles later size changes. A second target in the virtualizer would outlive user input.
+    const target = virtualizer.getOffsetForIndex(index, "start");
+    if (target !== undefined) scroll()!.setScrollTop(target[0]);
+  };
   const surface = createReviewSurface({
     active: () => isSelected(props.session) && activeTabFor(props.session) === props.tab,
     signal: props.tab.signal,
@@ -307,7 +313,7 @@ export function UnifiedReview(props: {
       props.changed();
     },
     expand: (file) => setFileCollapsed(file, false),
-    scrollToIndex: (index) => virtualizer.scrollToIndex(index, { align: "start" }),
+    scrollToIndex: scrollToFileStart,
   });
   onCleanup(() => surface.dispose());
   createEffect(() => {
@@ -340,7 +346,7 @@ export function UnifiedReview(props: {
       surface.takeControl();
       setAnchorPath(files()[index]!.summary().path);
       setVisibleFile(index);
-      virtualizer.scrollToIndex(index, { align: "start" });
+      scrollToFileStart(index);
     },
   });
   const goToFile = (path: string | undefined): boolean => {
@@ -497,8 +503,7 @@ export function UnifiedReview(props: {
     surface.takeControl();
     setAnchorPath(undefined);
     setSelectedPath(null);
-    // Through the virtualizer, so the jump replaces any scroll it is still settling toward a file.
-    virtualizer.scrollToOffset(top);
+    scroll()!.setScrollTop(top);
   }
 
   const observe = (element: HTMLElement): void => {
@@ -636,6 +641,9 @@ export function UnifiedReview(props: {
                           openCopy={(diff) =>
                             copies.open(diff.path, diff.revision === null ? "" : null)
                           }
+                          setTests={(tests) =>
+                            props.onSetTests(props.session, view().summary().path, tests)
+                          }
                           revealContext={(span) =>
                             props.onRevealContext(props.session, view().summary().path, span)
                           }
@@ -650,8 +658,8 @@ export function UnifiedReview(props: {
                             <Show when={chapterOpenedBy(view())} keyed>
                               {(chapter) => (
                                 <ReviewChapterHeading
+                                  session={props.session}
                                   chapter={chapter}
-                                  walkRefusal={() => asideRefusal(props.session) ?? ""}
                                   onChapter={(number) => void chapterNav.revealNumber(number)}
                                 />
                               )}

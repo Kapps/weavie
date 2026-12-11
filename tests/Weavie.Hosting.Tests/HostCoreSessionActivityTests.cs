@@ -5,7 +5,6 @@ using Xunit;
 namespace Weavie.Hosting.Tests;
 
 /// <summary>The session switcher's activity feed and last-active stamp, published per session.</summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreSessionActivityTests {
 	private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(300);
 

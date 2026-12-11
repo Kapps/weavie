@@ -4,8 +4,8 @@ using Weavie.Core.Agents;
 
 namespace Weavie.AgentClientProtocol;
 
-// Control changes reach the agent one request at a time, in the order they were asked for: the picker's, which are
-// remembered as the user's defaults, and awaited batches, which are not and complete once the agent confirms them.
+// Control changes reach the agent one request at a time, in the order they were asked for: the picker's, which the
+// session remembers as its own, and awaited batches, which it does not and which complete once the agent confirms them.
 internal sealed partial class AcpConversation {
 	internal void SetControl(string axis, string value) {
 		ArgumentException.ThrowIfNullOrEmpty(axis);
@@ -87,12 +87,7 @@ internal sealed partial class AcpConversation {
 	}
 
 	private string? UnadvertisedLocked(AcpControlMutation mutation) =>
-		!_controls.TryGetValue(mutation.Axis, out var control)
-			? $"{Definition.Name} doesn't advertise the '{mutation.Axis}' control; it advertises {string.Join(", ", _controls.Keys)}."
-			: control.Options.All(option => option.Id != mutation.Value)
-				? $"{Definition.Name} doesn't advertise '{mutation.Value}' for the '{mutation.Axis}' control; it advertises "
-					+ $"{string.Join(", ", control.Options.Select(option => option.Id))}."
-				: null;
+		AcpConfigurationOptions.Unadvertised(Definition.Name, _controls.Values, mutation.Axis, mutation.Value);
 
 	private static AgentControlException Replaced() =>
 		new("The conversation was replaced before the agent confirmed the control change.");
@@ -120,14 +115,14 @@ internal sealed partial class AcpConversation {
 				CancellationToken.None).ConfigureAwait(false);
 		}
 		lock (_turnTransitionGate) {
-			string? remembered;
+			IReadOnlyList<AgentControlAxis>? remembered;
 			if (!Live) return;
 			lock (_gate) {
 				if (mode) _controls[mutation.Axis] = WithValue(control, mutation.Value);
 				else ReadControlResultLocked(result);
-				remembered = persist ? _controls[mutation.Axis].Value : null;
+				remembered = persist ? [.. _controls.Values] : null;
 			}
-			if (remembered is not null) _port.RememberControl(mutation.Axis, remembered);
+			if (remembered is not null) _port.RememberControl(mutation.Axis, remembered, [.. _binding.ControlHold.Values().Keys]);
 			RaiseControls();
 		}
 	}

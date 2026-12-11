@@ -287,6 +287,16 @@ public static class CoreSettings {
 		});
 
 		registry.Register(new SettingDefinition {
+			Key = AgentSettings.FoldWorkflowStages,
+			Kind = SettingKind.Bool,
+			Owner = SettingOwner.Device,
+			Description = "While a workflow runs, fold each finished stage into one row on the run's rail that opens to show its conversation. Off, finished stages stay open; the prompts and reports Weavie sends the agent are still hidden.",
+			Aliases = ["fold workflow stages", "collapse workflow stages", "workflow rail"],
+			Apply = ApplyMode.Live,
+			Default = true,
+		});
+
+		registry.Register(new SettingDefinition {
 			Key = AgentSettings.TableView,
 			Kind = SettingKind.String,
 			Owner = SettingOwner.Device,
@@ -426,6 +436,7 @@ public static class CoreSettings {
 			Default = "",
 		});
 
+		WindowZoom.Register(registry);
 		FontSettings.Register(registry);
 		MotionSettings.Register(registry);
 		EditorSettings.Register(registry);

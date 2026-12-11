@@ -51,7 +51,7 @@ export async function restartAndReconnect(page: Page, weavie: HeadlessHost): Pro
 }
 
 export interface WorkspaceSeed {
-  run(workspace: string): Promise<void>;
+  run(workspace: string, host: Pick<FakeScaffold, "home" | "env">): Promise<void>;
 }
 
 export interface LaunchOptions {
@@ -65,6 +65,8 @@ export interface LaunchOptions {
   markdownView: "preview" | "source";
   /** The seeded `agent.progressDisplay`. */
   progressDisplay: "all" | "folded";
+  /** The seeded `agent.foldWorkflowStages`. */
+  foldWorkflowStages: boolean;
   /** The seeded `editor.reviewScreensAhead`. */
   reviewScreensAhead: number;
   /** Remote agents the host starts registered with, as a native app that has added a runner. */
@@ -223,7 +225,7 @@ export async function prepareFake(options: LaunchOptions): Promise<FakeScaffold>
   // Most journeys assert on a turn's own rows, so they show every one; the work-line specs opt back in.
   await writeFile(
     join(weavieRoot, "settings.toml"),
-    `[agent]\nprogressDisplay = "${options.progressDisplay}"\n[editor]\nmarkdownView = "${options.markdownView}"\nreviewScreensAhead = ${options.reviewScreensAhead}\n${options.setupCompleted ? "[gettingStarted]\ncompleted = true\n" : ""}`,
+    `[agent]\nprogressDisplay = "${options.progressDisplay}"\nfoldWorkflowStages = ${options.foldWorkflowStages}\n[editor]\nmarkdownView = "${options.markdownView}"\nreviewScreensAhead = ${options.reviewScreensAhead}\n${options.setupCompleted ? "[gettingStarted]\ncompleted = true\n" : ""}`,
   );
   if (options.remoteAgents) {
     await writeFile(
@@ -260,6 +262,8 @@ export async function prepareFake(options: LaunchOptions): Promise<FakeScaffold>
     // reads real settings (e.g. agent.allowAllPermissions) and writes real config — non-deterministic and polluting.
     WEAVIE_ROOT: weavieRoot,
     CLAUDE_CONFIG_DIR: join(home, ".claude"),
+    // The fake ACP agent reads its startup model here. Use its own catalog inside the fixture.
+    CODEX_CONFIG: "{}",
     WEAVIE_CLAUDE_PATH: wrapper,
     WEAVIE_CLAUDE_RESUMESESSION: "false",
     WEAVIE_FAKE_CLAUDE_INFERENCE: options.inference,
@@ -303,7 +307,7 @@ export async function prepareFake(options: LaunchOptions): Promise<FakeScaffold>
     cleanup: () => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
   };
   try {
-    if (options.workspaceSeed !== null) await options.workspaceSeed.run(workspace);
+    if (options.workspaceSeed !== null) await options.workspaceSeed.run(workspace, scaffold);
     return scaffold;
   } catch (error) {
     await scaffold.cleanup();

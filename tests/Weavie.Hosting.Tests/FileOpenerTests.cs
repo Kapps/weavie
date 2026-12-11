@@ -17,9 +17,10 @@ public sealed class FileOpenerTests {
 	private static readonly string Workspace = OperatingSystem.IsWindows() ? @"C:\ws" : "/ws";
 	private static readonly string Scratch = OperatingSystem.IsWindows() ? @"C:\scratch" : "/scratch";
 
-	private static (FileOpener opener, FakeHostBridge bridge, InMemoryFileSystem fs) New() {
+	private static (FileOpener opener, FakeHostBridge bridge, InMemoryFileSystem fs) New() => New(new InMemoryFileSystem());
+
+	private static (FileOpener opener, FakeHostBridge bridge, InMemoryFileSystem fs) New(InMemoryFileSystem fs) {
 		var bridge = new FakeHostBridge();
-		var fs = new InMemoryFileSystem();
 		var files = new FileProviderService(fs);
 		return (
 			new FileOpener(
@@ -28,11 +29,11 @@ public sealed class FileOpenerTests {
 				files,
 				Workspace,
 				_ => Task.FromResult<IReadOnlyList<string>>([.. fs.Paths]),
-				(path, line, preview, _, scratch, intent) =>
+				(path, target, preview, _, scratch, intent) =>
 					bridge.SessionFeature("editor").Publish(
 						"openFile",
 						TestJson.Default.OpenFileProbe,
-						new OpenFileProbe(path, line, preview, scratch, intent.ToString()))),
+						new OpenFileProbe(path, target.Line, preview, scratch, intent.ToString()))),
 			bridge,
 			fs);
 	}
@@ -89,6 +90,28 @@ public sealed class FileOpenerTests {
 	}
 
 	[Fact]
+	public async Task DriveMountReference_OpensWithItsHostNativePath() {
+		const string reference = "/mnt/c/ws/Release.txt";
+		string native = OperatingSystem.IsWindows() ? @"C:\ws\Release.txt" : reference;
+		var (opener, bridge, fs) = New();
+		fs.WriteAllText(native, "Desktop rollout");
+
+		Assert.True(await opener.OpenAsync(reference, line: 3, preview: false, scratch: false, EditorOpenIntent.Navigation));
+		Assert.Equal(native, bridge.LastEvent("editor", "openFile")!.Value.GetProperty("path").GetString());
+	}
+
+	[Fact]
+	public async Task CaseInsensitiveVolume_OpensAlternateFileAndFolderSpellingsAtTheStoredPath() {
+		var (opener, bridge, fs) = New(new InMemoryFileSystem(StringComparison.OrdinalIgnoreCase));
+		string stored = Path.Combine(Workspace, "Guides", "Rollout.md");
+		fs.WriteAllText(stored, "Deployment steps");
+		foreach (string reference in new[] { Path.Combine("guides", "rollout.md"), stored }) {
+			Assert.True(await opener.OpenAsync(reference, line: 7, preview: false, scratch: false, EditorOpenIntent.Navigation));
+			Assert.Equal(stored, bridge.LastEvent("editor", "openFile")!.Value.GetProperty("path").GetString());
+		}
+	}
+
+	[Fact]
 	public async Task RelativePath_ResolvesAgainstTheWorkspace() {
 		var (opener, bridge, fs) = New();
 		fs.WriteAllText(Path.Combine(Workspace, "a.cs"), "hello");
@@ -96,6 +119,20 @@ public sealed class FileOpenerTests {
 		await opener.OpenAsync("a.cs", line: 1, preview: false, scratch: false, EditorOpenIntent.Navigation); // relative → resolved under the workspace
 
 		Assert.Equal(Path.Combine(Workspace, "a.cs"), bridge.LastEvent("editor", "openFile")!.Value.GetProperty("path").GetString());
+	}
+
+	[Fact]
+	public async Task HomeRelativeFile_OpensInTheHostUserProfile() {
+		var (opener, bridge, fs) = New();
+		string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "notes");
+		fs.WriteAllText(path, "home");
+		fs.WriteAllText(Path.Combine(Workspace, "~", "notes"), "workspace");
+
+		await opener.OpenAsync("~/notes", line: 3, preview: true, scratch: false, EditorOpenIntent.Navigation);
+
+		var msg = bridge.LastEvent("editor", "openFile")!.Value;
+		Assert.Equal(path, msg.GetProperty("path").GetString());
+		Assert.Equal(3, msg.GetProperty("line").GetInt32());
 	}
 
 	[Fact]
@@ -163,6 +200,17 @@ public sealed class FileOpenerTests {
 		var focus = bridge.LastEvent("view", "focusOmnibar")!.Value;
 		Assert.Equal("foo.ts", focus.GetProperty("query").GetString());
 		Assert.Equal(12, focus.GetProperty("line").GetInt32()); // the link's line applies to whichever candidate is picked
+	}
+
+	[Fact]
+	public async Task AmbiguousHeadingLink_PreservesTheFragmentForTheFilePicker() {
+		var (opener, bridge, fs) = New();
+		fs.WriteAllText(Path.Combine(Workspace, "desktop", "deploy.md"), "");
+		fs.WriteAllText(Path.Combine(Workspace, "mobile", "deploy.md"), "");
+		await opener.OpenAsync("deploy.md", new FileOpenTarget(null, "rollback"), preview: true, rendered: false, scratch: false, EditorOpenIntent.Navigation, CancellationToken.None);
+		var focus = bridge.LastEvent("view", "focusOmnibar")!.Value;
+		Assert.Equal("deploy.md", focus.GetProperty("query").GetString());
+		Assert.Equal("rollback", focus.GetProperty("fragment").GetString());
 	}
 
 	[Fact]

@@ -6,6 +6,9 @@ namespace Weavie.Scripts;
 // first skip in a run wakes the agent once. A failure, Weavie's own included, ends the loop and wakes the agent with the
 // output tail; the loop itself never faults.
 internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environment, ArmedScript script) {
+	/// <summary>The variable a library script's run finds its copy of the entry in.</summary>
+	public const string ScriptDirectoryVariable = "WEAVIE_SCRIPT_DIR";
+
 	private readonly CancellationTokenSource _cancel = new();
 	private int _ended;
 	private volatile bool _stopping;
@@ -17,10 +20,14 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 	public Task Completion { get; private set; } = Task.CompletedTask;
 
 	// Waits out <paramref name="predecessor"/>, the last runner of the same name, so two runs of one name never overlap.
-	public void Start(DateTimeOffset due, Task predecessor) => Completion = Task.Run(async () => {
-		await predecessor.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-		await LoopAsync(due, _cancel.Token).ConfigureAwait(false);
-	});
+	// The first run's timer exists when this returns, so a clock that moves after an arm or resume always meets it.
+	public void Start(DateTimeOffset due, Task predecessor) {
+		var first = DelayUntilAsync(due, _cancel.Token);
+		Completion = Task.Run(async () => {
+			await predecessor.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+			await LoopAsync(first, _cancel.Token).ConfigureAwait(false);
+		});
+	}
 
 	// Kills a live run and ends the loop; later calls only wait. A stop records the run as Stopped; a pause leaves it
 	// open, so a reload marks it interrupted.
@@ -32,17 +39,18 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 		await Completion.ConfigureAwait(false);
 	}
 
-	private async Task LoopAsync(DateTimeOffset due, CancellationToken ct) {
+	private async Task LoopAsync(Task first, CancellationToken ct) {
 		try {
 			ct.ThrowIfCancellationRequested();
-			await DelayUntilAsync(due, ct).ConfigureAwait(false);
-			while (await RunAsync(ct).ConfigureAwait(false) is { } next) await DelayUntilAsync(next, ct).ConfigureAwait(false);
+			await first.ConfigureAwait(false);
+			while (await RunAsync(ct).ConfigureAwait(false) is { } next) await next.ConfigureAwait(false);
 		} catch (OperationCanceledException) when (ct.IsCancellationRequested) {
 		}
 	}
 
-	// One run and the ticks that pass during it; the next tick, or null when the script is over.
-	private async Task<DateTimeOffset?> RunAsync(CancellationToken ct) {
+	// One run and the ticks that pass during it; the wait for the next tick, or null when the script is over. That wait's
+	// timer exists before the script reads as Armed again, so a clock that moves once it does always meets it.
+	private async Task<Task?> RunAsync(CancellationToken ct) {
 		var started = environment.Time.GetUtcNow();
 		var log = new RunLog(owner, script);
 		DateTimeOffset? next = script.IntervalSeconds is { } seconds ? started.AddSeconds(seconds) : null;
@@ -53,8 +61,9 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 		var (run, state, failure) = await LaunchAsync(started, log, ct).ConfigureAwait(false);
 		await during.CancelAsync().ConfigureAwait(false);
 		var tick = state == ScriptState.Armed ? await ticks.ConfigureAwait(false) : null;
+		var wait = tick is { } due ? DelayUntilAsync(due, ct) : null;
 		owner.RunEnded(script, run, state, failure, tick);
-		return tick;
+		return wait;
 	}
 
 	private async Task<DateTimeOffset?> SkipTicksAsync(DateTimeOffset tick, RunLog log, CancellationToken ct) {
@@ -85,8 +94,10 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 		string? failure = null;
 		try {
 			await using var credential = environment.Credentials.Mint(log);
-			var launch = new ScriptLaunch(script.Id, script.Script, environment.WorkingDirectory, credential.Environment);
-			var exit = await environment.Process.RunAsync(launch, output, run.Token).ConfigureAwait(false);
+			var launch = new ScriptLaunch(script.Id, script.Script, environment.WorkingDirectory, LaunchEnvironment(credential.Environment));
+			var exit = launch.Environment.TryGetValue(ScriptDirectoryVariable, out string? copy) && !environment.Library.Files.FolderExists(copy)
+				? new ScriptExit(-1, new IOException($"its copy of library entry '{script.Library!.Entry}' is missing from {copy}; arm the entry again"))
+				: await environment.Process.RunAsync(launch, output, run.Token).ConfigureAwait(false);
 			if (exit.StartFailure is { } startFailure) {
 				(outcome, failure) = (ScriptRunOutcome.Failed, $"could not start: {startFailure.Message}");
 			} else {
@@ -126,13 +137,26 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 		return (ended, state, failure is null ? null : new ScriptFailure(failure, FailureWake(failure, output, text)));
 	}
 
+	// The credential's variables, and for a library script its copy's folder and each parameter's value.
+	private Dictionary<string, string> LaunchEnvironment(IReadOnlyDictionary<string, string> credential) {
+		var variables = new Dictionary<string, string>(credential, StringComparer.Ordinal);
+		if (script.Library is { } source) {
+			variables[ScriptDirectoryVariable] = owner.CopyFolder(script);
+			foreach (var (name, value) in source.Parameters) variables[name] = value;
+		}
+		return variables;
+	}
+
 	private string Failed(string failure) => $"Script '{script.Name}' failed: {failure}; it is stopped.";
 
 	private string FailureWake(string failure, ScriptOutputTail output, string text) {
 		string shown = text.Length == 0 ? "It printed nothing."
 			: output.DroppedBytes > 0 ? $"Last 64 KB of {Size(output.DroppedBytes + ScriptOutputTail.Capacity)}:\n{text}"
 			: $"Its output:\n{text}";
-		return $"{Failed(failure)}\n\n{shown}";
+		string from = script.Library is { } source
+			? $"\n\nIt runs library entry '{source.Entry}' ({source.Scope.Name()}) from {source.Path}, through its copy at {owner.CopyFolder(script)}."
+			: "";
+		return $"{Failed(failure)}{from}\n\n{shown}";
 	}
 
 	private Task DelayUntilAsync(DateTimeOffset due, CancellationToken ct) {

@@ -111,11 +111,24 @@ public sealed class WorkflowLoopAndFeedbackTests {
 	}
 
 	[Fact]
-	public void FeedbackWithNoStageLeftIsInTheFinishedNotice() {
+	public void FeedbackWithNoStageLeftIsInTheSummaryTurn() {
 		var machine = Machine(Feedback, "feedback");
 		var asking = Done(machine, machine.Start(TestWorkflows.Start).Run, "{}");
 		var done = machine.Answer(asking.Run, "skip", "not worth it");
 		Assert.Equal(WorkflowPhase.Done, done.Run.Phase);
+		var summary = Single<WorkflowEffect.Kickoff>(done).Turn;
+		Assert.Equal(WorkflowKickoffPurpose.Summary, summary.Purpose);
+		Assert.StartsWith("Workflow feedback finished. User feedback: ", summary.Text, StringComparison.Ordinal);
+		Assert.Contains("not worth it", summary.Text, StringComparison.Ordinal);
+		Assert.EndsWith("links to what the run produced.", summary.Text, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public void FeedbackWithNoStageLeftIsInTheFinishedNoticeWhenTheWorkflowAsksForNoSummary() {
+		var machine = Machine(Feedback.Replace("stages:", "summary: false\nstages:", StringComparison.Ordinal), "feedback");
+		var asking = Done(machine, machine.Start(TestWorkflows.Start).Run, "{}");
+		var done = machine.Answer(asking.Run, "skip", "not worth it");
+		Assert.Equal((WorkflowPhase.Done, null), (done.Run.Phase, done.Run.Kickoff));
 		Assert.Contains("not worth it", Single<WorkflowEffect.Notify>(done).Message);
 	}
 

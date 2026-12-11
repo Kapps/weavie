@@ -10,7 +10,6 @@ using Xunit;
 namespace Weavie.Hosting.Tests;
 
 /// <summary>The `reviewHints` feature, Clear Review Hints, and the shared Fix action. See docs/specs/inline-review-hints.md.</summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreReviewHintsTests {
 	[Fact]
 	public async Task ReportedFindingsArePublishedServedDismissedAndCleared() {

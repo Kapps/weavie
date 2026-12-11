@@ -151,7 +151,7 @@ public sealed partial class HostCore {
 		});
 
 		_messages.Host.Feature("git").Handle(
-			"branches", MessageActivity.ActionFailed("Listing branches"), WireJson.Default.BranchesRequest, WireJson.Default.StringArray,
+			"branches", MessageActivity.ActionFailed("Listing branches"), WireJson.Default.BranchesRequest, WireJson.Default.BranchChoices,
 			ListBranchesAsync);
 
 		_messages.Host.Feature("sessions").HandleKeyedOwned(
@@ -172,6 +172,9 @@ public sealed partial class HostCore {
 		_messages.Host.Feature("sessionCreation").HandleConcurrent(
 			"roleControls", MessageActivity.NoDeadline("Asking the agent for its options"), WireJson.Default.RoleControlsRequest, WireJson.Default.WorkflowRoleControls,
 			RoleControlsAsync);
+		_messages.Host.Feature("sessionCreation").HandleConcurrent(
+			"roles", MessageActivity.Droppable("Listing roles"), WireJson.Default.SessionRolesRequest, WireJson.Default.SessionRolesReply,
+			SessionRolesAsync);
 		_messages.Host.Feature("sessionCreation").HandleConcurrentWithCallerProgress(
 			"suggestRole", MessageActivity.Droppable("Suggesting a model"), WireJson.Default.RoleSuggestionRequest, WireJson.Default.RoleSuggestionResult,
 			SuggestRoleAsync);
@@ -241,9 +244,11 @@ public sealed partial class HostCore {
 				await ClassifyDeleteAsync(id, ct).ConfigureAwait(false),
 			SessionCommands.DeleteSession => await DeleteSessionAsync(
 				null,
-				id,
-				SessionCommands.DeleteConsent(SessionCommands.Flag(args, "force"), SessionCommands.Flag(args, "keepFolder")),
-				SessionCommands.Flag(args, "stopBackgroundWork"),
+				new SessionDeleteRequest(
+					id,
+					SessionCommands.DeleteConsent(SessionCommands.Flag(args, "force"), SessionCommands.Flag(args, "keepFolder")),
+					SessionCommands.Flag(args, "stopBackgroundWork"),
+					null),
 				new CommandInvocationContext(),
 				ct).ConfigureAwait(false),
 			_ => CommandResult.Failure($"'{message.Id}' is not a host-scoped session command."),

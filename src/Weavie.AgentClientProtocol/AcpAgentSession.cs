@@ -10,6 +10,7 @@ public sealed partial class AcpAgentSession :
 	IStructuredAgentUsage,
 	IStructuredAgentSideConversations,
 	IStructuredAgentCards,
+	IStructuredAgentWorkflowRail,
 	IStructuredAgentWalkthroughs,
 	IStructuredAgentBackgroundWork {
 	private readonly AgentSessionContext _context;
@@ -27,23 +28,20 @@ public sealed partial class AcpAgentSession :
 		AgentSessionContext context,
 		AcpAgentDefinition definition,
 		AcpSessionStore sessions,
-		AcpControlStore controlDefaults,
-		Action<string> log) : this(context, () => definition, sessions, controlDefaults, log) { }
+		Action<string> log) : this(context, () => definition, sessions, log) { }
 
 	internal AcpAgentSession(
 		AgentSessionContext context,
 		Func<AcpAgentDefinition> definition,
 		AcpSessionStore sessions,
-		AcpControlStore controlDefaults,
 		Action<string> log) {
 		ArgumentNullException.ThrowIfNull(context);
 		ArgumentNullException.ThrowIfNull(definition);
 		ArgumentNullException.ThrowIfNull(sessions);
-		ArgumentNullException.ThrowIfNull(controlDefaults);
 		ArgumentNullException.ThrowIfNull(log);
 		_context = context;
 		_sessions = sessions;
-		_runtime = new AcpRuntime(context, definition, controlDefaults, log, QueueBackground);
+		_runtime = new AcpRuntime(context, definition, log, QueueBackground);
 		_primary = CreatePrimary(AcpConversationHandoff.Fresh(NewContinuation(string.Empty, 0, string.Empty, guidanceSent: false)));
 		_runtime.Initialized += CloseUnrestorableAsides;
 		_runtime.Select(_primary);

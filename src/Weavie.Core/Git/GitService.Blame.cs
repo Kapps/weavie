@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Weavie.Core.Git;
 
 // The blame surface: who last touched each line, the commits behind a line or a file, and the hunk one of those
-// commits changed. Read-only probes, so they all pass --no-optional-locks and never take .git/index.lock.
+// commits changed.
 public sealed partial class GitService {
 	// Enough context to read the change in the popover without scrolling it into a second screen.
 	private const int HunkContextLines = 3;
@@ -18,7 +18,7 @@ public sealed partial class GitService {
 		ArgumentException.ThrowIfNullOrEmpty(path);
 		var result = await RunCheckedAsync(
 			worktreeDirectory,
-			["--no-optional-locks", "blame", "--porcelain", "--", path],
+			["blame", "--porcelain", "--", path],
 			ct).ConfigureAwait(false);
 		return BlamePorcelain.Parse(result.StdOut);
 	}
@@ -35,7 +35,6 @@ public sealed partial class GitService {
 		var result = await RunCheckedAsync(
 			worktreeDirectory,
 			[
-				"--no-optional-locks",
 				"log",
 				"--follow",
 				LogFormat,
@@ -58,7 +57,7 @@ public sealed partial class GitService {
 		ArgumentException.ThrowIfNullOrEmpty(to);
 		var result = await RunCheckedAsync(
 			worktreeDirectory,
-			["--no-optional-locks", "log", LogFormat, $"{from}..{to}", "--"],
+			["log", LogFormat, $"{from}..{to}", "--"],
 			ct).ConfigureAwait(false);
 		return ParseLog(result.StdOut);
 	}
@@ -93,7 +92,6 @@ public sealed partial class GitService {
 		var result = await RunCheckedAsync(
 			worktreeDirectory,
 			[
-				"--no-optional-locks",
 				"log",
 				"-L",
 				range,
@@ -124,7 +122,6 @@ public sealed partial class GitService {
 		var result = await RunCheckedAsync(
 			worktreeDirectory,
 			[
-				"--no-optional-locks",
 				"show",
 				"--format=",
 				"--unified=" + HunkContextLines.ToString(CultureInfo.InvariantCulture),

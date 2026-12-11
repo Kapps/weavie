@@ -6,7 +6,6 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-[Collection(TestCollections.HostIntegration)]
 public sealed class AgentPaneHistoryStreamTests {
 	[Fact]
 	public async Task Unloading_the_owner_cancels_its_blocked_history_response() {

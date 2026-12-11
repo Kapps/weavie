@@ -91,6 +91,26 @@ test("File → Open Pull Request checks out its branch and pops up the diff navi
   await expect(toolbar).toBeHidden();
 });
 
+test("deleting a session warns while its pull request is still open", async ({ page }) => {
+  await page.getByRole("menuitem", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Open Pull Request…/ }).click();
+  await expect(page.locator(".pr-suggestion-number", { hasText: "#101" })).toBeVisible();
+  await page.locator(".session-prompt-input").press("Enter");
+  const chips = page.locator(".session-chip");
+  await expect(chips).toHaveCount(2, { timeout: 20_000 });
+  // The host knows the pull request once the status bar names it.
+  await expect(page.locator(".footer-branch")).toHaveAttribute("title", /PR #101/, {
+    timeout: 20_000,
+  });
+
+  await chips.nth(1).click({ button: "right" });
+  await page.locator(".context-menu-item.danger", { hasText: "Delete" }).click();
+
+  await expect(page.locator(".confirm-dialog .confirm-warn")).toHaveText(
+    "Its pull request #101 is still open.",
+  );
+});
+
 test("typing #N opens a PR directly by number", async ({ page }) => {
   await runCommand(page, "Open Pull Request…");
   await expect(page.locator(".session-prompt")).toBeVisible();

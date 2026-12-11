@@ -15,6 +15,10 @@ internal sealed class RecordingConversationOutput(string providerId) : IConversa
 		Messages.Writer.TryWrite(record.Message);
 	}
 
+	public ConcurrentQueue<string> Prefills { get; } = new();
+
+	public void Prefill(string text) => Prefills.Enqueue(text);
+
 	public void Block(AgentBlockRecord record) => Blocks.Enqueue(record);
 
 	public void Reset() {

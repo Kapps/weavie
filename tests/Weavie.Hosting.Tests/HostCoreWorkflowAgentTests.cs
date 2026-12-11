@@ -66,7 +66,7 @@ public sealed class HostCoreWorkflowAgentTests {
 		Assert.Equal(["apply model=GPT Next"], provider.ControlChanges);
 		await WaitForNoticeAsync(host, session, "Workflow: build runs on GPT Next");
 		await WaitForRunLineAsync(host, session, line => line?.GetProperty("agent").GetString() == "builder");
-		Assert.Equal("GPT Test", session.Workflow.Current!.Hold!.Own["model"]);
+		Assert.Equal("GPT Test", session.AgentControls.Saved!.Values["model"]);
 
 		session.Status.Observe(new AgentPromptSubmitted(null, "completing"));
 		session.Workflow.CompleteStage(Json("{}"), "built");
@@ -165,7 +165,7 @@ public sealed class HostCoreWorkflowAgentTests {
 		session.Workflow.CompleteStage(Json("{}"), "built");
 		await session.SetAgentControlAsync("model", "GPT Next");
 		Assert.Equal("set model=GPT Next", provider.ControlChanges.Last());
-		Assert.Equal("GPT Next", session.Workflow.Current!.Hold!.Own["model"]);
+		Assert.Equal("GPT Next", session.AgentControls.Saved!.Values["model"]);
 
 		session.Status.Observe(new AgentTurnStopped(false));
 		await WaitForEchoAsync(host, session, "ship it");
@@ -188,13 +188,13 @@ public sealed class HostCoreWorkflowAgentTests {
 			Workflow = "foreign",
 		});
 
-		Assert.Contains("runs only in other-acp sessions; this session runs structured", foreign.Error, StringComparison.Ordinal);
+		Assert.Contains("of provider other-acp, but this session runs structured; only a stage with context fresh can run on another provider.", foreign.Error, StringComparison.Ordinal);
 		Assert.Null(session.Workflow.Current);
 		Assert.Equal("claude", host.WorkspaceSession.Agent.Provider.Id);
 		Assert.Contains("runs in a terminal", terminal.Error, StringComparison.Ordinal);
 		Assert.Null(host.WorkspaceSession.Workflow.Current);
 		Assert.False(created.Ok);
-		Assert.Contains("runs only in other-acp sessions", created.Error, StringComparison.Ordinal);
+		Assert.Contains("of provider other-acp, but this session runs structured", created.Error, StringComparison.Ordinal);
 		Assert.Null(host.Core.SessionForTest("foreign"));
 	}
 }

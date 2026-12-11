@@ -1,6 +1,6 @@
 import { type ClientSession, registerSessionFeature } from "../bridge";
-import type { AgentControlOption } from "../messaging/protocol-types";
 import { createSessionOwnedState } from "../messaging/session-owned-state";
+import type { ControlMenuOption } from "./ControlMenu";
 
 type HostAsk<T> = T & { session: ClientSession };
 
@@ -34,7 +34,7 @@ export type CredentialPrompt = HostAsk<{
 export type ChoicePickerRequest = HostAsk<{
   title: string;
   value: string;
-  options: AgentControlOption[];
+  options: ControlMenuOption[];
 }>;
 
 const prompts = hostAsk<Omit<CredentialPrompt, "session">>("credentials", "prompt");

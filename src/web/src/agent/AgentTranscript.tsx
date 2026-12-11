@@ -20,6 +20,9 @@ export function AgentTranscript(props: {
   providerName: string;
   /** Keeps a row where the reader sees it through a change the reader made to it. */
   readFromRow: (id: string) => void;
+  /** Keeps `element` in row `id` where the reader sees it through `change`. */
+  readAt: (id: string, element: HTMLElement, change: () => void) => void;
+  beforeFindingSwitch: (id: string) => void;
   /** Whether entry `id` is owed a play; taking it clears the debt. */
   takePlay: (id: string) => boolean;
   /** Scrolls the transcript to entry `id`. */
@@ -109,6 +112,8 @@ export function AgentTranscript(props: {
                       reveal: (id) =>
                         props.revealEntry(props.transcript.entryIndexes.has(id) ? id : entry().id),
                       read: () => props.readFromRow(entry().id),
+                      readAt: (element, change) => props.readAt(entry().id, element, change),
+                      beforeFindingSwitch: () => props.beforeFindingSwitch(entry().id),
                       takePlay: (id) => props.takePlay(id),
                     }}
                   >

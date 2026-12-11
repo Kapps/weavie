@@ -1,11 +1,25 @@
-import { ChevronLeft, ChevronRight, MessageSquare, Play } from "lucide-solid";
-import { createEffect, For, type JSX, onCleanup, onMount, Show, useContext } from "solid-js";
+import { MessageSquare, Play } from "lucide-solid";
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  type JSX,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  useContext,
+} from "solid-js";
 import type { AgentBlock, AgentFindingPoint, ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
 import { runCommandInSessionWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
+import type { SwipeSide } from "../mobile/sideways-drag";
 import { AgentCard } from "./AgentCard";
 import { AgentFindingBody } from "./AgentFindingBody";
+import { AgentFindingSteps } from "./AgentFindingSteps";
 import { asideReplyBlocked } from "./AgentPaneSideConversations";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { agentDisplay } from "./agent-display";
@@ -14,7 +28,8 @@ import { AgentRowContext } from "./agent-row-context";
 import { agentBlock } from "./block-store";
 import type { AgentSelection } from "./composer-state";
 import { conversationSelections } from "./composer-store";
-import { findingHasBody, showFindingRow, shownIndex, unseenFindingRow } from "./finding-navigation";
+import { findingHasBody, showFindingRow, shownIndex } from "./finding-navigation";
+import { installFindingSwipe } from "./finding-swipe";
 import { bindFindingTarget } from "./finding-target";
 import { agentPaneModel } from "./pane-store";
 import { playText, proseText, stopPlayingIn } from "./word-player";
@@ -36,23 +51,6 @@ export function findingSpeech(block: AgentBlock, detail: Element | null): string
     : [...points(finding?.points), ...(detail ? [proseText(detail)] : [])];
   return [block.title, ...body].join(" ");
 }
-const STEPS = [
-  {
-    direction: -1,
-    command: CommandIds.previousAgentFinding,
-    label: "Previous Finding",
-    edge: "First finding",
-    icon: ChevronLeft,
-  },
-  {
-    direction: 1,
-    command: CommandIds.nextAgentFinding,
-    label: "Next Finding",
-    edge: "Last finding",
-    icon: ChevronRight,
-  },
-] as const;
-
 /** A turn's findings as one card that shows one at a time, with a dot for each and ‹ › to step. */
 export function AgentFindingsCard(props: {
   entry: AgentTranscriptEntry;
@@ -61,32 +59,33 @@ export function AgentFindingsCard(props: {
   const rows = () => props.entry.findingRows!;
   const index = () => shownIndex(props.session, props.entry);
   const row = () => rows()[index()]!;
-  const record = () => {
-    const ref = row().findingUpdate ?? row().block;
+  const recordOf = (member: AgentTranscriptEntry) => {
+    const ref = member.findingUpdate ?? member.block;
     return ref === undefined ? undefined : agentBlock(props.session, ref.key);
   };
+  const record = () => recordOf(row());
   const navigation =
     props.entry.conversationId === undefined
       ? agentPaneModel(props.session)?.findingNavigation
       : undefined;
   const context = useContext(AgentRowContext);
-  // Showing another finding changes the card's height; the reader keeps the card where it is.
+  // The side a second finding is drawn on: the one a swipe drags toward, then the one its release left.
+  const [peek, setPeek] = createSignal<SwipeSide>();
+  // Whether a released swipe is sliding: the card then keeps room for the body of either finding it draws.
+  const [landing, setLanding] = createSignal(false);
+  const pages = (): AgentTranscriptEntry[] => {
+    const side = peek();
+    const beside = side === undefined ? undefined : rows()[index() + side];
+    return beside === undefined ? [row()] : [row(), beside];
+  };
+  const side = (member: AgentTranscriptEntry) => (member === row() ? undefined : peek());
   const show = (at: number): void => {
-    context?.read();
+    context?.beforeFindingSwitch();
     navigation?.select(props.entry.id);
     showFindingRow(props.session, props.entry, at);
   };
-  const edge = (direction: 1 | -1): boolean =>
-    direction < 0 ? index() === 0 : index() === rows().length - 1;
-  const memberTitle = (member: AgentTranscriptEntry): string => {
-    const ref = member.findingUpdate ?? member.block;
-    return (
-      (ref && agentBlock(props.session, ref.key)?.block.title) ??
-      member.text ??
-      member.summary ??
-      ""
-    );
-  };
+  const memberTitle = (member: AgentTranscriptEntry): string =>
+    recordOf(member)?.block.title ?? member.text ?? member.summary ?? "";
   const title = () => memberTitle(row());
   const findingId = () => (row().findingUpdate ?? row().block)?.id;
   // What a comment is about: the finding shown, by name, over the words highlighted in it, if any.
@@ -112,6 +111,16 @@ export function AgentFindingsCard(props: {
   let selection: ReturnType<typeof installTextSelection> | undefined;
   // A card leaving the page takes its stream with it, and the keyboard the stream held.
   onCleanup(() => stopPlayingIn(card));
+  // A slide draws between two findings: the card shown another, or leaving the page, ends it where it stands.
+  let dropSwipe = (): void => {};
+  createEffect(
+    on(
+      createMemo(() => row().id),
+      () => dropSwipe(),
+      { defer: true },
+    ),
+  );
+  onCleanup(() => dropSwipe());
   // Focus Finding revealed this card; it takes the focus owed to it once it is on the page.
   createEffect(() => {
     if (navigation?.focusOwed() === props.entry.id && card && navigation.takeFocus(props.entry.id))
@@ -131,7 +140,9 @@ export function AgentFindingsCard(props: {
     const block = record()?.block;
     const head = card?.querySelector<HTMLElement>(".agent-card-head");
     if (block === undefined || head == null) return false;
-    const detail = card!.querySelector(".agent-finding-detail > .agent-markdown");
+    const detail = card!.querySelector(
+      ".agent-finding-page:not([inert]) .agent-finding-detail > .agent-markdown",
+    );
     if (!playText(card!, head, findingSpeech(block, detail), agentDisplay().playbackWordsPerMinute))
       return false;
     // Played without plain sentences, so code names were read as written: the host may offer the setting.
@@ -159,7 +170,11 @@ export function AgentFindingsCard(props: {
       return;
     const from = event.target as HTMLElement;
     if (from !== card && !from.matches("[data-finding-point]")) return;
-    const points = [...card!.querySelectorAll<HTMLElement>("[data-finding-point]")];
+    const points = [
+      ...card!.querySelectorAll<HTMLElement>(
+        ".agent-finding-page:not([inert]) [data-finding-point]",
+      ),
+    ];
     const at = points.indexOf(from);
     const next = points[event.key === "ArrowDown" ? at + 1 : at < 0 ? points.length - 1 : at - 1];
     if (next === undefined) return;
@@ -167,9 +182,9 @@ export function AgentFindingsCard(props: {
     next.focus();
   };
   const updated = () => agentPaneModel(props.session)?.findingUpdated(row()) ?? false;
-  const body = () => {
-    const block = record()?.block;
-    return block !== undefined && findingHasBody(row(), block) ? block : undefined;
+  const body = (member: AgentTranscriptEntry) => {
+    const block = recordOf(member)?.block;
+    return block !== undefined && findingHasBody(member, block) ? block : undefined;
   };
   return (
     <AgentCard
@@ -192,72 +207,32 @@ export function AgentFindingsCard(props: {
           </Show>
         </span>
       }
-      subtitle={<span class="agent-finding-title">{title()}</span>}
+      subtitle={
+        <span class="agent-finding-track">
+          {/* One lasting title, as its text changes; the neighbour's is drawn beside it for a swipe. */}
+          <span class="agent-finding-title agent-finding-page">{title()}</span>
+          <Show when={pages()[1]}>
+            {(beside) => (
+              <span class="agent-finding-title agent-finding-page" data-side={peek()} inert>
+                {memberTitle(beside())}
+              </span>
+            )}
+          </Show>
+        </span>
+      }
       class="agent-entry agent-finding"
       collapsed={false}
-      headOnly={body() === undefined}
+      headOnly={(landing() ? pages() : [row()]).every((member) => body(member) === undefined)}
       expandable={false}
       wrapLabel={true}
       meta={
-        <Show when={rows().length > 1}>
-          <span
-            class="agent-finding-dots"
-            ref={(strip) => {
-              createEffect(() => {
-                const dot = strip.children[index()] as HTMLButtonElement | undefined;
-                if (!dot) return;
-                // Dot spacing is fixed. Measure its center once the strip has layout.
-                let center: number | undefined;
-                const resize = new ResizeObserver(([entry]) => {
-                  const width = entry!.borderBoxSize[0]!.inlineSize;
-                  if (width === 0) return;
-                  center ??= dot.offsetLeft + dot.offsetWidth / 2;
-                  strip.scrollLeft = center - width / 2;
-                });
-                resize.observe(strip);
-                onCleanup(() => resize.disconnect());
-              });
-            }}
-          >
-            <For each={rows()}>
-              {(member, at) => (
-                <button
-                  type="button"
-                  class="agent-finding-dot"
-                  classList={{
-                    current: at() === index(),
-                    unseen: unseenFindingRow(props.session, props.entry, at()),
-                    steer: member.afterSteer === true,
-                  }}
-                  aria-label={`Finding ${at() + 1}: ${memberTitle(member)}${unseenFindingRow(props.session, props.entry, at()) ? ", new" : ""}${member.afterSteer ? ", after your steer" : ""}`}
-                  aria-current={at() === index() ? "true" : undefined}
-                  title={
-                    member.afterSteer ? "First finding after your steer" : `Finding ${at() + 1}`
-                  }
-                  onClick={() => show(at())}
-                />
-              )}
-            </For>
-          </span>
-          <For each={STEPS}>
-            {(entry) => (
-              <button
-                type="button"
-                class="ui-icon-button"
-                disabled={edge(entry.direction)}
-                title={
-                  edge(entry.direction) ? entry.edge : entry.label + liveKeyHint(entry.command)
-                }
-                aria-label={entry.label}
-                onClick={() => show(index() + entry.direction)}
-              >
-                <span class="ui-icon">
-                  <entry.icon aria-hidden="true" />
-                </span>
-              </button>
-            )}
-          </For>
-        </Show>
+        <AgentFindingSteps
+          entry={props.entry}
+          session={props.session}
+          index={index()}
+          titleOf={memberTitle}
+          show={show}
+        />
       }
       onToggle={() => {}}
       toggleName={null}
@@ -299,19 +274,44 @@ export function AgentFindingsCard(props: {
         card = element;
         element.tabIndex = 0;
         element.addEventListener("keydown", onKeyDown);
+        dropSwipe = installFindingSwipe(element, {
+          peek(side) {
+            setPeek(side);
+            return rows()[index() + side] !== undefined;
+          },
+          land: (side) =>
+            batch(() => {
+              show(index() + side);
+              setPeek(-side as SwipeSide);
+              setLanding(true);
+            }),
+          rest: () =>
+            batch(() => {
+              setPeek(undefined);
+              setLanding(false);
+            }),
+        });
       }}
     >
-      <Show when={body()} keyed>
-        {(block) => (
-          <AgentFindingBody
-            row={row()}
-            block={block}
-            pin={`${row().id}:${record()!.revision}`}
-            selections={target}
-            session={props.session}
-          />
-        )}
-      </Show>
+      <div class="agent-finding-track">
+        <For each={pages()}>
+          {(member) => (
+            <div class="agent-finding-page" data-side={side(member)} inert={member !== row()}>
+              <Show when={body(member)} keyed>
+                {(block) => (
+                  <AgentFindingBody
+                    row={member}
+                    block={block}
+                    pin={`${member.id}:${recordOf(member)!.revision}`}
+                    selections={target}
+                    session={props.session}
+                  />
+                )}
+              </Show>
+            </div>
+          )}
+        </For>
+      </div>
     </AgentCard>
   );
 }

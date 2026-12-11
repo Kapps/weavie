@@ -76,7 +76,13 @@ public sealed class ClaudeAgentProvider : IAgentInferenceProvider {
 		_inference.ProbeInferenceControlsAsync(model, ct);
 
 	/// <inheritdoc/>
-	public void ClearConversation(string workspace) => _sessions.Clear(workspace);
+	public string? ConversationId(string workspace) => _sessions.Tracked(workspace);
+
+	/// <inheritdoc/>
+	public void SetConversation(string workspace, string? conversationId) {
+		if (conversationId is null) _sessions.Clear(workspace);
+		else _sessions.Adopt(workspace, conversationId);
+	}
 
 	/// <inheritdoc/>
 	public IReadOnlyList<AgentTranscriptEntry> ReadTranscript(string workspace) {
@@ -92,16 +98,6 @@ public sealed class ClaudeAgentProvider : IAgentInferenceProvider {
 	/// <inheritdoc/>
 	public IAgentSession CreateSession(AgentSessionContext context) {
 		ArgumentNullException.ThrowIfNull(context);
-		return new ClaudeAgentSession(
-			context.Settings,
-			context.Workspace,
-			_sessions,
-			new ClaudeTranscripts(context.FileSystem, ClaudeConfigPaths.ProjectsDirectory),
-			context.Registry,
-			context.DiffPresenter,
-			context.Editor,
-			context.Runtime,
-			context.Events,
-			context.Bindings.MainTurnContext);
+		return new ClaudeAgentSession(context, _sessions);
 	}
 }

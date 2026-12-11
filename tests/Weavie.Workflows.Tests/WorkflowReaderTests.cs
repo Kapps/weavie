@@ -77,7 +77,7 @@ public sealed class WorkflowReaderTests {
 
 	[Theory]
 	[InlineData("id: x\ndescription: d\nruns-on: linux\nstages: [{ id: a, run: { prompt: p } }]", "unknown key \"runs-on\"", "runs-on", 3)]
-	[InlineData("id: x\ndescription: d\nstages: [{ id: a }]", "a stage has exactly one of run or stages", "stages[0]", 3)]
+	[InlineData("id: x\ndescription: d\nstages: [{ id: a }]", "a stage has exactly one of run, stages, or workflow", "stages[0]", 3)]
 	[InlineData("id: x\ndescription: d\nstages: []", "expected a non-empty list", "stages", 3)]
 	[InlineData("id: x\ndescription: d\nstages: [{ id: A, run: { prompt: p } }]", "lowercase words", "stages[0].id", 3)]
 	[InlineData("id: x\ndescription: d\nstages: [{ id: a, run: { prompt: p }, then: { ask: q, by: robot, choices: { y: done, n: a } } }]", "expected one of model, user", "stages[0].then.by", 3)]
@@ -187,5 +187,47 @@ public sealed class WorkflowReaderTests {
 	public void YamlSyntaxErrorsBecomeOneDiagnostic() {
 		var diagnostic = Assert.Single(WorkflowReader.Read("id: [x\n", "x").Diagnostics);
 		Assert.Equal("", diagnostic.Path);
+	}
+
+	private const string Minimal = "id: x\ndescription: d\ninputs:\n  task: text\nstages:\n  - id: a\n    run: { prompt: go }\n";
+
+	[Theory]
+	[InlineData("")]
+	[InlineData("summary: true\n")]
+	public void AWorkflowAsksForTheDefaultSummaryUnlessItSaysOtherwise(string field) {
+		var definition = WorkflowReader.Read(Minimal + field, "x").Definition!;
+
+		Assert.Equal(WorkflowReader.DefaultSummary, definition.Summary);
+		Assert.StartsWith("Summarise this run for the user", definition.Summary!.Source, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public void SummaryFalseAsksForNone() => Assert.Null(WorkflowReader.Read(Minimal + "summary: false\n", "x").Definition!.Summary);
+
+	[Fact]
+	public void ASummaryInItsOwnWordsReadsRunAndInputValues() {
+		var result = WorkflowReader.Read(Minimal + "summary: \"Recap {{inputs.task}} for {{run.prompt}} in {{run.documents}}.\"\n", "x");
+
+		Assert.Empty(result.Diagnostics);
+		Assert.Equal(["inputs.task", "run.prompt", "run.documents"], result.Definition!.Summary!.References.Select(r => $"{r.Scope}.{r.Name}"));
+		Assert.True(result.Definition.UsesPrompt);
+	}
+
+	[Theory]
+	[InlineData("{{a.notes}}", "{{a.notes}} isn't a run or input value")]
+	[InlineData("{{inputs.spec}}", "{{inputs.spec}} names no declared input")]
+	public void ASummaryReadsNoStageValueOrUndeclaredInput(string reference, string message) {
+		var diagnostic = Assert.Single(WorkflowReader.Read(Minimal + $"summary: \"Recap {reference}.\"\n", "x").Diagnostics);
+
+		Assert.Equal("summary", diagnostic.Path);
+		Assert.Contains(message, diagnostic.Message, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public void TheSchemaDescribesSummaryAsAFlagOrText() {
+		var summary = System.Text.Json.Nodes.JsonNode.Parse(WorkflowSchema.Json)!["properties"]!["summary"]!;
+
+		Assert.Equal("[\"boolean\",\"string\"]", summary["type"]!.ToJsonString());
+		Assert.Single(WorkflowReader.Read(Minimal + "summary: [a]\n", "x").Diagnostics, d => d.Path == "summary");
 	}
 }

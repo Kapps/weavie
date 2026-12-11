@@ -37,8 +37,8 @@ test("an armed script changes a block with no turn, and its row and tab follow i
   await expect(surface.locator(".agent-entry-block")).toHaveCount(1);
   expect({ prompts: await prompts.count(), replies: await replies.count() }).toEqual(turns);
 
-  await surface.getByRole("button", { name: "Expand Subagents", exact: true }).click();
-  const row = surface.locator("[data-agent-subagents] [data-script]");
+  await surface.getByRole("button", { name: "Expand Background Work", exact: true }).click();
+  const row = surface.locator("[data-agent-background-work] [data-script]");
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("ticker");
   await expect(row).toContainText("every 1s");
@@ -49,9 +49,13 @@ test("an armed script changes a block with no turn, and its row and tab follow i
   await expect(view).toContainText("Appends a tick every second");
   await expect(view.locator("[data-script-text]")).toHaveText(appendTick);
   const succeeded = view.locator('[data-script-run="succeeded"]').first();
-  await expect(succeeded).toContainText("succeeded · exit 0");
-  await expect(succeeded).toContainText("updateBlock");
-  await expect(succeeded).toContainText("Block 'ticks' is updated");
+  await expect(succeeded.getByRole("cell").nth(1)).toHaveText("0");
+  await succeeded.getByRole("button", { name: /^Open run at / }).click();
+  await expect(view.getByRole("row", { name: /^Result / })).toContainText("succeeded");
+  await expect(view.getByRole("row", { name: /^updateBlock / })).toContainText("ok");
+  await expect(view.getByRole("row", { name: /^Output / })).toContainText(
+    "Block 'ticks' is updated",
+  );
 
   await row.getByRole("button", { name: "Stop ticker", exact: true }).click();
   await expect(row).toHaveAttribute("data-state", "stopped");

@@ -1,21 +1,12 @@
 /* A reply to a prompt sent from a selection (inline-reply-controller.tsx): the pane's card as a zone card under the
    selection's last line. Its head stays put while a long reply scrolls beneath it. */
 [data-inline-reply] {
-  margin: 0;
+  --inline-reply-auto-height: calc(var(--editor-height) * 0.6);
 }
 
 /* The question names the card, so it reads as text, not as a caption. */
 [data-inline-reply] > .agent-card-head .agent-card-label {
   color: var(--fg);
-}
-
-.inline-reply-body {
-  max-height: calc(var(--editor-height) * 0.6);
-  background: none;
-}
-
-[data-inline-reply] .agent-markdown {
-  max-width: none;
 }
 
 .inline-reply-error {

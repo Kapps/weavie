@@ -16,8 +16,9 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 - **Reading while the agent works.** A finding that arrives adds a dot and changes nothing else: the shown finding,
   the card's size and the scroll position stay. The first card after a prompt is highlighted as it arrives and,
   while following the agent, held in view as output arrives. A pending request brings the pane back to the latest
-  output. A reader who scrolls elsewhere keeps their place. Showing another finding, or opening a row, keeps the
-  card's top where it was. Each card remembers the finding it last showed.
+  output. A reader who scrolls elsewhere keeps their place. Switching findings at the bottom keeps the pane there.
+  Above the bottom, switching findings keeps the card's top in place. Opening a point also holds the card's top.
+  Each card remembers the finding it last showed.
 - **A finding** reads, each part only when it has one: its plain spoken sentences; its points; a call path; a
   chart; a table; the agent's markdown.
 - **A point** is a row: its mark (unverified, gap or fix), its head in emphasis, and under it the first lines of
@@ -38,12 +39,25 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   button). Ctrl+1 returns to the prompt box with its draft intact, and Escape keeps its
   meaning. The current card is the one last pressed, focused or stepped, else the latest. Previous and Next
   Finding have no binding outside a focused card. Every button's tooltip shows the binding in force.
+- **Touch.** A one-finger sideways swipe on a card steps its findings: leftward to the next, rightward to the
+  previous. The card's title and body follow the finger with the neighbouring finding beside them, and on
+  release slide the rest of the way, the card taking the new finding's height as it lands, or back when the
+  finger travelled under 48px. The card keeps its height while the finger is down, and its label row, dots and
+  buttons stay where they are. At the first or last finding the content gives a third of the travel and springs
+  back. With motion reduced the release does not slide. A drag that sets off vertically scrolls the pane, as
+  does a touch that lands while the pane is still coasting. A swipe that starts in a table or a chart, in any
+  other part that scrolls sideways, in a text field, or in the strip at either screen edge the browser navigates
+  history from, is left to that owner. Weavie's own back swipe does not start on a card. The card shows the new
+  finding from the moment the finger lifts; the slide only draws it arriving, so anything pressed during the
+  slide acts on the finding already shown. ‹ ›, the dots and the keys step at once. A swipe cannot begin until
+  the slide before it has ended.
 - **Play** shows a finding, or a main-conversation reply labelled Results, one word at a time, in a band laid over
   the card's head (over the top of the reply for Results). The word sits at the card's centre, large, its fixation
   letter in the accent colour between two fixed marks; the rest of the card dims and nothing in the pane moves.
   The pace is `agent.playback.wordsPerMinute` (600 by default); the first words run slower, a long word or a
   clause's last word holds longer, and a sentence ends in a blank beat. Space pauses and resumes, stepping back
-  three words; any other key, or a press anywhere, stops it and does nothing else; hiding the page pauses it.
+  three words; any other key, or a press anywhere, stops it and does nothing else, so a swipe that stops it
+  steps nothing; hiding the page pauses it.
   A finding plays its title and its plain sentences, or else each point's head and text and its detail's prose;
   Results and a detail play without tables or code; Play Results (`weavie.agent.playResults`, unbound) plays the
   latest one. A card that leaves the page stops its stream. A side conversation at rest has Play on the right of
@@ -66,7 +80,8 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   closes, an open comment stays available to copy.
 - **A mention** is a finding's id written in emphasis or as code, in the primary conversation's replies or its
   walkthrough. It reads as a link: hovering or focusing it says what the finding found, and pressing it shows that
-  finding in its card, bringing the pane forward when another is fullscreen.
+  finding in its card. Its stage and any enclosing groups open if folded, and the pane comes forward when another
+  is fullscreen.
 
 A pin is never drawn as a tool call. Why the card looks this way, and what was measured on the way, is in
 [finding-cards/design.md](finding-cards/design.md).
@@ -157,6 +172,16 @@ sequenceDiagram
   the frame picked in a call path. `finding-navigation` keeps the main transcript's current card;
   `finding-target` gives the finding commands one target per card. `word-stream` holds the timing and
   `word-player` the one stream playing, which takes every key ahead of the bindings while it runs.
+
+- **Swipe.** The card's title row and body are each a track of pages: the shown finding, and beside it during a
+  swipe its neighbour. When the finger lifts far enough the card steps at once and keeps the finding it left drawn
+  on the other side; the slide then runs each track from where the finger left it to rest, and from the old height
+  to the new, and ends by dropping that page. Nothing is owed when the slide ends, so a step from anywhere else
+  during it is an ordinary step. `finding-swipe` moves the tracks through a CSS variable, so a drag renders
+  nothing. The drag itself is `trackSidewaysDrag` (`src/web/src/mobile/sideways-drag.ts`), the one tracker the
+  phone's back swipe and surface bar also use: it takes the points a surface's own events report, waits 12px,
+  keeps the side the drag set off toward, and commits past 48px. Its touch adapter hears the rest of a touch on
+  the element the touch began on, so a drag outlives that element leaving the page.
 
 A subagent's pin is discarded with a notice, as its blocks are.
 

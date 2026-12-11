@@ -22,11 +22,10 @@ import {
   clearAgentInputDrafts,
 } from "./AgentInputDrafts";
 import { AgentPaneAccumulator } from "./AgentPaneAccumulator";
-import type { AgentPaneConversationRows } from "./AgentPaneConversationRows";
 import { type AgentPaneModel, createAgentPaneModel } from "./AgentPaneModel";
 import { agentDisplay } from "./agent-display";
 import { clearBlocks, putBlocks } from "./block-store";
-import { clearReplyComposers, setComposerDraft } from "./composer-store";
+import { clearReplyComposers } from "./composer-store";
 
 export type { AgentPaneModel, AgentSectionLabel } from "./AgentPaneModel";
 
@@ -37,6 +36,7 @@ const models = createSessionOwnedResource(
         session,
         () => agentDisplay().thoughtDisplay,
         () => agentDisplay().progressDisplay,
+        () => agentDisplay().foldWorkflowStages,
       ),
       dispose,
     })),
@@ -129,7 +129,13 @@ function createHistory(session: ClientSession) {
       if (received > batch.count || (batch.complete && received !== batch.count)) {
         throw new Error("History response has an incorrect record count.");
       }
-      accumulator.mergeHistory("pane", batch.generation, batch.messages, batch.complete, load);
+      accumulator.mergeHistory(
+        "pane",
+        batch.generation,
+        batch.messages,
+        batch.complete,
+        model.load,
+      );
       if (batch.complete) {
         putBlocks(session, batch.blocks);
         historyGeneration = batch.generation;
@@ -145,44 +151,15 @@ function createHistory(session: ClientSession) {
     throw new Error("History response ended before completion.");
   }
 
-  let appliedDrafts = 0;
   const applyMessageState = (message: AgentPaneUpdate): void => {
     if (message.type === "input-resolved") {
       clearAgentInputDraft(session, agentInputRequestKey(message));
     }
   };
-  const applyNewDrafts = (messages: readonly AgentPaneUpdate[]): void => {
-    let occurrence = 0;
-    for (const message of messages) {
-      if (message.type !== "draft") {
-        continue;
-      }
-      occurrence += 1;
-      if (occurrence > appliedDrafts) {
-        setComposerDraft(session, message.text ?? "");
-      }
-    }
-    appliedDrafts = Math.max(appliedDrafts, occurrence);
-  };
-  const publish = (rows: AgentPaneConversationRows, changes: AgentPaneUpdate[]): void => {
-    if (changes.length === 0) applyNewDrafts(rows.messages);
-    else
-      for (const message of changes) {
-        if (message.type === "draft") {
-          setComposerDraft(session, message.text ?? "");
-          appliedDrafts += 1;
-        }
-      }
-    model.publish(rows, changes);
-  };
-  const load = (rows: AgentPaneConversationRows): void => {
-    applyNewDrafts(rows.messages);
-    model.load(rows);
-  };
   const ingest = (message: AgentPaneUpdate): void => {
     model.noteLive();
     applyMessageState(message);
-    accumulator.ingest("pane", message, publish);
+    accumulator.ingest("pane", message, model.publish);
   };
   const offPane = feature.on<AgentPaneWireUpdate>("pane", ingest);
   const offBlock = feature.on<AgentBlockRecord>("block", (record) => putBlocks(session, [record]));
@@ -197,7 +174,7 @@ function createHistory(session: ClientSession) {
     for (const message of messages) {
       applyMessageState(message);
     }
-    accumulator.ingestBatch("pane", messages, publish);
+    accumulator.ingestBatch("pane", messages, model.publish);
   });
   // Re-fetch the transcript from the host, discarding every ordinal this client holds. Reached two ways: the
   // host announcing a reset, and a live record arriving from a newer generation, which says the same thing.
@@ -207,7 +184,6 @@ function createHistory(session: ClientSession) {
     model.setHistoryComplete(false);
     historyGeneration = null;
     historyRevision = null;
-    appliedDrafts = 0;
     clearBlocks(session);
     clearReplyComposers(session);
     accumulator.reset("pane", () => model.reset());

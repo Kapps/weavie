@@ -34,9 +34,9 @@ internal sealed partial class AcpConversation {
 		foreach (var selection in submission.Attachments.OfType<AgentInputAttachment.Selection>()) {
 			blocks.Add(AcpContent.Text($"Attached selection ({selection.Label}):\n{selection.Text}"));
 		}
-		// The user's own words to the agent, so a message from another session or a script carries none; only the pane's own conversation is asked to pin.
+		// The user's own words and the user's workflow's turns, so a message from another session or a script carries none; only the pane's own conversation is asked to pin.
 		// A slash command stays the last text block, which is how Claude recognizes one it runs itself; a bundled prompt is sent as its text.
-		if (submission.Origin is AgentTurnOrigin.User && (submission.Kind == AgentTurnSubmissionKind.McpPrompt || !submission.Text.StartsWith('/'))
+		if (submission.Origin is AgentTurnOrigin.User or AgentTurnOrigin.Workflow && (submission.Kind == AgentTurnSubmissionKind.McpPrompt || !submission.Text.StartsWith('/'))
 			&& AgentPromptPreferences.Compose(_context.Settings, _spec.Role == AcpConversationRole.Primary) is { } preferences) {
 			blocks.Add(AcpContent.Text(preferences));
 		}
@@ -46,7 +46,7 @@ internal sealed partial class AcpConversation {
 			if (includesGuidance) {
 				blocks.Add(AcpContent.AssistantResource(
 					"weavie://instructions",
-					EmbeddedAgentGuidance.ComposeForPane(_context.Runtime)));
+					EmbeddedAgentGuidance.ComposeForPane(_context.Runtime, _context.ScriptLibrary)));
 			}
 			if (!_spec.Seed.Continuation.FreshAside && _context.Editor.Active is { } editor) {
 				string selection = $"Active file: {editor.FilePath}\n"

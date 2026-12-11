@@ -1,5 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { ClientSession } from "../bridge";
+import { DeferredFocus } from "../chrome/deferred-focus";
+import { type RestoredEditor, SessionValue } from "../messaging/client-session-state";
 import { LinkDroppedError } from "../messaging/message-bus";
 import type { EditorControllerDeps } from "./editor-controller";
 import type { InlineDiff } from "./inline-diff";
@@ -9,6 +11,7 @@ const env = vi.hoisted(() => ({
   selected: null as ClientSession | null,
   installers: [] as Array<(session: ClientSession) => undefined | (() => void)>,
   reviewHistoryBinds: 0,
+  restoreEdits: vi.fn<(_session: ClientSession) => Promise<void>>().mockResolvedValue(undefined),
   inlineSets: [] as Array<{ original: string }>,
   pathComparisons: 0,
 }));
@@ -53,7 +56,10 @@ const stub = (fixed: object = {}): unknown =>
     },
   );
 vi.mock("./editor-host", () => ({
-  createEditorHost: () => Promise.resolve(stub({ editor: stub({ getModel: () => null }) })),
+  createEditorHost: () =>
+    Promise.resolve(
+      stub({ editor: stub({ getModel: () => null }), restoreEdits: env.restoreEdits }),
+    ),
 }));
 vi.mock("./inline-diff", () => ({
   createInlineDiff: () =>
@@ -129,13 +135,14 @@ function fakeSession(slot: string): ClientSession {
     connection: { id: "local", isLocal: true, reportError: () => {} },
     feature,
     state: {
-      editor: { current: null, subscribe: () => () => {} },
+      editor: new SessionValue<RestoredEditor | null>(null),
     },
   } as unknown as ClientSession;
 }
 
 function dependencies(confirm: EditorControllerDeps["confirm"]): EditorControllerDeps {
   return {
+    captureFocus: () => (focus) => focus(),
     confirm,
     confirmDiscard: () => Promise.resolve(true),
     onEditorContextMenu: () => {},
@@ -149,6 +156,32 @@ function dependencies(confirm: EditorControllerDeps["confirm"]): EditorControlle
     promptScratchName: () => Promise.resolve(null),
   };
 }
+
+it("restores carried edits on session sync and orders a new sync behind an unfinished restore", async () => {
+  const session = fakeSession("carried-edits");
+  env.selected = null;
+  const controller = createEditorController(dependencies(() => Promise.resolve(true)));
+  for (const install of env.installers) install(session);
+  const first = Promise.withResolvers<void>();
+  env.restoreEdits.mockClear().mockReturnValueOnce(first.promise);
+  try {
+    const container = { setAttribute: vi.fn() } as unknown as HTMLElement;
+    controller.start(container);
+    await controller.hostReady;
+    expect(env.restoreEdits).not.toHaveBeenCalled();
+    const snapshot = { revision: 1, session: { open: [], active: null } };
+    session.state.editor.set(snapshot);
+    await vi.waitFor(() => expect(env.restoreEdits).toHaveBeenCalledExactlyOnceWith(session));
+    session.state.editor.set(snapshot);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(env.restoreEdits).toHaveBeenCalledTimes(1);
+    first.resolve();
+    await vi.waitFor(() => expect(env.restoreEdits).toHaveBeenCalledTimes(2));
+  } finally {
+    first.resolve();
+    controller.dispose();
+  }
+});
 
 it("the latest reveal retains its placement while the editor has not initialized", async () => {
   const session = fakeSession("pending-reveal");
@@ -177,6 +210,46 @@ it("the latest reveal retains its placement while the editor has not initialized
     expect(restore).toHaveBeenCalledExactlyOnceWith({ line: 3 }, expect.any(AbortSignal)),
   );
   expect(onOpenError).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("tab restoration respects intervening focus (%s)", async (moveFocus) => {
+  const session = fakeSession("tab-focus");
+  env.selected = session;
+  const input = new EventTarget();
+  const focus = new DeferredFocus(() => env.selected, { request: vi.fn(), cancel: vi.fn() }, input);
+  const restored = Promise.withResolvers<void>();
+  const completed = Promise.withResolvers<void>();
+  const controller = createEditorController({
+    ...dependencies(() => Promise.resolve(true)),
+    captureFocus: (owner) => {
+      const finish = focus.capture(owner);
+      return (action) => {
+        finish(action);
+        completed.resolve();
+      };
+    },
+  });
+  try {
+    for (const install of env.installers) install(session);
+    controller.openFile(session, "/work/notes.txt", 2);
+    const restore = vi.fn(() => restored.promise);
+    const focusEditor = vi.fn();
+    tabOwnerFor(session, "/work/notes.txt")!.mount({
+      text: true,
+      capture: () => ({ state: null, text: null }),
+      restore,
+      focus: focusEditor,
+      actions: () => undefined,
+    });
+    await vi.waitFor(() => expect(restore).toHaveBeenCalledOnce());
+    if (moveFocus) input.dispatchEvent(new Event("focusin"));
+    restored.resolve();
+    await completed.promise;
+    expect(focusEditor).toHaveBeenCalledTimes(moveFocus ? 0 : 1);
+  } finally {
+    focus.dispose();
+    controller.dispose();
+  }
 });
 
 it("a restored tab superseded during editor init still renders review state, without a load failure", async () => {

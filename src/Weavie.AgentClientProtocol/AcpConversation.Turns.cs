@@ -257,16 +257,6 @@ internal sealed partial class AcpConversation {
 		lock (_gate) _turnItemIds.Remove(turnId);
 	}
 
-	internal void Prefill(string prompt) {
-		ArgumentException.ThrowIfNullOrEmpty(prompt);
-		Emit(new AgentPaneMessage {
-			Type = "draft",
-			ProviderId = Definition.Id,
-			ThreadId = SessionId(),
-			Text = prompt,
-		});
-	}
-
 	// Started synchronously so it reaches the agent ahead of anything sent after it, such as session/close.
 	private void CancelPrompt() {
 		var cancellation = _endpoint.Value.CancelAsync();

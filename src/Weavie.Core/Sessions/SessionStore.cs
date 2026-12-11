@@ -236,6 +236,7 @@ public sealed partial class SessionStore : JsonDocumentStore {
 			Device = entry.Device,
 			Loaded = loaded,
 			AgentProviderId = entry.AgentProviderId,
+			AgentControls = entry.AgentControls,
 			EditorSession = editorSession,
 			ShellTerminals = shellTerminals,
 		};
@@ -262,6 +263,7 @@ public sealed partial class SessionStore : JsonDocumentStore {
 		Device = session.Device,
 		Loaded = session.Loaded,
 		AgentProviderId = session.AgentProviderId,
+		AgentControls = session.AgentControls,
 		EditorSession = session.EditorSession,
 		ShellTerminals = [.. session.ShellTerminals],
 	};
@@ -313,6 +315,9 @@ public sealed partial class SessionStore : JsonDocumentStore {
 
 		[JsonPropertyName("agentProviderId")]
 		public string? AgentProviderId { get; set; }
+
+		[JsonPropertyName("agentControls")]
+		public SessionAgentControlsRecord? AgentControls { get; set; }
 
 		[JsonPropertyName("editorSession")]
 		public EditorSession? EditorSession { get; set; }

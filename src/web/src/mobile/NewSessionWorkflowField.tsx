@@ -1,14 +1,5 @@
-import { RefreshCw } from "lucide-solid";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  Index,
-  type JSX,
-  onCleanup,
-  onMount,
-  Show,
-} from "solid-js";
+import { RefreshCw, Workflow } from "lucide-solid";
+import { createEffect, createMemo, createSignal, type JSX, onCleanup, onMount } from "solid-js";
 import {
   backendPhase,
   hostConnection,
@@ -20,7 +11,6 @@ import {
   requestWorkflowSuggestion,
 } from "../bridge";
 import { agentProviders } from "../chrome/agent-default";
-import { ControlBar } from "../chrome/ControlBar";
 import {
   NewSessionRoleChoice,
   type RoleChoiceState,
@@ -36,6 +26,7 @@ import { keyHint } from "../commands/key-hint";
 import { registerCommand, runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { NewSessionPicker } from "./NewSessionPicker";
+import type { NewSessionRolesView } from "./NewSessionRolesCard";
 
 /** What a start runs: the workflow (null for none) and what to save for each role it still needs. */
 export interface NewSessionWorkflowStart {
@@ -48,14 +39,16 @@ export interface NewSessionWorkflowActions {
   resolve: () => Promise<NewSessionWorkflowStart | null>;
   flush: () => void;
   reset: () => void;
+  /** The shown workflow's roles, which the composer shows in its Roles card. */
+  roles: NewSessionRolesView;
 }
 
 const NONE = "";
 const NONE_HINT = "Tell your agent how you like to work and ask it to create a workflow around it.";
 
 /**
- * The workflow a new session starts in, suggested from the changing prompt and the user's to change, and under it the
- * roles it needs that the chosen provider can't yet fill, each with the agent's model, effort, and Fast Mode pickers.
+ * The workflow a new session starts in, suggested from the changing prompt and the user's to change, and the roles it
+ * asks for, which the composer shows in its Roles card.
  */
 export function NewSessionWorkflowField(props: {
   active: boolean;
@@ -69,11 +62,12 @@ export function NewSessionWorkflowField(props: {
 }): JSX.Element {
   const [state, setState] = createSignal<WorkflowChoiceState>({
     options: [],
+    providers: [],
     workflow: null,
     problem: null,
     status: "loading",
   });
-  const [roles, setRoles] = createSignal<RoleChoiceState>({ rows: [], error: null });
+  const [roles, setRoles] = createSignal<RoleChoiceState>({ rows: [] });
   let target: WorkflowTarget | null = null;
   const choice = new NewSessionWorkflowChoice(
     (to, signal) => requestWorkflowCatalog(to.backendId, to.origin, to.providerId, signal),
@@ -89,7 +83,7 @@ export function NewSessionWorkflowField(props: {
     setState,
   );
   const roleChoice = new NewSessionRoleChoice(
-    (to, model, signal) => requestRoleControls(to.backendId, to.providerId, model, signal),
+    (to, providerId, model, signal) => requestRoleControls(to.backendId, providerId, model, signal),
     (pair, role, signal) =>
       requestRoleSuggestion(
         pair.target.backendId,
@@ -110,6 +104,15 @@ export function NewSessionWorkflowField(props: {
     },
     flush: () => choice.flush(),
     reset: () => choice.reset(),
+    roles: {
+      state: roles,
+      manyProviders: () => state().providers.length > 1,
+      providerName: () =>
+        agentProviders(props.backendId).find((provider) => provider.id === props.providerId)
+          ?.name ?? props.providerId,
+      open: (role) => roleChoice.open(role),
+      pick: (role, axisId, value) => roleChoice.pick(role, axisId, value),
+    },
   });
 
   const online = createMemo(() => backendPhase(props.backendId) === "online");
@@ -135,7 +138,7 @@ export function NewSessionWorkflowField(props: {
     roleChoice.show(
       shown === undefined || target === null
         ? null
-        : { target, workflow: shown.id, roles: shown.roles },
+        : { target, workflow: shown.id, roles: shown.roles, providers: state().providers },
     );
   });
   createEffect(() => props.onReady(state().status !== "loading" && rolesReady(roles())));
@@ -156,9 +159,6 @@ export function NewSessionWorkflowField(props: {
     ),
   );
 
-  const providerName = (): string =>
-    agentProviders(props.backendId).find((provider) => provider.id === props.providerId)?.name ??
-    props.providerId;
   const startable = () => state().options.filter((option) => option.error === null);
   const broken = () => state().options.filter((option) => option.error !== null);
 
@@ -166,6 +166,7 @@ export function NewSessionWorkflowField(props: {
     <>
       <NewSessionPicker
         label="Workflow"
+        icon={<Workflow />}
         value={state().workflow ?? "No workflow"}
         selected={state().workflow ?? NONE}
         options={[
@@ -204,40 +205,6 @@ export function NewSessionWorkflowField(props: {
           </button>
         }
       />
-      <Show when={roles().rows.length > 0}>
-        <section class="session-composer-roles" aria-labelledby="new-session-roles-label">
-          <span id="new-session-roles-label" class="ui-section-label">
-            Roles for {state().workflow}
-          </span>
-          <span class="session-composer-roles-note">
-            Start saves these for all your {providerName()} sessions. Ask your agent to change them
-            later.
-          </span>
-          <Show when={roles().error}>{(problem) => <small role="alert">{problem()}</small>}</Show>
-          <Index each={roles().error === null ? roles().rows : []}>
-            {(row) => (
-              <div class="session-composer-role">
-                <span>{row().role}</span>
-                <ControlBar
-                  label={`${row().role} role`}
-                  axes={row().axes}
-                  placeholders={["Model"]}
-                  disabled={false}
-                  busy={row().pending}
-                  menuClass="session-composer-workflow-menu"
-                  onPick={(axisId, value) => roleChoice.pick(row().role, axisId, value)}
-                />
-                <Show when={row().suggesting}>
-                  <span class="ui-row-desc">Suggesting…</span>
-                </Show>
-                <Show when={row().problem}>
-                  {(problem) => <small role="alert">{problem()}</small>}
-                </Show>
-              </div>
-            )}
-          </Index>
-        </section>
-      </Show>
     </>
   );
 }

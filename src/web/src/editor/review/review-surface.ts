@@ -187,7 +187,12 @@ export function createReviewSurface(surface: {
       const location =
         activeSection()?.capture() ??
         (file === undefined ? null : { path: file.summary().path, line: file.summary().line });
-      return { state: { location, scrollTop: surface.getScrollTop() }, text: location };
+      // A visible file supplies commands with a text target. Only a selected file owns the saved position.
+      const state = {
+        location: surface.selectedIndex() === undefined ? null : location,
+        scrollTop: surface.getScrollTop(),
+      };
+      return { state, text: location };
     },
     restore: async (placement, signal) => {
       signal.throwIfAborted();

@@ -44,9 +44,9 @@ internal sealed class TestRoles : IDisposable {
 
 	public void Save(string role, WorkflowRoleAgent agent) => Store.Set(Provider.Info.Id, new Dictionary<string, WorkflowRoleAgent> { [role] = agent });
 
-	public WorkflowRoleResolver Resolver() => new(Store, Provider.Info, Models);
+	public WorkflowRoleResolver Resolver() => new(Store, Provider.Info, new AgentConsultation(Providers, Models));
 
-	public WorkflowRoleResolver Resolver(AgentProviderInfo info) => new(Store, info, Models);
+	public WorkflowRoleResolver Resolver(AgentProviderInfo info) => new(Store, info, new AgentConsultation(Providers, Models));
 
 	public void Dispose() => Models.Dispose();
 }
@@ -113,10 +113,10 @@ public sealed class WorkflowRolesTests : IDisposable {
 		_roles.Offer("alpha", "beta");
 		var read = _roles.Resolver().Read(_definition);
 		Assert.Equal(["planner"], read.Agents.Select(agent => agent.Name));
-		Assert.Equal([new WorkflowRoleGap("builder", "gone")], read.Unfilled);
+		Assert.Equal([("builder", "gone", (string?)"The saved model \"gone\" is no longer offered.")], read.Unfilled.Select(gap => (gap.Role, gap.Saved!.Model, gap.Problem)));
 		Assert.Null(read.Refusal);
 		Assert.Equal(
-			"Workflow two-roles can't start: role \"builder\" is saved as model \"gone\", which Fake fake-acp no longer offers. "
+			"Workflow two-roles can't start: role \"builder\": The saved model \"gone\" is no longer offered. "
 				+ "Ask the user which model and options each of these roles should use; never choose for them. Fake fake-acp offers alpha, beta. "
 				+ "Then save each with weavie.workflow.setRole (role, provider \"fake-acp\", agent) and start the workflow again.",
 			Assert.Throws<WorkflowException>(() => _roles.Resolver().Resolve(_definition)).Message);
@@ -139,17 +139,36 @@ public sealed class WorkflowRolesTests : IDisposable {
 	private IReadOnlyList<WorkflowAgent> Pick(params (string Role, string Model)[] picks) => Pick(_roles.Resolver(), picks);
 
 	private IReadOnlyList<WorkflowAgent> Pick(WorkflowRoleResolver resolver, params (string Role, string Model)[] picks) {
-		var picked = resolver.Picking(picks.ToDictionary(pick => pick.Role, pick => new WorkflowRolePick(pick.Model, new Dictionary<string, string>())));
+		var picked = resolver.Picking(picks.ToDictionary(pick => pick.Role, pick => new WorkflowRolePick("fake-acp", pick.Model, new Dictionary<string, string>())));
 		var agents = picked.Resolve(_definition);
 		picked.Save();
 		return agents;
 	}
 
 	[Fact]
+	public void AWorkflowAsksForTheRolesOfEveryWorkflowItContinuesIn() {
+		_dir.WriteFile("repository/review.yaml", "id: review\ndescription: d\nstages:\n  - id: r\n    role: reviewer\n    run: { prompt: Review. }\n");
+		_dir.WriteFile("repository/task.yaml",
+			"id: task\ndescription: d\nstages:\n  - id: a\n    role: builder\n    run: { prompt: Build. }\n  - id: h\n    workflow: { id: review }\n");
+		var task = new WorkflowCatalog(_dir.Path, _dir.Combine("personal"), _dir.Combine("repository"))
+			.List().Single(entry => entry.Id == "task").Definition!;
+		Assert.Equal(["builder", "reviewer"], task.Roles);
+
+		_roles.Offer("alpha");
+		_roles.Save("builder", "alpha");
+		Assert.Contains("role \"reviewer\" has no agent for fake-acp sessions",
+			Assert.Throws<WorkflowException>(() => _roles.Resolver().Resolve(task)).Message, StringComparison.Ordinal);
+		Assert.Equal("Stage \"r\" of workflow review runs on role \"reviewer\", but Fake fake-acp offers no model to choose.",
+			WorkflowAgentControls.NoModelChoice(task, "reviewer", _roles.Provider.Info));
+		var terminal = _roles.Provider.Info with { Id = "claude", Name = "Claude Code", Capabilities = AgentProviderCapabilities.Terminal };
+		Assert.StartsWith("Stage \"a\" runs on role \"builder\"", _roles.Resolver(terminal).Read(task).Refusal, StringComparison.Ordinal);
+	}
+
+	[Fact]
 	public void PicksAreSavedOnlyOnceTheirLaunchWasPrepared() {
 		_roles.Offer("alpha", "beta");
 		var picked = _roles.Resolver().Picking(WorkflowRolePick.Read(Json(
-			"""{"planner":{"model":"beta","options":{"effort":"high","fast":true}},"builder":{"model":"beta"}}""")));
+			"""{"planner":{"provider":"fake-acp","model":"beta","options":{"effort":"high","fast":true}},"builder":{"provider":"fake-acp","model":"beta"}}""")));
 		Assert.Throws<InvalidOperationException>(picked.Save);
 		Assert.Equal("high", picked.Resolve(_definition)[0].Options["effort"]);
 		Assert.Null(_roles.Store.Find("fake-acp", "planner"));
@@ -162,9 +181,10 @@ public sealed class WorkflowRolesTests : IDisposable {
 	public void AStartsRolesArgumentIsReadOrRefused() {
 		Assert.Empty(WorkflowRolePick.Read(null));
 		foreach (var (roles, message) in new[] {
-			("""["planner"]""", "'roles' must be an object of role names to { model, options }."),
-			("""{"planner":"beta"}""", "'roles.planner.model' is required."),
-			("""{"planner":{"model":"beta","options":{"effort":null}}}""", "Option 'effort' needs a value id."),
+			("""["planner"]""", "'roles' must be an object of role names to { provider, model, options }."),
+			("""{"planner":"beta"}""", "'roles.planner.provider' is required."),
+			("""{"planner":{"provider":"fake-acp"}}""", "'roles.planner.model' is required."),
+			("""{"planner":{"provider":"fake-acp","model":"beta","options":{"effort":null}}}""", "Option 'effort' needs a value id."),
 		}) {
 			Assert.Equal(message, Assert.Throws<WorkflowException>(() => WorkflowRolePick.Read(Json(roles))).Message);
 		}

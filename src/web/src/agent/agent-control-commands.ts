@@ -1,18 +1,13 @@
-import type { AgentControlAxis } from "../bridge";
+import type { AgentControlAxis, AgentControlState } from "../bridge";
 import { CommandIds } from "../commands/types";
 
-export function agentControlCommand(axis: AgentControlAxis): string | null {
-  if (
-    (axis.id === "mode" ||
-      axis.category === "mode" ||
-      axis.id === "collaboration_mode" ||
-      axis.category === "collaboration_mode") &&
-    axis.options.some((option) => option.id === "plan") &&
-    axis.options.some((option) => option.id !== "plan")
-  ) {
-    return CommandIds.togglePlanMode;
-  }
-  if (axis.id === "fast") return CommandIds.toggleFastMode;
+/** The command that drives `axis`; the host names the plan and fast controls, the rest go by the protocol's kind. */
+export function agentControlCommand(
+  axis: AgentControlAxis,
+  roles: Pick<AgentControlState["roles"], "plan" | "fast">,
+): string | null {
+  if (axis.id === roles.plan) return CommandIds.togglePlanMode;
+  if (axis.id === roles.fast) return CommandIds.toggleFastMode;
   if (axis.id === "model" || axis.category === "model") return CommandIds.selectModel;
   if (axis.id === "effort" || axis.id === "reasoning" || axis.category === "thought_level") {
     return CommandIds.selectEffort;
@@ -27,8 +22,8 @@ export function agentControlCommand(axis: AgentControlAxis): string | null {
 }
 
 export function agentControlForCommand(
-  axes: readonly AgentControlAxis[],
+  state: Pick<AgentControlState, "axes" | "roles">,
   commandId: string,
 ): AgentControlAxis | undefined {
-  return axes.find((axis) => agentControlCommand(axis) === commandId);
+  return state.axes.find((axis) => agentControlCommand(axis, state.roles) === commandId);
 }

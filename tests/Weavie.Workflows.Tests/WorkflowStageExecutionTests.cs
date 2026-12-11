@@ -47,6 +47,39 @@ public sealed partial class WorkflowRunnerTests {
 	}
 
 	[Fact]
+	public void ATurnNobodyCanAnswerPausesOnlyAVisitThatIsStillOpenAndOwesNothing() {
+		_dir.WriteFile("worktree/.weavie/workflows/flow.yaml",
+			Flow.Replace("run: { prompt: \"do a\"", "context: fresh\n    run: { prompt: \"do a\"", StringComparison.Ordinal));
+		using var runner = Runner();
+		var run = runner.Start("flow", Json("{}"));
+		var visit = runner.Execution!;
+		var key = visit.Conversation!.Key;
+
+		// The turn is still owed, so nothing has ended yet.
+		visit.TurnEnded("too early");
+		Assert.Equal(WorkflowPhase.Open, runner.Current!.Phase);
+
+		Assert.Null(runner.ConversationSession(key));
+		runner.KeepConversationSession(key, "agent-session-1");
+		Assert.Equal("agent-session-1", runner.ConversationSession(key));
+		Assert.True(runner.TryClaimKickoff(runner.Current.Kickoff!));
+		visit.TurnEnded("I could not write the report.");
+		Assert.Equal(WorkflowPhase.Paused, runner.Current!.Phase);
+		Assert.Equal(
+			"The agent couldn't finish stage \"a\": its agent ended the turn without completing or failing the stage, saying: I could not write the report.",
+			runner.Current.PausedReason);
+
+		// Resume owes the turn again, to the conversation whose id the run still keeps.
+		runner.Resume(run.Id);
+		Assert.Equal(key, runner.Current!.Kickoff!.Conversation);
+		Assert.Equal("agent-session-1", runner.ConversationSession(key));
+		Assert.True(runner.TryClaimKickoff(runner.Current.Kickoff));
+		visit.Capture().Complete(Json("{\"note\":\"evidence\"}"), "done");
+		visit.TurnEnded("after completing");
+		Assert.NotEqual(WorkflowPhase.Paused, runner.Current!.Phase);
+	}
+
+	[Fact]
 	public void AConversationEndingAfterJumpCannotPauseItsSuccessorEvenAtTheSameStage() {
 		using var runner = Runner();
 		var run = runner.Start("flow", Json("{}"));

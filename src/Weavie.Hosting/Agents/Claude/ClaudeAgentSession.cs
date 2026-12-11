@@ -1,3 +1,4 @@
+using Weavie.Core;
 using Weavie.Core.Agents;
 using Weavie.Core.Agents.Claude;
 using Weavie.Core.Configuration;
@@ -13,32 +14,16 @@ public sealed class ClaudeAgentSession : ITerminalAgentSession {
 	private readonly IAgentEventSink _events;
 	private readonly ClaudeTerminalLifecycle _terminal;
 
-	/// <summary>Creates and starts one worktree-scoped Claude integration.</summary>
-	public ClaudeAgentSession(
-		SettingsStore settings,
-		string workspace,
-		ClaudeSessionStore sessions,
-		IClaudeTranscripts transcripts,
-		CapabilityRegistryHost registry,
-		IDiffPresenter presenter,
-		EditorStore editor,
-		HostRuntimeInfo runtime,
-		IAgentEventSink events,
-		IAgentTurnContext turnContext) {
-		ArgumentNullException.ThrowIfNull(settings);
-		ArgumentException.ThrowIfNullOrEmpty(workspace);
+	/// <summary>Creates and starts one worktree-scoped Claude integration for <paramref name="context"/>.</summary>
+	public ClaudeAgentSession(AgentSessionContext context, ClaudeSessionStore sessions) {
+		ArgumentNullException.ThrowIfNull(context);
 		ArgumentNullException.ThrowIfNull(sessions);
-		ArgumentNullException.ThrowIfNull(transcripts);
-		ArgumentNullException.ThrowIfNull(registry);
-		ArgumentNullException.ThrowIfNull(presenter);
-		ArgumentNullException.ThrowIfNull(editor);
-		ArgumentNullException.ThrowIfNull(runtime);
-		ArgumentNullException.ThrowIfNull(events);
-		ArgumentNullException.ThrowIfNull(turnContext);
-		_events = events;
+		var (settings, workspace, registry) = (context.Settings, context.Workspace, context.Registry);
+		_events = context.Events;
 		Registry = registry;
 		Ide = new ClaudeIdeIntegration(
-			registry, presenter, [workspace], "weavie", settings, editor, runtime, turnContext, ObserveHook, ObserveDecision);
+			registry, context.DiffPresenter, [workspace], "weavie", settings, context.Editor, context.Runtime, context.Bindings.MainTurnContext,
+			ObserveHook, ObserveDecision);
 		Ide.Server.Log += Tagged("[mcp]");
 		Ide.HookBridge.Observed += request => {
 			Console.WriteLine($"[hook] {request.Event} {request.ToolName}");
@@ -50,12 +35,12 @@ public sealed class ClaudeAgentSession : ITerminalAgentSession {
 			settings,
 			workspace,
 			sessions,
-			transcripts,
+			new ClaudeTranscripts(context.FileSystem, ClaudeConfigPaths.ProjectsDirectory),
 			new ClaudeLaunchConfiguration {
 				Environment = Ide.EnvironmentVariables,
 				McpConfigPath = Ide.WriteMcpConfigFile(),
 				SettingsFilePath = Ide.WriteSettingsFile(),
-				SystemPromptFilePath = Ide.WriteSystemPromptFile(),
+				SystemPromptFile = () => Ide.WriteSystemPromptFile(context.ScriptLibrary),
 			});
 		Console.WriteLine(
 			$"[weavie] IDE-MCP on 127.0.0.1:{Ide.Port}; registry on 127.0.0.1:{registry.Port}; "
@@ -97,11 +82,11 @@ public sealed class ClaudeAgentSession : ITerminalAgentSession {
 		try {
 			_terminal.ObserveHook(request);
 			if (request is { Event: HookEventKind.SessionStart, Source: "clear" }) HistoryCut?.Invoke(null);
-			var messages = new List<string>();
+			var locations = new List<AgentEditLocation>();
 			foreach (var value in ClaudeHookEventAdapter.Adapt(request)) {
-				messages.AddRange(_events.Observe(value).Messages);
+				locations.AddRange(_events.Observe(value).EditLocations);
 			}
-			return messages.Count == 0 ? AgentEventFeedback.None : new AgentEventFeedback { Messages = messages };
+			return locations.Count == 0 ? AgentEventFeedback.None : new AgentEventFeedback { EditLocations = locations };
 		} catch (Exception ex) {
 			Console.WriteLine($"[hook] hook observer threw: {ex.Message}");
 			Console.Out.Flush();

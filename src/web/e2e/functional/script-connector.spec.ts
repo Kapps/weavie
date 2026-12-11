@@ -61,18 +61,22 @@ test("a script pipes a connector call into a block, and its tab shows what the c
     "prompt s1 model=haiku",
   );
 
-  await surface.getByRole("button", { name: "Expand Subagents", exact: true }).click();
-  const row = surface.locator("[data-agent-subagents] [data-script]");
+  await surface.getByRole("button", { name: "Expand Background Work", exact: true }).click();
+  const row = surface.locator("[data-agent-background-work] [data-script]");
   await expect(row).toHaveAttribute("data-state", "done");
   await row.locator(".agent-subagent-select").click();
-  const run = page.locator('.editor-agent-view [data-agent-script] [data-script-run="succeeded"]');
+  const view = page.locator(".editor-agent-view [data-agent-script]");
+  const run = view.locator('[data-script-run="succeeded"]');
+  await run.getByRole("button", { name: /^Open run at / }).click();
   const spent = "2 in · 27.5k cached · 73 out · $0.0003";
-  await expect(run.locator(".agent-entry-label")).toContainText(spent);
-  const call = run.locator("dt", { hasText: "callConnector" });
-  await expect(call.locator("+ dd")).toHaveText(new RegExp(`^ok · \\d+ ms · ${literal(spent)}$`));
-  await expect(run.locator("dt", { hasText: "updateBlock" }).locator("+ dd")).toHaveText(
-    /^ok · \d+ ms$/,
-  );
+  const fact = (header: string) =>
+    view
+      .getByRole("row")
+      .filter({ has: page.locator("th", { hasText: header }) })
+      .getByRole("cell");
+  await expect(fact("Usage")).toContainText(spent);
+  await expect(fact("callConnector")).toHaveText(new RegExp(`^ok · \\d+ ms · ${literal(spent)}$`));
+  await expect(fact("updateBlock")).toHaveText(/^ok · \d+ ms$/);
 });
 
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

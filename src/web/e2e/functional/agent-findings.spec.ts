@@ -7,6 +7,7 @@ import { expectRevealed, runCommand } from "../harness/actions";
 import { heardWords } from "../harness/agent-pane";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
+import { frames } from "../harness/render-budget";
 import { workflowTool } from "../harness/workflows";
 
 const pin = (title: string, detail?: string, change?: string): string =>
@@ -321,11 +322,25 @@ test("a BTW finding update wraps its title and keeps comments and evidence in it
   await expect(inlineTitle).toBeVisible();
   expect(await inlineTitle.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
-  // Scrolled to first: a click's own scroll into view would close the actions it opens.
   const cell = update.locator(".agent-table-cell");
-  await cell.scrollIntoViewIfNeeded();
+  await expect(aside.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
+  const attach = page.getByRole("button", { name: "Attach Selection to Prompt", exact: true });
   await cell.click();
-  await page.getByRole("button", { name: "Attach Selection to Prompt", exact: true }).click();
+  await expect(attach).toBeVisible();
+  // Scrolling the selected cell to the edge dismisses its toolbar. Selecting it again opens a new one.
+  const clipped = await cell.evaluate((el) => {
+    const scroller = el.closest<HTMLElement>(".agent-transcript-scroller")!;
+    const edge = scroller.getBoundingClientRect().bottom;
+    scroller.scrollBy(0, el.getBoundingClientRect().top - edge + 1);
+    const { top, bottom } = el.getBoundingClientRect();
+    return top < edge && bottom > edge;
+  });
+  expect(clipped).toBe(true);
+  await expect(attach).toBeHidden();
+  await cell.click();
+  await frames(page, 2);
+  await expect(attach).toBeVisible();
+  await attach.click();
   const chips = aside.locator(".agent-attachment-selection");
   await expect(chips).toHaveCount(1);
   await expect(reply).toBeVisible();
@@ -611,12 +626,14 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   const rows = surface.locator(".agent-virtual-row");
   const boxes = () =>
     rows.evaluateAll((all) => all.map((row) => JSON.stringify(row.getBoundingClientRect())));
+  await expect(surface.getByRole("button", { name: "Run", exact: true })).toBeVisible();
   await draft.fill("kept draft");
   // The card's body opens over a transition; the rows are still only once it has run.
   await expect(card.locator("[data-finding-point]")).toBeVisible();
   await card.evaluate((element) =>
     Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
   );
+  await frames(page, 2);
   const before = await boxes();
 
   const listening = heardWords(page, ".agent-finding .agent-play-band", 1500);
@@ -756,4 +773,28 @@ test("in a narrow pane a collapsed point's head and preview each keep one line",
       ),
     );
   expect(lines).toEqual(heads.flatMap(() => [1, 1]));
+});
+
+test("opening a point below an open one keeps the clicked head where it was", async ({ page }) => {
+  const surface = await createAcpSession(page, "held-point");
+  const text = "A sentence long enough to wrap across the pane a few times over. ".repeat(12);
+  const points = Array.from({ length: 8 }, (_, i) => ({ head: `Point ${i + 1}`, text }));
+  await submitAcpDraft(
+    surface,
+    `block:claude:pinFinding:${JSON.stringify({ id: "tall", title: "Tall", points })}`,
+  );
+  const rows = surface.locator(".agent-finding [data-finding-point]");
+  await expect(rows).toHaveCount(points.length);
+  await rows.first().click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
+
+  const target = rows.nth(5);
+  await target.scrollIntoViewIfNeeded();
+  await frames(page, 2);
+  const before = (await target.boundingBox())!.y;
+  await target.click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "false");
+  await expect(target).toHaveAttribute("aria-expanded", "true");
+  await frames(page, 4);
+  expect((await target.boundingBox())!.y).toBeCloseTo(before, 0);
 });

@@ -14,6 +14,9 @@ import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { workflowTool, writeWorkflow } from "../harness/workflows";
 
+// The harness calls tools through the composer and waits for each reply row, which folding a finished stage would hide.
+test.use({ foldWorkflowStages: false });
+
 test("workflow documents cross worktrees, open and save in the editor, survive reload, and clean up with the last session", async ({
   page,
   weavie,
@@ -76,7 +79,7 @@ test("workflow documents cross worktrees, open and save in the editor, survive r
     },
   });
   await page.locator('.session-chip[title^="feature-task —"]').click();
-  await expect(surface.locator(".pane-head .pane-run")).toHaveText("feature-task · implement");
+  await expect(surface.locator(".pane-head .pane-run")).toHaveText("implement");
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
     `Read and update ${documents}/monitoring.md`,
   );
@@ -97,7 +100,7 @@ test("workflow documents cross worktrees, open and save in the editor, survive r
   await runCommand(page, "Unload Session");
   await showParked(page);
   await page.locator('.session-chip.unloaded[title^="feature-task —"]').click();
-  await expect(surface.locator(".pane-head .pane-run")).toHaveText("feature-task · implement");
+  await expect(surface.locator(".pane-head .pane-run")).toHaveText("implement");
   await workflowTool(surface, "openFile", { filePath: monitoring, focus: true });
   await expect(page.locator(".view-lines")).toContainText("PR session implemented");
   const completed = await workflowTool(surface, "completeStage", {
@@ -117,7 +120,7 @@ test("workflow documents cross worktrees, open and save in the editor, survive r
   await page.locator('.session-chip[title^="feature-task —"]').click();
   await workflowTool(surface, "runCommand", {
     id: "weavie.session.delete",
-    args: { id: planSlot, force: true },
+    args: { id: planSlot, force: true, reason: "the plan session is done" },
   });
   await expect(page.locator('.session-chip[title^="feature-plan —"]')).toHaveCount(0);
   expect(await readFile(monitoring, "utf8")).toBe(saved(plan + update));

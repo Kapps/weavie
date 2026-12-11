@@ -1,4 +1,4 @@
-import { ChevronDown, Workflow } from "lucide-solid";
+import { ChevronDown } from "lucide-solid";
 import { createEffect, createSignal, type JSX, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { ControlMenu, type ControlMenuOption, controlMenuPlacement } from "../chrome/ControlMenu";
@@ -8,6 +8,7 @@ import { NewSessionControl } from "./NewSessionControl";
 /** A composer menu field with its current value, busy status, and problem line. */
 export function NewSessionPicker(props: {
   label: string;
+  icon: JSX.Element;
   value: string;
   /** The picked option's id, highlighted in the menu. */
   selected: string;
@@ -28,7 +29,7 @@ export function NewSessionPicker(props: {
 
   return (
     <div class="session-composer-field session-composer-workflow">
-      <NewSessionControl icon={<Workflow />}>
+      <NewSessionControl icon={props.icon}>
         <button
           type="button"
           class="session-composer-workflow-toggle ui-field"

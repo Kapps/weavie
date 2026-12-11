@@ -78,6 +78,9 @@ public sealed record WorkflowRun {
 	/// <summary>Whether the main conversation has been sent the prompt's images.</summary>
 	public bool PromptImagesSent { get; set; }
 
+	/// <summary>Every pass the run has made through a stage, group, list or task, in the order each started.</summary>
+	public IReadOnlyList<WorkflowVisit> Visits { get; set; } = [];
+
 	/// <summary>The stage the run is at: the open stage with work, or the stage whose decision is being made.</summary>
 	public required string Stage { get; init; }
 
@@ -185,14 +188,42 @@ public sealed record WorkflowKickoff {
 	/// <summary>Whether the turn carries the images of the run's prompt.</summary>
 	public bool CarriesPromptImages { get; init; }
 
+	/// <summary>What the turn is for.</summary>
+	public WorkflowKickoffPurpose Purpose { get; init; }
+
+	/// <summary>The visit the turn belongs to, or 0 for a turn that belongs to none (the summary, a notice).</summary>
+	public int Visit { get; init; }
+
+	/// <summary>The id of the run that owes the turn; empty until the run numbers it.</summary>
+	public string Run { get; set; } = "";
+
 	/// <summary>An ordinary prompt within the run's current stage.</summary>
 	public static WorkflowKickoff Prompt(string text) =>
 		new() { Id = 0, Conversation = null, Continues = false, Renews = null, Text = text, Command = "", Opens = "" };
 }
 
+/// <summary>What a turn the host owes the agent is for.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<WorkflowKickoffPurpose>))]
+public enum WorkflowKickoffPurpose {
+	/// <summary>Opens a stage's work, or continues it.</summary>
+	Stage,
+
+	/// <summary>Reopens a stage's work after an answer led back to it.</summary>
+	Revise,
+
+	/// <summary>Puts a decision to the user.</summary>
+	Question,
+
+	/// <summary>Asks for the closing summary of a finished run.</summary>
+	Summary,
+
+	/// <summary>Tells the agent the run finished or was cancelled.</summary>
+	Notice,
+}
+
 /// <summary>
-/// Control values a run keeps in effect on the session's conversation: the session's own values, to restore when the
-/// run no longer holds any, and the values the current stage holds over them. Keys are the provider's axis ids.
+/// Control values a run keeps in effect on the session's conversation: what the current stage holds over the session's
+/// own values, which the session keeps. Keys are the provider's axis ids.
 /// </summary>
 public sealed record WorkflowHold {
 	/// <summary>The name of the agent the values were held for.</summary>
@@ -200,9 +231,6 @@ public sealed record WorkflowHold {
 
 	/// <summary>The stage the values were held for; once the run moves on, they are that stage's until the next opens.</summary>
 	public required string Stage { get; init; }
-
-	/// <summary>The session's own value of every axis the run may change.</summary>
-	public required Dictionary<string, string> Own { get; init; }
 
 	/// <summary>The values the current stage holds: its agent's model and options, then any stage-only picks.</summary>
 	public required Dictionary<string, string> Held { get; init; }

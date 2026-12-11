@@ -5,7 +5,7 @@ import { expect } from "@playwright/test";
 import { CommandIds } from "../src/commands/types";
 import { test } from "./harness/network-fixtures";
 import { oversizedPng, PNG_B64 } from "./harness/pasted-image";
-import { MockHost, mockCommand, mockSession, NEW_SESSION_COMMAND } from "./mock-host";
+import { MockHost, mockBranches, mockCommand, mockSession, NEW_SESSION_COMMAND } from "./mock-host";
 
 const distDir = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 test.beforeAll(() => {
@@ -25,7 +25,9 @@ test("desktop image paste participates in preview and submit while text remains 
     let clipboardText = "";
     const branchPreviews: unknown[] = [];
     host.setSessions([mockSession("main", "main", "acp")]);
-    host.onHost("request", "git", "branches", (request) => host.respond(request, ["main"]));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(["main"])),
+    );
     host.onHost("request", "clipboard", "readImage", (request) =>
       host.respond(request, clipboardImage),
     );
@@ -138,7 +140,9 @@ test("desktop encoded clipboard images are resized before branch preview", async
   const host = await MockHost.start({ distDir });
   try {
     host.setSessions([mockSession("main", "main", "acp")]);
-    host.onHost("request", "git", "branches", (request) => host.respond(request, ["main"]));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(["main"])),
+    );
     const branchPreviews: Array<{ attachments: Array<{ mime: string; dataB64: string }> }> = [];
     host.onHost("request", "sessionCreation", "previewBranch", (request) => {
       branchPreviews.push(request.payload as (typeof branchPreviews)[number]);
@@ -195,7 +199,9 @@ test("a draft longer than the prompt box scrolls clear of the card's tag and the
   const host = await MockHost.start({ distDir });
   try {
     host.setSessions([mockSession("main", "main", "acp")]);
-    host.onHost("request", "git", "branches", (request) => host.respond(request, ["main"]));
+    host.onHost("request", "git", "branches", (request) =>
+      host.respond(request, mockBranches(["main"])),
+    );
     await page.setViewportSize({ width: 1200, height: 800 });
     await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
     await host.waitUntilConnected();

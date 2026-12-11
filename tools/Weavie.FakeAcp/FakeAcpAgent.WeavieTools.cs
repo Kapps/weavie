@@ -1,7 +1,11 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Weavie.Core.Commands;
+using Weavie.Core.Mcp;
 
 namespace Weavie.FakeAcp;
 
@@ -9,12 +13,28 @@ namespace Weavie.FakeAcp;
 // reports the tool's reply as a message: `<tool>: <reply>`, or `<tool> failed: <reply>`.
 internal sealed partial class FakeAcpAgent {
 	private const string WeavieToolPrefix = "mcp:";
+	private const string WorkflowAnswerPrefix = "answer-workflow:";
 	private (string Url, string Authorization)? _weavieMcp;
 
-	private async Task CallWeavieToolAsync(string call, CancellationToken ct) {
-		int colon = call.IndexOf(':', StringComparison.Ordinal);
-		string tool = call[..colon];
-		var (text, failed) = await PostWeavieToolAsync(tool, call[(colon + 1)..], ct).ConfigureAwait(false);
+	[GeneratedRegex(@"^\[Weavie workflow\] Run (?<run>\S+) .*?Weavie is asking the user question (?<question>[0-9]+):")]
+	private static partial Regex WorkflowAnswerAddress();
+
+	private async Task AnswerWorkflowAsync(JsonElement prompt, string answer, CancellationToken ct) {
+		var address = AssistantContext(prompt).OfType<string>()
+			.Select(block => WorkflowAnswerAddress().Match(block)).SingleOrDefault(match => match.Success);
+		if (address is null) {
+			Message("runCommand failed: This turn has no workflow question to answer.");
+			return;
+		}
+		var args = JsonNode.Parse(answer)!.AsObject();
+		args["run"] = address.Groups["run"].Value;
+		args["question"] = int.Parse(address.Groups["question"].Value, CultureInfo.InvariantCulture);
+		var command = new JsonObject { ["id"] = CoreCommands.WorkflowAnswer, ["args"] = args };
+		await CallWeavieToolAsync(McpServer.RunCommandTool, command.ToJsonString(), ct).ConfigureAwait(false);
+	}
+
+	private async Task CallWeavieToolAsync(string tool, string arguments, CancellationToken ct) {
+		var (text, failed) = await PostWeavieToolAsync(tool, arguments, ct).ConfigureAwait(false);
 		Message((failed ? $"{tool} failed: " : $"{tool}: ") + text);
 	}
 

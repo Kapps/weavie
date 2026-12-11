@@ -21,10 +21,20 @@ function anchored(items: VirtualItem[]) {
   return createReadingAnchor(
     () => virtualizer,
     (id) => items.find((item) => item.key === id),
+    (row) => Math.min(row.end - 30, items.at(-1)!.end - 60),
   );
 }
 
 describe("reading anchor", () => {
+  it("keeps a jumped row on its start line when older history makes the line reachable", () => {
+    const items = rows();
+    const anchor = anchored(items);
+    anchor.hold(items[1]!, 140, true);
+    expect(anchor.target()).toBe(140);
+    items.push({ index: 2, key: "oldest", start: 200, size: 100, end: 300, lane: 0 });
+    expect(anchor.target()).toBe(170);
+  });
+
   it("counts a row measured at exactly its estimate as measured", () => {
     const items = rows();
     const anchor = anchored(items);

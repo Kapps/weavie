@@ -17,7 +17,8 @@
 }
 
 /* A plan waiting for the reader marks the positions that would show it. */
-.review-order-switch .editor-review-segment.ready {
+.review-order-switch .editor-review-segment.ready,
+.review-concept-walkthrough.ready {
   color: var(--accent);
 }
 
@@ -135,7 +136,7 @@
 
 .review-chapter-concept {
   display: grid;
-  grid-template-columns: minmax(120px, 190px) 1fr auto auto;
+  grid-template-columns: minmax(0, min(25%, 190px)) minmax(0, 1fr) auto minmax(17ch, max-content);
   align-items: baseline;
   gap: 12px;
   padding-block: 2px;
@@ -147,4 +148,13 @@
 
 .review-chapter-concept-what {
   color: var(--dim);
+}
+
+.review-concept-walkthrough {
+  grid-column: 4;
+}
+
+.review-concept-failure {
+  grid-column: 2 / -1;
+  color: var(--bad);
 }

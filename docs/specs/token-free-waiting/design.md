@@ -199,7 +199,7 @@ Recreate, Restart Agent and Reload do not refuse for scripts.
 - **Wire.** Session feature `scripts`, message `list`: id, name, description, interval, time limit, state, last and
   next run, failure, revision. `AgentBackgroundItem` is untouched.
 - **Rows.** `AgentRosterRows.tsx` lists script rows after tasks: name, "every 2m" or "once", a Stop icon.
-  `agentSubagentsAvailable` is also true when a script is listed.
+  `agentBackgroundRosterAvailable` is also true when a script is listed.
 - **Tab.** Path `script:<id>`, drawn by `AgentScriptTab.tsx` beside `AgentTaskTab.tsx`: description, script text,
   last and next run, and per run its outcome, output, calls and wakes. It asks for `scripts/detail` again when the
   revision changes.
@@ -227,7 +227,7 @@ None has a default keybinding.
 | `Weavie.Scripts.Tests`, fake process, store and time | Ticks from run start; one overlap wake per run; time limit; exit code to Failed; dropped-byte count; kept runs; store round-trip; one catch-up run; `EndArmedFrom` |
 | Core `McpServer` and script tools | A script credential resolves; a script re-arms itself through the registry; a revoked one is refused; the call log; `wake` refused for a conversation; direct against token submit |
 | ACP | `ApplyDirect` between turns and mid-turn; refused when detached or a rewind is staged; Rewind keeps or drops the row |
-| Hosting | Wakes coalesce; held while Working; survive dispose and reload; status stays Idle with a script armed; unload refusal; `HistoryCut` wiring |
+| Hosting | Wakes coalesce; held while Working; survive dispose and reload; an armed script rests the session on Watching, which holds no drain; unload refusal; `HistoryCut` wiring |
 | CLI | Exit codes and stdout against a loopback `McpServer` |
 | e2e `script-live-block.spec.ts` | FakeAcp arms a script that runs `weavie call updateBlock`; the block changes with no turn; row, tab, Stop |
 | e2e `script-wake.spec.ts` | A failing script produces one headed wake turn; the row shows the error |

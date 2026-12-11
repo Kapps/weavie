@@ -10,7 +10,8 @@ or leave a new comment without leaving Weavie.
 >   `list-prs`/`open-pr` messages, the `OpenPrPrompt` picker, the `weavie.pr.open` command. The picker is
 >   **forge-side search** (debounced; empty query = recent open) so it scales past any default cap, and accepts a
 >   **direct `#N` or pasted URL** that opens by number — the host resolves the branch refs via `GetAsync` (works
->   for any PR, any state; a foreign-repo URL is refused).
+>   for any PR, any state). A URL of another repository opens in the workspace's repo with that origin and is
+>   refused when the workspace has none.
 > - **Phase 2 — the PR diff in the review surface.** Opening a PR lists the working tree against the merge-base
 >   with its fetched base branch and **replaces the session's review** with that listing
 >   ([review-state.md](review-state.md)), so the PR reviews through the **same Keep/Revert engine as a turn** (walk
@@ -107,7 +108,7 @@ into at most one pending lookup. Sync replays its cached snapshot immediately an
 starts a second lookup that can race the session's broadcast state.
 
 The monitor refreshes immediately when a session enters `Working` or `Waiting`, every 30 seconds while it stays
-there, and once more when it leaves. GitHub requests use the exact `owner:branch` filter across all PR states
+there, and once more when it leaves. `Watching`, an idle session with a live armed script, polls at the quiet rate. GitHub requests use the exact `owner:branch` filter across all PR states
 and send the cached ETag so unchanged responses return `304`. They use the provider's existing ambient
 credential discovery (environment, `gh`, or git's credential helper), so no separate Weavie sign-in is added.
 Open PRs win if a branch has multiple historical PRs, otherwise the newest merged or closed PR remains visible.

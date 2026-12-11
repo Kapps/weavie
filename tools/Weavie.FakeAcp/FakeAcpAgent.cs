@@ -18,7 +18,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 	private TaskCompletionSource<string>? _heldPrompt;
 	private string _mode = "default";
 	private string _permissionMode = "read-only";
-	private string _model = "alpha";
+	private string _model = CodexConfigModel() ?? "alpha";
 	private string _effort = "low";
 	private bool _fast;
 	private bool _cancelFails;
@@ -67,8 +67,8 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		method switch {
 			"initialize" => Initialize(parameters),
 			"authenticate" => await AuthenticateAsync(ct).ConfigureAwait(false),
-			"session/new" => _isolated
-				? OpenIsolated(parameters)
+			"session/new" => _isolated && AcpJson.RequiredArray(parameters, "mcpServers", "session open").GetArrayLength() == 0
+				? OpenIsolated()
 				: await OpenAsync(parameters, NewSessionId(), replay: false, ct).ConfigureAwait(false),
 			"session/load" => await OpenAsync(
 				parameters,
@@ -115,11 +115,15 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		_supportsPlanUpdates = parameters.TryGetProperty("clientCapabilities", out var capabilities)
 			&& capabilities.TryGetProperty("plan", out var plan)
 			&& plan.ValueKind == JsonValueKind.Object;
-		// Weavie's transient helpers (probes, consults, inference) offer no filesystem: they're isolated, not sessions.
+		// Weavie's transient clients offer no filesystem. One that offers no MCP servers either (a probe, a consult, an
+		// inference) is isolated; a headless conversation offers Weavie's and opens a session that later processes continue.
 		_isolated = capabilities.ValueKind == JsonValueKind.Object && !capabilities.TryGetProperty("fs", out _);
 		if (!_supportsPlanUpdates && !_isolated) {
 			throw new AcpAdapterException(-32600, "Fake ACP requires plan document support.", null);
 		}
+		// Claude's adapter advertises background subagents and answers work that ends after its prompt unprompted; Codex's does not.
+		var meta = ReportsBack ? Air("capabilities", new JsonArray("backgroundSubagents")) : [];
+		meta["steering"] = new JsonObject { ["supported"] = _fakeMode != "no-steering" };
 		var response = new JsonObject {
 			["protocolVersion"] = 1,
 			["agentInfo"] = new JsonObject { ["name"] = "weavie-fake-acp", ["version"] = "1" },
@@ -137,7 +141,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 						["name"] = "Fake login",
 					})
 				: [],
-			["_meta"] = new JsonObject { ["steering"] = new JsonObject { ["supported"] = _fakeMode != "no-steering" } },
+			["_meta"] = meta,
 		};
 		if (_fakeMode != "minimal-capabilities") response["agentCapabilities"] = new JsonObject {
 			["loadSession"] = _fakeMode != "resume-only",
@@ -155,11 +159,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		return response;
 	}
 
-	// An isolated helper session must be offered no MCP servers at all.
-	private JsonObject OpenIsolated(JsonElement parameters) {
-		if (AcpJson.RequiredArray(parameters, "mcpServers", "session open").GetArrayLength() != 0) {
-			throw AcpAdapterException.InvalidParams("An isolated session must not be offered MCP servers.");
-		}
+	private JsonObject OpenIsolated() {
 		_sessionId = "fake-isolated-session";
 		var response = Setup();
 		response["sessionId"] = _sessionId;
@@ -194,6 +194,8 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		if (_fakeMode == "minimal-capabilities") RequireStdioMcp(parameters);
 		else _weavieMcp = RequireMcp(parameters);
 		_sessionId = sessionId;
+		// Which process last opened the session, for a test to watch; session ids repeat across worktrees, so it claims nothing.
+		File.WriteAllText(StatePath(sessionId + ".pid"), Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
 		if (replay) {
 			File.AppendAllText(
 				StatePath("loads.log"),
@@ -440,6 +442,20 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 			text = File.ReadAllText(staged);
 			File.Delete(staged);
 		}
+		var rule = TakePromptRule(text);
+		if (rule?["update"] is JsonObject update) Update(update.DeepClone().AsObject());
+		var result = await AnswerPromptAsync(prompt, rule?["with"]?.GetValue<string>() ?? text, ct).ConfigureAwait(false);
+		if (rule?["usage"] is { } usage) result["usage"] = usage.DeepClone();
+		return result;
+	}
+
+	private async Task<JsonNode> AnswerPromptAsync(JsonElement prompt, string text, CancellationToken ct) {
+		// "hold-then:<prompt>" waits for the test's release-hold, then answers <prompt>, so a test can act while it waits.
+		if (text.StartsWith("hold-then:", StringComparison.Ordinal)) {
+			string release = Path.Combine(Environment.CurrentDirectory, "release-hold");
+			while (!File.Exists(release)) await Task.Delay(10, ct).ConfigureAwait(false);
+			text = text["hold-then:".Length..];
+		}
 		foreach (string? context in AssistantContext(prompt)) {
 			File.AppendAllText(StatePath("assistant-context.log"), $"{_sessionId}:{context}{Environment.NewLine}");
 		}
@@ -521,6 +537,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		} else if (text == "malformed-update") {
 			Connection().Notify("session/update", new JsonObject { ["sessionId"] = _sessionId });
 		} else if (text == "plan-document") PlanDocument("live-plan", "# Implementation plan");
+		else if (text.StartsWith("plan-document:", StringComparison.Ordinal)) PlanDocument("live-plan", text["plan-document:".Length..]);
 		else if (text == "full-plan") PlanDocument("live-plan", FullPlanMarkdown);
 		else if (text == "full-plan-revision") PlanDocument("live-plan", FullPlanMarkdown + "\n\n## Final revision\n\nPreserve the complete revised document.");
 		else if (text == "exit-plan-mode") await ExitPlanModeAsync(ct).ConfigureAwait(false);
@@ -586,7 +603,11 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		} else if (text == "image") Message("image=" + prompt.EnumerateArray().Any(
 			  block => AcpJson.OptionalString(block, "type") == "image"));
 		else if (text.StartsWith(WeavieToolPrefix, StringComparison.Ordinal)) {
-			await CallWeavieToolAsync(text[WeavieToolPrefix.Length..], ct).ConfigureAwait(false);
+			string call = text[WeavieToolPrefix.Length..];
+			int colon = call.IndexOf(':', StringComparison.Ordinal);
+			await CallWeavieToolAsync(call[..colon], call[(colon + 1)..], ct).ConfigureAwait(false);
+		} else if (text.StartsWith(WorkflowAnswerPrefix, StringComparison.Ordinal)) {
+			await AnswerWorkflowAsync(prompt, text[WorkflowAnswerPrefix.Length..], ct).ConfigureAwait(false);
 		} else if (text == "crash") Environment.Exit(19);
 		else {
 			File.AppendAllText(TranscriptPath(_sessionId!), JsonSerializer.Serialize(prompt) + Environment.NewLine);
@@ -1236,6 +1257,13 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		return Setup();
 	}
 
+	// codex-acp starts its sessions on the model its CODEX_CONFIG names.
+	private static string? CodexConfigModel() {
+		if (Environment.GetEnvironmentVariable("CODEX_CONFIG") is not { } config) return null;
+		using var document = JsonDocument.Parse(config);
+		return document.RootElement.TryGetProperty("model", out var model) ? model.GetString() : null;
+	}
+
 	private async Task<JsonObject> SetConfigAsync(JsonElement parameters, CancellationToken ct) {
 		RequireSession(parameters);
 		string id = AcpJson.RequiredString(parameters, "configId", "session/set_config_option");
@@ -1499,6 +1527,25 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 	}
 
 	// The user's text: assistant-audience blocks are Weavie's context for the model, not the prompt.
+	// Each respond-when entry can script its matching prompt, send an update, and attach a provider usage receipt.
+	private static readonly Lock RespondWhenGate = new();
+
+	private static JsonNode? TakePromptRule(string text) {
+		string rules = Path.Combine(Environment.CurrentDirectory, "respond-when");
+		lock (RespondWhenGate) {
+			if (!File.Exists(rules)) return null;
+			var entries = JsonNode.Parse(File.ReadAllText(rules))!.AsArray();
+			for (int i = 0; i < entries.Count; i++) {
+				if (!text.Contains(entries[i]!["contains"]!.GetValue<string>(), StringComparison.Ordinal)) continue;
+				var entry = entries[i]!;
+				entries.RemoveAt(i);
+				File.WriteAllText(rules, entries.ToJsonString());
+				return entry;
+			}
+			return null;
+		}
+	}
+
 	private static string PromptText(JsonElement prompt) =>
 		string.Concat(TextBlocks(prompt, assistant: false).Where(text => !IsPreferences(text)));
 

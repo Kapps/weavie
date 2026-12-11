@@ -392,23 +392,19 @@ export function TerminalView(props: {
     // Queue the reset with xterm's writes so older, unparsed output cannot repaint over a snapshot.
     // CAN abandons a partial control sequence before RIS resets the screen, scrollback and modes.
     const resetBytes = new Uint8Array([0x18, 0x1b, 0x63]);
-    const writeReplay = (prefix: Uint8Array | string, dataB64: string): void => {
-      term.write(prefix, () => {
+    const writeData = ({ dataB64 }: { dataB64: string }): void =>
+      term.write(base64ToBytes(dataB64));
+    const offOutput = messages.on("output", writeData);
+    // A mode restore contains only latched settings and the title, so it needs no replay boundary.
+    const offModes = messages.on("modes", writeData);
+    const offSnapshot = messages.on<{ dataB64: string }>("snapshot", ({ dataB64 }) => {
+      term.write(resetBytes, () => {
         parsingReplay = true;
       });
       term.write(base64ToBytes(dataB64), () => {
         parsingReplay = false;
       });
-    };
-    const offOutput = messages.on<{ dataB64: string }>("output", ({ dataB64 }) =>
-      term.write(base64ToBytes(dataB64)),
-    );
-    const offSnapshot = messages.on<{ dataB64: string }>("snapshot", ({ dataB64 }) =>
-      writeReplay(resetBytes, dataB64),
-    );
-    const offModes = messages.on<{ dataB64: string }>("modes", ({ dataB64 }) =>
-      writeReplay("", dataB64),
-    );
+    });
     const offExit = messages.on<{ code: number }>("exit", ({ code }) => {
       term.write(`\r\n\x1b[90m[process exited: ${code}]\x1b[0m\r\n`);
     });

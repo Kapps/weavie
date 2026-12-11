@@ -19,6 +19,7 @@ function railSession(over: Partial<RailSession>): RailSession {
     title: "x",
     activity: null,
     run: null,
+    runProgress: null,
     workflowProblem: "",
     lastActiveAt: null,
     unseen: false,

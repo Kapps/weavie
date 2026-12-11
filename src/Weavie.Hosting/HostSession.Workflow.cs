@@ -29,7 +29,7 @@ public sealed partial class HostSession {
 
 	private IdleTurnDelivery<OwedWorkflowTurn> CreateWorkflowTurns() => new(
 		Status,
-		new HashSet<SessionStatus> { SessionStatus.Idle, SessionStatus.Waiting },
+		new HashSet<SessionStatus> { SessionStatus.Idle, SessionStatus.Waiting, SessionStatus.Watching },
 		SendWorkflowTurn,
 		FailWorkflowTurn);
 
@@ -39,7 +39,7 @@ public sealed partial class HostSession {
 			WorkflowCatalog,
 			workflow.RoleResolver(provider),
 			new WorkflowRunStore(fileSystem, Core.WeaviePaths.WorkspaceWorkflowRunFile(WorkspaceId.ForPath(workspaceRoot))),
-			workflow.Decider(workspaceRoot),
+			new SessionDecider(ModelUsage, workflow.Decider(workspaceRoot)),
 			new WorkflowFileReader(fileSystem),
 			new WorkflowPort(this),
 			WeavieWorkflows.Environment(settings, workspaceRoot, runId => InheritedWorkflowDocuments ?? workflow.DocumentsDirectory(runId)));
@@ -166,6 +166,7 @@ public sealed partial class HostSession {
 			Workflow.Dispose();
 			_workflowTurns.Dispose();
 			_workflowRelease.Dispose();
+			UnwireAgentRoles();
 		}
 	}
 
@@ -182,7 +183,15 @@ public sealed partial class HostSession {
 		public void Notify(string message) => session.Notify("warn", message);
 
 		public string? Refusal(WorkflowLaunch launch) => WorkflowAgentControls.Refusal(
-			launch.Definition, launch.Roles, session.Agent.Provider, session.Agent.Controls?.ControlState is { Ready: true } state ? state.Axes : null);
+			launch.Definition, launch.Roles, session.Agent.Provider, session.Agent.Controls?.ControlState is { Ready: true } state ? state.Axes : null,
+			session._consultation);
+	}
+
+	private sealed class SessionDecider(Core.Usage.IModelAccount account, IWorkflowDecider inner) : IWorkflowDecider {
+		public async Task<WorkflowDecisionResult> DecideAsync(WorkflowDecisionRequest request, CancellationToken ct) {
+			using var scope = new Core.Usage.ModelDispatch(account, new(request.Origin.Run, request.Origin.Visit), "Workflow decision").Enter();
+			return await inner.DecideAsync(request, ct).ConfigureAwait(false);
+		}
 	}
 
 	private sealed class WorkflowTurnContext(HostSession session) : IAgentTurnContext {

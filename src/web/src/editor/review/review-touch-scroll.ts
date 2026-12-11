@@ -1,4 +1,4 @@
-import { SWIPE_INTENT_DISTANCE } from "../../mobile/mobile-back-swipe";
+import { SWIPE_INTENT_DISTANCE } from "../../mobile/sideways-drag";
 
 // Fling decay per millisecond, and the speed (px/ms) below which a fling stops.
 const FRICTION = 0.997;

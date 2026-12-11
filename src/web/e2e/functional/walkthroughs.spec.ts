@@ -418,6 +418,10 @@ test.describe("a file changes while its walkthrough source is loading", () => {
   });
 });
 
+// Flaked 2026-12-03 01:14 UTC, https://github.com/Kapps/weavie/actions/runs/47008322272: Stop landed while the side
+// conversation was still opening, which failed it with no Reply. Stop before opening now stops the unsent prompt.
+// Flaked again 2026-12-09 06:59 UTC, https://github.com/Kapps/weavie/actions/runs/48246517232: same "Side conversation
+// interrupted" failure on main while that fix sat unmerged behind a conflict; merged main into it to land it.
 test("a BTW card's Stop ends its turn and leaves the main conversation alone", async ({ page }) => {
   const surface = await createAcpSession(page, "walkthrough-stop-btw");
   await submitAcpDraft(surface, "/btw hold");

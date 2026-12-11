@@ -108,7 +108,6 @@ internal sealed partial class AcpConversation {
 		lock (_turnTransitionGate) {
 			if (!Live) return;
 			lock (_gate) _ready = true;
-			if (SettleInterruptedSideOpening()) return;
 			if (!_endpoint.Value.ReportHealthy()) {
 				throw new AcpProtocolException("The initialized ACP generation is no longer current.");
 			}

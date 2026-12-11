@@ -252,11 +252,12 @@ button.editor-review-action:not(:disabled):hover {
   background: transparent;
 }
 
-/* Icon-only halves inside the switch's 1px frame, so the whole switch is one control tall. */
+/* Icon-only halves inside the switch's 1px frame, so the whole switch is one control tall. Borderless, so the
+   padding takes the 1px a button's border would, keeping its line level with the controls beside it. */
 .editor-review-segment {
   --icon-size: var(--icon-size-sm);
   --control-h: calc(var(--control-height) - 2px);
-  padding-inline: 6px;
+  padding: calc((var(--control-h) - var(--control-line)) / 2) 6px;
   border: 0;
   border-radius: 0;
   color: var(--dim);

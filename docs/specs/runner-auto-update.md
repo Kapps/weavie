@@ -131,6 +131,9 @@ across the swap.
 1. **Poll** (only when `--auto-update` is on): a release build number above the staged one →
    download, verify digest, and compare `manifest.json`'s `spawnContract` with the runner's exact
    generation. Only an exact match is staged or applied; every mismatch is rejected. See *Version skew*.
+   Polling continues while an update waits to drain: a newer build staged meanwhile is the one the restart
+   spawns. Staging never runs between a restart and its confirmation, so a confirmation always checks the
+   build its restart spawned; a build staged after one starts its own update.
 2. **Announce**: the runner tells the worker an update is staged; the worker pushes an
    *update-pending* state to connected clients.
 3. **Drain**: the runner requests drain on a token-gated worker control endpoint. The worker owns

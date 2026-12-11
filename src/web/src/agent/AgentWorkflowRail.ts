@@ -83,7 +83,16 @@ function decorate(
   const key = JSON.stringify(fields);
   const copies = decorated.get(entry) ?? new Map<string, AgentTranscriptEntry>();
   decorated.set(entry, copies);
-  const copy = copies.get(key) ?? { ...entry, ...fields };
+  // Copies accessors, never their values, so a card's live state stays live in its decorated copy.
+  const copy =
+    copies.get(key) ??
+    (Object.defineProperties(
+      {},
+      {
+        ...Object.getOwnPropertyDescriptors(entry),
+        ...Object.getOwnPropertyDescriptors(fields),
+      },
+    ) as AgentTranscriptEntry);
   copies.set(key, copy);
   return copy;
 }

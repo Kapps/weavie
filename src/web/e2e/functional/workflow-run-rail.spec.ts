@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
+import { createAcpSession, expectHeaderOnlyCard, submitAcpDraft } from "../harness/acp-session";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { answerWorkflow, workflowTool, writeWorkflowSource } from "../harness/workflows";
@@ -537,4 +537,33 @@ test.describe("a reader scrolled up", () => {
       surface.locator(".agent-virtual-row", { hasText: "completeStage: Complete." }),
     ).toHaveCount(0);
   });
+});
+
+test("a BTW card asked in a live stage stops working, takes replies and collapses", async ({
+  page,
+  weavie,
+}) => {
+  const surface = await createAcpSession(page, "workflow-btw");
+  await writeWorkflowSource(sessionWorktrees(weavie.workspace)[0]!, "rail", RAIL);
+  await workflowTool(surface, "runCommand", {
+    id: "weavie.workflow.run",
+    args: { workflow: "rail", inputs: {} },
+  });
+  await expect(stageOf(page, surface, "change")).toHaveAttribute("data-rail-state", "live");
+  await expect(surface.getByText("echo: Change it")).toBeVisible();
+
+  await submitAcpDraft(surface, "/btw hold");
+  const aside = surface.locator(".agent-aside");
+  await expect(aside.getByText("thinking", { exact: true })).toBeVisible();
+  await aside.getByRole("button", { name: "Stop" }).click();
+  await expect(aside.getByRole("button", { name: "Stop" })).toHaveCount(0);
+  await expect(aside.getByText("thinking", { exact: true })).toHaveCount(0);
+
+  await aside.getByRole("button", { name: "Reply", exact: true }).click();
+  const reply = aside.getByRole("textbox", { name: "Reply to BTW" });
+  await reply.fill("side detail");
+  await reply.press("Enter");
+  await expect(aside).toContainText("echo: side detail");
+  await aside.getByRole("button", { name: "Collapse BTW", exact: true }).click();
+  await expectHeaderOnlyCard(aside);
 });

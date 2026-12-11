@@ -74,6 +74,35 @@ public sealed class WorkflowEvidenceWarningTests {
 	public void ValuesUrlsAndOrdinaryCriteriaDoNotLookLikeLocalPaths(string question) =>
 		Assert.DoesNotContain(Read(question).Diagnostics, d => d.Message.Contains("path-like", StringComparison.Ordinal));
 
+	private static IEnumerable<WorkflowDiagnostic> PollingWarnings(string prompt) =>
+		WorkflowReader.Read(Flow.Replace("Write the evidence.", prompt, StringComparison.Ordinal), "evidence")
+			.Diagnostics.Where(d => d.Message.Contains("armScript", StringComparison.Ordinal));
+
+	[Theory]
+	[InlineData("Follow the deployment, checking every 3 minutes.")]
+	[InlineData("Check the job list every 30 seconds until it finishes.")]
+	[InlineData("Check again every few hours.")]
+	[InlineData("Schedule a wakeup to look at CI.")]
+	[InlineData("Schedule your own wake-ups until it lands.")]
+	[InlineData("Use ScheduleWakeup between checks.")]
+	[InlineData("Run /loop on the deploy status.")]
+	public void APromptThatChecksOnATimerIsFlaggedAtTheRunPrompt(string prompt) {
+		var warning = Assert.Single(PollingWarnings(prompt));
+		Assert.True(warning.IsWarning);
+		Assert.Equal("stages[0].run.prompt", warning.Path);
+		Assert.Contains("listLibraryScripts", warning.Message, StringComparison.Ordinal);
+	}
+
+	[Theory]
+	[InlineData("Write the evidence.")]
+	[InlineData("Check every file you changed.")]
+	[InlineData("Arm a script that wakes you when the deployment finishes.")]
+	[InlineData("Arm a script that checks CI every 2 minutes and wakes you on failure.")]
+	[InlineData("Don't schedule wakeups; arm a script instead.")]
+	[InlineData("Review every second commit and every minute detail.")]
+	[InlineData("Read src/loop.ts first.")]
+	public void APromptWithoutTimerChecksIsNotFlagged(string prompt) => Assert.Empty(PollingWarnings(prompt));
+
 	[Fact]
 	public void EachCurrentFileOutputMustBeReferencedButOtherOutputsAndQuestionsAreExcluded() {
 		Assert.Empty(Read("Review {{draft.document}} {{draft.video}}?").Diagnostics);

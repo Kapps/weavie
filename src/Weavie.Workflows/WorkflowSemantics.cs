@@ -111,6 +111,7 @@ internal static class WorkflowSemantics {
 		}
 
 		CheckReferences(definition, stage, stage.Run?.Prompt, Field.Run, $"{path}.run.prompt", check);
+		WorkflowEvidenceWarnings.CheckPolling(stage.Run?.Prompt, $"{path}.run.prompt", check);
 		CheckReferences(definition, stage, stage.Run?.Args, Field.Run, $"{path}.run.args", check);
 	}
 

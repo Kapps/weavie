@@ -11,7 +11,7 @@ internal static partial class WorkflowEvidenceWarnings {
 		}
 
 		// Placeholders preserve composed paths without interpreting runtime values or reparsing templates.
-		string text = question.Ask.Render(_ => new WorkflowValue { Text = "reference" });
+		string text = Text(question.Ask);
 		if (Tokens().Matches(text).Any(match => match.Groups["local"].Success && LooksLikePath(match.Value))) {
 			check.Warn(path, "path-like text in this question does not supply file contents; use a complete reference to a files "
 				+ "input or output when its contents are needed. Literal paths and suffixes on references are not read");
@@ -39,11 +39,29 @@ internal static partial class WorkflowEvidenceWarnings {
 		}
 	}
 
+	public static void CheckPolling(WorkflowTemplate? prompt, string path, WorkflowCheck check) {
+		if (prompt is null) return;
+		string text = Text(prompt);
+		if (!Polling().IsMatch(text) || ArmsScript().IsMatch(text)) return;
+		check.Warn(path, "this prompt asks the agent to check on a timer, which costs a model turn per check; when most checks will "
+			+ "find nothing, ask it to arm a script (armScript, or a script library entry from listLibraryScripts) that wakes it "
+			+ "only when something changes");
+	}
+
+	private static string Text(WorkflowTemplate template) => template.Render(_ => new WorkflowValue { Text = "reference" });
+
 	private static bool LooksLikePath(string text) =>
 		(text.IndexOfAny(['/', '\\']) >= 0 && text.Any(char.IsLetter)) || FileName().IsMatch(text);
 
 	[GeneratedRegex("""https?://[^\s<>"'`]+|(?<local>[^\s<>\[\]{}()"'`]+)""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
 	private static partial Regex Tokens();
+
+	[GeneratedRegex(@"\bevery\s+(\d+|few|a\s+few|couple\s+of|several)\s+(sec(ond)?s?|min(ute)?s?|hours?)\b|\bschedul\w*\s+(\w+\s+){0,2}wake-?\s?ups?\b|\bScheduleWakeup\b|(?<!\S)/loop\b",
+		RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+	private static partial Regex Polling();
+
+	[GeneratedRegex(@"\barm(s|ed|ing)?\s+(an?\s+|the\s+)?(\w+\s+)?scripts?\b|\barmScript\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+	private static partial Regex ArmsScript();
 
 	[GeneratedRegex(@"(^|[\p{L}\p{N}_-])\.[\p{L}][\p{L}\p{N}_-]*")]
 	private static partial Regex FileName();

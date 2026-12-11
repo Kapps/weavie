@@ -254,3 +254,36 @@ test("a finding's table fills more of a tall pane, and a large wheel notch passe
   expect(await body.evaluate((element) => element.clientHeight)).toBeGreaterThan(270);
   await expectNotchesPassNoRow(page, body);
 });
+
+test("stepping to a finding with a wrapped table draws its final height in the first frame", async ({
+  page,
+  openPanes,
+}) => {
+  const pane = await openPanes({ step: [] });
+  pin(pane, "points", { points: [{ head: "Head", text: "Text" }] });
+  pin(pane, "evidence", { table: { replacementCount: 0, firstRowId: 0, ...wrappedTable(6) } });
+  const card = pane.body.locator(".agent-finding");
+  await expect(card.locator(".agent-finding-dot")).toHaveCount(2);
+  await expect(card.locator(".agent-finding-id")).toHaveText("points");
+  await frames(page, 2);
+  // Each frame's card height, read after its layout and observers, just before it paints.
+  const heights = await card.evaluate(
+    (element) =>
+      new Promise<number[]>((resolve) => {
+        const seen: number[] = [];
+        const sample = () => {
+          const observer = new ResizeObserver(() => {
+            observer.disconnect();
+            seen.push(element.getBoundingClientRect().height);
+            if (seen.length < 4) requestAnimationFrame(sample);
+            else resolve(seen);
+          });
+          observer.observe(document.documentElement);
+        };
+        element.querySelector<HTMLButtonElement>('[aria-label="Next Finding"]')!.click();
+        requestAnimationFrame(sample);
+      }),
+  );
+  await expect(card.locator(".agent-finding-id")).toHaveText("evidence");
+  expect(new Set(heights).size, `card heights per frame: ${heights}`).toBe(1);
+});

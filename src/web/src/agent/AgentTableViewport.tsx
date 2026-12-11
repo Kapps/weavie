@@ -47,6 +47,8 @@ export function AgentTableViewport(props: {
       return cover();
     },
     estimateSize: () => 30,
+    // Rows enough to fill any table on its first frame, before its viewport is observed.
+    initialRect: { width: 0, height: window.innerHeight },
     getScrollElement: () => scroller,
     observeElementRect: (instance, notify) => {
       const viewport = instance.scrollElement;
@@ -101,6 +103,12 @@ export function AgentTableViewport(props: {
     // Appends keep the measured frame and can raise its single-line minimum.
     return `clamp(${measured}px, calc(var(--agent-table-header-height) + ${props.table.rows.length} * var(--agent-table-single-line)), var(--agent-table-viewport))`;
   };
+  const spacers = () => {
+    const items = virtualizer.getVirtualItems();
+    const margin = headerHeight();
+    const top = (items[0]?.start ?? margin) - margin;
+    return { top, bottom: virtualizer.getTotalSize() - ((items.at(-1)?.end ?? margin) - margin) };
+  };
   return (
     <div
       class="agent-table-body"
@@ -116,7 +124,11 @@ export function AgentTableViewport(props: {
       }}
     >
       {header}
-      <div class="agent-table-rows" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+      {/* Rows lie in flow between spacers, so the first layout gives them their real heights. */}
+      <div
+        class="agent-table-rows"
+        style={{ "padding-top": `${spacers().top}px`, "padding-bottom": `${spacers().bottom}px` }}
+      >
         <For each={virtualizer.getVirtualItems()}>
           {(item) => (
             <div
@@ -125,7 +137,6 @@ export function AgentTableViewport(props: {
               ref={(element) =>
                 queueMicrotask(() => element.isConnected && virtualizer.measureElement(element))
               }
-              style={{ transform: `translateY(${item.start - headerHeight()}px)` }}
             >
               {props.children(item.index)}
             </div>

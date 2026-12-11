@@ -48,6 +48,8 @@
 
 .agent-table-body {
   container-type: inline-size;
+  /* The virtualizer keeps the reader's row when a row above it resizes. */
+  overflow-anchor: none;
   min-height: var(--agent-table-unfiltered-height, 0px);
 }
 
@@ -145,13 +147,7 @@
 }
 
 .agent-table-rows {
-  position: relative;
   min-width: var(--agent-table-min-width);
-}
-
-.agent-table-item {
-  position: absolute;
-  inset: 0 0 auto;
 }
 
 .agent-table-row {

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { Locator } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { expectRevealed, runCommand } from "../harness/actions";
 import { heardWords } from "../harness/agent-pane";
@@ -134,22 +135,34 @@ test("finding controls share the label row and stay in place when the title wrap
   const toolbar = card.locator(
     ".agent-finding-labels, .agent-finding-dot, .agent-card-head button svg",
   );
-  const positions = () =>
-    toolbar.evaluateAll((items) =>
+  // Flaked 2026-12-05 06:50 UTC, https://github.com/Kapps/weavie/actions/runs/47490176111/job/145583118175:
+  // viewport positions taken mid-turn moved 29px when the turn ended; measure from the card, once settled.
+  const box = (locator: Locator) =>
+    locator.evaluateAll((items) =>
       items.map((item) => {
+        const card = item.closest(".agent-finding")!.getBoundingClientRect();
         const { x, y, width, height } = item.getBoundingClientRect();
-        return { x: x + width / 2, y: y + height / 2, bottom: y + height };
+        return {
+          x: x - card.x + width / 2,
+          y: y - card.y + height / 2,
+          bottom: y - card.y + height,
+        };
       }),
     );
+  const positions = () => box(toolbar);
 
+  await expect(surface.getByRole("button", { name: "Run", exact: true })).toBeVisible();
   await expect(title).toHaveText(short.title);
   await expect(toolbar).toHaveCount(7); // Label row, two dots, and four action icons
   const before = await positions();
   const [label, ...controls] = before;
   for (const control of controls) expect(Math.abs(control.y - label!.y)).toBeLessThanOrEqual(1);
   const shortBox = (await title.boundingBox())!;
-  expect(shortBox.y).toBeGreaterThanOrEqual(Math.max(...before.map((item) => item.bottom)));
-  expect(shortBox.x + shortBox.width).toBeGreaterThan(controls.at(-1)!.x);
+  const [shortTitle] = await box(title);
+  expect(shortTitle!.y - shortBox.height / 2).toBeGreaterThanOrEqual(
+    Math.max(...before.map((item) => item.bottom)),
+  );
+  expect(shortTitle!.x + shortBox.width / 2).toBeGreaterThan(controls.at(-1)!.x);
 
   await next.click();
   await expect(title).toHaveText(long.title);

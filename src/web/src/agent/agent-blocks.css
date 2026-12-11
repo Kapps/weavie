@@ -13,6 +13,11 @@
   border-left: 0;
 }
 
+/* A block's head is its title, in the transcript's type. */
+.agent-entry-block > .agent-entry-head {
+  font: var(--font-content);
+}
+
 .agent-block-title {
   flex: 1 1 auto;
   min-width: 0;

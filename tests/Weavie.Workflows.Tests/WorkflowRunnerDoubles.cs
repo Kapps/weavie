@@ -16,7 +16,15 @@ internal sealed class RunnerPort : IWorkflowRunPort {
 
 	public string? Refuses { get; set; }
 
-	public string? Refusal(WorkflowLaunch launch) => Refuses;
+	public TaskCompletionSource? RefusalStarted { get; set; }
+
+	public TaskCompletionSource? Release { get; set; }
+
+	public string? Refusal(WorkflowLaunch launch) {
+		RefusalStarted?.TrySetResult();
+		Release?.Task.Wait(TimeSpan.FromSeconds(10));
+		return Refuses;
+	}
 }
 
 internal sealed class MemoryRunStore : IWorkflowRunStore {
@@ -28,8 +36,10 @@ internal sealed class MemoryRunStore : IWorkflowRunStore {
 
 	public bool FailWrites { get; set; }
 
+	public Func<WorkflowRun?, bool> FailWhen { get; set; } = _ => false;
+
 	public void Save(WorkflowRun? run) {
-		if (FailWrites) throw new WorkflowException("storage unavailable");
+		if (FailWrites || FailWhen(run)) throw new WorkflowException("storage unavailable");
 		Text = WorkflowRunDocument.Write(run);
 	}
 }

@@ -12,34 +12,32 @@ public sealed class AcpPromptAccountingTests {
 	public async Task CostsNeedAFreshReadingAndContinuousCurrencyAndOwnership() {
 		var prompt = new AcpPrompt();
 		var endpoint = new Endpoint(prompt);
-		var first = new ModelSource("provider", "model", "same", true);
-		Task<AcpPromptResult> Send(ModelSource source, string cost) {
+		var source = new ModelSource("provider", "model");
+		Task<AcpPromptResult> Send(bool fresh, string cost) {
 			endpoint.Update = cost;
-			return prompt.SendAsync(endpoint, [], ModelDispatch.Workspace, source, CancellationToken.None);
+			return prompt.SendAsync(endpoint, [], ModelDispatch.Workspace, source, fresh, CancellationToken.None);
 		}
-		var reused = first with { Attributable = false };
-		Assert.Equal(new ConnectorCost(0.12m, "USD"), (await Send(first, """{"cost":{"amount":0.12,"currency":"USD"}}""")).Report.Cost);
-		Assert.Equal(new ConnectorCost(0.05m, "USD"), (await Send(reused, """{"cost":{"amount":0.17,"currency":"USD"}}""")).Report.Cost);
-		Assert.Null((await Send(reused, "{}")).Report.Cost);
-		Assert.Null((await Send(reused, """{"cost":{"amount":0.28,"currency":"USD"}}""")).Report.Cost);
-		Assert.Null((await Send(reused, """{"cost":{"amount":0.5,"currency":"credits"}}""")).Report.Cost);
-		Assert.Null((await Send(reused, """{"cost":{"amount":0.0,"currency":"credits"}}""")).Report.Cost);
-		Assert.Equal(new ConnectorCost(0m, "credits"), (await Send(reused, """{"cost":{"amount":0.0,"currency":"credits"}}""")).Report.Cost);
+		Assert.Equal(new ConnectorCost(0.12m, "USD"), (await Send(true, """{"cost":{"amount":0.12,"currency":"USD"}}""")).Report.Cost);
+		Assert.Equal(new ConnectorCost(0.05m, "USD"), (await Send(false, """{"cost":{"amount":0.17,"currency":"USD"}}""")).Report.Cost);
+		Assert.Null((await Send(false, "{}")).Report.Cost);
+		Assert.Null((await Send(false, """{"cost":{"amount":0.28,"currency":"USD"}}""")).Report.Cost);
+		Assert.Null((await Send(false, """{"cost":{"amount":0.5,"currency":"credits"}}""")).Report.Cost);
+		Assert.Null((await Send(false, """{"cost":{"amount":0.0,"currency":"credits"}}""")).Report.Cost);
+		Assert.Equal(new ConnectorCost(0m, "credits"), (await Send(false, """{"cost":{"amount":0.0,"currency":"credits"}}""")).Report.Cost);
 	}
 
 	[Fact]
 	public async Task ConcurrentBackgroundWorkBreaksThePriceBaseline() {
 		var prompt = new AcpPrompt();
 		var endpoint = new Endpoint(prompt) { Update = """{"cost":{"amount":20,"currency":"credits"}}""" };
-		var source = new ModelSource("agent", null, "", true);
+		var source = new ModelSource("agent", null);
 		using var child = JsonDocument.Parse("""{"subagentSessionId":"helper"}""");
 		prompt.ObserveBackground("subagent_spawned", child.RootElement);
-		Assert.Null((await prompt.SendAsync(endpoint, [], ModelDispatch.Workspace, source, CancellationToken.None)).Report.Cost);
+		Assert.Null((await prompt.SendAsync(endpoint, [], ModelDispatch.Workspace, source, true, CancellationToken.None)).Report.Cost);
 		prompt.ObserveBackground("subagent_state_update", child.RootElement);
-		var reused = source with { Attributable = false };
-		Assert.Null((await prompt.SendAsync(endpoint, [], ModelDispatch.Workspace, reused, CancellationToken.None)).Report.Cost);
+		Assert.Null((await prompt.SendAsync(endpoint, [], ModelDispatch.Workspace, source, false, CancellationToken.None)).Report.Cost);
 		endpoint.Update = """{"cost":{"amount":22,"currency":"credits"}}""";
-		Assert.Equal(new ConnectorCost(2m, "credits"), (await prompt.SendAsync(endpoint, [], ModelDispatch.Workspace, reused, CancellationToken.None)).Report.Cost);
+		Assert.Equal(new ConnectorCost(2m, "credits"), (await prompt.SendAsync(endpoint, [], ModelDispatch.Workspace, source, false, CancellationToken.None)).Report.Cost);
 	}
 
 	[Fact]

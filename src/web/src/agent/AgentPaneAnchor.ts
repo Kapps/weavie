@@ -41,6 +41,10 @@ export function createReadingAnchor(
     hold(row: VirtualItem, position: number, placed: boolean): void {
       anchor = { id: String(row.key), top: row.end - position, unsized: new Map(), placed };
     },
+    /** Holds the row's top `by` pixels higher, as when what the reader clicked moved `by` pixels down inside it. */
+    shift(by: number): void {
+      if (anchor !== null) anchor.top += by;
+    },
     /** A jump keeps its target row as the viewport and its scroll range change. */
     placed: (): boolean => anchor?.placed === true,
     /** Whether every rendered row from the newest through virtual `index` has been measured. */

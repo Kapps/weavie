@@ -90,7 +90,7 @@ internal sealed partial class AcpTransientConnection {
 		bool fresh = !_used;
 		_used = true;
 		var response = await _prompt.SendAsync(new SessionRequests(this), prompt, ModelDispatch.Caller,
-			new(Definition.Id, InferenceControlAxes.Model(_controls)?.Value, SessionId, fresh), ct).ConfigureAwait(false);
+			new(Definition.Id, InferenceControlAxes.Model(_controls)?.Value), fresh, ct).ConfigureAwait(false);
 		return (RequiredString(response.Response, "stopReason"), response.Response);
 	}
 
@@ -103,7 +103,8 @@ internal sealed partial class AcpTransientConnection {
 					if (content.GetStringOrNull("text") is { } text) append(text);
 					break;
 				case "tool_call": _prompt.ObserveExternalWork(); toolCall(); break;
-				case "subagent_spawned" or "async_task_spawned": _prompt.ObserveExternalWork(); break;
+				case "async_task_spawned": _prompt.ObserveExternalWork(); break;
+				case "subagent_spawned": _prompt.ObserveSubagent(Definition.Id); break;
 				case "usage_update": _prompt.Observe(update); break;
 			}
 		});

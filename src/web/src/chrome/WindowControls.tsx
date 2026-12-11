@@ -17,20 +17,22 @@ export function WindowControls(props: {
           aria-label={label(action, props.maximized)}
           onClick={() => publishWindowControl(action)}
         >
-          <Switch>
-            <Match when={action === "minimize"}>
-              <Minus />
-            </Match>
-            <Match when={action === "maximize-toggle" && props.maximized}>
-              <Copy />
-            </Match>
-            <Match when={action === "maximize-toggle"}>
-              <Square />
-            </Match>
-            <Match when={action === "close"}>
-              <X />
-            </Match>
-          </Switch>
+          <span class="ui-icon">
+            <Switch>
+              <Match when={action === "minimize"}>
+                <Minus />
+              </Match>
+              <Match when={action === "maximize-toggle" && props.maximized}>
+                <Copy />
+              </Match>
+              <Match when={action === "maximize-toggle"}>
+                <Square />
+              </Match>
+              <Match when={action === "close"}>
+                <X />
+              </Match>
+            </Switch>
+          </span>
         </button>
       )}
     </For>

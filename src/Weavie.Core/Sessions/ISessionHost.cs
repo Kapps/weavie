@@ -46,11 +46,17 @@ public sealed record NewSessionRequest {
 	/// <summary>The role the new session starts on; <c>null</c> means the default role.</summary>
 	public string? Role { get; init; }
 
+	/// <summary>A model of the provider the new session starts on with no role; exclusive with <see cref="Role"/>.</summary>
+	public string? Model { get; init; }
+
 	/// <summary>
 	/// When true, <see cref="Branch"/> names an <em>existing</em> branch to check out into a new worktree
 	/// (no new branch, no base); if a session already exists for it, the host switches to that instead.
 	/// </summary>
 	public bool Existing { get; init; }
+
+	/// <summary>With <see cref="Existing"/>: the new session reopens the conversation of the session last deleted from its folder.</summary>
+	public bool Resume { get; init; }
 
 	/// <summary>
 	/// When true, the session opens on the repository's own folder, not a worktree, and <see cref="Branch"/> is
@@ -118,18 +124,14 @@ public interface ISessionHost {
 		CancellationToken ct = default);
 
 	/// <summary>
-	/// Deletes the session named by the required <paramref name="sessionId"/>: removes its git worktree but keeps
-	/// the branch. <paramref name="consent"/> bounds what it may cost: uncommitted changes need
-	/// <see cref="SessionDeleteConsent.LoseWork"/>, and <see cref="SessionDeleteConsent.KeepFolder"/> refuses a
-	/// worktree it would remove. A session on its repo's own folder (the home folder) is dropped and its folder
-	/// kept. A blank id is
-	/// rejected — it must never fall back to the focused session, which may not be the caller's own (issue #217).
-	/// Running background work refuses it, listing that work, unless <paramref name="stopBackgroundWork"/>.
+	/// Deletes the session <paramref name="request"/> names, or the invoking one: removes its git worktree but keeps
+	/// the branch, and records who deleted it and why. The request's consent bounds what it may cost: uncommitted
+	/// changes need <see cref="SessionDeleteConsent.LoseWork"/>, and <see cref="SessionDeleteConsent.KeepFolder"/>
+	/// refuses a worktree it would remove. A session on its repo's own folder (the home folder) is dropped and its
+	/// folder kept. Running background work refuses it, listing that work, unless the request may stop it.
 	/// </summary>
 	Task<CommandResult> DeleteSessionAsync(
-		string? sessionId,
-		SessionDeleteConsent consent,
-		bool stopBackgroundWork,
+		SessionDeleteRequest request,
 		CommandInvocationContext context,
 		CancellationToken ct = default);
 

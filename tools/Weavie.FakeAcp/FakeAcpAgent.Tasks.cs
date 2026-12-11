@@ -16,7 +16,7 @@ internal sealed partial class FakeAcpAgent {
 				string command = text == "task-long" ? "sleep 30 && " + new string('x', 200) : "sleep 30";
 				BackgroundedTool(tool, command);
 				SpawnTask(_sessionId!, tool, command, "shell", tool);
-				_ = ReleaseTaskAsync(_sessionId!, tool, "release-task", tool, ct);
+				_ = ReleaseTaskAsync(_sessionId!, tool, "release-task", tool, ReportsBack, ct);
 				break;
 			case "workflow-held":
 				string workflow = "wf-" + Guid.NewGuid().ToString("N")[..8];
@@ -27,7 +27,7 @@ internal sealed partial class FakeAcpAgent {
 					["description"] = "Review: correctness",
 					["usage"] = new JsonObject { ["totalTokens"] = 1200, ["toolUses"] = 3, ["durationMs"] = 900 },
 				});
-				_ = ReleaseTaskAsync(_sessionId!, workflow, "release-workflow", null, ct);
+				_ = ReleaseTaskAsync(_sessionId!, workflow, "release-workflow", null, ReportsBack, ct);
 				break;
 			// A backgrounded MCP call that fails, reporting its error and output file only at the end, as Claude does.
 			case "task-failed":
@@ -50,7 +50,7 @@ internal sealed partial class FakeAcpAgent {
 			case "task-turn":
 				string turn = "autonomous-turn-" + Guid.NewGuid().ToString("N")[..8];
 				SpawnTask(_sessionId!, turn, "Claude is working", "turn", null);
-				_ = ReleaseTaskAsync(_sessionId!, turn, "release-turn", null, ct);
+				_ = ReleaseTaskAsync(_sessionId!, turn, "release-turn", null, false, ct);
 				break;
 			// Claude announces nothing between scheduling a wake-up and the turn it starts when the wake-up fires.
 			case "task-wakeup":
@@ -94,34 +94,51 @@ internal sealed partial class FakeAcpAgent {
 		UpdateOn(sessionId, update);
 	}
 
-	private async Task ReleaseTaskAsync(string sessionId, string id, string release, string? tool, CancellationToken ct) {
+	private async Task ReleaseTaskAsync(string sessionId, string id, string release, string? tool, bool reportsBack, CancellationToken ct) {
 		await WaitForFileAsync(release, ct).ConfigureAwait(false);
 		if (!_tasks.TryRemove(id, out _)) return;
 		TaskState(sessionId, id, "completed");
 		if (tool is not null) UpdateOn(sessionId, new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = tool, ["status"] = "completed" });
 		else TaskState(sessionId, id, "completed");
+		if (reportsBack) await AnswerNotificationAsync(sessionId, ct).ConfigureAwait(false);
+	}
+
+	private bool ReportsBack => _fakeMode != "no-background-subagents";
+
+	// Claude answers work that finished after its prompt in a turn it starts itself, once the test lets that turn start.
+	private async Task AnswerNotificationAsync(string sessionId, CancellationToken ct) {
+		await WaitForFileAsync("start-notification-turn", ct).ConfigureAwait(false);
+		AutonomousTurn(sessionId, _ => UpdateOn(sessionId, MessageUpdate("notification answered")));
+	}
+
+	// Claude's adapter reports a turn it started without a prompt as a task of type "turn".
+	private void AutonomousTurn(string sessionId, Action<string> work) {
+		string turn = "autonomous-turn-" + Guid.NewGuid().ToString("N")[..8];
+		SpawnTask(sessionId, turn, "Claude is working", "turn", null);
+		work(turn);
+		_tasks.TryRemove(turn, out _);
+		TaskState(sessionId, turn, "completed");
 	}
 
 	private async Task FireWakeupAsync(string sessionId, CancellationToken ct) {
 		await WaitForFileAsync("fire-wakeup", ct).ConfigureAwait(false);
-		string turn = "autonomous-turn-" + Guid.NewGuid().ToString("N")[..8];
-		SpawnTask(sessionId, turn, "Claude is working", "turn", null);
-		UpdateOn(sessionId, new JsonObject {
-			["sessionUpdate"] = "async_task_progress",
-			["asyncTaskId"] = turn,
-			["description"] = "A scheduled wakeup fired (set for 2026-11-29T07:32:00.000Z).",
-		});
-		// The fired turn schedules the next wake-up, then reports progress and a late tool update again.
-		if (File.Exists(Path.Combine(Environment.CurrentDirectory, "rearm-wakeup"))) {
-			string next = ScheduleWakeupTool(new JsonObject { ["delaySeconds"] = 60, ["reason"] = "check CI again" });
+		AutonomousTurn(sessionId, turn => {
 			UpdateOn(sessionId, new JsonObject {
 				["sessionUpdate"] = "async_task_progress",
 				["asyncTaskId"] = turn,
 				["description"] = "A scheduled wakeup fired (set for 2026-11-29T07:32:00.000Z).",
 			});
-			Update(new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = next, ["title"] = "ScheduleWakeup" });
-		}
-		TaskState(sessionId, turn, "completed");
+			// The fired turn schedules the next wake-up, then reports progress and a late tool update again.
+			if (File.Exists(Path.Combine(Environment.CurrentDirectory, "rearm-wakeup"))) {
+				string next = ScheduleWakeupTool(new JsonObject { ["delaySeconds"] = 60, ["reason"] = "check CI again" });
+				UpdateOn(sessionId, new JsonObject {
+					["sessionUpdate"] = "async_task_progress",
+					["asyncTaskId"] = turn,
+					["description"] = "A scheduled wakeup fired (set for 2026-11-29T07:32:00.000Z).",
+				});
+				Update(new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = next, ["title"] = "ScheduleWakeup" });
+			}
+		});
 	}
 
 	private string ScheduleWakeupTool(JsonObject input) {

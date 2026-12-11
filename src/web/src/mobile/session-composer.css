@@ -100,7 +100,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: baseline;
   gap: 6px 10px;
-  padding: 7px 16px;
+  padding: 7px 10px 10px;
   color: var(--dim);
   font: var(--font-chrome-body);
 }
@@ -175,4 +175,8 @@
   grid-column: -2;
   grid-row: 1;
   align-self: start;
+}
+
+.session-composer-roles-card {
+  grid-column: 1 / -1;
 }

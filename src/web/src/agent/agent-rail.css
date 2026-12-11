@@ -231,6 +231,7 @@ div.agent-rail-box-head {
   gap: 8px;
   align-items: baseline;
   min-width: 0;
+  white-space: nowrap;
 }
 
 .agent-stage-controls:has(.agent-stage-duration) .agent-rail-box-top {
@@ -238,19 +239,19 @@ div.agent-rail-box-head {
 }
 
 .agent-rail-box-top > .agent-rail-name {
-  flex: none;
+  flex: 0 1 auto;
   color: var(--rail-tone);
 }
 
+/* A live outcome gives up its room before the name does. */
 .agent-rail-box-top > .agent-rail-outcome {
-  flex: none;
+  flex: 0 100 auto;
   color: var(--rail-tone);
 }
 
 .agent-rail-box-top > .agent-rail-mark {
-  flex: 1 1 0;
+  flex: 0 1 auto;
   text-align: left;
-  white-space: nowrap;
 }
 
 .agent-rail-box-title {

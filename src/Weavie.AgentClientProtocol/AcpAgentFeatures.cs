@@ -13,9 +13,10 @@ internal sealed record AcpAgentFeatures(
 	bool EmbeddedContext,
 	bool HttpMcp,
 	bool Steering,
+	bool ReportsBack,
 	IReadOnlyList<AcpAuthMethod> AuthMethods) {
 	/// <summary>The features of a process that has not initialized.</summary>
-	public static AcpAgentFeatures None { get; } = new(false, false, false, false, false, false, false, false, []);
+	public static AcpAgentFeatures None { get; } = new(false, false, false, false, false, false, false, false, false, []);
 
 	/// <summary>Reads the advertised features from an <c>initialize</c> result.</summary>
 	public static AcpAgentFeatures Read(JsonElement initialized) {
@@ -29,8 +30,14 @@ internal sealed record AcpAgentFeatures(
 			AcpCapabilities.Boolean(capabilities, "promptCapabilities", "embeddedContext"),
 			AcpCapabilities.Boolean(capabilities, "mcpCapabilities", "http"),
 			initialized.TryGetProperty("_meta", out var meta) && AcpCapabilities.Boolean(meta, "steering", "supported"),
+			ReadReportsBack(initialized),
 			ReadAuthMethods(initialized));
 	}
+
+	// An agent whose prompt turn ends while its background subagents run answers finished background work in a turn of its own.
+	private static bool ReadReportsBack(JsonElement initialized) =>
+		Air(initialized, "capabilities") is { ValueKind: JsonValueKind.Array } capabilities
+			&& capabilities.EnumerateArray().Any(capability => capability.ValueKind == JsonValueKind.String && capability.GetString() == "backgroundSubagents");
 
 	private static List<AcpAuthMethod> ReadAuthMethods(JsonElement initialized) {
 		if (!initialized.TryGetProperty("authMethods", out var methods) || methods.ValueKind == JsonValueKind.Null) {

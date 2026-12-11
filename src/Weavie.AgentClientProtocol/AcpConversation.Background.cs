@@ -18,6 +18,11 @@ internal sealed partial class AcpConversation {
 
 	internal bool OwnsWork => _spec.Role != AcpConversationRole.Subagent;
 
+	/// <summary>Whether work ending now is answered in a turn the agent starts itself: no prompt is open, and the agent answers its background work unprompted.</summary>
+	internal bool AwaitsReport {
+		get { lock (_gate) return !_promptActive && _features.ReportsBack; }
+	}
+
 	internal AcpConversation CreateSubagent(AcpConversationSpec spec) => _port.CreateSubagent(spec, _binding);
 
 	internal AcpDelegatedUsage DelegatedUsage(string activity) => new(_turnUsage with { Activity = activity }, Definition.Id, _binding.Tools);
@@ -92,7 +97,7 @@ internal sealed partial class AcpConversation {
 			case "subagent_state_update": Background.Finish(update); break;
 			case "async_task_spawned": Background.SpawnTask(this, update); break;
 			case "async_task_progress": Background.ProgressTask(update); break;
-			default: Background.UpdateTaskState(update); break;
+			default: Background.UpdateTaskState(this, update); break;
 		}
 	}
 

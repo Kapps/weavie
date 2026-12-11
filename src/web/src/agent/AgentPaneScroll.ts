@@ -432,9 +432,22 @@ export function createAgentPaneScroll(
     anchor.hold(row, position, false);
   };
 
+  // Holds `element` rather than the row's top; the row's height may not change, so the hold applies now.
+  const readAt = (id: string, element: HTMLElement, change: () => void): void => {
+    const row = element.closest<HTMLElement>(".agent-virtual-row")!;
+    const offset = (): number =>
+      element.getBoundingClientRect().top - row.getBoundingClientRect().top;
+    const before = offset();
+    readFromRow(id);
+    change();
+    anchor.shift(offset() - before);
+    keepAnchor();
+  };
+
   return {
     following,
     readFromRow,
+    readAt,
     beforeFindingSwitch(id: string): void {
       if (atBottom()) jumpToLatest();
       else readFromRow(id);

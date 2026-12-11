@@ -16,6 +16,8 @@ export function DeleteSessionDialog(props: {
   // The first few uncommitted paths a delete would discard, plus their total.
   changedFiles: string[];
   changedCount: number;
+  // Its pull request's number while that is still open, so a delete before the merge is caught.
+  openPullRequest: number | null;
   onConfirm: () => void;
   onCancel: () => void;
 }): JSX.Element {
@@ -95,6 +97,13 @@ export function DeleteSessionDialog(props: {
             </Match>
           </Switch>
         </p>
+        <Show when={props.openPullRequest}>
+          {(number) => (
+            <div class="confirm-warn">
+              Its pull request <strong>#{number()}</strong> is still open.
+            </div>
+          )}
+        </Show>
         <Show when={props.branchless && props.state !== "clean"}>
           <div class="confirm-warn">
             This checkout has <strong>no branch</strong>, so its commits are lost too.

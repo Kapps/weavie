@@ -127,19 +127,25 @@ public sealed partial class HostCore {
 			: new([], entry?.Error ?? $"{info.Name} offers no model to choose.");
 	}
 
-	// The roles a new session of one provider can start on, labelled by the provider's models once those are listed.
+	// What a new session of one provider can start on: its roles, labelled by the provider's models once those are
+	// listed, and the models themselves, with the one a start on neither runs.
 	private async Task<SessionRolesReply> SessionRolesAsync(SessionRolesRequest request, CancellationToken ct) {
 		var info = RequireProvider(request.ProviderId);
 		// A terminal agent chooses its model in its own terminal, so a role can't apply to it.
-		if (!info.Capabilities.HasFlag(AgentProviderCapabilities.StructuredPane)) return new([], null);
-		var entry = await _agentModels.SettledAsync(info.Id, ct).ConfigureAwait(false);
-		IReadOnlyList<AgentControlAxis> axes = entry is { Status: AgentModelStatus.Ready, Models: var models }
+		if (!info.Capabilities.HasFlag(AgentProviderCapabilities.StructuredPane)) return new([], null, [], null, null);
+		var entry = await _agentModels.ProbedAsync(info.Id, ct).ConfigureAwait(false);
+		var models = entry is { Status: AgentModelStatus.Ready } ? entry.Models : [];
+		IReadOnlyList<AgentControlAxis> axes = models.Count > 0
 			? [new AgentControlAxis { Id = "model", Label = "Model", Category = "model", Kind = "select", Value = "", ValueLabel = "", Options = models }]
 			: [];
 		string? role = _agentDefaults.DefaultRole(info.Id);
+		string? opening = entry?.ModelAxisId is { } axis && _agentDefaults.Saved(info.Id).TryGetValue(axis, out string? saved) ? saved : entry?.Opening;
 		return new(
 			AgentRoleCatalog.For(info.Id, _workflowRoles, axes, id => _agentProviders.FindInfo(id)?.Name ?? id),
-			_agentDefaults.Role(info.Id, role) is null ? null : role);
+			_agentDefaults.Role(info.Id, role) is null ? null : role,
+			models,
+			opening,
+			entry is { Status: AgentModelStatus.Failed } ? $"Couldn't list {info.Name}'s models: {entry.Error}" : null);
 	}
 
 	private async Task<RoleSuggestionResult> SuggestRoleAsync(RoleSuggestionRequest request, CancellationToken ct) {
@@ -184,8 +190,12 @@ public sealed partial class HostCore {
 
 	internal sealed record SessionRolesRequest(string ProviderId);
 
-	/// <summary>A provider's roles and which of them new sessions start on.</summary>
-	internal sealed record SessionRolesReply(IReadOnlyList<AgentRoleEntry> Roles, string? Default);
+	/// <summary>
+	/// A provider's roles and which of them new sessions start on, its models, the id of the model a start on no role
+	/// runs (null when the agent never said), and why its models couldn't be listed.
+	/// </summary>
+	internal sealed record SessionRolesReply(
+		IReadOnlyList<AgentRoleEntry> Roles, string? Default, IReadOnlyList<AgentControlOption> Models, string? Opening, string? Error);
 
 	internal sealed record RoleSuggestionRequest(string? SourceId, string? Repo, string ProviderId, string Workflow, string Role);
 

@@ -7,7 +7,6 @@ namespace Weavie.Hosting.Tests;
 /// An open review belongs to the branch it was opened on: checking out another branch closes it, and merging its
 /// target in moves its merge-base so the target's merged work never shows as the branch's own changes.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class ReviewFollowsHeadTests {
 	[Fact]
 	public async Task SwitchingBranch_ClosesTheReview_SoReviewingAgainShowsOnlyTheNewBranch() {

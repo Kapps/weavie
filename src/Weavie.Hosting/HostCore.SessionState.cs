@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Weavie.Core;
+using Weavie.Core.Agents;
 using Weavie.Core.Changes;
 using Weavie.Core.Commands;
 using Weavie.Core.FileSystem;
@@ -17,8 +18,8 @@ public sealed partial class HostCore {
 	private readonly List<ToastMessage> _sessionStartupNotices = [];
 
 	// A session's control values are saved with it as they change; the change can come from the agent's own thread.
-	private SessionAgentControls NewAgentControls(string providerId, SessionAgentControlsRecord? saved, string? seedRole) {
-		var controls = new SessionAgentControls(providerId, saved, seedRole, _agentDefaults);
+	private SessionAgentControls NewAgentControls(string providerId, SessionAgentControlsRecord? saved, AgentSeed seed) {
+		var controls = new SessionAgentControls(providerId, saved, seed, _agentDefaults);
 		controls.Changed += () => _ui.Post(PersistSessionState);
 		return controls;
 	}
@@ -170,7 +171,7 @@ public sealed partial class HostCore {
 		Repo = repo,
 		WorktreePath = item.WorktreePath,
 		AgentProviderId = item.AgentProviderId,
-		AgentControls = NewAgentControls(item.AgentProviderId, item.AgentControls, null),
+		AgentControls = NewAgentControls(item.AgentProviderId, item.AgentControls, AgentSeed.Default),
 		Session = null,
 		EditorSession = item.EditorSession,
 		ShellTerminals = item.ShellTerminals,

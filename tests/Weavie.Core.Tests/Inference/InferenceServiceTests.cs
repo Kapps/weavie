@@ -520,7 +520,9 @@ public sealed class InferenceServiceTests : IDisposable {
 		public Task<InferenceControls> ProbeInferenceControlsAsync(string model, CancellationToken ct) =>
 			throw new NotSupportedException();
 
-		public void ClearConversation(string workspace) { }
+		public string? ConversationId(string workspace) => null;
+
+		public void SetConversation(string workspace, string? conversationId) { }
 
 		public IReadOnlyList<AgentTranscriptEntry> ReadTranscript(string workspace) => throw new NotSupportedException();
 

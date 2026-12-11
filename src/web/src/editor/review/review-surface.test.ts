@@ -27,6 +27,7 @@ function fixture() {
     loaded: () => true,
     collapsed: () => state.collapsed,
     context: () => [],
+    tests: () => [],
     diff: () => ({
       rejected: [],
       path: `/work/${index}.ts`,

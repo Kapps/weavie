@@ -35,6 +35,7 @@ export const DEFAULT_EDITOR_OPTIONS: EditorOptionsSpec = {
   reviewComments: true,
   reviewHints: true,
   reviewStepSettled: false,
+  reviewCollapseTests: true,
   inlineReplies: true,
   reviewScreensAhead: 3,
   spellCheck: true,

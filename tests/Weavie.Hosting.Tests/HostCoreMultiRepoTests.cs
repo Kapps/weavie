@@ -9,7 +9,6 @@ using Xunit;
 namespace Weavie.Hosting.Tests;
 
 /// <summary>One workspace holding sessions from two repositories. See docs/specs/multi-repo-workspaces.md.</summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed partial class HostCoreMultiRepoTests {
 	// The second repository sits beside the home repo, so their labels are "repo" and "infra".
 	private static string InfraOf(string home) => Path.Combine(Path.GetDirectoryName(home)!, "infra");

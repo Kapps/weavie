@@ -29,7 +29,7 @@ public sealed partial class HostSession {
 
 	private IdleTurnDelivery<OwedWorkflowTurn> CreateWorkflowTurns() => new(
 		Status,
-		new HashSet<SessionStatus> { SessionStatus.Idle, SessionStatus.Waiting },
+		new HashSet<SessionStatus> { SessionStatus.Idle, SessionStatus.Waiting, SessionStatus.Watching },
 		SendWorkflowTurn,
 		FailWorkflowTurn);
 

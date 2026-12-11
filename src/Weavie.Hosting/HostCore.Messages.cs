@@ -244,9 +244,11 @@ public sealed partial class HostCore {
 				await ClassifyDeleteAsync(id, ct).ConfigureAwait(false),
 			SessionCommands.DeleteSession => await DeleteSessionAsync(
 				null,
-				id,
-				SessionCommands.DeleteConsent(SessionCommands.Flag(args, "force"), SessionCommands.Flag(args, "keepFolder")),
-				SessionCommands.Flag(args, "stopBackgroundWork"),
+				new SessionDeleteRequest(
+					id,
+					SessionCommands.DeleteConsent(SessionCommands.Flag(args, "force"), SessionCommands.Flag(args, "keepFolder")),
+					SessionCommands.Flag(args, "stopBackgroundWork"),
+					null),
 				new CommandInvocationContext(),
 				ct).ConfigureAwait(false),
 			_ => CommandResult.Failure($"'{message.Id}' is not a host-scoped session command."),

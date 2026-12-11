@@ -79,7 +79,7 @@ internal sealed class AcpConnectorSession {
 		bool fresh = !_used;
 		_used = true;
 		var blocks = new JsonArray(AcpContent.Text(text));
-		var source = new ModelSource(_provider, Model, Endpoint.SessionId!, fresh);
+		var source = new ModelSource(_provider, Model);
 		var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		Settled = settled.Task;
 		return RunAsync();
@@ -87,8 +87,8 @@ internal sealed class AcpConnectorSession {
 		async Task<AcpPromptResult> RunAsync() {
 			try {
 				var result = await (turn is null
-					? _prompt.ReadConnectorStatusAsync(Endpoint, blocks, ModelDispatch.Caller, source, CancellationToken.None)
-					: _prompt.SendAsync(Endpoint, blocks, ModelDispatch.Caller, source, CancellationToken.None)).ConfigureAwait(false);
+					? _prompt.ReadConnectorStatusAsync(Endpoint, blocks, ModelDispatch.Caller, source, fresh, CancellationToken.None)
+					: _prompt.SendAsync(Endpoint, blocks, ModelDispatch.Caller, source, fresh, CancellationToken.None)).ConfigureAwait(false);
 				if (result.Local) _used = !fresh;
 				return result;
 			} finally {
@@ -105,7 +105,8 @@ internal sealed class AcpConnectorSession {
 		lock (_gate) {
 			turn = _turn;
 			switch (update.GetStringOrNull("sessionUpdate")) {
-				case "tool_call" or "subagent_spawned" or "async_task_spawned": _prompt.ObserveExternalWork(); break;
+				case "tool_call" or "async_task_spawned": _prompt.ObserveExternalWork(); break;
+				case "subagent_spawned": _prompt.ObserveSubagent(_provider); break;
 				case "usage_update":
 					_prompt.Observe(update);
 					break;

@@ -7,6 +7,7 @@ import {
   hasActiveTurn,
   pendingApproval,
   pendingRequest,
+  stateDurations,
 } from "./turn-progress";
 
 const message = (type: string, itemId?: string): AgentPaneUpdate => ({
@@ -272,5 +273,36 @@ describe("backgrounded tools", () => {
         { ...tool, type: "item-started", background: true },
       ]),
     ).toBe(false);
+  });
+});
+
+describe("stateDurations", () => {
+  it("sums each state and keeps open periods running to now", () => {
+    expect(
+      stateDurations(
+        [
+          { kind: "Working", start: 0, end: 4000 },
+          { kind: "Waiting", start: 4000, end: 6000 },
+          { kind: "Working", start: 6000, end: null },
+        ],
+        9000,
+      ),
+    ).toEqual([
+      ["Working", 7000],
+      ["Waiting", 2000],
+    ]);
+  });
+
+  it("drops states under a second and a lone state that only repeats the elapsed time", () => {
+    expect(stateDurations([{ kind: "Working", start: 0, end: 35000 }], 0)).toEqual([]);
+    expect(
+      stateDurations(
+        [
+          { kind: "Working", start: 0, end: 35000 },
+          { kind: "Unclassified", start: 35000, end: 35400 },
+        ],
+        0,
+      ),
+    ).toEqual([]);
   });
 });

@@ -9,7 +9,6 @@ namespace Weavie.Hosting.Tests;
 /// canned Notion API JSON. Proves the whole stack (web message → HostCore → SourceConnector → source-doc) without the
 /// network; the connect dialog itself is covered by <see cref="HostCoreCredentialsTests"/>.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreSourcesTests {
 	[Fact]
 	public async Task OpenTarget_NonSourceUrl_OpensADurableWebOverlay() {

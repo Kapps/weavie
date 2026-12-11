@@ -117,7 +117,9 @@ export function WorkflowRunStatus(props: {
               title={sessionTooltip(session())}
               data-run-state={session().run?.state ?? progress().ended}
             >
-              <span class={`session-status status-${statusDot(session())}`} />
+              <span class="ui-icon">
+                <span class={`session-status status-${statusDot(session())}`} />
+              </span>
               <span class="pane-run-blocks">
                 <For each={progress().blocks}>
                   {(block) => (

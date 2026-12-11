@@ -7,7 +7,6 @@ namespace Weavie.Hosting.Tests;
 /// An open git review stays git's answer as the worktree changes under it: known edits join it one path at a time,
 /// anything else re-lists it, and a pull never shows what it brought in. See docs/specs/review-state.md.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class GitReviewLiveTests {
 	[Fact]
 	public async Task AnAgentEdit_JoinsAgainstTheBase() {

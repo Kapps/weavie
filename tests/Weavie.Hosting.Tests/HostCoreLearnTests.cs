@@ -14,7 +14,6 @@ namespace Weavie.Hosting.Tests;
 /// the analysis into the workspace session's Claude pane as a bracketed paste with no trailing submit, then
 /// consumes the ring (card gone). An empty ring fails loudly.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreLearnTests {
 	[Fact]
 	public async Task CorrectionsAccumulate_CardSurfaces_AndLearnSeedsPrimaryClaude_ThenConsumesRing() {

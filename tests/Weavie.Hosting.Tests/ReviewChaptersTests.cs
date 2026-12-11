@@ -8,7 +8,6 @@ using Xunit;
 namespace Weavie.Hosting.Tests;
 
 /// <summary>A git review's order and chapter plan, end to end through the host. See docs/specs/review-chapters.md.</summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class ReviewChaptersTests {
 	[Fact]
 	public async Task SwitchingToChapters_MakesThePlanOnTheSessionsOwnAgent_AndPublishesIt() {

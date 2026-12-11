@@ -6,7 +6,6 @@ namespace Weavie.Hosting.Tests;
 /// Starting a git review lists exactly what git says changed, whatever the session's earlier review remembered about a
 /// file: an edit undone outside the agent, a rejection, or an edit observed late. See docs/specs/review-state.md.
 /// </summary>
-[Collection(TestCollections.HostIntegration)]
 public sealed class GitReviewListingTests {
 	private static readonly string Doc = string.Concat(Enumerable.Range(1, 700).Select(i => $"line {i}\n"));
 

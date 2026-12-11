@@ -279,6 +279,18 @@ describe("composeRail", () => {
     ]);
   });
 
+  it("keeps a BTW card in a live stage's frame reading its live state", () => {
+    let status: string | null = "thinking";
+    const card = row("btw", { kind: "aside", visit: "r/1" });
+    Object.defineProperty(card, "status", { enumerable: true, get: () => status });
+    const entries = snapshot([stage(visit(1, { state: "running" })), card]);
+    const drawn = composeRail(entries, view([])).entries[1]!;
+    expect(drawn.railFrame).toEqual({ head: "visit:r/1", tone: "live" });
+    status = null;
+    expect(drawn.status).toBeNull();
+    expect(composeRail(entries, view([])).entries[1]!.status).toBeNull();
+  });
+
   it("folds nothing when folding is off", () => {
     expect(shown(composeRail(main, view([])))).toEqual([
       "prompt",

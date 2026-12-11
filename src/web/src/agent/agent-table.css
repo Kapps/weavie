@@ -74,7 +74,9 @@
   background: color-mix(in srgb, var(--accent) 12%, var(--bar));
 }
 
+/* Its label's type, so the filter icon beside the label centres on it. */
 .agent-table-column {
+  font: var(--font-chrome-body);
   display: flex;
   justify-content: center;
   min-width: 0;
@@ -85,7 +87,6 @@
 .agent-table-sort {
   min-width: 0;
   height: auto;
-  align-self: flex-start;
   padding: 0;
   border: 0;
   background: none;
@@ -170,7 +171,7 @@
 }
 .agent-table-gutter {
   display: flex;
-  align-items: start;
+  align-items: baseline;
   justify-content: space-between;
   padding-block: var(--agent-table-row-padding);
   color: var(--dim);

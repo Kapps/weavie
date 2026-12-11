@@ -76,7 +76,7 @@ public static class EmbeddedAgentGuidance {
 		You run inside ONE Weavie session; the user may have a DIFFERENT session focused. To act on your own
 		session - e.g. deleting or unloading it when you're done - first call `mcp__weavie__currentSession` to
 		get your session's id, then pass that id explicitly, rather than assuming the focused session is yours.
-		Deleting a session (weavie.session.delete) requires an explicit id for exactly this reason.
+		A delete (weavie.session.delete) also takes a 'reason', which Weavie keeps with the deletion.
 
 		Other Weavie sessions on this host are separate agents, each in its own worktree. When the user asks you to
 		check on, read, coordinate with, or tell something to another session, resolve it with

@@ -76,7 +76,13 @@ public sealed class ClaudeAgentProvider : IAgentInferenceProvider {
 		_inference.ProbeInferenceControlsAsync(model, ct);
 
 	/// <inheritdoc/>
-	public void ClearConversation(string workspace) => _sessions.Clear(workspace);
+	public string? ConversationId(string workspace) => _sessions.Tracked(workspace);
+
+	/// <inheritdoc/>
+	public void SetConversation(string workspace, string? conversationId) {
+		if (conversationId is null) _sessions.Clear(workspace);
+		else _sessions.Adopt(workspace, conversationId);
+	}
 
 	/// <inheritdoc/>
 	public IReadOnlyList<AgentTranscriptEntry> ReadTranscript(string workspace) {

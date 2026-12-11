@@ -1,7 +1,7 @@
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { createSessionOwnedResource } from "../messaging/session-owned-state";
-import { formatTokenCount } from "./AgentUsageFormat";
+import { formatCost, formatTokenCount } from "./AgentUsageFormat";
 
 export interface UsageFigures {
   tokens: {
@@ -15,6 +15,7 @@ export interface UsageFigures {
   };
   coverage: "complete" | "partial" | "unavailable" | "pending";
   cost: { amount: string; currency: string } | null;
+  costCoverage: "complete" | "partial" | "unavailable";
   requests: number | null;
   gaps: string[];
   partialComponents: string[];
@@ -24,27 +25,11 @@ export interface UsageSummary {
   run: string | null;
   visit: number;
   figures: UsageFigures;
-  contributors: {
-    activity: string;
-    provider: string;
-    model: string | null;
-    count: number;
-    figures: UsageFigures;
-    lastReading: { tokens: UsageFigures["tokens"] | null; provisional: boolean } | null;
-    reportedCosts: { amount: string; currency: string }[];
-  }[];
 }
 
 interface UsageInspection {
   summary: UsageSummary | null;
   subtotals: { label: string; figures: UsageFigures }[];
-  turns: {
-    number: number;
-    provider: string;
-    model: string | null;
-    figures: UsageFigures;
-    unscopedReading: UsageFigures["tokens"] | null;
-  }[];
   timing: {
     visit: { ended: number | null; entry: string };
     periods: { kind: string; start: number; end: number | null }[];
@@ -104,11 +89,20 @@ export function inspectUsage(
   return { detail, status };
 }
 
-export function tokenLabel(figures: UsageFigures | undefined): string {
+/** A displayed figure; a partial one is the lower bound of what was reported. */
+export interface UsageValue {
+  text: string;
+  partial: boolean;
+}
+
+export function tokenValue(figures: UsageFigures | undefined): UsageValue {
   const total = figures?.tokens.totalTokens;
   if (total == null || !Number.isSafeInteger(total))
-    return figures?.coverage === "pending" ? "Pending" : "Unavailable";
-  return figures?.coverage === "complete"
-    ? `${formatTokenCount(total)} reported tokens`
-    : `At least ${formatTokenCount(total)} tokens`;
+    return { text: figures?.coverage === "pending" ? "Pending" : "Unavailable", partial: false };
+  return { text: formatTokenCount(total), partial: figures?.coverage !== "complete" };
+}
+
+export function costValue(figures: UsageFigures | undefined): UsageValue {
+  if (!figures?.cost) return { text: "Unavailable", partial: false };
+  return { text: formatCost(figures.cost), partial: figures.costCoverage !== "complete" };
 }

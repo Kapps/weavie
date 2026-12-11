@@ -4,6 +4,7 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
+  ListCollapse,
 } from "lucide-solid";
 import {
   type Accessor,
@@ -34,6 +35,7 @@ import {
   type LineSpan,
   type ReviewFileDiff,
   type ReviewFileView,
+  type ReviewTest,
 } from "./review-store";
 import type { ReviewSectionRegistry } from "./review-surface";
 
@@ -54,6 +56,7 @@ export function ReviewFileSection(props: {
   observe: (element: HTMLElement) => void;
   onFocus: (line: number) => void;
   revealContext: (span: LineSpan) => void;
+  setTests: (tests: readonly ReviewTest[]) => void;
   active: () => boolean;
   toolbarHost: () => HTMLElement | null;
   configureDiff: (
@@ -72,6 +75,11 @@ export function ReviewFileSection(props: {
   const collapsed = () => props.file().collapsed();
   const pending = () => props.file().pending();
   const fullContext = () => isFullContext(props.file().context());
+  const testsOpen = () =>
+    props
+      .file()
+      .tests()
+      .every((test) => test.open);
   const bodyId = (): string => `unified-review-file-body-${props.index}`;
   const directory = (): string => {
     const path = props.displayPath(summary().path);
@@ -187,6 +195,19 @@ export function ReviewFileSection(props: {
             <ChevronsDownUp />
           </Show>
         </button>
+        <Show when={props.file().tests().length > 0}>
+          <button
+            type="button"
+            class="unified-review-file-tests ui-icon-button"
+            title={`${testsOpen() ? "Collapse all tests" : "Show all tests"}${keyHint(CommandIds.reviewToggleTests)}`}
+            aria-pressed={testsOpen()}
+            onClick={() =>
+              void runCommandWithFeedback(CommandIds.reviewToggleTests, { path: summary().path })
+            }
+          >
+            <ListCollapse />
+          </button>
+        </Show>
         <DiffStats added={summary().added} removed={summary().removed} />
         <span class="ui-stepper">
           <button
@@ -250,6 +271,7 @@ export function ReviewFileSection(props: {
             configureDiff={props.configureDiff}
             onCursor={props.onFocus}
             revealContext={props.revealContext}
+            setTests={props.setTests}
           />
           <For each={props.file().diff()?.rejected}>
             {(rejected) => (

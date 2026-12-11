@@ -52,6 +52,9 @@ describe("sessionGroup", () => {
     expect(sessionGroup(session({ status: "needsInput" }))).toBe("needs");
     expect(sessionGroup(session({ status: "error" }))).toBe("needs");
     expect(sessionGroup(session({ status: "waiting" }))).toBe("working");
+    expect(sessionGroup(session({ status: "watching" }))).toBe("working");
+    expect(sessionGroup(session({ status: "watching", unseen: true }))).toBe("finished");
+    expect(sessionStatusLabel(session({ status: "watching" }))).toBe("Background work");
     expect(sessionGroup(session({ status: "idle" }))).toBe("idle");
     expect(sessionGroup(session({ status: "idle", unseen: true }))).toBe("finished");
     expect(sessionGroup(session({ status: "working", unseen: true }))).toBe("working");
@@ -82,6 +85,8 @@ describe("sessionGroup", () => {
     expect(statusDot(session({ loaded: false, run: run("needsAnswer") }))).toBe("unloaded");
     expect(statusDot(session({ offline: true, run: run("needsAnswer") }))).toBe("offline");
     expect(sessionGroup(session({ status: "working", run: run("working") }))).toBe("working");
+    expect(sessionGroup(session({ status: "watching", run: run("needsAnswer") }))).toBe("needs");
+    expect(statusDot(session({ status: "watching", run: run("watching") }))).toBe("waiting");
     expect(sessionGroup(session({ loaded: false, run: run("needsAnswer") }))).toBe("parked");
   });
 });

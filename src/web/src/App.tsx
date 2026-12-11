@@ -1151,6 +1151,7 @@ export default function App(): JSX.Element {
     branchless: boolean;
     changedFiles: string[];
     changedCount: number;
+    openPullRequest: number | null;
     backendId: string;
   } | null>(null);
   // Interactive delete (rail menu / cloud panel / palette): no args targets the selected session. Classify the
@@ -1183,6 +1184,7 @@ export default function App(): JSX.Element {
           branchless?: boolean;
           changedFiles: string[];
           changedCount: number;
+          openPullRequest: number | null;
         }
       | undefined;
     const changedFiles = info?.changedFiles ?? [];
@@ -1193,6 +1195,7 @@ export default function App(): JSX.Element {
       branchless: info?.branchless === true,
       changedFiles,
       changedCount: info?.changedCount ?? changedFiles.length,
+      openPullRequest: info?.openPullRequest ?? null,
       backendId,
     });
   };
@@ -2195,7 +2198,7 @@ export default function App(): JSX.Element {
                 prompt: seed.prompt,
                 attachments: seed.attachments,
                 ...(seed.workflow === null ? {} : { workflow: seed.workflow, roles: seed.roles }),
-                ...(seed.role === null ? {} : { role: seed.role }),
+                ...seed.agent,
                 agentProviderId: providerId,
               });
             })
@@ -2437,6 +2440,7 @@ export default function App(): JSX.Element {
             branchless={req().branchless}
             changedFiles={req().changedFiles}
             changedCount={req().changedCount}
+            openPullRequest={req().openPullRequest}
             onConfirm={confirmDeleteSession}
             onCancel={() => setDeleteReq(null)}
           />

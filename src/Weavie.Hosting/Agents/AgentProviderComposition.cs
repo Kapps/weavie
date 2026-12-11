@@ -88,7 +88,9 @@ public static class AgentProviderComposition {
 
 		public AgentProviderInfo Info { get; }
 
-		public void ClearConversation(string workspace) =>
+		public string? ConversationId(string workspace) => null;
+
+		public void SetConversation(string workspace, string? conversationId) =>
 			throw new InvalidOperationException(Info.UnavailableReason);
 
 		public IReadOnlyList<AgentTranscriptEntry> ReadTranscript(string workspace) =>

@@ -265,9 +265,8 @@ fieldset.gs-choices {
 }
 
 .getting-started .gs-link {
-  --icon-size: var(--icon-size-sm);
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 4px;
   padding: 2px 0;
   background: none;

@@ -46,24 +46,23 @@ public sealed record WorkflowCatalogEntry {
 /// Every workflow visible from one worktree: built-in, personal, and repository files, re-read on each call so
 /// an edit shows at once. File inputs resolve against <paramref name="worktree"/>.
 /// </summary>
-public sealed class WorkflowCatalog(string worktree, string personalDirectory, string repositoryDirectory) {
+public sealed partial class WorkflowCatalog(string worktree, string personalDirectory, string repositoryDirectory) {
 	private const string Extension = ".yaml";
 	private const string BuiltInResourcePrefix = "Weavie.Workflows.BuiltIn.";
 
 	/// <summary>Every workflow file visible from the worktree, including shadowed and broken ones.</summary>
-	public IReadOnlyList<WorkflowCatalogEntry> List() {
-		var entries = BuiltIns()
-			.Concat(Directory(personalDirectory, WorkflowScope.Personal))
-			.Concat(Directory(repositoryDirectory, WorkflowScope.Repository))
-			.ToList();
-		return [.. entries
-			.GroupBy(entry => entry.Id, StringComparer.Ordinal)
-			.OrderBy(group => group.Key, StringComparer.Ordinal)
-			.SelectMany(group => {
-				var ordered = group.OrderByDescending(entry => entry.Scope).ToList();
-				return ordered.Select((entry, i) => i == 0 ? entry : entry with { ShadowedBy = ordered[0].Scope });
-			})];
-	}
+	public IReadOnlyList<WorkflowCatalogEntry> List() => new ChainReader(Sources()).Entries();
+
+	// Each file once, the most specific first within an id, ids in order; a shadowed source says which scope shadows it.
+	private List<WorkflowSource> Sources() => [.. BuiltIns()
+		.Concat(Directory(personalDirectory, WorkflowScope.Personal))
+		.Concat(Directory(repositoryDirectory, WorkflowScope.Repository))
+		.GroupBy(source => source.Id, StringComparer.Ordinal)
+		.OrderBy(group => group.Key, StringComparer.Ordinal)
+		.SelectMany(group => {
+			var ordered = group.OrderByDescending(source => source.Scope).ToList();
+			return ordered.Select((source, i) => i == 0 ? source : source with { ShadowedBy = ordered[0].Scope });
+		})];
 
 	/// <summary>
 	/// Resolves <paramref name="id"/> once, reads <paramref name="inputs"/> against this worktree with access to the
@@ -72,9 +71,24 @@ public sealed class WorkflowCatalog(string worktree, string personalDirectory, s
 	public WorkflowLaunch Prepare(
 		string id, System.Text.Json.JsonElement inputs, string? documentsDirectory, WorkflowStartPrompt prompt, IWorkflowRoleResolver roles) {
 		ArgumentNullException.ThrowIfNull(prompt);
+		return Prepare(id, inputs, documentsDirectory, !prompt.IsEmpty, prompt, roles);
+	}
+
+	/// <summary>
+	/// Prepares <paramref name="id"/> as a continuation target: as <see cref="Prepare(string, System.Text.Json.JsonElement, string?, WorkflowStartPrompt, IWorkflowRoleResolver)"/>,
+	/// for a run that keeps the continuing run's <paramref name="documentsDirectory"/> and saved <paramref name="prompt"/>.
+	/// </summary>
+	public WorkflowLaunch PrepareContinuation(
+		string id, System.Text.Json.JsonElement inputs, string documentsDirectory, WorkflowPrompt prompt, IWorkflowRoleResolver roles) {
+		ArgumentNullException.ThrowIfNull(prompt);
+		return Prepare(id, inputs, documentsDirectory, prompt.Text.Length > 0 || prompt.Images.Count > 0, WorkflowStartPrompt.None, roles);
+	}
+
+	private WorkflowLaunch Prepare(
+		string id, System.Text.Json.JsonElement inputs, string? documentsDirectory, bool hasPrompt, WorkflowStartPrompt prompt, IWorkflowRoleResolver roles) {
 		ArgumentNullException.ThrowIfNull(roles);
 		var (entry, definition) = Startable(id);
-		if (definition.UsesPrompt && prompt.IsEmpty) {
+		if (definition.UsesPrompt && !hasPrompt) {
 			throw new WorkflowException($"Workflow {id} can't start: it uses {{{{run.prompt}}}}, and no prompt was given.");
 		}
 
@@ -101,7 +115,14 @@ public sealed class WorkflowCatalog(string worktree, string personalDirectory, s
 	public IReadOnlyList<WorkflowDiagnostic> Validate(string id) => Resolve(id).Diagnostics;
 
 	/// <summary>The problems in proposed workflow <paramref name="text"/>; no file is touched.</summary>
-	public IReadOnlyList<WorkflowDiagnostic> ValidateText(string text) => WorkflowReader.ReadProposal(text).Diagnostics;
+	public IReadOnlyList<WorkflowDiagnostic> ValidateText(string text) {
+		var alone = WorkflowReader.ReadProposal(text);
+		if (alone.Definition is not { } proposed) return alone.Diagnostics;
+		// The proposal stands in for the file it would be, so a continuation back to it is a loop.
+		var proposal = new WorkflowSource(proposed.Id, WorkflowScope.Repository, $"proposed:{proposed.Id}", text, null, null);
+		List<WorkflowSource> sources = [.. Sources().Select(s => s.Id == proposed.Id && s.ShadowedBy is null ? s with { ShadowedBy = WorkflowScope.Repository } : s), proposal];
+		return new ChainReader(sources).Read(proposal).Diagnostics;
+	}
 
 	/// <summary>Copies the valid workflow <paramref name="id"/> into the more specific <paramref name="scope"/>; returns the new path.</summary>
 	public string Fork(string id, WorkflowScope scope) {
@@ -125,47 +146,27 @@ public sealed class WorkflowCatalog(string worktree, string personalDirectory, s
 		_ => throw new WorkflowException("Built-in workflows have no folder."),
 	};
 
-	private static IEnumerable<WorkflowCatalogEntry> Directory(string directory, WorkflowScope scope) =>
+	private static IEnumerable<WorkflowSource> Directory(string directory, WorkflowScope scope) =>
 		System.IO.Directory.Exists(directory)
-			? System.IO.Directory.EnumerateFiles(directory, "*" + Extension)
-				.Select(file => FileEntry(file, scope))
+			? System.IO.Directory.EnumerateFiles(directory, "*" + Extension).Select(file => FileSource(file, scope))
 			: [];
 
-	private static WorkflowCatalogEntry FileEntry(string file, WorkflowScope scope) {
+	private static WorkflowSource FileSource(string file, WorkflowScope scope) {
 		string id = System.IO.Path.GetFileNameWithoutExtension(file);
 		try {
-			return Entry(id, scope, file, File.ReadAllText(file));
+			return new(id, scope, file, File.ReadAllText(file), null, null);
 		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-			return new WorkflowCatalogEntry {
-				Id = id,
-				Scope = scope,
-				Path = file,
-				Definition = null,
-				ShadowedBy = null,
-				Diagnostics = [WorkflowDiagnostic.Error("", new WorkflowPosition(1, 1), ex.Message)],
-			};
+			return new(id, scope, file, null, ex.Message, null);
 		}
 	}
 
-	private static IEnumerable<WorkflowCatalogEntry> BuiltIns() {
+	private static IEnumerable<WorkflowSource> BuiltIns() {
 		var assembly = typeof(WorkflowCatalog).Assembly;
 		foreach (string name in assembly.GetManifestResourceNames().Where(n => n.StartsWith(BuiltInResourcePrefix, StringComparison.Ordinal))) {
 			using var reader = new StreamReader(assembly.GetManifestResourceStream(name)!);
 			string id = name[BuiltInResourcePrefix.Length..^Extension.Length];
-			yield return Entry(id, WorkflowScope.BuiltIn, $"built-in:{id}{Extension}", reader.ReadToEnd());
+			yield return new(id, WorkflowScope.BuiltIn, $"built-in:{id}{Extension}", reader.ReadToEnd(), null, null);
 		}
-	}
-
-	private static WorkflowCatalogEntry Entry(string id, WorkflowScope scope, string path, string text) {
-		var read = WorkflowReader.Read(text, id);
-		return new WorkflowCatalogEntry {
-			Id = id,
-			Scope = scope,
-			Path = path,
-			Definition = read.Definition,
-			Diagnostics = read.Diagnostics,
-			ShadowedBy = null,
-		};
 	}
 }
 
@@ -180,7 +181,7 @@ public interface IWorkflowRoleResolver {
 
 /// <summary>
 /// A resolved workflow ready to start: its definition, where it came from, its read inputs, its prompt, and the agent
-/// filling each of its roles. Only <see cref="WorkflowCatalog.Prepare"/> makes one, so no launch has an unfilled role.
+/// filling each of its roles. Only the catalog prepares one, so no launch has an unfilled role.
 /// </summary>
 public sealed class WorkflowLaunch {
 	internal WorkflowLaunch(

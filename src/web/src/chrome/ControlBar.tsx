@@ -70,7 +70,9 @@ export function ControlBar(props: {
               <small class="ui-section-label">{axis().label}</small>
               <span>
                 {axis().valueLabel}
-                <ChevronDown aria-hidden="true" />
+                <span class="ui-icon ui-icon-sm" aria-hidden="true">
+                  <ChevronDown />
+                </span>
               </span>
             </button>
           )}

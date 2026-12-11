@@ -5,7 +5,6 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreCommandConcurrencyTests {
 	[Fact]
 	public async Task ThemePickerDoesNotBlockAnotherHostCommand() {

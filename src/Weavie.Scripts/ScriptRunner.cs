@@ -20,10 +20,14 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 	public Task Completion { get; private set; } = Task.CompletedTask;
 
 	// Waits out <paramref name="predecessor"/>, the last runner of the same name, so two runs of one name never overlap.
-	public void Start(DateTimeOffset due, Task predecessor) => Completion = Task.Run(async () => {
-		await predecessor.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-		await LoopAsync(due, _cancel.Token).ConfigureAwait(false);
-	});
+	// The first run's timer exists when this returns, so a clock that moves after an arm or resume always meets it.
+	public void Start(DateTimeOffset due, Task predecessor) {
+		var first = DelayUntilAsync(due, _cancel.Token);
+		Completion = Task.Run(async () => {
+			await predecessor.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+			await LoopAsync(first, _cancel.Token).ConfigureAwait(false);
+		});
+	}
 
 	// Kills a live run and ends the loop; later calls only wait. A stop records the run as Stopped; a pause leaves it
 	// open, so a reload marks it interrupted.
@@ -35,17 +39,18 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 		await Completion.ConfigureAwait(false);
 	}
 
-	private async Task LoopAsync(DateTimeOffset due, CancellationToken ct) {
+	private async Task LoopAsync(Task first, CancellationToken ct) {
 		try {
 			ct.ThrowIfCancellationRequested();
-			await DelayUntilAsync(due, ct).ConfigureAwait(false);
-			while (await RunAsync(ct).ConfigureAwait(false) is { } next) await DelayUntilAsync(next, ct).ConfigureAwait(false);
+			await first.ConfigureAwait(false);
+			while (await RunAsync(ct).ConfigureAwait(false) is { } next) await next.ConfigureAwait(false);
 		} catch (OperationCanceledException) when (ct.IsCancellationRequested) {
 		}
 	}
 
-	// One run and the ticks that pass during it; the next tick, or null when the script is over.
-	private async Task<DateTimeOffset?> RunAsync(CancellationToken ct) {
+	// One run and the ticks that pass during it; the wait for the next tick, or null when the script is over. That wait's
+	// timer exists before the script reads as Armed again, so a clock that moves once it does always meets it.
+	private async Task<Task?> RunAsync(CancellationToken ct) {
 		var started = environment.Time.GetUtcNow();
 		var log = new RunLog(owner, script);
 		DateTimeOffset? next = script.IntervalSeconds is { } seconds ? started.AddSeconds(seconds) : null;
@@ -56,8 +61,9 @@ internal sealed class ScriptRunner(ArmedScripts owner, ScriptEnvironment environ
 		var (run, state, failure) = await LaunchAsync(started, log, ct).ConfigureAwait(false);
 		await during.CancelAsync().ConfigureAwait(false);
 		var tick = state == ScriptState.Armed ? await ticks.ConfigureAwait(false) : null;
+		var wait = tick is { } due ? DelayUntilAsync(due, ct) : null;
 		owner.RunEnded(script, run, state, failure, tick);
-		return tick;
+		return wait;
 	}
 
 	private async Task<DateTimeOffset?> SkipTicksAsync(DateTimeOffset tick, RunLog log, CancellationToken ct) {

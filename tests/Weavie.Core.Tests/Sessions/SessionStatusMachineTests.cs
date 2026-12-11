@@ -415,6 +415,60 @@ public sealed class SessionStatusMachineTests {
 	}
 
 	[Fact]
+	public void ATurnThatArmsAScript_RestsQuietlyOnWatching_OnlyWhenNothingElseIsPending() {
+		var machine = new SessionStatusMachine();
+		var changes = new List<SessionStatusChange>();
+		machine.Observe(new AgentPromptSubmitted(null, "arm"));
+		machine.ObserveScriptsLive(() => true);
+		Assert.Equal(SessionStatus.Working, machine.Status);
+		machine.Changed += changes.Add;
+
+		machine.Observe(new AgentTurnStopped(WillResume: false));
+		Assert.Equal(SessionStatus.Watching, machine.Status);
+		machine.Observe(new AgentBackgroundChanged(Running: true));
+		Assert.Equal(SessionStatus.Waiting, machine.Status);
+		machine.Observe(new AgentBackgroundChanged(Running: false));
+		machine.ObserveScriptsLive(() => false);
+
+		Assert.Equal(SessionStatus.Idle, machine.Status);
+		Assert.All(changes, change => Assert.Null(AttentionRules.Classify(change)));
+	}
+
+	[Fact]
+	public void ATurnStartedWhileAScriptIsLive_CompletesOnWatching() {
+		var machine = new SessionStatusMachine();
+		var changes = new List<SessionStatusChange>();
+		machine.Observe(new AgentSessionStarted("startup"));
+		machine.ObserveScriptsLive(() => true);
+		machine.Changed += changes.Add;
+
+		machine.Observe(new AgentPromptSubmitted(null, "script wake"));
+		machine.Observe(new AgentPermissionResolved(RequiresUserInput: true));
+		machine.Observe(new AgentPermissionResolved(RequiresUserInput: false));
+		machine.Observe(new AgentTurnStopped(WillResume: false));
+
+		Assert.Equal(new SessionStatusChange(SessionStatus.Working, SessionStatus.Watching, false), changes[^1]);
+		Assert.Equal(AttentionKind.TurnComplete, AttentionRules.Classify(changes[^1]));
+	}
+
+	[Fact]
+	public void WorkflowHandOffEndingOnALiveScript_CompletesTheTurnItHandedOffFrom() {
+		var machine = new SessionStatusMachine();
+		SessionStatusChange? last = null;
+		machine.ObserveScriptsLive(() => true);
+		machine.Observe(new AgentPromptSubmitted(null, "stage"));
+		machine.ObserveWorkflowHandOff(owed: true);
+		machine.Changed += change => last = change;
+		machine.Observe(new AgentTurnStopped(WillResume: false));
+		Assert.Equal(SessionStatus.Waiting, machine.Status);
+
+		machine.ObserveWorkflowHandOff(owed: false);
+
+		Assert.Equal(new SessionStatusChange(SessionStatus.Working, SessionStatus.Watching, false), last);
+		Assert.Equal(AttentionKind.TurnComplete, AttentionRules.Classify(last!.Value));
+	}
+
+	[Fact]
 	public void WorkflowHandOff_RestsOnWaiting_UntilTheAgentTakesTheNextTurn() {
 		var machine = new SessionStatusMachine();
 		var changes = new List<SessionStatusChange>();
@@ -430,7 +484,7 @@ public sealed class SessionStatusMachineTests {
 		machine.Observe(new AgentConversationEvent("stage", new AgentTurnStopped(WillResume: false)));
 
 		Assert.Equal(
-			[new(SessionStatus.Working, SessionStatus.Waiting), new(SessionStatus.Waiting, SessionStatus.Working), new(SessionStatus.Working, SessionStatus.Idle)],
+			[new(SessionStatus.Working, SessionStatus.Waiting, false), new(SessionStatus.Waiting, SessionStatus.Working, false), new(SessionStatus.Working, SessionStatus.Idle, false)],
 			changes);
 		Assert.Equal([null, null, AttentionKind.TurnComplete], changes.Select(AttentionRules.Classify));
 	}
@@ -448,7 +502,7 @@ public sealed class SessionStatusMachineTests {
 
 		machine.ObserveWorkflowTurnSending(sending: false);
 
-		Assert.Equal(new SessionStatusChange(SessionStatus.Working, SessionStatus.Idle), last);
+		Assert.Equal(new SessionStatusChange(SessionStatus.Working, SessionStatus.Idle, false), last);
 		Assert.Equal(AttentionKind.TurnComplete, AttentionRules.Classify(last!.Value));
 	}
 

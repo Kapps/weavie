@@ -247,7 +247,7 @@ export function SessionInbox(props: {
           attachments: [],
           workflow: null,
           roles: {},
-          role: null,
+          agent: null,
         }),
         backendId(),
         providerId(),

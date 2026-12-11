@@ -73,7 +73,6 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
   await expect(surface.getByText("Handoff ready.", { exact: true })).toBeVisible();
 
   const preview = page.getByRole("tooltip");
-  const headline = preview.locator(".agent-usage-tooltip-value").first();
   const figure = (label: string) =>
     preview
       .locator(".agent-usage-tooltip-section")
@@ -81,6 +80,8 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
         has: page.getByText(label, { exact: true }),
       })
       .locator(".agent-usage-tooltip-value");
+  const headline = figure("Tokens · cost").first();
+  const cost = figure("Tokens · cost").nth(1);
   const stage = (name: string) =>
     surface.locator(".agent-transcript .agent-rail-stage").filter({
       has: page.locator(".agent-rail-name", { hasText: new RegExp(`^${name}$`) }),
@@ -99,11 +100,11 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
     await expect(preview).toBeHidden();
     await disclosure.click();
     await duration("review").hover();
-    await expect(headline).toHaveText("1,000 reported tokens");
-    await expect(figure("Input / output")).toHaveText("800 / 200");
-    await expect(figure("Cache read / write")).toHaveText("300 / Unavailable");
+    await expect(headline).toHaveText("1,000");
+    await expect(figure("Input / output")).toHaveText(["800", "200"]);
+    await expect(figure("Cache read / write")).toHaveText(["300", "—"]);
     await expect(figure("Reasoning")).toHaveText("50");
-    await expect(figure("Estimated API cost")).toHaveText("0.05 USD");
+    await expect(cost).toHaveText("$0.05");
     await expect(stage("review")).toHaveAttribute("data-rail-state", "folded");
   });
 
@@ -113,11 +114,11 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
     await disclosure.focus();
     await disclosure.press("Tab");
     await expect(duration("review")).toBeFocused();
-    await expect(headline).toHaveText("1,000 reported tokens");
+    await expect(headline).toHaveText("1,000");
     await duration("review").press("Escape");
     await expect(preview).toBeHidden();
     await duration("review").press("Enter");
-    await expect(headline).toHaveText("1,000 reported tokens");
+    await expect(headline).toHaveText("1,000");
     await expect(disclosure).toHaveAttribute("aria-expanded", "false");
     await duration("review").press("Escape");
   });
@@ -137,18 +138,17 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
   const expectSession = async (total: string) => {
     await session.hover();
     await expect(headline).toHaveText(total);
-    await expect(figure("Estimated API cost")).toHaveText("Unavailable");
-    await expect(figure("Outside workflows")).toHaveText("250 reported tokens");
+    await expect(cost).toHaveText("$0.05*");
+    await expect(figure("Outside workflows")).toHaveText(["250", ""]);
   };
 
   await test.step("inspect session usage without a context-window reading", () =>
-    expectSession("At least 1,250 tokens"));
-  await test.step("a repeated reading of uncertain scope cannot increase the verified bound", async () => {
+    expectSession("1,250*"));
+  await test.step("a later turn in the same conversation counts its own reported usage", async () => {
     await submitAcpDraft(surface, "Check the handoff again");
     await expect(surface.getByText("Handoff checked again.", { exact: true })).toBeVisible();
     await session.click();
-    await expect(headline).toHaveText("At least 1,250 tokens");
-    await expect(preview).toContainText(/uncertain scope|scope uncertain/i);
+    await expect(headline).toHaveText("1,500*");
   });
   await test.step("the same visit owns its cross-provider consult", async () => {
     await workflowTool(surface, "consultAgent", {
@@ -158,14 +158,14 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
     });
     await duration("handoff").scrollIntoViewIfNeeded();
     await duration("handoff").hover();
-    await expect(headline).toHaveText("At least 125 tokens");
-    await expect(preview).toContainText(/reviewer-acp.*beta/);
+    await expect(headline).toHaveText("375*");
+    await expect(preview).toContainText("* Not reported: agent turn");
   });
   await test.step("unload and reopen the session with its recorded spend", async () => {
     await runCommand(page, "Unload Session");
     await showParked(page);
     await page.locator('.session-chip.unloaded[title^="usage-review"]').click();
-    await expectSession("At least 1,375 tokens");
+    await expectSession("1,625*");
   });
   await test.step("restart the host and reconcile the same totals", async () => {
     await restartAndReconnect(page, weavie as HeadlessHost);
@@ -173,14 +173,16 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
       "data-agent-controls-ready",
       "true",
     );
-    await expectSession("At least 1,375 tokens");
+    await expectSession("1,625*");
     const currentStage = surface.locator(".agent-rail-pinned .agent-rail-name");
     await expect(currentStage).toHaveText("handoff");
+    await page.mouse.move(0, 0);
+    await expect(preview).toBeHidden();
     await surface
       .locator(".agent-rail-pinned")
       .getByRole("button", { name: /Usage for handoff/ })
       .hover();
-    await expect(headline).toHaveText("At least 125 tokens");
-    await expect(preview).toContainText(/reviewer-acp.*beta/);
+    await expect(headline).toHaveText("375*");
+    await expect(preview).toContainText("* Not reported: agent turn");
   });
 });

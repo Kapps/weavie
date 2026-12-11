@@ -6,7 +6,6 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-[Collection(TestCollections.HostIntegration)]
 public sealed class HostCoreInferencePermissionTests {
 	[Fact]
 	public async Task Hello_OffersAutomaticInferenceOnceWithACommandAction() {

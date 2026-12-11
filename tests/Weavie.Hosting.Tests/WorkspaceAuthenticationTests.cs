@@ -3,7 +3,6 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-[Collection(TestCollections.HostIntegration)]
 public sealed class WorkspaceAuthenticationTests {
 	[Fact]
 	public async Task Native_server_clean_page_requires_a_connection_cookie() {

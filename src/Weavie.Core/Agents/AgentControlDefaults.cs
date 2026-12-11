@@ -17,6 +17,14 @@ public sealed class AgentControlDefaults(AcpControlStore saved, WorkflowRoleStor
 	/// <summary>What a <paramref name="providerId"/> conversation starts on under its default role.</summary>
 	public AgentControlTargets Resolve(string providerId) => Resolve(providerId, DefaultRole(providerId));
 
+	/// <summary>What a <paramref name="providerId"/> conversation starts on from <paramref name="seed"/>: a model over the saved defaults, else its role's.</summary>
+	public AgentControlTargets Resolve(string providerId, AgentSeed seed) {
+		ArgumentNullException.ThrowIfNull(seed);
+		return seed.Model is { } model
+			? new(new Dictionary<string, string>(saved.Resolve(providerId), StringComparer.Ordinal), model)
+			: Resolve(providerId, seed.Role);
+	}
+
 	/// <summary>What a <paramref name="providerId"/> conversation starts on under <paramref name="role"/>; a role that runs elsewhere adds nothing.</summary>
 	public AgentControlTargets Resolve(string providerId, string? role) {
 		var values = new Dictionary<string, string>(saved.Resolve(providerId), StringComparer.Ordinal);

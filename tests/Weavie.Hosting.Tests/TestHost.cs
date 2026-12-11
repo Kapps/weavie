@@ -477,7 +477,7 @@ internal sealed class TestHost : IAsyncDisposable {
 		InvokeCommandAsync(
 			_selectedSlot,
 			SessionCommands.DeleteSession,
-			new { id = SlotId(slot), force, classify },
+			new { id = SlotId(slot), force, classify, reason = "test cleanup" },
 			CancellationToken.None);
 
 	/// <summary>Performs the host hello and session sync sequence used by a real client connection.</summary>

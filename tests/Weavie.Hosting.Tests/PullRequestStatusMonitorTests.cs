@@ -33,6 +33,28 @@ public sealed class PullRequestStatusMonitorTests {
 	}
 
 	[Fact]
+	public async Task WatchingOnAScript_PollsAtTheQuietRate() {
+		await using var background = new SessionTaskScope(_ => { });
+		var delay = new ManualDelay();
+		int calls = 0;
+		var monitor = new PullRequestStatusMonitor(
+			background,
+			_ => Task.FromResult(Snapshot(Interlocked.Increment(ref calls))),
+			(_, _) => Task.CompletedTask,
+			_ => Task.CompletedTask,
+			delay.WaitAsync,
+			Intervals);
+
+		monitor.UpdateStatus(SessionStatus.Working);
+		await Wait.UntilAsync(() => calls == 1);
+		await delay.NextAsync();
+		monitor.UpdateStatus(SessionStatus.Watching);
+
+		await Wait.UntilAsync(() => calls == 2);
+		Assert.Equal(TimeSpan.FromMinutes(5), (await delay.NextAsync()).Duration);
+	}
+
+	[Fact]
 	public async Task QuietSession_PollsSlowlyWhileItsPullRequestIsOpenAndPublishesOnlyChanges() {
 		await using var background = new SessionTaskScope(_ => { });
 		var delay = new ManualDelay();

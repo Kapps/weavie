@@ -209,6 +209,7 @@
   position: sticky;
   bottom: 0;
   display: flex;
+  align-items: baseline;
   gap: 2px;
   width: 100%;
   max-width: 900px;
@@ -259,7 +260,6 @@
   overflow-wrap: anywhere;
 }
 .agent-walkthrough-request .agent-card-label > .ui-icon {
-  align-self: center;
   color: var(--accent);
 }
 .walkthrough-request-content,

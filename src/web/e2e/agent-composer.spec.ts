@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { CommandInfo } from "../src/commands/types";
+import { iconsOffText } from "./harness/alignment";
 import { withHeldAnimationFrames } from "./harness/animation-frames";
 import { test } from "./harness/network-fixtures";
 import { fromReplyStart } from "./harness/reply-start";
@@ -1900,10 +1901,6 @@ test.describe("ACP composer", () => {
       const circle = page.locator(".agent-usage-circle");
       await expect(circle).toBeVisible();
       const initialCircle = (await circle.boundingBox())!;
-      const model = (await page.locator(".agent-status-value").first().boundingBox())!;
-      expect(
-        Math.abs(initialCircle.y + initialCircle.height / 2 - (model.y + model.height / 2)),
-      ).toBeLessThanOrEqual(0.5);
       const bar = page.locator(".agent-status-scroll");
       const first = page.getByRole("button", { name: /^Model / });
       const last = page.getByRole("button", { name: /^Mode / });
@@ -1984,6 +1981,10 @@ test.describe("ACP composer", () => {
           ),
         )
         .toBe(1);
+      await expect(bar.locator(".agent-status-glyph")).not.toHaveCount(0);
+      for (const row of await page.locator(".agent-status-line, .pane-footer").all()) {
+        expect(await iconsOffText(row)).toEqual([]);
+      }
     });
   }
 

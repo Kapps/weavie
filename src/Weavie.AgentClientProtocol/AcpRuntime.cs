@@ -169,9 +169,11 @@ internal sealed class AcpRuntime : IAsyncDisposable {
 	// Recording the work and reporting whether any runs are one transition, so no turn stops ahead of work it started.
 	internal void UpdateBackground() {
 		lock (TransitionGate) {
-			IReadOnlyList<AgentBackgroundItem> items = [.. _conversations.Where(conversation => conversation.OwnsWork).SelectMany(conversation => conversation.Background.Items)];
+			AcpConversation[] roots = [.. _conversations.Where(conversation => conversation.OwnsWork)];
+			IReadOnlyList<AgentBackgroundItem> items = [.. roots.SelectMany(root => root.Background.Items)];
 			Volatile.Write(ref _background, items);
-			bool running = items.Any(item => item.Running);
+			// Finished work the agent has yet to answer runs on until the turn that answers it starts.
+			bool running = items.Any(item => item.Running) || roots.Any(root => root.Background.TurnOwed);
 			if (running != _backgroundRunning) {
 				_backgroundRunning = running;
 				_context.Events.Observe(new AgentBackgroundChanged(running));

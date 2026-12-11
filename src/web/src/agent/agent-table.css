@@ -147,7 +147,6 @@
 }
 
 .agent-table-rows {
-  box-sizing: border-box;
   min-width: var(--agent-table-min-width);
 }
 

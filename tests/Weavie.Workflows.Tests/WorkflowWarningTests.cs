@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Weavie.Workflows.Tests;
 
-public sealed class WorkflowEvidenceWarningTests {
+public sealed class WorkflowWarningTests {
 	private const string Flow = """
 		id: evidence
 		description: advisory evidence
@@ -86,6 +86,9 @@ public sealed class WorkflowEvidenceWarningTests {
 	[InlineData("Schedule your own wake-ups until it lands.")]
 	[InlineData("Use ScheduleWakeup between checks.")]
 	[InlineData("Run /loop on the deploy status.")]
+	[InlineData("Poll the deploy every 5m.")]
+	[InlineData("Check every three minutes.")]
+	[InlineData("Check every {{inputs.directory}} minutes.")]
 	public void APromptThatChecksOnATimerIsFlaggedAtTheRunPrompt(string prompt) {
 		var warning = Assert.Single(PollingWarnings(prompt));
 		Assert.True(warning.IsWarning);
@@ -101,6 +104,10 @@ public sealed class WorkflowEvidenceWarningTests {
 	[InlineData("Don't schedule wakeups; arm a script instead.")]
 	[InlineData("Review every second commit and every minute detail.")]
 	[InlineData("Read src/loop.ts first.")]
+	[InlineData("Arm the watch-pr library entry, which checks every 2 minutes.")]
+	[InlineData("Use the deploy-watch entry from listLibraryScripts; it polls every 30 seconds.")]
+	[InlineData("Do not use scheduled wakeups.")]
+	[InlineData("Never check every 5 minutes yourself.")]
 	public void APromptWithoutTimerChecksIsNotFlagged(string prompt) => Assert.Empty(PollingWarnings(prompt));
 
 	[Fact]

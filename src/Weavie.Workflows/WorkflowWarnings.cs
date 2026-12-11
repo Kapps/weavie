@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Weavie.Workflows;
 
-internal static partial class WorkflowEvidenceWarnings {
+internal static partial class WorkflowWarnings {
 	public static void CheckQuestion(WorkflowQuestion question, string path, bool seesOutputs, WorkflowCheck check) {
 		if (question.By != WorkflowAnswerer.Model) return;
 		if (!seesOutputs && !question.Ask.References.Any()) {
@@ -56,11 +56,13 @@ internal static partial class WorkflowEvidenceWarnings {
 	[GeneratedRegex("""https?://[^\s<>"'`]+|(?<local>[^\s<>\[\]{}()"'`]+)""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
 	private static partial Regex Tokens();
 
-	[GeneratedRegex(@"\bevery\s+(\d+|few|a\s+few|couple\s+of|several)\s+(sec(ond)?s?|min(ute)?s?|hours?)\b|\bschedul\w*\s+(\w+\s+){0,2}wake-?\s?ups?\b|\bScheduleWakeup\b|(?<!\S)/loop\b",
+	// "reference" stands for an interval taken from a value; a match after a negation forbids the timer it names.
+	[GeneratedRegex(@"(?<!\b(don't|do\s+not|never|no|not|without)\s+(\w+\s+){0,2})(\bevery\s+(\d+|reference|few|a\s+few|couple\s+of|several|two|three|four|five|ten|fifteen|twenty|thirty)\s*(sec(ond)?s?|min(ute)?s?|hours?|(?<=\d\s*)[smh])\b|\bschedul\w*\s+(\w+\s+){0,2}wake-?\s?ups?\b|\bScheduleWakeup\b|(?<!\S)/loop\b)",
 		RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
 	private static partial Regex Polling();
 
-	[GeneratedRegex(@"\barm(s|ed|ing)?\s+(an?\s+|the\s+)?(\w+\s+)?scripts?\b|\barmScript\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+	[GeneratedRegex(@"\barm(s|ed|ing)?\s+(\S+\s+){0,3}(scripts?|entry|entries)\b|\barmScript\b|\blistLibraryScripts\b|\blibrary\s+entr(y|ies)\b",
+		RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
 	private static partial Regex ArmsScript();
 
 	[GeneratedRegex(@"(^|[\p{L}\p{N}_-])\.[\p{L}][\p{L}\p{N}_-]*")]

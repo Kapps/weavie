@@ -135,8 +135,9 @@ Workflows are written by the agent, not by hand. The registry exposes:
 - `getWorkflowSchema` — the JSON Schema of the format, so the agent reads the real field list instead of recalling one.
 - `validateWorkflow(id | text)` — positioned errors and advisory warnings. Model questions flag unreferenced `files`
   outputs and literal/composed paths that supply no contents, as well as questions with no referenced context or
-  stage outputs. `text` checks proposed YAML without touching any file; `id` checks the saved winner. Structural
-  errors stop later checks. Warnings never make a file invalid or prevent saving and running it.
+  stage outputs. Stage prompts that ask the agent to check on a timer, without arming a script, are flagged too.
+  `text` checks proposed YAML without touching any file; `id` checks the saved winner. Structural errors stop later
+  checks. Warnings never make a file invalid or prevent saving and running it.
 - `listWorkflows` — every resolved workflow with scope, path, and validity, plus the personal and repository folders
   this host reads.
 - `forkWorkflow(id, scope)` — copies a valid workflow, including a built-in, into a more specific scope and returns the

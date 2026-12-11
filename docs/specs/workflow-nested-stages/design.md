@@ -417,7 +417,7 @@ Readable(from, field, {{S.x}}):
   else:                 Visible(from, S)
 ```
 
-- **Evidence warnings** (`WorkflowEvidenceWarnings.CheckOutputs`) read `stage.Outputs`.
+- **Evidence warnings** (`WorkflowWarnings.CheckOutputs`) read `stage.Outputs`.
 
 #### Transitions
 
@@ -620,7 +620,7 @@ Deterministic tests run on the fake ACP agent. Real-agent checks are steps 1 and
 | File | Change |
 | --- | --- |
 | `src/Weavie.Workflows/WorkflowDefinition.cs` | Stage shape, tree index, `Opener` through parents |
-| `src/Weavie.Workflows/WorkflowSchema.cs`, `WorkflowReader.cs`, `WorkflowSemantics.cs`, `WorkflowReferences.cs`, `WorkflowEvidenceWarnings.cs` | Recursive shape, reading, the diagnostics, visibility, types |
+| `src/Weavie.Workflows/WorkflowSchema.cs`, `WorkflowReader.cs`, `WorkflowSemantics.cs`, `WorkflowReferences.cs`, `WorkflowWarnings.cs` | Recursive shape, reading, the diagnostics, visibility, types |
 | `src/Weavie.Workflows/WorkflowValues.cs` | `Entries`, `Render`, `Flat` |
 | `src/Weavie.Workflows/WorkflowRun.cs`, new `WorkflowFrame.cs` | Records, kickoff and question numbers, `Lost`, `Path` |
 | `src/Weavie.Workflows/WorkflowTransitions.cs`, `WorkflowTransitions.Values.cs`, new `WorkflowTransitions.Tree.cs` | The walk above; rendering through records |

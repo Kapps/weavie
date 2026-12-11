@@ -56,8 +56,14 @@ In order. Each is testable alone; the test that proves it is named. Requirement 
   `e2e:perf`; a tap pass in the mobile spec (§9); rewrite `docs/specs/findings.md` to the new behaviour and
   the AGENTS.md concept line if it changes.
 - [x] 14. **The tool-shape check** with real Claude and Codex, reported in the PR (§10).
-  *Result:* Codex lost nothing on any question, nor Claude on the numbers and code questions. On the catch-up
-  question Claude pinned 5.5 findings a run instead of 13.5, carried most of the rest as points, and lost two
-  important ones (the exact-text wake-up hold that can stall auto-update; the heartbeat ping transports must echo),
-  where two old-tool runs miss nothing of each other. The user chose to ship with this loss and to tune the tool's
-  wording after merge.
+  *Result:* with the first wording ("points are separate things to know") Claude folded separate findings into
+  points on the catch-up question: 6.8 findings a run against the old tool's 9.3 on the same day, with four key
+  findings carried nowhere. A wording that said what points are for (what stands behind the title) and that a point
+  shows as a few words until opened brought it back: with it Claude pins 10.0 a run and one finding of 56 is carried nowhere,
+  Codex is unchanged (8.5 against 7.5), and Claude loses nothing on the numbers and code questions. The catch-up
+  question is date-bound ("two weeks") and one arm's runs spread from 3 to 11 findings, so its arms are compared
+  over six to eight runs each, made on one day. The shipped tool keeps that last sentence and calls points the rest of what there is to know
+  about the finding, which was not run again. On three implementation questions (#1324, #1308, #1292) no wording, and
+  no finding tool at all, changed how many of the merged change's details the agents left out. The title is described as
+  what the user takes away before opening any row and a point's head as stating the point, which on a design question
+  (two runs each) gave Claude shorter titles and heads that say the point; Codex's heads stayed labels.

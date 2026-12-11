@@ -21,7 +21,7 @@ export function ReviewViewSwitch(props: { view: ReviewView | undefined }): JSX.E
       title={props.view === target ? label : `${label}${keyHint(CommandIds.reviewOpen)}`}
       onClick={() => props.view !== target && open()}
     >
-      {icon}
+      <span class="ui-icon">{icon}</span>
     </button>
   );
   return (

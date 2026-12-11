@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Page, Route } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { runCommand } from "../harness/actions";
+import { iconsOffText } from "../harness/alignment";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
@@ -92,6 +93,7 @@ test("the order switch makes chapters on demand, shows them, and Keep Chapter mo
     Math.abs(centre(control) - centre(await box(".unified-review-heading strong"))),
   ).toBeLessThanOrEqual(0.5);
   expect(control.height).toBe((await box(".unified-review-header-actions .ui-icon-button")).height);
+  expect(await iconsOffText(order)).toEqual([]);
   await expect(order.getByRole("button", { name: "Show Files by Path" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -101,6 +103,7 @@ test("the order switch makes chapters on demand, shows them, and Keep Chapter mo
   // Asking shows the wait beside the switch and leaves the review on Files.
   await order.getByRole("button", { name: "Show Chapters" }).click();
   await expect(page.locator(".review-order-status")).toContainText("Making chapters");
+  expect(await iconsOffText(order)).toEqual([]);
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await expect(order.getByRole("button", { name: "Show Files by Path" })).toHaveAttribute(
     "aria-pressed",

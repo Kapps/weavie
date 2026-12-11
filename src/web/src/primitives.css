@@ -100,8 +100,7 @@
      It stands on that baseline by its bottom edge, and the margin keeps a tall icon from pushing the baseline down. */
   .ui-icon > *,
   .ui-icon-button > :not(.ui-icon),
-  .ui-stepper button > svg,
-  .ui-button > :is(svg, .ui-spinner) {
+  .ui-stepper button > svg {
     contain: layout;
     margin-top: -1lh;
     translate: 0 round(50% - 0.5cap, 1px);

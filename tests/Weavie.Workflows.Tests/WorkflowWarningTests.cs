@@ -88,6 +88,7 @@ public sealed class WorkflowWarningTests {
 	[InlineData("Run /loop on the deploy status.")]
 	[InlineData("Poll the deploy every 5m.")]
 	[InlineData("Check every three minutes.")]
+	[InlineData("Do not stop checking every 3 minutes.")]
 	[InlineData("Check every {{inputs.directory}} minutes.")]
 	public void APromptThatChecksOnATimerIsFlaggedAtTheRunPrompt(string prompt) {
 		var warning = Assert.Single(PollingWarnings(prompt));

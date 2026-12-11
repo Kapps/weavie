@@ -57,7 +57,7 @@ internal static partial class WorkflowWarnings {
 	private static partial Regex Tokens();
 
 	// "reference" stands for an interval taken from a value; a match after a negation forbids the timer it names.
-	[GeneratedRegex(@"(?<!\b(don't|do\s+not|never|no|not|without)\s+(\w+\s+){0,2})(\bevery\s+(\d+|reference|few|a\s+few|couple\s+of|several|two|three|four|five|ten|fifteen|twenty|thirty)\s*(sec(ond)?s?|min(ute)?s?|hours?|(?<=\d\s*)[smh])\b|\bschedul\w*\s+(\w+\s+){0,2}wake-?\s?ups?\b|\bScheduleWakeup\b|(?<!\S)/loop\b)",
+	[GeneratedRegex(@"(?<!\b(don't|do\s+not|never|no|not|without)\s+(\w+\s+)?)(\bevery\s+(\d+|reference|few|a\s+few|couple\s+of|several|two|three|four|five|ten|fifteen|twenty|thirty)\s*(sec(ond)?s?|min(ute)?s?|hours?|(?<=\d\s*)[smh])\b|\bschedul\w*\s+(\w+\s+){0,2}wake-?\s?ups?\b|\bScheduleWakeup\b|(?<!\S)/loop\b)",
 		RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
 	private static partial Regex Polling();
 

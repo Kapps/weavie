@@ -1,8 +1,11 @@
+import hashlib
 import io
 import json
+import os
 import tarfile
 import tempfile
 import unittest
+from contextlib import chdir
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,6 +17,7 @@ from publish_release import (
     release_assets,
     runner_assets,
 )
+from release_plan import release_platforms
 
 PLAN = {"commit": "a" * 40, "build": 1507, "version": "0.2.1", "channel": "stable", "automatic": False}
 ASSETS = [Path("runner.tar.gz"), Path("windows.zip"), Path("macos.zip"), Path("release-plan.json")]
@@ -79,8 +83,8 @@ class FakeGitHub:
 
 
 class PublicationTests(unittest.TestCase):
-    def test_signing_test_cannot_create_even_a_build_tag(self):
-        plan = {**PLAN, "channel": "signing-test"}
+    def test_unknown_channel_cannot_create_even_a_build_tag(self):
+        plan = {**PLAN, "channel": "unknown"}
         with patch.object(Path, "read_text", return_value=json.dumps(plan)), patch("publish_release.GitHub") as api:
             with self.assertRaisesRegex(ValueError, "Only stable and latest"):
                 main()
@@ -147,18 +151,48 @@ class PublicationTests(unittest.TestCase):
                 ensure_latest_advances(LatestApi(), {**PLAN, "build": number}, download)
         ensure_latest_advances(LatestApi(), {**PLAN, "build": 1509, "commit": "old-source"}, download)
 
+    def stage_assets(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(chdir(directory))
+        assets = Path("release-assets")
+        assets.mkdir()
+        platforms, macos = release_platforms()
+        for name in [*runner_assets(), *[p["asset"] for p in platforms]]:
+            (assets / name).touch()
+        archive = assets / macos["asset"]
+        archive.write_bytes(b"verified ZIP")
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        return assets, archive, digest
+
+    def test_unverified_mac_zip_stops_both_channels_before_any_github_access(self):
+        assets, archive, digest = self.stage_assets()
+        api = self.enterContext(patch("publish_release.GitHub"))
+        for channel in ("stable", "latest"):
+            (assets / "release-plan.json").write_text(json.dumps({**PLAN, "channel": channel}))
+            for content, expected, error in (
+                (None, digest, "Missing release asset"),
+                (b"unsigned ZIP", digest, "does not match"),
+                (b"verified ZIP", "", "does not match"),
+            ):
+                with self.subTest(channel=channel, content=content), patch.dict(os.environ, {"MACOS_SHA256": expected}):
+                    if content is None:
+                        archive.unlink()
+                    else:
+                        archive.write_bytes(content)
+                    with self.assertRaisesRegex(ValueError, error):
+                        main()
+                    api.assert_not_called()
+
     def test_release_requires_every_runner_bundle(self):
         self.assertEqual(["weavie-runner-linux-x64.tar.gz", "weavie-runner-linux-arm64.tar.gz"], runner_assets())
-        with tempfile.TemporaryDirectory() as directory:
-            with self.assertRaisesRegex(ValueError, "Missing release asset"):
-                release_assets(directory)
-            for name in ("weavie-runner-linux-x64.tar.gz", "weavie-linux-x64.tar.gz", "weavie-osx-arm64.zip",
-                         "weavie-win-x64.zip", "release-plan.json"):
-                (Path(directory) / name).touch()
-            with self.assertRaisesRegex(ValueError, "weavie-runner-linux-arm64.tar.gz"):
-                release_assets(directory)
-            (Path(directory) / "weavie-runner-linux-arm64.tar.gz").touch()
-            self.assertEqual(6, len(release_assets(directory)))
+        assets, archive, digest = self.stage_assets()
+        (assets / "release-plan.json").touch()
+        released = release_assets(assets, digest)
+        self.assertEqual(6, len(released))
+        self.assertIn(archive, released)
+        (assets / "weavie-runner-linux-arm64.tar.gz").unlink()
+        with self.assertRaisesRegex(ValueError, "weavie-runner-linux-arm64.tar.gz"):
+            release_assets(assets, digest)
 
     def test_version_and_build_tags_cannot_be_reassigned(self):
         api = FakeGitHub()

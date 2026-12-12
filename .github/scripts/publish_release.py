@@ -1,5 +1,6 @@
 """Publish complete immutable releases, then atomically advance the stable tag."""
 
+import hashlib
 import json
 import os
 import subprocess
@@ -8,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 from github_api import GitHub
-from release_plan import version_tuple
+from release_plan import release_platforms, version_tuple
 
 
 def immutable_tag(api, name, plan):
@@ -80,13 +81,16 @@ def runner_assets():
     return [f"weavie-runner-{runner['rid']}.tar.gz" for runner in runners]
 
 
-def release_assets(directory):
-    platforms = json.loads((Path(__file__).parents[1] / "platforms.json").read_text())
+def release_assets(directory, macos_sha256):
+    platforms, macos = release_platforms()
     names = [*runner_assets(), *[p["asset"] for p in platforms], "release-plan.json"]
     assets = [Path(directory) / name for name in names]
     for asset in assets:
         if not asset.is_file():
             raise ValueError(f"Missing release asset: {asset}")
+    with (Path(directory) / macos["asset"]).open("rb") as archive:
+        if hashlib.file_digest(archive, "sha256").hexdigest() != macos_sha256:
+            raise ValueError("macOS release ZIP does not match the verified signing job output")
     return assets
 
 
@@ -113,8 +117,8 @@ def main():
     plan = json.loads(Path("release-assets/release-plan.json").read_text())
     if plan["channel"] not in ("stable", "latest"):
         raise ValueError("Only stable and latest plans can publish releases")
+    assets = release_assets("release-assets", os.environ["MACOS_SHA256"])
     api = GitHub()
-    assets = release_assets("release-assets")
     if plan["channel"] == "latest":
         ensure_latest_advances(api, plan, lambda command: subprocess.run(command, check=True))
     immutable_tag(api, f"build-{plan['build']}", plan)

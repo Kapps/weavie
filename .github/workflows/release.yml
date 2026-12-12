@@ -1,18 +1,15 @@
 name: release
-run-name: >-
-  ${{ inputs.channel == 'signing-test' && format('Test Mac signing of main from {0} (no release)', github.ref_name) ||
-      github.event_name == 'workflow_dispatch' && format('Release {0} ({1}) from {2}', inputs.channel, inputs.bump, inputs.source || 'main') ||
-      'Build latest from green main' }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Release {0} ({1}) from {2}', inputs.channel, inputs.bump, inputs.source || 'main') || 'Build latest from green main' }}
 
 on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Release channel (signing-test only uploads a Mac test artifact)
+        description: Release channel
         required: true
         type: choice
         default: stable
-        options: [stable, latest, signing-test]
+        options: [stable, latest]
       bump:
         description: Public version bump (stable only)
         required: true
@@ -37,10 +34,9 @@ concurrency:
 
 jobs:
   prepare:
-    # The macos-signing environment controls which branches can test signing. Only main can publish.
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner &&
-       (github.ref == 'refs/heads/main' || (inputs.channel == 'signing-test' && github.ref_type == 'branch'))) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+       github.actor == github.repository_owner) ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
@@ -52,6 +48,7 @@ jobs:
       channel: ${{ steps.plan.outputs.channel }}
       matrix: ${{ steps.plan.outputs.matrix }}
       runner_matrix: ${{ steps.plan.outputs.runner_matrix }}
+      macos: ${{ steps.plan.outputs.macos }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,7 +70,7 @@ jobs:
 
   checks:
     needs: prepare
-    if: github.event_name == 'workflow_dispatch' && needs.prepare.outputs.channel != 'signing-test'
+    if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ needs.prepare.outputs.commit }}
@@ -82,7 +79,6 @@ jobs:
   runner:
     name: runner bundle (${{ matrix.platform.rid }})
     needs: prepare
-    if: needs.prepare.outputs.channel != 'signing-test'
     # Native AOT links with the host toolchain, so each architecture publishes on its own runner.
     runs-on: ${{ matrix.platform.os }}
     env:
@@ -165,14 +161,7 @@ jobs:
           dotnet publish ${{ matrix.platform.project }} -c Release -r ${{ matrix.platform.rid }}
           ${{ matrix.platform.extra }} -o artifacts/${{ matrix.platform.name }}
 
-      # The COMPLETE macOS bundle is the Native AOT .app the publish assembles at bin/ (populated by
-      # CopyWebAssets + BuildPtyShim + the hook-relay co-location into Contents/MacOS), NOT the .pkg
-      # `dotnet publish` emits — that .pkg lacks the hand-copied web UI / PTY shim / hook relay and boots
-      # to a blank WKWebView. Verify that .app, re-sign it (the post-build copies invalidate the SDK's mid-build ad-hoc signature,
-      # and on Apple Silicon an invalid signature reads as "damaged and can't be opened"), and zip it
-      # (a drag-to-Applications bundle — friendlier for an unsigned app than an unsigned .pkg). It's
-      # still not Developer-ID-signed/notarized, so first launch is right-click > Open (or
-      # `xattr -dr com.apple.quarantine Weavie.app`).
+      # Only the app in bin/ includes the web UI, PTY shim and helpers copied after SDK packaging.
       - name: Package macOS app
         if: matrix.platform.name == 'macos'
         shell: bash
@@ -196,8 +185,6 @@ jobs:
             echo "Bundle contents:"; find "$app" -maxdepth 3 -print
             exit 1
           fi
-          codesign --force --deep --sign - "$app"
-          codesign --verify --deep --strict --verbose=2 "$app"
           ditto -c -k --sequesterRsrc --keepParent "$app" "${{ matrix.platform.asset }}"
 
       # tar (not zip) so the self-contained executable's +x bit survives download+extract on Linux.
@@ -213,18 +200,19 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ needs.prepare.outputs.channel == 'signing-test' && 'signing-input' || format('weavie-{0}', matrix.platform.name) }}
+          name: ${{ matrix.platform.name == 'macos' && 'signing-input' || format('weavie-{0}', matrix.platform.name) }}
           path: ${{ matrix.platform.asset }}
           if-no-files-found: error
 
   sign-macos:
-    name: Test Developer ID signing and notarization
+    name: Sign and notarize macOS app
     needs: [prepare, publish]
-    if: needs.prepare.outputs.channel == 'signing-test'
-    strategy:
-      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
-    runs-on: ${{ matrix.platform.os }}
+    runs-on: ${{ fromJSON(needs.prepare.outputs.macos).os }}
     environment: macos-signing
+    env:
+      MACOS_ASSET: ${{ fromJSON(needs.prepare.outputs.macos).asset }}
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -242,21 +230,25 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
-        run: python3 .github/scripts/sign_macos.py "input/${{ matrix.platform.asset }}" signing-test.zip
+        run: python3 .github/scripts/sign_macos.py "input/$MACOS_ASSET" "$MACOS_ASSET"
+      - id: digest
+        run: |
+          digest=$(shasum -a 256 "$MACOS_ASSET")
+          echo "sha256=${digest%% *}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: signing-test.zip
-          archive: false
+          name: weavie-macos
+          path: ${{ env.MACOS_ASSET }}
           if-no-files-found: error
 
   release:
     name: publish release and advance channel
-    needs: [prepare, checks, runner, publish]
-    # Release checks report failures without blocking publication of complete packages.
+    needs: [prepare, checks, runner, publish, sign-macos]
+    # Release checks are advisory. Packaging and macOS signing must succeed.
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main' && needs.prepare.result == 'success' &&
       (needs.prepare.outputs.channel == 'stable' || needs.prepare.outputs.channel == 'latest') &&
-      needs.runner.result == 'success' && needs.publish.result == 'success'
+      needs.runner.result == 'success' && needs.publish.result == 'success' && needs.sign-macos.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -280,4 +272,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          MACOS_SHA256: ${{ needs.sign-macos.outputs.sha256 }}
         run: python3 .github/scripts/publish_release.py

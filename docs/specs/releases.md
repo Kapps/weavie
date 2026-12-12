@@ -22,8 +22,8 @@ The repository owner opens **Actions → release → Run workflow** on `main`:
 
 For stable `0.2.1`, patch selects `0.2.2`, minor selects `0.3.0`, and major selects `1.0.0`.
 Before the first stable release, the same arithmetic applies to the baseline: minor selects `0.2.0`.
-Starting the workflow authorizes publication once packages succeed, even if release checks fail;
-there is no additional approval click.
+Starting the workflow authorizes publication once all packages and macOS signing succeed.
+Release checks remain advisory.
 
 ```bash
 # Release main's current tip as the next minor version.
@@ -62,6 +62,14 @@ publish every desktop archive (Linux, macOS, Windows) and the runner bundle to t
 A manual latest build runs Linux CI against its pinned source before publishing. Manual release
 checks are advisory: failures remain visible in the workflow but do not block publication.
 
+Both channels ship a single macOS app in a ZIP. The packaging job checks the complete bundle
+and uploads it as `signing-input`, outside the publisher's `weavie-*` artifact selection. A separate
+GitHub-hosted Mac uses the `macos-signing` environment restricted to `main`. Only the signing step
+receives the Apple credentials. It signs the nested code and app with Developer ID, submits the
+archive to Apple and staples the notarization ticket to the app. It extracts the final ZIP and
+checks the signatures, ticket and distribution policy before uploading the release artifact.
+The publisher compares the ZIP's SHA-256 with the signing job's output before creating any tags.
+
 Stable runs the same checks plus Windows/macOS native checks and E2E. Every source checkout, including
 E2E bundle, shards, and report, begins with the trusted workflow revision and full Git history.
 The trusted checkout helper requires a full SHA and verifies its ancestry against fetched
@@ -94,8 +102,10 @@ Stable attempts serialize planning through publication, so simultaneous requests
 the same public version. GitHub concurrency retains the active run and one pending successor;
 another queued request can replace that pending run. The latest channel has its own concurrency group.
 
-Failed release checks can still create a versioned release and move stable. Failed preparation,
-failed packaging, or workflow cancellation prevents publication. A failed upload cleans its draft and
+Failed release checks can still create a versioned release and move stable. Failure during preparation,
+packaging, signing, notarization or ZIP verification blocks publication on every platform and leaves
+the previous release available. Cancelling the workflow before publication also blocks it.
+A failed stable upload cleans its draft and
 unpublished version tag, leaving stable intact. A release that was published before stable promotion
 failed remains permanent: that public version is consumed. **Re-run failed jobs** to finish its
 promotion from the same plan and artifacts, without rebuilding or replacing published assets.

@@ -63,8 +63,11 @@ class SigningTests(unittest.TestCase):
     def test_signs_all_nested_code_and_checks_the_stapled_archive(self):
         self.exercise()
         signatures = [args for args in self.commands if args[:2] == ("codesign", "--force")]
-        self.assertEqual(["tool", "new.dylib", "Weavie.app"], [args[-1].name for args in signatures])
-        self.assertEqual([True, False, True], ["runtime" in args for args in signatures])
+        self.assertEqual("Weavie.app", signatures[-1][-1].name)
+        self.assertCountEqual(
+            [("tool", True), ("new.dylib", False), ("Weavie.app", True)],
+            [(args[-1].name, "runtime" in args) for args in signatures],
+        )
         for args in signatures:
             self.assertIn("--timestamp", args)
             self.assertNotIn("--deep", args)
@@ -74,9 +77,11 @@ class SigningTests(unittest.TestCase):
             args[2] if args[0] == "xcrun" else args[1] for args in self.commands if args[0] in ("xcrun", "ditto")
         ]
         self.assertEqual(["-x", "-c", "submit", "wait", "staple", "-c", "-x", "validate"], operations)
+        extraction = [args for args in self.commands if args[:3] == ("ditto", "-x", "-k")][-1]
+        self.assertEqual(archives[-1], extraction[-2])
         final = self.commands[-1]
         self.assertEqual(("syspolicy_check", "distribution"), final[:2])
-        self.assertEqual("extracted", final[-1].parent.name)
+        self.assertEqual(extraction[-1] / "Weavie.app", final[-1])
         checked = [args[-1] for args in self.commands if args[:2] == ("codesign", "--verify")]
         self.assertIn(final[-1] / "Contents/MonoBundle/new.dylib", checked)
 

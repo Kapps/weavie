@@ -60,10 +60,8 @@ def make_plan(api, event, event_name, channel, bump, source, build, baseline):
         commit = run["head_sha"]
         channel = "latest"
     elif event_name == "workflow_dispatch":
-        if channel not in ("stable", "latest", "signing-test"):
+        if channel not in ("stable", "latest"):
             raise ValueError("Unknown release channel")
-        if channel == "signing-test" and source:
-            raise ValueError("Signing tests build main's tip. Leave source blank.")
         commit = source_commit(api, source)
     else:
         raise ValueError("Release requires a manual dispatch or successful main-push CI")
@@ -81,12 +79,10 @@ def make_plan(api, event, event_name, channel, bump, source, build, baseline):
             "automatic": event_name == "workflow_run"}
 
 
-def platform_matrix(channel):
-    platforms = json.loads(Path(".github/platforms.json").read_text())
-    if channel == "signing-test":
-        mac, = (platform for platform in platforms if platform["name"] == "macos")
-        platforms = [mac]
-    return {"platform": platforms}
+def release_platforms():
+    platforms = json.loads((Path(__file__).parents[1] / "platforms.json").read_text())
+    (macos,) = (platform for platform in platforms if platform["name"] == "macos")
+    return platforms, macos
 
 
 def main():
@@ -99,24 +95,24 @@ def main():
     plan = make_plan(api, event, os.environ["GITHUB_EVENT_NAME"], os.environ["RELEASE_CHANNEL"],
                      os.environ["RELEASE_BUMP"], os.environ["RELEASE_SOURCE"],
                      int(os.environ["GITHUB_RUN_NUMBER"]), baseline)
+    platforms, macos = release_platforms()
+    runners = json.loads(Path(".github/runner-platforms.json").read_text())
     Path("release-plan.json").write_text(json.dumps(plan, indent=2) + "\n")
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-        output.write(f"matrix={json.dumps(platform_matrix(plan['channel']))}\n")
-        if plan["channel"] != "signing-test":
-            runners = json.loads(Path(".github/runner-platforms.json").read_text())
-            output.write(f"runner_matrix={json.dumps({'platform': runners})}\n")
+        output.write(f"matrix={json.dumps({'platform': platforms})}\n")
+        output.write(f"runner_matrix={json.dumps({'platform': runners})}\n")
+        output.write(f"macos={json.dumps(macos)}\n")
         output.writelines(f"{key}={plan[key]}\n" for key in ("commit", "build", "version", "channel"))
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         subject = api.get(f"commits/{plan['commit']}")["commit"]["message"].splitlines()[0]
         url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/commit/{plan['commit']}"
-        summary.write(f"## {plan['channel']} {plan['version']}.{plan['build']}\n\n"
-                      f"Builds [`{plan['commit'][:8]}`]({url}): {subject}\n\n")
-        if plan["channel"] == "signing-test":
-            summary.write("Mac signing test only. No release or tags will be created.\n")
-            return
-        summary.write("This run's own commit only supplies the release scripts.\n\n"
-                      "Publication requires complete packages. Release check failures remain visible "
-                      "but do not block publication.\n")
+        summary.write(
+            f"## {plan['channel']} {plan['version']}.{plan['build']}\n\n"
+            f"Builds [`{plan['commit'][:8]}`]({url}): {subject}\n\n"
+            "This run's own commit only supplies the release scripts.\n\n"
+            "Publication requires complete packages and a signed, notarized macOS app. "
+            "Release check failures remain visible but do not block publication.\n"
+        )
 
 
 if __name__ == "__main__":

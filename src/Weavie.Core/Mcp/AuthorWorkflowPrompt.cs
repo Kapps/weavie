@@ -97,7 +97,8 @@ public static class AuthorWorkflowPrompt {
 			   `text`. Fix every error and validate again until it reports `Valid.`, because later checks and all
 			   warnings only run once structural errors are gone. Warnings are flags for judgment; you may ignore
 			   intentional warnings. They never block saving or running. Flags identify unreferenced `files`
-			   outputs and literal/composed paths that supply no file contents. Then save with your normal edit
+			   outputs, literal/composed paths that supply no file contents, and stage prompts that check on a timer
+			   where an armed script should poll and wake the agent. Then save with your normal edit
 			   or write tool, not a script.
 			14. Once a run is done Weavie asks the agent for a closing summary for the user. Leave `summary` out for the
 			   default request; set `summary: false` when the last stage already reports to the user, or text to ask

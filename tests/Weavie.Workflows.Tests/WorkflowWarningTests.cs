@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Weavie.Workflows.Tests;
 
-public sealed class WorkflowEvidenceWarningTests {
+public sealed class WorkflowWarningTests {
 	private const string Flow = """
 		id: evidence
 		description: advisory evidence
@@ -73,6 +73,43 @@ public sealed class WorkflowEvidenceWarningTests {
 	[InlineData("Review https://{{inputs.directory}}/README.md?")]
 	public void ValuesUrlsAndOrdinaryCriteriaDoNotLookLikeLocalPaths(string question) =>
 		Assert.DoesNotContain(Read(question).Diagnostics, d => d.Message.Contains("path-like", StringComparison.Ordinal));
+
+	private static IEnumerable<WorkflowDiagnostic> PollingWarnings(string prompt) =>
+		WorkflowReader.Read(Flow.Replace("Write the evidence.", prompt, StringComparison.Ordinal), "evidence")
+			.Diagnostics.Where(d => d.Message.Contains("armScript", StringComparison.Ordinal));
+
+	[Theory]
+	[InlineData("Follow the deployment, checking every 3 minutes.")]
+	[InlineData("Check the job list every 30 seconds until it finishes.")]
+	[InlineData("Check again every few hours.")]
+	[InlineData("Schedule a wakeup to look at CI.")]
+	[InlineData("Schedule your own wake-ups until it lands.")]
+	[InlineData("Use ScheduleWakeup between checks.")]
+	[InlineData("Run /loop on the deploy status.")]
+	[InlineData("Poll the deploy every 5m.")]
+	[InlineData("Check every three minutes.")]
+	[InlineData("Do not stop checking every 3 minutes.")]
+	[InlineData("Check every {{inputs.directory}} minutes.")]
+	public void APromptThatChecksOnATimerIsFlaggedAtTheRunPrompt(string prompt) {
+		var warning = Assert.Single(PollingWarnings(prompt));
+		Assert.True(warning.IsWarning);
+		Assert.Equal("stages[0].run.prompt", warning.Path);
+		Assert.Contains("listLibraryScripts", warning.Message, StringComparison.Ordinal);
+	}
+
+	[Theory]
+	[InlineData("Write the evidence.")]
+	[InlineData("Check every file you changed.")]
+	[InlineData("Arm a script that wakes you when the deployment finishes.")]
+	[InlineData("Arm a script that checks CI every 2 minutes and wakes you on failure.")]
+	[InlineData("Don't schedule wakeups; arm a script instead.")]
+	[InlineData("Review every second commit and every minute detail.")]
+	[InlineData("Read src/loop.ts first.")]
+	[InlineData("Arm the watch-pr library entry, which checks every 2 minutes.")]
+	[InlineData("Use the deploy-watch entry from listLibraryScripts; it polls every 30 seconds.")]
+	[InlineData("Do not use scheduled wakeups.")]
+	[InlineData("Never check every 5 minutes yourself.")]
+	public void APromptWithoutTimerChecksIsNotFlagged(string prompt) => Assert.Empty(PollingWarnings(prompt));
 
 	[Fact]
 	public void EachCurrentFileOutputMustBeReferencedButOtherOutputsAndQuestionsAreExcluded() {

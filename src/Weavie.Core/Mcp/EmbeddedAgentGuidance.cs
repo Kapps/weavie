@@ -114,6 +114,11 @@ public static class EmbeddedAgentGuidance {
 		`gh auth status` or confirm an authenticated GitHub tool. If neither is available, tell the user up front
 		what setup is missing (install gh, or run `gh auth login`) instead of discovering it at the final step.
 
+		When you wait on something outside this session (CI, a deployment, a metric) and most checks will find nothing,
+		don't check it yourself on a timer (scheduled wake-ups, loops, sleeps): each check costs a model turn. Arm a script
+		with `mcp__weavie__armScript` that does the checks with no model and calls `weavie call wake` only when there is
+		news, such as a change, a failure, or the end of the wait.
+
 		Weavie keeps a script library: saved scripts any session can arm by name. Before writing a script to arm, check
 		the library with `mcp__weavie__listLibraryScripts` and arm an entry that fits through `armScript`'s `library` and
 		`parameters`. When a script you armed would be worth reusing, save it to the personal library without asking,

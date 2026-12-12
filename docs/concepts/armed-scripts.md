@@ -2,6 +2,9 @@
 
 An armed script is a shell script an agent hands to Weavie with `armScript`, to run once or on an interval with no
 model. Waiting, polling and refreshing a block cost no tokens; the agent spends a turn only when the script wakes it.
+The session instructions and the `armScript` and `listLibraryScripts` descriptions steer an agent here whenever it would
+otherwise check on a timer with most checks finding nothing, and workflow validation warns on a stage prompt that asks
+for timer-based checks.
 A session owns its scripts (`HostSession.Scripts`, saved in the workspace's `armed-scripts.json`); each run is one
 short shell child in the session's worktree, leading a process group of its own. The run ends when the shell exits,
 and anything it left running is killed then, as on Stop or the time limit; the run reads the group's output to its

@@ -105,12 +105,13 @@ internal static class WorkflowSemantics {
 				}
 
 				CheckQuestion(definition, stage, decide.Question, Field.Then, $"{path}.then", check);
-				WorkflowEvidenceWarnings.CheckOutputs(definition, stage, decide.Question, $"{path}.then.ask", check);
-				WorkflowEvidenceWarnings.CheckChoices(decide, $"{path}.then.choices", check);
+				WorkflowWarnings.CheckOutputs(definition, stage, decide.Question, $"{path}.then.ask", check);
+				WorkflowWarnings.CheckChoices(decide, $"{path}.then.choices", check);
 				break;
 		}
 
 		CheckReferences(definition, stage, stage.Run?.Prompt, Field.Run, $"{path}.run.prompt", check);
+		WorkflowWarnings.CheckPolling(stage.Run?.Prompt, $"{path}.run.prompt", check);
 		CheckReferences(definition, stage, stage.Run?.Args, Field.Run, $"{path}.run.args", check);
 	}
 
@@ -172,7 +173,7 @@ internal static class WorkflowSemantics {
 		}
 		string askPath = check.QuestionPath(path);
 		CheckReferences(definition, stage, question.Ask, field, askPath, check);
-		WorkflowEvidenceWarnings.CheckQuestion(question, askPath, seesOutputs, check);
+		WorkflowWarnings.CheckQuestion(question, askPath, seesOutputs, check);
 	}
 
 	private static void CheckTarget(WorkflowStage stage, string target, IReadOnlyList<WorkflowStage> siblings, string path, WorkflowCheck check) {

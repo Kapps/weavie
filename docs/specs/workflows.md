@@ -135,8 +135,9 @@ Workflows are written by the agent, not by hand. The registry exposes:
 - `getWorkflowSchema` — the JSON Schema of the format, so the agent reads the real field list instead of recalling one.
 - `validateWorkflow(id | text)` — positioned errors and advisory warnings. Model questions flag unreferenced `files`
   outputs and literal/composed paths that supply no contents, as well as questions with no referenced context or
-  stage outputs. `text` checks proposed YAML without touching any file; `id` checks the saved winner. Structural
-  errors stop later checks. Warnings never make a file invalid or prevent saving and running it.
+  stage outputs. Stage prompts that ask the agent to check on a timer, without arming a script, are flagged too.
+  `text` checks proposed YAML without touching any file; `id` checks the saved winner. Structural errors stop later
+  checks. Warnings never make a file invalid or prevent saving and running it.
 - `listWorkflows` — every resolved workflow with scope, path, and validity, plus the personal and repository folders
   this host reads.
 - `forkWorkflow(id, scope)` — copies a valid workflow, including a built-in, into a more specific scope and returns the
@@ -367,9 +368,10 @@ travel with the session's run line, in the session list's tooltip.
 A stage whose agent is idle is **waiting on you** — the agent asked a question, proposed an approach, or is
 interviewing you. Weavie does nothing on turn end. There are no stage kinds.
 
-Waiting on external events (PR comments, CI) is the agent's job, through its own background tasks, monitors, or
-scheduled wakeups, or through a script it arms (`armScript`, see [armed scripts](../concepts/armed-scripts.md)) that
-polls with no model and wakes it only when something changes. The session's existing `Waiting` status distinguishes "idle with background work pending" from idle,
+Waiting on external events (PR comments, CI, a deployment) is the agent's job. When most checks would find nothing, it
+arms a script (`armScript`, see [armed scripts](../concepts/armed-scripts.md)) that polls with no model and wakes it
+only when something changes, not its own scheduled wakeups; validation warns on a stage prompt that asks for
+timer-based checks. The session's existing `Waiting` status distinguishes "idle with background work pending" from idle,
 and the run shows it as *watching in background*; an idle session with a live armed script rests on `Watching` and shows the same. Unloading a session with a waiting run confirms first; a dead agent
 process marks the run stalled. Workflow-declared event triggers are deferred.
 

@@ -222,6 +222,34 @@ public sealed class AcpProcessDrainTests {
 		Assert.Equal(["started", "faulted"], order);
 	}
 
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task AcpConnection_EndsWhatTheAgentStartedWhenItExitsOrStops(bool stop) {
+		if (OperatingSystem.IsWindows()) return;
+		var child = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var definition = Definition("/bin/sh", ["-c", $"sleep 300 </dev/null >/dev/null 2>&1 & printf 'child %s\\n' $! >&2; read -r request; {(stop ? "read -r never" : "exit 3")}"]);
+		var connection = new AcpJsonRpcConnection(definition, Directory.GetCurrentDirectory(), line => {
+			if (line.StartsWith("[acp:drain] child ", StringComparison.Ordinal)) child.TrySetResult(int.Parse(line["[acp:drain] child ".Length..]));
+		});
+		connection.Start();
+		int pid = await child.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+		_ = connection.RequestAsync("final", [], CancellationToken.None);
+		if (stop) await connection.DisposeAsync();
+		await Wait.UntilAsync(() => Exited(pid));
+		await connection.DisposeAsync();
+	}
+
+	private static bool Exited(int pid) {
+		try {
+			using var process = System.Diagnostics.Process.GetProcessById(pid);
+			return process.HasExited;
+		} catch (ArgumentException) {
+			return true;
+		}
+	}
+
 	private static AcpAgentDefinition Definition(string argument) => Definition(FakeExecutable(), [argument]);
 
 	private static async Task<AcpProcessGeneration> ReadGenerationAsync(

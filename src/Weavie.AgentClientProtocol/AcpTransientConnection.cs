@@ -206,11 +206,7 @@ internal sealed partial class AcpTransientConnection : IAsyncDisposable {
 		if (_disposed) return;
 		_disposed = true;
 		FailPending(new ObjectDisposedException(nameof(AcpTransientConnection)));
-		try {
-			if (!_process.HasExited) _process.Kill(entireProcessTree: true);
-		} catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or Win32Exception) {
-			// The process already exited; nothing to terminate.
-		}
+		_process.KillGroup();
 
 		try {
 			await _process.WaitForExitAsync().ConfigureAwait(false);

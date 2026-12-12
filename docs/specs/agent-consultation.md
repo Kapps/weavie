@@ -58,7 +58,7 @@ A consult is one transient ACP process, one session, and one prompt turn. `AcpTr
 initialize, open, configure, prompt, and chunk decoding with ad-hoc inference and headless conversations.
 `AcpConsultClient` retains text after the last tool; inference retains all text for typed validation. Neither creates
 a display ledger. Its lifetime is the MCP call: caller cancellation, the caller's disconnect, or session unload kills
-the process tree. It is a transient one-shot and therefore not `ProcessSupervisor`-owned.
+the agent's process group. It is a transient one-shot and therefore not `ProcessSupervisor`-owned.
 
 The consulted agent is read-only by construction as far as the protocol allows:
 

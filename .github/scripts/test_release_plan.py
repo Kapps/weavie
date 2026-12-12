@@ -35,13 +35,13 @@ class FakeGitHub:
 
 class ReleasePlanTests(unittest.TestCase):
     @patch.dict(os.environ, {"GITHUB_SHA": COMMIT})
-    def test_signing_test_builds_only_the_dispatched_mac_without_a_version_bump(self):
+    def test_signing_test_builds_mac_from_main_even_when_dispatched_from_another_branch(self):
         plan = make_plan(FakeGitHub(), {}, "workflow_dispatch", "signing-test", "major", "", 1507, "0.4.2")
-        self.assertEqual((COMMIT, "0.4.2"), (plan["commit"], plan["version"]))
+        self.assertEqual((MAIN, "0.4.2"), (plan["commit"], plan["version"]))
         platforms = platform_matrix(plan["channel"])["platform"]
         self.assertEqual(["macos"], [platform["name"] for platform in platforms])
         with self.assertRaisesRegex(ValueError, "Leave source blank"):
-            make_plan(FakeGitHub(), {}, "workflow_dispatch", "signing-test", "patch", MAIN, 1507, "0.4.2")
+            make_plan(FakeGitHub(), {}, "workflow_dispatch", "signing-test", "patch", COMMIT, 1507, "0.4.2")
 
     def test_version_bump_resets_lower_components(self):
         for bump, expected in (("patch", "1.4.3"), ("minor", "1.5.0"), ("major", "2.0.0")):

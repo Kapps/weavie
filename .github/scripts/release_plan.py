@@ -60,14 +60,11 @@ def make_plan(api, event, event_name, channel, bump, source, build, baseline):
         commit = run["head_sha"]
         channel = "latest"
     elif event_name == "workflow_dispatch":
-        if channel == "signing-test":
-            if source:
-                raise ValueError("Signing tests use the dispatched main commit. Leave source blank.")
-            commit = os.environ["GITHUB_SHA"]
-        elif channel in ("stable", "latest"):
-            commit = source_commit(api, source)
-        else:
+        if channel not in ("stable", "latest", "signing-test"):
             raise ValueError("Unknown release channel")
+        if channel == "signing-test" and source:
+            raise ValueError("Signing tests build main's tip. Leave source blank.")
+        commit = source_commit(api, source)
     else:
         raise ValueError("Release requires a manual dispatch or successful main-push CI")
     if SHA.fullmatch(commit) is None:

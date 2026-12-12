@@ -1,6 +1,6 @@
 name: release
 run-name: >-
-  ${{ inputs.channel == 'signing-test' && 'Test Mac signing on main (no release)' ||
+  ${{ inputs.channel == 'signing-test' && format('Test Mac signing of main from {0} (no release)', github.ref_name) ||
       github.event_name == 'workflow_dispatch' && format('Release {0} ({1}) from {2}', inputs.channel, inputs.bump, inputs.source || 'main') ||
       'Build latest from green main' }}
 
@@ -37,9 +37,10 @@ concurrency:
 
 jobs:
   prepare:
+    # The macos-signing environment controls which branches can test signing. Only main can publish.
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-       github.actor == github.repository_owner) ||
+      (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner &&
+       (github.ref == 'refs/heads/main' || (inputs.channel == 'signing-test' && github.ref_type == 'branch'))) ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
@@ -253,7 +254,7 @@ jobs:
     needs: [prepare, checks, runner, publish]
     # Release checks report failures without blocking publication of complete packages.
     if: >-
-      always() && !cancelled() && needs.prepare.result == 'success' &&
+      always() && !cancelled() && github.ref == 'refs/heads/main' && needs.prepare.result == 'success' &&
       (needs.prepare.outputs.channel == 'stable' || needs.prepare.outputs.channel == 'latest') &&
       needs.runner.result == 'success' && needs.publish.result == 'success'
     runs-on: ubuntu-latest

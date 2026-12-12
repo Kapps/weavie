@@ -36,7 +36,7 @@ internal sealed class AgentCliOutputLimitException : IOException {
 		: base($"The agent CLI wrote more than the allowed {limit} bytes to standard output.") { }
 }
 
-/// <summary>Runs one transient agent CLI process and kills its process tree on cancellation.</summary>
+/// <summary>Runs one transient agent CLI process and kills its process group on cancellation.</summary>
 internal sealed class AgentCliProcessRunner : IAgentCliProcessRunner {
 	public async Task<AgentCliProcessResult> RunAsync(AgentCliProcessRequest request, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(request);

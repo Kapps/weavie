@@ -44,12 +44,12 @@ public sealed partial class OwnedProcess {
 	}
 
 	// A natively spawned child: every macOS child, and a Linux group leader. Its exit is observed before it is reaped,
-	// so the group it leads is ended while its id still names that group. A group's output is a pipe stream, whose
-	// pending read its disposal ends.
+	// so the group it leads is ended while its id still names that group. A group's pipes are pipe streams, whose
+	// pending reads and writes their disposal ends.
 	private OwnedProcess(int pid, int input, int output, int error, ProcessStartInfo info, bool group) {
 		Id = pid;
 		_group = group;
-		StandardInput = new StreamWriter(OpenPipe(input, FileAccess.Write), info.StandardInputEncoding ?? new UTF8Encoding(false)) { AutoFlush = true };
+		StandardInput = new StreamWriter(group ? new AnonymousPipeClientStream(PipeDirection.Out, new SafePipeHandle(input, ownsHandle: true)) : OpenPipe(input, FileAccess.Write), info.StandardInputEncoding ?? new UTF8Encoding(false)) { AutoFlush = true };
 		StandardOutput = new StreamReader(group ? OpenReadPipe(output) : OpenPipe(output, FileAccess.Read), info.StandardOutputEncoding ?? Encoding.UTF8);
 		StandardError = new StreamReader(group ? OpenReadPipe(error) : OpenPipe(error, FileAccess.Read), info.StandardErrorEncoding ?? Encoding.UTF8);
 		if (!info.RedirectStandardInput) StandardInput.Close();

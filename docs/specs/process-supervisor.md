@@ -125,6 +125,11 @@ everything still inside. This covers *every* child (Vite, ConPTY shells, languag
 supervised ones — so it's the backstop behind the supervisor, not a replacement for it. Mac/Linux hosts need
 their own equivalent (`PR_SET_PDEATHSIG` / a process group) — not yet wired.
 
+Long-lived children that start descendants — ACP agents and their terminals, language servers, agent CLI runs and
+the dev server — start with `OwnedProcess.StartGroup` and stop with `KillGroup`, one signal to the whole group; the
+leader's exit ends the group too. .NET's tree kill pauses each process before killing it, so a host killed mid-walk
+left a paused orphan holding whatever it had locked (a Codex thread's writer lock).
+
 ## Short runs
 
 `ProcessCapture` (one short run whose exit code and output are the answer) starts each child with

@@ -8,7 +8,7 @@ inherits only explicitly mapped descriptors.
 
 ## Process trees and GUI lifetime
 
-Native ACP restart, session deletion and `/clear` stop the agent's process tree.
+Native ACP restart, session deletion and `/clear` stop the agent's process group.
 Tree termination is necessary because agents and shells launch descendants.
 [.NET's Unix implementation](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/Process.Unix.cs)
 stops a process before enumerating its descendants. On macOS, an orphaned process

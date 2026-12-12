@@ -5,116 +5,42 @@
 The desktop apps (Linux, macOS, Windows) have no update path. A client must run the exact build of every
 worker it connects to, and a runner with `--auto-update` moves its worker on every few days, so each update
 breaks its remote clients until each user downloads the new archive by hand. This spec makes the desktop
-app update itself in place, from its channel or to the exact build of the worker it is connected to.
+app update itself from its release channel. The runner keeps itself current the same way, so two sides on
+one channel converge; the client never chases a runner's build.
 
 ## Why not a notice with a download link
 
 A notice fixes nothing on its own: the user still finds the asset, quits, extracts over the install, and
-on macOS clears quarantine, every few days. Everything a notice needs (feed, asset lookup, mismatch
-detection) is a prefix of the full design, so the notice is one step of the build, not a separate product.
+on macOS clears quarantine, every few days. Everything a notice needs (feed, asset lookup) is a prefix of
+the full design, so the notice is one step of the build, not a separate product.
 
 ## Shape
 
 ```mermaid
 flowchart LR
     subgraph Core [App updater in Core, one per process]
-        C[Checker: channel feed + connected worker builds] --> D[Download + verify signed manifest]
-        D --> S[Stage under ~/.weavie/updates/N]
-        S --> G[Gate over every window's HostCore: quiet, or Restart now]
+        C[Check the channel feed] --> D[Download + verify]
+        D --> G[Gate over every window's HostCore: quiet, or Restart now]
     end
-    G -->|exit| H[weavie-updater, copied out of the install]
-    H --> W[Wait until no process runs from the install]
-    W --> R[Atomic swap of install and staged]
-    R --> L[Launch new build at the same path]
-    L -->|writes started marker| OK[Keep]
-    L -->|exits before marker| RB[Swap back, relaunch old, mark N bad, report]
+    G -->|exit| S[Swap the install, relaunch at the same place]
 ```
 
-- **One app updater per process, in Core.** Checking, downloading, verifying, staging and the restart
-  gate are the same on every OS ([host core](host-core-unification.md)). macOS and Windows run one
-  `HostCore` per window, so the updater is an app-level service the host constructs once; its gate is the
-  union of every live core's drain holds (`src/Weavie.Hosting/HostCore.Drain.cs`). The runner-managed worker
-  never constructs it, because the runner owns the worker's updates.
-- **The swap is one small helper, `weavie-updater`**, built and co-located like the hook relay. The exiting
-  app copies it to `~/.weavie/updates/` and runs it from there, so nothing runs from the install folder
-  while it is replaced. Old, known-good code performs and watches the swap, the same principle as the
-  runner's.
-- **The install path never changes.** The Linux `.desktop` entry and the Claude `--settings` hook-relay
-  path both bake the executable's location, so the update replaces the install in place rather than adding a
-  `versions/<N>/` layout. `VersionStore` stays runner-only.
+- **One app updater per process, in Core.** Checking, downloading, verifying and the restart gate are the
+  same on every OS ([host core](host-core-unification.md)). macOS and Windows run one `HostCore` per
+  window, so the updater is an app-level service the host constructs once; its gate is the union of every
+  live core's drain holds (`src/Weavie.Hosting/HostCore.Drain.cs`). The runner-managed worker never
+  constructs it, because the runner owns the worker's updates.
+- **The swap runs outside the app**, after it exits. Who performs it is the first open decision:
+  [Velopack](#swap-option-a-velopack) or [our own helper](#swap-option-b-our-own-helper).
 
-## The swap
+## Channel
 
-The helper asks the OS which processes run from the install (`/proc/*/exe`, `proc_pidpath`, the Windows
-process snapshot) and waits until none do: a second Weavie, a lingering hook relay or `weavie` script call.
-On Windows a rename can still fail on a process with its working directory there; a failed swap is reported
-on the next launch and the staged build waits for the next quit.
+The client follows one channel and never installs a build lower than its own.
 
-| OS | Swap | Notes |
-|---|---|---|
-| Linux | `renameat2(RENAME_EXCHANGE)`: one atomic step | Refuse an unwritable parent (e.g. `/opt`). |
-| macOS | `renamex_np(RENAME_SWAP)` on the whole `Weavie.app` | Extract with `ditto -x -k`. Refuse a translocated app (`SecTranslocateIsTranslocatedURL`) and ask the user to move it to /Applications. |
-| Windows | Two renames, journalled | Before the first rename the helper writes `~/.weavie/updates/swap.json` and an `HKCU\…\RunOnce` entry for itself, so a logout or crash between the renames finishes at next logon; both are removed after. Refuse an install that needs elevation. |
-
-No OS prompts on the new build: a file Weavie downloads itself carries no quarantine flag (macOS) or
-Mark-of-the-Web (Windows). A refusal is shown where the user is, with that build's download link.
-
-macOS adds two rules (confirmed with the macOS signing research):
-
-- **App Management** (Ventura+) lets only code signed with the bundle's Team ID modify it. A Developer ID
-  `weavie-updater`, signed with its own identifier `io.github.kapps.weavie.updater`, passes; an ad-hoc build
-  has no Team ID and may be prompted or blocked.
-- **Bundle check**: before swapping, the helper checks the new bundle against the running app's own
-  designated requirement (`SecCodeCopySelf` → `SecCodeCopyDesignatedRequirement`, strict, all architectures,
-  nested code), never a hardcoded one. A Team ID change breaks this check and resets every TCC grant.
-
-## Rollback
-
-Rollback covers one failure: **the swapped-in build cannot start on this machine** (missing native
-library, bad signature, startup crash). The new build writes `~/.weavie/updates/started-<N>` as soon as its
-window and page load, before it opens any stored state. The helper deletes any old marker, launches, and
-waits for the marker or for the process to exit. An exit before the marker swaps back, relaunches the old
-build, and records N in `~/.weavie/updates/bad.json`; the old build reports it. A bad build is skipped by
-channel updates and is installed again only when the user picks it.
-
-Old code never runs on state a newer build has opened: AGENTS.md promises no backward compatibility, so
-`settings.toml`, `sessions.json` or `acp-conversations.db` written by build N may not load in N−1. A build
-that starts and then fails is fixed forward by the next release. The same rule makes downgrades an open
-decision below.
-
-## Releases
-
-```mermaid
-flowchart TB
-    P[release.yml publish] --> T[build-N annotated tag: release plan with channel + version]
-    P --> B[latest: immutable prerelease build-N with all assets + updates.json + .sig]
-    P --> V[stable: vX.Y.Z with all assets + updates.json + .sig]
-    B --> L[main-latest points at the newest latest build]
-```
-
-- **Every build is found by number.** The `build-<N>` annotated tag already carries the release plan
-  (channel, public version). A latest build lives at the immutable prerelease `build-<N>` (today
-  `main-latest` is deleted and recreated, so a superseded latest build's archives are gone); a stable build
-  at `vX.Y.Z`. Old latest prereleases are pruned by a retention rule; asking for a pruned build reports
-  "build N is no longer published" instead of offering a dead link.
-- **One signed manifest per release.** `updates.json` lists `{ build, version, channel, assets: name → sha256 }`,
-  signed with an ECDSA P-256 key held as an Actions secret; the public key is compiled into the app and
-  the runner. A client verifies the signature, then each asset's digest against the manifest, never against
-  the release API's digest. This also closes issue #208's unsigned-bundle finding for the runner. Rotating
-  the key ships the new public key one release before the release that signs with it.
 - **Builds carry their channel.** The release stamps the channel next to the version, so a client knows
   the channel it came from. Dev builds (`0.1.0.0`) have none and never update.
-
-## Target build
-
-1. **The connected worker's build**: when every live connection reports one build (the hello
-   `buildNumber` the mismatch banner compares, `src/web/src/chrome/update-store.ts:144`; dev builds
-   excluded) and it is newer than the client's, it is an ordinary update. This turns the mismatch banner
-   (`src/web/src/App.tsx:2254`) into an action: *Update to build N*.
-2. **The channel's newest build**: otherwise, never lower than the installed build.
-
-Workers on different builds cannot all be matched by one client process; the banner names them and offers
-no action. A worker older than the client gets the banner as today, naming the runner as the side to update.
+- **The mismatch banner** (`src/web/src/App.tsx:2254`) gains *Update now* when the client's channel has a
+  newer build; otherwise it names the runner as the side to update, as today.
 
 ## Restart
 
@@ -133,25 +59,77 @@ no action. A worker older than the client gets the banner as today, naming the r
 | `update.channel` | Device | `stable`, `latest`, `off` | the build's stamped channel; `off` for dev builds |
 | `update.apply` | Device | `whenQuiet`, `manual` | `whenQuiet` |
 
-Device-owned settings live on the desktop's embedded host, the thing being updated. `off` stops channel
-polling but keeps *Update to build N*, since that is user-initiated.
+Device-owned settings live on the desktop's embedded host, the thing being updated.
+
+## Verification
+
+The release job signs the channel's feed file with an ECDSA P-256 key; the public key is compiled into
+the app and the runner. A client verifies the signature, then each download's sha256 against the signed
+feed, never against the release API's digest. This also closes issue #208's unsigned-bundle finding for the
+runner. Rotating the key ships the new public key one release before the release that signs with it.
+
+## Swap option A: Velopack
+
+[Velopack](https://github.com/velopack/velopack) (MIT) packages the app, ships its own per-OS update helper,
+and replaces the install. Measured in `temp/` against a Native AOT build: the library compiles with no AOT
+warnings, and an installed build found, applied and relaunched into a newer one.
+
+| | With Velopack |
+|---|---|
+| Linux | One `.AppImage` replaces the tarball. The app runs from a new `/tmp/.mount_…` folder each launch, so the hook relay, MCP proxy and `weavie` CLI move to a stable folder under `~/.weavie`, the desktop entry names `$APPIMAGE`, and spawned shells get the launcher's `PATH`/`APPIMAGE`/`APPDIR` additions stripped. Needs `fusermount`. |
+| Windows | `Setup.exe` installs per user into `%LocalAppData%\Weavie` (no admin, Start-menu entry) and replaces the zip. |
+| macOS | A `.pkg` and a zip of the `.app`; the `.app` is replaced on update. |
+| Feed | Velopack's `releases.<channel>.json` per release, signed as above and read through a custom update source that verifies it first. Delta packages come free. |
+| Versions | Three-part only: `0.2.1.1507` is rejected, so the build number moves into the version Velopack sees. |
+| Not provided | Rollback when a new build fails to start: the fix is the next release, or a fresh download. |
+| Unchecked | The GTK/WebKitGTK shell inside an AppImage; updating an ad-hoc signed Mac app. |
+
+## Swap option B: our own helper
+
+`weavie-updater`, built and co-located like the hook relay, keeps today's archives. The exiting app copies
+it to `~/.weavie/updates/` and runs it from there. It waits until no process runs from the install
+(`/proc/*/exe`, `proc_pidpath`, the Windows process snapshot), swaps, and relaunches at the same path, which
+the Linux `.desktop` entry and the Claude `--settings` hook-relay path both bake.
+
+| OS | Swap | Notes |
+|---|---|---|
+| Linux | `renameat2(RENAME_EXCHANGE)`: one atomic step | Refuse an unwritable parent (e.g. `/opt`). |
+| macOS | `renamex_np(RENAME_SWAP)` on the whole `Weavie.app` | Extract with `ditto -x -k`. Refuse a translocated app (`SecTranslocateIsTranslocatedURL`) and ask the user to move it to /Applications. |
+| Windows | Two renames, journalled | Before the first rename the helper writes `~/.weavie/updates/swap.json` and an `HKCU\…\RunOnce` entry for itself, so a logout or crash between the renames finishes at next logon. Refuse an install that needs elevation. |
+
+A refusal is shown where the user is, with that build's download link.
+
+The previous build is kept only until the new one starts: the new build writes
+`~/.weavie/updates/started-<N>` as soon as its window and page load, before it opens any stored state. An
+exit before the marker swaps back, relaunches the old build, and records N as bad; the old build reports
+it. Old code never runs on state a newer build has opened, because AGENTS.md promises no backward
+compatibility.
+
+## macOS identity
+
+These hold for either option (confirmed with the macOS signing research):
+
+- **App Management** (Ventura+) lets only code signed with the bundle's Team ID modify it. An ad-hoc build
+  has no Team ID, so the replace may be prompted or blocked.
+- **TCC grants** (folder access) are keyed on the signature. An ad-hoc signature changes every build, so
+  macOS asks again after every update; a Developer ID signature is stable.
+- **Bundle check**: with Developer ID, the new bundle is checked against the running app's own designated
+  requirement (`SecCodeCopySelf` → `SecCodeCopyDesignatedRequirement`) before the swap. A Team ID change
+  breaks this check and resets every TCC grant.
 
 ## Build order
 
-1. Release pipeline: `build-<N>` prereleases with retention, signed `updates.json`, the channel stamp.
-2. Core: move the feed and download code out of `Weavie.Runner`, add manifest verification, use it in the
-   runner too.
-3. Core app updater: checker, staging, *Update available / Update to build N* with a download link.
-4. `weavie-updater`: per-OS swap, Windows journal, started marker and rollback.
+1. Release pipeline: the channel stamp, the signed feed, and the chosen option's packages.
+2. Core: feed read, download and signature check shared with the runner.
+3. Core app updater: checker and *Update available*, with a download link where the swap is refused.
+4. The swap (option A or B) per OS.
 5. Restart through the aggregate gate, reopening every workspace window.
 
 ## Open decisions
 
-- **Downgrades** to an older worker's build: refuse (the runner must be updated instead), or offer with a
-  warning that the older build may not read this machine's state.
-- **Default apply mode**: restart when quiet (keeps clients in step with auto-updating runners) or only on
-  the user's restart.
-- **Retention** of `build-<N>` prereleases: a count, an age, or "the last N latest builds".
+- **Velopack or our own helper.** Velopack removes the riskiest new code (the three swaps) and adds delta
+  downloads and a Windows installer; it changes the Linux package to an AppImage and drops start-failure
+  rollback.
 - **Signing key custody**: an Actions secret, or a key kept offline that only signs stable.
-- **macOS before Developer ID**: ship macOS self-update only with Developer ID (App Management, stable TCC
-  grants, bundle check), or ship Linux and Windows first and give macOS the notice and link until then.
+- **macOS before Developer ID**: ship macOS self-update only with Developer ID, or ship Linux and Windows
+  first and give macOS the notice and link until then.

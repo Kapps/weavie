@@ -7,7 +7,6 @@ from release_plan import (
     build_plan,
     make_plan,
     next_version,
-    platform_matrix,
     source_commit,
 )
 
@@ -34,14 +33,9 @@ class FakeGitHub:
 
 
 class ReleasePlanTests(unittest.TestCase):
-    @patch.dict(os.environ, {"GITHUB_SHA": COMMIT})
-    def test_signing_test_builds_mac_from_main_even_when_dispatched_from_another_branch(self):
-        plan = make_plan(FakeGitHub(), {}, "workflow_dispatch", "signing-test", "major", "", 1507, "0.4.2")
-        self.assertEqual((MAIN, "0.4.2"), (plan["commit"], plan["version"]))
-        platforms = platform_matrix(plan["channel"])["platform"]
-        self.assertEqual(["macos"], [platform["name"] for platform in platforms])
-        with self.assertRaisesRegex(ValueError, "Leave source blank"):
-            make_plan(FakeGitHub(), {}, "workflow_dispatch", "signing-test", "patch", COMMIT, 1507, "0.4.2")
+    def test_unknown_channel_is_rejected_before_planning(self):
+        with self.assertRaisesRegex(ValueError, "Unknown release channel"):
+            make_plan(FakeGitHub(), {}, "workflow_dispatch", "unknown", "patch", "", 1507, "0.4.2")
 
     def test_version_bump_resets_lower_components(self):
         for bump, expected in (("patch", "1.4.3"), ("minor", "1.5.0"), ("major", "2.0.0")):

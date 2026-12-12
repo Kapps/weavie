@@ -24,7 +24,7 @@ public sealed partial class AcpJsonRpcConnection {
 				if (_processGeneration != generation) {
 					throw new InvalidOperationException("The ACP agent launch was stopped.");
 				}
-				process = OwnedProcess.Start(BuildStartInfo(definition));
+				process = OwnedProcess.StartGroup(BuildStartInfo(definition));
 				_process = process;
 			}
 
@@ -136,11 +136,7 @@ public sealed partial class AcpJsonRpcConnection {
 			if (launch.IsCurrent && !process.HasExited) {
 				// EOF can beat exit observation. The exit observer delivers the fault after the last stderr line.
 				_log($"[acp:{_providerId}] stdout closed before exit was observed.");
-				if (TryTerminateProcess(process) is { } error) {
-					var fault = new AcpProtocolException(
-						$"ACP agent closed stdout and could not be stopped: {error.Message}", error);
-					SignalProtocolFault(generation, fault, reportUnhealthy: true);
-				}
+				process.KillGroup();
 			}
 		} catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) {
 			if (launch.IsCurrent) {

@@ -29,7 +29,7 @@ public sealed class LspServerLauncher : ILspServerLauncher {
 			psi.ArgumentList.Add(arg);
 		}
 
-		var process = OwnedProcess.Start(psi);
+		var process = OwnedProcess.StartGroup(psi);
 		return new LspServerProcess(process, command.ServerPath, log);
 	}
 }

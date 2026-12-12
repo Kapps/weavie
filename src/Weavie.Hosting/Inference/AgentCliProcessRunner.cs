@@ -41,7 +41,7 @@ internal sealed class AgentCliProcessRunner : IAgentCliProcessRunner {
 	public async Task<AgentCliProcessResult> RunAsync(AgentCliProcessRequest request, CancellationToken ct) {
 		ArgumentNullException.ThrowIfNull(request);
 		ArgumentOutOfRangeException.ThrowIfNegativeOrZero(request.MaxCapturedStdoutBytes);
-		using var process = OwnedProcess.Start(AgentCliProcessStartInfo.Create(
+		using var process = OwnedProcess.StartGroup(AgentCliProcessStartInfo.Create(
 			request.Command, request.WorkingDirectory, request.Arguments, request.PathEntries,
 			request.Environment, request.RemoveEnvironment));
 
@@ -69,9 +69,8 @@ internal sealed class AgentCliProcessRunner : IAgentCliProcessRunner {
 			await Task.WhenAll(exited, stdout, stderr).ConfigureAwait(false);
 			return new AgentCliProcessResult(process.ExitCode, await stdout.ConfigureAwait(false));
 		} catch {
-			if (TryTerminate(process)) {
-				await WaitForExitAsync(process).ConfigureAwait(false);
-			}
+			process.KillGroup();
+			await WaitForExitAsync(process).ConfigureAwait(false);
 			ct.ThrowIfCancellationRequested();
 			throw;
 		}
@@ -94,17 +93,6 @@ internal sealed class AgentCliProcessRunner : IAgentCliProcessRunner {
 		}
 
 		return capture ? Encoding.UTF8.GetString(output!.ToArray()) : string.Empty;
-	}
-
-	private static bool TryTerminate(OwnedProcess process) {
-		try {
-			if (!process.HasExited) {
-				process.Kill(entireProcessTree: true);
-			}
-			return true;
-		} catch (InvalidOperationException) when (process.HasExited) {
-			return true;
-		}
 	}
 
 	private static async Task WaitForExitAsync(OwnedProcess process) {

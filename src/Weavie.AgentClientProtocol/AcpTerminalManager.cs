@@ -201,9 +201,7 @@ internal sealed class AcpTerminal : IAsyncDisposable {
 		lock (_gate) {
 			process = _process;
 		}
-		if (process is { HasExited: false }) {
-			process.Kill(entireProcessTree: true);
-		}
+		process?.KillGroup();
 	}
 
 	public ValueTask DisposeAsync() {
@@ -235,7 +233,7 @@ internal sealed class AcpTerminal : IAsyncDisposable {
 		};
 		foreach (string argument in _arguments) info.ArgumentList.Add(argument);
 		foreach (var entry in _environment) info.Environment[entry.Key] = entry.Value;
-		var process = OwnedProcess.Start(info);
+		var process = OwnedProcess.StartGroup(info);
 		lock (_gate) {
 			_process = process;
 		}
@@ -303,12 +301,8 @@ internal sealed class AcpTerminal : IAsyncDisposable {
 		}
 		if (process is null) return;
 		try {
-			if (!process.HasExited) {
-				process.Kill(entireProcessTree: true);
-				process.WaitForExit();
-			}
-		} catch (InvalidOperationException) {
-			// The process exited between the observation and kill.
+			process.KillGroup();
+			process.WaitForExit();
 		} finally {
 			process.Dispose();
 		}

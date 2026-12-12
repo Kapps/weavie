@@ -120,13 +120,9 @@ internal sealed class LspServerProcess : ILspServerProcess {
 		_outbound.Writer.TryComplete();
 		_cts.Cancel();
 		try {
-			if (!_process.HasExited) {
-				// Force-kill the whole tree and wait — unbounded on purpose. The session's "no server outlives me"
-				// guarantee (so a following worktree removal can't race a live process) only holds if we actually
-				// block until it's gone; a bounded wait that gave up would be a silent fallback. A killed process exits.
-				_process.Kill(entireProcessTree: true);
-				_process.WaitForExit();
-			}
+			// Waits unbounded on purpose: a following worktree removal must not race a live server, and a killed process exits.
+			_process.KillGroup();
+			_process.WaitForExit();
 		} catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) {
 			// Already gone.
 		} finally {

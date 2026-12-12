@@ -103,7 +103,7 @@ public sealed class WebDevServer : IDisposable {
 		foreach (string argument in new[] { "node_modules/vite/bin/vite.js", "--port", _port.ToString(), "--strictPort" }) {
 			info.ArgumentList.Add(argument);
 		}
-		var process = OwnedProcess.Start(info);
+		var process = OwnedProcess.StartGroup(info);
 		_process = process;
 		_ = process.DrainLinesAsync(Emit, Emit);
 		_ = process.ObserveExitAsync(launch.NotifyExited);
@@ -117,10 +117,8 @@ public sealed class WebDevServer : IDisposable {
 		}
 
 		try {
-			if (!process.HasExited) {
-				process.Kill(entireProcessTree: true);
-				process.WaitForExit();
-			}
+			process.KillGroup();
+			process.WaitForExit();
 		} catch {
 			// Best-effort teardown — the host's kill-on-close Job Object reaps any survivor when the host exits.
 		} finally {

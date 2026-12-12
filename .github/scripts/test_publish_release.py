@@ -2,11 +2,18 @@ import io
 import json
 import tarfile
 import tempfile
-from pathlib import Path
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from publish_release import (ensure_latest_advances, immutable_tag, publish_stable, release_assets,
-                             runner_assets)
+from publish_release import (
+    ensure_latest_advances,
+    immutable_tag,
+    main,
+    publish_stable,
+    release_assets,
+    runner_assets,
+)
 
 PLAN = {"commit": "a" * 40, "build": 1507, "version": "0.2.1", "channel": "stable", "automatic": False}
 ASSETS = [Path("runner.tar.gz"), Path("windows.zip"), Path("macos.zip"), Path("release-plan.json")]
@@ -72,6 +79,13 @@ class FakeGitHub:
 
 
 class PublicationTests(unittest.TestCase):
+    def test_signing_test_cannot_create_even_a_build_tag(self):
+        plan = {**PLAN, "channel": "signing-test"}
+        with patch.object(Path, "read_text", return_value=json.dumps(plan)), patch("publish_release.GitHub") as api:
+            with self.assertRaisesRegex(ValueError, "Only stable and latest"):
+                main()
+            api.assert_not_called()
+
     def test_stable_advances_only_after_complete_publication(self):
         api = FakeGitHub()
         publish_stable(api, PLAN, ASSETS, api.command)

@@ -2,10 +2,10 @@
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import tarfile
 import tempfile
+from pathlib import Path
 
 from github_api import GitHub
 from release_plan import version_tuple
@@ -111,6 +111,8 @@ def ensure_latest_advances(api, plan, run_command):
 
 def main():
     plan = json.loads(Path("release-assets/release-plan.json").read_text())
+    if plan["channel"] not in ("stable", "latest"):
+        raise ValueError("Only stable and latest plans can publish releases")
     api = GitHub()
     assets = release_assets("release-assets")
     if plan["channel"] == "latest":

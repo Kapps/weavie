@@ -1,7 +1,7 @@
 // The test blocks of a reviewed test file: found from the file's test.profile rule and the language server's symbols,
 // tracked through edits, and drawn with Monaco's fold chevrons plus the counts of what each closed test hides.
 
-import { type Accessor, createComputed, createRoot, on } from "solid-js";
+import { type Accessor, createEffect, createRoot, on } from "solid-js";
 import { CancellationTokenSource } from "vscode-jsonrpc";
 import { currentEditorOptions, onEditorOptionsChanged } from "../../editor-options";
 import type { TestRule } from "../../tests/test-profile";
@@ -52,7 +52,8 @@ export function createReviewTests(options: {
   const decorations = editor.createDecorationsCollection();
   // One tracked range per found test, so a test keeps its lines while the text above it changes.
   const ranges = editor.createDecorationsCollection();
-  let names: string[] = [];
+  // Undefined until this mount finds its tests, which tells a file not searched yet from one with none.
+  let names: string[] | undefined;
   const plainLane = editor.getOption(monaco.editor.EditorOption.lineDecorationsWidth);
   const widen = (on: boolean): void =>
     editor.updateOptions({ lineDecorationsWidth: on ? TEST_LANE_WIDTH : plainLane });
@@ -114,7 +115,7 @@ export function createReviewTests(options: {
       return;
     }
     request?.cancel();
-    names = [];
+    names = undefined;
     ranges.clear();
     options.onChange();
   };
@@ -125,7 +126,7 @@ export function createReviewTests(options: {
     onEditorOptionsChanged((next) => apply(next.reviewCollapseTests, false)),
     // A test.profile or workspace root that reaches the page after the file mounts applies then.
     createRoot((stop) => {
-      createComputed(
+      createEffect(
         on(
           options.rule,
           (next) => {
@@ -142,7 +143,7 @@ export function createReviewTests(options: {
   return {
     current: () => {
       // Until the tests are found, the pointed tests the review kept stand, so a remount doesn't reopen one.
-      if (!active || names.length === 0) return [];
+      if (!active || names === undefined) return [];
       const lines = options.pointed();
       const pointed = new Set<string>();
       const tests = names.flatMap((name, index) => {
@@ -180,6 +181,8 @@ export function createReviewTests(options: {
           },
         ]),
       ]);
+      // Nothing shows until this mount finds its tests, which says nothing about the tests the review kept.
+      if (active && names === undefined) return;
       // The review keeps only the tests on show, so Toggle All Tests acts on what the reader sees.
       const shown = [...collapse.opened, ...collapse.folded];
       const kept = options.tests();

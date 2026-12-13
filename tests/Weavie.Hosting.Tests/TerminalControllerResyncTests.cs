@@ -29,6 +29,20 @@ public sealed class TerminalControllerResyncTests {
 	}
 
 	[Fact]
+	public void PaneWithScrollback_ReplaysAndRepaintsOnlyAtTheSizeItReports() {
+		using var h = new Harness("shell", withScrollback: true);
+		h.Controller.OnReady(80, 24);
+		h.Bridge.Clear();
+		h.Launcher.Terminal!.EmitOutput("prompt"u8.ToArray());
+
+		h.Controller.ResyncPane();
+		h.Controller.Resize(120, 40);
+
+		Assert.Equal("80x24:prompt", DecodeSegments(Assert.Single(h.Bridge.PostedEventsNamed("snapshot"))));
+		Assert.Equal([(120, 40)], h.Launcher.Terminal.Resizes);
+	}
+
+	[Fact]
 	public void RepeatedSyncsDeliverSnapshotsWithoutWaitingForAReply() {
 		using var h = new Harness("shell", withScrollback: true);
 		h.Controller.OnReady(80, 24);
@@ -40,7 +54,6 @@ public sealed class TerminalControllerResyncTests {
 		h.Controller.ResyncPane();
 		terminal.EmitOutput("three"u8.ToArray());
 
-		// The resize nudge between them painted nothing at 80x23, so it leaves no segment.
 		Assert.Equal(
 			["80x24:one", "80x24:onetwo"],
 			h.Bridge.PostedEventsNamed("snapshot").Select(DecodeSegments));

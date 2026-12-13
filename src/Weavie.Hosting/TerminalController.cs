@@ -136,7 +136,7 @@ public sealed class TerminalController : IDisposable {
 		_supervisor.Start();
 	}
 
-	/// <summary>Replaces a reconnected pane's scrollback and nudges the live child to redraw.</summary>
+	/// <summary>Replaces a reconnected pane's scrollback, or nudges the live child to redraw a pane that has none.</summary>
 	public void ResyncPane() => ResyncPane(_messages);
 
 	internal void ClearScrollback() => _scrollback?.Clear();
@@ -144,21 +144,25 @@ public sealed class TerminalController : IDisposable {
 	internal void ResyncPane(IMessageFeatureTarget target) {
 		lock (_gate) {
 			if (_terminal is null) return;
-			if (_scrollback is not null) PublishReplay(target);
-			NudgeResize(_terminal);
+			// A replay restores the pane's screen and the pane then reports its own size; a nudge here would repaint at
+			// the PTY's size, which the pane may already have left.
+			if (_scrollback is null || !PublishReplay(target)) NudgeResize(_terminal);
 		}
 	}
 
-	private void PublishReplay(IMessageFeatureTarget target) {
+	// Whether the peer got a snapshot to replay.
+	private bool PublishReplay(IMessageFeatureTarget target) {
 		lock (_replayGate) {
 			// Deliver pending bytes to every viewer before replacing the requesting peer's buffer.
 			_coalescer.Flush();
 			if (_scrollback?.BuildReplay() is { } history) {
 				target.Publish("snapshot", WireJson.Default.TerminalSnapshot, new([.. history.Select(segment =>
 					new TerminalSnapshotSegment(segment.Columns, segment.Rows, Convert.ToBase64String(segment.Bytes)))]));
-			} else if (_terminal is not null && _modes.BuildRestore() is { Length: > 0 } modes) {
-				PublishData(target, "modes", modes);
+				return true;
 			}
+
+			if (_terminal is not null && _modes.BuildRestore() is { Length: > 0 } modes) PublishData(target, "modes", modes);
+			return false;
 		}
 	}
 

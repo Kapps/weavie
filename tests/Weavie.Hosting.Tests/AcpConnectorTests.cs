@@ -62,14 +62,17 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 	}
 
 	// Flaked 2026-12-05 01:43 UTC (https://github.com/kapps/weavie/actions/runs/47461889266): the 1 s limit landed in a status
-	// read, not the poll delay. Fixed in 36724dd: the deadline names the last status seen, and the helper starts warm.
+	// read, not the poll delay. The deadline names the last status seen.
 	[Fact]
 	public async Task FailsAtTheDeadlineWhileStillConnecting() {
+		var time = OpenOnManualClock();
 		State("""{"server":"connecting"}""");
-		await ListConnectors();
+		var call = Call(Echo, "{}", TimeSpan.FromSeconds(1));
+		await PollingAsync(time);
 
-		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}", TimeSpan.FromSeconds(1)));
+		time.Advance(TimeSpan.FromSeconds(1));
 
+		var failure = Assert.IsType<ConnectorCallFailure>(await Answered(call));
 		Assert.Equal("Connector 'fake' was still connecting after 1 s.", failure.Detail);
 		Assert.Null(failure.Usage);
 		Assert.DoesNotContain(Log(), line => line.StartsWith("prompt", StringComparison.Ordinal));
@@ -123,9 +126,13 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 
 	[Fact]
 	public async Task NamesTheConnectedConnectorsWhenNoneServesTheTool() {
-		await ListConnectors();
-		var failure = Assert.IsType<ConnectorCallFailure>(await Call("mcp__nope__x", "{}", TimeSpan.FromSeconds(1)));
+		var time = OpenOnManualClock();
+		var call = Call("mcp__nope__x", "{}", TimeSpan.FromSeconds(1));
+		await PollingAsync(time);
 
+		time.Advance(TimeSpan.FromSeconds(1));
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Answered(call));
 		Assert.Equal("No connector serves 'mcp__nope__x' after 1 s. Connected: fake, other srv.", failure.Detail);
 	}
 
@@ -367,12 +374,14 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 
 	[Fact]
 	public async Task AConnectorThatNeverComes_LeavesTheBaseFreeBetweenStatusReads() {
-		await Call(Echo, "{}");
+		var time = OpenOnManualClock();
+		await Answered(Call(Echo, "{}"));
 		var waiting = Call("mcp__nope__x", "{}", TimeSpan.FromSeconds(3));
-		await Task.Delay(500);
+		await PollingAsync(time);
 
-		Assert.IsType<ConnectorCallSuccess>(await Call(Echo, """{"q":2}""", TimeSpan.FromSeconds(2)));
-		Assert.IsType<ConnectorCallFailure>(await waiting);
+		Assert.IsType<ConnectorCallSuccess>(await Answered(Call(Echo, """{"q":2}""")));
+		time.Advance(TimeSpan.FromSeconds(3));
+		Assert.IsType<ConnectorCallFailure>(await Answered(waiting));
 	}
 
 	[Fact]
@@ -406,8 +415,8 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		Assert.False(held.IsCompleted);
 	}
 
-	// The clock moves only once the agent has the prompt, so the 1 s limit can't fire during the helper's cold start, as it
-	// did under load when this flaked on 2026-12-13 (https://github.com/Kapps/weavie/actions/runs/49061018242/job/150912363440).
+	// Flaked 2026-12-13 03:24 UTC (https://github.com/Kapps/weavie/actions/runs/49061018242/job/150912363440): the limit fired
+	// during the helper's start.
 	[Fact]
 	public async Task ABaseTurnTheAgentNeverEnds_RetiresTheHelperWhenItsCallGivesUp() {
 		var time = OpenOnManualClock();
@@ -463,7 +472,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		Assert.Null(Helper.CacheLifetime);
 	}
 
-	// A helper whose deadlines and readiness polls fire only when the test advances the clock.
+	// Opens the helper on a clock only the test moves, so a deadline lands where the test puts it, never mid-start under load.
 	private ManualTimeProvider OpenOnManualClock() {
 		Assert.Null(_helper);
 		var time = new ManualTimeProvider();
@@ -472,6 +481,9 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 	}
 
 	private IConnectorHelper Open(TimeProvider time) => Provider("Fake ACP").OpenConnectorHelper(Profile, Path.Combine(_root.Path, "helper"), time);
+
+	// A lone call on the manual clock is parked in its readiness poll once its deadline and its poll delay both wait on it.
+	private static Task PollingAsync(ManualTimeProvider time) => Wait.UntilAsync(() => time.Scheduled == 2, TimeSpan.FromSeconds(10));
 
 	// A call on the manual clock has no deadline the test hasn't advanced, so it is bounded here to fail rather than hang.
 	private static Task<ConnectorCallOutcome> Answered(Task<ConnectorCallOutcome> call) => call.WaitAsync(TimeSpan.FromSeconds(10));

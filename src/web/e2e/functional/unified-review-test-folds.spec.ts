@@ -127,7 +127,9 @@ test("a changed test shows as its name and counts, and opens by click, by Alt+\\
   await line(section, 'it("adds"').click();
   await page.keyboard.press("Home");
   await page.keyboard.press("Enter");
-  await expect(section.locator(".line-numbers", { hasText: /^5$/ }).first()).toBeVisible();
+  // Lines 1-3 show as the typed line's context only once the review has diffed it; the checks below read that file.
+  await expect(line(section, 'describe("math"')).toBeVisible();
+  await expect(section.locator(".line-numbers.active-line-number")).toHaveText("5");
   await expect(line(section, "adds8).toBe(false)")).toBeVisible();
   await expect(folds).toHaveCount(1);
 

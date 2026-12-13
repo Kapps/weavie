@@ -94,10 +94,15 @@ export function extensionOf(path: string): string {
   return dot === -1 ? "" : name.slice(dot + 1).toLowerCase();
 }
 
+/** `path` relative to `root`, as `path` spells it ("" for `root` itself), or null when outside. */
+export function pathUnder(root: string, path: string): string | null {
+  return pathBelow(root, path)?.slice(1) ?? null;
+}
+
 /** The repo-relative spelling, the root's own name, or the original path if it lies outside the repo. */
 export function repoRelativePath(root: string, path: string): string {
-  const rest = pathBelow(root, path);
-  return rest === null ? path : rest === "" ? basename(path) : rest.slice(1);
+  const rest = pathUnder(root, path);
+  return rest === null ? path : rest === "" ? basename(path) : rest;
 }
 
 /** How a path reads to the user: relative inside the checkout, `~`-relative under home, and whole elsewhere. */

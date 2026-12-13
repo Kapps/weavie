@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   collectTests,
   innermostHitAt,
+  ruleForPath,
   type SymbolNode,
   smallestTests,
   type TestHit,
@@ -152,5 +153,14 @@ describe("innermostHitAt", () => {
 
     expect(testRunTargetAt(hits, position, undefined)).toBeUndefined();
     expect(testRunTargetAt(hits, position, "run-file")).toBe("file");
+  });
+});
+
+describe("ruleForPath", () => {
+  it("matches a Windows file whose drive the URI lowercased under the host's uppercase root", () => {
+    const rules = [rule({ glob: "**/*.test.ts" })];
+    const root = "C:\\Users\\runner\\workspace";
+    expect(ruleForPath(rules, root, "c:/Users/runner/workspace/src/math.test.ts")).toBe(rules[0]);
+    expect(ruleForPath(rules, root, "c:/Users/runner/workspace/src/math.ts")).toBeUndefined();
   });
 });

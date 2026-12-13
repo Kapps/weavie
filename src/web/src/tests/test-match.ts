@@ -1,7 +1,16 @@
 // The pure test-symbol matcher: no monaco imports, so it unit-tests in isolation. Given a symbol tree, a rule,
 // and a header-slice function, it emits a runnable hit per matching symbol with its ancestor-composed name.
+// ruleForPath, pure for the same reason, picks the rule a file falls under.
 
+import { pathUnder } from "../editor/fs-path";
+import { globMatches } from "./glob";
 import type { TestRule } from "./test-profile";
+
+/** The rule whose glob matches host path `path` below `root`; undefined when none does or `path` lies outside. */
+export function ruleForPath(rules: TestRule[], root: string, path: string): TestRule | undefined {
+  const relative = pathUnder(root, path);
+  return relative === null ? undefined : rules.find((rule) => globMatches(rule.glob, relative));
+}
 
 /** A 1-based range (matches monaco's IRange). */
 export interface SymbolRange {

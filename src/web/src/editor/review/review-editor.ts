@@ -118,7 +118,7 @@ export function createReviewEditor(options: {
   const tests = createReviewTests({
     editor,
     model,
-    rule: ruleForModel(model),
+    rule: () => ruleForModel(model),
     tests: options.tests,
     setTests: options.setTests,
     pointed: options.pointed,

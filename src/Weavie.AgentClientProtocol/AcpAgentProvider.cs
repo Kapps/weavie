@@ -110,9 +110,10 @@ public sealed class AcpAgentProvider : IAgentProvider, IAgentInferenceProvider, 
 	}
 
 	/// <inheritdoc/>
-	public IConnectorHelper OpenConnectorHelper(InferenceProviderProfile profile, string folder) {
+	public IConnectorHelper OpenConnectorHelper(InferenceProviderProfile profile, string folder, TimeProvider time) {
 		ArgumentNullException.ThrowIfNull(profile);
 		ArgumentException.ThrowIfNullOrEmpty(folder);
-		return new AcpConnectorHelper(_currentDefinition(), profile, folder, _log);
+		ArgumentNullException.ThrowIfNull(time);
+		return new AcpConnectorHelper(_currentDefinition(), profile, folder, time, _log);
 	}
 }

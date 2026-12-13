@@ -131,7 +131,7 @@ public sealed class ConnectorCallsTests : IDisposable {
 
 		public InferenceProviderInfo InferenceInfo { get; } = new() { Categories = [], UtilityModel = "", UtilityEffort = "" };
 
-		public IConnectorHelper OpenConnectorHelper(InferenceProviderProfile profile, string folder) {
+		public IConnectorHelper OpenConnectorHelper(InferenceProviderProfile profile, string folder, TimeProvider time) {
 			var helper = new Helper(this, profile, folder);
 			if (Unstarted) {
 				helper.CacheLifetime = null;

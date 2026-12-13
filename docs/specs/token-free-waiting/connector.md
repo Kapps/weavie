@@ -181,7 +181,7 @@ use past its deadline.
 | `Weavie.AgentClientProtocol/AcpPermissionOptions.cs` | Shared by consult and the helper |
 | `Weavie.Core/Connectors/ConnectorCall.cs` | `ConnectorCallRequest`, `ConnectorCallOutcome`, `ConnectorCost` |
 | `Weavie.Core/Connectors/ConnectorCalls.cs` | Settings to provider, helper ownership, retirement |
-| `Weavie.Core/Connectors/IConnectorHelperProvider.cs` | `OpenConnectorHelper(profile, folder)`; `IConnectorHelper.CallAsync(request, ct)` |
+| `Weavie.Core/Connectors/IConnectorHelperProvider.cs` | `OpenConnectorHelper(profile, folder, time)`; `IConnectorHelper.CallAsync(request, ct)` |
 | `Weavie.AgentClientProtocol/AcpConnectorHelper.cs` | Connection, base endpoint, base gate, idle time |
 | `Weavie.AgentClientProtocol/AcpConnectorTurn.cs` | One call: permission, stream, check, usage |
 | `Weavie.AgentClientProtocol/IConnectorDialect.cs`, `ClaudeConnectorDialect.cs` | What differs per agent |

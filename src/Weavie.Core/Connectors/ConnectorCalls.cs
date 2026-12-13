@@ -28,7 +28,7 @@ public sealed class ConnectorCalls : IConnectorCalls, IAsyncDisposable {
 	private Lease? _current;
 	private bool _disposed;
 
-	/// <summary>Creates the service over live settings and the provider catalog, timing idleness with <paramref name="time"/>.</summary>
+	/// <summary>Creates the service over live settings and the provider catalog, timing idleness and deadlines with <paramref name="time"/>.</summary>
 	public ConnectorCalls(SettingsStore settings, AgentProviderRegistry providers, TimeProvider time) {
 		ArgumentNullException.ThrowIfNull(settings);
 		ArgumentNullException.ThrowIfNull(providers);
@@ -86,7 +86,7 @@ public sealed class ConnectorCalls : IConnectorCalls, IAsyncDisposable {
 			retired = _current is { } current && (current.Provider != provider || current.Profile != profile || current.Helper.Failed)
 				? RetireLocked(current)
 				: ValueTask.CompletedTask;
-			lease = _current ??= new Lease(helpers, profile, helpers.OpenConnectorHelper(profile, WeaviePaths.ConnectorHelperFolder(providerId)));
+			lease = _current ??= new Lease(helpers, profile, helpers.OpenConnectorHelper(profile, WeaviePaths.ConnectorHelperFolder(providerId), _time));
 			lease.Active++;
 			lease.Idle?.Dispose();
 			lease.Idle = null;

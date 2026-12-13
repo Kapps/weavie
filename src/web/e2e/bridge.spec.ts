@@ -1588,14 +1588,17 @@ test.describe("session-addressed WebSocket transport", () => {
     const shellFeature = `terminal.shell.${session.shellTerminals[0]}`;
     await host.waitForSession(session.address, "event", shellFeature, "ready");
 
-    const send = (event: string, data: string): void =>
-      host.publishSession(session.address, shellFeature, event, {
-        dataB64: Buffer.from(data).toString("base64"),
+    const dataB64 = (data: string): string => Buffer.from(data).toString("base64");
+    const send = (data: string): void =>
+      host.publishSession(session.address, shellFeature, "output", { dataB64: dataB64(data) });
+    const replay = (data: string): void =>
+      host.publishSession(session.address, shellFeature, "snapshot", {
+        segments: [{ columns: 80, rows: 24, dataB64: dataB64(data) }],
       });
-    send("output", "stale screen\x1b]0;partial title");
-    send("snapshot", "first replay\x1b[6n");
-    send("snapshot", "AB\x1b[6n\x1b[");
-    send("output", "32mWXYZ\x1b[6n");
+    send("stale screen\x1b]0;partial title");
+    replay("first replay\x1b[6n");
+    replay("AB\x1b[6n\x1b[");
+    send("32mWXYZ\x1b[6n");
 
     const input = await host.waitForSession(session.address, "event", shellFeature, "input");
     const payload = input.payload as { dataB64: string };
@@ -1608,6 +1611,67 @@ test.describe("session-addressed WebSocket transport", () => {
           message.name === "input",
       ),
     ).toHaveLength(1);
+  });
+
+  test("a replay parses each stretch at the size the PTY painted it, then fits the pane", async ({
+    page,
+  }) => {
+    const session = mockSession("main", "main", "claude");
+    host.setSessions([session]);
+    await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+    await host.waitUntilConnected();
+    const shellFeature = `terminal.shell.${session.shellTerminals[0]}`;
+    await host.waitForSession(session.address, "event", shellFeature, "ready");
+    const shell = () =>
+      page.evaluate(() => {
+        const term = Object.entries(window.__WEAVIE_TERMINALS__ ?? {}).find(([key]) =>
+          key.endsWith(":shell"),
+        )![1];
+        const buffer = term.buffer.active;
+        const lines = Array.from({ length: buffer.length }, (_, row) =>
+          buffer.getLine(row)?.translateToString(true),
+        );
+        return {
+          columns: term.cols,
+          rows: term.rows,
+          copies: lines.filter((l) => l === "kept").length,
+        };
+      });
+    const { columns, rows } = await shell();
+    const painted = { columns, rows: rows + 3 };
+    // ConPTY repaints the whole screen from the top after every resize, a row per line.
+    const repaint = `\x1b[H${Array.from({ length: painted.rows }, (_, row) =>
+      row === 1 ? "kept" : `row ${row}`,
+    ).join("\x1b[K\r\n")}`;
+    const replay = (...segments: { columns: number; rows: number; data: string }[]): void =>
+      host.publishSession(session.address, shellFeature, "snapshot", {
+        segments: segments.map(({ data, ...size }) => ({
+          ...size,
+          dataB64: Buffer.from(data).toString("base64"),
+        })),
+      });
+    const resizes = () =>
+      host.received.filter(
+        (message) =>
+          message.scope === "session" &&
+          message.feature === shellFeature &&
+          message.name === "resize",
+      );
+
+    // Parsed in the pane's fewer rows, each repaint scrolls another copy into scrollback.
+    replay({ columns, rows, data: repaint.repeat(3) });
+    await expect.poll(async () => (await shell()).copies).toBe(3);
+
+    const reported = resizes().length;
+    replay({ ...painted, data: repaint.repeat(3) }, { columns, rows, data: "" });
+    await expect.poll(shell).toEqual({ columns, rows, copies: 1 });
+    await expect
+      .poll(() =>
+        resizes()
+          .slice(reported)
+          .map((message) => message.payload),
+      )
+      .toContainEqual({ columns, rows });
   });
 
   test("an exact shell target activates its tab without stealing typing focus", async ({

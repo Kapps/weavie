@@ -148,6 +148,7 @@ internal sealed record EmptyPayload {
 [JsonSerializable(typeof(ReviseState))]
 [JsonSerializable(typeof(ShellTerminalCatalog))]
 [JsonSerializable(typeof(TerminalData))]
+[JsonSerializable(typeof(TerminalSnapshot))]
 [JsonSerializable(typeof(TerminalExit))]
 [JsonSerializable(typeof(EditorOverlayOpened))]
 [JsonSerializable(typeof(EditorFileOpened))]

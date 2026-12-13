@@ -24,6 +24,10 @@ function visibleResults(page: Page, word: string): Promise<number> {
   }, word);
 }
 
+// Flake 2026-12-13 01:15 UTC (Windows): https://github.com/kapps/weavie/actions/runs/49048431273/job/150873580930 —
+// the snapshot replayed ConPTY's 15-row repaints into the viewer's 12-row xterm, scrolling 6 copies into scrollback.
+// The host now records where each PTY resize applies and sends the snapshot as {columns, rows, bytes} segments; the
+// client resizes between segment writes, then fits its pane (covered on Linux by bridge.spec.ts's replay test).
 test("an interrupted shell snapshot preserves both pages' output @remote", async ({
   page,
   weavie,

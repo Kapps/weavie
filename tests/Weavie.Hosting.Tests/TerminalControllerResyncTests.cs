@@ -40,11 +40,18 @@ public sealed class TerminalControllerResyncTests {
 		h.Controller.ResyncPane();
 		terminal.EmitOutput("three"u8.ToArray());
 
-		Assert.Equal(["one", "onetwo"], h.Bridge.PostedEventsNamed("snapshot").Select(DecodeData));
+		// The resize nudge between them painted nothing at 80x23, so it leaves no segment.
+		Assert.Equal(
+			["80x24:one", "80x24:onetwo"],
+			h.Bridge.PostedEventsNamed("snapshot").Select(DecodeSegments));
 		Assert.Equal(["one", "two", "three"], h.Bridge.PostedEventsNamed("output").Select(DecodeData));
 		Assert.Empty(h.Bridge.PostedEventsNamed("reset"));
 		Assert.Same(terminal, h.Launcher.Terminal);
 	}
+
+	internal static string DecodeSegments(System.Text.Json.JsonElement message) =>
+		string.Join('|', message.GetProperty("segments").EnumerateArray().Select(segment =>
+			$"{segment.GetProperty("columns").GetInt32()}x{segment.GetProperty("rows").GetInt32()}:{DecodeData(segment)}"));
 
 	private static string DecodeData(System.Text.Json.JsonElement message) =>
 		System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.GetProperty("dataB64").GetString()!));

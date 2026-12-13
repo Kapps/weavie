@@ -44,7 +44,10 @@ public sealed class TerminalControllerCoalesceTests {
 		Assert.Equal(peer, recipient);
 		Assert.Equal([live, snapshot], h.Bridge.Posted);
 		Assert.Equal("pending", DecodeData(Assert.Single(h.Bridge.PostedEventsNamed("output"))));
-		Assert.Equal("pending", DecodeData(Assert.Single(h.Bridge.PostedEventsNamed("snapshot"))));
+		// A mounting pane's size applies before its replay, so the replay ends at it.
+		Assert.Equal(
+			mount ? "80x24:pending|120x40:" : "80x24:pending",
+			TerminalControllerResyncTests.DecodeSegments(Assert.Single(h.Bridge.PostedEventsNamed("snapshot"))));
 	}
 
 	[Fact]

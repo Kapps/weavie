@@ -26,6 +26,7 @@ import {
   createTerminalTouchController,
   dispatchTerminalMouseTap,
 } from "./terminal-touch";
+import { createTerminalWriter, type SnapshotSegment } from "./terminal-writer";
 
 // Windows file URIs (OSC 7) surface as "/C:/..." — strip the leading slash so it's a real path.
 function uriToPath(pathname: string): string {
@@ -138,6 +139,11 @@ export function TerminalView(props: {
 
     // Set on unmount so the async fonts.ready callback below never touches a disposed terminal.
     let disposed = false;
+    // After a replay, the pane's own size takes over and the PTY hears it even when it already matches.
+    const writer = createTerminalWriter(term, () => {
+      refit();
+      if (online()) reportSize();
+    });
 
     // Re-fit to the container (updating cols/rows, notifying the PTY) and force a repaint, for any event
     // that can leave the canvas stale or the PTY mis-sized. Both throw on a zero-size (hidden) pane — ignored.
@@ -145,7 +151,7 @@ export function TerminalView(props: {
       // Only the visible session's pane drives its PTY size; a background session's pane (hidden) must not
       // fit + emit terminal.resize, which would resize that session's TUI behind the user's back. It refits on
       // becoming active (the props.active effect below).
-      if (!props.active) {
+      if (!props.active || writer.replaying) {
         return;
       }
       try {
@@ -315,10 +321,9 @@ export function TerminalView(props: {
     });
 
     // Historical device queries were already answered. Keystrokes still pass through during replay.
-    let parsingReplay = false;
     term.onData((data) => {
       if (isReplayedQueryAnswer(data)) {
-        if (!parsingReplay) {
+        if (!writer.parsingReplay) {
           sendInput(data, false);
         }
         return;
@@ -329,9 +334,10 @@ export function TerminalView(props: {
 
     const reportSize = (): void =>
       messages.publish("resize", { columns: term.cols, rows: term.rows });
+    const online = (): boolean => backendPhase(session.connection.id) === "online";
     term.onResize(() => {
       keepNativeTouchTarget();
-      if (backendPhase(session.connection.id) === "online") reportSize();
+      if (!writer.replaying && online()) reportSize();
     });
     // A retained xterm may refit while disconnected, with no subsequent resize after hello.
     const offPhase = onBackendPhase((backend, phase) => {
@@ -389,27 +395,19 @@ export function TerminalView(props: {
       import.meta.hot.on("vite:afterUpdate", onHmrUpdate);
     }
 
-    // Queue the reset with xterm's writes so older, unparsed output cannot repaint over a snapshot.
-    // CAN abandons a partial control sequence before RIS resets the screen, scrollback and modes.
-    const resetBytes = new Uint8Array([0x18, 0x1b, 0x63]);
     const writeData = ({ dataB64 }: { dataB64: string }): void =>
-      term.write(base64ToBytes(dataB64));
+      writer.live(base64ToBytes(dataB64));
     const offOutput = messages.on("output", writeData);
     // A mode restore contains only latched settings and the title, so it needs no replay boundary.
     const offModes = messages.on("modes", writeData);
-    const offSnapshot = messages.on<{ dataB64: string }>("snapshot", ({ dataB64 }) => {
-      term.write(resetBytes, () => {
-        parsingReplay = true;
-      });
-      term.write(base64ToBytes(dataB64), () => {
-        parsingReplay = false;
-      });
-    });
+    const offSnapshot = messages.on<{ segments: SnapshotSegment[] }>("snapshot", ({ segments }) =>
+      writer.replay(segments),
+    );
     const offExit = messages.on<{ code: number }>("exit", ({ code }) => {
-      term.write(`\r\n\x1b[90m[process exited: ${code}]\x1b[0m\r\n`);
+      writer.live(`\r\n\x1b[90m[process exited: ${code}]\x1b[0m\r\n`);
     });
     const offReset = messages.on("reset", () => {
-      term.write(resetBytes);
+      writer.reset();
       messages.publish("ready", { columns: term.cols, rows: term.rows });
     });
 

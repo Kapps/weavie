@@ -270,10 +270,8 @@ export async function typeInEditor(page: Page, text: string): Promise<void> {
   await page.keyboard.type(text);
 }
 
-// Monaco binds "go to start/end of file" per platform, and its `mac` entry *replaces* the primary rather than
-// adding to it (`coreCommands.js`: cursorTop/cursorBottom), so ⌘Home and ⌘End are bound to nothing on macOS.
-// `ControlOrMeta+Home`/`+End` therefore silently no-ops there, leaving the caret wherever it was.
-// Playwright maps a bare Home/End on macOS to scrollTo{Beginning,End}OfDocument, which leaves a text field's caret.
+// macOS Monaco binds nothing to ⌘Home/⌘End (its `mac` entry replaces the primary), and Playwright sends a bare
+// Home/End there as scrollTo…OfDocument, which leaves a text field's caret where it was.
 const documentNavKeys =
   process.platform === "darwin"
     ? {

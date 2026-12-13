@@ -5,16 +5,17 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 
 ## What the user sees
 
-- **A findings card** holds one turn's findings, at the place its first was pinned, marked like a reply's result:
+- **A findings card** holds one exchange's findings, at the place its first was pinned, marked like a reply's result:
   an accent edge and a Finding label beside the shown finding's id. It shows one finding at a time. With two or
   more, the label line reads "n of m", and a dot per finding sits with the card's buttons: the shown one in the
   accent colour, one never shown marked new, and the first finding after each steer ringed. ‹ and › step through
   them, faded at the first and last; pressing a dot shows its finding. The dots, arrows, Play and Comment
   share the label row. The title wraps across the card below it. The card is always open.
-- **A turn** for this is everything between two prompts of the user's: a steer, or a message from another
-  session, does not start a new card. A side conversation groups its own findings by its own turns.
+- **An exchange** starts with a prompt or a submitted answer to a question form, including during a workflow
+  stage. Pins made while the question is pending still belong to the current exchange. Steers and messages from
+  other sessions keep their existing card. Each side conversation groups its own findings.
 - **Reading while the agent works.** A finding that arrives adds a dot and changes nothing else: the shown finding,
-  the card's size and the scroll position stay. The first card after a prompt is highlighted as it arrives and,
+  the card's size and the scroll position stay. A new exchange’s card is highlighted as it arrives and,
   while following the agent, held in view as output arrives. A pending request brings the pane back to the latest
   output. A reader who scrolls elsewhere keeps their place. Switching findings at the bottom keeps the pane there.
   Above the bottom, switching findings keeps the card's top in place. Opening a point also holds the card's top.
@@ -67,9 +68,9 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 - **The plain-language tip.** Playing a finding that has no plain sentences offers, once,
   `agent.findings.plainLanguage`; Turn on sets it for sessions started after.
 - **The reply** follows the cards and does not repeat them.
-- **A correction** is the same id pinned again, with one sentence on what changed. Pinned in a later turn, it is a
-  finding of that turn's card, showing its change sentence over the finding's latest state; the card that holds the
-  original changes in place and reads "Updated" until the user's next prompt. Pinned again in its own turn, the
+- **A correction** is the same id pinned again, with one sentence on what changed. Pinned in a later exchange, it is a
+  finding of that exchange's card, showing its change sentence over the finding's latest state; the card that holds the
+  original changes in place and reads "Updated" until the user's next prompt. Pinned again in its own exchange, the
   finding changes in place and reads "Updated" too.
 - **A comment** steers from a finding. The button on the card's edge (*Comment on Finding*,
   `weavie.agent.commentFinding`, unbound, targeting the current main card or the side conversation's card last
@@ -156,18 +157,18 @@ sequenceDiagram
   validates a pin and `Apply` replaces a finding with its next pin, stamping `UpdatedAtMs`. A finding and a chart
   or table never share an id, and `updateBlock` refuses a finding.
 - **Claim.** The first pin of an id turns its tool row into the block row. A later pin turns its row into a
-  `findingUpdate` row, which names the finding and holds the change but is not a block row: the turn that pinned
+  `findingUpdate` row, which names the finding and holds the change but is not a block row: the exchange that pinned
   again owns it, and the finding lives while its first row does. A `pinFinding` row is never drawn while in flight.
 - **Prompt.** `AgentPromptPreferences.Compose` returns the enabled sentences and `BuildPrompt` adds them.
 - **Mentions.** Under a `FindingMentions` provider, which only the primary conversation's prose has,
   `AgentMarkdown` turns an `em` or `code` whose text is a finding id (`AgentPaneModel.findings`) into a button, and
   back when the finding leaves, without rendering the prose again. Pressing it runs `weavie.agent.showFinding`, which
   shows the pane, opens the card and asks for its row once through the session’s finding navigation.
-- **Web.** `AgentPaneBlocks` folds a turn's `finding` rows and its `findingUpdate` rows for earlier turns' findings
-  into one `findings` entry at the first one's place, so the virtualized transcript sees one ordinary row per turn;
-  a prompt starts the next. `AgentFindingsCard` draws the shown finding from its block's latest state alone, through
-  `AgentFindingBody` and `AgentFindingPoints`. Its Updated mark comes from the correction rows since the user last
-  spoke and the findings pinned again in place (`AgentPaneModel.findingUpdated`), so no block records a turn. The
+- **Web.** `AgentPaneBlocks` folds an exchange's `finding` rows and its `findingUpdate` rows for earlier exchanges' findings
+  into one `findings` entry at the first one's place, so the virtualized transcript sees one ordinary row per exchange.
+  `AgentFindingsCard` draws the shown finding from its block's latest state through `AgentFindingBody` and
+  `AgentFindingPoints`. Its Updated mark comes from correction rows since the last prompt and findings pinned
+  again in place (`AgentPaneModel.findingUpdated`). The
   block store holds each card's shown finding, which findings were shown, which point rows are open (per pin), and
   the frame picked in a call path. `finding-navigation` keeps the main transcript's current card;
   `finding-target` gives the finding commands one target per card. `word-stream` holds the timing and
@@ -187,7 +188,7 @@ A subagent's pin is discarded with a notice, as its blocks are.
 
 ```mermaid
 flowchart LR
-    R[finding and findingUpdate rows] -->|AgentPaneBlocks, per turn| G[one findings entry]
+    R[finding and findingUpdate rows] -->|AgentPaneBlocks, per exchange| G[one findings entry]
     G --> C[AgentFindingsCard: the shown finding]
     C --> B[AgentFindingBody: say, points, path, chart, table, detail]
     C --> P[word-player: Play]

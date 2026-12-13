@@ -195,14 +195,20 @@ const NAMEABLE_DRAFT =
 const VAGUE_DRAFT =
   "something in the mobile inbox is not right and it would be good if someone looked at it";
 
-// One finger that goes down at `(x, y)`; each event is offset from there.
+// Chromium flings a drag the page does not claim unless the finger rests 80ms before lifting, and drops the tap that
+// stops a fling. Headless Windows never advances a fling, so one is still live at the next tap.
+const LIFT_AT_REST_MS = 100;
+
+// One finger that goes down at `(x, y)`; each event is offset from there. It rests before it lifts.
 function fingerFrom(page: Page, x: number, y: number) {
   const touch = touchSession(page);
-  return (type: string, dx: number, dy: number) =>
-    touch.send("Input.dispatchTouchEvent", {
+  return async (type: string, dx: number, dy: number) => {
+    if (type === "touchEnd") await page.waitForTimeout(LIFT_AT_REST_MS);
+    await touch.send("Input.dispatchTouchEvent", {
       type,
       touchPoints: type === "touchEnd" ? [] : [{ x: x + dx, y: y + dy }],
     });
+  };
 }
 
 // A deliberate pull down from `x` in the head every surface has at its top.
@@ -693,6 +699,8 @@ test("a sideways swipe on a findings card steps it and leaves scrolling alone", 
   await expect(title).toHaveText("Finding two");
 
   // The touch that stops a playing card is spent on stopping it.
+  // Flaked 2026-12-13 01:14 UTC on Windows, https://github.com/Kapps/weavie/actions/runs/49048431273/job/150873580962:
+  // this tap stopped the fling the edge drag left running, so it never clicked; fingerFrom lifts at rest.
   await card.getByRole("button", { name: "Play Finding", exact: true }).tap();
   await expect(card).toHaveAttribute("data-playing", "");
   await swipe(title, -120);
@@ -782,6 +790,8 @@ test("a findings card's swipe yields to a table, to another step and to a swipe 
 
   // A slide owns the card until it lands: a swipe begun during it is not taken, and the first one lands.
   // Between two findings of one size, so the held slide moves nothing else on the page.
+  // Flaked 2026-12-13 01:15 UTC on Windows, https://github.com/Kapps/weavie/actions/runs/49048431273/job/150873580962:
+  // this tap stopped the fling the table drag left running, so it never clicked; fingerFrom lifts at rest.
   await card.getByRole("button", { name: /^Finding 1:/ }).tap();
   await expect(title).toHaveText("Finding one");
   await holdSlides(page);

@@ -141,8 +141,10 @@ export function TerminalView(props: {
     let disposed = false;
     // After a replay, the pane's own size takes over and the PTY hears it even when it already matches.
     const writer = createTerminalWriter(term, () => {
+      const { cols, rows } = term;
       refit();
-      if (props.active && online()) reportSize();
+      // A refit that changed the size has already reported it.
+      if (props.active && online() && term.cols === cols && term.rows === rows) reportSize();
     });
 
     // Re-fit to the container (updating cols/rows, notifying the PTY) and force a repaint, for any event

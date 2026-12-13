@@ -33,19 +33,24 @@ export function createTerminalWriter(term: Terminal, settle: () => void): Termin
   const written = (data: Uint8Array): Promise<void> =>
     new Promise((resolve) => term.write(data, resolve));
   const apply = async (segments: readonly SnapshotSegment[], run: number): Promise<void> => {
-    await written(RESET);
-    for (const segment of segments) {
-      if (run !== generation) return;
-      parsing = true;
-      term.resize(segment.columns, segment.rows);
-      await written(base64ToBytes(segment.dataB64));
+    try {
+      await written(RESET);
+      for (const segment of segments) {
+        if (run !== generation) return;
+        parsing = true;
+        term.resize(segment.columns, segment.rows);
+        await written(base64ToBytes(segment.dataB64));
+      }
+    } finally {
+      // However the replay ends, its live output is released.
+      if (run === generation) {
+        parsing = false;
+        const live = held ?? [];
+        held = null;
+        for (const data of live) term.write(data);
+        settle();
+      }
     }
-    if (run !== generation) return;
-    parsing = false;
-    const live = held ?? [];
-    held = null;
-    for (const data of live) term.write(data);
-    settle();
   };
   return {
     get replaying() {

@@ -45,16 +45,17 @@ export function createUsagePreview(key: () => unknown) {
       )
         close();
     };
-    const onEscape = (event: KeyboardEvent) => {
+    const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") close();
+      else outside(event);
     };
+    // A press elsewhere dismisses, focus moving elsewhere doesn't: the app may focus a reopened session's composer
+    // under a still pointer. Window capture sees a shortcut the keybinding dispatcher stops.
     document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("focusin", outside);
-    document.addEventListener("keydown", onEscape);
+    window.addEventListener("keydown", onKey, true);
     onCleanup(() => {
       document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("focusin", outside);
-      document.removeEventListener("keydown", onEscape);
+      window.removeEventListener("keydown", onKey, true);
     });
   });
   const bind = {
@@ -86,7 +87,7 @@ export function createUsagePreview(key: () => unknown) {
       event.preventDefault();
       popup.scrollBy(0, distance[event.key as keyof typeof distance]);
     },
-    onBlur: leave,
+    onBlur: close,
   };
   const render = (content: () => JSX.Element) => (
     <Show when={anchor()}>

@@ -147,6 +147,7 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
   await test.step("a later turn in the same conversation counts its own reported usage", async () => {
     await submitAcpDraft(surface, "Check the handoff again");
     await expect(surface.getByText("Handoff checked again.", { exact: true })).toBeVisible();
+    await expect(preview).toBeHidden();
     await session.click();
     await expect(headline).toHaveText("1,500*");
   });
@@ -162,10 +163,17 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
     await expect(preview).toContainText("* Not reported: agent turn");
   });
   await test.step("unload and reopen the session with its recorded spend", async () => {
+    const composer = surface.locator("[data-agent-composer] textarea");
     await runCommand(page, "Unload Session");
     await showParked(page);
     await page.locator('.session-chip.unloaded[title^="usage-review"]').click();
+    // A reopened session focuses its composer when its load replies, which can land after the hover (Windows CI,
+    // 2026-12-13, https://github.com/Kapps/weavie/actions/runs/49048431273). Blur, hover, then focus replays that.
+    await expect(composer).toBeFocused();
+    await composer.blur();
     await expectSession("1,625*");
+    await composer.focus();
+    await expect(headline).toHaveText("1,625*");
   });
   await test.step("restart the host and reconcile the same totals", async () => {
     await restartAndReconnect(page, weavie as HeadlessHost);

@@ -84,12 +84,12 @@ internal sealed class AcpConnectorTurn {
 	public static string Seconds(TimeSpan limit) => limit.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture);
 
 	/// <summary>
-	/// Waits until <paramref name="status"/> reports the tool's connector connected, polling to <paramref name="limit"/>.
-	/// A claude.ai connector is listed only once the agent has fetched it, so a tool no listed connector serves is waited
-	/// for to the deadline like one still connecting.
+	/// Waits until <paramref name="status"/> reports the tool's connector connected, polling on <paramref name="time"/> to
+	/// <paramref name="limit"/>. A claude.ai connector is listed only once the agent has fetched it, so a tool no listed
+	/// connector serves is waited for to the deadline like one still connecting.
 	/// </summary>
 	public static async Task ReadyAsync(AcpConnectorProfile profile, ConnectorCallRequest request,
-		Func<CancellationToken, Task<IReadOnlyList<ConnectorServer>>> status, CancellationToken limit, CancellationToken caller) {
+		Func<CancellationToken, Task<IReadOnlyList<ConnectorServer>>> status, TimeProvider time, CancellationToken limit, CancellationToken caller) {
 		string name = profile.AgentName;
 		var servers = await status(limit).ConfigureAwait(false);
 		while (true) {
@@ -102,7 +102,7 @@ internal sealed class AcpConnectorTurn {
 				case ConnectorState.Disabled: throw new ConnectorException($"Connector '{server.Name}' is disabled in {name}.");
 			}
 			try {
-				await Task.Delay(Poll, limit).ConfigureAwait(false);
+				await Task.Delay(Poll, time, limit).ConfigureAwait(false);
 				servers = await status(limit).ConfigureAwait(false);
 			} catch (OperationCanceledException) when (limit.IsCancellationRequested) {
 				caller.ThrowIfCancellationRequested();

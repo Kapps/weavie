@@ -10,15 +10,14 @@ namespace Weavie.Hosting.Tests;
 
 public sealed class AcpConnectorTests : IAsyncLifetime {
 	private const string Echo = "mcp__fake__echo";
+	private const string BasePrompt = "prompt s1 model=haiku effort=low mode=default";
 	private static readonly InferenceProviderProfile Profile = new() { Model = "haiku", Effort = "low", FastMode = InferenceFastMode.Inherit };
 	private readonly TempDirectory _root = new("weavie-acp-connector-tests");
 	private IConnectorHelper? _helper;
 
 	private string StateFile => Path.Combine(_root.Path, "state.json");
 
-	private IConnectorHelper Helper => _helper ??= Provider("Fake ACP").OpenConnectorHelper(
-		Profile,
-		Path.Combine(_root.Path, "helper"));
+	private IConnectorHelper Helper => _helper ??= Open(TimeProvider.System);
 
 	public Task InitializeAsync() {
 		State("""{"connectingPolls":0}""");
@@ -47,7 +46,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		Assert.Equal(new ConnectorUsage(tokens, null, "haiku"), second.Usage);
 		string[] log = Log();
 		Assert.Contains("open s2 from=s1", log);
-		Assert.Contains("prompt s1 model=haiku effort=low mode=default", log);
+		Assert.Contains(BasePrompt, log);
 		Assert.Contains("prompt s2 model=haiku effort=low mode=default", log);
 		Assert.Contains("permission s2 allow", log);
 		Assert.InRange(Array.IndexOf(log, "cancel s2"), 0, Array.IndexOf(log, "close s2") - 1);
@@ -63,14 +62,17 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 	}
 
 	// Flaked 2026-12-05 01:43 UTC (https://github.com/kapps/weavie/actions/runs/47461889266): the 1 s limit landed in a status
-	// read, not the poll delay. Fixed in 36724dd: the deadline names the last status seen, and the helper starts warm.
+	// read, not the poll delay. The deadline names the last status seen.
 	[Fact]
 	public async Task FailsAtTheDeadlineWhileStillConnecting() {
+		var time = OpenOnManualClock();
 		State("""{"server":"connecting"}""");
-		await ListConnectors();
+		var call = Call(Echo, "{}", TimeSpan.FromSeconds(1));
+		await PollingAsync(time);
 
-		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}", TimeSpan.FromSeconds(1)));
+		time.Advance(TimeSpan.FromSeconds(1));
 
+		var failure = Assert.IsType<ConnectorCallFailure>(await Answered(call));
 		Assert.Equal("Connector 'fake' was still connecting after 1 s.", failure.Detail);
 		Assert.Null(failure.Usage);
 		Assert.DoesNotContain(Log(), line => line.StartsWith("prompt", StringComparison.Ordinal));
@@ -88,7 +90,8 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 			return Task.FromCanceled<IReadOnlyList<ConnectorServer>>(ct);
 		}
 
-		var failure = await Assert.ThrowsAsync<ConnectorException>(() => AcpConnectorTurn.ReadyAsync(profile, request, Status, limit.Token, CancellationToken.None));
+		var failure = await Assert.ThrowsAsync<ConnectorException>(
+			() => AcpConnectorTurn.ReadyAsync(profile, request, Status, TimeProvider.System, limit.Token, CancellationToken.None));
 
 		Assert.Equal("Connector 'fake' was still connecting after 1 s.", failure.Message);
 	}
@@ -123,9 +126,13 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 
 	[Fact]
 	public async Task NamesTheConnectedConnectorsWhenNoneServesTheTool() {
-		await ListConnectors();
-		var failure = Assert.IsType<ConnectorCallFailure>(await Call("mcp__nope__x", "{}", TimeSpan.FromSeconds(1)));
+		var time = OpenOnManualClock();
+		var call = Call("mcp__nope__x", "{}", TimeSpan.FromSeconds(1));
+		await PollingAsync(time);
 
+		time.Advance(TimeSpan.FromSeconds(1));
+
+		var failure = Assert.IsType<ConnectorCallFailure>(await Answered(call));
 		Assert.Equal("No connector serves 'mcp__nope__x' after 1 s. Connected: fake, other srv.", failure.Detail);
 	}
 
@@ -141,17 +148,19 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 
 	[Fact]
 	public async Task ABaseTurnHoldsTheBaseAlone() {
+		var time = OpenOnManualClock();
 		State("""{"mode":"hang"}""");
 		var hung = Call(Echo, "{}", TimeSpan.FromSeconds(2));
-		await Wait.UntilAsync(() => Log().Contains("prompt s1 model=haiku effort=low mode=default"), TimeSpan.FromSeconds(10));
+		await LoggedAsync(BasePrompt);
 		State("""{"mode":"ok"}""");
+		var next = Call(Echo, "{}");
 
-		var next = Assert.IsType<ConnectorCallSuccess>(await Call(Echo, "{}"));
+		time.Advance(TimeSpan.FromSeconds(2));
 
-		Assert.Equal("The connector call passed its 2 s limit.", Assert.IsType<ConnectorCallFailure>(await hung).Detail);
-		Assert.True(next.Cold);
+		Assert.True(Assert.IsType<ConnectorCallSuccess>(await Answered(next)).Cold);
+		Assert.Equal("The connector call passed its 2 s limit.", Assert.IsType<ConnectorCallFailure>(await Answered(hung)).Detail);
 		string[] log = Log();
-		Assert.InRange(Array.IndexOf(log, "cancel s1"), 0, Array.LastIndexOf(log, "prompt s1 model=haiku effort=low mode=default") - 1);
+		Assert.InRange(Array.IndexOf(log, "cancel s1"), 0, Array.LastIndexOf(log, BasePrompt) - 1);
 		Assert.DoesNotContain(log, line => line.StartsWith("open s2", StringComparison.Ordinal));
 	}
 
@@ -276,10 +285,14 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 
 	[Fact]
 	public async Task ATurnPastItsDeadline_RejectsAMatchingRequestThatArrivesWhileItDrains() {
+		var time = OpenOnManualClock();
 		State("""{"mode":"late-permission"}""");
+		var call = Call(Echo, "{}", TimeSpan.FromSeconds(1));
+		await LoggedAsync(BasePrompt);
 
-		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}", TimeSpan.FromSeconds(1)));
+		time.Advance(TimeSpan.FromSeconds(1));
 
+		var failure = Assert.IsType<ConnectorCallFailure>(await Answered(call));
 		Assert.Equal("The connector call passed its 1 s limit.", failure.Detail);
 		await LoggedAsync("permission s1 reject");
 		Assert.DoesNotContain("permission s1 allow", Log());
@@ -361,34 +374,39 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 
 	[Fact]
 	public async Task AConnectorThatNeverComes_LeavesTheBaseFreeBetweenStatusReads() {
-		await Call(Echo, "{}");
+		var time = OpenOnManualClock();
+		await Answered(Call(Echo, "{}"));
 		var waiting = Call("mcp__nope__x", "{}", TimeSpan.FromSeconds(3));
-		await Task.Delay(500);
+		await PollingAsync(time);
 
-		Assert.IsType<ConnectorCallSuccess>(await Call(Echo, """{"q":2}""", TimeSpan.FromSeconds(2)));
-		Assert.IsType<ConnectorCallFailure>(await waiting);
+		Assert.IsType<ConnectorCallSuccess>(await Answered(Call(Echo, """{"q":2}""")));
+		time.Advance(TimeSpan.FromSeconds(3));
+		Assert.IsType<ConnectorCallFailure>(await Answered(waiting));
 	}
 
 	[Fact]
 	public async Task ACancelledBaseTurn_HoldsTheBaseUntilTheAgentHasEndedIt() {
+		var time = OpenOnManualClock();
 		State("""{"mode":"slow-cancel"}""");
 		var cancelled = Call(Echo, "{}", TimeSpan.FromSeconds(1));
-		await Wait.UntilAsync(() => Log().Contains("cancel s1"), TimeSpan.FromSeconds(10));
+		await LoggedAsync(BasePrompt);
+		time.Advance(TimeSpan.FromSeconds(1));
+		await LoggedAsync("cancel s1");
 		State("""{"mode":"no-tool"}""");
 
-		var next = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}"));
+		var next = Assert.IsType<ConnectorCallFailure>(await Answered(Call(Echo, "{}")));
 
 		Assert.Equal("The helper model did not call the tool: I have no such tool.", next.Detail);
-		Assert.Equal("The connector call passed its 1 s limit.", Assert.IsType<ConnectorCallFailure>(await cancelled).Detail);
+		Assert.Equal("The connector call passed its 1 s limit.", Assert.IsType<ConnectorCallFailure>(await Answered(cancelled)).Detail);
 		string[] log = Log();
-		Assert.InRange(Array.IndexOf(log, "end s1 cancelled"), 0, Array.LastIndexOf(log, "prompt s1 model=haiku effort=low mode=default") - 1);
+		Assert.InRange(Array.IndexOf(log, "end s1 cancelled"), 0, Array.LastIndexOf(log, BasePrompt) - 1);
 	}
 
 	[Fact]
 	public async Task ListingTheConnectors_FailsAtItsDeadlineWhileTheBaseIsHeld() {
 		State("""{"mode":"hang"}""");
 		var held = Call(Echo, "{}", TimeSpan.FromSeconds(30));
-		await Wait.UntilAsync(() => Log().Contains("prompt s1 model=haiku effort=low mode=default"), TimeSpan.FromSeconds(10));
+		await LoggedAsync(BasePrompt);
 
 		var refused = await Assert.ThrowsAsync<ConnectorException>(() => Helper.ListAsync(TimeSpan.FromSeconds(1), CancellationToken.None))
 			.WaitAsync(TimeSpan.FromSeconds(10));
@@ -397,12 +415,18 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		Assert.False(held.IsCompleted);
 	}
 
+	// Flaked 2026-12-13 03:24 UTC (https://github.com/Kapps/weavie/actions/runs/49061018242/job/150912363440): the limit fired
+	// during the helper's start.
 	[Fact]
 	public async Task ABaseTurnTheAgentNeverEnds_RetiresTheHelperWhenItsCallGivesUp() {
+		var time = OpenOnManualClock();
 		State("""{"mode":"deaf-cancel"}""");
+		var call = Call(Echo, "{}", TimeSpan.FromSeconds(1));
+		await LoggedAsync(BasePrompt);
 
-		var failure = Assert.IsType<ConnectorCallFailure>(await Call(Echo, "{}", TimeSpan.FromSeconds(1)));
+		time.Advance(TimeSpan.FromSeconds(1));
 
+		var failure = Assert.IsType<ConnectorCallFailure>(await Answered(call));
 		Assert.Equal("The connector call passed its 1 s limit.", failure.Detail);
 		await LoggedAsync("cancel s1");
 		Assert.True(Helper.Failed);
@@ -430,7 +454,7 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 			},
 			new AcpSessionStore(Path.Combine(_root.Path, "missing.db")),
 			TestAgentDefaults.At(_root.Path),
-			_ => { }).OpenConnectorHelper(Profile, Path.Combine(_root.Path, "missing"));
+			_ => { }).OpenConnectorHelper(Profile, Path.Combine(_root.Path, "missing"), TimeProvider.System);
 
 		var refused = await Assert.ThrowsAsync<ConnectorException>(() => helper.ListAsync(TimeSpan.FromSeconds(30), CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(10));
 
@@ -447,6 +471,22 @@ public sealed class AcpConnectorTests : IAsyncLifetime {
 		Assert.Equal("The connector call passed its 1 s limit.", failure.Detail);
 		Assert.Null(Helper.CacheLifetime);
 	}
+
+	// Opens the helper on a clock only the test moves, so a deadline lands where the test puts it, never mid-start under load.
+	private ManualTimeProvider OpenOnManualClock() {
+		Assert.Null(_helper);
+		var time = new ManualTimeProvider();
+		_helper = Open(time);
+		return time;
+	}
+
+	private IConnectorHelper Open(TimeProvider time) => Provider("Fake ACP").OpenConnectorHelper(Profile, Path.Combine(_root.Path, "helper"), time);
+
+	// A lone call on the manual clock is parked in its readiness poll once its deadline and its poll delay both wait on it.
+	private static Task PollingAsync(ManualTimeProvider time) => Wait.UntilAsync(() => time.Scheduled == 2, TimeSpan.FromSeconds(10));
+
+	// A call on the manual clock has no deadline the test hasn't advanced, so it is bounded here to fail rather than hang.
+	private static Task<ConnectorCallOutcome> Answered(Task<ConnectorCallOutcome> call) => call.WaitAsync(TimeSpan.FromSeconds(10));
 
 	private Task<IReadOnlyList<ConnectorServer>> ListConnectors() => Helper.ListAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
 

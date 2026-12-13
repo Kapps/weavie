@@ -52,6 +52,7 @@ public sealed class ConnectorCallsTests : IDisposable {
 		var helper = Assert.Single(_helpers.Opened);
 		Assert.Equal(2, helper.Calls);
 		Assert.Equal(WeaviePaths.ConnectorHelperFolder("helper"), helper.Folder);
+		Assert.Same(_time, helper.Time);
 	}
 
 	[Fact]
@@ -131,8 +132,8 @@ public sealed class ConnectorCallsTests : IDisposable {
 
 		public InferenceProviderInfo InferenceInfo { get; } = new() { Categories = [], UtilityModel = "", UtilityEffort = "" };
 
-		public IConnectorHelper OpenConnectorHelper(InferenceProviderProfile profile, string folder) {
-			var helper = new Helper(this, profile, folder);
+		public IConnectorHelper OpenConnectorHelper(InferenceProviderProfile profile, string folder, TimeProvider time) {
+			var helper = new Helper(this, profile, folder, time);
 			if (Unstarted) {
 				helper.CacheLifetime = null;
 				Next = Task.FromResult<ConnectorCallOutcome>(new ConnectorCallFailure { Detail = "The connector call passed its 5 s limit.", Usage = null, Cold = true });
@@ -155,10 +156,12 @@ public sealed class ConnectorCallsTests : IDisposable {
 		public IAgentSession CreateSession(AgentSessionContext context) => throw new NotSupportedException();
 	}
 
-	private sealed class Helper(HelperProvider owner, InferenceProviderProfile profile, string folder) : IConnectorHelper {
+	private sealed class Helper(HelperProvider owner, InferenceProviderProfile profile, string folder, TimeProvider time) : IConnectorHelper {
 		public InferenceProviderProfile Profile => profile;
 
 		public string Folder => folder;
+
+		public TimeProvider Time => time;
 
 		public int Calls { get; private set; }
 

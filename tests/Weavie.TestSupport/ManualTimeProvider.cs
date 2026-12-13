@@ -18,6 +18,15 @@ public sealed class ManualTimeProvider : TimeProvider {
 	/// <inheritdoc/>
 	public override DateTimeOffset GetUtcNow() => Epoch + TimeSpan.FromTicks(GetTimestamp());
 
+	/// <summary>How many timers are waiting to fire.</summary>
+	public int Scheduled {
+		get {
+			lock (_gate) {
+				return _timers.Count(timer => timer.DueAt != long.MaxValue);
+			}
+		}
+	}
+
 	/// <inheritdoc/>
 	public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) {
 		var timer = new ManualTimer(this, callback, state);

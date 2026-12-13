@@ -50,6 +50,8 @@ test("a workspace launcher's retained runs open the source captured before each 
     await expect(code).toHaveText(source.split("\n"));
     if (output !== null) {
       await expect(view.getByText("Captured at run start")).toBeVisible();
+      // Failed on Windows 2026-12-13 01:10 UTC (https://github.com/Kapps/weavie/actions/runs/49048431273): the run's
+      // .cmd file left echo on, so cmd wrote its prompt and the launcher line into the output. CmdFile turns echo off.
       await expect(view.getByRole("row", { name: `Output ${output}`, exact: true })).toBeVisible();
     }
     await page.keyboard.press("Enter");

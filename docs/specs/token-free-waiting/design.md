@@ -133,10 +133,11 @@ root, kept-run count) and an `IScriptHost`. Tests build it through one factory.
 - **Kept runs.** Setting `scripts.keptRuns`, default 10. The tab header says "Keeps the last N runs". The same
   number bounds ended scripts: every live script and the most recent `scripts.keptRuns` ended ones are kept.
 - **Shell.** `/bin/sh -c <text>` on Unix. `cmd /c` takes one line, so on Windows the text is written to
-  `scripts/<id>.cmd` under the workspace folder before each run, in UTF-8 after `@chcp 65001 >nul` (cmd reads a
-  batch file in the console code page) and `@cd /d "%WEAVIE_SCRIPT_WORKTREE%"`. The worktree comes from the
-  environment, so no path is written in a code page, and cmd runs from that folder given only the file's bare name,
-  so it never parses the user's path as command text. The stored text stays the source of truth.
+  `scripts/<id>.cmd` under the workspace folder before each run, in UTF-8 after `@echo off` (cmd echoes each batch
+  line with its prompt), `chcp 65001 >nul` (cmd reads a batch file in the console code page) and
+  `cd /d "%WEAVIE_SCRIPT_WORKTREE%"`. The worktree comes from the environment, so no path is written in a code page,
+  and cmd runs from that folder given only the file's bare name, so it never parses the user's path as command text.
+  The stored text stays the source of truth.
 - **Script size.** At most 64 KiB, refused in the `armScript` result.
 - **Folder and environment.** The session's worktree; the host's environment plus the two variables and the PATH
   entry. Stdin is closed.
@@ -282,7 +283,7 @@ until the run ends. Each call is listed against the run in the script's tab.
 - A Rewind in terminal Claude cannot be observed, so scripts survive it there.
 - `WriteBlock` with no rows, beyond reading it (`ConversationOutput.cs:42-49`), and how the page draws a block
   row that arrives after a turn's last reply.
-- Windows: the `.cmd` file and the run's job object are designed, not tested.
+- Windows: the run's job object is designed, not tested; the `.cmd` file runs only in a stable release's Windows e2e.
 - That the host's environment has `gh` and the user's PATH, as a login shell would.
 - A child can outlive a hard kill of the worker; its credential dies, its side effects do not.
 - Arming from a side chat or a stage conversation: the arming turn is the primary's.

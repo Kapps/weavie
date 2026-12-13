@@ -161,6 +161,8 @@ test("stage and session previews reconcile distinct receipts and preserve gaps a
     await expect(headline).toHaveText("375*");
     await expect(preview).toContainText("* Not reported: agent turn");
   });
+  // Flake 2026-12-13 01:12 UTC (Windows): https://github.com/kapps/weavie/actions/runs/49048431273/job/150873580926 — the
+  // reopened composer took focus after the hover opened the preview, and focusin-outside closed it; previews under the pointer now ignore focus moves.
   await test.step("unload and reopen the session with its recorded spend", async () => {
     await runCommand(page, "Unload Session");
     await showParked(page);

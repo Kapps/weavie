@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
+import { pressLineEnd } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 
 test("BTW completes and executes agent commands in forks without changing the primary", async ({
@@ -22,7 +23,7 @@ test("BTW completes and executes agent commands in forks without changing the pr
   await composer.fill("/btw   /request-weavie");
   await composer.press("Tab");
   await expect(composer).toHaveValue("/btw   /request-weavie-feature");
-  await composer.press("End");
+  await pressLineEnd(page);
   await composer.press("Space");
   await composer.pressSequentially("invented details");
   await submitAcpDraft(surface, await composer.inputValue());

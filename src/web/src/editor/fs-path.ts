@@ -29,7 +29,8 @@ function normalizedSeparators(path: string): string {
 /** Identity of a host-native path. Only Windows drive and UNC paths fold filename case. */
 export function normalizePath(path: string): string {
   const key = normalizedSeparators(path);
-  return /^(?:[A-Za-z]:|\/\/)/.test(key) ? key.toLowerCase() : key;
+  // İ alone lowercases to two code units (and NTFS keeps it apart from i), so skipping it keeps every offset.
+  return /^(?:[A-Za-z]:|\/\/)/.test(key) ? key.replace(/[^İ]+/g, (run) => run.toLowerCase()) : key;
 }
 
 /** Collapses `.` and `..` segments, as a link relative to a document produces. */
@@ -102,11 +103,13 @@ export function displayPath(path: string, root: string | null, home: string | nu
   return rest === null ? path : `~${rest}`;
 }
 
-// What follows `root` in `path` from its separator on ("" for `root` itself), or null when it lies outside.
+// What follows `root` in `path` from the last separator after it ("" for `root` itself), or null when outside.
 function pathBelow(root: string, path: string): string | null {
   const normalizedRoot = normalizePath(root);
   const normalizedPath = normalizePath(path);
   if (normalizedPath === normalizedRoot) return "";
   if (!normalizedPath.startsWith(`${normalizedRoot}/`)) return null;
-  return path.slice(normalizedSeparators(root).length);
+  let cut = normalizedRoot.length;
+  while (normalizedPath[cut + 1] === "/") cut++;
+  return path.slice(cut);
 }

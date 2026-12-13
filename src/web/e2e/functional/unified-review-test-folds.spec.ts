@@ -103,8 +103,7 @@ const line = (section: Locator, text: string): Locator =>
   section.locator(".view-line", { hasText: text });
 
 // Flake 2026-12-13 01:11 UTC (Windows): https://github.com/kapps/weavie/actions/runs/49048431273/job/150873580926 — no
-// fold ever drew: the review read the file's test rule once at mount, before the session's test.profile or workspace
-// root reached the page; review-tests now tracks the rule, so a late one applies to the showing file.
+// fold drew: the rule lookup missed a `c:/` model path under its `C:\` root, and a rule set after mount never applied.
 // Flake 2026-12-13 (macOS): https://github.com/kapps/weavie/actions/runs/49048431273/job/150874431639 — the opened
 // "multiplies" body sat below the review's viewport (run lenses arriving late push lines down) and the review draws
 // only lines in view; the spec now uses a viewport the whole file fits in.

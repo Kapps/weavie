@@ -8,6 +8,9 @@ import { workflowTool } from "../harness/workflows";
 
 test.use({ timezoneId: "Pacific/Honolulu" });
 
+// Flake 2026-12-13 01:11 UTC (Windows): https://github.com/kapps/weavie/actions/runs/49048431273/job/150873580948 — not a
+// flake: the Windows .cmd wrapper ran with echo on, so each run's output began with cmd's prompt and the command line; the
+// wrapper now starts with `@echo off`.
 test("a workspace launcher's retained runs open the source captured before each run", async ({
   page,
   weavie,

@@ -18,8 +18,8 @@ export const test = base.extend<
   },
   { desktopApp: DesktopApp }
 >({
-  // Flake 2026-12-13 (https://github.com/Kapps/weavie/actions/runs/49056015841, Windows): copying the app took
-  // over a minute on a starved runner, so each worker copies it once with no deadline, outside every test's budget.
+  // The published app is about 300 MB on Windows, so each worker copies it once, outside every test's budget.
+  // Flake 2026-12-13: https://github.com/Kapps/weavie/actions/runs/49056015841
   desktopApp: [
     async ({ browserName: _browserName }, use) => {
       const platforms: Record<string, string> = { darwin: "Mac", win32: "Win", linux: "Linux" };
@@ -62,7 +62,8 @@ export const test = base.extend<
         await removeTempDir(root);
       }
     },
-    { scope: "worker", timeout: 0 },
+    // 5 min: that run's starved runner took up to 86 s to copy and delete the app, and ran up to 2x slower at its start.
+    { scope: "worker", timeout: 300_000 },
   ],
   desktopDocument: ["app", { option: true }],
   desktop: async ({ desktopApp, desktopDocument }, use, info) => {

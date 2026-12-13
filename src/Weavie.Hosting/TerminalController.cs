@@ -127,17 +127,16 @@ public sealed class TerminalController : IDisposable {
 		lock (_gate) {
 			_columns = columns;
 			_rows = rows;
-			if (_terminal is null) _scrollback?.MarkBoundary();
-			PublishReplay(target);
-			if (_terminal is not null) {
-				NudgeResize(_terminal);
-				return;
-			}
+			// The pane's size applies before its replay, so the replay ends at the size the live stream continues at.
+			if (_terminal is null) _scrollback?.MarkBoundary(columns, rows);
+			else if (_scrollback is not null) ResizeTerminal(_terminal, columns, rows);
+			if (!PublishReplay(target) && _terminal is not null) NudgeResize(_terminal);
+			if (_terminal is not null) return;
 		}
 		_supervisor.Start();
 	}
 
-	/// <summary>Replaces a reconnected pane's scrollback and nudges the live child to redraw.</summary>
+	/// <summary>Replaces a reconnected pane's scrollback, or nudges the live child to redraw a pane that has none.</summary>
 	public void ResyncPane() => ResyncPane(_messages);
 
 	internal void ClearScrollback() => _scrollback?.Clear();
@@ -145,28 +144,46 @@ public sealed class TerminalController : IDisposable {
 	internal void ResyncPane(IMessageFeatureTarget target) {
 		lock (_gate) {
 			if (_terminal is null) return;
-			if (_scrollback is not null) PublishReplay(target);
-			NudgeResize(_terminal);
+			// A replayed pane asks for its repaint once it has taken its own size; a nudge here would repaint at the
+			// PTY's size, which the pane may already have left.
+			if (_scrollback is null || !PublishReplay(target)) NudgeResize(_terminal);
 		}
 	}
 
-	private void PublishReplay(IMessageFeatureTarget target) {
+	/// <summary>Nudges the live child to repaint the screen a pane has just replayed, at the PTY's current size.</summary>
+	public void Repaint() {
+		lock (_gate) {
+			if (_terminal is not null) NudgeResize(_terminal);
+		}
+	}
+
+	// Whether the peer got a snapshot to replay.
+	private bool PublishReplay(IMessageFeatureTarget target) {
 		lock (_replayGate) {
 			// Deliver pending bytes to every viewer before replacing the requesting peer's buffer.
 			_coalescer.Flush();
 			if (_scrollback?.BuildReplay() is { } history) {
-				PublishData(target, "snapshot", history);
-			} else if (_terminal is not null && _modes.BuildRestore() is { Length: > 0 } modes) {
-				PublishData(target, "modes", modes);
+				target.Publish("snapshot", WireJson.Default.TerminalSnapshot, new([.. history.Select(segment =>
+					new TerminalSnapshotSegment(segment.Columns, segment.Rows, Convert.ToBase64String(segment.Bytes)))]));
+				return true;
 			}
+
+			if (_terminal is not null && _modes.BuildRestore() is { Length: > 0 } modes) PublishData(target, "modes", modes);
+			return false;
 		}
 	}
 
 	// One row shorter then back: the size change is what forces a running TUI to repaint the whole screen.
 	// Callers hold _gate.
 	private void NudgeResize(ITerminal terminal) {
-		terminal.Resize(_columns, Math.Max(1, _rows - 1));
-		terminal.Resize(_columns, _rows);
+		ResizeTerminal(terminal, _columns, Math.Max(1, _rows - 1));
+		ResizeTerminal(terminal, _columns, _rows);
+	}
+
+	// Logged first, so the child's repaint for the new size can never be replayed at the old one. Callers hold _gate.
+	private void ResizeTerminal(ITerminal terminal, int columns, int rows) {
+		_scrollback?.RecordSize(columns, rows);
+		terminal.Resize(columns, rows);
 	}
 
 	/// <summary>
@@ -253,7 +270,7 @@ public sealed class TerminalController : IDisposable {
 			// never latch into the next launch's restore preamble.
 			terminal.Output += data => OnOutput(data, modes);
 			terminal.Exited += code => OnTerminalExited(code, launch);
-			_scrollback?.MarkBoundary();
+			_scrollback?.MarkBoundary(_columns, _rows);
 			terminal.Start(new TerminalStartInfo {
 				Command = resolved.Command,
 				Arguments = resolved.Arguments,
@@ -374,7 +391,7 @@ public sealed class TerminalController : IDisposable {
 		lock (_gate) {
 			_columns = columns;
 			_rows = rows;
-			_terminal?.Resize(columns, rows);
+			if (_terminal is not null) ResizeTerminal(_terminal, columns, rows);
 		}
 	}
 
@@ -446,5 +463,11 @@ public sealed class TerminalController : IDisposable {
 }
 
 internal sealed record TerminalData(string DataB64);
+
+/// <summary>A pane's replay, in the order and at the sizes the PTY painted it.</summary>
+internal sealed record TerminalSnapshot(TerminalSnapshotSegment[] Segments);
+
+/// <summary>Replayed output the PTY painted at <see cref="Columns"/>×<see cref="Rows"/>.</summary>
+internal sealed record TerminalSnapshotSegment(int Columns, int Rows, string DataB64);
 
 internal sealed record TerminalExit(int Code);

@@ -48,12 +48,16 @@ export function createUsagePreview(key: () => unknown) {
     const onEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") close();
     };
+    // A preview under the pointer stays until the pointer leaves, whatever focus does meanwhile.
+    const focusOutside = (event: FocusEvent) => {
+      if (!element.matches(":hover") && !popup?.matches(":hover")) outside(event);
+    };
     document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("focusin", outside);
+    document.addEventListener("focusin", focusOutside);
     document.addEventListener("keydown", onEscape);
     onCleanup(() => {
       document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("focusin", outside);
+      document.removeEventListener("focusin", focusOutside);
       document.removeEventListener("keydown", onEscape);
     });
   });

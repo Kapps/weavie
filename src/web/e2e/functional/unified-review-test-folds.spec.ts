@@ -39,10 +39,14 @@ const steps: FakeStep[] = [
   ...appliedEdit(testName, changed.join("\n")),
 ];
 
-test.use({ fakeScript: { steps } });
+// The review draws only the lines in its viewport, so every line the steps assert on fits in one: open tests, the
+// run lenses that arrive after the symbols, and the line typed above "adds" would otherwise push lines out of view.
+test.use({ fakeScript: { steps }, viewport: { width: 1280, height: 1600 } });
 
 // The e2e host runs no TypeScript server, so the page answers document symbols the way tsgo shapes vitest blocks.
 async function provideSymbols(page: Page): Promise<void> {
+  // The editor host publishes monaco once its services start, which can trail the review set reaching the page.
+  await page.waitForFunction(() => window.__WEAVIE_MONACO__ !== undefined);
   await page.evaluate((name) => {
     const monaco = (window as unknown as { __WEAVIE_MONACO__: typeof import("monaco-editor") })
       .__WEAVIE_MONACO__;
@@ -98,6 +102,12 @@ async function openReview(page: Page): Promise<Locator> {
 const line = (section: Locator, text: string): Locator =>
   section.locator(".view-line", { hasText: text });
 
+// Flake 2026-12-13 01:11 UTC (Windows): https://github.com/kapps/weavie/actions/runs/49048431273/job/150873580926 — no
+// fold ever drew: the review read the file's test rule once at mount, before the session's test.profile or workspace
+// root reached the page; review-tests now tracks the rule, so a late one applies to the showing file.
+// Flake 2026-12-13 (macOS): https://github.com/kapps/weavie/actions/runs/49048431273/job/150874431639 — the opened
+// "multiplies" body sat below the review's viewport (run lenses arriving late push lines down) and the review draws
+// only lines in view; the spec now uses a viewport the whole file fits in.
 test("a changed test shows as its name and counts, and opens by click, by Alt+\\ and by Next Change", async ({
   page,
 }) => {
@@ -155,6 +165,9 @@ test.describe("a hint inside a test", () => {
     },
   });
 
+  // Flake 2026-12-13 01:11 UTC (Windows): https://github.com/kapps/weavie/actions/runs/49048431273/job/150873580926 —
+  // provideSymbols read window.__WEAVIE_MONACO__ before the editor host published it; it now waits for it. A remount
+  // that drew before its tests were found also wiped the kept pointed tests and reopened "multiplies"; it now keeps them.
   test("opens the test it points into", async ({ page }) => {
     const section = await openReview(page);
     const folds = section.locator(".review-test-fold");

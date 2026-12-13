@@ -105,6 +105,19 @@ public sealed class HostCoreShellTerminalTests {
 	}
 
 	[Fact]
+	public async Task ReadyAtASizeNoPtyCanTake_StartsNothing() {
+		await using var host = await TestHost.StartAsync();
+		string feature = ShellTerminalSet.FeatureName(host.SelectedSession.Shells.Primary!.Id);
+
+		host.SessionEvent(host.WorkspaceSession, feature, "ready", new { columns = 0, rows = 30 });
+		host.SessionEvent(host.WorkspaceSession, feature, "ready", new { columns = 100, rows = 40_000 });
+		Assert.Empty(host.Platform.NoopLauncher.Created);
+
+		host.SessionEvent(host.WorkspaceSession, feature, "ready", new { columns = 100, rows = 30 });
+		Assert.Single(host.Platform.NoopLauncher.Created);
+	}
+
+	[Fact]
 	public async Task TerminalIdsAndOrderSurviveHostRestart() {
 		await using var host = await TestHost.StartAsync();
 		Assert.True((await host.InvokeClientCommandAsync(CoreCommands.NewTerminal, new { })).Ok);

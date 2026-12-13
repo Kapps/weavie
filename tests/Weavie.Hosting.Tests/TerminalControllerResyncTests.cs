@@ -28,6 +28,25 @@ public sealed class TerminalControllerResyncTests {
 		Assert.Empty(h.Bridge.PostedEventsNamed("reset"));
 	}
 
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public void PaneWithScrollback_RepaintsWhenAskedAfterItsReplay_AtTheSizeItLeftThePty(bool visible) {
+		using var h = new Harness("shell", withScrollback: true);
+		h.Controller.OnReady(80, 24);
+		h.Bridge.Clear();
+		h.Launcher.Terminal!.EmitOutput("prompt"u8.ToArray());
+
+		h.Controller.ResyncPane();
+		// Only the visible pane sizes the PTY; a hidden one stays at the size its replay ended at.
+		if (visible) h.Controller.Resize(120, 40);
+		h.Controller.Repaint();
+
+		Assert.Equal("80x24:prompt", DecodeSegments(Assert.Single(h.Bridge.PostedEventsNamed("snapshot"))));
+		(int, int)[] resizes = visible ? [(120, 40), (120, 39), (120, 40)] : [(80, 23), (80, 24)];
+		Assert.Equal(resizes, h.Launcher.Terminal.Resizes);
+	}
+
 	[Fact]
 	public void RepeatedSyncsDeliverSnapshotsWithoutWaitingForAReply() {
 		using var h = new Harness("shell", withScrollback: true);
@@ -40,11 +59,17 @@ public sealed class TerminalControllerResyncTests {
 		h.Controller.ResyncPane();
 		terminal.EmitOutput("three"u8.ToArray());
 
-		Assert.Equal(["one", "onetwo"], h.Bridge.PostedEventsNamed("snapshot").Select(DecodeData));
+		Assert.Equal(
+			["80x24:one", "80x24:onetwo"],
+			h.Bridge.PostedEventsNamed("snapshot").Select(DecodeSegments));
 		Assert.Equal(["one", "two", "three"], h.Bridge.PostedEventsNamed("output").Select(DecodeData));
 		Assert.Empty(h.Bridge.PostedEventsNamed("reset"));
 		Assert.Same(terminal, h.Launcher.Terminal);
 	}
+
+	internal static string DecodeSegments(System.Text.Json.JsonElement message) =>
+		string.Join('|', message.GetProperty("segments").EnumerateArray().Select(segment =>
+			$"{segment.GetProperty("columns").GetInt32()}x{segment.GetProperty("rows").GetInt32()}:{DecodeData(segment)}"));
 
 	private static string DecodeData(System.Text.Json.JsonElement message) =>
 		System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.GetProperty("dataB64").GetString()!));

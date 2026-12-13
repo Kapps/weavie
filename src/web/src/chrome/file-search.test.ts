@@ -166,3 +166,14 @@ describe("file match counts", () => {
     }
   });
 });
+
+describe("splitPath", () => {
+  it("keeps a sibling that shares the root's prefix whole", () => {
+    expect(splitPath("/home/u/project/a.ts", "/home/u/proj").rel).toBe("/home/u/project/a.ts");
+  });
+
+  it("folds case under a Windows root only", () => {
+    expect(splitPath("/home/u/Proj/a.ts", "/home/u/proj").rel).toBe("/home/u/Proj/a.ts");
+    expect(splitPath("C:\\Repo\\src\\a.ts", "c:/repo").rel).toBe("src/a.ts");
+  });
+});

@@ -5,6 +5,7 @@ import {
   collapseDotSegments,
   displayPath,
   isOutsideWorkspace,
+  isUnderRoot,
   normalizePath,
   repoRelativePath,
   samePath,
@@ -154,6 +155,14 @@ describe("isOutsideWorkspace", () => {
 
   it("reports unknown as inside, so nothing is flagged before the index arrives", () => {
     expect(isOutsideWorkspace("/elsewhere/a.ts", null)).toBe(false);
+  });
+});
+
+describe("isUnderRoot", () => {
+  it("folds Windows drive, folder and UNC case, at a separator boundary", () => {
+    expect(isUnderRoot("c:/repo/x.ts", "C:\\Repo")).toBe(true);
+    expect(isUnderRoot("c:/repo2/x.ts", "C:\\Repo")).toBe(false);
+    expect(isUnderRoot("//server/share/repo/a.ts", "\\\\Server\\Share\\Repo")).toBe(true);
   });
 });
 

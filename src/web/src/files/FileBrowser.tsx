@@ -11,7 +11,7 @@ import {
   untrack,
 } from "solid-js";
 import type { ClientSession } from "../bridge";
-import { normalizePath, samePath } from "../editor/fs-path";
+import { pathUnder, samePath } from "../editor/fs-path";
 import { BrowserFilter } from "./BrowserFilter";
 import type { FileIndex } from "./file-index";
 import { acquireDirectory } from "./session-files";
@@ -34,7 +34,7 @@ export type DirListings = Record<string, DirectoryState>;
 // Compare by normalized identity (see fs-path.ts): the host lists native paths while currentFile arrives in
 // uriHostPath spelling, so a separator/case-sensitive match would never hit on Windows.
 function isAncestorPath(dir: string, file: string | null): boolean {
-  return file !== null && normalizePath(file).startsWith(`${normalizePath(dir)}/`);
+  return file !== null && (pathUnder(dir, file) ?? "") !== "";
 }
 
 // A single tree row + (when open) its children. Folders toggle and lazily request their listing on first

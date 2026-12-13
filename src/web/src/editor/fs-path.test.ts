@@ -109,6 +109,9 @@ describe("repoRelativePath", () => {
 
   it("returns the untouched path when it lies outside the root", () => {
     expect(repoRelativePath("/home/user/proj", "/tmp/scratch.ts")).toBe("/tmp/scratch.ts");
+    expect(repoRelativePath("/home/user/proj", "/home/user/project/a.ts")).toBe(
+      "/home/user/project/a.ts",
+    );
   });
 });
 

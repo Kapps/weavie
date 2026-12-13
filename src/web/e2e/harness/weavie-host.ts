@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { Agent, get as httpGet, type OutgoingHttpHeaders } from "node:http";
 import { delimiter, join } from "node:path";
 import { expect, type Page } from "@playwright/test";
@@ -13,7 +13,7 @@ import {
   writeTestProgramWrapper,
 } from "./fake-claude";
 import { createGitWorkspace, createPrWorkspace } from "./git-workspace";
-import { makeTempDir } from "./temp-root";
+import { makeTempDir, removeTempDir } from "./temp-root";
 import { fakeAcpProgram, headlessProgram, programExists } from "./test-programs";
 
 export function headlessBuilt(): boolean {
@@ -302,9 +302,8 @@ export async function prepareFake(options: LaunchOptions): Promise<FakeScaffold>
     workspace,
     env,
     fakeLog: () => (existsSync(fakeLogPath) ? readFileSync(fakeLogPath, "utf8") : ""),
-    // The host tree is already dead (killProcessTree awaited its exit), but Windows releases a dead process's
-    // file handles asynchronously, so an immediate rm can race them with EBUSY; the bounded retry covers that.
-    cleanup: () => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
+    // The host tree is already dead: killProcessTree awaited its exit.
+    cleanup: () => removeTempDir(root),
   };
   try {
     if (options.workspaceSeed !== null) await options.workspaceSeed.run(workspace, scaffold);

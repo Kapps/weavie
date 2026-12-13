@@ -1,10 +1,11 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { Agent } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitForOutputLines } from "./process-output.mjs";
+import { removeTempDir } from "./temp-root";
 import { headlessProgram, programExists, runnerProgram } from "./test-programs";
 import {
   getOverAgent,
@@ -28,7 +29,7 @@ export async function launchRunner(options: LaunchOptions): Promise<WeavieHost> 
     try {
       await fake.cleanup();
     } finally {
-      await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      await removeTempDir(temp);
     }
   };
   const tempEnv = process.platform === "win32" ? { TMP: temp, TEMP: temp } : { TMPDIR: temp };

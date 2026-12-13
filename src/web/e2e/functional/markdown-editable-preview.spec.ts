@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { clickIntoEditor, openFile } from "../harness/actions";
+import { clickIntoEditor, openFile, pressLineEnd, pressLineStart } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 
 test.use({ markdownView: "preview" });
@@ -31,6 +31,8 @@ test("a table of contents jumps to the requested repeated heading after an edit"
   await expect(destination).toBeInViewport();
 });
 
+// Flake 2026-12-13 (macOS): https://github.com/kapps/weavie/actions/runs/49048431273/job/150874431581 — macOS End scrolls
+// and leaves the caret where the click put it ("- S|hip"); every line-end now goes through pressLineEnd (⌘→ on macOS).
 test("continuing a parent list item preserves its nested tasks and the next sibling", async ({
   page,
   weavie,
@@ -42,7 +44,7 @@ test("continuing a parent list item preserves its nested tasks and the next sibl
   const desktop = preview(page).locator("li").first();
   await desktop.click({ position: { x: 12, y: 8 } });
   await expect(input(page)).toHaveValue("- Ship desktop");
-  await input(page).press("End");
+  await pressLineEnd(page);
   await input(page).press("Enter");
   await expect(input(page)).toHaveValue("- ");
   await page.keyboard.type("Update website");
@@ -58,7 +60,7 @@ test("Enter continues the last list item typed in a multiline edit", async ({ pa
   await writeFile(path, "1. Build\n2. Archive\n");
   await openFile(page, "rollout.md");
   await preview(page).getByText("Build", { exact: true }).click();
-  await input(page).press("End");
+  await pressLineEnd(page);
   await input(page).press("Shift+Enter");
   await input(page).pressSequentially("2. Publish");
   await input(page).press("Enter");
@@ -78,7 +80,7 @@ test("markdown opens as a preview whose blocks edit in place", async ({ page }) 
   await preview(page).locator("strong").click();
   await expect(input(page)).toBeFocused();
   await expect(input(page)).toHaveValue(/\*\*world\*\*/);
-  await input(page).press("End");
+  await pressLineEnd(page);
   await input(page).pressSequentially(" and *more*");
   await page.keyboard.press("Escape");
 
@@ -107,7 +109,7 @@ test("enter adds a block and an abandoned one disappears", async ({ page }) => {
   await openFile(page, "README.md");
   const heading = preview(page).locator("h1").first();
   await heading.click();
-  await input(page).press("End");
+  await pressLineEnd(page);
   await page.keyboard.press("Enter");
   await expect(input(page)).toHaveValue("");
   await page.keyboard.type("Fresh paragraph");
@@ -123,7 +125,7 @@ test("enter adds a block and an abandoned one disappears", async ({ page }) => {
 test("undo and redo from the preview act on the edited block", async ({ page }) => {
   await openFile(page, "README.md");
   await preview(page).locator("strong").click();
-  await input(page).press("End");
+  await pressLineEnd(page);
   await input(page).pressSequentially(" undone");
   await page.keyboard.press("Escape");
   await expect(preview(page)).toContainText("undone");
@@ -153,7 +155,7 @@ test("toggling to source shows Monaco for that file", async ({ page }) => {
 test("an abandoned list item leaves the list and next paragraph apart", async ({ page }) => {
   await openFile(page, "tasks.md");
   await preview(page).locator("li", { hasText: "third" }).click();
-  await input(page).press("End");
+  await pressLineEnd(page);
   await page.keyboard.press("Enter");
   await expect(input(page)).toHaveValue("- ");
   await page.keyboard.press("Enter");
@@ -192,13 +194,13 @@ test("list items edit individually and arrows move between blocks", async ({ pag
   await openFile(page, "tasks.md");
   await preview(page).locator("li", { hasText: "second" }).click();
   await expect(input(page)).toHaveValue("- second");
-  await input(page).press("End");
+  await pressLineEnd(page);
   await page.keyboard.press("Enter");
   await expect(input(page)).toHaveValue("- ");
   await page.keyboard.type("inserted");
   await page.keyboard.press("ArrowDown");
   await expect(input(page)).toHaveValue("- third");
-  await page.keyboard.press("Home");
+  await pressLineStart(page);
   await page.keyboard.press("ArrowUp");
   await expect(input(page)).toHaveValue("- inserted");
   await page.keyboard.press("Escape");
@@ -218,7 +220,7 @@ test("an open block follows outside edits and yields when overwritten", async ({
   await writeFile(path, "# Added\n\n- first\n- second\n- third\n");
   await expect(preview(page).locator("h1", { hasText: "Added" })).toBeVisible();
   await expect(input(page)).toBeFocused();
-  await input(page).press("End");
+  await pressLineEnd(page);
   await input(page).pressSequentially("!");
   await expect.poll(() => readFile(path, "utf8")).toContain("- second!\n");
 

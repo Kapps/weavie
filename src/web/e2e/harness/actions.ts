@@ -288,6 +288,23 @@ export function pressDocumentEnd(page: Page): Promise<void> {
   return page.keyboard.press(documentNavKeys.end);
 }
 
+// macOS binds Home/End to scrolling, never to the caret (Playwright sends `scrollToEndOfDocument:`), so a line's
+// ends are ⌘← and ⌘→ there.
+const lineNavKeys =
+  process.platform === "darwin"
+    ? { start: "Meta+ArrowLeft", end: "Meta+ArrowRight" }
+    : { start: "Home", end: "End" };
+
+/** Moves the caret to the start of the focused field's current line. */
+export function pressLineStart(page: Page): Promise<void> {
+  return page.keyboard.press(lineNavKeys.start);
+}
+
+/** Moves the caret to the end of the focused field's current line. */
+export function pressLineEnd(page: Page): Promise<void> {
+  return page.keyboard.press(lineNavKeys.end);
+}
+
 /** Clicks the middle of `target` by its point, as a user does a view zone that Monaco's text layer covers. */
 export async function clickPoint(
   page: Page,

@@ -270,13 +270,17 @@ export async function typeInEditor(page: Page, text: string): Promise<void> {
   await page.keyboard.type(text);
 }
 
-// Monaco binds "go to start/end of file" per platform, and its `mac` entry *replaces* the primary rather than
-// adding to it (`coreCommands.js`: cursorTop/cursorBottom), so ⌘Home and ⌘End are bound to nothing on macOS.
-// `ControlOrMeta+Home`/`+End` therefore silently no-ops there, leaving the caret wherever it was.
+// macOS Monaco binds nothing to ⌘Home/⌘End (its `mac` entry replaces the primary), and Playwright sends a bare
+// Home/End there as scrollTo…OfDocument, which leaves a text field's caret where it was.
 const documentNavKeys =
   process.platform === "darwin"
-    ? { start: "Meta+ArrowUp", end: "Meta+ArrowDown" }
-    : { start: "Control+Home", end: "Control+End" };
+    ? {
+        start: "Meta+ArrowUp",
+        end: "Meta+ArrowDown",
+        lineStart: "Meta+ArrowLeft",
+        lineEnd: "Meta+ArrowRight",
+      }
+    : { start: "Control+Home", end: "Control+End", lineStart: "Home", lineEnd: "End" };
 
 /** Moves the caret to the start of the focused editor's document. */
 export function pressDocumentStart(page: Page): Promise<void> {
@@ -288,21 +292,14 @@ export function pressDocumentEnd(page: Page): Promise<void> {
   return page.keyboard.press(documentNavKeys.end);
 }
 
-// macOS binds Home/End to scrolling, never to the caret (Playwright sends `scrollToEndOfDocument:`), so a line's
-// ends are ⌘← and ⌘→ there.
-const lineNavKeys =
-  process.platform === "darwin"
-    ? { start: "Meta+ArrowLeft", end: "Meta+ArrowRight" }
-    : { start: "Home", end: "End" };
-
-/** Moves the caret to the start of the focused field's current line. */
+/** Moves the caret to the start of its line in the focused editor or text field. */
 export function pressLineStart(page: Page): Promise<void> {
-  return page.keyboard.press(lineNavKeys.start);
+  return page.keyboard.press(documentNavKeys.lineStart);
 }
 
-/** Moves the caret to the end of the focused field's current line. */
+/** Moves the caret to the end of its line in the focused editor or text field. */
 export function pressLineEnd(page: Page): Promise<void> {
-  return page.keyboard.press(lineNavKeys.end);
+  return page.keyboard.press(documentNavKeys.lineEnd);
 }
 
 /** Clicks the middle of `target` by its point, as a user does a view zone that Monaco's text layer covers. */

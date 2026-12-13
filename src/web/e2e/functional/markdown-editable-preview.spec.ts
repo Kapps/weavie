@@ -31,8 +31,8 @@ test("a table of contents jumps to the requested repeated heading after an edit"
   await expect(destination).toBeInViewport();
 });
 
-// Flake 2026-12-13 (macOS): https://github.com/kapps/weavie/actions/runs/49048431273/job/150874431581 — macOS End scrolls
-// and leaves the caret where the click put it ("- S|hip"); every line-end now goes through pressLineEnd (⌘→ on macOS).
+// Failed 2026-12-13 01:15 UTC on macOS (release https://github.com/Kapps/weavie/actions/runs/49048431273): a bare End
+// scrolls instead of moving a textarea's caret there, so Enter split "Ship desktop"; the spec presses the line-end keys.
 test("continuing a parent list item preserves its nested tasks and the next sibling", async ({
   page,
   weavie,

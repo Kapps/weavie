@@ -28,18 +28,23 @@ public sealed class TerminalControllerResyncTests {
 		Assert.Empty(h.Bridge.PostedEventsNamed("reset"));
 	}
 
-	[Fact]
-	public void PaneWithScrollback_ReplaysAndRepaintsOnlyAtTheSizeItReports() {
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public void PaneWithScrollback_RepaintsWhenAskedAfterItsReplay_AtTheSizeItLeftThePty(bool visible) {
 		using var h = new Harness("shell", withScrollback: true);
 		h.Controller.OnReady(80, 24);
 		h.Bridge.Clear();
 		h.Launcher.Terminal!.EmitOutput("prompt"u8.ToArray());
 
 		h.Controller.ResyncPane();
-		h.Controller.Resize(120, 40);
+		// Only the visible pane sizes the PTY; a hidden one stays at the size its replay ended at.
+		if (visible) h.Controller.Resize(120, 40);
+		h.Controller.Repaint();
 
 		Assert.Equal("80x24:prompt", DecodeSegments(Assert.Single(h.Bridge.PostedEventsNamed("snapshot"))));
-		Assert.Equal([(120, 40)], h.Launcher.Terminal.Resizes);
+		(int, int)[] resizes = visible ? [(120, 40), (120, 39), (120, 40)] : [(80, 23), (80, 24)];
+		Assert.Equal(resizes, h.Launcher.Terminal.Resizes);
 	}
 
 	[Fact]

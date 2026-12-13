@@ -129,8 +129,8 @@ public sealed class TerminalController : IDisposable {
 			_rows = rows;
 			// The pane's size applies before its replay, so the replay ends at the size the live stream continues at.
 			if (_terminal is null) _scrollback?.MarkBoundary(columns, rows);
-			else NudgeResize(_terminal);
-			PublishReplay(target);
+			else if (_scrollback is not null) ResizeTerminal(_terminal, columns, rows);
+			if (!PublishReplay(target) && _terminal is not null) NudgeResize(_terminal);
 			if (_terminal is not null) return;
 		}
 		_supervisor.Start();
@@ -144,9 +144,16 @@ public sealed class TerminalController : IDisposable {
 	internal void ResyncPane(IMessageFeatureTarget target) {
 		lock (_gate) {
 			if (_terminal is null) return;
-			// A replay restores the pane's screen and the pane then reports its own size; a nudge here would repaint at
-			// the PTY's size, which the pane may already have left.
+			// A replayed pane asks for its repaint once it has taken its own size; a nudge here would repaint at the
+			// PTY's size, which the pane may already have left.
 			if (_scrollback is null || !PublishReplay(target)) NudgeResize(_terminal);
+		}
+	}
+
+	/// <summary>Nudges the live child to repaint the screen a pane has just replayed, at the PTY's current size.</summary>
+	public void Repaint() {
+		lock (_gate) {
+			if (_terminal is not null) NudgeResize(_terminal);
 		}
 	}
 

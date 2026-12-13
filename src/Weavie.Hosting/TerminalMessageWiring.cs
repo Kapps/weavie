@@ -24,6 +24,10 @@ internal static class TerminalMessageWiring {
 				resized(message.Columns, message.Rows);
 				return Task.CompletedTask;
 			}),
+			messages.Handle("repaint", MessageActivity.ActionFailed("Repainting the terminal"), WireJson.Default.EmptyPayload, (_, _) => {
+				terminal.Repaint();
+				return Task.CompletedTask;
+			}),
 			messages.HandleOwned("ready", MessageActivity.ActionFailed("Starting the terminal"), WireJson.Default.TerminalSizeMessage, (message, peer, _) => {
 				Validate(message);
 				terminal.OnReady(messages.Target(peer), message.Columns, message.Rows);
@@ -36,7 +40,7 @@ internal static class TerminalMessageWiring {
 		]);
 	}
 
-	// A peer's size reaches every viewer's terminal through the snapshot, so one no PTY can take is refused.
+	// A size outside what a PTY can take (ConPTY's is a short) is invalid input.
 	private static void Validate(TerminalSizeMessage size) {
 		ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Columns);
 		ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Rows);

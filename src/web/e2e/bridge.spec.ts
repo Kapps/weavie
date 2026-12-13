@@ -1650,28 +1650,27 @@ test.describe("session-addressed WebSocket transport", () => {
           dataB64: Buffer.from(data).toString("base64"),
         })),
       });
-    const resizes = () =>
-      host.received.filter(
-        (message) =>
-          message.scope === "session" &&
-          message.feature === shellFeature &&
-          message.name === "resize",
-      );
+    // What the pane tells the PTY: each size it reports, and each repaint it asks for.
+    const sizing = () =>
+      host.received
+        .filter(
+          (message) =>
+            message.scope === "session" &&
+            message.feature === shellFeature &&
+            (message.name === "resize" || message.name === "repaint"),
+        )
+        .map((message) => (message.name === "resize" ? message.payload : message.name));
 
     // Parsed in the pane's fewer rows, each repaint scrolls another copy into scrollback.
     replay({ columns, rows, data: repaint.repeat(3) });
     await expect.poll(async () => (await shell()).copies).toBe(3);
+    await expect.poll(() => sizing().at(-1)).toBe("repaint");
 
-    const reported = resizes().length;
-    replay({ ...painted, data: repaint.repeat(3) }, { columns, rows, data: "" });
+    // A replay that ends at another size than the pane's reports the pane's size before it asks for the repaint.
+    const before = sizing().length;
+    replay({ ...painted, data: repaint.repeat(3) }, { columns, rows: rows - 1, data: "" });
     await expect.poll(shell).toEqual({ columns, rows, copies: 1 });
-    await expect
-      .poll(() =>
-        resizes()
-          .slice(reported)
-          .map((message) => message.payload),
-      )
-      .toContainEqual({ columns, rows });
+    await expect.poll(() => sizing().slice(before)).toEqual([{ columns, rows }, "repaint"]);
   });
 
   test("an exact shell target activates its tab without stealing typing focus", async ({

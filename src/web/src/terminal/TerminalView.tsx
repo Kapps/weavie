@@ -139,12 +139,11 @@ export function TerminalView(props: {
 
     // Set on unmount so the async fonts.ready callback below never touches a disposed terminal.
     let disposed = false;
-    // After a replay, the pane's own size takes over and the PTY hears it even when it already matches.
+    // After a replay the visible pane fits its own size, reporting it if it changed, and every pane then asks its
+    // child to repaint whatever a trimmed log could not replay.
     const writer = createTerminalWriter(term, () => {
-      const { cols, rows } = term;
       refit();
-      // A refit that changed the size has already reported it.
-      if (props.active && online() && term.cols === cols && term.rows === rows) reportSize();
+      if (online()) messages.publish("repaint", {});
     });
 
     // Re-fit to the container (updating cols/rows, notifying the PTY) and force a repaint, for any event

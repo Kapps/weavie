@@ -142,7 +142,7 @@ export function TerminalView(props: {
     // After a replay, the pane's own size takes over and the PTY hears it even when it already matches.
     const writer = createTerminalWriter(term, () => {
       refit();
-      if (online()) reportSize();
+      if (props.active && online()) reportSize();
     });
 
     // Re-fit to the container (updating cols/rows, notifying the PTY) and force a repaint, for any event
@@ -408,6 +408,7 @@ export function TerminalView(props: {
     });
     const offReset = messages.on("reset", () => {
       writer.reset();
+      refit();
       messages.publish("ready", { columns: term.cols, rows: term.rows });
     });
 

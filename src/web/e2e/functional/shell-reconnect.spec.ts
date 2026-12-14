@@ -28,6 +28,8 @@ function visibleResults(page: Page, word: string): Promise<number> {
 // the snapshot replayed ConPTY's 15-row repaints into the viewer's 12-row xterm, scrolling 6 copies into scrollback.
 // The host now records where each PTY resize applies and sends the snapshot as {columns, rows, bytes} segments; the
 // client resizes between segment writes, then fits its pane (covered on Linux by bridge.spec.ts's replay test).
+// Flake 2026-12-14 07:25 UTC (macOS): https://github.com/Kapps/weavie/actions/runs/49232052791/job/151462871399 —
+// a pane's first size must be the one it keeps, or bash redraws a wrapped prompt over earlier output (bridge.spec.ts).
 test("an interrupted shell snapshot preserves both pages' output @remote", async ({
   page,
   weavie,

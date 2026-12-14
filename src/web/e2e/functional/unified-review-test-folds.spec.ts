@@ -129,6 +129,8 @@ test("a changed test shows as its name and counts, and opens by click, by Alt+\\
   await expect(folds).toHaveCount(1);
 
   // A line typed above an opened test moves it, and it stays open.
+  const unsaved = await readFile(join(weavie.workspace, testName), "utf8");
+  const revBeforeTyping = await page.evaluate(() => window.__WEAVIE_REVIEW__?.rev);
   await line(section, 'it("adds"').click();
   await page.keyboard.press("Home");
   await page.keyboard.press("Enter");
@@ -137,6 +139,11 @@ test("a changed test shows as its name and counts, and opens by click, by Alt+\\
   await expect(section.locator(".line-numbers.active-line-number")).toHaveText("5");
   await expect(line(section, "adds8).toBe(false)")).toBeVisible();
   await expect(folds).toHaveCount(1);
+  // That line's save settles here, so the palette step below meets only its own save.
+  await expect.poll(() => readFile(join(weavie.workspace, testName), "utf8")).not.toBe(unsaved);
+  await expect
+    .poll(() => page.evaluate(() => window.__WEAVIE_REVIEW__?.rev))
+    .not.toBe(revBeforeTyping);
 
   await folds.first().click();
   await expect(folds).toHaveCount(0);

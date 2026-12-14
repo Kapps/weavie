@@ -156,19 +156,25 @@ export async function openSearch(page: Page): Promise<void> {
   await expect(page.locator(".search-input")).toBeFocused();
 }
 
-// Select the exact command title; fuzzy ranking can put a longer matching title first.
 export async function runCommand(page: Page, title: string): Promise<void> {
-  const box = page.locator(".tb-omnibar-box");
+  await (await promptCommand(page, title))();
+}
+
+/** Opens the palette on a command and returns its pick, so a test can act while the palette is open. */
+export async function promptCommand(page: Page, title: string): Promise<() => Promise<void>> {
   await openCommandPalette(page);
   // Command mode is signalled by a leading ">"; keep it on the filled value (a bare fill would drop to
   // file search).
   await page.locator(".tb-omnibar-input").fill(`>${title}`);
+  // Select the exact command title; fuzzy ranking can put a longer matching title first.
   const exactTitle = new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
-  await page
-    .locator(".tb-omnibar-row")
-    .filter({ has: page.locator(".tb-row-leaf", { hasText: exactTitle }) })
-    .click();
-  await expect(box).not.toHaveClass(/\bopen\b/);
+  return async () => {
+    await page
+      .locator(".tb-omnibar-row")
+      .filter({ has: page.locator(".tb-row-leaf", { hasText: exactTitle }) })
+      .click();
+    await expect(page.locator(".tb-omnibar-box")).not.toHaveClass(/\bopen\b/);
+  };
 }
 
 export async function dismissAutomaticInferenceOffer(page: Page): Promise<void> {

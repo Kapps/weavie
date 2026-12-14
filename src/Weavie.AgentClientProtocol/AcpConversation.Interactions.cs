@@ -60,11 +60,14 @@ internal sealed partial class AcpConversation {
 		}
 		var response = new JsonObject { ["action"] = action };
 		if (action == "accept") response["content"] = content;
-		if (!CompleteDeferredClientRequest(requestId, response)) {
-			EmitStaleInteraction(requestId, "input");
-			return;
+		// Output from the resumed agent belongs after the answer in the transcript.
+		lock (_turnTransitionGate) {
+			if (!CompleteDeferredClientRequest(requestId, response)) {
+				EmitStaleInteraction(requestId, "input");
+				return;
+			}
+			ResolveInteraction(requestId, pending, action == "accept" ? "accepted" : action, action == "accept" ? answers : null);
 		}
-		ResolveInteraction(requestId, pending, action == "accept" ? "accepted" : action, action == "accept" ? answers : null);
 	}
 
 	private void CompleteElicitation(System.Text.Json.JsonElement parameters) =>

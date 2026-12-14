@@ -370,6 +370,42 @@ describe("findings", () => {
     );
   });
 
+  it("splits findings when a question is answered and keeps corrections local to each exchange", () => {
+    const request = (id: string, itemType: string) =>
+      row({ type: "input-requested", itemId: id, requestId: id, itemType, status: "pending" });
+    const resolve = (id: string, status: string) =>
+      row({ type: "input-resolved", itemId: id, status });
+    withModel(
+      [
+        prompt("1"),
+        pin("first"),
+        request("form", "elicitation"),
+        request("link", "url"),
+        resolve("link", "accepted"),
+        request("discarded", "elicitation"),
+        resolve("discarded", "cancelled"),
+        pin("pending"),
+        resolve("form", "accepted"),
+        pin("next"),
+        again("first", "1"),
+        again("next", "1"),
+      ],
+      (model) => {
+        const grouped = cards(model);
+        expect(grouped.map(members)).toEqual([
+          ["first", "pending"],
+          ["next", "first"],
+        ]);
+        expect(grouped[1]!.findingRows![1]!.findingUpdate?.id).toBe("first");
+        expect(grouped[1]!.findingRepins).toEqual(["next"]);
+        expect(model.findingNavigation.takeReveal()).toEqual({
+          id: grouped[1]!.id,
+          automatic: true,
+        });
+      },
+    );
+  });
+
   it("adds a correction of an earlier turn's finding to the later card, and updates its own turn's in place", () => {
     withModel(
       [

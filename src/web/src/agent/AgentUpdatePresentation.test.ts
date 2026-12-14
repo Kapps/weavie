@@ -277,6 +277,36 @@ it("keeps a pending request under the line and folds it once answered", () =>
     dispose();
   }));
 
+it("keeps a turn's pending form after the reply and finding around its work disclosure", () =>
+  createRoot((dispose) => {
+    const { model, send } = fixture();
+    send(
+      ...prompt,
+      tool("read", "completed"),
+      final("result", "The earlier reply"),
+      {
+        ...base,
+        type: "item-completed",
+        itemId: "pin",
+        itemType: "block",
+        category: "finding",
+        blockId: "cause",
+      },
+      { ...base, type: "input-requested", itemId: "ask", requestId: "ask", status: "pending" },
+    );
+    const visible = model.turns.transcript();
+    expect(visible.entries.map((entry) => entry.kind)).toEqual([
+      "message",
+      "turn-work",
+      "message",
+      "findings",
+      "request",
+    ]);
+    expect(visible.pendingRowIndexes).toEqual([4]);
+    expect(visible.entries[1]!.turnWork?.pending).toBe("input");
+    dispose();
+  }));
+
 it("updates hidden activity through canonical indexes and restores its output on expansion", () =>
   createRoot((dispose) => {
     const { model, send, entries, line } = fixture();

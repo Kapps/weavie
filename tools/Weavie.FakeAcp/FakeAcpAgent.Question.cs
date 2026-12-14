@@ -36,6 +36,18 @@ internal sealed partial class FakeAcpAgent {
 		["Publish", "Edit first"],
 		ct);
 
+	private async Task FindingInterviewAsync(CancellationToken ct) {
+		for (int round = 1; round <= 3; round++) {
+			string arguments = new JsonObject {
+				["id"] = $"round-{round}",
+				["title"] = $"Round {round} finding",
+				["detail"] = round == 1 ? string.Join("\n\n", Enumerable.Range(1, 40).Select(n => $"Evidence {n}.")) : "Current evidence.",
+			}.ToJsonString();
+			await NarratedCallAsync(_sessionId!, "codex", "pinFinding", arguments, ct).ConfigureAwait(false);
+			await ChoiceQuestionAsync($"Read the round {round} finding.", $"Continue round {round}?", ["Continue"], ct).ConfigureAwait(false);
+		}
+	}
+
 	private async Task ChoiceQuestionAsync(string message, string title, string[] labels, CancellationToken ct) {
 		var choices = new JsonArray();
 		foreach (string label in labels) choices.Add(new JsonObject { ["const"] = label, ["title"] = label });

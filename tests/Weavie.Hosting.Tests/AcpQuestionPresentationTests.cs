@@ -29,6 +29,7 @@ public sealed class AcpQuestionPresentationTests {
 		var resolved = await fixture.WaitForMessageAsync(message => message.Type == "input-resolved");
 		Assert.Equal([answer], resolved.Answers!["question_0"]);
 		var reply = await fixture.WaitForMessageAsync(message => message.Text?.StartsWith("question response: ", StringComparison.Ordinal) == true);
+		Assert.Contains(resolved, fixture.Messages.TakeWhile(message => message != reply));
 		using var response = System.Text.Json.JsonDocument.Parse(reply.Text!["question response: ".Length..]);
 		Assert.Equal("accept", response.RootElement.GetProperty("action").GetString());
 		Assert.Equal(answer, response.RootElement.GetProperty("content").GetProperty("question_0").GetString());

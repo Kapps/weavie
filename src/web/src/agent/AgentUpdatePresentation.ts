@@ -145,9 +145,9 @@ export function turnLayout(
   const work = source.filter((_, index) => !shown.has(index));
   const last = source.findLastIndex((_, index) => !shown.has(index));
   const next = source.findIndex(
-    (entry, index) => index > last && (isReply(entry) || pending.has(entry.id)),
+    (entry, index) => index > last && (pending.has(entry.id) || (last >= 0 && isReply(entry))),
   );
-  const at = last === -1 ? source.length : next >= 0 ? next : live ? source.length : last + 1;
+  const at = next >= 0 ? next : live || last === -1 ? source.length : last + 1;
   return { shown, work, at };
 }
 

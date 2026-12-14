@@ -51,7 +51,7 @@ export function findingSpeech(block: AgentBlock, detail: Element | null): string
     : [...points(finding?.points), ...(detail ? [proseText(detail)] : [])];
   return [block.title, ...body].join(" ");
 }
-/** A turn's findings as one card that shows one at a time, with a dot for each and ‹ › to step. */
+/** Shows one finding at a time, with a dot for each finding in the exchange and ‹ › to step. */
 export function AgentFindingsCard(props: {
   entry: AgentTranscriptEntry;
   session: ClientSession;

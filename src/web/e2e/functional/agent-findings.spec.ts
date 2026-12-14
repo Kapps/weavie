@@ -8,7 +8,7 @@ import { heardWords } from "../harness/agent-pane";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { frames } from "../harness/render-budget";
-import { workflowTool } from "../harness/workflows";
+import { workflowTool, writeWorkflow } from "../harness/workflows";
 
 const pin = (title: string, detail?: string, change?: string): string =>
   `block:claude:pinFinding:${JSON.stringify({ id: "cause", title, ...(detail ? { detail } : {}), ...(change ? { change } : {}) })}`;
@@ -113,6 +113,51 @@ test("a turn's findings are one card that shows one at a time, and a later corre
   await expect(mark).toHaveCount(1);
   await submitAcpDraft(surface, "and now?");
   await expect(mark).toHaveCount(0);
+});
+
+test.describe("with folded progress", () => {
+  test.use({ progressDisplay: "folded", viewport: { width: 1280, height: 800 } });
+
+  test("a long workflow interview shows the current round’s finding beside its question, live and after reload", async ({
+    page,
+    weavie,
+  }) => {
+    const surface = await createAcpSession(page, "finding-interview");
+    await writeWorkflow(
+      sessionWorktrees(weavie.workspace)[0]!,
+      "interview",
+      "  - id: interview\n    run: { prompt: finding-interview }\n",
+    );
+    await submitAcpDraft(
+      surface,
+      'mcp:runCommand:{"id":"weavie.workflow.run","args":{"workflow":"interview","inputs":{}}}',
+    );
+
+    const question = surface.locator(".agent-entry-question.agent-entry-waiting");
+    const title = (round: number) =>
+      surface.locator(".agent-finding-title", { hasText: `Round ${round} finding` });
+    for (const round of [1, 2]) {
+      await expect(question.locator(".agent-question-title")).toHaveText(
+        `Continue round ${round}?`,
+      );
+      await question.locator(".agent-choice-row").click();
+    }
+
+    const expectCurrentRound = async () => {
+      await expect(question.locator(".agent-question-title")).toHaveText("Continue round 3?");
+      await expect(title(3)).toBeVisible();
+      await expect(question.locator(".agent-question-title")).toBeInViewport();
+      await expect(question.locator(".agent-choice-row")).toBeInViewport();
+      const distance = (await question.boundingBox())!.y - (await title(3).boundingBox())!.y;
+      expect(distance).toBeGreaterThan(0);
+      expect(distance).toBeLessThan((await surface.locator(".agent-body").boundingBox())!.height);
+      await expect(title(1)).not.toBeInViewport();
+    };
+    await expectCurrentRound();
+    await page.reload();
+    await expectCurrentRound();
+    await question.locator(".agent-choice-row").click();
+  });
 });
 
 test("finding controls share the label row and stay in place when the title wraps", async ({

@@ -15,6 +15,7 @@ import {
 import type { AgentActivityStep, AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { AgentWorkflowExtents, isWorkflowPrompt } from "./AgentWorkflowExtents";
 import { planIdentity } from "./agent-plan";
+import { isStructuredInput } from "./input-questions";
 import { originHeading } from "./turn-origin";
 
 export interface AgentTranscriptProjection {
@@ -45,6 +46,7 @@ export function projectAgentTranscript(
   }
   const entries: AgentTranscriptEntry[] = [];
   const segments = new AgentActivitySegments();
+  const pendingQuestions = new Set<string>();
   const knownTurns = new Set<string>();
   const blocks = new AgentPaneBlocks();
   const rail = new AgentWorkflowExtents(messages);
@@ -112,7 +114,14 @@ export function projectAgentTranscript(
       knownTurns.add(turnKey);
     }
 
-    if (
+    if (isStructuredInput(message)) {
+      const key = paneItemIdentity(message);
+      if (key !== null) pendingQuestions.add(key);
+    } else if (message.type === "input-resolved") {
+      const key = paneItemIdentity(message);
+      if (key !== null && pendingQuestions.delete(key) && message.status === "accepted")
+        blocks.boundary();
+    } else if (
       (message.type === "user-message" || message.type === "user-command") &&
       message.origin?.kind !== "session"
     )

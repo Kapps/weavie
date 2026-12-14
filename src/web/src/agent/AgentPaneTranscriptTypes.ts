@@ -107,9 +107,9 @@ export interface AgentTranscriptEntry {
     | undefined;
   /** The finding a finding-updated row says changed. */
   findingUpdate?: { id: string; key: string };
-  /** A turn's findings card: its finding and correction rows, in the order they were pinned. */
+  /** The finding and correction rows in this card, in pin order. */
   findingRows?: readonly AgentTranscriptEntry[];
-  /** The ids of findings a findings card's turn pinned again in place. */
+  /** The ids of findings pinned again in place in this card. */
   findingRepins?: readonly string[];
   /** A finding row pinned first after the user steered. */
   afterSteer?: true;

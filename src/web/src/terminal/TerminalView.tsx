@@ -200,6 +200,10 @@ export function TerminalView(props: {
         log("warn", `WebGL terminal renderer unavailable, using fallback: ${String(error)}`);
       }
     };
+    // The renderer rounds the cell size, so a visible pane attaches it before its first fit tells the PTY a size.
+    if (props.active) {
+      mountWebgl();
+    }
 
     // Keep a WebGL context only for the visible pane (one per hidden session would exceed the context cap).
     // Dropping it is DEFERRED (see HIDDEN_WEBGL_DISPOSE_MS) so a brief hide reuses the live context; the

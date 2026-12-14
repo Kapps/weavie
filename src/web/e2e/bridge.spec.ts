@@ -9,6 +9,7 @@ import { frames } from "./harness/render-budget";
 import { decodeTestWebSocketMessage, encodeTestWebSocketMessage } from "./harness/websocket-codec";
 import {
   type MessageEnvelope,
+  MOCK_DEVICE_SETTINGS,
   MockHost,
   mockBranches,
   mockCommand,
@@ -1671,6 +1672,35 @@ test.describe("session-addressed WebSocket transport", () => {
     replay({ ...painted, data: repaint.repeat(3) }, { columns, rows: rows - 1, data: "" });
     await expect.poll(shell).toEqual({ columns, rows, copies: 1 });
     await expect.poll(() => sizing().slice(before)).toEqual([{ columns, rows }, "repaint"]);
+  });
+
+  test("a terminal pane's first reported size is the size it keeps", async ({ page }) => {
+    // A system monospace face has a fractional advance, which xterm's DOM renderer keeps and its WebGL one floors.
+    host.setDeviceSetting("fonts", {
+      ...(MOCK_DEVICE_SETTINGS.fonts as object),
+      terminal: { family: "monospace", size: 16, weight: "normal" },
+    });
+    const session = mockSession("main", "main", "claude");
+    host.setSessions([session]);
+    await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+    await host.waitUntilConnected();
+    const shellFeature = `terminal.shell.${session.shellTerminals[0]}`;
+    const ready = await host.waitForSession(session.address, "event", shellFeature, "ready");
+    // A mounted pane refits on its next frame.
+    const kept = await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              const term = Object.entries(window.__WEAVIE_TERMINALS__ ?? {}).find(([key]) =>
+                key.endsWith(":shell"),
+              )![1];
+              resolve({ columns: term.cols, rows: term.rows });
+            }),
+          ),
+        ),
+    );
+    expect(ready.payload).toEqual(kept);
   });
 
   test("an exact shell target activates its tab without stealing typing focus", async ({

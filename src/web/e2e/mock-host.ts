@@ -288,6 +288,11 @@ export class MockHost {
     }
   }
 
+  /** Sets a device setting group the next hello carries. */
+  setDeviceSetting(name: string, value: unknown): void {
+    this.deviceSettings[name] = value;
+  }
+
   setMedia(sessionIncarnation: string, path: string, bytes: Buffer): void {
     this.media.set(JSON.stringify([sessionIncarnation, path]), bytes);
   }

@@ -111,7 +111,9 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		if (!parameters.TryGetProperty("protocolVersion", out var version) || version.GetInt32() != 1) {
 			throw new AcpAdapterException(-32600, "Fake ACP requires protocol version 1.", null);
 		}
-		File.WriteAllText(StatePath("initialize.json"), parameters.GetRawText());
+		// One file per process: agents probed together at startup share this directory, and Windows refuses a second writer
+		// of one file (flake 2026-12-14, https://github.com/Kapps/weavie/actions/runs/49232052791).
+		File.WriteAllText(StatePath($"initialize-{Environment.ProcessId}.json"), parameters.GetRawText());
 		_supportsPlanUpdates = parameters.TryGetProperty("clientCapabilities", out var capabilities)
 			&& capabilities.TryGetProperty("plan", out var plan)
 			&& plan.ValueKind == JsonValueKind.Object;

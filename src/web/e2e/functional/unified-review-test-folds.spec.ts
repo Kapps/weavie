@@ -1,5 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { runCommand } from "../harness/actions";
+import { promptCommand, runCommand } from "../harness/actions";
 import type { FakeStep } from "../harness/fake-claude";
 import { expect, test } from "../harness/fixtures";
 import { awaitReviewSet } from "../harness/navigator";
@@ -107,8 +109,12 @@ const line = (section: Locator, text: string): Locator =>
 // Flake 2026-12-13 (macOS): https://github.com/kapps/weavie/actions/runs/49048431273/job/150874431639 — the opened
 // "multiplies" body sat below the review's viewport (run lenses arriving late push lines down) and the review draws
 // only lines in view; the spec now uses a viewport the whole file fits in.
+// Flake 2026-12-14 (Linux): https://github.com/kapps/weavie/actions/runs/49245025189/job/151503570073 — Next Change
+// did nothing: the typed line's autosave re-pushed the file's unchanged review while the palette was open, and the
+// palette's captured command refused a new options object; it now compares what the options render.
 test("a changed test shows as its name and counts, and opens by click, by Alt+\\ and by Next Change", async ({
   page,
+  weavie,
 }) => {
   const section = await openReview(page);
   const folds = section.locator(".review-test-fold");
@@ -123,6 +129,8 @@ test("a changed test shows as its name and counts, and opens by click, by Alt+\\
   await expect(folds).toHaveCount(1);
 
   // A line typed above an opened test moves it, and it stays open.
+  const unsaved = await readFile(join(weavie.workspace, testName), "utf8");
+  const revBeforeTyping = await page.evaluate(() => window.__WEAVIE_REVIEW__?.rev);
   await line(section, 'it("adds"').click();
   await page.keyboard.press("Home");
   await page.keyboard.press("Enter");
@@ -131,6 +139,11 @@ test("a changed test shows as its name and counts, and opens by click, by Alt+\\
   await expect(section.locator(".line-numbers.active-line-number")).toHaveText("5");
   await expect(line(section, "adds8).toBe(false)")).toBeVisible();
   await expect(folds).toHaveCount(1);
+  // That line's save settles here, so the palette step below meets only its own save.
+  await expect.poll(() => readFile(join(weavie.workspace, testName), "utf8")).not.toBe(unsaved);
+  await expect
+    .poll(() => page.evaluate(() => window.__WEAVIE_REVIEW__?.rev))
+    .not.toBe(revBeforeTyping);
 
   await folds.first().click();
   await expect(folds).toHaveCount(0);
@@ -150,6 +163,19 @@ test("a changed test shows as its name and counts, and opens by click, by Alt+\\
   await runCommand(page, "Next Change");
   await expect(line(section, "adds8).toBe(false)")).toBeVisible();
   await expect(folds).toHaveCount(1);
+
+  // A save that re-pushes the same review while the palette is open leaves the picked command acting.
+  const rev = await page.evaluate(() => window.__WEAVIE_REVIEW__?.rev);
+  await page.keyboard.press("End");
+  await page.keyboard.type(" ");
+  const pick = await promptCommand(page, "Next Change");
+  await expect
+    .poll(() => readFile(join(weavie.workspace, testName), "utf8"))
+    .toContain("adds8).toBe(false); \n");
+  await expect.poll(() => page.evaluate(() => window.__WEAVIE_REVIEW__?.rev)).not.toBe(rev);
+  await pick();
+  await expect(line(section, "multiplies34).toBe(false)")).toBeVisible();
+  await expect(folds).toHaveCount(0);
 });
 
 test.describe("a hint inside a test", () => {

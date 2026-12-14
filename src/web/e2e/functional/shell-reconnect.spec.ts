@@ -29,9 +29,7 @@ function visibleResults(page: Page, word: string): Promise<number> {
 // The host now records where each PTY resize applies and sends the snapshot as {columns, rows, bytes} segments; the
 // client resizes between segment writes, then fits its pane (covered on Linux by bridge.spec.ts's replay test).
 // Flake 2026-12-14 07:25 UTC (macOS): https://github.com/Kapps/weavie/actions/runs/49232052791/job/151462871399 —
-// the viewer's pane reported 48 columns, fitted by xterm's DOM renderer, then 52 once WebGL floored the cell width.
-// Bash 3.2 redrew its two-row prompt for 48 columns, which climbs a row on a 52-column screen, so the next redraw
-// painted the prompt over "before-resume". A pane now attaches its renderer before its first fit (bridge.spec.ts).
+// a pane's first size must be the one it keeps, or bash redraws a wrapped prompt over earlier output (bridge.spec.ts).
 test("an interrupted shell snapshot preserves both pages' output @remote", async ({
   page,
   weavie,

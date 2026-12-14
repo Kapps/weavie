@@ -215,10 +215,11 @@ export function TerminalView(props: {
         disposeWebglTimer = undefined;
       }
     };
-    createEffect(() => {
+    // Its first run skips the attach the mount just tried, so each activation tries WebGL once.
+    createEffect((triedAtMount: boolean) => {
       if (props.active) {
         cancelWebglDispose();
-        if (webgl === null) {
+        if (webgl === null && !triedAtMount) {
           mountWebgl();
         }
         requestAnimationFrame(() => refit());
@@ -229,7 +230,8 @@ export function TerminalView(props: {
           webgl = null;
         }, HIDDEN_WEBGL_DISPOSE_MS);
       }
-    });
+      return false;
+    }, props.active);
 
     // Dismiss the startup splash on the first painted terminal frame (the primary surface), not on editor-ready.
     // Fires once, then detaches.

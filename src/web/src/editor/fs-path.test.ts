@@ -5,6 +5,7 @@ import {
   collapseDotSegments,
   displayPath,
   isOutsideWorkspace,
+  isUnderRoot,
   normalizePath,
   repoRelativePath,
   samePath,
@@ -154,6 +155,19 @@ describe("isOutsideWorkspace", () => {
 
   it("reports unknown as inside, so nothing is flagged before the index arrives", () => {
     expect(isOutsideWorkspace("/elsewhere/a.ts", null)).toBe(false);
+  });
+});
+
+describe("isUnderRoot", () => {
+  it("folds Windows drive, folder and UNC case, at a separator boundary", () => {
+    expect(isUnderRoot("c:/repo/x.ts", "C:\\Repo")).toBe(true);
+    expect(isUnderRoot("c:/repo2/x.ts", "C:\\Repo")).toBe(false);
+    expect(isUnderRoot("//server/share/repo/a.ts", "\\\\Server\\Share\\Repo")).toBe(true);
+  });
+
+  it("keeps İ, whose lowercase is longer, apart from i so the cut lands on the separator", () => {
+    expect(repoRelativePath("C:\\İX", "c:/İx/a.ts")).toBe("a.ts");
+    expect(repoRelativePath("C:\\İX", "c:/i\u0307x/a.ts")).toBe("c:/i\u0307x/a.ts");
   });
 });
 

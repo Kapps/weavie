@@ -177,6 +177,7 @@ function scopedFilter(
   pattern: string | undefined,
   modelWorkspaceUri: URI,
 ): DocumentFilter {
+  // Owner checks (isUnderRoot) must agree with this base, which Monaco folds by the client's OS, not the host's.
   const relativePattern: RelativePattern = {
     base: modelWorkspaceUri.fsPath,
     baseUri: modelWorkspaceUri,

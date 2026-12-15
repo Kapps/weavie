@@ -8,7 +8,7 @@ namespace Weavie.Runner.Tests;
 
 public sealed class BackendManagerTests {
 	[Fact]
-	public async Task Drain_RetriesStartup503_AndClearsTheDetailWhenAccepted() {
+	public async Task Drain_RetriesStartup503_AndRecordsTheGenerationThatAccepted() {
 		var responses = new Queue<HttpResponseMessage>([
 			new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
 			new HttpResponseMessage(HttpStatusCode.Accepted),
@@ -27,10 +27,12 @@ public sealed class BackendManagerTests {
 		};
 		var reports = new List<(string Phase, string? Detail)>();
 
-		Assert.False(await manager.TryDrainAsync(backend, Report, CancellationToken.None));
+		Assert.False(await manager.TryDrainAsync(backend, 7, Report, CancellationToken.None));
 		Assert.Equal(("updating", "worker is still starting; drain will retry"), reports[^1]);
-		Assert.True(await manager.TryDrainAsync(backend, Report, CancellationToken.None));
+		Assert.Equal(0, backend.DrainedGeneration);
+		Assert.True(await manager.TryDrainAsync(backend, 7, Report, CancellationToken.None));
 		Assert.Equal(("updating", "waiting for the workspace to go quiet"), reports[^1]);
+		Assert.Equal(7, backend.DrainedGeneration);
 
 		void Report(string phase, string? detail) => reports.Add((phase, detail));
 	}
@@ -387,16 +389,42 @@ public sealed class BackendManagerTests {
 	}
 
 	[Fact]
-	public void HealthMonitorState_TracksConsecutiveUnhealthyProbesUntilOneAnswersOk() {
+	public void HealthMonitorState_ReplacesAfterTwoMissesInARowUntilOneAnswersOk() {
+		using var supervisor = Supervisor();
+		supervisor.Start();
+		var backend = Backend();
+		backend.Supervisor = supervisor;
 		var state = new WorkerHealthMonitorState();
+		state.Observe(backend, supervisor, DateTimeOffset.UnixEpoch);
 
-		Assert.Equal(1, state.ObserveUnhealthy());
-		Assert.Equal(2, state.ObserveUnhealthy());
-
-		state.ClearUnhealthyStreak();
-
-		Assert.Equal(1, state.ObserveUnhealthy());
+		Assert.Equal(HealthVerdict.Wait, Judge(state, WorkerHealthState.Unhealthy));
+		Assert.Equal(HealthVerdict.Replace, Judge(state, WorkerHealthState.Unreachable));
+		Assert.Equal(HealthVerdict.Healthy, Judge(state, WorkerHealthState.Healthy));
+		Assert.Equal(HealthVerdict.Wait, Judge(state, WorkerHealthState.Unreachable));
 	}
+
+	[Fact]
+	public void HealthMonitorState_WaitsForADrainedGenerationThatClosedItsListener() {
+		using var supervisor = Supervisor();
+		supervisor.Start();
+		var backend = Backend();
+		backend.Supervisor = supervisor;
+		var state = new WorkerHealthMonitorState();
+		state.Observe(backend, supervisor, DateTimeOffset.UnixEpoch);
+		var unreachable = new WorkerHealth(WorkerHealthState.Unreachable, "connection refused");
+		var closed = DateTimeOffset.UnixEpoch.AddMinutes(1);
+
+		Assert.Equal(HealthVerdict.Closing, state.Judge(unreachable, supervisor.Generation, closed));
+		Assert.Equal(HealthVerdict.Closing, state.Judge(unreachable, supervisor.Generation, closed.AddMinutes(1)));
+		Assert.Equal(HealthVerdict.Closing, state.Judge(unreachable, supervisor.Generation, closed.AddMinutes(2)));
+		Assert.Equal(closed, state.ClosingSince);
+		Assert.Equal(HealthVerdict.Wait, state.Judge(
+			new WorkerHealth(WorkerHealthState.Unhealthy, "timed out"), supervisor.Generation, closed));
+		Assert.Equal(HealthVerdict.Replace, state.Judge(unreachable, supervisor.Generation + 1, closed));
+	}
+
+	private static HealthVerdict Judge(WorkerHealthMonitorState state, WorkerHealthState health) =>
+		state.Judge(new WorkerHealth(health, health.ToString()), drainedGeneration: 0, DateTimeOffset.UnixEpoch);
 
 	[Fact]
 	public void HealthMonitorState_ResetsTheUnhealthyStreakOnANewGeneration() {
@@ -410,11 +438,11 @@ public sealed class BackendManagerTests {
 		second.Supervisor = secondSupervisor;
 		var state = new WorkerHealthMonitorState();
 		state.Observe(first, firstSupervisor, DateTimeOffset.UnixEpoch);
-		state.ObserveUnhealthy();
+		Judge(state, WorkerHealthState.Unhealthy);
 
 		state.Observe(second, secondSupervisor, DateTimeOffset.UnixEpoch.AddMinutes(3));
 
-		Assert.Equal(1, state.ObserveUnhealthy());
+		Assert.Equal(HealthVerdict.Wait, Judge(state, WorkerHealthState.Unhealthy));
 	}
 
 	[Fact]
@@ -465,6 +493,20 @@ public sealed class BackendManagerTests {
 		var health = await manager.ProbeHealthAsync(Backend(), CancellationToken.None);
 
 		Assert.Equal(expected, health.State.ToString());
+	}
+
+	[Fact]
+	public async Task HealthProbe_ReportsAClosedListenerAsUnreachable() {
+		using var http = new HttpClient();
+		await using var manager = new BackendManager(
+			Options(),
+			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
+			"127.0.0.1",
+			http);
+
+		var health = await manager.ProbeHealthAsync(Backend(), CancellationToken.None);
+
+		Assert.Equal(WorkerHealthState.Unreachable, health.State);
 	}
 
 	private static RunnerOptions Options() => UpdateFixture.Options();

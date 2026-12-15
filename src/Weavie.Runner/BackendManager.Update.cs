@@ -157,7 +157,8 @@ public sealed partial class BackendManager {
 					return;
 				}
 
-				if (supervisor.State == SupervisorState.Running && !await TryDrainAsync(backend, report, ct).ConfigureAwait(false)) {
+				if (supervisor.State == SupervisorState.Running
+					&& !await TryDrainAsync(backend, supervisor.Generation, report, ct).ConfigureAwait(false)) {
 					// The worker is up but not answering yet (it may have just respawned); retry shortly.
 					await Task.Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
 					continue;
@@ -172,6 +173,7 @@ public sealed partial class BackendManager {
 
 	internal async Task<bool> TryDrainAsync(
 		WorkspaceBackend backend,
+		long generation,
 		Action<string, string?> report,
 		CancellationToken ct) {
 		using var deadline = Deadline(ControlRequestDeadline, ct);
@@ -190,6 +192,7 @@ public sealed partial class BackendManager {
 				return false;
 			}
 
+			backend.DrainedGeneration = generation;
 			report("updating", DrainWaitDetail);
 			return true;
 		} catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or OperationCanceledException) {

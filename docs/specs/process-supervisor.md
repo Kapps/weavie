@@ -115,7 +115,8 @@ helper; only the next call builds a new one, so a crash-looping adapter spends n
 
 ## Orphan prevention (hard kill)
 
-`ProcessSupervisor` owns *graceful* teardown — its `stop` delegate kills the tree on a clean shutdown. But the
+`ProcessSupervisor` owns *graceful* teardown — its `stop` delegate kills the tree on a clean shutdown. On Unix that
+kill lists the whole tree and then kills it, pausing nothing, so a host killed mid-teardown leaves no paused process. But the
 supervisor is managed code in cross-platform Core, and the orphan problem is the host dying with **no managed
 code running** (a debugger Stop, a crash): no `Dispose`, no `stop`, nothing. The only thing that reaps children
 then is an OS primitive. On Windows that's a **Job Object** with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`

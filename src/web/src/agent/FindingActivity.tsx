@@ -151,9 +151,6 @@ function Feed(props: { readers: FindingReaders; session: ClientSession }): JSX.E
                         (agentPaneModel(props.session)?.conversation(event().conversationId!)
                           ?.summary ?? event().conversationId)
                       : ""}
-                    <Show when={readers.latest().get(event().blockKey)?.key !== key}>
-                      <span>Historical revision</span>
-                    </Show>
                     <Show when={event().time}>
                       {(time) => (
                         <time dateTime={new Date(time()).toISOString()}>
@@ -164,6 +161,16 @@ function Feed(props: { readers: FindingReaders; session: ClientSession }): JSX.E
                         </time>
                       )}
                     </Show>
+                    <span
+                      style={{
+                        visibility:
+                          readers.latest().get(event().blockKey)?.key === key
+                            ? "hidden"
+                            : "visible",
+                      }}
+                    >
+                      Historical revision
+                    </span>
                   </span>
                   <strong class="ui-row-name">{readers.title(event())}</strong>
                 </button>

@@ -133,6 +133,46 @@ test("Quick peek and Finding activity keep their reading place through correctio
   await expect(event("The index is cached.")).toHaveAttribute("aria-expanded", "true");
 });
 
+for (const filtered of [false, true]) {
+  test(`a wrapping historical label preserves the paragraph being read in ${filtered ? "filtered" : "unfiltered"} Activity`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1040, height: 844 });
+    const surface = await createAcpSession(page, "wrapping-revision");
+    const id = "long-name-of-first-pin-in-exchange";
+    const detail = Array.from({ length: 60 }, (_, i) => `Trace paragraph ${i}.`).join("\n\n");
+    await submitAcpDraft(
+      surface,
+      `block:claude:pinFinding:${JSON.stringify({ id, title: "Initial measurement before the startup trace included setup", detail })}`,
+    );
+    await surface.getByRole("button", { name: /^Findings\b/ }).click();
+    const activity = page.getByRole("region", { name: "Finding activity" });
+    if (filtered) await activity.getByRole("searchbox").fill("Initial measurement");
+    const card = activity
+      .getByRole("article")
+      .filter({ has: page.getByRole("button", { name: /Initial measurement/ }) });
+    const paragraph = card.getByText("Trace paragraph 32.", { exact: true });
+    await paragraph.scrollIntoViewIfNeeded();
+    const top = () => paragraph.evaluate((el) => el.getBoundingClientRect().top);
+    const before = await top();
+    await submitAcpDraft(
+      surface,
+      `block:claude:pinFinding:${JSON.stringify({ id, title: "Revised measurement", change: "Included setup." })}`,
+    );
+    const marker = card.getByText("Historical revision");
+    await expect(marker).toBeVisible();
+    await expect(activity.getByRole("article")).toHaveCount(filtered ? 1 : 2);
+    const wrapped = await marker.evaluate((el) => {
+      const meta = el.parentElement!;
+      return (
+        meta.getBoundingClientRect().height > parseFloat(getComputedStyle(meta).lineHeight) * 2
+      );
+    });
+    expect(wrapped).toBe(true);
+    await expect.poll(top).toBeCloseTo(before, 0);
+  });
+}
+
 test("restored findings without snapshots show only the evidence their journal retained", async ({
   page,
   weavie,
@@ -141,6 +181,19 @@ test("restored findings without snapshots show only the evidence their journal r
   for (const [ms, change] of [[12], [18, "Included setup."], [24, "Included signing."]] as const) {
     await submitAcpDraft(surface, `block:claude:pinFinding:${revision(ms, change)}`);
     await expect(surface.locator(".agent-finding-title").first()).toHaveText(`Ready in ${ms} ms`);
+    await expect(surface.getByRole("button", { name: "Run", exact: true })).toBeVisible();
+  }
+  for (const pin of [
+    { id: "rewound", title: "Original headline", detail: "Original evidence." },
+    {
+      id: "rewound",
+      title: "Discarded headline",
+      detail: "Discarded evidence.",
+      change: "Replaced the evidence.",
+    },
+  ]) {
+    await submitAcpDraft(surface, `block:claude:pinFinding:${JSON.stringify(pin)}`);
+    await expect(surface.locator(".agent-finding-title").last()).toHaveText(pin.title);
     await expect(surface.getByRole("button", { name: "Run", exact: true })).toBeVisible();
   }
   await runCommand(page, "Unload Session");
@@ -158,21 +211,34 @@ test("restored findings without snapshots show only the evidence their journal r
       UPDATE pane_events SET message = CASE json_extract(message,'$.ItemType')
         WHEN 'findingUpdate' THEN json_remove(message,'$.FindingRevision','$.Summary','$.CompletedAtMs')
         ELSE json_remove(message,'$.FindingRevision') END
-      WHERE json_extract(message,'$.BlockId') = 'ready' AND json_extract(message,'$.FindingRevision') IS NOT NULL
+      WHERE json_extract(message,'$.BlockId') IN ('ready','rewound') AND json_extract(message,'$.FindingRevision') IS NOT NULL
     `)
       .run();
-    expect(removed.changes).toBe(3);
+    expect(removed.changes).toBe(5);
     expect(
-      journal.prepare("DELETE FROM finding_revisions WHERE block = 'ready'").run().changes,
-    ).toBe(3);
+      journal.prepare("DELETE FROM finding_revisions WHERE block IN ('ready','rewound')").run()
+        .changes,
+    ).toBe(5);
     expect(
       journal
         .prepare(`
         UPDATE blocks SET state = json_remove(state, '$.findingRevision')
-        WHERE id = 'ready' AND json_type(state, '$.findingRevision') = 'text'
+        WHERE id IN ('ready','rewound') AND json_type(state, '$.findingRevision') = 'text'
       `)
         .run().changes,
-    ).toBe(1);
+    ).toBe(2);
+    // A legacy rewind truncated the last turn's events while leaving its rich block in place.
+    const cut = journal
+      .prepare(`
+      SELECT json_extract(message,'$.TurnId') AS turn FROM pane_events WHERE json_extract(message,'$.BlockId') = 'rewound'
+        AND json_extract(message,'$.ItemType') = 'findingUpdate'
+    `)
+      .get()!;
+    expect(
+      journal
+        .prepare("DELETE FROM pane_events WHERE json_extract(message,'$.TurnId') = ?")
+        .run(cut.turn!).changes,
+    ).toBeGreaterThan(0);
     journal.exec("PRAGMA user_version = 1; COMMIT");
   } finally {
     journal.close();
@@ -183,7 +249,14 @@ test("restored findings without snapshots show only the evidence their journal r
   await parked.click();
   await surface.getByRole("button", { name: /^Findings\b/ }).click();
   const activity = page.getByRole("region", { name: "Finding activity" });
-  const events = activity.getByRole("article");
+  await activity.getByRole("button", { name: /Original headline/ }).click();
+  await expect(activity.getByRole("status")).toHaveText(
+    "Evidence was not recorded for this revision.",
+  );
+  await expect(activity.getByText("Discarded evidence.")).toHaveCount(0);
+  const events = activity
+    .getByRole("article")
+    .filter({ has: page.getByRole("button", { name: /\bready\b/i }) });
   await expect(events).toHaveCount(3);
   await events
     .first()

@@ -38,18 +38,11 @@ public sealed class AcpSessionStoreTests : IDisposable {
 		var store = new AcpSessionStore(Database);
 		var pin = Message("item-completed", "") with { ItemId = "pin", BlockId = "a", ItemType = "block", Category = "finding", Summary = "First" };
 		var change = pin with { ItemId = "again", ItemType = "findingUpdate", Summary = null, Text = "Included setup" };
-		var kept = new AgentBlock { Id = "a", Title = "Measured setup", Finding = new() { Detail = "Historic samples" } };
+		var kept = new AgentBlock { Id = "a", Title = "Measured setup", UpdatedAtMs = 250, Finding = new() { Detail = "Historic samples" } };
 		void Write(AgentBlock block, params AgentPaneMessage[] rows) =>
 			store.Commit("provider", "/workspace", null, rows, new(new("provider", null, block), new Dictionary<string, string>()));
 		Write(kept, pin, change);
-		using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Database, Pooling = false }.ToString())) {
-			connection.Open();
-			using var command = connection.CreateCommand();
-			command.CommandText = "PRAGMA user_version = 1";
-			command.ExecuteNonQuery();
-		}
-
-		store = new AcpSessionStore(Database);
+		store = UpgradeOlderJournal();
 		var history = store.ReadMessages("provider", "/workspace");
 		Assert.Null(history[0].FindingRevision);
 		Assert.Null(history[1].CompletedAtMs);
@@ -62,6 +55,37 @@ public sealed class AcpSessionStoreTests : IDisposable {
 		store.Replace("provider", "/workspace", [], [pin]);
 		Assert.True(Assert.Single(store.ReadBlocks("provider", "/workspace", [pin])).Block.EvidenceUnavailable);
 		Assert.Throws<KeyNotFoundException>(() => store.ReadFindingRevision("provider", "/workspace", null, "a", key));
+	}
+
+	[Theory]
+	[InlineData("block", "First pin", "Second pin", 200L)]
+	[InlineData("block", "First pin", "First pin", 200L)]
+	[InlineData("block", "First pin", "Second pin", null)]
+	[InlineData("findingUpdate", "Retained correction", "Discarded correction", 200L)]
+	[InlineData("findingUpdate", "Same title", "Same title", 400L)]
+	public void MigratingAnAlreadyRewoundJournalPreservesTheSurvivingHeadlineWithoutTheDiscardedBody(
+		string itemType, string headline, string blockTitle, long? updated) {
+		var store = new AcpSessionStore(Database);
+		var pin = Message("item-completed", "") with { ItemId = "pin", BlockId = "a", ItemType = "block", Category = "finding", Summary = "First pin" };
+		var last = pin with { ItemId = itemType, ItemType = itemType, Summary = headline, StartedAtMs = 100, CompletedAtMs = 300 };
+		var rows = itemType == "block" ? new[] { last } : [pin, last];
+		var discarded = new AgentBlock { Id = "a", Title = blockTitle, UpdatedAtMs = updated, Finding = new() { Detail = "Discarded evidence" } };
+		store.Commit("provider", "/workspace", null, rows, new(new("provider", null, discarded), new Dictionary<string, string>()));
+
+		store = UpgradeOlderJournal();
+		var history = store.ReadMessages("provider", "/workspace");
+		Assert.Equal(headline, history[^1].Summary);
+		Assert.Null(history[^1].FindingRevision);
+		Assert.Equal(AgentBlockReferences.UnrecordedFinding(last), Assert.Single(store.ReadBlocks("provider", "/workspace", history)).Block);
+	}
+
+	private AcpSessionStore UpgradeOlderJournal() {
+		using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Database, Pooling = false }.ToString());
+		connection.Open();
+		using var command = connection.CreateCommand();
+		command.CommandText = "PRAGMA user_version = 1";
+		command.ExecuteNonQuery();
+		return new AcpSessionStore(Database);
 	}
 
 	[Fact]

@@ -19,7 +19,7 @@ public sealed record AgentBlock {
 	/// <summary>The pin event that supplied this finding's evidence; absent on older blocks.</summary>
 	public string? FindingRevision { get; init; }
 
-	/// <summary>Whether the retained finding predates snapshots and its later canonical body was discarded.</summary>
+	/// <summary>Whether the journal lacks evidence attributable to this finding revision.</summary>
 	public bool? EvidenceUnavailable { get; init; }
 
 	/// <summary>The chart, when the block is one.</summary>

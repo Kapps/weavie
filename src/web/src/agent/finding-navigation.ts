@@ -9,6 +9,7 @@ export function findingHasBody(row: AgentTranscriptEntry, block: AgentBlock): bo
   const finding = block.finding;
   return !!(
     row.findingUpdate ||
+    block.evidenceUnavailable ||
     finding?.say ||
     finding?.points?.length ||
     finding?.path ||

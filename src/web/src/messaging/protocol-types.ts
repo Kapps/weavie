@@ -222,6 +222,7 @@ export interface AgentPaneUpdate {
   /** The block a block row shows; its data arrives separately as an `AgentBlockRecord`. */
   blockId?: string | null;
   findingRevision?: string | null;
+  savedFinding?: { key: string; title: string } | null;
   /** Where a prompt or side conversation was asked from. */
   anchor?: AgentAnchor | null;
   reviewConceptId?: string | null;

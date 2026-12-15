@@ -10,6 +10,8 @@ import { type ConversationSelections, conversationSelections } from "./composer-
 import { FindingMentions } from "./finding-mentions";
 import { agentPaneModel } from "./pane-store";
 
+export const missingFindingEvidence = "Evidence was not recorded for this revision.";
+
 export function findingSelections(
   session: ClientSession,
   conversationId: string | null | undefined,
@@ -56,6 +58,9 @@ export function AgentFindingBody(props: {
       <div class="agent-finding-detail">
         <Show when={props.change}>
           <p class="agent-finding-change">{props.change}</p>
+        </Show>
+        <Show when={props.block.evidenceUnavailable}>
+          <p role="status">{missingFindingEvidence}</p>
         </Show>
         <Show when={finding()?.say}>{(say) => <p class="agent-finding-say">{say()}</p>}</Show>
         <Show when={finding()?.points?.length ? finding()!.points : undefined}>

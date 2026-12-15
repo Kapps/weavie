@@ -322,7 +322,25 @@ describe("findings", () => {
   const members = (entry: AgentTranscriptEntry) =>
     entry.findingRows!.map((member) => (member.findingUpdate ?? member.block)!.id);
 
-  it("distinguishes loading an older block from missing evidence after history is complete", () => {
+  it("keeps unattributed evidence out of revision history, citation targets and unread counts", () => {
+    const savedFinding = { key: "saved", title: "Possibly discarded" };
+    withModel([pin("old"), { ...again("old", "2"), savedFinding }], (model) => {
+      const readers = model.readers;
+      expect(readers.entries().map((entry) => entry.kind)).toEqual(["pin", "saved", "correction"]);
+      expect(readers.events().map((entry) => entry.kind)).toEqual(["pin", "correction"]);
+      expect(readers.unread().has(savedFinding.key)).toBe(false);
+      const correction = readers.events().at(-1)!;
+      expect(readers.latest().get(correction.blockKey)).toBe(correction);
+      expect(readers.title(correction)).toBe("old");
+      expect(readers.byKey().get(savedFinding.key)).toMatchObject({
+        title: savedFinding.title,
+        change: null,
+        time: null,
+      });
+    });
+  });
+
+  it("reports missing older evidence once history is complete", () => {
     createRoot((dispose) => {
       const model = createTestAgentPaneModel({} as ClientSession);
       model.replace([pin("old")]);

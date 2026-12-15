@@ -5,7 +5,7 @@ using Weavie.Core.Agents;
 namespace Weavie.Core.Sessions;
 
 public sealed partial class AcpSessionStore {
-	/// <summary>Reads the full rich evidence captured by one pin or correction.</summary>
+	/// <summary>Reads one saved copy of the finding's rich evidence.</summary>
 	public AgentBlock ReadFindingRevision(string providerId, string workspace, string? conversationId, string blockId, string revision) =>
 		Execute(connection => {
 			using var command = BlockCommand(connection, providerId, workspace,
@@ -17,7 +17,7 @@ public sealed partial class AcpSessionStore {
 				: throw new KeyNotFoundException("This finding revision is no longer stored.");
 		});
 
-	// An older rewind could discard a pin event but leave its block. Only attach bodies consistent with the surviving event.
+	// A rewind could leave a later block behind. Only an original block or a matching commit stamp identifies its event.
 	private static void CaptureRetainedFindings(SqliteCommand command) {
 		command.CommandText = """
 			CREATE TEMP TABLE retained_pins AS
@@ -37,18 +37,24 @@ public sealed partial class AcpSessionStore {
 					json_extract(e.message,'$.StartedAtMs') AS started, json_extract(e.message,'$.CompletedAtMs') AS completed
 				FROM last_pins p JOIN blocks b USING(owner,conversation,id) JOIN pane_events e USING(sequence)
 			)
-			SELECT owner, conversation, id, sequence, headline, CASE WHEN (headline IS NULL OR headline = title)
-				AND correction = (updated IS NOT NULL) AND (updated IS NULL OR
-					((started IS NULL OR started <= updated) AND (completed IS NULL OR updated <= completed)))
-				THEN lower(hex(randomblob(16))) END AS revision FROM candidates;
-			UPDATE blocks AS b SET state = CASE WHEN p.revision IS NOT NULL THEN json_set(b.state,'$.findingRevision',p.revision)
-				ELSE json_set(json_remove(b.state,'$.updatedAtMs'),'$.title',coalesce(p.headline,b.id),'$.finding',json('{}'),'$.evidenceUnavailable',json('true')) END
-			FROM retained_pins p WHERE (b.owner,b.conversation,b.id) = (p.owner,p.conversation,p.id);
+			SELECT owner, conversation, id, sequence, headline, title, lower(hex(randomblob(16))) AS snapshot,
+				CASE
+					WHEN headline <> title OR correction <> (updated IS NOT NULL) OR updated < started OR updated > completed THEN 'discard'
+					WHEN NOT correction OR updated = completed THEN 'identified'
+					ELSE 'unknown'
+				END AS attribution FROM candidates;
 			INSERT INTO finding_revisions
-			SELECT p.owner,p.conversation,p.id,p.revision,b.state FROM retained_pins p JOIN blocks b USING(owner,conversation,id)
-			WHERE p.revision IS NOT NULL;
-			UPDATE pane_events AS e SET message = json_set(e.message,'$.FindingRevision',p.revision,'$.Summary',coalesce(p.headline,json_extract(b.state,'$.title')))
-			FROM retained_pins p JOIN blocks b USING(owner,conversation,id) WHERE e.sequence = p.sequence AND p.revision IS NOT NULL;
+			SELECT p.owner,p.conversation,p.id,p.snapshot,
+				CASE WHEN p.attribution = 'identified' THEN json_set(b.state,'$.findingRevision',p.snapshot) ELSE b.state END
+			FROM retained_pins p JOIN blocks b USING(owner,conversation,id) WHERE p.attribution <> 'discard';
+			UPDATE pane_events AS e SET message = CASE WHEN p.attribution = 'identified'
+				THEN json_set(e.message,'$.FindingRevision',p.snapshot,'$.Summary',p.title)
+				ELSE json_set(e.message,'$.SavedFinding',json_object('Key',p.snapshot,'Title',p.title)) END
+			FROM retained_pins p WHERE e.sequence = p.sequence AND p.attribution <> 'discard';
+			UPDATE blocks AS b SET state = CASE WHEN p.attribution = 'identified' THEN r.state
+				ELSE json_set(json_remove(b.state,'$.updatedAtMs'),'$.title',coalesce(p.headline,b.id),'$.finding',json('{}'),'$.evidenceUnavailable',json('true')) END
+			FROM retained_pins p LEFT JOIN finding_revisions r ON (r.owner,r.conversation,r.block,r.revision) = (p.owner,p.conversation,p.id,p.snapshot)
+			WHERE (b.owner,b.conversation,b.id) = (p.owner,p.conversation,p.id);
 			DROP TABLE retained_pins;
 			""";
 		command.ExecuteNonQuery();
@@ -75,21 +81,14 @@ public sealed partial class AcpSessionStore {
 				restore.CommandText = "SELECT state FROM finding_revisions WHERE owner = $owner AND conversation = $conversation AND block = $id AND revision = $revision";
 				body.Value = restore.ExecuteScalar() as string ?? throw new JsonException("Missing retained finding revision.");
 			} else {
-				// Older journals kept only the latest body. If that event was cut, only its predecessor's metadata survives.
-				restore.CommandText = """
-					SELECT message FROM pane_events WHERE owner = $owner AND json_extract(message,'$.BlockId') = $id
-					AND coalesce(json_extract(message,'$.ConversationId'),'') = $conversation
-					AND json_extract(message,'$.ItemType') IN ('block','findingUpdate') ORDER BY sequence DESC LIMIT 1
-					""";
-				if (restore.ExecuteScalar() is not string json || JsonSerializer.Deserialize(json, AcpStateJson.Default.AgentPaneMessage) is not { } previous
-					|| AgentPaneIdentity.ItemKey(previous) == AgentPaneIdentity.ItemKey(last)) continue;
 				body.Value = JsonSerializer.Serialize(AgentBlockReferences.UnrecordedFinding(last), AgentBlockJson.Default.AgentBlock);
 			}
 			restore.CommandText = "UPDATE blocks SET state = $body WHERE owner = $owner AND conversation = $conversation AND id = $id";
 			restore.ExecuteNonQuery();
 		}
 		restore.CommandText = "DELETE FROM finding_revisions WHERE owner = $owner AND revision NOT IN (SELECT value FROM json_each($kept))";
-		restore.Parameters.AddWithValue("$kept", JsonSerializer.Serialize([.. events.Select(row => row.FindingRevision).OfType<string>()], AcpStateJson.Default.StringArray));
+		var kept = events.Select(row => row.FindingRevision ?? row.SavedFinding?.Key).OfType<string>();
+		restore.Parameters.AddWithValue("$kept", JsonSerializer.Serialize([.. kept], AcpStateJson.Default.StringArray));
 		restore.ExecuteNonQuery();
 	}
 }

@@ -4,13 +4,14 @@ import { blockKey, paneItemIdentity } from "./AgentPaneIdentity";
 import { agentBlock } from "./block-store";
 
 export interface FindingEvent {
+  kind: "pin" | "correction" | "saved";
   key: string;
   id: string;
   conversationId: string | null;
   title: string | null;
   change: string | null;
   time: number | null;
-  revision: string | null;
+  evidenceKey: string | null;
   blockKey: string;
 }
 
@@ -20,7 +21,9 @@ export const isFindingEvent = (row: AgentPaneUpdate): boolean =>
   (row.itemType === "findingUpdate" || (row.itemType === "block" && row.category === "finding"));
 
 export function createFindingReaders(session: ClientSession, historyComplete: Accessor<boolean>) {
-  const [events, setEvents] = createSignal<readonly FindingEvent[]>([]);
+  const [entries, setEntries] = createSignal<readonly FindingEvent[]>([]);
+  // Unattributed evidence is searchable in Activity but cannot be a pin, a correction or a citation target.
+  const events = createMemo(() => entries().filter((entry) => entry.kind !== "saved"));
   const [peek, setPeek] = createSignal<{ key: string; anchor: HTMLElement } | null>(null);
   const [selection, setSelection] = createSignal<{ key: string } | null>(null);
   const [query, setQuery] = createSignal("");
@@ -28,7 +31,7 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
   const activity = { query, setQuery, reveal, setReveal, position: { first: "", top: 0 } };
   let activityBody: { key: string; block: AgentBlock } | undefined;
   const [unread, setUnread] = createSignal<ReadonlySet<string>>(new Set());
-  const byKey = createMemo(() => new Map(events().map((event) => [event.key, event])));
+  const byKey = createMemo(() => new Map(entries().map((entry) => [entry.key, entry])));
   const latest = createMemo(() => new Map(events().map((event) => [event.blockKey, event])));
   const [contextRow, setContextRow] = createSignal<{ conversationId: string; card: string } | null>(
     null,
@@ -45,6 +48,7 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
     activity,
     contextRow,
     setContextRow,
+    entries,
     events,
     byKey,
     latest,
@@ -62,7 +66,8 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
         if (!key) continue;
         const scope = blockKey(row.providerId, row.conversationId, id);
         if (row.itemType === "findingUpdate" && !original.has(scope)) continue;
-        const event = {
+        const event: FindingEvent = {
+          kind: row.itemType === "findingUpdate" ? "correction" : "pin",
           id,
           key,
           blockKey: scope,
@@ -70,9 +75,22 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
           title: row.summary ?? null,
           change: row.itemType === "findingUpdate" ? (row.text ?? "") : null,
           time: row.completedAtMs ?? null,
-          revision: row.findingRevision ?? null,
+          evidenceKey: row.findingRevision ?? null,
         };
         if (row.itemType === "block") original.add(scope);
+        const saved = row.savedFinding;
+        if (saved)
+          next.push(
+            byKey().get(saved.key) ?? {
+              ...event,
+              kind: "saved",
+              key: saved.key,
+              evidenceKey: saved.key,
+              title: saved.title,
+              change: null,
+              time: null,
+            },
+          );
         const existing = byKey().get(key);
         next.push(
           existing && existing.title === event.title && existing.change === event.change
@@ -82,11 +100,11 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
       }
       const previous = byKey();
       batch(() => {
-        setEvents(next);
+        setEntries(next);
         setUnread(
           (old) =>
             new Set(
-              next
+              events()
                 .filter((event) => old.has(event.key) || (live && !previous.has(event.key)))
                 .map((event) => event.key),
             ),
@@ -114,34 +132,22 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
       });
     },
     title(event: FindingEvent) {
-      return (
-        event.title ??
-        (latest().get(event.blockKey)?.key === event.key
-          ? agentBlock(session, event.blockKey)?.block.title
-          : null) ??
-        event.id
-      );
+      return event.title ?? event.id;
     },
     rememberActivityBody(key: string, block: AgentBlock) {
       if (selection()?.key === key) activityBody = { key, block };
     },
     savedBody(event: FindingEvent): AgentBlock | null | undefined {
       if (activityBody?.key === event.key) return activityBody.block;
+      if (!event.evidenceKey) return historyComplete() ? null : undefined;
       const current = agentBlock(session, event.blockKey)?.block;
-      if (event.revision) return current?.findingRevision === event.revision ? current : undefined;
-      if (
-        latest().get(event.blockKey)?.key !== event.key ||
-        current?.evidenceUnavailable ||
-        current?.findingRevision
-      )
-        return null;
-      return current ?? (historyComplete() ? null : undefined);
+      return current?.findingRevision === event.evidenceKey ? current : undefined;
     },
     revision(event: FindingEvent): Promise<AgentBlock> {
       return session.feature("agent").request<AgentBlock, unknown>("findingRevision", {
         conversationId: event.conversationId,
         blockId: event.id,
-        revision: event.revision,
+        revision: event.evidenceKey,
       });
     },
   };

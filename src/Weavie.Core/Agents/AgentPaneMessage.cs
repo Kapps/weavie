@@ -1,5 +1,8 @@
 namespace Weavie.Core.Agents;
 
+/// <summary>Evidence saved for a finding when its exact revision is unknown.</summary>
+public sealed record AgentSavedFinding(string Key, string Title);
+
 /// <summary>A provider-neutral update for Weavie's native agent pane.</summary>
 public sealed record AgentPaneMessage {
 	/// <summary>The web-facing message kind.</summary>
@@ -100,6 +103,9 @@ public sealed record AgentPaneMessage {
 
 	/// <summary>The immutable evidence captured by this pin or correction.</summary>
 	public string? FindingRevision { get; init; }
+
+	/// <summary>A separate snapshot kept while this part of the older journal survives.</summary>
+	public AgentSavedFinding? SavedFinding { get; init; }
 
 	/// <summary>Where a prompt or side conversation was asked from; the surface asked from reads it.</summary>
 	public AgentAnchor? Anchor { get; init; }

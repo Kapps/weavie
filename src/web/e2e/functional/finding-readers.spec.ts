@@ -185,6 +185,9 @@ test("restored findings without snapshots show only the evidence their journal r
   }
   for (const pin of [
     { id: "rewound", title: "Original headline", detail: "Original evidence." },
+    { id: "partial", title: "First pin", detail: "First body" },
+    { id: "partial", title: "Second pin", detail: "Second body", change: "More detail." },
+    { id: "partial", title: "Third pin", detail: "Third body", change: "New samples." },
     {
       id: "rewound",
       title: "Discarded headline",
@@ -211,34 +214,38 @@ test("restored findings without snapshots show only the evidence their journal r
       UPDATE pane_events SET message = CASE json_extract(message,'$.ItemType')
         WHEN 'findingUpdate' THEN json_remove(message,'$.FindingRevision','$.Summary','$.CompletedAtMs')
         ELSE json_remove(message,'$.FindingRevision') END
-      WHERE json_extract(message,'$.BlockId') IN ('ready','rewound') AND json_extract(message,'$.FindingRevision') IS NOT NULL
+      WHERE json_extract(message,'$.BlockId') IN ('ready','rewound','partial') AND json_extract(message,'$.FindingRevision') IS NOT NULL
     `)
       .run();
-    expect(removed.changes).toBe(5);
+    expect(removed.changes).toBe(8);
     expect(
-      journal.prepare("DELETE FROM finding_revisions WHERE block IN ('ready','rewound')").run()
-        .changes,
-    ).toBe(5);
+      journal
+        .prepare("DELETE FROM finding_revisions WHERE block IN ('ready','rewound','partial')")
+        .run().changes,
+    ).toBe(8);
     expect(
       journal
         .prepare(`
         UPDATE blocks SET state = json_remove(state, '$.findingRevision')
-        WHERE id IN ('ready','rewound') AND json_type(state, '$.findingRevision') = 'text'
+        WHERE id IN ('ready','rewound','partial') AND json_type(state, '$.findingRevision') = 'text'
       `)
         .run().changes,
-    ).toBe(2);
-    // A legacy rewind truncated the last turn's events while leaving its rich block in place.
-    const cut = journal
+    ).toBe(3);
+    // A legacy rewind cut both final corrections but kept their rich blocks.
+    const cuts = journal
       .prepare(`
-      SELECT json_extract(message,'$.TurnId') AS turn FROM pane_events WHERE json_extract(message,'$.BlockId') = 'rewound'
-        AND json_extract(message,'$.ItemType') = 'findingUpdate'
+      SELECT json_extract(message,'$.TurnId') AS turn FROM pane_events
+      WHERE json_extract(message,'$.BlockId') IN ('rewound','partial') AND json_extract(message,'$.ItemType') = 'findingUpdate'
+      ORDER BY sequence DESC LIMIT 2
     `)
-      .get()!;
-    expect(
-      journal
-        .prepare("DELETE FROM pane_events WHERE json_extract(message,'$.TurnId') = ?")
-        .run(cut.turn!).changes,
-    ).toBeGreaterThan(0);
+      .all();
+    expect(cuts).toHaveLength(2);
+    for (const { turn } of cuts)
+      expect(
+        journal
+          .prepare("DELETE FROM pane_events WHERE json_extract(message,'$.TurnId') = ?")
+          .run(turn!).changes,
+      ).toBeGreaterThan(0);
     journal.exec("PRAGMA user_version = 1; COMMIT");
   } finally {
     journal.close();
@@ -247,69 +254,106 @@ test("restored findings without snapshots show only the evidence their journal r
   await restartAndReconnect(page, weavie as HeadlessHost);
   await showParked(page);
   await parked.click();
-  await surface.getByRole("button", { name: /^Findings\b/ }).click();
+  const missing = "Evidence was not recorded for this revision.";
+  await expect(
+    surface
+      .locator("[data-agent-finding-card]")
+      .filter({ hasText: "More detail." })
+      .getByRole("status"),
+  ).toHaveText(missing);
+  const migrated = new DatabaseSync(database, { readOnly: true });
+  try {
+    const retained = migrated
+      .prepare(`
+      SELECT json_extract(message,'$.Text') AS note, json_extract(message,'$.Summary') AS title,
+        json_extract(message,'$.FindingRevision') AS revision, json_extract(message,'$.StartedAtMs') AS started
+      FROM pane_events WHERE json_extract(message,'$.BlockId') = 'partial' AND json_extract(message,'$.ItemType') = 'findingUpdate'
+    `)
+      .all();
+    expect(retained).toEqual([
+      { note: "More detail.", title: null, revision: null, started: expect.any(Number) },
+    ]);
+  } finally {
+    migrated.close();
+  }
+  await submitAcpDraft(surface, "See `partial` for the result.");
+  await surface.locator(".agent-entry-result .agent-finding-ref", { hasText: "partial" }).click();
+  const peek = page.getByRole("dialog", { name: "Quick peek" });
+  await expect(peek).toContainText("More detail.");
+  await expect(peek.getByRole("status")).toHaveText(missing);
+  await expect(peek).not.toContainText("Third pin");
+  await expect(peek).not.toContainText("Third body");
+  await peek.getByRole("button", { name: "Open in Activity" }).click();
   const activity = page.getByRole("region", { name: "Finding activity" });
+  const correction = activity.getByRole("article").filter({ hasText: "Corrected · partial" });
+  await expect(correction.getByRole("button").first()).toHaveAttribute("aria-expanded", "true");
+  await expect(correction).toContainText("More detail.");
+  await expect(correction.getByRole("status")).toHaveText(missing);
+  await expect(correction).not.toContainText("Third pin");
+  await expect(correction).not.toContainText("Third body");
+  const saved = activity.getByRole("article").filter({ hasText: "Third pin" });
+  await saved.getByRole("button", { name: /Saved evidence · revision unknown/ }).click();
+  await expect(saved).toContainText("Third body");
+  await expect(saved).not.toContainText("More detail.");
+  await expect(saved.locator("time")).toHaveCount(0);
+  await expect(surface.getByText("Third pin", { exact: true })).toHaveCount(0);
   await activity.getByRole("button", { name: /Original headline/ }).click();
-  await expect(activity.getByRole("status")).toHaveText(
-    "Evidence was not recorded for this revision.",
-  );
+  await expect(activity.getByRole("status")).toHaveText(missing);
   await expect(activity.getByText("Discarded evidence.")).toHaveCount(0);
-  const events = activity
+  const ready = activity
     .getByRole("article")
     .filter({ has: page.getByRole("button", { name: /\bready\b/i }) });
+  const events = ready.filter({ hasNotText: "Saved evidence" });
+  const samples = ready.getByRole("button", {
+    name: /Saved evidence · revision unknown.*Ready in 24 ms/,
+  });
   await expect(events).toHaveCount(3);
-  await events
-    .first()
-    .getByRole("button", { name: /Ready in 24 ms/ })
-    .click();
+  await samples.click();
   await expect(activity.locator(".agent-table-cell")).toHaveText("capture-24");
   for (const [index, retained] of [
+    [0, "Included signing."],
     [1, "Included setup."],
     [2, "Ready in 12 ms"],
   ] as const) {
     const event = events.nth(index);
     await event.getByRole("button").first().click();
     await expect(event).toContainText(retained);
-    await expect(event).toContainText("Historical revision");
-    if (index === 1) await expect(event.locator("time")).toHaveCount(0);
-    await expect(event.getByRole("status")).toHaveText(
-      "Evidence was not recorded for this revision.",
-    );
+    if (index > 0) await expect(event.getByText("Historical revision")).toBeVisible();
+    if (index < 2) await expect(event.locator("time")).toHaveCount(0);
+    await expect(event.getByRole("status")).toHaveText(missing);
     await expect(event.locator(".agent-table-cell")).toHaveCount(0);
   }
 
-  await events.first().getByRole("button").first().click();
+  await samples.click();
   await expect(activity.locator(".agent-table-cell")).toHaveText("capture-24");
   await submitAcpDraft(
     surface,
     `block-refused:first:pinFinding:${revision(27, "Refused correction.")}`,
   );
+  // The host commits the retraction before completing this turn. Wait for its prompt and then the idle composer.
+  await expect(
+    surface.locator(".agent-tone-user").filter({ hasText: "block-refused:first:pinFinding:" }),
+  ).toBeVisible();
+  await expect(surface.getByRole("button", { name: "Run", exact: true })).toBeVisible();
   const restored = new DatabaseSync(database, { readOnly: true });
   try {
     const retraction = restored.prepare(`
       SELECT count(*) AS count FROM pane_events WHERE json_extract(message,'$.Type') = 'item-retracted'
         AND json_extract(message,'$.BlockId') = 'ready' AND json_extract(message,'$.ItemType') = 'findingUpdate'
     `);
-    await expect.poll(() => retraction.get()?.count).toBe(1);
+    expect(retraction.get()?.count).toBe(1);
   } finally {
     restored.close();
   }
-  await expect(surface.getByRole("button", { name: "Run", exact: true })).toBeVisible();
   await expect(events).toHaveCount(3);
   await page.reload();
   await surface.getByRole("button", { name: /^Findings\b/ }).click();
-  await events
-    .first()
-    .getByRole("button", { name: /Ready in 24 ms/ })
-    .click();
+  await samples.click();
   await expect(activity.locator(".agent-table-cell")).toHaveText("capture-24");
   await submitAcpDraft(surface, `block:claude:pinFinding:${revision(30, "Included export.")}`);
   await expect(activity.getByRole("button", { name: /Ready in 30 ms/ })).toBeAttached();
   await expect(activity.locator(".agent-table-cell")).toHaveText("capture-24");
-  await expect(events.nth(1).getByRole("button", { name: /Ready in 24 ms/ })).toHaveAttribute(
-    "aria-expanded",
-    "true",
-  );
+  await expect(samples).toHaveAttribute("aria-expanded", "true");
   await activity.getByRole("button", { name: "Read correction" }).click();
   await expect(activity.locator(".agent-table-cell")).toHaveText("capture-30");
 });

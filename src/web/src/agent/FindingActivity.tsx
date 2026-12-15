@@ -15,6 +15,12 @@ import type { FindingEvent, FindingReaders } from "./finding-readers";
 import { agentPaneModel } from "./pane-store";
 import "./finding-readers.css";
 
+const labels = {
+  pin: "Pinned",
+  correction: "Corrected",
+  saved: "Saved evidence · revision unknown",
+};
+
 export default function FindingActivity(props: {
   session: ClientSession;
   bind: (node: HTMLElement) => () => void;
@@ -48,7 +54,7 @@ function Feed(props: { readers: FindingReaders; session: ClientSession }): JSX.E
     const search = query();
     const needle = search.trim().toLowerCase();
     const next = readers
-      .events()
+      .entries()
       .filter((event) =>
         [event.id, readers.title(event), event.change].join(" ").toLowerCase().includes(needle),
       )
@@ -120,7 +126,7 @@ function Feed(props: { readers: FindingReaders; session: ClientSession }): JSX.E
           <button type="button" class="ui-button" onClick={() => open(pending()[0]!)}>
             {pending().length > 1
               ? `Review ${pending().length} changes`
-              : pending()[0]?.change != null
+              : pending()[0]?.kind === "correction"
                 ? "Read correction"
                 : "Read new pin"}
           </button>
@@ -145,7 +151,7 @@ function Feed(props: { readers: FindingReaders; session: ClientSession }): JSX.E
                   onClick={() => open(event())}
                 >
                   <span class="finding-event-meta">
-                    {event().change === null ? "Pinned" : "Corrected"} · {event().id}
+                    {labels[event().kind]} · {event().id}
                     {event().conversationId
                       ? " · " +
                         (agentPaneModel(props.session)?.conversation(event().conversationId!)
@@ -164,6 +170,7 @@ function Feed(props: { readers: FindingReaders; session: ClientSession }): JSX.E
                     <span
                       style={{
                         visibility:
+                          event().kind === "saved" ||
                           readers.latest().get(event().blockKey)?.key === key
                             ? "hidden"
                             : "visible",
@@ -176,7 +183,7 @@ function Feed(props: { readers: FindingReaders; session: ClientSession }): JSX.E
                 </button>
                 <Show when={selected() === key}>
                   <div class="finding-reader-body">
-                    <Show when={event().change !== null && previous()?.title}>
+                    <Show when={event().kind === "correction" && previous()?.title}>
                       {(before) => (
                         <div class="finding-before">
                           <span class="ui-section-label">Before</span> <span>{before()}</span>

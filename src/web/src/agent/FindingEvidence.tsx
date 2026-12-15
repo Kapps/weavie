@@ -3,7 +3,7 @@ import type { AgentBlock, ClientSession } from "../bridge";
 import { liveKeyHint } from "../commands/keys-live";
 import { runCommandInSessionWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
-import { AgentFindingBody, findingSelections } from "./AgentFindingBody";
+import { AgentFindingBody, findingSelections, missingFindingEvidence } from "./AgentFindingBody";
 import type { FindingEvent, FindingReaders } from "./finding-readers";
 
 export function FindingEvidence(props: {
@@ -40,7 +40,7 @@ export function FindingEvidence(props: {
             show(body);
             return;
           }
-          if (!event.revision) return;
+          if (!event.evidenceKey) return;
           loaded = true;
           void props.readers.revision(event).then(
             (value) => {
@@ -59,9 +59,6 @@ export function FindingEvidence(props: {
       <Show when={props.event.change}>
         <p class="agent-finding-change">{props.event.change}</p>
       </Show>
-      <Show when={!props.event.revision && block()}>
-        <div class="ui-section-label">Latest saved evidence</div>
-      </Show>
       <Show when={block()} keyed>
         {(value) => (
           <AgentFindingBody
@@ -74,7 +71,7 @@ export function FindingEvidence(props: {
         )}
       </Show>
       <Show when={error() || block() === null}>
-        <p role="status">{error() || "Evidence was not recorded for this revision."}</p>
+        <p role="status">{error() || missingFindingEvidence}</p>
       </Show>
       <button
         type="button"

@@ -176,9 +176,11 @@ sequenceDiagram
 - **Revisions.** The host commits each accepted pin's rich block, revision key and transcript event in one transaction.
   The session's `findingRevision` request reads the recorded body on demand. The feed reads the pin events before
   transcript grouping, including multiple corrections in one exchange. Older events can carry a headline or a
-  change note with no historical body. Upgrading a journal preserves recorded headlines and attaches retained
-  evidence when its title and update metadata agree with the surviving pin. If a rewind left evidence from a
-  discarded correction, the surviving pin shows that its evidence is unavailable.
+  change note with no historical body. An older journal can retain a block after a rewind discards its correction.
+  The upgrade preserves recorded headlines and attaches a consistent original block or a correction whose
+  update and completion timestamps match. Activity lists plausible evidence of uncertain origin separately as
+  **Saved evidence · revision unknown**. It has no change note or position in the revision history. The surviving
+  event reports its evidence as unavailable. Rewinding past that event removes the separate copy too.
 - **Web.** `AgentPaneBlocks` folds an exchange's `finding` rows and its `findingUpdate` rows for earlier exchanges' findings
   into one `findings` entry at the first one's place, so the virtualized transcript sees one ordinary row per exchange.
   `AgentFindingsCard` draws the shown finding from its block's latest state through `AgentFindingBody` and

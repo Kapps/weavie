@@ -100,7 +100,9 @@ public sealed partial class OwnedProcess : IDisposable {
 		lock (_gate) {
 			if (HasExited) return;
 			Console.WriteLine($"[process] stopping host={Environment.ProcessId} child={Id} tree={entireProcessTree}");
-			if (_managed is { } managed) {
+			if (entireProcessTree && !OperatingSystem.IsWindows()) {
+				KillTreeUnix();
+			} else if (_managed is { } managed) {
 				managed.Kill(entireProcessTree);
 			} else {
 				using var process = Process.GetProcessById(Id);

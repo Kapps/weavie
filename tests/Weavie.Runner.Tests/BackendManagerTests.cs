@@ -8,7 +8,7 @@ namespace Weavie.Runner.Tests;
 
 public sealed class BackendManagerTests {
 	[Fact]
-	public async Task Drain_RetriesStartup503_AndClearsTheDetailWhenAccepted() {
+	public async Task Drain_RetriesStartup503_AndRecordsTheGenerationThatAccepted() {
 		var responses = new Queue<HttpResponseMessage>([
 			new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
 			new HttpResponseMessage(HttpStatusCode.Accepted),
@@ -27,10 +27,12 @@ public sealed class BackendManagerTests {
 		};
 		var reports = new List<(string Phase, string? Detail)>();
 
-		Assert.False(await manager.TryDrainAsync(backend, Report, CancellationToken.None));
+		Assert.False(await manager.TryDrainAsync(backend, 7, Report, CancellationToken.None));
 		Assert.Equal(("updating", "worker is still starting; drain will retry"), reports[^1]);
-		Assert.True(await manager.TryDrainAsync(backend, Report, CancellationToken.None));
+		Assert.Equal(0, backend.DrainedGeneration);
+		Assert.True(await manager.TryDrainAsync(backend, 7, Report, CancellationToken.None));
 		Assert.Equal(("updating", "waiting for the workspace to go quiet"), reports[^1]);
+		Assert.Equal(7, backend.DrainedGeneration);
 
 		void Report(string phase, string? detail) => reports.Add((phase, detail));
 	}
@@ -465,6 +467,20 @@ public sealed class BackendManagerTests {
 		var health = await manager.ProbeHealthAsync(Backend(), CancellationToken.None);
 
 		Assert.Equal(expected, health.State.ToString());
+	}
+
+	[Fact]
+	public async Task HealthProbe_ReportsAClosedListenerAsUnreachable() {
+		using var http = new HttpClient();
+		await using var manager = new BackendManager(
+			Options(),
+			new HeadlessLauncher(() => "headless", "127.0.0.1", log: null),
+			"127.0.0.1",
+			http);
+
+		var health = await manager.ProbeHealthAsync(Backend(), CancellationToken.None);
+
+		Assert.Equal(WorkerHealthState.Unreachable, health.State);
 	}
 
 	private static RunnerOptions Options() => UpdateFixture.Options();

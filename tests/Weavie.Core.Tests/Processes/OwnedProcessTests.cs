@@ -159,6 +159,34 @@ public sealed class OwnedProcessTests {
 	}
 
 	[Fact]
+	public async Task TreeKillReachesADescendantThatLeftTheGroup() {
+		if (OperatingSystem.IsWindows()) return;
+		var info = new ProcessStartInfo("/bin/sh") {
+			UseShellExecute = false,
+			RedirectStandardOutput = true,
+			RedirectStandardError = true,
+		};
+		info.ArgumentList.Add("-c");
+		info.ArgumentList.Add("python3 -c 'import os, time; os.setpgid(0, 0); time.sleep(300)' </dev/null >/dev/null 2>&1 & echo $!; wait");
+		using var child = OwnedProcess.Start(info);
+		int descendant = int.Parse(await child.StandardOutput.ReadLineAsync() ?? "");
+
+		child.Kill(entireProcessTree: true);
+
+		await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+		await Wait.UntilAsync(() => Exited(descendant));
+	}
+
+	private static bool Exited(int pid) {
+		try {
+			using var process = Process.GetProcessById(pid);
+			return process.HasExited;
+		} catch (ArgumentException) {
+			return true;
+		}
+	}
+
+	[Fact]
 	public void MissingCommandIsAStartFailure() {
 		var info = new ProcessStartInfo(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))) {
 			UseShellExecute = false,

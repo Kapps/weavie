@@ -80,6 +80,10 @@ public sealed partial class BackendManager {
 						case WorkerHealthState.Busy:
 							state.ClearUnhealthyStreak();
 							break;
+						case WorkerHealthState.Unreachable when backend.DrainedGeneration == state.Generation:
+							// It committed to the drain and closed its listener; its own exit ends this generation.
+							break;
+						case WorkerHealthState.Unreachable:
 						case WorkerHealthState.Unhealthy:
 							if (state.ObserveUnhealthy() >= UnhealthyConfirmationThreshold) {
 								ReplaceUnhealthy(backend, state.Generation, health.Detail);
@@ -116,7 +120,7 @@ public sealed partial class BackendManager {
 				WorkerHealthState.Unhealthy,
 				$"health endpoint did not answer within {HealthRequestDeadline.TotalSeconds:F0} seconds");
 		} catch (HttpRequestException ex) {
-			return new WorkerHealth(WorkerHealthState.Unhealthy, ex.Message);
+			return new WorkerHealth(WorkerHealthState.Unreachable, ex.Message);
 		}
 	}
 
@@ -244,6 +248,9 @@ internal enum WorkerHealthState {
 	/// <summary>Responsive, but an operation timed out: left running, yet not good enough to confirm an update.</summary>
 	Degraded,
 	Unhealthy,
+
+	/// <summary>Nothing accepted the connection: unhealthy, unless the worker is exiting after a drain.</summary>
+	Unreachable,
 }
 
 internal sealed record WorkerHealth(WorkerHealthState State, string Detail);

@@ -1203,6 +1203,40 @@ test.describe("session-addressed WebSocket transport", () => {
     await expect(page.locator(".toast-msg")).toHaveCount(0);
   });
 
+  test("online replaces a silent socket in three seconds and keeps a responsive one awaiting hello", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
+    await host.waitForPing();
+    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1_000));
+
+    // A notification sent behind the echo proves the page processed it before we move the clock.
+    const afterEcho = async (message: string) => {
+      host.publishHost("notifications", "show", { level: "info", message });
+      await expect(page.locator(".toast-msg", { hasText: message })).toBeVisible();
+    };
+    const online = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await afterEcho("first heartbeat");
+    const checkpoint = host.checkpoint();
+    host.pauseHello();
+    host.silenceBridge();
+    await online();
+    await page.clock.runFor(3_000);
+    await host.waitUntilConnected(checkpoint);
+
+    await online();
+    await host.waitForPing();
+    await afterEcho("responsive while connecting");
+    await page.clock.runFor(3_000);
+    const notice = page.locator(".toast-msg", { hasText: "Reconnecting" });
+    await expect(notice).toBeVisible();
+    host.resumeHello();
+    await page.clock.resume();
+    await expect(notice).toHaveCount(0);
+    expect(host.received.slice(checkpoint).filter((m) => m.name === "hello")).toHaveLength(1);
+  });
+
   test("a remote connection that never finishes connecting is retried", async ({ page }) => {
     const remote = await MockHost.start({ distDir });
     try {
@@ -1279,7 +1313,7 @@ test.describe("session-addressed WebSocket transport", () => {
         agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
       });
       // A close before the page reads the hello answer drops it, leaving only the 30 s deadline.
-      await remote.waitUntilEstablished();
+      await remote.waitForPing();
 
       const checkpoint = remote.checkpoint();
       remote.pauseHello();

@@ -139,12 +139,19 @@ A socket drop:
 - leaves the catalog and owned client state available for rendering as disconnected state;
 - starts transport reconnect with visible status.
 
-The page decides a connection has dropped; it does not wait to be told, because a connection that died while
-the device slept often fires no close event. Each attempt has thirty seconds to resolve its endpoint, open, and
-get hello answered. From then on the page sends a `{"$weaviePing":0}` frame every ten seconds, and at once when
-it becomes visible or the network returns. The worker's bridge sends the frame straight back, ahead of queued
-messages and without involving the host. A socket that is no longer open, or that leaves a ping unanswered while
-uploading nothing, is dropped as above. Becoming visible or online also starts a pending retry at once.
+The page checks for a dead socket because the browser can miss a close event during sleep. Each attempt has
+thirty seconds to resolve its endpoint, open, and get hello answered. After hello, the page pings every ten
+seconds and when it becomes visible. The worker echoes `{"$weaviePing":0}` ahead of queued messages, even
+while hello is pending. An unanswered ping gets one second of grace at the next check, or another heartbeat
+interval if an upload is draining.
+
+When the browser reports the network is back, each connection checks for progress. The same check runs on
+return to a page hidden for at least ten seconds if the backend has made no progress in the last ten seconds.
+Starting a lookup does not count as progress. Repeated signals check for a closed socket without resetting
+the deadline. A pending retry starts immediately. An open socket reuses any outstanding ping. If two seconds
+and one second of grace pass without endpoint resolution, socket open, hello or a ping echo, the page retires
+the attempt and retries immediately. A ping queued behind an upload or bytes still queued at either check
+leave the ordinary deadlines in charge. Earlier deadlines still apply, and only hello restores online status.
 
 Arbitrary mutations are never replayed. If a request lost the connection before its response, the caller
 gets a transport failure. Snapshot sync restores durable state after the next hello.

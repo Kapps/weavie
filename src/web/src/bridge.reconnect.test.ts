@@ -262,6 +262,53 @@ it("keeps normal detection and backoff without a recovery signal", async () => {
   expect(sockets).toHaveLength(2);
 });
 
+const stalledLookup = () => vi.fn(() => new Promise<BackendEndpoint>(() => {}));
+
+it("treats an unanswered retry during a long absence as continued silence", async () => {
+  const lookup = stalledLookup();
+  start(lookup);
+  hide(true);
+  await tick(35_000);
+  expect(lookup).toHaveBeenCalledTimes(2);
+  hide(false);
+  await tick(2_999);
+  expect(lookup).toHaveBeenCalledTimes(2);
+  await tick(1);
+  expect(lookup).toHaveBeenCalledTimes(3);
+});
+
+it("remembers real progress on the previous attempt while hidden", async () => {
+  const first = Promise.withResolvers<BackendEndpoint>();
+  const lookup = stalledLookup().mockReturnValueOnce(first.promise);
+  start(lookup);
+  hide(true);
+  await tick(10_000);
+  first.resolve(endpoint);
+  await tick(0);
+  sockets[0]!.drop();
+  await tick(500);
+  hide(false);
+  await tick(3_000);
+  expect(lookup).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  "online",
+  "visible",
+])("replaces a silent close exactly once on a second %s signal", async (signal) => {
+  const socket = await connected();
+  if (signal === "visible") hide(true);
+  online();
+  await tick(100);
+  socket.close();
+  if (signal === "visible") hide(false);
+  else online();
+  await tick(0);
+  expect(sockets).toHaveLength(2);
+  await tick(3_000);
+  expect(sockets).toHaveLength(2);
+});
+
 it("replaces a silently closed socket even when its upload queue cannot drain", async () => {
   const socket = await connected();
   socket.bufferedAmount = 100;

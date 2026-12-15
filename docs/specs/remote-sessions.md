@@ -146,8 +146,9 @@ while hello is pending. An unanswered ping gets one second of grace at the next 
 interval if an upload is draining.
 
 When the browser reports the network is back, each connection checks for progress. The same check runs on
-return to a page hidden for at least ten seconds if the attempt has made no progress in the last ten seconds.
-A pending retry starts immediately. An open socket gets one ping, reusing any outstanding one. If two seconds
+return to a page hidden for at least ten seconds if the backend has made no progress in the last ten seconds.
+Starting a lookup does not count as progress. Repeated signals check for a closed socket without resetting
+the deadline. A pending retry starts immediately. An open socket reuses any outstanding ping. If two seconds
 and one second of grace pass without endpoint resolution, socket open, hello or a ping echo, the page retires
 the attempt and retries immediately. A ping queued behind an upload or bytes still queued at either check
 leave the ordinary deadlines in charge. Earlier deadlines still apply, and only hello restores online status.

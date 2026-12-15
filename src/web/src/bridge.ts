@@ -927,7 +927,7 @@ class WebSocketTransport implements BridgeTransport {
   private current: WebSocketAttempt | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   private reconnectDelayMs = 500;
-  private hiddenSince = Date.now();
+  private hiddenIdleSince = Date.now();
   private opened = false;
   private attempt = 0;
   private attemptStartedMs = 0;
@@ -983,7 +983,9 @@ class WebSocketTransport implements BridgeTransport {
   private connect(): void {
     this.attempt += 1;
     this.attemptStartedMs = performance.now();
-    const attempt = new WebSocketAttempt((lost, reason) => this.lose(lost, reason));
+    const attempt = new WebSocketAttempt(this.resetHiddenIdle, (lost, reason) =>
+      this.lose(lost, reason),
+    );
     this.current = attempt;
     void Promise.all([this.resolveEndpoint(attempt.abort.signal), initWebSocketCodec()])
       .then(([endpoint]) => {
@@ -1054,13 +1056,18 @@ class WebSocketTransport implements BridgeTransport {
     socket.onerror = (): void => socket.close();
   }
 
+  // A hidden page stays idle across retries until the backend makes progress.
+  private readonly resetHiddenIdle = (): void => {
+    this.hiddenIdleSince = Date.now();
+  };
+
   private readonly visibilityChanged = (): void => {
     if (document.hidden) {
-      this.hiddenSince = Date.now();
+      this.resetHiddenIdle();
     } else if (this.current === null) {
       this.recheck();
     } else {
-      this.current.visible(this.hiddenSince);
+      this.current.visible(this.hiddenIdleSince);
     }
   };
 

@@ -17,11 +17,13 @@ export class WebSocketAttempt {
   socket: WebSocket | null = null;
   private established = false;
   private ping: Ping | null = null;
-  private lastProgress = Date.now();
   private watchdog: ReturnType<typeof setTimeout>;
   private recovery: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly lose: (attempt: WebSocketAttempt, reason: string) => void) {
+  constructor(
+    private readonly onProgress: () => void,
+    private readonly lose: (attempt: WebSocketAttempt, reason: string) => void,
+  ) {
     this.watchdog = setTimeout(() => this.lose(this, "didn't connect in time"), ESTABLISH_MS);
   }
 
@@ -35,7 +37,7 @@ export class WebSocketAttempt {
   }
 
   progress(): void {
-    this.lastProgress = Date.now();
+    this.onProgress();
     clearTimeout(this.recovery);
     this.recovery = undefined;
   }
@@ -60,18 +62,17 @@ export class WebSocketAttempt {
     this.socket?.close();
   }
 
-  visible(hiddenSince: number): void {
-    if (Date.now() - Math.max(hiddenSince, this.lastProgress) >= HEARTBEAT_MS) {
+  visible(hiddenIdleSince: number): void {
+    if (this.recovering || Date.now() - hiddenIdleSince >= HEARTBEAT_MS) {
       this.recheck();
-    } else if (this.established && this.ping === null) {
+    } else if (this.established) {
       this.probe();
     }
   }
 
   // A recovery check can shorten an existing deadline, never postpone it.
   recheck(): void {
-    if (this.recovering) return;
-    this.recovery = setTimeout(() => this.checkRecovery(false), RECOVERY_MS);
+    this.recovery ??= setTimeout(() => this.checkRecovery(false), RECOVERY_MS);
     this.probe();
   }
 

@@ -15,12 +15,8 @@ export interface FindingEvent {
   blockKey: string;
 }
 
-export const isFindingEvent = (row: AgentPaneUpdate): boolean =>
-  row.type === "item-completed" &&
-  !!row.blockId &&
-  (row.itemType === "findingUpdate" || (row.itemType === "block" && row.category === "finding"));
-
 export function createFindingReaders(session: ClientSession, historyComplete: Accessor<boolean>) {
+  let published: readonly AgentPaneUpdate[] | undefined;
   const [entries, setEntries] = createSignal<readonly FindingEvent[]>([]);
   // Unattributed evidence is searchable in Activity but cannot be a pin, a correction or a citation target.
   const events = createMemo(() => entries().filter((entry) => entry.kind !== "saved"));
@@ -57,10 +53,11 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
     selection,
     unread,
     publish(rows: readonly AgentPaneUpdate[], live: boolean) {
+      if (published === rows) return;
+      published = rows;
       const original = new Set<string>();
       const next: FindingEvent[] = [];
       for (const row of rows) {
-        if (!isFindingEvent(row)) continue;
         const id = row.blockId!;
         const key = row.findingRevision ?? paneItemIdentity(row);
         if (!key) continue;

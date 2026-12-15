@@ -35,7 +35,7 @@ import { type AgentPlanIdentity, latestCompletedPlan } from "./agent-plan";
 import { createCardPresses } from "./card-presses";
 import { createConceptWalkthroughs } from "./concept-walkthroughs";
 import { createFindingNavigation } from "./finding-navigation";
-import { createFindingReaders, isFindingEvent } from "./finding-readers";
+import { createFindingReaders } from "./finding-readers";
 import { submittedPrompts } from "./prompt-history";
 import type { PendingRequest, PendingRequestKind } from "./turn-progress";
 
@@ -412,12 +412,7 @@ export function createAgentPaneModel(
       pendingChanged = changes.length === 0;
       resized = new Map();
       source = rows;
-      if (
-        !changes.length ||
-        changes.some((row) => isFindingEvent(row) || row.type === "item-retracted")
-      ) {
-        readers.publish(source.messages, live);
-      }
+      readers.publish(source.findings, live);
       if (changes.length === 0) {
         conceptWalkthroughs.clearHistory();
         setSubagents([]);

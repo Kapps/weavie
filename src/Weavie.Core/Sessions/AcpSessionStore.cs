@@ -36,18 +36,36 @@ public sealed partial class AcpSessionStore(string path) {
 		Save(providerId, workspace, state, []);
 
 	/// <summary>Commits continuation state and its display events together before they are published.</summary>
-	public void Save(string providerId, string workspace, AcpConversationState state, IReadOnlyList<AgentPaneMessage> messages) {
-		ArgumentNullException.ThrowIfNull(state);
-		ArgumentOutOfRangeException.ThrowIfNegative(state.TurnNumber);
+	public void Save(string providerId, string workspace, AcpConversationState state, IReadOnlyList<AgentPaneMessage> messages) =>
+		Commit(providerId, workspace, state, messages, null);
+
+	/// <summary>Commits a conversation's rows, continuation and block evidence in one transaction.</summary>
+	public void Commit(string providerId, string workspace, AcpConversationState? state, IReadOnlyList<AgentPaneMessage> messages, AcpBlockWrite? block) {
+		ArgumentNullException.ThrowIfNull(messages);
 		Execute(connection => {
 			using var transaction = connection.BeginTransaction();
 			using var command = connection.CreateCommand();
 			command.Transaction = transaction;
-			command.CommandText = "INSERT INTO conversations VALUES ($owner, $id, $state) ON CONFLICT(owner, id) DO UPDATE SET state = excluded.state";
 			command.Parameters.AddWithValue("$owner", Owner(providerId, workspace));
-			command.Parameters.AddWithValue("$id", state.ConversationId);
-			command.Parameters.AddWithValue("$state", JsonSerializer.Serialize(state, AcpStateJson.Default.AcpConversationState));
-			command.ExecuteNonQuery();
+			if (state is not null) {
+				ArgumentOutOfRangeException.ThrowIfNegative(state.TurnNumber);
+				command.CommandText = "INSERT INTO conversations VALUES ($owner, $id, $state) ON CONFLICT(owner, id) DO UPDATE SET state = excluded.state";
+				command.Parameters.AddWithValue("$id", state.ConversationId);
+				command.Parameters.AddWithValue("$state", JsonSerializer.Serialize(state, AcpStateJson.Default.AcpConversationState));
+				command.ExecuteNonQuery();
+			}
+			foreach (var row in messages) {
+				if (row is not { Type: "item-retracted", BlockId: { } id }) continue;
+				using var remove = BlockCommand(connection, providerId, workspace, DeleteBlockSql, row.ConversationId, id);
+				remove.Transaction = transaction;
+				if (row.ItemType != "block") {
+					if (row.FindingRevision is not { } revision) continue;
+					remove.CommandText = "DELETE FROM finding_revisions WHERE owner = $owner AND conversation = $conversation AND block = $id AND revision = $revision";
+					remove.Parameters.AddWithValue("$revision", revision);
+				}
+				remove.ExecuteNonQuery();
+			}
+			if (block is not null) WriteBlock(transaction, workspace, block, messages);
 			InsertMessages(command, messages);
 			transaction.Commit();
 			return true;
@@ -65,18 +83,8 @@ public sealed partial class AcpSessionStore(string path) {
 	});
 
 	/// <summary>Commits display events owned by no persisted continuation, such as a subagent's.</summary>
-	public void Append(string providerId, string workspace, IReadOnlyList<AgentPaneMessage> messages) {
-		ArgumentNullException.ThrowIfNull(messages);
-		Execute(connection => {
-			using var transaction = connection.BeginTransaction();
-			using var command = connection.CreateCommand();
-			command.Transaction = transaction;
-			command.Parameters.AddWithValue("$owner", Owner(providerId, workspace));
-			InsertMessages(command, messages);
-			transaction.Commit();
-			return true;
-		});
-	}
+	public void Append(string providerId, string workspace, IReadOnlyList<AgentPaneMessage> messages) =>
+		Commit(providerId, workspace, null, messages, null);
 
 	/// <summary>Atomically replaces every continuation identity and the whole display history for this owner.</summary>
 	public void Replace(string providerId, string workspace, IReadOnlyList<AcpConversationState> states, IReadOnlyList<AgentPaneMessage> messages) {
@@ -86,8 +94,9 @@ public sealed partial class AcpSessionStore(string path) {
 			using var transaction = connection.BeginTransaction();
 			using var command = connection.CreateCommand();
 			command.Transaction = transaction;
-			command.CommandText = "DELETE FROM conversations WHERE owner = $owner; DELETE FROM pane_events WHERE owner = $owner";
 			command.Parameters.AddWithValue("$owner", Owner(providerId, workspace));
+			PruneBlocks(command, providerId, messages);
+			command.CommandText = "DELETE FROM conversations WHERE owner = $owner; DELETE FROM pane_events WHERE owner = $owner";
 			command.ExecuteNonQuery();
 			command.CommandText = "INSERT INTO conversations VALUES ($owner, $id, $state)";
 			var id = command.Parameters.Add("$id", SqliteType.Text);
@@ -100,7 +109,6 @@ public sealed partial class AcpSessionStore(string path) {
 			}
 			command.Parameters.Remove(id);
 			command.Parameters.Remove(state);
-			PruneBlocks(command, providerId, messages);
 			InsertMessages(command, messages);
 			transaction.Commit();
 			return true;
@@ -123,6 +131,7 @@ public sealed partial class AcpSessionStore(string path) {
 					DELETE FROM model_attempts WHERE json_extract(owner, '$[1]') = $cwd;
 					DELETE FROM model_accounts WHERE json_extract(owner, '$[1]') = $cwd;
 					DELETE FROM blocks WHERE json_extract(owner, '$[1]') = $cwd;
+					DELETE FROM finding_revisions WHERE json_extract(owner, '$[1]') = $cwd;
 					DELETE FROM block_sources WHERE json_extract(owner, '$[1]') = $cwd;
 					""";
 				command.Parameters.AddWithValue("$cwd", cwd);
@@ -183,6 +192,7 @@ public sealed partial class AcpSessionStore(string path) {
 						CREATE TABLE IF NOT EXISTS model_visits (owner TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(owner,id));
 						CREATE TABLE IF NOT EXISTS model_accounts (owner TEXT PRIMARY KEY, historic INTEGER NOT NULL, since INTEGER NOT NULL, terminal INTEGER NOT NULL, identity TEXT NOT NULL);
 						CREATE TABLE IF NOT EXISTS blocks (owner TEXT NOT NULL, conversation TEXT NOT NULL, id TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(owner, conversation, id));
+						CREATE TABLE IF NOT EXISTS finding_revisions (owner TEXT NOT NULL, conversation TEXT NOT NULL, block TEXT NOT NULL, revision TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(owner, conversation, block, revision));
 						CREATE TABLE IF NOT EXISTS block_sources (owner TEXT NOT NULL, conversation TEXT NOT NULL, block TEXT NOT NULL, hash TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(owner, conversation, block, hash));
 						""";
 					schema.ExecuteNonQuery();
@@ -196,18 +206,21 @@ public sealed partial class AcpSessionStore(string path) {
 		}
 	}
 
-	// Version 1 drops the turn sender that turn origins replaced; a store already at it is not scanned again.
+	// Each migration runs once, in the same transaction as its version stamp.
 	private static void Migrate(SqliteConnection connection) {
 		using var version = connection.CreateCommand();
 		version.CommandText = "PRAGMA user_version";
-		if ((long)version.ExecuteScalar()! >= 1) return;
+		long current = (long)version.ExecuteScalar()!;
+		if (current >= 2) return;
 		using var transaction = connection.BeginTransaction();
 		using var migrate = connection.CreateCommand();
 		migrate.Transaction = transaction;
-		migrate.CommandText = """
-			UPDATE pane_events SET message = json_remove(message, '$.Sender') WHERE message LIKE '%"Sender":%';
-			PRAGMA user_version = 1;
-			""";
+		if (current < 1) {
+			migrate.CommandText = """UPDATE pane_events SET message = json_remove(message, '$.Sender') WHERE message LIKE '%"Sender":%';""";
+			migrate.ExecuteNonQuery();
+		}
+		CaptureRetainedFindings(migrate);
+		migrate.CommandText = "PRAGMA user_version = 2";
 		migrate.ExecuteNonQuery();
 		transaction.Commit();
 	}

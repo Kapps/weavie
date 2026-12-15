@@ -9,6 +9,7 @@ export function findingHasBody(row: AgentTranscriptEntry, block: AgentBlock): bo
   const finding = block.finding;
   return !!(
     row.findingUpdate ||
+    block.evidenceUnavailable ||
     finding?.say ||
     finding?.points?.length ||
     finding?.path ||
@@ -93,10 +94,12 @@ export function createFindingNavigation(
     });
   };
 
-  const revealCard = (shown: AgentTranscriptEntry) => {
-    if (shown.visit !== undefined) openStagePath(shown.visit);
-    setReveal({ id: shown.id, automatic: false });
-  };
+  const focusCard = (shown: AgentTranscriptEntry) =>
+    batch(() => {
+      if (shown.visit !== undefined) openStagePath(shown.visit);
+      setReveal({ id: shown.id, automatic: false });
+      setFocusOwed(shown.id);
+    });
 
   return {
     cards,
@@ -112,7 +115,7 @@ export function createFindingNavigation(
         shown,
         shown.findingRows!.findIndex((row) => row.id === id),
       );
-      revealCard(shown);
+      focusCard(shown);
       return true;
     },
     takeReveal() {
@@ -145,10 +148,7 @@ export function createFindingNavigation(
     focus(): boolean {
       const shown = card();
       if (shown === undefined) return false;
-      batch(() => {
-        revealCard(shown);
-        setFocusOwed(shown.id);
-      });
+      focusCard(shown);
       return true;
     },
     /** Whether card `id` is owed focus; taking it clears the debt. */

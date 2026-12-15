@@ -1,0 +1,100 @@
+.finding-entry {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 8px;
+}
+.finding-count,
+.finding-before {
+  color: var(--dim);
+}
+.finding-badge {
+  color: var(--accent);
+}
+.finding-activity,
+.finding-peek {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  color: var(--fg);
+  background: var(--bg);
+  font: var(--font-chrome-body);
+}
+.finding-activity {
+  height: 100%;
+}
+.finding-peek {
+  z-index: 70;
+  position: fixed;
+  width: min(435px, calc(100vw - 16px));
+  max-height: min(550px, calc(100dvh - 16px));
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--bar);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-modal);
+}
+.finding-reader-bar {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+.finding-reader-bar > input {
+  flex: 1;
+  min-width: 0;
+}
+.finding-peek .finding-reader-bar {
+  gap: 4px;
+}
+.finding-reader-bar > strong {
+  flex: 1 0 auto;
+}
+.finding-reader-body {
+  padding: 10px 12px;
+  font: var(--font-prose);
+  overflow-wrap: anywhere;
+}
+.finding-peek > .finding-reader-body,
+.finding-feed {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.finding-feed {
+  position: relative;
+  flex: 1;
+  overflow-anchor: none;
+  padding: 0 12px;
+}
+.finding-event {
+  border-bottom: 1px solid var(--hairline);
+  padding: 4px 0;
+}
+.finding-event > button {
+  border-inline-start: 2px solid transparent;
+  overflow-wrap: anywhere;
+}
+.finding-event > button:hover,
+.finding-event > button:focus-visible {
+  background: var(--list-hover-bg);
+}
+.finding-event > button[aria-expanded="true"] {
+  border-inline-start-color: var(--accent);
+}
+.finding-event-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.finding-event-kind[data-kind="pin"] {
+  color: var(--accent);
+}
+.finding-event-kind[data-kind="correction"] {
+  color: var(--warn);
+}
+.finding-event .agent-finding-detail,
+.finding-peek .agent-finding-detail {
+  padding-inline: 0;
+}

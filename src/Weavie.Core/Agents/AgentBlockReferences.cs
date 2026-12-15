@@ -16,6 +16,14 @@ public static class AgentBlockReferences {
 	public static bool IsBlockRow(AgentPaneMessage row) =>
 		row is { Type: "item-completed", ItemType: "block", BlockId: not null };
 
+	/// <summary>The title still known for a pin whose historical evidence was never captured.</summary>
+	public static AgentBlock UnrecordedFinding(AgentPaneMessage row) => new() {
+		Id = row.BlockId!,
+		Title = row.Summary ?? row.BlockId!,
+		Finding = new(),
+		EvidenceUnavailable = true,
+	};
+
 	/// <summary>The key that names <paramref name="state"/> among a session's blocks.</summary>
 	public static (string ProviderId, string? ConversationId, string BlockId) Key(AgentBlockState state) {
 		ArgumentNullException.ThrowIfNull(state);

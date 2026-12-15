@@ -18,16 +18,14 @@ import { runCommandInSessionWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import type { SwipeSide } from "../mobile/sideways-drag";
 import { AgentCard } from "./AgentCard";
-import { AgentFindingBody } from "./AgentFindingBody";
+import { AgentFindingBody, findingSelections } from "./AgentFindingBody";
 import { AgentFindingSteps } from "./AgentFindingSteps";
-import { asideReplyBlocked } from "./AgentPaneSideConversations";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { agentDisplay } from "./agent-display";
 import { installTextSelection, selectionLabel } from "./agent-reply-selection";
 import { AgentRowContext } from "./agent-row-context";
 import { agentBlock } from "./block-store";
 import type { AgentSelection } from "./composer-state";
-import { conversationSelections } from "./composer-store";
 import { findingHasBody, showFindingRow, shownIndex } from "./finding-navigation";
 import { installFindingSwipe } from "./finding-swipe";
 import { bindFindingTarget } from "./finding-target";
@@ -95,17 +93,7 @@ export function AgentFindingsCard(props: {
       ? { label: selectionLabel(title()), text: name }
       : { label: selectionLabel(excerpt), text: `${name}\n\n${excerpt}` };
   };
-  const conversation = props.entry.conversationId;
-  const target = conversationSelections(
-    props.session,
-    conversation === undefined
-      ? undefined
-      : {
-          id: conversation,
-          unavailable: () =>
-            asideReplyBlocked(agentPaneModel(props.session)?.conversation(conversation)),
-        },
-  );
+  const target = findingSelections(props.session, props.entry.conversationId);
   let card: HTMLElement | undefined;
   let commentButton: HTMLButtonElement | undefined;
   let selection: ReturnType<typeof installTextSelection> | undefined;
@@ -300,7 +288,7 @@ export function AgentFindingsCard(props: {
               <Show when={body(member)} keyed>
                 {(block) => (
                   <AgentFindingBody
-                    row={member}
+                    change={member.findingUpdate ? member.text : null}
                     block={block}
                     pin={`${member.id}:${recordOf(member)!.revision}`}
                     selections={target}

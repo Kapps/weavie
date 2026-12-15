@@ -286,7 +286,7 @@ Changed:
 | `ConversationView` | `AgentBlock? Block(string id)` |
 | `IConversationOutputSink` | `void Block(AgentBlockRecord record)` |
 | `AgentPaneHistory` | `IReadOnlyList<AgentBlockRecord> Blocks` |
-| `AcpSessionStore` | `SaveBlock`, `DeleteBlock`, `ReadBlocks`; `Replace` and `ClearWorkspace` prune |
+| `AcpSessionStore` | `Commit`, `ReadBlocks`, `ReadFindingRevision`; `Replace` and `ClearWorkspace` prune |
 | `AgentInputAttachment` | Becomes `abstract` with `Image(Path, Mime)` and `Selection(Label, Text)` cases, as `AgentMutation` is shaped |
 | `AgentSettings` / `CoreSettings` | `agent.remoteImages`, `SettingKind.Bool`, `ApplyMode.Live`, default true |
 
@@ -411,17 +411,10 @@ the tool out of `TerminalizeToolsLocked`, which emits `ToolMessage` directly on 
 
 ### Commit — `AcpConversationPort.CommitBlock` → `ConversationOutput.WriteBlock`
 
-```csharp
-// OwnedPort
-protected override void OnCommitBlock(AcpConversationState state, AgentBlockOperation operation, AgentPaneMessage row) {
-    if (Prepare(row) is not { } prepared) return;                  // nested ports stamp ConversationId
-    var block = AgentBlockOps.Apply(View.Block(Id(operation)), operation, nowMs);
-    owner.Output.WriteBlock(new(conversationId, block), prepared, () => {
-        store.SaveBlock(providerId, workspace, conversationId, block);    // upsert
-        OnSave(state, [prepared]);
-    });
-}
-```
+The owning port stamps the conversation on the rows and commits the continuation, rows, block and
+source copies in one SQLite transaction. Each pin or correction includes an immutable finding snapshot
+whose revision key travels on its row. The reader fetches historical payloads through the session's
+`findingRevision` request.
 
 - The operation is applied here, under the transition gate, so two appends land in row order whatever
   order their handlers ran in.
@@ -434,8 +427,8 @@ protected override void OnCommitBlock(AcpConversationState state, AgentBlockOper
 | Event | Existing call | Blocks |
 | --- | --- | --- |
 | `/clear` | `Replace(…, [], [])` | All deleted |
-| Rewind | `Replace(…, kept)` | Deleted after the cut; earlier ones keep their latest data |
-| Refused turn | `RetractTurn` | That turn's blocks deleted |
+| Rewind | `Replace(…, kept)` | Blocks introduced after the cut are deleted. A finding returns to its last surviving pin. |
+| Refused turn | `RetractTurn` | That turn's blocks and finding revisions are deleted |
 | Session or workspace delete | `ClearWorkspace` | Deleted |
 | Restart, reconnect, cold load | `RestoreDisplay` | Read back with the rows |
 

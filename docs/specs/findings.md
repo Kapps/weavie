@@ -79,10 +79,22 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   next one. The agent reads `Finding "<title>" (<id>)`, over the highlighted words when there are any. A comment
   sent during a turn steers it when the provider supports steering, or waits in the queue. If a side conversation
   closes, an open comment stays available to copy.
-- **A mention** is a finding's id written in emphasis or as code, in the primary conversation's replies or its
-  walkthrough. It reads as a link: hovering or focusing it says what the finding found, and pressing it shows that
-  finding in its card. Its stage and any enclosing groups open if folded, and the pane comes forward when another
-  is fullscreen.
+- **Quick peek.** An exact finding ID in inline code or emphasis in a primary reply or walkthrough opens a
+  reader anchored to the citation. The transcript keeps its place. Escape or Close returns focus to the citation.
+  When there is too little room beside the citation, the reader fits above or below it. Its evidence takes keyboard
+  focus on open and after Read correction. Escape closes an open table filter before it closes Quick peek.
+  Authored links, code blocks and longer literal examples retain their Markdown meaning. Points start collapsed.
+  In Quick peek and Activity, collapsed points use the same preview setting as the conversation card.
+- **Finding activity.** The Findings button opens a session-owned editor tab with a searchable, newest-first
+  history. Open in Activity selects the cited finding. Each correction has a change note, its recorded headline
+  and the previous headline when available. Points start expanded. Each reader keeps its own point selections.
+  New arrivals appear as unread and leave the selected revision in place. Superseded revisions carry a historical
+  label even when the newer event is outside the search. Returning to the tab restores its search and reading
+  position. After a page reload, a restored Activity tab opens the newest revision once history loads, without
+  moving keyboard focus. An explicit jump to a revision outside the search clears the filter and focuses that revision.
+  Read correction opens the newer evidence.
+- **View in conversation** opens the original card’s folded workflow stage or side tab and gives the card keyboard focus.
+
 
 A pin is never drawn as a tool call. Why the card looks this way, and what was measured on the way, is in
 [finding-cards/design.md](finding-cards/design.md).
@@ -96,15 +108,14 @@ through a system prompt.
   tools, to a conversation that can show them. A point is `{head, text, where?, mark?, points?}`: up to 20 a level
   and three levels, `mark` one of unverified, gap, fix. With `agent.findings.plainLanguage` on (off by default) the
   tool also lists `say`, the finding in plain spoken sentences, and requires it; the setting applies to sessions
-  started after, since an agent learns its tools when it starts. Its result names the finding and tells the agent
-  not to restate it in its reply. Nothing limits a finding's text, its points' text or `say`. `chart` and `table`
+  started after, since an agent learns its tools when it starts. Both pin and repin confirmations give the exact ID in backticks to copy into a reply. Nothing limits a finding's text, its points' text or `say`. `chart` and `table`
   take what `showBlock` takes. A pin of an id already pinned is refused without `change`.
 - **Frames.** The agent sends where each frame is (`path`, `line`, `token`, `text`, `flag?`), never code. Weavie
   reads the file, refuses a frame whose line does not hold its token with the real line and the nearby lines
   that do hold it, and keeps the lines around each frame, and the file's line count, in the finding.
 - **The ask.** With `agent.pinFindings` on (the default), each prompt ends with
-  "Pin what you find as you go. I read the pins, so don't repeat a pin in your reply; refer to it." Without it
-  agents do not call the tool.
+  with a request to pin findings as they arise and cite the exact ID in backticks wherever a reply refers to one.
+  A title takes its citation beside it, including in lists, bold text and Markdown tables.
 - **Visuals.** With `agent.preferVisuals` on (the default), each prompt also ends with "In your replies to me, I
   prefer diagrams and tables to paragraphs of text where they fit." It names replies so that a commit message
   or a PR body stays text. What the pane draws is in [agent guidance](acp-rich-content/design.md#agent-guidance).
@@ -133,7 +144,7 @@ user's memory as a preference they had just stated. The transcript, prompt histo
 ## How it works
 
 A finding is a third kind of [agent block](acp-rich-content/design.md), so it inherits the block machinery:
-the claim token on the tool's result, latest-state storage, the `block` push, history, Rewind and `/clear`.
+the claim token on the tool's result, the `block` push, history, Rewind and `/clear`. Each accepted pin also captures an immutable revision.
 
 ```mermaid
 sequenceDiagram
@@ -142,7 +153,7 @@ sequenceDiagram
     participant C as AcpConversation
     participant P as Web pane
     A->>M: pinFinding(id, title, detail)
-    M-->>A: token + "Finding 'id' is pinned… don't restate…"
+    M-->>A: token + "Finding 'id' is pinned… cite its exact ID…"
     A-->>C: tool row carrying the result
     C->>C: claim the token: first pin or re-pin?
     C-->>P: first pin: a block row of category "finding", and the block
@@ -162,8 +173,16 @@ sequenceDiagram
 - **Prompt.** `AgentPromptPreferences.Compose` returns the enabled sentences and `BuildPrompt` adds them.
 - **Mentions.** Under a `FindingMentions` provider, which only the primary conversation's prose has,
   `AgentMarkdown` turns an `em` or `code` whose text is a finding id (`AgentPaneModel.findings`) into a button, and
-  back when the finding leaves, without rendering the prose again. Pressing it runs `weavie.agent.showFinding`, which
-  shows the pane, opens the card and asks for its row once through the session’s finding navigation.
+  back when the finding leaves, without rendering the prose again. The button opens Quick peek. View in conversation
+  uses `weavie.agent.showFinding` to reveal the card.
+- **Revisions.** The host commits each accepted pin's rich block, revision key and transcript event in one transaction.
+  The session's `findingRevision` request reads the recorded body on demand. The feed reads the pin events before
+  transcript grouping, including multiple corrections in one exchange. Older events can carry a headline or a
+  change note with no historical body. An older journal can retain a block after a rewind discards its correction.
+  The upgrade preserves recorded headlines and attaches a consistent original block or a correction whose
+  update and completion timestamps match. Activity lists plausible evidence of uncertain origin separately as
+  **Saved evidence · revision unknown**. It has no change note or position in the revision history. The surviving
+  event reports its evidence as unavailable. Rewinding past that event removes the separate copy too.
 - **Web.** `AgentPaneBlocks` folds an exchange's `finding` rows and its `findingUpdate` rows for earlier exchanges' findings
   into one `findings` entry at the first one's place, so the virtualized transcript sees one ordinary row per exchange.
   `AgentFindingsCard` draws the shown finding from its block's latest state through `AgentFindingBody` and
@@ -202,8 +221,7 @@ its turn.
 
 ## Limits
 
-- A correction made in a turn that is then refused or rewound stays, as with `updateBlock`: that turn's row and
-  the card's mark go, and the finding keeps what the correction pinned.
+- Rewinding or retracting a correction restores the surviving revision. An older journal can retain just its title when its later body is discarded.
 - Two pins of a new id sent in one batch are both checked as first pins, whose `change` is dropped. The one that
   lands second is not applied, with a notice, though its result told the agent it was pinned.
 - A correction shows its change sentence while its conversation's finding is loading.

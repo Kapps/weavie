@@ -101,8 +101,8 @@ public sealed partial class RegistryMcpTests {
 		using var first = await CallToolAsync(server, pane.Credential.Token, "pinFinding", $$"""{"id":"new","title":" It races. ","detail":"{{new string('x', 5000)}}"}""");
 		using var again = await CallToolAsync(server, pane.Credential.Token, "pinFinding", """{"id":"old","title":"It does not race.","change":"A lock was there all along."}""");
 
-		Assert.EndsWith(" Finding 'new' is pinned. The user has it in front of them now, so don't restate what it says in your reply.", ToolText(first), StringComparison.Ordinal);
-		Assert.Contains("Finding 'old' is replaced, and the user is shown what changed.", ToolText(again), StringComparison.Ordinal);
+		Assert.EndsWith(" Finding 'new' is pinned. To cite it in a reply, write `new` including the backticks.", ToolText(first), StringComparison.Ordinal);
+		Assert.EndsWith("Finding 'old' is replaced, and the user is shown what changed. To cite it in a reply, write `old` including the backticks.", ToolText(again), StringComparison.Ordinal);
 		var pin = Assert.IsType<AgentBlockOperation.Pin>(pane.Blocks.Take(ToolText(first), null));
 		Assert.Equal(("It races.", 5000), (pin.Block.Title, pin.Block.Finding!.Detail!.Length));
 	}
@@ -198,7 +198,7 @@ public sealed partial class RegistryMcpTests {
 		blocks.Restarting = true;
 		using var refused = await CallBlockAsync(server, direct.Credential.Token, $$"""{"id":"late","title":"late",{{table}}}""");
 
-		Assert.Equal(["Block 'p95' is shown.", "Block 'p95' is updated.", "Finding 'cause' is pinned."], new[] { shown, updated, pinned }.Select(ToolText));
+		Assert.Equal(["Block 'p95' is shown.", "Block 'p95' is updated.", "Finding 'cause' is pinned. To cite it in a reply, write `cause` including the backticks."], new[] { shown, updated, pinned }.Select(ToolText));
 		Assert.Equal(["p95", "p95", "cause"], blocks.Applied.Select(operation => operation.Id));
 		Assert.Equal(7, Assert.IsType<AgentBlockOperation.Show>(blocks.Applied[0]).Block.Table!.Rows[0][0].Number);
 		Assert.True(refused.RootElement.GetProperty("result").GetProperty("isError").GetBoolean());

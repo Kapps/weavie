@@ -183,6 +183,11 @@ export function AgentTranscriptViewport(props: {
   );
   createEffect(() => setContext("agentTurnNavigable", scroll.turnNavigable()));
   createEffect(() => {
+    const anchor = props.model.readers.peek()?.anchor;
+    const id = anchor?.closest<HTMLElement>("[data-transcript-entry]")?.dataset.transcriptEntry;
+    if (id && body?.contains(anchor!)) untrack(() => scroll.readFromRow(id));
+  });
+  createEffect(() => {
     const asked = props.model.findingNavigation.takeReveal();
     if (asked !== null)
       untrack(() => {

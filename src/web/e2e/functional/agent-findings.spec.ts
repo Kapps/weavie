@@ -330,7 +330,11 @@ test("a finding takes a comment whole, or on words highlighted in its detail", a
   await page.keyboard.press("Escape");
 
   await expect(page.locator(".agent-working")).toHaveCount(0);
-  const detail = (await card.locator(".agent-finding-detail p").boundingBox())!;
+  const detail = await card.locator(".agent-finding-detail p").evaluate((paragraph) => {
+    const words = document.createRange();
+    words.selectNodeContents(paragraph);
+    return words.getBoundingClientRect().toJSON();
+  });
   await page.mouse.move(detail.x + 1, detail.y + detail.height / 2);
   await page.mouse.down();
   await page.mouse.move(detail.x + detail.width - 1, detail.y + detail.height / 2, { steps: 8 });
@@ -439,7 +443,7 @@ test("a finding comment steers its running BTW and leaves staged context in that
   await expect(chip).toContainText("Keep for later");
 });
 
-test("a finding's id in a reply says what it found and shows its card, and only the primary conversation's", async ({
+test("citations open Quick peek beside the reply and only View in conversation reveals the original card", async ({
   page,
 }) => {
   const surface = await createAcpSession(page, "agent-finding-mention");
@@ -447,23 +451,54 @@ test("a finding's id in a reply says what it found and shows its card, and only 
   await submitAcpDraft(surface, pin("The review opens with no merge check.", "One caller."));
   await expect(card.locator(".agent-finding-title")).toBeVisible();
 
-  // A long reply pushes the card out of view; an authored link in emphasis keeps its destination.
   await submitAcpDraft(
     surface,
-    `${"filler ".repeat(900)} see *cause*, *other* and *[cause](https://example.com)*`,
+    [
+      "filler ".repeat(900),
+      "- Read `cause` and **`cause`**.",
+      "- A previously emphasized *cause* also names the finding.",
+      "",
+      "| Decision | Evidence |",
+      "| --- | --- |",
+      "| Review | `cause` |",
+      "",
+      "Literal cause, **cause**, `other`, and [`cause`](https://example.com).",
+      "",
+      "```",
+      "cause",
+      "```",
+    ].join("\n"),
   );
-  const mention = surface.locator(".agent-markdown .agent-finding-ref");
-  await expect(mention).toHaveText(["cause"]);
-  await expect(surface.locator('.agent-markdown a[href="https://example.com"]')).toHaveText(
-    "cause",
+
+  const reply = surface.locator(".agent-entry-result .agent-markdown").last();
+  const mentions = reply.locator(".agent-finding-ref");
+  await expect(mentions).toHaveText(["cause", "cause", "cause", "cause"]);
+  await expect(reply.locator("li strong .agent-finding-ref")).toHaveCount(1);
+  const citation = reply.locator("td .agent-finding-ref");
+  await expect(citation).toHaveText("cause");
+  await expect(reply.getByRole("link", { name: "cause" })).toHaveAttribute(
+    "href",
+    "https://example.com",
   );
+  await expect(reply.locator("pre")).toHaveText(/cause/);
   await expect(card).not.toBeInViewport();
 
-  await mention.focus();
-  await expect(mention).toHaveAttribute("title", "The review opens with no merge check.");
-  await page.keyboard.press("Enter");
-  await expect(card.locator(".agent-finding-detail")).toHaveText("One caller.");
+  await citation.focus();
+  await expect(citation).toHaveAttribute("title", "The review opens with no merge check.");
+  await citation.press("Enter");
+  const peek = page.getByRole("dialog", { name: "Quick peek" });
+  await expect(peek.getByText("One caller.", { exact: true })).toBeVisible();
+  await expect(card).not.toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(peek).toBeHidden();
+  await expect(citation).toBeFocused();
+  await expect(card).not.toBeInViewport();
+  await citation.click();
+  await peek.getByRole("button", { name: "View in conversation" }).click();
+  await expect(peek).toBeHidden();
   await expect(card).toBeInViewport();
+
+  await expect(card).toBeFocused();
 
   // Shown once: the reader can leave it again.
   await surface.locator(".agent-transcript").hover();
@@ -478,6 +513,26 @@ test("a finding's id in a reply says what it found and shows its card, and only 
   const aside = surface.locator("[data-agent-aside]");
   await expect(aside).toContainText("echo: about cause");
   await expect(aside.locator(".agent-finding-ref")).toHaveCount(0);
+
+  await aside.getByRole("button", { name: "Reply", exact: true }).click();
+  const replyBox = aside.getByRole("textbox", { name: "Reply to BTW" });
+  await replyBox.fill(pin("The preview takes another path.", "Two callers in the BTW."));
+  await replyBox.press("Enter");
+  await expect(aside.locator(".agent-finding-title")).toHaveText("The preview takes another path.");
+  await surface.getByRole("button", { name: /^Findings\b/ }).click();
+  const activity = page.getByRole("region", { name: "Finding activity" });
+  await expect(activity.getByRole("article")).toHaveCount(2);
+  await activity.getByRole("button", { name: /The review opens/ }).click();
+  await expect(activity.locator(".agent-finding-detail")).toHaveText("One caller.");
+  await activity.getByRole("button", { name: /The preview takes/ }).click();
+  await expect(activity.locator(".agent-finding-detail")).toHaveText("Two callers in the BTW.");
+  await activity.getByRole("button", { name: "View in conversation" }).click();
+  const sideCard = page.locator(".editor-agent-view .agent-finding");
+  await expect(sideCard.locator(".agent-finding-title")).toHaveText(
+    "The preview takes another path.",
+  );
+  await expect(sideCard.locator(".agent-finding-detail")).toBeInViewport();
+  await expect(sideCard).toBeFocused();
 });
 
 const startup = [

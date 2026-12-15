@@ -244,6 +244,10 @@ public sealed partial class HostSession {
 			return Task.CompletedTask;
 		});
 		messages.HandleConcurrent(
+			"findingRevision", MessageActivity.ActionFailed("Loading finding revision"), WireJson.Default.FindingRevisionRequest, WireJson.Default.AgentBlock,
+			(message, _) => Task.FromResult((Agent.Findings ?? throw new InvalidOperationException("This agent has no findings."))
+				.FindingRevision(message.ConversationId, message.BlockId, message.Revision)));
+		messages.HandleConcurrent(
 			"walkthroughSource", MessageActivity.ActionFailed("Loading walkthrough code"), WireJson.Default.WalkthroughSourceRequest, WireJson.Default.StoredText,
 			(message, _) => Task.FromResult(new HostCore.StoredText(
 				(Agent.Walkthroughs ?? throw new InvalidOperationException("This agent has no walkthroughs."))
@@ -431,6 +435,8 @@ public sealed partial class HostSession {
 	internal sealed record AgentSideIdMessage(string ConversationId);
 
 	internal sealed record AgentReplyCardMessage(string SubmissionId, string State);
+
+	internal sealed record FindingRevisionRequest(string? ConversationId, string BlockId, string Revision);
 
 	internal sealed record WalkthroughSourceRequest(string? ConversationId, string BlockId, string Hash);
 

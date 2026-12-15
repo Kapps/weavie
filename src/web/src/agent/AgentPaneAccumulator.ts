@@ -190,7 +190,12 @@ export class AgentPaneAccumulator {
     // synchronously here would rebuild the whole transcript on every message — O(N²) across a turn or a replay.
     if (key !== null && isAgentPaneDelta(message)) {
       return this.bufferDelta(state, key, message, deltaMode);
-    } else if (key !== null && message.type === "item-started") {
+    } else if (
+      key !== null &&
+      (message.type === "item-started" ||
+        message.type === "item-completed" ||
+        message.type === "item-retracted")
+    ) {
       const index = state.indexes.get(key);
       if (index === undefined) {
         const next = state.messages.length;
@@ -201,25 +206,7 @@ export class AgentPaneAccumulator {
       }
       state.buffers.delete(key);
       state.buffersByIndex.delete(index);
-      state.messages[index] = message;
-      return index;
-    } else if (
-      key !== null &&
-      (message.type === "item-completed" || message.type === "item-retracted")
-    ) {
-      const index = state.indexes.get(key);
-      state.buffers.delete(key);
-      if (index !== undefined) {
-        state.buffersByIndex.delete(index);
-      }
-      if (index === undefined) {
-        const next = state.messages.length;
-        state.indexes.set(key, next);
-        state.messages.push(message);
-        state.conversations.register(next);
-        return next;
-      }
-      state.messages[index] = message;
+      state.conversations.replace(index, message);
       return index;
     } else {
       if (key !== null && !state.indexes.has(key)) {
@@ -319,10 +306,10 @@ export class AgentPaneAccumulator {
       if (buffer === undefined) {
         continue;
       }
-      state.messages[buffer.index] = {
+      state.conversations.replace(buffer.index, {
         ...buffer.latest,
         text: buffer.text,
-      };
+      });
       if (buffer.baseRevision !== null && isAgentPaneWireUpdate(buffer.latest)) {
         buffer.baseRevision = buffer.latest.revision;
         buffer.baseText = buffer.text;

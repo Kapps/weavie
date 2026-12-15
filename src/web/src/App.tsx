@@ -25,6 +25,8 @@ import { BackgroundStopPrompt } from "./agent/BackgroundStopPrompt";
 import { confirmStopBackgroundWork } from "./agent/background-guard";
 import { backgroundItemToOpen, backgroundTab } from "./agent/background-tab";
 import { liveCard } from "./agent/card-tab";
+import { openFindingPeek } from "./agent/finding-mentions";
+import { showFindingRow } from "./agent/finding-navigation";
 import { findingTarget } from "./agent/finding-target";
 import {
   type AgentPaneModel,
@@ -1741,10 +1743,52 @@ export default function App(): JSX.Element {
         (_args, { session }) =>
           (session !== null && agentPaneModel(session)?.findingNavigation.focus()) || false,
       ),
+      registerCapturedCommand(CommandIds.peekAgentFinding, ({ session }) => {
+        const anchor = document.activeElement;
+        return () => !!session && anchor instanceof HTMLElement && openFindingPeek(session, anchor);
+      }),
+      registerCommand(CommandIds.openFindingActivity, (args, { session }) => {
+        if (!session) return false;
+        const model = agentPaneModel(session);
+        if (!model) return false;
+        const readers = model.readers;
+        const id = (args as { id?: string } | undefined)?.id;
+        const key = id
+          ? readers.latest().get(model.findings().get(id)?.block?.key ?? "")?.key
+          : readers.selection()
+            ? undefined
+            : readers.events().at(-1)?.key;
+        if (id && !key) return false;
+        readers.closePeek();
+        editor.openAgentTab(session, "findings", "weavie:finding-activity", "navigation");
+        if (key) readers.select(key);
+        return true;
+      }),
       registerCommand(CommandIds.showAgentFinding, (args, context) => {
         const model = context.session === null ? null : agentPaneModel(context.session);
-        const entry = model?.findings().get(String((args as { id?: unknown } | undefined)?.id));
-        if (context.session === null || model == null || entry === undefined) return false;
+        const { id, conversationId } = (args ?? {}) as { id?: string; conversationId?: string };
+        if (!context.session || !model || !id) return false;
+        if (conversationId) {
+          const card = model
+            .conversation(conversationId)
+            ?.asideEntries?.find((entry) => entry.findingRows?.some((row) => row.block?.id === id));
+          if (!card) return false;
+          showFindingRow(
+            context.session,
+            card,
+            card.findingRows!.findIndex((row) => row.block?.id === id),
+          );
+          editor.openAgentTab(
+            context.session,
+            "aside",
+            cardTabPath({ kind: "aside", conversationId }),
+            "navigation",
+          );
+          model.readers.setContextRow({ conversationId, card: card.id });
+          return true;
+        }
+        const entry = model.findings().get(id);
+        if (entry === undefined) return false;
         // The pane first, so the row is revealed where it can be measured.
         if ((fullscreenPane() ?? AGENT_PANE_KIND) !== AGENT_PANE_KIND || compact()) {
           focusPane(AGENT_PANE_KIND);

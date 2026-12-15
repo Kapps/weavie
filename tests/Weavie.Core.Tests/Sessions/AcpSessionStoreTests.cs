@@ -10,12 +10,152 @@ public sealed class AcpSessionStoreTests : IDisposable {
 	private string Database => Path.Combine(_directory, "conversations.db");
 
 	[Fact]
+	public void RewindRetainsOnlySurvivingFindingBodiesAndAllowsANewCorrection() {
+		var store = new AcpSessionStore(Database);
+		var first = Message("item-completed", "") with { ItemId = "pin", ItemType = "block", Category = "finding", BlockId = "a", Summary = "First", FindingRevision = "r1" };
+		var second = first with { ItemId = "correction", ItemType = "findingUpdate", Summary = "Second", FindingRevision = "r2", Text = "Changed" };
+		void Write(AgentPaneMessage row) =>
+			store.Commit("provider", "/workspace", null, [row], new(new("provider", null, new AgentBlock { Id = "a", Title = row.Summary!, Finding = new() { Detail = row.Summary } }), new Dictionary<string, string>()));
+		Write(first);
+		Write(second);
+		store = new AcpSessionStore(Database);
+		Assert.Equal("First", store.ReadFindingRevision("provider", "/workspace", null, "a", "r1").Finding!.Detail);
+		Assert.Equal("Second", store.ReadFindingRevision("provider", "/workspace", null, "a", "r2").Finding!.Detail);
+		Assert.Throws<KeyNotFoundException>(() => store.ReadFindingRevision("provider", "/other", null, "a", "r2"));
+		Assert.Throws<KeyNotFoundException>(() => store.ReadFindingRevision("provider", "/workspace", "side", "a", "r2"));
+
+		store.Replace("provider", "/workspace", [], [first]);
+		Assert.Equal("First", Assert.Single(store.ReadBlocks("provider", "/workspace", [first])).Block.Title);
+		Assert.Throws<KeyNotFoundException>(() => store.ReadFindingRevision("provider", "/workspace", null, "a", "r2"));
+		Write(second with { FindingRevision = "r3", Summary = "Third" });
+		Assert.Equal("Third", store.ReadFindingRevision("provider", "/workspace", null, "a", "r3").Finding!.Detail);
+		store.ClearWorkspace("/workspace");
+		Assert.Throws<KeyNotFoundException>(() => store.ReadFindingRevision("provider", "/workspace", null, "a", "r3"));
+	}
+
+	private static void WriteFinding(AcpSessionStore store, AgentBlock block, params AgentPaneMessage[] rows) =>
+		store.Commit("provider", "/workspace", null, rows, new(new("provider", null, block), new Dictionary<string, string>()));
+
+	[Fact]
+	public void MigratingAnOriginalPinWithNoUpdateKeepsItsBodyWithoutInventingATime() {
+		var store = new AcpSessionStore(Database);
+		var pin = Message("item-completed", "") with { ItemId = "pin", BlockId = "a", ItemType = "block", Category = "finding", Summary = "First" };
+		var block = new AgentBlock { Id = "a", Title = "First", Finding = new() { Detail = "Original body" } };
+		WriteFinding(store, block, pin);
+
+		store = UpgradeOlderJournal();
+		var row = Assert.Single(store.ReadMessages("provider", "/workspace"));
+		string key = Assert.IsType<string>(row.FindingRevision);
+		Assert.Equal(pin with { FindingRevision = key }, row);
+		Assert.Equal(block with { FindingRevision = key }, store.ReadFindingRevision("provider", "/workspace", null, "a", key));
+	}
+
+	[Fact]
+	public void MigratingAnOlderJournalCapturesOnlyItsLastKnownEvidenceForRewind() {
+		var store = new AcpSessionStore(Database);
+		var pin = Message("item-completed", "") with { ItemId = "pin", BlockId = "a", ItemType = "block", Category = "finding", Summary = "First" };
+		var change = pin with { ItemId = "again", ItemType = "findingUpdate", Summary = null, Text = "Included setup", CompletedAtMs = 250 };
+		var kept = new AgentBlock { Id = "a", Title = "Measured setup", UpdatedAtMs = 250, Finding = new() { Detail = "Historic samples" } };
+		WriteFinding(store, kept, pin, change);
+		store = UpgradeOlderJournal();
+		var history = store.ReadMessages("provider", "/workspace");
+		Assert.Null(history[0].FindingRevision);
+		Assert.Equal(250, history[1].CompletedAtMs);
+		Assert.Null(history[1].SavedFinding);
+		Assert.Equal(kept.Title, history[1].Summary);
+		string key = Assert.IsType<string>(history[1].FindingRevision);
+		Assert.Equal(kept.Finding, store.ReadFindingRevision("provider", "/workspace", null, "a", key).Finding);
+		WriteFinding(store, kept with { Title = "Finally", FindingRevision = "new" }, change with { ItemId = "last", FindingRevision = "new" });
+		store.Replace("provider", "/workspace", [], history);
+		Assert.Equal(kept with { FindingRevision = key }, Assert.Single(store.ReadBlocks("provider", "/workspace", history)).Block);
+		store.Replace("provider", "/workspace", [], [pin]);
+		Assert.True(Assert.Single(store.ReadBlocks("provider", "/workspace", [pin])).Block.EvidenceUnavailable);
+		Assert.Throws<KeyNotFoundException>(() => store.ReadFindingRevision("provider", "/workspace", null, "a", key));
+	}
+
+	[Theory]
+	[InlineData(null, null, null)]
+	[InlineData(null, 100L, null)]
+	[InlineData("Same title", 100L, null)]
+	[InlineData("Same title", 100L, 300L)]
+	public void MigratingAnUnidentifiedCorrectionKeepsItsEvidenceSeparateUntilRewound(string? headline, long? started, long? completed) {
+		var store = new AcpSessionStore(Database);
+		var pin = Message("item-completed", "") with { ItemId = "pin", BlockId = "a", ItemType = "block", Category = "finding", Summary = "First" };
+		var change = pin with { ItemId = "again", ItemType = "findingUpdate", Summary = headline, Text = "More detail", StartedAtMs = started, CompletedAtMs = completed };
+		var saved = new AgentBlock { Id = "a", Title = "Same title", UpdatedAtMs = 250, Finding = new() { Detail = "Unattributed samples" } };
+		WriteFinding(store, saved, pin, change);
+		store = UpgradeOlderJournal();
+		var history = store.ReadMessages("provider", "/workspace");
+		var separate = Assert.IsType<AgentSavedFinding>(history[1].SavedFinding);
+		Assert.Equal(saved.Title, separate.Title);
+		Assert.Equal(change with { SavedFinding = separate }, history[1]);
+		Assert.Equal(AgentBlockReferences.UnrecordedFinding(change), Assert.Single(store.ReadBlocks("provider", "/workspace", history)).Block);
+		AgentBlock ReadSaved() => store.ReadFindingRevision("provider", "/workspace", null, "a", separate.Key);
+		Assert.Equal(saved, ReadSaved());
+
+		WriteFinding(store, saved with { Title = "Later", FindingRevision = "new" }, change with { ItemId = "last", FindingRevision = "new" });
+		store.Replace("provider", "/workspace", [], history);
+		store = new AcpSessionStore(Database);
+		Assert.Equal(saved, ReadSaved());
+		Assert.Equal(AgentBlockReferences.UnrecordedFinding(change), Assert.Single(store.ReadBlocks("provider", "/workspace", history)).Block);
+		store.Replace("provider", "/workspace", [], [pin]);
+		Assert.Throws<KeyNotFoundException>(() => ReadSaved());
+	}
+
+	[Theory]
+	[InlineData("block", "First pin", "Second pin", 200L)]
+	[InlineData("block", "First pin", "First pin", 200L)]
+	[InlineData("block", "First pin", "Second pin", null)]
+	[InlineData("findingUpdate", "Retained correction", "Discarded correction", 200L)]
+	[InlineData("findingUpdate", "Same title", "Same title", 50L)]
+	[InlineData("findingUpdate", "Same title", "Same title", 400L)]
+	public void MigratingAnAlreadyRewoundJournalPreservesTheSurvivingHeadlineWithoutTheDiscardedBody(
+		string itemType, string headline, string blockTitle, long? updated) {
+		var store = new AcpSessionStore(Database);
+		var pin = Message("item-completed", "") with { ItemId = "pin", BlockId = "a", ItemType = "block", Category = "finding", Summary = "First pin" };
+		var last = pin with { ItemId = itemType, ItemType = itemType, Summary = headline, StartedAtMs = 100, CompletedAtMs = 300 };
+		var rows = itemType == "block" ? new[] { last } : [pin, last];
+		var discarded = new AgentBlock { Id = "a", Title = blockTitle, UpdatedAtMs = updated, Finding = new() { Detail = "Discarded evidence" } };
+		WriteFinding(store, discarded, rows);
+
+		store = UpgradeOlderJournal();
+		var history = store.ReadMessages("provider", "/workspace");
+		Assert.Equal(headline, history[^1].Summary);
+		Assert.Null(history[^1].FindingRevision);
+		Assert.Null(history[^1].SavedFinding);
+		Assert.Equal(AgentBlockReferences.UnrecordedFinding(last), Assert.Single(store.ReadBlocks("provider", "/workspace", history)).Block);
+	}
+
+	private AcpSessionStore UpgradeOlderJournal() {
+		using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Database, Pooling = false }.ToString());
+		connection.Open();
+		using var command = connection.CreateCommand();
+		command.CommandText = "PRAGMA user_version = 1";
+		command.ExecuteNonQuery();
+		return new AcpSessionStore(Database);
+	}
+
+	[Fact]
+	public void RewindBeforeALegacyCorrectionKeepsOnlyTheRecordedTitle() {
+		var store = new AcpSessionStore(Database);
+		var pin = Message("item-completed", "") with { ItemId = "pin", BlockId = "a", ItemType = "block", Category = "finding", Summary = "First" };
+		var change = pin with { ItemId = "again", ItemType = "findingUpdate", Summary = null, Text = "New evidence" };
+		store.Commit("provider", "/workspace", null, [pin, change], new(new("provider", null, new AgentBlock { Id = "a", Title = "Later", Finding = new() { Detail = "Later body" } }), new Dictionary<string, string>()));
+		store.Replace("provider", "/workspace", [], [pin]);
+		var block = Assert.Single(store.ReadBlocks("provider", "/workspace", [pin])).Block;
+		Assert.Equal("First", block.Title);
+		Assert.True(block.EvidenceUnavailable);
+		Assert.Null(block.Finding!.Detail);
+	}
+
+	[Fact]
 	public void BlocksLiveWhileTheirRowsDo() {
 		var store = new AcpSessionStore(Database);
 		var row = Message("item-completed", "") with { Text = null, TurnId = "1", ItemId = "tool:1", ItemType = "block", BlockId = "a" };
 		var side = row with { ConversationId = "btw-1" };
 		foreach (var (conversation, id) in new[] { ((string?)null, "a"), ("btw-1", "a"), (null, "gone") }) {
-			store.SaveBlock("/workspace", new AgentBlockState("provider", conversation, new AgentBlock { Id = id, Title = id }), new Dictionary<string, string>());
+			var block = new AgentBlockState("provider", conversation, new AgentBlock { Id = id, Title = id });
+			store.Commit("provider", "/workspace", null, [row with { ConversationId = conversation, BlockId = id }], new(block, new Dictionary<string, string>()));
 		}
 
 		var kept = store.ReadBlocks("provider", "/workspace", [row, side]);
@@ -42,22 +182,24 @@ public sealed class AcpSessionStoreTests : IDisposable {
 				Stops = [new AgentWalkthroughStop { Id = "s", Name = "s", Title = "s", Lead = "l", Code = [new AgentWalkthroughCode { Path = "a.cs", From = 1, To = 1, Source = source }] }],
 			},
 		});
+		void Save(AgentBlockState block, IReadOnlyDictionary<string, string> sources) =>
+			store.Commit("provider", "/workspace", null, [row], new(block, sources));
 		string Read(string hash) => store.ReadBlockSource("provider", "/workspace", null, "w", hash);
 
-		store.SaveBlock("/workspace", Walkthrough("h1", null, "h1"), new Dictionary<string, string> { ["h1"] = "one", ["stray"] = "x" });
+		Save(Walkthrough("h1", null, "h1"), new Dictionary<string, string> { ["h1"] = "one", ["stray"] = "x" });
 		Assert.Equal("one", Read("h1"));
 		Assert.Throws<KeyNotFoundException>(() => Read("stray"));
-		store.SaveBlock("/workspace", Walkthrough("h1", "h2", "h2"), new Dictionary<string, string> { ["h2"] = "two" });
+		Save(Walkthrough("h1", "h2", "h2"), new Dictionary<string, string> { ["h2"] = "two" });
 		Assert.Equal(("one", "two"), (Read("h1"), Read("h2")));
-		store.SaveBlock("/workspace", Walkthrough("h2", "h2", "h2"), new Dictionary<string, string>());
+		Save(Walkthrough("h2", "h2", "h2"), new Dictionary<string, string>());
 		Assert.Throws<KeyNotFoundException>(() => Read("h1"));
 
 		store.Replace("provider", "/workspace", [], []);
 		Assert.Throws<KeyNotFoundException>(() => Read("h2"));
-		store.SaveBlock("/workspace", Walkthrough("h1", null, "h1"), new Dictionary<string, string> { ["h1"] = "one" });
-		store.DeleteBlock("provider", "/workspace", null, "w");
+		Save(Walkthrough("h1", null, "h1"), new Dictionary<string, string> { ["h1"] = "one" });
+		store.Commit("provider", "/workspace", null, [row with { Type = "item-retracted" }], null);
 		Assert.Throws<KeyNotFoundException>(() => Read("h1"));
-		store.SaveBlock("/workspace", Walkthrough("h1", null, "h1"), new Dictionary<string, string> { ["h1"] = "one" });
+		Save(Walkthrough("h1", null, "h1"), new Dictionary<string, string> { ["h1"] = "one" });
 		store.ClearWorkspace("/workspace");
 		Assert.Throws<KeyNotFoundException>(() => Read("h1"));
 		Assert.Empty(store.ReadBlocks("provider", "/workspace", [row]));
@@ -242,7 +384,7 @@ public sealed class AcpSessionStoreTests : IDisposable {
 		Assert.True(reader.Read());
 		Assert.Equal(1L, reader.GetInt64(0));
 		Assert.True(reader.NextResult() && reader.Read());
-		Assert.Equal(1L, reader.GetInt64(0));
+		Assert.Equal(2L, reader.GetInt64(0));
 	}
 
 	[Fact]

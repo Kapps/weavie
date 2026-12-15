@@ -3,6 +3,7 @@ import { agentProviders } from "../chrome/agent-default";
 import { hasTextSelection } from "../commands/context";
 import { AgentImagePresentation, viewableImage } from "./AgentImage";
 import { AgentStatusLine } from "./AgentStatusLine";
+import { FindingEntry } from "./FindingPeek";
 import type { AgentPaneModel } from "./pane-store";
 import { WorkflowRunStatus } from "./WorkflowRunStatus";
 
@@ -51,7 +52,7 @@ export function AgentPane(props: {
       target instanceof Element &&
       target.closest(
         // A findings card keeps a press: it takes the keys that step and play it.
-        "textarea, input, select, .ui-draft, [contenteditable]:not([contenteditable='false']), [data-agent-finding-card]",
+        "textarea, input, select, .ui-draft, [contenteditable]:not([contenteditable='false']), [data-agent-finding-card], [data-finding], .finding-entry",
       ) !== null
     ) {
       return;
@@ -99,6 +100,7 @@ export function AgentPane(props: {
           <AgentStatusLine compact session={props.model.session} />
         </Show>
         <WorkflowRunStatus session={props.model.session} interactive={true} />
+        <FindingEntry model={props.model} />
         {props.headEnd}
       </div>
       <AgentImagePresentation.Provider

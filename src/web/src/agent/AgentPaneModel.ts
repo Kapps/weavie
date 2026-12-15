@@ -35,6 +35,7 @@ import { type AgentPlanIdentity, latestCompletedPlan } from "./agent-plan";
 import { createCardPresses } from "./card-presses";
 import { createConceptWalkthroughs } from "./concept-walkthroughs";
 import { createFindingNavigation } from "./finding-navigation";
+import { createFindingReaders } from "./finding-readers";
 import { submittedPrompts } from "./prompt-history";
 import type { PendingRequest, PendingRequestKind } from "./turn-progress";
 
@@ -83,6 +84,7 @@ export interface AgentPaneModel
   readonly questions: Accessor<readonly WalkthroughQuestion[]>;
   /** The primary conversation's findings by block id, changing only when one is pinned or leaves. */
   readonly findings: Accessor<ReadonlyMap<string, AgentTranscriptEntry>>;
+  readonly readers: ReturnType<typeof createFindingReaders>;
   readonly findingNavigation: ReturnType<typeof createFindingNavigation>;
   /** Whether finding `entry` was pinned again since the user last spoke in its conversation. */
   findingUpdated(entry: AgentTranscriptEntry): boolean;
@@ -180,6 +182,7 @@ export function createAgentPaneModel(
   const main = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay);
   let primaryTurn: string | null = null;
   const rail = createWorkflowRailState(main, foldStages, stageViews);
+  const readers = createFindingReaders(session, historyComplete);
   const findingNavigation = createFindingNavigation(session, main.transcript, rail.openStagePath);
   const views = new Map<string, AgentConversationProjection>([["", main]]);
   onCleanup(() => {
@@ -409,6 +412,7 @@ export function createAgentPaneModel(
       pendingChanged = changes.length === 0;
       resized = new Map();
       source = rows;
+      readers.publish(source.findings, live);
       if (changes.length === 0) {
         conceptWalkthroughs.clearHistory();
         setSubagents([]);
@@ -520,6 +524,7 @@ export function createAgentPaneModel(
   );
   const model: MutableAgentPaneModel = {
     findings,
+    readers,
     turns,
     findingNavigation,
     findingUpdated(entry) {

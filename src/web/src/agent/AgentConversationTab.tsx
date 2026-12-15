@@ -33,7 +33,10 @@ export default function AgentConversationTab(props: {
       );
       if (!row?.checkVisibility()) return;
       row.scrollIntoView({ block: "start" });
-      row.querySelector<HTMLElement>(".agent-card-toggle")?.focus({ preventScroll: true });
+      const card = row.matches("[data-agent-finding-card]")
+        ? row
+        : row.querySelector<HTMLElement>("[data-agent-finding-card]");
+      card?.focus({ preventScroll: true });
       readers?.setContextRow(null);
     });
   });

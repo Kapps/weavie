@@ -57,7 +57,9 @@
   overscroll-behavior: contain;
 }
 .finding-feed {
+  position: relative;
   flex: 1;
+  overflow-anchor: none;
   padding: 0 12px;
 }
 .finding-event {
@@ -73,6 +75,7 @@
 }
 .finding-event-meta {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   font: var(--font-chrome-badge);
 }

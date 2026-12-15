@@ -1,11 +1,11 @@
 import { type JSX, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
-import { placeRailPopover } from "../chrome/popover-position";
 import { liveKeyHint } from "../commands/keys-live";
 import { runCommandInSessionWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import type { AgentPaneModel } from "./AgentPaneModel";
 import { FindingEvidence } from "./FindingEvidence";
+import { anchorFindingPeek } from "./finding-peek-position";
 import "./finding-readers.css";
 
 export function FindingEntry(props: { model: AgentPaneModel }): JSX.Element {
@@ -55,23 +55,15 @@ function Peek(props: {
   const event = () => readers.byKey().get(readers.peek()?.key ?? "");
   const latest = () => readers.latest().get(event()?.blockKey ?? "");
   let panel!: HTMLDivElement;
-  let atCitation = true;
-  const visibleAnchor = () => (props.anchor.isConnected && atCitation ? props.anchor : props.entry);
+  let body!: HTMLElement;
+  let placement: ReturnType<typeof anchorFindingPeek>;
   const close = () => {
-    const target = visibleAnchor();
+    const target = placement.anchor();
     readers.closePeek();
     target.focus({ preventScroll: true });
   };
-  const position = () => {
-    const { left, top } = placeRailPopover(
-      visibleAnchor().getBoundingClientRect(),
-      panel.getBoundingClientRect(),
-      { width: window.innerWidth, height: window.innerHeight },
-    );
-    panel.style.left = `${left}px`;
-    panel.style.top = `${top}px`;
-  };
   onMount(() => {
+    placement = anchorFindingPeek(panel, props.anchor, props.entry);
     props.anchor.setAttribute("aria-expanded", "true");
     const outside = (e: PointerEvent) => {
       if (e.target instanceof Node && !panel.contains(e.target) && !props.anchor.contains(e.target))
@@ -83,26 +75,12 @@ function Peek(props: {
       e.preventDefault();
       close();
     };
-    const observer = new ResizeObserver(position);
-    observer.observe(panel);
-    observer.observe(props.anchor);
-    const visibility = new IntersectionObserver(([entry]) => {
-      atCitation = entry?.isIntersecting ?? false;
-      position();
-    });
-    visibility.observe(props.anchor);
-    window.addEventListener("resize", position);
-    window.addEventListener("scroll", position, true);
     document.addEventListener("keydown", dismiss, true);
     document.addEventListener("pointerdown", outside, true);
-    position();
-    panel.focus({ preventScroll: true });
+    body.focus({ preventScroll: true });
     onCleanup(() => {
       props.anchor.setAttribute("aria-expanded", "false");
-      observer.disconnect();
-      visibility.disconnect();
-      window.removeEventListener("resize", position);
-      window.removeEventListener("scroll", position, true);
+      placement.dispose();
       document.removeEventListener("keydown", dismiss, true);
       document.removeEventListener("pointerdown", outside, true);
     });
@@ -113,7 +91,7 @@ function Peek(props: {
       data-agent-keeps-focus=""
       role="dialog"
       aria-label="Quick peek"
-      tabindex="-1"
+      data-agent-filter-host=""
       ref={panel}
     >
       <div class="finding-reader-bar">
@@ -125,7 +103,8 @@ function Peek(props: {
           onClick={() => {
             const corrected = latest();
             if (corrected) readers.showPeek(corrected.key, props.anchor);
-            panel.focus({ preventScroll: true });
+            body.scrollTop = 0;
+            body.focus({ preventScroll: true });
           }}
         >
           Read correction
@@ -154,20 +133,22 @@ function Peek(props: {
           ×
         </button>
       </div>
-      <Show when={event()} keyed>
-        {(item) => (
-          <div class="finding-reader-body">
-            <div class="ui-section-label">{item.id}</div>
-            <strong>{readers.title(item)}</strong>
-            <FindingEvidence
-              readers={readers}
-              event={item}
-              surface="peek"
-              session={props.model.session}
-            />
-          </div>
-        )}
-      </Show>
+      <section class="finding-reader-body" tabindex="0" aria-label="Finding evidence" ref={body}>
+        <Show when={event()} keyed>
+          {(item) => (
+            <>
+              <div class="ui-section-label">{item.id}</div>
+              <strong>{readers.title(item)}</strong>
+              <FindingEvidence
+                readers={readers}
+                event={item}
+                surface="peek"
+                session={props.model.session}
+              />
+            </>
+          )}
+        </Show>
+      </section>
     </div>
   );
 }

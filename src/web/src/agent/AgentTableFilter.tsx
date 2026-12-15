@@ -79,7 +79,7 @@ export function AgentTableFilter(props: {
         : [...props.filter.values, value],
     });
   return (
-    <Portal>
+    <Portal mount={props.anchor.closest<HTMLElement>("[data-agent-filter-host]") ?? document.body}>
       <div
         ref={panel}
         class="control-menu agent-table-filter"

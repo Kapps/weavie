@@ -1,12 +1,13 @@
 import {
   createEffect,
   createMemo,
-  createSignal,
   For,
   type JSX,
   on,
   onCleanup,
+  onMount,
   Show,
+  untrack,
 } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { FindingEvidence } from "./FindingEvidence";
@@ -34,53 +35,73 @@ export default function FindingActivity(props: {
 
 function Feed(props: { readers: FindingReaders; session: ClientSession }): JSX.Element {
   const readers = props.readers;
-  const [query, setQuery] = createSignal("");
+  const { query, setQuery, position, reveal, setReveal } = readers.activity;
   const selected = () => readers.selection()?.key;
   const pending = createMemo(() =>
     readers.events().filter((event) => readers.unread().has(event.key)),
   );
   let feed: HTMLDivElement | undefined;
+  let previousQuery = query();
+  const heading = (key: string) =>
+    feed?.querySelector<HTMLElement>(`[data-revision="${CSS.escape(key)}"]`);
   const keys = createMemo((previous: string[]) => {
-    const search = query().trim().toLowerCase();
+    const search = query();
+    const needle = search.trim().toLowerCase();
     const next = readers
       .events()
       .filter((event) =>
-        [event.id, readers.title(event), event.change].join(" ").toLowerCase().includes(search),
+        [event.id, readers.title(event), event.change].join(" ").toLowerCase().includes(needle),
       )
       .map((event) => event.key)
       .reverse();
-    // At scrollTop zero the browser does not anchor a prepend. Keep the first existing row at its reading position.
+    // At the top the browser does not anchor prepends. Search and explicit navigation own their own scroll.
     if (
       feed &&
+      search === previousQuery &&
+      !untrack(reveal) &&
       previous.length &&
-      next.length > previous.length &&
       next[0] !== previous[0] &&
+      next.length > previous.length &&
       next.includes(previous[0]!)
     ) {
-      const scroller = feed;
-      const first = scroller.firstElementChild;
-      if (first && scroller.checkVisibility()) {
-        const top = first.getBoundingClientRect().top;
+      const first = heading(previous[0]!);
+      if (first && feed.checkVisibility()) {
+        const top = first.offsetTop;
+        const selection = untrack(readers.selection);
         queueMicrotask(() => {
-          if (first.isConnected) scroller.scrollTop += first.getBoundingClientRect().top - top;
+          if (feed && first.isConnected && readers.selection() === selection && query() === search)
+            feed.scrollTop += first.offsetTop - top;
         });
       }
     }
+    previousQuery = search;
     return next;
   }, []);
   const open = (event: FindingEvent) => readers.select(event.key);
+  const remember = () => {
+    if (!feed) return;
+    position.first = keys()[0] ?? "";
+    position.top = feed.scrollTop;
+  };
+  onMount(() => {
+    // The evidence renders Markdown in a child effect; restore after that content establishes the feed height.
+    queueMicrotask(() => {
+      if (!feed?.isConnected || reveal() || !position.first) return;
+      const previous = heading(position.first)?.parentElement;
+      if (previous) feed.scrollTop = previous.offsetTop + position.top;
+    });
+  });
   createEffect(
-    on(readers.selection, (selection) => {
-      if (!selection) return;
-      if (!keys().includes(selection.key)) setQuery("");
+    on(reveal, (request) => {
+      if (!request) return;
+      if (!keys().includes(request.key)) setQuery("");
       queueMicrotask(() => {
-        const target = feed?.querySelector<HTMLElement>(
-          `[data-revision="${CSS.escape(selection.key)}"]`,
-        );
-        if (!feed || !target?.checkVisibility()) return;
+        const target = heading(request.key);
+        if (!feed || !target?.checkVisibility() || reveal() !== request) return;
+        setReveal(null);
         target.focus({ preventScroll: true });
-        const offset = target.getBoundingClientRect().top - feed.getBoundingClientRect().top;
-        feed.scrollTop += offset;
+        feed.scrollTop = target.offsetTop;
+        remember();
       });
     }),
   );
@@ -105,7 +126,7 @@ function Feed(props: { readers: FindingReaders; session: ClientSession }): JSX.E
           </button>
         </Show>
       </div>
-      <div class="finding-feed" ref={feed}>
+      <div class="finding-feed" ref={feed} onScroll={remember}>
         <For each={keys()} fallback={<p>{query() ? "No matching findings" : "No findings yet"}</p>}>
           {(key) => {
             const event = createMemo(() => readers.byKey().get(key)!);
@@ -130,6 +151,9 @@ function Feed(props: { readers: FindingReaders; session: ClientSession }): JSX.E
                         (agentPaneModel(props.session)?.conversation(event().conversationId!)
                           ?.summary ?? event().conversationId)
                       : ""}
+                    <Show when={readers.latest().get(event().blockKey)?.key !== key}>
+                      <span>Historical revision</span>
+                    </Show>
                     <Show when={event().time}>
                       {(time) => (
                         <time dateTime={new Date(time()).toISOString()}>

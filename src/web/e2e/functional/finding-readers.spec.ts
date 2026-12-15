@@ -6,6 +6,8 @@ import { runCommand, showParked } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
+import { type HeadlessHost, restartAndReconnect } from "../harness/weavie-host";
+
 const revision = (ms: number, change?: string) =>
   JSON.stringify({
     id: "ready",
@@ -35,6 +37,20 @@ test("Quick peek and Finding activity keep their reading place through correctio
   const peek = page.getByRole("dialog", { name: "Quick peek" });
   const peekPoint = peek.getByRole("button", { name: /Timer stop/ });
   await expect(peekPoint).toHaveAttribute("aria-expanded", "false");
+  await expect(peek.getByRole("region", { name: "Finding evidence" })).toBeFocused();
+  await page.keyboard.press("PageDown");
+  await expect
+    .poll(() => peek.locator(".finding-reader-body").evaluate((node) => node.scrollTop))
+    .toBeGreaterThan(0);
+  const filterToggle = peek.getByRole("button", { name: "Filter Trace" });
+  await filterToggle.click();
+  const filter = peek.getByRole("dialog", { name: "Filter Trace" });
+  const option = filter.getByRole("button", { name: /capture-12/ });
+  await option.click();
+  await expect(option).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(filter).toBeHidden();
+  await expect(filterToggle).toBeFocused();
   await peekPoint.click();
   await peek.getByRole("button", { name: "Open in Activity" }).click();
   const activity = page.getByRole("region", { name: "Finding activity" });
@@ -71,6 +87,7 @@ test("Quick peek and Finding activity keep their reading place through correctio
   await expect(event(first)).toHaveAttribute("aria-expanded", "true");
   await expect.poll(sampleTop).toBeCloseTo(readingAt, 0);
   await readCorrection.click();
+  await expect(peek.getByRole("region", { name: "Finding evidence" })).toBeFocused();
   await expect(peek.getByText(last, { exact: true })).toBeVisible();
   await expect(peek.locator(".agent-table-cell")).toContainText("capture-24");
 
@@ -85,6 +102,8 @@ test("Quick peek and Finding activity keep their reading place through correctio
   await search.fill("Included setup.");
   await expect(activity.getByRole("article")).toHaveCount(1);
   await expect(event(middle)).toBeVisible();
+  await event(middle).click();
+  await expect(activity.getByText("Historical revision")).toBeVisible();
   await search.fill("no such finding");
   await expect(activity.getByText("No matching findings")).toBeVisible();
   await search.fill("");
@@ -130,13 +149,14 @@ test("restored findings without snapshots show only the evidence their journal r
   await expect(parked).toBeVisible();
 
   // Earlier journals retained the original title, correction notes and just the newest rich block.
-  const journal = new DatabaseSync(join(weavie.home, ".weavie", "acp-conversations.db"));
+  const database = join(weavie.home, ".weavie", "acp-conversations.db");
+  const journal = new DatabaseSync(database);
   try {
     journal.exec("BEGIN");
     const removed = journal
       .prepare(`
       UPDATE pane_events SET message = CASE json_extract(message,'$.ItemType')
-        WHEN 'findingUpdate' THEN json_remove(message,'$.FindingRevision','$.Summary')
+        WHEN 'findingUpdate' THEN json_remove(message,'$.FindingRevision','$.Summary','$.CompletedAtMs')
         ELSE json_remove(message,'$.FindingRevision') END
       WHERE json_extract(message,'$.BlockId') = 'ready' AND json_extract(message,'$.FindingRevision') IS NOT NULL
     `)
@@ -153,11 +173,13 @@ test("restored findings without snapshots show only the evidence their journal r
       `)
         .run().changes,
     ).toBe(1);
-    journal.exec("COMMIT");
+    journal.exec("PRAGMA user_version = 1; COMMIT");
   } finally {
     journal.close();
   }
 
+  await restartAndReconnect(page, weavie as HeadlessHost);
+  await showParked(page);
   await parked.click();
   await surface.getByRole("button", { name: /^Findings\b/ }).click();
   const activity = page.getByRole("region", { name: "Finding activity" });
@@ -175,6 +197,8 @@ test("restored findings without snapshots show only the evidence their journal r
     const event = events.nth(index);
     await event.getByRole("button").first().click();
     await expect(event).toContainText(retained);
+    await expect(event).toContainText("Historical revision");
+    if (index === 1) await expect(event.locator("time")).toHaveCount(0);
     await expect(event.getByRole("status")).toHaveText(
       "Evidence was not recorded for this revision.",
     );
@@ -183,9 +207,132 @@ test("restored findings without snapshots show only the evidence their journal r
 
   await events.first().getByRole("button").first().click();
   await expect(activity.locator(".agent-table-cell")).toHaveText("capture-24");
+  await submitAcpDraft(
+    surface,
+    `block-refused:first:pinFinding:${revision(27, "Refused correction.")}`,
+  );
+  const restored = new DatabaseSync(database, { readOnly: true });
+  try {
+    const retraction = restored.prepare(`
+      SELECT count(*) AS count FROM pane_events WHERE json_extract(message,'$.Type') = 'item-retracted'
+        AND json_extract(message,'$.BlockId') = 'ready' AND json_extract(message,'$.ItemType') = 'findingUpdate'
+    `);
+    await expect.poll(() => retraction.get()?.count).toBe(1);
+  } finally {
+    restored.close();
+  }
+  await expect(surface.getByRole("button", { name: "Run", exact: true })).toBeVisible();
+  await expect(events).toHaveCount(3);
+  await page.reload();
+  await surface.getByRole("button", { name: /^Findings\b/ }).click();
+  await events
+    .first()
+    .getByRole("button", { name: /Ready in 24 ms/ })
+    .click();
+  await expect(activity.locator(".agent-table-cell")).toHaveText("capture-24");
   await submitAcpDraft(surface, `block:claude:pinFinding:${revision(30, "Included export.")}`);
   await expect(activity.getByRole("button", { name: /Ready in 30 ms/ })).toBeAttached();
   await expect(activity.locator(".agent-table-cell")).toHaveText("capture-24");
+  await expect(events.nth(1).getByRole("button", { name: /Ready in 24 ms/ })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
   await activity.getByRole("button", { name: "Read correction" }).click();
   await expect(activity.locator(".agent-table-cell")).toHaveText("capture-30");
+});
+
+test("a filtered reading position survives a session switch and an explicit citation opens outside that filter", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "finding-search");
+  const detail = Array.from({ length: 70 }, (_, i) => `Recorded sample ${i}.`).join("\n\n");
+  for (const id of ["older", "newer"]) {
+    await submitAcpDraft(
+      surface,
+      `block:claude:pinFinding:${JSON.stringify({ id, title: `${id} headline`, detail })}`,
+    );
+    await expect(surface.locator(".agent-finding-title").last()).toHaveText(`${id} headline`);
+  }
+  await submitAcpDraft(surface, "Read `newer` here.");
+  const citation = surface.locator(".agent-entry-result .agent-finding-ref").last();
+  await surface.getByRole("button", { name: /^Findings\b/ }).click();
+  const activity = page.getByRole("region", { name: "Finding activity" });
+  const search = activity.getByRole("searchbox");
+  await search.fill("older");
+  await activity.getByRole("button", { name: /older headline/ }).click();
+  const sample = activity.getByText("Recorded sample 44.", { exact: true });
+  await sample.scrollIntoViewIfNeeded();
+  const offset = () => sample.evaluate((node) => node.getBoundingClientRect().top);
+  const top = await offset();
+  await createAcpSession(page, "other-reader");
+  await page.locator('.session-chip[title^="finding-search —"]').click();
+  await expect(search).toHaveValue("older");
+  await expect.poll(offset).toBeCloseTo(top, 0);
+  await expect(activity.getByRole("button", { name: /older headline/ })).not.toBeFocused();
+  await citation.click();
+  await page.getByRole("button", { name: "Open in Activity" }).click();
+  const heading = activity.getByRole("button", { name: /newer headline/ });
+  await expect(search).toHaveValue("");
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport({ ratio: 1 });
+});
+
+test("a narrow Quick peek keeps both ends of the conversation readable and ignores body scrolling", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "narrow-peek");
+  await submitAcpDraft(surface, `block:claude:pinFinding:${revision(12)}`);
+  await expect(surface.locator(".agent-finding-title")).toBeVisible();
+  await submitAcpDraft(
+    surface,
+    ["filler ".repeat(600), "See `ready`.", "filler ".repeat(600)].join("\n\n"),
+  );
+  const citation = surface.locator(".agent-entry-result .agent-finding-ref");
+  await expect(citation).toBeAttached();
+  await expect(surface.getByRole("button", { name: "Run", exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .locator(".mobile-surface-bar")
+    .getByRole("button", { name: "Agent", exact: true })
+    .click();
+  const peek = page.getByRole("dialog", { name: "Quick peek" });
+  await citation.click();
+  await expect(peek).toBeVisible();
+  for (const edge of ["start", "end"] as const) {
+    await citation.evaluate((el, block) => el.scrollIntoView({ block }), edge);
+    const gap = () =>
+      peek.evaluate((panel, side) => {
+        const anchor = document
+          .querySelector('.agent-finding-ref[aria-expanded="true"]')!
+          .getBoundingClientRect();
+        const bounds = panel.getBoundingClientRect();
+        return side === "start" ? bounds.top - anchor.bottom : anchor.top - bounds.bottom;
+      }, edge);
+    await expect.poll(gap).toBeGreaterThan(0);
+    await expect(peek).toBeInViewport({ ratio: 1 });
+    const reads = await peek.evaluate(async (panel) => {
+      const anchor = document.querySelector('.agent-finding-ref[aria-expanded="true"]')!;
+      let count = 0;
+      const refs = [panel, anchor].map((node) => {
+        const original = node.getBoundingClientRect;
+        node.getBoundingClientRect = () => {
+          count++;
+          return original.call(node);
+        };
+        return () => {
+          node.getBoundingClientRect = original;
+        };
+      });
+      const body = panel.querySelector(".finding-reader-body")!;
+      for (let n = 0; n < 4; n++) {
+        body.scrollTop += 25;
+        await new Promise(requestAnimationFrame);
+      }
+      for (const restore of refs) restore();
+      return count;
+    });
+    expect(reads).toBe(0);
+  }
+  await page.keyboard.press("Escape");
+  await expect(citation).toBeFocused();
 });

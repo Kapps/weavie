@@ -81,12 +81,17 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   closes, an open comment stays available to copy.
 - **Quick peek.** An exact finding ID in inline code or emphasis in a primary reply or walkthrough opens a
   reader anchored to the citation. The transcript keeps its place. Escape or Close returns focus to the citation.
+  When there is too little room beside the citation, the reader fits above or below it. Its evidence takes keyboard
+  focus on open and after Read correction. Escape closes an open table filter before it closes Quick peek.
   Authored links, code blocks and longer literal examples retain their Markdown meaning. Points start as headings.
 - **Finding activity.** The Findings button opens a session-owned editor tab with a searchable, newest-first
   history. Open in Activity selects the cited finding. Each correction has a change note, its recorded headline
   and the previous headline when available. Points start expanded. Each reader keeps its own point selections.
-  New arrivals appear as unread and leave the selected revision in place. Read correction opens the newer evidence.
-- **View in conversation** explicitly reveals the original card and opens its folded workflow stage.
+  New arrivals appear as unread and leave the selected revision in place. Superseded revisions carry a historical
+  label even when the newer event is outside the search. Returning to the tab restores its search and reading
+  position. An explicit jump to a revision outside the search clears the filter and focuses that revision.
+  Read correction opens the newer evidence.
+- **View in conversation** opens the original card’s folded workflow stage or side tab and gives the card keyboard focus.
 
 
 A pin is never drawn as a tool call. Why the card looks this way, and what was measured on the way, is in
@@ -171,7 +176,8 @@ sequenceDiagram
 - **Revisions.** The host commits each accepted pin's rich block, revision key and transcript event in one transaction.
   The session's `findingRevision` request reads the recorded body on demand. The feed reads the pin events before
   transcript grouping, including multiple corrections in one exchange. Older events can carry a headline or a
-  change note with no historical body. The reader labels missing evidence.
+  change note with no historical body. Upgrading a journal captures the retained block and its title against the last
+  recorded pin for that finding. The reader labels missing evidence.
 - **Web.** `AgentPaneBlocks` folds an exchange's `finding` rows and its `findingUpdate` rows for earlier exchanges' findings
   into one `findings` entry at the first one's place, so the virtualized transcript sees one ordinary row per exchange.
   `AgentFindingsCard` draws the shown finding from its block's latest state through `AgentFindingBody` and

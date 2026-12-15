@@ -1755,7 +1755,9 @@ export default function App(): JSX.Element {
         const id = (args as { id?: string } | undefined)?.id;
         const key = id
           ? readers.latest().get(model.findings().get(id)?.block?.key ?? "")?.key
-          : (readers.selection()?.key ?? readers.events().at(-1)?.key);
+          : readers.selection()
+            ? undefined
+            : readers.events().at(-1)?.key;
         if (id && !key) return false;
         readers.closePeek();
         editor.openAgentTab(session, "findings", "weavie:finding-activity", "navigation");

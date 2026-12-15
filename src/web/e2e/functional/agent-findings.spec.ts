@@ -498,6 +498,8 @@ test("citations open Quick peek beside the reply and only View in conversation r
   await expect(peek).toBeHidden();
   await expect(card).toBeInViewport();
 
+  await expect(card).toBeFocused();
+
   // Shown once: the reader can leave it again.
   await surface.locator(".agent-transcript").hover();
   await page.mouse.wheel(0, 100_000);
@@ -530,6 +532,7 @@ test("citations open Quick peek beside the reply and only View in conversation r
     "The preview takes another path.",
   );
   await expect(sideCard.locator(".agent-finding-detail")).toBeInViewport();
+  await expect(sideCard).toBeFocused();
 });
 
 const startup = [

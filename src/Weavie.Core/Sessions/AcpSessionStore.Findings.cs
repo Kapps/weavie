@@ -17,6 +17,31 @@ public sealed partial class AcpSessionStore {
 				: throw new KeyNotFoundException("This finding revision is no longer stored.");
 		});
 
+	// Earlier journals kept one body per finding. Attach it to the last actual pin, before a new repin can replace it.
+	private static void CaptureRetainedFindings(SqliteCommand command) {
+		command.CommandText = """
+			CREATE TEMP TABLE retained_pins AS
+			WITH legacy AS MATERIALIZED (
+				SELECT owner, conversation, id FROM blocks WHERE json_type(state,'$.finding') = 'object'
+					AND json_extract(state,'$.findingRevision') IS NULL AND coalesce(json_extract(state,'$.evidenceUnavailable'),0) = 0
+			)
+			SELECT b.owner, b.conversation, b.id, max(e.sequence) AS sequence, lower(hex(randomblob(16))) AS revision
+			FROM (SELECT DISTINCT owner FROM legacy) o CROSS JOIN pane_events e ON e.owner = o.owner
+			CROSS JOIN legacy b ON b.owner = e.owner AND b.id = json_extract(e.message,'$.BlockId')
+				AND b.conversation = coalesce(json_extract(e.message,'$.ConversationId'),'')
+			WHERE json_extract(e.message,'$.Type') = 'item-completed' AND json_extract(e.message,'$.ItemType') IN ('block','findingUpdate')
+			GROUP BY b.owner, b.conversation, b.id;
+			UPDATE blocks AS b SET state = json_set(b.state,'$.findingRevision',p.revision)
+			FROM retained_pins p WHERE (b.owner,b.conversation,b.id) = (p.owner,p.conversation,p.id);
+			INSERT INTO finding_revisions
+			SELECT p.owner,p.conversation,p.id,p.revision,b.state FROM retained_pins p JOIN blocks b USING(owner,conversation,id);
+			UPDATE pane_events AS e SET message = json_set(e.message,'$.FindingRevision',p.revision,'$.Summary',json_extract(b.state,'$.title'))
+			FROM retained_pins p JOIN blocks b USING(owner,conversation,id) WHERE e.sequence = p.sequence;
+			DROP TABLE retained_pins;
+			""";
+		command.ExecuteNonQuery();
+	}
+
 	// Replace keeps the last surviving pin as the inline card, even when the cut drops only a correction.
 	private static void RestoreFindingRevisions(SqliteCommand command, AgentPaneLedger ledger) {
 		var events = Enumerable.Range(0, ledger.Count).Select(index => ledger.EntryAt(index).Message)

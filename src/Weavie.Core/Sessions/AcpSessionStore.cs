@@ -206,18 +206,21 @@ public sealed partial class AcpSessionStore(string path) {
 		}
 	}
 
-	// Version 1 drops the turn sender that turn origins replaced; a store already at it is not scanned again.
+	// Each migration runs once, in the same transaction as its version stamp.
 	private static void Migrate(SqliteConnection connection) {
 		using var version = connection.CreateCommand();
 		version.CommandText = "PRAGMA user_version";
-		if ((long)version.ExecuteScalar()! >= 1) return;
+		long current = (long)version.ExecuteScalar()!;
+		if (current >= 2) return;
 		using var transaction = connection.BeginTransaction();
 		using var migrate = connection.CreateCommand();
 		migrate.Transaction = transaction;
-		migrate.CommandText = """
-			UPDATE pane_events SET message = json_remove(message, '$.Sender') WHERE message LIKE '%"Sender":%';
-			PRAGMA user_version = 1;
-			""";
+		if (current < 1) {
+			migrate.CommandText = """UPDATE pane_events SET message = json_remove(message, '$.Sender') WHERE message LIKE '%"Sender":%';""";
+			migrate.ExecuteNonQuery();
+		}
+		CaptureRetainedFindings(migrate);
+		migrate.CommandText = "PRAGMA user_version = 2";
 		migrate.ExecuteNonQuery();
 		transaction.Commit();
 	}

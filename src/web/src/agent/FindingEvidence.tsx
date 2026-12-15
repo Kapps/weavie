@@ -27,19 +27,24 @@ export function FindingEvidence(props: {
         setBlock(undefined);
         // Once opened, this reader owns the body it loaded even if the canonical block changes underneath it.
         let loaded = false;
+        const show = (value: AgentBlock | null) => {
+          if (value && props.surface === "activity")
+            props.readers.rememberActivityBody(event.key, value);
+          setBlock(value);
+        };
         createEffect(() => {
           if (loaded) return;
           const body = props.readers.savedBody(event);
           if (body !== undefined) {
             loaded = true;
-            setBlock(body);
+            show(body);
             return;
           }
           if (!event.revision) return;
           loaded = true;
           void props.readers.revision(event).then(
             (value) => {
-              if (active) setBlock(value);
+              if (active) show(value);
             },
             (failure: Error) => {
               if (active) setError(failure.message);

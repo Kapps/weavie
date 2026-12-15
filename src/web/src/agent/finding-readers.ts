@@ -23,6 +23,10 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
   const [events, setEvents] = createSignal<readonly FindingEvent[]>([]);
   const [peek, setPeek] = createSignal<{ key: string; anchor: HTMLElement } | null>(null);
   const [selection, setSelection] = createSignal<{ key: string } | null>(null);
+  const [query, setQuery] = createSignal("");
+  const [reveal, setReveal] = createSignal<{ key: string } | null>(null);
+  const activity = { query, setQuery, reveal, setReveal, position: { first: "", top: 0 } };
+  let activityBody: { key: string; block: AgentBlock } | undefined;
   const [unread, setUnread] = createSignal<ReadonlySet<string>>(new Set());
   const byKey = createMemo(() => new Map(events().map((event) => [event.key, event])));
   const latest = createMemo(() => new Map(events().map((event) => [event.blockKey, event])));
@@ -38,6 +42,7 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
     });
   const closePeek = () => setPeek(null);
   return {
+    activity,
     contextRow,
     setContextRow,
     events,
@@ -88,7 +93,11 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
         );
         const open = peek();
         if (open && !byKey().has(open.key)) closePeek();
-        if (selection() && !byKey().has(selection()!.key)) setSelection(null);
+        if (selection() && !byKey().has(selection()!.key)) {
+          setSelection(null);
+          setReveal(null);
+          activityBody = undefined;
+        }
       });
     },
     showPeek(key: string, anchor: HTMLElement) {
@@ -101,6 +110,7 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
       batch(() => {
         read(key);
         setSelection({ key });
+        setReveal({ key });
       });
     },
     title(event: FindingEvent) {
@@ -112,7 +122,11 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
         event.id
       );
     },
+    rememberActivityBody(key: string, block: AgentBlock) {
+      if (selection()?.key === key) activityBody = { key, block };
+    },
     savedBody(event: FindingEvent): AgentBlock | null | undefined {
+      if (activityBody?.key === event.key) return activityBody.block;
       const current = agentBlock(session, event.blockKey)?.block;
       if (event.revision) return current?.findingRevision === event.revision ? current : undefined;
       if (

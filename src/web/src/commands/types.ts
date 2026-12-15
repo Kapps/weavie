@@ -127,6 +127,8 @@ export const CommandIds = {
   playAgentResults: "weavie.agent.playResults",
   notePlayWithoutPlainLanguage: "weavie.agent.notePlayWithoutPlainLanguage",
   enablePlainLanguageFindings: "weavie.agent.enablePlainLanguageFindings",
+  openFindingActivity: "weavie.agent.findingActivity",
+  peekAgentFinding: "weavie.agent.peekFinding",
   showAgentFinding: "weavie.agent.showFinding",
   revealWorkflowStage: "weavie.workflow.revealStage",
   toggleAgentToolOutput: "weavie.agent.toggleToolOutput",

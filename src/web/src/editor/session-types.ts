@@ -22,6 +22,7 @@ export interface EditorSessionEntry {
     | "block"
     | "walkthrough"
     | "task"
+    | "findings"
     | "script";
   viewState: EditorViewState | null;
   // Preview tab: reused by the next preview open (single-click / go-to-def), shown italic; promoted to a

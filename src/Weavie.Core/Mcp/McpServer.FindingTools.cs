@@ -15,7 +15,7 @@ public sealed partial class McpServer {
 
 	private static string FindingTool(bool say) {
 		var properties = new JsonObject {
-			["id"] = Described(Text(), AgentBlockRules.IdRule + "."),
+			["id"] = Described(Text(), AgentBlockRules.IdRule + ". Its exact spelling in backticks cites this finding across corrections."),
 			["title"] = Described(Text(), "One sentence that states the finding. Always visible."),
 		};
 		if (say) {
@@ -51,7 +51,7 @@ public sealed partial class McpServer {
 				+ "which the user steps through and opens at each line; 'chart' and 'table' are data; 'detail' is free text. Weavie draws them in that order. "
 				+ "Pinning the same id again replaces that finding, which is how you correct one that turned out wrong or add what you learned since. "
 				+ "The user sees your 'change' sentence where you pinned again, and the finding is marked as updated. "
-				+ "A pinned finding sits above your reply in the conversation, so don't repeat its content in your reply.",
+				+ "A pinned finding sits above your reply in the conversation, so don't repeat its content in your reply. " + AgentPromptPreferences.FindingCitation,
 			say ? Object(properties, "id", "title", "say") : Object(properties, "id", "title")).ToJsonString();
 	}
 
@@ -82,6 +82,6 @@ public sealed partial class McpServer {
 		StageBlock(args, call, PinFindingTool, AgentBlockJson.Default.AgentFindingRequest, request => {
 			var current = call.Blocks.Find(request.Id);
 			return (AgentBlockRules.Pin(request, current, _walkthroughs.Begin(), call.ListedSay),
-				$"Finding '{request.Id}' is {(current is null ? "pinned" : "replaced, and the user is shown what changed")}. The user has it in front of them now, so don't restate what it says in your reply.");
+				$"Finding '{request.Id}' is {(current is null ? "pinned" : "replaced, and the user is shown what changed")}. To cite it in a reply, write `{request.Id}` including the backticks.");
 		});
 }

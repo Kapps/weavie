@@ -169,6 +169,12 @@ public static partial class CoreCommands {
 	/// <summary>Opens one background item of the focused agent in its own editor tab.</summary>
 	public const string OpenBackgroundItem = "weavie.agent.openBackgroundItem";
 
+	/// <summary>Opens the session's findings in an editor tab.</summary>
+	public const string OpenFindingActivity = "weavie.agent.findingActivity";
+
+	/// <summary>Reads the focused citation beside its result.</summary>
+	public const string PeekAgentFinding = "weavie.agent.peekFinding";
+
 	/// <summary>Shows a pinned finding's card in the agent pane, opened.</summary>
 	public const string ShowAgentFinding = "weavie.agent.showFinding";
 
@@ -1336,13 +1342,30 @@ public static partial class CoreCommands {
 		});
 
 		registry.Register(new CommandDefinition {
+			Id = OpenFindingActivity,
+			Title = "Open Finding Activity",
+			Description = "Browse this session's findings and their revisions in an editor tab.",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			When = "agentFindingsAvailable",
+			ArgsSchemaJson = """{"id":{"type":"string","description":"Finding to read, or omit to browse"}}""",
+		});
+		registry.Register(new CommandDefinition {
+			Id = PeekAgentFinding,
+			Title = "Quick Peek at Finding",
+			Description = "Read the focused finding citation beside the result.",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			When = "agentFindingsAvailable",
+		});
+		registry.Register(new CommandDefinition {
 			Id = ShowAgentFinding,
 			Title = "Show Finding",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
 			Description = "Show a finding the agent pinned in the agent pane, opened to its evidence.",
 			ShowInPalette = false,
-			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"The finding's id\"}}",
+			ArgsSchemaJson = """{"id":{"type":"string","description":"The finding's id"},"conversationId":{"type":"string","description":"Owning side conversation, when applicable"}}""",
 		});
 
 		// Steps within the current card; bare arrows step only while a findings card has focus.

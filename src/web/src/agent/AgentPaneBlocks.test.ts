@@ -8,6 +8,7 @@ import type { AgentPaneUpdate, ClientSession } from "../bridge";
 import { AgentPaneAccumulator } from "./AgentPaneAccumulator";
 import { estimateEntrySize } from "./AgentPaneEstimate";
 import { type AgentPaneModel, createAgentPaneModel } from "./AgentPaneModel";
+import { createTestAgentPaneModel } from "./AgentPaneTestModel";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import type { ProgressDisplay } from "./AgentUpdatePresentation";
 import { chartHeight } from "./agent-block-layout";
@@ -320,6 +321,18 @@ describe("findings", () => {
     model.transcript().entries.filter((entry) => entry.kind === "findings");
   const members = (entry: AgentTranscriptEntry) =>
     entry.findingRows!.map((member) => (member.findingUpdate ?? member.block)!.id);
+
+  it("distinguishes loading an older block from missing evidence after history is complete", () => {
+    createRoot((dispose) => {
+      const model = createTestAgentPaneModel({} as ClientSession);
+      model.replace([pin("old")]);
+      const event = model.readers.events()[0]!;
+      expect(model.readers.savedBody(event)).toBeUndefined();
+      model.setHistoryComplete(true);
+      expect(model.readers.savedBody(event)).toBeNull();
+      dispose();
+    });
+  });
 
   it("shows a turn's findings as one card at the place of its first", () => {
     const tool = row({ type: "item-started", itemId: "tool:run", itemType: "tool" });

@@ -367,7 +367,7 @@ stages:
 test.describe("a stage out of view", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
-  test("a finding link opens its folded group and stage and scrolls to the selected finding", async ({
+  test("a finding citation can be read while its stage stays folded, then revealed in its group", async ({
     page,
     weavie,
   }) => {
@@ -410,6 +410,10 @@ stages:
 
     await submitAcpDraft(surface, `say:${paragraphs}\n\nSee \`touch-end-jump\`.`);
     await surface.locator(".agent-finding-ref", { hasText: "touch-end-jump" }).click();
+    const peek = page.getByRole("dialog", { name: "Quick peek" });
+    await expect(peek).toContainText("Touch jumps at release.");
+    await expect(group).toHaveAttribute("data-rail-state", "folded");
+    await peek.getByRole("button", { name: "View in conversation" }).click();
     await expect(title).toHaveText("Touch jumps at release.");
     await expect(title).toBeInViewport();
   });

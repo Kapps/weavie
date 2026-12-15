@@ -16,6 +16,12 @@ public sealed record AgentBlock {
 	/// <summary>When an update last changed the block, as Unix milliseconds; null until the first update.</summary>
 	public long? UpdatedAtMs { get; init; }
 
+	/// <summary>The pin event that supplied this finding's evidence; absent on older blocks.</summary>
+	public string? FindingRevision { get; init; }
+
+	/// <summary>Whether the retained finding predates snapshots and its later canonical body was discarded.</summary>
+	public bool? EvidenceUnavailable { get; init; }
+
 	/// <summary>The chart, when the block is one.</summary>
 	public AgentChart? Chart { get; init; }
 

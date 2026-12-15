@@ -151,12 +151,12 @@ public sealed partial class AcpAgentSession : IStructuredAgentConversations {
 		: NestedPort(owner, owner._runtime, side.ConversationId, side.AnchorTurnNumber) {
 		private bool _kept = true;
 
-		protected override void Store(AcpConversationState state, IReadOnlyList<AgentPaneMessage> messages) {
+		protected override void Store(AcpConversationState state, IReadOnlyList<AgentPaneMessage> messages, AcpBlockWrite? block) {
 			if (!_kept || state.Owner is null) {
-				Owner._sessions.Append(Owner._definition.Id, Owner._context.Workspace, messages);
+				Owner._sessions.Commit(Owner._definition.Id, Owner._context.Workspace, null, messages, block);
 				return;
 			}
-			Owner._sessions.Save(Owner._definition.Id, Owner._context.Workspace, state, messages);
+			Owner._sessions.Commit(Owner._definition.Id, Owner._context.Workspace, state, messages, block);
 			Owner._sideConversations[state.ConversationId] = state;
 		}
 

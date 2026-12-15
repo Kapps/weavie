@@ -221,6 +221,7 @@ export interface AgentPaneUpdate {
   planPath?: string | null;
   /** The block a block row shows; its data arrives separately as an `AgentBlockRecord`. */
   blockId?: string | null;
+  findingRevision?: string | null;
   /** Where a prompt or side conversation was asked from. */
   anchor?: AgentAnchor | null;
   reviewConceptId?: string | null;
@@ -275,6 +276,8 @@ export interface AgentTable {
 
 /** A chart, table, finding or walkthrough an agent shows in its pane; only its latest state exists. */
 export interface AgentBlock {
+  findingRevision?: string | null;
+  evidenceUnavailable?: boolean | null;
   id: string;
   title: string;
   updatedAtMs?: number | null;

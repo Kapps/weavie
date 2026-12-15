@@ -10,12 +10,19 @@ import { findingOpenPoints } from "./block-store";
  * place and its own points. Agent text is only ever text.
  */
 export function AgentFindingPoints(props: {
+  surface?: "activity" | "peek" | undefined;
   points: readonly AgentFindingPoint[];
   /** One pin of one finding row, so a correction starts with its rows closed. */
   pinKey: string;
   session: ClientSession;
 }): JSX.Element {
-  const state = createMemo(() => findingOpenPoints(props.session, props.pinKey));
+  const state = createMemo(() =>
+    findingOpenPoints(
+      props.session,
+      props.pinKey,
+      props.surface === "activity" ? props.points.map((_, index) => index) : [],
+    ),
+  );
   const open = () => state()[0]();
   const row = useContext(AgentRowContext);
   // Closing another point above it moves the clicked head inside the card, so the head is what stays still.
@@ -26,7 +33,7 @@ export function AgentFindingPoints(props: {
       write(
         points.includes(index)
           ? points.filter((point) => point !== index)
-          : agentDisplay().findingCollapseOtherPoints
+          : !props.surface && agentDisplay().findingCollapseOtherPoints
             ? [index]
             : [...points, index],
       );
@@ -41,6 +48,7 @@ export function AgentFindingPoints(props: {
       <For each={props.points}>
         {(point, index) => (
           <Point
+            preview={!props.surface}
             point={point}
             open={open().includes(index())}
             onToggle={(head) => toggle(index(), head)}
@@ -55,6 +63,7 @@ export function AgentFindingPoints(props: {
 function Point(props: {
   point: AgentFindingPoint;
   open: boolean;
+  preview: boolean;
   onToggle: (head: HTMLElement) => void;
   session: ClientSession;
 }): JSX.Element {
@@ -69,7 +78,7 @@ function Point(props: {
       >
         <span class="ui-row-text">
           <PointHead point={props.point} />
-          <Show when={!props.open && agentDisplay().findingPreviewLines > 0}>
+          <Show when={!props.open && props.preview && agentDisplay().findingPreviewLines > 0}>
             <span class="agent-finding-point-preview">{props.point.text}</span>
           </Show>
         </span>

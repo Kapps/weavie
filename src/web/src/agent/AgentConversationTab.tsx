@@ -1,11 +1,13 @@
-import { type JSX, Show } from "solid-js";
+import { createEffect, type JSX, Show } from "solid-js";
 import type { ClientSession } from "../bridge";
+import { cardTabPath } from "../editor/tab-entry";
 import { AgentAsideReply } from "./AgentAsideReply";
 import { AgentCardTabFrame } from "./AgentCardTabFrame";
 import { NestedTranscript } from "./AgentNestedCard";
 import type { AgentSubagentInfo, AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { liveNow } from "./live-clock";
 import { createNestedExpansion } from "./nested-expansion";
+import { agentPaneModel } from "./pane-store";
 import { SubagentStatus } from "./SubagentStatus";
 
 /** A subagent's or BTW's whole transcript as an editor tab, rendered like the agent pane; a BTW keeps its reply box. */
@@ -16,6 +18,25 @@ export default function AgentConversationTab(props: {
   bind(element: HTMLElement): () => void;
 }): JSX.Element {
   const expansion = createNestedExpansion(props.session);
+  let pane: HTMLElement | undefined;
+  createEffect(() => {
+    const readers = agentPaneModel(props.session)?.readers;
+    const target = readers?.contextRow();
+    if (
+      !target ||
+      props.path !== cardTabPath({ kind: "aside", conversationId: target.conversationId })
+    )
+      return;
+    queueMicrotask(() => {
+      const row = pane?.querySelector<HTMLElement>(
+        `[data-agent-entry="${CSS.escape(target.card)}"]`,
+      );
+      if (!row?.checkVisibility()) return;
+      row.scrollIntoView({ block: "start" });
+      row.querySelector<HTMLElement>(".agent-card-toggle")?.focus({ preventScroll: true });
+      readers?.setContextRow(null);
+    });
+  });
   return (
     <AgentCardTabFrame
       session={props.session}
@@ -23,7 +44,10 @@ export default function AgentConversationTab(props: {
       path={props.path}
       noun="conversation"
       class=""
-      bind={props.bind}
+      bind={(node) => {
+        pane = node;
+        return props.bind(node);
+      }}
     >
       {(card) => (
         <>

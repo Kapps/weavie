@@ -4,17 +4,35 @@ import { AgentBlockContent } from "./AgentBlockContent";
 import { AgentCallPath } from "./AgentCallPath";
 import { AgentFindingPoints } from "./AgentFindingPoints";
 import { AgentMarkdown } from "./AgentMarkdown";
-import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
+import { asideReplyBlocked } from "./AgentPaneSideConversations";
 import { chartHeight } from "./agent-block-layout";
-import type { ConversationSelections } from "./composer-store";
+import { type ConversationSelections, conversationSelections } from "./composer-store";
 import { FindingMentions } from "./finding-mentions";
+import { agentPaneModel } from "./pane-store";
+
+export function findingSelections(
+  session: ClientSession,
+  conversationId: string | null | undefined,
+): ConversationSelections {
+  return conversationSelections(
+    session,
+    conversationId
+      ? {
+          id: conversationId,
+          unavailable: () =>
+            asideReplyBlocked(agentPaneModel(session)?.conversation(conversationId)),
+        }
+      : undefined,
+  );
+}
 
 /**
  * What one finding of a card reads as, each part only when it has one: a correction's change over its title, the
  * plain spoken text, the points, the call path, chart and table Weavie draws, and the agent's markdown.
  */
 export function AgentFindingBody(props: {
-  row: AgentTranscriptEntry;
+  change?: string | null;
+  surface?: "activity" | "peek";
   block: AgentBlock;
   /** One pin of this row, so a correction's rows, path and table start from their own state. */
   pin: string;
@@ -36,13 +54,18 @@ export function AgentFindingBody(props: {
   return (
     <FindingMentions.Provider value={false}>
       <div class="agent-finding-detail">
-        <Show when={props.row.findingUpdate}>
-          <p class="agent-finding-change">{props.row.text}</p>
+        <Show when={props.change}>
+          <p class="agent-finding-change">{props.change}</p>
         </Show>
         <Show when={finding()?.say}>{(say) => <p class="agent-finding-say">{say()}</p>}</Show>
         <Show when={finding()?.points?.length ? finding()!.points : undefined}>
           {(points) => (
-            <AgentFindingPoints points={points()} pinKey={props.pin} session={props.session} />
+            <AgentFindingPoints
+              surface={props.surface}
+              points={points()}
+              pinKey={props.pin}
+              session={props.session}
+            />
           )}
         </Show>
         <Show when={finding()?.path} keyed>

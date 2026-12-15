@@ -181,7 +181,7 @@ export interface EditorController {
    */
   openAgentTab(
     session: ClientSession,
-    kind: AgentCardKind | "task" | "script",
+    kind: AgentCardKind | "task" | "script" | "findings",
     path: string,
     intent: "navigation" | "background",
   ): void;

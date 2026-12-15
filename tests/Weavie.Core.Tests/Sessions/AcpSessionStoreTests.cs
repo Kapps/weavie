@@ -10,12 +10,50 @@ public sealed class AcpSessionStoreTests : IDisposable {
 	private string Database => Path.Combine(_directory, "conversations.db");
 
 	[Fact]
+	public void RewindRetainsOnlySurvivingFindingBodiesAndAllowsANewCorrection() {
+		var store = new AcpSessionStore(Database);
+		var first = Message("item-completed", "") with { ItemId = "pin", ItemType = "block", Category = "finding", BlockId = "a", Summary = "First", FindingRevision = "r1" };
+		var second = first with { ItemId = "correction", ItemType = "findingUpdate", Summary = "Second", FindingRevision = "r2", Text = "Changed" };
+		void Write(AgentPaneMessage row) =>
+			store.Commit("provider", "/workspace", null, [row], new(new("provider", null, new AgentBlock { Id = "a", Title = row.Summary!, Finding = new() { Detail = row.Summary } }), new Dictionary<string, string>()));
+		Write(first);
+		Write(second);
+		store = new AcpSessionStore(Database);
+		Assert.Equal("First", store.ReadFindingRevision("provider", "/workspace", null, "a", "r1").Finding!.Detail);
+		Assert.Equal("Second", store.ReadFindingRevision("provider", "/workspace", null, "a", "r2").Finding!.Detail);
+		Assert.Throws<KeyNotFoundException>(() => store.ReadFindingRevision("provider", "/other", null, "a", "r2"));
+		Assert.Throws<KeyNotFoundException>(() => store.ReadFindingRevision("provider", "/workspace", "side", "a", "r2"));
+
+		store.Replace("provider", "/workspace", [], [first]);
+		Assert.Equal("First", Assert.Single(store.ReadBlocks("provider", "/workspace", [first])).Block.Title);
+		Assert.Throws<KeyNotFoundException>(() => store.ReadFindingRevision("provider", "/workspace", null, "a", "r2"));
+		Write(second with { FindingRevision = "r3", Summary = "Third" });
+		Assert.Equal("Third", store.ReadFindingRevision("provider", "/workspace", null, "a", "r3").Finding!.Detail);
+		store.ClearWorkspace("/workspace");
+		Assert.Throws<KeyNotFoundException>(() => store.ReadFindingRevision("provider", "/workspace", null, "a", "r3"));
+	}
+
+	[Fact]
+	public void RewindBeforeALegacyCorrectionKeepsOnlyTheRecordedTitle() {
+		var store = new AcpSessionStore(Database);
+		var pin = Message("item-completed", "") with { ItemId = "pin", BlockId = "a", ItemType = "block", Category = "finding", Summary = "First" };
+		var change = pin with { ItemId = "again", ItemType = "findingUpdate", Summary = null, Text = "New evidence" };
+		store.Commit("provider", "/workspace", null, [pin, change], new(new("provider", null, new AgentBlock { Id = "a", Title = "Later", Finding = new() { Detail = "Later body" } }), new Dictionary<string, string>()));
+		store.Replace("provider", "/workspace", [], [pin]);
+		var block = Assert.Single(store.ReadBlocks("provider", "/workspace", [pin])).Block;
+		Assert.Equal("First", block.Title);
+		Assert.True(block.EvidenceUnavailable);
+		Assert.Null(block.Finding!.Detail);
+	}
+
+	[Fact]
 	public void BlocksLiveWhileTheirRowsDo() {
 		var store = new AcpSessionStore(Database);
 		var row = Message("item-completed", "") with { Text = null, TurnId = "1", ItemId = "tool:1", ItemType = "block", BlockId = "a" };
 		var side = row with { ConversationId = "btw-1" };
 		foreach (var (conversation, id) in new[] { ((string?)null, "a"), ("btw-1", "a"), (null, "gone") }) {
-			store.SaveBlock("/workspace", new AgentBlockState("provider", conversation, new AgentBlock { Id = id, Title = id }), new Dictionary<string, string>());
+			var block = new AgentBlockState("provider", conversation, new AgentBlock { Id = id, Title = id });
+			store.Commit("provider", "/workspace", null, [row with { ConversationId = conversation, BlockId = id }], new(block, new Dictionary<string, string>()));
 		}
 
 		var kept = store.ReadBlocks("provider", "/workspace", [row, side]);
@@ -42,22 +80,24 @@ public sealed class AcpSessionStoreTests : IDisposable {
 				Stops = [new AgentWalkthroughStop { Id = "s", Name = "s", Title = "s", Lead = "l", Code = [new AgentWalkthroughCode { Path = "a.cs", From = 1, To = 1, Source = source }] }],
 			},
 		});
+		void Save(AgentBlockState block, IReadOnlyDictionary<string, string> sources) =>
+			store.Commit("provider", "/workspace", null, [row], new(block, sources));
 		string Read(string hash) => store.ReadBlockSource("provider", "/workspace", null, "w", hash);
 
-		store.SaveBlock("/workspace", Walkthrough("h1", null, "h1"), new Dictionary<string, string> { ["h1"] = "one", ["stray"] = "x" });
+		Save(Walkthrough("h1", null, "h1"), new Dictionary<string, string> { ["h1"] = "one", ["stray"] = "x" });
 		Assert.Equal("one", Read("h1"));
 		Assert.Throws<KeyNotFoundException>(() => Read("stray"));
-		store.SaveBlock("/workspace", Walkthrough("h1", "h2", "h2"), new Dictionary<string, string> { ["h2"] = "two" });
+		Save(Walkthrough("h1", "h2", "h2"), new Dictionary<string, string> { ["h2"] = "two" });
 		Assert.Equal(("one", "two"), (Read("h1"), Read("h2")));
-		store.SaveBlock("/workspace", Walkthrough("h2", "h2", "h2"), new Dictionary<string, string>());
+		Save(Walkthrough("h2", "h2", "h2"), new Dictionary<string, string>());
 		Assert.Throws<KeyNotFoundException>(() => Read("h1"));
 
 		store.Replace("provider", "/workspace", [], []);
 		Assert.Throws<KeyNotFoundException>(() => Read("h2"));
-		store.SaveBlock("/workspace", Walkthrough("h1", null, "h1"), new Dictionary<string, string> { ["h1"] = "one" });
-		store.DeleteBlock("provider", "/workspace", null, "w");
+		Save(Walkthrough("h1", null, "h1"), new Dictionary<string, string> { ["h1"] = "one" });
+		store.Commit("provider", "/workspace", null, [row with { Type = "item-retracted" }], null);
 		Assert.Throws<KeyNotFoundException>(() => Read("h1"));
-		store.SaveBlock("/workspace", Walkthrough("h1", null, "h1"), new Dictionary<string, string> { ["h1"] = "one" });
+		Save(Walkthrough("h1", null, "h1"), new Dictionary<string, string> { ["h1"] = "one" });
 		store.ClearWorkspace("/workspace");
 		Assert.Throws<KeyNotFoundException>(() => Read("h1"));
 		Assert.Empty(store.ReadBlocks("provider", "/workspace", [row]));

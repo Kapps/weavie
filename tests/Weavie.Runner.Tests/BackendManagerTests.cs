@@ -389,16 +389,42 @@ public sealed class BackendManagerTests {
 	}
 
 	[Fact]
-	public void HealthMonitorState_TracksConsecutiveUnhealthyProbesUntilOneAnswersOk() {
+	public void HealthMonitorState_ReplacesAfterTwoMissesInARowUntilOneAnswersOk() {
+		using var supervisor = Supervisor();
+		supervisor.Start();
+		var backend = Backend();
+		backend.Supervisor = supervisor;
 		var state = new WorkerHealthMonitorState();
+		state.Observe(backend, supervisor, DateTimeOffset.UnixEpoch);
 
-		Assert.Equal(1, state.ObserveUnhealthy());
-		Assert.Equal(2, state.ObserveUnhealthy());
-
-		state.ClearUnhealthyStreak();
-
-		Assert.Equal(1, state.ObserveUnhealthy());
+		Assert.Equal(HealthVerdict.Wait, Judge(state, WorkerHealthState.Unhealthy));
+		Assert.Equal(HealthVerdict.Replace, Judge(state, WorkerHealthState.Unreachable));
+		Assert.Equal(HealthVerdict.Healthy, Judge(state, WorkerHealthState.Healthy));
+		Assert.Equal(HealthVerdict.Wait, Judge(state, WorkerHealthState.Unreachable));
 	}
+
+	[Fact]
+	public void HealthMonitorState_WaitsForADrainedGenerationThatClosedItsListener() {
+		using var supervisor = Supervisor();
+		supervisor.Start();
+		var backend = Backend();
+		backend.Supervisor = supervisor;
+		var state = new WorkerHealthMonitorState();
+		state.Observe(backend, supervisor, DateTimeOffset.UnixEpoch);
+		var unreachable = new WorkerHealth(WorkerHealthState.Unreachable, "connection refused");
+		var closed = DateTimeOffset.UnixEpoch.AddMinutes(1);
+
+		Assert.Equal(HealthVerdict.Closing, state.Judge(unreachable, supervisor.Generation, closed));
+		Assert.Equal(HealthVerdict.Closing, state.Judge(unreachable, supervisor.Generation, closed.AddMinutes(1)));
+		Assert.Equal(HealthVerdict.Closing, state.Judge(unreachable, supervisor.Generation, closed.AddMinutes(2)));
+		Assert.Equal(closed, state.ClosingSince);
+		Assert.Equal(HealthVerdict.Wait, state.Judge(
+			new WorkerHealth(WorkerHealthState.Unhealthy, "timed out"), supervisor.Generation, closed));
+		Assert.Equal(HealthVerdict.Replace, state.Judge(unreachable, supervisor.Generation + 1, closed));
+	}
+
+	private static HealthVerdict Judge(WorkerHealthMonitorState state, WorkerHealthState health) =>
+		state.Judge(new WorkerHealth(health, health.ToString()), drainedGeneration: 0, DateTimeOffset.UnixEpoch);
 
 	[Fact]
 	public void HealthMonitorState_ResetsTheUnhealthyStreakOnANewGeneration() {
@@ -412,11 +438,11 @@ public sealed class BackendManagerTests {
 		second.Supervisor = secondSupervisor;
 		var state = new WorkerHealthMonitorState();
 		state.Observe(first, firstSupervisor, DateTimeOffset.UnixEpoch);
-		state.ObserveUnhealthy();
+		Judge(state, WorkerHealthState.Unhealthy);
 
 		state.Observe(second, secondSupervisor, DateTimeOffset.UnixEpoch.AddMinutes(3));
 
-		Assert.Equal(1, state.ObserveUnhealthy());
+		Assert.Equal(HealthVerdict.Wait, Judge(state, WorkerHealthState.Unhealthy));
 	}
 
 	[Fact]

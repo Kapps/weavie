@@ -5,13 +5,19 @@ using Weavie.Core.Terminal;
 namespace Weavie.Core.Processes;
 
 public sealed partial class OwnedProcess {
+	private const int Esrch = 3;
+
 	// .NET's tree kill pauses each process until it has listed its children, so a host that dies mid-walk leaves the rest
 	// paused for good, holding whatever they had locked. This lists the whole tree first and pauses nothing.
 	private void KillTreeUnix() {
 		var children = OperatingSystem.IsMacOS() ? MacChildren : LinuxChildren();
 		var tree = new List<int> { Id };
 		for (int i = 0; i < tree.Count; i++) tree.AddRange(children(tree[i]));
-		foreach (int pid in tree) NativeMethods.kill(pid, NativeMethods.SIGKILL);
+		foreach (int pid in tree) {
+			if (NativeMethods.kill(pid, NativeMethods.SIGKILL) != 0 && Marshal.GetLastPInvokeError() is int error and not Esrch) {
+				Console.WriteLine($"[process] could not kill {pid} in the tree of {Id}: errno {error}");
+			}
+		}
 	}
 
 	private static Func<int, IEnumerable<int>> LinuxChildren() {
@@ -27,7 +33,7 @@ public sealed partial class OwnedProcess {
 		try {
 			string stat = File.ReadAllText(Path.Combine(directory, "stat"));
 			return int.Parse(stat[(stat.LastIndexOf(')') + 2)..].Split(' ', 3)[1], CultureInfo.InvariantCulture);
-		} catch (IOException) {
+		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
 			return 0;
 		}
 	}

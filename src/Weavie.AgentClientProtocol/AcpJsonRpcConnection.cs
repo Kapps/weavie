@@ -219,8 +219,6 @@ public sealed partial class AcpJsonRpcConnection : IAsyncDisposable {
 	private Exception? TryTerminateProcess(OwnedProcess process) {
 		try {
 			process.Kill(entireProcessTree: true);
-		} catch (ArgumentException) {
-			// The native child exited before its PID could be opened.
 		} catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or Win32Exception or AggregateException) {
 			_log($"[acp:{_providerId}] stop failed: {ex.Message}");
 			return ex;

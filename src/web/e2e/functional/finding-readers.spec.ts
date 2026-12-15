@@ -7,6 +7,7 @@ import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
 import { type HeadlessHost, restartAndReconnect } from "../harness/weavie-host";
+import { workflowTool } from "../harness/workflows";
 
 const revision = (ms: number, change?: string) =>
   JSON.stringify({
@@ -37,6 +38,7 @@ test("Quick peek and Finding activity keep their reading place through correctio
   const peek = page.getByRole("dialog", { name: "Quick peek" });
   const peekPoint = peek.getByRole("button", { name: /Timer stop/ });
   await expect(peekPoint).toHaveAttribute("aria-expanded", "false");
+  await expect(peekPoint.getByText("The trace ended after 12 ms.")).toBeVisible();
   await expect(peek.getByRole("region", { name: "Finding evidence" })).toBeFocused();
   await page.keyboard.press("PageDown");
   await expect
@@ -59,6 +61,7 @@ test("Quick peek and Finding activity keep their reading place through correctio
   const activityPoint = activity.getByRole("button", { name: /Timer stop/ });
   await expect(activityPoint).toHaveAttribute("aria-expanded", "true");
   await activityPoint.click();
+  await expect(activityPoint.getByText("The trace ended after 12 ms.")).toBeVisible();
   await cite.click();
   await expect(peekPoint).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Escape");
@@ -119,7 +122,16 @@ test("Quick peek and Finding activity keep their reading place through correctio
   };
   await readHistory();
   await page.reload();
-  await surface.getByRole("button", { name: /^Findings\b/ }).click();
+  await expect(event(last)).toHaveAttribute("aria-expanded", "true");
+  await expect(event(last)).not.toBeFocused();
+  await expect(activity.locator(".agent-table-cell")).toHaveText("capture-24");
+  await expect(activityPoint).toHaveAttribute("aria-expanded", "true");
+  const titles = activity.locator("[data-revision] .ui-row-name");
+  await expect(titles).toHaveCount(3);
+  const left = await titles.evaluateAll((nodes) =>
+    nodes.map((node) => node.getBoundingClientRect().left),
+  );
+  expect(new Set(left).size).toBe(1);
   await readHistory();
 
   await submitAcpDraft(
@@ -139,7 +151,7 @@ for (const filtered of [false, true]) {
   }) => {
     await page.setViewportSize({ width: 1040, height: 844 });
     const surface = await createAcpSession(page, "wrapping-revision");
-    const id = "long-name-of-first-pin-in-exchange";
+    const id = "startup-measurement-with-setup-and-warmup-in-the-first-exchange";
     const detail = Array.from({ length: 60 }, (_, i) => `Trace paragraph ${i}.`).join("\n\n");
     await submitAcpDraft(
       surface,
@@ -398,6 +410,7 @@ test("a narrow Quick peek keeps both ends of the conversation readable and ignor
   page,
 }) => {
   const surface = await createAcpSession(page, "narrow-peek");
+  await workflowTool(surface, "setSetting", { key: "agent.findings.previewLines", value: 0 });
   await submitAcpDraft(surface, `block:claude:pinFinding:${revision(12)}`);
   await expect(surface.locator(".agent-finding-title")).toBeVisible();
   await submitAcpDraft(
@@ -415,6 +428,7 @@ test("a narrow Quick peek keeps both ends of the conversation readable and ignor
   const peek = page.getByRole("dialog", { name: "Quick peek" });
   await citation.click();
   await expect(peek).toBeVisible();
+  await expect(peek.getByRole("button", { name: /Timer stop/ })).toHaveText("Timer stop");
   for (const edge of ["start", "end"] as const) {
     await citation.evaluate((el, block) => el.scrollIntoView({ block }), edge);
     const gap = () =>

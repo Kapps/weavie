@@ -48,7 +48,6 @@ export function AgentFindingPoints(props: {
       <For each={props.points}>
         {(point, index) => (
           <Point
-            preview={!props.surface}
             point={point}
             open={open().includes(index())}
             onToggle={(head) => toggle(index(), head)}
@@ -63,7 +62,6 @@ export function AgentFindingPoints(props: {
 function Point(props: {
   point: AgentFindingPoint;
   open: boolean;
-  preview: boolean;
   onToggle: (head: HTMLElement) => void;
   session: ClientSession;
 }): JSX.Element {
@@ -78,7 +76,7 @@ function Point(props: {
       >
         <span class="ui-row-text">
           <PointHead point={props.point} />
-          <Show when={!props.open && props.preview && agentDisplay().findingPreviewLines > 0}>
+          <Show when={!props.open && agentDisplay().findingPreviewLines > 0}>
             <span class="agent-finding-point-preview">{props.point.text}</span>
           </Show>
         </span>

@@ -4,7 +4,6 @@
   padding: 2px 8px;
 }
 .finding-count,
-.finding-event-meta,
 .finding-before {
   color: var(--dim);
 }
@@ -42,9 +41,15 @@
   padding: 8px 12px;
   border-bottom: 1px solid var(--hairline);
 }
-.finding-reader-bar > :first-child {
+.finding-reader-bar > input {
   flex: 1;
   min-width: 0;
+}
+.finding-peek .finding-reader-bar {
+  gap: 4px;
+}
+.finding-reader-bar > strong {
+  flex: 1 0 auto;
 }
 .finding-reader-body {
   padding: 10px 12px;
@@ -67,17 +72,27 @@
   padding: 4px 0;
 }
 .finding-event > button {
-  width: 100%;
-  text-align: start;
+  border-inline-start: 2px solid transparent;
+  overflow-wrap: anywhere;
+}
+.finding-event > button:hover,
+.finding-event > button:focus-visible {
+  background: var(--list-hover-bg);
 }
 .finding-event > button[aria-expanded="true"] {
-  border-inline-start: 2px solid var(--accent);
+  border-inline-start-color: var(--accent);
 }
 .finding-event-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  font: var(--font-chrome-badge);
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.finding-event-kind[data-kind="pin"] {
+  color: var(--accent);
+}
+.finding-event-kind[data-kind="correction"] {
+  color: var(--warn);
 }
 .finding-event .agent-finding-detail,
 .finding-peek .agent-finding-detail {

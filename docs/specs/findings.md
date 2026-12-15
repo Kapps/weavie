@@ -83,13 +83,15 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   reader anchored to the citation. The transcript keeps its place. Escape or Close returns focus to the citation.
   When there is too little room beside the citation, the reader fits above or below it. Its evidence takes keyboard
   focus on open and after Read correction. Escape closes an open table filter before it closes Quick peek.
-  Authored links, code blocks and longer literal examples retain their Markdown meaning. Points start as headings.
+  Authored links, code blocks and longer literal examples retain their Markdown meaning. Points start collapsed.
+  In Quick peek and Activity, collapsed points use the same preview setting as the conversation card.
 - **Finding activity.** The Findings button opens a session-owned editor tab with a searchable, newest-first
   history. Open in Activity selects the cited finding. Each correction has a change note, its recorded headline
   and the previous headline when available. Points start expanded. Each reader keeps its own point selections.
   New arrivals appear as unread and leave the selected revision in place. Superseded revisions carry a historical
   label even when the newer event is outside the search. Returning to the tab restores its search and reading
-  position. An explicit jump to a revision outside the search clears the filter and focuses that revision.
+  position. After a page reload, a restored Activity tab opens the newest revision once history loads, without
+  moving keyboard focus. An explicit jump to a revision outside the search clears the filter and focuses that revision.
   Read correction opens the newer evidence.
 - **View in conversation** opens the original card’s folded workflow stage or side tab and gives the card keyboard focus.
 

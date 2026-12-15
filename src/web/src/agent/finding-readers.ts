@@ -1,4 +1,4 @@
-import { type Accessor, batch, createMemo, createSignal } from "solid-js";
+import { type Accessor, batch, createMemo, createSignal, on } from "solid-js";
 import type { AgentBlock, AgentPaneUpdate, ClientSession } from "../bridge";
 import { blockKey, paneItemIdentity } from "./AgentPaneIdentity";
 import { agentBlock } from "./block-store";
@@ -24,7 +24,6 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
   const [selection, setSelection] = createSignal<{ key: string } | null>(null);
   const [query, setQuery] = createSignal("");
   const [reveal, setReveal] = createSignal<{ key: string } | null>(null);
-  const activity = { query, setQuery, reveal, setReveal, position: { first: "", top: 0 } };
   let activityBody: { key: string; block: AgentBlock } | undefined;
   const [unread, setUnread] = createSignal<ReadonlySet<string>>(new Set());
   const byKey = createMemo(() => new Map(entries().map((entry) => [entry.key, entry])));
@@ -40,8 +39,25 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
       return next;
     });
   const closePeek = () => setPeek(null);
+  const selectRevision = (key: string) => {
+    read(key);
+    setSelection({ key });
+  };
+  // A restored editor tab bypasses the Findings command. Wait for the full journal and leave focus alone.
+  const restoreSelection = on(historyComplete, (complete) => {
+    if (!complete || selection() || query()) return;
+    const newest = events().at(-1);
+    if (newest) selectRevision(newest.key);
+  });
   return {
-    activity,
+    activity: {
+      query,
+      setQuery,
+      reveal,
+      setReveal,
+      restoreSelection,
+      position: { first: "", top: 0 },
+    },
     contextRow,
     setContextRow,
     entries,
@@ -123,8 +139,7 @@ export function createFindingReaders(session: ClientSession, historyComplete: Ac
     },
     select(key: string) {
       batch(() => {
-        read(key);
-        setSelection({ key });
+        selectRevision(key);
         setReveal({ key });
       });
     },

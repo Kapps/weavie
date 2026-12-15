@@ -184,6 +184,12 @@ describe("conversation projection locality", () => {
       expect(events.map((event) => event.key)).toEqual(["first", "second"]);
       append({ ...answer("child", "reply", ""), type: "item-retracted" });
       expect(readers.events()).toBe(events);
+      createComputed(readers.activity.restoreSelection);
+      expect(readers.selection()).toBeNull();
+      model.setHistoryComplete(true);
+      expect(readers.selection()?.key).toBe("second");
+      expect(readers.unread()).toEqual(new Set(["first"]));
+      expect(readers.activity.reveal()).toBeNull();
       readers.select("second");
       append({ ...answer("btw", "change", ""), type: "item-retracted" });
       expect(readers.selection()).toBeNull();

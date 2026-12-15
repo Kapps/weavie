@@ -42,6 +42,7 @@ export default function FindingActivity(props: {
 function Feed(props: { readers: FindingReaders; session: ClientSession }): JSX.Element {
   const readers = props.readers;
   const { query, setQuery, position, reveal, setReveal } = readers.activity;
+  createEffect(readers.activity.restoreSelection);
   const selected = () => readers.selection()?.key;
   const pending = createMemo(() =>
     readers.events().filter((event) => readers.unread().has(event.key)),
@@ -150,36 +151,44 @@ function Feed(props: { readers: FindingReaders; session: ClientSession }): JSX.E
                   aria-expanded={selected() === key}
                   onClick={() => open(event())}
                 >
-                  <span class="finding-event-meta">
-                    {labels[event().kind]} · {event().id}
-                    {event().conversationId
-                      ? " · " +
-                        (agentPaneModel(props.session)?.conversation(event().conversationId!)
-                          ?.summary ?? event().conversationId)
-                      : ""}
-                    <Show when={event().time}>
-                      {(time) => (
-                        <time dateTime={new Date(time()).toISOString()}>
-                          {new Date(time()).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </time>
-                      )}
-                    </Show>
-                    <span
-                      style={{
-                        visibility:
-                          event().kind === "saved" ||
-                          readers.latest().get(event().blockKey)?.key === key
-                            ? "hidden"
-                            : "visible",
-                      }}
-                    >
-                      Historical revision
+                  <span class="ui-row-text">
+                    <span class="finding-event-meta ui-row-note">
+                      <span>
+                        <span class="finding-event-kind" data-kind={event().kind}>
+                          {labels[event().kind]}
+                        </span>
+                        {" · "}
+                        {event().id}
+                        {event().conversationId
+                          ? " · " +
+                            (agentPaneModel(props.session)?.conversation(event().conversationId!)
+                              ?.summary ?? event().conversationId)
+                          : ""}
+                      </span>
+                      <Show when={event().time}>
+                        {(time) => (
+                          <time dateTime={new Date(time()).toISOString()}>
+                            {new Date(time()).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </time>
+                        )}
+                      </Show>
+                      <span
+                        style={{
+                          visibility:
+                            event().kind === "saved" ||
+                            readers.latest().get(event().blockKey)?.key === key
+                              ? "hidden"
+                              : "visible",
+                        }}
+                      >
+                        Historical revision
+                      </span>
                     </span>
+                    <strong class="ui-row-name">{readers.title(event())}</strong>
                   </span>
-                  <strong class="ui-row-name">{readers.title(event())}</strong>
                 </button>
                 <Show when={selected() === key}>
                   <div class="finding-reader-body">

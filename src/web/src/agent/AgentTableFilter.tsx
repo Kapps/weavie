@@ -18,6 +18,8 @@ export function AgentTableFilter(props: {
   onChange: (filter: ColumnFilter) => void;
   onClose: () => void;
 }): JSX.Element {
+  // The host belongs to this open filter. Tracking table updates in Portal's mount detaches the focused input.
+  const host = props.anchor.closest<HTMLElement>("[data-agent-filter-host]") ?? document.body;
   let panel: HTMLDivElement | undefined;
   let field: HTMLInputElement | undefined;
   dismissOnOutsideInteraction(
@@ -79,7 +81,7 @@ export function AgentTableFilter(props: {
         : [...props.filter.values, value],
     });
   return (
-    <Portal mount={props.anchor.closest<HTMLElement>("[data-agent-filter-host]") ?? document.body}>
+    <Portal mount={host}>
       <div
         ref={panel}
         class="control-menu agent-table-filter"

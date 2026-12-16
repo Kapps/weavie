@@ -186,7 +186,7 @@
   flex-grow: 1;
 }
 
-/* Fixed height with its line centred by padding (less the bottom border), so text sits on one baseline. */
+/* The centred label sets the shared baseline, leaving taller controls the full height of the head. */
 .pane-head {
   --pane-head-h: var(--control-height);
   --pane-head-pad: calc((var(--pane-head-h) - var(--font-chrome-line)) / 2);
@@ -195,7 +195,7 @@
   align-items: baseline;
   gap: 8px;
   height: var(--pane-head-h);
-  padding: var(--pane-head-pad) 9px calc(var(--pane-head-pad) - 1px);
+  padding: 0 9px;
   background: var(--bar);
   border-bottom: 1px solid var(--border);
   font: var(--font-chrome-body);
@@ -204,11 +204,14 @@
 }
 
 .app:not(.compact) .agent-surface > .pane-head {
+  --pane-head-pad: 0px;
   height: auto;
+  padding-block: var(--row-pad-y-compact) calc(var(--row-pad-y-compact) - 1px);
 }
 
 .pane-label {
   flex: none;
+  margin-block-start: var(--pane-head-pad);
   color: var(--dim);
   font-weight: var(--font-weight-emphasis);
 }

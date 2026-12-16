@@ -32,6 +32,7 @@ export function createWorkflowRailState(
   main: AgentConversationProjection,
   foldStages: Accessor<boolean>,
   stageViews: Accessor<readonly AgentConversationProjection[]>,
+  pendingPosition: (entry: AgentTranscriptEntry) => number,
 ): AgentWorkflowRailState {
   const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
   const [reveal, setReveal] = createSignal<string | null>(null);
@@ -49,6 +50,7 @@ export function createWorkflowRailState(
       composeRail(main[side](), {
         folded: folded(),
         opened: opened(),
+        pendingPosition,
         conversation: (visit) => {
           const key = visitKey(visit.run, visit.id);
           for (const view of stageViews()) {

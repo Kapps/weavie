@@ -151,6 +151,60 @@ function fixture(held = false, progress: "all" | "folded" = "all") {
 }
 
 describe("the pane model's workflow rail", () => {
+  it.each([
+    null,
+    "stage-2",
+  ])("keeps carried questions ahead of the keyboard target in conversation %s", (liveConversation) =>
+    createRoot((dispose) => {
+      const model = createTestAgentPaneModel({} as ClientSession);
+      const ask = (conversation: string | null, id: string): AgentPaneUpdate => ({
+        ...reply(conversation, id),
+        type: "input-requested",
+        itemType: "question",
+        requestId: id,
+        status: "pending",
+      });
+      const older = ask(null, "older");
+      const newer = ask(liveConversation, "newer");
+      model.replace([
+        visit(1, "change", "done", false),
+        kickoff(null, 1),
+        older,
+        ask(null, "second"),
+        {
+          type: "turn-completed",
+          providerId: "acp",
+          threadId: "main",
+          turnId: "1",
+          status: "completed",
+        },
+        visit(2, "review", "running", liveConversation !== null),
+        ...(liveConversation === null
+          ? []
+          : [
+              {
+                type: "side-conversation-started",
+                providerId: "acp",
+                ...stageConversation,
+                category: "workflow",
+              },
+            ]),
+        kickoff(liveConversation, 2),
+        newer,
+      ]);
+      const transcript = model.turns.transcript();
+      const requests = transcript.pendingRowIndexes.map((index) => transcript.entries[index]!);
+      expect(requests.map((entry) => entry.actionMessage?.requestId)).toEqual([
+        "older",
+        "second",
+        "newer",
+      ]);
+      expect(requests.at(-1)!.id).toBe(model.keyboardRequestKey());
+      expect(requests[0]!.railFrame).toBeUndefined();
+      expect(requests.at(-1)!.railFrame?.tone).toBe("live");
+      dispose();
+    }));
+
   it("draws a stage's own conversation after its row instead of as a card, and folds a finished stage", () =>
     createRoot((dispose) => {
       const { drawn } = fixture();

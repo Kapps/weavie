@@ -127,11 +127,7 @@ public sealed class AgentPaneLedger {
 			return Append(message);
 		}
 
-		if (message.Type is "user-steer" or "user-image" or "user-selection"
-			&& _itemIndexes.TryGetValue(key, out int reserved) && _messages[reserved].Type == "steer-position") {
-			return Replace(reserved, message);
-		}
-		if (message.Type == "steer-position" || !_itemIndexes.ContainsKey(key)) _itemIndexes[key] = _messages.Count;
+		if (!_itemIndexes.ContainsKey(key)) _itemIndexes[key] = _messages.Count;
 		return Append(message);
 	}
 

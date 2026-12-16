@@ -158,19 +158,18 @@ function shownEntries(
 ): Map<number, AgentTranscriptEntry> {
   const shown = new Map<number, AgentTranscriptEntry>();
   const last = source.findLastIndex(isWork);
-  // The first thought and the first reply after a steer may be its answer.
+  // A steer can get a progress note before its answer. Both arrive as ordinary agent messages.
   let thought = false;
-  let reply = false;
+  let steered = false;
   source.forEach((entry, index) => {
-    if (entry.steer === true) thought = reply = true;
+    if (entry.steer === true) thought = steered = true;
     if (pending.has(entry.id) || !isWork(entry)) shown.set(index, entry);
     else if (entry.kind === "thought" && thought) {
       const { thoughtCollapsed: _, ...open } = entry;
       shown.set(index, open);
-    } else if (isReply(entry) && (entry.final === true || reply || index === last))
+    } else if (isReply(entry) && (entry.final === true || steered || index === last))
       shown.set(index, entry);
     if (entry.kind === "thought" || isReply(entry)) thought = false;
-    if (isReply(entry)) reply = false;
   });
   return shown;
 }

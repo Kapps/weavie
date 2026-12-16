@@ -1,4 +1,6 @@
 import type { AgentPaneUpdate } from "../bridge";
+import { paneItemIdentity } from "./AgentPaneIdentity";
+import { requestKind } from "./AgentPaneMessageFormat";
 
 export interface ConversationRows {
   readonly key: string;
@@ -19,6 +21,8 @@ export function conversationKey(message: AgentPaneUpdate): string {
 export class AgentPaneConversationRows {
   readonly conversations = new Map<string, ConversationRows>();
   readonly placements = new Set<ConversationRows>();
+  /** Journal position of each request, shared by transcript placement and keyboard targeting. */
+  readonly requestPositions = new Map<string, number>();
   private readonly findingIndexes = new Set<number>();
   private findingRows: readonly AgentPaneUpdate[] | undefined;
 
@@ -46,6 +50,10 @@ export class AgentPaneConversationRows {
 
   register(index: number): void {
     const message = this.messages[index]!;
+    if (requestKind(message) !== undefined) {
+      const key = paneItemIdentity(message);
+      if (key !== null) this.requestPositions.set(key, index);
+    }
     this.indexFinding(index, message);
     const scope = this.get(conversationKey(message));
     scope.indexes.push(index);

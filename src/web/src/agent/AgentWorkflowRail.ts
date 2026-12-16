@@ -23,6 +23,8 @@ export interface AgentWorkflowRailView {
   opened: ReadonlySet<string>;
   /** The transcript of the conversation a stage worked in when not the session's own, or null when there is none. */
   conversation: (visit: AgentWorkflowVisitRow) => AgentTranscriptSnapshot | null;
+  /** Journal position of the newest pending request the row holds, across conversations. */
+  pendingPosition: (entry: AgentTranscriptEntry) => number;
 }
 
 /**
@@ -162,7 +164,7 @@ export function composeRail(
   });
 
   const entries: AgentTranscriptEntry[] = [];
-  const pending: number[] = [];
+  const pending = new Set<string>();
   const remainingPending = new Set(snapshot.pendingRowIndexes);
   const carried: AgentTranscriptEntry[] = [];
   const frames = new Map<string, AgentRailFrame>();
@@ -171,7 +173,7 @@ export function composeRail(
     waiting: boolean,
     frame: AgentRailFrame | undefined,
   ) => {
-    if (waiting) pending.push(entries.length);
+    if (waiting) pending.add(entry.id);
     entries.push(frame === undefined ? entry : decorate(entry, { railFrame: frame }));
   };
 
@@ -259,9 +261,20 @@ export function composeRail(
       add(entry, remainingPending.delete(index), frames.get(key));
   });
 
-  // Pending controls follow the visible history when their owner is folded.
-  for (const row of carried) add(row, true, undefined);
-  for (const index of remainingPending) add(snapshot.entries[index]!, true, undefined);
+  for (const index of remainingPending) carried.push(snapshot.entries[index]!);
+  // Carry each folded control to the end, ahead of any newer visible request.
+  if (carried.length) {
+    const end = entries.length;
+    const visible = entries.flatMap((row, index) =>
+      pending.has(row.id) ? [{ index, order: view.pendingPosition(row) }] : [],
+    );
+    const waiting = carried.map((row) => ({ row, order: view.pendingPosition(row) }));
+    // Insert from the end so each visible row's original index remains valid.
+    for (const { row, order } of waiting.sort((a, b) => b.order - a.order)) {
+      entries.splice(visible.find((next) => next.order > order)?.index ?? end, 0, row);
+      pending.add(row.id);
+    }
+  }
 
   const entryIndexes = new Map(entries.map((entry, index) => [entry.id, index]));
   return {
@@ -274,7 +287,7 @@ export function composeRail(
         : (entryIndexes.get(snapshot.agentTurnStartId) ?? null),
     cardIndexes: cardIndexes(entries),
     latestResultIndex: latestResultIndex(entries),
-    pendingRowIndexes: pending,
+    pendingRowIndexes: Array.from(pending, (id) => entryIndexes.get(id)!).sort((a, b) => a - b),
     sectionLabels: computeSectionLabels(entries, snapshot.turnActive),
   };
 }

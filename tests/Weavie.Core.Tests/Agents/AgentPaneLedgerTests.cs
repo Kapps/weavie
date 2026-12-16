@@ -5,18 +5,6 @@ namespace Weavie.Core.Tests;
 
 public sealed class AgentPaneLedgerTests {
 	[Fact]
-	public void OnlyInjectionRecordsASteerAtItsLatestAttempt() {
-		var position = new AgentPaneMessage { ProviderId = "acp", Type = "steer-position", TurnId = "1", ItemId = "input" };
-		var ledger = AgentPaneLedger.Of([position]);
-		var retry = ledger.Store(position);
-		ledger.Store(position with { Type = "item-completed", ItemId = "reply", ItemType = "agentMessage" });
-		Assert.False(ledger.HasSubmission("input"));
-		Assert.Equal(retry.Ordinal, ledger.Store(position with { Type = "user-steer", Text = "Which build?" }).Ordinal);
-		Assert.True(ledger.HasSubmission("input"));
-		Assert.Equal(3, ledger.Count);
-	}
-
-	[Fact]
 	public void ScopedRowsKeepIdenticalProviderThreadAndItemIdsSeparate() {
 		var row = new AgentPaneMessage {
 			Type = "agent-message-delta",

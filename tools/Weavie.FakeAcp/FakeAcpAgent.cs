@@ -780,7 +780,6 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		if (heldMode == "hold-steering-failed") return new JsonObject { ["outcome"] = "failed" };
 		if (heldMode == "hold-steering-rejected") throw new AcpAdapterException(-32600, "The running turn cannot be steered.", null);
 		held.TrySetResult(text);
-		await HoldOnceAsync("steer-ack", ct).ConfigureAwait(false);
 		return new JsonObject { ["outcome"] = "injected" };
 	}
 
@@ -1224,6 +1223,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		string publishing = Path.Combine(Environment.CurrentDirectory, "input-publishing");
 		while (!File.Exists(publishing)) await Task.Delay(10, CancellationToken.None).ConfigureAwait(false);
 		cancellation.Cancel();
+		File.WriteAllText(Path.Combine(Environment.CurrentDirectory, "input-cancel-sent"), string.Empty);
 		try {
 			await request.ConfigureAwait(false);
 		} catch (OperationCanceledException) when (cancellation.IsCancellationRequested) {

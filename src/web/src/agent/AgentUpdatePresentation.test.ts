@@ -160,7 +160,7 @@ it("keeps every reply the agent stopped on, with the line where the last work wa
     dispose();
   }));
 
-it("shows the first thought and the first reply after a steer, the thought in full", () =>
+it("keeps the first thought, acknowledgement and later answer visible after a steer", () =>
   createRoot((dispose) => {
     const { send, entries, rows } = fixture();
     send(
@@ -171,16 +171,17 @@ it("shows the first thought and the first reply after a steer, the thought in fu
       thought("answer", "I am"),
       thought("next", "Carrying on"),
       tool("build", "completed"),
-      reply("ack", "Building as before"),
+      reply("ack", "Checking who is building"),
       tool("check", "completed"),
-      reply("later", "Checking"),
+      reply("later", "The release worker is building"),
       tool("lint", "completed"),
     );
     expect(rows()).toEqual([
       "Who is building?",
       "I am",
-      "Building as before",
-      "Working · 4 steps · 2 thoughts · 1 update",
+      "Checking who is building",
+      "The release worker is building",
+      "Working · 4 steps · 2 thoughts",
     ]);
     expect(entries().find((entry) => entry.text === "I am")!.thoughtCollapsed).toBeUndefined();
     dispose();

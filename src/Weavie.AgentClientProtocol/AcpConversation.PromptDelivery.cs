@@ -38,10 +38,10 @@ internal sealed partial class AcpConversation {
 						IsPrimaryThread = !_spec.Side,
 						StartedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
 					});
-					foreach (var row in SubmissionRows(
+					EmitSubmitted(
 						submission,
 						submission.Kind == AgentTurnSubmissionKind.ProviderCommand ? "user-command" : "user-message",
-						prompt.Images)) Emit(row);
+						prompt.Images);
 					emitted = true;
 					Observe(new AgentPromptSubmitted(threadId, submission.Text));
 					Background.ClearFinished();

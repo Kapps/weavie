@@ -61,6 +61,7 @@ const view = (
   folded: new Set(folded),
   opened: new Set(opened),
   conversation: () => conversation,
+  pendingPosition: () => 0,
 });
 
 const shown = (composed: AgentTranscriptSnapshot) =>

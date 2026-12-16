@@ -181,7 +181,12 @@ export function createAgentPaneModel(
   const presses = createCardPresses();
   const main = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay);
   let primaryTurn: string | null = null;
-  const rail = createWorkflowRailState(main, foldStages, stageViews);
+  let source = new AgentPaneConversationRows([]);
+  const pendingPosition = (entry: AgentTranscriptEntry): number =>
+    entry.kind === "request"
+      ? source.requestPositions.get(entry.id)!
+      : Math.max(...entry.pendingEntries!.map(pendingPosition));
+  const rail = createWorkflowRailState(main, foldStages, stageViews, pendingPosition);
   const readers = createFindingReaders(session, historyComplete);
   const findingNavigation = createFindingNavigation(session, main.transcript, rail.openStagePath);
   const views = new Map<string, AgentConversationProjection>([["", main]]);
@@ -202,7 +207,6 @@ export function createAgentPaneModel(
   };
   const pending = new Map<string, { request: PendingRequest; index: number }>();
   const active = new Set<string>();
-  let source = new AgentPaneConversationRows([]);
   let outputChanged = false;
   let pendingChanged = false;
   let resized = new Map<string, number>();
@@ -259,11 +263,7 @@ export function createAgentPaneModel(
       (before !== view.transcript().entries.at(-1) || status !== view.card()?.status);
     if (view.request === null) pendingChanged = pending.delete(scope.key) || pendingChanged;
     else {
-      const index = scope.indexes.findLast(
-        (index) =>
-          source.messages[index]?.requestId === view.request!.requestId &&
-          source.messages[index]?.type.endsWith("-requested"),
-      )!;
+      const index = source.requestPositions.get(view.request.key)!;
       const before = pending.get(scope.key);
       pendingChanged ||= before?.index !== index || before.request.key !== view.request.key;
       pending.set(scope.key, { request: view.request, index });

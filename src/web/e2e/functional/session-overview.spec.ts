@@ -15,12 +15,13 @@ test.use({ prScenario: true });
 const overview = (page: Page) => page.locator(".session-overview");
 const section = (page: Page, id: string) =>
   page.locator(`.session-overview-section[data-section="${id}"]`);
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd });
 
 test("the status bar PR review follows a regenerated directory and subsequent edits", async ({
   page,
   weavie,
 }) => {
-  const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd });
   const writeOutput = async (root: string) => {
     const dir = join(root, "generated", "nested");
     await mkdir(dir, { recursive: true });
@@ -240,12 +241,10 @@ test("the terminal footer's branch opens the branch's diff on the overview with 
   page,
   weavie,
 }) => {
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd: weavie.workspace });
-  git("checkout", "-q", "-b", "feature/overview");
+  git(weavie.workspace, "checkout", "-q", "-b", "feature/overview");
   await writeFile(join(weavie.workspace, "branch.txt"), "on the branch\n");
-  git("add", "branch.txt");
-  git("commit", "-q", "-m", "Add the branch file");
+  git(weavie.workspace, "add", "branch.txt");
+  git(weavie.workspace, "commit", "-q", "-m", "Add the branch file");
   const branch = page.locator('.terminal-surface[data-kind="terminal:shell"] .footer-branch');
   await expect(branch).toContainText("feature/overview", { timeout: 20_000 });
   await branch.click();

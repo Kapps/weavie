@@ -177,7 +177,8 @@ public sealed partial class SessionChangeTracker {
 
 	/// <summary>
 	/// Adds worktree files to <paramref name="expected"/>, each current from disk. Answers every join when the review
-	/// changed meanwhile, else none; an ignored or out-of-worktree file is remembered as one the review can't hold.
+	/// changed meanwhile, else none. Paths outside the worktree, ignored paths and binary baselines are remembered
+	/// until the next listing.
 	/// </summary>
 	public IReadOnlyList<ReviewJoin> JoinReview(ReviewContext expected, IReadOnlyList<ReviewJoin> joins) {
 		ArgumentNullException.ThrowIfNull(joins);

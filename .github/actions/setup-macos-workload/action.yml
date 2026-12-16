@@ -12,18 +12,18 @@ runs:
     - name: Restore macOS workload
       shell: bash
       run: |
-        sets=$(dotnet workload search version --format json | jq -r '.[].workloadVersion')
+        sets=$(dotnet workload search version --take 5 --format json | jq -r '.[].workloadVersion')
         for set in $sets; do
-          pack=$(dotnet workload search version "$set" --format json | jq -r '.manifestVersions["microsoft.net.sdk.macos"]')
+          pack=$(dotnet workload search version "$set" --format json | jq -er '.manifestVersions["microsoft.net.sdk.macos"] | split("/")[0]')
           xcode=$(cut -d. -f1-2 <<< "$pack")
           if [ -d "/Applications/Xcode_${xcode}.app" ]; then
             echo "Workload set $set: macOS pack $pack builds with the image's Xcode $xcode"
             dotnet workload restore "${{ inputs.restore }}" --version "$set"
             exit 0
           fi
-          echo "Skipping workload set $set: macOS pack $pack needs Xcode $xcode, which this image lacks"
+          echo "::warning::Skipping workload set $set: macOS pack $pack needs Xcode $xcode, which this image lacks"
         done
-        echo "No workload set's macOS pack builds with an Xcode on this image" >&2
+        echo "None of the 5 newest workload sets has a macOS pack that builds with an Xcode on this image" >&2
         exit 1
     # The SDK pack names the one Xcode it builds with; the image's newest Xcode may be a later beta.
     - name: Select the workload's Xcode

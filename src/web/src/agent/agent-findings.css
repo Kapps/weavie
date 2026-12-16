@@ -367,11 +367,16 @@
 .agent-finding-point-preview {
   position: relative;
   pointer-events: none;
-  display: block;
-  /* WebKit's line clamp can move the final anchor onto the first line. */
-  max-block-size: calc(var(--finding-preview-lines) * 1lh);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--finding-preview-lines);
   overflow: clip;
   color: var(--dim);
+}
+
+/* WebKit moves a trailing link onto the clamped line when it is the last inline box. */
+.agent-finding-point-preview::after {
+  content: "";
 }
 
 .agent-finding-point-body {

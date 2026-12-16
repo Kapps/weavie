@@ -49,7 +49,7 @@ as title and detail.
 ### Points
 
 1. A point is a row: its mark (`unverified`, `gap` or `fix`) if any, its head in emphasis, and under the head
-   the first N lines of its text, dimmed and clipped. N is `agent.findings.previewLines`.
+   its first N lines of text, dimmed and ending in an ellipsis if clipped. N is `agent.findings.previewLines`.
 2. Pressing a row opens it in place: the full text as the agent wrote it, in one block, quieter than the head;
    the point's `where` on its own line, linked the way file references in replies are; then its sub-points.
 3. Pressing an open row closes it. Opening a row collapses the others in the finding by default. With
@@ -57,8 +57,8 @@ as title and detail.
 4. A sub-point shows its head and full text, and its own sub-points, to three levels.
 5. Which rows are open is remembered per finding state, so a correction starts with its rows closed.
 6. With N = 0 a closed row is its head only.
-7. Point text renders inline Markdown in both states. Images show their alt text. Tab reaches the links visible in the preview
-   and all links in an open point. Activating a link preserves the row’s expansion state.
+7. Point text renders inline Markdown in both states. Images show their alt text. Tab reaches visible links in
+   the preview and all links in an open point. Activating a link preserves the row’s expansion state.
 
 **Accept:** a point whose text contains `<b>` and `{{x}}` shows those characters literally, closed and open; a
 row with a `where` of `src/a.ts:10` opens that file at line 10 when pressed; with the setting at 2 the preview

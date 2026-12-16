@@ -915,6 +915,7 @@ test("a clipped point keeps its first line and only visible links take keyboard 
   const toggle = row.getByRole("button");
   const preview = row.locator(".agent-finding-point-preview");
   const first = preview.getByRole("link", { name: "First" });
+  await expect(preview).toHaveCSS("-webkit-line-clamp", "1");
   await page.mouse.move(0, 0);
   const background = () => row.evaluate((el) => getComputedStyle(el).backgroundColor);
   const idle = await background();

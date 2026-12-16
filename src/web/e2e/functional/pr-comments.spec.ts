@@ -2,6 +2,8 @@ import type { Page } from "@playwright/test";
 import { clickIntoEditor, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { prCard as card, openCommentedFile } from "../harness/pull-request";
+import { openPullRequest } from "../harness/review";
+import { awaitReviewScrollSettled, reviewScroll } from "../harness/review-scroll";
 
 // Inline PR review threads: cards in a layer beside Monaco (not view-zone DOM), sized to the visible code,
 // with keyboard reply / new comment / edit round-tripping through the stubbed comment store.
@@ -43,6 +45,44 @@ test("a thread fits the visible editor and reserves its own space below its line
       return ((await below.boundingBox())?.y ?? 0) - ((card?.y ?? 0) + (card?.height ?? 0));
     })
     .toBeGreaterThanOrEqual(0);
+});
+
+test("a wheel tick over a comment on the incoming file moves the review as far as one over code", async ({
+  page,
+}) => {
+  await openPullRequest(page);
+  const thread = card(page, "Why change this greeting?");
+  const scrollbar = page.getByRole("scrollbar", { name: "Review scroll position" });
+  await expect(thread).toBeAttached();
+
+  // Approach the boundary until the incoming thread is under a pointer near the bottom of the review.
+  const viewport = (await page.locator(".unified-review-diffs").boundingBox())!;
+  const x = viewport.x + viewport.width / 2;
+  const y = viewport.y + viewport.height - 40;
+  const atThread = () =>
+    thread.evaluate((node, [x, y]) => node.contains(document.elementFromPoint(x, y)), [x, y]);
+  await scrollbar.press("Home");
+  while (!(await atThread())) {
+    const { top, maximum } = await reviewScroll(page);
+    expect(top, "the incoming comment must cross the pointer").toBeLessThan(maximum);
+    await scrollbar.press("ArrowDown");
+  }
+
+  const start = (await reviewScroll(page)).top;
+  const wheel = async (pointerX: number, delta: number) => {
+    await page.mouse.move(pointerX, y);
+    await page.mouse.wheel(0, delta);
+    await awaitReviewScrollSettled(page);
+    return (await reviewScroll(page)).top;
+  };
+  const codeX = (await thread.boundingBox())!.x - 8;
+  const afterCode = await wheel(codeX, 60);
+  expect(afterCode).toBeGreaterThan(start);
+  for (let pass = 0; pass < 2; pass++) {
+    expect(await wheel(codeX, -60)).toBe(start);
+    expect(await atThread()).toBe(true);
+    expect(await wheel(x, 60)).toBe(afterCode);
+  }
 });
 
 test("reply from the keyboard: the card grows and the reply renders", async ({ page }) => {

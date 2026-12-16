@@ -275,6 +275,7 @@ export function createReviewEditor(options: {
     }
   }
   const binding = connectTextEditor({
+    scrollOwner: "review",
     session: options.session,
     tab: options.tab,
     editor,

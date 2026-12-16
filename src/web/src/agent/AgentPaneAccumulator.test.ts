@@ -4,6 +4,22 @@ import { AgentPaneAccumulator } from "./AgentPaneAccumulator";
 import type { AgentPaneConversationRows } from "./AgentPaneConversationRows";
 
 describe("AgentPaneAccumulator", () => {
+  it("keeps an injected steer at its accepted attempt on delivery and history reload", () => {
+    const accumulator = new AgentPaneAccumulator((callback) => callback());
+    let rows: AgentPaneUpdate[] = [];
+    const publish = (value: AgentPaneConversationRows) => {
+      rows = value.messages;
+    };
+    const position = { ...wireUpdate(1, 1, 1, ""), type: "steer-position" };
+    const retry = { ...position, ordinal: 2, revision: 2 };
+    const answer = { ...wireUpdate(1, 3, 3, "Beta"), itemId: "answer", type: "item-completed" };
+    const accepted = { ...retry, type: "user-steer", text: "Which build?", revision: 4 };
+    accumulator.ingestBatch("live", [position, retry, answer, accepted], publish);
+    expect(rows).toEqual([position, accepted, answer]);
+    accumulator.mergeHistory("reload", 1, [position, accepted, answer], true, publish);
+    expect(rows).toEqual([position, accepted, answer]);
+  });
+
   it("preserves initial text and first media through live deltas and history reconciliation", () => {
     const accumulator = new AgentPaneAccumulator((callback) => callback());
     let rows: AgentPaneUpdate[] = [];

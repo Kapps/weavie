@@ -571,3 +571,46 @@ test("a BTW card asked in a live stage stops working, takes replies and collapse
   await aside.getByRole("button", { name: "Collapse BTW", exact: true }).click();
   await expectHeaderOnlyCard(aside);
 });
+
+test.describe("with stage and activity folding", () => {
+  test.use({ progressDisplay: "folded" });
+
+  for (const context of ["continue", "fresh"]) {
+    test(`answers a ${context} stage's question after the next step starts`, async ({
+      page,
+      weavie,
+    }) => {
+      const surface = await createAcpSession(page, "carry-question");
+      await writeWorkflowSource(
+        sessionWorktrees(weavie.workspace)[0]!,
+        "carry-question",
+        `id: carry-question
+description: Carry a pending question into review.
+stages:
+  - id: change
+    context: ${context}
+    run: { prompt: complete-stage-with-question }
+  - id: review
+    run: { prompt: Review the change }
+`,
+      );
+      await submitAcpDraft(
+        surface,
+        'mcp:runCommand:{"id":"weavie.workflow.run","args":{"workflow":"carry-question","inputs":{}}}',
+      );
+      const change = stageOf(page, surface, "change");
+      await expect(change).toHaveAttribute("data-rail-state", "folded");
+      await expect(stageOf(page, surface, "review")).toHaveAttribute("data-rail-state", "live");
+      const question = surface.locator(".agent-entry-question");
+      await expect(question).toHaveCount(1);
+      const answer = "All thinking since my latest message, as in mockup C";
+      await question.getByText(answer, { exact: true }).click();
+      await expect(question).toHaveCount(0);
+      await expect(change).toHaveAttribute("data-rail-state", "folded");
+      await change.locator("button[aria-expanded]").click();
+      await expect(question).toHaveCount(1);
+      await question.getByText("show prompt and options", { exact: true }).click();
+      await expect(question.locator(".agent-input-choice.chosen")).toContainText(answer);
+    });
+  }
+});

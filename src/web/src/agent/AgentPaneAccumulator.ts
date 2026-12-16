@@ -209,7 +209,20 @@ export class AgentPaneAccumulator {
       state.conversations.replace(index, message);
       return index;
     } else {
-      if (key !== null && !state.indexes.has(key)) {
+      const index = key === null ? undefined : state.indexes.get(key);
+      // History already contains one materialized row per ordinal, including any earlier refused attempts.
+      if (
+        deltaMode === "append" &&
+        index !== undefined &&
+        state.messages[index]?.type === "steer-position" &&
+        (message.type === "user-steer" ||
+          message.type === "user-image" ||
+          message.type === "user-selection")
+      ) {
+        state.conversations.replace(index, message);
+        return index;
+      }
+      if (key !== null && (message.type === "steer-position" || index === undefined)) {
         state.indexes.set(key, state.messages.length);
       }
       state.messages.push(message);

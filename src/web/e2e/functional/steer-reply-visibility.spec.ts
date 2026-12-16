@@ -77,7 +77,7 @@ for (const mode of ["all", "collapsed"]) {
     await submitAcpDraft(surface, "steer-visibility-message");
     await expect(surface).toContainText("Inspecting the build before your question.");
     await submitAcpDraft(surface, "What agent is doing the building?");
-    // The steer shows once the agent has accepted it; a reply released earlier can land before it.
+    // Exercise delivery acknowledged before the answer starts streaming.
     await expect(
       surface.locator(".agent-entry-message.agent-tone-user", {
         hasText: "What agent is doing the building?",
@@ -109,22 +109,27 @@ test.describe("with a turn's work folded", () => {
     test(`the ${kind} that answers a steer stays in the conversation`, async ({ page, weavie }) => {
       const surface = await createAcpSession(page, `steer-folded-${kind}`);
       const workspace = sessionWorktrees(weavie.workspace)[0]!;
-      await writeFile(join(workspace, "hold-steer-reply"), "");
+      await writeFile(join(workspace, "hold-steer-ack"), "");
       await writeFile(join(workspace, "hold-steer-finish"), "");
       await submitAcpDraft(surface, `steer-visibility-${kind}`);
       const line = surface.locator(".agent-updates-toggle");
       await expect(line).toContainText("Working · 1 step · 1 thought");
       await submitAcpDraft(surface, "What agent is doing the building?");
-      await expect(
-        surface.locator(".agent-entry-message.agent-tone-user", {
-          hasText: "What agent is doing the building?",
-        }),
-      ).toBeVisible();
-      await writeFile(join(workspace, "release-steer-reply"), "");
+      // Both the answer and its following tool arrive before the provider acknowledges injection.
+      await expect(line).toContainText("2 steps");
+      await writeFile(join(workspace, "release-steer-ack"), "");
+      const steer = surface
+        .locator(".agent-virtual-row")
+        .filter({ hasText: "What agent is doing the building?" });
+      await expect(steer).toBeVisible();
       const answer = surface.locator(`.agent-entry-${kind} .agent-markdown`, {
         hasText: "I’m running the build directly in this session.",
       });
       await expect(answer).toBeVisible();
+      const replyIndex = await answer.evaluate((body) =>
+        Number(body.closest("[data-index]")!.getAttribute("data-index")),
+      );
+      await expect(steer).toHaveAttribute("data-index", String(replyIndex + 1));
       await writeFile(join(workspace, "release-steer-finish"), "");
       await expect(surface.locator(".agent-entry-result").last()).toContainText("Build verified.");
       await expect(answer).toBeVisible();

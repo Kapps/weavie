@@ -89,10 +89,9 @@ internal sealed partial class AcpConversation {
 		}
 	}
 
-	private void EmitSubmitted(AgentTurnSubmission submission, string type, IReadOnlyList<SubmittedImage> images) {
-		CompleteContentStreams();
+	private IEnumerable<AgentPaneMessage> SubmissionRows(AgentTurnSubmission submission, string type, IReadOnlyList<SubmittedImage> images) {
 		if (submission.Text.Length > 0) {
-			Emit(new AgentPaneMessage {
+			yield return new AgentPaneMessage {
 				Type = type,
 				ProviderId = Definition.Id,
 				ThreadId = SessionId(),
@@ -101,10 +100,10 @@ internal sealed partial class AcpConversation {
 				Text = submission.Text,
 				Origin = submission.Origin.Recorded,
 				Anchor = submission.Anchor,
-			});
+			};
 		}
 		foreach (var selection in submission.Attachments.OfType<AgentInputAttachment.Selection>()) {
-			Emit(new AgentPaneMessage {
+			yield return new AgentPaneMessage {
 				Type = "user-selection",
 				ProviderId = Definition.Id,
 				ThreadId = SessionId(),
@@ -113,10 +112,10 @@ internal sealed partial class AcpConversation {
 				Summary = selection.Label,
 				Text = selection.Text,
 				Status = "submitted",
-			});
+			};
 		}
 		foreach (var image in images) {
-			Emit(new AgentPaneMessage {
+			yield return new AgentPaneMessage {
 				Type = "user-image",
 				ProviderId = Definition.Id,
 				ThreadId = SessionId(),
@@ -125,7 +124,7 @@ internal sealed partial class AcpConversation {
 				MediaType = image.MediaType,
 				MediaData = image.Data,
 				Status = "submitted",
-			});
+			};
 		}
 	}
 

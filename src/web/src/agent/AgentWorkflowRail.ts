@@ -163,7 +163,8 @@ export function composeRail(
 
   const entries: AgentTranscriptEntry[] = [];
   const pending: number[] = [];
-  const ownPending = new Set(snapshot.pendingRowIndexes);
+  const remainingPending = new Set(snapshot.pendingRowIndexes);
+  const carried: AgentTranscriptEntry[] = [];
   const frames = new Map<string, AgentRailFrame>();
   const add = (
     entry: AgentTranscriptEntry,
@@ -177,11 +178,20 @@ export function composeRail(
   const drawStage = (entry: AgentTranscriptEntry, index: number): void => {
     const visit = entry.workflowVisit!;
     const key = keyOf(visit);
-    if (hidden(key)) return;
-    const early = (owned.get(key) ?? []).filter((row) => row < index);
     const conversation = visit.ownConversation && leaf(visit) ? view.conversation(visit) : null;
-    const own = conversation?.entries.some((row) => row.visit === key) ?? false;
+    const stageRow = (row: AgentTranscriptEntry) =>
+      decorate(row, { turnId: stageTurn(key, row.turnId) });
+    const hiddenStage = hidden(key);
     const drawn = state(key, !finished(visit));
+    if (conversation && (hiddenStage || drawn === "folded")) {
+      for (const index of conversation.pendingRowIndexes) {
+        const row = conversation.entries[index]!;
+        if (row.visit === key) carried.push(stageRow(row));
+      }
+    }
+    if (hiddenStage) return;
+    const early = (owned.get(key) ?? []).filter((row) => row < index);
+    const own = conversation?.entries.some((row) => row.visit === key) ?? false;
     const label = holding.has(key);
     const content = label ? parents.has(key) || owned.has(key) : owned.has(key) || own;
     const frame: AgentRailFrame | undefined =
@@ -197,17 +207,16 @@ export function composeRail(
         ...(content ? {} : { railEmpty: true }),
         ...(content && view.folded.has(key) ? { railFold: key } : {}),
       }),
-      ownPending.has(index),
+      remainingPending.delete(index),
       frame,
     );
     if (drawn === "folded") return;
-    for (const row of early) add(snapshot.entries[row]!, ownPending.has(row), frame);
+    for (const row of early) add(snapshot.entries[row]!, remainingPending.delete(row), frame);
     if (conversation === null) return;
     // A stage working elsewhere brings its conversation's rows in after its own while they show.
     const waiting = new Set(conversation.pendingRowIndexes);
     conversation.entries.forEach((row, position) => {
-      if (row.visit === key)
-        add(decorate(row, { turnId: stageTurn(key, row.turnId) }), waiting.has(position), frame);
+      if (row.visit === key) add(stageRow(row), waiting.has(position), frame);
     });
   };
 
@@ -241,13 +250,18 @@ export function composeRail(
     const key = entry.visit;
     const decision = decisions.get(index);
     if (entry.kind === "stage" && entry.workflowVisit) drawStage(entry, index);
-    else if (key === undefined || !visits.has(key)) add(entry, ownPending.has(index), undefined);
+    else if (key === undefined || !visits.has(key))
+      add(entry, remainingPending.delete(index), undefined);
     else if (decision !== undefined) {
       const frame = drawDecision(decision, index);
-      if (frame !== null) add(entry, ownPending.has(index), frame);
+      if (frame !== null) add(entry, remainingPending.delete(index), frame);
     } else if (index >= at.get(key)! && !folded(key) && !hidden(key))
-      add(entry, ownPending.has(index), frames.get(key));
+      add(entry, remainingPending.delete(index), frames.get(key));
   });
+
+  // Pending controls follow the visible history when their owner is folded.
+  for (const row of carried) add(row, true, undefined);
+  for (const index of remainingPending) add(snapshot.entries[index]!, true, undefined);
 
   const entryIndexes = new Map(entries.map((entry, index) => [entry.id, index]));
   return {

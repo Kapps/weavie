@@ -95,10 +95,20 @@ internal sealed partial class AcpConversation {
 		bool retryAsPrompt = false;
 		try {
 			Task<JsonElement> request;
-			PreparedPrompt prompt;
+			AgentPaneMessage[] rows;
 			lock (_turnTransitionGate) {
 				if (!Live) return;
-				prompt = BuildPrompt(submission);
+				var prompt = BuildPrompt(submission);
+				CompleteContentStreams();
+				rows = [.. SubmissionRows(submission, "user-steer", prompt.Images)];
+				// Reserve the journal positions before the agent can reply. Only injection publishes the input.
+				foreach (var row in rows) Emit(new AgentPaneMessage {
+					Type = "steer-position",
+					ProviderId = row.ProviderId,
+					ThreadId = row.ThreadId,
+					TurnId = row.TurnId,
+					ItemId = row.ItemId,
+				});
 				request = _endpoint.Value.RequestAsync(
 					"_session/steering",
 					new JsonObject {
@@ -114,7 +124,7 @@ internal sealed partial class AcpConversation {
 				if (!Live) return;
 				switch (RequiredString(result, "outcome", "_session/steering response")) {
 					case "injected":
-						EmitSubmitted(submission, "user-steer", prompt.Images);
+						foreach (var row in rows) Emit(row);
 						lock (_gate) _steer = null;
 						break;
 					case "promptRequired":

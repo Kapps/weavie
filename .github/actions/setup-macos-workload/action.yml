@@ -1,5 +1,5 @@
 name: Set up macOS workload
-description: Restore the .NET macOS workload and select the Xcode its SDK pack requires.
+description: Restore the newest .NET macOS workload whose Xcode the image ships, and select that Xcode.
 inputs:
   restore:
     description: Project or solution whose workloads to restore
@@ -7,9 +7,24 @@ inputs:
 runs:
   using: composite
   steps:
+    # A workload set's macOS pack is versioned by the Xcode it builds with (27.3.10074 needs 27.3), and
+    # a new set can ship before the image carries that Xcode.
     - name: Restore macOS workload
       shell: bash
-      run: dotnet workload restore "${{ inputs.restore }}"
+      run: |
+        sets=$(dotnet workload search version --format json | jq -r '.[].workloadVersion')
+        for set in $sets; do
+          pack=$(dotnet workload search version "$set" --format json | jq -r '.manifestVersions["microsoft.net.sdk.macos"]')
+          xcode=$(cut -d. -f1-2 <<< "$pack")
+          if [ -d "/Applications/Xcode_${xcode}.app" ]; then
+            echo "Workload set $set: macOS pack $pack builds with the image's Xcode $xcode"
+            dotnet workload restore "${{ inputs.restore }}" --version "$set"
+            exit 0
+          fi
+          echo "Skipping workload set $set: macOS pack $pack needs Xcode $xcode, which this image lacks"
+        done
+        echo "No workload set's macOS pack builds with an Xcode on this image" >&2
+        exit 1
     # The SDK pack names the one Xcode it builds with; the image's newest Xcode may be a later beta.
     - name: Select the workload's Xcode
       shell: bash

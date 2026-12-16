@@ -155,9 +155,13 @@ public sealed class GitReviewListingTests {
 	}
 
 	[Fact]
-	public async Task ABinaryFile_IsLeftOutOfTheListing() {
+	public async Task BinaryFilesAddedAndDeleted_AreLeftOutOfTheListing() {
 		await using var host = await StartWithDocAsync();
-		File.WriteAllBytes(Path.Combine(host.RepoRoot, "image.png"), [0x89, 0x50, 0x4E, 0x47, 0x00, 0xFF, 0xFE, 0x00]);
+		string image = Path.Combine(host.RepoRoot, "image.png");
+		File.WriteAllBytes(image, [0x89, 0x50, 0x4E, 0x47, 0x00, 0xFF, 0xFE, 0x00]);
+		TempGitRepo.Run(host.RepoRoot, "add", "image.png");
+		TempGitRepo.Run(host.RepoRoot, "commit", "-qm", "binary");
+		File.Move(image, image + ".new");
 
 		Assert.Equal(["readme.txt +1 -0"], await ReviewAsync(host));
 	}

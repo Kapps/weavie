@@ -1,3 +1,4 @@
+import { CoreNavigationCommands } from "@codingame/monaco-vscode-api/vscode/vs/editor/browser/coreCommands";
 import type { ClientSession } from "../../bridge";
 import { keyHint } from "../../commands/key-hint";
 import { runCommandWithFeedback } from "../../commands/registry";
@@ -293,6 +294,9 @@ export function createReviewEditor(options: {
   constructing = false;
   container.classList.toggle("navigable", options.diff.revision !== null);
   const subscriptions = [
+    CoreNavigationCommands.EditorScroll.delegateRelativeScroll(editor, (delta) =>
+      options.scroller.setScrollTop(options.scroller.getScrollTop() + delta),
+    ),
     editor.onDidChangeCursorPosition((event) => {
       if (!refreshing) tests.openAt(event.position.lineNumber);
       options.onCursor(event.position.lineNumber);

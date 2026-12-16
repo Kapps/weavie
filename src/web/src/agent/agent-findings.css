@@ -16,6 +16,10 @@
   font: var(--font-prose);
 }
 
+.agent-finding {
+  border-top-color: var(--accent);
+}
+
 .agent-finding[aria-current="true"] {
   outline: 1px solid var(--accent);
 }

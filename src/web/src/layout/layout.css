@@ -203,6 +203,10 @@
   user-select: none;
 }
 
+.app:not(.compact) .agent-surface > .pane-head {
+  height: auto;
+}
+
 .pane-label {
   flex: none;
   color: var(--dim);

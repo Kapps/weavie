@@ -51,8 +51,8 @@ export function AgentPane(props: {
     if (
       target instanceof Element &&
       target.closest(
-        // A findings card keeps a press: it takes the keys that step and play it.
-        "textarea, input, select, .ui-draft, [contenteditable]:not([contenteditable='false']), [data-agent-finding-card], [data-finding], .finding-entry",
+        // The scroller keeps the keys when a click on conversation text focuses it.
+        ".agent-transcript-scroller:focus, textarea, input, select, .ui-draft, [contenteditable]:not([contenteditable='false']), [data-agent-finding-card], [data-finding], .finding-entry",
       ) !== null
     ) {
       return;

@@ -56,10 +56,10 @@ test("a turn's findings are one card that shows one at a time, and a later corre
     surface.locator(".agent-entry:not(.agent-tone-user)").getByText("pinFinding"),
   ).toHaveCount(0);
 
-  // Points are rows: a head over a preview, opening in place; agent text is only ever text.
+  // A point opens in place and raw HTML stays literal in both states.
   await expect(rows).toHaveCount(2);
   await expect(rows.first().locator(".agent-finding-point-name")).toHaveText("Where it starts");
-  await expect(rows.first().locator(".agent-finding-point-preview")).toHaveText(marked);
+  await expect(card.locator(".agent-finding-point-preview").first()).toHaveText(marked);
   await expect(rows.first().locator(".agent-finding-mark-fix")).toHaveText("fix");
   await rows.first().click();
   await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
@@ -833,6 +833,51 @@ test("playing a finding without plain sentences offers the plain-language settin
   await expect(
     page.locator(".toast", { hasText: "Agents give findings in plain language" }),
   ).toBeVisible();
+});
+
+test("finding point links open from the preview and expanded text without toggling the row", async ({
+  page,
+  context,
+}) => {
+  const url = "https://example.com/guide";
+  await context.route(url, (route) => route.fulfill({ body: "Guide", contentType: "text/plain" }));
+  const surface = await createAcpSession(page, "finding-point-links");
+  const points = [
+    {
+      head: "Reference",
+      text: `See **details** in [the guide](${url}).`,
+      points: [{ head: "Nested", text: "Read the `appendix`." }],
+    },
+  ];
+  await submitAcpDraft(
+    surface,
+    `block:claude:pinFinding:${JSON.stringify({ id: "reference", title: "Guide", points })}`,
+  );
+  const point = surface.locator(".agent-finding-point");
+  const toggle = point.getByRole("button", { name: "Reference" });
+  const link = point.getByRole("link", { name: "the guide" });
+  const preview = point.locator(".agent-finding-point-preview");
+  await expect(preview.locator("strong")).toHaveText("details");
+  await expect(preview).toHaveText("See details in the guide.");
+
+  const follow = async (activate: () => Promise<void>) => {
+    const [guide] = await Promise.all([context.waitForEvent("page"), activate()]);
+    await expect(guide).toHaveURL(url);
+    await guide.close();
+  };
+  await toggle.focus();
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  await follow(() => link.click());
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+  // The toggle covers the ordinary preview text and leaves the link its own target.
+  const words = (await preview.locator("strong").boundingBox())!;
+  await page.mouse.click(words.x + words.width / 2, words.y + words.height / 2);
+  await expect(point.locator(".agent-finding-point-text strong")).toHaveText("details");
+  await expect(point.locator(".agent-finding-subpoint code")).toHaveText("appendix");
+  await follow(() => link.press("Enter"));
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
 });
 
 test("in a narrow pane a collapsed point's head and preview each keep one line", async ({

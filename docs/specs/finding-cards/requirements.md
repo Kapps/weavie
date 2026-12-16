@@ -2,8 +2,7 @@
 
 Behaviours and acceptance criteria for the build. The why is in [design.md](design.md).
 
-Everything a user can do has a mouse path and a keyboard path. Agent text is always drawn as text, never
-inserted as markup.
+Everything a user can do has a mouse path and a keyboard path. Raw HTML in agent text appears literally.
 
 ## 1. One card per turn
 
@@ -58,6 +57,7 @@ as title and detail.
 4. A sub-point shows its head and full text, and its own sub-points, to three levels.
 5. Which rows are open is remembered per finding state, so a correction starts with its rows closed.
 6. With N = 0 a closed row is its head only.
+7. Point text renders inline Markdown in both states. Activating a link preserves the row’s expansion state.
 
 **Accept:** a point whose text contains `<b>` and `{{x}}` shows those characters literally, closed and open; a
 row with a `where` of `src/a.ts:10` opens that file at line 10 when pressed; with the setting at 2 the preview

@@ -11,7 +11,7 @@ import {
 import type { ClientSession } from "../bridge";
 import { findContentLinks } from "../content-links";
 import { installContentNavigation } from "../content-navigation";
-import { createMarkdownRenderer } from "../editor/preview/markdown-renderer";
+import { createMarkdownEngine, createMarkdownRenderer } from "../editor/preview/markdown-renderer";
 import { hydrateMath } from "../editor/preview/math";
 import { refLinkPrefixFor } from "../terminal/ref-link-store";
 import { AgentImagePresentation } from "./AgentImage";
@@ -32,14 +32,16 @@ import { agentPaneModel } from "./pane-store";
  */
 export type MarkdownFlavor = "agent" | "github";
 
+const agentProfile = {
+  html: "none",
+  images: "hosted",
+  allowMermaid: true,
+  math: false,
+  safeLinksOnly: true,
+} as const;
+
 const renderers: Record<MarkdownFlavor, (content: string) => HTMLElement> = {
-  agent: createMarkdownRenderer({
-    html: "none",
-    images: "hosted",
-    allowMermaid: true,
-    math: false,
-    safeLinksOnly: true,
-  }),
+  agent: createMarkdownRenderer(agentProfile),
   github: createMarkdownRenderer({
     html: "github",
     images: "direct",
@@ -48,6 +50,28 @@ const renderers: Record<MarkdownFlavor, (content: string) => HTMLElement> = {
     safeLinksOnly: true,
   }),
 };
+
+const inlineEngine = createMarkdownEngine(agentProfile);
+// Compact prose carries an image's description in line with the surrounding words.
+inlineEngine.markdown.renderer.rules.image = (tokens, index) =>
+  inlineEngine.markdown.utils.escapeHtml(tokens[index]!.content);
+
+function installAgentNavigation(host: HTMLElement, session: () => ClientSession | null): void {
+  onCleanup(installContentNavigation(host, session, () => null));
+}
+
+export function AgentInlineMarkdown(props: {
+  content: string;
+  session: ClientSession;
+}): JSX.Element {
+  const host = document.createElement("span");
+  createEffect(() => {
+    host.replaceChildren(inlineEngine.sanitize(inlineEngine.markdown.renderInline(props.content)));
+    linkifyText(host, refLinkPrefixFor(props.session) !== null);
+  });
+  installAgentNavigation(host, () => props.session);
+  return host;
+}
 
 interface CachedMarkdown {
   content: string;
@@ -110,13 +134,7 @@ export function AgentMarkdown(props: {
 
   onMount(() => {
     if (host !== undefined) {
-      onCleanup(
-        installContentNavigation(
-          host,
-          () => props.session,
-          () => null,
-        ),
-      );
+      installAgentNavigation(host, () => props.session);
       onCleanup(installAgentCodeCopy(host));
       const session = props.session;
       if (session !== null && mentions) onCleanup(installFindingMentions(host, session));

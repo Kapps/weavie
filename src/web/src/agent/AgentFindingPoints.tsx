@@ -1,5 +1,6 @@
 import { createMemo, For, type JSX, Show, useContext } from "solid-js";
 import type { AgentFindingPoint, ClientSession } from "../bridge";
+import { AgentInlineMarkdown } from "./AgentMarkdown";
 import { AgentLinkedText } from "./AgentPaneLinks";
 import { agentDisplay } from "./agent-display";
 import { AgentRowContext } from "./agent-row-context";
@@ -7,7 +8,7 @@ import { findingOpenPoints } from "./block-store";
 
 /**
  * A finding's points as rows: a head over a clipped preview of its text, opening in place to the whole text, its
- * place and its own points. Agent text is only ever text.
+ * place and its own points.
  */
 export function AgentFindingPoints(props: {
   surface?: "activity" | "peek" | undefined;
@@ -67,20 +68,24 @@ function Point(props: {
 }): JSX.Element {
   return (
     <li class="agent-finding-point" data-open={props.open ? "" : undefined}>
-      <button
-        type="button"
-        class="ui-row ui-row-stack agent-finding-point-row"
-        aria-expanded={props.open}
-        data-finding-point=""
-        onClick={(event) => props.onToggle(event.currentTarget)}
-      >
-        <span class="ui-row-text">
-          <PointHead point={props.point} />
+      <div class="ui-row ui-row-stack agent-finding-point-row">
+        <div class="ui-row-text">
+          <button
+            type="button"
+            class="agent-finding-point-toggle"
+            aria-expanded={props.open}
+            data-finding-point=""
+            onClick={(event) => props.onToggle(event.currentTarget)}
+          >
+            <PointHead point={props.point} />
+          </button>
           <Show when={!props.open && agentDisplay().findingPreviewLines > 0}>
-            <span class="agent-finding-point-preview">{props.point.text}</span>
+            <span class="agent-finding-point-preview">
+              <AgentInlineMarkdown content={props.point.text} session={props.session} />
+            </span>
           </Show>
-        </span>
-      </button>
+        </div>
+      </div>
       <Show when={props.open}>
         <div class="agent-finding-point-body">
           <PointDetail point={props.point} session={props.session} />
@@ -105,7 +110,9 @@ function PointHead(props: { point: AgentFindingPoint }): JSX.Element {
 function PointDetail(props: { point: AgentFindingPoint; session: ClientSession }): JSX.Element {
   return (
     <>
-      <p class="agent-finding-point-text">{props.point.text}</p>
+      <p class="agent-finding-point-text">
+        <AgentInlineMarkdown content={props.point.text} session={props.session} />
+      </p>
       <Show when={props.point.where}>
         {(where) => (
           <div class="agent-finding-point-where">

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { clickIntoEditor, pressLineEnd, runCommand } from "../harness/actions";
@@ -214,8 +214,10 @@ test("the gutter + opens a hovered line's comment box, never for a deleted row, 
 test.describe("PR line questions", () => {
   test.use({
     workspaceSeed: {
-      async run(_workspace, { env }) {
+      async run(workspace, { env }) {
         env.WEAVIE_AGENT_DEFAULTPROVIDER = "fake-acp";
+        // The fake's session counter must not insert a file above the hovered PR line.
+        await appendFile(join(workspace, ".git", "info", "exclude"), "\n/fake-session-sequence\n");
       },
     },
   });
@@ -244,10 +246,22 @@ test.describe("PR line questions", () => {
     await expect(pr).toBeEnabled();
     await page.getByRole("menuitem", { name: "Ask agent" }).click();
     const dialog = page.getByRole("dialog", { name: "Ask agent about line 5" });
+    const field = dialog.getByRole("textbox", { name: "Question for the agent" });
+    const editorFocused = () => page.evaluate(() => window.__WEAVIE_EDITOR__?.hasTextFocus());
     await expect(dialog.getByText("Ask agent about line 5")).toBeVisible();
+    await expect(field).toHaveAttribute("placeholder", "Question for the agent");
+    await field.press("Escape");
+    await expect.poll(editorFocused).toBe(true);
+    await openLineMenu();
+    await page.getByRole("menuitem", { name: "Ask agent" }).click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect.poll(editorFocused).toBe(true);
+    await openLineMenu();
+    await page.getByRole("menuitem", { name: "Ask agent" }).click();
     const question = "Where does this greeting go?";
-    await dialog.getByRole("textbox").fill(question);
+    await field.fill(question);
     await dialog.getByRole("button", { name: "Send", exact: true }).click();
+    await expect.poll(editorFocused).toBe(true);
     const answer = page.locator("[data-inline-reply] .agent-markdown");
     await expect(answer).toContainText(question);
     const log = await readFile(
@@ -285,7 +299,9 @@ test.describe("PR line questions", () => {
     await expect(line).toContainText("// local");
     await line.hover(code);
     await section.locator(".weavie-pr-comment-add").click();
-    await expect(page.getByRole("menuitem", { name: "Comment on PR" })).toBeDisabled();
+    const pr = page.getByRole("menuitem", { name: "Comment on PR" });
+    await expect(pr).toBeDisabled();
+    await expect(pr).toHaveAttribute("title", /Line 1 isn't in PR #101's pushed code/);
     await page.getByRole("menuitem", { name: "Ask agent" }).click();
     const dialog = page.getByRole("dialog", { name: "Ask agent about line 1" });
     await dialog.getByRole("textbox").fill("Check this flag");

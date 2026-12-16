@@ -58,8 +58,9 @@ export function connectSelectionActions(
       const point = editorSelectionPoint(editor, { lineNumber: line, column: 1 });
       if (!available() || point === null) return false;
       const range = new monaco.Range(line, 1, line, model.getLineMaxColumn(line));
+      editor.focus();
       return actions.comment(
-        `Ask agent about line ${line}`,
+        { kind: "question", name: `Ask agent about line ${line}` },
         selectionExcerpt(model, range),
         point,
         deliver(range),

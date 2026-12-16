@@ -166,7 +166,10 @@ export function createEditorCommands(
               commandId: CommandIds.prComment,
               label: "Comment on PR",
               get disabled() {
-                return !connection.prComments.canCommentAt(gutterLine);
+                return connection.prComments.newCommentBlocked(gutterLine) !== null;
+              },
+              get title() {
+                return connection.prComments.newCommentBlocked(gutterLine)?.message ?? "";
               },
             },
           ],

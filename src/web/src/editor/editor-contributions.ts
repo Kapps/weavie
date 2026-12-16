@@ -43,7 +43,6 @@ export function connectTextEditor(options: {
   };
   const unregister = editorContexts.register(connection);
   const disposeGutter = createCommentGutter(connection);
-
   const offInlineReplies = createInlineReplies(session, editor, model, settled.version);
   const offRevise = sharedReviseMarks.attach(connection);
   const key = `editor:${editor.getId()}`;

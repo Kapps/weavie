@@ -35,10 +35,12 @@ import {
 } from "./pr-comments-store";
 import "./pr-comments.css";
 
+type CommentBlock = { level: "warn" | "info"; message: string };
+
 export interface PrCommentController {
   /** Whether this file is part of the branch's pull request, so a new comment can be left on it. */
   commentable(): boolean;
-  canCommentAt(line: number): boolean;
+  newCommentBlocked(line: number): CommentBlock | null;
   /** Opens a comment box on a line, holding `initial`: the reply of the thread anchored there, else a new comment. */
   comment(line: number, initial: string): boolean;
   /** The thread anchored on a buffer line, as a Fix item. */
@@ -50,9 +52,13 @@ type Card =
   | { kind: "thread"; placement: ThreadPlacement }
   | { kind: "draft"; line: number; key: string };
 
+const outsidePr: CommentBlock = {
+  level: "info",
+  message: "This file is outside the pull request.",
+};
 const inert: PrCommentController = {
   commentable: () => false,
-  canCommentAt: () => false,
+  newCommentBlocked: () => outsidePr,
   comment: () => false,
   fixItemAt: () => null,
   dispose: () => {},
@@ -247,6 +253,24 @@ export function createPrComments(
     const fixItem = (placement: ThreadPlacement): FixItem | null =>
       threadFixItem(placement, path, (line) => model.getLineContent(line));
 
+    const newCommentBlocked = (line: number): CommentBlock | null => {
+      const current = set();
+      if (current === null || !commentable()) return outsidePr;
+      const mapped = anchors();
+      if (
+        mapped === null ||
+        mapped.version !== model.getVersionId() ||
+        mapped.headSha !== current.headSha
+      )
+        return { level: "info", message: "PR comment lines are still loading." };
+      return mapped.map.headLine(line) === null
+        ? {
+            level: "warn",
+            message: `Line ${line} isn't in PR #${current.number}'s pushed code — push it to comment on it.`,
+          }
+        : null;
+    };
+
     const comment = (line: number, initial: string): boolean => {
       const current = set();
       if (current === null || !commentable()) return false;
@@ -260,15 +284,9 @@ export function createPrComments(
         reply(id, true);
         return true;
       }
-      const map = anchors()?.map;
-      if (map === undefined) {
-        notify("info", "PR comment lines are still loading.", "pr-comments");
-      } else if (map.headLine(line) === null) {
-        notify(
-          "warn",
-          `Line ${line} isn't in PR #${current.number}'s pushed code — push it to comment on it.`,
-          "pr-comments",
-        );
+      const blocked = newCommentBlocked(line);
+      if (blocked !== null) {
+        notify(blocked.level, blocked.message, "pr-comments");
       } else {
         const key = `new:${current.number}:${path}:${line}`;
         prefillComposer(key, initial);
@@ -300,14 +318,7 @@ export function createPrComments(
     const onMouseDown = editor.onMouseDown(() => reviewItems.clearThread(session));
     return {
       commentable,
-      canCommentAt: (line) => {
-        const mapped = anchors();
-        return (
-          commentable() &&
-          mapped?.version === model.getVersionId() &&
-          mapped.map.headLine(line) !== null
-        );
-      },
+      newCommentBlocked,
       comment,
       fixItemAt: (line) =>
         cards()

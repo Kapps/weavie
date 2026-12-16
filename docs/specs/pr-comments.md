@@ -59,7 +59,8 @@ visible code width instead of the longest line.
 Hovering a live line of a changed PR file shows a “+” in the glyph margin. With a structured agent,
 it offers **Ask agent** and **Comment on PR**. Ask agent includes the live line and its file location
 in the question, including for local edits. Comment on PR is available on lines mapped to the pushed
-head. In a terminal session the “+” opens the PR comment box directly on those lines.
+head. In a terminal session the “+” opens the PR comment box directly on those lines. Review hints stay out
+of the glyph margin so the gutter action remains visible.
 
 Threads are stepped through with review hints by Next/Previous Comment or Hint (`$mod+alt+]` / `$mod+alt+[`), across
 files; see [review-points-of-interest](review-points-of-interest/design.md). A thread resolved on the forge (read,

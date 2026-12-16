@@ -45,7 +45,7 @@ export function createCommentGutter(connection: TextEditorConnection): () => voi
         line !== undefined &&
           !ZONES.has(event.target.type) &&
           prComments.commentable() &&
-          (selectionActions.available() || prComments.canCommentAt(line))
+          (selectionActions.available() || prComments.newCommentBlocked(line) === null)
           ? line
           : undefined,
       );

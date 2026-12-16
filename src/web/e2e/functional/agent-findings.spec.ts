@@ -301,15 +301,15 @@ test("a finding takes a comment whole, or on words highlighted in its detail", a
     surface,
     pin("The review opens with no merge check.", "ReadOperationAsync has one caller."),
   );
-  const comment = page
-    .getByRole("dialog", { name: "Comment on Finding" })
-    .getByRole("textbox", { name: "Comment", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Comment on Finding" });
+  const comment = dialog.getByRole("textbox", { name: "Comment", exact: true });
   const chips = surface.locator("[data-agent-composer] .agent-attachment-selection");
 
   // A lone finding has nowhere to step.
   await expect(card.getByRole("button", { name: "Next Finding", exact: true })).toHaveCount(0);
   await card.getByRole("button", { name: "Comment on Finding" }).click();
   await expect(comment).toBeFocused();
+  await expect(dialog.getByText("Comment on Finding", { exact: true })).toHaveCount(0);
   await page.keyboard.type("check the merge first");
   await page.keyboard.press("Enter");
   await expect(

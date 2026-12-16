@@ -198,12 +198,8 @@ test("the pane header fits its controls and the bordered finding keeps its contr
 
   await expect(surface.getByRole("button", { name: "Run", exact: true })).toBeVisible();
   await expect(title).toHaveText(short.title);
-  await expect(card).toHaveCSS("border-top-style", "solid");
-  await expect(card).not.toHaveCSS("border-top-width", "0px");
-  await expect(card).toHaveCSS(
-    "border-top-color",
-    await card.evaluate((element) => getComputedStyle(element).borderLeftColor),
-  );
+  const accent = await card.evaluate((element) => getComputedStyle(element).borderLeftColor);
+  await expect(card).toHaveCSS("border-top", `1px solid ${accent}`);
   const paneHead = surface.locator(".pane-head");
   await expect(paneHead.getByRole("button", { name: /Findings/ })).toBeVisible();
   const headBox = (await paneHead.boundingBox())!;

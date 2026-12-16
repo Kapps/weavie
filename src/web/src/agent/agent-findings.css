@@ -7,6 +7,7 @@
   width: auto;
   margin: 6px 8px;
   border-left: 3px solid var(--accent);
+  border-top-color: var(--accent);
   /* Lifted off the pane, so a finding does not read as one more paragraph of the agent's prose. */
   --agent-block-bg: light-dark(
     color-mix(in srgb, var(--bg) 65%, white),
@@ -14,10 +15,6 @@
   );
   background: var(--agent-block-bg);
   font: var(--font-prose);
-}
-
-.agent-finding {
-  border-top-color: var(--accent);
 }
 
 .agent-finding[aria-current="true"] {

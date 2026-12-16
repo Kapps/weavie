@@ -428,6 +428,14 @@ test("clicking or tabbing into the conversation lets the keyboard scroll it", as
   await page.keyboard.press("PageUp");
   await expect.poll(() => fromBottom(body)).toBeGreaterThan(200);
   await body.evaluate(untilStill);
+  // Some platforms keep the scroller focused on mousedown even when the click activates a control.
+  const disclosure = body.locator("summary").last();
+  await disclosure.evaluate((element) =>
+    element.addEventListener("mousedown", (event) => event.preventDefault(), { once: true }),
+  );
+  await disclosure.click();
+  await expect(composer).toBeFocused();
+
   const reading = await scrollTop(body);
   await composer.fill("Read\nRead");
   await page.keyboard.press("ArrowUp");

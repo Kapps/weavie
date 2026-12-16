@@ -49,10 +49,10 @@ export function AgentPane(props: {
 
     const target = event.target;
     if (
-      target instanceof Element &&
+      !(target instanceof Element) ||
       target.closest(
-        // The scroller keeps the keys when a click on conversation text focuses it.
-        ".agent-transcript-scroller:focus, textarea, input, select, .ui-draft, [contenteditable]:not([contenteditable='false']), [data-agent-finding-card], [data-finding], .finding-entry",
+        // A findings card keeps a press: it takes the keys that step and play it.
+        "textarea, input, select, .ui-draft, [contenteditable]:not([contenteditable='false']), [data-agent-finding-card], [data-finding], .finding-entry",
       ) !== null
     ) {
       return;
@@ -62,6 +62,12 @@ export function AgentPane(props: {
     }
     // A prompt opened by this very press (naming a role) already holds the keys.
     if (document.activeElement?.closest("[data-agent-keeps-focus]") != null) {
+      return;
+    }
+    // A mouse click can leave focus on the scroller even when it activates a control inside it.
+    const owner = target.closest<HTMLElement>("a, button, label, summary, [tabindex]");
+    if (owner?.matches(".agent-transcript-scroller") && owner.scrollHeight > owner.clientHeight) {
+      owner.focus({ preventScroll: true });
       return;
     }
     focusPromptIn(event.currentTarget);

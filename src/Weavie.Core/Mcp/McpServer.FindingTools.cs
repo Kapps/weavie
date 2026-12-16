@@ -59,7 +59,7 @@ public sealed partial class McpServer {
 	private static JsonObject Points(int level) {
 		var point = new JsonObject {
 			["head"] = Described(Text(), "Two to six words that name this point. It is the row the user scans; the text shows when they open the row."),
-			["text"] = Described(Text(), "The point in full."),
+			["text"] = Described(Text(), "The full point text, with optional inline Markdown for emphasis, code and links."),
 			["where"] = Described(Text(), "When the point is about a place: path:line, a command, or a doc. Weavie links it."),
 			["mark"] = Described(Enum(AgentBlockRules.FindingMarks), "unverified: you inferred it and did not see it. gap: something you did not check. fix: what to change."),
 		};

@@ -798,18 +798,34 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   await expect(resultBand).toHaveCount(0);
 });
 
-test("Play reads a finding's detail after its title, without its code", async ({ page }) => {
+test("Play reads formatted point text and the finding’s detail in order", async ({ page }) => {
   const surface = await createAcpSession(page, "play-detail");
   const card = surface.locator(".agent-finding");
-  const finding = { id: "detail", title: "Short title.", detail: "- Evidence `coded` follows." };
+  const finding = {
+    id: "detail",
+    title: "Short title.",
+    points: [
+      { head: "Reference", text: "See **details** in [the guide](https://example.com/guide)." },
+    ],
+    detail: "- Evidence `coded` follows.",
+  };
   await submitAcpDraft(surface, `block:claude:pinFinding:${JSON.stringify(finding)}`);
   await expect(card.locator(".agent-markdown li")).toBeVisible();
-  const hearing = heardWords(page, ".agent-finding .agent-play-band", 3000);
+  const hearing = heardWords(page, ".agent-finding .agent-play-band", 4500);
   await card.getByRole("button", { name: "Play Finding", exact: true }).click();
   const heard = await hearing;
-  expect(heard.indexOf("Short")).toBeGreaterThanOrEqual(0);
-  expect(heard.indexOf("Evidence")).toBeGreaterThan(heard.indexOf("Short"));
-  expect(heard).not.toContain("coded");
+  expect(heard).toEqual([
+    "Short",
+    "title.",
+    "Reference.",
+    "See",
+    "details",
+    "in",
+    "the",
+    "guide.",
+    "Evidence",
+    "follows.",
+  ]);
 });
 
 test("playing a finding without plain sentences offers the plain-language setting, and Turn on sets it", async ({
@@ -878,6 +894,46 @@ test("finding point links open from the preview and expanded text without toggli
   await expect(point.locator(".agent-finding-subpoint code")).toHaveText("appendix");
   await follow(() => link.press("Enter"));
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
+});
+
+test("a clipped point keeps its first line and only visible links take keyboard focus", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "clipped-point");
+  const points = [
+    {
+      head: "References",
+      text: `[First](https://example.com/a) ${"words ".repeat(180)} [Last](https://example.com/b)`,
+    },
+    { head: "Next point", text: "No links." },
+  ];
+  await submitAcpDraft(
+    surface,
+    `block:claude:pinFinding:${JSON.stringify({ id: "clipped", title: "Links", points })}`,
+  );
+  const row = surface.locator(".agent-finding-point-row").first();
+  const toggle = row.getByRole("button");
+  const preview = row.locator(".agent-finding-point-preview");
+  const first = preview.getByRole("link", { name: "First" });
+  await page.mouse.move(0, 0);
+  const background = () => row.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const idle = await background();
+  await toggle.click();
+  await page.mouse.move(0, 0);
+  await expect(toggle).toBeFocused();
+  await expect.poll(background).toBe(idle);
+  await toggle.press("Enter");
+  await expect(first).toHaveJSProperty("tabIndex", 0);
+  await page.keyboard.press("Tab");
+  await expect(first).toBeFocused();
+  await expect.poll(background).not.toBe(idle);
+  await page.keyboard.press("Tab");
+  await expect(surface.getByRole("button", { name: "Next point" })).toBeFocused();
+  await expect(preview).toHaveJSProperty("scrollTop", 0);
+  await toggle.press("Enter");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(surface.getByRole("link", { name: "Last" })).toBeFocused();
 });
 
 test("in a narrow pane a collapsed point's head and preview each keep one line", async ({

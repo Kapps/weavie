@@ -51,10 +51,31 @@ const renderers: Record<MarkdownFlavor, (content: string) => HTMLElement> = {
   }),
 };
 
-const inlineEngine = createMarkdownEngine(agentProfile);
-// Compact prose carries an image's description in line with the surrounding words.
-inlineEngine.markdown.renderer.rules.image = (tokens, index) =>
-  inlineEngine.markdown.utils.escapeHtml(tokens[index]!.content);
+const inlineEngine = createMarkdownEngine({ ...agentProfile, images: "alt" });
+
+export function renderAgentInlineMarkdown(content: string): DocumentFragment {
+  return inlineEngine.sanitize(inlineEngine.markdown.renderInline(content));
+}
+
+function focusVisibleLinks(preview: HTMLElement): void {
+  const links = preview.querySelectorAll<HTMLAnchorElement>("a[href]");
+  if (!links.length) return;
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const link = entry.target as HTMLAnchorElement;
+        link.tabIndex =
+          entry.intersectionRect.height > 0 && entry.intersectionRect.width > 0 ? 0 : -1;
+      }
+    },
+    { root: preview, threshold: Number.EPSILON },
+  );
+  for (const link of links) {
+    link.tabIndex = -1;
+    observer.observe(link);
+  }
+  onCleanup(() => observer.disconnect());
+}
 
 function installAgentNavigation(host: HTMLElement, session: () => ClientSession | null): void {
   onCleanup(installContentNavigation(host, session, () => null));
@@ -63,11 +84,15 @@ function installAgentNavigation(host: HTMLElement, session: () => ClientSession 
 export function AgentInlineMarkdown(props: {
   content: string;
   session: ClientSession;
+  /** CSS class applying the line clamp when this text is a preview. */
+  clampClass?: string;
 }): JSX.Element {
   const host = document.createElement("span");
   createEffect(() => {
-    host.replaceChildren(inlineEngine.sanitize(inlineEngine.markdown.renderInline(props.content)));
+    host.className = props.clampClass ?? "";
+    host.replaceChildren(renderAgentInlineMarkdown(props.content));
     linkifyText(host, refLinkPrefixFor(props.session) !== null);
+    if (props.clampClass) focusVisibleLinks(host);
   });
   installAgentNavigation(host, () => props.session);
   return host;

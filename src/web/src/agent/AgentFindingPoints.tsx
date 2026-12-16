@@ -80,9 +80,11 @@ function Point(props: {
             <PointHead point={props.point} />
           </button>
           <Show when={!props.open && agentDisplay().findingPreviewLines > 0}>
-            <span class="agent-finding-point-preview">
-              <AgentInlineMarkdown content={props.point.text} session={props.session} />
-            </span>
+            <AgentInlineMarkdown
+              clampClass="agent-finding-point-preview"
+              content={props.point.text}
+              session={props.session}
+            />
           </Show>
         </div>
       </div>

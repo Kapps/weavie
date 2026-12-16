@@ -330,7 +330,7 @@
 }
 
 .agent-finding-point-row:hover,
-.agent-finding-point-row:focus-within {
+.agent-finding-point-row:has(:focus-visible) {
   background: var(--list-hover-bg);
 }
 
@@ -350,7 +350,7 @@
 }
 
 .agent-finding-point-preview a {
-  position: relative;
+  pointer-events: auto;
 }
 
 .agent-finding-point-head {
@@ -365,10 +365,12 @@
 }
 
 .agent-finding-point-preview {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--finding-preview-lines);
+  position: relative;
+  pointer-events: none;
+  display: block;
+  /* WebKit's line clamp can move the final anchor onto the first line. */
+  max-block-size: calc(var(--finding-preview-lines) * 1lh);
+  overflow: clip;
   color: var(--dim);
 }
 

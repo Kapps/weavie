@@ -23,8 +23,7 @@ import { monaco } from "../monaco-setup";
 import { reviewItems } from "../review-items/review-items";
 import { SESSION_FILE_SCHEME, sessionUriHostPath } from "../session-uri";
 import { createZoneCards, type ZoneCard } from "../zone-cards";
-import { type AnchorMap, createAnchorMap, type ThreadPlacement, threadFixItem } from "./anchor-map";
-import { createCommentGutter } from "./comment-gutter";
+import { createAnchorMap, type ThreadPlacement, threadFixItem } from "./anchor-map";
 import { prefillComposer } from "./PrCommentComposer";
 import { PrDraftCard, PrThreadCard, replyDraftKey } from "./PrThreadCard";
 import {
@@ -39,6 +38,7 @@ import "./pr-comments.css";
 export interface PrCommentController {
   /** Whether this file is part of the branch's pull request, so a new comment can be left on it. */
   commentable(): boolean;
+  canCommentAt(line: number): boolean;
   /** Opens a comment box on a line, holding `initial`: the reply of the thread anchored there, else a new comment. */
   comment(line: number, initial: string): boolean;
   /** The thread anchored on a buffer line, as a Fix item. */
@@ -52,6 +52,7 @@ type Card =
 
 const inert: PrCommentController = {
   commentable: () => false,
+  canCommentAt: () => false,
   comment: () => false,
   fixItemAt: () => null,
   dispose: () => {},
@@ -95,13 +96,14 @@ export function createPrComments(
           }),
     );
     // The map remembers the head it was built from, so a post can't pair new-head lines with old-head text.
-    const anchors = createMemo((): { map: AnchorMap; headSha: string } | null => {
+    const anchors = createMemo(() => {
       version();
       const current = sources();
       if (current == null) return null;
       try {
         return {
           map: createAnchorMap(current.sources, model.getValue()),
+          version: model.getVersionId(),
           headSha: current.headSha,
         };
       } catch (error) {
@@ -296,14 +298,16 @@ export function createPrComments(
     });
     // Cards sit beside Monaco, so this is a click in the code: the next step starts from the cursor.
     const onMouseDown = editor.onMouseDown(() => reviewItems.clearThread(session));
-    const disposeGutter = createCommentGutter(
-      editor,
-      (line) => commentable() && anchors()?.map.headLine(line) != null,
-      (line) => comment(line, ""),
-    );
-
     return {
       commentable,
+      canCommentAt: (line) => {
+        const mapped = anchors();
+        return (
+          commentable() &&
+          mapped?.version === model.getVersionId() &&
+          mapped.map.headLine(line) !== null
+        );
+      },
       comment,
       fixItemAt: (line) =>
         cards()
@@ -312,7 +316,6 @@ export function createPrComments(
           .find((item) => item !== null) ?? null,
       dispose: () => {
         onMouseDown.dispose();
-        disposeGutter();
         disposeCards();
         draftMark.clear();
         dispose();

@@ -10,6 +10,7 @@ import { clearEditorStatus, setEditorStatus } from "./editor-status-store";
 import { createGitBlame } from "./git-blame";
 import { createInlineReplies } from "./inline-replies/inline-reply-controller";
 import type { TextLocation } from "./nav-history";
+import { createCommentGutter } from "./pr-comments/comment-gutter";
 import { createPrComments } from "./pr-comments/pr-comment-controller";
 import { createReviewHints } from "./review-hints/review-hint-controller";
 import { sharedReviseMarks } from "./revise-marks";
@@ -36,11 +37,13 @@ export function connectTextEditor(options: {
     symbols: createSymbolSource(session, model, lifetime.signal),
     blame: createGitBlame(editor),
     spelling: createSpellCheck(editor),
+    selectionActions: connectSelectionActions(session, editor, model),
     prComments,
     reviewHints: createReviewHints(session, editor, model, prComments, settled.version),
   };
   const unregister = editorContexts.register(connection);
-  const offSelectionActions = connectSelectionActions(connection);
+  const disposeGutter = createCommentGutter(connection);
+
   const offInlineReplies = createInlineReplies(session, editor, model, settled.version);
   const offRevise = sharedReviseMarks.attach(connection);
   const key = `editor:${editor.getId()}`;
@@ -75,7 +78,7 @@ export function connectTextEditor(options: {
       event.preventDefault();
       event.stopPropagation();
       editor.focus();
-      editorContexts.openMenu(connection, event.posx, event.posy);
+      editorContexts.openMenu(connection, { x: event.posx, y: event.posy });
     }),
     editor.onDidFocusEditorText(() => {
       editorContexts.activate(connection);
@@ -92,7 +95,8 @@ export function connectTextEditor(options: {
       lifetime.abort();
       unregister();
       offRevise();
-      offSelectionActions();
+      disposeGutter();
+      connection.selectionActions.dispose();
       offInlineReplies();
       offSelection();
       for (const subscription of subscriptions) subscription.dispose();

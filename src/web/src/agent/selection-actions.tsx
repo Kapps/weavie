@@ -162,6 +162,7 @@ export function createSelectionActions(
             aria-label={whole ?? "Comment on Selection"}
             style={`left:clamp(8px, ${point.x}px, calc(100vw - 368px));${above ? "bottom" : "top"}:${inset}px;max-height:calc(100vh - ${inset + 8}px)`}
           >
+            <Show when={whole}>{(name) => <div class="ui-section-label">{name()}</div>}</Show>
             <label class="ui-draft ui-field ui-draft-resize">
               <textarea
                 data-agent-selection-comment

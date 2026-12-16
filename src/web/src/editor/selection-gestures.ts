@@ -1,6 +1,17 @@
 import type { SelectionActions, SelectionPoint } from "../agent/selection-actions";
 import type { monaco } from "./monaco-setup";
 
+export function editorSelectionPoint(
+  editor: monaco.editor.ICodeEditor,
+  at: monaco.IPosition,
+): SelectionPoint | null {
+  const position = editor.getScrolledVisiblePosition(at);
+  const source = editor.getDomNode();
+  if (position === null || source === null) return null;
+  const rect = source.getBoundingClientRect();
+  return { x: rect.left + position.left, y: rect.top + position.top + position.height, source };
+}
+
 /**
  * Shows `actions` for a selection once a gesture completes it (mouse-up or key-up after it changed), never per drag
  * step; scrolling it away or editing the text clears them. Only the actions it showed: an editor being built beside
@@ -11,7 +22,6 @@ export function watchSelectionGestures(
   actions: Pick<SelectionActions, "clear" | "moved">,
   show: (selection: monaco.Selection, point: SelectionPoint) => void,
 ): () => void {
-  const host = editor.getDomNode()!;
   let changed = false;
   let showing = false;
   const clear = (): void => {
@@ -29,16 +39,11 @@ export function watchSelectionGestures(
       clear();
       return;
     }
-    const position = editor.getScrolledVisiblePosition(selection.getPosition());
-    if (position === null) return;
-    const rect = host.getBoundingClientRect();
+    const point = editorSelectionPoint(editor, selection.getPosition());
+    if (point === null) return;
     shownTop = top(selection.getPosition().lineNumber);
     showing = true;
-    show(selection, {
-      x: rect.left + position.left,
-      y: rect.top + position.top + position.height,
-      source: host,
-    });
+    show(selection, point);
   };
   const disposables = [
     editor.onDidChangeCursorSelection(() => {

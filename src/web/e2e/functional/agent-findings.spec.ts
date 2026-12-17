@@ -160,7 +160,7 @@ test.describe("with folded progress", () => {
   });
 });
 
-test("finding controls share the label row and stay in place when the title wraps", async ({
+test("the pane header fits its controls and the bordered finding keeps its controls above the title", async ({
   page,
 }) => {
   const surface = await createAcpSession(page, "finding-navigation-layout");
@@ -198,6 +198,16 @@ test("finding controls share the label row and stay in place when the title wrap
 
   await expect(surface.getByRole("button", { name: "Run", exact: true })).toBeVisible();
   await expect(title).toHaveText(short.title);
+  const accent = await card.evaluate((element) => getComputedStyle(element).borderLeftColor);
+  await expect(card).toHaveCSS("border-top", `1px solid ${accent}`);
+  const paneHead = surface.locator(".pane-head");
+  await expect(paneHead.getByRole("button", { name: /Findings/ })).toBeVisible();
+  const headBox = (await paneHead.boundingBox())!;
+  for (const control of await paneHead.locator("button:visible, .pane-shortcut:visible").all()) {
+    const bounds = (await control.boundingBox())!;
+    expect(bounds.y).toBeGreaterThan(headBox.y);
+    expect(bounds.y + bounds.height).toBeLessThan(headBox.y + headBox.height - 1);
+  }
   await expect(toolbar).toHaveCount(7); // Label row, two dots, and four action icons
   const before = await positions();
   const [label, ...controls] = before;

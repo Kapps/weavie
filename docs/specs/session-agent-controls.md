@@ -51,19 +51,25 @@ are the same thing.
 
 | Action | Command | Effect |
 | --- | --- | --- |
-| Apply a role | `weavie.agent.selectRole` | Its model, then its options; every other control a role sets returns to the provider default: the saved one, else what the agent opened on. This session only. |
-| Reset | `weavie.agent.resetToRole` | Every control a role sets returns to `Stock`. |
+| Apply a role | `weavie.agent.selectRole` | Applies the model and options to this session. Other model options return to the provider default. Access settings stay as they are. |
+| Reset | `weavie.agent.resetToRole` | Restores the model and options from `Stock` and preserves current access settings. |
 | Save as role… | `weavie.agent.saveRole` | Saves the confirmed model and options as a named preset and selects it. Replacing a role requires confirmation and affects workflows and any default linked to that name. |
 | Make default | `weavie.agent.makeDefault` | Saves an independent model and options for new sessions with this provider. Leaves the session, its reset point and existing roles intact. |
 | Make *role* the default | `weavie.agent.makeDefault` | Follows a named role when the session is unedited, its values match the latest definition and linking preserves access. |
 | Apply default | `weavie.agent.applyDefault` | Selects the independent model setup in this session. |
-| Set default permissions… | `weavie.agent.setDefaultPermissions` | Reviews each permission, approval and sandbox change before saving it. Plan mode is never saved. |
+| Set default permissions… | `weavie.agent.setDefaultPermissions` | Reviews permission, approval, sandbox and unclassified provider settings before saving them. Plan mode is never saved. |
 
 The actions ship unbound and run in the web through the session's `agent` feature. A failed apply returns the
-session to its prior values. A failed save keeps the prompt and any typed name open with the host's reason.
+session to its prior values. The menu shows the host's reason beside the failed action. The prompt stays open
+during a save and keeps any typed name on failure.
 
 `WorkflowRoleStore` commits each provider's role assignments, default selection and permission overrides in one
-document. Model presets exclude access and plan controls. Before saving, the host waits for pending control picks
+document. On first open, the host moves existing provider defaults into this store. It removes the source only
+after the write succeeds. A repeated import keeps newer saved values.
+
+Roles and workflows can set the model, reasoning effort, speed and provider-declared model options. Access
+controls and unclassified options require separate review. Collaboration mode stays local to the session.
+Before saving, the host waits for pending control picks
 and checks the requested values, role link and provider revision. The store checks the revision again under its
 write lock. A concurrent role replacement requires a fresh review.
 

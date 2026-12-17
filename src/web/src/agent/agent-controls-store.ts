@@ -35,15 +35,12 @@ export function setAgentControl(session: ClientSession, axis: string, value: str
   }
 }
 
-/** Asks a session's host for a role change. */
-export function changeAgentRole(
+/** Wait for the provider before dismissing the picker. */
+export async function changeAgentRole(
   session: ClientSession,
-  action: "applyRole" | "resetRole",
-  payload: Record<string, unknown>,
-): void {
-  if (!session.closed) {
-    session.feature("agent").publish(action, payload);
-  }
+  ...args: ["applyRole", { role: string }] | ["resetRole" | "applySetup"]
+): Promise<void> {
+  await session.feature("agent").request(args[0], args[1] ?? {});
 }
 
 /** Commit the choices visible at the time of the action, subject to host confirmation. */

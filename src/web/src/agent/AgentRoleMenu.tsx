@@ -2,8 +2,9 @@ import { createSignal, type JSX, onCleanup } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { ControlMenu } from "../chrome/ControlMenu";
 import { keyHint } from "../commands/key-hint";
-import { runCommandInSessionWithFeedback } from "../commands/registry";
+import { dispatchCommandInSession } from "../commands/registry";
 import { CommandIds } from "../commands/types";
+import { notify } from "../notify/notify";
 import {
   agentControlState,
   closeControlPicker,
@@ -47,14 +48,17 @@ export function AgentRoleMenu(props: { session: ClientSession }): JSX.Element {
     setError(undefined);
     const result =
       picked.kind === "role"
-        ? await runCommandInSessionWithFeedback(props.session, CommandIds.selectRole, {
+        ? await dispatchCommandInSession(props.session, CommandIds.selectRole, {
             value: picked.role,
           })
-        : await runCommandInSessionWithFeedback(props.session, actions[picked.kind], {});
-    if (closed) return;
+        : await dispatchCommandInSession(props.session, actions[picked.kind], {});
     setPending(undefined);
-    if (result.ok) closeControlPicker();
-    else if (result.error) setError({ id, message: result.error });
+    if (result.ok) {
+      if (!closed) closeControlPicker();
+    } else if (result.error) {
+      if (closed || !options().some((row) => row.id === id)) notify("warn", result.error);
+      else setError({ id, message: result.error });
+    }
   };
   const options = () => {
     const rows = roleMenuOptions(state(), (commandId) =>

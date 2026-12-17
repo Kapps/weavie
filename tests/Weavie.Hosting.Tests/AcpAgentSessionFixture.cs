@@ -55,7 +55,6 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 		_keybindings = keybindings;
 		Editor = editor;
 		Sessions = sessions;
-		ControlDefaults = controls.Defaults;
 		Roles = controls.Roles;
 		SessionControls = controls.Session;
 		Session = session;
@@ -69,7 +68,12 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 	public CapabilityRegistryHost Registry { get; }
 	public AcpAgentSession Session { get; }
 	public AcpSessionStore Sessions { get; }
-	public AcpControlStore ControlDefaults { get; }
+	public void SetControlDefault(string provider, string axis, string value) {
+		var snapshot = Roles.Snapshot(provider);
+		var controls = new Dictionary<string, AgentControlDefault>(snapshot.Start.Controls) { [axis] = new(value, false) };
+		Roles.SetStart(provider, snapshot.Revision, snapshot.DefaultRole, snapshot.Start with { Controls = controls });
+	}
+
 	public Weavie.Core.Workflows.WorkflowRoleStore Roles { get; }
 	public SessionAgentControls SessionControls { get; }
 	public ReviewHintStore ReviewHints { get; }
@@ -460,6 +464,10 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			WeavieWorkflows.Environment(settings, workspace, id => Path.Combine(workspace, "documents", id)));
 		var reviewHints = new ReviewHintStore(fileSystem, workspace, new MemoryReviewPersistence(), providerName, _ => { }, _ => { });
 		var usage = new RecordingModelAccount();
+		IFileSystem sessionFileSystem = failSessionPersistence
+			? new AtomicWriteFailureFileSystem(fileSystem)
+			: fileSystem;
+		var roles = new WorkflowRoleStore(sessionFileSystem, directory.Combine("workflow-roles.json"));
 		var registry = new CapabilityRegistryHost(
 			AgentSessionCredential.Create(),
 			FakeDiffPresenter.AlwaysKeep(),
@@ -480,12 +488,9 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 				Connectors = Weavie.Core.Connectors.ConnectorCalls.None,
 				ReviewHints = reviewHints,
 				Walkthroughs = new WalkthroughCapture(fileSystem, workspace, _ => false),
-				Workflows = new SessionWorkflowRegistry(workflowCatalog, workflow, new WorkflowRoleStore(fileSystem, directory.Combine("workflow-roles.json"))),
+				Workflows = new SessionWorkflowRegistry(workflowCatalog, workflow, roles),
 				Scripts = ScriptRegistry.None,
 			});
-		IFileSystem sessionFileSystem = failSessionPersistence
-			? new AtomicWriteFailureFileSystem(fileSystem)
-			: fileSystem;
 		var store = new AcpSessionStore(directory.Combine("acp-conversations.db"));
 		if (failSessionPersistence) {
 			store.ReadConversations(providerId, workspace);
@@ -495,10 +500,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 			failure.CommandText = "CREATE TRIGGER deny_turn BEFORE UPDATE ON conversations WHEN json_extract(NEW.state, '$.TurnNumber') > 0 BEGIN SELECT RAISE(ABORT, 'persistence failure'); END";
 			failure.ExecuteNonQuery();
 		}
-		var roles = new Weavie.Core.Workflows.WorkflowRoleStore(sessionFileSystem, directory.Combine("workflow-roles.json"));
-		var defaults = new AcpControlStore(sessionFileSystem, directory.Combine("acp-controls.json"));
-		var controls = new TestSessionControls(
-			defaults, roles, new SessionAgentControls(providerId, null, AgentSeed.Default, TestAgentDefaults.Over(defaults, roles)));
+		var controls = new TestSessionControls(roles, new SessionAgentControls(providerId, null, AgentSeed.Default, new AgentControlDefaults(roles)));
 		if (persistedSessionId is not null) SeedSession(store, providerId, workspace, persistedSessionId, 0);
 		var events = new RecordingAgentEventSink();
 		var controlHold = new TestControlHold();

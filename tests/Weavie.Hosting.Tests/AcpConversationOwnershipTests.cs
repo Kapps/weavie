@@ -19,7 +19,7 @@ public sealed class AcpConversationOwnershipTests {
 
 	[Fact]
 	public void ConversationHoldsNoOwnerConnectionOrStore() {
-		Type[] forbidden = [typeof(AcpJsonRpcConnection), typeof(AcpAgentSession), typeof(AcpSessionStore), typeof(AcpControlStore)];
+		Type[] forbidden = [typeof(AcpJsonRpcConnection), typeof(AcpAgentSession), typeof(AcpSessionStore), typeof(Weavie.Core.Workflows.WorkflowRoleStore)];
 		Assert.Empty(Fields().Where(field => forbidden.Contains(field.FieldType)).Select(Describe));
 	}
 

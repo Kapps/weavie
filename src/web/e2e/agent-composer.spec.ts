@@ -88,6 +88,8 @@ const controls = {
       changed: [] as string[],
       plan: "mode",
       fast: "fast",
+      approval: null,
+      sandbox: null,
       available: [] as { name: string; summary: string; unavailable: string | null }[],
       locked: null as string | null,
       defaults: {

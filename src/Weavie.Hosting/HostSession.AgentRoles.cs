@@ -66,6 +66,8 @@ public sealed partial class HostSession {
 			changed,
 			axes.FirstOrDefault(AgentControlRules.IsPlanControl)?.Id,
 			axes.FirstOrDefault(AgentControlRules.IsFast)?.Id,
+			axes.FirstOrDefault(AgentControlRules.Approval)?.Id,
+			axes.FirstOrDefault(AgentControlRules.Sandbox)?.Id,
 			[.. switches.Select(axis => axis.Id)],
 			[.. switches.Where(axis => AgentControlRules.On(axis, axis.Value)).Select(axis => axis.Id)],
 			AgentRoleCatalog.For(_agentProviderId, snapshot, axes, id => _agentProviders.FindInfo(id)?.Name ?? id),
@@ -77,7 +79,7 @@ public sealed partial class HostSession {
 	private string ProviderName => _agentProviders.FindInfo(_agentProviderId)?.Name ?? _agentProviderId;
 
 	private static bool Edited(IReadOnlyList<AgentControlAxis> axes, Dictionary<string, string> stock) =>
-		axes.Any(axis => AgentControlRules.ModelSetting(axis) && stock.TryGetValue(axis.Id, out string? value) && value != axis.Value);
+		axes.Any(axis => AgentControlRules.RoleSettable(axis) && stock.TryGetValue(axis.Id, out string? value) && value != axis.Value);
 
 	internal Task ApplySetupAsync() => ChangeRoleAsync(_ => {
 		var setup = _roles.Snapshot(_agentProviderId).Start.Setup ?? throw new AgentControlException("The default changed. Review the new default.");
@@ -89,10 +91,11 @@ public sealed partial class HostSession {
 	/// to the provider's default: the saved one, else what the agent itself opened on.
 	/// </summary>
 	internal Task ApplyRoleAsync(string role) => ChangeRoleAsync(controls => {
-		var agent = _agentDefaults.Role(_agentProviderId, role)
+		var snapshot = _roles.Snapshot(_agentProviderId);
+		var agent = snapshot.Local(_agentProviderId, role)
 			?? throw new AgentControlException($"No role \"{role}\" runs on {_agentProviderId}.");
 		var values = new Dictionary<string, string>(AgentControls.Saved?.Opened ?? [], StringComparer.Ordinal);
-		foreach (var (axis, value) in _agentDefaults.Saved(_agentProviderId)) values[axis] = value;
+		foreach (var (axis, control) in snapshot.Start.Controls) values[axis] = control.Value;
 		foreach (var (axis, value) in agent.Options) values[axis] = value;
 		return (role, new AgentControlTargets(values, agent.Model), agent.Options.Keys.ToHashSet(StringComparer.Ordinal));
 	});
@@ -120,7 +123,7 @@ public sealed partial class HostSession {
 				await controls.ApplyControlsAsync([.. Offered(targets, before.Where(axis => axis == model), required)]).ConfigureAwait(false);
 				var axes = controls.ControlState.Axes;
 				if (required.FirstOrDefault(id => axes.All(axis => axis.Id != id)) is { } unknown) {
-					throw new AgentControlException($"The role sets option \"{unknown}\", which the agent doesn't advertise for this model.");
+					throw new AgentControlException($"The saved preset sets option \"{unknown}\", which the agent doesn't advertise for this model.");
 				}
 				await controls.ApplyControlsAsync([.. Offered(targets, axes.Where(axis => axis.Category != model?.Category), required)]).ConfigureAwait(false);
 			} catch {

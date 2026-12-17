@@ -53,6 +53,32 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 		Load();
 	}
 
+	/// <summary>Open the store and move provider defaults into it before any sessions use them.</summary>
+	public WorkflowRoleStore(IFileSystem fileSystem, string path, string controlsPath) : this(fileSystem, path) {
+		ArgumentNullException.ThrowIfNull(fileSystem);
+		if (!fileSystem.FileExists(controlsPath)) return;
+		try {
+			var document = JsonSerializer.Deserialize(fileSystem.ReadAllText(controlsPath), WorkflowRoleJson.Default.ControlDocument);
+			if (document is not { Version: 1 }) throw new JsonException("Unrecognised ACP control defaults.");
+			lock (Gate) {
+				var next = Clone();
+				foreach (var (provider, values) in document.Providers) {
+					if (values is null) throw new JsonException($"Missing control defaults for {provider}.");
+					var start = next.Starts.GetValueOrDefault(provider) ?? AgentStartSettings.Empty;
+					var controls = new Dictionary<string, AgentControlDefault>(start.Controls, StringComparer.Ordinal);
+					foreach (var (id, value) in values) controls.TryAdd(id, new(value, false));
+					var merged = start with { Controls = controls };
+					Validate(provider, next.Defaults.GetValueOrDefault(provider), merged);
+					next.Starts[provider] = merged;
+				}
+				Commit(next);
+			}
+			fileSystem.DeleteFile(controlsPath);
+		} catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or WorkflowException) {
+			OnUnusable(null, new IOException($"Could not move provider defaults from '{controlsPath}'. {ex.Message}", ex));
+		}
+	}
+
 	/// <inheritdoc/>
 	protected override string Subject => "Workflow roles";
 
@@ -85,7 +111,7 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 			if (!replace && next.Providers.GetValueOrDefault(providerId)?.ContainsKey(role) == true) {
 				throw new WorkflowException($"A role named \"{role}\" already exists.");
 			}
-			if (next.Defaults.GetValueOrDefault(providerId) == role) next.Starts[providerId] = new(null, choice.Permissions);
+			if (next.Defaults.GetValueOrDefault(providerId) == role) next.Starts[providerId] = new(null, choice.Controls);
 		});
 		return setup;
 	}
@@ -170,7 +196,7 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 
 	private static void Validate(string provider, string? role, AgentStartSettings settings) {
 		if (provider.Length == 0 || settings is null || (settings.Setup is { } setup && (role is not null || setup.Model.Length == 0 || setup.Summary.Length == 0
-			|| setup.Options.Any(Invalid))) || settings.Permissions.Any(Invalid)) {
+			|| setup.Options.Any(Invalid))) || settings.Controls.Any(pair => pair.Key.Length == 0 || string.IsNullOrEmpty(pair.Value?.Value))) {
 			throw new JsonException($"Invalid agent defaults for {provider}.");
 		}
 		static bool Invalid(KeyValuePair<string, string> pair) => string.IsNullOrEmpty(pair.Key) || string.IsNullOrEmpty(pair.Value);
@@ -203,6 +229,8 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 	/// <param name="Starts">Independent model settings and access choices.</param>
 	public sealed record State(Dictionary<string, Dictionary<string, WorkflowRoleAgent>> Providers, Dictionary<string, string> Defaults, Dictionary<string, AgentStartSettings> Starts);
 
+	private sealed record ControlDocument(int Version, Dictionary<string, Dictionary<string, string>> Providers);
+
 	private sealed class Document {
 		public required int Version { get; set; }
 
@@ -216,6 +244,7 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 	[JsonSourceGenerationOptions(
 		WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
 		RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true)]
+	[JsonSerializable(typeof(ControlDocument))]
 	[JsonSerializable(typeof(Document))]
 	private sealed partial class WorkflowRoleJson : JsonSerializerContext;
 }

@@ -140,7 +140,7 @@ public sealed partial class HostCore {
 			: [];
 		var snapshot = _workflowRoles.Snapshot(info.Id);
 		string? role = snapshot.DefaultRole;
-		string? opening = entry?.ModelAxisId is { } axis && _agentDefaults.Saved(info.Id).TryGetValue(axis, out string? saved) ? saved : entry?.Opening;
+		string? opening = entry?.ModelAxisId is { } axis && snapshot.Start.Controls.TryGetValue(axis, out var saved) ? saved.Value : entry?.Opening;
 		return new(
 			AgentRoleCatalog.For(info.Id, snapshot, axes, id => _agentProviders.FindInfo(id)?.Name ?? id),
 			snapshot.Local(info.Id, role) is null ? null : role,

@@ -132,6 +132,7 @@ public sealed class HostCoreAgentRoleTests {
 		Assert.Equal(("GPT Next", "Read only"), (Model(three), three.AgentControls.Saved!.Values["sandbox"]));
 		Assert.Equal("Workspace write", two.AgentControls.Saved.Values["sandbox"]);
 		await one.ResetToRoleAsync();
+		Assert.Equal("Read only", one.Agent.Controls!.ControlState.Axes.Single(axis => axis.Id == "sandbox").Value);
 		Assert.Equal("GPT Test", Model(one));
 		await one.ApplySetupAsync();
 		Assert.Equal(("GPT Next", null), (Model(one), one.AgentControls.Saved.Role));
@@ -156,7 +157,19 @@ public sealed class HostCoreAgentRoleTests {
 	}
 
 	[Fact]
-	public async Task ARoleReturnsWhatItDoesntSetToWhatTheAgentOpenedOnWhenNothingIsSaved() {
+	public async Task AnUnavailableDefaultOptionExplainsTheFailedPresetAndRestoresTheSession() {
+		var (host, session) = await StartAsync();
+		await using var _ = host;
+		var setup = new AgentModelSetup("GPT Next", new Dictionary<string, string> { ["gone"] = "high" }, "GPT Next · High");
+		var snapshot = host.WorkflowRoles.Snapshot(Provider);
+		host.WorkflowRoles.SetStart(Provider, snapshot.Revision, null, snapshot.Start with { Setup = setup });
+		var error = await Assert.ThrowsAsync<AgentControlException>(session.ApplySetupAsync);
+		Assert.Contains("saved preset sets option \"gone\"", error.Message, StringComparison.Ordinal);
+		Assert.Equal("GPT Test", Model(session));
+	}
+
+	[Fact]
+	public async Task ApplyingAndResettingARoleLeaveTheSessionsAccessAlone() {
 		var (host, session) = await StartAsync();
 		await using var _ = host;
 		await SaveRoleAsync(host, "cheap", "GPT Next");
@@ -164,9 +177,15 @@ public sealed class HostCoreAgentRoleTests {
 
 		await session.ApplyRoleAsync("cheap");
 
-		var axes = session.Agent.Controls!.ControlState.Axes;
-		Assert.Equal(("GPT Next", "Workspace write"), (Model(session), axes.Single(a => a.Id == "sandbox").Value));
+		Assert.Equal(("GPT Next", "Read only"), (Model(session), Sandbox()));
+		Assert.Equal("Workspace write", session.AgentControls.Saved!.Stock["sandbox"]);
+		await session.SetAgentControlAsync("model", "GPT Test");
+		await session.ResetToRoleAsync();
+		Assert.Equal(("GPT Next", "Read only"), (Model(session), Sandbox()));
+		Assert.Equal("Read only", session.AgentControls.Saved.Values["sandbox"]);
 		await Eventually(() => !Roles(host, session).GetProperty("edited").GetBoolean());
+
+		string Sandbox() => session.Agent.Controls!.ControlState.Axes.Single(axis => axis.Id == "sandbox").Value;
 	}
 
 	[Fact]

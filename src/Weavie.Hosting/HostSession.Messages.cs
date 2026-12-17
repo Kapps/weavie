@@ -160,15 +160,16 @@ public sealed partial class HostSession {
 		});
 		messages.Handle("setControl", MessageActivity.ActionFailed("Changing an agent setting"), WireJson.Default.AgentControlMessage,
 			(message, _) => SetAgentControlAsync(message.Axis, message.Value));
-		messages.Handle("applyRole", MessageActivity.ActionFailed("Applying a role"), WireJson.Default.AgentRoleMessage,
-			(message, _) => ApplyRoleAsync(message.Role));
-		messages.Handle("resetRole", MessageActivity.ActionFailed("Resetting to the role"), WireJson.Default.EmptyPayload,
-			(_, _) => ResetToRoleAsync());
+		static async Task<EmptyPayload> Confirm(Task change) {
+			await change.ConfigureAwait(false);
+			return EmptyPayload.Value;
+		}
+		messages.Handle("applyRole", MessageActivity.ActionFailed("Applying a role"), WireJson.Default.AgentRoleMessage, WireJson.Default.EmptyPayload,
+			(message, _) => Confirm(ApplyRoleAsync(message.Role)));
+		messages.Handle("resetRole", MessageActivity.ActionFailed("Resetting to the role"), WireJson.Default.EmptyPayload, WireJson.Default.EmptyPayload,
+			(_, _) => Confirm(ResetToRoleAsync()));
 		messages.Handle("applySetup", MessageActivity.ActionFailed("Applying the default"), WireJson.Default.EmptyPayload, WireJson.Default.EmptyPayload,
-			async (_, _) => {
-				await ApplySetupAsync().ConfigureAwait(false);
-				return EmptyPayload.Value;
-			});
+			(_, _) => Confirm(ApplySetupAsync()));
 		messages.Handle("saveRole", MessageActivity.ActionFailed("Saving a role"), WireJson.Default.AgentSaveRoleMessage, WireJson.Default.String,
 			(message, _) => SaveRoleAsync(message));
 		messages.Handle("makeDefault", MessageActivity.ActionFailed("Making this the default"), WireJson.Default.AgentControlReview, WireJson.Default.String,

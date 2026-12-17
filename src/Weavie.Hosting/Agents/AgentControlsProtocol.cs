@@ -50,12 +50,14 @@ internal sealed record AgentRolesWire(
 	IReadOnlyList<string> Changed,
 	string? Plan,
 	string? Fast,
+	string? Approval,
+	string? Sandbox,
 	IReadOnlyList<string> Switches,
 	IReadOnlyList<string> On,
 	IReadOnlyList<AgentRoleEntry> Available,
 	string? Locked,
 	AgentDefaultsWire? Defaults) {
-	public static AgentRolesWire None { get; } = new(null, null, false, [], null, null, [], [], [], null, null);
+	public static AgentRolesWire None { get; } = new(null, null, false, [], null, null, null, null, [], [], [], null, null);
 }
 
 internal sealed record AgentDefaultsWire(

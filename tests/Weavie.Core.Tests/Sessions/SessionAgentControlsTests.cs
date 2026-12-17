@@ -12,17 +12,15 @@ namespace Weavie.Core.Tests.Sessions;
 
 public sealed class SessionAgentControlsTests : IDisposable {
 	private readonly TempDirectory _dir = new();
-	private readonly AcpControlStore _saved;
 	private readonly WorkflowRoleStore _roles;
 	private readonly SettingsStore _settings;
 	private readonly AgentControlDefaults _defaults;
 
 	public SessionAgentControlsTests() {
 		var files = new InMemoryFileSystem();
-		_saved = new AcpControlStore(files, "/config/acp-controls.json");
 		_roles = new WorkflowRoleStore(files, "/config/workflow-roles.json");
 		_settings = CoreSettings.CreateStore(_dir.Combine("settings.toml"), enableWatcher: false);
-		_defaults = new AgentControlDefaults(_saved, _roles);
+		_defaults = new AgentControlDefaults(_roles);
 	}
 
 	public void Dispose() {
@@ -46,15 +44,22 @@ public sealed class SessionAgentControlsTests : IDisposable {
 		Axis("mode", "mode", mode, "default", "plan"),
 	];
 
-	private void DefaultRole(string role) => _roles.SetStart("fake", _roles.Snapshot("fake").Revision, role, AgentStartSettings.Empty);
+	private void DefaultRole(string role) {
+		var snapshot = _roles.Snapshot("fake");
+		_roles.SetStart("fake", snapshot.Revision, role, snapshot.Start);
+	}
+
+	private static void SetDefaults(WorkflowRoleStore store, params (string Id, string Value)[] values) {
+		var snapshot = store.Snapshot("fake");
+		store.SetStart("fake", snapshot.Revision, snapshot.DefaultRole, new(null, values.ToDictionary(v => v.Id, v => new AgentControlDefault(v.Value, false))));
+	}
 
 	private void Role(string provider, string name, string onProvider, string model, string effort) =>
 		_roles.Set(provider, new Dictionary<string, WorkflowRoleAgent> { [name] = new(onProvider, model, new Dictionary<string, string> { ["effort"] = effort }) });
 
 	[Fact]
 	public void AnUnseededSessionStartsOnTheSavedDefaultsUnderTheDefaultRoleWithTheModelOnTheAgentsOwnAxis() {
-		_saved.Set("fake", "mode", "plan");
-		_saved.Set("fake", "effort", "low");
+		SetDefaults(_roles, ("mode", "plan"), ("effort", "low"));
 		Role("fake", "builder", "fake", "beta", "high");
 		DefaultRole("builder");
 		var controls = new SessionAgentControls("fake", null, AgentSeed.Default, _defaults);
@@ -69,7 +74,7 @@ public sealed class SessionAgentControlsTests : IDisposable {
 
 	[Fact]
 	public void ASessionStartedOnAModelTakesItOverTheSavedDefaultsWithNoRole() {
-		_saved.Set("fake", "effort", "low");
+		SetDefaults(_roles, ("effort", "low"));
 		Role("fake", "builder", "fake", "alpha", "high");
 		DefaultRole("builder");
 		var controls = new SessionAgentControls("fake", null, AgentSeed.OnModel("beta"), _defaults);
@@ -104,7 +109,7 @@ public sealed class SessionAgentControlsTests : IDisposable {
 	[Fact]
 	public void AnAxisAStageHoldsSeedsFromTheSessionsOwnValueNotTheStages() {
 		Role("fake", "builder", "fake", "beta", "high");
-		_saved.Set("fake", "effort", "gone");
+		SetDefaults(_roles, ("effort", "gone"));
 		var controls = new SessionAgentControls("fake", null, AgentSeed.Default, _defaults);
 
 		controls.Restored(Axes("alpha", "low", "default"), Axes("beta", "high", "default"), ["llm", "effort"]);
@@ -161,19 +166,20 @@ public sealed class SessionAgentControlsTests : IDisposable {
 		var files = new InMemoryFileSystem();
 		const string path = "/config/roles.json";
 		var roles = new WorkflowRoleStore(files, path);
-		var defaults = new AgentControlDefaults(_saved, roles);
-		_saved.Set("fake", "mode", "default");
+		var defaults = new AgentControlDefaults(roles);
+		SetDefaults(roles, ("mode", "default"));
 		AgentControlAxis[] axes = [.. Axes("beta", "high", "plan"), Axis("fast", "speed", "on", "off", "on"),
-			Axis("sandbox", null, "write", "read", "write"), Axis("approvalPolicy", null, "always", "always", "never")];
+			Axis("sandbox", null, "write", "read", "write"), Axis("approvalPolicy", null, "always", "always", "never"),
+			Axis("provider-boundary", "other", "write", "write", "read")];
 		var choice = defaults.Choice("fake", roles.Snapshot("fake"), null, axes, true);
-		roles.SetStart("fake", 0, choice.Link, choice.ModelSettings());
+		roles.SetStart("fake", roles.Snapshot("fake").Revision, choice.Link, choice.ModelSettings());
 		var loaded = new WorkflowRoleStore(files, path);
-		var restored = new AgentControlDefaults(_saved, loaded);
+		var restored = new AgentControlDefaults(loaded);
 
 		Assert.Equal("beta · high · fast", loaded.Snapshot("fake").Start.Setup!.Summary);
 		Assert.Equal(new Dictionary<string, string> { ["llm"] = "beta", ["effort"] = "high", ["fast"] = "on", ["mode"] = "default" },
 			restored.Resolve("fake").For(axes));
-		Assert.Equal(["sandbox", "approvalPolicy"], choice.Changes.Select(change => change.Axis));
+		Assert.Equal(["sandbox", "approvalPolicy", "provider-boundary"], choice.Changes.Select(change => change.Axis));
 		Assert.Null(restored.Resolve("other").Model);
 		var explicitModel = new SessionAgentControls("fake", null, AgentSeed.OnModel("alpha"), restored);
 		Assert.Equal("alpha", explicitModel.Restore().Model);
@@ -189,7 +195,7 @@ public sealed class SessionAgentControlsTests : IDisposable {
 		AgentControlAxis[] axes = [Axis("llm", "model", "beta", "alpha", "beta"), Axis("sandbox", null, "write", "read", "write")];
 		var choice = _defaults.Choice("fake", _roles.Snapshot("fake"), session, axes, false);
 		Assert.Null(choice.Link);
-		Assert.Empty(choice.ModelSettings().Permissions);
+		Assert.Empty(choice.ModelSettings().Controls);
 		DefaultRole("builder");
 		var snapshot = _roles.Snapshot("fake");
 		var edited = _defaults.Choice("fake", snapshot, session, axes, true);
@@ -204,7 +210,7 @@ public sealed class SessionAgentControlsTests : IDisposable {
 		string path = _dir.Combine("roles.json");
 		var store = new WorkflowRoleStore(new LocalFileSystem(), path);
 		var setup = new AgentModelSetup("beta", new Dictionary<string, string>(), "Beta");
-		store.SetStart("fake", 0, null, new(setup, new Dictionary<string, string> { ["mode"] = "default" }));
+		store.SetStart("fake", 0, null, new(setup, new Dictionary<string, AgentControlDefault> { ["mode"] = new("default", true) }));
 		var snapshot = store.Snapshot("fake");
 		File.Move(path, path + ".saved");
 		Directory.CreateDirectory(path);
@@ -212,7 +218,7 @@ public sealed class SessionAgentControlsTests : IDisposable {
 		var after = store.Snapshot("fake");
 		Assert.Equal(snapshot.Revision, after.Revision);
 		Assert.Equal("beta", after.Start.Setup!.Model);
-		Assert.Equal("default", after.Start.Permissions["mode"]);
+		Assert.Equal("default", after.Start.Controls["mode"].Value);
 	}
 
 	[Fact]
@@ -238,7 +244,7 @@ public sealed class SessionAgentControlsTests : IDisposable {
 		Role("other", "cheap", "other", "delta", "low");
 		_roles.SetStart("other", _roles.Snapshot("other").Revision, "cheap", AgentStartSettings.Empty);
 
-		_roles.SetStart("fake", _roles.Snapshot("fake").Revision, "builder", new(null, new Dictionary<string, string> { ["mode"] = "default" }));
+		_roles.SetStart("fake", _roles.Snapshot("fake").Revision, "builder", new(null, new Dictionary<string, AgentControlDefault> { ["mode"] = new("default", true) }));
 
 		Assert.Equal(("builder", "cheap"), (_defaults.DefaultRole("fake"), _defaults.DefaultRole("other")));
 		Assert.Equal(("beta", "default", "high"), (_defaults.Resolve("fake").Model, _defaults.Resolve("fake").Values["mode"], _defaults.Resolve("fake").Values["effort"]));

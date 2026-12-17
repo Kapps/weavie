@@ -58,14 +58,24 @@ public sealed class WorkflowAgentControlsTests {
 
 	[Theory]
 	[InlineData("gamma", "fast:true", "Stage \"build\" asks for model \"gamma\"; the agent advertises alpha, beta.")]
-	[InlineData(null, "mode:auto", "Stage \"build\" sets option \"mode\", a permission mode; a workflow can't change what the agent may do without asking.")]
+	[InlineData(null, "mode:auto", "Stage \"build\" sets option \"mode\", which a workflow cannot change. Only recognised model options are allowed.")]
 	[InlineData(null, "model:beta", "Stage \"build\" sets option \"model\", the model; name it as the agent's model instead.")]
-	[InlineData("beta", "mode:auto", "Stage \"build\" sets option \"mode\", a permission mode; a workflow can't change what the agent may do without asking.")]
+	[InlineData("beta", "mode:auto", "Stage \"build\" sets option \"mode\", which a workflow cannot change. Only recognised model options are allowed.")]
 	[InlineData("alpha", "effort:high", "Stage \"build\" sets option \"effort\", which the agent doesn't advertise; it advertises fast.")]
 	[InlineData(null, "fast:maybe", "Stage \"build\" sets option \"fast\" to \"maybe\"; the agent advertises true, false for it.")]
 	public void RunStartRefusesWhatTheCurrentAxesRuleOut(string? model, string option, string refusal) {
 		string[] pair = option.Split(':');
 		Assert.Equal(refusal, Refusal(Definition(Agent(model, (pair[0], pair[1]))), [], Acp, Axes));
+	}
+
+	[Theory]
+	[InlineData("approval", null)]
+	[InlineData("isolation", "sandbox")]
+	[InlineData("custom", "other")]
+	public void AWorkflowCannotSetAccessOrUnclassifiedControls(string id, string? category) {
+		var agent = Agent("alpha", (id, "on"));
+		var error = Assert.Throws<AgentControlException>(() => WorkflowAgentControls.CheckOptions("build", agent, [.. Axes, Axis(id, category, "off", "on", "off")]));
+		Assert.Contains($"option \"{id}\", which a workflow cannot change", error.Message, StringComparison.Ordinal);
 	}
 
 	[Fact]

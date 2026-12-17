@@ -44,20 +44,30 @@ public static class AgentControlRules {
 
 	private static bool IsOff(string id) => id is "off" or "false";
 
-	/// <summary>Access controls a model default must never change, including providers with separate approval and sandbox selectors.</summary>
-	public static bool Permission(AgentControlAxis axis) {
+	/// <summary>The approval policy control, including providers without a semantic category.</summary>
+	public static bool Approval(AgentControlAxis axis) {
 		ArgumentNullException.ThrowIfNull(axis);
-		return axis.Id is ModeCategory or "approval" or "approvalPolicy" or "sandbox"
-			|| axis.Category is ModeCategory or "approval" or "sandbox";
+		return axis.Category == "approval" || axis.Id is "approval" or "approvalPolicy";
 	}
 
-	/// <summary>Whether a model preset can include this control without changing access.</summary>
-	public static bool ModelSetting(AgentControlAxis axis) => RoleSettable(axis) && !Permission(axis);
+	/// <summary>The sandbox control, including providers without a semantic category.</summary>
+	public static bool Sandbox(AgentControlAxis axis) {
+		ArgumentNullException.ThrowIfNull(axis);
+		return axis.Category == "sandbox" || axis.Id == "sandbox";
+	}
 
-	/// <summary>Whether a role or a workflow stage may set <paramref name="axis"/>: all but the permission and plan controls.</summary>
+	/// <summary>Only known model settings can be saved, applied or reset without reviewing access.</summary>
 	public static bool RoleSettable(AgentControlAxis axis) {
 		ArgumentNullException.ThrowIfNull(axis);
-		return axis.Category != ModeCategory && !IsPlanControl(axis)
-			&& !(axis.Value == PlanOption && (axis.Id == CollaborationCategory || axis.Category == CollaborationCategory));
+		if (axis.Id is ModeCategory or CollaborationCategory || axis.Category is ModeCategory or CollaborationCategory
+			|| Approval(axis) || Sandbox(axis)) return false;
+		return axis.Category is ModelCategory or "model_config" or "thought_level" or SpeedCategory
+			|| axis.Id is "effort" or "reasoning" || IsFast(axis);
+	}
+
+	/// <summary>Access and unclassified options require confirmation. Collaboration mode stays session-local.</summary>
+	public static bool RequiresReview(AgentControlAxis axis) {
+		ArgumentNullException.ThrowIfNull(axis);
+		return axis.Id != CollaborationCategory && axis.Category != CollaborationCategory && !RoleSettable(axis);
 	}
 }

@@ -458,7 +458,7 @@ export function AgentComposer(props: {
     registerRole(CommandIds.selectRole, (session, args) => {
       const role = text(args, "value");
       if (role === null) openRolePicker(session, ROLE_MENU);
-      else changeAgentRole(session, "applyRole", { role });
+      else return changeAgentRole(session, "applyRole", { role });
     }),
   );
   onCleanup(
@@ -472,7 +472,7 @@ export function AgentComposer(props: {
     }),
   );
   onCleanup(
-    registerRole(CommandIds.resetToRole, (session) => changeAgentRole(session, "resetRole", {})),
+    registerRole(CommandIds.resetToRole, (session) => changeAgentRole(session, "resetRole")),
   );
   onCleanup(
     registerRole(CommandIds.makeDefaultRole, (session) =>
@@ -485,9 +485,7 @@ export function AgentComposer(props: {
     ),
   );
   onCleanup(
-    registerRole(CommandIds.applyDefault, async (session) => {
-      await session.feature("agent").request("applySetup", {});
-    }),
+    registerRole(CommandIds.applyDefault, (session) => changeAgentRole(session, "applySetup")),
   );
   onCleanup(offSubmit);
   onCleanup(offInterrupt);

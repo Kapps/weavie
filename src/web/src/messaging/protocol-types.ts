@@ -524,8 +524,10 @@ export interface AgentRoles {
   changed: string[];
   /** The axis id that enters and leaves plan mode, or null. */
   plan: string | null;
-  /** The axis id of the fast-mode switch, or null. */
+  /** Provider axis ids for the corresponding commands, or null if unavailable. */
   fast: string | null;
+  approval: string | null;
+  sandbox: string | null;
   /** The axis ids of the on/off controls. */
   switches: string[];
   /** The axis ids of the switches that are on. */

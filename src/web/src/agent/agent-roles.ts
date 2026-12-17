@@ -15,6 +15,8 @@ export const NO_AGENT_ROLES: Roles = {
   changed: [],
   plan: null,
   fast: null,
+  approval: null,
+  sandbox: null,
   switches: [],
   on: [],
   available: [],

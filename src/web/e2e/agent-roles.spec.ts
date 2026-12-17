@@ -85,6 +85,8 @@ const controls = (changed: Partial<typeof values>) => {
         changed: Object.keys(changed),
         plan: "mode",
         fast: "fast",
+        approval: null,
+        sandbox: null,
         switches: ["fast", "ultracode"],
         on: (["fast", "ultracode"] as const).filter((id) => now[id] === "on"),
         available,
@@ -136,11 +138,6 @@ test.describe("agent roles", () => {
 
   test.beforeEach(async ({ page }) => {
     host = await MockHost.start({ distDir, sessions: [session] });
-    for (const action of ["saveRole", "makeDefault", "setDefaultPermissions"]) {
-      host.onSession(session.address, "request", "agent", action, (request) =>
-        host.respond(request, "Saved"),
-      );
-    }
     await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
     await host.waitUntilConnected();
     publish({});
@@ -165,6 +162,14 @@ test.describe("agent roles", () => {
   test.afterEach(async () => {
     await host.close();
   });
+
+  const accept = (...actions: string[]): void => {
+    for (const action of actions) {
+      host.onSession(session.address, "request", "agent", action, (request) =>
+        host.respond(request, action === "applyRole" || action === "resetRole" ? {} : "Saved"),
+      );
+    }
+  };
 
   const publish = (changed: Partial<typeof values>): void =>
     host.publishSession(session.address, "agent", "controls", controls(changed));
@@ -241,6 +246,7 @@ test.describe("agent roles", () => {
   test("the menu lists roles, controls and actions, and each row asks the host for its own thing", async ({
     page,
   }) => {
+    accept("applyRole", "resetRole", "makeDefault");
     publish({ effort: "high" });
     await segments(page).first().click();
 
@@ -267,7 +273,7 @@ test.describe("agent roles", () => {
 
     let checkpoint = host.received.length;
     await row(page, "cheap").click();
-    expect(await sent("applyRole", checkpoint)).toEqual({ role: "cheap" });
+    expect(await requested("applyRole", checkpoint)).toEqual({ role: "cheap" });
     await expect(page.locator(".agent-role-menu")).toHaveCount(0);
 
     // A choice opens its own picker; a switch flips in place.
@@ -283,7 +289,8 @@ test.describe("agent roles", () => {
     checkpoint = host.received.length;
     await segments(page).first().click();
     await row(page, "Reset to builder").click();
-    await host.waitForSession(session.address, "event", "agent", "resetRole", checkpoint);
+    await requested("resetRole", checkpoint);
+    await expect(page.locator(".agent-role-menu")).toHaveCount(0);
 
     checkpoint = host.received.length;
     await segments(page).first().click();
@@ -296,7 +303,57 @@ test.describe("agent roles", () => {
     await expect(page.locator(".agent-role-menu")).toHaveCount(0);
   });
 
+  test("a rejected role, reset or default stays in the menu with a single reason", async ({
+    page,
+  }) => {
+    publish({ effort: "high" });
+    await segments(page).first().click();
+    for (const [label, action] of [
+      ["cheap", "applyRole"],
+      ["Reset to builder", "resetRole"],
+      ["Make default", "makeDefault"],
+    ] as const) {
+      const checkpoint = host.received.length;
+      await row(page, label).click();
+      const request = await host.waitForSession(
+        session.address,
+        "request",
+        "agent",
+        action,
+        checkpoint,
+      );
+      await expect(page.locator(".agent-role-menu")).toBeVisible();
+      const reason = `Provider refused ${action}`;
+      host.respondError(request, reason);
+      await expect(row(page, label)).toContainText(reason);
+      await expect(page.getByText(reason, { exact: false })).toHaveCount(1);
+    }
+  });
+
+  test("a pending save survives Escape and outside clicks and keeps a rejected name", async ({
+    page,
+  }) => {
+    await segments(page).first().click();
+    await row(page, "Save as role…").click();
+    const name = page.getByRole("textbox", { name: "Role name" });
+    await name.fill("My Setup");
+    await name.press("Enter");
+    const request = await host.waitForSession(session.address, "request", "agent", "saveRole", 0);
+    await name.press("Escape");
+    await page.locator(".agent-body").click({ position: { x: 12, y: 12 } });
+    await expect(name).toHaveValue("My Setup");
+    host.respondError(request, "Use lowercase words");
+    await expect(page.locator(".agent-role-name [role=alert]")).toContainText(
+      "Use lowercase words",
+    );
+    await expect(name).toHaveValue("My Setup");
+    await expect(name).toBeFocused();
+    await name.press("Escape");
+    await expect(name).toHaveCount(0);
+  });
+
   test("permissions require a separate review and confirmation", async ({ page }) => {
+    accept("setDefaultPermissions");
     await segments(page).first().click();
     const checkpoint = host.received.length;
     await row(page, "Set default permissions…").click();
@@ -315,6 +372,7 @@ test.describe("agent roles", () => {
   });
 
   test("Save As names a role from the keyboard and asks before replacing one", async ({ page }) => {
+    accept("saveRole");
     await segments(page).first().click();
     await expect(row(page, "Reset to builder")).toHaveCount(0);
     await row(page, "Save as role…").click();

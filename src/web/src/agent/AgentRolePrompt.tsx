@@ -1,6 +1,7 @@
 import { createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { dismissOnOutsideInteraction } from "../chrome/popover-dismiss";
+import { notify } from "../notify/notify";
 import { agentControlState, closeControlPicker, saveAgentSettings } from "./agent-controls-store";
 
 /** Review an access change or name a preset, keeping the form open until the host commits it. */
@@ -27,7 +28,10 @@ export function AgentRolePrompt(props: {
     closed = true;
   });
   onMount(() => (input ?? cancel)?.focus());
-  dismissOnOutsideInteraction(".agent-role-name", closeControlPicker);
+  const dismiss = () => {
+    if (!pending()) closeControlPicker();
+  };
+  dismissOnOutsideInteraction(".agent-role-name", dismiss);
 
   const save = async (): Promise<void> => {
     if (disabled()) return;
@@ -47,7 +51,12 @@ export function AgentRolePrompt(props: {
         await saveAgentSettings(props.session, "saveRole", { role: role(), replace: replacing() });
       if (!closed) closeControlPicker();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      if (closed) {
+        notify("warn", reason);
+        return;
+      }
+      setError(reason);
       setPending(false);
       input?.focus();
     }
@@ -63,7 +72,7 @@ export function AgentRolePrompt(props: {
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
-          closeControlPicker();
+          dismiss();
         }
       }}
     >
@@ -119,13 +128,7 @@ export function AgentRolePrompt(props: {
                 ? "Replace"
                 : "Save"}
         </button>
-        <button
-          ref={cancel}
-          type="button"
-          class="ui-button"
-          onClick={closeControlPicker}
-          disabled={pending()}
-        >
+        <button ref={cancel} type="button" class="ui-button" onClick={dismiss} disabled={pending()}>
           Cancel
         </button>
       </div>

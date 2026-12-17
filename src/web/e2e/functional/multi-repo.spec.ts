@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, normalize } from "node:path";
+import type { Locator } from "@playwright/test";
 import { runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { createInfraRepo } from "../harness/git-workspace";
@@ -55,6 +56,33 @@ test("a session in a second repo joins the rail, labelled by repo until it is de
       execFileSync("git", ["branch", "--list", "e2e/deploy"], { cwd, encoding: "utf8" }).trim();
     expect(branches(infra)).toContain("e2e/deploy");
     expect(branches(weavie.workspace)).toBe("");
+  });
+
+  await test.step("the repository sits below the branch at the right edge of each rail view", async () => {
+    const chip = chips.filter({ hasText: "deploy" });
+    const bounds = (element: Locator) =>
+      element.evaluate((node) => {
+        const { top, bottom, right, height } = node.getBoundingClientRect();
+        return { top, bottom, right, height };
+      });
+    await page.locator(".pane-area").hover();
+    const compactRepo = chip.locator(".session-chip-repo");
+    await expect(compactRepo).toBeVisible();
+    const words = await bounds(chip.locator(".session-chip-words"));
+    expect((await bounds(compactRepo)).top).toBeGreaterThanOrEqual(words.bottom);
+    await expect(compactRepo).toHaveCSS("text-align", "right");
+    const compactHeight = (await bounds(chip)).height;
+
+    await chip.hover();
+    const repo = chip.locator(".session-panel-repo");
+    await expect(repo).toHaveText("infra");
+    await expect(compactRepo).toBeHidden();
+    const expandedRepo = await bounds(repo);
+    expect(expandedRepo.top).toBeGreaterThanOrEqual(
+      (await bounds(chip.locator(".session-panel-title"))).bottom,
+    );
+    expect(expandedRepo.right).toBe((await bounds(chip.locator(".session-panel-text"))).right);
+    expect((await bounds(chip)).height).toBe(compactHeight);
   });
 
   await test.step("the composer now offers the repo by name", async () => {

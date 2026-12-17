@@ -108,29 +108,28 @@ export function PanelControls(props: { onTogglePin: () => void }): JSX.Element {
   );
 }
 
-/**
- * A session's name with its age at the end, over what it is doing or where its work stands: a pinned panel row
- * or an expanded chip. A session with nothing to say is one line.
- */
+/** The session title and age above its activity and repository. */
 export function SessionText(props: { session: RailSession; now: number }): JSX.Element {
   const line = createMemo(() => sessionLine(props.session, sessionWork(props.session)));
   return (
     <span class="session-panel-text ui-row-text">
-      <span class="session-panel-name">
-        <Show when={props.session.repoLabel !== ""}>
-          <span class="session-panel-repo ui-row-note">{props.session.repoLabel}</span>
-        </Show>
+      <span class="session-panel-line">
         <span class="session-panel-title ui-row-name">{props.session.title}</span>
         <span class="session-panel-age ui-row-note">{sessionAge(props.session, props.now)}</span>
       </span>
-      <Show when={line() !== ""}>
-        <span
-          class="session-panel-activity ui-row-note"
-          title={sessionDetail(props.session) || undefined}
-        >
-          {line()}
-        </span>
-      </Show>
+      <span class="session-panel-line">
+        <Show when={line() !== ""}>
+          <span
+            class="session-panel-activity ui-row-note"
+            title={sessionDetail(props.session) || undefined}
+          >
+            {line()}
+          </span>
+        </Show>
+        <Show when={props.session.repoLabel !== ""}>
+          <span class="session-panel-repo ui-row-note ui-row-end">{props.session.repoLabel}</span>
+        </Show>
+      </span>
     </span>
   );
 }

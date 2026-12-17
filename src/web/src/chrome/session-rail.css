@@ -89,11 +89,20 @@
   text-align: center;
 }
 .session-chip-repo {
-  max-width: 100%;
+  width: 100%;
   overflow: hidden;
   color: var(--dim);
+  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* The expanded detail carries the repo; keeping its space on the face holds every chip in place. */
+.session-rail.expanded .session-chip-repo {
+  visibility: hidden;
+}
+.session-chip-detail:has(.session-panel-repo) {
+  top: auto;
+  bottom: 4px;
 }
 .session-chip:focus-visible,
 .session-rail-add:focus-visible,

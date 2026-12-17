@@ -74,8 +74,10 @@ instead of keeping a hunk.
 - Threads longer than four comments show the opening comment and the latest two behind "Show N more replies";
   bodies taller than ~220px are capped behind "Show more".
 - The layer clips with `overflow: clip` so nothing — focus, caret-follow — can scroll it and drift cards off their
-  lines; a focused card is revealed by scrolling the editor, clear of the floating review toolbar. A wheel over a
-  card scrolls the editor unless something in the card (a long draft, a wide code block) can scroll that way.
+  lines. The editor reveals a focused card clear of the floating review toolbar.
+- A long draft or wide code block takes wheel input while it can scroll in that direction. Otherwise a vertical
+  wheel over a card scrolls the surrounding review in Review Changes or the code in a file tab. A sideways wheel
+  scrolls the code horizontally.
 
 ## Out of scope
 

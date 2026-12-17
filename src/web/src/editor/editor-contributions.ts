@@ -16,6 +16,7 @@ import { sharedReviseMarks } from "./revise-marks";
 import { SESSION_FILE_SCHEME } from "./session-uri-owner";
 import { createSpellCheck } from "./spell-check";
 import type { TabOwner } from "./tab-owner";
+import type { CardScrollOwner } from "./zone-cards";
 
 /** Shared text behavior is installed once per exact editor/model binding, including virtualized sections. */
 export function connectTextEditor(options: {
@@ -23,13 +24,14 @@ export function connectTextEditor(options: {
   tab: TabOwner;
   editor: monaco.editor.IStandaloneCodeEditor;
   model: monaco.editor.ITextModel;
+  scrollOwner: CardScrollOwner;
   capture(): TextLocation | undefined;
   restore(location: TextLocation): void;
 }): { connection: TextEditorConnection; dispose(): void } {
-  const { editor, model, session } = options;
+  const { editor, model, session, scrollOwner } = options;
   const lifetime = new AbortController();
   const settled = settledContentVersion(model);
-  const prComments = createPrComments(session, editor, model, settled.version);
+  const prComments = createPrComments(session, editor, model, settled.version, scrollOwner);
   const connection: TextEditorConnection = {
     ...options,
     signal: lifetime.signal,
@@ -41,7 +43,13 @@ export function connectTextEditor(options: {
   };
   const unregister = editorContexts.register(connection);
   const offSelectionActions = connectSelectionActions(connection);
-  const offInlineReplies = createInlineReplies(session, editor, model, settled.version);
+  const offInlineReplies = createInlineReplies(
+    session,
+    editor,
+    model,
+    settled.version,
+    scrollOwner,
+  );
   const offRevise = sharedReviseMarks.attach(connection);
   const key = `editor:${editor.getId()}`;
   const offSelection = registerSelectionSource(key, () => {

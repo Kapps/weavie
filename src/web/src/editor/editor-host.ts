@@ -205,6 +205,7 @@ export async function createEditorHost(
       : activeTabFor(session);
     if (tab === undefined) return;
     textBinding = connectTextEditor({
+      scrollOwner: "editor",
       session,
       tab,
       editor,

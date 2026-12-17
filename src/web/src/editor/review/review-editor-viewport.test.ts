@@ -114,6 +114,8 @@ function fixture() {
     },
   };
   const mount = {
+    contains: () => state.focused,
+    ownerDocument: { activeElement: null },
     style: { transform: "", setProperty: vi.fn() },
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
@@ -133,7 +135,6 @@ function fixture() {
     getLayoutInfo: () => layoutInfo,
     getOption: (id: EditorOption) => values.get(id),
     getDomNode: () => mount,
-    hasTextFocus: () => state.focused,
     setScrollTop: (top: number) => view.getScrollable().setScrollPositionNow({ scrollTop: top }),
     onDidScrollChange: view.onDidScroll,
     render: vi.fn(),
@@ -335,9 +336,14 @@ describe("review viewport geometry ownership", () => {
   it("keeps the exact extent while a growing section holds the cursor", () => {
     const current = fixture();
     current.state.containerOffset = 238;
-    current.state.focused = true;
     current.viewport.layout();
     current.scrollTo(0);
+    expect(current.editor.getLayoutInfo().height).toBe(512);
+    current.state.focused = true;
+    const [, focusIn] = current.mount.addEventListener.mock.calls.find(
+      ([type]) => type === "focusin",
+    )!;
+    focusIn();
     // Monaco travels its own cursor against this height, so a focused band must not claim offscreen rows.
     expect(current.editor.getLayoutInfo().height).toBe(362);
   });
@@ -444,6 +450,37 @@ describe("review viewport geometry ownership", () => {
     expect(current.rootTop()).toBe(9_900);
     expect(current.mount.style.transform).toBe("translateY(9900px)");
     expect(current.measure).not.toHaveBeenCalled();
+  });
+
+  it("applies native scroll movement from the visible part of an incoming file", () => {
+    const current = fixture();
+    current.state.containerOffset = 438;
+    current.scrollTo(100);
+    current.viewport.layout();
+    expect(current.viewport.bounds().top).toBe(-300);
+
+    current.editor.setScrollTop(90);
+    expect(current.rootTop()).toBe(190);
+    expect(current.editor.getScrollTop()).toBe(0);
+    current.editor.setScrollTop(300);
+    expect(current.rootTop()).toBe(490);
+    expect(current.editor.getScrollTop()).toBe(90);
+
+    current.scrollTo(100);
+    current.viewport.reveal(0);
+    expect(current.rootTop()).toBe(400);
+  });
+
+  it("reveals the absolute file position when the editor is entirely offscreen", () => {
+    const current = fixture();
+    current.state.containerOffset = 1_038;
+    current.scrollTo(100);
+    current.viewport.layout();
+    expect(current.editor.getLayoutInfo().height).toBe(0);
+
+    current.editor.setScrollTop(90);
+    expect(current.rootTop()).toBe(1_090);
+    expect(current.editor.getScrollTop()).toBe(90);
   });
 
   it("preserves fractional section offsets across native scroll roundtrips", () => {

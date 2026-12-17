@@ -321,6 +321,7 @@
 }
 
 .agent-finding-point-row {
+  position: relative;
   --row-pad: 6px;
   --row-pad-x: 4px;
   width: 100%;
@@ -329,8 +330,27 @@
 }
 
 .agent-finding-point-row:hover,
-.agent-finding-point-row:focus-visible {
+.agent-finding-point-row:has(:focus-visible) {
   background: var(--list-hover-bg);
+}
+
+.agent-finding-point-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+/* Stretch the toggle over the preview, with its links independently clickable above it. */
+.agent-finding-point-toggle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.agent-finding-point-preview a {
+  pointer-events: auto;
 }
 
 .agent-finding-point-head {
@@ -345,11 +365,18 @@
 }
 
 .agent-finding-point-preview {
+  position: relative;
+  pointer-events: none;
   display: -webkit-box;
-  overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: var(--finding-preview-lines);
+  overflow: clip;
   color: var(--dim);
+}
+
+/* WebKit moves a trailing link onto the clamped line when it is the last inline box. */
+.agent-finding-point-preview::after {
+  content: "";
 }
 
 .agent-finding-point-body {

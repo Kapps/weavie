@@ -20,6 +20,7 @@ import type { SwipeSide } from "../mobile/sideways-drag";
 import { AgentCard } from "./AgentCard";
 import { AgentFindingBody, findingSelections } from "./AgentFindingBody";
 import { AgentFindingSteps } from "./AgentFindingSteps";
+import { renderAgentInlineMarkdown } from "./AgentMarkdown";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { agentDisplay } from "./agent-display";
 import { installTextSelection, selectionLabel } from "./agent-reply-selection";
@@ -42,7 +43,11 @@ const PLAY = "Play Finding";
  */
 export function findingSpeech(block: AgentBlock, detail: Element | null): string {
   const points = (list: readonly AgentFindingPoint[] | null | undefined): string[] =>
-    (list ?? []).flatMap((point) => [`${point.head}.`, point.text, ...points(point.points)]);
+    (list ?? []).flatMap((point) => [
+      `${point.head}.`,
+      renderAgentInlineMarkdown(point.text).textContent,
+      ...points(point.points),
+    ]);
   const finding = block.finding;
   const body = finding?.say
     ? [finding.say]

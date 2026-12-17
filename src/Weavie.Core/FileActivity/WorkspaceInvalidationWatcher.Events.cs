@@ -5,8 +5,21 @@ namespace Weavie.Core.FileActivity;
 
 public sealed partial class WorkspaceInvalidationWatcher {
 	private void OnCreated(FileSystemEventArgs e) {
-		RecordKnown(e.FullPath, FileInvalidationKind.Created);
+		RecordCreated(e.FullPath);
 		SignalRefresh(e.FullPath);
+	}
+
+	private void RecordCreated(string path) {
+		if (RecordKnown(path, FileInvalidationKind.Created)) return;
+		string directory = WorkspacePaths.CanonicalFsPath(Path.GetFullPath(path));
+		if (_inventory.LastSnapshot is not { } snapshot || !snapshot.Directories.Contains(directory)) return;
+
+		// Git still lists tracked descendants while the directory is gone. Arm its replacement before
+		// reporting files already restored, so writes during regeneration are covered on both sides.
+		foreach (string child in WorkspaceInventory.AtOrBeneath(snapshot.Directories, directory))
+			_directoryWatchers.EnsureWatching(child);
+		foreach (string file in WorkspaceInventory.Beneath(snapshot.Files, directory))
+			if (File.Exists(file)) Record(file, FileInvalidationKind.Created);
 	}
 
 	// A content write can't add or remove an inventoried path, so only an ignore-rule edit re-lists anything.
@@ -40,9 +53,9 @@ public sealed partial class WorkspaceInvalidationWatcher {
 			}
 		} else {
 			RecordKnown(oldPath, FileInvalidationKind.Deleted);
-			RecordKnown(newPath, FileInvalidationKind.Created);
 		}
 
+		RecordCreated(newPath);
 		SignalRefresh(oldPath);
 		SignalRefresh(newPath);
 	}

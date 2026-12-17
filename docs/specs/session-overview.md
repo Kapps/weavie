@@ -15,7 +15,7 @@ reaches the diffs; there is no separate "start" step.
 | Description, Conversation | the branch has a PR | PR body; PR-level comments and review events, with a composer |
 | Checks, Reviewers | the branch has a PR | failing checks first; each reviewer's latest state |
 | Commits | the branch has commits of its own | from where it left its PR's or its base branch, dimming those the review doesn't span |
-| Changes | always | the review's file tree, headed by what it compares (`PR #12`, `vs main`, or agent edits) |
+| Changes | always | the review's file tree and totals, headed by the comparison (`PR #12 · working tree`, `vs main · working tree`, or `agent edits`) |
 
 Commits always list the whole branch; when the review is narrower (Uncommitted, Last commit, agent edits) the commits
 it doesn't span are dimmed and the heading reads "1 of 7 in this review", so the list never claims more than the

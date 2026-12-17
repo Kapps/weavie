@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Pin, PinOff, Plus } from "lucide-solid";
-import { createMemo, createSignal, type JSX, Show } from "solid-js";
+import { createMemo, createSignal, type JSX, type ParentProps, Show } from "solid-js";
 import { liveKeyHint, liveKeyLabel } from "../commands/keys-live";
 import { captureCommandRunner } from "../commands/registry";
 import { CommandIds } from "../commands/types";
@@ -109,13 +109,16 @@ export function PanelControls(props: { onTogglePin: () => void }): JSX.Element {
 }
 
 /** The session title and age above its activity and repository. */
-export function SessionText(props: { session: RailSession; now: number }): JSX.Element {
+export function SessionText(
+  props: ParentProps<{ session: RailSession; now: number }>,
+): JSX.Element {
   const line = createMemo(() => sessionLine(props.session, sessionWork(props.session)));
   return (
     <span class="session-panel-text ui-row-text">
       <span class="session-panel-line">
         <span class="session-panel-title ui-row-name">{props.session.title}</span>
         <span class="session-panel-age ui-row-note">{sessionAge(props.session, props.now)}</span>
+        {props.children}
       </span>
       <span class="session-panel-line">
         <Show when={line() !== ""}>

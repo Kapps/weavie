@@ -19,13 +19,13 @@ import { MobileActionLabel } from "../mobile/MobileActionLabel";
 import { notify } from "../notify/notify";
 import { sendPastedImage, sendPastedImagesFromClipboard } from "../terminal/paste-image";
 import { AgentAttachmentStrip } from "./AgentAttachmentStrip";
-import { promptForRoleName } from "./AgentRoleMenu";
 import { AgentSlashMenu } from "./AgentSlashMenu";
 import { agentControlForCommand } from "./agent-control-commands";
 import {
   agentControlState,
   changeAgentRole,
   openControlPicker,
+  saveAgentSettings,
   setAgentControl,
 } from "./agent-controls-store";
 import {
@@ -34,7 +34,7 @@ import {
   planIdentityFromArgs,
 } from "./agent-plan";
 import { agentQueuedSubmissions, queuedSubmissionLabel } from "./agent-queue-store";
-import { ROLE_MENU } from "./agent-roles";
+import { PERMISSIONS, ROLE_MENU, SAVE_ROLE } from "./agent-roles";
 import { registerComposerPasteTarget } from "./composer-clipboard";
 import {
   captureAgentImagePaste,
@@ -438,12 +438,17 @@ export function AgentComposer(props: {
     return true;
   });
   // The role actions name no axis: the host owns what a role is and what the default becomes.
-  const registerRole = (commandId: string, run: (session: ClientSession, args: unknown) => void) =>
-    registerCommand(commandId, (args: unknown) => {
-      const session = props.session;
+  const openRolePicker = (session: ClientSession, picker: string): void => {
+    if (session !== props.session) throw new Error("Open this session to review its settings.");
+    openControlPicker(picker);
+  };
+  const registerRole = (
+    commandId: string,
+    run: (session: ClientSession, args: unknown) => void | Promise<void>,
+  ) =>
+    registerCommand(commandId, (args, { session }) => {
       if (session === null) return false;
-      run(session, args);
-      return true;
+      return run(session, args);
     });
   const text = (args: unknown, name: string): string | null => {
     const value = (args as Record<string, unknown> | undefined)?.[name];
@@ -452,17 +457,17 @@ export function AgentComposer(props: {
   onCleanup(
     registerRole(CommandIds.selectRole, (session, args) => {
       const role = text(args, "value");
-      if (role === null) openControlPicker(ROLE_MENU);
+      if (role === null) openRolePicker(session, ROLE_MENU);
       else changeAgentRole(session, "applyRole", { role });
     }),
   );
   onCleanup(
     registerRole(CommandIds.saveRole, (session, args) => {
       const role = text(args, "name");
-      if (role === null) promptForRoleName(session);
+      if (role === null) openRolePicker(session, SAVE_ROLE);
       else {
         const replace = (args as { replace?: unknown }).replace === true;
-        changeAgentRole(session, "saveRole", { role, replace });
+        return saveAgentSettings(session, "saveRole", { role, replace });
       }
     }),
   );
@@ -471,8 +476,18 @@ export function AgentComposer(props: {
   );
   onCleanup(
     registerRole(CommandIds.makeDefaultRole, (session) =>
-      changeAgentRole(session, "makeDefault", {}),
+      saveAgentSettings(session, "makeDefault"),
     ),
+  );
+  onCleanup(
+    registerRole(CommandIds.setDefaultPermissions, (session) =>
+      openRolePicker(session, PERMISSIONS),
+    ),
+  );
+  onCleanup(
+    registerRole(CommandIds.applyDefault, async (session) => {
+      await session.feature("agent").request("applySetup", {});
+    }),
   );
   onCleanup(offSubmit);
   onCleanup(offInterrupt);

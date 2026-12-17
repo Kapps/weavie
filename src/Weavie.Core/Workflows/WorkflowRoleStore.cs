@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Weavie.Core.Agents;
 using Weavie.Core.FileSystem;
 using Weavie.Workflows;
 
@@ -26,6 +27,24 @@ public sealed record WorkflowRoleAssignment(string Role, string Provider, Workfl
 /// </summary>
 public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<WorkflowRoleStore.State> {
 	private const int Version = 1;
+	private readonly Dictionary<string, long> _revisions = new(StringComparer.Ordinal);
+
+	private long Revision(string provider) => _revisions.GetValueOrDefault(provider);
+
+	private void Save(string provider, State next) {
+		Commit(next);
+		_revisions[provider] = Revision(provider) + 1;
+	}
+
+	/// <summary>The provider's saved roles and start settings from one committed state.</summary>
+	public AgentRoleSnapshot Snapshot(string provider) {
+		lock (Gate) return new(Revision(provider), Current.Providers.GetValueOrDefault(provider) ?? [],
+			Current.Defaults.GetValueOrDefault(provider), Current.Starts.GetValueOrDefault(provider) ?? AgentStartSettings.Empty);
+	}
+
+	private void CheckRevision(string provider, long revision) {
+		if (Revision(provider) != revision) throw new WorkflowException("Roles or defaults changed. Review the updated settings and try again.");
+	}
 
 	/// <summary>Creates and loads the store at <paramref name="path"/>.</summary>
 	/// <param name="fileSystem">The filesystem the roles persist through.</param>
@@ -54,32 +73,52 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 	/// Saves each of <paramref name="agents"/> as its role in <paramref name="providerId"/> sessions, all or none; throws
 	/// <see cref="WorkflowException"/> for an entry the file couldn't be read back with.
 	/// </summary>
-	public void Set(string providerId, IReadOnlyDictionary<string, WorkflowRoleAgent> agents) {
+	public void Set(string providerId, IReadOnlyDictionary<string, WorkflowRoleAgent> agents) => Set(providerId, agents, null);
+
+	/// <summary>Saves a session preset only against the roles the user reviewed.</summary>
+	public AgentModelSetup SaveRole(string providerId, string role, bool replace, long revision, AgentDefaultChoice choice) {
+		ArgumentNullException.ThrowIfNull(choice);
+		var setup = choice.Setup ?? throw new WorkflowException("This agent offers no model to save as a role.");
+		var agent = new WorkflowRoleAgent(providerId, setup.Model, setup.Options);
+		Set(providerId, new Dictionary<string, WorkflowRoleAgent> { [role] = agent }, next => {
+			CheckRevision(providerId, revision);
+			if (!replace && next.Providers.GetValueOrDefault(providerId)?.ContainsKey(role) == true) {
+				throw new WorkflowException($"A role named \"{role}\" already exists.");
+			}
+			if (next.Defaults.GetValueOrDefault(providerId) == role) next.Starts[providerId] = new(null, choice.Permissions);
+		});
+		return setup;
+	}
+
+	private void Set(string providerId, IReadOnlyDictionary<string, WorkflowRoleAgent> agents, Action<State>? prepare) {
 		ArgumentNullException.ThrowIfNull(agents);
 		if (Problem(providerId, agents) is { } problem) throw new WorkflowException(problem);
 		lock (Gate) {
 			var next = Clone();
+			prepare?.Invoke(next);
 			if (!next.Providers.TryGetValue(providerId, out var roles)) next.Providers.Add(providerId, roles = new(StringComparer.Ordinal));
 			foreach (var (role, agent) in agents) roles[role] = agent;
-			Commit(next);
+			Save(providerId, next);
 		}
 		Changed?.Invoke();
 	}
 
-	/// <summary>The role new <paramref name="providerId"/> sessions start on, or <see langword="null"/>.</summary>
-	public string? DefaultFor(string providerId) {
-		lock (Gate) return Current.Defaults.GetValueOrDefault(providerId);
-	}
-
-	/// <summary>Makes <paramref name="role"/>, saved for <paramref name="providerId"/> sessions, the one they start on.</summary>
-	public void SetDefault(string providerId, string role) {
+	/// <summary>Atomically replaces the model selection and its independent permission defaults.</summary>
+	public void SetStart(string providerId, long revision, string? role, AgentStartSettings settings) {
+		ArgumentNullException.ThrowIfNull(settings);
 		lock (Gate) {
-			if (!Current.Providers.TryGetValue(providerId, out var roles) || !roles.ContainsKey(role)) {
-				throw new WorkflowException($"No role \"{role}\" is saved for {providerId} sessions.");
-			}
+			CheckRevision(providerId, revision);
 			var next = Clone();
-			next.Defaults[providerId] = role;
-			Commit(next);
+			if (role is null) next.Defaults.Remove(providerId);
+			else {
+				if (!next.Providers.TryGetValue(providerId, out var roles) || !roles.ContainsKey(role)) {
+					throw new WorkflowException($"No role \"{role}\" is saved for {providerId} sessions.");
+				}
+				next.Defaults[providerId] = role;
+			}
+			Validate(providerId, role, settings);
+			next.Starts[providerId] = settings;
+			Save(providerId, next);
 		}
 		Changed?.Invoke();
 	}
@@ -98,14 +137,14 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 			if (!next.Providers.TryGetValue(providerId, out var roles) || !roles.Remove(role)) return false;
 			if (roles.Count == 0) next.Providers.Remove(providerId);
 			if (next.Defaults.GetValueOrDefault(providerId) == role) next.Defaults.Remove(providerId);
-			Commit(next);
+			Save(providerId, next);
 		}
 		Changed?.Invoke();
 		return true;
 	}
 
 	/// <inheritdoc/>
-	protected override State Empty() => new(new(StringComparer.Ordinal), new(StringComparer.Ordinal));
+	protected override State Empty() => new(new(StringComparer.Ordinal), new(StringComparer.Ordinal), new(StringComparer.Ordinal));
 
 	/// <inheritdoc/>
 	protected override State Read(string text) {
@@ -122,7 +161,19 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 			}
 			state.Defaults.Add(provider, role);
 		}
+		foreach (var (provider, start) in document.Starts ?? []) {
+			Validate(provider, state.Defaults.GetValueOrDefault(provider), start);
+			state.Starts.Add(provider, start);
+		}
 		return state;
+	}
+
+	private static void Validate(string provider, string? role, AgentStartSettings settings) {
+		if (provider.Length == 0 || settings is null || (settings.Setup is { } setup && (role is not null || setup.Model.Length == 0 || setup.Summary.Length == 0
+			|| setup.Options.Any(Invalid))) || settings.Permissions.Any(Invalid)) {
+			throw new JsonException($"Invalid agent defaults for {provider}.");
+		}
+		static bool Invalid(KeyValuePair<string, string> pair) => string.IsNullOrEmpty(pair.Key) || string.IsNullOrEmpty(pair.Value);
 	}
 
 	// The one rule for an entry, so nothing is saved that the file can't be read back with.
@@ -137,19 +188,20 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 
 	/// <inheritdoc/>
 	protected override string Write(State state) => JsonSerializer.Serialize(
-		new Document { Version = Version, Providers = state.Providers, Defaults = state.Defaults }, WorkflowRoleJson.Default.Document);
+		new Document { Version = Version, Providers = state.Providers, Defaults = state.Defaults, Starts = state.Starts }, WorkflowRoleJson.Default.Document);
 
 	/// <inheritdoc/>
 	protected override Exception Failure(string message, Exception cause) => new WorkflowException(message);
 
 	private State Clone() => new(
 		Current.Providers.ToDictionary(p => p.Key, p => new Dictionary<string, WorkflowRoleAgent>(p.Value, StringComparer.Ordinal), StringComparer.Ordinal),
-		new(Current.Defaults, StringComparer.Ordinal));
+		new(Current.Defaults, StringComparer.Ordinal), new(Current.Starts, StringComparer.Ordinal));
 
 	/// <summary>The loaded roles by provider, and each provider's default role.</summary>
 	/// <param name="Providers">Per session provider, the agent of each role.</param>
 	/// <param name="Defaults">Per session provider, the role its new sessions start on.</param>
-	public sealed record State(Dictionary<string, Dictionary<string, WorkflowRoleAgent>> Providers, Dictionary<string, string> Defaults);
+	/// <param name="Starts">Independent model settings and access choices.</param>
+	public sealed record State(Dictionary<string, Dictionary<string, WorkflowRoleAgent>> Providers, Dictionary<string, string> Defaults, Dictionary<string, AgentStartSettings> Starts);
 
 	private sealed class Document {
 		public required int Version { get; set; }
@@ -157,6 +209,8 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 		public required Dictionary<string, Dictionary<string, WorkflowRoleAgent>> Providers { get; set; }
 
 		public Dictionary<string, string>? Defaults { get; set; }
+
+		public Dictionary<string, AgentStartSettings>? Starts { get; set; }
 	}
 
 	[JsonSourceGenerationOptions(

@@ -132,19 +132,21 @@ public sealed partial class HostCore {
 	private async Task<SessionRolesReply> SessionRolesAsync(SessionRolesRequest request, CancellationToken ct) {
 		var info = RequireProvider(request.ProviderId);
 		// A terminal agent chooses its model in its own terminal, so a role can't apply to it.
-		if (!info.Capabilities.HasFlag(AgentProviderCapabilities.StructuredPane)) return new([], null, [], null, null);
+		if (!info.Capabilities.HasFlag(AgentProviderCapabilities.StructuredPane)) return new([], null, [], null, null, null);
 		var entry = await _agentModels.ProbedAsync(info.Id, ct).ConfigureAwait(false);
 		var models = entry is { Status: AgentModelStatus.Ready } ? entry.Models : [];
 		IReadOnlyList<AgentControlAxis> axes = models.Count > 0
 			? [new AgentControlAxis { Id = "model", Label = "Model", Category = "model", Kind = "select", Value = "", ValueLabel = "", Options = models }]
 			: [];
-		string? role = _agentDefaults.DefaultRole(info.Id);
+		var snapshot = _workflowRoles.Snapshot(info.Id);
+		string? role = snapshot.DefaultRole;
 		string? opening = entry?.ModelAxisId is { } axis && _agentDefaults.Saved(info.Id).TryGetValue(axis, out string? saved) ? saved : entry?.Opening;
 		return new(
-			AgentRoleCatalog.For(info.Id, _workflowRoles, axes, id => _agentProviders.FindInfo(id)?.Name ?? id),
-			_agentDefaults.Role(info.Id, role) is null ? null : role,
+			AgentRoleCatalog.For(info.Id, snapshot, axes, id => _agentProviders.FindInfo(id)?.Name ?? id),
+			snapshot.Local(info.Id, role) is null ? null : role,
 			models,
 			opening,
+			snapshot.Start.Setup?.Summary,
 			entry is { Status: AgentModelStatus.Failed } ? $"Couldn't list {info.Name}'s models: {entry.Error}" : null);
 	}
 
@@ -195,7 +197,7 @@ public sealed partial class HostCore {
 	/// runs (null when the agent never said), and why its models couldn't be listed.
 	/// </summary>
 	internal sealed record SessionRolesReply(
-		IReadOnlyList<AgentRoleEntry> Roles, string? Default, IReadOnlyList<AgentControlOption> Models, string? Opening, string? Error);
+		IReadOnlyList<AgentRoleEntry> Roles, string? Default, IReadOnlyList<AgentControlOption> Models, string? Opening, string? Setup, string? Error);
 
 	internal sealed record RoleSuggestionRequest(string? SourceId, string? Repo, string ProviderId, string Workflow, string Role);
 

@@ -533,8 +533,15 @@ export interface AgentRoles {
   available: AgentRoleEntry[];
   /** Why a role can't be picked right now, or null. */
   locked: string | null;
-  /** Why Make Default can't take this session, or null. */
-  noDefault: string | null;
+  defaults: {
+    revision: number;
+    provider: string;
+    setup: string | null;
+    onSetup: boolean;
+    link: string | null;
+    summary: string | null;
+    permissions: { axis: string; label: string; from: string; to: string; value: string }[];
+  } | null;
 }
 
 export interface AgentControlState {

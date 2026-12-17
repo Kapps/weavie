@@ -89,7 +89,23 @@ const controls = (changed: Partial<typeof values>) => {
         on: (["fast", "ultracode"] as const).filter((id) => now[id] === "on"),
         available,
         locked: null,
-        noDefault: edited ? "This session differs from builder; save it as a role first." : null,
+        defaults: {
+          revision: 3,
+          provider: "Test",
+          setup: null,
+          onSetup: false,
+          summary: edited ? "Opus 5.5 · High" : "Opus 5.5 · Xhigh",
+          link: edited ? null : "builder",
+          permissions: [
+            {
+              axis: "mode",
+              label: "Mode",
+              from: "Default",
+              to: "Bypass permissions",
+              value: "bypass",
+            },
+          ],
+        },
       },
       slash: [],
     },
@@ -120,6 +136,11 @@ test.describe("agent roles", () => {
 
   test.beforeEach(async ({ page }) => {
     host = await MockHost.start({ distDir, sessions: [session] });
+    for (const action of ["saveRole", "makeDefault", "setDefaultPermissions"]) {
+      host.onSession(session.address, "request", "agent", action, (request) =>
+        host.respond(request, "Saved"),
+      );
+    }
     await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
     await host.waitUntilConnected();
     publish({});
@@ -133,6 +154,7 @@ test.describe("agent roles", () => {
         { ...webCommand(CommandIds.selectRole, "Select Agent Role"), keys: ["alt+shift+r"] },
         webCommand(CommandIds.saveRole, "Save Agent Role"),
         webCommand(CommandIds.resetToRole, "Reset Agent to Its Role"),
+        webCommand(CommandIds.setDefaultPermissions, "Set Default Permissions"),
         webCommand(CommandIds.makeDefaultRole, "Make Agent Default"),
       ],
       keybindings: [{ key: "alt+shift+r", command: CommandIds.selectRole, when: "" }],
@@ -152,6 +174,9 @@ test.describe("agent roles", () => {
       string,
       unknown
     >;
+
+  const requested = async (name: string, after: number) =>
+    (await host.waitForSession(session.address, "request", "agent", name, after)).payload;
 
   const segments = (page: Page) => page.locator(".agent-status-axis");
   const rows = (page: Page) => page.locator(".agent-role-menu .control-menu-option");
@@ -230,8 +255,9 @@ test.describe("agent roles", () => {
       "UltracodeOff",
       "ModeBypass permissions",
       "Reset to builder",
-      "Save as…",
-      "Make default",
+      "Save as role…",
+      "Make defaultOpus 5.5 · High",
+      "Set default permissions…",
     ]);
     await expect(row(page, "builder")).toHaveAttribute("aria-selected", "true");
     await expect(row(page, "builder").locator(".control-menu-star")).toBeVisible();
@@ -259,42 +285,62 @@ test.describe("agent roles", () => {
     await row(page, "Reset to builder").click();
     await host.waitForSession(session.address, "event", "agent", "resetRole", checkpoint);
 
-    // An edited session can't be the default until it is a role again.
-    await segments(page).first().click();
-    await expect(row(page, "Make default")).toHaveAttribute("aria-disabled", "true");
-    await expect(row(page, "Make default")).toHaveAttribute("title", /save it as a role first/);
-    await page.keyboard.press("Escape");
-    publish({});
     checkpoint = host.received.length;
     await segments(page).first().click();
     await row(page, "Make default").click();
-    await host.waitForSession(session.address, "event", "agent", "makeDefault", checkpoint);
+    expect(await requested("makeDefault", checkpoint)).toEqual({
+      revision: 3,
+      link: null,
+      values: { ...values, effort: "high" },
+    });
+    await expect(page.locator(".agent-role-menu")).toHaveCount(0);
+  });
+
+  test("permissions require a separate review and confirmation", async ({ page }) => {
+    await segments(page).first().click();
+    const checkpoint = host.received.length;
+    await row(page, "Set default permissions…").click();
+    const form = page.locator(".agent-role-name");
+    await expect(form).toContainText("Default → Bypass permissions");
+    expect(
+      host.received.slice(checkpoint).some((message) => message.name === "setDefaultPermissions"),
+    ).toBe(false);
+    await form.getByRole("button", { name: "Set permissions" }).click();
+    expect(await requested("setDefaultPermissions", checkpoint)).toEqual({
+      revision: 3,
+      link: "builder",
+      values,
+    });
+    await expect(form).toHaveCount(0);
   });
 
   test("Save As names a role from the keyboard and asks before replacing one", async ({ page }) => {
     await segments(page).first().click();
     await expect(row(page, "Reset to builder")).toHaveCount(0);
-    await row(page, "Save as…").click();
+    await row(page, "Save as role…").click();
 
     const name = page.getByRole("textbox", { name: "Role name" });
     await expect(name).toBeFocused();
     let checkpoint = host.received.length;
     await name.fill("quick");
     await page.keyboard.press("Enter");
-    expect(await sent("saveRole", checkpoint)).toEqual({ role: "quick", replace: false });
+    expect(await requested("saveRole", checkpoint)).toMatchObject({
+      role: "quick",
+      replace: false,
+    });
     await expect(name).toHaveCount(0);
 
     await page.locator("[data-agent-composer] textarea").click();
     await segments(page).first().click();
-    await row(page, "Save as…").click();
+    await row(page, "Save as role…").click();
     await name.fill("cheap");
     await page.keyboard.press("Enter");
     await expect(page.locator(".agent-role-name").getByRole("alert")).toHaveText(
-      "cheap exists. Press Enter again to replace it.",
+      "Replace cheap? This changes workflows that use it.",
     );
     checkpoint = host.received.length;
     await page.keyboard.press("Enter");
-    expect(await sent("saveRole", checkpoint)).toEqual({ role: "cheap", replace: true });
+    expect(await requested("saveRole", checkpoint)).toMatchObject({ role: "cheap", replace: true });
   });
 
   test("a running workflow stage shows its role and locks the roles and actions", async ({
@@ -315,7 +361,8 @@ test.describe("agent roles", () => {
     await expect(segments(page)).toHaveText(["Opus 5.5 (planner)"]);
     await segments(page).first().click();
     await expect(row(page, "cheap")).toHaveAttribute("aria-disabled", "true");
-    await expect(row(page, "Make default")).toHaveAttribute("aria-disabled", "true");
+    await expect(row(page, "Default for Test")).toHaveAttribute("aria-disabled", "true");
+    await expect(row(page, "Set default permissions…")).toHaveAttribute("aria-disabled", "true");
     await expect(row(page, "Effort")).not.toHaveAttribute("aria-disabled", "true");
     const checkpoint = host.received.length;
     await expect(row(page, "cheap")).toHaveAttribute(

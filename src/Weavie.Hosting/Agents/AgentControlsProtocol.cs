@@ -41,7 +41,7 @@ internal sealed record AgentControlsState(
 /// The session's role and how its controls differ from it: <paramref name="Changed"/> lists the axis ids whose value is
 /// not the role's, <paramref name="Edited"/> says one of them is a control a role sets, and <paramref name="Locked"/>
 /// is why a role can't be picked now. <paramref name="Switches"/> are the on/off controls and <paramref name="On"/> those
-/// switched on; <paramref name="NoDefault"/> is why Make Default can't take this session.
+/// switched on. Defaults describe the exact choice offered by the menu.
 /// </summary>
 internal sealed record AgentRolesWire(
 	string? Role,
@@ -54,9 +54,12 @@ internal sealed record AgentRolesWire(
 	IReadOnlyList<string> On,
 	IReadOnlyList<AgentRoleEntry> Available,
 	string? Locked,
-	string? NoDefault) {
+	AgentDefaultsWire? Defaults) {
 	public static AgentRolesWire None { get; } = new(null, null, false, [], null, null, [], [], [], null, null);
 }
+
+internal sealed record AgentDefaultsWire(
+	long Revision, string Provider, string? Setup, bool OnSetup, string? Link, string? Summary, IReadOnlyList<AgentPermissionChange> Permissions);
 
 internal sealed record AgentSlashWire(
 	string Id,

@@ -27,17 +27,17 @@ owner captured.
 
 ```mermaid
 flowchart LR
-  Defaults["Provider defaults<br/>acp-controls.json + default role per provider"] -- "seeds once, at the first open" --> Own["Session's controls<br/>Role · Stock · Values"]
+  Defaults["Provider defaults<br/>Model setup or linked role<br/>and separate permissions"] -- "seeds once, at the first open" --> Own["Session's controls<br/>Role · Stock · Values"]
   Pick["A pick, or the agent's own mode switch"] --> Own
-  Role["Apply a role · Reset · Save as"] --> Own
+  Role["Apply preset · Reset · Save as role"] --> Own
   Own -- "restored at every open" --> Conv[Primary conversation]
-  Own -. "Make default" .-> Defaults
+  Own -. "Make default · Set default permissions" .-> Defaults
   Defaults --> Headless["Consultations and cross-provider stages"]
 ```
 
-- **Seeding.** A session with no record starts on `AgentControlDefaults`: the provider's saved values with its default
-  role's model and options over them. `weavie.session.new` takes `role` to start on another one; a role that doesn't
-  run on the provider refuses the start before a worktree exists. A fork starts on its source's values and role.
+- **Seeding.** A session with no record takes its provider's saved values and permission defaults, then its
+  independent model setup or linked role. An explicit `model` or `role` takes precedence over that selection.
+  A role that cannot run on the provider refuses the start before a worktree exists. A fork takes its source's values and role.
 - **A pick** is recorded once the agent confirms it. A pick can move other controls (a model with different efforts),
   so every value the session owns is read again from the agent's answer.
 - **A value the agent stops offering** is dropped from that session, with an error line.
@@ -53,17 +53,22 @@ are the same thing.
 | --- | --- | --- |
 | Apply a role | `weavie.agent.selectRole` | Its model, then its options; every other control a role sets returns to the provider default: the saved one, else what the agent opened on. This session only. |
 | Reset | `weavie.agent.resetToRole` | Every control a role sets returns to `Stock`. |
-| Save as | `weavie.agent.saveRole` | Saves the session's model and role-settable controls as a role of its provider and puts the session on it. An existing name is replaced only on request. |
-| Make default | `weavie.agent.makeDefault` | Moves the star: the session's role becomes its provider's default role (kept per provider in `workflow-roles.json`), and its permission mode becomes the provider's (never plan mode). A session on no role, or edited from its role, is refused with the reason: save it as a role first. |
+| Save as role… | `weavie.agent.saveRole` | Saves the confirmed model and options as a named preset and selects it. Replacing a role requires confirmation and affects workflows and any default linked to that name. |
+| Make default | `weavie.agent.makeDefault` | Saves an independent model and options for new sessions with this provider. Leaves the session, its reset point and existing roles intact. |
+| Make *role* the default | `weavie.agent.makeDefault` | Follows a named role when the session is unedited, its values match the latest definition and linking preserves access. |
+| Apply default | `weavie.agent.applyDefault` | Selects the independent model setup in this session. |
+| Set default permissions… | `weavie.agent.setDefaultPermissions` | Reviews each permission, approval and sandbox change before saving it. Plan mode is never saved. |
 
-All four ship unbound and run in the web, which asks the host over the session's `agent` feature. A failed apply
-returns the session to the values it had.
+The actions ship unbound and run in the web through the session's `agent` feature. A failed apply returns the
+session to its prior values. A failed save keeps the prompt and any typed name open with the host's reason.
 
-A role sets every control except the permission mode and the control that enters plan mode
-(`AgentControlRules.RoleSettable`); workflows follow the same rule.
+`WorkflowRoleStore` commits each provider's role assignments, default selection and permission overrides in one
+document. Model presets exclude access and plan controls. Before saving, the host waits for pending control picks
+and checks the requested values, role link and provider revision. The store checks the revision again under its
+write lock. A concurrent role replacement requires a fresh review.
 
-While a workflow stage holds a role on the session's own conversation, the role shown is the stage's, edits are
-measured against the stage's agent, and the four actions refuse with the reason.
+While a workflow stage holds the conversation, the role shown is the stage's, edits are measured against the
+stage's agent, and role and default actions are locked with the reason.
 
 ## The status line
 
@@ -80,20 +85,19 @@ One segment names the model and the role: `Opus 5.5 (builder)`. Beside it, only 
 A change to a control a role sets adds the mark: `Opus 5.5 (builder*)`. The permission and plan controls are not a
 role's, so they are measured against what the session started on and add no mark.
 
-Opening the segment lists the roles (the default starred, the session's ticked), then every control with its value
-(a changed one marked), then Reset, Save as and Make default. A control row opens that control's own picker, and a
+Opening the segment lists the saved presets and roles, the controls with their values, then the actions.
+The star marks the provider default and the check marks the session's selection. A control row opens that control's own picker, and a
 two-option control flips in place. Each row's tooltip carries its command's shortcut.
 
-Nothing here names an agent or a control id. The model is the control of ACP category `model`; effort is
-`thought_level`; fast mode is `speed`; the plan control is the mode-like control with a `plan` option; a switch is a
-control whose two options are the agent's own off and on.
+The model has ACP category `model`, effort has `thought_level` and fast mode has `speed` or a known fast switch id.
+The plan control is the mode-like control with a `plan` option. A switch offers the agent's own off and on.
 
 ## The new-session composer
 
-The "Model" field picks what the session starts on and reads as the status line will. It lists the provider's roles
-as presets, then its models (`sessionCreation` / `roles`). A model starts the session on it with no role, over the
-saved defaults; untouched, the session starts on the default role, or with none on the model a fresh conversation
-opens on, which the field names. A start sends `role` or `model`, never both.
+The Model field lists the provider's independent default when present, named roles, then bare models
+(`sessionCreation` / `roles`). The starred default shows the saved setup's summary or the linked role.
+Leaving the field untouched or choosing the independent default sends neither `role` nor `model`.
+Picking a role or a bare model sends only that selection.
 
 ## Code map
 
@@ -101,5 +105,5 @@ opens on, which the field names. A start sends `role` or `model`, never both.
   `Agents/IAgentSessionControls.cs`, `Sessions/SessionAgentControls.cs`.
 - ACP: `AcpConversation.Controls.cs`, `AcpConversationPort.cs` (`PrimaryPort`).
 - Host: `HostSession.AgentRoles.cs`, `Agents/AgentControlsProtocol.cs`, `HostCore.WorkflowStart.cs`.
-- Web: `agent/agent-roles.ts`, `agent/AgentRoleMenu.tsx`, `agent/AgentStatusLine.tsx`, `chrome/ChangeMark.tsx`,
+- Web: `agent/agent-roles.ts`, `agent/AgentRoleMenu.tsx`, `agent/AgentRolePrompt.tsx`, `agent/AgentStatusLine.tsx`, `chrome/ChangeMark.tsx`,
   `mobile/NewSessionModelField.tsx`, `mobile/new-session-start.ts`, `mobile/NewSessionRolesCard.tsx`.

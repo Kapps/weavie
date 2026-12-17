@@ -1335,10 +1335,25 @@ a:has(> .agent-path-dir) {
   color: var(--accent);
 }
 
+.agent-role-menu .control-menu-option-detail {
+  flex: 0 1 auto;
+  white-space: normal;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
 .agent-role-name {
   display: grid;
-  gap: 4px;
-  padding: 6px;
+  width: 310px;
+  gap: 8px;
+  padding: 10px;
+  font: var(--font-chrome-body);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.agent-role-name [role="alert"] {
+  color: var(--bad);
 }
 
 /* Its icon box carries a baseline, so it sits on the first row when the controls wrap. */

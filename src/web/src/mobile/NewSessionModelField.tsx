@@ -9,7 +9,7 @@ import {
   sessionStartOptions,
 } from "./new-session-start";
 
-/** The model a new session starts on: a saved role or one of the provider's models; the default role until one is picked. */
+/** The model a new session starts on: the provider default, an explicit model or a saved role. */
 export function NewSessionModelField(props: {
   active: boolean;
   backendId: string;
@@ -35,7 +35,10 @@ export function NewSessionModelField(props: {
   const listed = (): SessionRoles | null => {
     const value = listing.state === "ready" ? listing() : undefined;
     return value !== undefined &&
-      (value.roles.length > 0 || value.models.length > 0 || value.error !== null)
+      (value.setup !== null ||
+        value.roles.length > 0 ||
+        value.models.length > 0 ||
+        value.error !== null)
       ? value
       : null;
   };

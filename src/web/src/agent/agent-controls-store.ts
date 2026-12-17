@@ -5,6 +5,7 @@ import { createSignal } from "solid-js";
 import type { AgentControlState, ClientSession } from "../bridge";
 import type { CommandIds } from "../commands/types";
 import { createSessionFeatureValue } from "../messaging/session-feature-value";
+import { notify } from "../notify/notify";
 import { NO_AGENT_ROLES } from "./agent-roles";
 
 const EMPTY: AgentControlState = {
@@ -34,15 +35,41 @@ export function setAgentControl(session: ClientSession, axis: string, value: str
   }
 }
 
-/** Asks a session's host for one of the role actions: applyRole, resetRole, saveRole, makeDefault. */
+/** Asks a session's host for a role change. */
 export function changeAgentRole(
   session: ClientSession,
-  action: "applyRole" | "resetRole" | "saveRole" | "makeDefault",
+  action: "applyRole" | "resetRole",
   payload: Record<string, unknown>,
 ): void {
   if (!session.closed) {
     session.feature("agent").publish(action, payload);
   }
+}
+
+/** Commit the choices visible at the time of the action, subject to host confirmation. */
+export async function saveAgentSettings(
+  session: ClientSession,
+  ...args:
+    | ["saveRole", { role: string; replace: boolean }]
+    | ["makeDefault" | "setDefaultPermissions"]
+): Promise<void> {
+  const [action, preset] = args;
+  const { axes, roles } = agentControlState(session);
+  if (roles.locked !== null) throw new Error(roles.locked);
+  if (roles.defaults === null) throw new Error("The session is still opening.");
+  const { revision, link } = roles.defaults;
+  const review = {
+    revision,
+    link,
+    values: Object.fromEntries(axes.map((axis) => [axis.id, axis.value])),
+  };
+  const message = await session
+    .feature("agent")
+    .request<string, Record<string, unknown>>(
+      action,
+      preset === undefined ? review : { ...preset, review },
+    );
+  notify("info", message);
 }
 
 /** The axis whose picker is currently open, or null. */

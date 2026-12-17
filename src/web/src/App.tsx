@@ -567,6 +567,7 @@ export default function App(): JSX.Element {
   const activeAgentSurface = createMemo<"terminal" | "structured" | "unavailable" | null>(() => {
     return selectedCatalogSession()?.agentSurface ?? null;
   });
+  createEffect(() => setContext("structuredAgent", activeAgentSurface() === "structured"));
   const authenticationTerminalActive = createMemo(() =>
     agentAuthenticationTerminalActive(selectedSession()),
   );
@@ -720,7 +721,7 @@ export default function App(): JSX.Element {
   // The Monaco editor + all diff/review orchestration; App feeds it host messages and commands.
   const editor = createEditorController({
     captureFocus: (session) => deferredFocus.capture(session),
-    onEditorContextMenu: (connection, x, y) => editorCommands.openMenu(connection, x, y),
+    onEditorContextMenu: (...args) => editorCommands.openMenu(...args),
     onSaveError: (message) => addToast("error", message),
     onOpenError: (message) => addToast("warn", message),
     onCurrentFileChanged: setCurrentFile,

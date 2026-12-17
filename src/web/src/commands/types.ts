@@ -134,6 +134,7 @@ export const CommandIds = {
   toggleAgentToolOutput: "weavie.agent.toggleToolOutput",
   viewAgentImage: "weavie.agent.viewImage",
   toggleAgentMermaidPreview: "weavie.agent.toggleMermaidPreview",
+  askAgentAboutLine: "weavie.agent.askAboutLine",
   commentAgentSelection: "weavie.agent.commentSelection",
   attachAgentSelection: "weavie.agent.attachSelection",
   sendAgentSelectionComment: "weavie.agent.sendSelectionComment",

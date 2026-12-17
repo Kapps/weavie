@@ -217,6 +217,9 @@ public static partial class CoreCommands {
 	/// <summary>Toggles the focused or newest Mermaid block in structured-agent output; bound to <c>Alt+M</c>.</summary>
 	public const string ToggleAgentMermaidPreview = "weavie.agent.toggleMermaidPreview";
 
+	/// <summary>Ask the session agent about the cursor line in a pull request file.</summary>
+	public const string AskAgentAboutLine = "weavie.agent.askAboutLine";
+
 	/// <summary>Comment on highlighted reply or editor text.</summary>
 	public const string CommentAgentSelection = "weavie.agent.commentSelection";
 
@@ -1511,6 +1514,15 @@ public static partial class CoreCommands {
 			Description = "Attach highlighted reply or editor text to the next prompt.",
 			Aliases = ["attach selection", "quote selection", "attach highlighted text"],
 			When = "agentSelectionAttachable",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = AskAgentAboutLine,
+			Title = "Ask Agent About Line",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Ask the session agent a question with the cursor line of a pull request file as context.",
+			When = "prCommentable && structuredAgent && !commentFocused",
 		});
 
 		registry.Register(new CommandDefinition {

@@ -7,7 +7,7 @@ import {
   registerCapturedCommand,
 } from "../commands/registry";
 import { CommandIds } from "../commands/types";
-import { editorContexts, type TextEditorConnection } from "./editor-context";
+import { type EditorMenuPoint, editorContexts, type TextEditorConnection } from "./editor-context";
 import type { EditorController } from "./editor-controller";
 import { SESSION_FILE_SCHEME } from "./session-uri-scheme";
 
@@ -97,6 +97,14 @@ export function createEditorCommands(
       },
     ],
     [
+      CommandIds.askAgentAboutLine,
+      (run) => () =>
+        run(
+          ({ selectionActions, prComments }, selection) =>
+            prComments.commentable() && selectionActions.ask(selection.positionLineNumber),
+        ),
+    ],
+    [
       CommandIds.prComment,
       (run) => {
         return () =>
@@ -147,7 +155,27 @@ export function createEditorCommands(
   }
   return {
     capture,
-    openMenu(connection: TextEditorConnection, x: number, y: number): void {
+    openMenu(connection: TextEditorConnection, { x, y, gutterLine }: EditorMenuPoint): void {
+      if (gutterLine !== undefined) {
+        showOwnedMenu(connection, {
+          x,
+          y,
+          entries: [
+            { commandId: CommandIds.askAgentAboutLine, label: "Ask agent" },
+            {
+              commandId: CommandIds.prComment,
+              label: "Comment on PR",
+              get disabled() {
+                return connection.prComments.newCommentBlocked(gutterLine) !== null;
+              },
+              get title() {
+                return connection.prComments.newCommentBlocked(gutterLine)?.message ?? "";
+              },
+            },
+          ],
+        });
+        return;
+      }
       const spelling = connection.spelling.menuAt(x, y);
       showOwnedMenu(connection, {
         ...spelling,

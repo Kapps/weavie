@@ -27,6 +27,8 @@ let releaseCurrent: (() => void) | null = null;
 /** Where Send takes a selection and its comment. */
 export type SelectionSend = (selection: AgentSelection, comment: string) => void;
 
+type WholeItemDraft = { name: string; kind: "comment" | "question" };
+
 /** The selection toolbar of one surface. */
 export type SelectionActions = ReturnType<typeof createSelectionActions>;
 
@@ -55,7 +57,7 @@ export function createSelectionActions(
     selection: AgentSelection,
     point: SelectionPoint,
     deliver: SelectionSend,
-    whole: string | null,
+    whole: WholeItemDraft | null,
   ): boolean => {
     // Asked again for the comment being written: its draft stays.
     if (whole !== null && draft !== null) {
@@ -76,6 +78,7 @@ export function createSelectionActions(
     }
     const above = point.y > window.innerHeight / 2;
     const inset = Math.max(8, above ? window.innerHeight - point.y + 24 : point.y + 4);
+    const fieldLabel = whole?.kind === "question" ? "Question for the agent" : "Comment";
     const previousFocus = document.activeElement;
     const root = document.createElement("div");
     document.body.append(root);
@@ -159,14 +162,17 @@ export function createSelectionActions(
             class="selection-comment"
             data-comment-box
             role="dialog"
-            aria-label={whole ?? "Comment on Selection"}
+            aria-label={whole?.name ?? "Comment on Selection"}
             style={`left:clamp(8px, ${point.x}px, calc(100vw - 368px));${above ? "bottom" : "top"}:${inset}px;max-height:calc(100vh - ${inset + 8}px)`}
           >
+            <Show when={whole?.kind === "question" && whole.name}>
+              {(name) => <div class="ui-section-label">{name()}</div>}
+            </Show>
             <label class="ui-draft ui-field ui-draft-resize">
               <textarea
                 data-agent-selection-comment
-                aria-label="Comment"
-                placeholder="Comment"
+                aria-label={fieldLabel}
+                placeholder={fieldLabel}
                 rows={3}
                 ref={(element) => {
                   draft = element;
@@ -263,13 +269,13 @@ export function createSelectionActions(
     /** The toolbar for a completed selection. */
     show: (selection: AgentSelection, point: SelectionPoint, deliver: SelectionSend) =>
       open(selection, point, deliver, null),
-    /** The comment box named `name`, for something picked whole. */
+    /** Open a draft directly for something picked whole. */
     comment: (
-      name: string,
+      whole: WholeItemDraft,
       selection: AgentSelection,
       point: SelectionPoint,
       deliver: SelectionSend,
-    ) => open(selection, point, deliver, name),
+    ) => open(selection, point, deliver, whole),
     clear,
     moved,
     dispose: () => {

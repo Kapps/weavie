@@ -1,6 +1,7 @@
 import type * as monaco from "monaco-editor";
 import type { ClientSession } from "../bridge";
 import type { SymbolQuerySource } from "../symbols/symbol-match";
+import type { connectSelectionActions } from "./editor-selection-actions";
 import type { GitBlameController } from "./git-blame";
 import type { TextLocation } from "./nav-history";
 import type { PrCommentController } from "./pr-comments/pr-comment-controller";
@@ -17,16 +18,22 @@ export interface TextEditorConnection {
   readonly symbols: SymbolQuerySource;
   readonly blame: GitBlameController;
   readonly spelling: SpellCheck;
+  readonly selectionActions: ReturnType<typeof connectSelectionActions>;
   readonly prComments: PrCommentController;
   readonly reviewHints: ReviewHintController;
   capture(): TextLocation | undefined;
   restore(location: TextLocation): void;
 }
 
+export interface EditorMenuPoint {
+  x: number;
+  y: number;
+  gutterLine?: number;
+}
+
 export type TextEditorMenuHandler = (
   connection: TextEditorConnection,
-  x: number,
-  y: number,
+  point: EditorMenuPoint,
 ) => void;
 
 /** Registrations belong to exact sessions and model bindings, never to the shared widget's next model. */
@@ -63,8 +70,8 @@ export function createEditorContexts() {
     live,
     displayed,
     activate,
-    openMenu(connection: TextEditorConnection, x: number, y: number): void {
-      if (displayed(connection)) owner(connection.session).openMenu(connection, x, y);
+    openMenu(connection: TextEditorConnection, point: EditorMenuPoint): void {
+      if (displayed(connection)) owner(connection.session).openMenu(connection, point);
     },
     own(
       session: ClientSession,

@@ -759,8 +759,12 @@ test.describe("ACP composer", () => {
     await page.keyboard.press("Escape");
     await textarea.fill("");
 
+    await page.locator(".agent-empty-tagline").click();
+    await expect(textarea).toBeFocused();
     publishPane(userMessage("selectable"));
     const transcript = page.locator(".agent-entry-text", { hasText: "selectable" });
+    await transcript.click();
+    await expect(textarea).toBeFocused();
     const box = await transcript.boundingBox();
     if (box === null) {
       throw new Error("selectable transcript text has no layout box");

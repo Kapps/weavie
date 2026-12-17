@@ -33,7 +33,9 @@ function acceptsBackSwipe(target: Element, startX: number): boolean {
   const surface = target.closest(".agent-surface, .terminal-surface, .editor-surface");
   if (
     surface === null ||
-    target.closest(`${TOUCH_CONTROLS}, [tabindex]:not([tabindex='-1'])`) !== null ||
+    target.closest(
+      `${TOUCH_CONTROLS}, [tabindex]:not([tabindex='-1'], .agent-transcript-scroller)`,
+    ) !== null ||
     scrollsSideways(target, surface)
   ) {
     return false;

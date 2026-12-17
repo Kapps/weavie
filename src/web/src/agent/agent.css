@@ -158,6 +158,10 @@
   flex-direction: column-reverse;
 }
 
+.agent-transcript-scroller:focus-visible {
+  outline: none;
+}
+
 /* A transcript shorter than the viewport stays at its top. */
 .agent-transcript-scroller > * {
   flex: none;

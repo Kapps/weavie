@@ -82,8 +82,16 @@
   flex: none;
   white-space: nowrap;
 }
+.session-panel-note {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+}
+.session-panel-activity:not(:last-child) {
+  margin-right: 8px;
+}
 .session-panel-repo {
-  margin-left: auto;
+  grid-column: 2;
 }
 .session-panel-repo,
 .session-panel-title,

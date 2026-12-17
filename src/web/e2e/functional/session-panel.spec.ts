@@ -22,6 +22,12 @@ test.use({
 
 const expanded = ".session-rail.expanded";
 
+function createPlatformRepo(workspace: string): string {
+  const repo = join(dirname(workspace), "platform-infrastructure-live");
+  renameSync(createInfraRepo(workspace), repo);
+  return repo;
+}
+
 test("hover and Ctrl+E expand the rail; arrows switch; pinning docks the panel across a reload", async ({
   page,
 }) => {
@@ -182,8 +188,11 @@ test("the pinned panel lists idle sessions by how recently they were active", as
 
 test("a session waiting on approval shows amber on the rail and its request when expanded", async ({
   page,
+  weavie,
 }) => {
-  const surface = await createAcpSession(page, "feature/needs-approval");
+  const repo = createPlatformRepo(weavie.workspace);
+  await createSessionInRepo(page, { branch: "feature/needs-approval", provider: "fake-acp", repo });
+  const surface = page.locator('[data-surface="structured-agent"]');
   await submitAcpDraft(surface, "permission-lifecycle:edit-hold");
   await expect(surface.locator(".agent-entry-request")).toBeVisible();
   const waiting = page.locator(".session-chip.active");
@@ -202,6 +211,12 @@ test("a session waiting on approval shows amber on the rail and its request when
   await expect(needs).toContainText("wants to edit permission-edit.txt");
   await runCommand(page, "Pin Session Panel");
   await expect(page.locator(".session-panel-group").first()).toHaveText("Needs you");
+  const row = page.locator(".session-panel-row", { hasText: "needs approval" });
+  const label = row.locator(".session-panel-repo");
+  await expect(label).toHaveText(basename(repo));
+  expect(await label.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  const activity = row.locator(".session-panel-activity");
+  expect(await activity.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
   await runCommand(page, "Pin Session Panel");
   await page.locator(".pane-area").hover();
   await page.locator(".session-rail").hover();
@@ -218,8 +233,7 @@ test("parked sessions fold behind one toggle shared by the rail and the pinned p
   page,
   weavie,
 }) => {
-  const repo = join(dirname(weavie.workspace), "platform-infrastructure-live");
-  renameSync(createInfraRepo(weavie.workspace), repo);
+  const repo = createPlatformRepo(weavie.workspace);
   await createSessionInRepo(page, { branch: "feature/parked-fold", provider: "claude", repo });
   await runCommand(page, "Unload Session");
   const toggle = page.locator(".session-rail-parked");

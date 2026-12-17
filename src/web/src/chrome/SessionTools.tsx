@@ -120,7 +120,7 @@ export function SessionText(
         <span class="session-panel-age ui-row-note">{sessionAge(props.session, props.now)}</span>
         {props.children}
       </span>
-      <span class="session-panel-line">
+      <span class="session-panel-note">
         <Show when={line() !== ""}>
           <span
             class="session-panel-activity ui-row-note"

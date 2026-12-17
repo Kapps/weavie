@@ -30,10 +30,11 @@
   box-shadow: 8px 0 24px rgba(0, 0, 0, 0.45);
 }
 .session-chip {
+  --chip-pad-y: 4px;
   position: relative;
   flex: 0 0 auto;
   display: flex;
-  padding: 4px var(--chip-inset);
+  padding: var(--chip-pad-y) var(--chip-inset);
   border: 0;
   background: transparent;
   color: var(--fg);
@@ -102,7 +103,7 @@
 }
 .session-chip-detail:has(.session-panel-repo) {
   top: auto;
-  bottom: 4px;
+  bottom: var(--chip-pad-y);
 }
 .session-chip:focus-visible,
 .session-rail-add:focus-visible,

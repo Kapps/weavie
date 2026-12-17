@@ -70,7 +70,12 @@ test("a session in a second repo joins the rail, labelled by repo until it is de
     await expect(compactRepo).toBeVisible();
     const words = await bounds(chip.locator(".session-chip-words"));
     expect((await bounds(compactRepo)).top).toBeGreaterThanOrEqual(words.bottom);
-    await expect(compactRepo).toHaveCSS("text-align", "right");
+    const textRight = await compactRepo.evaluate((label) => {
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      return text.getBoundingClientRect().right;
+    });
+    expect(textRight).toBeCloseTo((await bounds(chip.locator(".session-chip-face"))).right, 0);
     const compactHeight = (await bounds(chip)).height;
 
     await chip.hover();

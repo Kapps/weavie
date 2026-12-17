@@ -1,6 +1,14 @@
+import { renameSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
-import { activeSessionSlot, runCommand, waitForSessionSwitch } from "../harness/actions";
+import {
+  activeSessionSlot,
+  createSessionInRepo,
+  runCommand,
+  waitForSessionSwitch,
+} from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
+import { createInfraRepo } from "../harness/git-workspace";
 
 // The session switcher: a rail of status dots that expands in place into the session panel (hover, Ctrl+E), the
 // pinned panel, and live agent activity from the fake ACP agent.
@@ -208,8 +216,11 @@ test("a session waiting on approval shows amber on the rail and its request when
 
 test("parked sessions fold behind one toggle shared by the rail and the pinned panel", async ({
   page,
+  weavie,
 }) => {
-  await createAcpSession(page, "feature/parked-fold");
+  const repo = join(dirname(weavie.workspace), "platform-infrastructure-live");
+  renameSync(createInfraRepo(weavie.workspace), repo);
+  await createSessionInRepo(page, { branch: "feature/parked-fold", provider: "claude", repo });
   await runCommand(page, "Unload Session");
   const toggle = page.locator(".session-rail-parked");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -222,8 +233,10 @@ test("parked sessions fold behind one toggle shared by the rail and the pinned p
   const parkedHeader = page.locator(".session-panel-parked");
   await expect(parkedHeader).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator(".session-panel-row.parked")).toHaveCount(1);
-  // A parked session has nothing to report, so its row is one line.
   await expect(page.locator(".session-panel-row.parked .session-panel-activity")).toHaveCount(0);
+  const label = page.locator(".session-panel-row.parked .session-panel-repo");
+  await expect(label).toHaveText(basename(repo));
+  expect(await label.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await parkedHeader.click();
   await expect(page.locator(".session-panel-row.parked")).toHaveCount(0);
   await runCommand(page, "Pin Session Panel");

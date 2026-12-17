@@ -83,7 +83,7 @@
   white-space: nowrap;
 }
 .session-panel-repo {
-  max-width: 40%;
+  margin-left: auto;
 }
 .session-panel-repo,
 .session-panel-title,

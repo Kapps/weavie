@@ -127,7 +127,7 @@ export function SessionText(props: { session: RailSession; now: number }): JSX.E
           </span>
         </Show>
         <Show when={props.session.repoLabel !== ""}>
-          <span class="session-panel-repo ui-row-note ui-row-end">{props.session.repoLabel}</span>
+          <span class="session-panel-repo ui-row-note">{props.session.repoLabel}</span>
         </Show>
       </span>
     </span>

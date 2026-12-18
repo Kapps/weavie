@@ -328,34 +328,38 @@ button.pane-run-block:hover {
   transition: opacity 0.15s ease;
 }
 
-/* The column keeps its saved width, moving only as far toward the chosen center as the pane area allows. */
 .pane-area.fullscreen {
-  --fullscreen-column-width: min(100%, var(--fullscreen-width));
-  --fullscreen-left: clamp(
-    0px,
-    calc(var(--fullscreen-center) - var(--fullscreen-column-width) / 2),
-    calc(100% - var(--fullscreen-column-width))
-  );
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Mirror the panel on the right. At the desktop breakpoint the default panel leaves 160px. */
+.pane-area.window-centered {
+  grid-template-columns: minmax(160px, 1fr) minmax(0, calc(100vw - 100%));
+  --right-inset: 0px;
 }
 
 .pane-area.fullscreen > .layout-root {
-  flex: 0 0 var(--fullscreen-column-width);
-  margin-left: var(--fullscreen-left);
+  width: 100%;
+  max-width: var(--fullscreen-width);
+  margin-inline: auto;
   border-inline: 1px solid var(--border);
 }
 
 /* A filled column's edges stay grabbable: inset clear of the frameless window's 6px resize strip. */
 .fullscreen-edge {
+  grid-column: 1 / 2;
+  --column-margin: calc((100% - var(--fullscreen-width)) / 2);
   top: 0;
   bottom: 0;
 }
 
 .fullscreen-edge.left {
-  left: max(10px, var(--fullscreen-left));
+  left: max(10px, var(--column-margin));
 }
 
 .fullscreen-edge.right {
-  left: min(calc(100% - 10px), calc(var(--fullscreen-left) + var(--fullscreen-column-width)));
+  left: calc(100% - max(var(--right-inset, 10px), var(--column-margin)));
 }
 
 .pane-slot {

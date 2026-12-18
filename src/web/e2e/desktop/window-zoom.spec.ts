@@ -57,8 +57,8 @@ test("welcome and workspace zoom the WebView and share its saved level", async (
               return box.left + box.width / 2;
             };
             const column = center('.pane-area.fullscreen > .layout-root');
-            const search = center('.tb-omnibar');
-            if (Math.abs(column - search) > 1) throw Error('Reading center ' + column + ', search center ' + search);
+            if (Math.abs(column - innerWidth / 2) > 1) throw Error('Reading center ' + column + ', window center ' + innerWidth / 2);
+            if (/Mac/.test(navigator.platform) && Math.abs(column - center('.tb-omnibar')) > 1) throw Error('Search off center');
           };
           await checkAlignment();
           press('0');

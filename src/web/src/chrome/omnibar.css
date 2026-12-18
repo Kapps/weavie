@@ -61,13 +61,9 @@
 .tb-omnibar-pop {
   position: absolute;
   top: calc(100% + 4px);
-  --popup-width: min(640px, 92vw);
-  --field-center: var(--search-center, 50vw);
-  --clearance: calc(var(--popup-width) / 2 + 8px);
-  --popup-center: clamp(var(--clearance), var(--field-center), 100vw - var(--clearance));
-  left: calc(50% + var(--popup-center) - var(--field-center));
+  left: 50%;
   transform: translateX(-50%);
-  width: var(--popup-width);
+  width: min(640px, 92vw);
   max-height: 45vh;
   display: flex;
   flex-direction: column;

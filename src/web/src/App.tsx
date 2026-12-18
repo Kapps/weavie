@@ -2189,7 +2189,6 @@ export default function App(): JSX.Element {
           <>
             <TitleBar
               chrome={chrome()}
-              readingColumn={desktopFullscreen() ? fullscreenColumn.anchor() : null}
               maximized={windowMaximized()}
               focused={hostWindowFocused()}
               session={selectedSession()}
@@ -2258,11 +2257,11 @@ export default function App(): JSX.Element {
         />
         <div
           class="pane-area"
-          ref={fullscreenColumn.ref}
           inert={sessionsModalActive()}
           classList={{
             offline: activeBackendOffline(),
             fullscreen: desktopFullscreen(),
+            "window-centered": desktopFullscreen() && fullscreenColumn.centerOnWindow(),
           }}
           style={fullscreenColumn.style()}
           on:touchstart={mobileBackSwipe.touchstart}

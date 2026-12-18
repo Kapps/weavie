@@ -9,8 +9,8 @@ search in the centre, the build number on the right, and the window buttons wher
 macOS keeps its real traffic lights, floated over the bar. Linux gets Weavie-drawn buttons in the order and
 on the side the desktop configures. Dragging, double-clicking, and on Linux middle- and right-clicking
 empty bar space behave as on a native title bar. The Linux welcome screen gets a slim strip with the same
-buttons. The browser client loses three window buttons that never did anything. The search box is centred
-in the window by default. In desktop Reading mode it follows the visible reading column.
+buttons. The browser client loses three window buttons that never did anything. On every system, Windows included,
+the search box is centred in the window.
 
 ## How it is built
 
@@ -300,13 +300,13 @@ rules. Extracted from `TitleBar.tsx:51-82` so the welcome strip shares it.
 `TitleBar.tsx` renders any description:
 
 ```tsx
-<div class="titlebar" data-caption classList={{ blurred: !props.focused, reading: props.readingColumn !== null }}
+<div class="titlebar" data-caption classList={{ blurred: !props.focused }}
      style={barStyle(chrome)} onMouseDown={onCaptionMouseDown} onContextMenu={onCaptionContextMenu}>
+  <WindowControls actions={chrome.controls.start} maximized={props.maximized} />
   <div class="tb-left" data-caption>
-    <WindowControls actions={chrome.controls.start} maximized={props.maximized} />
     <Show when={chrome.menus}><span class="tb-icon" data-caption>…</span><Menu /></Show>
   </div>
-  <div class="tb-center" style={searchStyle()} data-caption><Omnibar … /></div>
+  <div class="tb-center" data-caption><Omnibar … /></div>
   <div class="tb-controls" data-caption>
     <Show when={build()}><span class="tb-build" data-caption>…</span></Show>
     <WindowControls actions={chrome.controls.end} maximized={props.maximized} />
@@ -314,15 +314,12 @@ rules. Extracted from `TitleBar.tsx:51-82` so the welcome strip shares it.
 </div>
 ```
 
-- By default, `.titlebar` uses `minmax(max-content, 1fr) minmax(0, 576px) minmax(max-content, 1fr)`.
-  Equal sides centre the omnibar in the window. A narrow window shrinks the omnibar before either side.
-- In desktop Reading mode, `.titlebar.reading` sizes the sides to their contents. The omnibar follows the
-  midpoint of the rendered column through zoom, edge drags, Fill and session panel changes. It narrows
-  symmetrically, shifting only as needed to keep a usable field clear of the controls. The results popup
-  stays inside the viewport.
+- `.titlebar` is a three-column grid, `minmax(max-content, 1fr) minmax(0, 576px) minmax(max-content, 1fr)`:
+  equal sides centre the omnibar in the window on every host, and a narrow window shrinks the omnibar
+  before either side. Start buttons live inside `.tb-left`.
 - `barStyle` sets `--titlebar-h` when `barHeight` is non-null and `--titlebar-inset-start` / `-end` from
-  `inset`. The insets pad `.tb-left` and `.tb-controls` to reserve room for the traffic lights in both
-  layouts. `.titlebar` reads `height: var(--titlebar-h, 38px)`.
+  `inset`, which pad `.tb-left` and `.tb-controls` so the omnibar stays centred in the window, not in the
+  space beside the traffic lights. `.titlebar` reads `height: var(--titlebar-h, 38px)`.
 - The Windows `app-region` rules stay as they are; the other engines ignore the property.
 - `.tb-controls` keeps `app-region: no-drag` only on the buttons, so the build number drags on Windows as
   it does elsewhere. Check this against Windows behaviour before changing it; if it differs, leave Windows

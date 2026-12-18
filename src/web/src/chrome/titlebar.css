@@ -21,10 +21,6 @@
   app-region: drag;
 }
 
-.titlebar.reading {
-  grid-template-columns: max-content minmax(0, 1fr) max-content;
-}
-
 .titlebar.blurred {
   color: var(--dim);
 }

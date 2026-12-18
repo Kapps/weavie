@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./harness/network-fixtures";
-import { type MessageEnvelope, MockHost, mockEditorOptions, mockSession } from "./mock-host";
+import { type MessageEnvelope, MockHost, mockSession } from "./mock-host";
 
 const distDir = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 
@@ -123,7 +123,7 @@ for (const [name, chrome] of Object.entries(CHROME)) {
   });
 }
 
-test("the macOS search box follows the fullscreen column across zoom and alignment changes", async ({
+test("zoom narrows the reading column around the window center without moving search", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 2000, height: 900 });
@@ -131,66 +131,41 @@ test("the macOS search box follows the fullscreen column across zoom and alignme
   try {
     const search = page.locator(".tb-omnibar");
     const column = page.locator(".layout-root");
-    const area = page.locator(".pane-area");
-    const edge = page.locator(".fullscreen-edge.right");
+    const panel = page.locator(".session-panel");
     const center = (element: Element) => {
       const box = element.getBoundingClientRect();
       return box.left + box.width / 2;
     };
-    const expectAligned = async () => {
-      const midpoint = await column.evaluate(center);
-      await expect.poll(() => search.evaluate(center)).toBeCloseTo(midpoint, 0);
-    };
-
     await page.locator(".session-rail").hover();
     await page.getByRole("button", { name: /Pin session panel/ }).click();
+    await expect(panel).toBeVisible();
     await page.locator(".pane-fullscreen").first().click();
-    await expect(area).toHaveClass(/fullscreen/);
-    await expectAligned();
+    await expect(page.locator(".pane-area")).toHaveClass(/fullscreen/);
+    const saved = await column.evaluate((el) => el.getBoundingClientRect().width);
+    const panelWidth = await panel.evaluate((el) => el.getBoundingClientRect().width);
 
-    // Page zoom reduces the CSS viewport until the column meets the pinned panel.
-    await page.setViewportSize({ width: 1600, height: 900 });
-    expect(await column.evaluate(center)).toBeGreaterThan(800);
-    await expectAligned();
+    // Page zoom reduces the CSS viewport. Search stays at its normal position throughout.
+    for (const width of [2000, 1600, 1000, 761, 2000]) {
+      await page.setViewportSize({ width, height: 900 });
+      const available = width - 2 * panelWidth;
+      await expect.poll(() => search.evaluate(center)).toBeCloseTo(width / 2, 0);
+      await expect.poll(() => column.evaluate(center)).toBeCloseTo(width / 2, 0);
+      expect(await column.evaluate((el) => el.getBoundingClientRect().width)).toBeCloseTo(
+        Math.min(saved, available),
+        0,
+      );
+    }
 
-    // Check the live drag before release, then make sure Fill follows the viewport.
-    await edge.hover();
-    await page.mouse.down();
-    await page.mouse.move(1599, 450);
-    await expect.poll(() => column.evaluate(center)).toBeCloseTo(await area.evaluate(center), 0);
-    await expectAligned();
-    await page.mouse.up();
+    // A panel wider than half the window must leave a usable column beside it.
     await page.setViewportSize({ width: 800, height: 900 });
-    await expectAligned();
-    const controls = await page
-      .locator(".tb-controls")
-      .evaluate((el) => el.getBoundingClientRect().left);
-    expect(await search.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThan(controls);
-    await search.click();
-    const popup = page.locator(".tb-omnibar-pop");
-    await expect(popup).toBeVisible();
-    expect(await popup.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(800);
-    await page.keyboard.press("Escape");
-
-    await page.setViewportSize({ width: 2000, height: 900 });
-    const width = (element: Element) => element.getBoundingClientRect().width;
-    expect(await column.evaluate(width)).toBeCloseTo(await area.evaluate(width), 0);
-    await expectAligned();
-    await edge.dragTo(column);
-    await expect.poll(() => column.evaluate(center)).toBeCloseTo(1000, 0);
-    await expectAligned();
-    host.publishHost(
-      "settings",
-      "editorOptions",
-      mockEditorOptions({ fullscreenCenter: "container" }),
-    );
-    await expect.poll(() => column.evaluate(center)).toBeGreaterThan(1000);
-    await expectAligned();
-    await page.locator(".session-panel-pin").click();
-    await expect(page.locator(".session-rail")).toBeVisible();
-    await expectAligned();
-    await page.locator(".pane-fullscreen:visible").click();
-    await expect.poll(() => search.evaluate(center)).toBe(1000);
+    await page.locator(".session-panel-resize").hover();
+    await page.mouse.down();
+    await page.mouse.move(520, 450);
+    await page.mouse.up();
+    await expect(panel).toHaveCSS("width", "520px");
+    await expect(column).toHaveCSS("width", "160px");
+    expect(await column.evaluate((el) => el.getBoundingClientRect().left)).toBe(520);
+    expect(await search.evaluate(center)).toBe(400);
   } finally {
     await host.close();
   }

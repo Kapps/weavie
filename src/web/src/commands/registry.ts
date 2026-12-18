@@ -563,7 +563,21 @@ export async function runCommandWithFeedback(id: string, args?: unknown): Promis
   return result;
 }
 
-/** Dispatches as `session`, whichever session is selected, and surfaces its outcome once: the runner reports it. */
+/** An owned surface displays the outcome itself, in the session where the command was picked. */
+export function dispatchCommandInSession(
+  session: ClientSession,
+  id: string,
+  args?: unknown,
+): Promise<CommandResult> {
+  return dispatchFromCatalog(
+    session.connection.id,
+    id,
+    args,
+    captureScope(session, new Map(), args),
+  );
+}
+
+/** Dispatches as `session`, whichever session is selected, and surfaces its outcome once. */
 export function runCommandInSessionWithFeedback(
   session: ClientSession,
   id: string,

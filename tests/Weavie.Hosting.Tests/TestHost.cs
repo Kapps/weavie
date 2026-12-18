@@ -708,7 +708,7 @@ internal sealed class TestHost : IAsyncDisposable {
 			AgentProviders = agentProviders,
 			AgentModels = agentModels,
 			WorkflowRoles = workflowRoles,
-			AgentDefaults = TestAgentDefaults.Over(new AcpControlStore(new LocalFileSystem(), Path.Combine(tempRoot, "acp-controls.json")), workflowRoles),
+			AgentDefaults = new AgentControlDefaults(workflowRoles),
 			AgentConsultation = new AgentConsultation(agentProviders, agentModels),
 			Connectors = new Weavie.Core.Connectors.ConnectorCalls(settings, agentProviders, TimeProvider.System),
 			AcpAgents = acpAgents,

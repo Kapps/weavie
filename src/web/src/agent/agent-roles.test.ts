@@ -96,8 +96,9 @@ describe("the role menu", () => {
       "ultracode",
       "mode",
       "Reset to builder",
-      "Save as…",
+      "Save as role…",
       "Make default",
+      "Set default permissions…",
     ]);
     expect(rows.filter((row) => row.rule).map((row) => row.label)).toEqual([
       "model",
@@ -132,8 +133,9 @@ describe("the role menu", () => {
       "planner",
       "builder",
       "reviewer",
-      "Save as…",
+      "Save as role…",
       "Make default",
+      "Set default permissions…",
     ]);
     expect(locked.find((row) => row.label === "builder")).toMatchObject({
       description: null,
@@ -150,16 +152,30 @@ describe("the role menu", () => {
     expect(title("Make default")).toBe("Make default (weavie.agent.makeDefault)");
   });
 
-  it("greys Make default with the host's reason", () => {
-    const rows = roleMenuOptions(
-      state({ role: "builder", noDefault: "Save it as a role first" }),
+  it("previews independent defaults and only names a link confirmed by the host", () => {
+    const defaults = {
+      revision: 3,
+      provider: "Test",
+      summary: "Opus · High",
+      setup: null,
+      onSetup: false,
+      link: null,
+      permissions: [],
+    };
+    const rows = roleMenuOptions(state({ role: "builder", defaults }), () => "");
+    expect(rows.find((row) => row.id === "default")).toMatchObject({
+      label: "Make default",
+      unavailable: false,
+      detail: "Opus · High",
+    });
+    const linked = roleMenuOptions(
+      state({ role: "builder", defaults: { ...defaults, link: "builder" } }),
       () => "",
     );
-
-    expect(rows.find((row) => row.label === "Make default")).toMatchObject({
-      unavailable: true,
-      title: "Save it as a role first",
-    });
+    expect(linked.find((row) => row.id === "default")?.label).toBe("Make builder the default");
+    const saved = state({ defaults: { ...defaults, setup: defaults.summary, onSetup: true } });
+    const starred = roleMenuOptions(saved, () => "").filter((row) => row.starred);
+    expect(starred).toMatchObject([{ id: roleMenuValue(saved.roles), detail: "Opus · High" }]);
   });
 
   it("reads a row's id back as what it stands for", () => {

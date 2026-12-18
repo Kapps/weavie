@@ -158,6 +158,8 @@ export const CommandIds = {
   saveRole: "weavie.agent.saveRole",
   resetToRole: "weavie.agent.resetToRole",
   makeDefaultRole: "weavie.agent.makeDefault",
+  applyDefault: "weavie.agent.applyDefault",
+  setDefaultPermissions: "weavie.agent.setDefaultPermissions",
   selectApprovalPolicy: "weavie.agent.selectApprovalPolicy",
   selectSandbox: "weavie.agent.selectSandbox",
   selectEffort: "weavie.agent.selectEffort",

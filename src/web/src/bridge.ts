@@ -759,6 +759,8 @@ export interface SessionRoles {
   models: AgentControlOption[];
   /** The id of the model a start on no role opens on; null when the agent never said. */
   opening: string | null;
+  /** Summary of an independent model default, when one is saved. */
+  setup: string | null;
   /** Why the provider's models couldn't be listed. */
   error: string | null;
 }

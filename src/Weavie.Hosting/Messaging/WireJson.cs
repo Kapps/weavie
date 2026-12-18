@@ -161,6 +161,7 @@ internal sealed record EmptyPayload {
 [JsonSerializable(typeof(HostSession.AgentControlMessage))]
 [JsonSerializable(typeof(HostSession.AgentRoleMessage))]
 [JsonSerializable(typeof(HostSession.AgentSaveRoleMessage))]
+[JsonSerializable(typeof(HostSession.AgentControlReview))]
 [JsonSerializable(typeof(HostSession.AgentDecisionMessage))]
 [JsonSerializable(typeof(HostSession.AgentInputMessage))]
 [JsonSerializable(typeof(AgentPaneRecordRequest))]

@@ -7,7 +7,7 @@ using Weavie.Workflows;
 
 namespace Weavie.Hosting;
 
-// The session's role: what its controls are measured against, and the four actions that change it. A role's values
+// The session's role: what its controls are measured against, and the actions that change it. A role's values
 // reach the agent like a workflow stage's, unsaved, and the session records them once the agent confirms.
 public sealed partial class HostSession {
 	/// <summary>The control values this session owns.</summary>
@@ -53,32 +53,49 @@ public sealed partial class HostSession {
 			foreach (var (axis, value) in new AgentControlTargets(agent.Options, agent.Model).For(axes)) stock[axis] = value;
 		}
 		string[] changed = [.. axes.Where(axis => stock.TryGetValue(axis.Id, out string? value) && value != axis.Value).Select(axis => axis.Id)];
+		var snapshot = _roles.Snapshot(_agentProviderId);
 		string? role = hold?.Agent ?? saved?.Role;
-		bool edited = axes.Any(axis => changed.Contains(axis.Id) && AgentControlRules.RoleSettable(axis));
+		bool edited = Edited(axes, stock);
+		var choice = _agentDefaults.Choice(_agentProviderId, snapshot, saved, axes, edited);
+		var setup = snapshot.Start.Setup;
 		var switches = axes.Where(AgentControlRules.IsSwitch).ToArray();
 		return new(
 			role,
-			_agentDefaults.DefaultRole(_agentProviderId),
+			snapshot.DefaultRole,
 			edited,
 			changed,
 			axes.FirstOrDefault(AgentControlRules.IsPlanControl)?.Id,
 			axes.FirstOrDefault(AgentControlRules.IsFast)?.Id,
+			axes.FirstOrDefault(AgentControlRules.Approval)?.Id,
+			axes.FirstOrDefault(AgentControlRules.Sandbox)?.Id,
 			[.. switches.Select(axis => axis.Id)],
 			[.. switches.Where(axis => AgentControlRules.On(axis, axis.Value)).Select(axis => axis.Id)],
-			AgentRoleCatalog.For(_agentProviderId, _roles, axes, id => _agentProviders.FindInfo(id)?.Name ?? id),
+			AgentRoleCatalog.For(_agentProviderId, snapshot, axes, id => _agentProviders.FindInfo(id)?.Name ?? id),
 			hold is null ? null : $"The workflow stage is running on {hold.Agent}",
-			DefaultRefusal(role, edited));
+			new(snapshot.Revision, ProviderName, setup?.Summary, setup is not null && setup.Matches(choice.Setup),
+				choice.Link, choice.Setup?.Summary, choice.Changes));
 	}
+
+	private string ProviderName => _agentProviders.FindInfo(_agentProviderId)?.Name ?? _agentProviderId;
+
+	private static bool Edited(IReadOnlyList<AgentControlAxis> axes, Dictionary<string, string> stock) =>
+		axes.Any(axis => AgentControlRules.RoleSettable(axis) && stock.TryGetValue(axis.Id, out string? value) && value != axis.Value);
+
+	internal Task ApplySetupAsync() => ChangeRoleAsync(_ => {
+		var setup = _roles.Snapshot(_agentProviderId).Start.Setup ?? throw new AgentControlException("The default changed. Review the new default.");
+		return (null, new AgentControlTargets(setup.Options, setup.Model), setup.Options.Keys.ToHashSet(StringComparer.Ordinal));
+	});
 
 	/// <summary>
 	/// Puts the session on <paramref name="role"/>: its model, then its options, and every other control a role sets back
 	/// to the provider's default: the saved one, else what the agent itself opened on.
 	/// </summary>
 	internal Task ApplyRoleAsync(string role) => ChangeRoleAsync(controls => {
-		var agent = _agentDefaults.Role(_agentProviderId, role)
+		var snapshot = _roles.Snapshot(_agentProviderId);
+		var agent = snapshot.Local(_agentProviderId, role)
 			?? throw new AgentControlException($"No role \"{role}\" runs on {_agentProviderId}.");
 		var values = new Dictionary<string, string>(AgentControls.Saved?.Opened ?? [], StringComparer.Ordinal);
-		foreach (var (axis, value) in _agentDefaults.Saved(_agentProviderId)) values[axis] = value;
+		foreach (var (axis, control) in snapshot.Start.Controls) values[axis] = control.Value;
 		foreach (var (axis, value) in agent.Options) values[axis] = value;
 		return (role, new AgentControlTargets(values, agent.Model), agent.Options.Keys.ToHashSet(StringComparer.Ordinal));
 	});
@@ -106,7 +123,7 @@ public sealed partial class HostSession {
 				await controls.ApplyControlsAsync([.. Offered(targets, before.Where(axis => axis == model), required)]).ConfigureAwait(false);
 				var axes = controls.ControlState.Axes;
 				if (required.FirstOrDefault(id => axes.All(axis => axis.Id != id)) is { } unknown) {
-					throw new AgentControlException($"The role sets option \"{unknown}\", which the agent doesn't advertise for this model.");
+					throw new AgentControlException($"The saved preset sets option \"{unknown}\", which the agent doesn't advertise for this model.");
 				}
 				await controls.ApplyControlsAsync([.. Offered(targets, axes.Where(axis => axis.Category != model?.Category), required)]).ConfigureAwait(false);
 			} catch {
@@ -128,58 +145,52 @@ public sealed partial class HostSession {
 			.Select(axis => new AgentControlValue(axis.Id, values[axis.Id]));
 	}
 
-	/// <summary>Saves the session's model and every other control a role sets as <paramref name="role"/>, and puts the session on it.</summary>
-	internal async Task SaveRoleAsync(string role, bool replace) {
+	internal Task<string> SaveRoleAsync(AgentSaveRoleMessage message) =>
+		SaveControlsAsync(message.Review, (snapshot, choice, axes) => {
+			var setup = _roles.SaveRole(_agentProviderId, message.Role, message.Replace, snapshot.Revision, choice);
+			AgentControls.Applied(message.Role, axes);
+			return $"Saved {setup.Summary} as {message.Role}.";
+		});
+
+	internal Task<string> MakeDefaultAsync(AgentControlReview review) =>
+		SaveControlsAsync(review, (snapshot, choice, _) => {
+			var setup = choice.Setup ?? throw new AgentControlException("This agent offers no model to make the default.");
+			_roles.SetStart(_agentProviderId, snapshot.Revision, choice.Link, choice.ModelSettings());
+			string role = choice.Link is { } name ? $" ({name})" : "";
+			return $"New {ProviderName} sessions will use {setup.Summary}{role}.";
+		});
+
+	internal Task<string> SetDefaultPermissionsAsync(AgentControlReview review) =>
+		SaveControlsAsync(review, (snapshot, choice, _) => {
+			if (choice.Changes.Count == 0) throw new AgentControlException("There are no permission changes to save.");
+			_roles.SetStart(_agentProviderId, snapshot.Revision, snapshot.DefaultRole, choice.PermissionSettings(snapshot.Start.Setup));
+			return $"Saved permissions for new {ProviderName} sessions.";
+		});
+
+	private async Task<string> SaveControlsAsync(AgentControlReview review,
+		Func<AgentRoleSnapshot, AgentDefaultChoice, IReadOnlyList<AgentControlAxis>, string> save) {
 		await _controlGate.WaitAsync().ConfigureAwait(false);
 		try {
+			// An empty batch waits behind any picker changes the agent hasn't confirmed yet.
+			await StageControls.ApplyControlsAsync([]).ConfigureAwait(false);
+			if (LiveHold is { } hold) throw new AgentControlException($"The workflow stage is running on {hold.Agent}. Try again when it ends.");
 			var axes = StageControls.ControlState.Axes;
-			if (LiveHold is { } hold) throw new AgentControlException($"The workflow stage is running on {hold.Agent}; save a role when it ends.");
-			var model = AgentControlRules.ModelAxis(axes) ?? throw new AgentControlException("This agent offers no model to save as a role.");
-			if (!replace && _roles.Find(_agentProviderId, role) is not null) {
-				throw new AgentControlException($"A role named \"{role}\" already exists.");
+			var saved = AgentControls.Saved ?? throw new AgentControlException("The session is still opening.");
+			var snapshot = _roles.Snapshot(_agentProviderId);
+			var choice = _agentDefaults.Choice(_agentProviderId, snapshot, saved, axes, Edited(axes, saved.Stock));
+			if (review.Revision != snapshot.Revision || review.Link != choice.Link || review.Values.Count != axes.Count
+				|| axes.Any(axis => review.Values.GetValueOrDefault(axis.Id) != axis.Value)) {
+				throw new AgentControlException("The settings changed. Review the updated values and try again.");
 			}
-			try {
-				_roles.Set(_agentProviderId, new Dictionary<string, WorkflowRoleAgent> {
-					[role] = new(_agentProviderId, model.Value, axes.Where(axis => axis != model && AgentControlRules.RoleSettable(axis))
-						.ToDictionary(axis => axis.Id, axis => axis.Value, StringComparer.Ordinal)),
-				});
-			} catch (WorkflowException ex) {
-				throw new AgentControlException(ex.Message);
-			}
-			AgentControls.Applied(role, axes);
+			return save(snapshot, choice, axes);
+		} catch (WorkflowException ex) {
+			throw new AgentControlException(ex.Message);
 		} finally {
 			_controlGate.Release();
 		}
 	}
-
-	/// <summary>
-	/// Makes the session's role the one new sessions start on, and its permission mode theirs; never plan mode. Edited
-	/// values aren't a role, so they become a default only once saved as one.
-	/// </summary>
-	internal async Task MakeDefaultAsync() {
-		await _controlGate.WaitAsync().ConfigureAwait(false);
-		try {
-			var state = StageControls.ControlState;
-			if (LiveHold is { } hold) throw new AgentControlException($"The workflow stage is running on {hold.Agent}; make a default when it ends.");
-			var roles = RoleState(state);
-			if (roles.NoDefault is { } refusal) throw new AgentControlException(refusal);
-			string role = roles.Role ?? throw new InvalidOperationException("A session Make Default accepts is always on a role.");
-			_agentDefaults.Set(
-				_agentProviderId,
-				state.Axes.Where(axis => !AgentControlRules.RoleSettable(axis) && !AgentControlRules.Planning(axis))
-					.ToDictionary(axis => axis.Id, axis => axis.Value, StringComparer.Ordinal),
-				role);
-		} finally {
-			_controlGate.Release();
-		}
-	}
-
-	private static string? DefaultRefusal(string? role, bool edited) =>
-		role is null ? "This session is on no role; save it as one to make it the default."
-		: edited ? $"This session differs from {role}; save it as a role, or reset it, to make it the default."
-		: null;
 
 	internal sealed record AgentRoleMessage(string Role);
-
-	internal sealed record AgentSaveRoleMessage(string Role, bool Replace);
+	internal sealed record AgentControlReview(long Revision, string? Link, Dictionary<string, string> Values);
+	internal sealed record AgentSaveRoleMessage(string Role, bool Replace, AgentControlReview Review);
 }

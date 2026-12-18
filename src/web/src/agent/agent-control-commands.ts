@@ -1,22 +1,18 @@
 import type { AgentControlAxis, AgentControlState } from "../bridge";
 import { CommandIds } from "../commands/types";
 
-/** The command that drives `axis`; the host names the plan and fast controls, the rest go by the protocol's kind. */
+/** The command that drives `axis`; the host identifies plan, fast and access controls. */
 export function agentControlCommand(
   axis: AgentControlAxis,
-  roles: Pick<AgentControlState["roles"], "plan" | "fast">,
+  roles: Pick<AgentControlState["roles"], "plan" | "fast" | "approval" | "sandbox">,
 ): string | null {
   if (axis.id === roles.plan) return CommandIds.togglePlanMode;
+  if (axis.id === roles.approval) return CommandIds.selectApprovalPolicy;
+  if (axis.id === roles.sandbox) return CommandIds.selectSandbox;
   if (axis.id === roles.fast) return CommandIds.toggleFastMode;
   if (axis.id === "model" || axis.category === "model") return CommandIds.selectModel;
   if (axis.id === "effort" || axis.id === "reasoning" || axis.category === "thought_level") {
     return CommandIds.selectEffort;
-  }
-  if (axis.id === "approval" || axis.id === "approvalPolicy" || axis.category === "approval") {
-    return CommandIds.selectApprovalPolicy;
-  }
-  if (axis.id === "sandbox" || axis.category === "sandbox") {
-    return CommandIds.selectSandbox;
   }
   return null;
 }

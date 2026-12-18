@@ -160,14 +160,22 @@ public sealed partial class HostSession {
 		});
 		messages.Handle("setControl", MessageActivity.ActionFailed("Changing an agent setting"), WireJson.Default.AgentControlMessage,
 			(message, _) => SetAgentControlAsync(message.Axis, message.Value));
-		messages.Handle("applyRole", MessageActivity.ActionFailed("Applying a role"), WireJson.Default.AgentRoleMessage,
-			(message, _) => ApplyRoleAsync(message.Role));
-		messages.Handle("resetRole", MessageActivity.ActionFailed("Resetting to the role"), WireJson.Default.EmptyPayload,
-			(_, _) => ResetToRoleAsync());
-		messages.Handle("saveRole", MessageActivity.ActionFailed("Saving a role"), WireJson.Default.AgentSaveRoleMessage,
-			(message, _) => SaveRoleAsync(message.Role, message.Replace));
-		messages.Handle("makeDefault", MessageActivity.ActionFailed("Making this the default"), WireJson.Default.EmptyPayload,
-			(_, _) => MakeDefaultAsync());
+		static async Task<EmptyPayload> Confirm(Task change) {
+			await change.ConfigureAwait(false);
+			return EmptyPayload.Value;
+		}
+		messages.Handle("applyRole", MessageActivity.ActionFailed("Applying a role"), WireJson.Default.AgentRoleMessage, WireJson.Default.EmptyPayload,
+			(message, _) => Confirm(ApplyRoleAsync(message.Role)));
+		messages.Handle("resetRole", MessageActivity.ActionFailed("Resetting to the role"), WireJson.Default.EmptyPayload, WireJson.Default.EmptyPayload,
+			(_, _) => Confirm(ResetToRoleAsync()));
+		messages.Handle("applySetup", MessageActivity.ActionFailed("Applying the default"), WireJson.Default.EmptyPayload, WireJson.Default.EmptyPayload,
+			(_, _) => Confirm(ApplySetupAsync()));
+		messages.Handle("saveRole", MessageActivity.ActionFailed("Saving a role"), WireJson.Default.AgentSaveRoleMessage, WireJson.Default.String,
+			(message, _) => SaveRoleAsync(message));
+		messages.Handle("makeDefault", MessageActivity.ActionFailed("Making this the default"), WireJson.Default.AgentControlReview, WireJson.Default.String,
+			(message, _) => MakeDefaultAsync(message));
+		messages.Handle("setDefaultPermissions", MessageActivity.ActionFailed("Saving default permissions"), WireJson.Default.AgentControlReview, WireJson.Default.String,
+			(message, _) => SetDefaultPermissionsAsync(message));
 		messages.Handle("permission", MessageActivity.ActionFailed("Answering a permission request"), WireJson.Default.AgentDecisionMessage, (message, _) => {
 			Agent.Structured?.ResolvePermission(message.RequestId, message.OptionId);
 			return Task.CompletedTask;

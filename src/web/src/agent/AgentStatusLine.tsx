@@ -22,7 +22,6 @@ import { captureCommandRunnerFor, onCommandsChanged } from "../commands/registry
 import { CommandIds } from "../commands/types";
 import { prCommentsFor } from "../editor/pr-comments/pr-comments-store";
 import { AgentControlPicker } from "./AgentControlPicker";
-import { closeRoleNamePrompt, roleNamePromptSession } from "./AgentRoleMenu";
 import { AgentUsageIndicator } from "./AgentUsageIndicator";
 import { agentControlCommand } from "./agent-control-commands";
 import {
@@ -112,15 +111,9 @@ export function AgentStatusLine(props: {
   createEffect(() => {
     props.session;
     closeControlPicker();
-    closeRoleNamePrompt();
   });
   // Single owner of the composer's Enter/Escape gate: true whenever any control picker is open.
-  createEffect(() =>
-    setContext(
-      "agentControlPickerOpen",
-      openControlAxis() !== null || roleNamePromptSession() === props.session,
-    ),
-  );
+  createEffect(() => setContext("agentControlPickerOpen", openControlAxis() !== null));
   onCleanup(() => setContext("agentControlPickerOpen", false));
 
   return (

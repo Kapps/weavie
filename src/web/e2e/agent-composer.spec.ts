@@ -88,9 +88,19 @@ const controls = {
       changed: [] as string[],
       plan: "mode",
       fast: "fast",
+      approval: null,
+      sandbox: null,
       available: [] as { name: string; summary: string; unavailable: string | null }[],
       locked: null as string | null,
-      noDefault: null as string | null,
+      defaults: {
+        revision: 0,
+        provider: "Test",
+        summary: "GPT-5.5 · Medium",
+        setup: null,
+        onSetup: false,
+        link: null,
+        permissions: [],
+      },
       switches: ["fast"],
       on: [] as string[],
     },
@@ -428,8 +438,9 @@ test.describe("ACP composer", () => {
         "ReasoningMedium",
         "FastOff",
         "ModeDefault",
-        "Save as…",
-        "Make default",
+        "Save as role…",
+        "Make defaultGPT-5.5 · Medium",
+        "Set default permissions…",
       ]);
       await page.keyboard.press("Escape");
       await page.screenshot({ path: join(shotsDir, "01-status-line.png") });
@@ -2000,8 +2011,8 @@ test.describe("ACP composer", () => {
     await model.click();
     await expect(picker).toBeVisible();
 
-    // Clicking anywhere outside closes it — without applying an option.
-    await page.locator(".agent-body").click();
+    // The menu can cover the centre of the transcript. Click outside it near the top.
+    await page.locator(".agent-body").click({ position: { x: 12, y: 12 } });
     await expect(picker).toBeHidden();
     expect(lastAgentPayload("setControl")).toBeUndefined();
 

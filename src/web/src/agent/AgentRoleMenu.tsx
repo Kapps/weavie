@@ -1,131 +1,87 @@
-import { createSignal, type JSX, onMount, Show } from "solid-js";
+import { createSignal, type JSX, onCleanup } from "solid-js";
 import type { ClientSession } from "../bridge";
 import { ControlMenu } from "../chrome/ControlMenu";
 import { keyHint } from "../commands/key-hint";
-import { runCommandWithFeedback } from "../commands/registry";
+import { dispatchCommandInSession } from "../commands/registry";
 import { CommandIds } from "../commands/types";
+import { notify } from "../notify/notify";
 import {
   agentControlState,
-  changeAgentRole,
   closeControlPicker,
   openControlPicker,
   setAgentControl,
 } from "./agent-controls-store";
 import { roleMenuOptions, roleMenuPick, roleMenuValue } from "./agent-roles";
 
-/** The session asked for a role name, or null; its status line shows the prompt in the menu's place. */
-const [naming, setNaming] = createSignal<ClientSession | null>(null);
-
-/** Opens the prompt that names a role for `session` (from Save As in the menu or the Save Role command). */
-export const promptForRoleName = (session: ClientSession): void => {
-  setNaming(session);
+const actions = {
+  reset: CommandIds.resetToRole,
+  save: CommandIds.saveRole,
+  permissions: CommandIds.setDefaultPermissions,
+  setup: CommandIds.applyDefault,
+  default: CommandIds.makeDefaultRole,
 };
 
-/** The session whose role name prompt is open, or null. */
-export const roleNamePromptSession = (): ClientSession | null => naming();
-
-/** Closes the role name prompt. */
-export const closeRoleNamePrompt = (): void => {
-  setNaming(null);
-};
-
-/** The role segment's menu: the roles, every control, and the actions over them. */
+/** The session's roles, controls and default actions. */
 export function AgentRoleMenu(props: { session: ClientSession }): JSX.Element {
   const state = () => agentControlState(props.session);
-  const run = (commandId: string, args: Record<string, unknown>): void =>
-    void runCommandWithFeedback(commandId, args);
-  const pick = (id: string): void => {
+  const [pending, setPending] = createSignal<string>();
+  const [error, setError] = createSignal<{ id: string; message: string }>();
+  let closed = false;
+  onCleanup(() => {
+    closed = true;
+  });
+  const pick = async (id: string): Promise<void> => {
+    if (pending()) return;
     const picked = roleMenuPick(id);
-    closeControlPicker();
-    if (picked.kind === "role") {
-      run(CommandIds.selectRole, { value: picked.role });
-    } else if (picked.kind === "axis") {
+    if (picked.kind === "axis") {
       const axis = state().axes.find((candidate) => candidate.id === picked.axis);
       const other = axis?.options.find((option) => option.id !== axis.value);
-      // A switch flips in place; anything else opens its own picker.
       if (axis !== undefined && state().roles.switches.includes(axis.id) && other !== undefined) {
         setAgentControl(props.session, axis.id, other.id);
+        closeControlPicker();
       } else {
         openControlPicker(picked.axis);
       }
-    } else if (picked.kind === "reset") {
-      run(CommandIds.resetToRole, {});
-    } else if (picked.kind === "save") {
-      run(CommandIds.saveRole, {});
-    } else {
-      run(CommandIds.makeDefaultRole, {});
+      return;
     }
+    setPending(id);
+    setError(undefined);
+    const result =
+      picked.kind === "role"
+        ? await dispatchCommandInSession(props.session, CommandIds.selectRole, {
+            value: picked.role,
+          })
+        : await dispatchCommandInSession(props.session, actions[picked.kind], {});
+    setPending(undefined);
+    if (result.ok) {
+      if (!closed) closeControlPicker();
+    } else if (result.error) {
+      if (closed || !options().some((row) => row.id === id)) notify("warn", result.error);
+      else setError({ id, message: result.error });
+    }
+  };
+  const options = () => {
+    const rows = roleMenuOptions(state(), (commandId) =>
+      commandId === null ? "" : keyHint(commandId),
+    );
+    const saving = rows.find(({ id }) => id === pending());
+    if (saving?.id === "default") saving.label = "Saving…";
+    const failure = error();
+    const row = rows.find(({ id }) => id === failure?.id);
+    if (row && failure) row.description = failure.message;
+    return rows;
   };
   return (
     <ControlMenu
       axis={{
         label: "Model and role",
         value: roleMenuValue(state().roles),
-        options: roleMenuOptions(state(), (commandId) =>
-          commandId === null ? "" : keyHint(commandId),
-        ),
+        options: options(),
       }}
       class="agent-control-picker agent-role-menu"
       inside=".agent-control-picker, .agent-status-axis"
-      onPick={pick}
+      onPick={(id) => void pick(id)}
       onClose={closeControlPicker}
     />
-  );
-}
-
-/** Names the role the session's values are saved as; an existing name asks once more before replacing it. */
-export function AgentRoleNamePrompt(props: { session: ClientSession }): JSX.Element {
-  let input: HTMLInputElement | undefined;
-  const [name, setName] = createSignal("");
-  const [confirming, setConfirming] = createSignal(false);
-  const exists = (): boolean =>
-    agentControlState(props.session).roles.available.some((role) => role.name === name().trim());
-  const save = (): void => {
-    const role = name().trim();
-    if (role.length === 0) return;
-    if (exists() && !confirming()) {
-      setConfirming(true);
-      return;
-    }
-    changeAgentRole(props.session, "saveRole", { role, replace: confirming() });
-    closeRoleNamePrompt();
-  };
-  onMount(() => input?.focus());
-  return (
-    <form
-      class="control-menu agent-control-picker agent-role-name"
-      data-agent-keeps-focus
-      onSubmit={(event) => {
-        event.preventDefault();
-        save();
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          closeRoleNamePrompt();
-        }
-      }}
-      onFocusOut={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-          closeRoleNamePrompt();
-      }}
-    >
-      <label class="ui-draft">
-        <input
-          ref={input}
-          class="ui-field"
-          aria-label="Role name"
-          placeholder="Role name, e.g. cheap"
-          value={name()}
-          onInput={(event) => {
-            setName(event.currentTarget.value);
-            setConfirming(false);
-          }}
-        />
-      </label>
-      <Show when={confirming()}>
-        <small role="alert">{name().trim()} exists. Press Enter again to replace it.</small>
-      </Show>
-    </form>
   );
 }

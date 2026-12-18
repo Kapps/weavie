@@ -34,13 +34,14 @@ export function SessionInboxRow(props: {
         <span class="ui-icon">
           <SessionStatus session={session()} />
         </span>
-        <SessionText session={session()} now={now()} />
-        <span class="session-inbox-where ui-row-note">
-          {session().locationName} ·{" "}
-          {agentProviders(session().backendId).find(
-            (provider) => provider.id === session().providerId,
-          )?.name ?? session().providerId}
-        </span>
+        <SessionText session={session()} now={now()}>
+          <span class="session-inbox-where ui-row-note">
+            {session().locationName} ·{" "}
+            {agentProviders(session().backendId).find(
+              (provider) => provider.id === session().providerId,
+            )?.name ?? session().providerId}
+          </span>
+        </SessionText>
       </button>
       <button
         type="button"

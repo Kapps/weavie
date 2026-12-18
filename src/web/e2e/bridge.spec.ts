@@ -1417,6 +1417,8 @@ test.describe("session-addressed WebSocket transport", () => {
     );
     const dormant = Array.from({ length: 12 }, (_, index) => ({
       ...mockSession(`dormant-${index}`, `feature/dormant-${index}`, "acp"),
+      repo: "/infra",
+      repoLabel: "infra",
       address: null,
       loaded: false,
     }));
@@ -1427,6 +1429,19 @@ test.describe("session-addressed WebSocket transport", () => {
 
     const inbox = page.locator(".session-inbox");
     await expectOpenChoice(inbox, "main");
+    const row = inbox.locator('[data-session-id="dormant-0"]');
+    const repo = row.locator(".session-panel-repo");
+    await expect(repo).toHaveText("infra");
+    const location = await row.locator(".session-inbox-where").evaluate((node) => {
+      const { right, bottom } = node.getBoundingClientRect();
+      return { right, bottom };
+    });
+    const label = await repo.evaluate((node) => {
+      const { right, top } = node.getBoundingClientRect();
+      return { right, top };
+    });
+    expect(label.right).toBe(location.right);
+    expect(label.top).toBeGreaterThanOrEqual(location.bottom);
     const geometry = await inbox.evaluate((element) => {
       const composer = element.querySelector<HTMLElement>(".session-composer");
       const options = element.querySelector<HTMLElement>(".session-composer-options");

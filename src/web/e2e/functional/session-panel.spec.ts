@@ -1,6 +1,14 @@
+import { renameSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
-import { activeSessionSlot, runCommand, waitForSessionSwitch } from "../harness/actions";
+import {
+  activeSessionSlot,
+  createSessionInRepo,
+  runCommand,
+  waitForSessionSwitch,
+} from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
+import { createInfraRepo } from "../harness/git-workspace";
 
 // The session switcher: a rail of status dots that expands in place into the session panel (hover, Ctrl+E), the
 // pinned panel, and live agent activity from the fake ACP agent.
@@ -13,6 +21,12 @@ test.use({
 });
 
 const expanded = ".session-rail.expanded";
+
+function createPlatformRepo(workspace: string): string {
+  const repo = join(dirname(workspace), "platform-infrastructure-live");
+  renameSync(createInfraRepo(workspace), repo);
+  return repo;
+}
 
 test("hover and Ctrl+E expand the rail; arrows switch; pinning docks the panel across a reload", async ({
   page,
@@ -174,8 +188,11 @@ test("the pinned panel lists idle sessions by how recently they were active", as
 
 test("a session waiting on approval shows amber on the rail and its request when expanded", async ({
   page,
+  weavie,
 }) => {
-  const surface = await createAcpSession(page, "feature/needs-approval");
+  const repo = createPlatformRepo(weavie.workspace);
+  await createSessionInRepo(page, { branch: "feature/needs-approval", provider: "fake-acp", repo });
+  const surface = page.locator('[data-surface="structured-agent"]');
   await submitAcpDraft(surface, "permission-lifecycle:edit-hold");
   await expect(surface.locator(".agent-entry-request")).toBeVisible();
   const waiting = page.locator(".session-chip.active");
@@ -194,6 +211,12 @@ test("a session waiting on approval shows amber on the rail and its request when
   await expect(needs).toContainText("wants to edit permission-edit.txt");
   await runCommand(page, "Pin Session Panel");
   await expect(page.locator(".session-panel-group").first()).toHaveText("Needs you");
+  const row = page.locator(".session-panel-row", { hasText: "needs approval" });
+  const label = row.locator(".session-panel-repo");
+  await expect(label).toHaveText(basename(repo));
+  expect(await label.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  const activity = row.locator(".session-panel-activity");
+  expect(await activity.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
   await runCommand(page, "Pin Session Panel");
   await page.locator(".pane-area").hover();
   await page.locator(".session-rail").hover();
@@ -208,8 +231,10 @@ test("a session waiting on approval shows amber on the rail and its request when
 
 test("parked sessions fold behind one toggle shared by the rail and the pinned panel", async ({
   page,
+  weavie,
 }) => {
-  await createAcpSession(page, "feature/parked-fold");
+  const repo = createPlatformRepo(weavie.workspace);
+  await createSessionInRepo(page, { branch: "feature/parked-fold", provider: "claude", repo });
   await runCommand(page, "Unload Session");
   const toggle = page.locator(".session-rail-parked");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -222,8 +247,10 @@ test("parked sessions fold behind one toggle shared by the rail and the pinned p
   const parkedHeader = page.locator(".session-panel-parked");
   await expect(parkedHeader).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator(".session-panel-row.parked")).toHaveCount(1);
-  // A parked session has nothing to report, so its row is one line.
   await expect(page.locator(".session-panel-row.parked .session-panel-activity")).toHaveCount(0);
+  const label = page.locator(".session-panel-row.parked .session-panel-repo");
+  await expect(label).toHaveText(basename(repo));
+  expect(await label.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await parkedHeader.click();
   await expect(page.locator(".session-panel-row.parked")).toHaveCount(0);
   await runCommand(page, "Pin Session Panel");

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.StaticFiles;
+using Weavie.Core.FileSystem;
 using Weavie.Hosting.Messaging;
 
 namespace Weavie.Hosting.Web;
@@ -11,14 +12,14 @@ public sealed class WorkspaceFileRoutes {
 	public const string PreviewPrefix = "/weavie-preview/";
 
 	private static readonly FileExtensionContentTypeProvider ContentTypes = new();
-	private readonly ConcurrentDictionary<string, string> _sessions = new(StringComparer.Ordinal);
+	private readonly ConcurrentDictionary<string, SessionRoots> _sessions = new(StringComparer.Ordinal);
 	private readonly ConcurrentDictionary<string, PreviewOwner> _previewGrants = new(StringComparer.Ordinal);
 
-	/// <summary>Opens file serving for a loaded session rooted at its workspace.</summary>
-	public void Register(string sessionId, string workspaceRoot) {
+	/// <summary>Opens file serving for a loaded session. Its workflow can start or change after registration.</summary>
+	public void Register(string sessionId, string workspaceRoot, Func<string?> workflowDocuments) {
 		ArgumentException.ThrowIfNullOrEmpty(sessionId);
 		ArgumentException.ThrowIfNullOrEmpty(workspaceRoot);
-		if (!_sessions.TryAdd(sessionId, Path.TrimEndingDirectorySeparator(Path.GetFullPath(workspaceRoot)))) {
+		if (!_sessions.TryAdd(sessionId, new SessionRoots(PathIdentity.Normalize(workspaceRoot), workflowDocuments))) {
 			throw new InvalidOperationException($"File route '{sessionId}' is already registered.");
 		}
 	}
@@ -47,33 +48,31 @@ public sealed class WorkspaceFileRoutes {
 		}
 	}
 
-	/// <summary>
-	/// Grants <paramref name="owner"/>'s sandboxed preview of <paramref name="htmlPath"/> read access to its session's
-	/// workspace, returning the grant and the root-relative base URL of the file's folder. Throws when that folder is
-	/// outside the workspace or hidden, since its assets could never load.
-	/// </summary>
+	/// <summary>Grants a sandboxed preview access to the one session root containing its HTML file.</summary>
 	internal (string Grant, string Base) GrantPreview(string sessionId, MessagePeer owner, string htmlPath) {
-		if (!_sessions.TryGetValue(sessionId, out string? root)) {
+		if (!_sessions.TryGetValue(sessionId, out var roots)) {
 			throw new InvalidOperationException("This session is no longer loaded.");
 		}
 
-		string relative = Path.GetRelativePath(root, Path.GetDirectoryName(Path.GetFullPath(htmlPath))!);
-		string[] folders = relative == "." ? [] : relative.Split(Path.DirectorySeparatorChar);
-		if (Path.IsPathRooted(relative)
-			|| folders.Any(folder => folder.StartsWith('.'))
-			|| folders.Select((_, depth) => new DirectoryInfo(Path.Combine([root, .. folders[..(depth + 1)]]))).Any(IsHidden)) {
+		string full = Path.GetFullPath(htmlPath);
+		string root = roots.Documents() is { } documents && full.StartsWith(documents + Path.DirectorySeparatorChar, PathIdentity.Comparison)
+			? documents : roots.Workspace;
+		string relative = Path.GetRelativePath(root, full);
+		string[] segments = relative.Split(Path.DirectorySeparatorChar);
+		if (Path.IsPathRooted(relative) || roots.PreviewPath(root, segments, allowMissingLeaf: true) is null) {
 			throw new InvalidOperationException(
-				$"{Path.GetFileName(htmlPath)} is outside this session's workspace or in a hidden folder, so its preview can't load assets.");
+				$"{Path.GetFileName(htmlPath)} is outside this session's workspace and shared documents, or its path contains a hidden entry or link.");
 		}
 
 		string grant = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
-		_previewGrants[grant] = new PreviewOwner(sessionId, owner);
+		_previewGrants[grant] = new PreviewOwner(sessionId, owner, root);
 		if (!_sessions.ContainsKey(sessionId)) {
 			_previewGrants.TryRemove(grant, out _);
 			throw new InvalidOperationException("This session is no longer loaded.");
 		}
 
-		return (grant, $"{PreviewPrefix}{grant}/{string.Concat(folders.Select(folder => Uri.EscapeDataString(folder) + "/"))}");
+		string folder = string.Concat(segments[..^1].Select(segment => Uri.EscapeDataString(segment) + "/"));
+		return (grant, $"{PreviewPrefix}{grant}/{folder}");
 	}
 
 	/// <summary>Revokes one of <paramref name="owner"/>'s preview grants once its pane closes.</summary>
@@ -90,38 +89,48 @@ public sealed class WorkspaceFileRoutes {
 		}
 	}
 
-	/// <summary>
-	/// Opens a workspace file for a granted preview, or returns null without revealing why. Each segment is matched
-	/// against its real on-disk entry, so hidden entries (.git, .env, even via a Windows short name), drive or stream
-	/// syntax, and symlinks are all refused and a page can only read plain files inside the workspace.
-	/// </summary>
+	/// <summary>Opens an asset only while the granting session still owns the exact root.</summary>
 	public MediaResource? OpenPreviewAsset(string grant, string relativePath) {
 		if (!_previewGrants.TryGetValue(grant, out var owner)
 			|| !owner.Owner.IsConnected
-			|| !_sessions.TryGetValue(owner.Session, out string? root)) {
+			|| !_sessions.TryGetValue(owner.Session, out var roots)) {
 			return null;
 		}
 
 		try {
-			string path = root;
-			foreach (string segment in relativePath.Split('/')) {
-				if (segment.Length == 0 || segment.IndexOfAny(['\\', ':', '*', '?']) >= 0) {
-					return null;
-				}
-
-				var entries = new DirectoryInfo(path).EnumerateFileSystemInfos(segment).Take(2).ToArray();
-				if (entries is not [{ LinkTarget: null } entry] || IsHidden(entry)) {
-					return null;
-				}
-
-				path = entry.FullName;
-			}
-
-			return File.Exists(path)
+			string? path = roots.PreviewPath(owner.Root, relativePath.Split('/'), allowMissingLeaf: false);
+			return path is not null
 				? OpenFile(path, ContentTypes.TryGetContentType(path, out string? contentType) ? contentType : "application/octet-stream")
 				: null;
 		} catch (Exception ex) when (IsFileFailure(ex)) {
 			return null;
+		}
+	}
+
+	private sealed record SessionRoots(string Workspace, Func<string?> Documents) {
+		// Check real entries to catch hidden Windows short-name aliases. Only the editor's live HTML may be unsaved.
+		public string? PreviewPath(string root, string[] segments, bool allowMissingLeaf) {
+			try {
+				var directory = new DirectoryInfo(root);
+				if (root != Workspace && (root != Documents() || IsHidden(directory) || directory.Parent?.LinkTarget is not null)) {
+					return null;
+				}
+				if (directory.LinkTarget is not null) return null;
+				for (int i = 0; i < segments.Length; i++) {
+					string segment = segments[i];
+					if (segment.Length == 0 || segment.StartsWith('.') || segment.IndexOfAny(['\\', ':', '*', '?']) >= 0) return null;
+					var entries = directory.EnumerateFileSystemInfos(segment).Take(2).ToArray();
+					bool leaf = i == segments.Length - 1;
+					if (leaf && allowMissingLeaf && entries.Length == 0) return Path.Combine(directory.FullName, segment);
+					if (entries is not [{ LinkTarget: null } entry] || IsHidden(entry)) return null;
+					if (leaf) return entry is FileInfo ? entry.FullName : null;
+					if (entry is not DirectoryInfo child) return null;
+					directory = child;
+				}
+				return null;
+			} catch (Exception ex) when (IsFileFailure(ex)) {
+				return null;
+			}
 		}
 	}
 
@@ -141,7 +150,7 @@ public sealed class WorkspaceFileRoutes {
 		}
 	}
 
-	private sealed record PreviewOwner(string Session, MessagePeer Owner);
+	private sealed record PreviewOwner(string Session, MessagePeer Owner, string Root);
 
 	// Dot names are hidden on Unix; Windows hides by attribute, so a dot-free file can still be hidden there.
 	private static bool IsHidden(FileSystemInfo entry) =>

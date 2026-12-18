@@ -131,6 +131,8 @@ test("the macOS search box follows the fullscreen column across zoom and alignme
   try {
     const search = page.locator(".tb-omnibar");
     const column = page.locator(".layout-root");
+    const area = page.locator(".pane-area");
+    const edge = page.locator(".fullscreen-edge.right");
     const center = (element: Element) => {
       const box = element.getBoundingClientRect();
       return box.left + box.width / 2;
@@ -143,13 +145,21 @@ test("the macOS search box follows the fullscreen column across zoom and alignme
     await page.locator(".session-rail").hover();
     await page.getByRole("button", { name: /Pin session panel/ }).click();
     await page.locator(".pane-fullscreen").first().click();
-    await expect(page.locator(".pane-area")).toHaveClass(/fullscreen/);
+    await expect(area).toHaveClass(/fullscreen/);
     await expectAligned();
 
     // Page zoom reduces the CSS viewport until the column meets the pinned panel.
     await page.setViewportSize({ width: 1600, height: 900 });
     expect(await column.evaluate(center)).toBeGreaterThan(800);
     await expectAligned();
+
+    // Check the live drag before release, then make sure Fill follows the viewport.
+    await edge.hover();
+    await page.mouse.down();
+    await page.mouse.move(1599, 450);
+    await expect.poll(() => column.evaluate(center)).toBeCloseTo(await area.evaluate(center), 0);
+    await expectAligned();
+    await page.mouse.up();
     await page.setViewportSize({ width: 800, height: 900 });
     await expectAligned();
     const controls = await page
@@ -163,6 +173,11 @@ test("the macOS search box follows the fullscreen column across zoom and alignme
     await page.keyboard.press("Escape");
 
     await page.setViewportSize({ width: 2000, height: 900 });
+    const width = (element: Element) => element.getBoundingClientRect().width;
+    expect(await column.evaluate(width)).toBeCloseTo(await area.evaluate(width), 0);
+    await expectAligned();
+    await edge.dragTo(column);
+    await expect.poll(() => column.evaluate(center)).toBeCloseTo(1000, 0);
     await expectAligned();
     host.publishHost(
       "settings",

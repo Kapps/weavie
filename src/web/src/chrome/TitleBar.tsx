@@ -99,7 +99,7 @@ export function TitleBar(props: {
   );
 }
 
-// Includes the slot padding, both icons and room to type.
+// Includes the slot padding, search icon and room to type.
 const MIN_SEARCH_SLOT = 120;
 
 function searchPlacement(target: number, start: number, end: number): JSX.CSSProperties {

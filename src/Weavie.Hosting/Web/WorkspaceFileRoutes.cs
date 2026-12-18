@@ -59,7 +59,7 @@ public sealed class WorkspaceFileRoutes {
 			? documents : roots.Workspace;
 		string relative = Path.GetRelativePath(root, full);
 		string[] segments = relative.Split(Path.DirectorySeparatorChar);
-		if (Path.IsPathRooted(relative) || roots.PreviewPath(root, segments, allowMissingLeaf: true) is null) {
+		if (Path.IsPathRooted(relative) || segments[0] is "." or ".." || !roots.CanPreview(root, segments)) {
 			throw new InvalidOperationException(
 				$"{Path.GetFileName(htmlPath)} is outside this session's workspace and shared documents, or its path contains a hidden entry or link.");
 		}
@@ -108,14 +108,26 @@ public sealed class WorkspaceFileRoutes {
 	}
 
 	private sealed record SessionRoots(string Workspace, Func<string?> Documents) {
+		public bool CanPreview(string root, string[] segments) {
+			if (root != Workspace) return PreviewPath(root, segments, allowMissingLeaf: true) is not null;
+
+			// The editor supplies the worktree page's text. Only its containing folders form the asset base.
+			string folder = Workspace;
+			foreach (string segment in segments.AsSpan(..^1)) {
+				folder = Path.Combine(folder, segment);
+				if (IsHidden(new DirectoryInfo(folder))) return false;
+			}
+			return true;
+		}
+
 		// Check real entries to catch hidden Windows short-name aliases. Only the editor's live HTML may be unsaved.
 		public string? PreviewPath(string root, string[] segments, bool allowMissingLeaf) {
 			try {
 				var directory = new DirectoryInfo(root);
-				if (root != Workspace && (root != Documents() || IsHidden(directory) || directory.Parent?.LinkTarget is not null)) {
+				if (root != Workspace && (root != Documents() || IsHidden(directory)
+					|| directory.LinkTarget is not null || directory.Parent?.LinkTarget is not null)) {
 					return null;
 				}
-				if (directory.LinkTarget is not null) return null;
 				for (int i = 0; i < segments.Length; i++) {
 					string segment = segments[i];
 					if (segment.Length == 0 || segment.StartsWith('.') || segment.IndexOfAny(['\\', ':', '*', '?']) >= 0) return null;

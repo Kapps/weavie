@@ -64,9 +64,10 @@ or bridge. Its relative URLs resolve through an injected `<base>` pointing at `/
   owns the granted root. Replacing a run with a different folder cuts off the old grant.
 - The route is exempt from the token/cookie gate because an opaque-origin frame can send neither; the grant is
   the only credential, and the page can read it, so no workspace token ever appears in the frame.
-- The HTML path and each asset path are checked against real directory entries. Hidden entries (dot names like
-  `.git` and `.env`, even via a Windows 8.3 short name, and Windows hidden-attribute files), drive/stream syntax,
-  and symlinks prevent a grant or return 404 for an asset.
+- A worktree preview uses the editor's text and checks the containing folders for hidden entries. The user
+  can open the workspace through a link. A workflow preview also checks the managed folder and the HTML file.
+- Every asset request checks real entries below its root. Hidden entries (including Windows short-name aliases
+  and hidden attributes), drive/stream syntax and symlinks return 404 even if the editor can preview the file.
 - Responses carry `Content-Security-Policy: sandbox allow-scripts` (a directly opened asset still gets no
   origin) and `Access-Control-Allow-Origin: *` (the null-origin frame loads modules, `fetch`, and fonts in CORS
   mode without credentials).

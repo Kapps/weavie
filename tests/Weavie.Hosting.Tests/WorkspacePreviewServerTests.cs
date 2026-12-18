@@ -1,12 +1,71 @@
 using System.Net;
 using System.Text.Json;
 using Weavie.Core.Sessions;
+using Weavie.Hosting.Messaging;
+using Weavie.Hosting.Web;
 using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
 public sealed class WorkspacePreviewServerTests {
 	private static readonly HttpClient Http = new();
+
+	private static SessionMessageBus PreviewBus() => new(new SessionAddress("preview", "one"), _ => { }, (_, _) => { }, _ => { });
+
+	[Fact]
+	public async Task LinkedWorkspaceRootServesRegularAssetsButNotLinkedEntries() {
+		using var temp = new TempDirectory();
+		await using var bus = PreviewBus();
+		var routes = new WorkspaceFileRoutes();
+		string workspace = temp.Combine("linked");
+		Directory.CreateSymbolicLink(workspace, temp.CreateDirectory("workspace"));
+		temp.WriteFile("workspace/style.css", "p{}");
+		File.CreateSymbolicLink(temp.Combine("workspace", "linked.css"), temp.WriteFile("outside.css", "private"));
+		routes.Register("one", workspace, () => null);
+		var (grant, _) = routes.GrantPreview("one", bus.Peer(WebPeer.Native), Path.Combine(workspace, "page.html"));
+		using var asset = new StreamReader(Assert.IsType<MediaResource>(routes.OpenPreviewAsset(grant, "style.css")).Stream);
+		Assert.Equal("p{}", await asset.ReadToEndAsync());
+		Assert.Null(routes.OpenPreviewAsset(grant, "linked.css"));
+	}
+
+	[Fact]
+	public async Task DocumentGrantsRejectHiddenRootsRawTraversalAndAReplacedParent() {
+		using var temp = new TempDirectory();
+		await using var bus = PreviewBus();
+		var peer = bus.Peer(WebPeer.Native);
+		var routes = new WorkspaceFileRoutes();
+		string documents = temp.CreateDirectory("managed", ".hidden");
+		routes.Register("one", temp.CreateDirectory("workspace"), () => documents);
+		Assert.Throws<InvalidOperationException>(() => routes.GrantPreview("one", peer, Path.Combine(documents, "page.html")));
+
+		documents = temp.CreateDirectory("managed", "run");
+		temp.WriteFile("managed/other/style.css", "private");
+		var (grant, _) = routes.GrantPreview("one", peer, Path.Combine(documents, "page.html"));
+		// Pass raw segments directly. An HTTP client would normalize away the grant before sending the request.
+		Assert.Null(routes.OpenPreviewAsset(grant, "../other/style.css"));
+
+		Directory.Move(temp.Combine("managed"), temp.Combine("original"));
+		temp.WriteFile("replacement/run/style.css", "redirected");
+		Directory.CreateSymbolicLink(temp.Combine("managed"), temp.Combine("replacement"));
+		Assert.Throws<InvalidOperationException>(() => routes.GrantPreview("one", peer, Path.Combine(documents, "page.html")));
+		Assert.Null(routes.OpenPreviewAsset(grant, "style.css"));
+	}
+
+	[Fact]
+	public async Task WorktreePreviewUsesEditorTextWithoutServingHiddenOrLinkedHtmlAsAssets() {
+		await using var host = await TestHost.StartAsync();
+		string hidden = Path.Combine(host.RepoRoot, ".draft.html");
+		await File.WriteAllTextAsync(hidden, "private");
+		string linked = Path.Combine(host.RepoRoot, "linked.html");
+		File.CreateSymbolicLink(linked, hidden);
+		foreach (string path in new[] { hidden, linked }) {
+			var (_, url) = await GrantAsync(host, host.WorkspaceSession, path);
+			await AssertMissingAsync(url + Path.GetFileName(path));
+		}
+		if (!OperatingSystem.IsWindows()) {
+			await GrantAsync(host, host.WorkspaceSession, Path.Combine(host.RepoRoot, "draft:1?.html"));
+		}
+	}
 
 	[Fact]
 	public async Task ServesWorkspaceAssetsToAGrantWithoutCredentials() {
@@ -94,7 +153,9 @@ public sealed class WorkspacePreviewServerTests {
 		Directory.CreateSymbolicLink(Path.Combine(documents, "linked"), sibling);
 		File.CreateSymbolicLink(Path.Combine(documents, "link.html"), Path.Combine(sibling, "secret.html"));
 		var (_, url) = await GrantAsync(host, session, Path.Combine(documents, "page.html"));
-		foreach (string path in new[] { ".hidden/page.html", ".private.html", "linked/secret.html", "link.html", $"../{Path.GetFileName(sibling)}/secret.html" }) {
+		string traversal = Path.Combine(documents, "..", Path.GetFileName(sibling), "secret.html");
+		await Assert.ThrowsAsync<InvalidOperationException>(() => GrantAsync(host, session, traversal));
+		foreach (string path in new[] { ".hidden/page.html", ".private.html", "linked/secret.html", "link.html" }) {
 			await Assert.ThrowsAsync<InvalidOperationException>(() => GrantAsync(host, session, Path.Combine(documents, path)));
 			await AssertMissingAsync(url + path);
 		}
@@ -115,7 +176,7 @@ public sealed class WorkspacePreviewServerTests {
 		Directory.CreateSymbolicLink(Path.Combine(host.RepoRoot, "linked"), outside);
 		var (_, baseUrl) = await GrantAsync(host, host.WorkspaceSession, Path.Combine(host.RepoRoot, "page.html"));
 
-		foreach (string path in new[] { ".env", ".git/config", "linked/secret.txt", "%2e%2e/" + Path.GetFileName(outside) + "/secret.txt", "missing.css" }) {
+		foreach (string path in new[] { ".env", ".git/config", "linked/secret.txt", "missing.css" }) {
 			await AssertMissingAsync(baseUrl + path);
 		}
 

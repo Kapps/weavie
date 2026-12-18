@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./harness/network-fixtures";
-import { type MessageEnvelope, MockHost, mockSession } from "./mock-host";
+import { type MessageEnvelope, MockHost, mockEditorOptions, mockSession } from "./mock-host";
 
 const distDir = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 
@@ -122,6 +122,64 @@ for (const [name, chrome] of Object.entries(CHROME)) {
     }
   });
 }
+
+test("the macOS search box follows the fullscreen column across zoom and alignment changes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 2000, height: 900 });
+  const host = await openApp(page, CHROME.mac);
+  try {
+    const search = page.locator(".tb-omnibar");
+    const column = page.locator(".layout-root");
+    const center = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return box.left + box.width / 2;
+    };
+    const expectAligned = async () => {
+      const midpoint = await column.evaluate(center);
+      await expect.poll(() => search.evaluate(center)).toBeCloseTo(midpoint, 0);
+    };
+
+    await page.locator(".session-rail").hover();
+    await page.getByRole("button", { name: /Pin session panel/ }).click();
+    await page.locator(".pane-fullscreen").first().click();
+    await expect(page.locator(".pane-area")).toHaveClass(/fullscreen/);
+    await expectAligned();
+
+    // Page zoom reduces the CSS viewport until the column meets the pinned panel.
+    await page.setViewportSize({ width: 1600, height: 900 });
+    expect(await column.evaluate(center)).toBeGreaterThan(800);
+    await expectAligned();
+    await page.setViewportSize({ width: 800, height: 900 });
+    await expectAligned();
+    const controls = await page
+      .locator(".tb-controls")
+      .evaluate((el) => el.getBoundingClientRect().left);
+    expect(await search.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThan(controls);
+    await search.click();
+    const popup = page.locator(".tb-omnibar-pop");
+    await expect(popup).toBeVisible();
+    expect(await popup.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(800);
+    await page.keyboard.press("Escape");
+
+    await page.setViewportSize({ width: 2000, height: 900 });
+    await expectAligned();
+    host.publishHost(
+      "settings",
+      "editorOptions",
+      mockEditorOptions({ fullscreenCenter: "container" }),
+    );
+    await expect.poll(() => column.evaluate(center)).toBeGreaterThan(1000);
+    await expectAligned();
+    await page.locator(".session-panel-pin").click();
+    await expect(page.locator(".session-rail")).toBeVisible();
+    await expectAligned();
+    await page.locator(".pane-fullscreen:visible").click();
+    await expect.poll(() => search.evaluate(center)).toBe(1000);
+  } finally {
+    await host.close();
+  }
+});
 
 test("without a shell config there is no title bar", async ({ page }) => {
   const host = await openApp(page, null);

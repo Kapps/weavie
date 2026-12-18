@@ -8,20 +8,28 @@ const MIN_WIDTH = 480;
 const FILL_WIDTH = 0;
 const FILL_SNAP = 16;
 
-/** Live fullscreen alignment and resizing, with geometry measured only at pointer down. */
+/** Live fullscreen alignment, search anchor and resizing. */
 export function createFullscreenColumn(): {
+  ref: (area: HTMLElement) => void;
+  anchor: () => Element;
   style: () => string;
   start: (event: PointerEvent) => void;
 } {
   const [center, setCenter] = createSignal(currentEditorOptions().fullscreenCenter);
   onCleanup(onEditorOptionsChanged((options) => setCenter(options.fullscreenCenter)));
+  let paneArea!: HTMLElement;
+  const anchor = (): Element => {
+    // Reobserve when the preference moves the column without resizing it.
+    center();
+    return paneArea.querySelector(".layout-root")!;
+  };
   const drag = createResizeDrag({
     saved: fullscreenWidth,
     save: setFullscreenWidth,
     measure: (start) => {
       const handle = start.currentTarget as HTMLElement;
-      const area = handle.parentElement!.getBoundingClientRect();
-      const column = handle.parentElement!.querySelector(".layout-root")!.getBoundingClientRect();
+      const area = paneArea.getBoundingClientRect();
+      const column = anchor().getBoundingClientRect();
       const midpoint = center() === "window" ? window.innerWidth / 2 : area.left + area.width / 2;
       const left = handle.classList.contains("left");
       return (move) => {
@@ -36,6 +44,10 @@ export function createFullscreenColumn(): {
     },
   });
   return {
+    ref: (area) => {
+      paneArea = area;
+    },
+    anchor,
     // The pane area's right edge is the window's right edge; its local window midpoint is 100% - 50vw.
     style: () =>
       `--fullscreen-width:${drag.size() === FILL_WIDTH ? "100%" : `${drag.size()}px`};` +

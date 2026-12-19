@@ -26,11 +26,23 @@ function targetEntry(
   return connection === undefined || placed === undefined ? undefined : { connection, placed };
 }
 
-const targetHint = (session: ClientSession): PlacedHint | undefined => targetEntry(session)?.placed;
+function onHint(
+  id: string,
+  act: (connection: TextEditorConnection, placed: PlacedHint) => void | Promise<void>,
+): () => void {
+  return registerCommand(id, (_args, { session }) => {
+    const target = session === null ? undefined : targetEntry(session);
+    if (target === undefined) {
+      notify("info", "There's no review hint on this line.", "review-hints");
+      return;
+    }
+    return act(target.connection, target.placed);
+  });
+}
 
 // The open or cursor-line hint, else the PR thread on the cursor's line.
 function fixTarget(session: ClientSession): FixItem | null {
-  const target = targetHint(session);
+  const target = targetEntry(session)?.placed;
   if (target !== undefined) {
     const { hint, line } = target;
     return { path: hint.path, line, quote: hint.quote, text: hintText(hint) };
@@ -42,7 +54,7 @@ function fixTarget(session: ClientSession): FixItem | null {
 }
 
 /** The web-run review hint commands; Clear and Toggle run in Core. */
-export function registerReviewHintCommands(): () => void {
+export function registerReviewHintCommands(showAgent: () => void): () => void {
   const fix = (
     session: ClientSession | null,
     send: (session: ClientSession, item: FixItem) => void,
@@ -56,26 +68,22 @@ export function registerReviewHintCommands(): () => void {
     send(session, item);
   };
   const cleanups = [
-    registerCommand(CommandIds.reviewHintsDismiss, async (_args, { session }) => {
-      const target = session === null ? undefined : targetHint(session);
-      if (session === null || target === undefined) {
-        notify("info", "There's no review hint on this line.", "review-hints");
-        return;
-      }
-      await dismissHint(session, target.hint.id);
-    }),
+    onHint(CommandIds.reviewHintsDismiss, ({ session }, { hint }) => dismissHint(session, hint.id)),
     registerCommand(CommandIds.reviewHintsFix, (_args, { session }) =>
       fix(session, (owner, item) => fixLine(owner, item, "")),
     ),
     registerCommand(CommandIds.reviewHintsFixWith, (_args, { session }) => fix(session, fixWith)),
-    registerCommand(CommandIds.reviewHintsComment, (_args, { session }) => {
-      const target = session === null ? undefined : targetEntry(session);
-      if (session === null || target === undefined) {
-        notify("info", "There's no review hint on this line.", "review-hints");
-        return;
-      }
-      const { connection, placed } = target;
-      if (!connection.prComments.comment(placed.line, hintText(placed.hint))) {
+    onHint(CommandIds.reviewHintsReply, (connection, placed) => {
+      connection.editor.revealLineInCenterIfOutsideViewport(placed.line);
+      openHint(connection.session, {
+        id: placed.hint.id,
+        owner: connection.editor,
+        pinned: true,
+        comment: { connection, showAgent },
+      });
+    }),
+    onHint(CommandIds.reviewHintsComment, ({ session, prComments }, placed) => {
+      if (!prComments.comment(placed.line, hintText(placed.hint))) {
         notify("info", "This file isn't part of the session's pull request.", "review-hints");
         return;
       }

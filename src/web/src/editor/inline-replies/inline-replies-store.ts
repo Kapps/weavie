@@ -3,6 +3,7 @@ import { createEffect, createMemo, createRoot, createSignal, type Signal } from 
 import { ownedTarget } from "../../agent/agent-command-owner";
 import type { SubmissionState } from "../../agent/composer-state";
 import {
+  type AgentSelection,
   clearReplyComposer,
   followUpComposer,
   type ReplyComposer,
@@ -29,6 +30,8 @@ interface ReplyData {
   /** Its first prompt's submission id, which every prompt of the card names as its anchor's card. */
   readonly id: string;
   readonly anchor: FileAnchor;
+  /** The original item while the submission is queued and has no transcript entry yet. */
+  readonly selection?: AgentSelection | null;
   readonly question: string;
   /** The submissions asked from this card after the first, oldest first. */
   readonly followUps: readonly string[];
@@ -57,8 +60,11 @@ const anchorRange = (anchor: AgentAnchor): monaco.Range =>
 function locateAnchor(model: monaco.editor.ITextModel, anchor: AgentAnchor): monaco.IRange | null {
   const range = anchorRange(anchor);
   const count = model.getLineCount();
-  const holds = (line: number): boolean =>
-    line >= 1 && line <= count && model.getLineContent(line).includes(anchor.quote);
+  const holds = (line: number): boolean => {
+    if (line < 1 || line > count) return false;
+    const text = model.getLineContent(line);
+    return anchor.quote === "" ? text.trim() === "" : text.includes(anchor.quote);
+  };
   // From where the range was, inside the file as it is now.
   const origin = Math.min(range.endLineNumber, count);
   for (let away = 0; away < count; away++) {
@@ -357,6 +363,7 @@ export function addInlineReply(
   code: monaco.IRange,
   anchor: FileAnchor,
   question: string,
+  selection: AgentSelection | null,
 ): void {
   const state = owned.get(session);
   if (state === undefined) return;
@@ -365,6 +372,7 @@ export function addInlineReply(
     id: anchor.card,
     anchor,
     question,
+    selection,
     followUps: [],
     error: null,
     collapsed: false,
@@ -404,6 +412,17 @@ export const inlineFollowUp = (session: ClientSession, reply: InlineReply): Repl
     composerKey(reply.id),
     reply.anchor,
     () => {
+      const { selectionId } = reply.anchor;
+      if (selectionId != null) {
+        if (reply.selection != null) return reply.selection;
+        const item = agentPaneModel(session)
+          ?.transcript()
+          .entries.find(
+            ({ actionMessage }) =>
+              actionMessage?.type === "user-selection" && actionMessage.itemId === selectionId,
+          )?.actionMessage;
+        return item?.summary && item.text ? { label: item.summary, text: item.text } : null;
+      }
       const code = codeOf(session, reply);
       return code === null ? null : selectionExcerpt(code.model, code.range);
     },

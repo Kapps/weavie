@@ -231,6 +231,7 @@ internal sealed record EmptyPayload {
 [JsonSerializable(typeof(IReadOnlyList<ThemeChoice>))]
 [JsonSerializable(typeof(IReadOnlyList<ThemePreview>))]
 [JsonSerializable(typeof(HostSession.ImagePasteMessage))]
+[JsonSerializable(typeof(HostSession.TerminalPromptMessage))]
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(HostCore.LayoutResizeMessage))]
 [JsonSerializable(typeof(HostSession.ListDirectoryMessage))]

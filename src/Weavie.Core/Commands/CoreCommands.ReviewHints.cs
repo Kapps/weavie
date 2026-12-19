@@ -26,6 +26,9 @@ public static partial class CoreCommands {
 	/// <summary>Opens a pull request comment on the open hint's line, prefilled with its text, for the user to edit and post (web-handled).</summary>
 	public const string ReviewHintsComment = "weavie.reviewHints.comment";
 
+	/// <summary>Asks the session's agent about the open or cursor-line review hint.</summary>
+	public const string ReviewHintsReply = "weavie.reviewHints.reply";
+
 	/// <summary>Closes the open review hint popover; bound to <c>Escape</c> after the editor's own widgets decline it (web-handled).</summary>
 	public const string ReviewHintsClose = "weavie.reviewHints.close";
 
@@ -101,6 +104,15 @@ public static partial class CoreCommands {
 				Aliases = ["fix hint", "fix finding", "fix this", "fix comment", "fix pr comment"],
 			});
 		}
+
+		registry.Register(new CommandDefinition {
+			Id = ReviewHintsReply,
+			Title = "Comment on Review Hint",
+			RunsIn = CommandLocation.Web,
+			Category = "Review",
+			Description = "Ask the reviewing agent about the open review hint or the one on the cursor's line.",
+			Aliases = ["reply to hint", "ask about hint", "reply to review hint"],
+		});
 
 		registry.Register(new CommandDefinition {
 			Id = ReviewHintsComment,

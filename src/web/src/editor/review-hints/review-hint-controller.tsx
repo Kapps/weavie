@@ -23,6 +23,7 @@ import type { PrCommentController } from "../pr-comments/pr-comment-controller";
 import { SESSION_FILE_SCHEME, sessionUriHostPath } from "../session-uri";
 import { HintPill, HintPopover } from "./HintPopover";
 import { type PlacedHint, placeHints } from "./hint-anchor";
+import { bindHintComment } from "./hint-comment";
 import {
   fetchHintSource,
   openedHint,
@@ -166,6 +167,7 @@ export function createReviewHints(
         : placed().find((entry) => String(entry.hint.id) === pill.dataset.hintId);
     };
     const show = (entry: PlacedHint, pinned: boolean): void => {
+      if (!pinned && openedHint(session)?.comment) return;
       const open = owned();
       if (open?.id === entry.hint.id && (open.pinned || !pinned)) return;
       openHint(session, { id: entry.hint.id, owner: editor, pinned });
@@ -223,6 +225,11 @@ export function createReviewHints(
       const current = () => placed().find((entry) => entry.hint.id === id);
       const dom = document.createElement("div");
       dom.className = "weavie-hint-popover-anchor";
+      const comment = bindHintComment(
+        () => owned()?.comment,
+        () => current()!,
+        dom,
+      );
       const unmount = render(
         () => (
           <Show when={current()}>
@@ -231,6 +238,7 @@ export function createReviewHints(
                 placed={entry()}
                 session={session}
                 commentable={prComments.commentable()}
+                commentButton={comment.button}
                 onPointer={pointer}
               />
             )}
@@ -241,6 +249,7 @@ export function createReviewHints(
       const widget: monaco.editor.IContentWidget = {
         getId: () => `weavie.reviewHint.${id}`,
         getDomNode: () => dom,
+        afterRender: comment.afterRender,
         getPosition: () => {
           const line = current()?.line;
           return line === undefined

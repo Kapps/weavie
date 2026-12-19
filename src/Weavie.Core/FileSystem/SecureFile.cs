@@ -11,6 +11,9 @@ public static class SecureFile {
 	private const UnixFileMode OwnerFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 	private const UnixFileMode OwnerDir = OwnerFile | UnixFileMode.UserExecute;
 
+	/// <summary>Opens a file the operating system identifies as a regular file inside <paramref name="root"/>.</summary>
+	public static FileStream OpenRegularRead(string root, string path) => WorkspaceRegularFile.OpenRead(root, path);
+
 	/// <summary>Creates <paramref name="directory"/> (and parents), restricting it to the owner on POSIX.</summary>
 	public static void CreateDirectory(string directory) {
 		if (OperatingSystem.IsWindows()) {

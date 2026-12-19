@@ -37,7 +37,8 @@ The platform tests run on their native hosts. Record which results need CI or a 
   - All 109 focused Hosting tests passed. Fake-clock coverage includes startup and hourly checks, coalescing, manual outcomes, release of a hold on reconnect, Off, channel supersession and cancellation on quit. The Linux Native AOT package opened an isolated workspace with updates Off, quit cleanly and created no trust cache.
 - [x] 12. Download and verify the selected archive into private storage (§§2, 4). Test interrupted transfers, changed bytes, setting changes in flight, supersession and revalidation of a cached build.
   - All 122 focused Hosting tests passed. Isolated transfers covered interruption and cancellation, size and digest mismatches, cross-launch cache revalidation, historical Stable selection, a moving Latest release, and policy changes that supersede an active transfer. The Linux Native AOT app opened and quit with updates Off and created no archive cache.
-- [ ] 13. Prepare a complete replacement safely (§7). Exercise path traversal, escaping links, name collisions, incomplete trees, user additions, disk exhaustion and a changed install between preparation and use.
+- [x] 13. Prepare a complete replacement safely (§7). Exercise path traversal, escaping links, name collisions, incomplete trees, user additions, disk exhaustion and a changed install between preparation and use.
+  - All 152 focused Hosting tests and 8 Core file-reading regression tests passed. A Linux Native AOT probe prepared and revalidated an archive from the packaging script beside an unchanged neighbor. Native Windows permission checks and a signed Mac archive run are covered by the later platform tasks.
 - [ ] 14. Implement consent and the final eligibility check (§§2–3). Test dismissal, a newer staged build on next quit, one-time expiry, Always, explicit Off installation and revocation after a policy change.
 
 ## User decisions and shutdown

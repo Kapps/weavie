@@ -10,14 +10,22 @@ internal static partial class WorkspaceRegularFile {
 	private static readonly UTF8Encoding PathEncoding = new(false, throwOnInvalidBytes: true);
 
 	public static ReadOnlyMemory<byte>? ReadTextBytes(string root, string path) {
+		using var stream = OpenRead(root, path);
+		return TextFileReader.ReadTextBytes(stream);
+	}
+
+	internal static FileStream OpenRead(string root, string path) {
 		string absolute = Path.GetFullPath(path, root);
-		using var handle = OperatingSystem.IsWindows()
+		var handle = OperatingSystem.IsWindows()
 			? File.OpenHandle(absolute, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)
 			: OpenUnix(absolute);
-		RequireRegularFileInside(root, path, handle);
-
-		using var stream = new FileStream(handle, FileAccess.Read);
-		return TextFileReader.ReadTextBytes(stream);
+		try {
+			RequireRegularFileInside(root, path, handle);
+			return new FileStream(handle, FileAccess.Read);
+		} catch {
+			handle.Dispose();
+			throw;
+		}
 	}
 
 	internal static void RequireRegularFileInside(string root, string path, SafeFileHandle handle) {

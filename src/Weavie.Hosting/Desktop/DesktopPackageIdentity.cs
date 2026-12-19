@@ -15,6 +15,10 @@ internal sealed partial record DesktopPackageIdentity(string Channel, string Ver
 		}
 
 		using var file = File.OpenRead(Path.Combine(resourcesDirectory, FileName));
+		return Read(file, running, platform);
+	}
+
+	internal static DesktopPackageIdentity Read(Stream file, Version running, string platform) {
 		var stamp = JsonSerializer.Deserialize(file, StampJson.Default.DesktopPackageIdentity);
 		if (stamp is null
 			|| stamp.Channel is not ("stable" or "latest")

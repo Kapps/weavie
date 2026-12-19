@@ -136,10 +136,17 @@ The following publication and verification rules are proposed for approval with 
 
 ![A combines two updates in the session footer. B opens the desktop update from the title bar and keeps the Atlas runner update in the footer.](placement.png)
 
-Both sketches show desktop 104 with Stable 106 ready and a separate update for the Atlas runner.
-At the UI task, review both with the user and record their choice here before implementing
-placement. **B is the recommendation.** In A the desktop must still be reachable when there is
-no active pane. In B the build control must remain usable in a narrow title bar.
+![The narrow layouts show both updates ready, a workspace with no active pane, and the Welcome window.](placement-compact.png)
+
+The sketches show desktop 104 with Stable 106 ready and a separate update for the Atlas runner.
+Use **B, separate controls**.
+
+| Surface | Placement and behavior |
+| --- | --- |
+| Workspace | Put the desktop update control in the title bar's build slot. Keep the runner update in the shell footer for its backend. With both ready, the title bar names the desktop update and the footer names the runner. |
+| Workspace with no active pane | Keep the desktop control in the same title-bar slot. It opens the same desktop panel without a session or shell footer. |
+| Welcome | Use the trailing edge of the app-drawn title bar. Where the OS draws the title bar, place the same control at the upper trailing edge of the Welcome page. |
+| Narrow window | Compact the desktop button to the update icon when the label would crowd the search or native window controls. Preserve the button's full accessible name, tooltip, focus and activation. Fit the panel inside the window and stack the actions when they cannot fit on one row. Keep all build and channel details in the panel. |
 
 - Keep desktop status consistent in every window. Show current and target build, channel,
   the next action and whether installation on quit is once or persistent. Explain a server hold

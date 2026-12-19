@@ -18,7 +18,7 @@ Keep Weavie current on Windows, Linux and Mac without interrupting local or remo
 | --- | --- |
 | Who authorizes updates? | Have [GitHub attest](https://github.com/actions/attest) the release workflow’s list of downloads. This detects a file and checksum replaced together without local signing or another private key. A compromised workflow can still publish harmful code. Keep Apple signing and notarization. |
 | How much recovery? | Restore on replacement failure. Keep a backup until the new app opens. Accept manual recovery after a power cut or failed startup to avoid a permanent launcher. |
-| Where does it belong? | Decide at the UI step. I prefer **B** in the [mockups](requirements.md#5-placement-review). The title bar represents the desktop, the footer one server. **A** puts both in one familiar place. |
+| Where does it belong? | **B** in the [mockups](requirements.md#5-placement-review). The title bar gives the desktop a predictable place across workspaces and pane changes. The footer keeps the runner action beside its backend. |
 
 Restart may lose unsaved input or reopen only the last workspace. Protected folders
 may require administrator permission or a manual download. Test replacement on every platform,

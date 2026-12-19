@@ -44,7 +44,8 @@ The platform tests run on their native hosts. Record which results need CI or a 
 
 ## User decisions and shutdown
 
-- [ ] 15. Review A and B with the user at the UI step (§5). Show simultaneous desktop and runner updates plus the no-pane case, then record the chosen placement and how it works at narrow widths.
+- [x] 15. Review A and B with the user at the UI step (§5). Show simultaneous desktop and runner updates plus the no-pane case, then record the chosen placement and how it works at narrow widths.
+  - Recorded B in §5 after showing both mockups. The browser checked both prototypes at 868, 390 and 320 CSS px. All 23 focused regressions passed across title-bar, Welcome, shell-footer and runner update behavior.
 - [ ] 16. Expose desktop status and commands through the local bridge and registry (§§1, 5). Test palette and agent routing from a remote tab and verify the runner action still reaches its original target.
 - [ ] 17. Implement the chosen update controls (§§2, 5). Test manual check → download → install while Off, Ask and Always actions, waiting and error states, simultaneous updates, keyboard hints, Escape and focus return.
 - [ ] 18. Collect restart risks across all windows and confirm interruptions (§6). Test a busy second window, waiting task, unanswered prompt, idle terminal, changed risk list, missing window response and cancellation with remote work continuing.

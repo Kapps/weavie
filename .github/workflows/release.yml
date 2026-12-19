@@ -277,6 +277,10 @@ jobs:
         with:
           name: release-plan
           path: release-assets
+      - name: Generate desktop manifest
+        env:
+          MACOS_SHA256: ${{ needs.sign-macos.outputs.sha256 }}
+        run: python3 .github/scripts/desktop_manifest.py release-assets
       - name: Publish complete release
         env:
           GH_TOKEN: ${{ github.token }}

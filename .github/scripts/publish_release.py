@@ -8,6 +8,7 @@ import tarfile
 import tempfile
 from pathlib import Path
 
+from desktop_manifest import require_macos_digest
 from github_api import GitHub
 from release_plan import release_platforms, version_tuple
 
@@ -89,8 +90,7 @@ def release_assets(directory, macos_sha256):
         if not asset.is_file():
             raise ValueError(f"Missing release asset: {asset}")
     with (Path(directory) / macos["asset"]).open("rb") as archive:
-        if hashlib.file_digest(archive, "sha256").hexdigest() != macos_sha256:
-            raise ValueError("macOS release ZIP does not match the verified signing job output")
+        require_macos_digest(hashlib.file_digest(archive, "sha256").hexdigest(), macos_sha256)
     return assets
 
 

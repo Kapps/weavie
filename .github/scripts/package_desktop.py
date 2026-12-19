@@ -9,6 +9,7 @@ import tarfile
 import zipfile
 
 from release_plan import release_platforms
+from stamp_desktop import STAMP_NAME
 
 ROOT = PurePosixPath("Weavie")
 INVENTORY = "desktop-files.json"
@@ -43,7 +44,7 @@ def package_desktop(rid, publish, expected_stamp, output_directory):
         raise ValueError(f"Reserved desktop inventory path already exists: {INVENTORY}")
     if f"Weavie{platform['suffix']}" not in files:
         raise ValueError("Desktop publish tree is missing its entry point")
-    if (publish / "desktop-release.json").read_bytes() != expected_stamp.read_bytes():
+    if (publish / STAMP_NAME).read_bytes() != expected_stamp.read_bytes():
         raise ValueError("Packaged desktop release stamp differs from the release plan")
 
     inventory = (json.dumps({"files": sorted([*files, INVENTORY]), "directories": directories}, indent=2) + "\n").encode()

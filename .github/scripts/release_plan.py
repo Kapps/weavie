@@ -81,6 +81,9 @@ def make_plan(api, event, event_name, channel, bump, source, build, baseline):
 
 def release_platforms():
     platforms = json.loads((Path(__file__).parents[1] / "platforms.json").read_text())
+    for key in ("rid", "asset"):
+        if len({platform[key] for platform in platforms}) != len(platforms):
+            raise ValueError(f"Duplicate desktop {key} in the platform catalog")
     (macos,) = (platform for platform in platforms if platform["name"] == "macos")
     return platforms, macos
 

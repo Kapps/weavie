@@ -94,6 +94,12 @@ the published layout and includes `desktop-files.json`. Its `files` and `directo
 owned paths relative to the folder using `/`. The file list includes the inventory itself.
 Linux tarballs preserve executable modes.
 
+The trusted release job generates `desktop-manifest.json` after downloading the final archives.
+It checks each archive's embedded stamp against the release plan and uses the signing job's
+digest to identify the final Mac ZIP. The manifest records `channel`, `version`, `build` and
+`commit` from the plan. Its `platforms` array contains one entry per desktop RID with
+`platform`, `asset`, `size` in bytes and `sha256` of the complete archive.
+
 After checks finish and all packages pass, stable publication:
 
 1. Creates annotated `vX.Y.Z` with the exact source and build provenance.

@@ -250,7 +250,7 @@ const add = (
   line: number,
   id: string,
   path = "/notes.txt",
-) => addInlineReply(session, model, onLine(line), anchorOn(line, id, path), "why?");
+) => addInlineReply(session, model, onLine(line), anchorOn(line, id, path), "why?", null);
 
 const ids = (session: ClientSession) => inlineReplies(session).map((reply) => reply.id);
 
@@ -311,6 +311,28 @@ describe("inline replies", () => {
     // A refused card never reached the host, so dismissing it tells the host nothing.
     dismissInlineReply(session, "ask");
     expect(published).toEqual([]);
+  });
+
+  it("keeps the exact hint available for follow-ups while the first question is queued", () => {
+    const { session } = openSession();
+    const anchor = { ...anchorOn(1, "ask"), selectionId: "item" };
+    const hint = { label: "Missing title", text: "Readers need a heading." };
+    addInlineReply(session, openModel().model, onLine(1), anchor, "Which one?", hint);
+    const reply = inlineFollowUp(session, inlineReplies(session)[0]!) as unknown as {
+      selection(): unknown;
+    };
+    expect(reply.selection()).toEqual(hint);
+  });
+
+  it("locates a hint on a blank line after the file moves", () => {
+    const { session, load, prompt } = openSession();
+    const anchor = { ...anchorOn(1, "ask"), selectionId: "item", quote: "", place: "1:1-1:1" };
+    load(prompt("ask", anchor, undefined));
+    const { model } = openModel("weavie-file", "line above\n\nnext line");
+    expect(placeReply(session, inlineReplies(session)[0]!, model)).toEqual({
+      line: 2,
+      moved: false,
+    });
   });
 
   it("keeps the follow-ups asked from a card, less any that went nowhere, each sent with the card's anchor", () => {

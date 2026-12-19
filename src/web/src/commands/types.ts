@@ -235,6 +235,7 @@ export const CommandIds = {
   reviewHintsFix: "weavie.reviewHints.fix",
   reviewHintsFixWith: "weavie.reviewHints.fixWith",
   reviewHintsComment: "weavie.reviewHints.comment",
+  reviewHintsReply: "weavie.reviewHints.reply",
   reviewHintsClose: "weavie.reviewHints.close",
   reviewHintsClear: "weavie.reviewHints.clear",
   agentFixLine: "weavie.agent.fixLine",

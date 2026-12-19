@@ -1,12 +1,14 @@
 import { MessageSquarePlus, WandSparkles, Wrench, X } from "lucide-solid";
 import { For, type JSX, Show } from "solid-js";
 import { AgentMarkdown } from "../../agent/AgentMarkdown";
+import { CommentButton } from "../../agent/CommentButton";
 import type { ClientSession } from "../../bridge";
 import { keyHint } from "../../commands/key-hint";
 import { captureCommandRunnerFor } from "../../commands/registry";
 import { CommandIds } from "../../commands/types";
 import { ItemPosition } from "../review-items/ReviewItemStepper";
 import type { PlacedHint } from "./hint-anchor";
+import { COMMENT_HINT, commentUnavailable } from "./hint-comment";
 import type { HintSeverity } from "./review-hints-store";
 
 export const SEVERITY_LABELS: Record<HintSeverity, string> = {
@@ -15,12 +17,11 @@ export const SEVERITY_LABELS: Record<HintSeverity, string> = {
   nit: "Nit",
 };
 
-// Command, accessible label, icon, and visible text (null for icon-only buttons).
+// Text actions precede the comment and dismiss icons.
 const ACTIONS = [
-  [CommandIds.reviewHintsFix, "Fix", Wrench, "Fix"],
-  [CommandIds.reviewHintsFixWith, "Fix with…", WandSparkles, "Fix with…"],
-  [CommandIds.reviewHintsComment, "Comment on PR", MessageSquarePlus, "Comment"],
-  [CommandIds.reviewHintsDismiss, "Dismiss hint", X, null],
+  [CommandIds.reviewHintsFix, "Fix", Wrench],
+  [CommandIds.reviewHintsFixWith, "Fix with…", WandSparkles],
+  [CommandIds.reviewHintsComment, "Comment on PR", MessageSquarePlus],
 ] as const;
 
 /** A hint title with its `code` spans rendered as code, matching the markdown body; unpaired backticks stay text. */
@@ -54,6 +55,7 @@ export function HintPopover(props: {
   session: ClientSession;
   /** Whether the file is in the session's pull request, so the hint can become a PR comment. */
   commentable: boolean;
+  commentButton: (button: HTMLButtonElement) => void;
   onPointer: (inside: boolean) => void;
 }): JSX.Element {
   const hint = () => props.placed.hint;
@@ -80,9 +82,10 @@ export function HintPopover(props: {
               ([id]) => id !== CommandIds.reviewHintsComment || props.commentable,
             )}
           >
-            {([id, label, Icon, text]) => (
+            {([id, label, Icon]) => (
               <button
                 type="button"
+                class="ui-button"
                 title={`${label}${keyHint(id)}`}
                 aria-label={label}
                 onClick={() => void run(id, undefined)}
@@ -90,10 +93,28 @@ export function HintPopover(props: {
                 <span class="ui-icon">
                   <Icon />
                 </span>
-                {text}
+                {label}
               </button>
             )}
           </For>
+          <CommentButton
+            name={COMMENT_HINT}
+            command={CommandIds.reviewHintsReply}
+            unavailable={commentUnavailable(props.session)}
+            ref={props.commentButton}
+            onClick={() => void run(CommandIds.reviewHintsReply, undefined)}
+          />
+          <button
+            type="button"
+            class="ui-icon-button"
+            title={`Dismiss hint${keyHint(CommandIds.reviewHintsDismiss)}`}
+            aria-label="Dismiss hint"
+            onClick={() => void run(CommandIds.reviewHintsDismiss, undefined)}
+          >
+            <span class="ui-icon">
+              <X />
+            </span>
+          </button>
         </span>
       </div>
       <div class="weavie-hint-title">

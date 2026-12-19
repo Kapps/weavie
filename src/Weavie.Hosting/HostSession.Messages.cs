@@ -33,6 +33,15 @@ public sealed partial class HostSession {
 				acceptTerminalInput,
 				static (_, _) => { });
 			Bus.Feature("terminal.agent").Handle(
+				"prompt", MessageActivity.ActionFailed("Sending a comment to the terminal agent"), WireJson.Default.TerminalPromptMessage,
+				(message, _) => {
+					acceptTerminalInput(true, () => {
+						if (message.Submit) SendAgentPrompt(message.Text);
+						else PrefillAgentPrompt(message.Text);
+					});
+					return Task.CompletedTask;
+				});
+			Bus.Feature("terminal.agent").Handle(
 				"pasteImage", MessageActivity.ActionFailed("Pasting an image into the agent"), WireJson.Default.ImagePasteMessage,
 				(message, _) => {
 					HandleTerminalImagePaste(message, inputFrozen);
@@ -379,6 +388,7 @@ public sealed partial class HostSession {
 	private void Notify(string message) => Notify("warn", message);
 
 	internal sealed record ImagePasteMessage(string Mime, string DataB64);
+	internal sealed record TerminalPromptMessage(string Text, bool Submit);
 
 	internal sealed record LspStartMessage(string Server, string Channel);
 

@@ -1,4 +1,4 @@
-import { MessageSquare, Play } from "lucide-solid";
+import { Play } from "lucide-solid";
 import {
   batch,
   createEffect,
@@ -26,6 +26,7 @@ import { agentDisplay } from "./agent-display";
 import { installTextSelection, selectionLabel } from "./agent-reply-selection";
 import { AgentRowContext } from "./agent-row-context";
 import { agentBlock } from "./block-store";
+import { CommentButton } from "./CommentButton";
 import type { AgentSelection } from "./composer-state";
 import { findingHasBody, showFindingRow, shownIndex } from "./finding-navigation";
 import { installFindingSwipe } from "./finding-swipe";
@@ -243,19 +244,15 @@ export function AgentFindingsCard(props: {
               <Play aria-hidden="true" />
             </span>
           </button>
-          <button
-            type="button"
-            class="ui-icon-button"
-            disabled={target.unavailable() !== null}
-            title={target.unavailable() ?? COMMENT + liveKeyHint(CommandIds.commentAgentFinding)}
-            aria-label={COMMENT}
-            ref={commentButton}
+          <CommentButton
+            name={COMMENT}
+            command={CommandIds.commentAgentFinding}
+            unavailable={target.unavailable()}
+            ref={(button) => {
+              commentButton = button;
+            }}
             onClick={comment}
-          >
-            <span class="ui-icon">
-              <MessageSquare aria-hidden="true" />
-            </span>
-          </button>
+          />
         </>
       }
       onOwn={own}

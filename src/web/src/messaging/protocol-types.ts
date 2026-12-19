@@ -333,6 +333,8 @@ export interface AgentCallFrame {
  * which its follow-ups repeat.
  */
 export interface AgentAnchor {
+  /** A whole item's original attachment, reused when several items can share the same place. */
+  selectionId?: string | null;
   path?: string | null;
   /** Absent for the primary conversation. */
   conversationId?: string | null;

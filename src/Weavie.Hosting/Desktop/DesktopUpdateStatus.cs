@@ -14,7 +14,9 @@ internal sealed record DesktopUpdateStatus(DesktopUpdateChannel Channel, Desktop
 
 	internal const string ReleasePage = "https://github.com/" + DesktopProvenanceVerifier.Repository + "/releases";
 	internal int? DownloadingBuild { get; init; }
-	internal int? DownloadedBuild { get; init; }
+	internal DesktopInstallOffer? ReadyToInstall { get; init; }
+	internal int? DownloadedBuild => ReadyToInstall?.Build;
+	internal DesktopInstallOnQuit InstallOnQuit { get; init; }
 	internal string? DownloadError { get; init; }
 	internal string? ManualReleaseUrl => Phase == DesktopUpdatePhase.Failed || DownloadError is not null ? ReleasePage : null;
 

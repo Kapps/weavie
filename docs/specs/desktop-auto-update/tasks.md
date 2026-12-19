@@ -39,7 +39,8 @@ The platform tests run on their native hosts. Record which results need CI or a 
   - All 122 focused Hosting tests passed. Isolated transfers covered interruption and cancellation, size and digest mismatches, cross-launch cache revalidation, historical Stable selection, a moving Latest release, and policy changes that supersede an active transfer. The Linux Native AOT app opened and quit with updates Off and created no archive cache.
 - [x] 13. Prepare a complete replacement safely (§7). Exercise path traversal, escaping links, name collisions, incomplete trees, user additions, disk exhaustion and a changed install between preparation and use.
   - All 152 focused Hosting tests and 8 Core file-reading regression tests passed. A Linux Native AOT probe prepared and revalidated an archive from the packaging script beside an unchanged neighbor. Native Windows permission checks and a signed Mac archive run are covered by the later platform tasks.
-- [ ] 14. Implement consent and the final eligibility check (§§2–3). Test dismissal, a newer staged build on next quit, one-time expiry, Always, explicit Off installation and revocation after a policy change.
+- [x] 14. Implement consent and the final eligibility check (§§2–3). Test dismissal, a newer staged build on next quit, one-time expiry, Always, explicit Off installation and revocation after a policy change.
+  - All 164 focused Hosting tests passed. Coverage includes consent expiry, an incomplete newer download, a falling Stable ceiling, replacement of a rolling Latest offer, and stale restart confirmation. A Linux Native AOT probe selected build 108 after consent was armed at build 106 and consumed the one-time choice.
 
 ## User decisions and shutdown
 

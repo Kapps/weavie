@@ -24,7 +24,9 @@ internal sealed partial class DesktopUpdateCoordinator : IDisposable {
 		_time = time;
 		_releases = releases;
 		_policy = Preferences;
-		_status = new DesktopUpdateStatus(_policy.Channel, DesktopUpdatePhase.Idle, default, false, null);
+		_status = new DesktopUpdateStatus(_policy.Channel, DesktopUpdatePhase.Idle, default, false, null) {
+			InstallOnQuit = InstallOnQuit,
+		};
 		_settings.SettingChanged += OnSettingChanged;
 		Workers.Changed += Reconsider;
 	}
@@ -92,9 +94,13 @@ internal sealed partial class DesktopUpdateCoordinator : IDisposable {
 		bool channelChanged = next.Channel != _policy.Channel;
 		bool turnedOff = next.Mode == DesktopUpdateMode.Off && _policy.Mode != DesktopUpdateMode.Off;
 		_policy = next;
+		if (channelChanged || next.Mode != DesktopUpdateMode.Ask) {
+			_installOnNextQuit = false;
+		}
 		if (channelChanged || turnedOff) {
 			CancelDownload();
-			_downloaded = null;
+			_verifiedDownloads.Clear();
+			PresentReadyDownload(null);
 			_downloadFailure = null;
 		}
 		if (channelChanged) {
@@ -169,6 +175,7 @@ internal sealed partial class DesktopUpdateCoordinator : IDisposable {
 				_check = null;
 				_lastResult = new DiscoveryResult(catalog, error, check.Requested, check.RecoverLatest);
 				if (catalog is not null) {
+					RetainVerifiedDownloads(catalog);
 					_downloadFailure = null;
 				}
 				check.Completion.TrySetResult(BuildStatus());
@@ -187,7 +194,10 @@ internal sealed partial class DesktopUpdateCoordinator : IDisposable {
 	private bool UpdateStatus() {
 		var selection = BuildStatus();
 		ReconcileDownload(selection);
-		var next = DescribeDownload(selection);
+		return PublishStatus(DescribeDownload(selection));
+	}
+
+	private bool PublishStatus(DesktopUpdateStatus next) {
 		if (next == _status) {
 			return false;
 		}

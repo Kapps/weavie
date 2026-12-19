@@ -1,0 +1,94 @@
+namespace Weavie.Hosting.Desktop;
+
+internal enum DesktopInstallOnQuit {
+	None,
+	Once,
+	Always,
+}
+
+/// <summary>The ready update displayed to a user. Its ID changes with the displayed archive.</summary>
+internal sealed record DesktopInstallOffer(Guid Id, DesktopUpdateChannel Channel, int Build);
+
+/// <summary>The eligible archive captured before a confirmed quit tears down worker observations.</summary>
+internal sealed record DesktopInstallDecision(DesktopDownloadedArchive Archive, bool Relaunch);
+
+internal sealed partial class DesktopUpdateCoordinator {
+	private bool _installOnNextQuit;
+	private CompletedDownload? _presentedDownload;
+	private DesktopInstallOffer? _presentedOffer;
+
+	/// <summary>Arms one ordinary quit after the user chooses Install on Next Quit for a ready update.</summary>
+	internal void InstallOnNextQuit(DesktopUpdateChannel channel) {
+		bool changed;
+		lock (_gate) {
+			ObjectDisposedException.ThrowIf(_disposed, this);
+			ApplyPreferences();
+			if (_policy.Mode != DesktopUpdateMode.Ask) {
+				throw new InvalidOperationException("Install on Next Quit is available in Ask mode.");
+			}
+			if (channel != _policy.Channel || ReadyDownload(BuildStatus()) is null) {
+				throw new InvalidOperationException("The desktop update is no longer ready. Check the current offer before scheduling installation.");
+			}
+			_installOnNextQuit = true;
+			changed = UpdateStatus();
+		}
+		if (changed) {
+			StatusChanged?.Invoke();
+		}
+	}
+
+	/// <summary>Shows which archive could be installed on an ordinary quit without consuming consent.</summary>
+	internal DesktopDownloadedArchive? PreviewQuitUpdate() {
+		lock (_gate) {
+			ObjectDisposedException.ThrowIf(_disposed, this);
+			ApplyPreferences();
+			return InstallOnQuit != DesktopInstallOnQuit.None ? ReadyDownload(BuildStatus())?.Archive : null;
+		}
+	}
+
+	/// <summary>Chooses the eligible archive on actual app quit after all close vetoes have passed.</summary>
+	internal DesktopInstallDecision? CommitQuit() => CommitQuit(restartOffer: null);
+
+	/// <summary>Confirms a restart for the exact ready update shown to the user.</summary>
+	internal DesktopInstallDecision CommitRestart(DesktopInstallOffer offer) => CommitQuit(offer)!;
+
+	private DesktopInstallDecision? CommitQuit(DesktopInstallOffer? restartOffer) {
+		DesktopInstallDecision? decision = null;
+		bool changed;
+		lock (_gate) {
+			ObjectDisposedException.ThrowIf(_disposed, this);
+			ApplyPreferences();
+			var selection = BuildStatus();
+			var ready = ReadyDownload(selection);
+			if (restartOffer is not null) {
+				decision = new DesktopInstallDecision(RequireCurrentOffer(restartOffer, ready).Archive, Relaunch: true);
+			} else if (InstallOnQuit != DesktopInstallOnQuit.None && ready is not null) {
+				decision = new DesktopInstallDecision(ready.Archive, Relaunch: false);
+			}
+			_installOnNextQuit = false;
+			changed = PublishStatus(DescribeDownload(selection));
+		}
+		if (changed) {
+			StatusChanged?.Invoke();
+		}
+		return decision;
+	}
+
+	private DesktopInstallOnQuit InstallOnQuit => _policy.Mode == DesktopUpdateMode.Always ? DesktopInstallOnQuit.Always
+		: _installOnNextQuit ? DesktopInstallOnQuit.Once : DesktopInstallOnQuit.None;
+
+	private DesktopInstallOffer? PresentReadyDownload(CompletedDownload? download) {
+		if (!ReferenceEquals(_presentedDownload, download)) {
+			_presentedDownload = download;
+			_presentedOffer = download is null ? null : new DesktopInstallOffer(Guid.NewGuid(), download.Target.Channel, download.Target.Build);
+		}
+		return _presentedOffer;
+	}
+
+	private CompletedDownload RequireCurrentOffer(DesktopInstallOffer offer, CompletedDownload? ready) {
+		if (ready is null || !ReferenceEquals(ready, _presentedDownload) || offer != _presentedOffer) {
+			throw new InvalidOperationException("The ready desktop update changed. Review the current offer before installing.");
+		}
+		return ready;
+	}
+}

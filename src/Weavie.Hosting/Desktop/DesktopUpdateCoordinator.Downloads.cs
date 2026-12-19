@@ -2,12 +2,12 @@ namespace Weavie.Hosting.Desktop;
 
 internal sealed partial class DesktopUpdateCoordinator {
 	private Download? _download;
-	private CompletedDownload? _downloaded;
+	private readonly Dictionary<int, CompletedDownload> _verifiedDownloads = [];
 	private DownloadFailure? _downloadFailure;
 	private Task _lastDownload = Task.CompletedTask;
 
 	internal DesktopDownloadedArchive? Downloaded {
-		get { lock (_gate) { return _downloaded?.Archive; } }
+		get { lock (_gate) { return ReadyDownload(BuildStatus())?.Archive; } }
 	}
 
 	/// <summary>Explicitly downloads the build the caller saw in a check result.</summary>
@@ -23,7 +23,7 @@ internal sealed partial class DesktopUpdateCoordinator {
 				throw new InvalidOperationException("The desktop update offer changed. Check the current offer before downloading.");
 			}
 			var target = DownloadTarget.For(catalog, build);
-			if (_downloaded?.Target == target) {
+			if (HasVerifiedDownload(target)) {
 				return Task.FromResult(DescribeDownload(selection));
 			}
 			_downloadFailure = null;
@@ -39,25 +39,18 @@ internal sealed partial class DesktopUpdateCoordinator {
 	private void ReconcileDownload(DesktopUpdateStatus selection) {
 		if (selection.Selection.Build is not int build || _lastResult is not { Catalog: { } catalog } discovered) {
 			CancelDownload();
-			_downloaded = null;
 			_downloadFailure = null;
 			return;
 		}
 
 		var target = DownloadTarget.For(catalog, build);
-		if (_downloaded is { } completed && completed.Target != target
-			&& (completed.Target.Channel != target.Channel || completed.Target.Build >= build
-				|| (target.Channel == DesktopUpdateChannel.Stable && !catalog.History.Any(entry => entry.Build == completed.Target.Build
-					&& entry.Sha256 == completed.Target.ManifestSha256)))) {
-			_downloaded = null;
-		}
 		if (_download is { } working && working.Target != target) {
 			CancelDownload();
 		}
 		if (_downloadFailure is { } failed && failed.Target != target) {
 			_downloadFailure = null;
 		}
-		if (_started && _policy.Mode != DesktopUpdateMode.Off && _downloaded?.Target != target && _downloadFailure is null) {
+		if (_started && _policy.Mode != DesktopUpdateMode.Off && !HasVerifiedDownload(target) && _downloadFailure is null) {
 			BeginDownload(catalog, target, discovered.RecoverLatest);
 		}
 	}
@@ -100,7 +93,7 @@ internal sealed partial class DesktopUpdateCoordinator {
 				}
 				_download = null;
 				if (archive is not null) {
-					_downloaded = new CompletedDownload(download.Target, archive);
+					_verifiedDownloads[download.Target.Build] = new CompletedDownload(download.Target, archive);
 				} else if (error is not null) {
 					_downloadFailure = new DownloadFailure(download.Target, $"Could not download the desktop update. {error.Message}");
 				}
@@ -121,16 +114,38 @@ internal sealed partial class DesktopUpdateCoordinator {
 		}
 	}
 
+	private bool HasVerifiedDownload(DownloadTarget target) =>
+		_verifiedDownloads.TryGetValue(target.Build, out var download) && download.Target == target;
+
+	private CompletedDownload? ReadyDownload(DesktopUpdateStatus selection) =>
+		selection.Selection.Build is int eligible && _lastResult?.Catalog is { } catalog
+			? _verifiedDownloads.Values.Where(download => download.Target.Build <= eligible && download.Target.IsIn(catalog))
+				.MaxBy(download => download.Target.Build)
+			: null;
+
+	private void RetainVerifiedDownloads(DesktopReleaseCatalog catalog) {
+		foreach (var (build, download) in _verifiedDownloads) {
+			if (!download.Target.IsIn(catalog)) {
+				_verifiedDownloads.Remove(build);
+			}
+		}
+	}
+
 	private DesktopUpdateStatus DescribeDownload(DesktopUpdateStatus selection) => selection with {
 		DownloadingBuild = _download?.Target.Build,
-		DownloadedBuild = _downloaded?.Target.Build,
+		ReadyToInstall = PresentReadyDownload(ReadyDownload(selection)),
 		DownloadError = _downloadFailure?.Reason,
+		InstallOnQuit = InstallOnQuit,
 	};
 
 	private sealed record DownloadTarget(DesktopUpdateChannel Channel, int Build, string ManifestSha256, long? RollingReleaseId) {
 		internal static DownloadTarget For(DesktopReleaseCatalog catalog, int build) => new(catalog.Channel, build,
 			build == catalog.Head.Identity.Build ? catalog.Head.Evidence.ManifestSha256 : catalog.History.Single(entry => entry.Build == build).Sha256,
 			catalog.Channel == DesktopUpdateChannel.Latest ? catalog.Head.ReleaseId : null);
+
+		internal bool IsIn(DesktopReleaseCatalog catalog) => Channel == catalog.Channel
+			&& (Build == catalog.Head.Identity.Build ? this == For(catalog, Build)
+				: Channel == DesktopUpdateChannel.Stable && catalog.History.Any(entry => entry.Build == Build && entry.Sha256 == ManifestSha256));
 	}
 
 	private sealed class Download(DesktopReleaseCatalog catalog, DownloadTarget target, bool recoverLatest) : UpdateOperation {

@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-public sealed class DesktopUpdateDownloadTests {
+public sealed partial class DesktopUpdateDownloadTests {
 	private static readonly DesktopPackageIdentity Installed = new("stable", "1.2.3", 104, "linux-x64", new string('a', 40));
 
 	[Fact]
@@ -145,6 +145,8 @@ public sealed class DesktopUpdateDownloadTests {
 		internal DesktopUpdateCoordinator Updater { get; }
 		internal ReleaseSource Source { get; } = new();
 		internal void Set(string key, string value) => _settings.Set(key, JsonSerializer.SerializeToElement(value));
+		internal void Set(string key, bool value) => _settings.Set(key, JsonSerializer.SerializeToElement(value));
+		internal SettingsStore ReopenSettings() => CoreSettings.CreateStore(_settings.Registry, _settings.FilePath, enableWatcher: false);
 
 		public void Dispose() {
 			Updater.Dispose();

@@ -406,6 +406,62 @@ test("a filtered reading position survives a session switch and an explicit cita
   await expect(heading).toBeInViewport({ ratio: 1 });
 });
 
+test("Quick peek opens beside the reply at a reading width and keeps the width its edge is dragged to", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1800, height: 900 });
+  const surface = await createAcpSession(page, "wide-peek");
+  await submitAcpDraft(surface, `block:claude:pinFinding:${revision(12)}`);
+  await expect(surface.locator(".agent-finding-title")).toBeVisible();
+  await submitAcpDraft(surface, "See `ready` for the trace.");
+  const cite = surface.locator(".agent-entry-result .agent-finding-ref", { hasText: "ready" });
+  const peek = page.getByRole("dialog", { name: "Quick peek" });
+  const handle = peek.getByRole("button", { name: "Resize Quick Peek" });
+  const box = async (element: typeof peek) => (await element.boundingBox())!;
+  const width = async () => Math.round((await box(peek)).width);
+  await cite.click();
+  await expect(peek).toBeVisible();
+  const reply = await cite.evaluate(
+    (el) => el.closest(".agent-markdown")!.getBoundingClientRect().right,
+  );
+  const reading = await peek
+    .locator(".finding-reader-body")
+    .evaluate((el) => Math.round(48 * Number.parseFloat(getComputedStyle(el).fontSize)));
+  await expect.poll(width).toBe(reading);
+  expect((await box(peek)).x).toBeGreaterThan(reply);
+
+  const left = (await box(peek)).x;
+  const grip = await box(handle);
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 - 200, grip.y + grip.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(width).toBe(reading - 200);
+  expect((await box(peek)).x).toBe(left);
+  await runCommand(page, "Resize Quick Peek");
+  await expect(handle).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(width).toBe(reading - 160);
+
+  await page.keyboard.press("Escape");
+  await expect(peek).toBeHidden();
+  await page.reload();
+  await expect(page.locator("#splash")).toHaveCount(0);
+  await cite.click();
+  await expect.poll(width).toBe(reading - 160);
+
+  // A reply that fills the window leaves no room beside it, so the peek sits beside the citation instead.
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await surface.locator(".pane-fullscreen").click();
+  await cite.click();
+  const citation = await box(cite);
+  await expect
+    .poll(async () => Math.round((await box(peek)).x))
+    .toBe(Math.round(citation.x + citation.width + 6));
+  await expect.poll(width).toBe(reading - 160);
+});
+
 test("a narrow Quick peek keeps both ends of the conversation readable and ignores body scrolling", async ({
   page,
 }) => {

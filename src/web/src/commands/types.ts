@@ -129,6 +129,7 @@ export const CommandIds = {
   enablePlainLanguageFindings: "weavie.agent.enablePlainLanguageFindings",
   openFindingActivity: "weavie.agent.findingActivity",
   peekAgentFinding: "weavie.agent.peekFinding",
+  resizeFindingPeek: "weavie.agent.resizeFindingPeek",
   showAgentFinding: "weavie.agent.showFinding",
   revealWorkflowStage: "weavie.workflow.revealStage",
   toggleAgentToolOutput: "weavie.agent.toggleToolOutput",

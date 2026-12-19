@@ -904,6 +904,7 @@ export class MockHost {
           panelWidth: 300,
           parkedCollapsed: true,
           fullscreenWidth: 1200,
+          peekWidth: 0,
         },
         search: {
           options: {

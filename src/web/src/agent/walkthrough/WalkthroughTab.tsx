@@ -178,7 +178,7 @@ function Page(props: {
     const resized = new ResizeObserver(() => {
       if (pinned !== null) return place(pinned, "instant");
       const focused = document.activeElement;
-      if (focused?.matches(".height-resize-handle") && root.contains(focused)) {
+      if (focused?.matches(".edge-resize-handle") && root.contains(focused)) {
         const handle = focused.getBoundingClientRect();
         const above = handle.top - area.getBoundingClientRect().top;
         const below = handle.bottom - strip.getBoundingClientRect().top;

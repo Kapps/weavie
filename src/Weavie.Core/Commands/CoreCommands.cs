@@ -175,6 +175,9 @@ public static partial class CoreCommands {
 	/// <summary>Reads the focused citation beside its result.</summary>
 	public const string PeekAgentFinding = "weavie.agent.peekFinding";
 
+	/// <summary>Focuses the open Quick peek's drag edge, whose left and right arrows change its width.</summary>
+	public const string ResizeFindingPeek = "weavie.agent.resizeFindingPeek";
+
 	/// <summary>Shows a pinned finding's card in the agent pane, opened.</summary>
 	public const string ShowAgentFinding = "weavie.agent.showFinding";
 
@@ -1363,6 +1366,14 @@ public static partial class CoreCommands {
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
 			When = "agentFindingsAvailable",
+		});
+		registry.Register(new CommandDefinition {
+			Id = ResizeFindingPeek,
+			Title = "Resize Quick Peek",
+			Description = "Focus the open Quick peek's drag edge to change its width with the left and right arrows.",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			When = "agentFindingPeekOpen",
 		});
 		registry.Register(new CommandDefinition {
 			Id = ShowAgentFinding,

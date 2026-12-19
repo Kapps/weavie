@@ -102,12 +102,16 @@ public sealed partial class HostCore {
 			_railState.SetPanelPinned(message.Pinned);
 			return Task.CompletedTask;
 		});
-		rail.Handle("setPanelWidth", MessageActivity.ActionFailed("Resizing the session panel"), WireJson.Default.RailPanelWidth, (message, _) => {
+		rail.Handle("setPanelWidth", MessageActivity.ActionFailed("Resizing the session panel"), WireJson.Default.RailWidth, (message, _) => {
 			_railState.SetPanelWidth(message.Width);
 			return Task.CompletedTask;
 		});
-		rail.Handle("setFullscreenWidth", MessageActivity.ActionFailed("Resizing the fullscreen pane"), WireJson.Default.RailFullscreenWidth, (message, _) => {
+		rail.Handle("setFullscreenWidth", MessageActivity.ActionFailed("Resizing the fullscreen pane"), WireJson.Default.RailWidth, (message, _) => {
 			_railState.SetFullscreenWidth(message.Width);
+			return Task.CompletedTask;
+		});
+		rail.Handle("setPeekWidth", MessageActivity.ActionFailed("Resizing Quick Peek"), WireJson.Default.RailWidth, (message, _) => {
+			_railState.SetPeekWidth(message.Width);
 			return Task.CompletedTask;
 		});
 		rail.Handle("setSelected", MessageActivity.ActionFailed("Saving the rail selection"), WireJson.Default.RailSelectionMessage, (message, _) => {
@@ -408,9 +412,7 @@ public sealed partial class HostCore {
 
 	internal sealed record RailPanelPinned(bool Pinned);
 
-	internal sealed record RailPanelWidth(int Width);
-
-	internal sealed record RailFullscreenWidth(int Width);
+	internal sealed record RailWidth(int Width);
 
 	internal sealed record SearchOptionsMessage(
 		bool CaseSensitive,
@@ -460,7 +462,8 @@ public sealed partial class HostCore {
 		bool PanelPinned,
 		int PanelWidth,
 		bool ParkedCollapsed,
-		int FullscreenWidth);
+		int FullscreenWidth,
+		int PeekWidth);
 
 	internal sealed record RailSelection(string BackendId, string Slot);
 
@@ -483,7 +486,8 @@ public sealed partial class HostCore {
 		_railState.PanelPinned,
 		_railState.PanelWidth,
 		_railState.ParkedCollapsed,
-		_railState.FullscreenWidth);
+		_railState.FullscreenWidth,
+		_railState.PeekWidth);
 
 	private ReviewOverviewSnapshot BuildReviewOverviewSnapshot() => new([.. _reviewOverviewState.Collapsed]);
 

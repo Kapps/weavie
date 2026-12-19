@@ -8,6 +8,7 @@ internal sealed record GitHubProvenanceSigner(string Repository, string Reposito
 
 /// <summary>Verifies a signed SLSA statement and binds one named subject to its original bytes.</summary>
 internal sealed class DesktopProvenanceVerifier {
+	internal const string Repository = "Kapps/weavie";
 	private const string GitHubIssuer = "https://token.actions.githubusercontent.com";
 	private const string StatementType = "https://in-toto.io/Statement/v1";
 	private const string PredicateType = "https://slsa.dev/provenance/v1";
@@ -43,8 +44,8 @@ internal sealed class DesktopProvenanceVerifier {
 
 	/// <summary>Uses the approved release workflow and exact manifest subject name.</summary>
 	internal static DesktopProvenanceVerifier ForWeavieRelease(TrustedRoot trustedRoot) =>
-		new(trustedRoot, new GitHubProvenanceSigner("Kapps/weavie", "1269767106", ".github/workflows/release.yml", "refs/heads/main"),
-			"desktop-manifest.json");
+		new(trustedRoot, new GitHubProvenanceSigner(Repository, "1269767106", ".github/workflows/release.yml", "refs/heads/main"),
+			DesktopReleaseManifest.FileName);
 
 	/// <summary>Throws if the bundle fails verification or has no matching subject for the artifact bytes.</summary>
 	internal async Task VerifyAsync(ReadOnlyMemory<byte> artifact, Stream proof, CancellationToken cancellationToken) {

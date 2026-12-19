@@ -167,7 +167,10 @@ function shownEntries(
     else if (entry.kind === "thought" && thought) {
       const { thoughtCollapsed: _, ...open } = entry;
       shown.set(index, open);
-    } else if (isReply(entry) && (entry.final === true || steered || index === last))
+    } else if (
+      isReply(entry) &&
+      (entry.final === true || entry.afterAnswer !== undefined || steered || index === last)
+    )
       shown.set(index, entry);
     if (entry.kind === "thought" || isReply(entry)) thought = false;
   });

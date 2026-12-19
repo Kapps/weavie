@@ -17,6 +17,19 @@ public sealed class AcpElicitationRaceTests {
 	}
 
 	[Fact]
+	public async Task AcceptedAnswerSplitsAReusedMessageStream() {
+		await using var fixture = AcpAgentSessionFixture.Create(allowAllPermissions: false, persistedSessionId: null);
+		await fixture.StartAsync();
+		fixture.Submit("input-shared-stream");
+		var request = await fixture.WaitForMessageAsync(message => message.Type == "input-requested");
+		fixture.Session.ResolveInput(request.RequestId!, "accept", new Dictionary<string, IReadOnlyList<string>> { ["question_0"] = ["Compact"] });
+		await fixture.WaitForMessageAsync(message => message.Type == "turn-completed");
+		var rows = fixture.Messages.Where(message => message.Type == "input-resolved" || (message.Type == "agent-message-delta" && message.MessageId == "layout")).ToArray();
+		Assert.Equal(["Checking the options.", null, "I’ll use the compact layout."], rows.Select(row => row.Text));
+		Assert.NotEqual(rows[0].ItemId, rows[2].ItemId);
+	}
+
+	[Fact]
 	public async Task CancellationArrivingWhileTheInputCardPublishesSettlesTheRequest() {
 		await using var fixture = AcpAgentSessionFixture.Create(allowAllPermissions: false, persistedSessionId: null);
 		await fixture.StartAsync();

@@ -558,11 +558,14 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		else if (text == "input") await InputAsync(ct).ConfigureAwait(false);
 		else if (text == "finding-interview") await FindingInterviewAsync(ct).ConfigureAwait(false);
 		else if (text == "complete-stage-with-question") {
-			_ = QuestionAsync(CancellationToken.None);
+			_ = LayoutQuestionAsync(CancellationToken.None);
 			CompleteCommand();
 			await CallWeavieToolAsync("completeStage", """{"outputs":{},"summary":"Ready for review"}""", ct).ConfigureAwait(false);
 		} else if (text == "input-question") await QuestionAsync(ct).ConfigureAwait(false);
-		else if (text == "input-question-long") await LongQuestionAsync(ct).ConfigureAwait(false);
+		else if (text == "input-shared-stream") {
+			VisibilityContent("agent_message_chunk", "Checking the options.", "layout");
+			await LayoutQuestionAsync(ct).ConfigureAwait(false);
+		} else if (text == "input-question-long") await LongQuestionAsync(ct).ConfigureAwait(false);
 		else if (text == "input-cancel") await InputActionAsync(ct).ConfigureAwait(false);
 		else if (text == "input-cancel-race") await InputCancelRaceAsync().ConfigureAwait(false);
 		else if (text == "input-null-options") await NullOptionalsInputAsync(ct).ConfigureAwait(false);

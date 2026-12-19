@@ -1193,8 +1193,7 @@ test.describe("ACP composer", () => {
     publishCatalog();
     const title =
       "Given that distinction, what should ‘Current’ show? Actual message replies will stay visible in either case.";
-    const notice =
-      "Codex keeps working while you answer. An answer sent after it finishes is not delivered.";
+    const notice = "Codex keeps working while you answer. Your answer continues the conversation.";
     for (const description of ["", notice]) {
       const id = description === "" ? "title-only" : "repeated-context";
       publishPane(

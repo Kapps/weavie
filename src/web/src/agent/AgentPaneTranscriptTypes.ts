@@ -75,6 +75,12 @@ export interface AgentTranscriptEntry {
   final?: true;
   /** A row of something the user sent into a running turn. */
   steer?: true;
+  /** The accepted question after which this conversation produced the message. */
+  afterAnswer?: string;
+  /** The stage that asked a question shown outside its folded frame. */
+  fromStage?: string;
+  /** Why a carried question can no longer be answered. */
+  closedReason?: string;
   thoughtCollapsed?: true;
   thoughtOpen?: boolean;
   turnStart?: true;

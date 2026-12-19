@@ -15,7 +15,7 @@ import { DISCLOSURE_ROW, Disclosure, DisclosureIcon } from "./AgentDisclosure";
 import { AgentFindingsCard } from "./AgentFindingsCard";
 import { AgentImage } from "./AgentImage";
 import { InputRequestActions } from "./AgentInputActions";
-import { ResolvedInputSummary } from "./AgentInputSummary";
+import { AnswerSummary, ResolvedInputSummary } from "./AgentInputSummary";
 import { AgentMarkdown } from "./AgentMarkdown";
 import { NestedTranscript } from "./AgentNestedCard";
 import { ApprovalActions, AuthenticationActions } from "./AgentPaneActions";
@@ -176,7 +176,9 @@ export function TranscriptEntry(props: {
           <span class="agent-entry-label">
             {props.entry.kind === "plan" && props.sectionLabel !== null
               ? `${props.sectionLabel} · Plan`
-              : (props.sectionLabel ?? entryLabel(props.entry))}
+              : props.entry.fromStage
+                ? entryLabel(props.entry)
+                : (props.sectionLabel ?? entryLabel(props.entry))}
           </span>
           <Show when={props.entry.status !== null}>
             <small class="agent-entry-status">{props.entry.status}</small>
@@ -305,7 +307,7 @@ function RewindAction(props: { latest: boolean; turnId: string }): JSX.Element {
 }
 
 function showEntryHeader(entry: AgentTranscriptEntry): boolean {
-  return entry.kind !== "message" || entry.tone !== "assistant";
+  return entry.fromStage !== undefined || entry.kind !== "message" || entry.tone !== "assistant";
 }
 
 function EntryActions(props: {
@@ -347,6 +349,13 @@ function EntryActions(props: {
             />
           </Match>
           <Match when={isStructuredInput(message())}>
+            <Show when={!props.detailsExpanded}>
+              <AnswerSummary
+                message={message()}
+                fromStage={props.entry.fromStage}
+                closedReason={props.entry.closedReason}
+              />
+            </Show>
             <ResolvedInputSummary
               session={props.session}
               expanded={props.detailsExpanded}
@@ -411,6 +420,8 @@ function AgentMedia(props: {
 }
 
 function entryLabel(entry: AgentTranscriptEntry): string {
+  if (entry.fromStage)
+    return entry.kind === "message" ? entry.fromStage : `${entry.label} from ${entry.fromStage}`;
   if (entry.kind === "message" && entry.tone === "user") {
     return entry.label === "You" || entry.label === "Image" ? "Prompt" : entry.label;
   }

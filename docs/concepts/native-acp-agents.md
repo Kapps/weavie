@@ -209,7 +209,8 @@ The line sits above the first reply or pending request after that work; with non
 row and stays by the work of a stopped one. It counts the work, names the latest step while the turn runs, and
 opens to show it in order. A turn still shows what the user sent, blocks, cards, notices, questions, pending
 requests, every final reply, and the reply being written until work follows it. After a steer, the first thought
-and all subsequent agent messages in the turn stay visible. A later message can answer the steer after a progress
+and all subsequent agent messages in the turn stay visible. Accepting a form also keeps subsequent agent messages
+visible from the moment of acceptance in that conversation. A later message can answer the steer after a progress
 note and a tool call, and Claude can answer in a thought alone. `all` shows every row. Four things mark a
 stop:
 

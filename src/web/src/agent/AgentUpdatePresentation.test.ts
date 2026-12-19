@@ -260,6 +260,36 @@ it("counts a settled approval in the line and leaves an answered question in the
     dispose();
   }));
 
+it.each([
+  ["elicitation", "accepted", true],
+  ["elicitation", "cancelled", false],
+  ["elicitation", "decline", false],
+  ["url", "accepted", false],
+] as const)("only keeps replies following an accepted form (%s, %s)", (itemType, status, visible) =>
+  createRoot((dispose) => {
+    const { send, rows } = fixture();
+    const request = { ...base, itemType, itemId: "q", requestId: "q" };
+    send(
+      ...prompt,
+      { ...request, type: "input-requested", status: "pending" },
+      reply("before", "Before"),
+      { ...request, type: "input-resolved", status },
+      reply("after", "After"),
+      tool("run", "completed"),
+      final("done", "Finished"),
+      { ...base, type: "turn-completed" },
+    );
+    expect(rows()).not.toContain("Before");
+    expect(rows().includes("After")).toBe(visible);
+    send(
+      { ...base, type: "user-message", turnId: "next", text: "New work" },
+      { ...reply("other", "Next update"), turnId: "next" },
+      { ...tool("other-tool", "completed"), turnId: "next" },
+    );
+    expect(rows()).not.toContain("Next update");
+    dispose();
+  }));
+
 it("keeps a pending request under the line and folds it once answered", () =>
   createRoot((dispose) => {
     const { model, send, entries, rows } = fixture();

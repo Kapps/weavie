@@ -575,42 +575,98 @@ test("a BTW card asked in a live stage stops working, takes replies and collapse
 test.describe("with stage and activity folding", () => {
   test.use({ progressDisplay: "folded" });
 
-  for (const context of ["continue", "fresh"]) {
-    test(`answers a ${context} stage's question after the next step starts`, async ({
-      page,
-      weavie,
-    }) => {
-      const surface = await createAcpSession(page, "carry-question");
-      await writeWorkflowSource(
-        sessionWorktrees(weavie.workspace)[0]!,
-        "carry-question",
-        `id: carry-question
+  async function startReview(page: Page, workspace: string, context: string, prompt: string) {
+    const surface = await createAcpSession(page, "carry-question");
+    await writeWorkflowSource(
+      sessionWorktrees(workspace)[0]!,
+      "carry-question",
+      `id: carry-question
 description: Carry a pending question into review.
 stages:
   - id: change
     context: ${context}
     run: { prompt: complete-stage-with-question }
   - id: review
-    run: { prompt: Review the change }
+    run: { prompt: ${prompt} }
 `,
+    );
+    await submitAcpDraft(
+      surface,
+      'mcp:runCommand:{"id":"weavie.workflow.run","args":{"workflow":"carry-question","inputs":{}}}',
+    );
+    const change = stageOf(page, surface, "change");
+    await expect(change).toHaveAttribute("data-rail-state", "folded");
+    await expect(stageOf(page, surface, "review")).toHaveAttribute("data-rail-state", "live");
+    const question = surface
+      .locator(".agent-entry-question")
+      .filter({ hasText: "Which layout should I use?" });
+    await expect(question).toContainText("Question from change");
+    return { surface, change, question };
+  }
+
+  for (const context of ["continue", "fresh"]) {
+    test(`a ${context} stage's answer and late reply stay together after reload`, async ({
+      page,
+      weavie,
+    }) => {
+      const { surface, change, question } = await startReview(
+        page,
+        weavie.workspace,
+        context,
+        "Review the change",
       );
-      await submitAcpDraft(
-        surface,
-        'mcp:runCommand:{"id":"weavie.workflow.run","args":{"workflow":"carry-question","inputs":{}}}',
-      );
-      const change = stageOf(page, surface, "change");
-      await expect(change).toHaveAttribute("data-rail-state", "folded");
-      await expect(stageOf(page, surface, "review")).toHaveAttribute("data-rail-state", "live");
-      const question = surface.locator(".agent-entry-question");
-      await expect(question).toHaveCount(1);
-      const answer = "All thinking since my latest message, as in mockup C";
-      await question.getByText(answer, { exact: true }).click();
-      await expect(question).toHaveCount(0);
+      await question.getByText("Compact", { exact: true }).click();
+      const reply = surface.getByText("I’ll use the compact layout.", { exact: true });
+      await expect(reply).toBeVisible();
+      await expect(question.locator(".agent-answer-summary")).toHaveText("You · Compact");
       await expect(change).toHaveAttribute("data-rail-state", "folded");
       await change.locator("button[aria-expanded]").click();
-      await expect(question).toHaveCount(1);
-      await question.getByText("show prompt and options", { exact: true }).click();
-      await expect(question.locator(".agent-input-choice.chosen")).toContainText(answer);
+      const original = surface.locator(".agent-entry-question");
+      await original.getByText("show prompt and options", { exact: true }).click();
+      await expect(original.locator(".agent-input-choice.chosen")).toHaveText("Compact");
+      await expect(reply).toHaveCount(1);
+      await change.locator("button[aria-expanded]").click();
+      await expect(reply).toBeVisible();
+      await page.reload();
+      await expect(change).toHaveAttribute("data-rail-state", "folded");
+      await expect(question.locator(".agent-answer-summary")).toHaveText("You · Compact");
+      await expect(reply).toBeVisible();
     });
   }
+
+  test("finishing a fresh conversation explains why the unanswered card closed", async ({
+    page,
+    weavie,
+  }) => {
+    const { surface, change, question } = await startReview(
+      page,
+      weavie.workspace,
+      "fresh",
+      "Review the change",
+    );
+    await submitAcpDraft(surface, 'mcp:completeStage:{"outputs":{},"summary":"Review done"}');
+    await expect(surface.locator(".agent-rail-title .agent-rail-outcome")).toHaveText("finished");
+    await expect(question).toContainText("The workflow ended before you answered.");
+    await expect(question.locator(".agent-choice-row")).toHaveCount(0);
+    await expect(change).toHaveAttribute("data-rail-state", "folded");
+    await page.reload();
+    await expect(question).toContainText("The workflow ended before you answered.");
+  });
+
+  test("a newer question keeps its frame and keyboard shortcuts after a carried one", async ({
+    page,
+    weavie,
+  }) => {
+    const { surface, question } = await startReview(page, weavie.workspace, "continue", "input");
+    const newer = surface.locator(".agent-entry-question").filter({ hasText: "Which value?" });
+    await expect(newer.locator(".agent-choice-key").first()).toBeVisible();
+    await expect(question.locator(".agent-choice-key")).toHaveCount(0);
+    const row = surface
+      .locator(".agent-virtual-row")
+      .filter({ has: page.locator(".agent-entry-question", { hasText: "Which value?" }) });
+    expect(await row.evaluate((el) => getComputedStyle(el, "::after").borderTopWidth)).toBe("1px");
+    await question.getByText("Compact", { exact: true }).click();
+    await expect(surface.getByText("I’ll use the compact layout.", { exact: true })).toBeVisible();
+    await expect(newer.locator(".agent-choice-key").first()).toBeVisible();
+  });
 });

@@ -7,6 +7,7 @@ import type {
 import { computeSectionLabels } from "./AgentTranscriptLabels";
 import { cardIndexes, latestResultIndex } from "./AgentTranscriptSnapshot";
 import { leaf, visitKey } from "./AgentWorkflowExtents";
+import { carryWorkflowQuestions, type WorkflowJournal } from "./AgentWorkflowQuestions";
 import {
   finished,
   holdingVisits,
@@ -23,8 +24,7 @@ export interface AgentWorkflowRailView {
   opened: ReadonlySet<string>;
   /** The transcript of the conversation a stage worked in when not the session's own, or null when there is none. */
   conversation: (visit: AgentWorkflowVisitRow) => AgentTranscriptSnapshot | null;
-  /** Journal position of the newest pending request the row holds, across conversations. */
-  pendingPosition: (entry: AgentTranscriptEntry) => number;
+  journal: WorkflowJournal;
 }
 
 /**
@@ -167,6 +167,7 @@ export function composeRail(
   const pending = new Set<string>();
   const remainingPending = new Set(snapshot.pendingRowIndexes);
   const carried: AgentTranscriptEntry[] = [];
+  const undrawn: AgentTranscriptEntry[] = [];
   const frames = new Map<string, AgentRailFrame>();
   const add = (
     entry: AgentTranscriptEntry,
@@ -186,10 +187,12 @@ export function composeRail(
     const hiddenStage = hidden(key);
     const drawn = state(key, !finished(visit));
     if (conversation && (hiddenStage || drawn === "folded")) {
-      for (const index of conversation.pendingRowIndexes) {
-        const row = conversation.entries[index]!;
-        if (row.visit === key) carried.push(stageRow(row));
-      }
+      const waiting = new Set(conversation.pendingRowIndexes);
+      conversation.entries.forEach((row, position) => {
+        if (row.visit !== key) return;
+        if (waiting.has(position)) carried.push(stageRow(row));
+        else if (row.kind === "request" || row.afterAnswer) undrawn.push(stageRow(row));
+      });
     }
     if (hiddenStage) return;
     const early = (owned.get(key) ?? []).filter((row) => row < index);
@@ -257,24 +260,16 @@ export function composeRail(
     else if (decision !== undefined) {
       const frame = drawDecision(decision, index);
       if (frame !== null) add(entry, remainingPending.delete(index), frame);
+      else undrawn.push(entry);
     } else if (index >= at.get(key)! && !folded(key) && !hidden(key))
       add(entry, remainingPending.delete(index), frames.get(key));
+    else if (index >= at.get(key)! && (entry.kind === "request" || entry.afterAnswer))
+      undrawn.push(entry);
   });
 
   for (const index of remainingPending) carried.push(snapshot.entries[index]!);
-  // Carry each folded control to the end, ahead of any newer visible request.
-  if (carried.length) {
-    const end = entries.length;
-    const visible = entries.flatMap((row, index) =>
-      pending.has(row.id) ? [{ index, order: view.pendingPosition(row) }] : [],
-    );
-    const waiting = carried.map((row) => ({ row, order: view.pendingPosition(row) }));
-    // Insert from the end so each visible row's original index remains valid.
-    for (const { row, order } of waiting.sort((a, b) => b.order - a.order)) {
-      entries.splice(visible.find((next) => next.order > order)?.index ?? end, 0, row);
-      pending.add(row.id);
-    }
-  }
+  if (carried.length || undrawn.length)
+    carryWorkflowQuestions(entries, undrawn, carried, pending, rows, view.journal);
 
   const entryIndexes = new Map(entries.map((entry, index) => [entry.id, index]));
   return {

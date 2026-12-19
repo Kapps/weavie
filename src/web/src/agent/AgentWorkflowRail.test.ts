@@ -61,7 +61,11 @@ const view = (
   folded: new Set(folded),
   opened: new Set(opened),
   conversation: () => conversation,
-  pendingPosition: () => 0,
+  journal: {
+    positions: new Map<string, number>(),
+    resolutions: new Map<string, number>(),
+    runEnds: new Map<string, number>(),
+  },
 });
 
 const shown = (composed: AgentTranscriptSnapshot) =>

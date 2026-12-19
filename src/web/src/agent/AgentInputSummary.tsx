@@ -2,7 +2,7 @@ import { For, type JSX, Show } from "solid-js";
 import type { AgentInputQuestion, AgentPaneUpdate, ClientSession } from "../bridge";
 import { Disclosure } from "./AgentDisclosure";
 import { InputRequestPrompt, QuestionHeading } from "./AgentQuestionPresentation";
-import { inputQuestions } from "./input-questions";
+import { inputQuestions, questionTitle, singleChoiceQuestion } from "./input-questions";
 
 /** A resolved input request reopened: the prompt exactly as asked, every option, and what was answered. */
 export function ResolvedInputSummary(props: {
@@ -73,5 +73,43 @@ export function ResolvedInputSummary(props: {
         </For>
       </div>
     </Disclosure>
+  );
+}
+
+/** A folded question still shows the selected label. The disclosure owns the full form. */
+export function AnswerSummary(props: {
+  message: AgentPaneUpdate;
+  fromStage: string | undefined;
+  closedReason: string | undefined;
+}): JSX.Element {
+  const labels = (question: AgentInputQuestion) =>
+    (props.message.answers?.[question.id] ?? [])
+      .map((value) => question.options.find((option) => option.value === value)?.label ?? value)
+      .join(", ");
+  const questions = () => {
+    if (props.fromStage) return inputQuestions(props.message);
+    const choice = singleChoiceQuestion(props.message);
+    return choice && props.message.answers?.[choice.id]?.length ? [choice] : [];
+  };
+  return (
+    <>
+      <For each={questions()}>
+        {(question) => (
+          <div class="agent-input-reviewed-question">
+            <span class="agent-question-title">{questionTitle(question)}</span>
+            <Show when={labels(question)}>
+              {(answer) => (
+                <span class="agent-answer-summary">
+                  <strong>You</strong> · {answer()}
+                </span>
+              )}
+            </Show>
+          </div>
+        )}
+      </For>
+      <Show when={props.closedReason}>
+        <span class="agent-answer-summary">{props.closedReason}</span>
+      </Show>
+    </>
   );
 }

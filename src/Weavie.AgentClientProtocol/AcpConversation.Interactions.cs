@@ -66,6 +66,7 @@ internal sealed partial class AcpConversation {
 				EmitStaleInteraction(requestId, "input");
 				return;
 			}
+			if (action == "accept" && pending.Kind == "input") CompleteContentStreams();
 			ResolveInteraction(requestId, pending, action == "accept" ? "accepted" : action, action == "accept" ? answers : null);
 		}
 	}

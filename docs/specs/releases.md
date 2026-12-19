@@ -100,6 +100,11 @@ digest to identify the final Mac ZIP. The manifest records `channel`, `version`,
 `commit` from the plan. Its `platforms` array contains one entry per desktop RID with
 `platform`, `asset`, `size` in bytes and `sha256` of the complete archive.
 
+The desktop verifier pins the GitHub Actions issuer, the Weavie repository ID and the release
+workflow on `main`. It requires SLSA v1 provenance, transparency evidence and exactly one
+subject named `desktop-manifest.json` with the SHA-256 of the original bytes. It refreshes
+trusted Sigstore roots through TUF and can reuse a verified root snapshot offline.
+
 After checks finish and all packages pass, stable publication:
 
 1. Creates annotated `vX.Y.Z` with the exact source and build provenance.

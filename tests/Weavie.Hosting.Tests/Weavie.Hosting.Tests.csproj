@@ -21,6 +21,10 @@
     <ProjectReference Include="..\..\src\Weavie.McpProxy\Weavie.McpProxy.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="Fixtures/DesktopProvenance/*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <Target Name="CopyMcpProxyForTests" AfterTargets="Build">
     <PropertyGroup>
       <_McpProxyExe Condition="$([MSBuild]::IsOSPlatform('Windows'))">weavie-mcp-proxy.exe</_McpProxyExe>

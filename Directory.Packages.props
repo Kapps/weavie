@@ -29,6 +29,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Desktop release provenance and authenticated trust roots. -->
+    <PackageVersion Include="Sigstore" Version="1.2.0" />
+    <PackageVersion Include="Tuf" Version="1.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Linux Wayland global shortcuts: low-level, NativeAOT-compatible D-Bus client plus compile-time proxies. -->
     <PackageVersion Include="Tmds.DBus.Protocol" Version="0.94.2" />
     <PackageVersion Include="Tmds.DBus.Generator" Version="0.94.2" />

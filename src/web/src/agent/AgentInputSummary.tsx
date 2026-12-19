@@ -1,34 +1,82 @@
 import { For, type JSX, Show } from "solid-js";
 import type { AgentInputQuestion, AgentPaneUpdate, ClientSession } from "../bridge";
-import { Disclosure } from "./AgentDisclosure";
+import { DISCLOSURE_ROW, Disclosure } from "./AgentDisclosure";
+import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { InputRequestPrompt, QuestionHeading } from "./AgentQuestionPresentation";
 import { inputQuestions, questionTitle, singleChoiceQuestion } from "./input-questions";
 
 /** A resolved input request reopened: the prompt exactly as asked, every option, and what was answered. */
 export function ResolvedInputSummary(props: {
   expanded: boolean;
+  entry: AgentTranscriptEntry;
   session: ClientSession;
   message: AgentPaneUpdate;
   onToggle: (open: boolean) => void;
 }): JSX.Element {
   const answersFor = (question: AgentInputQuestion): string[] =>
     props.message.answers?.[question.id] ?? [];
+  const questions = () => inputQuestions(props.message);
+  const answer = (question: AgentInputQuestion) =>
+    answersFor(question)
+      .map((value) => question.options.find((option) => option.value === value)?.label ?? value)
+      .join(", ");
   const others = (question: AgentInputQuestion): string[] =>
     answersFor(question).filter(
       (answer) => !question.options.some((option) => option.value === answer),
     );
 
+  const summary = () => {
+    if (props.expanded) return "Hide prompt and options";
+    const fields = questions();
+    const showAnswers =
+      props.entry.status === "accepted" &&
+      (props.entry.fromStage || singleChoiceQuestion(props.message)) &&
+      fields.some((q) => answersFor(q).length);
+    if (!showAnswers) {
+      const title = fields.length === 1 ? questionTitle(fields[0]!) : `${fields.length} questions`;
+      return (
+        <>
+          {title} · {props.entry.closedReason ?? props.entry.status}
+        </>
+      );
+    }
+    return (
+      <For each={fields}>
+        {(question) => (
+          <span>
+            {questionTitle(question)}
+            <Show when={answer(question)}>
+              {(value) => (
+                <>
+                  {" "}
+                  → <strong class="agent-answer-summary">{value()}</strong>
+                </>
+              )}
+            </Show>
+          </span>
+        )}
+      </For>
+    );
+  };
+
   return (
     <Disclosure
-      summaryClass=""
-      class="agent-request-details"
-      label={props.expanded ? "hide prompt" : "show prompt and options"}
+      summaryClass={DISCLOSURE_ROW}
+      class="agent-request-details agent-row-disclosure"
+      label={
+        <>
+          <span class="agent-answer-label">{summary()}</span>
+          <Show when={props.entry.fromStage}>
+            <span class="agent-answer-stage">{props.entry.fromStage}</span>
+          </Show>
+        </>
+      }
       open={props.expanded}
       onToggle={props.onToggle}
     >
       <div class="agent-input-review">
         <InputRequestPrompt message={props.message} session={props.session} />
-        <For each={inputQuestions(props.message)}>
+        <For each={questions()}>
           {(question) => (
             <div class="agent-input-reviewed-question">
               <div>
@@ -73,43 +121,5 @@ export function ResolvedInputSummary(props: {
         </For>
       </div>
     </Disclosure>
-  );
-}
-
-/** A folded question still shows the selected label. The disclosure owns the full form. */
-export function AnswerSummary(props: {
-  message: AgentPaneUpdate;
-  fromStage: string | undefined;
-  closedReason: string | undefined;
-}): JSX.Element {
-  const labels = (question: AgentInputQuestion) =>
-    (props.message.answers?.[question.id] ?? [])
-      .map((value) => question.options.find((option) => option.value === value)?.label ?? value)
-      .join(", ");
-  const questions = () => {
-    if (props.fromStage) return inputQuestions(props.message);
-    const choice = singleChoiceQuestion(props.message);
-    return choice && props.message.answers?.[choice.id]?.length ? [choice] : [];
-  };
-  return (
-    <>
-      <For each={questions()}>
-        {(question) => (
-          <div class="agent-input-reviewed-question">
-            <span class="agent-question-title">{questionTitle(question)}</span>
-            <Show when={labels(question)}>
-              {(answer) => (
-                <span class="agent-answer-summary">
-                  <strong>You</strong> · {answer()}
-                </span>
-              )}
-            </Show>
-          </div>
-        )}
-      </For>
-      <Show when={props.closedReason}>
-        <span class="agent-answer-summary">{props.closedReason}</span>
-      </Show>
-    </>
   );
 }

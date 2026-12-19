@@ -62,7 +62,6 @@ internal sealed partial class AcpConversation {
 
 	private void PublishInputRequest(AcpPendingRequest pending, AgentPaneMessage message) {
 		Observe(new AgentInputRequested());
-		Observe(new AgentInputResolved(RequiresUserInput: true));
 		Emit(message with { ThreadId = pending.ThreadId, TurnId = pending.TurnId });
 	}
 }

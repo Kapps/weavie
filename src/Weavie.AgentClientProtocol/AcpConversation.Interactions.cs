@@ -94,7 +94,7 @@ internal sealed partial class AcpConversation {
 			ResolveInteraction(entry.Key, pending, "cancelled", answers: null);
 		}
 		bool cancelAuthentication;
-		bool requiresUserInput;
+		AgentInputResolved resolution;
 		string? authenticationItemId;
 		CancellationTokenSource? authenticationCancellation;
 		lock (_gate) {
@@ -109,11 +109,11 @@ internal sealed partial class AcpConversation {
 			if (cancelAuthentication && authenticationItemId is not null) {
 				_resolvedRequests.Add(authenticationItemId);
 			}
-			requiresUserInput = HasPendingInteractionLocked();
+			resolution = InputResolvedLocked(resuming: false);
 			authenticationCancellation?.Cancel();
 		}
 		if (!cancelAuthentication) return cancelled;
-		Observe(new AgentInputResolved(requiresUserInput));
+		Observe(resolution);
 		Emit(new AgentPaneMessage {
 			Type = "authentication-resolved",
 			ProviderId = Definition.Id,
@@ -131,13 +131,12 @@ internal sealed partial class AcpConversation {
 		string status,
 		IReadOnlyDictionary<string, IReadOnlyList<string>>? answers) {
 		bool permission = pending.Kind == "permission";
-		bool requiresUserInput;
+		AgentEvent resolution;
 		lock (_gate) {
 			_resolvedRequests.Add(requestId);
-			requiresUserInput = HasPendingInteractionLocked();
+			resolution = permission ? new AgentPermissionResolved(HasPendingInteractionLocked()) : InputResolvedLocked(resuming: false);
 		}
-		if (permission) Observe(new AgentPermissionResolved(requiresUserInput));
-		else Observe(new AgentInputResolved(requiresUserInput));
+		Observe(resolution);
 		Emit(new AgentPaneMessage {
 			Type = permission ? "approval-resolved" : "input-resolved",
 			ProviderId = Definition.Id,
@@ -175,6 +174,9 @@ internal sealed partial class AcpConversation {
 			throw new AcpProtocolException($"The plan file could not be read: {ex.Message}", ex);
 		}
 	}
+
+	private AgentInputResolved InputResolvedLocked(bool resuming) =>
+		new(HasPendingInteractionLocked(), resuming || _promptActive, HasBackgroundWorkLocked());
 
 	private bool HasPendingInteractionLocked() => !_pendingRequests.IsEmpty || _authenticationPending;
 

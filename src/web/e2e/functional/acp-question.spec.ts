@@ -52,14 +52,14 @@ test("title-only ACP choices show their question and retain the answer through h
   await page.setViewportSize({ width: 1400, height: 850 });
   await card.locator(".agent-choice-row", { hasText: second }).click();
   await expect(surface.locator(".agent-markdown").last()).toContainText(second);
-  await card.getByText("show prompt and options", { exact: true }).click();
+  await card.locator(".agent-request-details > summary").click();
   await expect(card.locator(".agent-question-title")).toHaveText(question);
   await expect(card.locator(".agent-input-choice.chosen")).toContainText(second);
   await expect(card.getByText(notice, { exact: true })).toHaveCount(1);
 
   await page.reload();
-  await expect(card.getByText("show prompt and options", { exact: true })).toBeVisible();
-  await card.getByText("show prompt and options", { exact: true }).click();
+  await expect(card.locator(".agent-request-details > summary")).toBeVisible();
+  await card.locator(".agent-request-details > summary").click();
   await expect(card.locator(".agent-question-title")).toHaveText(question);
   await expect(card.locator(".agent-input-choice.chosen")).toContainText(second);
   await expect(card.getByText(notice, { exact: true })).toHaveCount(1);
@@ -150,7 +150,7 @@ test("a long question renders as markdown between its title and options at card 
   expect(optionBox.x + optionBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
 
   await card.locator(".agent-choice-row", { hasText: "Edit first" }).click();
-  await card.getByText("show prompt and options", { exact: true }).click();
+  await card.locator(".agent-request-details > summary").click();
   await expect(prompt.locator("h2")).toHaveCount(2);
 });
 
@@ -165,7 +165,7 @@ test.describe("with activity folded", () => {
     await writeFile(join(workspace, "hold-parallel-tools"), "");
     await submitAcpDraft(surface, "input-with-parallel-tool");
     await surface.locator(".agent-entry-question").getByText("Two", { exact: true }).click();
-    await expect(surface.locator(".agent-answer-summary")).toHaveText("You · Two");
+    await expect(surface.locator(".agent-answer-summary")).toHaveText("Two");
     const reply = surface.getByText("input: two", { exact: true });
     await expect(reply).toBeVisible();
     await writeFile(join(workspace, "release-parallel-tools"), "");

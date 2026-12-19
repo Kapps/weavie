@@ -1243,7 +1243,7 @@ test.describe("ACP composer", () => {
         }),
       );
       const answered = page.locator(".agent-entry-question").last();
-      await answered.getByText("show prompt and options").click();
+      await answered.locator(".agent-request-details > summary").click();
       await expect(answered.locator(".agent-question-title")).toHaveText(title);
       await expect(answered.getByText(notice, { exact: true })).toHaveCount(1);
       await expect(answered.locator(".agent-input-choice.chosen")).toContainText("Keep both");
@@ -1295,9 +1295,10 @@ test.describe("ACP composer", () => {
     );
 
     const resolved = page.locator(".agent-entry-request");
-    await expect(resolved.locator(".agent-entry-status")).toHaveText("accepted");
+    await expect(resolved.locator(".agent-entry-status")).toHaveCount(0);
+    await expect(resolved.locator("summary")).toHaveText("Scope → Everything");
     await expect(resolved.getByText("Ship the whole feature.")).toHaveCount(0);
-    await resolved.getByText("show prompt and options").click();
+    await resolved.locator(".agent-request-details > summary").click();
     await expect(
       resolved.getByText("How much of this should I build?", { exact: true }),
     ).toBeVisible();

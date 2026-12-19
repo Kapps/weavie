@@ -618,21 +618,75 @@ stages:
       await question.getByText("Compact", { exact: true }).click();
       const reply = surface.getByText("I’ll use the compact layout.", { exact: true });
       await expect(reply).toBeVisible();
-      await expect(question.locator(".agent-answer-summary")).toHaveText("You · Compact");
+      await expect(question.locator(".agent-answer-summary")).toHaveText("Compact");
       await expect(change).toHaveAttribute("data-rail-state", "folded");
       await change.locator("button[aria-expanded]").click();
       const original = surface.locator(".agent-entry-question");
-      await original.getByText("show prompt and options", { exact: true }).click();
+      await original.locator(".agent-request-details > summary").click();
       await expect(original.locator(".agent-input-choice.chosen")).toHaveText("Compact");
       await expect(reply).toHaveCount(1);
       await change.locator("button[aria-expanded]").click();
       await expect(reply).toBeVisible();
       await page.reload();
       await expect(change).toHaveAttribute("data-rail-state", "folded");
-      await expect(question.locator(".agent-answer-summary")).toHaveText("You · Compact");
+      await expect(question.locator(".agent-answer-summary")).toHaveText("Compact");
       await expect(reply).toBeVisible();
     });
   }
+
+  test("answering a folded stage in review lets the next stage run", async ({ page, weavie }) => {
+    const surface = await createAcpSession(page, "late-answer");
+    const worktree = sessionWorktrees(weavie.workspace)[0]!;
+    await writeWorkflowSource(
+      worktree,
+      "late-answer",
+      `id: late-answer
+description: Answer Draft in Review before Build starts.
+stages:
+  - id: draft
+    context: fresh
+    run: { prompt: hold-after-question }
+  - id: review
+    run: { prompt: Review the layout }
+  - id: build
+    run: { prompt: Build the layout }
+`,
+    );
+    await submitAcpDraft(
+      surface,
+      'mcp:runCommand:{"id":"weavie.workflow.run","args":{"workflow":"late-answer","inputs":{}}}',
+    );
+    const draft = stageOf(page, surface, "draft");
+    const question = surface.locator(".agent-entry-question");
+    await expect(draft).toHaveAttribute("data-rail-state", "live");
+    await expect(question).toContainText("Which layout should I use?");
+    await writeFile(join(worktree, "release-hold"), "");
+    await expect(surface.getByText("Review the layout", { exact: true })).toBeVisible();
+    await expect(draft).toHaveAttribute("data-rail-state", "folded");
+    await question.getByText("Compact", { exact: true }).click();
+    const summary = question.locator("summary");
+    const reply = surface.getByText("I’ll use the compact layout.", { exact: true });
+    await expect(reply).toBeVisible();
+    await expect(summary.locator(".agent-answer-label")).toHaveText(
+      "Which layout should I use? → Compact",
+    );
+    await expect(summary.locator(".agent-answer-stage")).toHaveText("draft");
+    const joined = surface.locator(".agent-row-answer-reply");
+    await expect(joined).toContainText("I’ll use the compact layout.");
+    await expect(joined.locator(".agent-entry-label")).not.toBeVisible();
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    await expect(question.locator(".agent-input-choice.chosen")).toHaveText("Compact");
+    await summary.click();
+    await expect(question.locator(".agent-input-choice")).toHaveCount(0);
+    await submitAcpDraft(surface, 'mcp:completeStage:{"outputs":{},"summary":"Review done"}');
+    const build = surface.getByText("echo: Build the layout", { exact: true });
+    await expect(build).toBeVisible();
+    await expect(stageOf(page, surface, "review")).toHaveAttribute("data-rail-state", "folded");
+    await expect(reply).toBeVisible();
+    await expect(summary).toContainText("Compact");
+    expect((await reply.boundingBox())!.y).toBeLessThan((await build.boundingBox())!.y);
+  });
 
   test("finishing a fresh conversation explains why the unanswered card closed", async ({
     page,

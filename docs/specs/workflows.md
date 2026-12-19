@@ -567,8 +567,9 @@ decisions are in [workflow-run-rail](workflow-run-rail/design.md); the behaviors
   under the groups and task lists holding it. The turns Weavie sends are never drawn as prompts, and a stage in its own
   conversation is drawn after its row instead of as a card. A finished stage folds to its row once a later stage
   starts, unless the reader is scrolled away from the bottom; clicking opens it in a frame. Pending questions from a
-  folded stage name their source and stay actionable in journal order. A late answer and the agent’s subsequent replies
-  stay visible at the point of the exchange, even when the two stages fold independently. A question closed when its
+  folded stage name their source and stay actionable in journal order. Choosing an option leaves a compact row with
+  the question, answer and source stage. Opening it shows the original options. A late answer and the agent’s replies
+  stay together where the user answered, even when both stages fold. A question closed when its
   workflow ends shows why it can no longer be answered.
   `agent.foldWorkflowStages` turns folding off. Rewind and `/clear` cut the conversation, never the run, whose rows are
   recorded again after the cut.

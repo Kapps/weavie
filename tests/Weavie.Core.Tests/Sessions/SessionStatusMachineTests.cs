@@ -396,6 +396,23 @@ public sealed class SessionStatusMachineTests {
 		Assert.Equal(1, count);
 	}
 
+	[Theory]
+	[InlineData(false, false, false, SessionStatus.Idle)]
+	[InlineData(false, false, true, SessionStatus.Waiting)]
+	[InlineData(false, true, false, SessionStatus.Working)]
+	[InlineData(true, true, false, SessionStatus.NeedsInput)]
+	public void AnsweringAQuestionReflectsTheConversationsCurrentWork(bool pending, bool active, bool background, SessionStatus expected) {
+		var machine = new SessionStatusMachine();
+		machine.Observe(new AgentSessionStarted("startup"));
+		void Draft(AgentEvent value) => machine.Observe(new AgentConversationEvent("draft", value));
+		Draft(new AgentPromptSubmitted(null, "Draft"));
+		Draft(new AgentInputRequested());
+		Assert.Equal(SessionStatus.NeedsInput, machine.Status);
+		if (!active) Draft(new AgentTurnStopped(WillResume: background));
+		Draft(new AgentInputResolved(pending, active, background));
+		Assert.Equal(expected, machine.Status);
+	}
+
 	[Fact]
 	public void RunningBackgroundWork_RestsOnWaiting_UnlessTheSessionWorksOrNeedsInput() {
 		var machine = new SessionStatusMachine();

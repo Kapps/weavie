@@ -454,8 +454,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 	private async Task<JsonNode> AnswerPromptAsync(JsonElement prompt, string text, CancellationToken ct) {
 		// "hold-then:<prompt>" waits for the test's release-hold, then answers <prompt>, so a test can act while it waits.
 		if (text.StartsWith("hold-then:", StringComparison.Ordinal)) {
-			string release = Path.Combine(Environment.CurrentDirectory, "release-hold");
-			while (!File.Exists(release)) await Task.Delay(10, ct).ConfigureAwait(false);
+			await WaitForFileAsync("release-hold", ct).ConfigureAwait(false);
 			text = text["hold-then:".Length..];
 		}
 		foreach (string? context in AssistantContext(prompt)) {
@@ -557,8 +556,9 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		} else if (text == "permission") await PermissionAsync(ct).ConfigureAwait(false);
 		else if (text == "input") await InputAsync(ct).ConfigureAwait(false);
 		else if (text == "finding-interview") await FindingInterviewAsync(ct).ConfigureAwait(false);
-		else if (text == "complete-stage-with-question") {
+		else if (text is "complete-stage-with-question" or "hold-after-question") {
 			_ = LayoutQuestionAsync(CancellationToken.None);
+			if (text == "hold-after-question") await WaitForFileAsync("release-hold", ct).ConfigureAwait(false);
 			CompleteCommand();
 			await CallWeavieToolAsync("completeStage", """{"outputs":{},"summary":"Ready for review"}""", ct).ConfigureAwait(false);
 		} else if (text == "input-question") await QuestionAsync(ct).ConfigureAwait(false);
@@ -702,8 +702,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		}
 		File.WriteAllText(Path.Combine(Environment.CurrentDirectory, "hold-started"), string.Empty);
 		_ = Task.Run(async () => {
-			string release = Path.Combine(Environment.CurrentDirectory, "release-hold");
-			while (!File.Exists(release)) await Task.Delay(10, ct).ConfigureAwait(false);
+			await WaitForFileAsync("release-hold", ct).ConfigureAwait(false);
 			completion.TrySetResult("released");
 		}, ct);
 		Update(new JsonObject {

@@ -13,6 +13,13 @@ public sealed class WorkflowDocumentFolders(string root, Action<string> reportFa
 	/// <summary>The managed directory for a newly allocated run.</summary>
 	public string ForRun(string runId) => Path.Combine(_root, runId);
 
+	/// <summary>Returns the normalized path only for a direct child of this workspace's workflow documents folder.</summary>
+	public string? ManagedDirectory(string? directory) {
+		if (directory is null || !Path.IsPathFullyQualified(directory)) return null;
+		string path = PathIdentity.Normalize(directory);
+		return Path.GetDirectoryName(path) is { } parent && PathIdentity.Equals(parent, _root) ? path : null;
+	}
+
 	/// <summary>Restores all durable owners before collecting orphaned managed folders.</summary>
 	public void Restore(IEnumerable<KeyValuePair<string, string>> owners) {
 		lock (_gate) {
@@ -57,11 +64,10 @@ public sealed class WorkflowDocumentFolders(string root, Action<string> reportFa
 	private void Collect(string directory) {
 		if (!_restored || _owners.Values.Contains(directory, PathIdentity.Comparer) || _leases.ContainsKey(directory)) return;
 		try {
-			directory = PathIdentity.Normalize(directory);
-			if (Path.GetDirectoryName(directory) is not { } parent || !PathIdentity.Equals(parent, _root)) {
+			if (ManagedDirectory(directory) is not { } managed) {
 				throw new IOException($"The folder is outside the managed workflow documents directory {_root}.");
 			}
-			Directory.Delete(directory, recursive: true);
+			Directory.Delete(managed, recursive: true);
 		} catch (DirectoryNotFoundException) {
 			// A previous cleanup already removed this folder.
 		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {

@@ -4,6 +4,7 @@ import { CommandIds } from "../../commands/types";
 import { notify } from "../../notify/notify";
 import { editorContexts, type TextEditorConnection } from "../editor-context";
 import { type FixItem, fixLine, fixWith } from "../FixPrompt";
+import { REVEAL_SCROLL } from "../reveal-scroll";
 import { reviewItems } from "../review-items/review-items";
 import type { PlacedHint } from "./hint-anchor";
 import { dismissHint, hintText, openedHint, openHint } from "./review-hints-store";
@@ -74,7 +75,7 @@ export function registerReviewHintCommands(showAgent: () => void): () => void {
     ),
     registerCommand(CommandIds.reviewHintsFixWith, (_args, { session }) => fix(session, fixWith)),
     onHint(CommandIds.reviewHintsReply, (connection, placed) => {
-      connection.editor.revealLineInCenterIfOutsideViewport(placed.line);
+      connection.editor.revealLineInCenterIfOutsideViewport(placed.line, REVEAL_SCROLL);
       openHint(connection.session, {
         id: placed.hint.id,
         owner: connection.editor,

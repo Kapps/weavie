@@ -397,12 +397,13 @@ export function dismissInlineRepliesOn(session: ClientSession, uri: monaco.Uri):
   owned.get(session)?.dismiss((reply) => reply.anchor.path === path);
 }
 
-// The code `reply` is about where it is shown, or null while it isn't shown, once it has been deleted, or when the
-// card only stands where its code was.
-function codeOf(session: ClientSession, reply: InlineReply) {
+// A hint can sit on a blank line. An empty code selection means the selected text is gone.
+function anchoredRange(session: ClientSession, reply: InlineReply) {
   const held = owned.get(session)?.marks.get(reply.id);
-  const range = held === undefined || held.moved ? null : held.model.getDecorationRange(held.mark);
-  return range === null || range.isEmpty() ? null : { model: held!.model, range };
+  if (held === undefined || held.moved) return null;
+  const range = held.model.getDecorationRange(held.mark);
+  if (range === null || (reply.anchor.selectionId == null && range.isEmpty())) return null;
+  return { model: held.model, range };
 }
 
 /** The composer of `reply`'s follow-up box, whose prompts join the card. */
@@ -423,7 +424,7 @@ export const inlineFollowUp = (session: ClientSession, reply: InlineReply): Repl
           )?.actionMessage;
         return item?.summary && item.text ? { label: item.summary, text: item.text } : null;
       }
-      const code = codeOf(session, reply);
+      const code = anchoredRange(session, reply);
       return code === null ? null : selectionExcerpt(code.model, code.range);
     },
     (followUp) => owned.get(session)?.addFollowUp(reply.id, followUp),
@@ -453,7 +454,7 @@ function target(session: ClientSession, args: unknown): InlineReply | undefined 
       .some((range) => range.startLineNumber <= line && line <= range.endLineNumber);
   return replies
     .flatMap((reply) => {
-      const code = codeOf(session, reply);
+      const code = anchoredRange(session, reply);
       const line = code?.model === connection.model ? code.range.endLineNumber : undefined;
       return line !== undefined && inView(line) ? [{ reply, away: Math.abs(line - cursor) }] : [];
     })

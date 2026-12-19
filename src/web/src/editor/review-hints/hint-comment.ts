@@ -1,4 +1,4 @@
-import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { type Accessor, createEffect, on, onCleanup } from "solid-js";
 import {
   type AgentSelection,
   attachAgentSelection,
@@ -38,16 +38,19 @@ export function bindHintComment(
 ) {
   let button!: HTMLButtonElement;
   let comment: ReturnType<typeof hintComment> | undefined;
-  const [positioned, setPositioned] = createSignal(false);
+  let positioned = false;
+  let pending: OpenHint["comment"];
+  const openPending = () => {
+    if (!positioned || !pending) return;
+    comment ??= hintComment(pending, current, button, popover);
+    pending = undefined;
+    comment.open();
+  };
   createEffect(
-    on(
-      () => positioned() && request(),
-      (asked) => {
-        if (!asked) return;
-        comment ??= hintComment(asked, current, button, popover);
-        comment.open();
-      },
-    ),
+    on(request, (asked) => {
+      pending = asked;
+      openPending();
+    }),
   );
   onCleanup(() => comment?.dispose());
   return {
@@ -55,7 +58,8 @@ export function bindHintComment(
       button = element;
     },
     afterRender: (position: monaco.editor.ContentWidgetPositionPreference | null) => {
-      if (position !== null) setPositioned(true);
+      positioned = position !== null;
+      openPending();
     },
   };
 }

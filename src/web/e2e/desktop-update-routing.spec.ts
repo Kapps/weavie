@@ -1,23 +1,16 @@
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
-import type { DesktopUpdateStatus } from "../src/chrome/desktop-update-store";
 import { CommandIds } from "../src/commands/types";
+import {
+  DESKTOP_BUILD,
+  desktopUpdateCommands,
+  readyDesktopUpdate,
+} from "./harness/desktop-updates";
 import { test } from "./harness/network-fixtures";
 import { MockHost, mockCommand, mockSession } from "./mock-host";
 
 const distDir = fileURLToPath(new URL("../dist", import.meta.url));
-const desktopCheck = {
-  ...mockCommand({
-    id: CommandIds.checkDesktopUpdate,
-    title: "Check for Desktop Updates",
-    runsIn: "web",
-    owner: "client",
-    scope: "host",
-    executionLane: CommandIds.checkDesktopUpdate,
-    keys: [],
-  }),
-  showInPalette: true,
-};
+const { check: desktopCheck, download: desktopDownload } = desktopUpdateCommands;
 const runnerRestart = {
   ...mockCommand({
     id: CommandIds.restartForUpdate,
@@ -30,30 +23,6 @@ const runnerRestart = {
   }),
   showInPalette: true,
 };
-const desktopDownload = {
-  ...desktopCheck,
-  id: CommandIds.downloadDesktopUpdate,
-  title: "Download Desktop Update",
-};
-const ready: DesktopUpdateStatus = {
-  installedBuild: 104,
-  installedVersion: "1.2.3",
-  mode: "Ask",
-  channel: "Stable",
-  phase: "Available",
-  eligibleBuild: 106,
-  newestBuild: 106,
-  workerCeiling: null,
-  isChecking: false,
-  detail: null,
-  downloadingBuild: null,
-  readyToInstall: { id: "a183f50a-1d28-4f03-9758-86d60d705d3b", channel: "Stable", build: 106 },
-  downloadError: null,
-  manualReleaseUrl: null,
-  installOnQuit: "None",
-  ignoreServerVersions: false,
-};
-
 function paletteRow(page: Page, title: string) {
   return page.locator(".tb-omnibar-row").filter({ hasText: title });
 }
@@ -70,7 +39,7 @@ test("desktop and runner update commands keep their owners with a remote tab sel
   const session = mockSession("atlas-slot", "atlas", "acp");
   const home = await MockHost.start({
     distDir,
-    buildNumber: "1.2.3.104",
+    buildNumber: DESKTOP_BUILD,
     sessions: [mockSession("local-slot", "local", "acp")],
     commandCatalog: { commands: [desktopCheck, desktopDownload], keybindings: [] },
   });
@@ -96,9 +65,11 @@ test("desktop and runner update commands keep their owners with a remote tab sel
         recents: [],
         buildNumber: "1.2.3.104",
       };
-    }, ready);
+    }, readyDesktopUpdate);
     for (const verb of ["status", "check", "download"]) {
-      home.onHost("request", "desktopUpdates", verb, (message) => home.respond(message, ready));
+      home.onHost("request", "desktopUpdates", verb, (message) =>
+        home.respond(message, readyDesktopUpdate),
+      );
     }
     atlas.onSession(session.address, "request", "commands", "invoke", (message) =>
       atlas.respond(message, { ok: true }),

@@ -4,6 +4,8 @@ import type { FileIndex } from "../files/file-index";
 import type { FileAnchor } from "../files/reveal";
 import type { SymbolActions } from "../symbols/symbol-match";
 import { onCaptionContextMenu, onCaptionMouseDown } from "./caption-press";
+import { DesktopUpdateControl } from "./DesktopUpdateControl";
+import { desktopUpdateStatus } from "./desktop-update-store";
 import { Menu } from "./Menu";
 import { Omnibar } from "./Omnibar";
 import { WeavieIcon } from "./WeavieIcon";
@@ -60,10 +62,17 @@ export function TitleBar(props: {
       </div>
 
       <div class="tb-controls" data-caption>
-        <Show when={build()}>
-          <span class="tb-build" title={`Weavie ${build()}`} data-caption>
-            {build()}
-          </span>
+        <Show
+          when={desktopUpdateStatus()}
+          fallback={
+            <Show when={build()}>
+              <span class="tb-build" title={`Weavie ${build()}`} data-caption>
+                {build()}
+              </span>
+            </Show>
+          }
+        >
+          <DesktopUpdateControl showBuild />
         </Show>
         <WindowControls actions={props.chrome.controls.end} maximized={props.maximized} />
       </div>

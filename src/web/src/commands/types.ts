@@ -308,6 +308,7 @@ export const CommandIds = {
   restartForUpdate: "weavie.update.restartNow",
   checkDesktopUpdate: "weavie.desktopUpdate.check",
   downloadDesktopUpdate: "weavie.desktopUpdate.download",
+  openDesktopReleasePage: "weavie.desktopUpdate.openRelease",
   restartDesktopForUpdate: "weavie.desktopUpdate.restart",
   desktopUpdateOnNextQuit: "weavie.desktopUpdate.nextQuit",
   alwaysInstallDesktopUpdates: "weavie.desktopUpdate.always",
@@ -326,6 +327,7 @@ export const windowZoomCommands: ReadonlySet<string> = new Set([
 const desktopUpdateCommands = new Set<string>([
   CommandIds.checkDesktopUpdate,
   CommandIds.downloadDesktopUpdate,
+  CommandIds.openDesktopReleasePage,
   CommandIds.restartDesktopForUpdate,
   CommandIds.desktopUpdateOnNextQuit,
   CommandIds.alwaysInstallDesktopUpdates,

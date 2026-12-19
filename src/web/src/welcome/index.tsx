@@ -2,12 +2,15 @@ import { Show } from "solid-js";
 import { render } from "solid-js/web";
 import { log } from "../bridge";
 import "../fonts";
-import { registerDesktopUpdateCommands } from "../chrome/desktop-update-store";
+import { DesktopUpdateControl } from "../chrome/DesktopUpdateControl";
+import { desktopUpdateStatus, registerDesktopUpdateCommands } from "../chrome/desktop-update-store";
+import { closeFloatingPanel } from "../chrome/floating-panels";
 import { windowChrome } from "../chrome/window-state";
 import { registerWindowZoomCommands } from "../chrome/window-zoom";
 import { setContext } from "../commands/context";
 import { installPageKeybindings, isWindowZoomCommand } from "../commands/keybindings";
-import { isDesktopUpdateCommand } from "../commands/types";
+import { registerCommand } from "../commands/registry";
+import { CommandIds, isDesktopUpdateCommand } from "../commands/types";
 import { setNotifySink } from "../notify/notify";
 import { createToasts, Toasts } from "../notify/Toasts";
 import "../notify/notify.css";
@@ -41,13 +44,26 @@ setNotifySink(messages.addToast, messages.dismissKeyed);
 setContext("nativeShell", true);
 registerWindowZoomCommands();
 registerDesktopUpdateCommands();
-installPageKeybindings((id) => isWindowZoomCommand(id) || isDesktopUpdateCommand(id));
+registerCommand(CommandIds.closeFloatingPanel, closeFloatingPanel);
+installPageKeybindings(
+  (id) =>
+    isWindowZoomCommand(id) || isDesktopUpdateCommand(id) || id === CommandIds.closeFloatingPanel,
+);
 applyChromeTheme();
 render(
   () => (
     <>
       <div class="welcome-window">
-        <Show when={windowChrome()?.caption === "press" && windowChrome()}>
+        <Show
+          when={windowChrome()?.caption === "press" && windowChrome()}
+          fallback={
+            <Show when={desktopUpdateStatus()}>
+              <div class="welcome-desktop-update">
+                <DesktopUpdateControl />
+              </div>
+            </Show>
+          }
+        >
           {(chrome) => <WelcomeBar chrome={chrome()} />}
         </Show>
         <Welcome />

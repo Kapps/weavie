@@ -106,6 +106,9 @@ public sealed class DesktopUpdateCoordinatorTests {
 			var reply = await RequestAsync(bridge, foreign, "desktopUpdates", request, new { });
 			Assert.Contains("Only the local desktop", reply.Error, StringComparison.Ordinal);
 		}
+		var restart = await RequestAsync(bridge, foreign, "desktopUpdates", "requestRestart",
+			new { id = Guid.NewGuid(), channel = "Stable", build = 106 });
+		Assert.Contains("Only the local desktop", restart.Error, StringComparison.Ordinal);
 		var settings = await RequestAsync(bridge, foreign, "settings", "set", new { key = DesktopUpdateSettings.Channel, value = "Latest" });
 		Assert.Contains("Only the local desktop", settings.Error, StringComparison.Ordinal);
 		Assert.Equal(DesktopUpdateChannel.Stable, services.DesktopUpdates!.Preferences.Channel);

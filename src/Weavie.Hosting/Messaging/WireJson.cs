@@ -229,6 +229,7 @@ internal sealed record EmptyPayload {
 [JsonSerializable(typeof(DesktopUpdateSnapshot))]
 [JsonSerializable(typeof(DesktopUpdateDownloadRequest))]
 [JsonSerializable(typeof(DesktopUpdateOnQuitRequest))]
+[JsonSerializable(typeof(DesktopInstallOffer))]
 [JsonSerializable(typeof(IReadOnlyList<AcpRegistryAgent>))]
 [JsonSerializable(typeof(IReadOnlyList<ThemeChoice>))]
 [JsonSerializable(typeof(IReadOnlyList<ThemePreview>))]

@@ -1,5 +1,5 @@
+using System.Diagnostics;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Weavie.Hosting.Messaging;
 
 namespace Weavie.Hosting.Desktop;
@@ -52,6 +52,18 @@ internal sealed class DesktopUpdateFeature : IDisposable {
 					RequireLocal(page);
 					_updates.InstallOnNextQuit(request.Channel);
 					return Task.FromResult(_updates.Snapshot());
+				}),
+			_feature.HandleOwned("requestRestart", MessageActivity.ActionFailed("Requesting a desktop restart"),
+				WireJson.Default.DesktopInstallOffer, (offer, page, _) => {
+					RequireLocal(page);
+					_updates.RequestRestart(offer);
+					return Task.CompletedTask;
+				}),
+			_feature.HandleOwned("openRelease", MessageActivity.ActionFailed("Opening Weavie releases"),
+				WireJson.Default.EmptyPayload, (_, page, _) => {
+					RequireLocal(page);
+					using var browser = Process.Start(new ProcessStartInfo(DesktopUpdateStatus.ReleasePage) { UseShellExecute = true });
+					return Task.CompletedTask;
 				}),
 		];
 		_updates.StatusChanged += Publish;

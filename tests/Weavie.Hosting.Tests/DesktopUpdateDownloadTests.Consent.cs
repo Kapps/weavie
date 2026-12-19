@@ -125,6 +125,13 @@ public sealed partial class DesktopUpdateDownloadTests {
 		Assert.Throws<InvalidOperationException>(() => app.Updater.InstallOnNextQuit(offer.Channel));
 		Assert.Null(app.Updater.PreviewQuitUpdate());
 		Assert.Throws<InvalidOperationException>(() => app.Updater.CommitRestart(offer with { Id = Guid.NewGuid() }));
+		List<DesktopInstallOffer> requests = [];
+		app.Updater.RestartRequested += requests.Add;
+		Assert.Throws<InvalidOperationException>(() => app.Updater.RequestRestart(offer with { Build = 108 }));
+		Assert.Empty(requests);
+		app.Updater.RequestRestart(offer);
+		Assert.Equal(offer, Assert.Single(requests));
+		Assert.Equal(DesktopUpdateMode.Off, app.Updater.Preferences.Mode);
 
 		var explicitDecision = app.Updater.CommitRestart(offer);
 		Assert.True(explicitDecision.Relaunch);
@@ -183,6 +190,7 @@ public sealed partial class DesktopUpdateDownloadTests {
 		var second = await CompleteNextDownloadAsync(app);
 
 		Assert.Throws<InvalidOperationException>(() => app.Updater.CommitRestart(first));
+		Assert.Throws<InvalidOperationException>(() => app.Updater.RequestRestart(first));
 		var decision = app.Updater.CommitRestart(second);
 		Assert.True(decision.Relaunch);
 		Assert.Equal(108, decision.Archive.Release.Identity.Build);

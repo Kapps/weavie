@@ -36,7 +36,7 @@ declare global {
   }
 }
 
-interface DesktopUpdateReview {
+export interface DesktopUpdateReview {
   action: "restart" | "nextQuit" | "always";
   offer: DesktopInstallOffer;
 }
@@ -93,12 +93,36 @@ export function scheduleDesktopUpdate(channel: DesktopUpdateChannel): Promise<De
   >("nextQuit", { channel });
 }
 
+export async function confirmDesktopUpdate(review: DesktopUpdateReview): Promise<void> {
+  switch (review.action) {
+    case "restart":
+      await homeFeature("desktopUpdates").request<unknown, DesktopInstallOffer>(
+        "requestRestart",
+        review.offer,
+      );
+      break;
+    case "nextQuit":
+      await scheduleDesktopUpdate(review.offer.channel);
+      break;
+    case "always":
+      await homeFeature("settings").request<unknown, { key: string; value: string }>("set", {
+        key: "updates.mode",
+        value: "Always",
+      });
+      break;
+  }
+}
+
 export function registerDesktopUpdateCommands(): Array<() => void> {
   if (initial === undefined) return [];
   return [
     registerCommand(CommandIds.checkDesktopUpdate, async () =>
       checkResult(await checkDesktopUpdate()),
     ),
+    registerCommand(CommandIds.openDesktopReleasePage, async () => {
+      await homeFeature("desktopUpdates").request("openRelease", {});
+      return { ok: true };
+    }),
     registerCapturedCommand(CommandIds.downloadDesktopUpdate, () => {
       const selected = desktopUpdateStatus();
       return async () => {
@@ -139,6 +163,7 @@ function reviewCommand(id: string, action: DesktopUpdateReview["action"]): () =>
     const selected = desktopUpdateStatus();
     const offer = selected?.readyToInstall;
     return () => {
+      if (desktopUpdateReview() !== null) return { ok: false, cancelled: true };
       if (offer == null || offer.id !== desktopUpdateStatus()?.readyToInstall?.id)
         throw new Error(
           "The ready desktop update changed. Check the current offer before installing.",
@@ -146,7 +171,7 @@ function reviewCommand(id: string, action: DesktopUpdateReview["action"]): () =>
       if (action !== "restart" && desktopUpdateStatus()?.mode !== "Ask")
         throw new Error("Installation choices on quit are available in Ask mode.");
       setDesktopUpdateReview({ action, offer });
-      return { ok: true, message: "Review the update on this desktop to continue." };
+      return { ok: true };
     };
   });
 }

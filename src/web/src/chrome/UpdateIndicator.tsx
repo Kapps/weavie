@@ -1,9 +1,11 @@
 import { Minus } from "lucide-solid";
 import { createEffect, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
 import { Portal } from "solid-js/web";
+import { backendName, LOCAL_BACKEND_ID } from "../bridge";
 import { keyHint } from "../commands/key-hint";
 import { runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
+import { desktopUpdateStatus } from "./desktop-update-store";
 import { dismissOnOutsideInteraction } from "./popover-dismiss";
 import { type UpdateHold, updateStateOf } from "./update-store";
 
@@ -24,6 +26,12 @@ export const holdText = (hold: UpdateHold): string =>
  */
 export function UpdateIndicator(props: { backendId: string }): JSX.Element {
   const state = () => updateStateOf(props.backendId);
+  const target = () =>
+    desktopUpdateStatus() !== null && props.backendId !== LOCAL_BACKEND_ID
+      ? backendName(props.backendId)
+      : null;
+  const label = () => (target() === null ? "Update ready" : `${target()} update ready`);
+  const restartLabel = () => (target() === null ? "Restart Now" : `Restart ${target()} Now`);
   const [open, setOpen] = createSignal(false);
   // The chip's bottom-right in viewport coords, captured on open; the card anchors its own bottom-right there.
   const [anchor, setAnchor] = createSignal<{ right: number; bottom: number } | null>(null);
@@ -54,15 +62,15 @@ export function UpdateIndicator(props: { backendId: string }): JSX.Element {
         classList={{ "update-chip-open": open() }}
         title={
           state().manual
-            ? "Update ready — applies when you restart. Click for details."
-            : "Update ready — applies when your workspace is quiet. Click for details."
+            ? `${label()} — applies when you restart. Click for details.`
+            : `${label()} — applies when your workspace is quiet. Click for details.`
         }
         onClick={toggle}
       >
         <span class="update-chip-glyph" aria-hidden="true">
           ⟳
         </span>
-        Update ready
+        {label()}
       </button>
       <Show when={open() && anchor()} keyed>
         {(pos) => (
@@ -75,7 +83,7 @@ export function UpdateIndicator(props: { backendId: string }): JSX.Element {
               }}
             >
               <div class="update-card-head">
-                <span class="update-card-title">Update ready</span>
+                <span class="update-card-title">{label()}</span>
                 <button
                   type="button"
                   class="update-card-collapse ui-icon-button"
@@ -101,7 +109,8 @@ export function UpdateIndicator(props: { backendId: string }): JSX.Element {
                 title={`Restart now to apply the update${keyHint(CommandIds.restartForUpdate)}`}
                 onClick={() => void runCommandWithFeedback(CommandIds.restartForUpdate)}
               >
-                Restart Now{keyHint(CommandIds.restartForUpdate)}
+                {restartLabel()}
+                {keyHint(CommandIds.restartForUpdate)}
               </button>
             </output>
           </Portal>

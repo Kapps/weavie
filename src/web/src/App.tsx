@@ -293,7 +293,12 @@ export default function App(): JSX.Element {
   });
   onCleanup(() => deferredFocus.dispose());
   let editorContainer!: HTMLDivElement;
-  const compact = useCompactMode();
+  const compactViewport = useCompactMode();
+  // The compact browser shell removes the title bar that owns native window controls.
+  const compact = (): boolean => {
+    const caption = windowChrome()?.caption;
+    return compactViewport() && (caption === undefined || caption === "none");
+  };
   createInitialFileSearch(compact, selectedSession);
   const mobileVisualViewportStyle = createMobileVisualViewportStyle(compact);
   const mobileHistory = createMobileHistory(compact);

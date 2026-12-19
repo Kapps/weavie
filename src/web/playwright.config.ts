@@ -64,6 +64,7 @@ export default defineConfig({
         "agent-side-conversation.spec.ts",
         "bridge.spec.ts",
         "desktop-update-routing.spec.ts",
+        "desktop-update-controls.spec.ts",
         "headless-host.spec.ts",
         "host-startup.spec.ts",
         "native-bridge.spec.ts",

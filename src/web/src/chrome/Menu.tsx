@@ -2,6 +2,7 @@ import { createEffect, createSignal, For, type JSX, on, onCleanup, Show, untrack
 import { type ContextOverrides, onContextChanged, paneFocusContext } from "../commands/context";
 import { captureCommandRunner, onCommandsChanged } from "../commands/registry";
 import { nextIndex } from "../list-navigation";
+import { useMediaQuery } from "../mobile/useCompactMode";
 import { APPLICATION_MENUS, type ApplicationMenuDefinition } from "./application-menu";
 import { buildApplicationMenuEntries } from "./application-menu-model";
 import { ContextMenu, type ContextMenuState } from "./ContextMenu";
@@ -11,11 +12,21 @@ interface OpenApplicationMenu extends ContextMenuState {
   id: string;
 }
 
+const COMPACT_MENUS: ApplicationMenuDefinition[] = [
+  {
+    id: "application",
+    label: "Menu",
+    entries: APPLICATION_MENUS.map(({ label, entries }) => ({ kind: "submenu", label, entries })),
+  },
+];
+
 /**
  * The Windows/Linux/web application menu. macOS consumes the same resolved model through its AppKit bridge.
  */
 export function Menu(): JSX.Element {
   const platform = window.__WEAVIE_SHELL__?.platform ?? "web";
+  const narrow = useMediaQuery("(max-width: 600px)");
+  const menus = () => (narrow() ? COMPACT_MENUS : APPLICATION_MENUS);
   const [openMenu, setOpenMenu] = createSignal<OpenApplicationMenu | null>(null);
   const [menuContext, setMenuContext] = createSignal<ContextOverrides>(
     paneFocusContext(document.activeElement),
@@ -28,6 +39,7 @@ export function Menu(): JSX.Element {
     hoverOpenedMenu = null;
     setOpenMenu(null);
   };
+  createEffect(on(narrow, close, { defer: true }));
   const open = (menu: ApplicationMenuDefinition, button: HTMLButtonElement): void => {
     hoverOpenedMenu = null;
     setMenuContext(lastWorkspaceContext);
@@ -57,11 +69,11 @@ export function Menu(): JSX.Element {
     }
   };
   const switchMenu = (step: 1 | -1): void => {
-    const current = APPLICATION_MENUS.findIndex((menu) => menu.id === openMenu()?.id);
+    const current = menus().findIndex((menu) => menu.id === openMenu()?.id);
     if (current < 0) {
       return;
     }
-    const menu = APPLICATION_MENUS[nextIndex(current, step, APPLICATION_MENUS.length, "wrap")];
+    const menu = menus()[nextIndex(current, step, menus().length, "wrap")];
     const button = menu === undefined ? undefined : menuButtons.get(menu.id);
     if (menu !== undefined && button !== undefined) {
       open(menu, button);
@@ -75,7 +87,7 @@ export function Menu(): JSX.Element {
     }
   };
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (openMenu() === null) {
+    if (openMenu() === null || narrow()) {
       return;
     }
     if (event.defaultPrevented) return;
@@ -91,7 +103,7 @@ export function Menu(): JSX.Element {
   window.addEventListener("keydown", onKeyDown);
   const rebuildOpenMenu = (): void => {
     const current = untrack(openMenu);
-    const menu = APPLICATION_MENUS.find((candidate) => candidate.id === current?.id);
+    const menu = menus().find((candidate) => candidate.id === current?.id);
     if (current !== null && menu !== undefined) {
       setOpenMenu({
         ...current,
@@ -116,7 +128,7 @@ export function Menu(): JSX.Element {
 
   return (
     <div class="tb-menu" role="menubar" aria-label="Application menu">
-      <For each={APPLICATION_MENUS}>
+      <For each={menus()}>
         {(menu, index) => (
           <button
             type="button"
@@ -143,13 +155,13 @@ export function Menu(): JSX.Element {
                 event.preventDefault();
                 open(menu, event.currentTarget);
               } else if (
+                !narrow() &&
                 openMenu() === null &&
                 (event.key === "ArrowLeft" || event.key === "ArrowRight")
               ) {
                 event.preventDefault();
                 const step = event.key === "ArrowLeft" ? -1 : 1;
-                const next =
-                  APPLICATION_MENUS[nextIndex(index(), step, APPLICATION_MENUS.length, "wrap")];
+                const next = menus()[nextIndex(index(), step, menus().length, "wrap")];
                 if (next !== undefined) {
                   menuButtons.get(next.id)?.focus();
                 }

@@ -56,7 +56,8 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 	/// none resolves), the menu, and the app-level global hotkeys, then activates the app.
 	/// </summary>
 	public override void DidFinishLaunching(NSNotification notification) {
-		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir));
+		string resources = NSBundle.MainBundle.ResourcePath ?? throw new InvalidOperationException("No bundle resource path.");
+		_services = HostServices.CreateDesktop(new FileCredentialStore(WeaviePaths.CredentialsDir), resources);
 		// Surfaces in File ▸ Open Recent + the omnibar shell config, and drives reopen-last + the welcome screen.
 		_recents = new RecentWorkspaces(new LocalFileSystem(), path: null);
 

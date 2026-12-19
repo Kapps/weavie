@@ -17,6 +17,7 @@ using Weavie.Core.Shell;
 using Weavie.Core.Terminal;
 using Weavie.Core.Theming;
 using Weavie.Hosting.Agents.Claude;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Inference;
 using Weavie.Hosting.Messaging;
 using Weavie.Hosting.Web;
@@ -350,7 +351,7 @@ internal sealed class TestHost : IAsyncDisposable {
 
 		var http = new RecordingHttpHandler();
 		string credentialsDir = temp.Combine("credentials");
-		var services = IsolatedServices(temp.Path, http, credentialsDir, pullRequests, inferenceFor, acpAgents);
+		var services = IsolatedServices(IsolatedSettings(temp.Path, package: null), http, credentialsDir, pullRequests, inferenceFor, acpAgents);
 		var bridge = new FakeHostBridge();
 		var platform = new TestPlatform(bridge, dispatcher) { Notifications = notifications };
 		configurePlatform(platform);
@@ -661,27 +662,34 @@ internal sealed class TestHost : IAsyncDisposable {
 	}
 
 	/// <summary>App-global stores isolated under <paramref name="tempRoot"/>, with first-run setup already finished.</summary>
-	internal static HostServices IsolatedServices(string tempRoot) => IsolatedServices(
-		tempRoot,
+	internal static HostServices IsolatedServices(string tempRoot) => IsolatedServices(tempRoot, package: null);
+
+	internal static HostServices IsolatedServices(string tempRoot, DesktopPackageIdentity? package) => IsolatedServices(
+		IsolatedSettings(tempRoot, package),
 		new RecordingHttpHandler(),
 		Path.Combine(tempRoot, "sources"),
 		NoPullRequests(),
 		static settings => InferenceComposition.CreateDisabled(settings),
 		EmptyAcpAgentCatalog.Instance);
 
-	private static HostServices IsolatedServices(
-		string tempRoot,
-		RecordingHttpHandler http,
-		string credentialsDir,
-		IPullRequestProvider pullRequests,
-		Func<SettingsStore, IInferenceService> inferenceFor,
-		IAcpAgentCatalog acpAgents) {
+	private static (SettingsStore Settings, DesktopUpdateCoordinator? DesktopUpdates) IsolatedSettings(string tempRoot, DesktopPackageIdentity? package) {
 		string settingsFile = Path.Combine(tempRoot, "settings.toml");
 		// Setup is finished, and claude.path names a real file so Claude counts as installed on any machine.
 		File.WriteAllText(
 			settingsFile,
 			$"[claude]\npath = '{Environment.ProcessPath}'\n\n[gettingStarted]\ncompleted = true\n");
-		var settings = CoreSettings.CreateStore(settingsFile, enableWatcher: false);
+		return HostServices.CreateProcessSettings(package, settingsFile, enableWatcher: false);
+	}
+
+	private static HostServices IsolatedServices(
+		(SettingsStore Settings, DesktopUpdateCoordinator? DesktopUpdates) processSettings,
+		RecordingHttpHandler http,
+		string credentialsDir,
+		IPullRequestProvider pullRequests,
+		Func<SettingsStore, IInferenceService> inferenceFor,
+		IAcpAgentCatalog acpAgents) {
+		var (settings, desktopUpdates) = processSettings;
+		string tempRoot = Path.GetDirectoryName(settings.FilePath)!;
 		var registry = CoreCommands.CreateRegistry();
 		var keybindings = new KeybindingStore(registry, Path.Combine(tempRoot, "keybindings.json"), enableWatcher: false);
 		var themeOverrides = new ThemeOverridesStore(new LocalFileSystem(), Path.Combine(tempRoot, "theme-overrides.json"));
@@ -700,6 +708,7 @@ internal sealed class TestHost : IAsyncDisposable {
 		var workflowRoles = new Weavie.Core.Workflows.WorkflowRoleStore(new LocalFileSystem(), Path.Combine(tempRoot, "workflow-roles.json"));
 		return new HostServices {
 			Settings = settings,
+			DesktopUpdates = desktopUpdates,
 			Device = DeviceIdentity.LoadOrCreate(Path.Combine(tempRoot, "device.json")),
 			CommandRegistry = registry,
 			SuggestionRegistry = Weavie.Core.Suggestions.CoreSuggestions.CreateRegistry(),
@@ -772,7 +781,7 @@ internal sealed class TestPlatform : IHostPlatform {
 	public IUiDispatcher Dispatcher { get; }
 	public IPtyLauncher PtyLauncher => NoopLauncher;
 	public string ChromePlatform => "web";
-	public HostTransport Transport => HostTransport.Local;
+	public HostTransport Transport { get; init; } = HostTransport.Local;
 	public IReadOnlyList<string> Recents { get; private set; } = [];
 	public event Action? RecentsChanged;
 	public IShellWindow Window { get; set; } = new FixedShellWindow(WindowChrome.Browser);

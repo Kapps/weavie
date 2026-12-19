@@ -53,7 +53,11 @@ public static class CoreSettings {
 
 	/// <summary>Creates a store backed by the core registry over <paramref name="filePath"/> (default <c>~/.weavie/settings.toml</c>).</summary>
 	public static SettingsStore CreateStore(string? filePath, bool enableWatcher) =>
-		new(CreateRegistry(), filePath, enableWatcher, root => WeaviePaths.WorkspaceSettingsFile(WorkspaceId.ForPath(root)));
+		CreateStore(CreateRegistry(), filePath, enableWatcher);
+
+	/// <summary>Creates a store with a host's composed registry and the standard repo settings locations.</summary>
+	public static SettingsStore CreateStore(SettingsRegistry registry, string? filePath, bool enableWatcher) =>
+		new(registry, filePath, enableWatcher, root => WeaviePaths.WorkspaceSettingsFile(WorkspaceId.ForPath(root)));
 
 	/// <summary>Registers the built-in settings (workspace, shell, claude path, worktree commands, fonts, editor, theme, diagnostics) into <paramref name="registry"/>.</summary>
 	public static void Register(SettingsRegistry registry) {

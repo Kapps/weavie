@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Messaging;
 
 namespace Weavie.Hosting;
@@ -13,7 +14,9 @@ public sealed partial class HostCore {
 		var device = _messages.Host.Feature("device");
 		device.Handle(
 			"settings", MessageActivity.ActionFailed("Reaching device settings"), WireJson.Default.SettingsRequest, WireJson.Default.ToolReply,
-			(request, ct) => _homeDevice.SettingsAsync(request, ct));
+			(request, ct) => request.Operation is "set" or "clear" && DesktopUpdateSettings.Includes(request.Key)
+				? Task.FromResult(new ToolReply("Change desktop update settings from the local desktop.", IsError: true))
+				: _homeDevice.SettingsAsync(request, ct));
 		device.Handle(
 			"themes", MessageActivity.ActionFailed("Reaching device themes"), WireJson.Default.ThemeRequest, WireJson.Default.ToolReply,
 			(request, ct) => _homeDevice.ThemesAsync(request, ct));

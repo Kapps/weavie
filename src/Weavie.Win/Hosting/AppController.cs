@@ -26,7 +26,7 @@ internal sealed class AppController : ApplicationContext {
 
 	public AppController() {
 		// App-global Core stores shared by every window (and the welcome window); installs the console tee first.
-		Services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir));
+		Services = HostServices.CreateDesktop(new FileCredentialStore(WeaviePaths.CredentialsDir), AppContext.BaseDirectory);
 		Notifications = new WindowsNotificationService();
 
 		// Recent workspaces (~/.weavie/recents.json) drive reopen-last-on-launch and the Open Recent menu;

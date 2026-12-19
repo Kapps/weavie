@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Weavie.AcpDistribution;
 using Weavie.Core;
 using Weavie.Core.Agents;
@@ -20,6 +21,7 @@ using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
 using Weavie.Hosting.Agents;
 using Weavie.Hosting.Agents.Claude;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Inference;
 using Weavie.Scripts;
 
@@ -33,6 +35,7 @@ namespace Weavie.Hosting;
 public sealed record HostServices : IDisposable {
 	/// <summary>User settings (<c>~/.weavie/settings.toml</c>) — the change hub the host reacts to.</summary>
 	public required SettingsStore Settings { get; init; }
+	internal DesktopUpdateCoordinator? DesktopUpdates { get; init; }
 
 	/// <summary>The command catalog (built-in commands, including the session commands).</summary>
 	public required CommandRegistry CommandRegistry { get; init; }
@@ -140,11 +143,26 @@ public sealed record HostServices : IDisposable {
 	/// Builds the standard app-global store set — settings + keybindings watched live, console logging wired —
 	/// that every host shares across its windows and its welcome screen, holding secrets in <paramref name="credentials"/>.
 	/// </summary>
-	public static HostServices CreateDefault(ICredentialStore credentials) {
+	public static HostServices CreateDefault(ICredentialStore credentials) => Create(credentials, package: null);
+
+	internal static HostServices CreateDesktop(ICredentialStore credentials, string resourcesDirectory) =>
+		Create(credentials, DesktopPackageIdentity.Load(resourcesDirectory, HostCore.BuildNumber, RuntimeInformation.RuntimeIdentifier));
+
+	internal static (SettingsStore Settings, DesktopUpdateCoordinator? DesktopUpdates) CreateProcessSettings(
+		DesktopPackageIdentity? package, string? filePath, bool enableWatcher) {
+		var registry = CoreSettings.CreateRegistry();
+		if (package is not null) {
+			DesktopUpdateSettings.Register(registry, package);
+		}
+		var settings = CoreSettings.CreateStore(registry, filePath, enableWatcher);
+		return (settings, package is null ? null : new DesktopUpdateCoordinator(package, settings));
+	}
+
+	private static HostServices Create(ICredentialStore credentials, DesktopPackageIdentity? package) {
 		ArgumentNullException.ThrowIfNull(credentials);
 		// Install the console tee first so every store's construction log below lands in the in-app log viewer too.
 		var logBuffer = LogBuffer.InstallConsoleCapture(WeaviePaths.HostLogFile);
-		var settings = CoreSettings.CreateStore(filePath: null, enableWatcher: true);
+		var (settings, desktopUpdates) = CreateProcessSettings(package, filePath: null, enableWatcher: true);
 		settings.Log += Log;
 		var registry = CoreCommands.CreateRegistry();
 		var suggestions = CoreSuggestions.CreateRegistry();
@@ -174,6 +192,7 @@ public sealed record HostServices : IDisposable {
 		var connected = ConnectedServicesComposition.Create(new HttpClient(), credentials, settings, inference);
 		return new HostServices {
 			Settings = settings,
+			DesktopUpdates = desktopUpdates,
 			Device = DeviceIdentity.LoadOrCreate(WeaviePaths.DeviceFile),
 			CommandRegistry = registry,
 			SuggestionRegistry = suggestions,
@@ -211,6 +230,7 @@ public sealed record HostServices : IDisposable {
 		Connectors.DisposeAsync().AsTask().GetAwaiter().GetResult();
 		AgentModels.Dispose();
 		Keybindings.Dispose();
+		DesktopUpdates?.Dispose();
 		Settings.Dispose();
 	}
 

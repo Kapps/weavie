@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Weavie.Core.FileSystem;
 using Weavie.Hosting.Desktop;
 
 try {
@@ -32,6 +33,9 @@ try {
 	var download = new DesktopDownloadedArchive(release, archive);
 	using var prepared = await new DesktopReplacementPreparer().PrepareAsync(executable, running, download, CancellationToken.None);
 	await using var handoff = await DesktopInstallHandoff.StartAsync(prepared, start => {
+		if (PhysicalPath.IsSameOrDescendant(start.WorkingDirectory, installed)) {
+			throw new IOException("The helper must start outside the installation's working directory.");
+		}
 		string staging = Path.GetDirectoryName(start.FileName)!;
 		foreach (string file in Directory.EnumerateFiles(installed)) {
 			if (Path.GetExtension(file) is ".json" or ".dll") {

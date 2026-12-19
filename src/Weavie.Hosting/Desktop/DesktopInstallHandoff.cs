@@ -36,7 +36,11 @@ internal sealed class DesktopInstallHandoff : IAsyncDisposable {
 		var pipe = new NamedPipeServerStream(endpoint, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PrivatePipe);
 		Process? child = null;
 		try {
-			var start = new ProcessStartInfo(helper) { UseShellExecute = false, CreateNoWindow = true };
+			var start = new ProcessStartInfo(helper) {
+				UseShellExecute = false,
+				CreateNoWindow = true,
+				WorkingDirectory = OperatingSystem.IsWindows() ? Environment.SystemDirectory : prepared.StagingRoot,
+			};
 			start.ArgumentList.Add(name);
 			child = launch(start);
 			using var waiting = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -127,12 +131,20 @@ internal sealed class DesktopInstallHandoff : IAsyncDisposable {
 		}
 
 		await DesktopHandoffPeer.WaitForExitAsync(parent, linuxStart, ct).ConfigureAwait(false);
-		var lease = DesktopInstallLock.EnterReplacement(prepared);
+		DesktopInstallLock? lease = null;
 		try {
+			lease = DesktopInstallLock.EnterReplacement(prepared);
 			await prepared.RevalidateAsync(ct).ConfigureAwait(false);
 			return new DesktopAuthorizedInstall(prepared, lease, consent.Relaunch);
-		} catch {
-			lease.Dispose();
+		} catch (Exception failure) {
+			using (lease) {
+				var state = failure is DesktopInstallationBusyException ? DesktopInstallState.Deferred : DesktopInstallState.Failed;
+				try {
+					new DesktopInstallJournal(prepared).Record(state, DesktopBackupLocation.None, failure.Message, first: true);
+				} catch (Exception recordFailure) when (recordFailure is IOException or UnauthorizedAccessException) {
+					throw new AggregateException("The desktop update stopped and its outcome could not be recorded.", failure, recordFailure);
+				}
+			}
 			throw;
 		}
 	}

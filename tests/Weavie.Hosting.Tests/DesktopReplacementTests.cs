@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Weavie.Hosting.Tests;
 
-public sealed class DesktopReplacementTests {
+public sealed partial class DesktopReplacementTests {
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]

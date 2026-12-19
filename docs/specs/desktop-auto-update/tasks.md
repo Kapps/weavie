@@ -59,7 +59,8 @@ The platform tests run on their native hosts. Record which results need CI or a 
 
 - [x] 20. Build the transient helper handoff and install lock (§§6–7). Test parent exit before consent, concurrent processes, independent installations, altered inputs and refusal to act on an arbitrary destination.
   - Passed 157 desktop-focused Hosting tests. The published Linux Native AOT helper passed clean quit, exit before consent, staged-file mutation and arbitrary destination refusal checks. The launcher in the clean quit check reaped the desktop only after the helper finished.
-- [ ] 21. Implement same-filesystem replacement, backup and outcome recording (§7). Inject failure at each move, verify restoration and test preservation of the backup when recovery itself fails.
+- [x] 21. Implement same-filesystem replacement, backup and outcome recording (§7). Inject failure at each move, verify restoration and test preservation of the backup when recovery itself fails.
+  - Passed 166 desktop-focused Hosting tests, including failure at each move, interrupted replacement and a blocked restore. The published Linux Native AOT helper exchanged complete trees, kept the previous build, recorded deferral and validation failure, and refused to act without consent or on an arbitrary destination.
 - [ ] 22. Connect the Windows helper to actual process exit (§§6–7). Prove the helper survives, ordinary children die, locked files leave a usable app and the original shortcut starts the updated executable.
 - [ ] 23. Connect Linux shutdown and replacement (§§6–7). Run the extracted tarball, update it, and launch through its desktop entry. Check executable bits, helper paths and a read-only location.
 - [ ] 24. Connect Mac termination and bundle replacement (§§4, 6–7). Test deferred disposal, foreign team or bundle, tampered signature, mounted or translocated copy and validation of the final signed archive on macOS.

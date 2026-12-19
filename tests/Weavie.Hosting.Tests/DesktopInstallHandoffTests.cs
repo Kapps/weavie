@@ -17,6 +17,7 @@ public sealed class DesktopInstallHandoffTests {
 		Assert.Equal("ready", await parent.ReadAsync());
 		parent.Process.Kill();
 		Assert.Contains("pipe closed before the handoff", await parent.ReadAsync(), StringComparison.Ordinal);
+		Assert.False(File.Exists(Path.Combine(install.Staging, DesktopInstallJournal.FileName)));
 		install.AssertUntouched();
 	}
 
@@ -52,6 +53,9 @@ public sealed class DesktopInstallHandoffTests {
 			Assert.Equal("committed", await parent.ReadAsync());
 			await parent.SendAsync();
 			Assert.Contains("Another Weavie process still owns", await parent.ReadAsync(), StringComparison.Ordinal);
+			var outcome = DesktopInstallJournal.Read(install.Staging);
+			Assert.Equal(DesktopInstallState.Deferred, outcome.State);
+			Assert.Equal(DesktopBackupLocation.None, outcome.Backup);
 		}
 		using (var independent = other.Start()) {
 			Assert.Equal("ready", await independent.ReadAsync());
@@ -83,6 +87,9 @@ public sealed class DesktopInstallHandoffTests {
 		File.SetLastWriteTimeUtc(asset, stamp);
 		await parent.SendAsync();
 		Assert.Contains("desktop tree changed", await parent.ReadAsync(), StringComparison.Ordinal);
+		var outcome = DesktopInstallJournal.Read(install.Staging);
+		Assert.Equal(DesktopInstallState.Failed, outcome.State);
+		Assert.Equal(DesktopBackupLocation.None, outcome.Backup);
 		Assert.Equal("other", File.ReadAllText(asset));
 		install.AssertUntouched();
 	}
@@ -200,7 +207,12 @@ public sealed class DesktopInstallHandoffTests {
 		private readonly CancellationTokenSource _timeout = new(TimeSpan.FromSeconds(30));
 
 		internal Probe(string executable, string[] args) {
-			var start = new ProcessStartInfo(executable) { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false };
+			var start = new ProcessStartInfo(executable) {
+				WorkingDirectory = Path.GetDirectoryName(executable)!,
+				RedirectStandardInput = true,
+				RedirectStandardOutput = true,
+				UseShellExecute = false,
+			};
 			foreach (string argument in args) start.ArgumentList.Add(argument);
 			Process = Process.Start(start)!;
 		}

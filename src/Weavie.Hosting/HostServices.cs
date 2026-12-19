@@ -155,7 +155,8 @@ public sealed record HostServices : IDisposable {
 			DesktopUpdateSettings.Register(registry, package);
 		}
 		var settings = CoreSettings.CreateStore(registry, filePath, enableWatcher);
-		return (settings, package is null ? null : new DesktopUpdateCoordinator(package, settings));
+		return (settings, package is null ? null : new DesktopUpdateCoordinator(package, settings, TimeProvider.System,
+			new DesktopReleaseDiscovery(WeaviePaths.DesktopUpdateTrustDir)));
 	}
 
 	private static HostServices Create(ICredentialStore credentials, DesktopPackageIdentity? package) {
@@ -190,7 +191,7 @@ public sealed record HostServices : IDisposable {
 		var github = new GitHubReviewProvider(http: null, new GitHubTokenSource());
 		var inference = InferenceComposition.CreateDefault(settings, agentProviders);
 		var connected = ConnectedServicesComposition.Create(new HttpClient(), credentials, settings, inference);
-		return new HostServices {
+		var services = new HostServices {
 			Settings = settings,
 			DesktopUpdates = desktopUpdates,
 			Device = DeviceIdentity.LoadOrCreate(WeaviePaths.DeviceFile),
@@ -223,14 +224,16 @@ public sealed record HostServices : IDisposable {
 			ExitJournalFile = WeaviePaths.ExitJournalFile,
 			ScriptProcess = folder => new ShellScriptProcess(folder, AppContext.BaseDirectory),
 		};
+		desktopUpdates?.Start();
+		return services;
 	}
 
 	/// <summary>Stops the connector helper, model probes and the settings/keybinding watchers; called once the hosts are torn down.</summary>
 	public void Dispose() {
+		DesktopUpdates?.Dispose();
 		Connectors.DisposeAsync().AsTask().GetAwaiter().GetResult();
 		AgentModels.Dispose();
 		Keybindings.Dispose();
-		DesktopUpdates?.Dispose();
 		Settings.Dispose();
 	}
 

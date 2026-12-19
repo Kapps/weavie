@@ -910,7 +910,7 @@ test.describe("ACP composer", () => {
     const pendingScrollHeight = await body.evaluate((element) => element.scrollHeight);
     publishPane(paneMessage({ type: "input-resolved", itemId: "input-draft", status: "resolved" }));
     await expect(body.locator(".agent-input-request")).toHaveCount(0);
-    await expect(request.locator(".agent-entry-status")).toHaveText("resolved");
+    await expect(request.locator("summary")).toHaveText("6 questions · resolved");
     const resolvedHeight = await request.evaluate(
       (element) => element.getBoundingClientRect().height,
     );

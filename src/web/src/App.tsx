@@ -2261,6 +2261,7 @@ export default function App(): JSX.Element {
           classList={{
             offline: activeBackendOffline(),
             fullscreen: desktopFullscreen(),
+            "window-centered": desktopFullscreen() && fullscreenColumn.centerOnWindow(),
           }}
           style={fullscreenColumn.style()}
           on:touchstart={mobileBackSwipe.touchstart}

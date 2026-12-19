@@ -134,7 +134,7 @@ test("fullscreen centering changes live through MCP and stays clear of the pinne
   const setCenter = async (value: "window" | "container") => {
     await workflowTool(surface, "setSetting", { key: "editor.fullscreenCenter", value });
   };
-  const shrink = async (side: "left" | "right") => {
+  const drag = async (side: "left" | "right", dx: number) => {
     const before = await box();
     const handle = await page.locator(`.fullscreen-edge.${side}`).boundingBox();
     if (handle === null) throw new Error("no fullscreen edge");
@@ -149,21 +149,11 @@ test("fullscreen centering changes live through MCP and stays clear of the pinne
     );
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(x + (side === "left" ? 40 : -40), y, { steps: 5 });
+    await page.mouse.move(x + dx, y + 10, { steps: 5 });
     await page.mouse.up();
-    await expect
-      .poll(async () => (await box()).width)
-      .toBeCloseTo(before.width - (side === "left" ? 80 : 40), 0);
-    if (side === "right") {
-      await expect
-        .poll(async () => {
-          const edge = await page.locator(".fullscreen-edge.right").boundingBox();
-          if (edge === null) throw new Error("no fullscreen edge");
-          return edge.x + edge.width / 2;
-        })
-        .toBeCloseTo(x - 40, 0);
-    }
   };
+  const expectWidth = (width: number) =>
+    expect.poll(async () => (await box()).width).toBeCloseTo(width, 0);
 
   await expect.poll(midpoint).toBeCloseTo(1000, 0);
   await setCenter("container");
@@ -171,15 +161,42 @@ test("fullscreen centering changes live through MCP and stays clear of the pinne
   await setCenter("window");
   await expect.poll(midpoint).toBeCloseTo(1000, 0);
 
-  // When the saved width cannot center on the window, it keeps its width and meets the rail.
+  // Mirror the panel on the right, keeping the saved width for when the window grows again.
   const savedWidth = (await box()).width;
   await page.setViewportSize({ width: 1200, height: 900 });
-  await expect.poll(async () => (await box()).width).toBeCloseTo((await areaBounds()).width, 0);
+  const panelWidth = (await areaBounds()).x;
+  await expectWidth(1200 - 2 * panelWidth);
+  await expect.poll(midpoint).toBeCloseTo(600, 0);
+  await drag("right", 0);
+  await setCenter("container");
+  await expectWidth((await areaBounds()).width);
+  await setCenter("window");
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await drag("right", -20);
+  await page.setViewportSize({ width: 2000, height: 900 });
+  await expectWidth(savedWidth);
   await page.setViewportSize({ width: 1600, height: 900 });
-  await expect.poll(async () => (await box()).x).toBeCloseTo((await areaBounds()).x, 0);
-  expect((await box()).width).toBeCloseTo(savedWidth, 0);
-  await shrink("left");
-  await shrink("right");
+  const centered = 1600 - 2 * panelWidth;
+  await expectWidth(centered);
+  await drag("right", -40);
+  await expectWidth(centered - 80);
+  await expect.poll(midpoint).toBeCloseTo(800, 0);
+  await drag("left", 40);
+  await expectWidth(centered - 160);
+  await expect.poll(midpoint).toBeCloseTo(800, 0);
+
+  // Fill uses the entire pane. Dragging either edge back in restores window centering.
+  await drag("right", panelWidth + 70);
+  await expectWidth((await areaBounds()).width);
+  await drag("left", 0);
+  await expectWidth((await areaBounds()).width);
+  await drag("left", 80);
+  await expectWidth(centered - 160);
+  await drag("left", -70);
+  await expectWidth((await areaBounds()).width);
+  await drag("right", -panelWidth - 40);
+  await expectWidth(centered - 80);
+  await expect.poll(midpoint).toBeCloseTo(800, 0);
   expect((await box()).x).toBeGreaterThanOrEqual((await areaBounds()).x);
 
   await page.setViewportSize({ width: 2000, height: 900 });

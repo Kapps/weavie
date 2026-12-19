@@ -97,6 +97,21 @@ public sealed class DesktopReplacementTests {
 	}
 
 	[Fact]
+	public async Task ExclusiveInstallLeaseCoversBothTreesAndStillAllowsReadingTheirStamps() {
+		using var fixture = new InstallFixture(zip: OperatingSystem.IsWindows());
+		using var prepared = await fixture.PrepareAsync(fixture.Archive());
+		var layout = prepared.Layout;
+		using (DesktopInstallLock.EnterReplacement(prepared)) {
+			Assert.Throws<DesktopInstallationBusyException>(() => DesktopInstallLock.EnterReplacement(prepared));
+			Assert.Throws<DesktopInstallationBusyException>(() => DesktopInstallLock.EnterApplication(fixture.Executable, layout));
+			string nextEntry = Path.Combine(prepared.ReplacementRoot, fixture.Entry);
+			Assert.Throws<DesktopInstallationBusyException>(() => DesktopInstallLock.EnterApplication(nextEntry, layout));
+			await prepared.RevalidateAsync(CancellationToken.None);
+		}
+		using var running = DesktopInstallLock.EnterApplication(fixture.Executable, layout);
+	}
+
+	[Fact]
 	public async Task RejectsALinkInAnOwnedPosition() {
 		if (OperatingSystem.IsWindows()) {
 			return; // Developer mode or administrator access is required to create a Windows symlink.

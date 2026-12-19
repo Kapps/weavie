@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Weavie.Hosting\Weavie.Hosting.csproj" />
+    <ProjectReference Include="..\Weavie.DesktopHandoffProbe\Weavie.DesktopHandoffProbe.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\tools\Weavie.FakeAcp\Weavie.FakeAcp.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Weavie.McpProxy\Weavie.McpProxy.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
@@ -38,6 +39,14 @@
       <_McpProxyOutput Include="$(_McpProxyDir)weavie-mcp-proxy.runtimeconfig.json" />
     </ItemGroup>
     <Copy SourceFiles="@(_McpProxyOutput)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyDesktopHandoffProbe" AfterTargets="Build">
+    <ItemGroup>
+      <_DesktopHandoffProbe Include="../Weavie.DesktopHandoffProbe/bin/$(Configuration)/net10.0/*"
+                            Exclude="../Weavie.DesktopHandoffProbe/bin/$(Configuration)/net10.0/*.xml;../Weavie.DesktopHandoffProbe/bin/$(Configuration)/net10.0/*.pdb" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_DesktopHandoffProbe)" DestinationFolder="$(OutDir)DesktopHandoffProbe" SkipUnchangedFiles="true" />
   </Target>
 
   <Import Project="../../src/MacPty.targets" />

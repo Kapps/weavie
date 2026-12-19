@@ -9,6 +9,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
@@ -32,6 +33,8 @@
     <!-- The integration test harness drives the real HostCore and reaches a couple of internal test seams
          (e.g. exact session instances) to assert on host behavior the page can't trigger directly. -->
     <InternalsVisibleTo Include="Weavie.Hosting.Tests" />
+    <InternalsVisibleTo Include="Weavie.DesktopHandoffProbe" />
+    <InternalsVisibleTo Include="weavie-desktop-updater" />
     <InternalsVisibleTo Include="Weavie.LspHarness" />
     <!-- The desktop shells publish under the assembly name "Weavie" (AssemblyName override); IVT keys on
          assembly name, not project name. The Win shell consumes internals here (HostBridge). -->

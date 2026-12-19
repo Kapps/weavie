@@ -19,7 +19,6 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 
 		var layout = new DesktopInstallLayout(running.Platform);
 		var (installed, destination) = ResolveDestination(executable, layout);
-		string parent = Path.GetDirectoryName(installed)!;
 
 		var before = await layout.InspectAsync(installed, running, ct).ConfigureAwait(false);
 		string? team = layout.IsMac ? await DesktopMacBundle.VerifySignerAsync(installed, ct).ConfigureAwait(false) : null;
@@ -28,7 +27,8 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 		using var archive = SecureFile.OpenRegularRead(cacheDirectory, downloaded.Path);
 		await VerifyArchiveAsync(archive, downloaded.Release.Archive, ct).ConfigureAwait(false);
 
-		string staging = Path.Combine(parent, $".weavie-update-{Guid.NewGuid():N}");
+		var stagingId = Guid.NewGuid();
+		string staging = DesktopReplacementPlan.StagingPath(installed, stagingId);
 		CreatePrivateStaging(staging);
 		try {
 			var extraction = new DesktopReplacementArchive(staging, layout, () => availableBytes(destination));
@@ -39,8 +39,8 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 				await DesktopPreparedReplacement.VerifyMacAsync(replacement, team, ct).ConfigureAwait(false);
 			}
 			await DesktopPreparedReplacement.RequireUnchangedAsync(layout, installed, running, before, ct).ConfigureAwait(false);
-			return new DesktopPreparedReplacement(layout, staging, new DesktopPreparedTree(installed, running, before),
-				new DesktopPreparedTree(replacement, release, after), team);
+			var plan = new DesktopReplacementPlan(stagingId, running, release, before.Fingerprint(), after.Fingerprint(), team);
+			return new DesktopPreparedReplacement(layout, installed, plan, new DesktopPreparedSource(downloaded, before));
 		} catch {
 			DesktopPreparedReplacement.DeleteStaging(staging);
 			throw;
@@ -49,7 +49,7 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 
 	internal static void CheckDestination(string executable, DesktopPackageIdentity running) {
 		var (installed, _) = ResolveDestination(executable, new DesktopInstallLayout(running.Platform));
-		string probe = Path.Combine(Path.GetDirectoryName(installed)!, $".weavie-update-{Guid.NewGuid():N}");
+		string probe = DesktopReplacementPlan.StagingPath(installed, Guid.NewGuid());
 		CreatePrivateStaging(probe);
 		Directory.Delete(probe);
 	}
@@ -94,29 +94,69 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 	}
 }
 
-internal sealed record DesktopPreparedTree(string Path, DesktopPackageIdentity Identity, DesktopTreeSnapshot Snapshot);
-
 /// <summary>Owns private staging and the snapshots that must still match before either tree can be used.</summary>
-internal sealed class DesktopPreparedReplacement(DesktopInstallLayout layout, string staging, DesktopPreparedTree installed,
-	DesktopPreparedTree replacement, string? macTeam) : IDisposable {
+internal sealed class DesktopPreparedReplacement(DesktopInstallLayout layout, string installed, DesktopReplacementPlan plan,
+	DesktopPreparedSource? source) : IDisposable {
 	private bool _disposed;
+	private bool _ownsStaging = source is not null;
 
-	internal string InstalledRoot => installed.Path;
-	internal string ReplacementRoot => replacement.Path;
+	internal DesktopInstallLayout Layout => layout;
+	internal DesktopReplacementPlan Plan => plan;
+	internal string InstalledRoot => installed;
+	internal string StagingRoot => DesktopReplacementPlan.StagingPath(installed, plan.StagingId);
+	internal string ReplacementRoot => Path.Combine(StagingRoot, layout.ArchiveRoot);
+
+	internal bool Matches(DesktopInstallDecision decision) => source?.Archive == decision.Archive;
+
+	internal void RelinquishStaging() => _ownsStaging = false;
+
+	internal async Task<string> StageHelperAsync(CancellationToken ct) {
+		ObjectDisposedException.ThrowIf(_disposed, this);
+		DesktopInstallLayout.RequireOrdinary(new DirectoryInfo(StagingRoot));
+		if (layout.IsMac) {
+			await CopyVerifiedAsync("Contents/MacOS/libweavie_pty.dylib", ct).ConfigureAwait(false);
+		}
+		return await CopyVerifiedAsync(layout.HelperPath, ct).ConfigureAwait(false);
+	}
+
+	private async Task<string> CopyVerifiedAsync(string relative, CancellationToken ct) {
+		var entry = source?.Installed.Entries.SingleOrDefault(entry => entry.Name == relative && !entry.Directory)
+			?? throw new InvalidDataException($"The running package is missing the owned updater component '{relative}'.");
+		string path = Path.Combine(StagingRoot, Path.GetFileName(relative));
+		using var input = SecureFile.OpenRegularRead(InstalledRoot, relative);
+		using var output = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+		await input.CopyToAsync(output, ct).ConfigureAwait(false);
+		output.Position = 0;
+		if (Convert.ToHexStringLower(await SHA256.HashDataAsync(output, ct).ConfigureAwait(false)) != entry.Sha256) {
+			throw new InvalidDataException($"The installed updater component changed: '{relative}'.");
+		}
+		if (!OperatingSystem.IsWindows() && entry.Mode is { } mode) {
+			File.SetUnixFileMode(path, mode & (UnixFileMode.UserRead | UnixFileMode.UserExecute));
+		}
+		return path;
+	}
 
 	internal async Task RevalidateAsync(CancellationToken ct) {
 		ObjectDisposedException.ThrowIf(_disposed, this);
-		DesktopInstallLayout.RequireOrdinary(new DirectoryInfo(staging));
-		await RequireUnchangedAsync(layout, replacement.Path, replacement.Identity, replacement.Snapshot, ct).ConfigureAwait(false);
-		if (macTeam is not null) {
-			await VerifyMacAsync(replacement.Path, macTeam, ct).ConfigureAwait(false);
+		DesktopInstallLayout.RequireOrdinary(new DirectoryInfo(StagingRoot));
+		await RequireFingerprintAsync(ReplacementRoot, plan.Target, plan.ReplacementFingerprint, ct).ConfigureAwait(false);
+		if (plan.MacTeam is { } macTeam) {
+			await VerifyMacAsync(ReplacementRoot, macTeam, ct).ConfigureAwait(false);
 		}
-		await RequireUnchangedAsync(layout, installed.Path, installed.Identity, installed.Snapshot, ct).ConfigureAwait(false);
+		await RequireFingerprintAsync(InstalledRoot, plan.Running, plan.InstalledFingerprint, ct).ConfigureAwait(false);
+	}
+
+	private async Task RequireFingerprintAsync(string root, DesktopPackageIdentity identity, string fingerprint, CancellationToken ct) {
+		if ((await layout.InspectAsync(root, identity, ct).ConfigureAwait(false)).Fingerprint() != fingerprint) {
+			throw new InvalidDataException($"The desktop tree changed during update preparation: '{root}'.");
+		}
 	}
 
 	public void Dispose() {
 		if (!_disposed) {
-			DeleteStaging(staging);
+			if (_ownsStaging) {
+				DeleteStaging(StagingRoot);
+			}
 			_disposed = true;
 		}
 	}
@@ -163,3 +203,5 @@ internal sealed class DesktopPreparedReplacement(DesktopInstallLayout layout, st
 		await DesktopMacBundle.VerifyDistributionAsync(replacement, ct).ConfigureAwait(false);
 	}
 }
+
+internal sealed record DesktopPreparedSource(DesktopDownloadedArchive Archive, DesktopTreeSnapshot Installed);

@@ -23,6 +23,12 @@ internal sealed class DesktopInstallLayout {
 	internal string Platform { get; }
 	internal bool IsMac => Platform == "osx-arm64";
 	internal string ArchiveRoot => IsMac ? "Weavie.app" : "Weavie";
+	internal string StampPath => Path.Combine(_resources, DesktopPackageIdentity.FileName);
+	internal string HelperPath => Platform switch {
+		"win-x64" => "weavie-desktop-updater.exe",
+		"osx-arm64" => "Contents/MacOS/weavie-desktop-updater",
+		_ => "weavie-desktop-updater",
+	};
 
 	internal string FindInstalledRoot(string executable) {
 		if (!Path.IsPathFullyQualified(executable)) {
@@ -55,7 +61,7 @@ internal sealed class DesktopInstallLayout {
 			&& !File.GetUnixFileMode(Path.Combine(root, _entryPoint)).HasFlag(UnixFileMode.UserExecute)) {
 			throw new InvalidDataException("The desktop package entry point is missing its executable bit.");
 		}
-		string stamp = Path.Combine(_resources, DesktopPackageIdentity.FileName).Replace(Path.DirectorySeparatorChar, '/');
+		string stamp = StampPath.Replace(Path.DirectorySeparatorChar, '/');
 		RequireFile(stamp);
 		RequireFile(Path.Combine(_resources, "wwwroot/index.html").Replace(Path.DirectorySeparatorChar, '/'));
 		if (IsMac) {
@@ -128,6 +134,9 @@ internal sealed class DesktopInstallLayout {
 
 internal sealed record DesktopTreeSnapshot(IReadOnlyList<DesktopTreeEntry> Entries) {
 	internal bool Matches(DesktopTreeSnapshot other) => Entries.SequenceEqual(other.Entries);
+
+	internal string Fingerprint() => Convert.ToHexStringLower(SHA256.HashData(
+		JsonSerializer.SerializeToUtf8Bytes(this, DesktopInstallInventoryJson.Default.DesktopTreeSnapshot)));
 }
 
 internal sealed record DesktopTreeEntry(string Name, bool Directory, UnixFileMode? Mode, DateTime LastWrite, string? Sha256);
@@ -139,4 +148,5 @@ internal sealed record DesktopInstallInventory(string[] Files, string[] Director
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, RespectRequiredConstructorParameters = true,
 	RespectNullableAnnotations = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(DesktopInstallInventory))]
+[JsonSerializable(typeof(DesktopTreeSnapshot))]
 internal sealed partial class DesktopInstallInventoryJson : JsonSerializerContext;

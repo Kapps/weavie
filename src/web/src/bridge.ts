@@ -922,6 +922,22 @@ class NativeTransport implements BridgeTransport {
 
 const connectionNotificationKey = (backendId: string): string => `connection:${backendId}`;
 
+type DesktopWorkerObservation =
+  | { state: "opening" | "dropped" | "removed" }
+  | {
+      state: "catalog";
+      catalog: { incarnation: string; buildNumber: string; hasLoadedSessions: boolean };
+    };
+
+function reportDesktopWorker(backendId: string, observation: DesktopWorkerObservation): void {
+  const home = hostConnection(LOCAL_BACKEND_ID);
+  if (backendId !== LOCAL_BACKEND_ID && home?.currentHello?.home?.desktopUpdates === true) {
+    runSafely(backendId, () =>
+      home.host.feature("desktopUpdates").publish("observeWorker", { backendId, ...observation }),
+    );
+  }
+}
+
 const ESTABLISH_MS = 30_000;
 const HEARTBEAT_MS = 10_000;
 const HEARTBEAT_GRACE_MS = 1_000;
@@ -931,6 +947,7 @@ interface Attempt {
   readonly abort: AbortController;
   socket: WebSocket | null;
   established: boolean;
+  reportedLoadedSessions: boolean | null;
   /** Heartbeat checks the outstanding ping has failed: 0 when none is outstanding. */
   missed: number;
   buffered: number;
@@ -962,6 +979,25 @@ class WebSocketTransport implements BridgeTransport {
     this.connect();
   }
 
+  reportWorkerCatalog(connection: HostConnection): void {
+    const attempt = this.current;
+    const hello = connection.currentHello;
+    if (attempt?.established !== true || hello === null || connection.isLocal) return;
+    const hasLoadedSessions = connection.currentCatalog.some(
+      (entry) => entry.loaded && entry.address !== null,
+    );
+    if (attempt.reportedLoadedSessions === hasLoadedSessions) return;
+    attempt.reportedLoadedSessions = hasLoadedSessions;
+    reportDesktopWorker(connection.id, {
+      state: "catalog",
+      catalog: {
+        incarnation: hello.hostIncarnation,
+        buildNumber: hello.buildNumber,
+        hasLoadedSessions,
+      },
+    });
+  }
+
   send(json: string): void {
     const attempt = this.current;
     const socket = attempt?.socket ?? null;
@@ -982,6 +1018,7 @@ class WebSocketTransport implements BridgeTransport {
     if (this.current !== null) {
       this.end(this.current);
     }
+    reportDesktopWorker(this.backendId, { state: "removed" });
     clearNotification(connectionNotificationKey(this.backendId));
     clearBackendPhase(this.backendId);
   }
@@ -1002,6 +1039,7 @@ class WebSocketTransport implements BridgeTransport {
       abort: new AbortController(),
       socket: null,
       established: false,
+      reportedLoadedSessions: null,
       missed: 0,
       buffered: 0,
     };
@@ -1033,7 +1071,9 @@ class WebSocketTransport implements BridgeTransport {
       this.trace("opened");
       this.reconnectDelayMs = 500;
       this.opened = true;
-      void hostConnection(this.backendId)
+      const connection = hostConnection(this.backendId);
+      reportDesktopWorker(this.backendId, { state: "opening" });
+      void connection
         ?.connect()
         .then(() => {
           if (this.current === attempt) {
@@ -1041,6 +1081,7 @@ class WebSocketTransport implements BridgeTransport {
             setBackendPhase(this.backendId, "online");
             clearNotification(connectionNotificationKey(this.backendId));
             attempt.established = true;
+            this.reportWorkerCatalog(connection);
             this.beat(attempt);
           }
         })
@@ -1133,6 +1174,7 @@ class WebSocketTransport implements BridgeTransport {
     this.trace(event);
     this.end(attempt);
     this.messages.reset();
+    reportDesktopWorker(this.backendId, { state: "dropped" });
     hostConnection(this.backendId)?.transportDropped();
     setBackendPhase(this.backendId, "reconnecting");
     notify(
@@ -1183,7 +1225,8 @@ export function connectBackend(
     return;
   }
   const transport = new WebSocketTransport(id, name, resolveEndpoint);
-  addBackend({ id, name, isLocal: false }, transport);
+  const { connection } = addBackend({ id, name, isLocal: false }, transport);
+  connection.onCatalog(() => transport.reportWorkerCatalog(connection));
   transport.start();
 }
 

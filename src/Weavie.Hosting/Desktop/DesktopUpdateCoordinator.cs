@@ -14,6 +14,7 @@ internal sealed class DesktopUpdateCoordinator : IDisposable {
 
 	internal DesktopPackageIdentity Installed { get; }
 	internal DesktopUpdatePreferences Preferences => DesktopUpdateSettings.Read(_settings);
+	internal DesktopWorkerObservations Workers { get; } = new();
 	internal event Action? PreferencesChanged;
 
 	private void OnSettingChanged(SettingChange change) {

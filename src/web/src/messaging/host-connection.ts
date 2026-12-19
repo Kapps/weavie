@@ -54,6 +54,7 @@ export interface HomeHello {
   };
   reviewOverview: { collapsed: string[] };
   deviceSettings: Record<string, unknown>;
+  desktopUpdates: boolean;
 }
 
 /** The home snapshot of a hello from the host that serves this page. */

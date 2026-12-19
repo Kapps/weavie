@@ -35,6 +35,7 @@ const hello = (hostIncarnation: string, sessions: SessionCatalogEntry[]): HostHe
   layout: {},
   home: {
     remoteAgents: [],
+    desktopUpdates: false,
     rail: {
       lastLocation: "",
       selected: null,

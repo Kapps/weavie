@@ -131,6 +131,38 @@ public sealed class DesktopUpdateCoordinatorTests {
 		}
 	}
 
+	[Fact]
+	public async Task WorkerReportsAreAdmittedFromTheLocalPageAndOwnedByItsWorkspaceWindow() {
+		LoginShellEnvironment.MarkImported();
+		using var temp = new TempDirectory("desktop-worker-reports");
+		using var services = TestHost.IsolatedServices(temp.Path, ReadPackage(temp, "stable", 104));
+		var observers = Assert.IsType<DesktopUpdateCoordinator>(services.DesktopUpdates).Workers;
+		var bridge = new FakeHostBridge();
+		await using var core = CreateWindow(services, bridge, temp.CreateDirectory("workspace"), HostTransport.Local);
+		await core.StartAsync();
+
+		var hello = await RequestAsync(bridge, "connection", "hello", new { });
+		Assert.True(hello.Payload.GetProperty("home").GetProperty("desktopUpdates").GetBoolean());
+		PublishWorkerReport(bridge, new WebPeer("foreign"), "opening", null);
+		await core.DrainMessageIngressAsync(CancellationToken.None);
+		Assert.False(observers.Current.AwaitingCatalogs);
+
+		PublishWorkerReport(bridge, WebPeer.Native, "opening", null);
+		await Wait.UntilAsync(() => observers.Current.AwaitingCatalogs);
+		PublishWorkerReport(bridge, WebPeer.Native, "catalog", new DesktopWorkerCatalog("worker-one", "1.2.3.108", true));
+		await Wait.UntilAsync(() => !observers.Current.AwaitingCatalogs);
+		Assert.Equal(108, Assert.Single(observers.Current.Workers).Build);
+
+		await core.DisposeAsync();
+		Assert.Empty(observers.Current.Workers);
+	}
+
+	private static void PublishWorkerReport(FakeHostBridge bridge, WebPeer peer, string state, DesktopWorkerCatalog? catalog) {
+		var report = new DesktopWorkerReport("remote:atlas", state, catalog);
+		bridge.Receive(peer, MessageEnvelope.Event(MessageScope.Host, null, "desktopUpdates", "observeWorker",
+			JsonSerializer.SerializeToElement(report, WireJson.Default.DesktopWorkerReport)).ToJson());
+	}
+
 	private static void AssertLiveDeviceSetting(SettingDefinition definition) {
 		Assert.Equal(SettingOwner.Device, definition.Owner);
 		Assert.Equal(ApplyMode.Live, definition.Apply);

@@ -18,6 +18,16 @@ public sealed partial class HostCore {
 		WireCommandUsage();
 
 		WireDeviceMessages();
+		if (_desktopWorkers is { } workers) {
+			_messages.Host.Feature("desktopUpdates").HandleOwned("observeWorker", MessageActivity.ActionFailed("Recording a remote worker catalog"),
+				WireJson.Default.DesktopWorkerReport, (report, page, _) => {
+					if (page.Home is not { Device: null } || page.Transport != WebPeer.Native) {
+						throw new InvalidOperationException("Only the local desktop window can report its remote worker observations.");
+					}
+					workers.Report(report);
+					return Task.CompletedTask;
+				});
+		}
 		var connection = _messages.Host.Feature("connection");
 		connection.HandleOwnedAfterResponse(
 			"hello", MessageActivity.ActionFailed("Connecting to Weavie"), WireJson.Default.HelloRequest, WireJson.Default.HostHello,
@@ -86,6 +96,7 @@ public sealed partial class HostCore {
 		});
 		remoteAgents.Handle("remove", MessageActivity.ActionFailed("Removing a remote agent"), WireJson.Default.RemoteAgentName, (message, _) => {
 			_remoteAgents.Remove(message.Name);
+			_desktopWorkers?.ForgetBackend($"remote:{message.Name}");
 			return Task.CompletedTask;
 		});
 
@@ -348,7 +359,8 @@ public sealed partial class HostCore {
 					BuildRailSnapshot(),
 					BuildSearchSnapshot(),
 					BuildReviewOverviewSnapshot(),
-					ParseJsonElement(_global.DeviceSettingsJson()))
+					ParseJsonElement(_global.DeviceSettingsJson()),
+					_desktopWorkers is not null)
 				: null,
 			RepoStates(),
 			KnownRepos(),
@@ -448,7 +460,8 @@ public sealed partial class HostCore {
 		RailSnapshot Rail,
 		SearchSnapshot Search,
 		ReviewOverviewSnapshot ReviewOverview,
-		JsonElement DeviceSettings);
+		JsonElement DeviceSettings,
+		bool DesktopUpdates);
 
 	internal sealed record CommandCatalogSnapshot(JsonElement Commands, JsonElement Keybindings);
 

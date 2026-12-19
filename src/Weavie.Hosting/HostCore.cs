@@ -24,6 +24,7 @@ using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
 using Weavie.Core.Workspaces;
 using Weavie.Core.Worktrees;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Messaging;
 using Weavie.Hosting.Web;
 
@@ -70,6 +71,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 	// App-global remote-agent registry; included in hello and re-pushed on change (the web owns the
 	// connections, this owns persistence — see remote-agents.ts).
 	private readonly RemoteAgentStore _remoteAgents;
+	private readonly DesktopWorkerObservations.Window? _desktopWorkers;
 	// App-global session-rail UI state (last-used backend, selection, panel layout); same push pattern.
 	private readonly RailStateStore _railState;
 	// App-global find-in-files UI state (match options, include/exclude globs, recent terms); same push pattern.
@@ -212,6 +214,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_agentConsultation = services.AgentConsultation;
 		_connectors = services.Connectors;
 		_remoteAgents = services.RemoteAgents;
+		_desktopWorkers = services.DesktopUpdates?.Workers.OpenWindow();
 		_railState = services.RailState;
 		_searchState = services.SearchState;
 		_reviewOverviewState = services.ReviewOverviewState;
@@ -540,6 +543,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		Attempt(_platform.ApplicationMenu.Clear);
 		await AttemptAsync(() => _messageIngress.DisposeAsync().AsTask()).ConfigureAwait(false);
 		await AttemptAsync(() => _messages.Host.QuiesceAsync()).ConfigureAwait(false);
+		Attempt(() => _desktopWorkers?.Dispose());
 		await AttemptAsync(DisposeSystemNotificationsAsync).ConfigureAwait(false);
 		Attempt(_menuActions.Close);
 		Attempt(DetachReactions);

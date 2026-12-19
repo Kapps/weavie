@@ -218,6 +218,7 @@ internal sealed record EmptyPayload {
 [JsonSerializable(typeof(HostCore.RoleSuggestionRequest))]
 [JsonSerializable(typeof(HostCore.RoleSuggestionResult))]
 [JsonSerializable(typeof(HostCore.HostHello))]
+[JsonSerializable(typeof(DesktopWorkerReport))]
 [JsonSerializable(typeof(HostCore.HelloRequest))]
 [JsonSerializable(typeof(SettingsRequest))]
 [JsonSerializable(typeof(ToolReply))]

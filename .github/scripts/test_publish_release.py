@@ -19,14 +19,17 @@ from publish_release import (
 )
 from release_plan import release_platforms
 
-PLAN = {"commit": "a" * 40, "build": 1507, "version": "0.2.1", "channel": "stable", "automatic": False}
+PREVIOUS = "d" * 40
+NEWER = "e" * 40
+PLAN = {"commit": "a" * 40, "build": 1507, "version": "0.2.1", "channel": "stable", "automatic": False,
+        "stablePredecessor": PREVIOUS}
 ASSETS = [Path("runner.tar.gz"), Path("windows.zip"), Path("macos.zip"), Path("release-plan.json")]
 
 
 class FakeGitHub:
     def __init__(self):
-        self.refs = {"stable": {"object": {"sha": "previous-stable", "type": "tag"}}}
-        self.tags = {"previous-stable": {"tag": "v0.2.0", "message": json.dumps({"build": 1506})}}
+        self.refs = {"stable": {"object": {"sha": PREVIOUS, "type": "tag"}}}
+        self.tags = {PREVIOUS: {"tag": "v0.2.0", "message": json.dumps({"build": 1506})}}
         self.release = None
         self.operations = []
         self.fail_upload = False
@@ -48,7 +51,7 @@ class FakeGitHub:
     def request(self, method, path, body):
         self.operations.append((method, path))
         if (method, path) == ("POST", "git/tags"):
-            sha = f"tag-{len(self.tags)}"
+            sha = f"{len(self.tags):040x}"
             self.tags[sha] = {"tag": body["tag"], "message": body["message"],
                               "object": {"type": body["type"], "sha": body["object"]}}
             return {"sha": sha}
@@ -102,7 +105,7 @@ class PublicationTests(unittest.TestCase):
         api.fail_upload = True
         with self.assertRaisesRegex(RuntimeError, "upload failed"):
             publish_stable(api, PLAN, ASSETS, api.command)
-        self.assertEqual("previous-stable", api.refs["stable"]["object"]["sha"])
+        self.assertEqual(PREVIOUS, api.refs["stable"]["object"]["sha"])
         self.assertNotIn("v0.2.1", api.refs)
         self.assertIsNone(api.release)
 
@@ -111,7 +114,7 @@ class PublicationTests(unittest.TestCase):
         api.fail_promote = True
         with self.assertRaisesRegex(RuntimeError, "promotion failed"):
             publish_stable(api, PLAN, ASSETS, api.command)
-        self.assertEqual("previous-stable", api.refs["stable"]["object"]["sha"])
+        self.assertEqual(PREVIOUS, api.refs["stable"]["object"]["sha"])
         self.assertFalse(api.release["draft"])
         api.fail_promote = False
         api.operations.clear()
@@ -123,14 +126,23 @@ class PublicationTests(unittest.TestCase):
         api.fail_promote = True
         with self.assertRaises(RuntimeError):
             publish_stable(api, PLAN, ASSETS, api.command)
-        api.tags["newer-stable"] = {"tag": "v0.2.2", "message": json.dumps({"build": 1508})}
-        api.refs["stable"] = {"object": {"type": "tag", "sha": "newer-stable"}}
+        api.tags[NEWER] = {"tag": "v0.2.2", "message": json.dumps({"build": 1508})}
+        api.refs["stable"] = {"object": {"type": "tag", "sha": NEWER}}
         api.fail_promote = False
         api.operations.clear()
         with self.assertRaisesRegex(ValueError, "superseded"):
             publish_stable(api, PLAN, ASSETS, api.command)
         self.assertEqual([], api.operations)
-        self.assertEqual("newer-stable", api.refs["stable"]["object"]["sha"])
+        self.assertEqual(NEWER, api.refs["stable"]["object"]["sha"])
+
+    def test_retry_after_promotion_does_not_move_stable_or_upload(self):
+        api = FakeGitHub()
+        publish_stable(api, PLAN, ASSETS, api.command)
+        api.operations.clear()
+
+        publish_stable(api, PLAN, ASSETS, api.command)
+
+        self.assertEqual([("edit", "v0.2.1")], api.operations)
 
     def test_latest_rejects_stale_retries_but_accepts_new_builds_of_older_sources(self):
         class LatestApi:
@@ -213,7 +225,7 @@ class PublicationTests(unittest.TestCase):
         api.release = {"tag_name": "v0.2.1", "id": 123, "draft": False, "prerelease": False, "assets": []}
         with self.assertRaisesRegex(ValueError, "complete stable release"):
             publish_stable(api, PLAN, ASSETS, api.command)
-        self.assertEqual("previous-stable", api.refs["stable"]["object"]["sha"])
+        self.assertEqual(PREVIOUS, api.refs["stable"]["object"]["sha"])
         self.assertFalse(api.release["draft"])
 
 

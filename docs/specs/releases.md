@@ -118,6 +118,15 @@ single atomic pointer to the permanent versioned release. Downloads are the exac
 artifacts, never rebuilt during promotion. Users download stable releases from
 [GitHub Releases](https://github.com/Kapps/weavie/releases/latest).
 
+Stable plans record the current annotated Stable tag ID in `stablePredecessor`. The desktop
+manifest carries a `history` array ordered from oldest to newest. Each entry holds the earlier
+version's `tag`, `build` and manifest `sha256`. The release job verifies the promoted predecessor's
+manifest with its `desktop-manifest.sigstore.json` bundle before carrying the index forward.
+An initial release or a promoted predecessor from before desktop manifests starts with an empty
+index. Once the predecessor's plan records desktop history, missing metadata blocks publication.
+If public Stable versions already exist, a missing `stable` pointer blocks a new plan.
+The Latest manifest has no archive history.
+
 ## Failure and concurrency
 
 Stable attempts serialize planning through publication, so simultaneous requests cannot allocate
@@ -131,7 +140,8 @@ A failed stable upload cleans its draft and
 unpublished version tag, leaving stable intact. A release that was published before stable promotion
 failed remains permanent: that public version is consumed. **Re-run failed jobs** to finish its
 promotion from the same plan and artifacts, without rebuilding or replacing published assets.
-An intervening newer stable release blocks promotion of the superseded attempt.
+A retry verifies and reuses any already published desktop manifest and bundle. A change to
+Stable since planning blocks promotion unless that same version is already the promoted head.
 
 Re-running all jobs is rejected because it would recalculate the version under an existing build
 number. Start a new workflow when you intend to rebuild. API/cleanup failures remain visible as

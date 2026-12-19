@@ -11,6 +11,9 @@ from github_api import GitHub
 VERSION = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 
+MANIFEST_NAME = "desktop-manifest.json"
+BUNDLE_NAME = "desktop-manifest.sigstore.json"
+
 
 def version_tuple(tag):
     match = VERSION.fullmatch(tag)
@@ -50,6 +53,16 @@ def source_commit(api, source):
     raise ValueError("Source must be a published build number or a full 40-character commit SHA")
 
 
+def stable_head_sha(api):
+    ref = api.optional("git/ref/tags/stable")
+    if ref is None:
+        return None
+    target = ref["object"]
+    if target["type"] != "tag" or not SHA.fullmatch(target["sha"]):
+        raise ValueError("stable must identify an annotated version tag")
+    return target["sha"]
+
+
 def make_plan(api, event, event_name, channel, bump, source, build, baseline):
     if event_name == "workflow_run":
         run = event["workflow_run"]
@@ -75,8 +88,14 @@ def make_plan(api, event, event_name, channel, bump, source, build, baseline):
                 and VERSION.fullmatch(release["tag_name"])]
     current = max(versions, key=version_tuple)[1:] if versions else baseline
     version = next_version(current, bump) if channel == "stable" else current
-    return {"commit": commit, "build": build, "version": version, "channel": channel,
+    plan = {"commit": commit, "build": build, "version": version, "channel": channel,
             "automatic": event_name == "workflow_run"}
+    if channel == "stable":
+        predecessor = stable_head_sha(api)
+        if predecessor is None and versions:
+            raise ValueError("Stable pointer is missing despite existing public versions")
+        plan["stablePredecessor"] = predecessor
+    return plan
 
 
 def release_platforms():

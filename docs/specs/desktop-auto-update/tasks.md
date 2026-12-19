@@ -18,7 +18,8 @@ The platform tests run on their native hosts. Record which results need CI or a 
   - Both channels passed manifest tests for exact archive bytes, catalog coverage, source stamps and Mac ZIP substitution. A local run through the release script matched an independent size and SHA-256 check for all three entries. The Mac and Windows archives in that run were fixtures.
 - [x] 04. Verify a real provenance bundle with the shared .NET verifier (§4). Run published-binary tests including Native AOT. Reject a valid signature over different bytes, a different subject, wrong identity and untrusted roots.
   - The public release fixture passed 19 focused .NET tests with package identity coverage. Published Linux managed and Native AOT probes accepted the original artifact, rejected the requested mismatches and refreshed the public Sigstore root through TUF. The Native AOT probe also verified the fixture in an isolated network namespace.
-- [ ] 05. Build Stable history from the verified promoted predecessor (§4). Test bootstrap, an unpromoted public version, a missing predecessor after bootstrap and a retry with an already promoted head.
+- [x] 05. Build Stable history from the verified promoted predecessor (§4). Test bootstrap, an unpromoted public version, a missing predecessor after bootstrap and a retry with an already promoted head.
+  - The release tests cover bootstrap from an empty channel and a legacy predecessor, unpromoted public versions, missing metadata after bootstrap and byte-for-byte reuse on retry before or after promotion. The GitHub asset ID download was checked against a public fixture.
 - [ ] 06. Attach the manifest and keyless proof in the trusted publication job (§4). Test both asset lists, signing and attestation failure, retry against immutable bytes, no rewind and unchanged runner publication without releasing anything.
 
 ## Selection and downloads

@@ -9,11 +9,12 @@ import sys
 import tarfile
 import zipfile
 
+from github_api import GitHub
 from package_desktop import ROOT
-from release_plan import release_platforms
+from release_plan import BUNDLE_NAME, MANIFEST_NAME, release_platforms
+from stable_history import manifest_bytes, stable_manifest
 from stamp_desktop import STAMP_NAME, desktop_identity, stamp_bytes
 
-MANIFEST_NAME = "desktop-manifest.json"
 MAC_STAMP_PATH = f"Weavie.app/Contents/Resources/{STAMP_NAME}"
 PORTABLE_STAMP_PATH = (ROOT / STAMP_NAME).as_posix()
 
@@ -47,7 +48,7 @@ def check_stamp(file, platform, expected):
         raise ValueError(f"{platform['asset']} stamp does not match the desktop release plan")
 
 
-def write_desktop_manifest(directory, macos_sha256):
+def write_desktop_manifest(directory, macos_sha256, prepare_stable):
     platforms, macos = release_platforms()
     plan = json.loads((directory / "release-plan.json").read_text(encoding="utf-8"))
     identity = desktop_identity(plan)
@@ -67,10 +68,21 @@ def write_desktop_manifest(directory, macos_sha256):
             check_stamp(file, platform, stamp_bytes(identity, platform["rid"]))
         archives.append({"platform": platform["rid"], "asset": asset, "size": size, "sha256": digest})
 
+    manifest = {**identity, "platforms": archives}
+    if identity["channel"] == "stable":
+        payload, proof = prepare_stable(plan, manifest)
+        if proof is not None:
+            (directory / BUNDLE_NAME).write_bytes(proof)
+    else:
+        payload = manifest_bytes(manifest)
     destination = directory / MANIFEST_NAME
-    destination.write_bytes((json.dumps({**identity, "platforms": archives}, indent=2) + "\n").encode("utf-8"))
+    destination.write_bytes(payload)
     return destination
 
 
+def prepare_stable_manifest(plan, manifest):
+    return stable_manifest(GitHub(), os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REPOSITORY_ID"], plan, manifest)
+
+
 if __name__ == "__main__":
-    write_desktop_manifest(Path(sys.argv[1]), os.environ["MACOS_SHA256"])
+    write_desktop_manifest(Path(sys.argv[1]), os.environ["MACOS_SHA256"], prepare_stable_manifest)

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from desktop_manifest import require_macos_digest
 from github_api import GitHub
-from release_plan import release_platforms, version_tuple
+from release_plan import release_platforms, stable_head_sha, version_tuple
 
 
 def immutable_tag(api, name, plan):
@@ -62,18 +62,17 @@ def publish_stable(api, plan, assets, run_command):
                 api.request("DELETE", f"releases/{current['id']}", None)
             api.request("DELETE", f"git/refs/tags/{tag}", None)
         raise
-    current = api.optional("git/ref/tags/stable")
-    if current is not None:
-        target = current["object"]
-        if target["type"] != "tag":
-            raise ValueError("stable must identify an annotated version tag")
-        current_tag = api.get(f"git/tags/{target['sha']}")
-        current_plan = json.loads(current_tag["message"])
-        if (version_tuple(current_tag["tag"]) > version_tuple(tag)
-                or current_plan["build"] > plan["build"]):
-            raise ValueError(f"Release {tag} was superseded by stable {current_tag['tag']}; refusing to rewind")
+    current = stable_head_sha(api)
+    if current not in (plan["stablePredecessor"], tag_sha):
+        raise ValueError(f"Release {tag} was superseded by a change to Stable")
+    if current is not None and current != tag_sha:
+        predecessor = api.get(f"git/tags/{current}")
+        if (version_tuple(predecessor["tag"]) >= version_tuple(tag)
+                or json.loads(predecessor["message"])["build"] >= plan["build"]):
+            raise ValueError(f"Release {tag} would rewind Stable")
     # Readers pin the annotated version object before looking up its immutable release assets.
-    api.set_ref("stable", tag_sha)
+    if current != tag_sha:
+        api.set_ref("stable", tag_sha)
     run_command(["gh", "release", "edit", tag, "--latest"])
 
 

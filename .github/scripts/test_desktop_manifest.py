@@ -10,6 +10,7 @@ import zipfile
 
 from desktop_manifest import write_desktop_manifest
 from release_plan import release_platforms
+from stable_history import manifest_bytes
 
 IDENTITY = {"channel": "stable", "version": "0.2.1", "build": 1507, "commit": "a" * 40}
 
@@ -58,6 +59,10 @@ class DesktopManifestTests(unittest.TestCase):
             self.write_archive(platform, identity)
         return self.macos_digest()
 
+    def write_manifest(self, digest):
+        return write_desktop_manifest(
+            self.root, digest, lambda plan, manifest: (manifest_bytes({**manifest, "history": []}), None))
+
     def macos_digest(self):
         return hashlib.sha256((self.root / self.macos["asset"]).read_bytes()).hexdigest()
 
@@ -66,7 +71,7 @@ class DesktopManifestTests(unittest.TestCase):
             with self.subTest(channel=channel):
                 identity = {**IDENTITY, "channel": channel}
                 signed_digest = self.stage_archives(identity)
-                result = write_desktop_manifest(self.root, signed_digest)
+                result = self.write_manifest(signed_digest)
                 self.assertEqual(self.target, result)
                 expected = []
                 for platform in sorted(self.platforms, key=lambda platform: platform["rid"]):
@@ -74,17 +79,20 @@ class DesktopManifestTests(unittest.TestCase):
                     data = (self.root / asset).read_bytes()
                     expected.append({"platform": platform["rid"], "asset": asset, "size": len(data),
                                      "sha256": hashlib.sha256(data).hexdigest()})
-                self.assertEqual({**identity, "platforms": expected}, json.loads(result.read_bytes()))
+                expected_manifest = {**identity, "platforms": expected}
+                if channel == "stable":
+                    expected_manifest["history"] = []
+                self.assertEqual(expected_manifest, json.loads(result.read_bytes()))
                 first = result.read_bytes()
                 with patch("desktop_manifest.release_platforms", return_value=(self.platforms[::-1], self.macos)):
-                    self.assertEqual(first, write_desktop_manifest(self.root, signed_digest).read_bytes())
+                    self.assertEqual(first, self.write_manifest(signed_digest).read_bytes())
 
     def test_missing_catalog_archive_blocks_manifest(self):
         signed_digest = self.stage_archives()
         missing = self.root / self.platforms[0]["asset"]
         missing.unlink()
         with self.assertRaisesRegex(ValueError, f"Missing desktop release asset: .*{missing.name}"):
-            write_desktop_manifest(self.root, signed_digest)
+            self.write_manifest(signed_digest)
         self.assertFalse(self.target.exists())
 
     def test_duplicate_platform_ids_or_archive_names_block_manifest(self):
@@ -94,7 +102,7 @@ class DesktopManifestTests(unittest.TestCase):
             with self.subTest(key=key), patch.object(Path, "read_text",
                                                      return_value=json.dumps([*self.platforms, duplicate])):
                 with self.assertRaisesRegex(ValueError, f"Duplicate desktop {key}"):
-                    write_desktop_manifest(self.root, "")
+                    self.write_manifest("")
                 self.assertFalse(self.target.exists())
 
     def test_archive_cannot_claim_another_platform(self):
@@ -102,7 +110,7 @@ class DesktopManifestTests(unittest.TestCase):
         windows = next(platform for platform in self.platforms if platform["name"] == "windows")
         self.write_archive(windows, IDENTITY, stamp_rid="linux-x64")
         with self.assertRaisesRegex(ValueError, "stamp does not match"):
-            write_desktop_manifest(self.root, signed_digest)
+            self.write_manifest(signed_digest)
         self.assertFalse(self.target.exists())
 
     def test_archive_from_another_source_blocks_even_if_mac_digest_matches(self):
@@ -111,7 +119,7 @@ class DesktopManifestTests(unittest.TestCase):
                 self.stage_archives()
                 self.write_archive(platform, {**IDENTITY, "commit": "b" * 40})
                 with self.assertRaisesRegex(ValueError, "stamp does not match"):
-                    write_desktop_manifest(self.root, self.macos_digest())
+                    self.write_manifest(self.macos_digest())
                 self.assertFalse(self.target.exists())
 
     def test_ambiguous_stamp_paths_block_manifest(self):
@@ -122,12 +130,12 @@ class DesktopManifestTests(unittest.TestCase):
                 signed_digest = self.stage_archives()
                 self.write_archive(platform, IDENTITY, duplicate_stamp=True)
                 with self.assertRaisesRegex(ValueError, "exactly one regular stamp"):
-                    write_desktop_manifest(self.root, signed_digest)
+                    self.write_manifest(signed_digest)
                 self.assertFalse(self.target.exists())
 
     def test_presigning_mac_zip_with_same_stamp_cannot_replace_final_zip(self):
         signed_digest = self.stage_archives()
         self.write_archive(self.macos, IDENTITY, signed=False)
         with self.assertRaisesRegex(ValueError, "does not match the verified signing job output"):
-            write_desktop_manifest(self.root, signed_digest)
+            self.write_manifest(signed_digest)
         self.assertFalse(self.target.exists())

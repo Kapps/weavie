@@ -66,8 +66,9 @@ Treat the channel as an explicit input even if two builds share a public version
    and the runner supervisor's version. Focus is irrelevant.
 3. Take the **maximum** qualifying worker build as the ceiling. Choose the highest eligible
    Stable build above the installed one and at or below that ceiling. Exact matches are optional.
-   With no qualifying servers or with the override on, remove the ceiling. Preserve the existing
-   mismatch warning. This policy cannot guarantee compatibility with every server.
+   A loaded development worker contributes build zero. With no qualifying servers or with the
+   override on, remove the ceiling. Preserve the existing mismatch warning. This policy cannot
+   guarantee compatibility with every server.
 4. On disconnect, retain the last qualifying observation for this process. Replace it with fresh
    connection and session facts on reconnect. Remove it after confirmed unload, parking of the
    last session, explicit removal or closure of the last contributing window. Clear it at process

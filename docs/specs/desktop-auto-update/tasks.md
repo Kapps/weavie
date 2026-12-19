@@ -25,7 +25,8 @@ The platform tests run on their native hosts. Record which results need CI or a 
 
 ## Selection and downloads
 
-- [ ] 07. Implement the pure channel and build selector (§3). Turn every example into a table test, including numeric boundaries, channel switches and no downgrade.
+- [x] 07. Implement the pure channel and build selector (§3). Turn every example into a table test, including numeric boundaries, channel switches and no downgrade.
+  - All 23 selector cases passed, covering the §3 examples, reassessment after a new observation, channel isolation and numeric boundaries. The focused hosting run passed 42 tests including package identity and provenance.
 - [ ] 08. Resolve the Stable pointer, verified archive index and rolling Latest assets (§4). Test a moving release, missing proof, wrong platform and a valid historical selection against an isolated feed.
 - [ ] 09. Register the three device settings and one process-wide desktop coordinator (§1). Test default inheritance, live changes across two windows and no desktop updater in browser, worker or development hosts.
 - [ ] 10. Aggregate connected worker builds and loaded session membership across windows (§3). Test startup catalogs, duplicate connections, idle versus parked, disconnect, reconnect, explicit unload and fresh launch.

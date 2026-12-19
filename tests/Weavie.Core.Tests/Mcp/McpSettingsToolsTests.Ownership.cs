@@ -13,6 +13,8 @@ public sealed partial class McpSettingsToolsTests {
 
 		public List<ThemeRequest> ThemeRequests { get; } = [];
 
+		public bool DesktopUpdates { get; init; } = true;
+
 		public Task<ToolReply> SettingsAsync(SettingsRequest request, CancellationToken ct) {
 			Requests.Add(request);
 			return Task.FromResult(answer(request));
@@ -23,10 +25,23 @@ public sealed partial class McpSettingsToolsTests {
 			return Task.FromResult(new ToolReply($"{request.Tool} on laptop.", IsError: false));
 		}
 
-		public Task<IReadOnlyList<ResolvedKeybinding>> KeybindingsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<ResolvedKeybinding>>([
+		public Task<DeviceCommandState> CommandsAsync(CancellationToken ct) => Task.FromResult(new DeviceCommandState([
 			new() { Key = "ctrl+9", Command = CoreCommands.IncreaseFontSize },
 			new() { Key = "ctrl+8", Command = CoreCommands.ReopenTerminal },
-		]);
+		], DesktopUpdates));
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task DesktopCommandsAppearOnlyForAnAgentsPackagedDevice(bool desktopUpdates) {
+		using var store = NewStore();
+		var device = new FakeDevice(_ => throw new InvalidOperationException()) { DesktopUpdates = desktopUpdates };
+		using var index = JsonDocument.Parse(Text(await CallAsync(store, device, "listCommands", "{}")));
+		Assert.Equal(desktopUpdates, index.RootElement.GetProperty("commands").EnumerateArray()
+			.Any(command => command.GetProperty("id").GetString() == CoreCommands.CheckDesktopUpdate));
+		var description = await CallAsync(store, device, "describeCommand", $$"""{"id":"{{CoreCommands.CheckDesktopUpdate}}"}""");
+		Assert.Equal(!desktopUpdates, IsError(description));
 	}
 
 	private async Task<JsonElement> CallAsync(SettingsStore store, IDevice device, string tool, string arguments) {
@@ -135,7 +150,7 @@ public sealed partial class McpSettingsToolsTests {
 
 		public Task<ToolReply> ThemesAsync(ThemeRequest request, CancellationToken ct) => throw new DeviceUnavailableException("laptop isn't connected.");
 
-		public Task<IReadOnlyList<ResolvedKeybinding>> KeybindingsAsync(CancellationToken ct) => throw new DeviceUnavailableException("laptop isn't connected.");
+		public Task<DeviceCommandState> CommandsAsync(CancellationToken ct) => throw new DeviceUnavailableException("laptop isn't connected.");
 	}
 
 	private static string[] KeysOf(JsonElement index, string id) => [.. index.GetProperty("commands").EnumerateArray()

@@ -3,6 +3,7 @@ using Weavie.AcpDistribution;
 using Weavie.Core.Configuration;
 using Weavie.Core.Inference;
 using Weavie.Core.Theming;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Messaging;
 
 namespace Weavie.Hosting;
@@ -23,6 +24,7 @@ internal sealed class GlobalHostFeatures : IDisposable {
 	// and a "settings" push when one of its keys changes.
 	private readonly DeviceGroup[] _deviceGroups;
 	private readonly DeviceGroup _themeGroup;
+	private readonly DesktopUpdateFeature? _desktopUpdates;
 
 	public GlobalHostFeatures(HostMessageBus host, HostServices services, Action<string> log) {
 		ArgumentNullException.ThrowIfNull(host);
@@ -31,6 +33,7 @@ internal sealed class GlobalHostFeatures : IDisposable {
 		_host = host;
 		_services = services;
 		_log = log;
+		_desktopUpdates = services.DesktopUpdates is { } updates ? new DesktopUpdateFeature(host, updates) : null;
 		var settings = services.Settings;
 		_deviceGroups = [
 			new("fonts", "__WEAVIE_FONTS__", FontSettings.Keys, () => FontSettings.BuildJson(settings)),
@@ -57,6 +60,7 @@ internal sealed class GlobalHostFeatures : IDisposable {
 	/// <summary>The page globals every Weavie page reads: agent defaults, the device setting groups, commands, and keybindings.</summary>
 	public string BootstrapScript() =>
 		$"window.__WEAVIE_AGENT__ = {AgentDefaultsJson()};"
+		+ (_desktopUpdates?.BootstrapScript() ?? "")
 		+ string.Concat(_deviceGroups.Select(group => $"window.{group.Global} = {group.Build()};"))
 		+ $"window.__WEAVIE_COMMANDS__ = {_services.Keybindings.BuildCommandsJson()};"
 		+ $"window.__WEAVIE_KEYBINDINGS__ = {_services.Keybindings.BuildKeybindingsJson()};";
@@ -113,7 +117,10 @@ internal sealed class GlobalHostFeatures : IDisposable {
 		var settings = _host.Feature("settings");
 		_handlers.Add(settings.Handle(
 			"get", MessageActivity.ActionFailed("Reading a setting"), WireJson.Default.SettingRead, WireJson.Default.JsonElement, (message, _) => Task.FromResult(ParseJson(_services.Settings.BuildGetJson(message.Key)))));
-		_handlers.Add(settings.Handle("set", MessageActivity.ActionFailed("Saving a setting"), WireJson.Default.SettingWrite, (message, _) => {
+		_handlers.Add(settings.HandleOwned("set", MessageActivity.ActionFailed("Saving a setting"), WireJson.Default.SettingWrite, (message, page, _) => {
+			if (DesktopUpdateSettings.Includes(message.Key)) {
+				DesktopUpdateFeature.RequireLocal(page);
+			}
 			var result = _services.Settings.Set(message.Key, message.Value);
 			return result.ShadowedByEnv is { } variable
 				? throw new InvalidOperationException(
@@ -207,6 +214,7 @@ internal sealed class GlobalHostFeatures : IDisposable {
 	/// <inheritdoc/>
 	public void Dispose() {
 		_lifetime.Cancel();
+		_desktopUpdates?.Dispose();
 		_services.Settings.SettingChanged -= OnSettingChanged;
 		_services.ThemeOverrides.Changed -= OnThemeOverridesChanged;
 		_services.Keybindings.KeybindingsChanged -= PushCommandCatalog;

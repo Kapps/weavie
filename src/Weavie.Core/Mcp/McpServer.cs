@@ -577,24 +577,25 @@ public sealed partial class McpServer : IAsyncDisposable {
 	}
 
 	// The keys the user's page uses: client-owned commands' from the session's device, every other's from this host.
-	private async Task<(IReadOnlyList<ResolvedKeybinding> Bindings, string? DeviceUnavailable)> KeybindingsAsync(CancellationToken ct) {
+	private async Task<(IReadOnlyList<ResolvedKeybinding> Bindings, string? DeviceUnavailable, bool DesktopUpdates)> DeviceCommandsAsync(CancellationToken ct) {
 		var registry = Require(_commands, "Commands").Registry;
 		bool ClientOwned(ResolvedKeybinding binding) => registry.TryGet(binding.Command, out var definition) && definition.Owner == CommandOwner.Client;
 		var here = (_keybindings?.Resolved ?? []).Where(binding => !ClientOwned(binding));
 		try {
-			var device = await Require(_device, "Commands").KeybindingsAsync(ct).ConfigureAwait(false);
-			return ([.. here, .. device.Where(ClientOwned)], null);
+			var device = await Require(_device, "Commands").CommandsAsync(ct).ConfigureAwait(false);
+			return ([.. here, .. device.Bindings.Where(ClientOwned)], null, device.DesktopUpdates);
 		} catch (DeviceUnavailableException ex) {
-			return ([.. here], ex.Message);
+			return ([.. here], ex.Message, false);
 		}
 	}
 
 	private async Task HandleListCommandsAsync(IMcpResponder responder, string? idRaw, CancellationToken ct) {
-		var (bindings, unavailable) = await KeybindingsAsync(ct).ConfigureAwait(false);
+		var (bindings, unavailable, desktopUpdates) = await DeviceCommandsAsync(ct).ConfigureAwait(false);
 		await SendToolTextAsync(
 			responder,
 			idRaw,
-			CommandCatalog.BuildCommandIndexJson(Require(_commands, "Commands").Registry.Definitions, bindings, unavailable),
+			CommandCatalog.BuildCommandIndexJson([.. Require(_commands, "Commands").Registry.Definitions
+				.Where(command => !command.DesktopOnly || desktopUpdates)], bindings, unavailable),
 			ct).ConfigureAwait(false);
 	}
 
@@ -608,9 +609,13 @@ public sealed partial class McpServer : IAsyncDisposable {
 
 		try {
 			var definition = commands.Registry.Require(id);
-			var (bindings, unavailable) = definition.Owner == CommandOwner.Client
-				? await KeybindingsAsync(ct).ConfigureAwait(false)
-				: (_keybindings?.Resolved ?? [], null);
+			var (bindings, unavailable, desktopUpdates) = definition.Owner == CommandOwner.Client
+				? await DeviceCommandsAsync(ct).ConfigureAwait(false)
+				: (_keybindings?.Resolved ?? [], null, false);
+			if (definition.DesktopOnly && !desktopUpdates) {
+				await SendToolErrorAsync(responder, idRaw, unavailable ?? "Desktop updates are unavailable on this device.", ct).ConfigureAwait(false);
+				return;
+			}
 			string json = CommandCatalog.BuildCommandJson(definition, bindings, unavailable);
 			await SendToolTextAsync(responder, idRaw, json, ct).ConfigureAwait(false);
 		} catch (UnknownCommandException ex) {

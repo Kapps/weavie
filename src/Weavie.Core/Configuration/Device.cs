@@ -10,6 +10,9 @@ public sealed record ToolReply(string Text, bool IsError);
 /// <summary>One theme tool call, run at the device's home: the tool's name and its arguments object.</summary>
 public sealed record ThemeRequest(string Tool, JsonElement Args);
 
+/// <summary>The key bindings and desktop update availability of a device.</summary>
+public sealed record DeviceCommandState(IReadOnlyList<ResolvedKeybinding> Bindings, bool DesktopUpdates);
+
 /// <summary>The device a session belongs to, whose home answers the device tools. See <c>docs/specs/settings-ownership.md</c>.</summary>
 public interface IDevice {
 	/// <summary>Answers a settings tool for a device key at the device's home, or throws <see cref="DeviceUnavailableException"/>.</summary>
@@ -18,8 +21,8 @@ public interface IDevice {
 	/// <summary>Answers a theme tool at the device's home, or throws <see cref="DeviceUnavailableException"/>.</summary>
 	Task<ToolReply> ThemesAsync(ThemeRequest request, CancellationToken ct);
 
-	/// <summary>The key bindings of the device's home, or throws <see cref="DeviceUnavailableException"/>.</summary>
-	Task<IReadOnlyList<ResolvedKeybinding>> KeybindingsAsync(CancellationToken ct);
+	/// <summary>The command state of the device's home, or throws <see cref="DeviceUnavailableException"/>.</summary>
+	Task<DeviceCommandState> CommandsAsync(CancellationToken ct);
 }
 
 /// <summary>A session's device can't be reached to carry a request to its home.</summary>
@@ -34,5 +37,6 @@ public sealed class HomeDevice(SettingsTools settings, ThemeTools themes, Keybin
 	public Task<ToolReply> ThemesAsync(ThemeRequest request, CancellationToken ct) => Task.FromResult(themes.Run(request));
 
 	/// <inheritdoc/>
-	public Task<IReadOnlyList<ResolvedKeybinding>> KeybindingsAsync(CancellationToken ct) => Task.FromResult(keybindings.Resolved);
+	public Task<DeviceCommandState> CommandsAsync(CancellationToken ct) =>
+		Task.FromResult(new DeviceCommandState(keybindings.Resolved, keybindings.DesktopUpdates));
 }

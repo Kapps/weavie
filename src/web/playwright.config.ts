@@ -63,6 +63,7 @@ export default defineConfig({
         "agent-scroll-streaming.spec.ts",
         "agent-side-conversation.spec.ts",
         "bridge.spec.ts",
+        "desktop-update-routing.spec.ts",
         "headless-host.spec.ts",
         "host-startup.spec.ts",
         "native-bridge.spec.ts",

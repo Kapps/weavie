@@ -65,6 +65,7 @@ import { confirm, confirmationRequest, settleConfirmation } from "./chrome/confi
 import { DeleteSessionDialog, type DeleteSessionState } from "./chrome/DeleteSessionDialog";
 import { DiffAgainstPrompt } from "./chrome/DiffAgainstPrompt";
 import { DeferredFocus } from "./chrome/deferred-focus";
+import { registerDesktopUpdateCommands } from "./chrome/desktop-update-store";
 import { EditorFooter } from "./chrome/EditorFooter";
 import {
   choicePickerOf,
@@ -1898,6 +1899,7 @@ export default function App(): JSX.Element {
       ),
       // Workspace/window menu commands always target the page-serving host, even while a remote session is active.
       ...registerWindowZoomCommands(),
+      ...registerDesktopUpdateCommands(),
       registerCommand(CommandIds.openFolder, () =>
         NATIVE_SHELL ? publishMenuAction("open-folder") : false,
       ),

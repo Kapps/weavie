@@ -167,7 +167,7 @@ public sealed record HostServices : IDisposable {
 		settings.Log += Log;
 		var registry = CoreCommands.CreateRegistry();
 		var suggestions = CoreSuggestions.CreateRegistry();
-		var keybindings = new KeybindingStore(registry, filePath: null, enableWatcher: true);
+		var keybindings = new KeybindingStore(registry, filePath: null, enableWatcher: true, desktopUpdates: desktopUpdates is not null);
 		keybindings.Log += Log;
 		var themeOverrides = new ThemeOverridesStore(new LocalFileSystem(), path: null);
 		themeOverrides.Log += Log;

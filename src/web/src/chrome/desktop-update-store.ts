@@ -1,0 +1,152 @@
+import { createSignal } from "solid-js";
+import { homeFeature, log, registerHostFeature } from "../bridge";
+import { registerCapturedCommand, registerCommand } from "../commands/registry";
+import { CommandIds, type CommandResult } from "../commands/types";
+
+export type DesktopUpdateChannel = "Stable" | "Latest";
+
+export interface DesktopInstallOffer {
+  id: string;
+  channel: DesktopUpdateChannel;
+  build: number;
+}
+
+export interface DesktopUpdateStatus {
+  installedBuild: number;
+  installedVersion: string;
+  mode: "Ask" | "Always" | "Off";
+  channel: DesktopUpdateChannel;
+  phase: "Idle" | "UpToDate" | "Waiting" | "Available" | "Failed";
+  eligibleBuild: number | null;
+  newestBuild: number | null;
+  workerCeiling: number | null;
+  isChecking: boolean;
+  detail: string | null;
+  downloadingBuild: number | null;
+  readyToInstall: DesktopInstallOffer | null;
+  downloadError: string | null;
+  manualReleaseUrl: string | null;
+  installOnQuit: "None" | "Once" | "Always";
+  ignoreServerVersions: boolean;
+}
+
+declare global {
+  interface Window {
+    __WEAVIE_DESKTOP_UPDATES__?: DesktopUpdateStatus;
+  }
+}
+
+interface DesktopUpdateReview {
+  action: "restart" | "nextQuit" | "always";
+  offer: DesktopInstallOffer;
+}
+
+const initial = window.__WEAVIE_DESKTOP_UPDATES__;
+const [status, setStatus] = createSignal<DesktopUpdateStatus | null>(initial ?? null);
+export const desktopUpdateStatus = status;
+export const [desktopUpdateReview, setDesktopUpdateReview] =
+  createSignal<DesktopUpdateReview | null>(null);
+
+registerHostFeature((connection) => {
+  if (!connection.isLocal || initial === undefined) return;
+  const feature = connection.host.feature("desktopUpdates");
+  let received = false;
+  const stop = new AbortController();
+  const off = feature.on<DesktopUpdateStatus>("changed", (snapshot) => {
+    received = true;
+    setStatus(snapshot);
+  });
+  void feature.request<DesktopUpdateStatus>("status", {}, stop.signal).then(
+    (snapshot) => {
+      if (!received && !stop.signal.aborted) setStatus(snapshot);
+    },
+    (error: unknown) => {
+      if (!stop.signal.aborted) log("warn", String(error));
+    },
+  );
+  return () => {
+    stop.abort();
+    off();
+    setStatus(null);
+    setDesktopUpdateReview(null);
+  };
+});
+
+export function checkDesktopUpdate(): Promise<DesktopUpdateStatus> {
+  return homeFeature("desktopUpdates").request<DesktopUpdateStatus>("check", {});
+}
+
+export function downloadDesktopUpdate(
+  channel: DesktopUpdateChannel,
+  build: number,
+): Promise<DesktopUpdateStatus> {
+  return homeFeature("desktopUpdates").request<
+    DesktopUpdateStatus,
+    Pick<DesktopInstallOffer, "channel" | "build">
+  >("download", { channel, build });
+}
+
+export function scheduleDesktopUpdate(channel: DesktopUpdateChannel): Promise<DesktopUpdateStatus> {
+  return homeFeature("desktopUpdates").request<
+    DesktopUpdateStatus,
+    { channel: DesktopUpdateChannel }
+  >("nextQuit", { channel });
+}
+
+export function registerDesktopUpdateCommands(): Array<() => void> {
+  if (initial === undefined) return [];
+  return [
+    registerCommand(CommandIds.checkDesktopUpdate, async () =>
+      checkResult(await checkDesktopUpdate()),
+    ),
+    registerCapturedCommand(CommandIds.downloadDesktopUpdate, () => {
+      const selected = desktopUpdateStatus();
+      return async () => {
+        if (selected?.eligibleBuild == null)
+          throw new Error("No desktop update is eligible to download.");
+        const result = await downloadDesktopUpdate(selected.channel, selected.eligibleBuild);
+        return result.downloadError === null
+          ? checkResult(result)
+          : { ok: false, error: result.downloadError, data: result };
+      };
+    }),
+    reviewCommand(CommandIds.restartDesktopForUpdate, "restart"),
+    reviewCommand(CommandIds.desktopUpdateOnNextQuit, "nextQuit"),
+    reviewCommand(CommandIds.alwaysInstallDesktopUpdates, "always"),
+  ];
+}
+
+function checkResult(result: DesktopUpdateStatus): CommandResult {
+  if (result.phase === "Failed") {
+    return {
+      ok: false,
+      error: result.detail ?? "Could not check for desktop updates.",
+      data: result,
+    };
+  }
+  const message =
+    result.readyToInstall !== null
+      ? `Desktop build ${result.readyToInstall.build} is ready to install.`
+      : (result.detail ??
+        (result.eligibleBuild !== null
+          ? `Desktop build ${result.eligibleBuild} is available.`
+          : "Weavie desktop is up to date."));
+  return { ok: true, message, data: result };
+}
+
+function reviewCommand(id: string, action: DesktopUpdateReview["action"]): () => void {
+  return registerCapturedCommand(id, () => {
+    const selected = desktopUpdateStatus();
+    const offer = selected?.readyToInstall;
+    return () => {
+      if (offer == null || offer.id !== desktopUpdateStatus()?.readyToInstall?.id)
+        throw new Error(
+          "The ready desktop update changed. Check the current offer before installing.",
+        );
+      if (action !== "restart" && desktopUpdateStatus()?.mode !== "Ask")
+        throw new Error("Installation choices on quit are available in Ask mode.");
+      setDesktopUpdateReview({ action, offer });
+      return { ok: true, message: "Review the update on this desktop to continue." };
+    };
+  });
+}

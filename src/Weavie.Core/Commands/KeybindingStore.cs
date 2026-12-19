@@ -24,9 +24,14 @@ public sealed class KeybindingStore : IDisposable {
 	/// Creates a store over <paramref name="filePath"/> (default <c>~/.weavie/keybindings.json</c>), loading +
 	/// merging now and — unless <paramref name="enableWatcher"/> is false — watching the file for external edits.
 	/// </summary>
-	public KeybindingStore(CommandRegistry registry, string? filePath, bool enableWatcher) {
+	public KeybindingStore(CommandRegistry registry, string? filePath, bool enableWatcher) :
+		this(registry, filePath, enableWatcher, desktopUpdates: false) { }
+
+	/// <summary>Loads bindings for the commands available on this host, including desktop actions when packaged.</summary>
+	public KeybindingStore(CommandRegistry registry, string? filePath, bool enableWatcher, bool desktopUpdates) {
 		ArgumentNullException.ThrowIfNull(registry);
 		_registry = registry;
+		DesktopUpdates = desktopUpdates;
 		FilePath = filePath ?? WeaviePaths.KeybindingsFile;
 
 		string? directory = Path.GetDirectoryName(FilePath);
@@ -70,6 +75,9 @@ public sealed class KeybindingStore : IDisposable {
 	/// <summary>The keybindings file backing this store.</summary>
 	public string FilePath { get; }
 
+	/// <summary>Whether this device offers desktop updates.</summary>
+	public bool DesktopUpdates { get; }
+
 	/// <summary>A snapshot of the current resolved bindings.</summary>
 	public IReadOnlyList<ResolvedKeybinding> Resolved {
 		get { lock (_gate) { return _resolved.ToArray(); } }
@@ -85,9 +93,11 @@ public sealed class KeybindingStore : IDisposable {
 	/// <summary>The full command catalog (with current keys) as a JSON array (for <c>__WEAVIE_COMMANDS__</c>).</summary>
 	public string BuildCommandsJson() {
 		lock (_gate) {
-			return CommandCatalog.BuildCommandsArrayJson(_registry.Definitions, _resolved);
+			return CommandCatalog.BuildCommandsArrayJson([.. _registry.Definitions.Where(Available)], _resolved);
 		}
 	}
+
+	private bool Available(CommandDefinition definition) => !definition.DesktopOnly || DesktopUpdates;
 
 	/// <inheritdoc/>
 	public void Dispose() => _file.Dispose();
@@ -136,7 +146,7 @@ public sealed class KeybindingStore : IDisposable {
 
 	private List<ResolvedKeybinding> MergeLocked(IReadOnlyList<UserBinding> userEntries) {
 		var result = new List<ResolvedKeybinding>();
-		foreach (var definition in _registry.Definitions) {
+		foreach (var definition in _registry.Definitions.Where(Available)) {
 			foreach (var binding in definition.DefaultKeybindings) {
 				result.Add(new ResolvedKeybinding {
 					Key = binding.Key,
@@ -160,6 +170,9 @@ public sealed class KeybindingStore : IDisposable {
 					&& string.Equals(b.Command, entry.Command, StringComparison.Ordinal));
 			} else {
 				var definition = _registry.Require(entry.Command);
+				if (!Available(definition)) {
+					continue;
+				}
 				result.Add(new ResolvedKeybinding {
 					Key = entry.Key,
 					Command = entry.Command,

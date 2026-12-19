@@ -1,6 +1,9 @@
+using System.Text.Json.Serialization;
+
 namespace Weavie.Hosting.Desktop;
 
 /// <summary>The desktop release feed selected on this device.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<DesktopUpdateChannel>))]
 internal enum DesktopUpdateChannel {
 	Stable,
 	Latest,

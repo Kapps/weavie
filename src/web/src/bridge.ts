@@ -489,7 +489,7 @@ function createConnection(
   );
   if (!isLocal) {
     // The host's only route to this page's device: device tool requests go to the home and nowhere else.
-    for (const name of ["settings", "themes", "keybindings"]) {
+    for (const name of ["settings", "themes", "commandState"]) {
       connection.host
         .feature("device")
         .handle(name, (request, signal) => homeFeature("device").request(name, request, signal));

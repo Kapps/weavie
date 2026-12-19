@@ -2,10 +2,12 @@ import { Show } from "solid-js";
 import { render } from "solid-js/web";
 import { log } from "../bridge";
 import "../fonts";
+import { registerDesktopUpdateCommands } from "../chrome/desktop-update-store";
 import { windowChrome } from "../chrome/window-state";
 import { registerWindowZoomCommands } from "../chrome/window-zoom";
 import { setContext } from "../commands/context";
 import { installPageKeybindings, isWindowZoomCommand } from "../commands/keybindings";
+import { isDesktopUpdateCommand } from "../commands/types";
 import { setNotifySink } from "../notify/notify";
 import { createToasts, Toasts } from "../notify/Toasts";
 import "../notify/notify.css";
@@ -38,7 +40,8 @@ const messages = createToasts();
 setNotifySink(messages.addToast, messages.dismissKeyed);
 setContext("nativeShell", true);
 registerWindowZoomCommands();
-installPageKeybindings(isWindowZoomCommand);
+registerDesktopUpdateCommands();
+installPageKeybindings((id) => isWindowZoomCommand(id) || isDesktopUpdateCommand(id));
 applyChromeTheme();
 render(
   () => (

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Weavie.Core.Configuration;
 using Weavie.Core.Shell;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Messaging;
 using Weavie.Hosting.Web;
 using Xunit;
@@ -44,6 +45,27 @@ public sealed class WelcomeControllerTests : IDisposable {
 		}
 
 		Assert.Equal("app://app/welcome.html", _surface.LastNavigated);
+	}
+
+	[Fact]
+	public async Task PackagedWelcomeServesDesktopStatusWithoutAWorkspaceHello() {
+		var installed = new DesktopPackageIdentity("stable", "1.2.3", 104, "linux-x64", new string('a', 40));
+		using var services = TestHost.IsolatedServices(_temp.CreateDirectory("desktop"), installed);
+		var controller = new WelcomeController(
+			new WelcomeHost(_bridge, _surface, new InlineUiDispatcher(), _window), services,
+			"app://app/welcome.html", () => [], () => { }, _ => { });
+		try {
+			await controller.ShowAsync();
+			Assert.Contains("window.__WEAVIE_DESKTOP_UPDATES__ = ", _surface.LastScript, StringComparison.Ordinal);
+			_bridge.Receive(MessageEnvelope.Request(MessageScope.Host, null, "desktop", "desktopUpdates", "status",
+				JsonSerializer.SerializeToElement(new { })).ToJson());
+			var response = await Wait.ForReferenceAsync(() => _bridge.Sent
+				.Select(message => MessageEnvelope.TryParse(message.Json, out var frame) ? frame : null)
+				.FirstOrDefault(frame => frame is { Kind: MessageKind.Response, RequestId: "desktop" }));
+			Assert.Equal(104, response.Payload.GetProperty("installedBuild").GetInt32());
+		} finally {
+			controller.Detach();
+		}
 	}
 
 	[Fact]

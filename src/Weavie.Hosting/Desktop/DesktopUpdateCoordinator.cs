@@ -41,6 +41,21 @@ internal sealed partial class DesktopUpdateCoordinator : IDisposable {
 	internal event Action? PreferencesChanged;
 	internal event Action? StatusChanged;
 
+	internal DesktopUpdateSnapshot Snapshot() {
+		lock (_gate) {
+			return new DesktopUpdateSnapshot(Installed.Build, Installed.Version, _policy.Mode.ToString(), _status.Channel.ToString(),
+				_status.Phase.ToString(), _status.Selection.Build, _status.Selection.NewestBuild, _status.Selection.WorkerCeiling, _status.IsChecking) {
+				Detail = _status.Detail,
+				DownloadingBuild = _status.DownloadingBuild,
+				ReadyToInstall = _status.ReadyToInstall,
+				DownloadError = _status.DownloadError,
+				ManualReleaseUrl = _status.ManualReleaseUrl,
+				InstallOnQuit = _status.InstallOnQuit.ToString(),
+				IgnoreServerVersions = _policy.IgnoreServerVersions,
+			};
+		}
+	}
+
 	internal void Start() {
 		lock (_gate) {
 			ObjectDisposedException.ThrowIf(_disposed, this);

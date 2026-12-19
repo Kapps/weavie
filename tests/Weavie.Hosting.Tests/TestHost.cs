@@ -691,7 +691,7 @@ internal sealed class TestHost : IAsyncDisposable {
 		var (settings, desktopUpdates) = processSettings;
 		string tempRoot = Path.GetDirectoryName(settings.FilePath)!;
 		var registry = CoreCommands.CreateRegistry();
-		var keybindings = new KeybindingStore(registry, Path.Combine(tempRoot, "keybindings.json"), enableWatcher: false);
+		var keybindings = new KeybindingStore(registry, Path.Combine(tempRoot, "keybindings.json"), enableWatcher: false, desktopUpdates: desktopUpdates is not null);
 		var themeOverrides = new ThemeOverridesStore(new LocalFileSystem(), Path.Combine(tempRoot, "theme-overrides.json"));
 		var claudeSessions = new ClaudeSessionStore(new LocalFileSystem(), Path.Combine(tempRoot, "claude-sessions.json"));
 		var agentProviders = new AgentProviderRegistry();

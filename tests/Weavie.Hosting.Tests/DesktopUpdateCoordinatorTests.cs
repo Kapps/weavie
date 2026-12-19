@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
 using Weavie.Core.Mcp;
 using Weavie.Hosting.Desktop;
@@ -66,6 +67,10 @@ public sealed class DesktopUpdateCoordinatorTests {
 		await using var second = CreateWindow(services, secondBridge, temp.CreateDirectory("second"), HostTransport.Local);
 		await first.StartAsync();
 		await second.StartAsync();
+		var firstStatus = await RequestAsync(firstBridge, "desktopUpdates", "status", new { });
+		var secondStatus = await RequestAsync(secondBridge, "desktopUpdates", "status", new { });
+		Assert.Equal(104, firstStatus.Payload.GetProperty("installedBuild").GetInt32());
+		Assert.Equal(firstStatus.Payload.GetRawText(), secondStatus.Payload.GetRawText());
 
 		await SetAsync(firstBridge, DesktopUpdateSettings.Mode, "Off");
 		Assert.Equal("Off", (await GetAsync(secondBridge, DesktopUpdateSettings.Mode)).Payload.GetProperty("value").GetString());
@@ -75,11 +80,35 @@ public sealed class DesktopUpdateCoordinatorTests {
 		Assert.True((await GetAsync(firstBridge, DesktopUpdateSettings.IgnoreServerVersions)).Payload.GetProperty("value").GetBoolean());
 		Assert.Equal(new DesktopUpdatePreferences(DesktopUpdateMode.Off, DesktopUpdateChannel.Latest, true), coordinator.Preferences);
 		Assert.Equal(3, changes.Count);
+		await Wait.UntilAsync(() => firstBridge.PostedEvents("desktopUpdates", "changed").Any(
+			snapshot => snapshot.GetProperty("ignoreServerVersions").GetBoolean()));
+		await Wait.UntilAsync(() => secondBridge.PostedEvents("desktopUpdates", "changed").Any(
+			snapshot => snapshot.GetProperty("channel").GetString() == "Latest"));
 
 		await first.DisposeAsync();
 		await SetAsync(secondBridge, DesktopUpdateSettings.Mode, "Always");
 		Assert.Equal(DesktopUpdateMode.Always, coordinator.Preferences.Mode);
 		Assert.Equal(4, changes.Count);
+	}
+
+	[Fact]
+	public async Task ARemotePageCannotReadDesktopStatusStartACheckOrWriteDesktopSettings() {
+		LoginShellEnvironment.MarkImported();
+		using var temp = new TempDirectory("desktop-update-native-only");
+		using var services = TestHost.IsolatedServices(temp.Path, ReadPackage(temp, "stable", 104));
+		var bridge = new FakeHostBridge();
+		await using var core = CreateWindow(services, bridge, temp.CreateDirectory("workspace"), HostTransport.Local);
+		await core.StartAsync();
+		var foreign = new WebPeer("foreign");
+		await RequestAsync(bridge, foreign, "connection", "hello", new { home = new { id = "away", name = "Other device" } });
+
+		foreach (string request in new[] { "status", "check" }) {
+			var reply = await RequestAsync(bridge, foreign, "desktopUpdates", request, new { });
+			Assert.Contains("Only the local desktop", reply.Error, StringComparison.Ordinal);
+		}
+		var settings = await RequestAsync(bridge, foreign, "settings", "set", new { key = DesktopUpdateSettings.Channel, value = "Latest" });
+		Assert.Contains("Only the local desktop", settings.Error, StringComparison.Ordinal);
+		Assert.Equal(DesktopUpdateChannel.Stable, services.DesktopUpdates!.Preferences.Channel);
 	}
 
 	[Theory]
@@ -117,6 +146,9 @@ public sealed class DesktopUpdateCoordinatorTests {
 		Assert.DoesNotContain(services.Settings.Registry.Definitions, definition => DesktopUpdateSettings.Includes(definition.Key));
 		var response = await GetAsync(bridge, DesktopUpdateSettings.Channel);
 		Assert.Contains("Unknown setting", response.Error, StringComparison.OrdinalIgnoreCase);
+		var hello = await RequestAsync(bridge, "connection", "hello", new { });
+		var commands = hello.Payload.GetProperty("commandCatalog").GetProperty("commands");
+		Assert.DoesNotContain(commands.EnumerateArray(), entry => entry.GetProperty("id").GetString() == CoreCommands.CheckDesktopUpdate);
 	}
 
 	[Fact]
@@ -186,11 +218,15 @@ public sealed class DesktopUpdateCoordinatorTests {
 		Assert.Null(response.Error);
 	}
 
-	private static async Task<MessageEnvelope> RequestAsync(FakeHostBridge bridge, string feature, string name, object payload) {
+	private static Task<MessageEnvelope> RequestAsync(FakeHostBridge bridge, string feature, string name, object payload) =>
+		RequestAsync(bridge, WebPeer.Native, feature, name, payload);
+
+	private static async Task<MessageEnvelope> RequestAsync(FakeHostBridge bridge, WebPeer peer, string feature, string name, object payload) {
 		string id = Guid.NewGuid().ToString("n");
-		bridge.Receive(MessageEnvelope.Request(MessageScope.Host, null, id, feature, name, JsonSerializer.SerializeToElement(payload)).ToJson());
+		bridge.Receive(peer, MessageEnvelope.Request(MessageScope.Host, null, id, feature, name, JsonSerializer.SerializeToElement(payload)).ToJson());
 		return await Wait.ForReferenceAsync(() => bridge.Sent
 			.Select(sent => MessageEnvelope.TryParse(sent.Json, out var frame) ? frame : null)
 			.FirstOrDefault(frame => frame is { Kind: MessageKind.Response } && frame.RequestId == id));
 	}
+
 }

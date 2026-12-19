@@ -24,7 +24,13 @@ import { guardUpdateRestart } from "../chrome/update-store";
 import { requireSessionAddress, type SessionAddress } from "../messaging/message-envelope";
 import { notify, sessionRestoreKey } from "../notify/notify";
 import { invokeHostSessionCommand } from "./session-recovery";
-import { CommandIds, type CommandInfo, type CommandResult, type ResolvedKeybinding } from "./types";
+import {
+  CommandIds,
+  type CommandInfo,
+  type CommandResult,
+  isDesktopUpdateCommand,
+  type ResolvedKeybinding,
+} from "./types";
 
 // Session-lifecycle commands the user waits on the session to answer: while one is in flight, the session's
 // chip shows a spinner (session-store's pending set). The delete's classify probe is excluded — it's a quick
@@ -46,13 +52,14 @@ export interface CommandContext {
   session: ClientSession | null;
 }
 
-type WithHandledFlag<T> = T | boolean;
+type WithFeedback<T> = T | boolean | CommandResult;
+type CommandOutcome = WithFeedback<void>;
 
-/** Returning or resolving to false declines the command. Only a synchronous decline passes a keystroke through. */
+/** A web command may return feedback. Only a synchronous false passes a keystroke through. */
 export type CommandHandler = (
   args: unknown,
   context: CommandContext,
-) => WithHandledFlag<void> | Promise<WithHandledFlag<void>>;
+) => CommandOutcome | Promise<CommandOutcome>;
 
 interface CommandCatalog {
   commands: CommandInfo[];
@@ -453,7 +460,7 @@ function runKeybindingFromCatalog(backendId: string, id: string, args: unknown):
   const invoke = () => captured(args, { session });
   const lane = executionLaneKey(command, backendId, session);
   if (executionLanes.has(lane)) {
-    void runInExecutionLane(lane, async () => invoke()).catch((error: unknown) =>
+    void runInExecutionLane(lane, async () => invoke()).then(reportWebOutcome, (error: unknown) =>
       notify("warn", String(error)),
     );
     return true;
@@ -470,10 +477,13 @@ function runKeybindingFromCatalog(backendId: string, id: string, args: unknown):
   }
   // The sync return can't await a rejecting async handler; surface its rejection the same way.
   if (outcome instanceof Promise) {
-    void trackExecutionLane(lane, outcome).catch((error: unknown) => notify("warn", String(error)));
+    void trackExecutionLane(lane, outcome).then(reportWebOutcome, (error: unknown) =>
+      notify("warn", String(error)),
+    );
     return true;
   }
   // Only an explicit `false` declines; undefined consumes the key.
+  reportWebOutcome(outcome);
   return outcome !== false;
 }
 
@@ -526,7 +536,8 @@ function executeWebCommand(
 ): Promise<CommandResult> {
   return runInExecutionLane(executionLaneKey(command, backendId, session), async () => {
     try {
-      return { ok: (await handler(args, { session })) !== false };
+      const outcome = await handler(args, { session });
+      return typeof outcome === "object" ? outcome : { ok: outcome !== false };
     } catch (error) {
       log("error", `command '${command.id}' failed: ${String(error)}`);
       return { ok: false, error: String(error) };
@@ -594,8 +605,22 @@ function reportCommandResult(result: CommandResult): void {
   }
 }
 
+function reportWebOutcome(outcome: CommandOutcome): void {
+  if (typeof outcome === "object") reportCommandResult(outcome);
+}
+
 function applyCatalog(backendId: string, catalog: CommandCatalog): void {
-  catalogs.set(backendId, catalog);
+  catalogs.set(
+    backendId,
+    backendId === LOCAL_BACKEND_ID
+      ? catalog
+      : {
+          commands: catalog.commands.filter((command) => !isDesktopUpdateCommand(command.id)),
+          keybindings: catalog.keybindings.filter(
+            (binding) => !isDesktopUpdateCommand(binding.command),
+          ),
+        },
+  );
   announceCommandsChanged();
 }
 

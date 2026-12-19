@@ -1,0 +1,52 @@
+# Desktop auto-update checklist
+
+[Design](design.md) · [Acceptance criteria](requirements.md)
+
+Work in order. Check off each task with its test evidence. As you encounter startup or shutdown
+risks, add them to the [risk record](requirements.md#9-restoration-risk-record) in the same change.
+Use disposable installs and isolated settings. Keep all test signing identities out of shipped code.
+The platform tests run on their native hosts. Record which results need CI or a signed release run.
+
+## Package identity and trust
+
+- [ ] 01. Stamp desktop packages from the release plan (§§1, 4). Test both channels, a selected source different from the workflow revision and build zero with updates disabled.
+- [ ] 02. Give the Windows ZIP and Linux tarball one owned root and inventory (§7). Extract both fixtures beside an unrelated file and check entry points, helpers, assets, Unix modes and neighbor preservation.
+- [ ] 03. Generate the desktop manifest from the final archives and platform catalog (§4). Test exact hashes, missing or duplicate platforms, wrong source stamps and substitution of the pre-signing Mac ZIP.
+- [ ] 04. Verify a real provenance bundle with the shared .NET verifier (§4). Run published-binary tests including Native AOT. Reject a valid signature over different bytes, a different subject, wrong identity and untrusted roots.
+- [ ] 05. Build Stable history from the verified promoted predecessor (§4). Test bootstrap, an unpromoted public version, a missing predecessor after bootstrap and a retry with an already promoted head.
+- [ ] 06. Attach the manifest and keyless proof in the trusted publication job (§4). Test both asset lists, signing and attestation failure, retry against immutable bytes, no rewind and unchanged runner publication without releasing anything.
+
+## Selection and downloads
+
+- [ ] 07. Implement the pure channel and build selector (§3). Turn every example into a table test, including numeric boundaries, channel switches and no downgrade.
+- [ ] 08. Resolve the Stable pointer, verified archive index and rolling Latest assets (§4). Test a moving release, missing proof, wrong platform and a valid historical selection against an isolated feed.
+- [ ] 09. Register the three device settings and one process-wide desktop coordinator (§1). Test default inheritance, live changes across two windows and no desktop updater in browser, worker or development hosts.
+- [ ] 10. Aggregate connected worker builds and loaded session membership across windows (§3). Test startup catalogs, duplicate connections, idle versus parked, disconnect, reconnect, explicit unload and fresh launch.
+- [ ] 11. Schedule checks and reconsider eligibility on events (§§2–3). With a fake clock prove one launch check, hourly checks, manual results, immediate release of a hold and zero automatic requests while Off.
+- [ ] 12. Download and verify the selected archive into private storage (§§2, 4). Test interrupted transfers, changed bytes, setting changes in flight, supersession and revalidation of a cached build.
+- [ ] 13. Prepare a complete replacement safely (§7). Exercise path traversal, escaping links, name collisions, incomplete trees, user additions, disk exhaustion and a changed install between preparation and use.
+- [ ] 14. Implement consent and the final eligibility check (§§2–3). Test dismissal, a newer staged build on next quit, one-time expiry, Always, explicit Off installation and revocation after a policy change.
+
+## User decisions and shutdown
+
+- [ ] 15. Review A and B with the user at the UI step (§5). Show simultaneous desktop and runner updates plus the no-pane case, then record the chosen placement and how it works at narrow widths.
+- [ ] 16. Expose desktop status and commands through the local bridge and registry (§§1, 5). Test palette and agent routing from a remote tab and verify the runner action still reaches its original target.
+- [ ] 17. Implement the chosen update controls (§§2, 5). Test manual check → download → install while Off, Ask and Always actions, waiting and error states, simultaneous updates, keyboard hints, Escape and focus return.
+- [ ] 18. Collect restart risks across all windows and confirm interruptions (§6). Test a busy second window, waiting task, unanswered prompt, idle terminal, changed risk list, missing window response and cancellation with remote work continuing.
+- [ ] 19. Tie installation to app-level quit (§6). Test a veto, return to Welcome, crash, pending disposal and a clean exit. Verify teardown cannot lift the server ceiling and only explicit restart requests relaunch.
+
+## Replacement and recovery
+
+- [ ] 20. Build the transient helper handoff and install lock (§§6–7). Test parent exit before consent, concurrent processes, independent installations, altered inputs and refusal to act on an arbitrary destination.
+- [ ] 21. Implement same-filesystem replacement, backup and outcome recording (§7). Inject failure at each move, verify restoration and test preservation of the backup when recovery itself fails.
+- [ ] 22. Connect the Windows helper to actual process exit (§§6–7). Prove the helper survives, ordinary children die, locked files leave a usable app and the original shortcut starts the updated executable.
+- [ ] 23. Connect Linux shutdown and replacement (§§6–7). Run the extracted tarball, update it, and launch through its desktop entry. Check executable bits, helper paths and a read-only location.
+- [ ] 24. Connect Mac termination and bundle replacement (§§4, 6–7). Test deferred disposal, foreign team or bundle, tampered signature, mounted or translocated copy and validation of the final signed archive on macOS.
+- [ ] 25. Offer explicit elevation on supported targets and manual recovery everywhere (§7). Test refusal, unavailable elevation, input substitution, protected destination checks and relaunch as the original user.
+- [ ] 26. Acknowledge the new build at usable startup and report outcomes (§§2, 7). Test Welcome and workspace launches, early failure with backup retained, one success notice, cleanup ownership and no reopen after ordinary quit.
+
+## End-to-end proof and follow-up
+
+- [ ] 27. Add focused UI journeys and the packaged update matrix (§8). Exercise two successive builds per target, both quit paths, consent cancellation, Off, server advancement and runner isolation. Record native results and separate any pending signed-release checks.
+- [ ] 28. Update existing download and release guidance (§§4, 7). Walk through first manual adoption, channel switching, protected locations and recovery from the retained backup using a disposable installation.
+- [ ] 29. Reconcile the restoration record against normal quit and update restart (§9). At development end, create a separate Weavie session for the user in this repository with the evidence and spec revision. Verify its identity, share its reference with the user and leave ordinary restoration fixes to that session.

@@ -1,0 +1,8 @@
+<Project>
+  <ItemGroup Condition="'$(WeavieDesktopReleaseStamp)' != ''">
+    <Content Include="$(WeavieDesktopReleaseStamp)" Link="desktop-release.json"
+             CopyToPublishDirectory="Always" Condition="'$(TargetPlatformIdentifier)' != 'macos'" />
+    <BundleResource Include="$(WeavieDesktopReleaseStamp)" LogicalName="desktop-release.json"
+                    Condition="'$(TargetPlatformIdentifier)' == 'macos'" />
+  </ItemGroup>
+</Project>

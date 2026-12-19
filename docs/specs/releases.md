@@ -83,6 +83,12 @@ save shared dependency or browser caches. Ordinary PR CI is a separate trust bou
 fork-workflow approval settings must require owner approval if external PR code must not run
 automatically. PR-modifiable workflow checks cannot enforce that repository-level policy.
 
+Desktop packages carry `desktop-release.json` with the channel, public version, build, platform
+and selected source from the release plan. The packaging job checks that the selected source
+is checked out and that the app includes the exact stamp. On macOS the file is in
+`Contents/Resources` before signing. The selected commit must include desktop stamp support.
+Ordinary local builds use build zero and are ineligible for desktop updates.
+
 After checks finish and all packages pass, stable publication:
 
 1. Creates annotated `vX.Y.Z` with the exact source and build provenance.

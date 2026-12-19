@@ -80,4 +80,6 @@
   <!-- Build + co-locate the standalone hook relay (into the .app's helper directory; see ResolveHelperDirectory). -->
   <Import Project="..\HookRelay.targets" />
 
+  <Import Project="..\DesktopRelease.targets" />
+
 </Project>

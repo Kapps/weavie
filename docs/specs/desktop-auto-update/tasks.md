@@ -9,7 +9,9 @@ The platform tests run on their native hosts. Record which results need CI or a 
 
 ## Package identity and trust
 
-- [ ] 01. Stamp desktop packages from the release plan (§§1, 4). Test both channels, a selected source different from the workflow revision and build zero with updates disabled.
+- [x] 01. Stamp desktop packages from the release plan (§§1, 4). Test both channels, a selected source different from the workflow revision and build zero with updates disabled.
+  - Release script tests cover both channels on all three catalog targets, a detached source checkout and build zero.
+  - Hosting tests and a Linux Native AOT probe verify identity loading and the build-zero guard. Both Linux release tarballs contain their exact stamps. Windows and macOS package items passed MSBuild checks and still need native package runs.
 - [ ] 02. Give the Windows ZIP and Linux tarball one owned root and inventory (§7). Extract both fixtures beside an unrelated file and check entry points, helpers, assets, Unix modes and neighbor preservation.
 - [ ] 03. Generate the desktop manifest from the final archives and platform catalog (§4). Test exact hashes, missing or duplicate platforms, wrong source stamps and substitution of the pre-signing Mac ZIP.
 - [ ] 04. Verify a real provenance bundle with the shared .NET verifier (§4). Run published-binary tests including Native AOT. Reject a valid signature over different bytes, a different subject, wrong identity and untrusted roots.

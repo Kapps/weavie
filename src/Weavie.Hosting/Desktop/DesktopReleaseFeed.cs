@@ -13,7 +13,13 @@ internal sealed record DesktopReleaseArchive(long AssetId, string Name, long Siz
 }
 
 /// <summary>The exact manifest and proof retained for later verification.</summary>
-internal sealed record DesktopReleaseEvidence(ReadOnlyMemory<byte> Manifest, ReadOnlyMemory<byte> Proof);
+internal sealed class DesktopReleaseEvidence(ReadOnlyMemory<byte> manifest, ReadOnlyMemory<byte> proof) {
+	internal ReadOnlyMemory<byte> Manifest { get; } = manifest;
+	internal ReadOnlyMemory<byte> Proof { get; } = proof;
+	internal string ManifestSha256 { get; } = Convert.ToHexStringLower(SHA256.HashData(manifest.Span));
+}
+
+internal sealed class DesktopLatestMovedException() : IOException("Latest moved while downloading the desktop archive.");
 
 /// <summary>A verified offer pinned to a single GitHub release and desktop archive.</summary>
 internal sealed record DesktopReleaseCandidate(long ReleaseId, DesktopPackageIdentity Identity, DesktopReleaseArchive Archive,
@@ -81,6 +87,34 @@ internal sealed class DesktopReleaseFeed(HttpClient http, Func<ReadOnlyMemory<by
 		}
 		var archive = await ReadStableAsync(tag, plan, catalog.Head.Identity.Platform, entry.Sha256, cancellationToken);
 		return archive.Head;
+	}
+
+	internal async Task<DesktopDownloadedArchive> DownloadAsync(DesktopReleaseCatalog catalog, int build, DesktopArchiveStore archives,
+		CancellationToken cancellationToken) {
+		var candidate = await ResolveAsync(catalog, build, cancellationToken).ConfigureAwait(false);
+		DesktopDownloadedArchive archive;
+		try {
+			archive = await archives.GetAsync(candidate, cancellationToken).ConfigureAwait(false);
+		} catch (Exception failure) when (catalog.Channel == DesktopUpdateChannel.Latest && failure is HttpRequestException or IOException or InvalidDataException) {
+			await RequireCurrentLatestAsync(catalog, cancellationToken).ConfigureAwait(false);
+			throw;
+		}
+		await RequireCurrentLatestAsync(catalog, cancellationToken).ConfigureAwait(false);
+		return archive;
+	}
+
+	private async Task RequireCurrentLatestAsync(DesktopReleaseCatalog catalog, CancellationToken cancellationToken) {
+		if (catalog.Channel != DesktopUpdateChannel.Latest) {
+			return;
+		}
+		try {
+			var release = await ReadReleaseAsync(LatestTag, DesktopUpdateChannel.Latest, cancellationToken).ConfigureAwait(false);
+			if (release.Id != catalog.Head.ReleaseId) {
+				throw new DesktopLatestMovedException();
+			}
+		} catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone) {
+			throw new DesktopLatestMovedException();
+		}
 	}
 
 	private async Task<DesktopReleaseCatalog> ReadStableAsync(string tag, DesktopStablePlan plan, string platform, string? indexedHash,

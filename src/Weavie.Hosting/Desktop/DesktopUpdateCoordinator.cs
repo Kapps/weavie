@@ -3,12 +3,12 @@ using Weavie.Core.Configuration;
 namespace Weavie.Hosting.Desktop;
 
 /// <summary>Owns discovery and update policy for the lifetime of a packaged desktop process.</summary>
-internal sealed class DesktopUpdateCoordinator : IDisposable {
+internal sealed partial class DesktopUpdateCoordinator : IDisposable {
 	private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(1);
 	private readonly Lock _gate = new();
 	private readonly SettingsStore _settings;
 	private readonly TimeProvider _time;
-	private readonly IDesktopReleaseDiscovery _discovery;
+	private readonly IDesktopReleaseSource _releases;
 	private DesktopUpdatePreferences _policy;
 	private DesktopUpdateStatus _status;
 	private PeriodicTimer? _timer;
@@ -18,11 +18,11 @@ internal sealed class DesktopUpdateCoordinator : IDisposable {
 	private bool _started;
 	private bool _disposed;
 
-	internal DesktopUpdateCoordinator(DesktopPackageIdentity installed, SettingsStore settings, TimeProvider time, IDesktopReleaseDiscovery discovery) {
+	internal DesktopUpdateCoordinator(DesktopPackageIdentity installed, SettingsStore settings, TimeProvider time, IDesktopReleaseSource releases) {
 		Installed = installed;
 		_settings = settings;
 		_time = time;
-		_discovery = discovery;
+		_releases = releases;
 		_policy = Preferences;
 		_status = new DesktopUpdateStatus(_policy.Channel, DesktopUpdatePhase.Idle, default, false, null);
 		_settings.SettingChanged += OnSettingChanged;
@@ -90,7 +90,13 @@ internal sealed class DesktopUpdateCoordinator : IDisposable {
 	private void ApplyPreferences() {
 		var next = Preferences;
 		bool channelChanged = next.Channel != _policy.Channel;
+		bool turnedOff = next.Mode == DesktopUpdateMode.Off && _policy.Mode != DesktopUpdateMode.Off;
 		_policy = next;
+		if (channelChanged || turnedOff) {
+			CancelDownload();
+			_downloaded = null;
+			_downloadFailure = null;
+		}
 		if (channelChanged) {
 			CancelCheck();
 			_lastResult = null;
@@ -128,12 +134,14 @@ internal sealed class DesktopUpdateCoordinator : IDisposable {
 		}
 	}
 
-	private Check BeginCheck(bool requested) {
+	private Check BeginCheck(bool requested) => BeginCheck(requested, recoverLatest: true);
+
+	private Check BeginCheck(bool requested, bool recoverLatest) {
 		if (_check is { } current) {
 			current.Requested |= requested;
 			return current;
 		}
-		var check = new Check(_policy.Channel, requested);
+		var check = new Check(_policy.Channel, requested, recoverLatest);
 		_check = check;
 		// A replacement check waits for its cancelled predecessor to release the trust cache.
 		var previous = _lastRun;
@@ -149,7 +157,7 @@ internal sealed class DesktopUpdateCoordinator : IDisposable {
 			await previous.ConfigureAwait(false);
 			Reconsider();
 			stop.Token.ThrowIfCancellationRequested();
-			catalog = await _discovery.ReadAsync(check.Channel, Installed.Platform, stop.Token).ConfigureAwait(false);
+			catalog = await _releases.ReadAsync(check.Channel, Installed.Platform, stop.Token).ConfigureAwait(false);
 		} catch (OperationCanceledException) when (stop.IsCancellationRequested) {
 			// The superseded request has already been retired.
 		} catch (Exception failure) {
@@ -159,7 +167,10 @@ internal sealed class DesktopUpdateCoordinator : IDisposable {
 		Change(() => {
 			if (ReferenceEquals(_check, check)) {
 				_check = null;
-				_lastResult = new DiscoveryResult(catalog, error, check.Requested);
+				_lastResult = new DiscoveryResult(catalog, error, check.Requested, check.RecoverLatest);
+				if (catalog is not null) {
+					_downloadFailure = null;
+				}
 				check.Completion.TrySetResult(BuildStatus());
 			}
 		});
@@ -169,13 +180,14 @@ internal sealed class DesktopUpdateCoordinator : IDisposable {
 	private void CancelCheck() {
 		if (_check is { } check) {
 			_check = null;
-			check.Cancellation = check.Stop.CancelAsync();
-			check.Completion.TrySetCanceled(check.Stop.Token);
+			check.Cancel();
 		}
 	}
 
 	private bool UpdateStatus() {
-		var next = BuildStatus();
+		var selection = BuildStatus();
+		ReconcileDownload(selection);
+		var next = DescribeDownload(selection);
 		if (next == _status) {
 			return false;
 		}
@@ -200,17 +212,27 @@ internal sealed class DesktopUpdateCoordinator : IDisposable {
 			Workers.Changed -= Reconsider;
 			_timer?.Dispose();
 			CancelCheck();
+			CancelDownload();
 		}
-		_discovery.Dispose();
+		_releases.Dispose();
 	}
 
-	private sealed record DiscoveryResult(DesktopReleaseCatalog? Catalog, string? Error, bool Requested);
+	private sealed record DiscoveryResult(DesktopReleaseCatalog? Catalog, string? Error, bool Requested, bool RecoverLatest);
 
-	private sealed class Check(DesktopUpdateChannel channel, bool requested) {
+	private sealed class Check(DesktopUpdateChannel channel, bool requested, bool recoverLatest) : UpdateOperation {
 		internal DesktopUpdateChannel Channel { get; } = channel;
 		internal bool Requested { get; set; } = requested;
+		internal bool RecoverLatest { get; } = recoverLatest;
+	}
+
+	private abstract class UpdateOperation {
 		internal CancellationTokenSource Stop { get; } = new();
-		internal Task Cancellation { get; set; } = Task.CompletedTask;
+		internal Task Cancellation { get; private set; } = Task.CompletedTask;
 		internal TaskCompletionSource<DesktopUpdateStatus> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		internal void Cancel() {
+			Cancellation = Stop.CancelAsync();
+			Completion.TrySetCanceled(Stop.Token);
+		}
 	}
 }

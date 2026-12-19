@@ -254,7 +254,7 @@ public sealed class DesktopUpdateSchedulingTests {
 		}
 	}
 
-	private sealed class ControlledDiscovery(TimeProvider clock) : IDesktopReleaseDiscovery {
+	private sealed class ControlledDiscovery(TimeProvider clock) : IDesktopReleaseSource {
 		private readonly Channel<Request> _requests = System.Threading.Channels.Channel.CreateUnbounded<Request>();
 		private int _count;
 		internal int Count => Volatile.Read(ref _count);
@@ -265,6 +265,11 @@ public sealed class DesktopUpdateSchedulingTests {
 			Interlocked.Increment(ref _count);
 			_requests.Writer.TryWrite(request);
 			return request.Reply.Task;
+		}
+
+		public Task<DesktopDownloadedArchive> DownloadAsync(DesktopReleaseCatalog catalog, int build, CancellationToken cancellationToken) {
+			cancellationToken.ThrowIfCancellationRequested();
+			return Task.FromResult(new DesktopDownloadedArchive(catalog.Head with { Identity = catalog.Head.Identity with { Build = build } }, "fixture.archive"));
 		}
 
 		internal Task<Request> NextAsync() => _requests.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));

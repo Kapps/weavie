@@ -57,6 +57,42 @@ public sealed class DesktopReleaseFeedTests {
 	}
 
 	[Fact]
+	public async Task DownloadsTheSelectedHistoricalArchiveUsingItsOwnVerifiedEvidence() {
+		using var temp = new TempDirectory("desktop-historical-download");
+		using var api = new FixtureFeed();
+		byte[] manifest = AddStableHistory(api);
+		var catalog = await api.Feed.ReadAsync(DesktopUpdateChannel.Stable, Linux, CancellationToken.None);
+
+		var downloaded = await api.Feed.DownloadAsync(catalog, Older.Build, api.Archives(temp.Path), CancellationToken.None);
+
+		Assert.Equal(Older.Id, downloaded.Release.ReleaseId);
+		Assert.Equal(Older.AssetId(3), downloaded.Release.Archive.AssetId);
+		Assert.Equal(manifest, downloaded.Release.Evidence.Manifest.ToArray());
+		Assert.Equal(SHA256.HashData(manifest), downloaded.Release.Evidence.Proof.ToArray());
+		Assert.Equal(FixtureFeed.ArchiveBytes, File.ReadAllBytes(downloaded.Path));
+		Assert.Contains($"releases/assets/{Older.AssetId(3)}", api.Requests);
+		Assert.DoesNotContain($"releases/assets/{Head.AssetId(3)}", api.Requests);
+	}
+
+	[Fact]
+	public async Task AVerifiedLatestArchiveIsWithheldIfTheReleaseMovesDuringTheTransfer() {
+		using var temp = new TempDirectory("desktop-latest-download");
+		using var api = new FixtureFeed();
+		api.AddRelease(Rolling, MakeManifest(Rolling));
+		api.Ref(Latest, "commit", Rolling.Commit);
+		var catalog = await api.Feed.ReadAsync(DesktopUpdateChannel.Latest, Linux, CancellationToken.None);
+		var next = Rolling with { Id = Rolling.Id + 1, Build = 114 };
+		api.Respond($"releases/assets/{Rolling.AssetId(3)}", () => {
+			api.AddRelease(next, MakeManifest(next));
+			return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(FixtureFeed.ArchiveBytes) };
+		});
+
+		await Assert.ThrowsAsync<DesktopLatestMovedException>(() => api.Feed.DownloadAsync(catalog, Rolling.Build, api.Archives(temp.Path), CancellationToken.None));
+		Assert.DoesNotContain($"releases/assets/{next.AssetId(3)}", api.Requests);
+		Assert.Empty(Directory.GetFiles(temp.Path, "*.part"));
+	}
+
+	[Fact]
 	public async Task RejectsAnEmptyIndexAfterBootstrap() {
 		using var api = new FixtureFeed();
 		AddStableHistory(api);
@@ -216,6 +252,7 @@ public sealed class DesktopReleaseFeedTests {
 		internal List<string> Requests { get; } = [];
 		internal DesktopReleaseFeed Feed { get; }
 		internal int Verifications { get; private set; }
+		internal DesktopArchiveStore Archives(string directory) => new(directory, _client);
 
 		internal FixtureFeed() {
 			_client = new HttpClient(this, disposeHandler: false);

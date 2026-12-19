@@ -13,7 +13,10 @@ internal sealed record DesktopUpdateStatus(DesktopUpdateChannel Channel, Desktop
 	bool IsChecking, string? Detail) {
 
 	internal const string ReleasePage = "https://github.com/" + DesktopProvenanceVerifier.Repository + "/releases";
-	internal string? ManualReleaseUrl => Phase == DesktopUpdatePhase.Failed ? ReleasePage : null;
+	internal int? DownloadingBuild { get; init; }
+	internal int? DownloadedBuild { get; init; }
+	internal string? DownloadError { get; init; }
+	internal string? ManualReleaseUrl => Phase == DesktopUpdatePhase.Failed || DownloadError is not null ? ReleasePage : null;
 
 	internal static DesktopUpdateStatus Select(DesktopPackageIdentity installed, DesktopUpdatePreferences preferences, DesktopWorkerSnapshot workers,
 		DesktopReleaseCatalog catalog, bool isChecking) {

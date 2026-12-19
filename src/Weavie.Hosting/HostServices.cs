@@ -156,7 +156,7 @@ public sealed record HostServices : IDisposable {
 		}
 		var settings = CoreSettings.CreateStore(registry, filePath, enableWatcher);
 		return (settings, package is null ? null : new DesktopUpdateCoordinator(package, settings, TimeProvider.System,
-			new DesktopReleaseDiscovery(WeaviePaths.DesktopUpdateTrustDir)));
+			new DesktopReleaseSource(WeaviePaths.DesktopUpdateTrustDir, WeaviePaths.DesktopUpdateArchivesDir)));
 	}
 
 	private static HostServices Create(ICredentialStore credentials, DesktopPackageIdentity? package) {

@@ -126,6 +126,9 @@ public static class WeaviePaths {
 	/// <summary>Verified trust metadata cached by the desktop updater.</summary>
 	public static string DesktopUpdateTrustDir { get; } = Path.Combine(Internals, "desktop-updates", "trust");
 
+	/// <summary>Private cache for desktop update archives.</summary>
+	public static string DesktopUpdateArchivesDir { get; } = Path.Combine(Internals, "desktop-updates", "archives");
+
 	/// <summary>Where host diagnostics and crash reports are written: <c>~/.weavie/logs</c>.</summary>
 	public static string Logs { get; } = Path.Combine(Root, "logs");
 

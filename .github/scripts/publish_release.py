@@ -10,7 +10,9 @@ from pathlib import Path
 
 from desktop_manifest import require_macos_digest
 from github_api import GitHub
-from release_plan import release_platforms, stable_head_sha, version_tuple
+from release_plan import BUNDLE_NAME, MANIFEST_NAME, release_platforms, stable_head_sha, version_tuple
+from stable_history import read_manifest, validated_history, verify_manifest_proof
+from stamp_desktop import desktop_identity
 
 
 def immutable_tag(api, name, plan):
@@ -37,6 +39,20 @@ def find_release(api, tag):
     return next((release for release in api.pages("releases") if release["tag_name"] == tag), None)
 
 
+def require_uploaded_assets(release, tag, assets):
+    expected = {path.name: info for path, info in assets.items()}
+    actual = release["assets"] if release is not None else []
+    if (release is None or release["prerelease"] or len(actual) != len(expected)
+            or {asset["name"] for asset in actual} != set(expected)):
+        raise ValueError(f"{tag} does not contain the complete stable release")
+    for asset in actual:
+        name = asset["name"]
+        info = expected[name]
+        if (asset.get("state") != "uploaded" or asset.get("size") != info["size"]
+                or asset.get("digest") != f"sha256:{info['sha256']}"):
+            raise ValueError(f"Stable asset {tag}/{name} does not match the staged bytes")
+
+
 def publish_stable(api, plan, assets, run_command):
     tag = f"v{plan['version']}"
     existing = find_release(api, tag)
@@ -49,11 +65,10 @@ def publish_stable(api, plan, assets, run_command):
             run_command(["gh", "release", "create", tag, "--draft", "--verify-tag", "--generate-notes",
                          "--notes", f"Build {plan['version']}.{plan['build']} from commit {plan['commit']}.",
                          "--title", f"Weavie {plan['version']} (build {plan['build']})", *map(str, assets)])
+            require_uploaded_assets(find_release(api, tag), tag, assets)
             run_command(["gh", "release", "edit", tag, "--draft=false", "--latest=false"])
         else:
-            expected = {path.name for path in assets}
-            if existing["prerelease"] or {asset["name"] for asset in existing["assets"]} != expected:
-                raise ValueError(f"Published {tag} does not contain the complete stable release")
+            require_uploaded_assets(existing, tag, assets)
     except Exception:
         # An unpublished attempt must not reserve a public version; a published version is immutable.
         current = find_release(api, tag)
@@ -83,14 +98,36 @@ def runner_assets():
 
 def release_assets(directory, macos_sha256):
     platforms, macos = release_platforms()
-    names = [*runner_assets(), *[p["asset"] for p in platforms], "release-plan.json"]
-    assets = [Path(directory) / name for name in names]
-    for asset in assets:
-        if not asset.is_file():
+    names = [*runner_assets(), *[p["asset"] for p in platforms], "release-plan.json", MANIFEST_NAME, BUNDLE_NAME]
+    assets = {}
+    for name in names:
+        asset = directory / name
+        if not asset.is_file() or asset.stat().st_size == 0:
             raise ValueError(f"Missing release asset: {asset}")
-    with (Path(directory) / macos["asset"]).open("rb") as archive:
-        require_macos_digest(hashlib.file_digest(archive, "sha256").hexdigest(), macos_sha256)
+        with asset.open("rb") as file:
+            assets[asset] = {"size": os.fstat(file.fileno()).st_size,
+                             "sha256": hashlib.file_digest(file, "sha256").hexdigest()}
+    require_macos_digest(assets[directory / macos["asset"]]["sha256"], macos_sha256)
     return assets
+
+
+def require_attested_release(directory, plan, assets, repo, repo_id):
+    manifest_path = directory / MANIFEST_NAME
+    raw, digest = verify_manifest_proof(repo, repo_id, manifest_path, directory / BUNDLE_NAME)
+    if digest != assets[manifest_path]["sha256"]:
+        raise ValueError("Desktop manifest changed during publication")
+    manifest = read_manifest(raw)
+    if desktop_identity(manifest) != desktop_identity(plan):
+        raise ValueError("Attested desktop manifest does not match the release plan")
+    platforms, _ = release_platforms()
+    expected = [{"platform": p["rid"], "asset": p["asset"], **assets[directory / p["asset"]]}
+                for p in sorted(platforms, key=lambda platform: platform["rid"])]
+    if manifest["platforms"] != expected:
+        raise ValueError("Attested desktop manifest does not match the staged archives")
+    if plan["channel"] == "stable":
+        validated_history(manifest.get("history"), manifest)
+    elif "history" in manifest:
+        raise ValueError("Latest desktop manifest cannot carry Stable history")
 
 
 def ensure_latest_advances(api, plan, run_command):
@@ -113,10 +150,12 @@ def ensure_latest_advances(api, plan, run_command):
 
 
 def main():
-    plan = json.loads(Path("release-assets/release-plan.json").read_text())
+    directory = Path("release-assets")
+    plan = json.loads((directory / "release-plan.json").read_text())
     if plan["channel"] not in ("stable", "latest"):
         raise ValueError("Only stable and latest plans can publish releases")
-    assets = release_assets("release-assets", os.environ["MACOS_SHA256"])
+    assets = release_assets(directory, os.environ["MACOS_SHA256"])
+    require_attested_release(directory, plan, assets, os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REPOSITORY_ID"])
     api = GitHub()
     if plan["channel"] == "latest":
         ensure_latest_advances(api, plan, lambda command: subprocess.run(command, check=True))

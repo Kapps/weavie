@@ -100,6 +100,12 @@ digest to identify the final Mac ZIP. The manifest records `channel`, `version`,
 `commit` from the plan. Its `platforms` array contains one entry per desktop RID with
 `platform`, `asset`, `size` in bytes and `sha256` of the complete archive.
 
+The same job attests the manifest through a pinned [GitHub provenance action](https://github.com/actions/attest)
+and saves its bundle as `desktop-manifest.sigstore.json`. Stable and Latest publish both files
+with the desktop and runner archives. Publication requires a verified proof for the staged
+manifest and exact archive sizes and digests. The manifest step reports when it has already
+verified and reused the pair from a public Stable release.
+
 The desktop verifier pins the GitHub Actions issuer, the Weavie repository ID and the release
 workflow on `main`. It requires SLSA v1 provenance, transparency evidence and exactly one
 subject named `desktop-manifest.json` with the SHA-256 of the original bytes. It refreshes
@@ -108,7 +114,9 @@ trusted Sigstore roots through TUF and can reuse a verified root snapshot offlin
 After checks finish and all packages pass, stable publication:
 
 1. Creates annotated `vX.Y.Z` with the exact source and build provenance.
-2. Uploads all native archives, runner bundle, and `release-plan.json` to a draft GitHub Release.
+2. Uploads all desktop archives, runner bundles, the release plan, the manifest and its proof
+   to a draft GitHub Release. It checks the uploaded asset names, sizes and digests before
+   publishing. Retrying a public release checks the same metadata against the staged bytes.
 3. Publishes that complete, permanent release with generated release notes.
 4. Advances `stable` to the **same annotated tag object** as `vX.Y.Z`.
 5. Marks the versioned release as GitHub's latest stable release for easy discovery.

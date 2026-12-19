@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import tarfile
 import tempfile
@@ -8,7 +9,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from desktop_manifest import write_desktop_manifest
+from desktop_manifest import main, write_desktop_manifest
 from release_plan import release_platforms
 from stable_history import manifest_bytes
 
@@ -60,8 +61,10 @@ class DesktopManifestTests(unittest.TestCase):
         return self.macos_digest()
 
     def write_manifest(self, digest):
-        return write_desktop_manifest(
+        result, reuse_proof = write_desktop_manifest(
             self.root, digest, lambda plan, manifest: (manifest_bytes({**manifest, "history": []}), None))
+        self.assertFalse(reuse_proof)
+        return result
 
     def macos_digest(self):
         return hashlib.sha256((self.root / self.macos["asset"]).read_bytes()).hexdigest()
@@ -139,3 +142,12 @@ class DesktopManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match the verified signing job output"):
             self.write_manifest(signed_digest)
         self.assertFalse(self.target.exists())
+
+    def test_workflow_attests_only_when_no_verified_published_bundle_was_reused(self):
+        output = self.root / "github-output"
+        for reuse in (False, True):
+            with self.subTest(reuse=reuse), patch.dict(os.environ, {"GITHUB_OUTPUT": str(output), "MACOS_SHA256": "digest"}):
+                with patch("desktop_manifest.sys.argv", ["desktop_manifest.py", str(self.root)]), patch(
+                        "desktop_manifest.write_desktop_manifest", return_value=(self.target, reuse)):
+                    main()
+        self.assertEqual("reuse-proof=false\nreuse-proof=true\n", output.read_text())

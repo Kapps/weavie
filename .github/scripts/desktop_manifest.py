@@ -69,6 +69,7 @@ def write_desktop_manifest(directory, macos_sha256, prepare_stable):
         archives.append({"platform": platform["rid"], "asset": asset, "size": size, "sha256": digest})
 
     manifest = {**identity, "platforms": archives}
+    proof = None
     if identity["channel"] == "stable":
         payload, proof = prepare_stable(plan, manifest)
         if proof is not None:
@@ -77,12 +78,19 @@ def write_desktop_manifest(directory, macos_sha256, prepare_stable):
         payload = manifest_bytes(manifest)
     destination = directory / MANIFEST_NAME
     destination.write_bytes(payload)
-    return destination
+    return destination, proof is not None
 
 
 def prepare_stable_manifest(plan, manifest):
     return stable_manifest(GitHub(), os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REPOSITORY_ID"], plan, manifest)
 
 
+def main():
+    _, reuse_proof = write_desktop_manifest(Path(sys.argv[1]), os.environ["MACOS_SHA256"], prepare_stable_manifest)
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with open(output, "a", encoding="utf-8") as commands:
+            commands.write(f"reuse-proof={str(reuse_proof).lower()}\n")
+
+
 if __name__ == "__main__":
-    write_desktop_manifest(Path(sys.argv[1]), os.environ["MACOS_SHA256"], prepare_stable_manifest)
+    main()

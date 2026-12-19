@@ -23,7 +23,7 @@ def read_manifest(raw):
     def unique_fields(fields):
         result = dict(fields)
         if len(result) != len(fields):
-            raise ValueError("Duplicate field in the verified Stable manifest")
+            raise ValueError("Duplicate field in the verified desktop manifest")
         return result
 
     return json.loads(raw, object_pairs_hook=unique_fields)
@@ -76,30 +76,35 @@ def verified_manifest(repo, repo_id, release, tag):
             path.write_bytes(download.stdout)
 
         manifest, proof = paths
-        workflow = f"https://github.com/{repo}/.github/workflows/release.yml@refs/heads/main"
-        result = subprocess.run(
-            ["gh", "attestation", "verify", str(manifest), "--repo", repo, "--bundle", str(proof),
-             "--cert-identity", workflow, "--cert-oidc-issuer", GITHUB_ISSUER, "--predicate-type", SLSA_PROVENANCE,
-             "--format", "json"],
-            check=True, stdout=subprocess.PIPE)
-        raw = manifest.read_bytes()
-        digest = hashlib.sha256(raw).hexdigest()
-        verified = json.loads(result.stdout)
-        for attestation in verified:
-            verification = attestation["verificationResult"]
-            certificate = verification["signature"]["certificate"]
-            statement = verification["statement"]
-            subjects = [subject for subject in statement["subject"] if subject.get("name") == MANIFEST_NAME]
-            if (certificate.get("sourceRepositoryIdentifier") == repo_id
-                    and certificate.get("sourceRepositoryVisibilityAtSigning") == "public"
-                    and certificate.get("sourceRepositoryURI") == f"https://github.com/{repo}"
-                    and certificate.get("buildSignerURI") == workflow
-                    and certificate.get("sourceRepositoryRef") == "refs/heads/main"
-                    and statement["_type"] == "https://in-toto.io/Statement/v1"
-                    and attestation["attestation"]["bundle"]["verificationMaterial"].get("tlogEntries")
-                    and len(subjects) == 1 and subjects[0]["digest"].get("sha256") == digest):
-                return raw, proof.read_bytes(), digest
-        raise ValueError(f"Stable version {tag} has no verified desktop manifest subject")
+        raw, digest = verify_manifest_proof(repo, repo_id, manifest, proof)
+        return raw, proof.read_bytes(), digest
+
+
+def verify_manifest_proof(repo, repo_id, manifest, proof):
+    workflow = f"https://github.com/{repo}/.github/workflows/release.yml@refs/heads/main"
+    result = subprocess.run(
+        ["gh", "attestation", "verify", str(manifest), "--repo", repo, "--bundle", str(proof),
+         "--cert-identity", workflow, "--cert-oidc-issuer", GITHUB_ISSUER, "--predicate-type", SLSA_PROVENANCE,
+         "--format", "json"],
+        check=True, stdout=subprocess.PIPE)
+    raw = manifest.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    verified = json.loads(result.stdout)
+    for attestation in verified:
+        verification = attestation["verificationResult"]
+        certificate = verification["signature"]["certificate"]
+        statement = verification["statement"]
+        subjects = [subject for subject in statement["subject"] if subject.get("name") == MANIFEST_NAME]
+        if (certificate.get("sourceRepositoryIdentifier") == repo_id
+                and certificate.get("sourceRepositoryVisibilityAtSigning") == "public"
+                and certificate.get("sourceRepositoryURI") == f"https://github.com/{repo}"
+                and certificate.get("buildSignerURI") == workflow
+                and certificate.get("sourceRepositoryRef") == "refs/heads/main"
+                and statement["_type"] == "https://in-toto.io/Statement/v1"
+                and attestation["attestation"]["bundle"]["verificationMaterial"].get("tlogEntries")
+                and len(subjects) == 1 and subjects[0]["digest"].get("sha256") == digest):
+            return raw, digest
+    raise ValueError("The bundle has no verified desktop manifest subject")
 
 
 def history_for_plan(api, history, plan):

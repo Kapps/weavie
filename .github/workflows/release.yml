@@ -253,7 +253,7 @@ jobs:
   release:
     name: publish release and advance channel
     needs: [prepare, checks, runner, publish, sign-macos]
-    # Release checks are advisory. Packaging and macOS signing must succeed.
+    # Release checks are advisory. Packaging, macOS signing and desktop attestation must succeed.
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main' && needs.prepare.result == 'success' &&
       (needs.prepare.outputs.channel == 'stable' || needs.prepare.outputs.channel == 'latest') &&
@@ -262,6 +262,8 @@ jobs:
     permissions:
       contents: write
       actions: read
+      id-token: write
+      attestations: write
     steps:
       # Privileged publication executes the workflow revision, never the selected build's scripts.
       - uses: actions/checkout@v4
@@ -278,11 +280,26 @@ jobs:
           name: release-plan
           path: release-assets
       - name: Generate desktop manifest
+        id: desktop-manifest
         env:
           GH_TOKEN: ${{ github.token }}
           MACOS_SHA256: ${{ needs.sign-macos.outputs.sha256 }}
         run: python3 .github/scripts/desktop_manifest.py release-assets
+      - name: Attest desktop manifest
+        id: attest-desktop
+        if: steps.desktop-manifest.outputs.reuse-proof == 'false'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release-assets/desktop-manifest.json
+          create-storage-record: false
+      - name: Stage desktop attestation bundle
+        id: stage-desktop-proof
+        if: steps.desktop-manifest.outputs.reuse-proof == 'false'
+        env:
+          ATTESTATION_BUNDLE: ${{ steps.attest-desktop.outputs.bundle-path }}
+        run: cp -- "$ATTESTATION_BUNDLE" release-assets/desktop-manifest.sigstore.json
       - name: Publish complete release
+        if: steps.desktop-manifest.outputs.reuse-proof == 'true' || steps.stage-desktop-proof.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

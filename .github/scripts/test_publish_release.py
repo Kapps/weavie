@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import os
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -17,13 +18,16 @@ from publish_release import (
     release_assets,
     runner_assets,
 )
-from release_plan import release_platforms
+from release_plan import BUNDLE_NAME, MANIFEST_NAME, release_platforms
+from stamp_desktop import desktop_identity
 
 PREVIOUS = "d" * 40
 NEWER = "e" * 40
 PLAN = {"commit": "a" * 40, "build": 1507, "version": "0.2.1", "channel": "stable", "automatic": False,
         "stablePredecessor": PREVIOUS}
-ASSETS = [Path("runner.tar.gz"), Path("windows.zip"), Path("macos.zip"), Path("release-plan.json")]
+NAMES = ["weavie-runner-linux-x64.tar.gz", "weavie-runner-linux-arm64.tar.gz", "weavie-linux-x64.tar.gz",
+         "weavie-osx-arm64.zip", "weavie-win-x64.zip", "release-plan.json", MANIFEST_NAME, BUNDLE_NAME]
+ASSETS = {Path(name): {"size": 1, "sha256": "a" * 64} for name in NAMES}
 
 
 class FakeGitHub:
@@ -32,12 +36,17 @@ class FakeGitHub:
         self.tags = {PREVIOUS: {"tag": "v0.2.0", "message": json.dumps({"build": 1506})}}
         self.release = None
         self.operations = []
+        self.uploaded = []
+        self.asset_info = ASSETS
         self.fail_upload = False
         self.fail_promote = False
+        self.corrupt_upload = False
 
     def optional(self, path):
         if path.startswith("git/ref/tags/"):
             return self.refs.get(path.removeprefix("git/ref/tags/"))
+        if path == "releases/tags/main-latest":
+            return None
         assert path == "releases/tags/v0.2.1"
         return self.release if self.release and not self.release["draft"] else None
 
@@ -77,8 +86,14 @@ class FakeGitHub:
         assert command[:2] == ["gh", "release"]
         self.operations.append((command[2], command[3]))
         if command[2] == "create":
+            paths = [Path(arg) for arg in command[command.index("--title") + 2:]]
+            self.uploaded = [path.name for path in paths]
+            contents = [{"name": path.name, "state": "uploaded", "size": self.asset_info[path]["size"],
+                         "digest": f"sha256:{self.asset_info[path]['sha256']}"} for path in paths]
+            if self.corrupt_upload:
+                contents[-1]["digest"] = "sha256:different"
             self.release = {"tag_name": "v0.2.1", "id": 123, "draft": True, "prerelease": False,
-                            "assets": [{"name": asset.name} for asset in ASSETS]}
+                            "assets": contents}
             if self.fail_upload:
                 raise RuntimeError("upload failed")
         elif "--draft=false" in command:
@@ -108,6 +123,15 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(PREVIOUS, api.refs["stable"]["object"]["sha"])
         self.assertNotIn("v0.2.1", api.refs)
         self.assertIsNone(api.release)
+
+    def test_changed_uploaded_bytes_keep_the_draft_private(self):
+        api = FakeGitHub()
+        api.corrupt_upload = True
+        with self.assertRaisesRegex(ValueError, f"{BUNDLE_NAME} does not match the staged bytes"):
+            publish_stable(api, PLAN, ASSETS, api.command)
+        self.assertIsNone(api.release)
+        self.assertNotIn(("edit", "v0.2.1"), api.operations)
+        self.assertEqual(PREVIOUS, api.refs["stable"]["object"]["sha"])
 
     def test_failed_promotion_resumes_without_replacing_release_or_artifacts(self):
         api = FakeGitHub()
@@ -144,6 +168,21 @@ class PublicationTests(unittest.TestCase):
 
         self.assertEqual([("edit", "v0.2.1")], api.operations)
 
+    def test_retry_checks_immutable_asset_bytes_even_when_names_and_sizes_match(self):
+        for name in (MANIFEST_NAME, BUNDLE_NAME, "weavie-runner-linux-arm64.tar.gz"):
+            with self.subTest(asset=name):
+                api = FakeGitHub()
+                api.fail_promote = True
+                with self.assertRaisesRegex(RuntimeError, "promotion failed"):
+                    publish_stable(api, PLAN, ASSETS, api.command)
+                next(asset for asset in api.release["assets"] if asset["name"] == name)["digest"] = "sha256:" + "b" * 64
+                api.fail_promote = False
+                api.operations.clear()
+                with self.assertRaisesRegex(ValueError, f"{name} does not match the staged bytes"):
+                    publish_stable(api, PLAN, ASSETS, api.command)
+                self.assertEqual([], api.operations)
+                self.assertEqual(PREVIOUS, api.refs["stable"]["object"]["sha"])
+
     def test_latest_rejects_stale_retries_but_accepts_new_builds_of_older_sources(self):
         class LatestApi:
             def optional(self, path):
@@ -169,8 +208,8 @@ class PublicationTests(unittest.TestCase):
         assets = Path("release-assets")
         assets.mkdir()
         platforms, macos = release_platforms()
-        for name in [*runner_assets(), *[p["asset"] for p in platforms]]:
-            (assets / name).touch()
+        for name in NAMES:
+            (assets / name).write_bytes(f"fixture {name}".encode())
         archive = assets / macos["asset"]
         archive.write_bytes(b"verified ZIP")
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -198,13 +237,93 @@ class PublicationTests(unittest.TestCase):
     def test_release_requires_every_runner_bundle(self):
         self.assertEqual(["weavie-runner-linux-x64.tar.gz", "weavie-runner-linux-arm64.tar.gz"], runner_assets())
         assets, archive, digest = self.stage_assets()
-        (assets / "release-plan.json").touch()
         released = release_assets(assets, digest)
-        self.assertEqual(6, len(released))
+        self.assertEqual(NAMES, [path.name for path in released])
         self.assertIn(archive, released)
         (assets / "weavie-runner-linux-arm64.tar.gz").unlink()
         with self.assertRaisesRegex(ValueError, "weavie-runner-linux-arm64.tar.gz"):
             release_assets(assets, digest)
+
+    def make_release_manifest(self, directory, plan, digest):
+        assets = release_assets(directory, digest)
+        platforms, _ = release_platforms()
+        manifest = {**desktop_identity(plan), "platforms": [
+            {"platform": p["rid"], "asset": p["asset"], **assets[directory / p["asset"]]}
+            for p in sorted(platforms, key=lambda platform: platform["rid"])]}
+        if plan["channel"] == "stable":
+            manifest["history"] = []
+        (directory / MANIFEST_NAME).write_text(json.dumps(manifest))
+        (directory / "release-plan.json").write_text(json.dumps(plan))
+
+    def verified_fixture(self, repository, repository_id, manifest, bundle):
+        self.assertEqual(("acme/weavie", "1234"), (repository, repository_id))
+        self.assertEqual(BUNDLE_NAME, bundle.name)
+        raw = manifest.read_bytes()
+        return raw, hashlib.sha256(raw).hexdigest()
+
+    def test_both_channels_publish_the_manifest_proof_and_original_runner_assets(self):
+        directory, _, digest = self.stage_assets()
+        for channel in ("stable", "latest"):
+            with self.subTest(channel=channel):
+                plan = {**PLAN, "channel": channel}
+                self.make_release_manifest(directory, plan, digest)
+                api = FakeGitHub()
+                api.asset_info = release_assets(directory, digest)
+                commands = []
+
+                def run(command, *, check):
+                    self.assertTrue(check)
+                    if command[:2] == ["gh", "release"]:
+                        api.command(command)
+                    else:
+                        commands.append(command)
+
+                with patch.dict(os.environ, {"MACOS_SHA256": digest, "GITHUB_REPOSITORY": "acme/weavie",
+                                             "GITHUB_REPOSITORY_ID": "1234", "GITHUB_RUN_ID": "99",
+                                             "GITHUB_API_URL": "https://api.github.test", "GITHUB_STEP_SUMMARY": "summary"}):
+                    with patch("publish_release.GitHub", return_value=api), patch(
+                            "publish_release.subprocess.run", side_effect=run), patch(
+                            "publish_release.verify_manifest_proof", side_effect=self.verified_fixture):
+                        main()
+                if channel == "stable":
+                    self.assertEqual(NAMES, api.uploaded)
+                    self.assertEqual(api.refs["v0.2.1"], api.refs["stable"])
+                    self.assertEqual([], commands)
+                else:
+                    self.assertEqual(1, len(commands))
+                    self.assertEqual(["bash", ".github/scripts/publish-main-latest.sh", plan["commit"],
+                                      "main-latest-99", "https://api.github.test", "acme/weavie",
+                                      "0.2.1.1507", "false", *[str(directory / name) for name in NAMES]], commands[0])
+
+    def test_failed_attestation_or_missing_proof_stops_both_channels_before_publication(self):
+        directory, _, digest = self.stage_assets()
+        for channel in ("stable", "latest"):
+            with self.subTest(channel=channel), patch.dict(
+                    os.environ, {"MACOS_SHA256": digest, "GITHUB_REPOSITORY": "acme/weavie", "GITHUB_REPOSITORY_ID": "1234"}):
+                (directory / BUNDLE_NAME).write_text("proof fixture")
+                self.make_release_manifest(directory, {**PLAN, "channel": channel}, digest)
+                with patch("publish_release.GitHub") as api, patch(
+                        "publish_release.verify_manifest_proof",
+                        side_effect=subprocess.CalledProcessError(1, ["gh", "attestation", "verify"])) as verify:
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        main()
+                    verify.assert_called_once()
+                    api.assert_not_called()
+                    (directory / BUNDLE_NAME).unlink()
+                    with self.assertRaisesRegex(ValueError, f"Missing release asset: .*{BUNDLE_NAME}"):
+                        main()
+                    api.assert_not_called()
+
+    def test_valid_proof_for_a_different_desktop_archive_cannot_publish(self):
+        directory, _, digest = self.stage_assets()
+        self.make_release_manifest(directory, PLAN, digest)
+        (directory / "weavie-win-x64.zip").write_bytes(b"substituted ZIP")
+        with patch.dict(os.environ, {"MACOS_SHA256": digest, "GITHUB_REPOSITORY": "acme/weavie", "GITHUB_REPOSITORY_ID": "1234"}):
+            with patch("publish_release.GitHub") as api, patch(
+                    "publish_release.verify_manifest_proof", side_effect=self.verified_fixture):
+                with self.assertRaisesRegex(ValueError, "does not match the staged archives"):
+                    main()
+                api.assert_not_called()
 
     def test_version_and_build_tags_cannot_be_reassigned(self):
         api = FakeGitHub()

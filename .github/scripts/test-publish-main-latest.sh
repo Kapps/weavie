@@ -52,6 +52,16 @@ run_case() {
   local expected_status=$8
   local automatic=$9
   local case_dir
+  local artifacts=(
+    release-assets/weavie-runner-linux-x64.tar.gz
+    release-assets/weavie-runner-linux-arm64.tar.gz
+    release-assets/weavie-linux-x64.tar.gz
+    release-assets/weavie-osx-arm64.zip
+    release-assets/weavie-win-x64.zip
+    release-assets/release-plan.json
+    release-assets/desktop-manifest.json
+    release-assets/desktop-manifest.sigstore.json
+  )
   case_dir=$(mktemp -d)
   local operations="$case_dir/operations"
   local output="$case_dir/output"
@@ -128,6 +138,10 @@ run_case() {
 
     gh() {
       if [ "$1 $2" = "release create" ]; then
+        if [ "${*: -${#artifacts[@]}}" != "${artifacts[*]}" ]; then
+          echo "Latest draft did not receive every release asset" >&2
+          return 2
+        fi
         staging_release_exists=1
         printf '%s\n' CREATE_STAGING >>"$operations"
         return 0
@@ -223,7 +237,7 @@ run_case() {
       acme/weavie \
       77 \
       "$automatic" \
-      release-assets/weavie-linux-x64.tar.gz
+      "${artifacts[@]}"
   ) >"$output" 2>&1
   local actual_status=$?
   set -e

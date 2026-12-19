@@ -89,6 +89,11 @@ is checked out and that the app includes the exact stamp. On macOS the file is i
 `Contents/Resources` before signing. The selected commit must include desktop stamp support.
 Ordinary local builds use build zero and are ineligible for desktop updates.
 
+The Windows ZIP and Linux tarball each extract to a single `Weavie/` folder. The folder keeps
+the published layout and includes `desktop-files.json`. Its `files` and `directories` arrays list
+owned paths relative to the folder using `/`. The file list includes the inventory itself.
+Linux tarballs preserve executable modes.
+
 After checks finish and all packages pass, stable publication:
 
 1. Creates annotated `vX.Y.Z` with the exact source and build provenance.

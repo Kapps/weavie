@@ -199,21 +199,12 @@ jobs:
           cmp "$WeavieDesktopReleaseStamp" "$app/Contents/Resources/desktop-release.json"
           ditto -c -k --sequesterRsrc --keepParent "$app" "${{ matrix.platform.asset }}"
 
-      # tar (not zip) so the self-contained executable's +x bit survives download+extract on Linux.
-      - name: Package Linux archive
-        if: matrix.platform.name == 'linux'
-        run: |
-          cmp "$WeavieDesktopReleaseStamp" artifacts/${{ matrix.platform.name }}/desktop-release.json
-          tar -C artifacts/${{ matrix.platform.name }} -czf "${{ matrix.platform.asset }}" .
-
-      - name: Package Windows archive
-        if: matrix.platform.name == 'windows'
-        shell: pwsh
-        run: |
-          $stamp = Get-FileHash -LiteralPath $env:WeavieDesktopReleaseStamp
-          $packagedStamp = Get-FileHash -LiteralPath artifacts/${{ matrix.platform.name }}/desktop-release.json
-          if ($stamp.Hash -ne $packagedStamp.Hash) { throw "Packaged desktop release stamp differs from the release plan" }
-          Compress-Archive -Path artifacts/${{ matrix.platform.name }}/* -DestinationPath "${{ matrix.platform.asset }}"
+      - name: Package portable desktop archive
+        if: matrix.platform.name == 'linux' || matrix.platform.name == 'windows'
+        shell: bash
+        run: >-
+          python3 temp/workflow/.github/scripts/package_desktop.py
+          "${{ matrix.platform.rid }}" "artifacts/${{ matrix.platform.name }}" "$WeavieDesktopReleaseStamp"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

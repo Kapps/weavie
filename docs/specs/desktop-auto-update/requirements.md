@@ -184,7 +184,8 @@ no active pane. In B the build control must remain usable in a narrow title bar.
   user data. No required installer, resident launcher, service, migration of old flat extractions,
   executable-only swap or mixing of old and new files. Document the first manual download.
 - Prove ownership of the running root and contents using package metadata and an owned-file
-  inventory or the sealed Mac bundle. Confine checks to that install and private staging.
+  inventory or the sealed Mac bundle. Windows and Linux ship a [path inventory](../releases.md#validation-and-publication)
+  that includes empty directories. Confine checks to that install and private staging.
   Reject unexpected user files, ambiguous roots, unsafe links or traversal. Leave the entire
   original tree, neighboring files and any unrelated backups alone. Never treat the directory
   containing an arbitrary executable as disposable.

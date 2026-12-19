@@ -48,7 +48,8 @@ I'm sure more will come up. If you hit a bug, a slow spot, or a missing feature,
 
 1. Download the [latest stable release](https://github.com/Kapps/weavie/releases/latest) for your OS.
 2. On Linux, install GTK 3 and WebKitGTK 4.1 (2.42 or newer).
-3. Run it and open your repo. If tests or new worktrees don't work right away, ask your agent to configure them for your repo.
+3. On Windows or Linux, extract the archive and keep the `Weavie` folder together. Run `Weavie.exe` on Windows or `Weavie` on Linux from that folder. On macOS, open `Weavie.app`.
+4. Open your repo. If tests or new worktrees don't work right away, ask your agent to configure them for your repo.
 
 Then:
 

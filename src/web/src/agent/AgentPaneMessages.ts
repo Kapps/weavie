@@ -53,6 +53,7 @@ export function projectAgentTranscript(
   let activeTurn: string | undefined;
   let previousWasUserInput = false;
   let inSteer = false;
+  let afterAnswer: string | undefined;
   let sequence = 0;
   let previousThreadId: string | null | undefined;
   let previousTurnId: string | null | undefined;
@@ -114,13 +115,22 @@ export function projectAgentTranscript(
       knownTurns.add(turnKey);
     }
 
+    if (
+      isUserInput(message) ||
+      message.type === "turn-completed" ||
+      message.type === "turn-started"
+    )
+      afterAnswer = undefined;
     if (isStructuredInput(message)) {
       const key = paneItemIdentity(message);
       if (key !== null) pendingQuestions.add(key);
     } else if (message.type === "input-resolved") {
       const key = paneItemIdentity(message);
-      if (key !== null && pendingQuestions.delete(key) && message.status === "accepted")
+      if (key !== null && pendingQuestions.delete(key) && message.status === "accepted") {
         blocks.boundary();
+        segments.boundary();
+        afterAnswer = key;
+      }
     } else if (
       (message.type === "user-message" || message.type === "user-command") &&
       message.origin?.kind !== "session"
@@ -153,6 +163,8 @@ export function projectAgentTranscript(
         durable.turnStart = true;
       }
       if (inSteer) durable.steer = true;
+      if (afterAnswer && (message.itemType === "agentMessage" || durable.kind === "notice"))
+        durable.afterAnswer = afterAnswer;
       const state =
         durable.submissionId === undefined ? undefined : replyCards.get(durable.submissionId);
       if (

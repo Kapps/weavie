@@ -46,7 +46,7 @@ public sealed record AgentPermissionResolved(bool RequiresUserInput) : AgentEven
 public sealed record AgentInputRequested : AgentEvent;
 
 /// <summary>The provider resolved a structured input or authentication request.</summary>
-public sealed record AgentInputResolved(bool RequiresUserInput) : AgentEvent;
+public sealed record AgentInputResolved(bool RequiresUserInput, bool WorkContinues, bool HasBackgroundWork) : AgentEvent;
 
 /// <summary>A provider reported its current edit disposition.</summary>
 public sealed record AgentEditDispositionObserved(string Disposition) : AgentEvent;

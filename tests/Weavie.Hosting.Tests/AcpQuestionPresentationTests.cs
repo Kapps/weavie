@@ -12,7 +12,7 @@ public sealed class AcpQuestionPresentationTests {
 		await fixture.StartAsync();
 		fixture.Submit("input-question");
 		var request = await fixture.WaitForMessageAsync(message => message.Type == "input-requested");
-		Assert.Equal("Codex keeps working while you answer. An answer sent after it finishes is not delivered.", request.Summary);
+		Assert.Equal("Codex keeps working while you answer. Your answer continues the conversation.", request.Summary);
 		var question = Assert.Single(request.Questions!);
 		Assert.Equal("Given that distinction, what should “Current” show? Actual message replies will stay visible in either case.", question.Header);
 		Assert.Empty(question.Question);

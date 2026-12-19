@@ -19,7 +19,6 @@ internal sealed partial class AcpConversation {
 			_authenticationItemId = itemId;
 		}
 		Observe(new AgentInputRequested());
-		Observe(new AgentInputResolved(RequiresUserInput: true));
 		Emit(new AgentPaneMessage {
 			Type = "authentication-requested",
 			ProviderId = Definition.Id,
@@ -100,7 +99,7 @@ internal sealed partial class AcpConversation {
 					}
 					return;
 				}
-				bool requiresUserInput;
+				AgentInputResolved resolution;
 				string authenticationItemId;
 				lock (_turnTransitionGate) {
 					lock (_gate) {
@@ -114,9 +113,9 @@ internal sealed partial class AcpConversation {
 							?? throw new AcpProtocolException("The ACP authentication item identity is missing.");
 						_authenticationItemId = null;
 						_resolvedRequests.Add(authenticationItemId);
-						requiresUserInput = HasPendingInteractionLocked();
+						resolution = InputResolvedLocked(resuming: true);
 					}
-					Observe(new AgentInputResolved(requiresUserInput));
+					Observe(resolution);
 					Emit(new AgentPaneMessage {
 						Type = "authentication-resolved",
 						ProviderId = Definition.Id,

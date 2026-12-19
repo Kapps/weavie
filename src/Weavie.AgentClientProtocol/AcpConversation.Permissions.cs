@@ -7,15 +7,6 @@ using static Weavie.AgentClientProtocol.AcpJson;
 namespace Weavie.AgentClientProtocol;
 
 internal sealed partial class AcpConversation {
-	private void HandlePermissionRequest(AcpClientRequestState state) {
-		try {
-			ValidateRequestSession(state.Request);
-			CompleteClientResponse(state, RequestPermission(state.Request, state));
-		} catch (Exception ex) {
-			HandleClientRequestFailure(state, ex);
-		}
-	}
-
 	private JsonObject RequestPermission(AcpClientRequest request, AcpClientRequestState state) {
 		if (!request.Parameters.TryGetProperty("toolCall", out var update) || update.ValueKind != JsonValueKind.Object) {
 			throw new AcpProtocolException("An ACP permission request is missing toolCall.");

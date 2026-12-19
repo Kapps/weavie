@@ -198,3 +198,53 @@ label.agent-input-choice:hover {
   color: var(--accent);
   content: "\25cf";
 }
+
+.agent-entry-question.agent-entry-answer,
+.agent-row-answer-reply .agent-entry-message.agent-tone-assistant {
+  padding: 4px 9px;
+  border: none;
+  border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--bar) 38%, var(--bg));
+}
+
+.agent-entry-answer .agent-disclosure-row {
+  --row-pad-x: 0px;
+  white-space: normal;
+  color: color-mix(in srgb, var(--fg) 75%, var(--dim));
+}
+
+.agent-answer-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font: var(--font-prose);
+}
+
+.agent-answer-label > span {
+  display: block;
+}
+
+.agent-answer-summary {
+  color: var(--fg);
+  font-weight: var(--font-weight-emphasis);
+}
+
+.agent-answer-stage {
+  margin-left: auto;
+  max-width: 35%;
+  overflow-wrap: anywhere;
+  color: var(--dim);
+}
+
+.agent-row-answer-reply {
+  padding-top: 0;
+}
+
+.agent-row-answer-reply .agent-entry-head {
+  float: right;
+  margin: 0 0 0 8px;
+}
+
+.agent-row-answer-reply .agent-entry-label {
+  display: none;
+}

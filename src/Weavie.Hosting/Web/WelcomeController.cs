@@ -117,7 +117,7 @@ public sealed class WelcomeController {
 			_owner = owner;
 			_router = new HostMessageRouter(owner._bridge, owner._ui, Log);
 			_ingress = new MessageIngress(owner._ui, _router.RouteAsync, _router.Disconnect, _router.Diagnostics);
-			Global = new GlobalHostFeatures(_router.Host, owner._services, Log);
+			Global = new GlobalHostFeatures(_router.Host, owner._services, Log, new("Welcome", owner._ui, () => []));
 			_menuActions = new DeferredUiQueue(owner._ui);
 			Window = new WindowFeature(_router.Host, owner._window);
 			Window.AttachPageZoom(owner._surface, owner._services.Settings, owner._ui);

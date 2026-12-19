@@ -17,16 +17,22 @@ internal sealed partial class DesktopUpdateCoordinator {
 	private CompletedDownload? _presentedDownload;
 	private DesktopInstallOffer? _presentedOffer;
 
-	internal event Action<DesktopInstallOffer>? RestartRequested;
+	internal event Action<DesktopConfirmedRestart>? RestartRequested;
 
-	/// <summary>Hands a confirmed, still eligible restart request to the native desktop.</summary>
-	internal void RequestRestart(DesktopInstallOffer offer) {
+	internal DesktopRestartRisks RestartRisks { get; } = new();
+
+	internal void ValidateRestartOffer(DesktopInstallOffer offer) {
 		lock (_gate) {
 			ObjectDisposedException.ThrowIf(_disposed, this);
 			ApplyPreferences();
 			RequireCurrentOffer(offer, ReadyDownload(BuildStatus()));
 		}
-		RestartRequested?.Invoke(offer);
+	}
+
+	/// <summary>Hands a confirmed, still eligible restart request to the native desktop.</summary>
+	internal void RequestRestart(DesktopConfirmedRestart restart) {
+		ValidateRestartOffer(restart.Offer);
+		RestartRequested?.Invoke(restart);
 	}
 
 	/// <summary>Arms one ordinary quit after the user chooses Install on Next Quit for a ready update.</summary>

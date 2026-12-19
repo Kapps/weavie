@@ -90,6 +90,19 @@
   display: none;
 }
 
+.desktop-restart-risks {
+  max-height: min(220px, 33dvh);
+  margin: 8px 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.desktop-restart-risks .ui-row {
+  cursor: default;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 600px) {
   .desktop-update-trigger-label {
     display: none;

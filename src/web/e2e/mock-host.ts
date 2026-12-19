@@ -426,11 +426,11 @@ export class MockHost {
     return response;
   }
 
-  respond(request: MessageEnvelope, payload: unknown): void {
+  respond(request: MessageEnvelope, payload: unknown, error: string | null = null): void {
     if (request.kind !== "request" || request.requestId === null) {
       throw new Error("only a request envelope can be answered");
     }
-    this.send(this.response(request, payload));
+    this.send({ ...this.response(request, payload), error });
   }
 
   private response(request: MessageEnvelope, payload: unknown): MessageEnvelope {

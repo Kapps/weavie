@@ -26,14 +26,14 @@ internal sealed class GlobalHostFeatures : IDisposable {
 	private readonly DeviceGroup _themeGroup;
 	private readonly DesktopUpdateFeature? _desktopUpdates;
 
-	public GlobalHostFeatures(HostMessageBus host, HostServices services, Action<string> log) {
+	public GlobalHostFeatures(HostMessageBus host, HostServices services, Action<string> log, DesktopRestartWindow window) {
 		ArgumentNullException.ThrowIfNull(host);
 		ArgumentNullException.ThrowIfNull(services);
 		ArgumentNullException.ThrowIfNull(log);
 		_host = host;
 		_services = services;
 		_log = log;
-		_desktopUpdates = services.DesktopUpdates is { } updates ? new DesktopUpdateFeature(host, updates) : null;
+		_desktopUpdates = services.DesktopUpdates is { } updates ? new DesktopUpdateFeature(host, updates, window) : null;
 		var settings = services.Settings;
 		_deviceGroups = [
 			new("fonts", "__WEAVIE_FONTS__", FontSettings.Keys, () => FontSettings.BuildJson(settings)),

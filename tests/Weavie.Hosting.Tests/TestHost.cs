@@ -665,9 +665,12 @@ internal sealed class TestHost : IAsyncDisposable {
 	internal static HostServices IsolatedServices(string tempRoot) => IsolatedServices(tempRoot, package: null);
 
 	internal static HostServices IsolatedServices(string tempRoot, DesktopPackageIdentity? package) => IsolatedServices(
-		IsolatedSettings(tempRoot, package),
+		IsolatedSettings(tempRoot, package));
+
+	internal static HostServices IsolatedServices((SettingsStore Settings, DesktopUpdateCoordinator? DesktopUpdates) processSettings) => IsolatedServices(
+		processSettings,
 		new RecordingHttpHandler(),
-		Path.Combine(tempRoot, "sources"),
+		Path.Combine(Path.GetDirectoryName(processSettings.Settings.FilePath)!, "sources"),
 		NoPullRequests(),
 		static settings => InferenceComposition.CreateDisabled(settings),
 		EmptyAcpAgentCatalog.Instance);

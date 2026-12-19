@@ -107,8 +107,11 @@ public sealed class DesktopUpdateCoordinatorTests {
 			Assert.Contains("Only the local desktop", reply.Error, StringComparison.Ordinal);
 		}
 		var restart = await RequestAsync(bridge, foreign, "desktopUpdates", "requestRestart",
-			new { id = Guid.NewGuid(), channel = "Stable", build = 106 });
+			new { reviewId = Guid.NewGuid() });
 		Assert.Contains("Only the local desktop", restart.Error, StringComparison.Ordinal);
+		var review = await RequestAsync(bridge, foreign, "desktopUpdates", "reviewRestart",
+			new { id = Guid.NewGuid(), channel = "Stable", build = 106 });
+		Assert.Contains("Only the local desktop", review.Error, StringComparison.Ordinal);
 		var settings = await RequestAsync(bridge, foreign, "settings", "set", new { key = DesktopUpdateSettings.Channel, value = "Latest" });
 		Assert.Contains("Only the local desktop", settings.Error, StringComparison.Ordinal);
 		Assert.Equal(DesktopUpdateChannel.Stable, services.DesktopUpdates!.Preferences.Channel);
@@ -221,7 +224,7 @@ public sealed class DesktopUpdateCoordinatorTests {
 		Assert.Null(response.Error);
 	}
 
-	private static Task<MessageEnvelope> RequestAsync(FakeHostBridge bridge, string feature, string name, object payload) =>
+	internal static Task<MessageEnvelope> RequestAsync(FakeHostBridge bridge, string feature, string name, object payload) =>
 		RequestAsync(bridge, WebPeer.Native, feature, name, payload);
 
 	private static async Task<MessageEnvelope> RequestAsync(FakeHostBridge bridge, WebPeer peer, string feature, string name, object payload) {

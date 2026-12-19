@@ -65,6 +65,7 @@ export default defineConfig({
         "bridge.spec.ts",
         "desktop-update-routing.spec.ts",
         "desktop-update-controls.spec.ts",
+        "desktop-restart-review.spec.ts",
         "headless-host.spec.ts",
         "host-startup.spec.ts",
         "native-bridge.spec.ts",

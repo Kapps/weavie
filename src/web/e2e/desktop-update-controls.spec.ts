@@ -1,109 +1,13 @@
-import { fileURLToPath } from "node:url";
-import { expect, type Page } from "@playwright/test";
-import type { DesktopUpdateStatus } from "../src/chrome/desktop-update-store";
+import { expect } from "@playwright/test";
 import {
-  DESKTOP_BUILD,
+  desktopDistDir,
   desktopUpdateCommands,
+  desktopTest as fixture,
   readyDesktopUpdate,
 } from "./harness/desktop-updates";
-import { test } from "./harness/network-fixtures";
 import { MockHost, mockSession } from "./mock-host";
 
-const distDir = fileURLToPath(new URL("../dist", import.meta.url));
 const releasePage = "https://github.com/Kapps/weavie/releases";
-const fixture = test.extend<{ desktop: DesktopFixture }>({
-  desktop: async ({ page }, use) => {
-    const desktop = await DesktopFixture.create(page);
-    try {
-      await use(desktop);
-    } finally {
-      await desktop.host.close();
-    }
-  },
-});
-
-class DesktopFixture {
-  private status = readyDesktopUpdate;
-
-  get trigger() {
-    return this.page.locator(".desktop-update-trigger");
-  }
-
-  get panel() {
-    return this.page.getByRole("dialog", { name: "Desktop updates", exact: true });
-  }
-
-  private constructor(
-    readonly page: Page,
-    readonly host: MockHost,
-  ) {
-    host.onHost("request", "desktopUpdates", "status", (request) =>
-      host.respond(request, this.status),
-    );
-  }
-
-  static async create(page: Page): Promise<DesktopFixture> {
-    const check = { ...desktopUpdateCommands.check, keys: ["ctrl+alt+u"] };
-    const host = await MockHost.start({
-      distDir,
-      buildNumber: DESKTOP_BUILD,
-      sessions: [mockSession("local", "workspace", "acp")],
-      commandCatalog: {
-        commands: [
-          check,
-          ...Object.values(desktopUpdateCommands).filter((command) => command.id !== check.id),
-        ],
-        keybindings: [{ key: "ctrl+alt+u", command: check.id }],
-      },
-    });
-    return new DesktopFixture(page, host);
-  }
-
-  async start(status: DesktopUpdateStatus, welcome = false): Promise<void> {
-    this.status = status;
-    await this.page.addInitScript(
-      ({ status, welcome, version }) => {
-        window.__WEAVIE_DESKTOP_UPDATES__ = status;
-        const chrome: WeavieWindowChrome = {
-          menus: true,
-          caption: "region",
-          resizeHandles: false,
-          barHeight: null,
-          controls: { start: [], end: ["minimize", "maximize-toggle", "close"] },
-          inset: { start: 0, end: 0 },
-        };
-        if (welcome) {
-          window.__WEAVIE_WELCOME__ = { chrome, recents: [], setupCompleted: true };
-        } else {
-          window.__WEAVIE_SHELL__ = {
-            platform: "linux",
-            chrome,
-            workspaceLabel: "workspace",
-            recents: [],
-            buildNumber: version,
-          };
-        }
-      },
-      { status, welcome, version: DESKTOP_BUILD },
-    );
-    await this.page.goto(this.host.pageUrl(welcome ? "/welcome.html" : "/"), {
-      waitUntil: "domcontentloaded",
-    });
-    if (!welcome) await this.host.waitUntilEstablished();
-    await expect(this.trigger).toBeVisible();
-  }
-
-  change(next: Partial<DesktopUpdateStatus>): DesktopUpdateStatus {
-    this.status = { ...this.status, ...next };
-    this.host.publishHost("desktopUpdates", "changed", this.status);
-    return this.status;
-  }
-
-  async open(): Promise<void> {
-    await this.trigger.click();
-    await expect(this.panel).toBeVisible();
-  }
-}
 
 fixture(
   "Off checks, downloads and requests an exact install without changing mode",
@@ -121,8 +25,13 @@ fixture(
       expect(releaseCheck).toBe(true);
       host.respond(request, desktop.change({ readyToInstall: readyDesktopUpdate.readyToInstall }));
     });
+    const reviewId = "9410ba9c-ecaf-41b8-8b61-a9a4eea9de22";
+    host.onHost("request", "desktopUpdates", "reviewRestart", (request) => {
+      expect(request.payload).toEqual(readyDesktopUpdate.readyToInstall);
+      host.respond(request, { id: reviewId, risks: [] });
+    });
     host.onHost("request", "desktopUpdates", "requestRestart", (request) =>
-      host.respond(request, {}),
+      host.respond(request, { review: null }),
     );
 
     await desktop.start({
@@ -175,7 +84,7 @@ fixture(
     await desktop.panel.getByRole("button", { name: "Install and Restart" }).click();
     const request = host.waitForHost("request", "desktopUpdates", "requestRestart");
     await review.getByRole("button", { name: "Install and Restart" }).click();
-    expect((await request).payload).toEqual(readyDesktopUpdate.readyToInstall);
+    expect((await request).payload).toEqual({ reviewId });
     await expect(review).toBeHidden();
     expect(
       host.received.some((message) => message.feature === "settings" && message.name === "set"),
@@ -266,8 +175,10 @@ fixture(
     });
     await expect(desktop.panel.getByRole("button", { name: "Retry Download" })).toBeVisible();
 
+    const reviewRequest = host.waitForHost("request", "desktopUpdates", "reviewRestart");
     await desktop.panel.getByRole("button", { name: "Install and Restart" }).click();
     const review = page.getByRole("dialog", { name: "Install and Restart" });
+    await reviewRequest;
     desktop.change({
       readyToInstall: { id: "54f8156a-4c2f-4c75-861a-2f42478bc5f6", channel: "Stable", build: 108 },
       downloadError: null,
@@ -284,7 +195,7 @@ fixture(
   "keeps a compact desktop control and a named runner control with both updates ready",
   async ({ page, desktop }) => {
     const atlas = await MockHost.start({
-      distDir,
+      distDir: desktopDistDir,
       buildNumber: "1.2.3.105",
       sessions: [mockSession("atlas", "atlas", "acp")],
     });
@@ -333,6 +244,10 @@ fixture(
     await expect(
       desktop.page.locator(".welcome-desktop-update .desktop-update-trigger"),
     ).toBeVisible();
+    await desktop.host.waitUntilEstablished();
+    expect((await desktop.host.requestHost("desktopUpdates", "reviewWindow", {})).payload).toEqual(
+      {},
+    );
     await desktop.open();
     await expect(desktop.panel).toContainText("Build 104 → 106");
     await desktop.panel.getByRole("button", { name: "Restart to Update" }).press("Escape");

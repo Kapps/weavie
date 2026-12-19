@@ -144,6 +144,7 @@ public sealed partial class DesktopUpdateDownloadTests {
 
 		internal DesktopUpdateCoordinator Updater { get; }
 		internal ReleaseSource Source { get; } = new();
+		internal HostServices CreateHostServices() => TestHost.IsolatedServices((_settings, Updater));
 		internal void Set(string key, string value) => _settings.Set(key, JsonSerializer.SerializeToElement(value));
 		internal void Set(string key, bool value) => _settings.Set(key, JsonSerializer.SerializeToElement(value));
 		internal SettingsStore ReopenSettings() => CoreSettings.CreateStore(_settings.Registry, _settings.FilePath, enableWatcher: false);

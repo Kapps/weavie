@@ -186,7 +186,6 @@ public sealed partial class HostCore : IAsyncDisposable {
 			_messages.RouteAsync,
 			_messages.Disconnect,
 			_messages.Diagnostics);
-		_global = new GlobalHostFeatures(_messages.Host, services, Log);
 		_menuActions = new DeferredUiQueue(_ui);
 		_commandRegistry = services.CommandRegistry;
 		_clientCommands = new CommandDispatcher(_commandRegistry);
@@ -245,6 +244,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		_sessionServices = CreateSessionServices(services.ScriptProcess);
 		_http = new WorkspaceHttpServer(this, httpOptions, httpBridge, _fileRoutes);
 		_windowFeature = new WindowFeature(_messages.Host, _platform.Window);
+		_global = new GlobalHostFeatures(_messages.Host, services, Log, new(WorkspaceLabel, _ui, ReadDesktopRestartRisks));
 		WireHostMessages();
 		_platform.ApplicationMenu.Activated += OnApplicationMenuActivated;
 		_messages.Host.PeerDisconnected += OnApplicationMenuPeerDisconnected;

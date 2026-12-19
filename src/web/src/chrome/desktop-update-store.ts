@@ -41,6 +41,11 @@ export interface DesktopUpdateReview {
   offer: DesktopInstallOffer;
 }
 
+export interface DesktopRestartReview {
+  id: string;
+  risks: { workspace: string; session: string; reason: string }[];
+}
+
 const initial = window.__WEAVIE_DESKTOP_UPDATES__;
 const [status, setStatus] = createSignal<DesktopUpdateStatus | null>(initial ?? null);
 export const desktopUpdateStatus = status;
@@ -52,6 +57,7 @@ registerHostFeature((connection) => {
   const feature = connection.host.feature("desktopUpdates");
   let received = false;
   const stop = new AbortController();
+  const stopReview = feature.handle("reviewWindow", () => ({}));
   const off = feature.on<DesktopUpdateStatus>("changed", (snapshot) => {
     received = true;
     setStatus(snapshot);
@@ -66,6 +72,7 @@ registerHostFeature((connection) => {
   );
   return () => {
     stop.abort();
+    stopReview();
     off();
     setStatus(null);
     setDesktopUpdateReview(null);
@@ -93,23 +100,38 @@ export function scheduleDesktopUpdate(channel: DesktopUpdateChannel): Promise<De
   >("nextQuit", { channel });
 }
 
-export async function confirmDesktopUpdate(review: DesktopUpdateReview): Promise<void> {
-  switch (review.action) {
-    case "restart":
-      await homeFeature("desktopUpdates").request<unknown, DesktopInstallOffer>(
-        "requestRestart",
-        review.offer,
-      );
-      break;
-    case "nextQuit":
-      await scheduleDesktopUpdate(review.offer.channel);
-      break;
-    case "always":
-      await homeFeature("settings").request<unknown, { key: string; value: string }>("set", {
-        key: "updates.mode",
-        value: "Always",
-      });
-      break;
+export function reviewDesktopRestart(
+  offer: DesktopInstallOffer,
+  signal: AbortSignal,
+): Promise<DesktopRestartReview> {
+  return homeFeature("desktopUpdates").request<DesktopRestartReview, DesktopInstallOffer>(
+    "reviewRestart",
+    offer,
+    signal,
+  );
+}
+
+export async function confirmDesktopRestart(
+  reviewId: string,
+): Promise<DesktopRestartReview | null> {
+  const result = await homeFeature("desktopUpdates").request<
+    { review: DesktopRestartReview | null },
+    { reviewId: string }
+  >("requestRestart", { reviewId });
+  return result.review;
+}
+
+export async function confirmDesktopUpdateConsent(
+  action: "nextQuit" | "always",
+  channel: DesktopUpdateChannel,
+): Promise<void> {
+  if (action === "nextQuit") {
+    await scheduleDesktopUpdate(channel);
+  } else {
+    await homeFeature("settings").request<unknown, { key: string; value: string }>("set", {
+      key: "updates.mode",
+      value: "Always",
+    });
   }
 }
 

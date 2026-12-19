@@ -19,13 +19,13 @@ internal sealed record DesktopUpdateDownloadRequest(DesktopUpdateChannel Channel
 internal sealed record DesktopUpdateOnQuitRequest(DesktopUpdateChannel Channel);
 
 /// <summary>Attaches one native page to the process-wide desktop update state.</summary>
-internal sealed class DesktopUpdateFeature : IDisposable {
+internal sealed partial class DesktopUpdateFeature : IDisposable {
 	private readonly HostMessageBus _host;
 	private readonly DesktopUpdateCoordinator _updates;
 	private readonly MessageFeatureChannel _feature;
 	private readonly IDisposable[] _handlers;
 
-	internal DesktopUpdateFeature(HostMessageBus host, DesktopUpdateCoordinator updates) {
+	internal DesktopUpdateFeature(HostMessageBus host, DesktopUpdateCoordinator updates, DesktopRestartWindow window) {
 		_host = host;
 		_updates = updates;
 		_feature = host.Feature("desktopUpdates");
@@ -53,18 +53,17 @@ internal sealed class DesktopUpdateFeature : IDisposable {
 					_updates.InstallOnNextQuit(request.Channel);
 					return Task.FromResult(_updates.Snapshot());
 				}),
-			_feature.HandleOwned("requestRestart", MessageActivity.ActionFailed("Requesting a desktop restart"),
-				WireJson.Default.DesktopInstallOffer, (offer, page, _) => {
-					RequireLocal(page);
-					_updates.RequestRestart(offer);
-					return Task.CompletedTask;
-				}),
+			_feature.HandleOwned("reviewRestart", MessageActivity.ActionFailed("Checking windows for work that a restart could interrupt"),
+				WireJson.Default.DesktopInstallOffer, WireJson.Default.DesktopRestartReview, ReviewRestartAsync),
+			_feature.HandleOwned("requestRestart", MessageActivity.ActionFailed("Rechecking work before a desktop restart"),
+				WireJson.Default.DesktopRestartRequest, WireJson.Default.DesktopRestartConfirmation, ConfirmRestartAsync),
 			_feature.HandleOwned("openRelease", MessageActivity.ActionFailed("Opening Weavie releases"),
 				WireJson.Default.EmptyPayload, (_, page, _) => {
 					RequireLocal(page);
 					using var browser = Process.Start(new ProcessStartInfo(DesktopUpdateStatus.ReleasePage) { UseShellExecute = true });
 					return Task.CompletedTask;
 				}),
+			_updates.RestartRisks.Register(ct => ProbeWindowAsync(window, ct)),
 		];
 		_updates.StatusChanged += Publish;
 		_updates.PreferencesChanged += Publish;

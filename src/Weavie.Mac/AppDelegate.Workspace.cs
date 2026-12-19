@@ -40,7 +40,7 @@ public sealed partial class AppDelegate {
 	/// recents entry is pruned).
 	/// </summary>
 	private WorkspaceWindow? Open(string path) {
-		if (string.IsNullOrEmpty(path)) {
+		if (_quit is not null || string.IsNullOrEmpty(path)) {
 			return null;
 		}
 
@@ -80,7 +80,14 @@ public sealed partial class AppDelegate {
 	}
 
 	/// <summary>Records the welcome window as closed (so closing it with no workspace open lets the app terminate).</summary>
-	internal void OnWelcomeClosed() => _welcome = null;
+	internal void OnWelcomeClosed(WelcomeWindow window) {
+		_welcome = null;
+		if (_windows.Count == 0) {
+			_services?.DesktopUpdates?.ApplicationQuit.Begin();
+		}
+		_coreDisposals.RemoveAll(disposal => disposal.IsCompleted);
+		_coreDisposals.Add(ReportFailure(window.DisposeAsync()));
+	}
 
 	// Dismisses the welcome window once a workspace opens; the workspace window already exists, so this isn't the
 	// last window closing (the app keeps running).

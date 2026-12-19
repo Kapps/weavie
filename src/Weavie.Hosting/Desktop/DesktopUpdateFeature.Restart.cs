@@ -41,7 +41,7 @@ internal sealed partial class DesktopUpdateFeature {
 		return PresentReview(offer, page, home, snapshot);
 	}
 
-	private async Task<DesktopRestartConfirmation> ConfirmRestartAsync(DesktopRestartRequest request, MessagePeer page, CancellationToken ct) {
+	private async Task<ResponseWithCompletion<DesktopRestartConfirmation>> ConfirmRestartAsync(DesktopRestartRequest request, MessagePeer page, CancellationToken ct) {
 		RequireLocal(page);
 		var previous = _restartReview;
 		if (previous is null || previous.Id != request.ReviewId || !ReferenceEquals(previous.Page, page)
@@ -52,12 +52,26 @@ internal sealed partial class DesktopUpdateFeature {
 		_updates.ValidateRestartOffer(previous.Offer);
 		var current = await _updates.RestartRisks.CaptureAsync(ct).ConfigureAwait(false);
 		if (!previous.Snapshot.Matches(current)) {
-			return new(PresentReview(previous.Offer, page, previous.Home, current));
+			return new(new(PresentReview(previous.Offer, page, previous.Home, current)), static _ => Task.CompletedTask);
 		}
 		RequireCurrentPage(page, previous.Home);
 		ct.ThrowIfCancellationRequested();
-		_updates.RequestRestart(new(previous.Offer, current));
-		return new(null);
+		bool IsCurrent() => page.IsConnected && ReferenceEquals(page.Home, previous.Home);
+		void Reject(DesktopRestartRejection rejection) {
+			if (IsCurrent()) {
+				_feature.Target(page).Publish("restartRejected", WireJson.Default.DesktopRestartRejection, rejection);
+			}
+		}
+		return new(new(null), token => {
+			if (!token.IsCancellationRequested && IsCurrent()) {
+				try {
+					_updates.RequestRestart(new(previous.Offer, current, IsCurrent, Reject));
+				} catch (InvalidOperationException ex) {
+					Reject(new(ex.Message, ReviewAgain: false));
+				}
+			}
+			return Task.CompletedTask;
+		});
 	}
 
 	private DesktopRestartReview PresentReview(DesktopInstallOffer offer, MessagePeer page, PageHome? home, DesktopRestartSnapshot snapshot) {

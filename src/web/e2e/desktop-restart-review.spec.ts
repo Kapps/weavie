@@ -123,3 +123,32 @@ test("blocks restart while windows are missing and cancels an outstanding review
   await expect(desktop.trigger).toBeFocused();
   expect(host.received.some((message) => message.name === "requestRestart")).toBe(false);
 });
+
+test("opens a fresh review when work changes before the native close", async ({
+  desktop,
+  page,
+}) => {
+  const host = desktop.host;
+  let reviews = 0;
+  host.onHost("request", "desktopUpdates", "reviewRestart", (request) =>
+    host.respond(request, ++reviews === 1 ? initial : updated),
+  );
+  host.onHost("request", "desktopUpdates", "requestRestart", (request) =>
+    host.respond(request, { review: null }),
+  );
+  await desktop.start(readyDesktopUpdate);
+  await desktop.open();
+  await desktop.panel.getByRole("button", { name: "Restart to Update" }).click();
+  const dialog = page.getByRole("dialog", { name: "Restart to Update", exact: true });
+  await expect(dialog.getByText("Agent is working")).toBeVisible();
+  await dialog.getByRole("button", { name: "Restart to Update" }).click();
+  await expect(dialog).toBeHidden();
+
+  host.publishHost("desktopUpdates", "restartRejected", {
+    message: "Work changed. Review the current work before restarting.",
+    reviewAgain: true,
+  });
+  await expect(dialog.getByText("Agent is waiting for your input")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  expect(host.received.filter((message) => message.name === "requestRestart")).toHaveLength(1);
+});

@@ -55,7 +55,7 @@ internal sealed partial class DesktopUpdateFeature : IDisposable {
 				}),
 			_feature.HandleOwned("reviewRestart", MessageActivity.ActionFailed("Checking windows for work that a restart could interrupt"),
 				WireJson.Default.DesktopInstallOffer, WireJson.Default.DesktopRestartReview, ReviewRestartAsync),
-			_feature.HandleOwned("requestRestart", MessageActivity.ActionFailed("Rechecking work before a desktop restart"),
+			_feature.HandleOwnedAfterResponse("requestRestart", MessageActivity.ActionFailed("Rechecking work before a desktop restart"),
 				WireJson.Default.DesktopRestartRequest, WireJson.Default.DesktopRestartConfirmation, ConfirmRestartAsync),
 			_feature.HandleOwned("openRelease", MessageActivity.ActionFailed("Opening Weavie releases"),
 				WireJson.Default.EmptyPayload, (_, page, _) => {
@@ -63,7 +63,7 @@ internal sealed partial class DesktopUpdateFeature : IDisposable {
 					using var browser = Process.Start(new ProcessStartInfo(DesktopUpdateStatus.ReleasePage) { UseShellExecute = true });
 					return Task.CompletedTask;
 				}),
-			_updates.RestartRisks.Register(ct => ProbeWindowAsync(window, ct)),
+			_updates.RestartRisks.Register(window, ct => ProbeWindowAsync(window, ct)),
 		];
 		_updates.StatusChanged += Publish;
 		_updates.PreferencesChanged += Publish;

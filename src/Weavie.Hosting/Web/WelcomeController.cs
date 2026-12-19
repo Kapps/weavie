@@ -23,6 +23,7 @@ public sealed class WelcomeController {
 	private readonly Action<string> _onOpenRecent;
 	private Attachment? _attachment;
 	private bool _detached;
+	private Task _detachment = Task.CompletedTask;
 
 	/// <param name="host">The native window, web view, bridge and UI thread the welcome page runs in.</param>
 	/// <param name="services">The app-global stores the welcome page reads and changes.</param>
@@ -93,11 +94,25 @@ public sealed class WelcomeController {
 	public void PushWindowState(bool maximized, bool focused) => _attachment?.Window.PushState(maximized, focused);
 
 	/// <summary>Stops serving the welcome page — call when leaving the welcome surface for a workspace.</summary>
-	public void Detach() {
+	public void Detach() => _ = ReportDetachFailureAsync(DetachAsync());
+
+	internal Task DetachAsync() {
+		if (_detached) {
+			return _detachment;
+		}
 		_detached = true;
 		var attachment = _attachment;
 		_attachment = null;
-		attachment?.Close();
+		_detachment = attachment?.CloseAsync() ?? Task.CompletedTask;
+		return _detachment;
+	}
+
+	private static async Task ReportDetachFailureAsync(Task detachment) {
+		try {
+			await detachment.ConfigureAwait(false);
+		} catch (Exception ex) {
+			Log($"[welcome] message teardown failed: {ex}");
+		}
 	}
 
 	private static void Log(string line) {
@@ -135,21 +150,16 @@ public sealed class WelcomeController {
 
 		// Unhooks synchronously so a workspace can take over the bridge at once; the queues drain in the background
 		// because Close usually runs inside this router's own menu handler.
-		public void Close() {
+		public async Task CloseAsync() {
 			_owner._bridge.MessageReceived -= _ingress.Enqueue;
 			_owner._bridge.PeerDisconnected -= _ingress.EnqueueDisconnect;
 			_menuActions.Close();
 			Window.Dispose();
 			Global.Dispose();
-			_ = DisposeAsync();
-		}
-
-		private async Task DisposeAsync() {
 			try {
 				await _ingress.DisposeAsync().ConfigureAwait(false);
+			} finally {
 				await _router.DisposeAsync().ConfigureAwait(false);
-			} catch (Exception ex) {
-				Log($"[welcome] message teardown failed: {ex}");
 			}
 		}
 

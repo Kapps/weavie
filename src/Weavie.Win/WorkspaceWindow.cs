@@ -87,7 +87,6 @@ internal sealed partial class WorkspaceWindow : Form, IShellWindow, IShellMenuAc
 		SizeChanged += OnWindowSizeChanged;
 		Activated += (_, _) => SetFocused(true);
 		Deactivate += (_, _) => SetFocused(false);
-		FormClosing += OnFormClosing;
 	}
 
 	/// <summary>This workspace's stable identity (path-derived), used by the app to dedupe/focus windows.</summary>

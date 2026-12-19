@@ -252,5 +252,11 @@ fixture(
     await expect(desktop.panel).toContainText("Build 104 → 106");
     await desktop.panel.getByRole("button", { name: "Restart to Update" }).press("Escape");
     await expect(desktop.trigger).toBeFocused();
+    desktop.host.publishHost("desktopUpdates", "restartRejected", {
+      message: "The installation location is read-only.",
+      reviewAgain: false,
+    });
+    await expect(desktop.page.getByText("The installation location is read-only.")).toBeVisible();
+    await expect(desktop.trigger).toHaveAccessibleName("Desktop update ready");
   },
 );

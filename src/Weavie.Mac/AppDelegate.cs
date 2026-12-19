@@ -68,6 +68,10 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 				NSApplication.SharedApplication.BeginInvokeOnMainThread(action);
 			}
 		}), MacUiFailure.Report);
+		_services.DesktopUpdates?.ApplicationQuit.AttachRestart(Dispatcher, () => {
+			var app = NSApplication.SharedApplication;
+			app.Terminate(app);
+		});
 		_dialogs = new MacDialogs();
 		_menu = new MacAppMenu();
 		NSApplication.SharedApplication.MainMenu = _menu.MainMenu;
@@ -106,6 +110,10 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 			return NSApplicationTerminateReply.Later;
 		}
 
+		_services?.DesktopUpdates?.ApplicationQuit.Begin();
+		if (_welcome is not null) {
+			_coreDisposals.Add(ReportFailure(_welcome.DisposeAsync()));
+		}
 		foreach (var window in _windows.ToArray()) {
 			window.SaveWindowState();
 			_coreDisposals.Add(ReportFailure(window.DisposeCoreAsync()));
@@ -134,6 +142,7 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 		_hotkeys?.Dispose(); // also disposes the global hotkey registrar
 		_notifications?.Dispose();
 		_services?.Dispose();
+		_services?.DesktopUpdates?.ApplicationQuit.CompleteAfterAsync(Task.CompletedTask).GetAwaiter().GetResult();
 	}
 
 	/// <summary>Records the key window and selects its native command-menu snapshot.</summary>
@@ -149,6 +158,9 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 	internal void OnWindowClosed(WorkspaceWindow window) {
 		window.SaveWindowState();
 		_windows.Remove(window);
+		if (_windows.Count == 0 && _welcome is null && !window.ClosedToWelcome) {
+			_services?.DesktopUpdates?.ApplicationQuit.Begin();
+		}
 		if (_lastActive == window) {
 			_lastActive = _windows.LastOrDefault();
 		}
@@ -197,10 +209,11 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 		(_menu ?? throw new InvalidOperationException("The macOS application menu is not initialized."))
 			.CreateChannel();
 
-	private static async Task ReportFailure(Task disposal) {
+	private async Task ReportFailure(Task disposal) {
 		try {
 			await disposal;
 		} catch (Exception ex) {
+			_services?.DesktopUpdates?.ApplicationQuit.RecordFailure();
 			MacUiFailure.Report(ex);
 		}
 	}

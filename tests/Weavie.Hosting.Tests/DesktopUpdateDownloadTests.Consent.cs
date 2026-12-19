@@ -11,7 +11,7 @@ public sealed partial class DesktopUpdateDownloadTests {
 
 		Assert.Equal(DesktopInstallOnQuit.None, app.Updater.Status.InstallOnQuit);
 		Assert.Null(app.Updater.PreviewQuitUpdate());
-		Assert.Null(app.Updater.CommitQuit());
+		Assert.Null(await FinishQuitAsync(app.Updater));
 		Assert.Equal(ready, app.Updater.Status.ReadyToInstall);
 		Assert.Equal(DesktopUpdateMode.Ask, app.Updater.Preferences.Mode);
 	}
@@ -34,7 +34,7 @@ public sealed partial class DesktopUpdateDownloadTests {
 			await Wait.UntilAsync(() => app.Updater.Status.DownloadedBuild == 108);
 		}
 
-		var decision = Assert.IsType<DesktopInstallDecision>(app.Updater.CommitQuit());
+		var decision = Assert.IsType<DesktopInstallDecision>(await FinishQuitAsync(app.Updater));
 		Assert.Equal(expected, decision.Archive.Release.Identity.Build);
 		Assert.False(decision.Relaunch);
 		Assert.Equal(DesktopInstallOnQuit.None, app.Updater.Status.InstallOnQuit);
@@ -62,7 +62,7 @@ public sealed partial class DesktopUpdateDownloadTests {
 		ObserveWorker(window, 104);
 		Assert.Null(app.Updater.PreviewQuitUpdate());
 		Assert.Equal(DesktopInstallOnQuit.Once, app.Updater.Status.InstallOnQuit);
-		Assert.Null(app.Updater.CommitQuit());
+		Assert.Null(await FinishQuitAsync(app.Updater));
 		Assert.Equal(DesktopInstallOnQuit.None, app.Updater.Status.InstallOnQuit);
 
 		window.Dispose();
@@ -82,9 +82,10 @@ public sealed partial class DesktopUpdateDownloadTests {
 
 		ObserveWorker(window, 106);
 		Assert.Equal(first.Build, app.Updater.Status.ReadyToInstall?.Build);
-		Assert.Throws<InvalidOperationException>(() => app.Updater.CommitRestart(first));
-		var decision = Assert.IsType<DesktopInstallDecision>(app.Updater.CommitQuit());
+		Assert.Throws<InvalidOperationException>(() => app.Updater.ValidateRestartOffer(first));
+		Assert.True(app.Updater.ApplicationQuit.Begin());
 		window.Dispose();
+		var decision = Assert.IsType<DesktopInstallDecision>(await app.Updater.ApplicationQuit.CompleteAfterAsync(Task.CompletedTask));
 
 		Assert.Equal(108, app.Updater.Status.DownloadedBuild);
 		Assert.Equal(106, decision.Archive.Release.Identity.Build);
@@ -107,7 +108,7 @@ public sealed partial class DesktopUpdateDownloadTests {
 
 		app.Set(DesktopUpdateSettings.Mode, "Ask");
 		Assert.Equal(offer, app.Updater.Status.ReadyToInstall);
-		Assert.Null(app.Updater.CommitQuit());
+		Assert.Null(await FinishQuitAsync(app.Updater));
 	}
 
 	[Fact]
@@ -124,12 +125,12 @@ public sealed partial class DesktopUpdateDownloadTests {
 		var offer = Assert.IsType<DesktopInstallOffer>((await pending).ReadyToInstall);
 		Assert.Throws<InvalidOperationException>(() => app.Updater.InstallOnNextQuit(offer.Channel));
 		Assert.Null(app.Updater.PreviewQuitUpdate());
-		Assert.Throws<InvalidOperationException>(() => app.Updater.CommitRestart(offer with { Id = Guid.NewGuid() }));
+		Assert.Throws<InvalidOperationException>(() => app.Updater.ValidateRestartOffer(offer with { Id = Guid.NewGuid() }));
 		Assert.Throws<InvalidOperationException>(() => app.Updater.ValidateRestartOffer(offer with { Build = 108 }));
 		app.Updater.ValidateRestartOffer(offer);
 		Assert.Equal(DesktopUpdateMode.Off, app.Updater.Preferences.Mode);
 
-		var explicitDecision = app.Updater.CommitRestart(offer);
+		var explicitDecision = Assert.IsType<DesktopInstallDecision>(await FinishRestartAsync(app.Updater, offer));
 		Assert.True(explicitDecision.Relaunch);
 		Assert.Equal(106, explicitDecision.Archive.Release.Identity.Build);
 		Assert.Equal(DesktopUpdateMode.Off, app.Updater.Preferences.Mode);
@@ -147,7 +148,7 @@ public sealed partial class DesktopUpdateDownloadTests {
 
 		app.Set(key, value);
 		Assert.Equal(DesktopInstallOnQuit.None, app.Updater.Status.InstallOnQuit);
-		Assert.Throws<InvalidOperationException>(() => app.Updater.CommitRestart(old));
+		Assert.Throws<InvalidOperationException>(() => app.Updater.ValidateRestartOffer(old));
 		if (value == "Latest") {
 			await CompleteNextDownloadAsync(app);
 		} else {
@@ -158,8 +159,8 @@ public sealed partial class DesktopUpdateDownloadTests {
 		}
 
 		Assert.NotEqual(old.Id, app.Updater.Status.ReadyToInstall?.Id);
-		Assert.Null(app.Updater.CommitQuit());
-		Assert.Throws<InvalidOperationException>(() => app.Updater.CommitRestart(old));
+		Assert.Null(await FinishQuitAsync(app.Updater));
+		Assert.Throws<InvalidOperationException>(() => app.Updater.ValidateRestartOffer(old));
 	}
 
 	[Fact]
@@ -171,8 +172,8 @@ public sealed partial class DesktopUpdateDownloadTests {
 		var offer = await StartAndMakeReadyAsync(app);
 
 		app.Set(DesktopUpdateSettings.IgnoreServerVersions, false);
-		Assert.Null(app.Updater.CommitQuit());
-		Assert.Throws<InvalidOperationException>(() => app.Updater.CommitRestart(offer));
+		Assert.Null(await FinishQuitAsync(app.Updater));
+		Assert.Throws<InvalidOperationException>(() => app.Updater.ValidateRestartOffer(offer));
 		Assert.Equal(104, app.Updater.Status.Selection.WorkerCeiling);
 		Assert.Equal(1, app.Source.Transfers);
 	}
@@ -185,9 +186,8 @@ public sealed partial class DesktopUpdateDownloadTests {
 		await app.Updater.CheckAsync(CancellationToken.None);
 		var second = await CompleteNextDownloadAsync(app);
 
-		Assert.Throws<InvalidOperationException>(() => app.Updater.CommitRestart(first));
 		Assert.Throws<InvalidOperationException>(() => app.Updater.ValidateRestartOffer(first));
-		var decision = app.Updater.CommitRestart(second);
+		var decision = Assert.IsType<DesktopInstallDecision>(await FinishRestartAsync(app.Updater, second));
 		Assert.True(decision.Relaunch);
 		Assert.Equal(108, decision.Archive.Release.Identity.Build);
 	}
@@ -202,8 +202,8 @@ public sealed partial class DesktopUpdateDownloadTests {
 		var next = await app.Source.NextAsync();
 
 		Assert.Null(app.Updater.Status.ReadyToInstall);
-		Assert.Null(app.Updater.CommitQuit());
-		Assert.Throws<InvalidOperationException>(() => app.Updater.CommitRestart(first));
+		Assert.Null(await FinishQuitAsync(app.Updater));
+		Assert.Throws<InvalidOperationException>(() => app.Updater.ValidateRestartOffer(first));
 		next.Complete();
 	}
 

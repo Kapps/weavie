@@ -18,12 +18,8 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 		}
 
 		var layout = new DesktopInstallLayout(running.Platform);
-		string installed = layout.FindInstalledRoot(executable);
+		var (installed, destination) = ResolveDestination(executable, layout);
 		string parent = Path.GetDirectoryName(installed)!;
-		var destination = FindDrive(parent);
-		if (!string.Equals(FindDrive(installed).Name, destination.Name, PathIdentity.Comparison)) {
-			throw new IOException("The desktop installation is a mount point. Move it to a writable folder to update.");
-		}
 
 		var before = await layout.InspectAsync(installed, running, ct).ConfigureAwait(false);
 		string? team = layout.IsMac ? await DesktopMacBundle.VerifySignerAsync(installed, ct).ConfigureAwait(false) : null;
@@ -49,6 +45,22 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 			DesktopPreparedReplacement.DeleteStaging(staging);
 			throw;
 		}
+	}
+
+	internal static void CheckDestination(string executable, DesktopPackageIdentity running) {
+		var (installed, _) = ResolveDestination(executable, new DesktopInstallLayout(running.Platform));
+		string probe = Path.Combine(Path.GetDirectoryName(installed)!, $".weavie-update-{Guid.NewGuid():N}");
+		CreatePrivateStaging(probe);
+		Directory.Delete(probe);
+	}
+
+	private static (string Installed, DriveInfo Drive) ResolveDestination(string executable, DesktopInstallLayout layout) {
+		string installed = layout.FindInstalledRoot(executable);
+		var drive = FindDrive(Path.GetDirectoryName(installed)!);
+		if (!string.Equals(FindDrive(installed).Name, drive.Name, PathIdentity.Comparison)) {
+			throw new IOException("The desktop installation is a mount point. Move it to a writable folder to update.");
+		}
+		return (installed, drive);
 	}
 
 	private static DriveInfo FindDrive(string path) =>

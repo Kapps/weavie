@@ -4,21 +4,29 @@ namespace Weavie.Win;
 
 internal sealed partial class WorkspaceWindow {
 	private Task _initializationTask = Task.CompletedTask;
-	private bool _closing;
 	private bool _closeCommitted;
 
-	private void OnFormClosing(object? sender, FormClosingEventArgs e) {
+	internal bool IsClosing { get; private set; }
+
+	protected override void OnFormClosing(FormClosingEventArgs e) {
+		base.OnFormClosing(e);
+		if (e.Cancel) {
+			ClosedToWelcome = false;
+			_app.CloseVetoed();
+			return;
+		}
 		SaveWindowState();
 		if (_closeCommitted) {
 			return;
 		}
 
 		e.Cancel = true;
-		if (_closing) {
+		if (IsClosing) {
 			return;
 		}
 
-		_closing = true;
+		IsClosing = true;
+		_app.WorkspaceClosing();
 		// A web title-bar close arrives inside WebView2's callback; unwind it before tearing the view down.
 		BeginInvoke((Action)FinishCloseAsync);
 	}
@@ -63,6 +71,9 @@ internal sealed partial class WorkspaceWindow {
 			failure = ShutdownFailure.Add(failure, ex);
 		}
 
+		if (failure is not null) {
+			_app.RecordCloseFailure();
+		}
 		_closeCommitted = true;
 		Close();
 		ShutdownFailure.ThrowIfAny(failure);

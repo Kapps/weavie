@@ -16,8 +16,11 @@ internal static class Program {
 		ChildProcessJob.Install();
 
 		ApplicationConfiguration.Initialize();
-		using var app = new AppController();
-		Application.Run(app);
+		var app = new AppController();
+		using (app) {
+			Application.Run(app);
+		}
+		app.CompleteCleanExit();
 		return 0;
 	}
 }

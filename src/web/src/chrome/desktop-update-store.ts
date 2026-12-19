@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { homeFeature, log, registerHostFeature } from "../bridge";
 import { registerCapturedCommand, registerCommand } from "../commands/registry";
 import { CommandIds, type CommandResult } from "../commands/types";
+import { notify } from "../notify/notify";
 
 export type DesktopUpdateChannel = "Stable" | "Latest";
 
@@ -58,6 +59,16 @@ registerHostFeature((connection) => {
   let received = false;
   const stop = new AbortController();
   const stopReview = feature.handle("reviewWindow", () => ({}));
+  const stopRejected = feature.on<{ message: string; reviewAgain: boolean }>(
+    "restartRejected",
+    (rejection) => {
+      notify(rejection.reviewAgain ? "warn" : "error", rejection.message, "desktop-update-restart");
+      const offer = status()?.readyToInstall;
+      if (rejection.reviewAgain && offer != null && desktopUpdateReview() === null) {
+        setDesktopUpdateReview({ action: "restart", offer });
+      }
+    },
+  );
   const off = feature.on<DesktopUpdateStatus>("changed", (snapshot) => {
     received = true;
     setStatus(snapshot);
@@ -73,6 +84,7 @@ registerHostFeature((connection) => {
   return () => {
     stop.abort();
     stopReview();
+    stopRejected();
     off();
     setStatus(null);
     setDesktopUpdateReview(null);

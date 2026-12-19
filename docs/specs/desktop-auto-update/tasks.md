@@ -52,7 +52,8 @@ The platform tests run on their native hosts. Record which results need CI or a 
   - Passed 62 Hosting tests, 85 Core tests, 75 web unit tests and 16 browser tests. The browser tests covered the Off flow through confirmed restart, Ask and Always, recovery, the separate runner control and keyboard behavior. The Linux Native AOT app opened Welcome and a workspace with updates Off.
 - [x] 18. Collect restart risks across all windows and confirm interruptions (§6). Test a busy second window, waiting task, unanswered prompt, idle terminal, changed risk list, missing window response and cancellation with remote work continuing.
   - Passed 80 Hosting tests, 65 Core tests, 29 web unit tests and 17 Chromium tests. The Hosting run unset the invoking agent's `CODEX_CONFIG` so the fake ACP agent used its own model catalog. The Linux Native AOT build opened Welcome and a workspace with updates Off.
-- [ ] 19. Tie installation to app-level quit (§6). Test a veto, return to Welcome, crash, pending disposal and a clean exit. Verify teardown cannot lift the server ceiling and only explicit restart requests relaunch.
+- [x] 19. Tie installation to app-level quit (§6). Test a veto, return to Welcome, crash, pending disposal and a clean exit. Verify teardown cannot lift the server ceiling and only explicit restart requests relaunch.
+  - Passed 172 Hosting tests, 56 Linux tests and 18 Chromium tests. The Windows build and macOS managed compile passed. The stamped Linux Native AOT build returned to Welcome and reopened the workspace in the same process, then quit cleanly. An isolated forced exit left no Weavie window.
 
 ## Replacement and recovery
 

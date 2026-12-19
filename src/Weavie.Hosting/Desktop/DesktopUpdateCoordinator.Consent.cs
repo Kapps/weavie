@@ -56,40 +56,34 @@ internal sealed partial class DesktopUpdateCoordinator {
 	}
 
 	/// <summary>Shows which archive could be installed on an ordinary quit without consuming consent.</summary>
-	internal DesktopDownloadedArchive? PreviewQuitUpdate() {
+	internal DesktopDownloadedArchive? PreviewQuitUpdate() => CaptureQuitUpdate(restart: null)?.Archive;
+
+	/// <summary>Captures the eligible archive and the relaunch intent while all worker observations still exist.</summary>
+	internal DesktopInstallDecision? CaptureQuitUpdate(DesktopInstallOffer? restart) {
 		lock (_gate) {
 			ObjectDisposedException.ThrowIf(_disposed, this);
 			ApplyPreferences();
-			return InstallOnQuit != DesktopInstallOnQuit.None ? ReadyDownload(BuildStatus())?.Archive : null;
+			var ready = ReadyDownload(BuildStatus());
+			return restart is not null
+				? new(RequireCurrentOffer(restart, ready).Archive, Relaunch: true)
+				: InstallOnQuit != DesktopInstallOnQuit.None && ready is not null
+					? new(ready.Archive, Relaunch: false)
+					: null;
 		}
 	}
 
-	/// <summary>Chooses the eligible archive on actual app quit after all close vetoes have passed.</summary>
-	internal DesktopInstallDecision? CommitQuit() => CommitQuit(restartOffer: null);
-
-	/// <summary>Confirms a restart for the exact ready update shown to the user.</summary>
-	internal DesktopInstallDecision CommitRestart(DesktopInstallOffer offer) => CommitQuit(offer)!;
-
-	private DesktopInstallDecision? CommitQuit(DesktopInstallOffer? restartOffer) {
-		DesktopInstallDecision? decision = null;
+	internal void ConsumeQuitConsent() {
 		bool changed;
 		lock (_gate) {
-			ObjectDisposedException.ThrowIf(_disposed, this);
-			ApplyPreferences();
-			var selection = BuildStatus();
-			var ready = ReadyDownload(selection);
-			if (restartOffer is not null) {
-				decision = new DesktopInstallDecision(RequireCurrentOffer(restartOffer, ready).Archive, Relaunch: true);
-			} else if (InstallOnQuit != DesktopInstallOnQuit.None && ready is not null) {
-				decision = new DesktopInstallDecision(ready.Archive, Relaunch: false);
+			if (_disposed || !_installOnNextQuit) {
+				return;
 			}
 			_installOnNextQuit = false;
-			changed = PublishStatus(DescribeDownload(selection));
+			changed = PublishStatus(DescribeDownload(BuildStatus()));
 		}
 		if (changed) {
 			StatusChanged?.Invoke();
 		}
-		return decision;
 	}
 
 	private DesktopInstallOnQuit InstallOnQuit => _policy.Mode == DesktopUpdateMode.Always ? DesktopInstallOnQuit.Always

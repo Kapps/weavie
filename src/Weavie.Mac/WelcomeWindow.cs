@@ -22,6 +22,7 @@ internal sealed class WelcomeWindow : IWebSurface {
 	private readonly WKWebView _webView;
 	private readonly WelcomeController _controller;
 	private NSObject? _closeObserver;
+	private Task? _disposal;
 
 	/// <summary>Builds the welcome window over the bundled welcome.html, with the current recents, and shows it.</summary>
 	public WelcomeWindow(AppDelegate app) {
@@ -96,15 +97,19 @@ internal sealed class WelcomeWindow : IWebSurface {
 		return tcs.Task;
 	}
 
-	private void OnClosed() {
+	private void OnClosed() => _app.OnWelcomeClosed(this);
+
+	internal Task DisposeAsync() => _disposal ??= DisposeOnceAsync();
+
+	private async Task DisposeOnceAsync() {
 		_bridge.Security.Revoke();
-		_controller.Detach();
+		var detached = _controller.DetachAsync();
 		if (_closeObserver is not null) {
 			NSNotificationCenter.DefaultCenter.RemoveObserver(_closeObserver);
 			_closeObserver = null;
 		}
 
 		_webView.Configuration.UserContentController.RemoveScriptMessageHandler("weavie");
-		_app.OnWelcomeClosed();
+		await detached.ConfigureAwait(false);
 	}
 }

@@ -23,6 +23,7 @@ internal sealed partial class DesktopUpdateCoordinator : IDisposable {
 		_settings = settings;
 		_time = time;
 		_releases = releases;
+		ApplicationQuit = new(this);
 		_policy = Preferences;
 		_status = new DesktopUpdateStatus(_policy.Channel, DesktopUpdatePhase.Idle, default, false, null) {
 			InstallOnQuit = InstallOnQuit,
@@ -32,6 +33,7 @@ internal sealed partial class DesktopUpdateCoordinator : IDisposable {
 	}
 
 	internal DesktopPackageIdentity Installed { get; }
+	internal DesktopApplicationQuit ApplicationQuit { get; }
 	internal DesktopUpdatePreferences Preferences => DesktopUpdateSettings.Read(_settings);
 	internal DesktopWorkerObservations Workers { get; } = new();
 	internal DesktopUpdateStatus Status {

@@ -52,7 +52,6 @@ internal sealed class WelcomeWindow : Form, IWebSurface {
 		Controls.Add(_webView);
 
 		Load += OnLoad;
-		FormClosing += OnFormClosing;
 	}
 
 	/// <inheritdoc/>
@@ -183,7 +182,12 @@ internal sealed class WelcomeWindow : Form, IWebSurface {
 		return tcs.Task;
 	}
 
-	private void OnFormClosing(object? sender, FormClosingEventArgs e) {
+	protected override void OnFormClosing(FormClosingEventArgs e) {
+		base.OnFormClosing(e);
+		if (e.Cancel) {
+			_app.CloseVetoed();
+			return;
+		}
 		if (_closeCommitted) {
 			return;
 		}
@@ -194,6 +198,7 @@ internal sealed class WelcomeWindow : Form, IWebSurface {
 		}
 
 		_closing = true;
+		_app.WelcomeClosing();
 		// Opening a recent workspace closes this window inside WebView2's callback; unwind it before teardown.
 		BeginInvoke((Action)FinishCloseAsync);
 	}
@@ -207,7 +212,9 @@ internal sealed class WelcomeWindow : Form, IWebSurface {
 		}
 
 		try {
-			_controller?.Detach();
+			if (_controller is not null) {
+				await _controller.DetachAsync();
+			}
 		} catch (Exception ex) {
 			failure = ShutdownFailure.Add(failure, ex);
 		}
@@ -225,6 +232,9 @@ internal sealed class WelcomeWindow : Form, IWebSurface {
 			failure = ShutdownFailure.Add(failure, ex);
 		}
 
+		if (failure is not null) {
+			_app.RecordCloseFailure();
+		}
 		_closeCommitted = true;
 		Close();
 		ShutdownFailure.ThrowIfAny(failure);

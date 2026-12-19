@@ -49,6 +49,7 @@ public sealed partial class DesktopUpdateDownloadTests {
 		Assert.Empty(restarts);
 
 		Assert.Null(ReadConfirmation(await first.ConfirmAsync(refreshed.Id)).Review);
+		await Wait.UntilAsync(() => !restarts.IsEmpty);
 		var request = Assert.Single(restarts);
 		Assert.Equal(offer, request.Offer);
 		Assert.Equal(refreshed.Risks.AsEnumerable(), request.Work.Risks.Select(risk => risk.Row));

@@ -22,7 +22,8 @@ The repository owner opens **Actions → release → Run workflow** on `main`:
 
 For stable `0.2.1`, patch selects `0.2.2`, minor selects `0.3.0`, and major selects `1.0.0`.
 Before the first stable release, the same arithmetic applies to the baseline: minor selects `0.2.0`.
-Starting the workflow authorizes publication once all packages and macOS signing succeed.
+Starting the workflow authorizes publication once all packages are complete, the final Mac ZIP
+passes signing and notarization checks, and the desktop manifest and its proof are verified.
 Release checks remain advisory.
 
 ```bash
@@ -83,10 +84,42 @@ save shared dependency or browser caches. Ordinary PR CI is a separate trust bou
 fork-workflow approval settings must require owner approval if external PR code must not run
 automatically. PR-modifiable workflow checks cannot enforce that repository-level policy.
 
+Desktop packages carry `desktop-release.json` with the channel, public version, build, platform
+and selected source from the release plan. The packaging job checks that the selected source
+is checked out and that the app includes the exact stamp. On macOS the file is in
+`Contents/Resources` before signing. The selected commit must include desktop stamp support.
+Ordinary local builds use build zero and are ineligible for desktop updates.
+
+The Windows ZIP and Linux tarball each extract to a single `Weavie/` folder. The folder keeps
+the published layout and includes `desktop-files.json`. Its `files` and `directories` arrays list
+owned paths relative to the folder using `/`. The file list includes the inventory itself.
+Linux tarballs preserve executable modes.
+
+### Desktop manifest and verification
+
+The trusted release job generates `desktop-manifest.json` after downloading the final archives.
+It checks each archive's embedded stamp against the release plan and uses the signing job's
+digest to identify the final Mac ZIP. The manifest records `channel`, `version`, `build` and
+`commit` from the plan. Its `platforms` array contains one entry per desktop RID with
+`platform`, `asset`, `size` in bytes and `sha256` of the complete archive.
+
+The same job attests the manifest through a pinned [GitHub provenance action](https://github.com/actions/attest)
+and saves its bundle as `desktop-manifest.sigstore.json`. Stable and Latest publish both files
+with the desktop and runner archives. Publication requires a verified proof for the staged
+manifest and exact archive sizes and digests. The manifest step reports when it has already
+verified and reused the pair from a public Stable release.
+
+The desktop verifier pins the GitHub Actions issuer, the Weavie repository ID and the release
+workflow on `main`. It requires SLSA v1 provenance, transparency evidence and exactly one
+subject named `desktop-manifest.json` with the SHA-256 of the original bytes. It refreshes
+trusted Sigstore roots through TUF and can reuse a verified root snapshot offline.
+
 After checks finish and all packages pass, stable publication:
 
 1. Creates annotated `vX.Y.Z` with the exact source and build provenance.
-2. Uploads all native archives, runner bundle, and `release-plan.json` to a draft GitHub Release.
+2. Uploads all desktop archives, runner bundles, the release plan, the manifest and its proof
+   to a draft GitHub Release. It checks the uploaded asset names, sizes and digests before
+   publishing. Retrying a public release checks the same metadata against the staged bytes.
 3. Publishes that complete, permanent release with generated release notes.
 4. Advances `stable` to the **same annotated tag object** as `vX.Y.Z`.
 5. Marks the versioned release as GitHub's latest stable release for easy discovery.
@@ -96,6 +129,15 @@ single atomic pointer to the permanent versioned release. Downloads are the exac
 artifacts, never rebuilt during promotion. Users download stable releases from
 [GitHub Releases](https://github.com/Kapps/weavie/releases/latest).
 
+Stable plans record the current annotated Stable tag ID in `stablePredecessor`. The desktop
+manifest carries a `history` array ordered from oldest to newest. Each entry holds the earlier
+version's `tag`, `build` and manifest `sha256`. The release job verifies the promoted predecessor's
+manifest with its `desktop-manifest.sigstore.json` bundle before carrying the index forward.
+An initial release or a promoted predecessor from before desktop manifests starts with an empty
+index. Once the predecessor's plan records desktop history, missing metadata blocks publication.
+If public Stable versions already exist, a missing `stable` pointer blocks a new plan.
+The Latest manifest has no archive history.
+
 ## Failure and concurrency
 
 Stable attempts serialize planning through publication, so simultaneous requests cannot allocate
@@ -103,17 +145,83 @@ the same public version. GitHub concurrency retains the active run and one pendi
 another queued request can replace that pending run. The latest channel has its own concurrency group.
 
 Failed release checks can still create a versioned release and move stable. Failure during preparation,
-packaging, signing, notarization or ZIP verification blocks publication on every platform and leaves
-the previous release available. Cancelling the workflow before publication also blocks it.
+packaging, signing, notarization, ZIP verification, manifest generation or provenance verification
+blocks publication on every platform and leaves the previous release available. Cancelling the
+workflow before publication also blocks it.
 A failed stable upload cleans its draft and
 unpublished version tag, leaving stable intact. A release that was published before stable promotion
 failed remains permanent: that public version is consumed. **Re-run failed jobs** to finish its
 promotion from the same plan and artifacts, without rebuilding or replacing published assets.
-An intervening newer stable release blocks promotion of the superseded attempt.
+A retry verifies and reuses any already published desktop manifest and bundle. A change to
+Stable since planning blocks promotion unless that same version is already the promoted head.
 
 Re-running all jobs is rejected because it would recalculate the version under an existing build
 number. Start a new workflow when you intend to rebuild. API/cleanup failures remain visible as
 failed workflow steps; they never authorize moving a channel to an incomplete release.
+
+## Desktop updates
+
+For the first updater-enabled release, download and open a fresh copy following the
+[desktop download instructions](../../README.md#client). Keep the old copy until the new one opens.
+In a workspace, click the build number in the title bar to open **Desktop updates**. The control is
+also available on Welcome. To check from the command palette, run **Check for Desktop Updates**.
+
+### Choosing a channel and install mode
+
+Ask your agent to set the device setting `updates.channel` to `Stable` or `Latest`. The change
+applies to this desktop immediately. Clear the setting to follow the channel of the installed package.
+
+| Channel | Where updates come from |
+| --- | --- |
+| Stable | Weavie picks the newest eligible archived release. If you have loaded remote sessions, including idle ones, the newest worker build among them caps the selection. Set `updates.ignoreServerVersions` to `true` to lift that cap. |
+| Latest | Weavie follows the rolling `main-latest` prerelease and ignores remote worker builds. |
+
+Switching from Latest to Stable can leave you waiting for a newer eligible Stable build. The
+installed build stays in place until the selected channel offers a higher build.
+
+Choose the device setting `updates.mode` to control downloads and installation on either channel.
+Ask and Always check on launch and hourly, then download eligible updates in the background.
+
+| Mode | What to do |
+| --- | --- |
+| Ask (default) | Choose **Restart to Update**, **Install on Next Quit** to apply the newest eligible update ready at the next normal quit, or **Always install on quit** to change the setting. Closing the panel postpones the decision. |
+| Always | Weavie installs a ready update when you quit normally. Use **Restart to Update** to apply it sooner. |
+| Off | Open **Desktop updates** and choose **Check for Updates**. When an update is available, choose **Download**, then **Install and Restart**. The setting stays Off. |
+
+Installing on a normal quit leaves the app closed. Restarting from the update panel reopens Weavie.
+
+### Updating from a protected location
+
+If Weavie reports a permission problem, the update panel names the location. After permissions are
+resolved, use **Retry Install**. You can also quit Weavie and move the whole `Weavie` folder or
+`Weavie.app` to a writable location. On macOS, use Finder to move the app out of a mounted or
+temporary location before opening it. Open the relocated copy and point any shortcuts at it.
+
+If the copy must stay in a protected location, ask an administrator to replace the whole folder or
+app using an official archive, then reopen it under your usual account. **Manual Download** opens
+the [official releases page](https://github.com/Kapps/weavie/releases).
+
+### Recovering a desktop installation
+
+Weavie keeps the previous copy until the new build opens a usable workspace or Welcome. If the
+new build cannot start, close every Weavie instance using that installation before moving files.
+
+1. If the update error names the backup, use that path. Otherwise, show hidden files and look for
+   `install-outcome.json` in a `.weavie-update-<id>` folder beside the installation. Match
+   `installName` to the original folder or app name and `plan.stagingId` to `<id>` with the hyphens removed.
+
+   | `backup` in the record | Backup location |
+   | --- | --- |
+   | `StagedTree` | `Weavie` or `Weavie.app` directly inside `.weavie-update-<id>` |
+   | `Sibling` | `.weavie-backup-<id>` beside the original install, with `.app` appended on macOS |
+   | `None` | The record identifies no backup. |
+
+2. Check the backup's `desktop-release.json` against `plan.running` in the record, including the old
+   build number. On macOS the stamp is under `Contents/Resources` in the backup app. If you cannot
+   identify the previous copy, use a fresh [official download](https://github.com/Kapps/weavie/releases).
+3. Move any failed copy aside. Move the complete backup back to the original install path,
+   or unpack the fresh download there. Ask an administrator for help if that path is protected.
+   Open Weavie from its original shortcut. Leave your settings, workspaces, and neighboring files in place.
 
 ## Runner channels
 

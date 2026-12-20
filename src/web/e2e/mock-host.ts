@@ -173,6 +173,7 @@ export const MOCK_AGENT_DEFAULTS: AgentDefaults = {
 export interface MockHostOptions {
   distDir: string;
   buildNumber?: string;
+  desktopUpdates?: boolean;
   files?: Record<string, string>;
   sessions?: MockSession[];
   commandCatalog?: { commands: unknown[]; keybindings: unknown[] };
@@ -194,7 +195,9 @@ export class MockHost {
   private readonly media = new Map<string, Buffer>();
   private readonly distDir: string;
   private readonly commandCatalog: { commands: unknown[]; keybindings: unknown[] };
-  private readonly buildNumber: string;
+  private buildNumber: string;
+  private incarnation = 0;
+  private desktopUpdates = false;
   private readonly http: Server;
   private readonly wss: WebSocketServer;
   private readonly waiters: MessageWaiter[] = [];
@@ -211,6 +214,7 @@ export class MockHost {
   private readonly pausedFileRequests: MessageEnvelope[] = [];
   private readonly deviceSettings = { ...MOCK_DEVICE_SETTINGS };
   private socket: WebSocket | null = null;
+  private textFrames = false;
   private firstPing = Promise.withResolvers<void>();
   private sessions: MockSession[];
   private pendingHello: MessageEnvelope | null = null;
@@ -248,6 +252,7 @@ export class MockHost {
       options.commandCatalog ?? { commands: [], keybindings: [] },
       options.buildNumber ?? "test",
     );
+    host.desktopUpdates = options.desktopUpdates ?? false;
     await new Promise<void>((resolve) => host.http.listen(0, "127.0.0.1", resolve));
     const address = host.http.address();
     if (address === null || typeof address === "string") {
@@ -556,6 +561,12 @@ export class MockHost {
     this.socket?.terminate();
   }
 
+  restartWorker(buildNumber: string): void {
+    this.buildNumber = buildNumber;
+    this.incarnation++;
+    this.disconnectBridge();
+  }
+
   /** Leaves the page's connection open but reads and answers nothing more on it, as a dead network path does. */
   silenceBridge(): void {
     this.socket?.removeAllListeners("message");
@@ -574,10 +585,16 @@ export class MockHost {
 
   private onConnection(socket: WebSocket): void {
     this.socket = socket;
+    this.textFrames = false;
     const firstPing = Promise.withResolvers<void>();
     this.firstPing = firstPing;
     socket.binaryType = "arraybuffer";
-    socket.on("message", (data) => {
+    socket.on("message", (data, binary) => {
+      if (!binary) {
+        this.textFrames = true;
+        this.onMessage(data.toString());
+        return;
+      }
       const raw = decodeWebSocketMessage(new Uint8Array(data as ArrayBuffer));
       if (raw === WEBSOCKET_PING) {
         firstPing.resolve();
@@ -808,7 +825,7 @@ export class MockHost {
     if (this.socket === null || this.socket.readyState !== this.socket.OPEN) {
       throw new Error("mock host has no connected page");
     }
-    this.socket.send(encodeWebSocketMessage(data));
+    this.socket.send(this.textFrames ? data : encodeWebSocketMessage(data));
   }
 
   private addressKey(address: SessionAddress): string {
@@ -891,12 +908,13 @@ export class MockHost {
   private hello() {
     return {
       device: { id: "mock-device", name: "mock-host" },
-      hostIncarnation: "mock-host",
+      hostIncarnation: `mock-host-${this.incarnation}`,
       buildNumber: this.buildNumber,
       sessions: this.sessions,
       layout: DEFAULT_LAYOUT,
       home: {
         remoteAgents: [],
+        desktopUpdates: this.desktopUpdates,
         rail: {
           lastLocation: "local",
           selected: null,

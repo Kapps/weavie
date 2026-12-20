@@ -490,7 +490,7 @@ function createConnection(
   );
   if (!isLocal) {
     // The host's only route to this page's device: device tool requests go to the home and nowhere else.
-    for (const name of ["settings", "themes", "keybindings"]) {
+    for (const name of ["settings", "themes", "commandState"]) {
       connection.host
         .feature("device")
         .handle(name, (request, signal) => homeFeature("device").request(name, request, signal));
@@ -925,6 +925,45 @@ class NativeTransport implements BridgeTransport {
 
 const connectionNotificationKey = (backendId: string): string => `connection:${backendId}`;
 
+type DesktopWorkerObservation =
+  | { state: "opening" | "dropped" | "removed" }
+  | {
+      state: "catalog";
+      catalog: { incarnation: string; buildNumber: string; hasLoadedSessions: boolean };
+    };
+
+function reportDesktopWorker(backendId: string, observation: DesktopWorkerObservation): void {
+  const home = hostConnection(LOCAL_BACKEND_ID);
+  if (backendId !== LOCAL_BACKEND_ID && home?.currentHello?.home?.desktopUpdates === true) {
+    runSafely(backendId, () =>
+      home.host.feature("desktopWorkers").publish("observe", { backendId, ...observation }),
+    );
+  }
+}
+
+function observeWorkerCatalog(
+  connection: HostConnection,
+  hello: HostHello,
+  signal: AbortSignal,
+): void {
+  if (connection.isLocal || signal.aborted) return;
+  let reportedLoadedSessions: boolean | null = null;
+  const stop = connection.onCatalog((catalog) => {
+    const hasLoadedSessions = catalog.some((entry) => entry.loaded && entry.address !== null);
+    if (reportedLoadedSessions === hasLoadedSessions) return;
+    reportedLoadedSessions = hasLoadedSessions;
+    reportDesktopWorker(connection.id, {
+      state: "catalog",
+      catalog: {
+        incarnation: hello.hostIncarnation,
+        buildNumber: hello.buildNumber,
+        hasLoadedSessions,
+      },
+    });
+  });
+  signal.addEventListener("abort", stop, { once: true });
+}
+
 class WebSocketTransport implements BridgeTransport {
   private current: WebSocketAttempt | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
@@ -969,6 +1008,7 @@ class WebSocketTransport implements BridgeTransport {
     const attempt = this.current;
     this.current = null;
     attempt?.end();
+    reportDesktopWorker(this.backendId, { state: "removed" });
     clearNotification(connectionNotificationKey(this.backendId));
     clearBackendPhase(this.backendId);
   }
@@ -1017,14 +1057,17 @@ class WebSocketTransport implements BridgeTransport {
       this.trace("opened");
       this.reconnectDelayMs = 500;
       this.opened = true;
-      void hostConnection(this.backendId)
+      const connection = hostConnection(this.backendId);
+      reportDesktopWorker(this.backendId, { state: "opening" });
+      void connection
         ?.connect()
-        .then(() => {
+        .then((hello) => {
           if (this.current === attempt) {
             this.trace("hello answered");
             setBackendPhase(this.backendId, "online");
             clearNotification(connectionNotificationKey(this.backendId));
             attempt.helloAnswered();
+            observeWorkerCatalog(connection, hello, attempt.abort.signal);
           }
         })
         .catch((error: unknown) => this.lose(attempt, `hello failed: ${errorText(error)}`));
@@ -1092,6 +1135,7 @@ class WebSocketTransport implements BridgeTransport {
     this.current = null;
     attempt.end();
     this.messages.reset();
+    reportDesktopWorker(this.backendId, { state: "dropped" });
     hostConnection(this.backendId)?.transportDropped();
     setBackendPhase(this.backendId, "reconnecting");
     notify(

@@ -10,6 +10,7 @@ namespace Weavie.Linux;
 // into the live workspace (OpenWorkspace). The protocol + recents JSON live in Weavie.Hosting.Web.WelcomeController.
 internal sealed partial class WorkspaceHost {
 	private WelcomeController? _welcome;
+	private Task _welcomeDisposal = Task.CompletedTask;
 
 	private void ShowWelcome() {
 		_welcome = new WelcomeController(
@@ -42,9 +43,17 @@ internal sealed partial class WorkspaceHost {
 
 	// Leaves the welcome surface for the live workspace in this same window; stops routing welcome messages first.
 	private void OpenFromWelcome(string root) {
-		_welcome!.Detach();
-		_welcome = null;
+		DetachWelcome();
 		OpenWorkspace(root);
+	}
+
+	private void DetachWelcome() {
+		if (_welcome is not { } welcome) {
+			return;
+		}
+		_welcome = null;
+		var disposal = welcome.DetachAsync();
+		_welcomeDisposal = _welcomeDisposal.IsCompletedSuccessfully ? disposal : Task.WhenAll(_welcomeDisposal, disposal);
 	}
 
 	// The native (OS-themed) Open Folder picker; returns the chosen directory or null if cancelled.

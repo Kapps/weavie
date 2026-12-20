@@ -1,5 +1,7 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using Weavie.Core.Processes;
+using Weavie.Hosting.Desktop;
 
 namespace Weavie.Win.Hosting;
 
@@ -33,4 +35,7 @@ internal static class ChildProcessJob {
 			Console.Error.WriteLine($"[weavie] orphan guard: {ex.Message} (win32 {ex.NativeErrorCode}); child processes may survive a hard kill of the host");
 		}
 	}
+
+	internal static Process StartUpdater(ProcessStartInfo start) => DesktopWindowsUpdaterProcess.Start(start,
+		_job ?? throw new IOException("The Windows desktop update needs Weavie's child-process job."));
 }

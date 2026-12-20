@@ -29,11 +29,12 @@ public sealed class SessionStatusMachine {
 	public event Action<SessionStatusChange>? Changed;
 
 	/// <summary>The current status.</summary>
-	public SessionStatus Status {
-		get {
-			lock (_gate) {
-				return _status;
-			}
+	public SessionStatus Status => Snapshot().Status;
+
+	/// <summary>Reads the status and the revision of its most recent change together.</summary>
+	public (SessionStatus Status, long Revision) Snapshot() {
+		lock (_gate) {
+			return (_status, _version);
 		}
 	}
 

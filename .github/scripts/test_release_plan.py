@@ -27,6 +27,9 @@ class FakeGitHub:
     def get(self, path):
         return self.responses[path]
 
+    def optional(self, path):
+        return self.responses.get(path)
+
     def pages(self, path):
         assert path == "releases"
         return iter(self.releases)
@@ -50,19 +53,29 @@ class ReleasePlanTests(unittest.TestCase):
                                     ("v1.0.0", True, False), ("v2.0.0", False, True),
                                     ("main-latest", False, True))
         ]
+        api.responses["git/ref/tags/stable"] = {"object": {"type": "tag", "sha": "d" * 40}}
         plan = make_plan(api, {}, "workflow_dispatch", "stable", "patch", "", 1507, "0.1.0")
         self.assertEqual("0.10.1", plan["version"])
         self.assertEqual(MAIN, plan["commit"])
         self.assertEqual(1507, plan["build"])
+        self.assertEqual("d" * 40, plan["stablePredecessor"])
 
     def test_first_release_uses_the_declared_baseline(self):
         plan = make_plan(FakeGitHub(), {}, "workflow_dispatch", "stable", "minor", "", 1507, "0.1.0")
         self.assertEqual("0.2.0", plan["version"])
+        self.assertIsNone(plan["stablePredecessor"])
+
+    def test_existing_public_versions_require_a_stable_pointer(self):
+        api = FakeGitHub()
+        api.releases = [{"tag_name": "v0.10.0", "draft": False, "prerelease": False}]
+        with self.assertRaisesRegex(ValueError, "Stable pointer is missing"):
+            make_plan(api, {}, "workflow_dispatch", "stable", "patch", "", 1507, "0.1.0")
 
     def test_latest_selects_a_commit_without_bumping_public_version(self):
         plan = make_plan(FakeGitHub(), {}, "workflow_dispatch", "latest", "major", COMMIT, 1507, "0.1.0")
         self.assertEqual("0.1.0", plan["version"])
         self.assertFalse(plan["automatic"])
+        self.assertNotIn("stablePredecessor", plan)
 
     def test_numbered_source_uses_recorded_provenance(self):
         api = FakeGitHub()

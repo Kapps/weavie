@@ -2,12 +2,23 @@ using AppKit;
 using Weavie.Hosting;
 using Weavie.Hosting.Desktop;
 using Weavie.Mac;
+using Weavie.Mac.Hosting;
 
 NSApplication.Init();
 
 var app = NSApplication.SharedApplication;
 app.ActivationPolicy = NSApplicationActivationPolicy.Regular;
-app.Delegate = new AppDelegate();
+string executable = Environment.ProcessPath ?? throw new IOException("The Mac desktop executable could not be located.");
+DesktopPackageIdentity? package;
+DesktopInstallLock? lease;
+try {
+	(package, lease) = DesktopInstallLock.OpenApplication(executable);
+} catch (DesktopInstallationBusyException ex) {
+	MacUiFailure.ShowUpdateError(ex.Message);
+	return 1;
+}
+using var applicationLease = lease;
+app.Delegate = new AppDelegate { Package = package };
 using var lifetime = new PosixApplicationLifetime(
 	new DelegateUiDispatcher(app.BeginInvokeOnMainThread), () => app.Terminate(app));
 app.Run();

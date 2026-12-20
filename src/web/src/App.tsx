@@ -67,6 +67,11 @@ import { confirm, confirmationRequest, settleConfirmation } from "./chrome/confi
 import { DeleteSessionDialog, type DeleteSessionState } from "./chrome/DeleteSessionDialog";
 import { DiffAgainstPrompt } from "./chrome/DiffAgainstPrompt";
 import { DeferredFocus } from "./chrome/deferred-focus";
+import {
+  desktopUpdateStatus,
+  registerDesktopUpdateCommands,
+  surfaceDesktopInstallOutcome,
+} from "./chrome/desktop-update-store";
 import { EditorFooter } from "./chrome/EditorFooter";
 import {
   choicePickerOf,
@@ -294,7 +299,12 @@ export default function App(): JSX.Element {
   });
   onCleanup(() => deferredFocus.dispose());
   let editorContainer!: HTMLDivElement;
-  const compact = useCompactMode();
+  const compactViewport = useCompactMode();
+  // The compact browser shell removes the title bar that owns native window controls.
+  const compact = (): boolean => {
+    const caption = windowChrome()?.caption;
+    return compactViewport() && (caption === undefined || caption === "none");
+  };
   createInitialFileSearch(compact, selectedSession);
   const mobileVisualViewportStyle = createMobileVisualViewportStyle(compact);
   const mobileHistory = createMobileHistory(compact);
@@ -737,6 +747,14 @@ export default function App(): JSX.Element {
     confirm,
     promptScratchName,
     promptRevision,
+  });
+  onMount(() => {
+    const home = hostConnection(LOCAL_BACKEND_ID);
+    if (desktopUpdateStatus() !== null && home !== undefined) {
+      const hello = Promise.withResolvers<void>();
+      onCleanup(home.onHello(() => hello.resolve()));
+      surfaceDesktopInstallOutcome(Promise.all([hello.promise, editor.hostReady]));
+    }
   });
   const editorCommands = createEditorCommands(editor, setContextMenu);
   // Entering or leaving fullscreen changes which location the session is at.
@@ -1943,6 +1961,7 @@ export default function App(): JSX.Element {
       ),
       // Workspace/window menu commands always target the page-serving host, even while a remote session is active.
       ...registerWindowZoomCommands(),
+      ...registerDesktopUpdateCommands(),
       registerCommand(CommandIds.openFolder, () =>
         NATIVE_SHELL ? publishMenuAction("open-folder") : false,
       ),

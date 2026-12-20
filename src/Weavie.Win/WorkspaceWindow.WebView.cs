@@ -12,7 +12,7 @@ namespace Weavie.Win;
 // WebView2 ops via IWebSurface, the Debug dev-loss recovery, and the unattended screenshot.
 internal sealed partial class WorkspaceWindow : IWebSurface {
 	private void OnLoad(object? sender, EventArgs e) {
-		if (!_closing) {
+		if (!IsClosing) {
 			_initializationTask = InitializeForWindowAsync();
 		}
 	}
@@ -22,7 +22,7 @@ internal sealed partial class WorkspaceWindow : IWebSurface {
 			await InitializeAsync();
 		} catch (Exception ex) {
 			Console.Error.WriteLine($"[weavie] initialization failed: {ex}");
-			if (!_closing) {
+			if (!IsClosing) {
 				MessageBox.Show(this, ex.ToString(), "Weavie Startup Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
 			}
 		}
@@ -40,18 +40,18 @@ internal sealed partial class WorkspaceWindow : IWebSurface {
 		var environmentTask = WebViewEnvironment.CreateAsync();
 		_ = _core.StartAsync();
 		var environment = await environmentTask;
-		if (_closing) {
+		if (IsClosing) {
 			return;
 		}
 
 		await _webView.EnsureCoreWebView2Async(environment);
-		if (_closing) {
+		if (IsClosing) {
 			return;
 		}
 
 		var core = _webView.CoreWebView2;
 
-		if (_closing) {
+		if (IsClosing) {
 			return;
 		}
 
@@ -66,7 +66,7 @@ internal sealed partial class WorkspaceWindow : IWebSurface {
 		// Let the web title bar declare its draggable caption via CSS `app-region: drag`; WebView2 then handles
 		// dragging, double-click-maximize, and the right-click system menu for the frameless window.
 		core.Settings.IsNonClientRegionSupportEnabled = true;
-		if (_closing) {
+		if (IsClosing) {
 			return;
 		}
 
@@ -109,7 +109,7 @@ internal sealed partial class WorkspaceWindow : IWebSurface {
 		await launcher.LaunchBundleAsync();
 #endif
 
-		if (!_closing) {
+		if (!IsClosing) {
 			ScheduleSnapshotIfRequested();
 		}
 	}

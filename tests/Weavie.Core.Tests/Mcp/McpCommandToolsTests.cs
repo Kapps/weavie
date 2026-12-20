@@ -34,13 +34,14 @@ public sealed class McpCommandToolsTests : IDisposable {
 	}
 
 	[Fact]
-	public async Task ListCommands_IndexesEveryCommandWithinTheReadBudget() {
+	public async Task ListCommands_IndexesEveryAvailableCommandWithinTheReadBudget() {
 		using var response = await CallAsync("listCommands", "{}");
 		string text = ToolText(response);
 		using var index = JsonDocument.Parse(text);
 		var rows = index.RootElement.GetProperty("commands").EnumerateArray().ToList();
 
-		Assert.Equal(CoreCommands.CreateRegistry().Definitions.Count, rows.Count);
+		Assert.Equal(CoreCommands.CreateRegistry().Definitions.Where(definition => !definition.DesktopOnly).Select(definition => definition.Id),
+			rows.Select(row => row.GetProperty("id").GetString()));
 		Assert.InRange(text.Length, 1, IndexBudget);
 		var newSession = rows.Single(row => row.GetProperty("id").GetString() == SessionCommands.NewSession);
 		Assert.Equal("New Session", newSession.GetProperty("title").GetString());

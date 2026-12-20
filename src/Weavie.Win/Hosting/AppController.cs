@@ -3,6 +3,7 @@ using Weavie.Core.Credentials;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting;
+using Weavie.Hosting.Desktop;
 
 namespace Weavie.Win.Hosting;
 
@@ -24,9 +25,9 @@ internal sealed class AppController : ApplicationContext {
 	private WelcomeWindow? _welcome;
 	private bool _exiting;
 
-	public AppController() {
+	public AppController(DesktopPackageIdentity? package) {
 		// App-global Core stores shared by every window (and the welcome window); installs the console tee first.
-		Services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir));
+		Services = HostServices.CreateDesktop(new FileCredentialStore(WeaviePaths.CredentialsDir), package);
 		Notifications = new WindowsNotificationService();
 
 		// Recent workspaces (~/.weavie/recents.json) drive reopen-last-on-launch and the Open Recent menu;
@@ -41,6 +42,11 @@ internal sealed class AppController : ApplicationContext {
 		string? initial = InitialWorkspace.Resolve(Services.Settings, _manager.Recents);
 		if (initial is null || OpenOrFocus(initial) is null) {
 			ShowWelcome();
+		}
+		if (Services.DesktopUpdates is { } updates) {
+			var ui = SynchronizationContext.Current
+				?? throw new InvalidOperationException("The Windows desktop UI is not initialized.");
+			updates.ApplicationQuit.AttachRestart(new DelegateUiDispatcher(action => ui.Post(_ => action(), null)), Quit);
 		}
 
 		// Global hotkeys (e.g. ctrl+` → focus). Created last, after a window exists, so the WinForms
@@ -72,6 +78,9 @@ internal sealed class AppController : ApplicationContext {
 	/// </summary>
 	public WorkspaceWindow? OpenOrFocus(string root) {
 		ArgumentException.ThrowIfNullOrEmpty(root);
+		if (_exiting) {
+			return null;
+		}
 		if (!Directory.Exists(root)) {
 			_manager.Recents.Remove(root);
 			return null;
@@ -85,6 +94,7 @@ internal sealed class AppController : ApplicationContext {
 			return existing;
 		}
 
+		Services.DesktopUpdates?.ApplicationQuit.Cancel();
 		var window = new WorkspaceWindow(this, opened.Root);
 		_windows.Add(window);
 		window.Activated += (_, _) => _lastActiveWindow = window;
@@ -115,16 +125,49 @@ internal sealed class AppController : ApplicationContext {
 
 	/// <summary>Quits the app: closes the welcome window and every workspace window, then ends the message loop.</summary>
 	public void Quit() {
+		if (_exiting) {
+			return;
+		}
+		Services.DesktopUpdates?.ApplicationQuit.Begin();
 		_exiting = true;
 		var toClose = _windows.ToArray();
 		CloseWelcome();
-		if (toClose.Length == 0) {
-			ExitThread();
-			return;
-		}
-
 		foreach (var window in toClose) {
-			window.Close(); // the last close handler calls ExitThread
+			if (!_exiting) {
+				return;
+			}
+			window.Close();
+		}
+		ExitWhenAllWindowsClosed();
+	}
+
+	internal void WorkspaceClosing() {
+		if (_welcome is null && _windows.Count != 0 && _windows.All(window => window.IsClosing)
+			&& (_windows.Count > 1 || !_windows[0].ClosedToWelcome)) {
+			Services.DesktopUpdates?.ApplicationQuit.Begin();
+		}
+	}
+
+	internal void WelcomeClosing() {
+		if (_windows.Count == 0) {
+			Services.DesktopUpdates?.ApplicationQuit.Begin();
+		}
+	}
+
+	internal void CloseVetoed() {
+		_exiting = false;
+		Services.DesktopUpdates?.ApplicationQuit.Cancel();
+	}
+
+	internal void RecordCloseFailure() => Services.DesktopUpdates?.ApplicationQuit.RecordFailure();
+
+	internal Task CompleteCleanExitAsync(string executable) =>
+		Services.DesktopUpdates?.ApplicationQuit.InstallAfterCleanExitAsync(executable, Task.CompletedTask,
+			ChildProcessJob.StartUpdater, CancellationToken.None) ?? Task.CompletedTask;
+
+	private void ExitWhenAllWindowsClosed() {
+		if (_exiting && _windows.Count == 0 && _welcome is null) {
+			ExitThread();
 		}
 	}
 
@@ -165,10 +208,7 @@ internal sealed class AppController : ApplicationContext {
 
 		_manager.Close(window.Id);
 		if (_exiting) {
-			if (_windows.Count == 0) {
-				ExitThread();
-			}
-
+			ExitWhenAllWindowsClosed();
 			return;
 		}
 
@@ -179,10 +219,11 @@ internal sealed class AppController : ApplicationContext {
 		// Last window closed: fall back to the welcome window only for File ▸ Close Window; the title-bar X / Alt+F4
 		// quits instead.
 		if (window.ClosedToWelcome) {
+			Services.DesktopUpdates?.ApplicationQuit.Cancel();
 			ShowWelcome();
 		} else {
 			_exiting = true;
-			ExitThread();
+			ExitWhenAllWindowsClosed();
 		}
 	}
 
@@ -202,10 +243,10 @@ internal sealed class AppController : ApplicationContext {
 	private void OnWelcomeClosed() {
 		_welcome = null;
 		// Closing the welcome window with nothing else open quits the app.
-		if (!_exiting && _windows.Count == 0) {
+		if (_windows.Count == 0) {
 			_exiting = true;
-			ExitThread();
 		}
+		ExitWhenAllWindowsClosed();
 	}
 
 	/// <inheritdoc/>

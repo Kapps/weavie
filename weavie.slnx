@@ -4,6 +4,7 @@
     <Project Path="src/Weavie.AgentClientProtocol/Weavie.AgentClientProtocol.csproj" />
     <Project Path="src/Weavie.Analyzers/Weavie.Analyzers.csproj" />
     <Project Path="src/Weavie.Core/Weavie.Core.csproj" />
+    <Project Path="src/Weavie.DesktopUpdater/Weavie.DesktopUpdater.csproj" />
     <Project Path="src/Weavie.Headless/Weavie.Headless.csproj" />
     <Project Path="src/Weavie.HookRelay/Weavie.HookRelay.csproj" />
     <Project Path="src/Weavie.McpProxy/Weavie.McpProxy.csproj" />
@@ -18,6 +19,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Weavie.Core.Tests/Weavie.Core.Tests.csproj" />
+    <Project Path="tests/Weavie.DesktopHandoffProbe/Weavie.DesktopHandoffProbe.csproj" />
     <Project Path="tests/Weavie.Headless.Tests/Weavie.Headless.Tests.csproj" />
     <Project Path="tests/Weavie.Hosting.Tests/Weavie.Hosting.Tests.csproj" />
     <Project Path="tests/Weavie.Linux.Tests/Weavie.Linux.Tests.csproj" />

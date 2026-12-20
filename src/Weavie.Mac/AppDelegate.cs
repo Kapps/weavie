@@ -1,9 +1,11 @@
+using System.ComponentModel;
 using Foundation;
 using Weavie.Core;
 using Weavie.Core.Credentials;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting;
+using Weavie.Hosting.Desktop;
 using Weavie.Mac.Hosting;
 
 namespace Weavie.Mac;
@@ -28,6 +30,8 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 	private WelcomeWindow? _welcome;
 	private readonly List<Task> _coreDisposals = [];
 	private Task? _quit;
+
+	internal DesktopPackageIdentity? Package { get; init; }
 
 	/// <summary>App-global Core stores (settings, keybindings, theme/remote/rail), shared by every window.</summary>
 	internal HostServices Services => _services!;
@@ -56,7 +60,7 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 	/// none resolves), the menu, and the app-level global hotkeys, then activates the app.
 	/// </summary>
 	public override void DidFinishLaunching(NSNotification notification) {
-		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir));
+		_services = HostServices.CreateDesktop(new FileCredentialStore(WeaviePaths.CredentialsDir), Package);
 		// Surfaces in File ▸ Open Recent + the omnibar shell config, and drives reopen-last + the welcome screen.
 		_recents = new RecentWorkspaces(new LocalFileSystem(), path: null);
 
@@ -67,6 +71,10 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 				NSApplication.SharedApplication.BeginInvokeOnMainThread(action);
 			}
 		}), MacUiFailure.Report);
+		_services.DesktopUpdates?.ApplicationQuit.AttachRestart(Dispatcher, () => {
+			var app = NSApplication.SharedApplication;
+			app.Terminate(app);
+		});
 		_dialogs = new MacDialogs();
 		_menu = new MacAppMenu();
 		NSApplication.SharedApplication.MainMenu = _menu.MainMenu;
@@ -105,6 +113,10 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 			return NSApplicationTerminateReply.Later;
 		}
 
+		_services?.DesktopUpdates?.ApplicationQuit.Begin();
+		if (_welcome is not null) {
+			_coreDisposals.Add(ReportFailure(_welcome.DisposeAsync()));
+		}
 		foreach (var window in _windows.ToArray()) {
 			window.SaveWindowState();
 			_coreDisposals.Add(ReportFailure(window.DisposeCoreAsync()));
@@ -116,13 +128,13 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 			return NSApplicationTerminateReply.Now;
 		}
 
-		_quit = ReplyWhenDisposedAsync(sender, disposed);
+		_quit = ReplyWhenDisposedAsync(sender, disposed, () => sender.ReplyToApplicationShouldTerminate(true));
 		return NSApplicationTerminateReply.Later;
 	}
 
-	private static async Task ReplyWhenDisposedAsync(NSApplication sender, Task disposed) {
-		await disposed;
-		sender.ReplyToApplicationShouldTerminate(true);
+	internal static async Task ReplyWhenDisposedAsync(NSApplication sender, Task disposed, Action reply) {
+		await disposed.ConfigureAwait(false);
+		sender.BeginInvokeOnMainThread(reply);
 	}
 
 	/// <summary>Disposes the app-level hotkeys and shared stores on exit, after every window's core.</summary>
@@ -133,6 +145,15 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 		_hotkeys?.Dispose(); // also disposes the global hotkey registrar
 		_notifications?.Dispose();
 		_services?.Dispose();
+		if (_services?.DesktopUpdates is { } updates) {
+			try {
+				string executable = Environment.ProcessPath ?? throw new IOException("The Mac desktop executable could not be located.");
+				updates.ApplicationQuit.InstallAfterCleanExitAsync(executable, Task.CompletedTask, DesktopInstallHandoff.Launch,
+					CancellationToken.None).GetAwaiter().GetResult();
+			} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or Win32Exception) {
+				MacUiFailure.ShowUpdateError(DesktopInstallRecovery.ForQuitFailure(ex));
+			}
+		}
 	}
 
 	/// <summary>Records the key window and selects its native command-menu snapshot.</summary>
@@ -148,6 +169,9 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 	internal void OnWindowClosed(WorkspaceWindow window) {
 		window.SaveWindowState();
 		_windows.Remove(window);
+		if (_windows.Count == 0 && _welcome is null && !window.ClosedToWelcome) {
+			_services?.DesktopUpdates?.ApplicationQuit.Begin();
+		}
 		if (_lastActive == window) {
 			_lastActive = _windows.LastOrDefault();
 		}
@@ -196,10 +220,11 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 		(_menu ?? throw new InvalidOperationException("The macOS application menu is not initialized."))
 			.CreateChannel();
 
-	private static async Task ReportFailure(Task disposal) {
+	private async Task ReportFailure(Task disposal) {
 		try {
 			await disposal;
 		} catch (Exception ex) {
+			_services?.DesktopUpdates?.ApplicationQuit.RecordFailure();
 			MacUiFailure.Report(ex);
 		}
 	}

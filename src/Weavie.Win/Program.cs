@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using Weavie.Hosting.Desktop;
 using Weavie.Win.Hosting;
 using Weavie.Win.Terminal;
 
@@ -16,8 +18,29 @@ internal static class Program {
 		ChildProcessJob.Install();
 
 		ApplicationConfiguration.Initialize();
-		using var app = new AppController();
-		Application.Run(app);
+		string executable = Environment.ProcessPath ?? throw new IOException("The Windows desktop executable could not be located.");
+		DesktopPackageIdentity? package;
+		DesktopInstallLock? lease;
+		try {
+			(package, lease) = DesktopInstallLock.OpenApplication(executable);
+		} catch (DesktopInstallationBusyException ex) {
+			ShowUpdateError(ex.Message);
+			return 1;
+		}
+		using var applicationLease = lease;
+		var app = new AppController(package);
+		using (app) {
+			Application.Run(app);
+		}
+		try {
+			app.CompleteCleanExitAsync(executable).GetAwaiter().GetResult();
+		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or Win32Exception) {
+			ShowUpdateError(DesktopInstallRecovery.ForQuitFailure(ex));
+			return 1;
+		}
 		return 0;
 	}
+
+	private static void ShowUpdateError(string message) =>
+		MessageBox.Show(message, "Weavie Desktop Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
 }

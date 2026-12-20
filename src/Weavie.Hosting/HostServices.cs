@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Weavie.AcpDistribution;
 using Weavie.Core;
 using Weavie.Core.Agents;
@@ -20,6 +21,7 @@ using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
 using Weavie.Hosting.Agents;
 using Weavie.Hosting.Agents.Claude;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Inference;
 using Weavie.Scripts;
 
@@ -33,6 +35,7 @@ namespace Weavie.Hosting;
 public sealed record HostServices : IDisposable {
 	/// <summary>User settings (<c>~/.weavie/settings.toml</c>) — the change hub the host reacts to.</summary>
 	public required SettingsStore Settings { get; init; }
+	internal DesktopUpdateCoordinator? DesktopUpdates { get; init; }
 
 	/// <summary>The command catalog (built-in commands, including the session commands).</summary>
 	public required CommandRegistry CommandRegistry { get; init; }
@@ -140,15 +143,36 @@ public sealed record HostServices : IDisposable {
 	/// Builds the standard app-global store set — settings + keybindings watched live, console logging wired —
 	/// that every host shares across its windows and its welcome screen, holding secrets in <paramref name="credentials"/>.
 	/// </summary>
-	public static HostServices CreateDefault(ICredentialStore credentials) {
+	public static HostServices CreateDefault(ICredentialStore credentials) => Create(credentials, package: null);
+
+	internal static HostServices CreateDesktop(ICredentialStore credentials, string resourcesDirectory) =>
+		CreateDesktop(credentials, ReadDesktopPackage(resourcesDirectory));
+
+	internal static HostServices CreateDesktop(ICredentialStore credentials, DesktopPackageIdentity? package) => Create(credentials, package);
+
+	internal static DesktopPackageIdentity? ReadDesktopPackage(string resourcesDirectory) =>
+		DesktopPackageIdentity.Load(resourcesDirectory, HostCore.BuildNumber, RuntimeInformation.RuntimeIdentifier);
+
+	internal static (SettingsStore Settings, DesktopUpdateCoordinator? DesktopUpdates) CreateProcessSettings(
+		DesktopPackageIdentity? package, string? filePath, bool enableWatcher) {
+		var registry = CoreSettings.CreateRegistry();
+		if (package is not null) {
+			DesktopUpdateSettings.Register(registry, package);
+		}
+		var settings = CoreSettings.CreateStore(registry, filePath, enableWatcher);
+		return (settings, package is null ? null : new DesktopUpdateCoordinator(package, settings, TimeProvider.System,
+			new DesktopReleaseSource(WeaviePaths.DesktopUpdateTrustDir, WeaviePaths.DesktopUpdateArchivesDir)));
+	}
+
+	private static HostServices Create(ICredentialStore credentials, DesktopPackageIdentity? package) {
 		ArgumentNullException.ThrowIfNull(credentials);
 		// Install the console tee first so every store's construction log below lands in the in-app log viewer too.
 		var logBuffer = LogBuffer.InstallConsoleCapture(WeaviePaths.HostLogFile);
-		var settings = CoreSettings.CreateStore(filePath: null, enableWatcher: true);
+		var (settings, desktopUpdates) = CreateProcessSettings(package, filePath: null, enableWatcher: true);
 		settings.Log += Log;
 		var registry = CoreCommands.CreateRegistry();
 		var suggestions = CoreSuggestions.CreateRegistry();
-		var keybindings = new KeybindingStore(registry, filePath: null, enableWatcher: true);
+		var keybindings = new KeybindingStore(registry, filePath: null, enableWatcher: true, desktopUpdates: desktopUpdates is not null);
 		keybindings.Log += Log;
 		var themeOverrides = new ThemeOverridesStore(new LocalFileSystem(), path: null);
 		themeOverrides.Log += Log;
@@ -172,8 +196,9 @@ public sealed record HostServices : IDisposable {
 		var github = new GitHubReviewProvider(http: null, new GitHubTokenSource());
 		var inference = InferenceComposition.CreateDefault(settings, agentProviders);
 		var connected = ConnectedServicesComposition.Create(new HttpClient(), credentials, settings, inference);
-		return new HostServices {
+		var services = new HostServices {
 			Settings = settings,
+			DesktopUpdates = desktopUpdates,
 			Device = DeviceIdentity.LoadOrCreate(WeaviePaths.DeviceFile),
 			CommandRegistry = registry,
 			SuggestionRegistry = suggestions,
@@ -204,10 +229,13 @@ public sealed record HostServices : IDisposable {
 			ExitJournalFile = WeaviePaths.ExitJournalFile,
 			ScriptProcess = folder => new ShellScriptProcess(folder, AppContext.BaseDirectory),
 		};
+		desktopUpdates?.Start();
+		return services;
 	}
 
 	/// <summary>Stops the connector helper, model probes and the settings/keybinding watchers; called once the hosts are torn down.</summary>
 	public void Dispose() {
+		DesktopUpdates?.Dispose();
 		Connectors.DisposeAsync().AsTask().GetAwaiter().GetResult();
 		AgentModels.Dispose();
 		Keybindings.Dispose();

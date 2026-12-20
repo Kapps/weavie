@@ -110,9 +110,10 @@ internal static partial class Gtk {
 	[return: MarshalAs(UnmanagedType.Bool)]
 	internal static partial bool gtk_widget_grab_focus(IntPtr widget);
 
-	/// <summary>Creates an alert with no formatted message; <see cref="gtk_alert_dialog_set_message"/> supplies the text.</summary>
-	[LibraryImport(Lib)]
-	internal static partial IntPtr gtk_alert_dialog_new(IntPtr format);
+	internal static IntPtr NewAlertDialog() => gtk_alert_dialog_new("");
+
+	[LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+	private static partial IntPtr gtk_alert_dialog_new(string format);
 
 	[LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
 	internal static partial void gtk_alert_dialog_set_message(IntPtr dialog, string message);

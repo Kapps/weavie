@@ -17,6 +17,12 @@
   align-self: stretch;
 }
 
+.welcome-desktop-update {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+}
+
 .welcome {
   flex: 1 1 auto;
   min-height: 0;

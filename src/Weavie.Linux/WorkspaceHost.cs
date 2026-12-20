@@ -7,6 +7,7 @@ using Weavie.Core.Sessions;
 using Weavie.Core.Shell;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Web;
 using Weavie.Linux.Hosting;
 using Weavie.Linux.Native;
@@ -29,6 +30,7 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 
 	private HostCore? _core;
 	private HostServices? _services;
+	private Task? _shutdown;
 	private ApplicationHotkeys? _hotkeys;
 	private RecentWorkspaces? _recents;
 	private LinuxNotificationService? _notifications;
@@ -48,14 +50,15 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 	/// Builds the window, view, scheme handler, and bridge, then opens the resolved workspace or — when there is
 	/// none — the welcome screen. Must run on the GTK main thread (after <c>gtk_init</c>, before the main loop).
 	/// </summary>
-	internal void Start() {
+	internal void Start(DesktopPackageIdentity? package) {
 		string wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
 		_wwwroot = wwwroot;
 		CreateNativeWindow();
 		ShowWindow();
 
 		// App-global Core stores + the recents that drive reopen-last and the welcome screen's list.
-		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir));
+		_services = HostServices.CreateDesktop(new FileCredentialStore(WeaviePaths.CredentialsDir), package);
+		_services.DesktopUpdates?.ApplicationQuit.AttachRestart(new DelegateUiDispatcher(GtkMain.Invoke), Quit);
 		_recents = new RecentWorkspaces(new LocalFileSystem(), path: null);
 		_notifications = new LinuxNotificationService(Log);
 
@@ -152,23 +155,40 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 
 	private void ShowWindow() => Gtk.gtk_window_present(_window);
 
-	/// <summary>Persists geometry, tears down the core, and disposes the app stores; called after the main loop exits.</summary>
-	internal void Shutdown() {
-		_bridge.Security.Revoke();
-		StopInstanceServer();
-		DisposeHotkeys();
-		CloseWorkspace();
-		_notifications?.Dispose();
-		_services?.Dispose();
+	internal Task CompleteCleanExitAsync(string executable) {
+		var stopped = _shutdown ?? throw new InvalidOperationException("The GTK loop ended without closing the application.");
+		return _services?.DesktopUpdates?.ApplicationQuit.InstallAfterCleanExitAsync(executable, stopped,
+			DesktopInstallHandoff.Launch, CancellationToken.None) ?? stopped;
 	}
 
 	private void OnWindowDestroy(IntPtr widget, IntPtr userData) {
+		_services?.DesktopUpdates?.ApplicationQuit.Begin();
 		SaveWindowState();
 		_window = IntPtr.Zero;
-		GtkMain.Quit();
+		_bridge.Security.Revoke();
+		GtkMain.Invoke(() => _shutdown = DisposeForQuitAsync());
+	}
+
+	private async Task DisposeForQuitAsync() {
+		try {
+			StopInstanceServer();
+			DisposeHotkeys();
+			DetachWelcome();
+			try {
+				await Task.WhenAll(_welcomeDisposal, CloseWorkspaceAsync()).ConfigureAwait(false);
+			} finally {
+				_notifications?.Dispose();
+				_services?.Dispose();
+			}
+		} finally {
+			GtkMain.Invoke(GtkMain.Quit);
+		}
 	}
 
 	private void ToggleWindow() {
+		if (_window == IntPtr.Zero) {
+			return;
+		}
 		if (IsWindowActive()) {
 			Gtk.gtk_widget_set_visible(_window, false);
 			return;
@@ -190,6 +210,9 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 	void ILinuxWindow.Activate(string? activationToken) => ActivateWindow(activationToken);
 
 	private void ActivateWindow(string? activationToken) {
+		if (_window == IntPtr.Zero) {
+			return;
+		}
 		if (!string.IsNullOrEmpty(activationToken)) {
 			ApplyActivationToken(activationToken);
 		}
@@ -200,6 +223,9 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 		PushWindowState();
 
 	private void PushWindowState() {
+		if (_window == IntPtr.Zero) {
+			return;
+		}
 		bool maximized = Gtk.gtk_window_is_maximized(_window);
 		bool active = IsWindowActive();
 		_core?.PushWindowState(maximized, active);

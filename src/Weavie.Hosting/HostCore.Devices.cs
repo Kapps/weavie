@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Messaging;
 
 namespace Weavie.Hosting;
@@ -13,13 +14,15 @@ public sealed partial class HostCore {
 		var device = _messages.Host.Feature("device");
 		device.Handle(
 			"settings", MessageActivity.ActionFailed("Reaching device settings"), WireJson.Default.SettingsRequest, WireJson.Default.ToolReply,
-			(request, ct) => _homeDevice.SettingsAsync(request, ct));
+			(request, ct) => request.Operation is "set" or "clear" && DesktopUpdateSettings.Includes(request.Key)
+				? Task.FromResult(new ToolReply("Change desktop update settings from the local desktop.", IsError: true))
+				: _homeDevice.SettingsAsync(request, ct));
 		device.Handle(
 			"themes", MessageActivity.ActionFailed("Reaching device themes"), WireJson.Default.ThemeRequest, WireJson.Default.ToolReply,
 			(request, ct) => _homeDevice.ThemesAsync(request, ct));
 		device.Handle(
-			"keybindings", MessageActivity.ActionFailed("Reading device key bindings"), WireJson.Default.EmptyPayload, WireJson.Default.IReadOnlyListResolvedKeybinding,
-			(_, ct) => _homeDevice.KeybindingsAsync(ct));
+			"commandState", MessageActivity.ActionFailed("Reading device commands"), WireJson.Default.EmptyPayload, WireJson.Default.DeviceCommandState,
+			(_, ct) => _homeDevice.CommandsAsync(ct));
 		device.HandleOwned("showing", MessageActivity.Droppable("Noting the theme on screen"), WireJson.Default.ThemeShowing, (message, page, _) => {
 			_messages.Show(page, message.Polarity);
 			return Task.CompletedTask;
@@ -66,8 +69,8 @@ public sealed partial class HostCore {
 		public Task<ToolReply> ThemesAsync(ThemeRequest request, CancellationToken ct) => AtHomeAsync(
 			() => core._homeDevice.ThemesAsync(request, ct), "themes", WireJson.Default.ThemeRequest, WireJson.Default.ToolReply, request, ct);
 
-		public Task<IReadOnlyList<ResolvedKeybinding>> KeybindingsAsync(CancellationToken ct) => AtHomeAsync(
-			() => core._homeDevice.KeybindingsAsync(ct), "keybindings", WireJson.Default.EmptyPayload, WireJson.Default.IReadOnlyListResolvedKeybinding, EmptyPayload.Value, ct);
+		public Task<DeviceCommandState> CommandsAsync(CancellationToken ct) => AtHomeAsync(
+			() => core._homeDevice.CommandsAsync(ct), "commandState", WireJson.Default.EmptyPayload, WireJson.Default.DeviceCommandState, EmptyPayload.Value, ct);
 
 		// A client-owned command an agent runs: a page of the device runs it, as that page's own palette would.
 		public async Task<CommandResult> CommandAsync(string id, string? argsJson, CancellationToken ct) {

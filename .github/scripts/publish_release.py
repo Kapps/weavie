@@ -4,12 +4,16 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import tarfile
 import tempfile
 from pathlib import Path
 
+from desktop_manifest import require_macos_digest
 from github_api import GitHub
-from release_plan import release_platforms, version_tuple
+from release_plan import BUNDLE_NAME, MANIFEST_NAME, release_platforms, stable_head_sha, version_tuple
+from stable_history import read_manifest, validated_history, verify_manifest_proof
+from stamp_desktop import desktop_identity
 
 
 def immutable_tag(api, name, plan):
@@ -36,6 +40,25 @@ def find_release(api, tag):
     return next((release for release in api.pages("releases") if release["tag_name"] == tag), None)
 
 
+def asset_metadata(assets):
+    return {path.name: info for path, info in assets.items()}
+
+
+def require_uploaded_assets(release, tag, expected, *, prerelease):
+    channel = "Latest" if prerelease else "Stable"
+    actual = release["assets"] if release is not None else []
+    if (release is None or release["tag_name"] != tag or release["prerelease"] != prerelease
+            or (prerelease and not release["draft"]) or len(actual) != len(expected)
+            or {asset["name"] for asset in actual} != set(expected)):
+        raise ValueError(f"{tag} does not contain the complete {channel} release")
+    for asset in actual:
+        name = asset["name"]
+        info = expected[name]
+        if (asset.get("state") != "uploaded" or asset.get("size") != info["size"]
+                or asset.get("digest") != f"sha256:{info['sha256']}"):
+            raise ValueError(f"{channel} asset {tag}/{name} does not match the staged bytes")
+
+
 def publish_stable(api, plan, assets, run_command):
     tag = f"v{plan['version']}"
     existing = find_release(api, tag)
@@ -48,11 +71,10 @@ def publish_stable(api, plan, assets, run_command):
             run_command(["gh", "release", "create", tag, "--draft", "--verify-tag", "--generate-notes",
                          "--notes", f"Build {plan['version']}.{plan['build']} from commit {plan['commit']}.",
                          "--title", f"Weavie {plan['version']} (build {plan['build']})", *map(str, assets)])
+            require_uploaded_assets(find_release(api, tag), tag, asset_metadata(assets), prerelease=False)
             run_command(["gh", "release", "edit", tag, "--draft=false", "--latest=false"])
         else:
-            expected = {path.name for path in assets}
-            if existing["prerelease"] or {asset["name"] for asset in existing["assets"]} != expected:
-                raise ValueError(f"Published {tag} does not contain the complete stable release")
+            require_uploaded_assets(existing, tag, asset_metadata(assets), prerelease=False)
     except Exception:
         # An unpublished attempt must not reserve a public version; a published version is immutable.
         current = find_release(api, tag)
@@ -61,18 +83,17 @@ def publish_stable(api, plan, assets, run_command):
                 api.request("DELETE", f"releases/{current['id']}", None)
             api.request("DELETE", f"git/refs/tags/{tag}", None)
         raise
-    current = api.optional("git/ref/tags/stable")
-    if current is not None:
-        target = current["object"]
-        if target["type"] != "tag":
-            raise ValueError("stable must identify an annotated version tag")
-        current_tag = api.get(f"git/tags/{target['sha']}")
-        current_plan = json.loads(current_tag["message"])
-        if (version_tuple(current_tag["tag"]) > version_tuple(tag)
-                or current_plan["build"] > plan["build"]):
-            raise ValueError(f"Release {tag} was superseded by stable {current_tag['tag']}; refusing to rewind")
+    current = stable_head_sha(api)
+    if current not in (plan["stablePredecessor"], tag_sha):
+        raise ValueError(f"Release {tag} was superseded by a change to Stable")
+    if current is not None and current != tag_sha:
+        predecessor = api.get(f"git/tags/{current}")
+        if (version_tuple(predecessor["tag"]) >= version_tuple(tag)
+                or json.loads(predecessor["message"])["build"] >= plan["build"]):
+            raise ValueError(f"Release {tag} would rewind Stable")
     # Readers pin the annotated version object before looking up its immutable release assets.
-    api.set_ref("stable", tag_sha)
+    if current != tag_sha:
+        api.set_ref("stable", tag_sha)
     run_command(["gh", "release", "edit", tag, "--latest"])
 
 
@@ -83,15 +104,36 @@ def runner_assets():
 
 def release_assets(directory, macos_sha256):
     platforms, macos = release_platforms()
-    names = [*runner_assets(), *[p["asset"] for p in platforms], "release-plan.json"]
-    assets = [Path(directory) / name for name in names]
-    for asset in assets:
-        if not asset.is_file():
+    names = [*runner_assets(), *[p["asset"] for p in platforms], "release-plan.json", MANIFEST_NAME, BUNDLE_NAME]
+    assets = {}
+    for name in names:
+        asset = directory / name
+        if not asset.is_file() or asset.stat().st_size == 0:
             raise ValueError(f"Missing release asset: {asset}")
-    with (Path(directory) / macos["asset"]).open("rb") as archive:
-        if hashlib.file_digest(archive, "sha256").hexdigest() != macos_sha256:
-            raise ValueError("macOS release ZIP does not match the verified signing job output")
+        with asset.open("rb") as file:
+            assets[asset] = {"size": os.fstat(file.fileno()).st_size,
+                             "sha256": hashlib.file_digest(file, "sha256").hexdigest()}
+    require_macos_digest(assets[directory / macos["asset"]]["sha256"], macos_sha256)
     return assets
+
+
+def require_attested_release(directory, plan, assets, repo, repo_id):
+    manifest_path = directory / MANIFEST_NAME
+    raw, digest = verify_manifest_proof(repo, repo_id, manifest_path, directory / BUNDLE_NAME)
+    if digest != assets[manifest_path]["sha256"]:
+        raise ValueError("Desktop manifest changed during publication")
+    manifest = read_manifest(raw)
+    if desktop_identity(manifest) != desktop_identity(plan):
+        raise ValueError("Attested desktop manifest does not match the release plan")
+    platforms, _ = release_platforms()
+    expected = [{"platform": p["rid"], "asset": p["asset"], **assets[directory / p["asset"]]}
+                for p in sorted(platforms, key=lambda platform: platform["rid"])]
+    if manifest["platforms"] != expected:
+        raise ValueError("Attested desktop manifest does not match the staged archives")
+    if plan["channel"] == "stable":
+        validated_history(manifest.get("history"), manifest)
+    elif "history" in manifest:
+        raise ValueError("Latest desktop manifest cannot carry Stable history")
 
 
 def ensure_latest_advances(api, plan, run_command):
@@ -114,10 +156,12 @@ def ensure_latest_advances(api, plan, run_command):
 
 
 def main():
-    plan = json.loads(Path("release-assets/release-plan.json").read_text())
+    directory = Path("release-assets")
+    plan = json.loads((directory / "release-plan.json").read_text())
     if plan["channel"] not in ("stable", "latest"):
         raise ValueError("Only stable and latest plans can publish releases")
-    assets = release_assets("release-assets", os.environ["MACOS_SHA256"])
+    assets = release_assets(directory, os.environ["MACOS_SHA256"])
+    require_attested_release(directory, plan, assets, os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REPOSITORY_ID"])
     api = GitHub()
     if plan["channel"] == "latest":
         ensure_latest_advances(api, plan, lambda command: subprocess.run(command, check=True))
@@ -129,7 +173,7 @@ def main():
         subprocess.run(["bash", ".github/scripts/publish-main-latest.sh", plan["commit"],
                         f"main-latest-{os.environ['GITHUB_RUN_ID']}", os.environ["GITHUB_API_URL"],
                         os.environ["GITHUB_REPOSITORY"], f"{plan['version']}.{plan['build']}",
-                        str(plan["automatic"]).lower(), *map(str, assets)], check=True)
+                        str(plan["automatic"]).lower(), json.dumps(asset_metadata(assets)), *map(str, assets)], check=True)
         link = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/tag/main-latest"
     else:
         raise ValueError("Unknown release channel")
@@ -138,4 +182,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 4 and sys.argv[1] == "verify-latest-draft":
+        require_uploaded_assets(json.load(sys.stdin), sys.argv[2], json.loads(sys.argv[3]), prerelease=True)
+    else:
+        main()

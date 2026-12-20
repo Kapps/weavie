@@ -126,6 +126,9 @@ public sealed record CommandDefinition {
 	/// <summary>Which connected host owns execution, metadata, and keybindings.</summary>
 	public CommandOwner Owner { get; init; }
 
+	/// <summary>Whether the user's device must be running a packaged desktop.</summary>
+	public bool DesktopOnly { get; init; }
+
 	/// <summary>Which backend endpoint owns Core execution.</summary>
 	public CommandScope Scope { get; init; }
 

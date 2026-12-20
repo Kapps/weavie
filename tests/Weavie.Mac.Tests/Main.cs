@@ -1,9 +1,26 @@
 using AppKit;
 using CoreGraphics;
+using Foundation;
 using Weavie.Hosting;
 using Weavie.Mac.Hosting;
 
 NSApplication.Init();
+
+if (args is ["--desktop-update-quit-probe"]) {
+	var disposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+	int replies = 0;
+	var pending = Weavie.Mac.AppDelegate.ReplyWhenDisposedAsync(NSApplication.SharedApplication, disposed.Task, () => {
+		True(NSThread.IsMain, "AppKit termination reply runs on the main thread");
+		replies++;
+	});
+	False(pending.IsCompleted, "AppKit waits for deferred disposal");
+	disposed.SetResult();
+	pending.GetAwaiter().GetResult();
+	Equal(0, replies, "AppKit has time to enter its modal termination loop");
+	NSRunLoop.Main.RunUntil(NSRunLoopMode.ModalPanel, (NSDate)DateTime.UtcNow.AddSeconds(1));
+	Equal(1, replies, "AppKit receives one reply after disposal");
+	return 0;
+}
 
 if (args.Length == 2 && args[0] is "--owned-process-probe" or "--unisolated-process-probe") {
 	return Weavie.Mac.Tests.ProcessTreeProbe.Run(args[0], args[1]);

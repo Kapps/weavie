@@ -12,6 +12,9 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+BUNDLE_IDENTIFIER = "io.github.kapps.weavie"
+UPDATER = Path("Contents/MacOS/weavie-desktop-updater")
+
 
 def required(name):
     value = os.environ.pop(name, "")
@@ -66,6 +69,8 @@ def signing_identity(team, certificate, password):
 def nested_code(app):
     contents = app / "Contents"
     info = plistlib.loads((contents / "Info.plist").read_bytes())
+    if info.get("CFBundleIdentifier") != BUNDLE_IDENTIFIER or info.get("CFBundleExecutable") != "Weavie":
+        raise ValueError("Unexpected Mac bundle identity or executable")
     executable = contents / "MacOS" / info["CFBundleExecutable"]
     for path in sorted(app.rglob("*")):
         if path.is_symlink():
@@ -77,9 +82,17 @@ def nested_code(app):
                 yield path, identifier, "executable" in kind
 
 
+def release_code(app):
+    code = list(nested_code(app))
+    if not any(path == app / UPDATER and executable and os.access(path, os.X_OK)
+               for path, _, executable in code):
+        raise ValueError("The Mac bundle is missing its executable Mach-O updater")
+    return code
+
+
 def sign(app, identity):
     options = ("codesign", "--force", "--timestamp", *identity)
-    for path, identifier, is_executable in nested_code(app):
+    for path, identifier, is_executable in release_code(app):
         runtime = ("--options", "runtime") if is_executable else ()
         run(*options, *runtime, "--identifier", identifier, path)
     run(*options, "--options", "runtime", app)
@@ -87,13 +100,14 @@ def sign(app, identity):
 
 def verify(app, team):
     requirement = (
-        "anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists "
+        "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists "
+        "and certificate leaf[field.1.2.840.113635.100.6.1.13] exists "
         f'and certificate leaf[subject.OU] = "{team}"'
     )
     options = ("codesign", "--verify", "--strict", "-R=" + requirement)
     run(*options, "--deep", app)
     # The bundle seal treats MonoBundle libraries as resources. Check their signatures individually.
-    for path, _, _ in nested_code(app):
+    for path, _, _ in release_code(app):
         run(*options, path)
 
 

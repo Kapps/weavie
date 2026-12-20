@@ -53,16 +53,21 @@ public sealed partial class HostCoreDeviceTests {
 	[Fact]
 	public async Task KeyBindings_OnASessionTheLaptopClaimed_ComeFromTheLaptop() {
 		await using var host = await TestHost.StartAsync();
-		host.Bridge.RequestResponder = envelope => envelope is { Feature: "device", Name: "keybindings" }
-			? new FakeWebResponse(JsonSerializer.SerializeToElement(new[] { new { key = "ctrl+9", command = CoreCommands.IncreaseFontSize } }), null)
+		host.Bridge.RequestResponder = envelope => envelope is { Feature: "device", Name: "commandState" }
+			? new FakeWebResponse(JsonSerializer.SerializeToElement(new {
+				bindings = new[] { new { key = "ctrl+9", command = CoreCommands.IncreaseFontSize } },
+				desktopUpdates = true,
+			}), null)
 			: null;
 		ConnectFromLaptop(host, Visitor);
 		Type(host, Visitor, host.WorkspaceSession);
 
-		var bindings = await host.WorkspaceSession.DeviceForTest.KeybindingsAsync(CancellationToken.None);
+		var state = await host.WorkspaceSession.DeviceForTest.CommandsAsync(CancellationToken.None);
 
-		Assert.Equal(("ctrl+9", CoreCommands.IncreaseFontSize), (Assert.Single(bindings).Key, bindings[0].Command));
-		Assert.Equal(Visitor, Assert.Single(Asked(host, "keybindings")).Page);
+		var binding = Assert.Single(state.Bindings);
+		Assert.Equal(("ctrl+9", CoreCommands.IncreaseFontSize), (binding.Key, binding.Command));
+		Assert.True(state.DesktopUpdates);
+		Assert.Equal(Visitor, Assert.Single(Asked(host, "commandState")).Page);
 	}
 
 	[Fact]
@@ -104,6 +109,22 @@ public sealed partial class HostCoreDeviceTests {
 
 		Assert.False(execution.Result.Ok);
 		Assert.Matches("^No page from .+ is open", execution.Result.Error);
+	}
+
+	[Fact]
+	public async Task AnAgentOnAWorkerAsksItsDevicePageToCheckDesktopUpdates() {
+		await using var host = await TestHost.StartAsync();
+		AnswerFromLaptop(host);
+		ConnectFromLaptop(host, Visitor);
+		Type(host, Visitor, host.WorkspaceSession);
+
+		var execution = await host.WorkspaceSession.Commands.PrepareModelInvocationAsync(CoreCommands.CheckDesktopUpdate, null, CancellationToken.None);
+
+		Assert.Equal("Ran on laptop.", execution.Result.Message);
+		var (page, request) = Assert.Single(Asked(host, "command"));
+		Assert.Equal(Visitor, page);
+		Assert.Equal(CoreCommands.CheckDesktopUpdate, request.GetProperty("id").GetString());
+		Assert.Equal(host.WorkspaceSession.Address.Slot, request.GetProperty("session").GetProperty("slot").GetString());
 	}
 
 	[Fact]

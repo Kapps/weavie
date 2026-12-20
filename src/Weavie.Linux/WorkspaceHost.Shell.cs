@@ -23,21 +23,35 @@ internal sealed partial class WorkspaceHost {
 	}
 
 	void IShellMenuActions.CloseWindow() {
+		if (_window == IntPtr.Zero) {
+			return;
+		}
 		CloseWorkspace();
 		WebKit.webkit_user_content_manager_remove_all_scripts(_contentManager);
 		ShowWelcome();
 	}
 
-	void IShellMenuActions.Quit() => Gtk.gtk_window_destroy(_window);
+	void IShellMenuActions.Quit() => Quit();
+
+	private void Quit() {
+		if (_window == IntPtr.Zero) {
+			return;
+		}
+		Gtk.gtk_window_close(_window);
+		if (_window != IntPtr.Zero) {
+			_services?.DesktopUpdates?.ApplicationQuit.Cancel();
+		}
+	}
 
 	private void ReplaceWorkspace(string root) {
-		_welcome?.Detach();
-		_welcome = null;
+		DetachWelcome();
 		CloseWorkspace();
 		OpenWorkspace(root);
 	}
 
-	private void CloseWorkspace() {
+	private void CloseWorkspace() => CloseWorkspaceAsync().GetAwaiter().GetResult();
+
+	private async Task CloseWorkspaceAsync() {
 		if (_core is null) {
 			return;
 		}
@@ -49,7 +63,7 @@ internal sealed partial class WorkspaceHost {
 		_notificationChannel = null;
 		core.Ready -= PushWindowState;
 		try {
-			core.DisposeAsync().AsTask().GetAwaiter().GetResult();
+			await core.DisposeAsync().ConfigureAwait(false);
 		} finally {
 			notificationChannel?.Dispose();
 		}

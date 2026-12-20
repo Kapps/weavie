@@ -25,8 +25,8 @@ internal sealed class DesktopInstallHandoff : IAsyncDisposable {
 		_challenge = challenge;
 	}
 
-	internal static Task<DesktopInstallHandoff> StartAsync(DesktopPreparedReplacement prepared, CancellationToken ct) =>
-		StartAsync(prepared, start => Process.Start(start) ?? throw new IOException("Unable to launch the desktop updater."), ct);
+	internal static Process Launch(ProcessStartInfo start) =>
+		Process.Start(start) ?? throw new IOException("Unable to launch the desktop updater.");
 
 	internal static async Task<DesktopInstallHandoff> StartAsync(DesktopPreparedReplacement prepared,
 		Func<ProcessStartInfo, Process> launch, CancellationToken ct) {

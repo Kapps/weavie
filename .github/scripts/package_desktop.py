@@ -42,10 +42,16 @@ def package_desktop(rid, publish, expected_stamp, output_directory):
                          for path, directory in entries if directory and path != publish)
     if any(name.casefold() == INVENTORY for name in (*files, *directories)):
         raise ValueError(f"Reserved desktop inventory path already exists: {INVENTORY}")
-    if f"Weavie{platform['suffix']}" not in files:
+    entry = f"Weavie{platform['suffix']}"
+    updater = f"weavie-desktop-updater{platform['suffix']}"
+    if entry not in files:
         raise ValueError("Desktop publish tree is missing its entry point")
-    if platform["name"] == "windows" and "weavie-desktop-updater.exe" not in files:
-        raise ValueError("Windows desktop publish tree is missing its updater")
+    if updater not in files:
+        raise ValueError("Desktop publish tree is missing its updater")
+    if platform["name"] == "linux":
+        for name in (entry, updater):
+            if not (publish / name).stat().st_mode & stat.S_IXUSR:
+                raise ValueError(f"Desktop publish tree component '{name}' is missing its executable bit")
     if (publish / STAMP_NAME).read_bytes() != expected_stamp.read_bytes():
         raise ValueError("Packaged desktop release stamp differs from the release plan")
 

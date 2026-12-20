@@ -69,14 +69,16 @@ class DesktopPackageTests(unittest.TestCase):
         self.assertEqual("weavie-win-x64.zip", archive.name)
         self.check_extracted(archive, payload)
 
+    @unittest.skipIf(os.name == "nt", "Linux publication requires Unix file modes")
     def test_linux_tarball_preserves_program_modes_desktop_entry_and_libraries(self):
         payload = {
             "Weavie": b"app", "weavie-hook-relay": b"relay", "weavie-mcp-proxy": b"proxy", "script-bin/weavie": b"cli",
+            "weavie-desktop-updater": b"updater",
             "libweavie-display-sync.so": b"native", "libe_sqlite3.so": b"sqlite",
             "io.github.kapps.weavie.desktop": b"[Desktop Entry]\nExec=Weavie\n", "weavie.png": b"icon",
             "wwwroot/index.html": b"page", "wwwroot/assets/app.css": b"styles",
         }
-        executables = {"Weavie", "weavie-hook-relay", "weavie-mcp-proxy", "script-bin/weavie"}
+        executables = {"Weavie", "weavie-hook-relay", "weavie-mcp-proxy", "script-bin/weavie", "weavie-desktop-updater"}
         for path, content in payload.items():
             self.write_payload(path, content, mode=0o755 if path in executables else 0o644)
         (self.publish / "empty directory").mkdir()
@@ -86,16 +88,16 @@ class DesktopPackageTests(unittest.TestCase):
         with tarfile.open(archive) as bundle:
             for path in payload:
                 mode = 0o755 if path in executables else 0o644
-                if os.name != "nt":
-                    self.assertEqual(mode, bundle.getmember(f"Weavie/{path}").mode, path)
-                    self.assertEqual(mode, stat.S_IMODE((root / path).stat().st_mode), path)
+                self.assertEqual(mode, bundle.getmember(f"Weavie/{path}").mode, path)
+                self.assertEqual(mode, stat.S_IMODE((root / path).stat().st_mode), path)
 
     def test_stamp_mismatch_prevents_packaging(self):
-        self.write_payload("Weavie", b"app")
+        self.write_payload("Weavie.exe", b"app")
+        self.write_payload("weavie-desktop-updater.exe", b"updater")
         self.write_payload("desktop-release.json", b"wrong release")
         with self.assertRaisesRegex(ValueError, "release stamp differs"):
-            package_desktop("linux-x64", self.publish, self.expected_stamp, self.root)
-        self.assertFalse((self.root / "weavie-linux-x64.tar.gz").exists())
+            package_desktop("win-x64", self.publish, self.expected_stamp, self.root)
+        self.assertFalse((self.root / "weavie-win-x64.zip").exists())
 
     def test_missing_entry_point_prevents_packaging(self):
         with self.assertRaisesRegex(ValueError, "missing its entry point"):
@@ -107,6 +109,16 @@ class DesktopPackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing its updater"):
             package_desktop("win-x64", self.publish, self.expected_stamp, self.root)
         self.assertFalse((self.root / "weavie-win-x64.zip").exists())
+
+    @unittest.skipIf(os.name == "nt", "Linux publication requires Unix file modes")
+    def test_linux_archive_requires_an_executable_updater(self):
+        self.write_payload("Weavie", b"app", mode=0o755)
+        with self.assertRaisesRegex(ValueError, "missing its updater"):
+            package_desktop("linux-x64", self.publish, self.expected_stamp, self.root)
+        self.write_payload("weavie-desktop-updater", b"updater")
+        with self.assertRaisesRegex(ValueError, "weavie-desktop-updater.*executable bit"):
+            package_desktop("linux-x64", self.publish, self.expected_stamp, self.root)
+        self.assertFalse((self.root / "weavie-linux-x64.tar.gz").exists())
 
     def test_inventory_never_shadows_an_existing_payload_file(self):
         self.write_payload("Weavie.exe", b"app")

@@ -6,6 +6,9 @@ try {
 	if (args is not [var pipe] || Environment.ProcessPath is not { } executable) {
 		throw new InvalidDataException("The desktop updater requires exactly one private handoff pipe.");
 	}
+	if (OperatingSystem.IsLinux()) {
+		DesktopHandoffPeer.DetachFromTerminal();
+	}
 	DesktopInstallOutcome outcome;
 	DesktopPreparedReplacement prepared;
 	string? relaunchDirectory;
@@ -17,7 +20,8 @@ try {
 	if (outcome.Detail is { } detail) {
 		Console.Error.WriteLine(detail);
 	}
-	if (OperatingSystem.IsWindows() && outcome.State == DesktopInstallState.AwaitingStartup && relaunchDirectory is not null) {
+	if ((OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
+		&& outcome.State == DesktopInstallState.AwaitingStartup && relaunchDirectory is not null) {
 		try {
 			string desktop = prepared.Layout.ExecutablePath(prepared.InstalledRoot);
 			using var launched = Process.Start(new ProcessStartInfo(desktop) {

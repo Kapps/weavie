@@ -57,10 +57,13 @@ internal sealed class DesktopInstallLayout {
 		var directory = new DirectoryInfo(root);
 		RequireOrdinary(directory);
 		Collect(directory, "");
-		RequireFile(_entryPoint);
-		if (!OperatingSystem.IsWindows() && Platform != "win-x64"
-			&& !File.GetUnixFileMode(Path.Combine(root, _entryPoint)).HasFlag(UnixFileMode.UserExecute)) {
-			throw new InvalidDataException("The desktop package entry point is missing its executable bit.");
+		if (Platform == "win-x64") {
+			RequireFile(_entryPoint);
+		} else {
+			RequireExecutable(_entryPoint);
+		}
+		if (Platform == "linux-x64") {
+			RequireExecutable(HelperPath);
 		}
 		string stamp = StampPath.Replace(Path.DirectorySeparatorChar, '/');
 		RequireFile(stamp);
@@ -108,6 +111,14 @@ internal sealed class DesktopInstallLayout {
 				if (isDirectory) {
 					Collect(new DirectoryInfo(child.FullName), name + "/");
 				}
+			}
+		}
+
+		void RequireExecutable(string name) {
+			RequireFile(name);
+			if (!OperatingSystem.IsWindows()
+				&& !File.GetUnixFileMode(Path.Combine(root, name)).HasFlag(UnixFileMode.UserExecute)) {
+				throw new InvalidDataException($"The desktop package component '{name}' is missing its executable bit.");
 			}
 		}
 

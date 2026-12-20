@@ -7,6 +7,16 @@ using Microsoft.Win32.SafeHandles;
 namespace Weavie.Hosting.Desktop;
 
 internal static partial class DesktopHandoffPeer {
+	// Keep the updater alive when the quitting app owns the controlling terminal.
+	internal static void DetachFromTerminal() {
+		if (CreateSession() < 0) {
+			throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not detach the desktop updater from the terminal.");
+		}
+	}
+
+	[LibraryImport("libc", EntryPoint = "setsid", SetLastError = true)]
+	private static partial int CreateSession();
+
 	internal static string? LinuxLiveProcessStart(int pid) {
 		string stat;
 		try {

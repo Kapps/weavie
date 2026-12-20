@@ -50,14 +50,14 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 	/// Builds the window, view, scheme handler, and bridge, then opens the resolved workspace or — when there is
 	/// none — the welcome screen. Must run on the GTK main thread (after <c>gtk_init</c>, before the main loop).
 	/// </summary>
-	internal void Start() {
+	internal void Start(DesktopPackageIdentity? package) {
 		string wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
 		_wwwroot = wwwroot;
 		CreateNativeWindow();
 		ShowWindow();
 
 		// App-global Core stores + the recents that drive reopen-last and the welcome screen's list.
-		_services = HostServices.CreateDesktop(new FileCredentialStore(WeaviePaths.CredentialsDir), AppContext.BaseDirectory);
+		_services = HostServices.CreateDesktop(new FileCredentialStore(WeaviePaths.CredentialsDir), package);
 		_services.DesktopUpdates?.ApplicationQuit.AttachRestart(new DelegateUiDispatcher(GtkMain.Invoke), Quit);
 		_recents = new RecentWorkspaces(new LocalFileSystem(), path: null);
 		_notifications = new LinuxNotificationService(Log);
@@ -158,12 +158,12 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 	/// <summary>Observes the completed shutdown after GTK exits its main loop.</summary>
 	internal void Shutdown() {
 		var stopped = _shutdown ?? throw new InvalidOperationException("The GTK loop ended without closing the application.");
-		if (_services?.DesktopUpdates is { } updates) {
-			updates.ApplicationQuit.CompleteAfterAsync(stopped).GetAwaiter().GetResult();
-		} else {
-			stopped.GetAwaiter().GetResult();
-		}
+		stopped.GetAwaiter().GetResult();
 	}
+
+	internal Task CompleteCleanExitAsync(string executable) =>
+		_services?.DesktopUpdates?.ApplicationQuit.InstallAfterCleanExitAsync(executable, Task.CompletedTask,
+			DesktopInstallHandoff.Launch, CancellationToken.None) ?? Task.CompletedTask;
 
 	private void OnWindowDestroy(IntPtr widget, IntPtr userData) {
 		_services?.DesktopUpdates?.ApplicationQuit.Begin();

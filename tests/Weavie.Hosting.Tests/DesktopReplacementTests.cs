@@ -29,6 +29,7 @@ public sealed partial class DesktopReplacementTests {
 			if (!OperatingSystem.IsWindows()) {
 				Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(staging));
 				Assert.Equal(InstallFixture.ExecutableMode, File.GetUnixFileMode(stagedEntry));
+				Assert.Equal(InstallFixture.ExecutableMode, File.GetUnixFileMode(Path.Combine(prepared.ReplacementRoot, fixture.Helper)));
 			}
 			await prepared.RevalidateAsync(CancellationToken.None);
 		}
@@ -112,6 +113,33 @@ public sealed partial class DesktopReplacementTests {
 	}
 
 	[Fact]
+	public async Task LinuxReplacementRequiresItsExecutableUpdater() {
+		if (OperatingSystem.IsWindows()) {
+			return;
+		}
+		using var fixture = new InstallFixture(zip: false);
+		var missing = await Assert.ThrowsAsync<InvalidDataException>(() => fixture.PrepareAsync(fixture.Archive(omit: fixture.Helper)));
+		Assert.Contains(fixture.Helper, missing.Message, StringComparison.Ordinal);
+
+		File.SetUnixFileMode(Path.Combine(fixture.Root, fixture.Helper), UnixFileMode.UserRead);
+		var mode = await Assert.ThrowsAsync<InvalidDataException>(() => fixture.PrepareAsync(fixture.Archive()));
+		Assert.Contains("executable bit", mode.Message, StringComparison.Ordinal);
+		fixture.AssertIntact();
+	}
+
+	[Fact]
+	public async Task ApplicationLeaseRejectsAChangedIdentityAndReleasesItsLock() {
+		using var fixture = new InstallFixture(zip: OperatingSystem.IsWindows());
+		var changed = fixture.Installed with { Commit = new string('c', 40) };
+		Assert.Throws<InvalidDataException>(() => DesktopInstallLock.EnterApplication(fixture.Executable, changed));
+		using var prepared = await fixture.PrepareAsync(fixture.Archive());
+		using (DesktopInstallLock.EnterApplication(fixture.Executable, fixture.Installed)) {
+			Assert.Throws<DesktopInstallationBusyException>(() => DesktopInstallLock.EnterReplacement(prepared));
+		}
+		using var install = DesktopInstallLock.EnterReplacement(prepared);
+	}
+
+	[Fact]
 	public async Task RejectsALinkInAnOwnedPosition() {
 		if (OperatingSystem.IsWindows()) {
 			return; // Developer mode or administrator access is required to create a Windows symlink.
@@ -179,7 +207,6 @@ public sealed partial class DesktopReplacementTests {
 
 	private sealed class InstallFixture : IDisposable {
 		private readonly TempDirectory _temp = new("desktop-replacement");
-		private readonly DesktopPackageIdentity _installed;
 		private readonly DesktopPackageIdentity _release;
 		private readonly bool _zip;
 
@@ -191,17 +218,19 @@ public sealed partial class DesktopReplacementTests {
 		internal InstallFixture(bool zip) {
 			_zip = zip;
 			Entry = zip ? "Weavie.exe" : "Weavie";
-			_installed = new DesktopPackageIdentity("stable", "1.2.3", 104, zip ? "win-x64" : "linux-x64", new string('a', 40));
-			_release = _installed with { Channel = "latest", Build = 106, Commit = new string('b', 40) };
+			Installed = new DesktopPackageIdentity("stable", "1.2.3", 104, zip ? "win-x64" : "linux-x64", new string('a', 40));
+			Helper = new DesktopInstallLayout(Installed.Platform).HelperPath;
+			_release = Installed with { Channel = "latest", Build = 106, Commit = new string('b', 40) };
 			Root = _temp.CreateDirectory("Renamed install");
 			foreach (string directory in Folders) {
 				Directory.CreateDirectory(Path.Combine(Root, directory));
 			}
-			foreach (var (name, contents) in Files(_installed)) {
+			foreach (var (name, contents) in Files(Installed)) {
 				File.WriteAllText(Path.Combine(Root, name), contents);
 			}
 			if (!OperatingSystem.IsWindows()) {
 				File.SetUnixFileMode(Executable, ExecutableMode);
+				File.SetUnixFileMode(Path.Combine(Root, Helper), ExecutableMode);
 			}
 			Neighbor = _temp.Combine("unrelated");
 			File.WriteAllText(Neighbor, "keep");
@@ -209,6 +238,8 @@ public sealed partial class DesktopReplacementTests {
 		}
 
 		internal string Entry { get; }
+		internal string Helper { get; }
+		internal DesktopPackageIdentity Installed { get; }
 		internal string Root { get; }
 		internal string Neighbor { get; }
 		internal string Executable => Path.Combine(Root, Entry);
@@ -216,7 +247,7 @@ public sealed partial class DesktopReplacementTests {
 		internal Task<DesktopPreparedReplacement> PrepareAsync(DesktopDownloadedArchive archive) => PrepareAsync(archive, new DesktopReplacementPreparer());
 
 		internal Task<DesktopPreparedReplacement> PrepareAsync(DesktopDownloadedArchive archive, DesktopReplacementPreparer preparer) =>
-			preparer.PrepareAsync(Executable, _installed, archive, CancellationToken.None);
+			preparer.PrepareAsync(Executable, Installed, archive, CancellationToken.None);
 
 		internal DesktopDownloadedArchive Archive(string? extraName = null, bool link = false, string? omit = null, bool wrongStamp = false) {
 			string path = _temp.Combine($"{Guid.NewGuid():N}.archive");
@@ -264,6 +295,7 @@ public sealed partial class DesktopReplacementTests {
 		private Dictionary<string, string> Files(DesktopPackageIdentity identity) {
 			Dictionary<string, string> files = new(StringComparer.Ordinal) {
 				[Entry] = $"build {identity.Build}",
+				[Helper] = "updater",
 				["wwwroot/index.html"] = "index",
 				["wwwroot/assets/app.css"] = "asset",
 				[DesktopPackageIdentity.FileName] = $$"""{"channel":"{{identity.Channel}}","version":"{{identity.Version}}","build":{{identity.Build}},"platform":"{{identity.Platform}}","commit":"{{identity.Commit}}"}""",
@@ -296,6 +328,7 @@ public sealed partial class DesktopReplacementTests {
 			archive.WriteEntry(entry);
 		}
 
-		private UnixFileMode Mode(string name, string? data) => data is null || name == "Weavie/" + Entry ? ExecutableMode : AssetMode;
+		private UnixFileMode Mode(string name, string? data) =>
+			data is null || name == "Weavie/" + Entry || name == "Weavie/" + Helper ? ExecutableMode : AssetMode;
 	}
 }

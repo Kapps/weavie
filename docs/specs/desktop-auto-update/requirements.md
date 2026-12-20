@@ -240,6 +240,7 @@ ordinary restoration fixes in a separate session.
 | Dirty files or scratch buffers disappear | [Editor close guard](../../../src/web/src/editor/editor-controller.ts#L122) covers tab closure. Compare app quit and restart with unsaved files, scratch tabs and a failed save. | Verify by host |
 | A terminal looks idle while a job is running | [Windows terminal](../../../src/Weavie.Core/Terminal/WindowsConPtyTerminal.cs#L36) cannot detect foreground work. Run a long command in a second window and inspect the warning. | Warn for every open terminal |
 | Pending work or shutdown messages are lost | [Local activity](../../../src/Weavie.Hosting/HostCore.Drain.cs#L148) and [Mac disposal](../../../src/Weavie.Mac/AppDelegate.cs#L103) span distinct lifetimes. Compare normal and update quit while waiting for input, background work and a closing window. | Verify by host |
+| Linux can send queued messages after the web view closes | Quit a workspace with a local terminal, either normally or for an update. WebKit reported a `WEBKIT_IS_WEB_VIEW(webView)` assertion while [queued outbound messages](../../../src/Weavie.Linux/Hosting/HostBridge.cs#L73) drained. The tested updates still installed and launched correctly. | Verify affected messages in the shutdown follow-up |
 
 At the end of development create a separate Weavie session in this repository to work through
 the record with the user. Give it the evidence and the spec revision, ask it to start by

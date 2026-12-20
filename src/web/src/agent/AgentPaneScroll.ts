@@ -56,7 +56,7 @@ export function createAgentPaneScroll(
   const [mode, writeMode] = createSignal<ReadingMode>(saved?.mode ?? "following");
   const following = () => mode() === "following";
   const [seen, setSeen] = createSignal(saved?.seen ?? model.latestOutput());
-  // The transcript a touch gesture or a hidden pane is reading, held still until the gesture ends or the pane shows.
+  // The transcript a touch gesture is reading, held still until the gesture ends.
   const [held, setHeld] = createSignal<AgentTranscriptSnapshot | null>(
     saved !== undefined && saved.mode !== "following" ? saved.shown : null,
   );
@@ -86,7 +86,7 @@ export function createAgentPaneScroll(
   // A fling the pane stopped: "hidden" while scrolling is off, then "settling" until the browser's next `scrollend`.
   let stopping: "hidden" | "settling" | null = null;
   let viewport = 0;
-  // Whether the scroller has a layout; display:none takes it away and keeps the last viewport and anchor.
+  // Whether the scroller has a layout. Hiding it keeps the last viewport, so the reader's place follows what arrives.
   let laidOut = false;
   let lineHeight = 0;
   // The latest reply the pin watches; one that arrives live while following starts with its top seen.
@@ -137,7 +137,7 @@ export function createAgentPaneScroll(
   };
 
   const syncHold = (): void => {
-    const holding = (gesture.touching() || !laidOut) && !following();
+    const holding = gesture.touching() && !following();
     if (holding && held() === null) setHeld(untrack(() => holdTranscript(shown())));
     else if (!holding && held() !== null) setHeld(null);
   };
@@ -214,7 +214,7 @@ export function createAgentPaneScroll(
   let pinnedRequest: string | null = null;
   // After measurement keep the reader still, or bring a followed request or reply into view.
   const settle = (shrunk: boolean): void => {
-    if (!laidOut || !element().isConnected) return;
+    if (viewport === 0 || !element().isConnected) return;
     if (pendingReveal !== null && following() && !driving()) {
       const snapshot = shown();
       const owner = snapshot.pendingRowIndexes.find((index) =>
@@ -363,7 +363,7 @@ export function createAgentPaneScroll(
       { defer: true },
     ),
   );
-  createEffect(on(turnNavigable, () => laidOut && updateNavigation()));
+  createEffect(on(turnNavigable, () => viewport > 0 && updateNavigation()));
   // A request needs the user, so it releases the automatic pin; a position the reader chose is kept.
   createEffect(
     on(model.keyboardRequestKey, (key) => {
@@ -372,7 +372,7 @@ export function createAgentPaneScroll(
         jumpToLatest();
       pinnedRequest = null;
       pendingReveal = following() ? key : null;
-      if (pendingReveal !== null && laidOut) settle(false);
+      if (pendingReveal !== null && viewport > 0) settle(false);
     }),
   );
 
@@ -502,7 +502,6 @@ export function createAgentPaneScroll(
     onResize(height: number): void {
       if (height === 0) {
         laidOut = false;
-        syncHold();
         return;
       }
       const returning = !laidOut;
@@ -512,7 +511,7 @@ export function createAgentPaneScroll(
       viewport = height;
       measureLineHeight();
       if (resized && mode() === "reading" && !anchor.placed()) pickAnchor();
-      // A remounted or hidden pane shows the transcript as the reader left it, then applies what arrived once shown.
+      // A remount shows the transcript as the reader left it, then applies what arrived once the viewport is known.
       syncHold();
       settle(shrunk);
       // A write made while the scroller had no layout never reached it.

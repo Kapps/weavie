@@ -30,14 +30,14 @@ async function openPane(openPanes: OpenPanes, turns: number, names: string[]): P
       keys: [],
     });
   pane.host.publishHost("commands", "catalog", {
-    commands: [command(CommandIds.focusPaneByIndex), command(CommandIds.toggleFullscreenPane)],
+    commands: [command(CommandIds.focusPaneByIndex), command(CommandIds.showAgentFinding)],
     keybindings: [
       ...[1, 2].map((index) => ({
         key: `ctrl+${index}`,
         command: CommandIds.focusPaneByIndex,
         args: { index },
       })),
-      { key: "ctrl+shift+x", command: CommandIds.toggleFullscreenPane },
+      { key: "ctrl+shift+9", command: CommandIds.showAgentFinding, args: { id: "found" } },
     ],
   });
   await expect(pane.page.getByText(`Answer ${turns - 1}`, { exact: true })).toBeVisible();
@@ -152,6 +152,36 @@ for (const output of [false, true]) {
     expect(after - before).toBeCloseTo(120, 0);
   });
 }
+
+test("Show Finding reveals a finding pinned while the pane is hidden", async ({ openPanes }) => {
+  const pane = await openPane(openPanes, 30, ["hidden-finding"]);
+  await readThenLeave(pane);
+  const live = { providerId: "acp", turnId: "live" };
+  pane.host.publishAgentPane(pane.session.address, {
+    ...live,
+    type: "user-message",
+    itemId: "u-live",
+    text: "Prompt live",
+  });
+  pane.host.publishAgentPane(pane.session.address, { ...live, type: "turn-started" });
+  pane.host.publishSession(pane.session.address, "agent", "block", {
+    providerId: "acp",
+    generation: 1,
+    revision: 1,
+    block: { id: "found", title: "found", finding: {} },
+  });
+  pane.host.publishAgentPane(pane.session.address, {
+    ...live,
+    type: "item-completed",
+    itemId: "found",
+    itemType: "block",
+    category: "finding",
+    blockId: "found",
+  });
+  await expect(pane.page.locator(".agent-surface .finding-count")).toHaveText("1");
+  await pane.page.keyboard.press("Control+Shift+9");
+  await expect(pane.body.locator(".agent-finding")).toBeInViewport();
+});
 
 test("returning to the pane focuses its composer over an open reply box", async ({ openPanes }) => {
   const pane = await openPane(openPanes, 1, ["return-focus"]);

@@ -90,7 +90,8 @@ internal sealed class DesktopInstallHandoff : IAsyncDisposable {
 		}
 		// Once the consent frame can reach the helper, only it may use or clean up staging.
 		_prepared.RelinquishStaging();
-		await WriteAsync(_pipe, new(_challenge, decision.Relaunch), DesktopInstallHandoffJson.Default.DesktopHandoffConsent, ct)
+		string? relaunchDirectory = decision.Relaunch ? Environment.CurrentDirectory : null;
+		await WriteAsync(_pipe, new(_challenge, relaunchDirectory), DesktopInstallHandoffJson.Default.DesktopHandoffConsent, ct)
 			.ConfigureAwait(false);
 	}
 
@@ -104,7 +105,7 @@ internal sealed class DesktopInstallHandoff : IAsyncDisposable {
 	}
 
 	internal static async Task<DesktopAuthorizedInstall> ReceiveAsync(string name, string helperExecutable, CancellationToken ct) {
-		if (!name.StartsWith(Prefix, StringComparison.Ordinal) || !Guid.TryParseExact(name.AsSpan(Prefix.Length), "N", out _)) {
+		if (!IsPipeName(name)) {
 			throw new InvalidDataException("The desktop updater requires a private handoff pipe.");
 		}
 		using var pipe = new NamedPipeClientStream(".", PipeAddress(name), PipeDirection.InOut, PrivatePipe);
@@ -126,7 +127,7 @@ internal sealed class DesktopInstallHandoff : IAsyncDisposable {
 		var challenge = Guid.NewGuid();
 		await WriteAsync(pipe, challenge, json.Guid, ct).ConfigureAwait(false);
 		var consent = await ReadAsync(pipe, json.DesktopHandoffConsent, ct).ConfigureAwait(false);
-		if (consent.Challenge != challenge) {
+		if (consent.Challenge != challenge || (consent.RelaunchDirectory is { } directory && !Path.IsPathFullyQualified(directory))) {
 			throw new InvalidDataException("The desktop updater received invalid clean-quit consent.");
 		}
 
@@ -135,7 +136,7 @@ internal sealed class DesktopInstallHandoff : IAsyncDisposable {
 		try {
 			lease = DesktopInstallLock.EnterReplacement(prepared);
 			await prepared.RevalidateAsync(ct).ConfigureAwait(false);
-			return new DesktopAuthorizedInstall(prepared, lease, consent.Relaunch);
+			return new DesktopAuthorizedInstall(prepared, lease, consent.RelaunchDirectory);
 		} catch (Exception failure) {
 			using (lease) {
 				var state = failure is DesktopInstallationBusyException ? DesktopInstallState.Deferred : DesktopInstallState.Failed;
@@ -151,6 +152,9 @@ internal sealed class DesktopInstallHandoff : IAsyncDisposable {
 
 	private static string PipeAddress(string name) => OperatingSystem.IsWindows() ? name : Path.Combine(Path.GetTempPath(), name);
 
+	internal static bool IsPipeName(string name) =>
+		name.StartsWith(Prefix, StringComparison.Ordinal) && Guid.TryParseExact(name.AsSpan(Prefix.Length), "N", out _);
+
 	private static Task WriteAsync<T>(PipeStream pipe, T value, JsonTypeInfo<T> type, CancellationToken ct) =>
 		HookProtocol.WriteFramedAsync(pipe, JsonSerializer.SerializeToUtf8Bytes(value, type), ct);
 
@@ -162,14 +166,14 @@ internal sealed class DesktopInstallHandoff : IAsyncDisposable {
 }
 
 /// <summary>Holds both package leases through the authorized replacement.</summary>
-internal sealed record DesktopAuthorizedInstall(DesktopPreparedReplacement Prepared, DesktopInstallLock Lease, bool Relaunch) : IDisposable {
+internal sealed record DesktopAuthorizedInstall(DesktopPreparedReplacement Prepared, DesktopInstallLock Lease, string? RelaunchDirectory) : IDisposable {
 	public void Dispose() {
 		Lease.Dispose();
 		Prepared.Dispose();
 	}
 }
 
-internal sealed record DesktopHandoffConsent(Guid Challenge, bool Relaunch);
+internal sealed record DesktopHandoffConsent(Guid Challenge, string? RelaunchDirectory);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, RespectRequiredConstructorParameters = true,
 	RespectNullableAnnotations = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, AllowDuplicateProperties = false)]

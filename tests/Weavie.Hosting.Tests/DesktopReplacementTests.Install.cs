@@ -157,7 +157,7 @@ public sealed partial class DesktopReplacementTests {
 	private static async Task<DesktopAuthorizedInstall> AuthorizeAsync(InstallFixture fixture) {
 		var prepared = await fixture.PrepareAsync(fixture.Archive());
 		try {
-			return new DesktopAuthorizedInstall(prepared, DesktopInstallLock.EnterReplacement(prepared), Relaunch: false);
+			return new DesktopAuthorizedInstall(prepared, DesktopInstallLock.EnterReplacement(prepared), RelaunchDirectory: null);
 		} catch {
 			prepared.Dispose();
 			throw;

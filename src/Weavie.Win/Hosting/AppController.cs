@@ -3,6 +3,7 @@ using Weavie.Core.Credentials;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting;
+using Weavie.Hosting.Desktop;
 
 namespace Weavie.Win.Hosting;
 
@@ -24,9 +25,9 @@ internal sealed class AppController : ApplicationContext {
 	private WelcomeWindow? _welcome;
 	private bool _exiting;
 
-	public AppController() {
+	public AppController(DesktopPackageIdentity? package) {
 		// App-global Core stores shared by every window (and the welcome window); installs the console tee first.
-		Services = HostServices.CreateDesktop(new FileCredentialStore(WeaviePaths.CredentialsDir), AppContext.BaseDirectory);
+		Services = HostServices.CreateDesktop(new FileCredentialStore(WeaviePaths.CredentialsDir), package);
 		Notifications = new WindowsNotificationService();
 
 		// Recent workspaces (~/.weavie/recents.json) drive reopen-last-on-launch and the Open Recent menu;
@@ -160,8 +161,9 @@ internal sealed class AppController : ApplicationContext {
 
 	internal void RecordCloseFailure() => Services.DesktopUpdates?.ApplicationQuit.RecordFailure();
 
-	internal void CompleteCleanExit() =>
-		Services.DesktopUpdates?.ApplicationQuit.CompleteAfterAsync(Task.CompletedTask).GetAwaiter().GetResult();
+	internal Task CompleteCleanExitAsync(string executable) =>
+		Services.DesktopUpdates?.ApplicationQuit.InstallAfterCleanExitAsync(executable, Task.CompletedTask,
+			ChildProcessJob.StartUpdater, CancellationToken.None) ?? Task.CompletedTask;
 
 	private void ExitWhenAllWindowsClosed() {
 		if (_exiting && _windows.Count == 0 && _welcome is null) {

@@ -146,7 +146,12 @@ public sealed record HostServices : IDisposable {
 	public static HostServices CreateDefault(ICredentialStore credentials) => Create(credentials, package: null);
 
 	internal static HostServices CreateDesktop(ICredentialStore credentials, string resourcesDirectory) =>
-		Create(credentials, DesktopPackageIdentity.Load(resourcesDirectory, HostCore.BuildNumber, RuntimeInformation.RuntimeIdentifier));
+		CreateDesktop(credentials, ReadDesktopPackage(resourcesDirectory));
+
+	internal static HostServices CreateDesktop(ICredentialStore credentials, DesktopPackageIdentity? package) => Create(credentials, package);
+
+	internal static DesktopPackageIdentity? ReadDesktopPackage(string resourcesDirectory) =>
+		DesktopPackageIdentity.Load(resourcesDirectory, HostCore.BuildNumber, RuntimeInformation.RuntimeIdentifier);
 
 	internal static (SettingsStore Settings, DesktopUpdateCoordinator? DesktopUpdates) CreateProcessSettings(
 		DesktopPackageIdentity? package, string? filePath, bool enableWatcher) {

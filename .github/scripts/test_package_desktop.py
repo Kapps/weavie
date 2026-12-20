@@ -58,6 +58,7 @@ class DesktopPackageTests(unittest.TestCase):
         payload = {
             "Weavie.exe": b"app", "Weavie.dll": b"managed app", "coreclr.dll": b"runtime",
             "weavie-hook-relay.exe": b"relay", "weavie-mcp-proxy.exe": b"proxy", "script-bin/weavie.exe": b"cli",
+            "weavie-desktop-updater.exe": b"updater",
             "wwwroot/index.html": b"page", "wwwroot/assets/app.css": b"styles",
             "wwwroot/.well-known/data": b"hidden payload",
         }
@@ -98,6 +99,12 @@ class DesktopPackageTests(unittest.TestCase):
 
     def test_missing_entry_point_prevents_packaging(self):
         with self.assertRaisesRegex(ValueError, "missing its entry point"):
+            package_desktop("win-x64", self.publish, self.expected_stamp, self.root)
+        self.assertFalse((self.root / "weavie-win-x64.zip").exists())
+
+    def test_windows_archive_requires_the_updater(self):
+        self.write_payload("Weavie.exe", b"app")
+        with self.assertRaisesRegex(ValueError, "missing its updater"):
             package_desktop("win-x64", self.publish, self.expected_stamp, self.root)
         self.assertFalse((self.root / "weavie-win-x64.zip").exists())
 

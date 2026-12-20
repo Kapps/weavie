@@ -13,6 +13,7 @@ public sealed partial class WindowsJob : IDisposable {
 
 	// JOBOBJECT_BASIC_LIMIT_INFORMATION.LimitFlags: kill every process in the job when its last handle closes.
 	private const uint JobObjectLimitKillOnJobClose = 0x2000;
+	private const uint JobObjectLimitBreakawayOk = 0x800;
 
 	private nint _handle;
 
@@ -24,20 +25,31 @@ public sealed partial class WindowsJob : IDisposable {
 	public static WindowsJob Create() {
 		nint job = CreateJobObjectW(0, null);
 		if (job == 0) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not create a job object.");
-		var info = new ExtendedLimitInformation { BasicLimitInformation = new BasicLimitInformation { LimitFlags = JobObjectLimitKillOnJobClose } };
-		int size = Marshal.SizeOf<ExtendedLimitInformation>();
-		nint buffer = Marshal.AllocHGlobal(size);
+		var result = new WindowsJob(job);
 		try {
-			Marshal.StructureToPtr(info, buffer, fDeleteOld: false);
-			if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, buffer, (uint)size)) {
-				int error = Marshal.GetLastWin32Error();
-				CloseHandle(job);
-				throw new Win32Exception(error, "Could not make a job object kill its processes on close.");
-			}
-		} finally {
-			Marshal.FreeHGlobal(buffer);
+			result.SetExplicitBreakaway(enabled: false);
+		} catch {
+			result.Dispose();
+			throw;
 		}
-		return new WindowsJob(job);
+		return result;
+	}
+
+	/// <summary>Controls explicit child breakaway while keeping kill-on-close active.</summary>
+	public void SetExplicitBreakaway(bool enabled) {
+		uint limits = JobObjectLimitKillOnJobClose | (enabled ? JobObjectLimitBreakawayOk : 0);
+		var info = new ExtendedLimitInformation { BasicLimitInformation = new BasicLimitInformation { LimitFlags = limits } };
+		if (!SetInformationJobObject(_handle, JobObjectExtendedLimitInformation, ref info, (uint)Marshal.SizeOf<ExtendedLimitInformation>())) {
+			throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not configure the kill-on-close job.");
+		}
+	}
+
+	/// <summary>Checks membership in this job, including when the process is in a nested job.</summary>
+	public bool Contains(nint processHandle) {
+		if (!IsProcessInJob(processHandle, _handle, out bool member)) {
+			throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not check process job membership.");
+		}
+		return member;
 	}
 
 	/// <summary>Assigns the process <paramref name="processHandle"/> to the job; throws <see cref="Win32Exception"/> when Windows refuses.</summary>
@@ -101,7 +113,11 @@ public sealed partial class WindowsJob : IDisposable {
 	[LibraryImport("kernel32.dll", SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool SetInformationJobObject(
-		nint hJob, int jobObjectInformationClass, nint lpJobObjectInformation, uint cbJobObjectInformationLength);
+		nint hJob, int jobObjectInformationClass, ref ExtendedLimitInformation lpJobObjectInformation, uint cbJobObjectInformationLength);
+
+	[LibraryImport("kernel32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool IsProcessInJob(nint processHandle, nint jobHandle, [MarshalAs(UnmanagedType.Bool)] out bool member);
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]

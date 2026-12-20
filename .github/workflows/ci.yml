@@ -212,6 +212,16 @@ jobs:
           if [[ "${{ matrix.platform.name }}" == linux ]]; then prefix=(dbus-run-session -- xvfb-run -a); fi
           "${prefix[@]}" pnpm exec playwright test -c e2e/desktop/desktop.config.ts
 
+      - name: Test Windows desktop update and job lifetime
+        if: matrix.platform.name == 'windows'
+        shell: pwsh
+        run: |
+          dotnet build tests/Weavie.DesktopHandoffProbe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./.github/scripts/test_windows_desktop_update.ps1 `
+            -ProbeDirectory tests/Weavie.DesktopHandoffProbe/bin/Debug/net10.0 `
+            -Updater src/Weavie.Win/bin/Release/net10.0-windows/win-x64/publish/weavie-desktop-updater.exe
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

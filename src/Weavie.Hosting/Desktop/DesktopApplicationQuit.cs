@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Weavie.Hosting.Desktop;
 
 /// <summary>Owns the update decision from the start of a native quit through a clean shutdown.</summary>
@@ -79,6 +81,17 @@ internal sealed class DesktopApplicationQuit(DesktopUpdateCoordinator updates) {
 			updates.ConsumeQuitConsent();
 			return _failed ? null : attempt.Decision;
 		}
+	}
+
+	internal async Task InstallAfterCleanExitAsync(string executable, Task shutdown, Func<ProcessStartInfo, Process> launch,
+		CancellationToken ct) {
+		if (await CompleteAfterAsync(shutdown).ConfigureAwait(false) is not { } decision) {
+			return;
+		}
+		using var prepared = await new DesktopReplacementPreparer().PrepareAsync(executable, updates.Installed, decision.Archive, ct)
+			.ConfigureAwait(false);
+		await using var handoff = await DesktopInstallHandoff.StartAsync(prepared, launch, ct).ConfigureAwait(false);
+		await handoff.CommitAsync(decision, ct).ConfigureAwait(false);
 	}
 
 	private sealed record Attempt(DesktopInstallDecision? Decision);

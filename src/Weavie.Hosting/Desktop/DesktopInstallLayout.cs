@@ -23,6 +23,7 @@ internal sealed class DesktopInstallLayout {
 	internal string Platform { get; }
 	internal bool IsMac => Platform == "osx-arm64";
 	internal string ArchiveRoot => IsMac ? "Weavie.app" : "Weavie";
+	internal string ExecutablePath(string installedRoot) => Path.Combine(installedRoot, _entryPoint);
 	internal string StampPath => Path.Combine(_resources, DesktopPackageIdentity.FileName);
 	internal string HelperPath => Platform switch {
 		"win-x64" => "weavie-desktop-updater.exe",

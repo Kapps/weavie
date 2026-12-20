@@ -5,4 +5,19 @@
     <BundleResource Include="$(WeavieDesktopReleaseStamp)" LogicalName="desktop-release.json"
                     Condition="'$(TargetPlatformIdentifier)' == 'macos'" />
   </ItemGroup>
+
+  <Target Name="StageWindowsDesktopUpdater" BeforeTargets="ComputeFilesToPublish"
+          Condition="'$(TargetPlatformIdentifier)' == 'windows' And '$(RuntimeIdentifier)' == 'win-x64' And '$(Configuration)' != 'Debug'">
+    <PropertyGroup>
+      <_DesktopUpdaterProject>$(MSBuildThisFileDirectory)Weavie.DesktopUpdater/Weavie.DesktopUpdater.csproj</_DesktopUpdaterProject>
+      <_DesktopUpdaterExe>$(MSBuildThisFileDirectory)Weavie.DesktopUpdater/bin/$(Configuration)/net10.0/$(RuntimeIdentifier)/publish/weavie-desktop-updater.exe</_DesktopUpdaterExe>
+    </PropertyGroup>
+    <Exec Command="dotnet publish &quot;$(_DesktopUpdaterProject)&quot; -c $(Configuration) -r $(RuntimeIdentifier) --nologo -v q" />
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(_DesktopUpdaterExe)">
+        <RelativePath>weavie-desktop-updater.exe</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 </Project>

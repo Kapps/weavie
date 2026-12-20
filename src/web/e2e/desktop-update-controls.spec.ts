@@ -268,6 +268,31 @@ fixture(
   },
 );
 
+for (const [mode, installOnQuit, schedule] of [
+  ["Ask", "Once", "Scheduled for next quit"],
+  ["Always", "Always", "Installs automatically on quit"],
+] as const) {
+  fixture(
+    `keeps the ${installOnQuit} schedule visible alongside a failed check`,
+    async ({ desktop }) => {
+      await desktop.start({ ...readyDesktopUpdate, mode, installOnQuit });
+      await desktop.open();
+      const status = desktop.panel.getByRole("status");
+      await expect(status).toContainText(schedule);
+
+      const error = "Could not check for desktop updates. The release feed timed out.";
+      desktop.change({ phase: "Failed", detail: error, manualReleaseUrl: releasePage });
+      await expect(status).toContainText(error);
+      await expect(status).toContainText(schedule);
+      await expect(desktop.panel.getByRole("button", { name: "Retry Check" })).toBeVisible();
+
+      desktop.change({ readyToInstall: null, installOnQuit: "None" });
+      await expect(status).toContainText(error);
+      await expect(status).not.toContainText(schedule);
+    },
+  );
+}
+
 fixture(
   "reopens desktop updates with manual recovery after a protected installation refuses restart",
   async ({ page, desktop }) => {

@@ -241,7 +241,8 @@ shortcut, an unrelated sibling file and the desktop entry point in place through
 The Windows and Linux development runs use portable builds with a local test release source in the
 baseline only. Build the target from the unmodified source using the platform's release publish and
 [packaging script](../../../.github/scripts/package_desktop.py). In a separate, disposable baseline
-checkout, copy [the fixture source](../../../tests/native/DesktopPairReleaseSource.cs) into
+checkout, copy [the fixture source](../../../tests/native/DesktopPairReleaseSource.cs) and
+[fixture evidence helper](../../../tests/native/DesktopFixtureEvidence.cs) into
 `src/Weavie.Hosting/Desktop`, substitute its constructor for the release source in
 `HostServices.CreateProcessSettings`, then publish and package the older stamped build. Keep this
 checkout and its baseline archive out of release jobs.

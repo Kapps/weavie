@@ -33,13 +33,16 @@ export function DesktopUpdatePanel(props: {
           <Show when={ready()}>{(offer) => ` → ${offer().build}`}</Show>
           <span class="desktop-update-channel">{state().channel}</span>
         </span>
-        <span
-          classList={{
-            "desktop-update-error": state().phase === "Failed" || state().installRecovery !== null,
-          }}
-        >
-          {statusText(state())}
-        </span>
+        <Show when={state().phase !== "Failed" || ready() || state().installRecovery !== null}>
+          <span classList={{ "desktop-update-error": state().installRecovery !== null }}>
+            {statusText(state())}
+          </span>
+        </Show>
+        <Show when={state().phase === "Failed"}>
+          <span class="desktop-update-error">
+            {state().detail ?? "Could not check for desktop updates."}
+          </span>
+        </Show>
         <Show when={state().installRecovery}>
           {(recovery) => (
             <>
@@ -136,7 +139,6 @@ export function DesktopUpdatePanel(props: {
 
 function statusText(state: DesktopUpdateStatus): string {
   if (state.installRecovery !== null) return "Update blocked by installation permissions";
-  if (state.phase === "Failed") return state.detail ?? "Could not check for desktop updates.";
   if (state.phase === "Waiting") return state.detail ?? "Waiting for an eligible desktop update.";
   if (state.readyToInstall !== null) {
     if (state.installOnQuit === "Once") return "Scheduled for next quit";

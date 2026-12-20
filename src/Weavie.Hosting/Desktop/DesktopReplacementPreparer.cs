@@ -22,6 +22,7 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 
 		await downloaded.Release.Evidence.RevalidateAsync(downloaded.Release, ct).ConfigureAwait(false);
 		var before = await layout.InspectAsync(installed, running, ct).ConfigureAwait(false);
+		var components = new DesktopUpdaterComponents(ComponentHash(layout.HelperPath), layout.IsMac ? ComponentHash(DesktopInstallLayout.MacPtyLibrary) : null);
 		string? team = layout.IsMac ? await DesktopMacBundle.VerifySignerAsync(installed, ct).ConfigureAwait(false) : null;
 		string cacheDirectory = Path.GetDirectoryName(downloaded.Path)!;
 		DesktopInstallLayout.RequireOrdinary(new FileInfo(downloaded.Path));
@@ -40,12 +41,17 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 				await DesktopPreparedReplacement.VerifyMacAsync(replacement, team, ct).ConfigureAwait(false);
 			}
 			await DesktopPreparedReplacement.RequireUnchangedAsync(layout, installed, running, before, ct).ConfigureAwait(false);
-			var plan = new DesktopReplacementPlan(stagingId, running, release, before.Fingerprint(), after.Fingerprint(), team);
+			var plan = new DesktopReplacementPlan(stagingId, running, release, before.Fingerprint(), after.Fingerprint(), team) {
+				UpdaterComponents = components,
+			};
 			return new DesktopPreparedReplacement(layout, installed, plan, new DesktopPreparedSource(downloaded, before));
 		} catch {
 			DesktopPreparedReplacement.DeleteStaging(staging);
 			throw;
 		}
+
+		string ComponentHash(string path) => before.Entries.Single(entry => entry.Name == path).Sha256
+			?? throw new InvalidDataException($"The installed updater component '{path}' is missing its digest.");
 	}
 
 	internal static void CheckDestination(string executable, DesktopPackageIdentity running) {

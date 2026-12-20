@@ -233,6 +233,7 @@ public sealed partial class DesktopReplacementTests {
 		internal bool Link { get; init; }
 		internal string? Omit { get; init; }
 		internal bool WrongStamp { get; init; }
+		internal int TargetBuild { get; init; } = 106;
 	}
 
 	internal sealed class InstallFixture : IDisposable {
@@ -285,7 +286,8 @@ public sealed partial class DesktopReplacementTests {
 
 		internal DesktopDownloadedArchive Archive(ArchiveOptions options) {
 			string path = _temp.Combine($"{Guid.NewGuid():N}.archive");
-			var files = Files(options.WrongStamp ? _release with { Commit = new string('c', 40) } : _release);
+			var release = _release with { Build = options.TargetBuild };
+			var files = Files(options.WrongStamp ? release with { Commit = new string('c', 40) } : release);
 			var entries = Folders.Select(directory => (Name: directory + "/", Contents: (string?)null))
 				.Concat(files.Select(file => (Name: file.Key, Contents: (string?)file.Value)))
 				.Where(entry => entry.Name.TrimEnd('/') != options.Omit)
@@ -313,8 +315,8 @@ public sealed partial class DesktopReplacementTests {
 			byte[] bytes = File.ReadAllBytes(path);
 			var archive = new DesktopReleaseArchive(10, _zip ? "weavie-win-x64.zip" : "weavie-linux-x64.tar.gz",
 				bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes)));
-			var evidence = DesktopFixtureEvidence.Create(_release, archive);
-			return new DesktopDownloadedArchive(new DesktopReleaseCandidate(1, _release, archive, evidence), path);
+			var evidence = DesktopFixtureEvidence.Create(release, archive);
+			return new DesktopDownloadedArchive(new DesktopReleaseCandidate(1, release, archive, evidence), path);
 		}
 
 		internal void AssertIntact() => AssertIntact("build 104");
@@ -331,7 +333,7 @@ public sealed partial class DesktopReplacementTests {
 		private Dictionary<string, string> Files(DesktopPackageIdentity identity) {
 			Dictionary<string, string> files = new(StringComparer.Ordinal) {
 				[Entry] = $"build {identity.Build}",
-				[Helper] = "updater",
+				[Helper] = $"updater {identity.Build}",
 				["wwwroot/index.html"] = "index",
 				["wwwroot/assets/app.css"] = "asset",
 				[DesktopPackageIdentity.FileName] = $$"""{"channel":"{{identity.Channel}}","version":"{{identity.Version}}","build":{{identity.Build}},"platform":"{{identity.Platform}}","commit":"{{identity.Commit}}"}""",

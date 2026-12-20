@@ -47,7 +47,7 @@ if ([regex]::Matches($source, [regex]::Escape($production)).Count -ne 1) {
     throw 'The desktop pair fixture requires one desktop release source composition'
 }
 [IO.File]::WriteAllText($services, $source.Replace($production, 'new DesktopPairReleaseSource()'))
-Copy-Item -LiteralPath "$checkout/tests/native/DesktopPairReleaseSource.cs" -Destination "$checkout/src/Weavie.Hosting/Desktop"
+Copy-Item -LiteralPath @("$checkout/tests/native/DesktopPairReleaseSource.cs", "$checkout/tests/native/DesktopFixtureEvidence.cs") -Destination "$checkout/src/Weavie.Hosting/Desktop"
 Publish-PairMember 104
 
 & "$checkout/tests/native/windows-desktop-pair.ps1" -BaselineZip "$output/104/$asset" -TargetZip "$output/106/$asset"

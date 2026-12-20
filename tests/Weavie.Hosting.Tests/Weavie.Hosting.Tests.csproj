@@ -23,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../native/DesktopFixtureEvidence.cs" Link="DesktopFixtureEvidence.cs" />
     <None Update="Fixtures/DesktopProvenance/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

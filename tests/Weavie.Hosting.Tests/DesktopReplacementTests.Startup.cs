@@ -182,6 +182,95 @@ public sealed partial class DesktopReplacementTests {
 		fixture.AssertIntact();
 	}
 
+	[Theory]
+	[InlineData(106, false)]
+	[InlineData(108, false)]
+	[InlineData(106, true)]
+	public async Task ADeferredAttemptIsRetiredAfterAnotherInstanceInstalls(int build, bool changedHelper) {
+		using var fixture = new InstallFixture(zip: OperatingSystem.IsWindows());
+		var receipts = new DesktopInstallReceipts(fixture.Root + " receipts");
+		using var deferred = await fixture.PrepareAsync(fixture.Archive());
+		string deferredHelper = await deferred.StageHelperAsync(CancellationToken.None);
+		RecordUnused(deferred, receipts, DesktopInstallState.Deferred);
+		if (changedHelper) {
+			File.Delete(deferredHelper);
+			File.WriteAllText(deferredHelper, "keep changed file");
+		}
+
+		using var replacement = await fixture.PrepareAsync(fixture.Archive(new() { TargetBuild = build }));
+		receipts.Record(replacement);
+		using (var install = new DesktopAuthorizedInstall(replacement, DesktopInstallLock.EnterReplacement(replacement), null)) {
+			new DesktopReplacementInstaller().Apply(install);
+		}
+		Assert.Equal($"updater {build}", File.ReadAllText(Path.Combine(fixture.Root, fixture.Helper)));
+		var startup = new DesktopInstallStartup(receipts);
+		var notices = new List<DesktopInstallNotice>();
+		Task<bool> Show(DesktopInstallNotice notice, CancellationToken _) {
+			notices.Add(notice);
+			return Task.FromResult(true);
+		}
+		if (changedHelper) {
+			var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+				startup.AcknowledgeAsync(fixture.Executable, replacement.Plan.Target, Show, CancellationToken.None));
+			Assert.Contains("staged desktop updater component", error.Message, StringComparison.Ordinal);
+			Assert.Equal("keep changed file", File.ReadAllText(deferredHelper));
+			Assert.True(Directory.Exists(deferred.ReplacementRoot));
+			Assert.False(Directory.Exists(replacement.StagingRoot));
+			Assert.Single(receipts.ForInstallation(fixture.Root));
+			File.WriteAllText(deferredHelper, "updater 104");
+		}
+		await startup.AcknowledgeAsync(fixture.Executable, replacement.Plan.Target, Show, CancellationToken.None);
+		await startup.AcknowledgeAsync(fixture.Executable, replacement.Plan.Target, Show, CancellationToken.None);
+		Assert.Equal(build, Assert.Single(notices).InstalledBuild);
+		Assert.False(Directory.Exists(deferred.StagingRoot));
+		Assert.False(Directory.Exists(replacement.StagingRoot));
+		Assert.Empty(receipts.ForInstallation(fixture.Root));
+		fixture.AssertIntact($"build {build}");
+	}
+
+	[Fact]
+	public async Task AnUnrecognizedStagingFileDoesNotBlockLaterNoticesOrRetirement() {
+		using var fixture = new InstallFixture(zip: OperatingSystem.IsWindows());
+		var receipts = new DesktopInstallReceipts(fixture.Root + " receipts");
+		using var first = await fixture.PrepareAsync(fixture.Archive());
+		using var second = await fixture.PrepareAsync(fixture.Archive());
+		RecordUnused(first, receipts, DesktopInstallState.Failed);
+		RecordUnused(second, receipts, DesktopInstallState.Failed);
+		string firstReceipt = receipts.ForInstallation(fixture.Root).First();
+		var (blocked, other) = Path.GetFileNameWithoutExtension(firstReceipt) == first.Plan.StagingId.ToString("N")
+			? (first, second) : (second, first);
+		string unexpected = Path.Combine(blocked.StagingRoot, "personal-notes.txt");
+		File.WriteAllText(unexpected, "keep");
+		var startup = new DesktopInstallStartup(receipts);
+		var notices = new List<DesktopInstallNotice>();
+		Task<bool> Show(DesktopInstallNotice notice, CancellationToken _) {
+			notices.Add(notice);
+			return Task.FromResult(true);
+		}
+		for (int launch = 0; launch < 2; launch++) {
+			var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+				startup.AcknowledgeAsync(fixture.Executable, fixture.Installed, Show, CancellationToken.None));
+			Assert.Contains("personal-notes.txt", error.Message, StringComparison.Ordinal);
+			Assert.Equal("keep", File.ReadAllText(unexpected));
+			Assert.Equal(firstReceipt, Assert.Single(receipts.ForInstallation(fixture.Root)));
+			Assert.True(File.Exists(Path.ChangeExtension(firstReceipt, ".reported")));
+			Assert.False(Directory.Exists(other.StagingRoot));
+			Assert.Equal(new[] { blocked.Plan.StagingId, other.Plan.StagingId }, notices.Select(notice => notice.Id));
+		}
+
+		File.Delete(unexpected);
+		await startup.AcknowledgeAsync(fixture.Executable, fixture.Installed, Show, CancellationToken.None);
+		Assert.Equal(2, notices.Count);
+		Assert.Empty(receipts.ForInstallation(fixture.Root));
+		fixture.AssertIntact();
+	}
+
+	private static void RecordUnused(DesktopPreparedReplacement prepared, DesktopInstallReceipts receipts, DesktopInstallState state) {
+		new DesktopInstallJournal(prepared).Record(state, DesktopBackupLocation.None, "The attempt stopped before installation.", first: true);
+		prepared.RelinquishStaging();
+		receipts.Record(prepared);
+	}
+
 	[Fact]
 	public async Task InterruptedSwapRetainsItsBackupEvenWhenTheReplacementOpens() {
 		using var fixture = new InstallFixture(zip: OperatingSystem.IsWindows());

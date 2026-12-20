@@ -120,7 +120,13 @@ it("reports the actual worker hello and loaded catalog to the local desktop thro
         };
         queueMicrotask(() => window.__weavieReceive?.(JSON.stringify(reply(request, hello))));
       }
-      if (request?.feature === "desktopUpdates") observations.push(request.payload);
+      if (
+        request?.kind === "event" &&
+        request.feature === "desktopWorkers" &&
+        request.name === "observe"
+      ) {
+        observations.push(request.payload);
+      }
     },
   });
   const { connectBackend, disconnectBackend, hostConnection } = await import("./bridge");

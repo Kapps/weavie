@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Weavie.Hosting\Weavie.Hosting.csproj" />
+    <Compile Include="../native/DesktopFixtureEvidence.cs" Link="DesktopFixtureEvidence.cs" />
   </ItemGroup>
   <Import Project="../../src/MacPty.targets" />
 </Project>

@@ -112,7 +112,9 @@ public sealed class DesktopInstallHandoffTests {
 		if (!IsPortablePlatform) return;
 		using var install = new InstallFixture();
 		using var other = new InstallFixture();
-		var plan = new DesktopReplacementPlan(Guid.NewGuid(), install.Running, install.Target, new string('a', 64), new string('b', 64), null);
+		var plan = new DesktopReplacementPlan(Guid.NewGuid(), install.Running, install.Target, new string('a', 64), new string('b', 64), null) {
+			UpdaterComponents = new(new string('c', 64), null),
+		};
 		string staging = DesktopReplacementPlan.StagingPath(install.Root, plan.StagingId);
 		Directory.CreateDirectory(staging);
 		string expectedHelper = Path.Combine(staging, install.Layout.HelperPath);

@@ -1,8 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using Weavie.Hosting.Desktop;
 
-namespace Weavie.Hosting.Tests;
+namespace Weavie.Hosting.Desktop;
 
 internal static class DesktopFixtureEvidence {
 	internal static DesktopReleaseEvidence Create(DesktopPackageIdentity identity, DesktopReleaseArchive archive) {

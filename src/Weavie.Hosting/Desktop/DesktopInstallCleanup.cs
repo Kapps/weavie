@@ -14,29 +14,26 @@ internal static class DesktopInstallCleanup {
 		var plan = prepared.Plan;
 		var layout = prepared.Layout;
 		string staging = prepared.StagingRoot;
-		var current = await layout.InspectAsync(prepared.InstalledRoot, replaced ? plan.Target : plan.Running, ct).ConfigureAwait(false);
-		if (current.Fingerprint() != (replaced ? plan.ReplacementFingerprint : plan.InstalledFingerprint)) {
+		if (replaced && (await layout.InspectAsync(prepared.InstalledRoot, plan.Target, ct).ConfigureAwait(false)).Fingerprint() != plan.ReplacementFingerprint) {
 			throw new InvalidDataException("The desktop installation changed after the update was prepared.");
 		}
 
 		DesktopInstallLayout.RequireOrdinary(new DirectoryInfo(staging));
 		string helper = Path.GetFileName(layout.HelperPath);
 		string library = Path.GetFileName(DesktopInstallLayout.MacPtyLibrary);
-		var copied = new Dictionary<string, string>(StringComparer.Ordinal) { [helper] = layout.HelperPath };
-		if (layout.IsMac) {
-			copied.Add(library, DesktopInstallLayout.MacPtyLibrary);
-		}
-		var ownedCopies = new List<string>();
+		var ownedCopies = new List<(string Name, string Sha256)>();
 		foreach (var entry in new DirectoryInfo(staging).EnumerateFileSystemInfos()) {
 			DesktopInstallLayout.RequireOrdinary(entry);
 			if (entry.FullName.Equals(retired, PathIdentity.Comparison) && entry is DirectoryInfo) {
 				continue;
 			}
-			if (entry is not FileInfo || (entry.Name != DesktopInstallJournal.FileName && !copied.ContainsKey(entry.Name))) {
+			string? expected = entry.Name == helper ? plan.UpdaterComponents.HelperSha256
+				: entry.Name == library ? plan.UpdaterComponents.MacPtySha256 : null;
+			if (entry is not FileInfo || (entry.Name != DesktopInstallJournal.FileName && expected is null)) {
 				throw new InvalidDataException($"Unexpected file in the desktop update staging area at '{entry.FullName}'.");
 			}
-			if (entry.Name != DesktopInstallJournal.FileName) {
-				ownedCopies.Add(entry.Name);
+			if (expected is not null) {
+				ownedCopies.Add((entry.Name, expected));
 			}
 		}
 
@@ -47,16 +44,15 @@ internal static class DesktopInstallCleanup {
 				if (tree.Fingerprint() != (replaced ? plan.InstalledFingerprint : plan.ReplacementFingerprint)) {
 					throw new InvalidDataException($"The retained desktop tree at '{retired}' has changed.");
 				}
-				foreach (string name in ownedCopies) {
+				foreach (var (name, expected) in ownedCopies) {
 					using var file = SecureFile.OpenRegularRead(staging, name);
 					string digest = Convert.ToHexStringLower(await SHA256.HashDataAsync(file, ct).ConfigureAwait(false));
-					var original = replaced ? tree : current;
-					if (!original.Entries.Any(entry => entry.Name == copied[name] && entry.Sha256 == digest)) {
+					if (digest != expected) {
 						throw new InvalidDataException($"The staged desktop updater component '{name}' has changed.");
 					}
 				}
 				// Delete the helper copies first. Windows can still have the helper executable open briefly.
-				foreach (string name in ownedCopies) {
+				foreach (var (name, _) in ownedCopies) {
 					File.Delete(Path.Combine(staging, name));
 				}
 				RemoveOwnedTree(retired, tree);

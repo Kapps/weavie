@@ -925,7 +925,7 @@ test.describe("ACP composer", () => {
     const pendingScrollHeight = await body.evaluate((element) => element.scrollHeight);
     publishPane(paneMessage({ type: "input-resolved", itemId: "input-draft", status: "resolved" }));
     await expect(body.locator(".agent-input-request")).toHaveCount(0);
-    await expect(request.locator(".agent-entry-status")).toHaveText("resolved");
+    await expect(request.locator("summary")).toHaveText("6 questions · resolved");
     const resolvedHeight = await request.evaluate(
       (element) => element.getBoundingClientRect().height,
     );
@@ -1208,8 +1208,7 @@ test.describe("ACP composer", () => {
     publishCatalog();
     const title =
       "Given that distinction, what should ‘Current’ show? Actual message replies will stay visible in either case.";
-    const notice =
-      "Codex keeps working while you answer. An answer sent after it finishes is not delivered.";
+    const notice = "Codex keeps working while you answer. Your answer continues the conversation.";
     for (const description of ["", notice]) {
       const id = description === "" ? "title-only" : "repeated-context";
       publishPane(
@@ -1259,7 +1258,7 @@ test.describe("ACP composer", () => {
         }),
       );
       const answered = page.locator(".agent-entry-question").last();
-      await answered.getByText("show prompt and options").click();
+      await answered.locator(".agent-request-details > summary").click();
       await expect(answered.locator(".agent-question-title")).toHaveText(title);
       await expect(answered.getByText(notice, { exact: true })).toHaveCount(1);
       await expect(answered.locator(".agent-input-choice.chosen")).toContainText("Keep both");
@@ -1311,9 +1310,10 @@ test.describe("ACP composer", () => {
     );
 
     const resolved = page.locator(".agent-entry-request");
-    await expect(resolved.locator(".agent-entry-status")).toHaveText("accepted");
+    await expect(resolved.locator(".agent-entry-status")).toHaveCount(0);
+    await expect(resolved.locator("summary")).toHaveText("Scope → Everything");
     await expect(resolved.getByText("Ship the whole feature.")).toHaveCount(0);
-    await resolved.getByText("show prompt and options").click();
+    await resolved.locator(".agent-request-details > summary").click();
     await expect(
       resolved.getByText("How much of this should I build?", { exact: true }),
     ).toBeVisible();

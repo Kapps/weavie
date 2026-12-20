@@ -4,9 +4,20 @@ using System.Text.Json.Nodes;
 namespace Weavie.FakeAcp;
 
 internal sealed partial class FakeAcpAgent {
-	// Codex's shape: the field title is the question and the message is a notice about answering.
+	private const string QuestionNotice = "Codex keeps working while you answer. Your answer continues the conversation.";
+
+	private async Task LayoutQuestionAsync(CancellationToken ct) {
+		const string question = "Which layout should I use?";
+		var result = await AskChoiceAsync(question, question, ["Compact", "Spacious"], ct).ConfigureAwait(false);
+		if (result.GetProperty("action").GetString() == "accept") {
+			string? layout = result.GetProperty("content").GetProperty("question_0").GetString();
+			VisibilityContent("agent_message_chunk", $"I’ll use the {layout?.ToLowerInvariant()} layout.", "layout");
+		}
+	}
+
+	// A title-only question with a separate notice.
 	private Task QuestionAsync(CancellationToken ct) => ChoiceQuestionAsync(
-		"Codex keeps working while you answer. An answer sent after it finishes is not delivered.",
+		QuestionNotice,
 		"Given that distinction, what should “Current” show? Actual message replies will stay visible in either case.",
 		[
 			"Latest reasoning summary as one compact status row (recommended)",
@@ -49,24 +60,30 @@ internal sealed partial class FakeAcpAgent {
 	}
 
 	private async Task ChoiceQuestionAsync(string message, string title, string[] labels, CancellationToken ct) {
+		var result = await AskChoiceAsync(message, title, labels, ct).ConfigureAwait(false);
+		Message("question response: " + JsonSerializer.Serialize(result));
+	}
+
+	private Task<JsonElement> AskChoiceAsync(string message, string title, string[] labels, CancellationToken ct) {
 		var choices = new JsonArray();
 		foreach (string label in labels) choices.Add(new JsonObject { ["const"] = label, ["title"] = label });
-		var result = await Connection().RequestAsync("elicitation/create", new JsonObject {
+		var schema = new JsonObject {
+			["type"] = "object",
+			["properties"] = new JsonObject {
+				["question_0"] = new JsonObject { ["type"] = "string", ["title"] = title, ["oneOf"] = choices },
+				["question_0_note"] = new JsonObject {
+					["type"] = "string",
+					["title"] = "Additional answer or note",
+					["_meta"] = Air("customAnswer", true),
+				},
+			},
+		};
+		if (message == title) schema["description"] = QuestionNotice;
+		return Connection().RequestAsync("elicitation/create", new JsonObject {
 			["sessionId"] = _sessionId,
 			["mode"] = "form",
 			["message"] = message,
-			["requestedSchema"] = new JsonObject {
-				["type"] = "object",
-				["properties"] = new JsonObject {
-					["question_0"] = new JsonObject { ["type"] = "string", ["title"] = title, ["oneOf"] = choices },
-					["question_0_note"] = new JsonObject {
-						["type"] = "string",
-						["title"] = "Additional answer or note",
-						["_meta"] = Air("customAnswer", true),
-					},
-				},
-			},
-		}, ct).ConfigureAwait(false);
-		Message("question response: " + JsonSerializer.Serialize(result));
+			["requestedSchema"] = schema,
+		}, ct);
 	}
 }

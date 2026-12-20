@@ -7,6 +7,7 @@ import type {
 import { computeSectionLabels } from "./AgentTranscriptLabels";
 import { cardIndexes, latestResultIndex } from "./AgentTranscriptSnapshot";
 import { leaf, visitKey } from "./AgentWorkflowExtents";
+import { carryWorkflowQuestions, type WorkflowJournal } from "./AgentWorkflowQuestions";
 import {
   finished,
   holdingVisits,
@@ -23,6 +24,7 @@ export interface AgentWorkflowRailView {
   opened: ReadonlySet<string>;
   /** The transcript of the conversation a stage worked in when not the session's own, or null when there is none. */
   conversation: (visit: AgentWorkflowVisitRow) => AgentTranscriptSnapshot | null;
+  journal: WorkflowJournal;
 }
 
 /**
@@ -162,26 +164,39 @@ export function composeRail(
   });
 
   const entries: AgentTranscriptEntry[] = [];
-  const pending: number[] = [];
-  const ownPending = new Set(snapshot.pendingRowIndexes);
+  const pending = new Set<string>();
+  const remainingPending = new Set(snapshot.pendingRowIndexes);
+  const carried: AgentTranscriptEntry[] = [];
+  const undrawn: AgentTranscriptEntry[] = [];
   const frames = new Map<string, AgentRailFrame>();
   const add = (
     entry: AgentTranscriptEntry,
     waiting: boolean,
     frame: AgentRailFrame | undefined,
   ) => {
-    if (waiting) pending.push(entries.length);
+    if (waiting) pending.add(entry.id);
     entries.push(frame === undefined ? entry : decorate(entry, { railFrame: frame }));
   };
 
   const drawStage = (entry: AgentTranscriptEntry, index: number): void => {
     const visit = entry.workflowVisit!;
     const key = keyOf(visit);
-    if (hidden(key)) return;
-    const early = (owned.get(key) ?? []).filter((row) => row < index);
     const conversation = visit.ownConversation && leaf(visit) ? view.conversation(visit) : null;
-    const own = conversation?.entries.some((row) => row.visit === key) ?? false;
+    const stageRow = (row: AgentTranscriptEntry) =>
+      decorate(row, { turnId: stageTurn(key, row.turnId) });
+    const hiddenStage = hidden(key);
     const drawn = state(key, !finished(visit));
+    if (conversation && (hiddenStage || drawn === "folded")) {
+      const waiting = new Set(conversation.pendingRowIndexes);
+      conversation.entries.forEach((row, position) => {
+        if (row.visit !== key) return;
+        if (waiting.has(position)) carried.push(stageRow(row));
+        else if (row.kind === "request" || row.afterAnswer) undrawn.push(stageRow(row));
+      });
+    }
+    if (hiddenStage) return;
+    const early = (owned.get(key) ?? []).filter((row) => row < index);
+    const own = conversation?.entries.some((row) => row.visit === key) ?? false;
     const label = holding.has(key);
     const content = label ? parents.has(key) || owned.has(key) : owned.has(key) || own;
     const frame: AgentRailFrame | undefined =
@@ -197,17 +212,16 @@ export function composeRail(
         ...(content ? {} : { railEmpty: true }),
         ...(content && view.folded.has(key) ? { railFold: key } : {}),
       }),
-      ownPending.has(index),
+      remainingPending.delete(index),
       frame,
     );
     if (drawn === "folded") return;
-    for (const row of early) add(snapshot.entries[row]!, ownPending.has(row), frame);
+    for (const row of early) add(snapshot.entries[row]!, remainingPending.delete(row), frame);
     if (conversation === null) return;
     // A stage working elsewhere brings its conversation's rows in after its own while they show.
     const waiting = new Set(conversation.pendingRowIndexes);
     conversation.entries.forEach((row, position) => {
-      if (row.visit === key)
-        add(decorate(row, { turnId: stageTurn(key, row.turnId) }), waiting.has(position), frame);
+      if (row.visit === key) add(stageRow(row), waiting.has(position), frame);
     });
   };
 
@@ -241,13 +255,21 @@ export function composeRail(
     const key = entry.visit;
     const decision = decisions.get(index);
     if (entry.kind === "stage" && entry.workflowVisit) drawStage(entry, index);
-    else if (key === undefined || !visits.has(key)) add(entry, ownPending.has(index), undefined);
+    else if (key === undefined || !visits.has(key))
+      add(entry, remainingPending.delete(index), undefined);
     else if (decision !== undefined) {
       const frame = drawDecision(decision, index);
-      if (frame !== null) add(entry, ownPending.has(index), frame);
+      if (frame !== null) add(entry, remainingPending.delete(index), frame);
+      else undrawn.push(entry);
     } else if (index >= at.get(key)! && !folded(key) && !hidden(key))
-      add(entry, ownPending.has(index), frames.get(key));
+      add(entry, remainingPending.delete(index), frames.get(key));
+    else if (index >= at.get(key)! && (entry.kind === "request" || entry.afterAnswer))
+      undrawn.push(entry);
   });
+
+  for (const index of remainingPending) carried.push(snapshot.entries[index]!);
+  if (carried.length || undrawn.length)
+    carryWorkflowQuestions(entries, undrawn, carried, pending, rows, view.journal);
 
   const entryIndexes = new Map(entries.map((entry, index) => [entry.id, index]));
   return {
@@ -260,7 +282,7 @@ export function composeRail(
         : (entryIndexes.get(snapshot.agentTurnStartId) ?? null),
     cardIndexes: cardIndexes(entries),
     latestResultIndex: latestResultIndex(entries),
-    pendingRowIndexes: pending,
+    pendingRowIndexes: Array.from(pending, (id) => entryIndexes.get(id)!).sort((a, b) => a - b),
     sectionLabels: computeSectionLabels(entries, snapshot.turnActive),
   };
 }

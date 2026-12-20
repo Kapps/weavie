@@ -81,9 +81,10 @@ public sealed class SessionStatusMachine {
 				AgentPermissionResolved permission => permission.RequiresUserInput
 					? SessionStatus.NeedsInput
 					: SessionStatus.Working,
-				AgentInputResolved input => input.RequiresUserInput
-					? SessionStatus.NeedsInput
-					: SessionStatus.Working,
+				AgentInputRequested or AgentInputResolved { RequiresUserInput: true } => SessionStatus.NeedsInput,
+				// An asynchronous question can outlive the turn that asked it.
+				AgentInputResolved { WorkContinues: true } => SessionStatus.Working,
+				AgentInputResolved input => input.HasBackgroundWork ? SessionStatus.Waiting : SessionStatus.Idle,
 				AgentProcessChanged { Change.State: SupervisorState.Running }
 					when current == SessionStatus.Error => SessionStatus.Starting,
 				AgentProcessChanged process => StatusForSupervisor(process.Change),

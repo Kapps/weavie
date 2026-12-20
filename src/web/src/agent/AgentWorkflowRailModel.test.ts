@@ -151,6 +151,122 @@ function fixture(held = false, progress: "all" | "folded" = "all") {
 }
 
 describe("the pane model's workflow rail", () => {
+  it.each([
+    null,
+    "stage-2",
+  ])("keeps carried questions ahead of the keyboard target in conversation %s", (liveConversation) =>
+    createRoot((dispose) => {
+      const model = createTestAgentPaneModel({} as ClientSession);
+      const ask = (conversation: string | null, id: string): AgentPaneUpdate => ({
+        ...reply(conversation, id),
+        type: "input-requested",
+        itemType: "question",
+        requestId: id,
+        status: "pending",
+      });
+      const older = ask(null, "older");
+      const newer = ask(liveConversation, "newer");
+      model.replace([
+        visit(1, "change", "done", false),
+        kickoff(null, 1),
+        older,
+        ask(null, "second"),
+        {
+          type: "turn-completed",
+          providerId: "acp",
+          threadId: "main",
+          turnId: "1",
+          status: "completed",
+        },
+        visit(2, "review", "running", liveConversation !== null),
+        ...(liveConversation === null
+          ? []
+          : [
+              {
+                type: "side-conversation-started",
+                providerId: "acp",
+                ...stageConversation,
+                category: "workflow",
+              },
+            ]),
+        kickoff(liveConversation, 2),
+        newer,
+      ]);
+      const transcript = model.turns.transcript();
+      const requests = transcript.pendingRowIndexes.map((index) => transcript.entries[index]!);
+      expect(requests.map((entry) => entry.actionMessage?.requestId)).toEqual([
+        "older",
+        "second",
+        "newer",
+      ]);
+      expect(requests.at(-1)!.id).toBe(model.keyboardRequestKey());
+      expect(requests[0]!.railFrame).toBeUndefined();
+      expect(requests.at(-1)!.railFrame?.tone).toBe("live");
+      dispose();
+    }));
+
+  it("keeps a later step's reply and notice in order when the asking step opens", () =>
+    createRoot((dispose) => {
+      const model = createTestAgentPaneModel({} as ClientSession);
+      const ask = {
+        ...reply(null, "question"),
+        type: "input-requested",
+        itemType: "elicitation",
+        requestId: "a",
+        status: "pending",
+      };
+      const completed = {
+        providerId: "acp",
+        type: "turn-completed",
+        threadId: "main",
+        turnId: "1",
+      };
+      const warning = {
+        type: "warning",
+        providerId: "acp",
+        threadId: "main",
+        turnId: "2",
+        summary: "Check settings",
+        ordinal: 9,
+        generation: 1,
+        revision: 1,
+        textOffset: 0,
+        textLength: 0,
+      };
+      model.replace([
+        visit(1, "change", "done", false),
+        kickoff(null, 1),
+        ask,
+        completed,
+        visit(2, "review", "done", false),
+        { ...kickoff(null, 2), turnId: "2" },
+        { ...ask, type: "input-resolved", status: "accepted" },
+        { ...reply(null, "Compact selected"), turnId: "2" },
+        warning,
+        { ...completed, turnId: "2" },
+        visit(3, "publish", "running", false),
+        { ...kickoff(null, 3), turnId: "3" },
+        { ...reply(null, "Publishing"), turnId: "3" },
+      ]);
+      for (const open of [false, true]) {
+        model.setStageOpen("r-1/1", open);
+        const rows = model.turns.transcript().entries;
+        expect(rows.filter((row) => row.kind === "request")).toHaveLength(1);
+        expect(
+          rows
+            .filter((row) => row.afterAnswer)
+            .map((row) => [row.fromStage, row.text ?? row.summary]),
+        ).toEqual([
+          ["review", "Compact selected"],
+          ["review", "Check settings"],
+        ]);
+        expect(rows.findIndex((row) => row.summary === "Check settings")).toBeLessThan(
+          rows.findIndex((row) => row.label === "publish"),
+        );
+      }
+      dispose();
+    }));
+
   it("draws a stage's own conversation after its row instead of as a card, and folds a finished stage", () =>
     createRoot((dispose) => {
       const { drawn } = fixture();

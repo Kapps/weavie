@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { CommandIds } from "../src/commands/types";
 import {
   DESKTOP_BUILD,
+  desktopTest as desktopFixture,
   desktopUpdateCommands,
   readyDesktopUpdate,
 } from "./harness/desktop-updates";
@@ -138,3 +139,92 @@ test("desktop and runner update commands keep their owners with a remote tab sel
     await home.close();
   }
 });
+
+desktopFixture(
+  "a reconnected worker releases the Stable hold and cancelling restart leaves both offers ready",
+  async ({ page, desktop }) => {
+    const atlas = await MockHost.start({
+      distDir,
+      buildNumber: "1.2.3.104",
+      sessions: [mockSession("atlas", "atlas", "acp")],
+    });
+    const home = desktop.host;
+    const observations: unknown[] = [];
+    home.onHost("event", "desktopUpdates", "observeWorker", (message) => {
+      observations.push(message.payload);
+    });
+    try {
+      await desktop.start({
+        ...readyDesktopUpdate,
+        phase: "Waiting",
+        workerCeiling: 104,
+        eligibleBuild: null,
+        readyToInstall: null,
+        detail: "Waiting for an update at or below server build 104.",
+      });
+      home.publishHost("remoteAgents", "changed", {
+        agents: [{ name: "Atlas", url: atlas.url, token: "fixture" }],
+      });
+      await expect
+        .poll(() => observations)
+        .toContainEqual(
+          expect.objectContaining({
+            state: "catalog",
+            catalog: expect.objectContaining({ buildNumber: "1.2.3.104", hasLoadedSessions: true }),
+          }),
+        );
+      await page.locator(".session-chip.remote").click();
+      await desktop.open();
+      await expect(desktop.panel.getByRole("status")).toContainText("server build 104");
+      await expect(desktop.panel.getByRole("button", { name: "Restart to Update" })).toHaveCount(0);
+
+      atlas.restartWorker("1.2.3.106");
+      await expect
+        .poll(() => observations)
+        .toContainEqual(
+          expect.objectContaining({
+            state: "catalog",
+            catalog: expect.objectContaining({ buildNumber: "1.2.3.106", hasLoadedSessions: true }),
+          }),
+        );
+      expect(observations).toContainEqual(expect.objectContaining({ state: "dropped" }));
+      desktop.change({
+        phase: "Available",
+        workerCeiling: 106,
+        eligibleBuild: 106,
+        downloadingBuild: 106,
+        detail: null,
+      });
+      await expect(desktop.panel.getByRole("status")).toContainText("Downloading");
+      desktop.change({ downloadingBuild: null, readyToInstall: readyDesktopUpdate.readyToInstall });
+      atlas.publishHost("updates", "pending", { holds: [], manual: true });
+      const runner = page.getByRole("button", { name: "Atlas update ready", exact: true });
+      await expect(runner).toBeVisible();
+      await expect(desktop.panel.getByRole("status")).toContainText("Build 104 → 106");
+
+      home.onHost("request", "desktopUpdates", "reviewRestart", (request) =>
+        home.respond(request, {
+          id: "a1ef8a77-de60-4221-ba42-72edbe7244b7",
+          risks: [{ workspace: "Local", session: "shell", reason: "Open terminal" }],
+        }),
+      );
+      await desktop.panel.getByRole("button", { name: "Restart to Update" }).click();
+      const review = page.getByRole("dialog", { name: "Restart to Update" });
+      await expect(review.getByText("Open terminal")).toBeVisible();
+      await review.getByRole("button", { name: "Cancel" }).click();
+      await expect(review).toBeHidden();
+      await expect(desktop.trigger).toHaveAccessibleName("Desktop update ready");
+      await expect(runner).toBeVisible();
+      expect(
+        home.received.filter(
+          ({ feature, name }) =>
+            feature === "desktopUpdates" &&
+            ["check", "download", "requestRestart", "nextQuit"].includes(name),
+        ),
+      ).toEqual([]);
+      expect(atlas.received.filter(({ feature }) => feature === "desktopUpdates")).toEqual([]);
+    } finally {
+      await atlas.close();
+    }
+  },
+);

@@ -227,6 +227,54 @@ Use **B, separate controls**.
 | Native installation | In disposable installs on **each** shipped target, run packaged old and new apps through explicit restart and quit-only installation. Exercise failure before and during replacement, denied elevation, unrelated files, backup retention and successful cleanup. Verify the helper lifetime and original-user relaunch. Use real Mac signing evidence for the final Mac release check. |
 | Regression | Verify ordinary startup, protected local work in a second window, remote work continuing, blocked and cancelled quits, two processes, first launch to Welcome, normal runner restart and the desktop shortcut after update. Record target, build and observed outcome. A simulated filesystem alone cannot demonstrate native replacement. |
 
+### Packaged update matrix
+
+Run each quit path from a fresh extraction of the older build and a fresh user profile. Keep the original
+shortcut, an unrelated sibling file and the desktop entry point in place throughout.
+
+| Journey | Pass criteria |
+| --- | --- |
+| Off, cancel, then restart | Check finds the target while the archive cache stays empty. Download separately. Cancel the restart review and confirm the same process, usable window and original build remain. Confirm a new restart review. The original process exits cleanly and the same entry point opens the target once as the original user. Off persists. |
+| Ask and ordinary quit | Wait for the ready update and confirm **Install on Next Quit**. Quit normally. The target and complete old backup exist while the app stays closed. Open the original shortcut. The usable target reports its build once, removes the owned backup and leaves the shortcut and neighbor intact. |
+| Failure and isolation | Keep the exact old tree after a blocked or restored swap. Preserve the old backup after failed startup. Advance a loaded Stable worker and see the desktop hold lift. Keep runner status, commands and remote work with their own backend. |
+
+The Windows and Linux development runs use portable builds with a local test release source in the
+baseline only. Build the target from the unmodified source using the platform's release publish and
+[packaging script](../../../.github/scripts/package_desktop.py). In a separate, disposable baseline
+checkout, copy [the fixture source](../../../tests/native/DesktopPairReleaseSource.cs) into
+`src/Weavie.Hosting/Desktop`, substitute its constructor for the release source in
+`HostServices.CreateProcessSettings`, then publish and package the older stamped build. Keep this
+checkout and its baseline archive out of release jobs.
+
+On Windows, use [the pair builder](../../../tests/native/build-windows-desktop-pair.ps1) with a fresh
+`-OutputDirectory` after building the web assets at the committed source revision. It builds both
+archives in a separate source copy and runs [the native pair test](../../../tests/native/windows-desktop-pair.ps1).
+To rerun the driver with existing fixtures, pass the two ZIPs as `-BaselineZip` and `-TargetZip`. Run it in
+an interactive Windows PowerShell session with WebView2. On Linux,
+extract the baseline twice. For each profile, put the target tarball in `desktop-pair/` under the
+isolated Weavie root and write `offer.txt` alongside it with six lines in order. Use the archive
+filename, public version, build number, source commit, size in bytes and lowercase SHA-256. Drive the
+two journeys through the app. Switch the isolated Ask profile to Off after the clean quit and before
+opening the target to keep the unmodified target offline.
+
+| Target | Development evidence |
+| --- | --- |
+| Linux x64 | Native AOT build 104 → 106 passed both quit paths, Off check and download, cancellation with the same live workspace, original-entry launch and owned backup cleanup. A separate no-display launch retained the old executable and its pending receipt. |
+| Windows x64 | Task 22 proved the helper's lifetime, locked-file recovery and the original shortcut. Task 25 proved refusal before staging in a protected location. The pair driver runs both paths through the portable app's actual controls. |
+| macOS arm64 | [Native task 24](https://github.com/Kapps/weavie/actions/runs/50568454264/job/156034629094) passed AppKit disposal, final signed archive validation, wrong identity and tamper rejection, and refusal on a read-only image. The signed package pair remains a separate release check. |
+
+### Pending signed-release checks
+
+When two updater-capable artifacts exist, repeat the two journeys with the exact published archives
+and the actual verified feed. Record the source and target build stamps, manifest digests and
+outcome. For macOS, use a disposable user on real macOS and both final Developer ID signed,
+notarized and stapled archives from the same team. Preserve each signed bundle during extraction
+and launch it through Finder. Check successful bundle replacement in place, original-user relaunch
+and retention of the previous bundle through an early startup failure. A retained, authenticated
+Latest archive can serve as the older build when the first Stable release has no updater-capable
+predecessor. Select Stable explicitly on that baseline. The legacy signed archive used in task 24
+predates the updater release stamp.
+
 ## 9. Restoration risk record
 
 Keep this table current during development. Add newly observed startup and shutdown risks with

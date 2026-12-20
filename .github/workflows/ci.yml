@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      windows_desktop_pair:
+        description: Run the Windows packaged update pair
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       ref:
@@ -35,18 +40,21 @@ jobs:
       - id: matrix
         env:
           FULL: ${{ inputs.full || false }}
+          WINDOWS_DESKTOP_PAIR: ${{ inputs.windows_desktop_pair || false }}
         run: |
           python3 - <<'PYTHON'
           import json, os
           from pathlib import Path
           platforms = json.loads(Path('.github/platforms.json').read_text())
           matrix = {'platform': [p for p in platforms if os.environ['FULL'] == 'true' or p['name'] == 'linux']}
+          native = [p for p in platforms if os.environ['WINDOWS_DESKTOP_PAIR'] != 'true' or p['name'] == 'windows']
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write(f'matrix={json.dumps(matrix)}\n')
-              output.write(f'native_matrix={json.dumps({"platform": platforms})}\n')
+              output.write(f'native_matrix={json.dumps({"platform": native})}\n')
           PYTHON
 
   web_checks:
+    if: ${{ !inputs.windows_desktop_pair }}
     name: web checks
     runs-on: ubuntu-latest
     env:
@@ -98,6 +106,7 @@ jobs:
         run: pnpm run test
 
   dotnet_tests:
+    if: ${{ !inputs.windows_desktop_pair }}
     name: .NET tests
     runs-on: ubuntu-latest
     steps:
@@ -192,12 +201,14 @@ jobs:
         working-directory: src/web
 
       - name: Restore
+        if: ${{ !inputs.windows_desktop_pair }}
         run: dotnet restore ${{ matrix.platform.restore }}
 
       # The release publish, so the desktop tests below run what each platform ships. A pull request skips
       # macOS's Native AOT compile, the slowest step; Linux still runs the AOT compiler over the shared code,
       # and main, which `latest` ships from, keeps it everywhere.
       - name: Build
+        if: ${{ !inputs.windows_desktop_pair }}
         shell: bash
         run: |
           dotnet publish ${{ matrix.platform.project }} -c Release -r ${{ matrix.platform.rid }} ${{ matrix.platform.extra }} ${{ github.event_name == 'pull_request' && matrix.platform.name == 'macos' && '-p:PublishAot=false' || '' }}
@@ -205,6 +216,7 @@ jobs:
           dotnet build tools/Weavie.FakeAcp
 
       - name: Test desktop bridge in the production application
+        if: ${{ !inputs.windows_desktop_pair }}
         working-directory: src/web
         shell: bash
         run: |
@@ -213,7 +225,7 @@ jobs:
           "${prefix[@]}" pnpm exec playwright test -c e2e/desktop/desktop.config.ts
 
       - name: Test Windows desktop update and job lifetime
-        if: matrix.platform.name == 'windows'
+        if: matrix.platform.name == 'windows' && !inputs.windows_desktop_pair
         shell: pwsh
         run: |
           dotnet build tests/Weavie.DesktopHandoffProbe
@@ -222,8 +234,13 @@ jobs:
             -ProbeDirectory tests/Weavie.DesktopHandoffProbe/bin/Debug/net10.0 `
             -Updater src/Weavie.Win/bin/Release/net10.0-windows/win-x64/publish/weavie-desktop-updater.exe
 
+      - name: Test the Windows packaged update pair
+        if: inputs.windows_desktop_pair
+        shell: powershell
+        run: ./tests/native/build-windows-desktop-pair.ps1 -OutputDirectory "$PWD/temp/windows-desktop-pair"
+
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && !inputs.windows_desktop_pair
         with:
           name: desktop-bridge-${{ matrix.platform.name }}
           path: src/web/test-results
@@ -260,6 +277,7 @@ jobs:
         run: python3 tests/native/macos-process-tree.py tests/Weavie.Mac.Tests/bin/Debug/net10.0-macos/osx-arm64/Weavie.Mac.Tests.app --control
 
   e2e:
+    if: ${{ !inputs.windows_desktop_pair }}
     needs: platforms
     name: e2e (${{ matrix.platform.name }})
     strategy:
@@ -277,7 +295,7 @@ jobs:
   # Branch protection needs one stable check name while the implementation jobs fan out behind it.
   ci:
     name: ci
-    if: ${{ always() }}
+    if: ${{ always() && !inputs.windows_desktop_pair }}
     needs: [web_checks, dotnet_tests, native_build, e2e]
     runs-on: ubuntu-latest
     steps:

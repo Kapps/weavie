@@ -173,6 +173,7 @@ export const MOCK_AGENT_DEFAULTS: AgentDefaults = {
 export interface MockHostOptions {
   distDir: string;
   buildNumber?: string;
+  desktopUpdates?: boolean;
   files?: Record<string, string>;
   sessions?: MockSession[];
   commandCatalog?: { commands: unknown[]; keybindings: unknown[] };
@@ -194,7 +195,9 @@ export class MockHost {
   private readonly media = new Map<string, Buffer>();
   private readonly distDir: string;
   private readonly commandCatalog: { commands: unknown[]; keybindings: unknown[] };
-  private readonly buildNumber: string;
+  private buildNumber: string;
+  private incarnation = 0;
+  private desktopUpdates = false;
   private readonly http: Server;
   private readonly wss: WebSocketServer;
   private readonly waiters: MessageWaiter[] = [];
@@ -249,6 +252,7 @@ export class MockHost {
       options.commandCatalog ?? { commands: [], keybindings: [] },
       options.buildNumber ?? "test",
     );
+    host.desktopUpdates = options.desktopUpdates ?? false;
     await new Promise<void>((resolve) => host.http.listen(0, "127.0.0.1", resolve));
     const address = host.http.address();
     if (address === null || typeof address === "string") {
@@ -546,6 +550,12 @@ export class MockHost {
 
   disconnectBridge(): void {
     this.socket?.terminate();
+  }
+
+  restartWorker(buildNumber: string): void {
+    this.buildNumber = buildNumber;
+    this.incarnation++;
+    this.disconnectBridge();
   }
 
   /** Leaves the page's connection open but reads and answers nothing more on it, as a dead network path does. */
@@ -889,12 +899,13 @@ export class MockHost {
   private hello() {
     return {
       device: { id: "mock-device", name: "mock-host" },
-      hostIncarnation: "mock-host",
+      hostIncarnation: `mock-host-${this.incarnation}`,
       buildNumber: this.buildNumber,
       sessions: this.sessions,
       layout: DEFAULT_LAYOUT,
       home: {
         remoteAgents: [],
+        desktopUpdates: this.desktopUpdates,
         rail: {
           lastLocation: "local",
           selected: null,

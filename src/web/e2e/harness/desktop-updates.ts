@@ -98,6 +98,7 @@ class DesktopFixture {
     const host = await MockHost.start({
       distDir: desktopDistDir,
       buildNumber: DESKTOP_BUILD,
+      desktopUpdates: true,
       sessions: [mockSession("local", "workspace", "acp")],
       commandCatalog: {
         commands: [

@@ -56,7 +56,7 @@ export function createAgentPaneScroll(
   const [mode, writeMode] = createSignal<ReadingMode>(saved?.mode ?? "following");
   const following = () => mode() === "following";
   const [seen, setSeen] = createSignal(saved?.seen ?? model.latestOutput());
-  // The transcript a touch gesture is reading, held still until the gesture ends.
+  // The transcript a touch gesture or a hidden pane is reading, held still until the gesture ends or the pane shows.
   const [held, setHeld] = createSignal<AgentTranscriptSnapshot | null>(
     saved !== undefined && saved.mode !== "following" ? saved.shown : null,
   );
@@ -137,7 +137,7 @@ export function createAgentPaneScroll(
   };
 
   const syncHold = (): void => {
-    const holding = gesture.touching() && !following();
+    const holding = (gesture.touching() || !laidOut) && !following();
     if (holding && held() === null) setHeld(untrack(() => holdTranscript(shown())));
     else if (!holding && held() !== null) setHeld(null);
   };
@@ -502,18 +502,17 @@ export function createAgentPaneScroll(
     onResize(height: number): void {
       if (height === 0) {
         laidOut = false;
+        syncHold();
         return;
       }
       const returning = !laidOut;
       laidOut = true;
-      // What arrived while hidden moved the rows below the reader; their row stays where they left it.
-      if (returning && mode() === "reading") keepAnchor();
       const resized = height !== viewport;
       const shrunk = height < viewport;
       viewport = height;
       measureLineHeight();
       if (resized && mode() === "reading" && !anchor.placed()) pickAnchor();
-      // A remount shows the transcript as the reader left it, then applies what arrived once the viewport is known.
+      // A remounted or hidden pane shows the transcript as the reader left it, then applies what arrived once shown.
       syncHold();
       settle(shrunk);
       // A write made while the scroller had no layout never reached it.

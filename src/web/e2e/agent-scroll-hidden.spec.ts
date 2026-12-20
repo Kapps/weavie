@@ -30,22 +30,30 @@ async function openPane(openPanes: OpenPanes, turns: number, names: string[]): P
       keys: [],
     });
   pane.host.publishHost("commands", "catalog", {
-    commands: [command(CommandIds.focusPaneByIndex)],
-    keybindings: [1, 2].map((index) => ({
-      key: `ctrl+${index}`,
-      command: CommandIds.focusPaneByIndex,
-      args: { index },
-    })),
+    commands: [command(CommandIds.focusPaneByIndex), command(CommandIds.toggleFullscreenPane)],
+    keybindings: [
+      ...[1, 2].map((index) => ({
+        key: `ctrl+${index}`,
+        command: CommandIds.focusPaneByIndex,
+        args: { index },
+      })),
+      { key: "ctrl+shift+x", command: CommandIds.toggleFullscreenPane },
+    ],
   });
   await expect(pane.page.getByText(`Answer ${turns - 1}`, { exact: true })).toBeVisible();
   return pane;
 }
 
+const height = (pane: AgentPane): Promise<number> =>
+  pane.body.evaluate((element) => element.clientHeight);
+
 // Reads 2,500px up in a fullscreen agent pane, then shows the second pane in its place.
-async function readThenLeave(pane: AgentPane): Promise<{ id: string; top: number }> {
+async function readThenLeave(
+  pane: AgentPane,
+): Promise<{ id: string; top: number; height: number }> {
   await pane.page.locator(".agent-surface .pane-fullscreen").click();
   await wheelUp(pane, 2500, 2400);
-  const anchor = await pane.body.evaluate(readAnchor);
+  const anchor = { ...(await pane.body.evaluate(readAnchor)), height: await height(pane) };
   await pane.page.keyboard.press("Control+2");
   await expect(pane.body).toBeHidden();
   return anchor;
@@ -57,11 +65,16 @@ async function comeBack(pane: AgentPane): Promise<void> {
   await pane.body.evaluate(untilStill);
 }
 
-test("output that streams while the pane is hidden keeps the reader's row", async ({
-  openPanes,
-}) => {
-  const pane = await openPane(openPanes, 30, ["hidden-stream"]);
-  const anchor = await readThenLeave(pane);
+async function showSession(pane: AgentPane, name: string): Promise<void> {
+  await pane.page.locator(`.session-chip[title^="${name} —"]`).click();
+  await expect(pane.page.locator(".session-chip.active")).toHaveAttribute(
+    "title",
+    new RegExp(`^${name} —`),
+  );
+}
+
+// One turn into the first session, its reply streamed as many small deltas.
+async function streamTurn(pane: AgentPane): Promise<void> {
   const live = { providerId: "acp", turnId: "live" };
   pane.host.publishAgentPane(pane.session.address, {
     ...live,
@@ -79,30 +92,66 @@ test("output that streams while the pane is hidden keeps the reader's row", asyn
     type: "turn-completed",
     status: "completed",
   });
+}
+
+test("output that streams while the pane is hidden keeps the reader's row", async ({
+  openPanes,
+}) => {
+  const pane = await openPane(openPanes, 30, ["hidden-stream"]);
+  const anchor = await readThenLeave(pane);
+  await streamTurn(pane);
   await comeBack(pane);
   expect(Math.abs(await pane.body.evaluate(anchorMovement, anchor))).toBeLessThanOrEqual(1);
 });
 
-test("a pane remounted while hidden shows the reader's row and wheels from it", async ({
+test("a pane shown taller after output keeps the reader's bottom edge", async ({ openPanes }) => {
+  const pane = await openPane(openPanes, 30, ["hidden-resize"]);
+  const anchor = await readThenLeave(pane);
+  await streamTurn(pane);
+  const { width, height: pageHeight } = pane.page.viewportSize()!;
+  await pane.page.setViewportSize({ width, height: pageHeight + 200 });
+  await comeBack(pane);
+  const grown = (await height(pane)) - anchor.height;
+  expect(grown).toBeGreaterThan(0);
+  const moved = await pane.body.evaluate(anchorMovement, anchor);
+  expect(Math.abs(moved - grown)).toBeLessThanOrEqual(1);
+});
+
+test("output that arrives while another session is shown keeps the reader's row", async ({
   openPanes,
 }) => {
-  const pane = await openPane(openPanes, 30, ["remounted", "other"]);
-  const anchor = await readThenLeave(pane);
-  await pane.page.locator('.session-chip[title^="other —"]').click();
-  await expect(pane.page.locator(".session-chip.active")).toHaveAttribute("title", /^other —/);
-  await pane.page.locator('.session-chip[title^="remounted —"]').click();
-  await comeBack(pane);
-  expect(Math.abs(await pane.body.evaluate(anchorMovement, anchor))).toBeLessThanOrEqual(1);
-  const before = await pane.body.evaluate((element) => -element.scrollTop);
-  await pane.body.hover();
-  await pane.page.mouse.wheel(0, -120);
-  await expect
-    .poll(() => pane.body.evaluate((element) => -element.scrollTop))
-    .toBeGreaterThan(before);
+  const pane = await openPane(openPanes, 30, ["away", "other"]);
+  await wheelUp(pane, 2500, 2400);
+  const anchor = await pane.body.evaluate(readAnchor);
+  await showSession(pane, "other");
+  await streamTurn(pane);
+  await showSession(pane, "away");
   await pane.body.evaluate(untilStill);
-  const after = await pane.body.evaluate((element) => -element.scrollTop);
-  expect(after - before).toBeCloseTo(120, 0);
+  expect(Math.abs(await pane.body.evaluate(anchorMovement, anchor))).toBeLessThanOrEqual(1);
 });
+
+for (const output of [false, true]) {
+  test(`a pane remounted while hidden${output ? " after output" : ""} shows the reader's row and wheels from it`, async ({
+    openPanes,
+  }) => {
+    const pane = await openPane(openPanes, 30, ["remounted", "other"]);
+    const anchor = await readThenLeave(pane);
+    if (output) await streamTurn(pane);
+    await showSession(pane, "other");
+    await showSession(pane, "remounted");
+    await comeBack(pane);
+    expect(Math.abs(await pane.body.evaluate(anchorMovement, anchor))).toBeLessThanOrEqual(1);
+    const before = await pane.body.evaluate((element) => -element.scrollTop);
+    await pane.body.hover();
+    await pane.page.mouse.wheel(0, -120);
+    await expect
+      .poll(() => pane.body.evaluate((element) => -element.scrollTop))
+      .toBeGreaterThan(before);
+    await pane.body.evaluate(untilStill);
+    const after = await pane.body.evaluate((element) => -element.scrollTop);
+    expect(after - before).toBeCloseTo(120, 0);
+  });
+}
 
 test("returning to the pane focuses its composer over an open reply box", async ({ openPanes }) => {
   const pane = await openPane(openPanes, 1, ["return-focus"]);

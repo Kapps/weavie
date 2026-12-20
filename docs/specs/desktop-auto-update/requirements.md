@@ -250,7 +250,8 @@ On Windows, use [the pair builder](../../../tests/native/build-windows-desktop-p
 `-OutputDirectory` after building the web assets at the committed source revision. It builds both
 archives in a separate source copy and runs [the native pair test](../../../tests/native/windows-desktop-pair.ps1).
 To rerun the driver with existing fixtures, pass the two ZIPs as `-BaselineZip` and `-TargetZip`. Run it in
-an interactive Windows PowerShell session with WebView2. On Linux,
+an interactive Windows PowerShell session with WebView2, or dispatch ordinary CI with
+`windows_desktop_pair` enabled. On Linux,
 extract the baseline twice. For each profile, put the target tarball in `desktop-pair/` under the
 isolated Weavie root and write `offer.txt` alongside it with six lines in order. Use the archive
 filename, public version, build number, source commit, size in bytes and lowercase SHA-256. Drive the
@@ -260,7 +261,7 @@ opening the target to keep the unmodified target offline.
 | Target | Development evidence |
 | --- | --- |
 | Linux x64 | Native AOT build 104 → 106 passed both quit paths, Off check and download, cancellation with the same live workspace, original-entry launch and owned backup cleanup. A separate no-display launch retained the old executable and its pending receipt. |
-| Windows x64 | Task 22 proved the helper's lifetime, locked-file recovery and the original shortcut. Task 25 proved refusal before staging in a protected location. The pair driver runs both paths through the portable app's actual controls. |
+| Windows x64 | [Ordinary Windows CI](https://github.com/Kapps/weavie/actions/runs/50595034912/job/156117143835) passed portable build 104 → 106 through the actual app controls. Off check and download, cancellation, original-user restart, ordinary quit without reopening, the unchanged shortcut and owned backup cleanup passed. Tasks 22 and 25 also proved helper lifetime, locked-file recovery and protected-root refusal. |
 | macOS arm64 | [Native task 24](https://github.com/Kapps/weavie/actions/runs/50568454264/job/156034629094) passed AppKit disposal, final signed archive validation, wrong identity and tamper rejection, and refusal on a read-only image. The signed package pair remains a separate release check. |
 
 ### Pending signed-release checks

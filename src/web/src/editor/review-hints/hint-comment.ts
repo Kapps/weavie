@@ -8,7 +8,7 @@ import { createSelectionActions } from "../../agent/selection-actions";
 import type { ClientSession } from "../../bridge";
 import { sessionInfo } from "../../chrome/session-store";
 import { notify } from "../../notify/notify";
-import { sendEditorSelection } from "../editor-selection-actions";
+import { editorSelectionSender } from "../editor-selection-actions";
 import { monaco } from "../monaco-setup";
 import type { PlacedHint } from "./hint-anchor";
 import { hintText, type OpenHint, openedHint, openHint } from "./review-hints-store";
@@ -94,7 +94,8 @@ function hintComment(
     }
     const line = liveLine();
     const range = new monaco.Range(line, 1, line, model.getLineMaxColumn(line));
-    finish(!sendEditorSelection(connection, range, selection, comment, "item"));
+    const send = editorSelectionSender(connection, range, "item");
+    finish(!send(selection, comment));
   };
   const actions = createSelectionActions(
     { session, unavailable, attachSelection, sendSelection },

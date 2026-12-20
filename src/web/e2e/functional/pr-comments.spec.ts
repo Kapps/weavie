@@ -1,7 +1,10 @@
+import { appendFile, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
-import { clickIntoEditor, runCommand } from "../harness/actions";
+import { clickIntoEditor, pressLineEnd, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { prCard as card, openCommentedFile } from "../harness/pull-request";
+import { jumpToReviewFile, openPullRequest } from "../harness/review";
 
 // Inline PR review threads: cards in a layer beside Monaco (not view-zone DOM), sized to the visible code,
 // with keyboard reply / new comment / edit round-tripping through the stubbed comment store.
@@ -206,4 +209,207 @@ test("the gutter + opens a hovered line's comment box, never for a deleted row, 
   await goToLine(page, 5);
   await page.keyboard.press("ControlOrMeta+Alt+KeyC");
   await expect(input).toBeFocused();
+});
+
+test.describe("PR line questions", () => {
+  test.use({
+    workspaceSeed: {
+      async run(workspace, { env }) {
+        env.WEAVIE_AGENT_DEFAULTPROVIDER = "fake-acp";
+        // The fake's session counter must not insert a file above the hovered PR line.
+        await appendFile(join(workspace, ".git", "info", "exclude"), "\n/fake-session-sequence\n");
+      },
+    },
+  });
+
+  test("a code click asks about the whole line and the gutter still comments directly", async ({
+    page,
+    weavie,
+  }) => {
+    await openCommentedFile(page);
+    await page
+      .locator(".view-line", { hasText: "export function greet" })
+      .click({ position: { x: 6, y: 6 } });
+    await runCommand(page, "Ask Agent About Line");
+    const cursorQuestion = page
+      .getByRole("dialog", { name: "Ask agent about line 1" })
+      .getByRole("textbox");
+    await expect(cursorQuestion).toBeFocused();
+    await cursorQuestion.press("Escape");
+    const line = 'const message = greet("pull request");';
+    const code = page.locator(".monaco-editor .view-line", { hasText: line });
+    const ask = page.getByRole("button", { name: "Ask agent about line 5" });
+    const clickLine = () => code.click({ position: { x: 81, y: 9 } });
+    await clickLine();
+    await expect(ask).toBeVisible();
+    await writeFile(
+      join(weavie.home, ".weavie", "keybindings.json"),
+      JSON.stringify([{ key: "f9", command: "weavie.agent.askAboutLine" }]),
+    );
+    await expect(ask).toHaveAttribute("title", "Ask agent about line 5 (F9)");
+    expect(await page.evaluate(() => window.__WEAVIE_EDITOR__?.getSelection()?.isEmpty())).toBe(
+      true,
+    );
+    await ask.click();
+    const dialog = page.getByRole("dialog", { name: "Ask agent about line 5" });
+    const field = dialog.getByRole("textbox", { name: "Question for the agent" });
+    const editorFocused = () => page.evaluate(() => window.__WEAVIE_EDITOR__?.hasTextFocus());
+    await expect(dialog.getByText("Ask agent about line 5")).toBeVisible();
+    await expect(field).toHaveAttribute("placeholder", "Question for the agent");
+    await field.press("Escape");
+    await expect.poll(editorFocused).toBe(true);
+    await clickLine();
+    await ask.click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect.poll(editorFocused).toBe(true);
+    await clickLine();
+    await ask.click();
+    const question = "Where does this greeting go?";
+    await field.fill(question);
+    await dialog.getByRole("button", { name: "Send", exact: true }).click();
+    await expect.poll(editorFocused).toBe(true);
+    const answer = page.locator("[data-inline-reply] .agent-markdown");
+    await expect(answer).toContainText(question);
+    const log = await readFile(
+      join(weavie.home, ".weavie", "fake-acp-state", "wire-prompts.jsonl"),
+      "utf8",
+    );
+    const { parameters } = JSON.parse(log.trimEnd().split("\n").at(-1)!);
+    expect(parameters.prompt).toContainEqual(
+      expect.objectContaining({
+        type: "text",
+        text: expect.stringContaining(`hello.ts:5:1-5:${line.length + 1}\n${line}`),
+      }),
+    );
+    await expect(card(page, question)).toHaveCount(0);
+
+    await code.hover();
+    await page.locator(".weavie-pr-comment-add").click();
+    await expect(page.getByRole("toolbar", { name: "Selection actions" })).toHaveCount(0);
+    await expect(page.getByPlaceholder("Comment on PR #101, line 5…")).toBeFocused();
+    await page.keyboard.press("Escape");
+  });
+
+  test("only a plain click on live, nonblank code opens line actions", async ({ page }) => {
+    await openCommentedFile(page);
+    const toolbar = page.getByRole("toolbar", { name: "Selection actions" });
+    const code = page.locator(".view-line", { hasText: 'greet("pull request")' });
+    const click = { position: { x: 86, y: 8 } };
+    await code.click(click);
+    await expect(toolbar).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await expect(toolbar).toHaveCount(0);
+    await page.keyboard.press("ArrowUp");
+    await expect(toolbar).toHaveCount(0);
+
+    const blank = page.locator(".line-numbers", { hasText: /^4$/ });
+    const box = (await blank.boundingBox())!;
+    const x = (await code.boundingBox())!.x + 16;
+    const clickBlank = () => page.mouse.click(x, box.y + box.height / 2);
+    await clickBlank();
+    await expect(toolbar).toHaveCount(0);
+    await runCommand(page, "Ask Agent About Line");
+    await expect(page.getByText("Move to a nonblank line to ask the agent.")).toBeVisible();
+    await expect(toolbar).toHaveCount(0);
+    await clickBlank();
+    await page.keyboard.type("   ");
+    await clickBlank();
+    await expect(toolbar).toHaveCount(0);
+    const removed = (await page.locator(".weavie-inline-removed").last().boundingBox())!;
+    await page.mouse.click(x, removed.y + removed.height / 2);
+    await expect(toolbar).toHaveCount(0);
+    await code.click({ ...click, button: "right" });
+    await expect(toolbar).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await code.dblclick(click);
+    await expect(toolbar.getByRole("button", { name: "Comment on Selection" })).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await code.click(click);
+    await expect(toolbar.getByRole("button", { name: "Ask agent about line 5" })).toBeVisible();
+    await page.keyboard.type("X");
+    await expect(code).toContainText("X");
+    await expect(toolbar).toHaveCount(0);
+    await runCommand(page, "Close Diff");
+    await expect(page.locator(".weavie-inline-toolbar")).toHaveCount(0);
+    await code.click(click);
+    await expect(toolbar).toHaveCount(0);
+  });
+
+  test("a parked review of another file leaves clicks in a plain PR file alone", async ({
+    page,
+  }) => {
+    await openCommentedFile(page);
+    await runCommand(page, "Close Diff");
+    await expect(page.locator(".weavie-inline-toolbar")).toHaveCount(0);
+    const file = await page.locator(".editor").getAttribute("data-active-file");
+    await appendFile(join(dirname(file!), "notes.txt"), "A local change\n");
+    await runCommand(page, "Diff Against HEAD");
+    await expect(page.locator(".unified-review-tree-row", { hasText: "notes.txt" })).toBeVisible();
+    await page.locator(".editor-tab", { hasText: "hello.ts" }).click();
+    await expect(page.locator(".weavie-inline-stack-name")).toHaveText("Review changes");
+    await expect(page.locator(".weavie-inline-stack-sub")).toContainText("vs HEAD");
+    await expect(card(page, "Why change this greeting?")).toBeVisible();
+    await expect(page.locator(".weavie-inline-added")).toHaveCount(0);
+    await page.locator(".view-line", { hasText: 'greet("pull request")' }).click();
+    await expect(page.getByRole("toolbar", { name: "Selection actions" })).toHaveCount(0);
+  });
+
+  test("a review line number opens the file and a code click can attach the line", async ({
+    page,
+  }) => {
+    await openPullRequest(page);
+    await jumpToReviewFile(page, "hello.ts");
+    const section = page.locator(".unified-review-file", {
+      has: page.locator(".unified-review-file-name", { hasText: "hello.ts" }),
+    });
+    await section.locator(".line-numbers", { hasText: /^5$/ }).click();
+    await expect(page.locator(".unified-review")).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate(() => window.__WEAVIE_EDITOR__?.getPosition()?.lineNumber))
+      .toBe(5);
+    await expect(page.getByRole("toolbar", { name: "Selection actions" })).toHaveCount(0);
+    const line = 'const message = greet("pull request");';
+    await page.locator(".view-line", { hasText: line }).click({ position: { x: 66, y: 8 } });
+    await page.getByRole("button", { name: "Attach line 5 to prompt" }).click();
+    await expect(page.locator("[data-agent-composer] .agent-attachment-selection")).toContainText(
+      `hello.ts:5:1-5:${line.length + 1}`,
+    );
+  });
+
+  test("a unified review question can quote a local edit that GitHub cannot anchor", async ({
+    page,
+  }) => {
+    await openPullRequest(page);
+    await jumpToReviewFile(page, "feature.ts");
+    const section = page.locator(".unified-review-file", {
+      has: page.locator(".unified-review-file-name", { hasText: "feature.ts" }),
+    });
+    const line = section.locator(".view-line", { hasText: "export const feature" });
+    const code = { position: { x: 10, y: 8 } };
+    await line.click(code);
+    await pressLineEnd(page);
+    // Hold back the thread's extra row so it always grows after the toolbar opens.
+    const hold = await page.addStyleTag({
+      content: ".weavie-pr-context { display: none !important }",
+    });
+    await page.keyboard.type(" // local");
+    await expect(line).toContainText("// local");
+    await line.click(code);
+    const ask = page.getByRole("button", { name: "Ask agent about line 1" });
+    await expect(ask).toBeVisible();
+    const height = () => section.locator(".monaco-editor").evaluate((node) => node.clientHeight);
+    const before = await height();
+    await hold.evaluate((style) => style.remove());
+    await expect.poll(height).toBeGreaterThan(before);
+    await expect(section.locator(".weavie-pr-comment-add")).toHaveCount(0);
+    await expect(ask).toBeVisible();
+    await ask.click();
+    const dialog = page.getByRole("dialog", { name: "Ask agent about line 1" });
+    await dialog.getByRole("textbox").fill("Check this flag");
+    await dialog.getByRole("button", { name: "Send", exact: true }).click();
+    const answer = section.locator("[data-inline-reply] .agent-markdown");
+    await expect(answer).toContainText("feature.ts:1:1-");
+    await expect(answer).toContainText("export const feature = true; // local");
+  });
 });

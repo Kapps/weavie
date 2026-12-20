@@ -360,14 +360,15 @@ export function placeReply(
 export function addInlineReply(
   session: ClientSession,
   model: monaco.editor.ITextModel,
-  code: monaco.IRange,
+  code: monaco.IRange | null,
   anchor: FileAnchor,
   question: string,
   selection: AgentSelection | null,
 ): void {
   const state = owned.get(session);
   if (state === undefined) return;
-  state.mark(anchor.card, model, code, false);
+  // An edit since the question opened leaves placement to the saved quote.
+  if (code !== null) state.mark(anchor.card, model, code, false);
   state.addSent({
     id: anchor.card,
     anchor,

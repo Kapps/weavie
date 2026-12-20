@@ -25,6 +25,7 @@ export function connectTextEditor(options: {
   editor: monaco.editor.IStandaloneCodeEditor;
   model: monaco.editor.ITextModel;
   scrollOwner: CardScrollOwner;
+  inDiff(): boolean;
   capture(): TextLocation | undefined;
   restore(location: TextLocation): void;
 }): { connection: TextEditorConnection; dispose(): void } {
@@ -38,11 +39,11 @@ export function connectTextEditor(options: {
     symbols: createSymbolSource(session, model, lifetime.signal),
     blame: createGitBlame(editor),
     spelling: createSpellCheck(editor),
+    selectionActions: connectSelectionActions(options, prComments.commentable),
     prComments,
     reviewHints: createReviewHints(session, editor, model, prComments, settled.version),
   };
   const unregister = editorContexts.register(connection);
-  const offSelectionActions = connectSelectionActions(connection);
   const offInlineReplies = createInlineReplies(
     session,
     editor,
@@ -100,7 +101,7 @@ export function connectTextEditor(options: {
       lifetime.abort();
       unregister();
       offRevise();
-      offSelectionActions();
+      connection.selectionActions.dispose();
       offInlineReplies();
       offSelection();
       for (const subscription of subscriptions) subscription.dispose();

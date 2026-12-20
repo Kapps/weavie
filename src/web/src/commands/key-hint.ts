@@ -6,9 +6,9 @@ export function formatKeyHint(keys: string[]): string {
   return keys.length ? ` (${keys.map(formatKey).join(" / ")})` : "";
 }
 
-/** One backend catalog's effective shortcut as a parenthesized label suffix. */
-export function keyHintInCatalog(backendId: string, commandId: string): string {
-  return formatKeyHint(findCommandInCatalog(backendId, commandId)?.keys ?? []);
+/** One backend catalog's effective shortcuts for the commands that invoke an action. */
+export function keyHintInCatalog(backendId: string, ...commands: string[]): string {
+  return formatKeyHint(commands.flatMap((id) => findCommandInCatalog(backendId, id)?.keys ?? []));
 }
 
 /**

@@ -1,6 +1,22 @@
 import type { SelectionActions, SelectionPoint } from "../agent/selection-actions";
 import type { monaco } from "./monaco-setup";
 
+export const plainEditorPress = (event: monaco.editor.IEditorMouseEvent): boolean => {
+  const { leftButton, shiftKey, ctrlKey, metaKey, altKey } = event.event;
+  return leftButton && !shiftKey && !ctrlKey && !metaKey && !altKey;
+};
+
+export function editorSelectionPoint(
+  editor: monaco.editor.ICodeEditor,
+  at: monaco.IPosition,
+): SelectionPoint | null {
+  const position = editor.getScrolledVisiblePosition(at);
+  const source = editor.getDomNode();
+  if (position === null || source === null) return null;
+  const rect = source.getBoundingClientRect();
+  return { x: rect.left + position.left, y: rect.top + position.top + position.height, source };
+}
+
 /**
  * Shows `actions` for a selection once a gesture completes it (mouse-up or key-up after it changed), never per drag
  * step; scrolling it away or editing the text clears them. Only the actions it showed: an editor being built beside
@@ -8,19 +24,21 @@ import type { monaco } from "./monaco-setup";
  */
 export function watchSelectionGestures(
   editor: monaco.editor.ICodeEditor,
-  actions: Pick<SelectionActions, "clear" | "moved">,
+  actions: Pick<SelectionActions, "clear" | "moved"> & {
+    click?: (down: monaco.editor.IEditorMouseEvent, up: monaco.editor.IEditorMouseEvent) => boolean;
+  },
   show: (selection: monaco.Selection, point: SelectionPoint) => void,
 ): () => void {
-  const host = editor.getDomNode()!;
   let changed = false;
-  let showing = false;
+  // A thread below the anchor can resize the editor without moving the toolbar's line.
+  const top = (at: monaco.IPosition): number =>
+    editor.getTopForPosition(at.lineNumber, at.column) - editor.getScrollTop();
+  const anchor = (at: monaco.IPosition) => ({ at, top: top(at), layout: editor.getLayoutInfo() });
+  let shown: ReturnType<typeof anchor> | null = null;
   const clear = (): void => {
-    if (showing) actions.clear();
-    showing = false;
+    if (shown) actions.clear();
+    shown = null;
   };
-  // Where the shown selection's line sits in the view, to tell it moving from content elsewhere resizing.
-  let shownTop: number | null = null;
-  const top = (line: number): number => editor.getTopForLineNumber(line) - editor.getScrollTop();
   const completed = (): void => {
     if (!changed) return;
     changed = false;
@@ -29,35 +47,50 @@ export function watchSelectionGestures(
       clear();
       return;
     }
-    const position = editor.getScrolledVisiblePosition(selection.getPosition());
-    if (position === null) return;
-    const rect = host.getBoundingClientRect();
-    shownTop = top(selection.getPosition().lineNumber);
-    showing = true;
-    show(selection, {
-      x: rect.left + position.left,
-      y: rect.top + position.top + position.height,
-      source: host,
-    });
+    const at = selection.getPosition();
+    const point = editorSelectionPoint(editor, at);
+    if (point === null) return;
+    shown = anchor(at);
+    show(selection, point);
   };
+  let pressed: monaco.editor.IEditorMouseEvent | null = null;
   const disposables = [
     editor.onDidChangeCursorSelection(() => {
       changed = true;
-      shownTop = null;
       clear();
     }),
     editor.onDidScrollChange((event) => {
-      const line = editor.getSelection()?.getPosition().lineNumber;
-      if (shownTop === null || line === undefined) return;
-      if (event.scrollLeftChanged || top(line) !== shownTop) actions.moved();
+      if (shown && (event.scrollLeftChanged || top(shown.at) !== shown.top)) actions.moved();
     }),
-    editor.onDidLayoutChange(() => {
-      if (showing) actions.moved();
+    editor.onDidLayoutChange((layout) => {
+      if (!shown) return;
+      if (
+        layout.contentLeft !== shown.layout.contentLeft ||
+        layout.contentWidth !== shown.layout.contentWidth ||
+        layout.height <= shown.top ||
+        top(shown.at) !== shown.top
+      )
+        actions.moved();
     }),
-    editor.onMouseUp(completed),
+    editor.onMouseUp((event) => {
+      const down = pressed;
+      pressed = null;
+      completed();
+      const selection = editor.getSelection();
+      if (down && selection?.isEmpty() && actions.click?.(down, event)) {
+        shown = anchor(selection.getPosition());
+      }
+    }),
     editor.onKeyUp(completed),
     editor.onDidChangeModelContent(clear),
   ];
+  if (actions.click) {
+    disposables.push(
+      editor.onMouseDown((event) => {
+        pressed = plainEditorPress(event) ? event : null;
+      }),
+    );
+  }
   return () => {
     for (const disposable of disposables) disposable.dispose();
   };

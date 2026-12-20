@@ -229,7 +229,7 @@ export function PrDraftCard(props: {
         <PrCommentComposer
           draftKey={props.draftKey}
           initial=""
-          placeholder={`Comment on line ${props.line}…`}
+          placeholder={`Comment on PR #${props.set.number}, line ${props.line}…`}
           submitLabel={actions().submitLabel}
           onSubmit={actions().onSubmit}
           alternate={actions().alternate}

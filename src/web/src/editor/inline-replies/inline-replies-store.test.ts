@@ -400,6 +400,16 @@ describe("inline replies", () => {
     expect(ids(session)).toEqual([]);
   });
 
+  it("places a new reply by its original quote when the buffer changed during the question", () => {
+    const { session } = openSession();
+    const { model } = openModel("weavie-file", "new first line\nline 1");
+    addInlineReply(session, model, null, anchorOn(1, "ask"), "why?", null);
+    expect(placeReply(session, inlineReplies(session)[0]!, model)).toEqual({
+      line: 2,
+      moved: false,
+    });
+  });
+
   it("finds its code again in a file that changed, and stays where the code was once it is gone", () => {
     const { session, load, prompt } = openSession();
     load(prompt("ask", anchorOn(2, "ask"), undefined));

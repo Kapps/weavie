@@ -567,6 +567,7 @@ export default function App(): JSX.Element {
   const activeAgentSurface = createMemo<"terminal" | "structured" | "unavailable" | null>(() => {
     return selectedCatalogSession()?.agentSurface ?? null;
   });
+  createEffect(() => setContext("structuredAgent", activeAgentSurface() === "structured"));
   const authenticationTerminalActive = createMemo(() =>
     agentAuthenticationTerminalActive(selectedSession()),
   );

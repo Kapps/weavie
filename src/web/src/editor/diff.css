@@ -5,6 +5,12 @@
    colours come from the standard VS Code diff ids (--diff-* in chrome-vars.ts) so they track the active
    theme. */
 /* Translucent line and character highlights keep syntax colors legible where the two layers overlap. */
+.weavie-agent-line {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  outline-offset: -1px;
+}
+
 .weavie-inline-added {
   background: var(--diff-added-line);
 }

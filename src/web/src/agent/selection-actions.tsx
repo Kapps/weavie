@@ -5,7 +5,7 @@ import { registerViewFeature } from "../bridge";
 import { modalActive, onModalOpened } from "../chrome/modal-state";
 import { insideOmnibar } from "../chrome/omnibar-controller";
 import { evaluateWhen, setContext } from "../commands/context";
-import { keyHintInCatalog } from "../commands/key-hint";
+import { liveKeyHintInCatalog } from "../commands/keys-live";
 import { type CommandHandler, dispatchCommand, registerCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import {
@@ -42,6 +42,11 @@ let releaseCurrent: (() => void) | null = null;
 /** Where Send takes a selection and its comment. */
 export type SelectionSend = (selection: AgentSelection, comment: string) => void;
 
+type SelectionTarget =
+  | { kind: "selection" }
+  | { kind: "comment"; name: string }
+  | { kind: "line"; line: number; start: "toolbar" | "question" };
+
 /** The selection toolbar of one surface. */
 export type SelectionActions = ReturnType<typeof createSelectionActions>;
 
@@ -62,18 +67,16 @@ export function createSelectionActions(
   const moved = (): void => {
     if (!commentOpen()) clear();
   };
-  /**
-   * `deliver` sends the selection and its comment, as Send asks. `whole` names the comment box of something picked
-   * whole, which opens with no toolbar before it. Returns whether it opened.
-   */
   const open = (
     selection: () => AgentSelection,
     point: SelectionPoint,
     deliver: SelectionSend,
-    whole: string | null,
+    target: SelectionTarget,
   ): boolean => {
+    const direct =
+      target.kind === "comment" || (target.kind === "line" && target.start === "question");
     // Asked again for the comment being written: its draft stays.
-    if (whole !== null && draft !== null) {
+    if (direct && draft !== null) {
       draft.focus();
       return true;
     }
@@ -82,17 +85,26 @@ export function createSelectionActions(
     // A queued scroll can arrive after the toolbar opens. Only an offset changed since opening moved it.
     const scrollOffsets = new Map<Element, { left: number; top: number }>();
     for (
-      let node: Node | null = whole === null ? point.source : null;
+      let node: Node | null = !direct ? point.source : null;
       node !== null;
       node = node.parentNode
     ) {
       if (node instanceof Element)
         scrollOffsets.set(node, { left: node.scrollLeft, top: node.scrollTop });
     }
+    const line = target.kind === "line" ? target.line : null;
+    const label = line === null ? "Comment on Selection" : `Ask agent about line ${line}`;
+    const askCommands =
+      line === null
+        ? [CommandIds.commentAgentSelection]
+        : [CommandIds.askAgentAboutLine, CommandIds.commentAgentSelection];
+    const attachLabel =
+      line === null ? "Attach Selection to Prompt" : `Attach line ${line} to prompt`;
+    const fieldLabel = line === null ? "Comment" : "Question for the agent";
     const previousFocus = document.activeElement;
     const root = document.createElement("div");
     document.body.append(root);
-    const [commenting, setCommenting] = createSignal(whole !== null);
+    const [commenting, setCommenting] = createSignal(direct);
     commentOpen = commenting;
     const [comment, setComment] = createSignal("");
     const note = (): string => comment().trim();
@@ -126,8 +138,8 @@ export function createSelectionActions(
       registerCommand(CommandIds.addAgentSelectionComment, owned(commented(attach))),
     ];
     setContext("agentSelectionAttachable", true);
-    const title = (id: string, label: string): string =>
-      label + keyHintInCatalog(session.connection.id, id);
+    const title = (label: string, ...commands: string[]): string =>
+      label + liveKeyHintInCatalog(session.connection.id, ...commands);
     const unmount = render(
       () => (
         <Show
@@ -143,11 +155,9 @@ export function createSelectionActions(
               <button
                 type="button"
                 class="ui-icon-button"
-                aria-label="Comment on Selection"
+                aria-label={label}
                 disabled={unavailable() !== null}
-                title={
-                  unavailable() ?? title(CommandIds.commentAgentSelection, "Comment on Selection")
-                }
+                title={unavailable() ?? title(label, ...askCommands)}
                 onClick={() => void dispatchCommand(CommandIds.commentAgentSelection)}
               >
                 <MessageSquare aria-hidden="true" />
@@ -155,12 +165,9 @@ export function createSelectionActions(
               <button
                 type="button"
                 class="ui-icon-button"
-                aria-label="Attach Selection to Prompt"
+                aria-label={attachLabel}
                 disabled={unavailable() !== null}
-                title={
-                  unavailable() ??
-                  title(CommandIds.attachAgentSelection, "Attach Selection to Prompt")
-                }
+                title={unavailable() ?? title(attachLabel, CommandIds.attachAgentSelection)}
                 onClick={() => void dispatchCommand(CommandIds.attachAgentSelection)}
               >
                 <Plus aria-hidden="true" />
@@ -172,14 +179,17 @@ export function createSelectionActions(
             class="selection-comment"
             data-comment-box
             role="dialog"
-            aria-label={whole ?? "Comment on Selection"}
+            aria-label={target.kind === "comment" ? target.name : label}
             style={commentPosition(point)}
           >
+            <Show when={line !== null}>
+              <div class="ui-section-label">{label}</div>
+            </Show>
             <label class="ui-draft ui-field ui-draft-resize">
               <textarea
                 data-agent-selection-comment
-                aria-label="Comment"
-                placeholder="Comment"
+                aria-label={fieldLabel}
+                placeholder={fieldLabel}
                 rows={3}
                 ref={(element) => {
                   draft = element;
@@ -201,7 +211,7 @@ export function createSelectionActions(
                 class="ui-button"
                 disabled={note() === "" || unavailable() !== null}
                 title={
-                  unavailable() ?? title(CommandIds.addAgentSelectionComment, "Add to context")
+                  unavailable() ?? title("Add to context", CommandIds.addAgentSelectionComment)
                 }
                 onClick={attach}
               >
@@ -215,7 +225,7 @@ export function createSelectionActions(
                   sendBlocked() ??
                   (evaluateWhen("compact")
                     ? "Send"
-                    : title(CommandIds.sendAgentSelectionComment, "Send"))
+                    : title("Send", CommandIds.sendAgentSelectionComment))
                 }
                 onClick={send}
               >
@@ -227,8 +237,7 @@ export function createSelectionActions(
       ),
       root,
     );
-    const trigger =
-      whole !== null && point.source instanceof HTMLButtonElement ? point.source : null;
+    const trigger = direct && point.source instanceof HTMLButtonElement ? point.source : null;
     const onPress = (event: Event): void => {
       if (trigger?.contains(event.target as Node)) return;
       if (root.contains(event.target as Node) || insideOmnibar(event.target as Node)) return;
@@ -280,14 +289,21 @@ export function createSelectionActions(
   return {
     /** The toolbar for a completed selection. */
     show: (selection: AgentSelection, point: SelectionPoint, deliver: SelectionSend) =>
-      open(() => selection, point, deliver, null),
+      open(() => selection, point, deliver, { kind: "selection" }),
+    line: (
+      line: number,
+      start: "toolbar" | "question",
+      selection: AgentSelection,
+      point: SelectionPoint,
+      deliver: SelectionSend,
+    ) => open(() => selection, point, deliver, { kind: "line", line, start }),
     /** A whole item can move while the draft is open. Resolve its context on Send or Add to context. */
     comment: (
       name: string,
       selection: () => AgentSelection,
       point: SelectionPoint,
       deliver: SelectionSend,
-    ) => open(selection, point, deliver, name),
+    ) => open(selection, point, deliver, { kind: "comment", name }),
     clear,
     moved,
     dispose: () => {

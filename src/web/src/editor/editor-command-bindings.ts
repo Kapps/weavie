@@ -97,6 +97,13 @@ export function createEditorCommands(
       },
     ],
     [
+      CommandIds.askAgentAboutLine,
+      (run) => () =>
+        run(({ selectionActions }, selection) =>
+          selectionActions.ask(selection.positionLineNumber),
+        ),
+    ],
+    [
       CommandIds.prComment,
       (run) => {
         return () =>

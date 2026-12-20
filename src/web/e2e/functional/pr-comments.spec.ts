@@ -302,10 +302,14 @@ test.describe("PR line questions", () => {
     await page.keyboard.press("ArrowUp");
     await expect(toolbar).toHaveCount(0);
 
-    const blank = page.locator(".line-numbers", { hasText: /^4$/ });
-    const box = (await blank.boundingBox())!;
-    const x = (await code.boundingBox())!.x + 16;
-    const clickBlank = () => page.mouse.click(x, box.y + box.height / 2);
+    // From the editor, not a line's node: Monaco replaces that node whenever it re-renders the line.
+    const { x, y } = await page.evaluate(() => {
+      const editor = window.__WEAVIE_EDITOR__!;
+      const rect = editor.getDomNode()!.getBoundingClientRect();
+      const at = editor.getScrolledVisiblePosition({ lineNumber: 4, column: 1 })!;
+      return { x: rect.left + at.left + 16, y: rect.top + at.top + at.height / 2 };
+    });
+    const clickBlank = () => page.mouse.click(x, y);
     await clickBlank();
     await expect(toolbar).toHaveCount(0);
     await runCommand(page, "Ask Agent About Line");

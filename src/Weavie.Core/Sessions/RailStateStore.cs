@@ -6,8 +6,8 @@ namespace Weavie.Core.Sessions;
 
 /// <summary>
 /// The window chrome's app-global UI state (<see cref="LastLocation"/>, <see cref="Selected"/>,
-/// <see cref="PanelPinned"/>, <see cref="PanelWidth"/>, <see cref="ParkedCollapsed"/>, and
-/// <see cref="FullscreenWidth"/>), persisted atomically to <c>~/.weavie/rail-state.json</c>. Its own file, never
+/// <see cref="PanelPinned"/>, <see cref="PanelWidth"/>, <see cref="ParkedCollapsed"/>, <see cref="FullscreenWidth"/>,
+/// and <see cref="PeekWidth"/>), persisted atomically to <c>~/.weavie/rail-state.json</c>. Its own file, never
 /// settings.toml — it's runtime UI state the host owns on the web's behalf, so it stays off the Claude-facing
 /// settings surface. A malformed file is backed up to <c>rail-state.json.bad</c> and reset rather than throwing.
 /// </summary>
@@ -23,12 +23,16 @@ public sealed partial class RailStateStore : JsonDocumentStore {
 	/// <summary>The <see cref="FullscreenWidth"/> meaning the column fills the pane area at any window size.</summary>
 	public const int FillFullscreenWidth = 0;
 
+	/// <summary>The <see cref="PeekWidth"/> meaning Quick Peek opens at its font-relative default width.</summary>
+	public const int DefaultPeekWidth = 0;
+
 	private string _lastLocation = DefaultLocation;
 	private (string BackendId, string Slot)? _selected;
 	private bool _panelPinned = true;
 	private int _panelWidth = DefaultPanelWidth;
 	private int _fullscreenWidth = DefaultFullscreenWidth;
 	private bool _parkedCollapsed = true;
+	private int _peekWidth = DefaultPeekWidth;
 
 	/// <summary>Creates the store over <paramref name="path"/> (default <c>~/.weavie/rail-state.json</c>), loading it now.</summary>
 	/// <param name="fileSystem">The filesystem the state persists through.</param>
@@ -52,18 +56,7 @@ public sealed partial class RailStateStore : JsonDocumentStore {
 	}
 
 	/// <summary>Folds or unfolds parked sessions. No-op (no write, no event) when unchanged.</summary>
-	public void SetParkedCollapsed(bool collapsed) {
-		lock (Gate) {
-			if (_parkedCollapsed == collapsed) {
-				return;
-			}
-
-			_parkedCollapsed = collapsed;
-			PersistLocked();
-		}
-
-		Changed?.Invoke();
-	}
+	public void SetParkedCollapsed(bool collapsed) => Update(ref _parkedCollapsed, collapsed);
 
 	/// <summary>The last client-selected backend and stable session slot, or <c>null</c> before any selection.</summary>
 	public (string BackendId, string Slot)? Selected {
@@ -76,18 +69,7 @@ public sealed partial class RailStateStore : JsonDocumentStore {
 	}
 
 	/// <summary>Docks or undocks the session panel. No-op (no write, no event) when unchanged.</summary>
-	public void SetPanelPinned(bool pinned) {
-		lock (Gate) {
-			if (_panelPinned == pinned) {
-				return;
-			}
-
-			_panelPinned = pinned;
-			PersistLocked();
-		}
-
-		Changed?.Invoke();
-	}
+	public void SetPanelPinned(bool pinned) => Update(ref _panelPinned, pinned);
 
 	/// <summary>The pinned session panel's width in CSS pixels.</summary>
 	public int PanelWidth {
@@ -95,18 +77,7 @@ public sealed partial class RailStateStore : JsonDocumentStore {
 	}
 
 	/// <summary>Records the pinned panel's resized width. No-op (no write, no event) when unchanged.</summary>
-	public void SetPanelWidth(int width) {
-		lock (Gate) {
-			if (_panelWidth == width) {
-				return;
-			}
-
-			_panelWidth = width;
-			PersistLocked();
-		}
-
-		Changed?.Invoke();
-	}
+	public void SetPanelWidth(int width) => Update(ref _panelWidth, width);
 
 	/// <summary>The fullscreen pane's centered column width in CSS pixels, or <see cref="FillFullscreenWidth"/>.</summary>
 	public int FullscreenWidth {
@@ -114,33 +85,18 @@ public sealed partial class RailStateStore : JsonDocumentStore {
 	}
 
 	/// <summary>Records the fullscreen column's dragged width. No-op (no write, no event) when unchanged.</summary>
-	public void SetFullscreenWidth(int width) {
-		lock (Gate) {
-			if (_fullscreenWidth == width) {
-				return;
-			}
+	public void SetFullscreenWidth(int width) => Update(ref _fullscreenWidth, width);
 
-			_fullscreenWidth = width;
-			PersistLocked();
-		}
-
-		Changed?.Invoke();
+	/// <summary>Quick Peek's dragged width in CSS pixels, or <see cref="DefaultPeekWidth"/>.</summary>
+	public int PeekWidth {
+		get { lock (Gate) { return _peekWidth; } }
 	}
+
+	/// <summary>Records Quick Peek's dragged width. No-op (no write, no event) when unchanged.</summary>
+	public void SetPeekWidth(int width) => Update(ref _peekWidth, width);
 
 	/// <summary>Records the backend a session was just created on. No-op (no write, no event) when unchanged.</summary>
-	public void SetLastLocation(string location) {
-		string next = string.IsNullOrWhiteSpace(location) ? DefaultLocation : location;
-		lock (Gate) {
-			if (string.Equals(_lastLocation, next, StringComparison.Ordinal)) {
-				return;
-			}
-
-			_lastLocation = next;
-			PersistLocked();
-		}
-
-		Changed?.Invoke();
-	}
+	public void SetLastLocation(string location) => Update(ref _lastLocation, string.IsNullOrWhiteSpace(location) ? DefaultLocation : location);
 
 	/// <summary>Records the client-selected backend and stable session slot. No-op when unchanged or blank.</summary>
 	public void SetSelected(string backendId, string slot) {
@@ -148,13 +104,17 @@ public sealed partial class RailStateStore : JsonDocumentStore {
 			return;
 		}
 
+		Update<(string BackendId, string Slot)?>(ref _selected, (backendId, slot));
+	}
+
+	// Persists and announces a change; no write and no event when the value is unchanged.
+	private void Update<T>(ref T field, T value) {
 		lock (Gate) {
-			var next = (BackendId: backendId, Slot: slot);
-			if (_selected == next) {
+			if (EqualityComparer<T>.Default.Equals(field, value)) {
 				return;
 			}
 
-			_selected = next;
+			field = value;
 			PersistLocked();
 		}
 
@@ -172,6 +132,7 @@ public sealed partial class RailStateStore : JsonDocumentStore {
 		_panelWidth = document.PanelWidth;
 		_parkedCollapsed = document.ParkedCollapsed;
 		_fullscreenWidth = document.FullscreenWidth;
+		_peekWidth = document.PeekWidth;
 	}
 
 	/// <inheritdoc/>
@@ -186,6 +147,7 @@ public sealed partial class RailStateStore : JsonDocumentStore {
 			PanelWidth = _panelWidth,
 			ParkedCollapsed = _parkedCollapsed,
 			FullscreenWidth = _fullscreenWidth,
+			PeekWidth = _peekWidth,
 		},
 		RailStateStoreJson.Default.Document);
 
@@ -210,6 +172,9 @@ public sealed partial class RailStateStore : JsonDocumentStore {
 
 		[JsonPropertyName("fullscreenWidth")]
 		public int FullscreenWidth { get; set; } = DefaultFullscreenWidth;
+
+		[JsonPropertyName("peekWidth")]
+		public int PeekWidth { get; set; } = DefaultPeekWidth;
 	}
 
 	private sealed class SelectionEntry {

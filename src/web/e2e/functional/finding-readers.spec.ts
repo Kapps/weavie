@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
-import { runCommand, showParked } from "../harness/actions";
+import { openCommandPalette, promptCommand, runCommand, showParked } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
@@ -406,6 +406,111 @@ test("a filtered reading position survives a session switch and an explicit cita
   await expect(heading).toBeInViewport({ ratio: 1 });
 });
 
+test("Quick peek opens beside the reply at a reading width and keeps the width its edge is dragged to", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1800, height: 900 });
+  const surface = await createAcpSession(page, "wide-peek");
+  await submitAcpDraft(surface, `block:claude:pinFinding:${revision(12)}`);
+  await expect(surface.locator(".agent-finding-title")).toBeVisible();
+  await submitAcpDraft(surface, "See `ready` for the trace.");
+  const cite = surface.locator(".agent-entry-result .agent-finding-ref", { hasText: "ready" });
+  const peek = page.getByRole("dialog", { name: "Quick peek" });
+  const handle = peek.getByRole("button", { name: "Resize Quick Peek" });
+  const box = async (element: typeof peek) => (await element.boundingBox())!;
+  const width = async () => Math.round((await box(peek)).width);
+  await cite.click();
+  await expect(peek).toBeVisible();
+  const reply = await cite.evaluate(
+    (el) => el.closest(".agent-markdown")!.getBoundingClientRect().right,
+  );
+  const reading = await peek
+    .locator(".finding-reader-body")
+    .evaluate((el) => Math.round(48 * Number.parseFloat(getComputedStyle(el).fontSize)));
+  await expect.poll(width).toBe(reading);
+  expect((await box(peek)).x).toBeGreaterThan(reply);
+
+  const drag = async (dx: number) => {
+    const grip = await box(handle);
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + grip.width / 2 + dx, grip.y + grip.height / 2, { steps: 4 });
+    await page.mouse.up();
+  };
+  const left = (await box(peek)).x;
+  await drag(-200);
+  await expect.poll(width).toBe(reading - 200);
+  expect((await box(peek)).x).toBe(left);
+  // Escape in the palette closes only the palette.
+  await openCommandPalette(page);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".tb-omnibar-box")).not.toHaveClass(/\bopen\b/);
+  await expect(peek).toBeVisible();
+  await runCommand(page, "Resize Quick Peek");
+  await expect(handle).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(width).toBe(reading - 160);
+
+  await page.keyboard.press("Escape");
+  await expect(peek).toBeHidden();
+  await page.reload();
+  await expect(page.locator("#splash")).toHaveCount(0);
+  await cite.click();
+  await expect.poll(width).toBe(reading - 160);
+
+  // With the agent pane on the right the peek sits left of the reply and its drag edge is its left one.
+  await page.keyboard.press("Escape");
+  await workflowTool(surface, "setLayout", {
+    root: {
+      type: "split",
+      dir: "row",
+      weights: [0.55, 0.45],
+      children: [
+        { type: "pane", id: "p_editor", kind: "editor" },
+        { type: "pane", id: "p_claude", kind: "terminal:claude" },
+      ],
+    },
+  });
+  await cite.click();
+  const right = async () => Math.round((await box(peek)).x + (await box(peek)).width);
+  const start = await cite.evaluate((el) =>
+    Math.round(el.closest(".agent-markdown")!.getBoundingClientRect().left - 6),
+  );
+  await expect.poll(right).toBe(start);
+  await drag(60);
+  await expect.poll(width).toBe(reading - 220);
+  expect(await right()).toBe(start);
+  await handle.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(width).toBe(reading - 180);
+  expect(await right()).toBe(start);
+  await drag(-(await box(handle)).x);
+  await expect.poll(async () => Math.round((await box(peek)).x)).toBe(8);
+
+  // A reply that fills the window leaves no room beside it, so the peek sits beside the citation, as wide as the
+  // room there. That room is fractional, yet a key press from it is kept.
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await surface.locator(".pane-fullscreen").click();
+  await cite.click();
+  const citation = await box(cite);
+  await expect
+    .poll(async () => Math.round((await box(peek)).x))
+    .toBe(Math.round(citation.x + citation.width + 6));
+  const room = 1000 - 8 - (citation.x + citation.width + 6);
+  await expect.poll(async () => (await box(peek)).width).toBeCloseTo(room, 2);
+  expect(room % 1).not.toBe(0);
+  await handle.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(width).toBe(Math.round(room - 40));
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(page.locator("#splash")).toHaveCount(0);
+  await surface.locator(".pane-fullscreen").click();
+  await cite.click();
+  await expect.poll(width).toBe(Math.round(room - 40));
+});
+
 test("a narrow Quick peek keeps both ends of the conversation readable and ignores body scrolling", async ({
   page,
 }) => {
@@ -429,6 +534,12 @@ test("a narrow Quick peek keeps both ends of the conversation readable and ignor
   await citation.click();
   await expect(peek).toBeVisible();
   await expect(peek.getByRole("button", { name: "Timer stop" })).toBeVisible();
+  // Above or below the citation there is no drag edge, and the palette offers no command for one.
+  await expect(peek.getByRole("button", { name: "Resize Quick Peek" })).toBeHidden();
+  await promptCommand(page, "Resize Quick Peek");
+  await expect(page.locator(".tb-omnibar-row", { hasText: "Resize Quick Peek" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(peek).toBeVisible();
   await expect(peek.locator(".agent-finding-point-preview")).toHaveCount(0);
   for (const edge of ["start", "end"] as const) {
     await citation.evaluate((el, block) => el.scrollIntoView({ block }), edge);

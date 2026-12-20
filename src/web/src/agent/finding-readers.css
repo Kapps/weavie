@@ -25,13 +25,26 @@
 .finding-peek {
   z-index: 70;
   position: fixed;
-  width: min(435px, calc(100vw - 16px));
   max-height: min(550px, calc(100dvh - 16px));
   box-sizing: border-box;
   overflow: hidden;
   background: var(--bar);
   border: 1px solid var(--hairline);
   box-shadow: var(--shadow-modal);
+}
+.finding-peek > .edge-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+}
+.finding-peek[data-edge="left"] > .edge-resize-handle {
+  right: auto;
+  left: 0;
+}
+/* Above or below the citation the width follows the window, so there is no drag edge. */
+.finding-peek[data-edge="none"] > .edge-resize-handle {
+  display: none;
 }
 .finding-reader-bar {
   display: flex;
@@ -60,6 +73,15 @@
 .finding-feed {
   overflow: auto;
   overscroll-behavior: contain;
+}
+/* The body leaves the drag edge's strip free, so its scrollbar never sits under the handle. */
+.finding-peek[data-edge="right"] > .finding-reader-body {
+  margin-inline-end: 8px;
+  padding-inline-end: 4px;
+}
+.finding-peek[data-edge="left"] > .finding-reader-body {
+  margin-inline: 8px 0;
+  padding-inline: 4px 12px;
 }
 .finding-feed {
   position: relative;

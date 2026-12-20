@@ -1,6 +1,6 @@
 import { type JSX, Show, type Signal } from "solid-js";
 import type { ClientSession } from "../bridge";
-import { createHeightResize } from "../chrome/height-resize";
+import { createHeightResize } from "../chrome/edge-resize";
 import { liveKeyHint } from "../commands/keys-live";
 import { registerCapturedCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
@@ -42,7 +42,7 @@ export function InlineReplyContent(props: {
     save: (size) => props.layout.height[1](size),
     minimum: 40,
   });
-  const height = () => (props.collapsed ? null : resize.height());
+  const height = () => (props.collapsed ? null : resize.size());
   return (
     <>
       <div

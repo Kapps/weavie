@@ -170,8 +170,9 @@ internal sealed class DesktopInstallHandoff : IAsyncDisposable {
 /// <summary>Holds both package leases through the authorized replacement.</summary>
 internal sealed record DesktopAuthorizedInstall(DesktopPreparedReplacement Prepared, DesktopInstallLock Lease, string? RelaunchDirectory) : IDisposable {
 	public void Dispose() {
-		Lease.Dispose();
-		Prepared.Dispose();
+		using (Prepared) {
+			Lease.Dispose();
+		}
 	}
 }
 

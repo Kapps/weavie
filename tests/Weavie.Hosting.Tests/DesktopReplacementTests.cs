@@ -98,6 +98,26 @@ public sealed partial class DesktopReplacementTests {
 	}
 
 	[Fact]
+	public void DisposingUnixLeaseReleasesTheLockBeforeTheLastHandleReferenceCloses() {
+		if (OperatingSystem.IsWindows()) return;
+		using var fixture = new InstallFixture(zip: false);
+		var layout = new DesktopInstallLayout(fixture.Installed.Platform);
+		using var stamp = SecureFile.OpenRegularRead(fixture.Root, layout.StampPath);
+		var handle = stamp.SafeFileHandle;
+		bool held = false;
+		try {
+			using (DesktopInstallLock.EnterUnix(fixture.Root, stamp, exclusive: true)) {
+				// Keep the open file description alive as a concurrent fork does until exec.
+				handle.DangerousAddRef(ref held);
+				Assert.Throws<DesktopInstallationBusyException>(() => DesktopInstallLock.EnterApplication(fixture.Executable, layout));
+			}
+			using var running = DesktopInstallLock.EnterApplication(fixture.Executable, layout);
+		} finally {
+			if (held) handle.DangerousRelease();
+		}
+	}
+
+	[Fact]
 	public async Task ExclusiveInstallLeaseCoversBothTreesAndStillAllowsReadingTheirStamps() {
 		using var fixture = new InstallFixture(zip: OperatingSystem.IsWindows());
 		using var prepared = await fixture.PrepareAsync(fixture.Archive());

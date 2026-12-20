@@ -51,8 +51,9 @@ internal sealed partial class DesktopInstallLock : IDisposable {
 	internal static IDisposable EnterBackup(string root, DesktopInstallLayout layout) => Enter(root, layout, exclusive: true);
 
 	public void Dispose() {
-		_replacement?.Dispose();
-		_installed.Dispose();
+		using (_installed) {
+			_replacement?.Dispose();
+		}
 	}
 
 	private static IDisposable Enter(string root, DesktopInstallLayout layout, bool exclusive) {
@@ -60,11 +61,14 @@ internal sealed partial class DesktopInstallLock : IDisposable {
 		if (OperatingSystem.IsWindows()) {
 			return DesktopWindowsInstallLease.Enter(root, exclusive);
 		}
-		var stamp = SecureFile.OpenRegularRead(root, layout.StampPath);
+		return EnterUnix(root, SecureFile.OpenRegularRead(root, layout.StampPath), exclusive);
+	}
+
+	internal static IDisposable EnterUnix(string root, FileStream stamp, bool exclusive) {
 		try {
 			const int shared = 1, exclusiveLock = 2, nonBlocking = 4;
 			if (Flock(stamp.SafeFileHandle, (exclusive ? exclusiveLock : shared) | nonBlocking) == 0) {
-				return stamp;
+				return new UnixLease(stamp);
 			}
 			int error = Marshal.GetLastPInvokeError();
 			bool busy = error == (OperatingSystem.IsMacOS() ? 35 : 11); // EWOULDBLOCK
@@ -74,6 +78,19 @@ internal sealed partial class DesktopInstallLock : IDisposable {
 		} catch {
 			stamp.Dispose();
 			throw;
+		}
+	}
+
+	private sealed class UnixLease(FileStream stamp) : IDisposable {
+		private FileStream? _stamp = stamp;
+
+		public void Dispose() {
+			using var file = Interlocked.Exchange(ref _stamp, null);
+			// A fork can retain the open file description until exec. End the lease before closing our handle.
+			const int unlock = 8;
+			if (file is not null && Flock(file.SafeFileHandle, unlock) != 0) {
+				throw new IOException("Cannot release the desktop installation lock.", new Win32Exception(Marshal.GetLastPInvokeError()));
+			}
 		}
 	}
 

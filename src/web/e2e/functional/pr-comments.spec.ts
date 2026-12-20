@@ -389,11 +389,22 @@ test.describe("PR line questions", () => {
     const code = { position: { x: 10, y: 8 } };
     await line.click(code);
     await pressLineEnd(page);
+    // Hold back the thread's extra row so it always grows after the toolbar opens.
+    const hold = await page.addStyleTag({
+      content: ".weavie-pr-context { display: none !important }",
+    });
     await page.keyboard.type(" // local");
     await expect(line).toContainText("// local");
     await line.click(code);
+    const ask = page.getByRole("button", { name: "Ask agent about line 1" });
+    await expect(ask).toBeVisible();
+    const height = () => section.locator(".monaco-editor").evaluate((node) => node.clientHeight);
+    const before = await height();
+    await hold.evaluate((style) => style.remove());
+    await expect.poll(height).toBeGreaterThan(before);
     await expect(section.locator(".weavie-pr-comment-add")).toHaveCount(0);
-    await page.getByRole("button", { name: "Ask agent about line 1" }).click();
+    await expect(ask).toBeVisible();
+    await ask.click();
     const dialog = page.getByRole("dialog", { name: "Ask agent about line 1" });
     await dialog.getByRole("textbox").fill("Check this flag");
     await dialog.getByRole("button", { name: "Send", exact: true }).click();

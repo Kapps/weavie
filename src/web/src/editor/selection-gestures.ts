@@ -30,14 +30,15 @@ export function watchSelectionGestures(
   show: (selection: monaco.Selection, point: SelectionPoint) => void,
 ): () => void {
   let changed = false;
-  let showing = false;
+  // A thread below the anchor can resize the editor without moving the toolbar's line.
+  const top = (at: monaco.IPosition): number =>
+    editor.getTopForPosition(at.lineNumber, at.column) - editor.getScrollTop();
+  const anchor = (at: monaco.IPosition) => ({ at, top: top(at), layout: editor.getLayoutInfo() });
+  let shown: ReturnType<typeof anchor> | null = null;
   const clear = (): void => {
-    if (showing) actions.clear();
-    showing = false;
+    if (shown) actions.clear();
+    shown = null;
   };
-  // Where the shown selection's line sits in the view, to tell it moving from content elsewhere resizing.
-  let shownTop: number | null = null;
-  const top = (line: number): number => editor.getTopForLineNumber(line) - editor.getScrollTop();
   const completed = (): void => {
     if (!changed) return;
     changed = false;
@@ -46,26 +47,30 @@ export function watchSelectionGestures(
       clear();
       return;
     }
-    const point = editorSelectionPoint(editor, selection.getPosition());
+    const at = selection.getPosition();
+    const point = editorSelectionPoint(editor, at);
     if (point === null) return;
-    shownTop = top(selection.getPosition().lineNumber);
-    showing = true;
+    shown = anchor(at);
     show(selection, point);
   };
   let pressed: monaco.editor.IEditorMouseEvent | null = null;
   const disposables = [
     editor.onDidChangeCursorSelection(() => {
       changed = true;
-      shownTop = null;
       clear();
     }),
     editor.onDidScrollChange((event) => {
-      const line = editor.getSelection()?.getPosition().lineNumber;
-      if (shownTop === null || line === undefined) return;
-      if (event.scrollLeftChanged || top(line) !== shownTop) actions.moved();
+      if (shown && (event.scrollLeftChanged || top(shown.at) !== shown.top)) actions.moved();
     }),
-    editor.onDidLayoutChange(() => {
-      if (showing) actions.moved();
+    editor.onDidLayoutChange((layout) => {
+      if (!shown) return;
+      if (
+        layout.contentLeft !== shown.layout.contentLeft ||
+        layout.contentWidth !== shown.layout.contentWidth ||
+        layout.height <= shown.top ||
+        top(shown.at) !== shown.top
+      )
+        actions.moved();
     }),
     editor.onMouseUp((event) => {
       const down = pressed;
@@ -73,8 +78,7 @@ export function watchSelectionGestures(
       completed();
       const selection = editor.getSelection();
       if (down && selection?.isEmpty() && actions.click?.(down, event)) {
-        shownTop = top(selection.positionLineNumber);
-        showing = true;
+        shown = anchor(selection.getPosition());
       }
     }),
     editor.onKeyUp(completed),

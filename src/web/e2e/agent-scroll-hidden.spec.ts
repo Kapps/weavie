@@ -73,8 +73,8 @@ async function showSession(pane: AgentPane, name: string): Promise<void> {
   );
 }
 
-// One turn into the first session, its reply streamed as many small deltas.
-async function streamTurn(pane: AgentPane): Promise<void> {
+// One turn into the first session, its reply streamed as `deltas` small deltas.
+async function streamTurn(pane: AgentPane, deltas: number): Promise<void> {
   const live = { providerId: "acp", turnId: "live" };
   pane.host.publishAgentPane(pane.session.address, {
     ...live,
@@ -83,7 +83,7 @@ async function streamTurn(pane: AgentPane): Promise<void> {
     text: "Prompt live",
   });
   pane.host.publishAgentPane(pane.session.address, { ...live, type: "turn-started" });
-  for (let step = 0; step < 60; step++) {
+  for (let step = 0; step < deltas; step++) {
     publishDelta(pane, "a-live");
     await frames(pane.page, 1);
   }
@@ -99,7 +99,7 @@ test("output that streams while the pane is hidden keeps the reader's row", asyn
 }) => {
   const pane = await openPane(openPanes, 30, ["hidden-stream"]);
   const anchor = await readThenLeave(pane);
-  await streamTurn(pane);
+  await streamTurn(pane, 60);
   await comeBack(pane);
   expect(Math.abs(await pane.body.evaluate(anchorMovement, anchor))).toBeLessThanOrEqual(1);
 });
@@ -107,7 +107,7 @@ test("output that streams while the pane is hidden keeps the reader's row", asyn
 test("a pane shown taller after output keeps the reader's bottom edge", async ({ openPanes }) => {
   const pane = await openPane(openPanes, 30, ["hidden-resize"]);
   const anchor = await readThenLeave(pane);
-  await streamTurn(pane);
+  await streamTurn(pane, 60);
   const { width, height: pageHeight } = pane.page.viewportSize()!;
   await pane.page.setViewportSize({ width, height: pageHeight + 200 });
   await comeBack(pane);
@@ -124,7 +124,7 @@ test("output that arrives while another session is shown keeps the reader's row"
   await wheelUp(pane, 2500, 2400);
   const anchor = await pane.body.evaluate(readAnchor);
   await showSession(pane, "other");
-  await streamTurn(pane);
+  await streamTurn(pane, 60);
   await showSession(pane, "away");
   await pane.body.evaluate(untilStill);
   expect(Math.abs(await pane.body.evaluate(anchorMovement, anchor))).toBeLessThanOrEqual(1);
@@ -136,7 +136,7 @@ for (const output of [false, true]) {
   }) => {
     const pane = await openPane(openPanes, 30, ["remounted", "other"]);
     const anchor = await readThenLeave(pane);
-    if (output) await streamTurn(pane);
+    if (output) await streamTurn(pane, 60);
     await showSession(pane, "other");
     await showSession(pane, "remounted");
     await comeBack(pane);
@@ -152,6 +152,36 @@ for (const output of [false, true]) {
     expect(after - before).toBeCloseTo(120, 0);
   });
 }
+
+test("a short reply that streams while the pane is hidden keeps it following", async ({
+  openPanes,
+}) => {
+  const pane = await openPane(openPanes, 30, ["hidden-follow"]);
+  await pane.page.locator(".agent-surface .pane-fullscreen").click();
+  await pane.page.keyboard.press("Control+2");
+  await expect(pane.body).toBeHidden();
+  // Shorter than the start line, so it never pins.
+  await streamTurn(pane, 36);
+  await comeBack(pane);
+  const next = { providerId: "acp", turnId: "next" };
+  pane.host.publishAgentPaneBatch(pane.session.address, [
+    { ...next, type: "user-message", itemId: "u-next", text: "Prompt next" },
+    { ...next, type: "turn-started" },
+    {
+      ...next,
+      type: "item-completed",
+      itemId: "a-next",
+      itemType: "agentMessage",
+      status: "completed",
+      text: "Next answer",
+    },
+    { ...next, type: "turn-completed", status: "completed" },
+  ]);
+  await expect(pane.body.getByText("Next answer", { exact: true })).toBeInViewport();
+  await expect
+    .poll(() => pane.body.evaluate((element) => -element.scrollTop))
+    .toBeLessThanOrEqual(1);
+});
 
 test("Show Finding reveals a finding pinned while the pane is hidden", async ({ openPanes }) => {
   const pane = await openPane(openPanes, 30, ["hidden-finding"]);

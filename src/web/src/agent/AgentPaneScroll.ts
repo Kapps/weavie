@@ -215,6 +215,11 @@ export function createAgentPaneScroll(
   // After measurement keep the reader still, or bring a followed request or reply into view.
   const settle = (shrunk: boolean): void => {
     if (viewport === 0 || !element().isConnected) return;
+    // A hidden pane renders no rows to measure, so it keeps the reader's place and decides the rest once shown.
+    if (!laidOut) {
+      if (mode() === "reading") keepAnchor();
+      return;
+    }
     if (pendingReveal !== null && following() && !driving()) {
       const snapshot = shown();
       const owner = snapshot.pendingRowIndexes.find((index) =>

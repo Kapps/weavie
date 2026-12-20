@@ -1373,7 +1373,7 @@ public static partial class CoreCommands {
 			Description = "Focus the open Quick peek's drag edge to change its width with the left and right arrows.",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			When = "agentFindingPeekOpen",
+			When = "agentFindingPeekResizable",
 		});
 		registry.Register(new CommandDefinition {
 			Id = ShowAgentFinding,

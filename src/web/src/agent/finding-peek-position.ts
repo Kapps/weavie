@@ -4,6 +4,8 @@ const GAP = 6;
 const MIN_WIDTH = 435;
 
 type Side = "left" | "right";
+/** The side a Quick peek beside a block drags from; `none` above or below, where it has no drag edge. */
+export type PeekEdge = Side | "none";
 
 /** `wanted`, or as much of it as fits, on the first of `sides` of `rect` with room for at least the minimum. */
 function beside(rect: DOMRectReadOnly, wanted: number, sides: Side[]) {
@@ -18,22 +20,23 @@ function beside(rect: DOMRectReadOnly, wanted: number, sides: Side[]) {
 }
 
 /** Widths a drag of the free edge beside a block may reach: from the minimum to the window's edge on that side. */
-export function peekWidthLimit(panel: HTMLElement): (width: number) => number {
+export function peekWidthLimit(panel: HTMLElement, edge: PeekEdge): (width: number) => number {
   const rect = panel.getBoundingClientRect();
-  const room =
-    panel.dataset.edge === "left" ? rect.right - MARGIN : innerWidth - MARGIN - rect.left;
+  const room = edge === "left" ? rect.right - MARGIN : innerWidth - MARGIN - rect.left;
   return (width) => Math.min(room, Math.max(MIN_WIDTH, width));
 }
 
 /**
  * Sits beside the reply holding the citation, else beside the citation (or the Findings entry when the citation is
- * offscreen), else above or below it, using browser-reported layout. `width` is the width it wants.
+ * offscreen), else above or below it, using browser-reported layout. `width` is the width it wants; `setEdge` gets
+ * the side it drags from.
  */
 export function anchorFindingPeek(
   panel: HTMLElement,
   citation: HTMLElement,
   entry: HTMLElement,
   width: () => number,
+  setEdge: (edge: PeekEdge) => void,
 ) {
   const reply = citation.closest(".agent-markdown")!;
   let atCitation = true;
@@ -56,7 +59,7 @@ export function anchorFindingPeek(
     const available = spot ? innerHeight - 2 * MARGIN : Math.max(above, below);
     const height = Math.min(size.blockSize, available);
     const across = Math.min(wanted, innerWidth - 2 * MARGIN);
-    panel.dataset.edge = spot?.side ?? "none";
+    setEdge(spot?.side ?? "none");
     panel.style.width = `${spot?.width ?? across}px`;
     panel.style.maxHeight = `min(550px, ${Math.max(0, available)}px)`;
     panel.style.left = `${spot?.left ?? Math.max(MARGIN, Math.min(rect.left, innerWidth - MARGIN - across))}px`;

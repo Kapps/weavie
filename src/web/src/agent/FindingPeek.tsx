@@ -1,4 +1,4 @@
-import { createEffect, type JSX, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, type JSX, on, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { createEdgeResize } from "../chrome/edge-resize";
 import { insideOmnibar } from "../chrome/omnibar-controller";
@@ -10,7 +10,7 @@ import { CommandIds } from "../commands/types";
 import { currentFonts } from "../fonts";
 import type { AgentPaneModel } from "./AgentPaneModel";
 import { FindingEvidence } from "./FindingEvidence";
-import { anchorFindingPeek, peekWidthLimit } from "./finding-peek-position";
+import { anchorFindingPeek, type PeekEdge, peekWidthLimit } from "./finding-peek-position";
 import "./finding-readers.css";
 
 // Until dragged, Quick peek is this many of the reading font's em wide: about 100 characters a line.
@@ -66,13 +66,14 @@ function Peek(props: {
   let body!: HTMLElement;
   let handle!: HTMLButtonElement;
   let placement: ReturnType<typeof anchorFindingPeek>;
+  const [edge, setEdge] = createSignal<PeekEdge>("none");
   const resize = createEdgeResize({
     axis: "x",
     measure: () => panel.getBoundingClientRect().width,
     saved: () => peekWidth() || null,
     save: setPeekWidth,
-    limit: () => peekWidthLimit(panel),
-    reversed: () => panel.dataset.edge === "left",
+    limit: () => peekWidthLimit(panel, edge()),
+    reversed: () => edge() === "left",
   });
   const width = () => resize.size() ?? DEFAULT_EMS * currentFonts().editor.size;
   const close = () => {
@@ -81,12 +82,12 @@ function Peek(props: {
     target.focus({ preventScroll: true });
   };
   onMount(() => {
-    placement = anchorFindingPeek(panel, props.anchor, props.entry, width);
+    placement = anchorFindingPeek(panel, props.anchor, props.entry, width, setEdge);
     createEffect(on(resize.size, placement.place, { defer: true }));
     props.anchor.setAttribute("aria-expanded", "true");
-    setContext("agentFindingPeekOpen", true);
+    createEffect(() => setContext("agentFindingPeekResizable", edge() !== "none"));
     const unregister = registerCommand(CommandIds.resizeFindingPeek, (_args, { session }) => {
-      if (session !== props.model.session || panel.dataset.edge === "none") return false;
+      if (session !== props.model.session) return false;
       handle.focus();
     });
     // The omnibar, where its commands are picked, is not outside it.
@@ -110,7 +111,7 @@ function Peek(props: {
     body.focus({ preventScroll: true });
     onCleanup(() => {
       props.anchor.setAttribute("aria-expanded", "false");
-      setContext("agentFindingPeekOpen", false);
+      setContext("agentFindingPeekResizable", false);
       unregister();
       placement.dispose();
       document.removeEventListener("keydown", dismiss, true);
@@ -124,6 +125,7 @@ function Peek(props: {
       role="dialog"
       aria-label="Quick peek"
       data-agent-filter-host=""
+      data-edge={edge()}
       ref={panel}
     >
       <div class="finding-reader-bar">

@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
-import { openCommandPalette, runCommand, showParked } from "../harness/actions";
+import { openCommandPalette, promptCommand, runCommand, showParked } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
@@ -534,8 +534,12 @@ test("a narrow Quick peek keeps both ends of the conversation readable and ignor
   await citation.click();
   await expect(peek).toBeVisible();
   await expect(peek.getByRole("button", { name: "Timer stop" })).toBeVisible();
-  // Above or below the citation there is no drag edge.
+  // Above or below the citation there is no drag edge, and the palette offers no command for one.
   await expect(peek.getByRole("button", { name: "Resize Quick Peek" })).toBeHidden();
+  await promptCommand(page, "Resize Quick Peek");
+  await expect(page.locator(".tb-omnibar-row", { hasText: "Resize Quick Peek" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(peek).toBeVisible();
   await expect(peek.locator(".agent-finding-point-preview")).toHaveCount(0);
   for (const edge of ["start", "end"] as const) {
     await citation.evaluate((el, block) => el.scrollIntoView({ block }), edge);

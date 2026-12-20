@@ -5,8 +5,11 @@ namespace Weavie.Core.Connectors;
 
 /// <summary>An agent provider that can run connector calls through a helper agent of its own.</summary>
 public interface IConnectorHelperProvider : IAgentProvider {
-	/// <summary>Creates a helper that runs <paramref name="profile"/> in <paramref name="folder"/>; it starts on its first call.</summary>
-	IConnectorHelper OpenConnectorHelper(InferenceProviderProfile profile, string folder);
+	/// <summary>
+	/// Creates a helper that runs <paramref name="profile"/> in <paramref name="folder"/>, timing its deadlines with
+	/// <paramref name="time"/>; it starts on its first call.
+	/// </summary>
+	IConnectorHelper OpenConnectorHelper(InferenceProviderProfile profile, string folder, TimeProvider time);
 }
 
 /// <summary>One warm helper agent; calls run in parallel and every non-cancellation failure is a value.</summary>

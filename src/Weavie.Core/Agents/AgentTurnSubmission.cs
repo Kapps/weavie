@@ -101,6 +101,9 @@ public sealed record AgentTurnSubmission {
 /// prompt of the card the prompt belongs to, which its follow-ups repeat.
 /// </summary>
 public sealed partial record AgentAnchor(string? Path, string? ConversationId, string? BlockId, string Place, string Quote, string Card) {
+	/// <summary>The original selection to reuse when the card is about a specific item at this location.</summary>
+	public string? SelectionId { get; init; }
+
 	/// <summary>The most characters of the selected text the anchor quotes.</summary>
 	public const int QuoteLength = 200;
 
@@ -111,6 +114,8 @@ public sealed partial record AgentAnchor(string? Path, string? ConversationId, s
 		: Path?.Length == 0 ? "An anchor's file needs a path."
 		: Path is not null && !IsLineRange(Place) ? "A file anchor's place is 'line:column-line:column', start before end."
 		: !PlaceRule().IsMatch(Place) || !PlaceRule().IsMatch(Card) ? "An anchor's place and card are up to 200 letters, digits, '.', ':', '_', '-', '@' or '/'."
+		: SelectionId is not null && (Path is null || !PlaceRule().IsMatch(SelectionId)) ? "An item anchor needs a file and a selection id."
+		: SelectionId is not null && Quote.Length == 0 ? null // An item can sit on a blank line.
 		: Quote.Trim().Length == 0 || Quote.Length > QuoteLength || Quote.Contains('\n') ? $"An anchor's quote is one line of up to {QuoteLength} characters."
 		: null;
 

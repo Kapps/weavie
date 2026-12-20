@@ -469,6 +469,32 @@ public sealed class WorkspaceInvalidationWatcherTests : IDisposable {
 	}
 
 	[Fact]
+	public async Task RenamingAnUnwatchedDirectoryIntoATrackedPathReportsRestoredFilesAndLaterWrites() {
+		if (!OperatingSystem.IsLinux()) return;
+
+		using var repo = new TempGitRepo();
+		string file = repo.Write("output/nested/file.txt", "generated");
+		repo.Write(".gitignore", "/staging/\n");
+		repo.Commit("tracked output");
+		repo.Write("staging/nested/file.txt", "generated");
+		using var watcher = new WorkspaceInvalidationWatcher(new WorkspaceInventory(repo.Path),
+			batch => { foreach (var change in batch) _changes.Add(change); }, _ => { }, debounceMs: 20);
+		var run = watcher.RunAsync(CancellationToken.None);
+		await watcher.Ready;
+
+		string output = Path.Combine(repo.Path, "output");
+		Directory.Delete(output, recursive: true);
+		await Wait.UntilAsync(() => _changes.Contains(new FileInvalidation(file, FileInvalidationKind.Deleted)));
+		Directory.Move(Path.Combine(repo.Path, "staging"), output);
+		await Wait.UntilAsync(() => _changes.Contains(new FileInvalidation(file, FileInvalidationKind.Created)));
+		File.AppendAllText(file, " edited");
+		await Wait.UntilAsync(() => _changes.Contains(new FileInvalidation(file, FileInvalidationKind.Changed)));
+
+		await watcher.StopAsync();
+		await run;
+	}
+
+	[Fact]
 	public async Task GitTrackedDirectoryRenameReportsEveryDescendant() {
 		TempGitRepo.Init(_dir.Path);
 		string source = _dir.CreateDirectory("src");

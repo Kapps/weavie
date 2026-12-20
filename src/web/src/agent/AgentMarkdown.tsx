@@ -11,7 +11,7 @@ import {
 import type { ClientSession } from "../bridge";
 import { findContentLinks } from "../content-links";
 import { installContentNavigation } from "../content-navigation";
-import { createMarkdownRenderer } from "../editor/preview/markdown-renderer";
+import { createMarkdownEngine, createMarkdownRenderer } from "../editor/preview/markdown-renderer";
 import { hydrateMath } from "../editor/preview/math";
 import { refLinkPrefixFor } from "../terminal/ref-link-store";
 import { AgentImagePresentation } from "./AgentImage";
@@ -32,14 +32,16 @@ import { agentPaneModel } from "./pane-store";
  */
 export type MarkdownFlavor = "agent" | "github";
 
+const agentProfile = {
+  html: "none",
+  images: "hosted",
+  allowMermaid: true,
+  math: false,
+  safeLinksOnly: true,
+} as const;
+
 const renderers: Record<MarkdownFlavor, (content: string) => HTMLElement> = {
-  agent: createMarkdownRenderer({
-    html: "none",
-    images: "hosted",
-    allowMermaid: true,
-    math: false,
-    safeLinksOnly: true,
-  }),
+  agent: createMarkdownRenderer(agentProfile),
   github: createMarkdownRenderer({
     html: "github",
     images: "direct",
@@ -48,6 +50,53 @@ const renderers: Record<MarkdownFlavor, (content: string) => HTMLElement> = {
     safeLinksOnly: true,
   }),
 };
+
+const inlineEngine = createMarkdownEngine({ ...agentProfile, images: "alt" });
+
+export function renderAgentInlineMarkdown(content: string): DocumentFragment {
+  return inlineEngine.sanitize(inlineEngine.markdown.renderInline(content));
+}
+
+function focusVisibleLinks(preview: HTMLElement): void {
+  const links = preview.querySelectorAll<HTMLAnchorElement>("a[href]");
+  if (!links.length) return;
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const link = entry.target as HTMLAnchorElement;
+        link.tabIndex =
+          entry.intersectionRect.height > 0 && entry.intersectionRect.width > 0 ? 0 : -1;
+      }
+    },
+    { root: preview, threshold: Number.EPSILON },
+  );
+  for (const link of links) {
+    link.tabIndex = -1;
+    observer.observe(link);
+  }
+  onCleanup(() => observer.disconnect());
+}
+
+function installAgentNavigation(host: HTMLElement, session: () => ClientSession | null): void {
+  onCleanup(installContentNavigation(host, session, () => null));
+}
+
+export function AgentInlineMarkdown(props: {
+  content: string;
+  session: ClientSession;
+  /** CSS class applying the line clamp when this text is a preview. */
+  clampClass?: string;
+}): JSX.Element {
+  const host = document.createElement("span");
+  createEffect(() => {
+    host.className = props.clampClass ?? "";
+    host.replaceChildren(renderAgentInlineMarkdown(props.content));
+    linkifyText(host, refLinkPrefixFor(props.session) !== null);
+    if (props.clampClass) focusVisibleLinks(host);
+  });
+  installAgentNavigation(host, () => props.session);
+  return host;
+}
 
 interface CachedMarkdown {
   content: string;
@@ -110,13 +159,7 @@ export function AgentMarkdown(props: {
 
   onMount(() => {
     if (host !== undefined) {
-      onCleanup(
-        installContentNavigation(
-          host,
-          () => props.session,
-          () => null,
-        ),
-      );
+      installAgentNavigation(host, () => props.session);
       onCleanup(installAgentCodeCopy(host));
       const session = props.session;
       if (session !== null && mentions) onCleanup(installFindingMentions(host, session));

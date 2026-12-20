@@ -22,8 +22,8 @@ import { samePath } from "../fs-path";
 import { monaco } from "../monaco-setup";
 import { reviewItems } from "../review-items/review-items";
 import { SESSION_FILE_SCHEME, sessionUriHostPath } from "../session-uri";
-import { createZoneCards, type ZoneCard } from "../zone-cards";
-import { type AnchorMap, createAnchorMap, type ThreadPlacement, threadFixItem } from "./anchor-map";
+import { type CardScrollOwner, createZoneCards, type ZoneCard } from "../zone-cards";
+import { createAnchorMap, type ThreadPlacement, threadFixItem } from "./anchor-map";
 import { createCommentGutter } from "./comment-gutter";
 import { prefillComposer } from "./PrCommentComposer";
 import { PrDraftCard, PrThreadCard, replyDraftKey } from "./PrThreadCard";
@@ -62,6 +62,7 @@ export function createPrComments(
   editor: monaco.editor.IStandaloneCodeEditor,
   model: monaco.editor.ITextModel,
   version: Accessor<number>,
+  scrollOwner: CardScrollOwner,
 ): PrCommentController {
   if (model.uri.scheme !== SESSION_FILE_SCHEME) return inert;
   const path = sessionUriHostPath(model.uri);
@@ -95,13 +96,14 @@ export function createPrComments(
           }),
     );
     // The map remembers the head it was built from, so a post can't pair new-head lines with old-head text.
-    const anchors = createMemo((): { map: AnchorMap; headSha: string } | null => {
+    const anchors = createMemo(() => {
       version();
       const current = sources();
       if (current == null) return null;
       try {
         return {
           map: createAnchorMap(current.sources, model.getValue()),
+          version: model.getVersionId(),
           headSha: current.headSha,
         };
       } catch (error) {
@@ -239,11 +241,20 @@ export function createPrComments(
           </Show>
         );
       },
-      { inset: 12, showInHiddenAreas: false, scrollOwner: "editor" },
+      { inset: 12, showInHiddenAreas: false, scrollOwner },
     );
 
     const fixItem = (placement: ThreadPlacement): FixItem | null =>
       threadFixItem(placement, path, (line) => model.getLineContent(line));
+
+    const currentMap = () => {
+      const mapped = anchors();
+      return mapped !== null &&
+        mapped.version === model.getVersionId() &&
+        mapped.headSha === set()?.headSha
+        ? mapped.map
+        : null;
+    };
 
     const comment = (line: number, initial: string): boolean => {
       const current = set();
@@ -258,8 +269,8 @@ export function createPrComments(
         reply(id, true);
         return true;
       }
-      const map = anchors()?.map;
-      if (map === undefined) {
+      const map = currentMap();
+      if (map === null) {
         notify("info", "PR comment lines are still loading.", "pr-comments");
       } else if (map.headLine(line) === null) {
         notify(
@@ -298,7 +309,7 @@ export function createPrComments(
     const onMouseDown = editor.onMouseDown(() => reviewItems.clearThread(session));
     const disposeGutter = createCommentGutter(
       editor,
-      (line) => commentable() && anchors()?.map.headLine(line) != null,
+      (line) => commentable() && currentMap()?.headLine(line) != null,
       (line) => comment(line, ""),
     );
 

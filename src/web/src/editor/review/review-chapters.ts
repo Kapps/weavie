@@ -1,4 +1,5 @@
 import { normalizePath } from "../fs-path";
+import type { ReviewFileView } from "./review-store";
 
 /** How a review's files are ordered. See docs/specs/review-chapters.md. */
 export type ReviewOrder = "files" | "chapters" | "chapter";
@@ -53,6 +54,16 @@ export interface ChapterGroup<T> {
   concepts: ChapterConcept[];
   files: T[];
 }
+
+const reviewed = (file: ReviewFileView): boolean => file.loaded() && !file.pending();
+
+/** How many of a chapter's files have nothing left to review. */
+export const chapterReviewed = (chapter: ChapterGroup<ReviewFileView>): number =>
+  chapter.files.filter(reviewed).length;
+
+/** Whether every file of a chapter is loaded with nothing left to review. */
+export const chapterSettled = (chapter: ChapterGroup<ReviewFileView>): boolean =>
+  chapter.files.every(reviewed);
 
 /**
  * Groups `listed` by `plan`: each chapter that holds a listed file, in the plan's order, then one group of the files

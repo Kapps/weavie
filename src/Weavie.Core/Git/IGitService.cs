@@ -48,8 +48,8 @@ public sealed record GitStatusSummary(string? Branch, bool Dirty);
 
 /// <summary>A file's content and existence at one Git ref, preserving the empty-file/absent distinction.</summary>
 /// <param name="Exists">Whether the path exists at the ref.</param>
-/// <param name="Content">The file content, empty for both an empty and an absent file.</param>
-public sealed record GitFileSnapshot(bool Exists, string Content);
+/// <param name="Content">The decoded text, empty for an absent file and null for a binary blob.</param>
+public sealed record GitFileSnapshot(bool Exists, string? Content);
 
 /// <summary>
 /// The git operations Weavie's worktree-per-session feature needs, behind an interface so the worktree

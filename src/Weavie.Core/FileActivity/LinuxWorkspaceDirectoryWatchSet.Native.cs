@@ -31,6 +31,7 @@ internal sealed partial class LinuxWorkspaceDirectoryWatchSet {
 	private const short PollFailure = 0x0038;
 	private const int Interrupted = 4;
 	private const int NoSuchFileOrDirectory = 2;
+	private const int NotADirectory = 20;
 	private const int WouldBlock = 11;
 	private const int EventHeaderSize = 16;
 

@@ -54,7 +54,7 @@ public static class WeaviePaths {
 	/// <summary>The private ACP display and continuation database: <c>~/.weavie/acp-conversations.db</c>.</summary>
 	public static string AcpSessionsFile { get; } = Path.Combine(Root, "acp-conversations.db");
 
-	/// <summary>The provider-keyed ACP control defaults: <c>~/.weavie/acp-controls.json</c>.</summary>
+	/// <summary>Provider defaults to move into the role store on first open at <c>~/.weavie/acp-controls.json</c>.</summary>
 	public static string AcpControlsFile { get; } = Path.Combine(Root, "acp-controls.json");
 
 	/// <summary>The user's workflow roles, by provider: <c>~/.weavie/workflow-roles.json</c>.</summary>

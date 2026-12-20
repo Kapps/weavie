@@ -73,6 +73,7 @@ public sealed partial class AgentSessionHost : IAsyncDisposable {
 		SideConversations = Session as IStructuredAgentSideConversations;
 		Cards = Session as IStructuredAgentCards;
 		WorkflowRail = Session as IStructuredAgentWorkflowRail;
+		Findings = Session as IStructuredAgentFindings;
 		Walkthroughs = Session as IStructuredAgentWalkthroughs;
 		Rewind = Session as IStructuredAgentRewind;
 	}
@@ -121,6 +122,9 @@ public sealed partial class AgentSessionHost : IAsyncDisposable {
 
 	/// <summary>The code its walkthroughs recorded, when the structured agent can publish them.</summary>
 	public IStructuredAgentWalkthroughs? Walkthroughs { get; }
+
+	/// <summary>Reads this session's saved findings.</summary>
+	public IStructuredAgentFindings? Findings { get; }
 
 	/// <summary>The conversation-rewind surface, when the structured agent supports it.</summary>
 	public IStructuredAgentRewind? Rewind { get; }

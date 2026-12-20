@@ -553,8 +553,9 @@ public sealed partial class GitService : IGitService {
 			if (header.Length != 3 || !int.TryParse(header[2], CultureInfo.InvariantCulture, out int size) || size > output.Length - position)
 				throw new GitException($"git cat-file --batch answered '{line}'.");
 
+			using var blob = new MemoryStream(output, position, size, writable: false);
 			snapshots.Add(header[1] == "blob"
-				? new GitFileSnapshot(true, ProcessOutput.Decode(output, position, size))
+				? new GitFileSnapshot(true, TextFileReader.TryRead(blob, out string text) ? text : null)
 				: new GitFileSnapshot(false, string.Empty));
 			position += size + 1;
 		}

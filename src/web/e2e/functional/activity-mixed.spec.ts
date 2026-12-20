@@ -41,12 +41,12 @@ test("a folded turn keeps its answered question visible and opens to its subagen
   await turn.click();
   await expect(child).toHaveCount(0);
   await expect(surface.locator(".agent-entry-activity")).toHaveCount(0);
-  await question.getByText("show prompt and options", { exact: true }).click();
+  await question.locator(".agent-request-details > summary").click();
   await expect(question.locator(".agent-input-choice.chosen")).toContainText(
     "Latest reasoning summary",
   );
   await expect(question).not.toHaveClass(/agent-entry-waiting/);
-  await question.getByText("hide prompt", { exact: true }).click();
+  await question.locator(".agent-request-details > summary").click();
   await turn.click();
   await expect(child).toHaveAttribute("data-state", "completed");
   const trailing = surface.locator(".agent-entry-activity").last();

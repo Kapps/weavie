@@ -3,7 +3,7 @@ import type { AgentWorkflowVisitRow } from "../bridge";
 import type { AgentConversationProjection } from "./AgentConversationProjection";
 import type { AgentTranscriptEntry, AgentTranscriptSnapshot } from "./AgentPaneTranscriptTypes";
 import { visitKey } from "./AgentWorkflowExtents";
-import { composeRail, foldableStages } from "./AgentWorkflowRail";
+import { type AgentWorkflowRailView, composeRail, foldableStages } from "./AgentWorkflowRail";
 import { decisionGroup } from "./AgentWorkflowRailSteps";
 
 /** A pane's workflow rail: which stages are folded and opened, and main's transcript with the rail drawn over it. */
@@ -32,6 +32,7 @@ export function createWorkflowRailState(
   main: AgentConversationProjection,
   foldStages: Accessor<boolean>,
   stageViews: Accessor<readonly AgentConversationProjection[]>,
+  journal: () => AgentWorkflowRailView["journal"],
 ): AgentWorkflowRailState {
   const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
   const [reveal, setReveal] = createSignal<string | null>(null);
@@ -49,6 +50,7 @@ export function createWorkflowRailState(
       composeRail(main[side](), {
         folded: folded(),
         opened: opened(),
+        journal: journal(),
         conversation: (visit) => {
           const key = visitKey(visit.run, visit.id);
           for (const view of stageViews()) {

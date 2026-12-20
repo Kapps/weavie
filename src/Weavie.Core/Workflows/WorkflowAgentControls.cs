@@ -150,8 +150,7 @@ public static class WorkflowAgentControls {
 	private static string? OptionProblem(string named, string id, string value, IReadOnlyList<AgentControlAxis> axes, bool current) =>
 		axes.FirstOrDefault(a => a.Id == id) switch {
 			{ Category: ModelCategory } => $"{named} sets option \"{id}\", the model; name it as the agent's model instead.",
-			{ } fixedAxis when !Changeable(fixedAxis) => $"{named} sets option \"{id}\", a permission mode; a workflow can't change what the "
-				+ "agent may do without asking.",
+			{ } fixedAxis when !Changeable(fixedAxis) => $"{named} sets option \"{id}\", which a workflow cannot change. Only recognised model options are allowed.",
 			_ when !current => null,
 			null => $"{named} sets option \"{id}\", which the agent doesn't advertise; it advertises "
 				+ $"{Ids(axes.Where(Changeable).Where(a => a.Category != ModelCategory).Select(a => a.Id))}.",

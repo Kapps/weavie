@@ -35,6 +35,7 @@ import { type AgentPlanIdentity, latestCompletedPlan } from "./agent-plan";
 import { createCardPresses } from "./card-presses";
 import { createConceptWalkthroughs } from "./concept-walkthroughs";
 import { createFindingNavigation } from "./finding-navigation";
+import { createFindingReaders } from "./finding-readers";
 import { submittedPrompts } from "./prompt-history";
 import type { PendingRequest, PendingRequestKind } from "./turn-progress";
 
@@ -83,6 +84,7 @@ export interface AgentPaneModel
   readonly questions: Accessor<readonly WalkthroughQuestion[]>;
   /** The primary conversation's findings by block id, changing only when one is pinned or leaves. */
   readonly findings: Accessor<ReadonlyMap<string, AgentTranscriptEntry>>;
+  readonly readers: ReturnType<typeof createFindingReaders>;
   readonly findingNavigation: ReturnType<typeof createFindingNavigation>;
   /** Whether finding `entry` was pinned again since the user last spoke in its conversation. */
   findingUpdated(entry: AgentTranscriptEntry): boolean;
@@ -179,7 +181,9 @@ export function createAgentPaneModel(
   const presses = createCardPresses();
   const main = new AgentConversationProjection(expanded, thoughtDisplay, progressDisplay);
   let primaryTurn: string | null = null;
-  const rail = createWorkflowRailState(main, foldStages, stageViews);
+  let source = new AgentPaneConversationRows([]);
+  const rail = createWorkflowRailState(main, foldStages, stageViews, () => source);
+  const readers = createFindingReaders(session, historyComplete);
   const findingNavigation = createFindingNavigation(session, main.transcript, rail.openStagePath);
   const views = new Map<string, AgentConversationProjection>([["", main]]);
   onCleanup(() => {
@@ -199,7 +203,6 @@ export function createAgentPaneModel(
   };
   const pending = new Map<string, { request: PendingRequest; index: number }>();
   const active = new Set<string>();
-  let source = new AgentPaneConversationRows([]);
   let outputChanged = false;
   let pendingChanged = false;
   let resized = new Map<string, number>();
@@ -256,11 +259,7 @@ export function createAgentPaneModel(
       (before !== view.transcript().entries.at(-1) || status !== view.card()?.status);
     if (view.request === null) pendingChanged = pending.delete(scope.key) || pendingChanged;
     else {
-      const index = scope.indexes.findLast(
-        (index) =>
-          source.messages[index]?.requestId === view.request!.requestId &&
-          source.messages[index]?.type.endsWith("-requested"),
-      )!;
+      const index = source.positions.get(view.request.key)!;
       const before = pending.get(scope.key);
       pendingChanged ||= before?.index !== index || before.request.key !== view.request.key;
       pending.set(scope.key, { request: view.request, index });
@@ -409,6 +408,7 @@ export function createAgentPaneModel(
       pendingChanged = changes.length === 0;
       resized = new Map();
       source = rows;
+      readers.publish(source.findings, live);
       if (changes.length === 0) {
         conceptWalkthroughs.clearHistory();
         setSubagents([]);
@@ -520,6 +520,7 @@ export function createAgentPaneModel(
   );
   const model: MutableAgentPaneModel = {
     findings,
+    readers,
     turns,
     findingNavigation,
     findingUpdated(entry) {

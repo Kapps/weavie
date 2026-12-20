@@ -86,6 +86,17 @@ async function publish(page: Page, weavie: { workspace: string }, branch: string
 
 const tab = (page: Page): Locator => page.locator(".walkthrough-page");
 
+async function resizeAnsweredReply(reply: Locator) {
+  // The Reply row contributes to the card's height when the turn finishes.
+  await expect(reply.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
+  const before = (await reply.boundingBox())!;
+  await reply.getByRole("button", { name: "Resize Inline Reply" }).press("ArrowDown");
+  await expect
+    .poll(async () => (await reply.boundingBox())!.height)
+    .toBeCloseTo(before.height + 40, 0);
+  return before;
+}
+
 // Monaco splits a marked token across its highlighting spans.
 const marked = async (block: Locator): Promise<string> =>
   (await block.locator(".walkthrough-mark").allTextContents()).join("");
@@ -198,17 +209,11 @@ test("selecting text in a walkthrough asks a side question answered under it", a
   await expect(question.locator(".agent-card-head")).toContainText("Why random?");
   await expect(question.locator(".walkthrough-quote")).toHaveText("random ticket");
   await expect(question).toContainText("echo: Why random?");
-  // The card grows by its Reply row when the turn ends; measure it settled, or a resize lands on a taller body.
-  await expect(question.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
   const reply = question.locator(".agent-card");
-  const before = (await reply.boundingBox())!;
+  const before = await resizeAnsweredReply(reply);
   const column = (await page_.locator(".walkthrough-stop").first().boundingBox())!;
   expect(before.x).toBeCloseTo(column.x, 0);
   expect(before.width).toBeCloseTo(column.width, 0);
-  await reply.getByRole("button", { name: "Resize Inline Reply" }).press("ArrowDown");
-  await expect
-    .poll(async () => (await reply.boundingBox())!.height)
-    .toBeCloseTo(before.height + 40, 0);
   await openFile(page, "hello.ts");
   await expect(reply).toHaveCount(0);
   await page.locator(".editor-tab", { hasText: published.title }).click();
@@ -302,12 +307,8 @@ test("a question about code sits under the line it was asked about", async ({ pa
   await expect(question).toContainText("echo: Why a map?");
   const reply = question.locator(".agent-card");
   await expectFullCodeWidth(reply);
-  const before = (await reply.boundingBox())!;
+  const before = await resizeAnsweredReply(reply);
   expect(before.width).toBeGreaterThan(760);
-  await reply.getByRole("button", { name: "Resize Inline Reply" }).press("ArrowDown");
-  await expect
-    .poll(async () => (await reply.boundingBox())!.height)
-    .toBeCloseTo(before.height + 40, 0);
   await expect
     .poll(async () =>
       // Monaco draws spaces as non-breaking ones.

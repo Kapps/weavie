@@ -56,9 +56,9 @@ card, not a second renderer:
   itself past 60% of the editor's height until resized. Drag the bottom edge or focus it and press Up or Down to
   set the transcript height. Each reply keeps its own height within the client session. Walkthrough questions
   use the same full-width card and height control.
-- **Reply:** the card reply box (`AgentCardReplyBox`, as a `/btw` uses) over `followUpComposer`. It opens
-  holding the card's code as it stands now, sends to the main conversation, and its prompt joins the card as
-  a follow-up, shown as the user's row. A follow-up needs text, which is the row its card finds it by.
+- **Reply** opens the shared `AgentCardReplyBox` with the current code for a text selection or the original
+  attachment for a review hint. `followUpComposer` sends the question to the main conversation and adds it to
+  the same card. A follow-up needs text so the card can find its row in the transcript.
 
 The whole card is a comment box (`data-comment-box`): focus inside it is `commentFocused` and not
 `editorFocused`, so typing in its reply or in an agent's question never acts on the editor or its review.
@@ -89,11 +89,13 @@ or focused reply in the editor, Review Changes or a walkthrough.
 
 ## Lifetime
 
-A reply is saved with its prompt. The prompt carries an anchor (`AgentAnchor`: the file's path, the selection's
-range cut to its last line with text, that line's quote, and the card it starts), which the host keeps on the
-prompt's transcript row; a follow-up repeats its card's anchor. Folding or dismissing a card is a `reply-card`
-row the host journals (`setReplyCard`), so a reload shows each card as it was left. A walkthrough's questions
-are the same anchor on a `/btw`.
+The host saves the prompt's `AgentAnchor` on its transcript row. A file anchor records the path, range, quote
+and card ID. A text selection ends at its last line with text and quotes that line. A [review hint](inline-review-hints.md)
+can sit on a blank line with an empty quote. Its anchor also records the original attachment's `selectionId`
+so follow-ups can retrieve the exact hint after a reload or dismissal, even when several hints share a line.
+
+Each follow-up repeats its card's anchor. The host journals folds and dismissals as `reply-card` rows
+(`setReplyCard`), so a reload shows each card as it was left. Walkthrough questions use an anchor on a `/btw`.
 
 Where it sits: the first time a file's model shows a reply, the reply marks its code, a decoration that
 follows the code through edits; the card sits under the mark's last line. The code is its saved range while

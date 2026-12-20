@@ -133,9 +133,10 @@ test("an inline reply follows a comment steered into a running turn", async ({ p
   const comment = page.getByRole("button", { name: "Comment on Selection", exact: true });
   await expect(comment).toBeVisible();
   await writeFile(join(workspace, "release-steer-reply"), "");
-  await expect(card.locator(".agent-markdown")).toContainText(
-    /running the build directly in this session/,
-  );
+  await expect(card.locator(".agent-markdown")).toHaveText([
+    "I’ll check who is building.",
+    "I’m running the build directly in this session.",
+  ]);
   await expect(card.locator(".agent-working")).toBeVisible();
   await expect(comment).toBeVisible();
   // And a comment being typed survives the rest of the reply.

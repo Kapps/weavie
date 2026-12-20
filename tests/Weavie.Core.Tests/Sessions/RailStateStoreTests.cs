@@ -65,6 +65,16 @@ public sealed class RailStateStoreTests {
 	}
 
 	[Fact]
+	public void SetPeekWidth_PersistsAcrossReload() {
+		var fs = new InMemoryFileSystem();
+		Assert.Equal(RailStateStore.DefaultPeekWidth, new RailStateStore(fs, StorePath).PeekWidth);
+
+		new RailStateStore(fs, StorePath).SetPeekWidth(860);
+
+		Assert.Equal(860, new RailStateStore(fs, StorePath).PeekWidth);
+	}
+
+	[Fact]
 	public void SetLastLocation_BlankFallsBackToLocal() {
 		var store = new RailStateStore(new InMemoryFileSystem(), StorePath);
 		store.SetLastLocation("remote:devbox");

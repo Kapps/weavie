@@ -163,12 +163,13 @@ public sealed partial class HostCore {
 					.ConfigureAwait(false);
 				var seeds = new List<ReviewSeed>(befores.Count);
 				for (int i = 0; i < befores.Count; i++) {
+					if (befores[i].Content is not { } baseline) continue;
 					string absolute = Path.GetFullPath(Path.Combine(review.Worktree, changes[i].Path));
 					bool exists = session.FileSystem.FileExists(absolute);
 					string current = string.Empty;
 					// Binary files aren't reviewed as text, the same as an agent's binary edit.
 					if (exists && !session.FileSystem.TryReadAllText(absolute, out current)) continue;
-					seeds.Add(new ReviewSeed(absolute, befores[i].Content, current, befores[i].Exists, exists));
+					seeds.Add(new ReviewSeed(absolute, baseline, current, befores[i].Exists, exists));
 				}
 
 				bool moved = session.ReviewListing.HeadMovedSince(start);

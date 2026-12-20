@@ -8,11 +8,7 @@ namespace Weavie.AgentClientProtocol;
 internal sealed partial class AcpConversation {
 	private static readonly JsonElement EmptyArray = JsonDocument.Parse("[]").RootElement;
 
-	private JsonObject RequestInput(AcpClientRequest request, AcpClientRequestState state) {
-		lock (_turnTransitionGate) return RequestInputSerialized(request, state);
-	}
-
-	private JsonObject RequestInputSerialized(AcpClientRequest request, AcpClientRequestState state) {
+	private JsonObject RequestInput(AcpClientRequest request) {
 		string mode = RequiredString(request.Parameters, "mode", "elicitation request");
 		if (mode == "url") {
 			string elicitationId = RequiredString(request.Parameters, "elicitationId", "URL elicitation");
@@ -26,7 +22,7 @@ internal sealed partial class AcpConversation {
 				throw new AcpProtocolException($"ACP request id '{request.Id}' is already pending.");
 			}
 			try {
-				PublishInputRequest(state, urlPending, () => new AgentPaneMessage {
+				PublishInputRequest(urlPending, new AgentPaneMessage {
 					Type = "input-requested",
 					ProviderId = Definition.Id,
 					ItemId = $"request:{request.Id}",
@@ -51,7 +47,7 @@ internal sealed partial class AcpConversation {
 		if (!_pendingRequests.TryAdd(request.Id, pending)) {
 			throw new AcpProtocolException($"ACP request id '{request.Id}' is already pending.");
 		}
-		PublishInputRequest(state, pending, () => new AgentPaneMessage {
+		PublishInputRequest(pending, new AgentPaneMessage {
 			Type = "input-requested",
 			ProviderId = Definition.Id,
 			ItemId = $"request:{request.Id}",
@@ -64,22 +60,8 @@ internal sealed partial class AcpConversation {
 		return DeferredClientResponse;
 	}
 
-	private void PublishInputRequest(
-		AcpClientRequestState state,
-		AcpPendingRequest pending,
-		Func<AgentPaneMessage> createMessage) {
-		// A completion's resolution is emitted under the transition gate too, so it can only follow this card.
-		lock (_turnTransitionGate) {
-			if (!state.Completed) {
-				Observe(new AgentInputRequested());
-				Observe(new AgentInputResolved(RequiresUserInput: true));
-				// The pane keys an item by (threadId, turnId, itemId), and the resolution reads its identity off this
-				// same record -- so stamping it here is what keeps the two from ever disagreeing.
-				Emit(createMessage() with { ThreadId = pending.ThreadId, TurnId = pending.TurnId });
-				return;
-			}
-		}
-		_pendingRequests.TryRemove(pending.Request.Id, out _);
-		state.Token.ThrowIfCancellationRequested();
+	private void PublishInputRequest(AcpPendingRequest pending, AgentPaneMessage message) {
+		Observe(new AgentInputRequested());
+		Emit(message with { ThreadId = pending.ThreadId, TurnId = pending.TurnId });
 	}
 }

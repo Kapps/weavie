@@ -54,8 +54,8 @@ public sealed partial class AcpAgentSession {
 
 	private sealed class SidePort(AcpAgentSession owner, SideConversation conversation)
 		: NestedPort(owner, owner._runtime, conversation.ConversationId, conversation.AnchorTurnNumber) {
-		protected override void Store(AcpConversationState state, IReadOnlyList<AgentPaneMessage> messages) {
-			Owner._sessions.Save(Owner._definition.Id, Owner._context.Workspace, state, messages);
+		protected override void Store(AcpConversationState state, IReadOnlyList<AgentPaneMessage> messages, AcpBlockWrite? block) {
+			Owner._sessions.Commit(Owner._definition.Id, Owner._context.Workspace, state, messages, block);
 			Owner._sideConversations[state.ConversationId] = state;
 		}
 
@@ -79,8 +79,8 @@ public sealed partial class AcpAgentSession {
 				? message with { CompletedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }
 				: message);
 
-		protected override void Store(AcpConversationState state, IReadOnlyList<AgentPaneMessage> messages) =>
-			Owner._sessions.Append(Owner._definition.Id, Owner._context.Workspace, messages);
+		protected override void Store(AcpConversationState state, IReadOnlyList<AgentPaneMessage> messages, AcpBlockWrite? block) =>
+			Owner._sessions.Commit(Owner._definition.Id, Owner._context.Workspace, null, messages, block);
 
 		protected override void OnSettled(AcpConversationState state, bool terminal) {
 			if (terminal) _work.Failed(ConversationId);

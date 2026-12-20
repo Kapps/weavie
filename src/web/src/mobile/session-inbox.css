@@ -167,7 +167,7 @@
 .session-inbox-open {
   display: grid;
   flex: 1 1 auto;
-  grid-template-columns: auto minmax(0, 1fr) fit-content(40%);
+  grid-template-columns: auto minmax(0, 1fr);
   align-content: center;
   align-items: baseline;
   column-gap: 10px;
@@ -202,6 +202,8 @@
 }
 
 .session-inbox-where {
+  flex: none;
+  max-width: 40%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

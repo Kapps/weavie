@@ -7,6 +7,7 @@ type RailState = {
   panelWidth: number;
   parkedCollapsed: boolean;
   fullscreenWidth: number;
+  peekWidth: number;
 };
 
 const harness = vi.hoisted(() => ({
@@ -58,6 +59,7 @@ const state = (patch: Partial<RailState>): RailState => ({
   panelWidth: 300,
   parkedCollapsed: true,
   fullscreenWidth: 1200,
+  peekWidth: 0,
   ...patch,
 });
 
@@ -75,6 +77,7 @@ describe("rail-state host sync", () => {
         panelWidth: 240,
         parkedCollapsed: false,
         fullscreenWidth: 900,
+        peekWidth: 860,
       }),
     );
     expect(rail.lastLocation()).toBe("remote:r");
@@ -82,6 +85,7 @@ describe("rail-state host sync", () => {
     expect(rail.panelWidth()).toBe(240);
     expect(rail.parkedCollapsed()).toBe(false);
     expect(rail.fullscreenWidth()).toBe(900);
+    expect(rail.peekWidth()).toBe(860);
   });
 });
 
@@ -89,11 +93,14 @@ describe("setters", () => {
   it("update the signal and tell the local backend", () => {
     rail.setLastLocation("remote:z");
     rail.setParkedCollapsed(false);
+    rail.setPeekWidth(860);
     expect(rail.lastLocation()).toBe("remote:z");
     expect(rail.parkedCollapsed()).toBe(false);
+    expect(rail.peekWidth()).toBe(860);
     expect(harness.posted).toEqual([
       { name: "setLastLocation", payload: { location: "remote:z" } },
       { name: "setParkedCollapsed", payload: { collapsed: false } },
+      { name: "setPeekWidth", payload: { width: 860 } },
     ]);
   });
 });

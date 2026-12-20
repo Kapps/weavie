@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using Weavie.Core.Diagnostics;
 using Weavie.Core.Processes;
@@ -12,13 +13,6 @@ public sealed partial class BackendManager {
 	// Above the worker's own 9s ingress probe, so a busy worker answers with what it is doing instead of timing out.
 	private static readonly TimeSpan HealthRequestDeadline = TimeSpan.FromSeconds(10);
 	private static readonly TimeSpan StartupDeadline = TimeSpan.FromMinutes(2);
-
-	// A worker mid-request (e.g. standing up a second session's PTY + IDE-MCP server) can starve the thread
-	// pool for one health-poll interval on a loaded CI runner without actually being stuck — its own message
-	// operations carry a much longer (60s default) deadline and report themselves as merely "busy". Requiring
-	// two consecutive misses before replacing the backend absorbs that one-off scheduling delay while still
-	// catching a genuinely wedged worker on the very next poll.
-	private const int UnhealthyConfirmationThreshold = 2;
 
 	private readonly CancellationTokenSource _healthCancellation = new();
 	private readonly DiagnosticWorker _healthDiagnostics = new(message => {
@@ -71,19 +65,15 @@ public sealed partial class BackendManager {
 						continue;
 					}
 					var health = await ProbeHealthAsync(backend, _healthCancellation.Token).ConfigureAwait(false);
-					switch (health.State) {
-						case WorkerHealthState.Healthy:
-						case WorkerHealthState.Degraded:
-							state.ClearUnhealthyStreak();
+					switch (state.Judge(health, backend.DrainedGeneration, DateTimeOffset.UtcNow)) {
+						case HealthVerdict.Healthy:
 							supervisor.ReportHealthy(state.Generation);
 							break;
-						case WorkerHealthState.Busy:
-							state.ClearUnhealthyStreak();
+						case HealthVerdict.Closing:
+							ReportClosing(state.ClosingSince!.Value);
 							break;
-						case WorkerHealthState.Unhealthy:
-							if (state.ObserveUnhealthy() >= UnhealthyConfirmationThreshold) {
-								ReplaceUnhealthy(backend, state.Generation, health.Detail);
-							}
+						case HealthVerdict.Replace:
+							ReplaceUnhealthy(backend, state.Generation, health.Detail);
 							break;
 					}
 				} catch (Exception ex) when (!_healthCancellation.IsCancellationRequested) {
@@ -115,6 +105,8 @@ public sealed partial class BackendManager {
 			return new WorkerHealth(
 				WorkerHealthState.Unhealthy,
 				$"health endpoint did not answer within {HealthRequestDeadline.TotalSeconds:F0} seconds");
+		} catch (HttpRequestException ex) when (ex.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused }) {
+			return new WorkerHealth(WorkerHealthState.Unreachable, ex.Message);
 		} catch (HttpRequestException ex) {
 			return new WorkerHealth(WorkerHealthState.Unhealthy, ex.Message);
 		}
@@ -129,6 +121,15 @@ public sealed partial class BackendManager {
 		var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
 		deadline.CancelAfter(after);
 		return deadline;
+	}
+
+	// The drain wait has no deadline, so a worker that never finishes closing shows here rather than as a quiet wait.
+	private void ReportClosing(DateTimeOffset since) {
+		lock (_gate) {
+			if (_applyProgress is not null) {
+				_applyProgress = ("updating", $"the worker is closing its sessions (since {since:HH:mm:ss} UTC)");
+			}
+		}
 	}
 
 	private void ReplaceUnhealthy(WorkspaceBackend backend, long generation, string reason) {
@@ -244,11 +245,31 @@ internal enum WorkerHealthState {
 	/// <summary>Responsive, but an operation timed out: left running, yet not good enough to confirm an update.</summary>
 	Degraded,
 	Unhealthy,
+
+	/// <summary>Nothing accepted the connection: unhealthy, unless the worker is exiting after a drain.</summary>
+	Unreachable,
 }
 
 internal sealed record WorkerHealth(WorkerHealthState State, string Detail);
 
+/// <summary>What one health probe of a ready worker generation calls for.</summary>
+internal enum HealthVerdict {
+	Healthy,
+	Wait,
+
+	/// <summary>The generation accepted a drain and closed its listener: it is exiting, and its exit ends it.</summary>
+	Closing,
+	Replace,
+}
+
 internal sealed class WorkerHealthMonitorState {
+	// A worker mid-request (e.g. standing up a second session's PTY + IDE-MCP server) can starve the thread
+	// pool for one health-poll interval on a loaded CI runner without actually being stuck — its own message
+	// operations carry a much longer (60s default) deadline and report themselves as merely "busy". Requiring
+	// two consecutive misses before replacing the backend absorbs that one-off scheduling delay while still
+	// catching a genuinely wedged worker on the very next poll.
+	private const int UnhealthyConfirmationThreshold = 2;
+
 	private WorkspaceBackend? _backend;
 	private ProcessSupervisor? _supervisor;
 	private int _unhealthyStreak;
@@ -258,6 +279,9 @@ internal sealed class WorkerHealthMonitorState {
 	public DateTimeOffset GenerationStarted { get; private set; }
 
 	public bool Ready { get; private set; }
+
+	/// <summary>When this generation was first found closing after a drain.</summary>
+	public DateTimeOffset? ClosingSince { get; private set; }
 
 	public void Observe(WorkspaceBackend backend, ProcessSupervisor supervisor, DateTimeOffset now) {
 		if (ReferenceEquals(_backend, backend)
@@ -271,16 +295,25 @@ internal sealed class WorkerHealthMonitorState {
 		Generation = supervisor.Generation;
 		GenerationStarted = now;
 		Ready = false;
+		ClosingSince = null;
 		_unhealthyStreak = 0;
 	}
 
 	public void MarkReady() => Ready = true;
 
-	/// <summary>Records one unhealthy probe against this generation and returns the consecutive-miss count.</summary>
-	public int ObserveUnhealthy() => ++_unhealthyStreak;
-
-	/// <summary>Clears the consecutive-miss count — a healthy or merely-busy probe means the worker did answer.</summary>
-	public void ClearUnhealthyStreak() => _unhealthyStreak = 0;
+	/// <summary>Judges one health probe of this generation; any answer clears the run of misses.</summary>
+	public HealthVerdict Judge(WorkerHealth health, long drainedGeneration, DateTimeOffset now) {
+		switch (health.State) {
+			case WorkerHealthState.Unreachable when drainedGeneration == Generation:
+				ClosingSince ??= now;
+				return HealthVerdict.Closing;
+			case WorkerHealthState.Unreachable or WorkerHealthState.Unhealthy:
+				return ++_unhealthyStreak >= UnhealthyConfirmationThreshold ? HealthVerdict.Replace : HealthVerdict.Wait;
+			default:
+				_unhealthyStreak = 0;
+				return health.State == WorkerHealthState.Busy ? HealthVerdict.Wait : HealthVerdict.Healthy;
+		}
+	}
 
 	public void Clear() {
 		_backend = null;
@@ -288,6 +321,7 @@ internal sealed class WorkerHealthMonitorState {
 		Generation = 0;
 		GenerationStarted = default;
 		Ready = false;
+		ClosingSince = null;
 		_unhealthyStreak = 0;
 	}
 }

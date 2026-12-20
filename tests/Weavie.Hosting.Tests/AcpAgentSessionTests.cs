@@ -1332,6 +1332,8 @@ public sealed class AcpAgentSessionTests {
 		fixture.Submit("auth-expired");
 		authentication = await fixture.WaitForMessageAsync(message => message.Type == "authentication-requested"
 			&& fixture.Messages.Count(candidate => candidate.Type == "authentication-requested") == 2);
+		var statuses = new List<SessionStatus>();
+		fixture.Events.Status.Changed += change => statuses.Add(change.Next);
 		fixture.Session.Authenticate(
 			Assert.IsType<string>(authentication.RequestId),
 			"fake-login",
@@ -1339,6 +1341,7 @@ public sealed class AcpAgentSessionTests {
 		var completed = await fixture.WaitForMessageAsync(message => message.Type == "turn-completed"
 			&& message.Status == "end_turn");
 
+		Assert.Equal([SessionStatus.Working, SessionStatus.Idle], statuses);
 		Assert.Equal("end_turn", completed.Status);
 		Assert.Contains(fixture.Messages, message => message.Type == "item-completed"
 			&& message.Text == "echo: auth-expired");

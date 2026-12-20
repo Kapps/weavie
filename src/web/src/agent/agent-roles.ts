@@ -15,15 +15,19 @@ export const NO_AGENT_ROLES: Roles = {
   changed: [],
   plan: null,
   fast: null,
+  approval: null,
+  sandbox: null,
   switches: [],
   on: [],
   available: [],
   locked: null,
-  noDefault: null,
+  defaults: null,
 };
 
 /** The menu the role segment opens; not an axis id, so it never collides with a provider's. */
 export const ROLE_MENU = "weavie:role";
+export const SAVE_ROLE = "weavie:saveRole";
+export const PERMISSIONS = "weavie:permissions";
 
 export const modelAxis = (axes: readonly AgentControlAxis[]): AgentControlAxis | undefined =>
   axes.find((axis) => axis.category === "model");
@@ -57,7 +61,7 @@ export const controlSummary = (axes: readonly AgentControlAxis[]): string =>
 export type RoleMenuPick =
   | { kind: "role"; role: string }
   | { kind: "axis"; axis: string }
-  | { kind: "reset" | "save" | "default" };
+  | { kind: "reset" | "save" | "default" | "setup" | "permissions" };
 
 const ROLE = "role:";
 const AXIS = "axis:";
@@ -66,11 +70,12 @@ const AXIS = "axis:";
 export function roleMenuPick(id: string): RoleMenuPick {
   if (id.startsWith(ROLE)) return { kind: "role", role: id.slice(ROLE.length) };
   if (id.startsWith(AXIS)) return { kind: "axis", axis: id.slice(AXIS.length) };
-  return { kind: id as "reset" | "save" | "default" };
+  return { kind: id as "reset" | "save" | "default" | "setup" | "permissions" };
 }
 
 /** The selected row: the session's role. */
-export const roleMenuValue = (roles: Roles): string => `${ROLE}${roles.role ?? ""}`;
+export const roleMenuValue = (roles: Roles): string =>
+  roles.role === null && roles.defaults?.onSetup ? "setup" : `${ROLE}${roles.role ?? ""}`;
 
 /**
  * The roles, then every control, then the actions; a rule starts each part after the first. `hint` gives the
@@ -91,6 +96,19 @@ export function roleMenuOptions(
     unavailable: role.unavailable !== null || roles.locked !== null,
     ...(roles.locked === null ? {} : { title: roles.locked }),
   }));
+  const defaults = roles.defaults;
+  if (defaults?.setup != null) {
+    rows.unshift({
+      id: "setup",
+      label: "Default",
+      description: null,
+      group: null,
+      detail: defaults.setup,
+      starred: true,
+      unavailable: roles.locked !== null,
+      title: roles.locked ?? `Apply default${hint(CommandIds.applyDefault)}`,
+    });
+  }
   const part = (options: ControlMenuOption[]): void => {
     if (rows.length > 0 && options[0] !== undefined) options[0].rule = true;
     rows.push(...options);
@@ -114,6 +132,14 @@ export function roleMenuOptions(
     unavailable: roles.locked !== null,
     title: roles.locked ?? `${label}${hint(commandId)}`,
   });
+  const isDefault = defaults?.link
+    ? defaults.link === roles.defaultRole
+    : defaults?.onSetup === true;
+  const label = isDefault
+    ? `Default for ${defaults?.provider}`
+    : defaults?.link
+      ? `Make ${defaults.link} the default`
+      : "Make default";
   part([
     ...(roles.edited
       ? [
@@ -124,13 +150,13 @@ export function roleMenuOptions(
           ),
         ]
       : []),
-    action("save", "Save as…", CommandIds.saveRole),
+    action("save", "Save as role…", CommandIds.saveRole),
     {
-      ...action("default", "Make default", CommandIds.makeDefaultRole),
-      ...(roles.noDefault === null || roles.locked !== null
-        ? {}
-        : { unavailable: true, title: roles.noDefault }),
+      ...action("default", label, CommandIds.makeDefaultRole),
+      unavailable: roles.locked !== null || isDefault || defaults?.summary == null,
+      ...(defaults?.summary == null ? {} : { detail: defaults.summary }),
     },
+    action("permissions", "Set default permissions…", CommandIds.setDefaultPermissions),
   ]);
   return rows;
 }

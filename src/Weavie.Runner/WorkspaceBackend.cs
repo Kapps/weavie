@@ -29,6 +29,15 @@ public sealed class WorkspaceBackend {
 	/// <summary>The token gating the worker's bridge.</summary>
 	public required string Token { get; init; }
 
+	/// <summary>
+	/// The supervisor generation whose worker accepted a drain request. That worker stops listening once it commits to
+	/// exit, so its refused connections mean it is exiting, not hung.
+	/// </summary>
+	public long DrainedGeneration {
+		get => Volatile.Read(ref field);
+		set => Volatile.Write(ref field, value);
+	}
+
 	/// <summary>The worker's process supervisor (owns launch/restart/teardown). Set right after construction.</summary>
 	public ProcessSupervisor? Supervisor { get; set; }
 

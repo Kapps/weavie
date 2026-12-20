@@ -3,7 +3,7 @@ import { hostConnection, LOCAL_BACKEND_ID, registerHomeFeature } from "../bridge
 import { homeHello } from "../messaging/host-connection";
 
 // App-global chrome UI state, persisted host-side in ~/.weavie/rail-state.json (not localStorage): the
-// backend a session was last created on, the session panel's layout, and the fullscreen column's width.
+// backend a session was last created on, the session panel's layout, and the fullscreen column's and Quick Peek's widths.
 // Setters update the local signal optimistically and tell the host, which echoes the canonical state back.
 // Registered at module load, before main.tsx sends `ready`.
 
@@ -12,6 +12,7 @@ const [panelPinnedSig, setPanelPinnedSig] = createSignal(true);
 const [panelWidthSig, setPanelWidthSig] = createSignal(300);
 const [parkedCollapsedSig, setParkedCollapsedSig] = createSignal(true);
 const [fullscreenWidthSig, setFullscreenWidthSig] = createSignal(1200);
+const [peekWidthSig, setPeekWidthSig] = createSignal(0);
 
 interface RailState {
   lastLocation: string;
@@ -19,6 +20,7 @@ interface RailState {
   panelWidth: number;
   parkedCollapsed: boolean;
   fullscreenWidth: number;
+  peekWidth: number;
 }
 
 function applyRailState(state: RailState): void {
@@ -27,6 +29,7 @@ function applyRailState(state: RailState): void {
   setPanelWidthSig(state.panelWidth);
   setParkedCollapsedSig(state.parkedCollapsed);
   setFullscreenWidthSig(state.fullscreenWidth);
+  setPeekWidthSig(state.peekWidth);
 }
 
 registerHomeFeature((connection) => {
@@ -85,4 +88,13 @@ export const fullscreenWidth = fullscreenWidthSig;
 export function setFullscreenWidth(width: number): void {
   setFullscreenWidthSig(width);
   publish("setFullscreenWidth", { width });
+}
+
+/** Quick Peek's dragged width in CSS pixels (reactive); 0 opens it at its font-relative default. */
+export const peekWidth = peekWidthSig;
+
+/** Remember Quick Peek's dragged width. */
+export function setPeekWidth(width: number): void {
+  setPeekWidthSig(width);
+  publish("setPeekWidth", { width });
 }

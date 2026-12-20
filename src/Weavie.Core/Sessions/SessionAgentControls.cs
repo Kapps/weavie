@@ -29,6 +29,7 @@ public sealed class SessionAgentControls : IAgentSessionControls {
 	private readonly string _provider;
 	private readonly AgentControlDefaults _defaults;
 	private AgentSeed _seed;
+	private (string? Role, AgentControlTargets Targets)? _opening;
 	private SessionAgentControlsRecord? _saved;
 
 	/// <summary>Creates the controls of a <paramref name="provider"/> session.</summary>
@@ -66,9 +67,10 @@ public sealed class SessionAgentControls : IAgentSessionControls {
 	/// <inheritdoc/>
 	public AgentControlTargets Restore() {
 		lock (_gate) {
-			return _saved is { } saved
-				? new(new Dictionary<string, string>(saved.Values, StringComparer.Ordinal), null)
-				: _defaults.Resolve(_provider, SeedLocked());
+			if (_saved is { } saved) return new(new Dictionary<string, string>(saved.Values, StringComparer.Ordinal), null);
+			// Launch probes may precede the actual restore. Pair the final restore with the role it resolved.
+			_opening = _defaults.Seed(_provider, _seed);
+			return _opening.Value.Targets;
 		}
 	}
 
@@ -79,8 +81,9 @@ public sealed class SessionAgentControls : IAgentSessionControls {
 		ArgumentNullException.ThrowIfNull(held);
 		lock (_gate) {
 			if (_saved is not null) return;
-			string? role = SeedLocked().Role;
-			var seed = _defaults.Resolve(_provider, SeedLocked()).For(live);
+			var (role, targets) = _opening ?? _defaults.Seed(_provider, _seed);
+			_opening = null;
+			var seed = targets.For(live);
 			// A held axis shows a workflow stage's value, so the session takes what it was seeded with where the agent
 			// offers that, else what the agent opened on.
 			var values = live.ToDictionary(
@@ -92,7 +95,7 @@ public sealed class SessionAgentControls : IAgentSessionControls {
 			_saved = new SessionAgentControlsRecord {
 				Provider = _provider,
 				Opened = opened.ToDictionary(axis => axis.Id, axis => axis.Value, StringComparer.Ordinal),
-				Role = _defaults.Role(_provider, role) is null ? null : role,
+				Role = role,
 				Stock = values,
 				Values = new(values, StringComparer.Ordinal),
 			};
@@ -147,6 +150,7 @@ public sealed class SessionAgentControls : IAgentSessionControls {
 		lock (_gate) {
 			_saved = null;
 			_seed = seed;
+			_opening = null;
 		}
 		Changed?.Invoke();
 	}

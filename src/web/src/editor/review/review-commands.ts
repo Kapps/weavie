@@ -8,6 +8,12 @@ import { commandPath } from "../tab-command-bindings";
 
 export type ReviewCommandBinding = readonly [id: string, capture: CommandCapture];
 
+/** The chapter a chapter command names, or undefined for the one on screen. */
+const chapterArg = (args: unknown): number | undefined => {
+  const id = (args as { chapter?: unknown } | undefined)?.chapter;
+  return typeof id === "number" ? id : undefined;
+};
+
 export function reviewCommandBindings(editor: EditorController): ReviewCommandBinding[] {
   const atView =
     (action: keyof InlineDiffActions): CommandCapture =>
@@ -123,8 +129,7 @@ export function reviewCommandBindings(editor: EditorController): ReviewCommandBi
           session === null
             ? undefined
             : activeTabFor(session)?.presentation?.actions()?.keepChapter;
-        const id = (args as { chapter?: unknown } | undefined)?.chapter;
-        return () => keepChapter?.(typeof id === "number" ? id : undefined) ?? false;
+        return () => keepChapter?.(chapterArg(args)) ?? false;
       }),
     ],
     ...(
@@ -135,12 +140,12 @@ export function reviewCommandBindings(editor: EditorController): ReviewCommandBi
     ).map(
       ([id, delta]): ReviewCommandBinding => [
         id,
-        whileDisplayed(({ session }) => {
+        whileDisplayed(({ session }, args) => {
           const stepChapter =
             session === null
               ? undefined
               : activeTabFor(session)?.presentation?.actions()?.stepChapter;
-          return () => stepChapter?.(delta) ?? false;
+          return () => stepChapter?.(delta, chapterArg(args)) ?? false;
         }),
       ],
     ),

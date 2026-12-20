@@ -152,7 +152,8 @@ export const findingShown = (session: ClientSession, cardId: string): Signal<str
 export const findingOpenPoints = (
   session: ClientSession,
   pinKey: string,
-): Signal<readonly number[]> => rowState(stores.get(session)?.open, pinKey, []);
+  initial: readonly number[] = [],
+): Signal<readonly number[]> => rowState(stores.get(session)?.open, pinKey, initial);
 
 /** Whether finding row `entryId` has been shown in its card. */
 export const findingSeen = (session: ClientSession, entryId: string): Signal<boolean> =>

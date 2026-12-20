@@ -167,7 +167,7 @@ internal sealed partial class AcpConversation {
 		lock (_gate) {
 			requiresInput = HasPendingInteractionLocked();
 		}
-		if (requiresInput) Observe(new AgentInputResolved(RequiresUserInput: true));
+		if (requiresInput) Observe(new AgentInputRequested());
 	}
 
 	private JsonObject SessionParameters() => AcpContent.Session(Path.GetFullPath(_context.Workspace),

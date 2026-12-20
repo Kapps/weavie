@@ -46,7 +46,7 @@ public sealed class DirectAgentBlocks(IStructuredAgentBlocks blocks, Func<bool> 
 		if (!blocks.Apply(operation)) throw new AgentBlockException("The conversation is restarting; nothing changed");
 		return operation switch {
 			AgentBlockOperation.Show => $"Block '{operation.Id}' is shown.",
-			AgentBlockOperation.Pin => $"Finding '{operation.Id}' is pinned.",
+			AgentBlockOperation.Pin => told,
 			_ => $"Block '{operation.Id}' is updated.",
 		};
 	}

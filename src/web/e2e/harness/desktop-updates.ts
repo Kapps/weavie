@@ -147,7 +147,7 @@ class DesktopFixture {
     await this.page.goto(this.host.pageUrl(welcome ? "/welcome.html" : "/"), {
       waitUntil: "domcontentloaded",
     });
-    if (!welcome) await this.host.waitUntilEstablished();
+    if (!welcome) await this.host.waitForPing();
     await expect(this.trigger).toBeVisible();
   }
 

@@ -610,7 +610,8 @@ public sealed partial class HostCore {
 			TrackDevice(session, slot.Device);
 			session.Commands.ClientInvoker = device.CommandAsync;
 			WireSession(session);
-			_fileRoutes.Register(session.Incarnation, session.WorkspaceRoot);
+			_fileRoutes.Register(session.Incarnation, session.WorkspaceRoot, () =>
+				_workflowDocuments.ManagedDirectory(session.WorkflowDocumentsDirectory));
 			LogStartup($"session {slotId}: constructed");
 			return session;
 		} catch (Exception creationError) {

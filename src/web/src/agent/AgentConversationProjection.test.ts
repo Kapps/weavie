@@ -160,6 +160,45 @@ describe("conversation projection locality", () => {
     expect(measure(20_000, 200)).toEqual(measure(20, 2));
   });
 
+  it("keeps finding activity in ledger order across late completions and retractions", () =>
+    createRoot((dispose) => {
+      const { model, append } = fixture(20, 2);
+      const readers = model.readers;
+      const pin = {
+        ...answer("btw", "pin", ""),
+        itemType: "block",
+        category: "finding",
+        blockId: "trace",
+        findingRevision: "first",
+      };
+      const correction = {
+        ...answer("btw", "change", "Included setup"),
+        itemType: "findingUpdate",
+        blockId: "trace",
+        findingRevision: "second",
+      };
+      append({ ...answer("btw", "pin", ""), type: "item-started" }, correction);
+      expect(readers.events()).toHaveLength(0);
+      append(pin);
+      const events = readers.events();
+      expect(events.map((event) => event.key)).toEqual(["first", "second"]);
+      append({ ...answer("child", "reply", ""), type: "item-retracted" });
+      expect(readers.events()).toBe(events);
+      createComputed(readers.activity.restoreSelection);
+      expect(readers.selection()).toBeNull();
+      model.setHistoryComplete(true);
+      expect(readers.selection()?.key).toBe("second");
+      expect(readers.unread()).toEqual(new Set(["first"]));
+      expect(readers.activity.reveal()).toBeNull();
+      readers.select("second");
+      append({ ...answer("btw", "change", ""), type: "item-retracted" });
+      expect(readers.selection()).toBeNull();
+      expect(readers.latest().get(events[0]!.blockKey)?.key).toBe("first");
+      append({ ...answer("btw", "pin", ""), type: "item-retracted" });
+      expect(readers.events()).toHaveLength(0);
+      dispose();
+    }));
+
   it("keeps child streaming out of the turn projection and puts a late request under its own turn", () =>
     createRoot((dispose) => {
       const { model, append } = fixture(1, 0);

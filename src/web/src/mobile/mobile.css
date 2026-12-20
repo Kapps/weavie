@@ -157,12 +157,11 @@
     padding-inline: 0;
   }
 
-  /* Spans the head's padding so each segment is a full-height tap target on the head's baseline. */
+  /* Each segment spans the head on the label's baseline. */
   .app.compact .agent-status-line-compact {
     z-index: 2;
     flex: 1 1 auto;
     min-width: 0;
-    margin-block: calc(-1 * var(--pane-head-pad)) calc(1px - var(--pane-head-pad));
     padding: 0;
     background: transparent;
   }

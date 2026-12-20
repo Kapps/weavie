@@ -131,15 +131,24 @@ test("the order switch makes chapters on demand, shows them, and Keep Chapter mo
   // Keep Chapter keeps the chapter's file and brings the next chapter's heading up.
   await heading.getByRole("button", { name: "Keep Chapter" }).click();
   await expect(rows.first()).toContainText("1/1");
-  await expect(heading.getByRole("button", { name: "Keep Chapter" })).toBeDisabled();
+  await expect(heading.getByRole("button", { name: "Next Chapter" })).toBeEnabled();
   await expect(page.locator(".unified-review-file.collapsed .unified-review-file-leaf")).toHaveText(
     "gamma.ts",
   );
 
-  // One Chapter shows only the chosen chapter's files; Files goes back to path order with no new call.
+  // One Chapter shows only the chosen chapter's files. From a kept chapter, Next Chapter and the Keep Chapter command
+  // both move on and change no decision; Files goes back to path order with no new call.
   await order.getByRole("button", { name: "Show One Chapter" }).click();
-  await rows.nth(1).click();
-  await expect.poll(() => fileNames(page)).toEqual(["beta.ts", "alpha.ts"]);
+  for (const next of [
+    () => heading.getByRole("button", { name: "Next Chapter" }).click(),
+    () => runCommand(page, "Keep Chapter"),
+  ]) {
+    await rows.first().click();
+    await expect.poll(() => fileNames(page)).toEqual(["gamma.ts"]);
+    await next();
+    await expect.poll(() => fileNames(page)).toEqual(["beta.ts", "alpha.ts"]);
+    await expect(rows).toHaveText([/1\/1/, /0\/2/]);
+  }
   await order.getByRole("button", { name: "Show Files by Path" }).click();
   await expect.poll(() => fileNames(page)).toEqual(FILES);
 });

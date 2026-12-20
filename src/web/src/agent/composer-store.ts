@@ -31,19 +31,19 @@ export const uploadAgentImage = (session: ClientSession, blob: Blob): void =>
   state.uploadAgentImage(main(session), blob);
 export const attachAgentSelection = (session: ClientSession, selection: AgentSelection): void =>
   state.attachSelection(main(session), selection);
-export const sendAgentSelection = (
+export function sendAgentSelection<A extends AgentAnchor>(
   session: ClientSession,
   selection: AgentSelection,
   comment: string,
-  place: Omit<AgentAnchor, "card"> | null,
-): { id: string; anchor: AgentAnchor | null } | null => {
+  anchorFor: ((card: string, selectionId: string) => A) | null,
+): A | null {
   const owner = main(session);
   const submission = state.prepareSelection(owner, selection, comment);
   if (submission === null) return null;
-  const anchor = place === null ? null : { ...place, card: submission.id };
+  const anchor = anchorFor?.(submission.id, submission.selections[0]!.id) ?? null;
   state.publishAgent(owner, "submit", { ...submission, anchor });
-  return { id: submission.id, anchor };
-};
+  return anchor;
+}
 
 type PreparedSubmission = NonNullable<ReturnType<typeof state.prepareSubmission>>;
 

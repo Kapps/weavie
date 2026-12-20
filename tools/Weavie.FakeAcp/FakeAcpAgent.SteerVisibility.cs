@@ -14,6 +14,11 @@ internal sealed partial class FakeAcpAgent {
 		lock (_gate) _heldPrompt = null;
 		// The test releases this after observing the accepted steer, so transport timing cannot reorder the fixture.
 		await HoldOnceAsync("steer-reply", ct).ConfigureAwait(false);
+		if (replyKind == "agent_message_chunk") {
+			VisibilityContent(replyKind, "I'll check who is building.", "checking");
+			VisibilityTool("inspect", "tool_call", "in_progress");
+			VisibilityTool("inspect", "tool_call_update", "completed");
+		}
 		VisibilityContent(replyKind, "I'm running the build directly ", messageId);
 		VisibilityTool("build", "tool_call_update", "completed");
 		VisibilityContent(replyKind, "in this session.", messageId);

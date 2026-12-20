@@ -1,6 +1,6 @@
 import { For, type JSX } from "solid-js";
 import type { ClientSession } from "../bridge";
-import { createHeightResize } from "../chrome/height-resize";
+import { createHeightResize } from "../chrome/edge-resize";
 import { AgentBlockEntry } from "./AgentBlockEntry";
 import { AgentCardTabFrame } from "./AgentCardTabFrame";
 import type { AgentBlockTranscriptEntry } from "./AgentPaneTranscriptTypes";
@@ -77,7 +77,7 @@ function BlockRow(props: {
         <AgentBlockEntry
           entry={props.block}
           session={props.session}
-          height={resize.height() ?? (props.block.block.kind === "chart" ? chartHeight : null)}
+          height={resize.size() ?? (props.block.block.kind === "chart" ? chartHeight : null)}
         />
       </div>
       <resize.Handle label={`Resize ${props.block.summary ?? props.block.label}`} hint="" />

@@ -50,8 +50,9 @@ export function createReviewEditorViewport(
   const editor = createEditor(dimension);
 
   // Coordinates are local to the editor content; scrolling never needs a DOM measurement.
+  const viewportTop = (): number => scrollOwner.getScrollTop() + headerHeight - containerTop;
   const bounds = (): { top: number; bottom: number; height: number } => {
-    const top = scrollOwner.getScrollTop() + headerHeight - containerTop;
+    const top = viewportTop();
     const height = Math.max(0, viewportHeight - headerHeight);
     return {
       top,
@@ -80,7 +81,7 @@ export function createReviewEditorViewport(
       // on screen would let ArrowDown or Find travel to rows the reader cannot see, and without Monaco scrolling
       // there is no `onDidScrollChange` for the review to follow.
       const height =
-        viewport.top < 0 && visible > 0 && !editor.hasTextFocus()
+        viewport.top < 0 && visible > 0 && !mount.contains(mount.ownerDocument.activeElement)
           ? Math.min(
               contentHeight - top,
               Math.floor(viewport.height),
@@ -121,6 +122,7 @@ export function createReviewEditorViewport(
   observer.observe(container);
   observer.observe(header);
   const unsubscribe = scrollOwner.onScroll(sync);
+  mount.addEventListener("focusin", sync);
   const reveal = (top: number): void => {
     if (disposed) return;
     scrollOwner.setScrollTop(containerTop - headerHeight + top);
@@ -129,7 +131,9 @@ export function createReviewEditorViewport(
   // Native editor navigation feeds the same scroll owner as wheel and scrollbar input.
   const scroll = editor.onDidScrollChange((event) => {
     if (!syncing && event.scrollTopChanged && !event.scrollHeightChanged) {
-      reveal(event.scrollTop);
+      // An incoming band starts at editor row zero while the previous file still fills part of the review.
+      const leadingGap = dimension.height > 0 ? Math.max(0, -viewportTop()) : 0;
+      reveal(event.scrollTop - leadingGap);
     }
   });
   const ownsTarget = (target: Element): boolean => {
@@ -206,6 +210,7 @@ export function createReviewEditorViewport(
       disposed = true;
       observer.disconnect();
       unsubscribe();
+      mount.removeEventListener("focusin", sync);
       offMiddleClick();
       mount.removeEventListener("wheel", wheel, { capture: true });
       mount.removeEventListener(GestureEvent.Change, gesture, { capture: true });

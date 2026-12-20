@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { activeSessionSlot, createSession, runCommand } from "../harness/actions";
+import { expectCenteredInPaneHead } from "../harness/alignment";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { answerWorkflow } from "../harness/workflows";
@@ -347,11 +348,13 @@ test.describe("terminal Claude", () => {
   });
 
   test("the terminal header shows the selected session's run", async ({ page, weavie }) => {
-    const run = page.locator(".agent-terminal-surface .pane-head .pane-run");
+    const head = page.locator(".agent-terminal-surface .pane-head");
+    const run = head.locator(".pane-run");
     const mainSlot = await activeSessionSlot(page);
     await writeWorkflow(weavie.workspace, "two-step");
     await writeFile(join(weavie.workspace, "start-two-step"), "");
     await expectBar(run, "implement", ["current", "todo"]);
+    await expectCenteredInPaneHead(head.locator(".pane-fullscreen"));
 
     await createSession(page, { branch: "workflow-terminal-other", provider: "claude" });
     await expect(page.locator(".agent-terminal-surface")).toBeVisible();

@@ -64,6 +64,7 @@ const kindIcons = new Map<TabKind, () => JSX.Element>([
   ["block", () => <ChartLine />],
   ["walkthrough", () => <BookOpen />],
   ["task", () => <Activity />],
+  ["findings", () => <BookOpen />],
   ["script", () => <Timer />],
   ["plan", () => <FileText />],
 ]);
@@ -100,6 +101,7 @@ function tabLabel(view: TabView, session: ClientSession | null): string {
     const name = backgroundItem(session, view.path)?.name;
     return name === undefined ? "Task" : `Task · ${name}`;
   }
+  if (view.kind === "findings") return "Finding activity";
   if (view.kind === "script") {
     const name = agentScript(session, scriptIdOf(view.path))?.name;
     return name === undefined ? "Script" : `Script · ${name}`;
@@ -274,6 +276,7 @@ export function TabStrip(props: {
                   view.kind === "plan" ||
                   view.kind === "task" ||
                   view.kind === "script" ||
+                  view.kind === "findings" ||
                   cardKindNames.has(view.kind ?? "file")
                     ? tabLabel(view, props.session())
                     : view.path

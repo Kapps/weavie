@@ -19,7 +19,6 @@ interface AgentRow {
 
 interface Turn {
   entries: AgentTranscriptEntry[];
-  requests: AgentTranscriptEntry[];
   agents: AgentRow[];
   working: AgentWorking | null;
 }
@@ -55,7 +54,7 @@ export function createTurnPresentation(
     const group = (id: string): Turn => {
       let turn = turns.get(id);
       if (!turn) {
-        turn = { entries: [], requests: [], agents: [], working: null };
+        turn = { entries: [], agents: [], working: null };
         turns.set(id, turn);
       }
       return turn;
@@ -63,11 +62,8 @@ export function createTurnPresentation(
     let current = "";
     for (const entry of snapshot.entries) {
       const id = entry.turnId ?? (entry.turnStart ? entry.id : current);
-      if (isPendingRequest(entry)) group(id).requests.push(entry);
-      else {
-        if (!entry.conversation) current = id;
-        group(id).entries.push(entry);
-      }
+      if (!entry.conversation && !isPendingRequest(entry)) current = id;
+      group(id).entries.push(entry);
     }
     for (const read of agents) {
       const agent = read();
@@ -83,17 +79,17 @@ export function createTurnPresentation(
       if (mode === "all" && !turn.working && !turn.agents.length && !expanded) continue;
       // A turn with none of its rows drawn, such as a folded stage's, has a line only while a subagent still works.
       const settled = turn.agents.every((agent) => !agent.running && agent.pending === null);
-      if (!turn.entries.length && !turn.requests.length && !turn.working && settled) continue;
+      if (!turn.entries.length && !turn.working && settled) continue;
       const {
         work,
         shown: visible,
         at,
       } = turnLayout(turn.entries, pending, turn.working !== null, mode);
       if (!work.length && !turn.working && !turn.agents.length) continue;
-      for (const entry of [...work, ...turn.requests]) shown.delete(entry.id);
+      for (const entry of work) shown.delete(entry.id);
       for (const [index, entry] of visible) shown.set(turn.entries[index]!.id, entry);
       const next = turn.entries[at];
-      const last = turn.entries.at(-1) ?? turn.requests[0];
+      const last = turn.entries.at(-1);
       const position = next
         ? snapshot.entryIndexes.get(next.id)!
         : last
@@ -134,10 +130,10 @@ function turnRows(
   mode: ProgressDisplay,
   pending: Set<string>,
 ): AgentTranscriptEntry[] {
-  const { agents, requests, working } = turn;
+  const { agents, working } = turn;
   const engaged = agents.filter((agent) => agent.pending !== null);
   for (const agent of engaged) pending.add(agent.entry.id);
-  const latest = requests.at(-1)?.actionMessage;
+  const latest = turn.entries.findLast(isPendingRequest)?.actionMessage;
   // The pane-wide keyboard target can belong to a different turn. A working side card names its own request.
   const waiting =
     (latest && requestKind(latest)) ??
@@ -153,7 +149,7 @@ function turnRows(
         : "Worked",
     turnWork: { agents: agents.length, pending: waiting, working, folded: mode === "folded" },
   };
-  const rows = [line, ...requests, ...engaged.map((agent) => agent.entry)];
+  const rows = [line, ...engaged.map((agent) => agent.entry)];
   if (open) {
     rows.push(
       ...agents

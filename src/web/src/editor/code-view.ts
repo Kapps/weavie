@@ -4,6 +4,7 @@
 import { interfaceLine } from "../fonts";
 import { hiddenAreas } from "./hidden-areas";
 import { createEmbeddedEditor, monaco } from "./monaco-setup";
+import { plainEditorPress } from "./selection-gestures";
 import "./code-view.css";
 
 // The chrome an embedded editor leaves out: rulers, minimap, folding, sticky scroll.
@@ -61,11 +62,6 @@ export interface CodeViewOptions {
   /** A plain click (the left button, no modifier) the bands didn't take. */
   onClick: (event: monaco.editor.IEditorMouseEvent) => void;
 }
-
-const plain = (event: monaco.editor.IEditorMouseEvent): boolean => {
-  const { leftButton, shiftKey, ctrlKey, metaKey, altKey } = event.event;
-  return leftButton && !shiftKey && !ctrlKey && !metaKey && !altKey;
-};
 
 export function createCodeView(options: CodeViewOptions): CodeView {
   const { mount } = options;
@@ -127,7 +123,7 @@ export function createCodeView(options: CodeViewOptions): CodeView {
     editor.onMouseLeave(() => hover(undefined)),
     editor.onMouseMove((event) => hover(bandAt(event))),
     editor.onMouseDown((event) => {
-      pressed = plain(event) ? event : null;
+      pressed = plainEditorPress(event) ? event : null;
     }),
     editor.onMouseUp((event) => {
       const down = pressed;

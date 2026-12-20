@@ -208,8 +208,10 @@ the pane folds each turn's work behind one line: its tool calls, thoughts, progr
 The line sits above the first reply or pending request after that work; with none, it is a running turn's last
 row and stays by the work of a stopped one. It counts the work, names the latest step while the turn runs, and
 opens to show it in order. A turn still shows what the user sent, blocks, cards, notices, questions, pending
-requests, every final reply, the reply being written until work follows it, and the first thought and first
-reply after a steer (Claude can answer a steer in a thought alone). `all` shows every row. Four things mark a
+requests, every final reply, and the reply being written until work follows it. After a steer, the first thought
+and all subsequent agent messages in the turn stay visible. Accepting a form also keeps subsequent agent messages
+visible from the moment of acceptance in that conversation. A later message can answer the steer after a progress
+note and a tool call, and Claude can answer in a thought alone. `all` shows every row. Four things mark a
 stop:
 
 - The end of a prompt turn and the start of the next, for every agent: the last agent message before each is

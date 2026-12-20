@@ -76,11 +76,11 @@ test("desktop and runner update commands keep their owners with a remote tab sel
       atlas.respond(message, { ok: true }),
     );
     await page.goto(home.pageUrl(), { waitUntil: "domcontentloaded" });
-    await home.waitUntilEstablished();
+    await home.waitForPing();
     home.publishHost("remoteAgents", "changed", {
       agents: [{ name: "Atlas", url: atlas.url, token: "runner-token" }],
     });
-    await atlas.waitUntilEstablished();
+    await atlas.waitForPing();
     await page.locator(".session-chip.remote").click();
     await expect(page.locator(".session-chip.active")).toHaveAttribute(
       "data-session-slot",

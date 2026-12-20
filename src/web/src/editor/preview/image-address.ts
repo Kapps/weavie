@@ -1,4 +1,4 @@
-import { hasUrlScheme, isUnderRoot, resolveBeside } from "../fs-path";
+import { hasUrlScheme, pathUnder, resolveBeside } from "../fs-path";
 
 /** Whether an image address names a workspace file; the browser loads every other address itself. */
 export const isWorkspaceAddress = (address: string): boolean =>
@@ -14,8 +14,9 @@ export function workspaceImagePath(
   let path = decoded(address.replace(/[?#].*$/, ""));
   const base = root.replace(/[\\/]$/, "");
   if (!path.startsWith("/")) {
-    if (!isUnderRoot(documentPath, base)) return resolveBeside(documentPath, path);
-    path = `${documentPath.slice(base.length).replace(/[\\/][^\\/]*$/, "")}/${path}`;
+    const rest = pathUnder(base, documentPath);
+    if (rest === null) return resolveBeside(documentPath, path);
+    path = rest.replace(/[^\\/]*$/, "") + path;
   }
   // Dot segments resolve inside the workspace, so no address climbs above its root.
   const kept: string[] = [];

@@ -72,8 +72,8 @@ public sealed class ShellScriptProcessTests : IAsyncLifetime {
 	}
 
 	[Fact]
-	public void OnWindows_TheScriptFileReadsAsUtf8_AndTakesTheWorktreeFromTheEnvironment() =>
-		Assert.Equal("@chcp 65001 >nul\r\n@cd /d \"%WEAVIE_SCRIPT_WORKTREE%\" || exit /b 1\r\necho héllo", ShellScriptProcess.CmdFile("echo héllo"));
+	public void OnWindows_TheScriptFileEchoesNothing_ReadsAsUtf8_AndTakesTheWorktreeFromTheEnvironment() =>
+		Assert.Equal("@echo off\r\nchcp 65001 >nul\r\ncd /d \"%WEAVIE_SCRIPT_WORKTREE%\" || exit /b 1\r\necho héllo", ShellScriptProcess.CmdFile("echo héllo"));
 
 	[Fact]
 	public async Task AScriptThatWakesAndExitsNonZero_FailsWithItsExitCode() {

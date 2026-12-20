@@ -48,11 +48,26 @@ test("welcome and workspace zoom the WebView and share its saved level", async (
           await until(() => document.querySelector('.editor[data-ready="true"]') && !document.querySelector('#splash'));
           const zoomed = innerWidth;
           const font = getComputedStyle(document.documentElement).getPropertyValue('--font-content-size');
+          document.querySelector('.pane-fullscreen').click();
+          const checkAlignment = async () => {
+            // Measure after the WebView has laid out and painted the new zoom level.
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const center = selector => {
+              const box = document.querySelector(selector).getBoundingClientRect();
+              return box.left + box.width / 2;
+            };
+            const column = center('.pane-area.fullscreen > .layout-root');
+            if (Math.abs(column - innerWidth / 2) > 1) throw Error('Reading center ' + column + ', window center ' + innerWidth / 2);
+            if (/Mac/.test(navigator.platform) && Math.abs(column - center('.tb-omnibar')) > 1) throw Error('Search off center');
+          };
+          await checkAlignment();
           press('0');
           await until(() => Math.abs(innerWidth - zoomed * 1.1) < 3);
+          await checkAlignment();
           const normal = innerWidth;
           press('-');
           await until(() => Math.abs(innerWidth * 0.9 - normal) < 3);
+          await checkAlignment();
           if (font !== getComputedStyle(document.documentElement).getPropertyValue('--font-content-size')) throw Error('Font preference changed');
           ${
             process.platform === "win32"

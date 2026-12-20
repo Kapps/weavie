@@ -34,6 +34,10 @@ test("a model pick, a saved role and the default each reach only the sessions th
 
   await runCommand(page, "Save Agent Role");
   const name = page.getByRole("textbox", { name: "Role name" });
+  await name.fill("My Setup");
+  await page.locator(".agent-role-name").getByRole("button", { name: "Save" }).click();
+  await expect(page.locator(".agent-role-name [role=alert]")).toContainText("use lowercase words");
+  await expect(name).toHaveValue("My Setup");
   await name.fill("quick");
   await name.press("Enter");
   await expect(role(page)).toHaveText("Beta (quick)");
@@ -45,7 +49,8 @@ test("a model pick, a saved role and the default each reach only the sessions th
   await pickFromRoleMenu(page, "quick");
   await expect(role(page)).toHaveText("Beta (quick)");
 
-  await pickFromRoleMenu(page, "Make default");
+  await pickFromRoleMenu(page, "Make quick the default");
+  await expect(page.locator(".toast", { hasText: "sessions will use Beta" })).toBeVisible();
   await createAcpSession(page, "feat/three");
   await expect(role(page)).toHaveText("Beta (quick)");
   await role(page).click();
@@ -58,4 +63,44 @@ test("a model pick, a saved role and the default each reach only the sessions th
 
   await switchTo(page, "feat/one");
   await expect(role(page)).toHaveText("Beta (quick)");
+});
+
+test("an edited setup becomes the default without changing its role", async ({ page }) => {
+  await createAcpSession(page, "feat/edited");
+  await pickFromRoleMenu(page, "Save as role…");
+  const form = page.locator(".agent-role-name");
+  await form.getByRole("textbox").fill("builder");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(role(page)).toHaveText("Alpha (builder)");
+  await pickFromRoleMenu(page, "Model");
+  await page.getByRole("listbox", { name: "Model" }).getByRole("option", { name: "Beta" }).click();
+  await expect(role(page)).toHaveText("Beta (builder)");
+  await pickFromRoleMenu(page, "Fast");
+  await expect(page.locator(".agent-status-on")).toBeVisible();
+  await pickFromRoleMenu(page, "Make default");
+  await expect(page.locator(".toast", { hasText: /sessions will use Beta.*Fast/ })).toBeVisible();
+  await pickFromRoleMenu(page, "Reset to builder");
+  await expect(role(page)).toHaveText("Alpha (builder)");
+  await page.locator(".session-rail-add").click();
+  const inbox = page.locator(".session-inbox");
+  await inbox.getByRole("combobox", { name: "Agent provider" }).selectOption("fake-acp");
+  await inbox.getByRole("button", { name: /^Model Beta · Fast/ }).click();
+  const defaults = page
+    .getByRole("listbox", { name: "Model" })
+    .getByRole("option", { selected: true });
+  await expect(defaults.locator(".control-menu-star")).toBeVisible();
+  await expect(defaults).toContainText("Beta · Fast");
+  await page.keyboard.press("Escape");
+  await inbox.getByRole("textbox", { name: "Branch for the new session" }).fill("feat/inherited");
+  await inbox.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(inbox).toBeHidden();
+  await expect(role(page)).toHaveText("Beta");
+  await role(page).click();
+  const menu = page.locator(".agent-role-menu");
+  await expect(menu.locator(".control-menu-star")).toHaveCount(1);
+  await expect(menu.getByRole("option", { selected: true })).toContainText(/DefaultBeta.*Fast/);
+  await expect(menu.getByRole("option", { name: /Fast On/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await switchTo(page, "feat/edited");
+  await expect(role(page)).toHaveText("Alpha (builder)");
 });

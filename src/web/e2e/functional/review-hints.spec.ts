@@ -162,6 +162,7 @@ test.describe("a long title", () => {
             file: "notes.txt",
             line: 2,
             summary: SUMMARY,
+            failure_scenario: "A discount of `10` takes off ten whole units.",
             verdict: "CONFIRMED",
             category: "correctness",
           },
@@ -205,8 +206,13 @@ test.describe("a long title", () => {
       "percent",
       "total - percent",
     ]);
+    await expect(popover(page).locator(".weavie-hint-text code")).toHaveCSS("border-radius", "0px");
     const meta = popover(page).locator(".weavie-hint-meta");
     await expect(meta).toContainText("Changed");
+    const heights = await meta
+      .getByRole("button")
+      .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
+    expect(new Set(heights).size).toBe(1);
     // All the header's text shares one line, and no label is truncated.
     const header = await meta.evaluate((root) => {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);

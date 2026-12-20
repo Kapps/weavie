@@ -359,7 +359,7 @@ fixture(
       desktop.host.publishHost("remoteAgents", "changed", {
         agents: [{ name: "Atlas", url: atlas.url, token: "fixture" }],
       });
-      await atlas.waitUntilEstablished();
+      await atlas.waitForPing();
       await page.locator(".session-chip.remote").click();
       atlas.publishHost("updates", "pending", { holds: [], manual: true });
       const runner = page.getByRole("button", { name: "Atlas update ready", exact: true });

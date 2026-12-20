@@ -11,8 +11,8 @@ const DRIVE_PATH = /^[A-Za-z]:[\\/]/;
 export interface MarkdownProfile {
   /** Raw HTML: dropped, kept to GitHub's user-content allowlist, or kept to DOMPurify's broad defaults. */
   html: "none" | "github" | "any";
-  /** Images: loaded directly, or left as inert `.agent-image` placeholders the host loads. */
-  images: "direct" | "hosted";
+  /** Images can load directly, use host-loaded placeholders, or read as their alt text. */
+  images: "direct" | "hosted" | "alt";
   allowMermaid: boolean;
   /** `$…$` and `$$…$$` render as maths, as GitHub renders a document. */
   math: boolean;
@@ -52,7 +52,12 @@ export function createMarkdownEngine(profile: MarkdownProfile): MarkdownEngine {
     markdown.use(math);
   }
 
-  if (profile.images === "hosted") {
+  if (profile.images === "alt") {
+    markdown.renderer.rules.image = (tokens, index, options, env, renderer) =>
+      markdown.utils.escapeHtml(
+        renderer.renderInlineAsText(tokens[index]!.children ?? [], options, env),
+      );
+  } else if (profile.images === "hosted") {
     markdown.renderer.rules.image = (tokens, index) => {
       const token = tokens[index];
       const escapeHtml = markdown.utils.escapeHtml;

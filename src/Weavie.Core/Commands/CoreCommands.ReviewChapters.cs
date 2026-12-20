@@ -11,7 +11,7 @@ public static partial class CoreCommands {
 	/// <summary>Shows the review one chapter at a time, making the plan when there is none (web-handled).</summary>
 	public const string ReviewShowChapter = "weavie.review.showChapter";
 
-	/// <summary>Keeps every file of the chapter under the review position and moves to the next chapter (web-handled).</summary>
+	/// <summary>Keeps the pending files of the chapter under the review position and moves to the next chapter (web-handled).</summary>
 	public const string ReviewKeepChapter = "weavie.review.keepChapter";
 
 	/// <summary>Moves the review to the next chapter's heading (web-handled).</summary>
@@ -47,7 +47,7 @@ public static partial class CoreCommands {
 		}
 
 		foreach (var (id, title, description, alias) in new[] {
-			(ReviewKeepChapter, "Keep Chapter", "Keep every file in the chapter under the review position, then go to the next chapter.", "accept chapter"),
+			(ReviewKeepChapter, "Keep Chapter", "Keep the pending files of the chapter under the review position, then go to the next chapter.", "accept chapter"),
 			(ReviewNextChapter, "Next Chapter", "Go to the next chapter's heading.", "next chapter"),
 			(ReviewPrevChapter, "Previous Chapter", "Go to the previous chapter's heading.", "previous chapter"),
 		}) {

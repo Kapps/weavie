@@ -7,6 +7,9 @@ import { render } from "solid-js/web";
 import { monaco } from "./monaco-setup";
 import "./zone-cards.css";
 
+/** A review owns the wheel, but its bounded editor still reveals a focused card as it grows. */
+export type CardScrollOwner = "editor" | "review" | "page";
+
 export interface ZoneCard<T> {
   key: string;
   afterLine: number;
@@ -31,8 +34,7 @@ export function createZoneCards<T>(
     inset: number;
     /** Show a card under a hidden line after the nearest visible line above it. */
     showInHiddenAreas: boolean;
-    /** A full-height embedded editor leaves vertical scrolling to the containing page. */
-    scrollOwner: "editor" | "page";
+    scrollOwner: CardScrollOwner;
   },
 ): () => void {
   const { inset, showInHiddenAreas, scrollOwner } = options;

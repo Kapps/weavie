@@ -28,7 +28,7 @@ test("shows changed local work and leaves the selected remote agent running on c
     home.publishHost("remoteAgents", "changed", {
       agents: [{ name: "Atlas", url: atlas.url, token: "fixture" }],
     });
-    await atlas.waitUntilEstablished();
+    await atlas.waitForPing();
     await page.locator(".session-chip.remote").click();
 
     home.onHost("request", "desktopUpdates", "reviewRestart", (request) => {
@@ -109,7 +109,7 @@ test("blocks restart while windows are missing and cancels an outstanding review
   await expect(dialog.getByText("Checking work in every Weavie window…")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Restart to Update" })).toBeDisabled();
   await expect(dialog.getByRole("list")).toHaveCount(0);
-  host.respond(await review, null, "The Tools window did not respond. Check it before restarting.");
+  host.respondError(await review, "The Tools window did not respond. Check it before restarting.");
   await expect(
     dialog.getByText("The Tools window did not respond.", { exact: false }),
   ).toBeVisible();

@@ -80,8 +80,8 @@ happens only when a review starts, its base moves, or a saved review loads after
 | Index lock held | wait; its release (even with no index change) looks again |
 | Branch checkout, or the target no longer exists | close |
 
-A path the review can't hold (ignored, outside the worktree) is remembered until the next listing, so its saves
-don't ask git again. Binary files are left out of the listing, as an agent's binary edit is.
+A path that is ignored, outside the worktree, or binary at the review base is remembered until the next
+listing, so its saves don't ask git again. The listing excludes files that are binary at either endpoint.
 
 The watcher also echoes Weavie's own saves and agent edits: a path is an echo when the tracker holds it and
 disk equals its current, and an echo does nothing. The base is resolved when the queue is handled, never from

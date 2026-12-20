@@ -22,7 +22,6 @@ interface SlotState {
   generation: number | null;
   history: AgentPaneHistoryState;
   historyInitialized: boolean;
-  indexes: Map<string, number>;
   messages: AgentPaneUpdate[];
   conversations: AgentPaneConversationRows;
   revisions: Map<number, number>;
@@ -153,7 +152,7 @@ export class AgentPaneAccumulator {
     target: SlotState,
     message: AgentPaneWireUpdate,
   ): boolean {
-    const key = itemKey(message);
+    const key = paneItemIdentity(message);
     if (key === null) {
       return false;
     }
@@ -168,7 +167,6 @@ export class AgentPaneAccumulator {
     }
 
     const index = target.messages.length;
-    target.indexes.set(key, index);
     target.messages.push(message);
     target.conversations.register(index);
     const copied = {
@@ -185,46 +183,29 @@ export class AgentPaneAccumulator {
   }
 
   private store(state: SlotState, message: AgentPaneUpdate, deltaMode: "append" | "base"): number {
-    const key = itemKey(message);
+    const key = paneItemIdentity(message);
     // Every path only mutates state.messages (O(1)); a single per-frame flush publishes the snapshot. Publishing
     // synchronously here would rebuild the whole transcript on every message — O(N²) across a turn or a replay.
     if (key !== null && isAgentPaneDelta(message)) {
       return this.bufferDelta(state, key, message, deltaMode);
-    } else if (key !== null && message.type === "item-started") {
-      const index = state.indexes.get(key);
+    } else if (
+      key !== null &&
+      (message.type === "item-started" ||
+        message.type === "item-completed" ||
+        message.type === "item-retracted")
+    ) {
+      const index = state.conversations.positions.get(key);
       if (index === undefined) {
         const next = state.messages.length;
-        state.indexes.set(key, next);
         state.messages.push(message);
         state.conversations.register(next);
         return next;
       }
       state.buffers.delete(key);
       state.buffersByIndex.delete(index);
-      state.messages[index] = message;
-      return index;
-    } else if (
-      key !== null &&
-      (message.type === "item-completed" || message.type === "item-retracted")
-    ) {
-      const index = state.indexes.get(key);
-      state.buffers.delete(key);
-      if (index !== undefined) {
-        state.buffersByIndex.delete(index);
-      }
-      if (index === undefined) {
-        const next = state.messages.length;
-        state.indexes.set(key, next);
-        state.messages.push(message);
-        state.conversations.register(next);
-        return next;
-      }
-      state.messages[index] = message;
+      state.conversations.replace(index, message);
       return index;
     } else {
-      if (key !== null && !state.indexes.has(key)) {
-        state.indexes.set(key, state.messages.length);
-      }
       state.messages.push(message);
       state.conversations.register(state.messages.length - 1);
       return state.messages.length - 1;
@@ -246,7 +227,7 @@ export class AgentPaneAccumulator {
   ): number {
     let buffer = state.buffers.get(key);
     if (buffer === undefined) {
-      const existing = state.indexes.get(key);
+      const existing = state.conversations.positions.get(key);
       const index = existing ?? state.messages.length;
       const initial = existing === undefined ? message : state.messages[existing]!;
       const text = initial.type === "item-started" ? (initial.text ?? "") : "";
@@ -260,7 +241,6 @@ export class AgentPaneAccumulator {
       };
       state.buffers.set(key, buffer);
       state.buffersByIndex.set(index, buffer);
-      state.indexes.set(key, index);
       if (existing === undefined) {
         state.messages.push({ ...message, text: "" });
         state.conversations.register(index);
@@ -319,10 +299,10 @@ export class AgentPaneAccumulator {
       if (buffer === undefined) {
         continue;
       }
-      state.messages[buffer.index] = {
+      state.conversations.replace(buffer.index, {
         ...buffer.latest,
         text: buffer.text,
-      };
+      });
       if (buffer.baseRevision !== null && isAgentPaneWireUpdate(buffer.latest)) {
         buffer.baseRevision = buffer.latest.revision;
         buffer.baseText = buffer.text;
@@ -343,7 +323,6 @@ export class AgentPaneAccumulator {
         generation: null,
         history: createAgentPaneHistoryState(),
         historyInitialized: false,
-        indexes: new Map<string, number>(),
         messages,
         conversations: new AgentPaneConversationRows(messages),
         revisions: new Map<number, number>(),
@@ -380,8 +359,4 @@ export class AgentPaneAccumulator {
     state.revisions.set(incoming.ordinal, incoming.revision);
     return state;
   }
-}
-
-function itemKey(message: AgentPaneUpdate): string | null {
-  return paneItemIdentity(message);
 }

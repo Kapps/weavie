@@ -237,7 +237,11 @@ function hasFadedBand(options: InlineDiffOptions): boolean {
 }
 
 // Handlers are read through the current options when they run, so only data decides what a render shows.
-function sameRendering(left: InlineDiffOptions, right: InlineDiffOptions): boolean {
+function sameRendering(
+  left: InlineDiffOptions | undefined,
+  right: InlineDiffOptions | undefined,
+): boolean {
+  if (left === undefined || right === undefined) return left === right;
   const keys = new Set([...Object.keys(left), ...Object.keys(right)]) as Set<
     keyof InlineDiffOptions
   >;
@@ -1365,7 +1369,6 @@ export function createInlineDiff(
       renderedUri === key &&
       !renderInFlight &&
       !renderQueued &&
-      currentOptions !== undefined &&
       sameRendering(currentOptions, options)
     ) {
       currentOptions = options;
@@ -1416,11 +1419,12 @@ export function createInlineDiff(
         Object.entries(actions).map(([name, action]) => [
           name,
           () => {
+            // A push re-emitting the same data (an autosave's echo) leaves the location as captured.
             if (
               disposed ||
               editor.getModel() !== model ||
               model?.getVersionId() !== version ||
-              currentOptions !== options ||
+              !sameRendering(currentOptions, options) ||
               reviewLine() !== line ||
               presentation.scope.current !== scope
             )

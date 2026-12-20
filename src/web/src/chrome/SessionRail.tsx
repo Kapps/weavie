@@ -89,12 +89,12 @@ export function SessionRail(props: {
                     <Show when={session.pending}>
                       <span class="session-chip-spinner" aria-hidden="true" />
                     </Show>
-                    <Show when={session.repoLabel !== ""}>
-                      <span class="session-chip-repo">{session.repoLabel}</span>
-                    </Show>
                     <span class="session-chip-words">
                       {session.title.split(" ").slice(0, 2).join(" ")}
                     </span>
+                    <Show when={session.repoLabel !== ""}>
+                      <span class="session-chip-repo">{session.repoLabel}</span>
+                    </Show>
                   </span>
                   {/* Out of flow, so expanding never changes the chip's height. */}
                   <Show when={props.expanded}>

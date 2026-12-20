@@ -35,7 +35,7 @@ public sealed class AcpPlanModeTests {
 		Assert.DoesNotContain(fixture.Messages, message => message.ItemId?.EndsWith(":plan-file-clear", StringComparison.Ordinal) == true);
 		await fixture.WaitForControlsAsync(state => state.Axes.Any(axis => axis.Id == "mode" && axis.Value == "default"));
 		Assert.Equal("default", fixture.SessionControls.Saved!.Values["mode"]);
-		Assert.Empty(fixture.ControlDefaults.Resolve("fake"));
+		Assert.Empty(fixture.Roles.Snapshot("fake").Start.Values());
 		Assert.DoesNotContain(fixture.Messages, message => message.Type == "error");
 	}
 
@@ -143,13 +143,13 @@ public sealed class AcpPlanModeTests {
 		fixture.Submit("primary context");
 		await fixture.WaitForMessageAsync(message => message.Type == "turn-completed");
 		// Another session of this provider chose plan mode after this one opened.
-		fixture.ControlDefaults.Set("fake", "mode", "plan");
+		fixture.SetControlDefault("fake", "mode", "plan");
 
 		fixture.AskAside("control-state");
 
 		var state = await fixture.WaitForMessageAsync(message =>
 			message.ConversationId is not null && message.Text?.StartsWith("control state:", StringComparison.Ordinal) == true);
 		Assert.Equal("control state: alpha/default/False", state.Text);
-		Assert.Equal("plan", fixture.ControlDefaults.Resolve("fake")["mode"]);
+		Assert.Equal("plan", fixture.Roles.Snapshot("fake").Start.Values()["mode"]);
 	}
 }

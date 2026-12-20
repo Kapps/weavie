@@ -1,7 +1,15 @@
 import type { AgentPaneUpdate } from "../bridge";
+import { isAgentPaneWireUpdate } from "./AgentPaneHistoryAccumulator";
 import { paneItemIdentity, paneTurnIdentity } from "./AgentPaneIdentity";
 import { normalizeStatus, normalizeText } from "./AgentPaneMessageFormat";
 import type { AgentTranscriptEntry, AgentTranscriptTone } from "./AgentPaneTranscriptTypes";
+
+/** Items keep their scoped identity; notices without an item still have a unique journal row. */
+export function journalEntryId(message: AgentPaneUpdate): string | null {
+  return (
+    paneItemIdentity(message) ?? (isAgentPaneWireUpdate(message) ? `row:${message.ordinal}` : null)
+  );
+}
 
 /** A transcript entry for `message`, at its place `sequence` in the transcript. */
 export function entry(
@@ -16,7 +24,7 @@ export function entry(
     actionMessage: actionMessage(message),
     detailCount: 0,
     details: [],
-    id: paneItemIdentity(message) ?? `${message.type}-${sequence}`,
+    id: journalEntryId(message) ?? `${message.type}-${sequence}`,
     turnId: message.turnId ?? undefined,
     turnKey: paneTurnIdentity(message) ?? undefined,
     kind,

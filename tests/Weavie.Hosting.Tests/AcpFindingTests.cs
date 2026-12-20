@@ -40,7 +40,24 @@ public sealed class AcpFindingTests {
 		var row = Assert.Single(fixture.Rows(), message => message.ItemId == "tool:block-call-2");
 		Assert.Equal(("item-completed", AgentBlockReferences.FindingUpdate, "cause", "It does check; the check runs after the read."),
 			(row.Type, row.ItemType, row.BlockId, row.Text));
-		Assert.Single(fixture.Rows(), message => message.ItemType == "block");
+		var original = Assert.Single(fixture.Rows(), message => message.ItemType == "block");
+		Assert.NotEqual(original.FindingRevision, row.FindingRevision);
+		Assert.Equal("`ReadOperationAsync` has one caller.", fixture.Session.FindingRevision(null, "cause", original.FindingRevision!).Finding!.Detail);
+		Assert.Equal(block.Title, fixture.Session.FindingRevision(null, "cause", row.FindingRevision!).Title);
+	}
+
+	[Fact]
+	public async Task RefusingACorrectionRestoresTheEarlierPinLiveAndAfterReload() {
+		await using var fixture = await AcpAgentSessionFixture.StartedAsync();
+		await fixture.TurnAsync($"block:claude:pinFinding:{Pin}", 1);
+		await fixture.TurnAsync($"block-refused:first:pinFinding:{Repin}", 2);
+		var kept = Assert.Single(fixture.Rows(), message => message.ItemType == "block");
+		var dropped = Assert.Single(fixture.Rows(), message => message.ItemType == AgentBlockReferences.FindingUpdate);
+		Assert.Equal("item-retracted", dropped.Type);
+		Assert.Throws<KeyNotFoundException>(() => fixture.Session.FindingRevision(null, "cause", dropped.FindingRevision!));
+		Assert.Equal(kept.Summary, fixture.Session.Output.Block("fake", null, "cause")!.Title);
+		fixture.Session.Restore();
+		Assert.Equal(kept.Summary, fixture.Session.Output.Block("fake", null, "cause")!.Title);
 	}
 
 	[Fact]

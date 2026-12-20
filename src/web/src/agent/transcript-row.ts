@@ -10,6 +10,12 @@ export function transcriptRowClasses(
 ): Record<string, boolean> {
   return {
     "agent-row-assistant-pair": isAssistantMessage(entry) && isAssistantMessage(previous),
+    "agent-row-answer-reply":
+      isAssistantMessage(entry) &&
+      previous !== undefined &&
+      entry.afterAnswer === previous.id &&
+      entry.visit === previous.visit &&
+      entry.fromStage === previous.fromStage,
     "agent-row-first": previous === undefined,
     "agent-row-user": entry.kind === "message" && entry.tone === "user",
     "agent-row-rail-frame": entry.railFrame !== undefined,

@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { EOL } from "node:os";
 import { join } from "node:path";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
@@ -50,6 +50,14 @@ test("workflow documents cross worktrees, open and save in the editor, survive r
   });
   await expect(declaration).toBeVisible();
   const documents = await declaration.locator("code").innerText();
+  const preview = page.frameLocator(".editor-preview-html-frame");
+  await test.step("Render a self-contained mockup directly from the run's documents", async () => {
+    const filePath = join(documents, "draft.html");
+    await writeFile(filePath, "<!doctype html><h1>First draft</h1>");
+    await workflowTool(surface, "openFile", { filePath, focus: true, rendered: true });
+    await expect(preview.getByRole("heading")).toHaveText("First draft");
+  });
+
   const monitoring = join(documents, "monitoring.md");
   await submitAcpDraft(surface, `fs:${monitoring}`);
   await expect(surface.locator(".agent-entry-message.agent-tone-assistant").last()).toContainText(
@@ -85,6 +93,21 @@ test("workflow documents cross worktrees, open and save in the editor, survive r
   );
   const childWorktree = sessionWorktrees(weavie.workspace).find((path) => path !== parentWorktree)!;
   expect(documents.startsWith(childWorktree)).toBe(false);
+
+  await test.step("Render a shared mockup with a relative stylesheet in the child", async () => {
+    const folder = join(documents, "Design notes");
+    await mkdir(folder);
+    const filePath = join(folder, "mockup.html");
+    await writeFile(
+      filePath,
+      '<!doctype html><link rel="stylesheet" href="style.css"><h1>Shared mockup</h1>',
+    );
+    await writeFile(join(folder, "style.css"), "h1 { color: rgb(27, 81, 150) }");
+    await workflowTool(surface, "openFile", { filePath, focus: true, rendered: true });
+    await expect(preview.getByRole("heading")).toHaveText("Shared mockup");
+    await expect(preview.getByRole("heading")).toHaveCSS("color", "rgb(27, 81, 150)");
+    await expect(preview.owner()).toHaveAttribute("sandbox", "allow-scripts");
+  });
 
   await workflowTool(surface, "openFile", { filePath: monitoring, focus: true });
   await expect(page.locator(".view-lines")).toContainText("Feature plan approved");

@@ -1,5 +1,5 @@
 import { Fzf } from "fzf";
-import { canonicalFsPath } from "../editor/fs-path";
+import { canonicalFsPath, pathUnder } from "../editor/fs-path";
 
 /// A workspace file split for display and fuzzy ranking. `leafStart` is the offset of `leaf` within `rel`,
 /// mapping match positions (indices into `rel`) onto the leaf/dir spans.
@@ -43,11 +43,8 @@ export function createFileFinder(rows: readonly FileRow[]): FileFinder {
 /// Splits an absolute path into a {@link FileRow} for display + fuzzy ranking, made repo-relative when it sits
 /// under `root` (else the absolute path is used as-is). `leafStart` maps match positions onto the leaf/dir spans.
 export function splitPath(abs: string, root: string): FileRow {
-  let rel = abs;
-  if (root.length > 0 && abs.toLowerCase().startsWith(root.toLowerCase())) {
-    rel = abs.slice(root.length).replace(/^[\\/]+/, "");
-  }
-  return fileRow(abs, rel.replace(/\\/g, "/"));
+  const rel = root.length > 0 ? pathUnder(root, abs) : null;
+  return fileRow(abs, (rel ?? abs).replace(/\\/g, "/"));
 }
 
 /// The {@link FileRow} of the file at `abs`, whose path below its workspace root is the `/`-separated `rel`.

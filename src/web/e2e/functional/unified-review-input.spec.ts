@@ -18,7 +18,9 @@ test("controlled review preserves scroll-only commands and reveals distant find 
   await page.locator(".editor-empty-review").click();
   const section = page.locator(".unified-review-file");
   await expect(section.locator(".weavie-inline-newfile-tag")).toHaveText("New file");
-  await section.locator(".view-line", { hasText: /^Review\sline\s1$/ }).click();
+  const first = section.locator(".view-line", { hasText: /^Review\sline\s1$/ });
+  await first.click();
+  const lineHeight = (await first.boundingBox())!.height;
   const editor = await page.evaluateHandle(() => {
     const editors = (
       window as WeavieWindow
@@ -41,14 +43,12 @@ test("controlled review preserves scroll-only commands and reveals distant find 
     await scroll("scrollLineDown");
     await expect
       .poll(() => reviewScroll(page).then(({ top }) => top))
-      .toBeGreaterThan(initialScroll);
+      .toBe(initialScroll + lineHeight);
     expect(await position()).toEqual(before);
     await scroll("scrollLineUp");
     await expect.poll(() => reviewScroll(page).then(({ top }) => top)).toBe(initialScroll);
     expect(await position()).toEqual(before);
   };
-  // Native editor scrolling first aligns the file below its pinned header.
-  await scroll("scrollLineDown");
   await checkScrollOnly();
 
   for (const line of [4500, 4980]) {

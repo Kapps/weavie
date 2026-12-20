@@ -61,6 +61,11 @@ const view = (
   folded: new Set(folded),
   opened: new Set(opened),
   conversation: () => conversation,
+  journal: {
+    positions: new Map<string, number>(),
+    resolutions: new Map<string, number>(),
+    runEnds: new Map<string, number>(),
+  },
 });
 
 const shown = (composed: AgentTranscriptSnapshot) =>
@@ -319,6 +324,19 @@ describe("composeRail", () => {
     expect(shown(composeRail(nested, view(["r/1", "r/2"])))).toEqual(["reviewed:folded:0"]);
   });
 
+  it("carries only pending controls out of a folded parent group", () => {
+    const entries = [
+      stage(visit(1, { kind: "group" })),
+      stage(visit(2, { parent: 1 })),
+      row("work", { visit: "r/2" }),
+      stage(visit(3, { state: "running" })),
+      row("question", { kind: "request", visit: "r/2", status: "pending" }),
+    ];
+    const folded = composeRail(snapshot(entries, [4]), view(["r/1"]));
+    expect(shown(folded)).toEqual(["s1:folded:0", "s3:live:0", "question"]);
+    expect(folded.pendingRowIndexes).toEqual([2]);
+  });
+
   it("brings in a stage's own conversation while it works, and while opened once folded", () => {
     const review = visit(2, { ownConversation: true, state: "running", stage: "review" });
     const elsewhere = snapshot(
@@ -348,6 +366,7 @@ describe("composeRail", () => {
     expect(shown(composeRail(transcript, view(["r/2"], [], elsewhere)))).toEqual([
       "review:folded:0",
       "after",
+      "approval",
     ]);
     const opened = composeRail(transcript, view(["r/2"], ["r/2"], elsewhere));
     expect(shown(opened)).toEqual(["review:opened:0", "kickoff work", "approval", "after"]);

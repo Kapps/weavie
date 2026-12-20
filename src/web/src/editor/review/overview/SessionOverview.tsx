@@ -152,8 +152,10 @@ export function SessionOverview(props: {
         "Changes",
         () => (
           <>
-            {props.overview().label === "" ? "agent edits" : props.overview().label} ·{" "}
-            {all().length} file{all().length === 1 ? "" : "s"}
+            {props.overview().label === ""
+              ? "agent edits"
+              : `${props.overview().label} · working tree`}{" "}
+            · {all().length} file{all().length === 1 ? "" : "s"}
             <DiffStats added={props.overview().added} removed={props.overview().removed} />
             <Show when={all().length > 0}>
               <span>

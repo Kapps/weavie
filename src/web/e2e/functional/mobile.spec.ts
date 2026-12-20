@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { allowAutomaticInference } from "../harness/actions";
+import { expectCenteredInPaneHead } from "../harness/alignment";
 import { expect, test, touchSession } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import {
@@ -198,11 +199,16 @@ const VAGUE_DRAFT =
 // One finger that goes down at `(x, y)`; each event is offset from there.
 function fingerFrom(page: Page, x: number, y: number) {
   const touch = touchSession(page);
-  return (type: string, dx: number, dy: number) =>
-    touch.send("Input.dispatchTouchEvent", {
+  return async (type: string, dx: number, dy: number) => {
+    // The finger holds still before it lifts: a lift at the speed of back-to-back moves flings whatever the browser
+    // panned, and the browser then spends the next tap on stopping that fling. Held in real time, so every touch
+    // keeps the browser's own, ever-later timestamp.
+    if (type === "touchEnd") await page.waitForTimeout(100);
+    return touch.send("Input.dispatchTouchEvent", {
       type,
       touchPoints: type === "touchEnd" ? [] : [{ x: x + dx, y: y + dy }],
     });
+  };
 }
 
 // A deliberate pull down from `x` in the head every surface has at its top.
@@ -545,6 +551,10 @@ test("a findings card steps, opens rows and plays by taps", async ({ page }) => 
   const title = card.locator(".agent-finding-title");
   await expect(title).toHaveText("Finding one");
 
+  const head = page.locator(".agent-surface .pane-head");
+  await expectCenteredInPaneHead(head.getByRole("button", { name: /Findings/ }));
+  await expectCenteredInPaneHead(head.locator(".agent-status-line-compact"));
+
   await card.getByRole("button", { name: "Next Finding", exact: true }).tap();
   await expect(title).toHaveText("Finding two");
   await card.getByRole("button", { name: /^Finding 1:/ }).tap();
@@ -587,6 +597,9 @@ async function holdSlides(page: Page): Promise<void> {
 const releaseSlides = (page: Page): Promise<void> =>
   page.evaluate(() => (window as never as { releaseSlides: () => void }).releaseSlides());
 
+// Flake 2026-12-13 01:15 UTC (Windows): https://github.com/kapps/weavie/actions/runs/49048431273/job/150873580962
+// Play's tap was eaten stopping the fling left by the edge swipe's back-to-back moves; fingerFrom now holds still
+// before it lifts, so no drag flings.
 test("a sideways swipe on a findings card steps it and leaves scrolling alone", async ({
   page,
 }) => {
@@ -732,6 +745,9 @@ test("a sideways swipe on a findings card steps it and leaves scrolling alone", 
   await expect(row).toHaveAttribute("aria-expanded", "false");
 });
 
+// Flake 2026-12-13 01:15 UTC (Windows): https://github.com/kapps/weavie/actions/runs/49048431273/job/150873580962
+// The "Finding 1" tap was eaten stopping the fling left by the table-cell drag's back-to-back moves; fingerFrom now
+// holds still before it lifts, so no drag flings.
 test("a findings card's swipe yields to a table, to another step and to a swipe begun during its slide", async ({
   page,
 }) => {

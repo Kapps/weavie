@@ -1,6 +1,7 @@
 import type * as monaco from "monaco-editor";
 import type { ClientSession } from "../bridge";
 import type { SymbolQuerySource } from "../symbols/symbol-match";
+import type { connectSelectionActions } from "./editor-selection-actions";
 import type { GitBlameController } from "./git-blame";
 import type { TextLocation } from "./nav-history";
 import type { PrCommentController } from "./pr-comments/pr-comment-controller";
@@ -17,6 +18,7 @@ export interface TextEditorConnection {
   readonly symbols: SymbolQuerySource;
   readonly blame: GitBlameController;
   readonly spelling: SpellCheck;
+  readonly selectionActions: ReturnType<typeof connectSelectionActions>;
   readonly prComments: PrCommentController;
   readonly reviewHints: ReviewHintController;
   capture(): TextLocation | undefined;

@@ -4,37 +4,34 @@ using Weavie.Core.Agents;
 
 namespace Weavie.Core.Sessions;
 
-// Each conversation's blocks hold only their latest state, so they live beside the journal, not in it.
+/// <summary>A block and the copies of code it newly cites, committed with its transcript rows.</summary>
+public sealed record AcpBlockWrite(AgentBlockState State, IReadOnlyDictionary<string, string> Sources);
+
 public sealed partial class AcpSessionStore {
-	/// <summary>
-	/// Saves a block's latest state, replacing the previous one, with the copies of code it newly cites; copies the
-	/// saved block no longer names are deleted.
-	/// </summary>
-	public void SaveBlock(string workspace, AgentBlockState state, IReadOnlyDictionary<string, string> sources) {
-		ArgumentNullException.ThrowIfNull(state);
-		ArgumentNullException.ThrowIfNull(sources);
-		Execute(connection => {
-			using var transaction = connection.BeginTransaction();
-			using var command = BlockCommand(connection, state.ProviderId, workspace,
-				"INSERT INTO blocks VALUES ($owner, $conversation, $id, $state) ON CONFLICT(owner, conversation, id) DO UPDATE SET state = excluded.state",
-				state.ConversationId, state.Block.Id);
-			command.Transaction = transaction;
-			command.Parameters.AddWithValue("$state", JsonSerializer.Serialize(state.Block, AgentBlockJson.Default.AgentBlock));
+	private void WriteBlock(SqliteTransaction transaction, string workspace, AcpBlockWrite write, IReadOnlyList<AgentPaneMessage> rows) {
+		var (state, sources) = write;
+		using var command = BlockCommand(transaction.Connection!, state.ProviderId, workspace,
+			"INSERT INTO blocks VALUES ($owner, $conversation, $id, $state) ON CONFLICT(owner, conversation, id) DO UPDATE SET state = excluded.state",
+			state.ConversationId, state.Block.Id);
+		command.Transaction = transaction;
+		command.Parameters.AddWithValue("$state", JsonSerializer.Serialize(state.Block, AgentBlockJson.Default.AgentBlock));
+		command.ExecuteNonQuery();
+		if (rows.FirstOrDefault(row => row.Type == "item-completed" && row.FindingRevision is not null)?.FindingRevision is { } revision) {
+			command.CommandText = "INSERT INTO finding_revisions VALUES ($owner, $conversation, $id, $revision, $state)";
+			command.Parameters.AddWithValue("$revision", revision);
 			command.ExecuteNonQuery();
-			command.CommandText = "INSERT OR IGNORE INTO block_sources VALUES ($owner, $conversation, $id, $hash, $text)";
-			var hash = command.Parameters.Add("$hash", SqliteType.Text);
-			var text = command.Parameters.Add("$text", SqliteType.Text);
-			foreach (var (key, value) in sources) {
-				(hash.Value, text.Value) = (key, value);
-				command.ExecuteNonQuery();
-			}
-			command.CommandText = "DELETE FROM block_sources WHERE owner = $owner AND conversation = $conversation AND block = $id "
-				+ "AND hash NOT IN (SELECT value FROM json_each($named))";
-			command.Parameters.AddWithValue("$named", JsonSerializer.Serialize([.. Copies(state.Block)], AcpStateJson.Default.StringArray));
+		}
+		command.CommandText = "INSERT OR IGNORE INTO block_sources VALUES ($owner, $conversation, $id, $hash, $text)";
+		var hash = command.Parameters.Add("$hash", SqliteType.Text);
+		var text = command.Parameters.Add("$text", SqliteType.Text);
+		foreach (var (key, value) in sources) {
+			(hash.Value, text.Value) = (key, value);
 			command.ExecuteNonQuery();
-			transaction.Commit();
-			return true;
-		});
+		}
+		command.CommandText = "DELETE FROM block_sources WHERE owner = $owner AND conversation = $conversation AND block = $id "
+			+ "AND hash NOT IN (SELECT value FROM json_each($named))";
+		command.Parameters.AddWithValue("$named", JsonSerializer.Serialize([.. Copies(state.Block)], AcpStateJson.Default.StringArray));
+		command.ExecuteNonQuery();
 	}
 
 	/// <summary>The copy of code <paramref name="hash"/> names, as block <paramref name="blockId"/> saved it.</summary>
@@ -47,15 +44,9 @@ public sealed partial class AcpSessionStore {
 			?? throw new KeyNotFoundException($"Block '{blockId}' holds no copy of code with hash '{hash}'.");
 	});
 
-	/// <summary>Deletes a block whose reference row was retracted, with its copies of code.</summary>
-	public void DeleteBlock(string providerId, string workspace, string? conversationId, string blockId) => Execute(connection => {
-		using var command = BlockCommand(connection, providerId, workspace, DeleteBlockSql, conversationId, blockId);
-		command.ExecuteNonQuery();
-		return true;
-	});
-
 	private const string DeleteBlockSql = "DELETE FROM blocks WHERE owner = $owner AND conversation = $conversation AND id = $id; "
-		+ "DELETE FROM block_sources WHERE owner = $owner AND conversation = $conversation AND block = $id";
+		+ "DELETE FROM block_sources WHERE owner = $owner AND conversation = $conversation AND block = $id; "
+		+ "DELETE FROM finding_revisions WHERE owner = $owner AND conversation = $conversation AND block = $id";
 
 	// The hashes of every copy a walkthrough names; a chart or table names none.
 	private static IEnumerable<string> Copies(AgentBlock block) => block.Walkthrough is not { } walkthrough ? [] : [
@@ -75,7 +66,9 @@ public sealed partial class AcpSessionStore {
 
 	// Within a Replace: deletes this owner's blocks the new history no longer shows.
 	private static void PruneBlocks(SqliteCommand command, string providerId, IReadOnlyList<AgentPaneMessage> messages) {
-		var shown = AgentBlockReferences.Of(AgentPaneLedger.Of(messages));
+		var ledger = AgentPaneLedger.Of(messages);
+		var shown = AgentBlockReferences.Of(ledger);
+		RestoreFindingRevisions(command, ledger);
 		var orphans = ReadBlocks(command, providerId).Where(block => !shown.Contains(AgentBlockReferences.Key(block))).ToList();
 		command.CommandText = DeleteBlockSql;
 		var conversation = command.Parameters.Add("$conversation", SqliteType.Text);

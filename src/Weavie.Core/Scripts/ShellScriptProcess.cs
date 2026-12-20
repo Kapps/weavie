@@ -37,12 +37,13 @@ public sealed class ShellScriptProcess(string workspaceDirectory, string helperD
 	}
 
 	/// <summary>
-	/// The <c>.cmd</c> text that runs <paramref name="script"/>, written as UTF-8. cmd reads a batch file in the console
-	/// code page, so the first line switches it to UTF-8 for the script's own text. The worktree comes from the
+	/// The <c>.cmd</c> text that runs <paramref name="script"/>, written as UTF-8. Echo is off so a run's output is only what
+	/// the script prints, not cmd's prompt and each command line. cmd reads a batch file in the console code page, so the
+	/// file switches it to UTF-8 for the script's own text. The worktree comes from the
 	/// environment, which is UTF-16, and an expanded value is not parsed again; a Windows path can't hold a quote.
 	/// </summary>
 	internal static string CmdFile(string script) =>
-		$"@chcp 65001 >nul\r\n@cd /d \"%{WorktreeVariable}%\" || exit /b 1\r\n{script}";
+		$"@echo off\r\nchcp 65001 >nul\r\ncd /d \"%{WorktreeVariable}%\" || exit /b 1\r\n{script}";
 
 	private sealed class TailSink(ScriptOutputTail tail) : IProcessOutputSink {
 		public void Write(ProcessOutputStream stream, ReadOnlySpan<byte> chunk) => tail.Write(chunk);

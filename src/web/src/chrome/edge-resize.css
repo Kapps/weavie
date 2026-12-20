@@ -1,0 +1,43 @@
+.edge-resize-handle {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: none;
+}
+
+.edge-resize-handle[data-axis="y"] {
+  width: 100%;
+  height: 8px;
+  cursor: row-resize;
+}
+
+.edge-resize-handle[data-axis="x"] {
+  display: flex;
+  width: 8px;
+  cursor: col-resize;
+}
+
+.edge-resize-handle::after {
+  content: "";
+  display: block;
+  background: var(--dim);
+}
+
+.edge-resize-handle[data-axis="y"]::after {
+  width: 32px;
+  height: 2px;
+  margin: 0 auto;
+}
+
+.edge-resize-handle[data-axis="x"]::after {
+  width: 2px;
+  height: 32px;
+  margin: auto;
+}
+
+.edge-resize-handle:hover,
+.edge-resize-handle:focus-visible {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  outline: none;
+}

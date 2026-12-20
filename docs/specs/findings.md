@@ -5,16 +5,17 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 
 ## What the user sees
 
-- **A findings card** holds one turn's findings, at the place its first was pinned, marked like a reply's result:
+- **A findings card** holds one exchange's findings, at the place its first was pinned, marked like a reply's result:
   an accent edge and a Finding label beside the shown finding's id. It shows one finding at a time. With two or
   more, the label line reads "n of m", and a dot per finding sits with the card's buttons: the shown one in the
   accent colour, one never shown marked new, and the first finding after each steer ringed. ‹ and › step through
   them, faded at the first and last; pressing a dot shows its finding. The dots, arrows, Play and Comment
   share the label row. The title wraps across the card below it. The card is always open.
-- **A turn** for this is everything between two prompts of the user's: a steer, or a message from another
-  session, does not start a new card. A side conversation groups its own findings by its own turns.
+- **An exchange** starts with a prompt or a submitted answer to a question form, including during a workflow
+  stage. Pins made while the question is pending still belong to the current exchange. Steers and messages from
+  other sessions keep their existing card. Each side conversation groups its own findings.
 - **Reading while the agent works.** A finding that arrives adds a dot and changes nothing else: the shown finding,
-  the card's size and the scroll position stay. The first card after a prompt is highlighted as it arrives and,
+  the card's size and the scroll position stay. A new exchange’s card is highlighted as it arrives and,
   while following the agent, held in view as output arrives. A pending request brings the pane back to the latest
   output. A reader who scrolls elsewhere keeps their place. Switching findings at the bottom keeps the pane there.
   Above the bottom, switching findings keeps the card's top in place. Opening a point also holds the card's top.
@@ -24,9 +25,10 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 - **A point** is a row: its mark (unverified, gap or fix), its head in emphasis, and under it the first lines of
   its text, dimmed (`agent.findings.previewLines`, 1 by default; 0 shows the head alone). Pressing a row opens it
   in place to the whole text as the agent wrote it, its place (linked: a `path:line` opens the file there) and its
-  own points, nested up to three levels. Opening a point collapses the other points in that finding by default. Turn off
-  `agent.findings.collapseOtherPoints` to keep several open. Pressing an open point closes it. Agent text is only
-  ever drawn as text.
+  own points, nested up to three levels. Opening a point collapses the other points in that finding by default.
+  Turn off `agent.findings.collapseOtherPoints` to keep several open. Pressing an open point closes it. Point text
+  renders inline Markdown in both states. Following a link leaves the point open or closed as it was. Raw HTML
+  appears as text.
 - **A call path** is the code that runs, as numbered frames in the order it runs. A frame shows what runs there
   (its token), one sentence, its file and line, and a flag on the frame the finding turns on. The picked frame
   opens to the lines around it, its own line lit and its token marked, under its path, which opens the file at
@@ -67,9 +69,9 @@ the agent a place to put each thing it learns when it learns it, in a form that 
 - **The plain-language tip.** Playing a finding that has no plain sentences offers, once,
   `agent.findings.plainLanguage`; Turn on sets it for sessions started after.
 - **The reply** follows the cards and does not repeat them.
-- **A correction** is the same id pinned again, with one sentence on what changed. Pinned in a later turn, it is a
-  finding of that turn's card, showing its change sentence over the finding's latest state; the card that holds the
-  original changes in place and reads "Updated" until the user's next prompt. Pinned again in its own turn, the
+- **A correction** is the same id pinned again, with one sentence on what changed. Pinned in a later exchange, it is a
+  finding of that exchange's card, showing its change sentence over the finding's latest state; the card that holds the
+  original changes in place and reads "Updated" until the user's next prompt. Pinned again in its own exchange, the
   finding changes in place and reads "Updated" too.
 - **A comment** steers from a finding. The button on the card's edge (*Comment on Finding*,
   `weavie.agent.commentFinding`, unbound, targeting the current main card or the side conversation's card last
@@ -78,10 +80,24 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   next one. The agent reads `Finding "<title>" (<id>)`, over the highlighted words when there are any. A comment
   sent during a turn steers it when the provider supports steering, or waits in the queue. If a side conversation
   closes, an open comment stays available to copy.
-- **A mention** is a finding's id written in emphasis or as code, in the primary conversation's replies or its
-  walkthrough. It reads as a link: hovering or focusing it says what the finding found, and pressing it shows that
-  finding in its card. Its stage and any enclosing groups open if folded, and the pane comes forward when another
-  is fullscreen.
+- **Quick peek.** An exact finding ID in inline code or emphasis in a primary reply or walkthrough opens a
+  reader beside the reply that cites it, lined up with the citation; when there is too little room beside the reply
+  it sits beside the citation, and failing that above or below it. It opens 48em of the reading font wide; beside a
+  block, dragging its free edge, or Resize Quick Peek and the arrow keys, sets a width this device keeps for every
+  later peek, within the room available. Above or below it has no drag edge. The transcript keeps its place. Escape or
+  Close returns focus to the citation. Its evidence takes keyboard focus on open and after Read correction. Escape closes an open table filter before it closes Quick peek.
+  Authored links, code blocks and longer literal examples retain their Markdown meaning. Points start collapsed.
+  In Quick peek and Activity, collapsed points use the same preview setting as the conversation card.
+- **Finding activity.** The Findings button opens a session-owned editor tab with a searchable, newest-first
+  history. Open in Activity selects the cited finding. Each correction has a change note, its recorded headline
+  and the previous headline when available. Points start expanded. Each reader keeps its own point selections.
+  New arrivals appear as unread and leave the selected revision in place. Superseded revisions carry a historical
+  label even when the newer event is outside the search. Returning to the tab restores its search and reading
+  position. After a page reload, a restored Activity tab opens the newest revision once history loads, without
+  moving keyboard focus. An explicit jump to a revision outside the search clears the filter and focuses that revision.
+  Read correction opens the newer evidence.
+- **View in conversation** opens the original card’s folded workflow stage or side tab and gives the card keyboard focus.
+
 
 A pin is never drawn as a tool call. Why the card looks this way, and what was measured on the way, is in
 [finding-cards/design.md](finding-cards/design.md).
@@ -95,15 +111,14 @@ through a system prompt.
   tools, to a conversation that can show them. A point is `{head, text, where?, mark?, points?}`: up to 20 a level
   and three levels, `mark` one of unverified, gap, fix. With `agent.findings.plainLanguage` on (off by default) the
   tool also lists `say`, the finding in plain spoken sentences, and requires it; the setting applies to sessions
-  started after, since an agent learns its tools when it starts. Its result names the finding and tells the agent
-  not to restate it in its reply. Nothing limits a finding's text, its points' text or `say`. `chart` and `table`
+  started after, since an agent learns its tools when it starts. Both pin and repin confirmations give the exact ID in backticks to copy into a reply. Nothing limits a finding's text, its points' text or `say`. `chart` and `table`
   take what `showBlock` takes. A pin of an id already pinned is refused without `change`.
 - **Frames.** The agent sends where each frame is (`path`, `line`, `token`, `text`, `flag?`), never code. Weavie
   reads the file, refuses a frame whose line does not hold its token with the real line and the nearby lines
   that do hold it, and keeps the lines around each frame, and the file's line count, in the finding.
 - **The ask.** With `agent.pinFindings` on (the default), each prompt ends with
-  "Pin what you find as you go. I read the pins, so don't repeat a pin in your reply; refer to it." Without it
-  agents do not call the tool.
+  with a request to pin findings as they arise and cite the exact ID in backticks wherever a reply refers to one.
+  A title takes its citation beside it, including in lists, bold text and Markdown tables.
 - **Visuals.** With `agent.preferVisuals` on (the default), each prompt also ends with "In your replies to me, I
   prefer diagrams and tables to paragraphs of text where they fit." It names replies so that a commit message
   or a PR body stays text. What the pane draws is in [agent guidance](acp-rich-content/design.md#agent-guidance).
@@ -132,7 +147,7 @@ user's memory as a preference they had just stated. The transcript, prompt histo
 ## How it works
 
 A finding is a third kind of [agent block](acp-rich-content/design.md), so it inherits the block machinery:
-the claim token on the tool's result, latest-state storage, the `block` push, history, Rewind and `/clear`.
+the claim token on the tool's result, the `block` push, history, Rewind and `/clear`. Each accepted pin also captures an immutable revision.
 
 ```mermaid
 sequenceDiagram
@@ -141,7 +156,7 @@ sequenceDiagram
     participant C as AcpConversation
     participant P as Web pane
     A->>M: pinFinding(id, title, detail)
-    M-->>A: token + "Finding 'id' is pinned… don't restate…"
+    M-->>A: token + "Finding 'id' is pinned… cite its exact ID…"
     A-->>C: tool row carrying the result
     C->>C: claim the token: first pin or re-pin?
     C-->>P: first pin: a block row of category "finding", and the block
@@ -156,18 +171,26 @@ sequenceDiagram
   validates a pin and `Apply` replaces a finding with its next pin, stamping `UpdatedAtMs`. A finding and a chart
   or table never share an id, and `updateBlock` refuses a finding.
 - **Claim.** The first pin of an id turns its tool row into the block row. A later pin turns its row into a
-  `findingUpdate` row, which names the finding and holds the change but is not a block row: the turn that pinned
+  `findingUpdate` row, which names the finding and holds the change but is not a block row: the exchange that pinned
   again owns it, and the finding lives while its first row does. A `pinFinding` row is never drawn while in flight.
 - **Prompt.** `AgentPromptPreferences.Compose` returns the enabled sentences and `BuildPrompt` adds them.
 - **Mentions.** Under a `FindingMentions` provider, which only the primary conversation's prose has,
   `AgentMarkdown` turns an `em` or `code` whose text is a finding id (`AgentPaneModel.findings`) into a button, and
-  back when the finding leaves, without rendering the prose again. Pressing it runs `weavie.agent.showFinding`, which
-  shows the pane, opens the card and asks for its row once through the session’s finding navigation.
-- **Web.** `AgentPaneBlocks` folds a turn's `finding` rows and its `findingUpdate` rows for earlier turns' findings
-  into one `findings` entry at the first one's place, so the virtualized transcript sees one ordinary row per turn;
-  a prompt starts the next. `AgentFindingsCard` draws the shown finding from its block's latest state alone, through
-  `AgentFindingBody` and `AgentFindingPoints`. Its Updated mark comes from the correction rows since the user last
-  spoke and the findings pinned again in place (`AgentPaneModel.findingUpdated`), so no block records a turn. The
+  back when the finding leaves, without rendering the prose again. The button opens Quick peek. View in conversation
+  uses `weavie.agent.showFinding` to reveal the card.
+- **Revisions.** The host commits each accepted pin's rich block, revision key and transcript event in one transaction.
+  The session's `findingRevision` request reads the recorded body on demand. The feed reads the pin events before
+  transcript grouping, including multiple corrections in one exchange. Older events can carry a headline or a
+  change note with no historical body. An older journal can retain a block after a rewind discards its correction.
+  The upgrade preserves recorded headlines and attaches a consistent original block or a correction whose
+  update and completion timestamps match. Activity lists plausible evidence of uncertain origin separately as
+  **Saved evidence · revision unknown**. It has no change note or position in the revision history. The surviving
+  event reports its evidence as unavailable. Rewinding past that event removes the separate copy too.
+- **Web.** `AgentPaneBlocks` folds an exchange's `finding` rows and its `findingUpdate` rows for earlier exchanges' findings
+  into one `findings` entry at the first one's place, so the virtualized transcript sees one ordinary row per exchange.
+  `AgentFindingsCard` draws the shown finding from its block's latest state through `AgentFindingBody` and
+  `AgentFindingPoints`. Its Updated mark comes from correction rows since the last prompt and findings pinned
+  again in place (`AgentPaneModel.findingUpdated`). The
   block store holds each card's shown finding, which findings were shown, which point rows are open (per pin), and
   the frame picked in a call path. `finding-navigation` keeps the main transcript's current card;
   `finding-target` gives the finding commands one target per card. `word-stream` holds the timing and
@@ -187,7 +210,7 @@ A subagent's pin is discarded with a notice, as its blocks are.
 
 ```mermaid
 flowchart LR
-    R[finding and findingUpdate rows] -->|AgentPaneBlocks, per turn| G[one findings entry]
+    R[finding and findingUpdate rows] -->|AgentPaneBlocks, per exchange| G[one findings entry]
     G --> C[AgentFindingsCard: the shown finding]
     C --> B[AgentFindingBody: say, points, path, chart, table, detail]
     C --> P[word-player: Play]
@@ -201,8 +224,7 @@ its turn.
 
 ## Limits
 
-- A correction made in a turn that is then refused or rewound stays, as with `updateBlock`: that turn's row and
-  the card's mark go, and the finding keeps what the correction pinned.
+- Rewinding or retracting a correction restores the surviving revision. An older journal can retain just its title when its later body is discarded.
 - Two pins of a new id sent in one batch are both checked as first pins, whose `change` is dropped. The one that
   lands second is not applied, with a notice, though its result told the agent it was pinned.
 - A correction shows its change sentence while its conversation's finding is loading.

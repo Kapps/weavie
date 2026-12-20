@@ -111,7 +111,9 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		if (!parameters.TryGetProperty("protocolVersion", out var version) || version.GetInt32() != 1) {
 			throw new AcpAdapterException(-32600, "Fake ACP requires protocol version 1.", null);
 		}
-		File.WriteAllText(StatePath("initialize.json"), parameters.GetRawText());
+		// One file per process: agents probed together at startup share this directory, and Windows refuses a second writer
+		// of one file (flake 2026-12-14, https://github.com/Kapps/weavie/actions/runs/49232052791).
+		File.WriteAllText(StatePath($"initialize-{Environment.ProcessId}.json"), parameters.GetRawText());
 		_supportsPlanUpdates = parameters.TryGetProperty("clientCapabilities", out var capabilities)
 			&& capabilities.TryGetProperty("plan", out var plan)
 			&& plan.ValueKind == JsonValueKind.Object;
@@ -452,8 +454,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 	private async Task<JsonNode> AnswerPromptAsync(JsonElement prompt, string text, CancellationToken ct) {
 		// "hold-then:<prompt>" waits for the test's release-hold, then answers <prompt>, so a test can act while it waits.
 		if (text.StartsWith("hold-then:", StringComparison.Ordinal)) {
-			string release = Path.Combine(Environment.CurrentDirectory, "release-hold");
-			while (!File.Exists(release)) await Task.Delay(10, ct).ConfigureAwait(false);
+			await WaitForFileAsync("release-hold", ct).ConfigureAwait(false);
 			text = text["hold-then:".Length..];
 		}
 		foreach (string? context in AssistantContext(prompt)) {
@@ -554,8 +555,17 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 			throw new AcpAdapterException(-32000, "Fake credentials expired.", null);
 		} else if (text == "permission") await PermissionAsync(ct).ConfigureAwait(false);
 		else if (text == "input") await InputAsync(ct).ConfigureAwait(false);
-		else if (text == "input-question") await QuestionAsync(ct).ConfigureAwait(false);
-		else if (text == "input-question-long") await LongQuestionAsync(ct).ConfigureAwait(false);
+		else if (text == "finding-interview") await FindingInterviewAsync(ct).ConfigureAwait(false);
+		else if (text is "complete-stage-with-question" or "hold-after-question") {
+			_ = LayoutQuestionAsync(CancellationToken.None);
+			if (text == "hold-after-question") await WaitForFileAsync("release-hold", ct).ConfigureAwait(false);
+			CompleteCommand();
+			await CallWeavieToolAsync("completeStage", """{"outputs":{},"summary":"Ready for review"}""", ct).ConfigureAwait(false);
+		} else if (text == "input-question") await QuestionAsync(ct).ConfigureAwait(false);
+		else if (text == "input-shared-stream") {
+			VisibilityContent("agent_message_chunk", "Checking the options.", "layout");
+			await LayoutQuestionAsync(ct).ConfigureAwait(false);
+		} else if (text == "input-question-long") await LongQuestionAsync(ct).ConfigureAwait(false);
 		else if (text == "input-cancel") await InputActionAsync(ct).ConfigureAwait(false);
 		else if (text == "input-cancel-race") await InputCancelRaceAsync().ConfigureAwait(false);
 		else if (text == "input-null-options") await NullOptionalsInputAsync(ct).ConfigureAwait(false);
@@ -692,8 +702,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		}
 		File.WriteAllText(Path.Combine(Environment.CurrentDirectory, "hold-started"), string.Empty);
 		_ = Task.Run(async () => {
-			string release = Path.Combine(Environment.CurrentDirectory, "release-hold");
-			while (!File.Exists(release)) await Task.Delay(10, ct).ConfigureAwait(false);
+			await WaitForFileAsync("release-hold", ct).ConfigureAwait(false);
 			completion.TrySetResult("released");
 		}, ct);
 		Update(new JsonObject {
@@ -1216,6 +1225,7 @@ internal sealed partial class FakeAcpAgent : IAcpAgent {
 		string publishing = Path.Combine(Environment.CurrentDirectory, "input-publishing");
 		while (!File.Exists(publishing)) await Task.Delay(10, CancellationToken.None).ConfigureAwait(false);
 		cancellation.Cancel();
+		File.WriteAllText(Path.Combine(Environment.CurrentDirectory, "input-cancel-sent"), string.Empty);
 		try {
 			await request.ConfigureAwait(false);
 		} catch (OperationCanceledException) when (cancellation.IsCancellationRequested) {

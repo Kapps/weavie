@@ -215,7 +215,7 @@ export class MockHost {
   private readonly deviceSettings = { ...MOCK_DEVICE_SETTINGS };
   private socket: WebSocket | null = null;
   private textFrames = false;
-  private established = Promise.withResolvers<void>();
+  private firstPing = Promise.withResolvers<void>();
   private sessions: MockSession[];
   private pendingHello: MessageEnvelope | null = null;
   private helloPaused = false;
@@ -291,6 +291,11 @@ export class MockHost {
     if (this.socket !== null && this.socket.readyState === this.socket.OPEN) {
       this.publishHost("sessions", "catalog", sessions);
     }
+  }
+
+  /** Sets a device setting group the next hello carries. */
+  setDeviceSetting(name: string, value: unknown): void {
+    this.deviceSettings[name] = value;
   }
 
   setMedia(sessionIncarnation: string, path: string, bytes: Buffer): void {
@@ -431,11 +436,15 @@ export class MockHost {
     return response;
   }
 
-  respond(request: MessageEnvelope, payload: unknown, error: string | null = null): void {
+  respond(request: MessageEnvelope, payload: unknown): void {
     if (request.kind !== "request" || request.requestId === null) {
       throw new Error("only a request envelope can be answered");
     }
-    this.send({ ...this.response(request, payload), error });
+    this.send(this.response(request, payload));
+  }
+
+  respondError(request: MessageEnvelope, error: string): void {
+    this.send({ ...this.response(request, null), error });
   }
 
   private response(request: MessageEnvelope, payload: unknown): MessageEnvelope {
@@ -455,10 +464,10 @@ export class MockHost {
     return this.waitForHost("request", "connection", "hello", after);
   }
 
-  /** Resolves once the page has its latest connection's hello answer: its heartbeat starts only then. */
-  async waitUntilEstablished(): Promise<void> {
+  /** The latest connection's first heartbeat or recovery probe, even while hello is paused. */
+  async waitForPing(): Promise<void> {
     await this.waitUntilConnected();
-    await this.established.promise;
+    await this.firstPing.promise;
   }
 
   waitForHost(
@@ -577,8 +586,8 @@ export class MockHost {
   private onConnection(socket: WebSocket): void {
     this.socket = socket;
     this.textFrames = false;
-    const established = Promise.withResolvers<void>();
-    this.established = established;
+    const firstPing = Promise.withResolvers<void>();
+    this.firstPing = firstPing;
     socket.binaryType = "arraybuffer";
     socket.on("message", (data, binary) => {
       if (!binary) {
@@ -588,7 +597,7 @@ export class MockHost {
       }
       const raw = decodeWebSocketMessage(new Uint8Array(data as ArrayBuffer));
       if (raw === WEBSOCKET_PING) {
-        established.resolve();
+        firstPing.resolve();
         socket.send(encodeWebSocketMessage(raw));
       } else this.onMessage(raw);
     });
@@ -913,6 +922,7 @@ export class MockHost {
           panelWidth: 300,
           parkedCollapsed: true,
           fullscreenWidth: 1200,
+          peekWidth: 0,
         },
         search: {
           options: {

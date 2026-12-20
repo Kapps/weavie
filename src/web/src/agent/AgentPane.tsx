@@ -3,6 +3,7 @@ import { agentProviders } from "../chrome/agent-default";
 import { hasTextSelection } from "../commands/context";
 import { AgentImagePresentation, viewableImage } from "./AgentImage";
 import { AgentStatusLine } from "./AgentStatusLine";
+import { FindingEntry } from "./FindingPeek";
 import type { AgentPaneModel } from "./pane-store";
 import { WorkflowRunStatus } from "./WorkflowRunStatus";
 
@@ -48,10 +49,10 @@ export function AgentPane(props: {
 
     const target = event.target;
     if (
-      target instanceof Element &&
+      !(target instanceof Element) ||
       target.closest(
         // A findings card keeps a press: it takes the keys that step and play it.
-        "textarea, input, select, .ui-draft, [contenteditable]:not([contenteditable='false']), [data-agent-finding-card]",
+        "textarea, input, select, .ui-draft, [contenteditable]:not([contenteditable='false']), [data-agent-finding-card], [data-finding], .finding-entry",
       ) !== null
     ) {
       return;
@@ -61,6 +62,12 @@ export function AgentPane(props: {
     }
     // A prompt opened by this very press (naming a role) already holds the keys.
     if (document.activeElement?.closest("[data-agent-keeps-focus]") != null) {
+      return;
+    }
+    // A mouse click can leave focus on the scroller even when it activates a control inside it.
+    const owner = target.closest<HTMLElement>("a, button, label, summary, [tabindex]");
+    if (owner?.matches(".agent-transcript-scroller") && owner.scrollHeight > owner.clientHeight) {
+      owner.focus({ preventScroll: true });
       return;
     }
     focusPromptIn(event.currentTarget);
@@ -99,6 +106,7 @@ export function AgentPane(props: {
           <AgentStatusLine compact session={props.model.session} />
         </Show>
         <WorkflowRunStatus session={props.model.session} interactive={true} />
+        <FindingEntry model={props.model} />
         {props.headEnd}
       </div>
       <AgentImagePresentation.Provider

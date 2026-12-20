@@ -154,6 +154,7 @@ function isUserFileModel(model: monaco.editor.ITextModel): boolean {
  */
 export async function createEditorHost(
   container: HTMLElement,
+  hasDiffForUri: (uri: string) => boolean,
   onSaveError: (message: string) => void,
   onOpenError: (message: string) => void,
   onOpenEditor: (destination: {
@@ -205,6 +206,8 @@ export async function createEditorHost(
       : activeTabFor(session);
     if (tab === undefined) return;
     textBinding = connectTextEditor({
+      scrollOwner: "editor",
+      inDiff: () => hasDiffForUri(model.uri.toString()),
       session,
       tab,
       editor,

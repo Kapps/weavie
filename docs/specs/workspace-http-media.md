@@ -58,19 +58,22 @@ or bridge. Its relative URLs resolve through an injected `<base>` pointing at `/
 
 - The pane requests a grant over the session bus (`files.previewGrant`) and revokes it on unmount
   (`files.previewRelease`); the page disconnecting or the session unloading revokes all of its grants.
-- A grant is 128 random bits bound to one page and one loaded session, and reads only that session's workspace.
-  A file outside it, or in a hidden folder, is refused in the pane instead of rendering with broken assets.
+- A grant is 128 random bits bound to one page, one loaded session and one root. The HTML file selects the
+  session's worktree or its [shared workflow documents](workflows.md#shared-documents). Sessions sharing a
+  folder get independent grants, including across worktrees. Each asset request checks that the session still
+  owns the granted root. Replacing a run with a different folder cuts off the old grant.
 - The route is exempt from the token/cookie gate because an opaque-origin frame can send neither; the grant is
   the only credential, and the page can read it, so no workspace token ever appears in the frame.
-- Each segment is matched against its real on-disk entry: hidden entries (dot names like `.git` and `.env`, even via a
-  Windows 8.3 short name, and Windows hidden-attribute files), drive/stream syntax, and symlinks return 404.
+- A worktree preview uses the editor's text and checks the containing folders for hidden entries. The user
+  can open the workspace through a link. A workflow preview also checks the managed folder and the HTML file.
+- Every asset request checks real entries below its root. Hidden entries (including Windows short-name aliases
+  and hidden attributes), drive/stream syntax and symlinks return 404 even if the editor can preview the file.
 - Responses carry `Content-Security-Policy: sandbox allow-scripts` (a directly opened asset still gets no
   origin) and `Access-Control-Allow-Origin: *` (the null-origin frame loads modules, `fetch`, and fonts in CORS
   mode without credentials).
 
-Residual risk: the page has network access, so a hostile `.html` the user chooses to preview can read
-non-hidden workspace files and send them elsewhere. Preview is opt-in per file; the sandbox protects Weavie
-itself, not the workspace from the page.
+Preview is opt-in per file. A page has network access and can send non-hidden files from its granted root
+elsewhere. The sandbox protects Weavie itself.
 
 ## HTTP behavior
 

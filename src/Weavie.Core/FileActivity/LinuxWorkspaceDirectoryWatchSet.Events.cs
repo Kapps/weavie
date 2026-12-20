@@ -120,6 +120,7 @@ internal sealed partial class LinuxWorkspaceDirectoryWatchSet {
 				.ToArray()) {
 				string rebased = newPath + path[oldPath.Length..];
 				_pathWatches.Remove(path);
+				if (_pathWatches.ContainsKey(rebased)) Remove(rebased);
 				_pathWatches[rebased] = watch;
 				_watchPaths[watch] = rebased;
 			}

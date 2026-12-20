@@ -116,19 +116,19 @@ public sealed partial class HostSession {
 
 	// A conversation lives as long as the run record that owns it: an entry finishing, a jump out of it, or the run
 	// ending or being replaced closes it, and any kept one that isn't live is forgotten.
-	private void WireWorkflowConversations() => Workflow.Changed += () => {
+	private void RetireWorkflowConversations(Task recorded) {
 		var live = LiveWorkflowFrames();
 		lock (_workflowConversations) {
 			if (live.SetEquals(_liveWorkflowFrames)) return;
 			_liveWorkflowFrames = live;
 			bool completed = Workflow.Current?.Phase != WorkflowPhase.Cancelled;
 			foreach (var owner in _workflowConversations.Values.Where(owner => !live.Contains(owner.Key.Scope)).ToList()) {
-				owner.End(completed);
+				owner.End(completed, recorded);
 				_workflowConversations.Remove(owner.Key);
 			}
 		}
 		ForgetWorkflowConversations(kept => !live.Contains(kept.Scope));
-	};
+	}
 
 	// Runner changes fire under its lock, so the machine sees each run state in order; its handlers never take that lock.
 	private void WireWorkflowHandOff() {

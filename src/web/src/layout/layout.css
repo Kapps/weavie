@@ -186,7 +186,7 @@
   flex-grow: 1;
 }
 
-/* Fixed height with its line centred by padding (less the bottom border), so text sits on one baseline. */
+/* The centred label sets the shared baseline, leaving taller controls the full height of the head. */
 .pane-head {
   --pane-head-h: var(--control-height);
   --pane-head-pad: calc((var(--pane-head-h) - var(--font-chrome-line)) / 2);
@@ -195,7 +195,7 @@
   align-items: baseline;
   gap: 8px;
   height: var(--pane-head-h);
-  padding: var(--pane-head-pad) 9px calc(var(--pane-head-pad) - 1px);
+  padding: 0 9px;
   background: var(--bar);
   border-bottom: 1px solid var(--border);
   font: var(--font-chrome-body);
@@ -203,8 +203,15 @@
   user-select: none;
 }
 
+.app:not(.compact) .agent-surface > .pane-head {
+  --pane-head-pad: 0px;
+  height: auto;
+  padding-block: var(--row-pad-y-compact) calc(var(--row-pad-y-compact) - 1px);
+}
+
 .pane-label {
   flex: none;
+  margin-block-start: var(--pane-head-pad);
   color: var(--dim);
   font-weight: var(--font-weight-emphasis);
 }
@@ -328,34 +335,38 @@ button.pane-run-block:hover {
   transition: opacity 0.15s ease;
 }
 
-/* The column keeps its saved width, moving only as far toward the chosen center as the pane area allows. */
 .pane-area.fullscreen {
-  --fullscreen-column-width: min(100%, var(--fullscreen-width));
-  --fullscreen-left: clamp(
-    0px,
-    calc(var(--fullscreen-center) - var(--fullscreen-column-width) / 2),
-    calc(100% - var(--fullscreen-column-width))
-  );
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Mirror the panel on the right. At the desktop breakpoint the default panel leaves 160px. */
+.pane-area.window-centered {
+  grid-template-columns: minmax(160px, 1fr) minmax(0, calc(100vw - 100%));
+  --right-inset: 0px;
 }
 
 .pane-area.fullscreen > .layout-root {
-  flex: 0 0 var(--fullscreen-column-width);
-  margin-left: var(--fullscreen-left);
+  width: 100%;
+  max-width: var(--fullscreen-width);
+  margin-inline: auto;
   border-inline: 1px solid var(--border);
 }
 
 /* A filled column's edges stay grabbable: inset clear of the frameless window's 6px resize strip. */
 .fullscreen-edge {
+  grid-column: 1 / 2;
+  --column-margin: calc((100% - var(--fullscreen-width)) / 2);
   top: 0;
   bottom: 0;
 }
 
 .fullscreen-edge.left {
-  left: max(10px, var(--fullscreen-left));
+  left: max(10px, var(--column-margin));
 }
 
 .fullscreen-edge.right {
-  left: min(calc(100% - 10px), calc(var(--fullscreen-left) + var(--fullscreen-column-width)));
+  left: calc(100% - max(var(--right-inset, 10px), var(--column-margin)));
 }
 
 .pane-slot {

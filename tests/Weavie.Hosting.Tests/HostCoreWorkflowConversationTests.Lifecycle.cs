@@ -7,6 +7,37 @@ namespace Weavie.Hosting.Tests;
 
 public sealed partial class HostCoreWorkflowConversationTests {
 
+	[Theory]
+	[InlineData("finish")]
+	[InlineData("cancel-review")]
+	[InlineData("cancel-draft")]
+	public async Task WorkflowEndPrecedesCancellationOfAnUnansweredStageQuestion(string end) {
+		await using var fixture = await ConversationFixture.StartAsync("""
+			id: conversation
+			description: Carry a question into review.
+			stages:
+			  - id: draft
+			    context: fresh
+			    run: { prompt: hold-after-question }
+			  - id: review
+			    run: { prompt: review the change }
+			""");
+		var workflow = fixture.Session.Workflow;
+		workflow.Start("conversation", Json("{}"));
+		await fixture.MessageAsync(message => Type(message) == "input-requested");
+		if (end != "cancel-draft") {
+			File.WriteAllText(Path.Combine(fixture.Session.WorkspaceRoot, "release-hold"), "");
+			await fixture.ReplyAsync(null, "review the change");
+		}
+		if (end == "finish") workflow.CompleteStage(Json("{}"), "Reviewed");
+		else workflow.Cancel(workflow.Current!.Id);
+
+		await fixture.MessageAsync(message => Type(message) == "input-resolved");
+		await fixture.MessageAsync(message => Type(message) == "workflow-run-end");
+		Assert.Equal(["workflow-run-end", "input-resolved"],
+			fixture.Messages.Select(Type).Where(type => type is "workflow-run-end" or "input-resolved"));
+	}
+
 	[Fact]
 	public async Task AStagesOwnConversationIsMarkedAsTheWorkflowsAndASideQuestionIsNot() {
 		await using var fixture = await ConversationFixture.StartAsync(Review.Replace("CONTEXT", "fresh", StringComparison.Ordinal));

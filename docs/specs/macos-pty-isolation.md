@@ -10,12 +10,10 @@ inherits only explicitly mapped descriptors.
 
 Native ACP restart, session deletion and `/clear` stop the agent's process tree.
 Tree termination is necessary because agents and shells launch descendants.
-[.NET's Unix implementation](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/Process.Unix.cs)
-stops a process before enumerating its descendants. On macOS, an orphaned process
-group containing a stopped member receives SIGHUP and SIGCONT through
-[XNU's orphanpg](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_proc.c).
-A GUI host must therefore never share its process group with a tree it stops.
-The shared launch boundary enforces this for every tree-killed child.
+`OwnedProcess` lists the whole tree, then kills every process in it, pausing none:
+a paused process outlives a host that dies mid-kill and keeps whatever it had locked.
+Every owned child starts in a session of its own, so a tree never shares the GUI
+host's process group.
 
 Redirected children spawn directly with their requested executable and pipes.
 Launch errors return synchronously. A native waiter observes exit without reaping;

@@ -169,6 +169,15 @@ public static partial class CoreCommands {
 	/// <summary>Opens one background item of the focused agent in its own editor tab.</summary>
 	public const string OpenBackgroundItem = "weavie.agent.openBackgroundItem";
 
+	/// <summary>Opens the session's findings in an editor tab.</summary>
+	public const string OpenFindingActivity = "weavie.agent.findingActivity";
+
+	/// <summary>Reads the focused citation beside its result.</summary>
+	public const string PeekAgentFinding = "weavie.agent.peekFinding";
+
+	/// <summary>Focuses the open Quick peek's drag edge, whose left and right arrows change its width.</summary>
+	public const string ResizeFindingPeek = "weavie.agent.resizeFindingPeek";
+
 	/// <summary>Shows a pinned finding's card in the agent pane, opened.</summary>
 	public const string ShowAgentFinding = "weavie.agent.showFinding";
 
@@ -210,6 +219,9 @@ public static partial class CoreCommands {
 
 	/// <summary>Toggles the focused or newest Mermaid block in structured-agent output; bound to <c>Alt+M</c>.</summary>
 	public const string ToggleAgentMermaidPreview = "weavie.agent.toggleMermaidPreview";
+
+	/// <summary>Ask the session agent about the cursor line in a pull request file.</summary>
+	public const string AskAgentAboutLine = "weavie.agent.askAboutLine";
 
 	/// <summary>Comment on highlighted reply or editor text.</summary>
 	public const string CommentAgentSelection = "weavie.agent.commentSelection";
@@ -297,6 +309,12 @@ public static partial class CoreCommands {
 
 	/// <summary>Command ID: make new sessions start as the active agent session stands.</summary>
 	public const string MakeDefaultRole = "weavie.agent.makeDefault";
+
+	/// <summary>Apply the independent default model and options to this session.</summary>
+	public const string ApplyDefault = "weavie.agent.applyDefault";
+
+	/// <summary>Review the access settings to save for new sessions.</summary>
+	public const string SetDefaultPermissions = "weavie.agent.setDefaultPermissions";
 
 	/// <summary>Opens the agent composer's approval-policy picker, or applies a <c>value</c> arg directly.</summary>
 	public const string SelectApprovalPolicy = "weavie.agent.selectApprovalPolicy";
@@ -1337,13 +1355,38 @@ public static partial class CoreCommands {
 		});
 
 		registry.Register(new CommandDefinition {
+			Id = OpenFindingActivity,
+			Title = "Open Finding Activity",
+			Description = "Browse this session's findings and their revisions in an editor tab.",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			When = "agentFindingsAvailable",
+			ArgsSchemaJson = """{"id":{"type":"string","description":"Finding to read, or omit to browse"}}""",
+		});
+		registry.Register(new CommandDefinition {
+			Id = PeekAgentFinding,
+			Title = "Quick Peek at Finding",
+			Description = "Read the focused finding citation beside the result.",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			When = "agentFindingsAvailable",
+		});
+		registry.Register(new CommandDefinition {
+			Id = ResizeFindingPeek,
+			Title = "Resize Quick Peek",
+			Description = "Focus the open Quick peek's drag edge to change its width with the left and right arrows.",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			When = "agentFindingPeekResizable",
+		});
+		registry.Register(new CommandDefinition {
 			Id = ShowAgentFinding,
 			Title = "Show Finding",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
 			Description = "Show a finding the agent pinned in the agent pane, opened to its evidence.",
 			ShowInPalette = false,
-			ArgsSchemaJson = "{\"id\":{\"type\":\"string\",\"description\":\"The finding's id\"}}",
+			ArgsSchemaJson = """{"id":{"type":"string","description":"The finding's id"},"conversationId":{"type":"string","description":"Owning side conversation, when applicable"}}""",
 		});
 
 		// Steps within the current card; bare arrows step only while a findings card has focus.
@@ -1489,6 +1532,15 @@ public static partial class CoreCommands {
 			Description = "Attach highlighted reply or editor text to the next prompt.",
 			Aliases = ["attach selection", "quote selection", "attach highlighted text"],
 			When = "agentSelectionAttachable",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = AskAgentAboutLine,
+			Title = "Ask Agent About Line",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Ask the session agent a question with the cursor line of a pull request file as context.",
+			When = "prCommentable && structuredAgent && !commentFocused",
 		});
 
 		registry.Register(new CommandDefinition {
@@ -1709,8 +1761,8 @@ public static partial class CoreCommands {
 			Title = "Save Agent Role",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Save the active agent session's model and options as a role for its provider, and put the session on it. "
-				+ "Asks for the name, or pass 'name'; an existing name is replaced only with 'replace' true.",
+			Description = "Save this session’s model and options as a named role for its provider and select it. Excludes permissions and plan mode. "
+				+ "Omit 'name' for a prompt. Replacing an existing role requires 'replace' set to true.",
 			Aliases = ["save role", "save preset", "save as role", "new role", "save model"],
 			When = "agentFocused",
 			ArgsSchemaJson = "{\"name\":{\"type\":\"string\",\"description\":\"Role name: lowercase words joined by hyphens; omit to be asked\"},"
@@ -1732,10 +1784,28 @@ public static partial class CoreCommands {
 			Title = "Make Agent Default",
 			RunsIn = CommandLocation.Web,
 			Category = "Agent",
-			Description = "Make the active agent session's role the one new sessions start on, and its permission mode theirs. "
-				+ "Refused for a session on no role or edited from its role: save it as a role first. Existing sessions keep their own, "
-				+ "and plan mode is never a default.",
+			Description = "Use this session's model and options for new sessions with this provider. Follow a matching unchanged "
+				+ "role when it preserves access. Otherwise save an independent default. Permissions and existing sessions stay as they are.",
 			Aliases = ["make default", "set default model", "default role", "default model", "new sessions start like this"],
+			When = "agentFocused",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = ApplyDefault,
+			Title = "Apply Default Agent Model",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Apply the provider's independently saved model and options to this session.",
+			When = "agentFocused",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = SetDefaultPermissions,
+			Title = "Set Default Agent Permissions…",
+			RunsIn = CommandLocation.Web,
+			Category = "Agent",
+			Description = "Review and confirm this session's access settings for new sessions with this provider. Never saves plan mode.",
+			Aliases = ["set default permissions", "default approvals", "default sandbox"],
 			When = "agentFocused",
 		});
 

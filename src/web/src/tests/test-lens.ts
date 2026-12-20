@@ -13,8 +13,7 @@ import { SESSION_FILE_SCHEME, sessionForUri, sessionUriHostPath } from "../edito
 import { onLanguageClientStarted } from "../lsp/lsp-client";
 import { notify } from "../notify/notify";
 import { onTestProfileChanged } from "../repo-state";
-import { globMatches } from "./glob";
-import { testRunTargetAt } from "./test-match";
+import { ruleForPath, testRunTargetAt } from "./test-match";
 import { type TestRule, testRulesFor } from "./test-profile";
 import { documentTestHits } from "./test-symbols";
 
@@ -133,31 +132,11 @@ async function runOwnedTest(uri: monaco.Uri, args: { file: string; name?: string
 
 /** The test rule whose glob matches `model`'s workspace-relative path, or undefined for a file no rule covers. */
 export function ruleForModel(model: monaco.editor.ITextModel): TestRule | undefined {
-  const relative = relativePath(model.uri);
-  if (relative === undefined) {
-    return undefined;
-  }
   const session = sessionForUri(model.uri);
-  return session === undefined
+  const root = session?.state.lsp.current?.workspace;
+  return session === undefined || root === undefined
     ? undefined
-    : testRulesFor(session).find((rule) => globMatches(rule.glob, relative));
-}
-
-// The model's path relative to the workspace root (forward-slashed), or undefined when the file is outside the
-// workspace — so lenses never render on files the profile's workspace-relative globs aren't meant to match.
-function relativePath(uri: monaco.Uri): string | undefined {
-  const root = sessionForUri(uri)?.state.lsp.current?.workspace;
-  if (root === undefined) {
-    return undefined;
-  }
-  const normalizedRoot = root.replace(/\\/g, "/").replace(/\/+$/, "");
-  const normalizedPath = sessionUriHostPath(uri).replace(/\\/g, "/");
-  if (normalizedPath === normalizedRoot) {
-    return "";
-  }
-  return normalizedPath.startsWith(`${normalizedRoot}/`)
-    ? normalizedPath.slice(normalizedRoot.length + 1)
-    : undefined;
+    : ruleForPath(testRulesFor(session), root, sessionUriHostPath(model.uri));
 }
 
 function shortcut(commandId: string): string {

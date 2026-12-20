@@ -158,10 +158,9 @@ public sealed class ConversationView(ConversationOutput output, string providerI
 	/// <summary>This conversation's dashboard row <paramref name="dashboardId"/>.</summary>
 	public AgentPaneMessage? Dashboard(string dashboardId) => output.Dashboard(providerId, conversationId, dashboardId);
 
-	/// <summary>The block whose reference row <paramref name="retraction"/> removes, when it removes one.</summary>
-	public string? RetractedBlock(AgentPaneMessage retraction) =>
-		retraction.Type == "item-retracted" && AgentPaneIdentity.ItemKey(retraction) is { } key
-			&& output.FindItem(key) is { } row && AgentBlockReferences.IsBlockRow(row) ? row.BlockId : null;
+	/// <summary>The materialized row a retraction is about to remove.</summary>
+	public AgentPaneMessage? RetractedItem(AgentPaneMessage retraction) =>
+		retraction.Type == "item-retracted" && AgentPaneIdentity.ItemKey(retraction) is { } key ? output.FindItem(key) : null;
 
 	/// <summary>Materializes the exact content run for its controller to complete and persist.</summary>
 	public AgentPaneMessage? CompleteContent(string? threadId, string turnId, string itemId) {

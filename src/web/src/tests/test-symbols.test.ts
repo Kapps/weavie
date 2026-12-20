@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   collectTests,
   innermostHitAt,
+  ruleForPath,
   type SymbolNode,
   smallestTests,
   type TestHit,
@@ -152,5 +153,27 @@ describe("innermostHitAt", () => {
 
     expect(testRunTargetAt(hits, position, undefined)).toBeUndefined();
     expect(testRunTargetAt(hits, position, "run-file")).toBe("file");
+  });
+});
+
+describe("ruleForPath", () => {
+  const rules = [rule({ glob: "**/*.test.ts" })];
+
+  it("matches a Windows file whose drive the URI lowercased under the host's uppercase root", () => {
+    const root = "C:\\Users\\runner\\workspace";
+    expect(ruleForPath(rules, root, "c:/Users/runner/workspace/src/math.test.ts")).toBe(rules[0]);
+    expect(ruleForPath(rules, root, "c:/Users/runner/workspace/src/math.ts")).toBeUndefined();
+  });
+
+  it("folds a trailing separator and UNC case, and rejects a sibling sharing the root's prefix", () => {
+    expect(ruleForPath(rules, "C:\\repo\\", "c:/repo/x.test.ts")).toBe(rules[0]);
+    expect(ruleForPath(rules, "\\\\Server\\Share\\repo", "//server/share/repo/a.test.ts")).toBe(
+      rules[0],
+    );
+    expect(ruleForPath(rules, "C:\\repo", "c:/repo2/x.test.ts")).toBeUndefined();
+  });
+
+  it("keeps POSIX paths case-sensitive", () => {
+    expect(ruleForPath(rules, "/home/u/Proj", "/home/u/proj/a.test.ts")).toBeUndefined();
   });
 });

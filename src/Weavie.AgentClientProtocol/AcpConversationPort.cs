@@ -26,7 +26,15 @@ internal abstract class AcpConversationPort(Lock transitionGate, ConversationVie
 	/// <summary>Applies a claimed block operation and commits its rows; false when it no longer applies.</summary>
 	public bool CommitBlock(AcpConversationState state, AgentBlockOperation operation, IReadOnlyList<AgentPaneMessage> rows) {
 		lock (transitionGate) {
-			if (!Publishing || AgentBlockRules.Apply(view.Block(operation.Id), operation, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) is not { } block) return false;
+			long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+			if (!Publishing || AgentBlockRules.Apply(view.Block(operation.Id), operation, now) is not { } block) return false;
+			if (operation is AgentBlockOperation.Pin) {
+				string revision = Guid.NewGuid().ToString("N");
+				block = block with { FindingRevision = revision };
+				rows = [.. rows.Select(row => row with {
+					FindingRevision = revision, Summary = block.Title, CompletedAtMs = now,
+				})];
+			}
 			OnCommitBlock(state, block, operation.Sources, rows);
 			return true;
 		}
@@ -159,17 +167,29 @@ public sealed partial class AcpAgentSession {
 
 		protected abstract AgentPaneMessage? Prepare(AgentPaneMessage message);
 
-		protected abstract void Store(AcpConversationState state, IReadOnlyList<AgentPaneMessage> messages);
+		protected abstract void Store(AcpConversationState state, IReadOnlyList<AgentPaneMessage> messages, AcpBlockWrite? block);
 
 		protected override void OnEmit(AcpConversationState state, AgentPaneMessage message) {
 			if (Prepare(message) is not { } prepared) return;
 			// A block lives while its reference row does, so retracting the row deletes the block too.
-			string? dropped = View.RetractedBlock(prepared);
+			if (View.RetractedItem(prepared) is { BlockId: { } id } item) {
+				prepared = prepared with { BlockId = id, ItemType = item.ItemType, FindingRevision = item.FindingRevision };
+				if (item.ItemType == AgentBlockReferences.FindingUpdate && View.Block(id) is not null
+					&& View.Rows.LastOrDefault(row => row.Type == "item-completed" && row.BlockId == id && row != item) is { } retained) {
+					Archive(() => {
+						var block = retained.FindingRevision is { } revision
+							? owner._sessions.ReadFindingRevision(runtime.Definition.Id, owner._context.Workspace, conversationId, id, revision)
+							: AgentBlockReferences.UnrecordedFinding(retained);
+						var restored = new AgentBlockState(runtime.Definition.Id, conversationId, block);
+						owner.Output.WriteBlock(restored, [prepared], () => Store(state, [prepared], new(restored, new Dictionary<string, string>())));
+					});
+					return;
+				}
+			}
 			owner.Output.Write(prepared, () => {
 				// Failure reports must still reach the user after the archive stops accepting writes.
 				if (prepared.Type == "transcript-reset") return;
 				if (!owner._storageFailed) {
-					if (dropped is not null) Archive(() => owner._sessions.DeleteBlock(runtime.Definition.Id, owner._context.Workspace, conversationId, dropped));
 					OnSave(state, [prepared]);
 				} else if (!state.Failed && prepared.Type is not ("side-conversation-closed" or "side-conversation-failed")) {
 					throw StorageUnavailable();
@@ -177,15 +197,13 @@ public sealed partial class AcpAgentSession {
 			});
 		}
 
-		// The block is saved before its rows, so a crash between them leaves only a block no history shows.
 		protected override void OnCommitBlock(AcpConversationState state, AgentBlock block, IReadOnlyDictionary<string, string> sources, IReadOnlyList<AgentPaneMessage> rows) {
 			AgentPaneMessage[] prepared = [.. rows.Select(Prepare).OfType<AgentPaneMessage>()];
 			if (prepared.Length != rows.Count) return;
 			var blockState = new AgentBlockState(runtime.Definition.Id, conversationId, block);
 			owner.Output.WriteBlock(blockState, prepared, () => {
 				if (owner._storageFailed) throw StorageUnavailable();
-				Archive(() => owner._sessions.SaveBlock(owner._context.Workspace, blockState, sources));
-				OnSave(state, prepared);
+				Archive(() => Store(state, prepared, new(blockState, sources)));
 			});
 		}
 
@@ -193,7 +211,7 @@ public sealed partial class AcpAgentSession {
 			"The ACP conversation cannot continue until storage is available.", new IOException("Conversation storage failed."));
 
 		protected override void OnSave(AcpConversationState state, IReadOnlyList<AgentPaneMessage> messages) =>
-			Archive(() => Store(state, messages));
+			Archive(() => Store(state, messages, null));
 
 		private void Archive(Action write) {
 			try {
@@ -217,8 +235,8 @@ public sealed partial class AcpAgentSession {
 
 		protected override AgentPaneMessage? Prepare(AgentPaneMessage message) => message;
 
-		protected override void Store(AcpConversationState state, IReadOnlyList<AgentPaneMessage> messages) =>
-			Owner._sessions.Save(Owner._definition.Id, Owner._context.Workspace, state, messages);
+		protected override void Store(AcpConversationState state, IReadOnlyList<AgentPaneMessage> messages, AcpBlockWrite? block) =>
+			Owner._sessions.Commit(Owner._definition.Id, Owner._context.Workspace, state, messages, block);
 
 		protected override void OnControlsChanged() => Owner.ControlStateChanged?.Invoke(Owner.ControlState);
 

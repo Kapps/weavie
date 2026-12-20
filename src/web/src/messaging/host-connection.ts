@@ -40,6 +40,7 @@ export interface HomeHello {
     panelWidth: number;
     parkedCollapsed: boolean;
     fullscreenWidth: number;
+    peekWidth: number;
   };
   search: {
     options: {

@@ -19,12 +19,18 @@ export async function makeTempDir(prefix: string): Promise<string> {
   return realpath(await mkdtemp(join(root, prefix)));
 }
 
+// Callers remove a dir only once its processes are dead, but Windows releases a dead process's file handles
+// asynchronously, so an immediate rm can race them with EBUSY; the bounded retry covers that.
+export function removeTempDir(path: string): Promise<void> {
+  return rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+
 export default async function openTempRoot(): Promise<() => Promise<void>> {
   const root = await mkdtemp(join(tmpdir(), "weavie-e2e-run-"));
   process.env[ROOT] = root;
   return async () => {
     const leaked = await readdir(root);
-    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await removeTempDir(root);
     if (leaked.length > 0) {
       throw new Error(
         `The e2e run left ${leaked.length} temp entries behind; each test must remove what it creates: ${leaked.join(", ")}`,

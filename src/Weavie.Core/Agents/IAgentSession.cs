@@ -149,3 +149,9 @@ public interface IStructuredAgentRewind {
 	/// <summary>Rewinds to just before the latest primary prompt.</summary>
 	Task RewindLatestAsync();
 }
+
+/// <summary>The historical evidence recorded by a conversation's finding events.</summary>
+public interface IStructuredAgentFindings {
+	/// <summary>Reads one immutable pin, scoped to this session and its conversation.</summary>
+	AgentBlock FindingRevision(string? conversationId, string blockId, string revision);
+}

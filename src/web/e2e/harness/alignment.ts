@@ -1,4 +1,14 @@
-import type { Locator } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
+
+export async function expectCenteredInPaneHead(control: Locator): Promise<void> {
+  const [above, below] = await control.evaluate((element) => {
+    const head = element.closest(".pane-head")!.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    return [box.top - head.top, head.bottom - box.bottom] as const;
+  });
+  expect(Math.min(above, below)).toBeGreaterThanOrEqual(0);
+  expect(Math.abs(above - below)).toBeLessThanOrEqual(1);
+}
 
 /**
  * Every icon in `row` that pokes out of its button, or whose centre is more than half a pixel from the centre of

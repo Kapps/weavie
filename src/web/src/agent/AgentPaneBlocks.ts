@@ -90,8 +90,8 @@ type Findings = AgentTranscriptEntry & {
 /**
  * Projects a conversation's block rows: a loose block is its own entry; a dashboard's row is its card, which holds
  * every block row that names it, wherever that row sits. A block added in a later turn also leaves a line there.
- * A turn's findings are one card at the place of its first, holding each finding and each correction of a finding
- * pinned in an earlier turn; a finding pinned again in its own turn changes in place.
+ * An exchange’s findings are one card at the place of its first, holding each finding and each correction of a finding
+ * from an earlier exchange. Re-pinning a member updates it in place.
  */
 export class AgentPaneBlocks {
   private readonly cards = new Map<string, Card>();
@@ -101,7 +101,7 @@ export class AgentPaneBlocks {
   private findings: Findings | null = null;
   private steered = false;
 
-  /** The user's prompt: the next finding starts a new card. */
+  /** A prompt or an answered question starts a new findings card with the next pin. */
   boundary(): void {
     this.findings = null;
     this.steered = false;
@@ -145,7 +145,7 @@ export class AgentPaneBlocks {
       const at =
         rows?.findIndex((member) => (member.findingUpdate ?? member.block)?.id === ref.id) ?? -1;
       if (at < 0) return this.finding(message, sequence, row);
-      // Pinned again in its own turn: the finding changes in place, and a correction shows the latest change.
+      // Pinned again in its own card: the finding changes in place, and a correction shows the latest change.
       this.findings!.findingRepins.push(ref.id);
       const kept = rows![at]!;
       if (kept.findingUpdate)

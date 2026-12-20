@@ -29,7 +29,8 @@ function normalizedSeparators(path: string): string {
 /** Identity of a host-native path. Only Windows drive and UNC paths fold filename case. */
 export function normalizePath(path: string): string {
   const key = normalizedSeparators(path);
-  return /^(?:[A-Za-z]:|\/\/)/.test(key) ? key.toLowerCase() : key;
+  // İ alone lowercases to two code units (and NTFS keeps it apart from i), so skipping it keeps every offset.
+  return /^(?:[A-Za-z]:|\/\/)/.test(key) ? key.replace(/[^İ]+/g, (run) => run.toLowerCase()) : key;
 }
 
 /** Collapses `.` and `..` segments, as a link relative to a document produces. */
@@ -58,19 +59,9 @@ export function samePath(a: string, b: string): boolean {
   return normalizePath(a) === normalizePath(b);
 }
 
-/// A worktree root canonicalized for prefix/glob matching: lowercased drive, forward slashes, no trailing
-/// slash. BOTH an LSP client's documentSelector `pattern` (`<base>/**`) and the model→worktree mapping use
-/// this, so "which client owns a file" and "which client's glob matches it" apply the identical casing/separator
-/// rule and can never disagree (a mismatch would silently drop intelligence for the file).
-export function worktreeMatchBase(path: string): string {
-  return canonicalFsPath(path).replace(/\\/g, "/").replace(/\/+$/, "");
-}
-
-/// True when `path` is `root` itself or lies under it, using worktreeMatchBase normalization.
+/** Whether `path` is `root` itself or lies under it. */
 export function isUnderRoot(path: string, root: string): boolean {
-  const base = worktreeMatchBase(root);
-  const target = worktreeMatchBase(path);
-  return target === base || target.startsWith(`${base}/`);
+  return pathBelow(root, path) !== null;
 }
 
 /**
@@ -94,10 +85,15 @@ export function extensionOf(path: string): string {
   return dot === -1 ? "" : name.slice(dot + 1).toLowerCase();
 }
 
+/** `path` relative to `root`, as `path` spells it ("" for `root` itself), or null when outside. */
+export function pathUnder(root: string, path: string): string | null {
+  return pathBelow(root, path)?.slice(1) ?? null;
+}
+
 /** The repo-relative spelling, the root's own name, or the original path if it lies outside the repo. */
 export function repoRelativePath(root: string, path: string): string {
-  const rest = pathBelow(root, path);
-  return rest === null ? path : rest === "" ? basename(path) : rest.slice(1);
+  const rest = pathUnder(root, path);
+  return rest === null ? path : rest === "" ? basename(path) : rest;
 }
 
 /** How a path reads to the user: relative inside the checkout, `~`-relative under home, and whole elsewhere. */
@@ -107,11 +103,13 @@ export function displayPath(path: string, root: string | null, home: string | nu
   return rest === null ? path : `~${rest}`;
 }
 
-// What follows `root` in `path` from its separator on ("" for `root` itself), or null when it lies outside.
+// What follows `root` in `path` from the last separator after it ("" for `root` itself), or null when outside.
 function pathBelow(root: string, path: string): string | null {
   const normalizedRoot = normalizePath(root);
   const normalizedPath = normalizePath(path);
   if (normalizedPath === normalizedRoot) return "";
   if (!normalizedPath.startsWith(`${normalizedRoot}/`)) return null;
-  return path.slice(normalizedSeparators(root).length);
+  let cut = normalizedRoot.length;
+  while (normalizedPath[cut + 1] === "/") cut++;
+  return path.slice(cut);
 }

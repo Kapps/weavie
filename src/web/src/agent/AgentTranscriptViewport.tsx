@@ -183,6 +183,11 @@ export function AgentTranscriptViewport(props: {
   );
   createEffect(() => setContext("agentTurnNavigable", scroll.turnNavigable()));
   createEffect(() => {
+    const anchor = props.model.readers.peek()?.anchor;
+    const id = anchor?.closest<HTMLElement>("[data-transcript-entry]")?.dataset.transcriptEntry;
+    if (id && body?.contains(anchor!)) untrack(() => scroll.readFromRow(id));
+  });
+  createEffect(() => {
     const asked = props.model.findingNavigation.takeReveal();
     if (asked !== null)
       untrack(() => {
@@ -231,11 +236,11 @@ export function AgentTranscriptViewport(props: {
   };
 
   return (
-    <div class="agent-body-wrap">
+    <section class="agent-body-wrap" aria-label="Agent conversation">
       <div
         class="agent-body agent-transcript-scroller"
         ref={body}
-        tabindex="-1"
+        tabindex="0"
         onPointerDown={revealTouchNavigation}
         onPointerLeave={() => setScrollEdgeHovered(false)}
         onPointerMove={updateScrollEdgeHover}
@@ -336,6 +341,6 @@ export function AgentTranscriptViewport(props: {
           />
         </Show>
       </div>
-    </div>
+    </section>
   );
 }

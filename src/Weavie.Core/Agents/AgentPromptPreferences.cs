@@ -5,7 +5,10 @@ namespace Weavie.Core.Agents;
 /// <summary>What the user's settings ask of an agent, said in the user's voice at the end of their prompt.</summary>
 public static class AgentPromptPreferences {
 	/// <summary>Asks for findings; without it agents don't call the tool.</summary>
-	public const string PinAsk = "Pin what you find as you go. I read the pins, so don't repeat a pin in your reply; refer to it.";
+	public const string PinAsk = "Pin what you find as you go. I read the pins, so don't repeat them in your reply. " + FindingCitation;
+
+	/// <summary>How to cite a finding in rendered prose.</summary>
+	public const string FindingCitation = "Cite the exact finding ID in backticks wherever you refer to it, including in lists, bold text, and Markdown tables. If you use its title, put the citation beside it.";
 
 	/// <summary>Describes the reader, and keeps brevity from cutting the work or the caveats.</summary>
 	public const string AdhdReader = "I have ADHD. I lose the thread in long paragraphs and dense wording, so keep what you write to me brief and plain. "

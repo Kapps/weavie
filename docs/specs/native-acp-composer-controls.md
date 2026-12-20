@@ -60,9 +60,9 @@ Accepted control values belong to the session and are saved with it. On every `s
 authoritative response before the session becomes ready. This preserves selections across process and conversation
 lifetimes without teaching Weavie any provider-specific model or value catalog. A mode the agent switches itself
 outside transcript replay, such as on an approved plan, is recorded the same way. A `/btw` side conversation instead
-applies the primary conversation's live control values and never records its own. Provider defaults in
-`~/.weavie/acp-controls.json` seed a new session and change only through Make Default; see
-[session-agent-controls.md](session-agent-controls.md).
+applies the primary conversation's live control values and never records its own. Each provider's defaults in
+`~/.weavie/workflow-roles.json` seed a new session. Make default saves the model and its options. Set default
+permissions… confirms access changes separately. See [session-agent-controls.md](session-agent-controls.md).
 
 The ACP agent advertises models, reasoning levels, fast mode, modes, commands, skills, and plugins. A provider
 command is validated against the latest complete command snapshot, queued until the primary prompt is idle, and
@@ -82,8 +82,8 @@ provider-owned history.
 ## Keyboard integration
 
 Well-known actions use `weavie.agent.selectModel`, `selectEffort`, `toggleFastMode`, `togglePlanMode`,
-`selectApprovalPolicy`, and `selectSandbox`; the host names the plan and fast controls in each controls push. Plan mode defaults to Shift+Tab. Tooltips read the effective command
-binding rather than hardcoding it.
+`selectApprovalPolicy`, and `selectSandbox`. The host identifies the plan, fast, approval and sandbox controls
+in each controls push. Plan mode defaults to Shift+Tab. Tooltips read the effective command binding.
 
 The control picker and slash menu own their keys in capture phase and set `agentControlPickerOpen` or
 `agentSlashMenuOpen`. Submit and interrupt stand down while an overlay is open. Prompt-history Up/Down handling

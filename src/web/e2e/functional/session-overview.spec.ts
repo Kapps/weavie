@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { createAcpSession } from "../harness/acp-session";
@@ -15,6 +15,44 @@ test.use({ prScenario: true });
 const overview = (page: Page) => page.locator(".session-overview");
 const section = (page: Page, id: string) =>
   page.locator(`.session-overview-section[data-section="${id}"]`);
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd });
+
+test("the status bar PR review follows a regenerated directory and subsequent edits", async ({
+  page,
+  weavie,
+}) => {
+  const writeOutput = async (root: string) => {
+    const dir = join(root, "generated", "nested");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "output.txt"), "generated");
+    await writeFile(join(dir, "image.bin"), Buffer.from([0, 255, 10, 10, 10]));
+  };
+  await writeOutput(weavie.workspace);
+  git(weavie.workspace, "add", "generated");
+  git(weavie.workspace, "commit", "-qm", "Generated output");
+  git(weavie.workspace, "push", "-q", "origin", "main");
+  const surface = await createAcpSession(page, "pr-branch");
+  const tree = sessionWorktrees(weavie.workspace).find((path) => path.endsWith("pr-branch"))!;
+  git(tree, "merge", "--no-edit", "origin/main", "origin/pr-branch");
+  await writeFile(join(tree, "notes.txt"), "real edit\n");
+  await surface.locator(".agent-status-pr", { hasText: "#101" }).click();
+  const meta = section(page, "changes").locator(".session-overview-meta");
+  await expect(meta).toContainText("vs origin/main · working tree");
+  await expect(section(page, "changes")).toContainText("notes.txt");
+  const totals = meta.locator(".unified-review-file-stats");
+  const initial = (await totals.textContent())!;
+  await rm(join(tree, "generated"), { recursive: true });
+  await expect(section(page, "changes")).toContainText("output.txt");
+  await expect(section(page, "changes")).not.toContainText("image.bin");
+  await writeOutput(tree);
+  await expect(totals).toHaveText(initial);
+  await expect(section(page, "changes")).not.toContainText("output.txt");
+  await writeFile(join(tree, "generated", "nested", "output.txt"), "subsequent edit");
+  git(tree, "commit", "-qam", "Edit generated output");
+  git(tree, "push", "-q", "origin", "HEAD:pr-branch");
+  await expect(section(page, "changes")).toContainText("output.txt");
+});
 
 async function openPrReview(page: Page): Promise<void> {
   await runCommand(page, "Open Pull Request…");
@@ -99,7 +137,7 @@ test("a PR session's overview shows its discussion, checks, and commits, and pos
   await page.setViewportSize({ width: 1280, height: 800 });
   await expectColumns(page, true);
   await expect(section(page, "commits")).toContainText("pr changes");
-  await expect(section(page, "changes")).toContainText("PR #101");
+  await expect(section(page, "changes")).toContainText("PR #101 · working tree");
   await expect(section(page, "changes").locator(".unified-review-tree")).toContainText("hello.ts");
   // The review-submit control sits in the overview, not twice.
   await expect(page.locator(".finish-review-button")).toHaveCount(1);
@@ -203,12 +241,10 @@ test("the terminal footer's branch opens the branch's diff on the overview with 
   page,
   weavie,
 }) => {
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd: weavie.workspace });
-  git("checkout", "-q", "-b", "feature/overview");
+  git(weavie.workspace, "checkout", "-q", "-b", "feature/overview");
   await writeFile(join(weavie.workspace, "branch.txt"), "on the branch\n");
-  git("add", "branch.txt");
-  git("commit", "-q", "-m", "Add the branch file");
+  git(weavie.workspace, "add", "branch.txt");
+  git(weavie.workspace, "commit", "-q", "-m", "Add the branch file");
   const branch = page.locator('.terminal-surface[data-kind="terminal:shell"] .footer-branch');
   await expect(branch).toContainText("feature/overview", { timeout: 20_000 });
   await branch.click();

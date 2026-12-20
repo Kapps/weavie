@@ -226,13 +226,17 @@ test("an update that lands while a column filter is open leaves it open", async 
   const byLevel = page.getByRole("dialog", { name: "Filter level" });
   await byLevel.getByRole("button", { name: "error" }).click();
   await page.keyboard.type("err");
+  const field = byLevel.getByRole("searchbox");
+  await expect(field).toHaveValue("err");
   await expect(messages).toHaveText(["upstream timed out"]);
   // The call is in flight, and its row is not drawn.
   await expect(surface.locator(".agent-entry-activity")).toHaveCount(0);
 
   await signal("release-block");
   await expect(messages).toHaveText(["upstream timed out", "circuit open"]);
-  await expect(byLevel.getByRole("searchbox")).toBeFocused();
+  await expect(field).toBeFocused();
+  await page.keyboard.type("or");
+  await expect(field).toHaveValue("error");
   await expect(byLevel.getByRole("button", { name: "error" })).toContainText("2");
   await page.keyboard.press("Escape");
   await expect(byLevel).toBeHidden();

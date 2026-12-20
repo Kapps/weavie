@@ -11,8 +11,8 @@ export type TabActions = Partial<InlineDiffActions> & {
   revealLine?(path: string, line: number): boolean;
   /** Keeps chapter `id`, or the one on screen, then moves to the next. */
   keepChapter?(id: number | undefined): boolean;
-  /** Moves to the next or previous chapter's heading. */
-  stepChapter?(delta: 1 | -1): boolean;
+  /** Moves from chapter `id`, or the one on screen, to the next or previous chapter's heading. */
+  stepChapter?(delta: 1 | -1, id: number | undefined): boolean;
 };
 
 export interface TabPresenter {

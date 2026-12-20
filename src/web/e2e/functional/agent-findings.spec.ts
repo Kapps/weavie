@@ -8,7 +8,7 @@ import { heardWords } from "../harness/agent-pane";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { frames } from "../harness/render-budget";
-import { workflowTool } from "../harness/workflows";
+import { workflowTool, writeWorkflow } from "../harness/workflows";
 
 const pin = (title: string, detail?: string, change?: string): string =>
   `block:claude:pinFinding:${JSON.stringify({ id: "cause", title, ...(detail ? { detail } : {}), ...(change ? { change } : {}) })}`;
@@ -56,10 +56,10 @@ test("a turn's findings are one card that shows one at a time, and a later corre
     surface.locator(".agent-entry:not(.agent-tone-user)").getByText("pinFinding"),
   ).toHaveCount(0);
 
-  // Points are rows: a head over a preview, opening in place; agent text is only ever text.
+  // A point opens in place and raw HTML stays literal in both states.
   await expect(rows).toHaveCount(2);
   await expect(rows.first().locator(".agent-finding-point-name")).toHaveText("Where it starts");
-  await expect(rows.first().locator(".agent-finding-point-preview")).toHaveText(marked);
+  await expect(card.locator(".agent-finding-point-preview").first()).toHaveText(marked);
   await expect(rows.first().locator(".agent-finding-mark-fix")).toHaveText("fix");
   await rows.first().click();
   await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
@@ -115,7 +115,52 @@ test("a turn's findings are one card that shows one at a time, and a later corre
   await expect(mark).toHaveCount(0);
 });
 
-test("finding controls share the label row and stay in place when the title wraps", async ({
+test.describe("with folded progress", () => {
+  test.use({ progressDisplay: "folded", viewport: { width: 1280, height: 800 } });
+
+  test("a long workflow interview shows the current round’s finding beside its question, live and after reload", async ({
+    page,
+    weavie,
+  }) => {
+    const surface = await createAcpSession(page, "finding-interview");
+    await writeWorkflow(
+      sessionWorktrees(weavie.workspace)[0]!,
+      "interview",
+      "  - id: interview\n    run: { prompt: finding-interview }\n",
+    );
+    await submitAcpDraft(
+      surface,
+      'mcp:runCommand:{"id":"weavie.workflow.run","args":{"workflow":"interview","inputs":{}}}',
+    );
+
+    const question = surface.locator(".agent-entry-question.agent-entry-waiting");
+    const title = (round: number) =>
+      surface.locator(".agent-finding-title", { hasText: `Round ${round} finding` });
+    for (const round of [1, 2]) {
+      await expect(question.locator(".agent-question-title")).toHaveText(
+        `Continue round ${round}?`,
+      );
+      await question.locator(".agent-choice-row").click();
+    }
+
+    const expectCurrentRound = async () => {
+      await expect(question.locator(".agent-question-title")).toHaveText("Continue round 3?");
+      await expect(title(3)).toBeVisible();
+      await expect(question.locator(".agent-question-title")).toBeInViewport();
+      await expect(question.locator(".agent-choice-row")).toBeInViewport();
+      const distance = (await question.boundingBox())!.y - (await title(3).boundingBox())!.y;
+      expect(distance).toBeGreaterThan(0);
+      expect(distance).toBeLessThan((await surface.locator(".agent-body").boundingBox())!.height);
+      await expect(title(1)).not.toBeInViewport();
+    };
+    await expectCurrentRound();
+    await page.reload();
+    await expectCurrentRound();
+    await question.locator(".agent-choice-row").click();
+  });
+});
+
+test("the pane header fits its controls and the bordered finding keeps its controls above the title", async ({
   page,
 }) => {
   const surface = await createAcpSession(page, "finding-navigation-layout");
@@ -153,6 +198,16 @@ test("finding controls share the label row and stay in place when the title wrap
 
   await expect(surface.getByRole("button", { name: "Run", exact: true })).toBeVisible();
   await expect(title).toHaveText(short.title);
+  const accent = await card.evaluate((element) => getComputedStyle(element).borderLeftColor);
+  await expect(card).toHaveCSS("border-top", `1px solid ${accent}`);
+  const paneHead = surface.locator(".pane-head");
+  await expect(paneHead.getByRole("button", { name: /Findings/ })).toBeVisible();
+  const headBox = (await paneHead.boundingBox())!;
+  for (const control of await paneHead.locator("button:visible, .pane-shortcut:visible").all()) {
+    const bounds = (await control.boundingBox())!;
+    expect(bounds.y).toBeGreaterThan(headBox.y);
+    expect(bounds.y + bounds.height).toBeLessThan(headBox.y + headBox.height - 1);
+  }
   await expect(toolbar).toHaveCount(7); // Label row, two dots, and four action icons
   const before = await positions();
   const [label, ...controls] = before;
@@ -256,15 +311,15 @@ test("a finding takes a comment whole, or on words highlighted in its detail", a
     surface,
     pin("The review opens with no merge check.", "ReadOperationAsync has one caller."),
   );
-  const comment = page
-    .getByRole("dialog", { name: "Comment on Finding" })
-    .getByRole("textbox", { name: "Comment", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Comment on Finding" });
+  const comment = dialog.getByRole("textbox", { name: "Comment", exact: true });
   const chips = surface.locator("[data-agent-composer] .agent-attachment-selection");
 
   // A lone finding has nowhere to step.
   await expect(card.getByRole("button", { name: "Next Finding", exact: true })).toHaveCount(0);
   await card.getByRole("button", { name: "Comment on Finding" }).click();
   await expect(comment).toBeFocused();
+  await expect(dialog.getByText("Comment on Finding", { exact: true })).toHaveCount(0);
   await page.keyboard.type("check the merge first");
   await page.keyboard.press("Enter");
   await expect(
@@ -285,7 +340,11 @@ test("a finding takes a comment whole, or on words highlighted in its detail", a
   await page.keyboard.press("Escape");
 
   await expect(page.locator(".agent-working")).toHaveCount(0);
-  const detail = (await card.locator(".agent-finding-detail p").boundingBox())!;
+  const detail = await card.locator(".agent-finding-detail p").evaluate((paragraph) => {
+    const words = document.createRange();
+    words.selectNodeContents(paragraph);
+    return words.getBoundingClientRect().toJSON();
+  });
   await page.mouse.move(detail.x + 1, detail.y + detail.height / 2);
   await page.mouse.down();
   await page.mouse.move(detail.x + detail.width - 1, detail.y + detail.height / 2, { steps: 8 });
@@ -394,7 +453,7 @@ test("a finding comment steers its running BTW and leaves staged context in that
   await expect(chip).toContainText("Keep for later");
 });
 
-test("a finding's id in a reply says what it found and shows its card, and only the primary conversation's", async ({
+test("citations open Quick peek beside the reply and only View in conversation reveals the original card", async ({
   page,
 }) => {
   const surface = await createAcpSession(page, "agent-finding-mention");
@@ -402,23 +461,54 @@ test("a finding's id in a reply says what it found and shows its card, and only 
   await submitAcpDraft(surface, pin("The review opens with no merge check.", "One caller."));
   await expect(card.locator(".agent-finding-title")).toBeVisible();
 
-  // A long reply pushes the card out of view; an authored link in emphasis keeps its destination.
   await submitAcpDraft(
     surface,
-    `${"filler ".repeat(900)} see *cause*, *other* and *[cause](https://example.com)*`,
+    [
+      "filler ".repeat(900),
+      "- Read `cause` and **`cause`**.",
+      "- A previously emphasized *cause* also names the finding.",
+      "",
+      "| Decision | Evidence |",
+      "| --- | --- |",
+      "| Review | `cause` |",
+      "",
+      "Literal cause, **cause**, `other`, and [`cause`](https://example.com).",
+      "",
+      "```",
+      "cause",
+      "```",
+    ].join("\n"),
   );
-  const mention = surface.locator(".agent-markdown .agent-finding-ref");
-  await expect(mention).toHaveText(["cause"]);
-  await expect(surface.locator('.agent-markdown a[href="https://example.com"]')).toHaveText(
-    "cause",
+
+  const reply = surface.locator(".agent-entry-result .agent-markdown").last();
+  const mentions = reply.locator(".agent-finding-ref");
+  await expect(mentions).toHaveText(["cause", "cause", "cause", "cause"]);
+  await expect(reply.locator("li strong .agent-finding-ref")).toHaveCount(1);
+  const citation = reply.locator("td .agent-finding-ref");
+  await expect(citation).toHaveText("cause");
+  await expect(reply.getByRole("link", { name: "cause" })).toHaveAttribute(
+    "href",
+    "https://example.com",
   );
+  await expect(reply.locator("pre")).toHaveText(/cause/);
   await expect(card).not.toBeInViewport();
 
-  await mention.focus();
-  await expect(mention).toHaveAttribute("title", "The review opens with no merge check.");
-  await page.keyboard.press("Enter");
-  await expect(card.locator(".agent-finding-detail")).toHaveText("One caller.");
+  await citation.focus();
+  await expect(citation).toHaveAttribute("title", "The review opens with no merge check.");
+  await citation.press("Enter");
+  const peek = page.getByRole("dialog", { name: "Quick peek" });
+  await expect(peek.getByText("One caller.", { exact: true })).toBeVisible();
+  await expect(card).not.toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(peek).toBeHidden();
+  await expect(citation).toBeFocused();
+  await expect(card).not.toBeInViewport();
+  await citation.click();
+  await peek.getByRole("button", { name: "View in conversation" }).click();
+  await expect(peek).toBeHidden();
   await expect(card).toBeInViewport();
+
+  await expect(card).toBeFocused();
 
   // Shown once: the reader can leave it again.
   await surface.locator(".agent-transcript").hover();
@@ -433,6 +523,26 @@ test("a finding's id in a reply says what it found and shows its card, and only 
   const aside = surface.locator("[data-agent-aside]");
   await expect(aside).toContainText("echo: about cause");
   await expect(aside.locator(".agent-finding-ref")).toHaveCount(0);
+
+  await aside.getByRole("button", { name: "Reply", exact: true }).click();
+  const replyBox = aside.getByRole("textbox", { name: "Reply to BTW" });
+  await replyBox.fill(pin("The preview takes another path.", "Two callers in the BTW."));
+  await replyBox.press("Enter");
+  await expect(aside.locator(".agent-finding-title")).toHaveText("The preview takes another path.");
+  await surface.getByRole("button", { name: /^Findings\b/ }).click();
+  const activity = page.getByRole("region", { name: "Finding activity" });
+  await expect(activity.getByRole("article")).toHaveCount(2);
+  await activity.getByRole("button", { name: /The review opens/ }).click();
+  await expect(activity.locator(".agent-finding-detail")).toHaveText("One caller.");
+  await activity.getByRole("button", { name: /The preview takes/ }).click();
+  await expect(activity.locator(".agent-finding-detail")).toHaveText("Two callers in the BTW.");
+  await activity.getByRole("button", { name: "View in conversation" }).click();
+  const sideCard = page.locator(".editor-agent-view .agent-finding");
+  await expect(sideCard.locator(".agent-finding-title")).toHaveText(
+    "The preview takes another path.",
+  );
+  await expect(sideCard.locator(".agent-finding-detail")).toBeInViewport();
+  await expect(sideCard).toBeFocused();
 });
 
 const startup = [
@@ -698,18 +808,34 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   await expect(resultBand).toHaveCount(0);
 });
 
-test("Play reads a finding's detail after its title, without its code", async ({ page }) => {
+test("Play reads formatted point text and the finding’s detail in order", async ({ page }) => {
   const surface = await createAcpSession(page, "play-detail");
   const card = surface.locator(".agent-finding");
-  const finding = { id: "detail", title: "Short title.", detail: "- Evidence `coded` follows." };
+  const finding = {
+    id: "detail",
+    title: "Short title.",
+    points: [
+      { head: "Reference", text: "See **details** in [the guide](https://example.com/guide)." },
+    ],
+    detail: "- Evidence `coded` follows.",
+  };
   await submitAcpDraft(surface, `block:claude:pinFinding:${JSON.stringify(finding)}`);
   await expect(card.locator(".agent-markdown li")).toBeVisible();
-  const hearing = heardWords(page, ".agent-finding .agent-play-band", 3000);
+  const hearing = heardWords(page, ".agent-finding .agent-play-band", 4500);
   await card.getByRole("button", { name: "Play Finding", exact: true }).click();
   const heard = await hearing;
-  expect(heard.indexOf("Short")).toBeGreaterThanOrEqual(0);
-  expect(heard.indexOf("Evidence")).toBeGreaterThan(heard.indexOf("Short"));
-  expect(heard).not.toContain("coded");
+  expect(heard).toEqual([
+    "Short",
+    "title.",
+    "Reference.",
+    "See",
+    "details",
+    "in",
+    "the",
+    "guide.",
+    "Evidence",
+    "follows.",
+  ]);
 });
 
 test("playing a finding without plain sentences offers the plain-language setting, and Turn on sets it", async ({
@@ -733,6 +859,92 @@ test("playing a finding without plain sentences offers the plain-language settin
   await expect(
     page.locator(".toast", { hasText: "Agents give findings in plain language" }),
   ).toBeVisible();
+});
+
+test("finding point links open from the preview and expanded text without toggling the row", async ({
+  page,
+  context,
+}) => {
+  const url = "https://example.com/guide";
+  await context.route(url, (route) => route.fulfill({ body: "Guide", contentType: "text/plain" }));
+  const surface = await createAcpSession(page, "finding-point-links");
+  const points = [
+    {
+      head: "Reference",
+      text: `See **details** in [the guide](${url}).`,
+      points: [{ head: "Nested", text: "Read the `appendix`." }],
+    },
+  ];
+  await submitAcpDraft(
+    surface,
+    `block:claude:pinFinding:${JSON.stringify({ id: "reference", title: "Guide", points })}`,
+  );
+  const point = surface.locator(".agent-finding-point");
+  const toggle = point.getByRole("button", { name: "Reference" });
+  const link = point.getByRole("link", { name: "the guide" });
+  const preview = point.locator(".agent-finding-point-preview");
+  await expect(preview.locator("strong")).toHaveText("details");
+  await expect(preview).toHaveText("See details in the guide.");
+
+  const follow = async (activate: () => Promise<void>) => {
+    const [guide] = await Promise.all([context.waitForEvent("page"), activate()]);
+    await expect(guide).toHaveURL(url);
+    await guide.close();
+  };
+  await toggle.focus();
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  await follow(() => link.click());
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+  // The toggle covers the ordinary preview text and leaves the link its own target.
+  const words = (await preview.locator("strong").boundingBox())!;
+  await page.mouse.click(words.x + words.width / 2, words.y + words.height / 2);
+  await expect(point.locator(".agent-finding-point-text strong")).toHaveText("details");
+  await expect(point.locator(".agent-finding-subpoint code")).toHaveText("appendix");
+  await follow(() => link.press("Enter"));
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+});
+
+test("a clipped point keeps its first line and only visible links take keyboard focus", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "clipped-point");
+  const points = [
+    {
+      head: "References",
+      text: `[First](https://example.com/a) ${"words ".repeat(180)} [Last](https://example.com/b)`,
+    },
+    { head: "Next point", text: "No links." },
+  ];
+  await submitAcpDraft(
+    surface,
+    `block:claude:pinFinding:${JSON.stringify({ id: "clipped", title: "Links", points })}`,
+  );
+  const row = surface.locator(".agent-finding-point-row").first();
+  const toggle = row.getByRole("button");
+  const preview = row.locator(".agent-finding-point-preview");
+  const first = preview.getByRole("link", { name: "First" });
+  await expect(preview).toHaveCSS("-webkit-line-clamp", "1");
+  await page.mouse.move(0, 0);
+  const background = () => row.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const idle = await background();
+  await toggle.click();
+  await page.mouse.move(0, 0);
+  await expect(toggle).toBeFocused();
+  await expect.poll(background).toBe(idle);
+  await toggle.press("Enter");
+  await expect(first).toHaveJSProperty("tabIndex", 0);
+  await page.keyboard.press("Tab");
+  await expect(first).toBeFocused();
+  await expect.poll(background).not.toBe(idle);
+  await page.keyboard.press("Tab");
+  await expect(surface.getByRole("button", { name: "Next point" })).toBeFocused();
+  await expect(preview).toHaveJSProperty("scrollTop", 0);
+  await toggle.press("Enter");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(surface.getByRole("link", { name: "Last" })).toBeFocused();
 });
 
 test("in a narrow pane a collapsed point's head and preview each keep one line", async ({

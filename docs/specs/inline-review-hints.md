@@ -16,6 +16,7 @@ flowchart LR
   WEB --> DEC[wash + pill]
   WEB --> POP[popover]
   POP -->|Fix / Fix with…| AGENT[session's agent]
+  POP -->|Comment on Review Hint| AGENT
 ```
 
 ## Capture
@@ -53,11 +54,24 @@ anchors after reloads.
   comment "+".
 - **Expanded:** a Monaco content-widget popover just below the line — overlays code, never shifts it. Opens on
   hover/click of the pill, or Next/Previous Hint. Shows severity, `✦ <agent>`, full text, and
-  Fix, Fix with…, Comment on PR (when the file is in the session's pull request: opens the PR comment box on
+  Fix, Fix with…, Comment on Review Hint, Comment on PR (when the file is in the session's pull request: opens the PR comment box on
   that line prefilled with the hint, which the user edits and posts), Previous, Next, Dismiss with keybinding
   tooltips from the command catalog. The popover holds only buttons; every keyboard action is a command.
 - Colours: bug `--bad`, warn `--warn`, nit `--busy`.
 - **Anchoring** shares PR threads' line mapping (captured text → live buffer); a hint whose line changed fades.
+
+## Comment on Review Hint
+
+The speech bubble opens the same comment box as a finding. The hint stays visible while the user types.
+The question carries the exact hint, its live file location and the reviewed line. **Send** uses the session's
+main conversation, including its usual queue or steering behavior when the agent is working.
+
+- Structured sessions show the answer in the agent pane and, with `editor.inlineReplies` enabled, in an
+  [inline reply card](inline-replies.md). The card's follow-ups reuse the original selection by ID, even
+  after the hint is dismissed or another hint on the same line is discussed. **Add to context** attaches the
+  comment to the current draft.
+- Terminal Claude takes the question as a single paste. **Send** submits it and **Add to context** leaves it
+  editable. The answer and follow-ups stay in the terminal.
 
 ## Fix
 
@@ -82,6 +96,7 @@ and PR threads are stepped through together by Next/Previous Comment or Hint
 | `weavie.reviewHints.dismiss` | web | Dismiss the open hint, else the one on the cursor line |
 | `weavie.reviewHints.fix` / `.fixWith` | web | Fix the open hint (or cursor-line hint/thread) |
 | `weavie.reviewHints.comment` | web | Open a PR comment on the hint's line, prefilled with its text |
+| `weavie.reviewHints.reply` | web | Comment on the open review hint or the hint on the cursor line |
 | `weavie.reviewHints.close` | web | Escape: close the popover, else clear the current thread |
 | `weavie.reviewHints.clear` | core | Remove all hints |
 

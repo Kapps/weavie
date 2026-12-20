@@ -157,7 +157,7 @@ public sealed class AcpOwnedConversationTests {
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 		await using var child = await opening.WaitAsync(timeout.Token);
 		Assert.Equal("beta", Assert.Single(child.ControlState.Axes, axis => axis.Id == "model").Value);
-		Assert.Empty(fixture.ControlDefaults.Resolve("fake"));
+		Assert.Empty(fixture.Roles.Snapshot("fake").Start.Values());
 		child.Submit(AgentTurnSubmission.Prompt("startup stage"));
 		await fixture.WaitForMessageAsync(message => message.ConversationId == child.Id && message.Text == "echo: startup stage");
 		Assert.DoesNotContain(fixture.Messages, message => message.Type == "error");
@@ -203,7 +203,7 @@ public sealed class AcpOwnedConversationTests {
 			: fixture.Session.OpenFreshAsync(binding, CancellationToken.None));
 		Assert.Equal("alpha", Assert.Single(child.ControlState.Axes, axis => axis.Id == "model").Value);
 		Assert.Equal("true", Assert.Single(child.ControlState.Axes, axis => axis.Id == "fast").Value);
-		Assert.Empty(fixture.ControlDefaults.Resolve("fake"));
+		Assert.Empty(fixture.Roles.Snapshot("fake").Start.Values());
 		await fixture.Session.ApplyControlsAsync([new("fast", "false")]);
 		Assert.Equal("true", Assert.Single(child.ControlState.Axes, axis => axis.Id == "fast").Value);
 	}

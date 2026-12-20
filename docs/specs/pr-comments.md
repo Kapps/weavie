@@ -49,11 +49,18 @@ visible code width instead of the longest line.
 
 | Command | Default key | When |
 |---|---|---|
+| `weavie.agent.askAboutLine` — asks the session agent about the cursor line | — | `prCommentable && structuredAgent && !commentFocused` |
 | `weavie.pullRequest.comment` — reply to the thread on the cursor's line, else start a new comment | `$mod+alt+c` | `prCommentable` |
 | `weavie.pullRequest.submitComment` — adds the comment or reply to the pending review (saves an edit) | `$mod+Enter` | `prCommentFocused` |
 | `weavie.pullRequest.postCommentNow` — posts immediately instead | — | `prCommentFocused && !prReviewPending` |
 | `weavie.pullRequest.cancelComment` — closes the box; its draft is kept for reopening | `Escape` | `prCommentFocused` |
 | `weavie.pullRequest.toggleComments` — hide/show inline threads and their stepping (flips `editor.reviewComments`) | — | — |
+
+In a PR diff with a structured agent, a plain click on nonblank code shows the selection toolbar
+at the pointer. The caret stays in the editor and typing edits the file. **Ask agent** and **Attach to
+prompt** use the live line and file location, including local edits. Selecting text limits both actions
+to the selection. Cursor movement, blank lines and deleted rows do not open line actions. Clicking
+a line number in Review Changes opens the file at that line.
 
 Hovering a line that can take a comment shows a "+" in the glyph margin that runs the same action as
 `weavie.pullRequest.comment` for that line (`editor/pr-comments/comment-gutter.ts`). Review hints keep out of the
@@ -74,8 +81,10 @@ instead of keeping a hunk.
 - Threads longer than four comments show the opening comment and the latest two behind "Show N more replies";
   bodies taller than ~220px are capped behind "Show more".
 - The layer clips with `overflow: clip` so nothing — focus, caret-follow — can scroll it and drift cards off their
-  lines; a focused card is revealed by scrolling the editor, clear of the floating review toolbar. A wheel over a
-  card scrolls the editor unless something in the card (a long draft, a wide code block) can scroll that way.
+  lines. The editor reveals a focused card clear of the floating review toolbar.
+- A long draft or wide code block takes wheel input while it can scroll in that direction. Otherwise a vertical
+  wheel over a card scrolls the surrounding review in Review Changes or the code in a file tab. A sideways wheel
+  scrolls the code horizontally.
 
 ## Out of scope
 

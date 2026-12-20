@@ -172,17 +172,21 @@ it("reports the actual worker hello and loaded catalog to the local desktop thro
     first.drop();
     expect(observations.at(-1)).toEqual({ backendId, state: "dropped" });
 
+    const reportsBeforeReconnect = observations.length;
     await vi.advanceTimersByTimeAsync(500);
     expect(sockets).toHaveLength(2);
     const second = sockets[1]!;
     second.open();
     second.answerHello("1.2.3.108", "worker-two", [session("waiting", "waiting", true)]);
     await vi.waitFor(() =>
-      expect(observations.at(-1)).toEqual({
-        backendId,
-        state: "catalog",
-        catalog: { incarnation: "worker-two", buildNumber: "1.2.3.108", hasLoadedSessions: true },
-      }),
+      expect(observations.slice(reportsBeforeReconnect)).toEqual([
+        { backendId, state: "opening" },
+        {
+          backendId,
+          state: "catalog",
+          catalog: { incarnation: "worker-two", buildNumber: "1.2.3.108", hasLoadedSessions: true },
+        },
+      ]),
     );
     disconnectBackend(backendId);
     expect(observations.at(-1)).toEqual({ backendId, state: "removed" });

@@ -22,12 +22,12 @@ public enum EmptyReviewListing {
 	FilesChanged,
 }
 
-/// <summary>A file joining a git review, with its before read at the review's base.</summary>
-public readonly record struct ReviewJoin(string Path, string Before, bool BeforeExists);
+/// <summary>A file joining a git review, with its before read at the review's base (null for a binary blob).</summary>
+public readonly record struct ReviewJoin(string Path, string? Before, bool BeforeExists);
 
 public sealed partial class SessionChangeTracker {
 	private ReviewRequest? _reviewRequest;
-	// Paths the open git review never holds (ignored), so their saves stop asking git for a before.
+	// Paths this review cannot hold, so their saves stop asking git for a before.
 	private readonly HashSet<string> _unjoinable = new(PathIdentity.Comparer);
 
 	/// <summary>Raised under the tracker's lock when the review's source changes; handlers may only signal.</summary>
@@ -177,7 +177,8 @@ public sealed partial class SessionChangeTracker {
 
 	/// <summary>
 	/// Adds worktree files to <paramref name="expected"/>, each current from disk. Answers every join when the review
-	/// changed meanwhile, else none; an ignored or out-of-worktree file is remembered as one the review can't hold.
+	/// changed meanwhile, else none. Paths outside the worktree, ignored paths and binary baselines are remembered
+	/// until the next listing.
 	/// </summary>
 	public IReadOnlyList<ReviewJoin> JoinReview(ReviewContext expected, IReadOnlyList<ReviewJoin> joins) {
 		ArgumentNullException.ThrowIfNull(joins);
@@ -189,7 +190,7 @@ public sealed partial class SessionChangeTracker {
 		lock (_gate) {
 			if (_review != expected) return normalized;
 			foreach (var join in normalized) {
-				if (outside.Contains(join.Path) || ignored.Contains(join.Path)) {
+				if (join.Before is null || outside.Contains(join.Path) || ignored.Contains(join.Path)) {
 					_unjoinable.Add(join.Path);
 					continue;
 				}

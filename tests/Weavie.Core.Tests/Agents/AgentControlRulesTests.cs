@@ -34,10 +34,23 @@ public sealed class AgentControlRulesTests {
 	}
 
 	[Fact]
-	public void ARoleSetsEveryControlButThePermissionAndPlanControls() {
+	public void RolesOnlySetRecognisedModelControls() {
 		AgentControlAxis[] axes = [Axis("model", "model", "a", "a", "b"), Effort, Fast, Ultracode, ClaudeMode, CodexMode, CodexPlan];
 
 		Assert.Equal(["model", "effort", "fast-mode", "ultracode"], axes.Where(AgentControlRules.RoleSettable).Select(axis => axis.Id));
+	}
+
+	[Fact]
+	public void AccessAndUnclassifiedControlsRequireReviewAndPlanModeStaysLocal() {
+		var approval = Axis("custom", "approval", "ask", "never", "ask");
+		var sandbox = Axis("sandbox", null, "read", "write", "read");
+		var unknown = Axis("custom", "other", "yes", "yes", "no");
+		var planOnly = Axis("collaboration_mode", null, "plan", "plan");
+		AgentControlAxis[] axes = [approval, sandbox, unknown, planOnly, CodexPlan, ClaudeMode, Fast];
+		Assert.True(AgentControlRules.Approval(approval));
+		Assert.True(AgentControlRules.Sandbox(sandbox));
+		Assert.Equal([Fast], axes.Where(AgentControlRules.RoleSettable));
+		Assert.Equal([approval, sandbox, unknown, ClaudeMode], axes.Where(AgentControlRules.RequiresReview));
 	}
 
 	[Fact]

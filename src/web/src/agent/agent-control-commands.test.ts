@@ -26,7 +26,7 @@ describe("control commands", () => {
   const permission = axis("mode", "mode", ["read-only", "auto", "full-access"]);
   const planning = axis("provider-planning", "collaboration_mode", ["default", "plan"]);
   const fast = axis("fast-mode", "speed", ["off", "on"]);
-  const roles = { plan: planning.id, fast: fast.id };
+  const roles = { ...NO_AGENT_ROLES, plan: planning.id, fast: fast.id };
 
   it("takes the plan and fast controls from the host, whatever their ids", () => {
     expect(agentControlCommand(permission, roles)).toBeNull();
@@ -38,6 +38,17 @@ describe("control commands", () => {
         CommandIds.toggleFastMode,
       ),
     ).toBe(fast);
+  });
+
+  it("uses the host's access controls even with provider-specific ids", () => {
+    const access = { ...roles, approval: "ask", sandbox: "boundary" };
+    expect(agentControlCommand(axis("ask", null, ["on"]), access)).toBe(
+      CommandIds.selectApprovalPolicy,
+    );
+    expect(agentControlCommand(axis("boundary", null, ["off"]), access)).toBe(
+      CommandIds.selectSandbox,
+    );
+    expect(agentControlCommand(axis("sandbox", null, ["on"]), NO_AGENT_ROLES)).toBeNull();
   });
 
   it("names neither when the host reports none", () => {

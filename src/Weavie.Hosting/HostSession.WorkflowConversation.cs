@@ -14,7 +14,7 @@ public sealed partial class HostSession {
 		private readonly StageLease _lease = new();
 		private readonly SemaphoreSlim _delivery = new(1, 1);
 		private readonly CancellationTokenSource _lifetime = new();
-		private readonly TaskCompletionSource<bool> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		private readonly TaskCompletionSource<(bool Completed, Task Recorded)> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		private Weavie.Core.Mcp.CapabilityRegistryGrant? _tools;
 		private IAgentConversation? _conversation;
 		private bool _promptImagesSent;
@@ -33,7 +33,7 @@ public sealed partial class HostSession {
 		private bool Headless => _description.Agent is { } agent && agent.Provider != _session.Agent.Provider.Id;
 
 		/// <summary>The record ended; <paramref name="completed"/> when the run went on, so the last completion reply is delivered first.</summary>
-		public void End(bool completed) => _ended.TrySetResult(completed);
+		public void End(bool completed, Task recorded) => _ended.TrySetResult((completed, recorded));
 
 		/// <summary>Whether <paramref name="visit"/> borrows the conversation.</summary>
 		public bool Lends(WorkflowStageExecution visit) => _lease.Visit == visit;
@@ -41,7 +41,9 @@ public sealed partial class HostSession {
 		public async Task RunLifetimeAsync(CancellationToken ct) {
 			await Task.Yield();
 			try {
-				bool completed = await _ended.Task.WaitAsync(ct).ConfigureAwait(false);
+				var (completed, recorded) = await _ended.Task.WaitAsync(ct).ConfigureAwait(false);
+				// Closing the conversation cancels unanswered questions. Journal the workflow transition first.
+				await recorded.WaitAsync(ct).ConfigureAwait(false);
 				await _lifetime.CancelAsync().ConfigureAwait(false);
 				await _delivery.WaitAsync(CancellationToken.None).ConfigureAwait(false);
 				try {
@@ -242,11 +244,11 @@ public sealed partial class HostSession {
 			}
 		}
 
-		// A visit left by a jump or cancel stops its turn, so nothing it still does reaches the next visit.
+		// Only a surviving frame needs an interrupt for reuse. A discarded frame closes after its rail rows publish.
 		private void Release(WorkflowStageExecution visit) {
 			if (_lease.Visit != visit) return;
 			_lease.Visit = null;
-			if (visit.Retired is not { IsCompleted: true, Result: true }) Live?.Interrupt();
+			if (visit.Retired is not { IsCompleted: true, Result: true } && _session.LiveWorkflowFrames().Contains(Key.Scope)) Live?.Interrupt();
 		}
 
 		// Nobody can reply to a headless turn, so one that ends with its stage still open pauses the run.

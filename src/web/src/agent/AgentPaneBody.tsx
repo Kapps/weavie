@@ -28,9 +28,7 @@ export function AgentPaneBody(props: {
   onCleanup(() => setContext("agentBackgroundActive", false));
   createEffect(() => setContext("agentStripActive", props.model.cards().length > 0));
   onCleanup(() => setContext("agentStripActive", false));
-  createEffect(() =>
-    setContext("agentFindingsAvailable", props.model.findingNavigation.rows().length > 0),
-  );
+  createEffect(() => setContext("agentFindingsAvailable", props.model.readers.events().length > 0));
   onCleanup(() => {
     setContext("agentFindingsAvailable", false);
   });

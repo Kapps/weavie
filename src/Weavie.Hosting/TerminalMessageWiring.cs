@@ -19,11 +19,17 @@ internal static class TerminalMessageWiring {
 				return Task.CompletedTask;
 			}),
 			messages.Handle("resize", MessageActivity.ActionFailed("Resizing the terminal"), WireJson.Default.TerminalSizeMessage, (message, _) => {
+				Validate(message);
 				terminal.Resize(message.Columns, message.Rows);
 				resized(message.Columns, message.Rows);
 				return Task.CompletedTask;
 			}),
+			messages.Handle("repaint", MessageActivity.ActionFailed("Repainting the terminal"), WireJson.Default.EmptyPayload, (_, _) => {
+				terminal.Repaint();
+				return Task.CompletedTask;
+			}),
 			messages.HandleOwned("ready", MessageActivity.ActionFailed("Starting the terminal"), WireJson.Default.TerminalSizeMessage, (message, peer, _) => {
+				Validate(message);
 				terminal.OnReady(messages.Target(peer), message.Columns, message.Rows);
 				return Task.CompletedTask;
 			}),
@@ -32,6 +38,14 @@ internal static class TerminalMessageWiring {
 				return Task.CompletedTask;
 			}),
 		]);
+	}
+
+	// A size outside what a PTY can take (ConPTY's is a short) is invalid input.
+	private static void Validate(TerminalSizeMessage size) {
+		ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Columns);
+		ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Rows);
+		ArgumentOutOfRangeException.ThrowIfGreaterThan(size.Columns, short.MaxValue);
+		ArgumentOutOfRangeException.ThrowIfGreaterThan(size.Rows, short.MaxValue);
 	}
 
 	private sealed class TerminalMessageHandlers(IReadOnlyList<IDisposable> handlers) : IDisposable {

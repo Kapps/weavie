@@ -18,6 +18,7 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 	private readonly AcpAgentDefinition _definition;
 	private readonly InferenceProviderProfile _profile;
 	private readonly string _folder;
+	private readonly TimeProvider _time;
 	private readonly Action<string> _log;
 	private readonly AcpJsonRpcConnection _connection;
 	private readonly Lock _gate = new();
@@ -30,10 +31,11 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 	private volatile bool _failed;
 	private IConnectorDialect? _dialect;
 
-	public AcpConnectorHelper(AcpAgentDefinition definition, InferenceProviderProfile profile, string folder, Action<string> log) {
+	public AcpConnectorHelper(AcpAgentDefinition definition, InferenceProviderProfile profile, string folder, TimeProvider time, Action<string> log) {
 		_definition = definition;
 		_profile = profile;
 		_folder = folder;
+		_time = time;
 		_log = log;
 		_connection = new AcpJsonRpcConnection(definition, folder, Log);
 		_connection.ProcessStarted += started => _process.TrySetResult(started.Generation);
@@ -52,14 +54,14 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 	public TimeSpan? CacheLifetime => Volatile.Read(ref _dialect)?.CacheLifetime;
 
 	public async Task<ConnectorCallOutcome> CallAsync(ConnectorCallRequest request, CancellationToken ct) {
-		using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-		limit.CancelAfter(request.TimeLimit);
+		using var deadline = new CancellationTokenSource(request.TimeLimit, _time);
+		using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
 		bool cold = Volatile.Read(ref _started) is null;
 		try {
 			var (root, profile, process) = await StartedAsync(limit.Token).ConfigureAwait(false);
 			// The base is held only for each status read, so a connector that never comes holds no other call back.
 			if (!Found(request.Tool)) {
-				await AcpConnectorTurn.ReadyAsync(profile, request, token => BaseStatusAsync(root, profile, token), limit.Token, ct).ConfigureAwait(false);
+				await AcpConnectorTurn.ReadyAsync(profile, request, token => BaseStatusAsync(root, profile, token), _time, limit.Token, ct).ConfigureAwait(false);
 			}
 			await _base.WaitAsync(limit.Token).ConfigureAwait(false);
 			bool inBase = !Found(request.Tool);
@@ -73,7 +75,7 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 			if (!inBase) _base.Release();
 			var turn = new AcpConnectorTurn(session, profile, request, inBase, limit.Token);
 			try {
-				if (!inBase) await AcpConnectorTurn.ReadyAsync(profile, request, token => profile.Dialect.StatusAsync(session, token), limit.Token, ct).ConfigureAwait(false);
+				if (!inBase) await AcpConnectorTurn.ReadyAsync(profile, request, token => profile.Dialect.StatusAsync(session, token), _time, limit.Token, ct).ConfigureAwait(false);
 				return await turn.RunAsync(cold || inBase).ConfigureAwait(false);
 			} catch (OperationCanceledException) when (inBase) {
 				RetireIfUnanswered(root);
@@ -98,8 +100,8 @@ internal sealed class AcpConnectorHelper : IConnectorHelper {
 	}
 
 	public async Task<IReadOnlyList<ConnectorServer>> ListAsync(TimeSpan timeLimit, CancellationToken ct) {
-		using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-		limit.CancelAfter(timeLimit);
+		using var deadline = new CancellationTokenSource(timeLimit, _time);
+		using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
 		try {
 			var (root, profile, _) = await StartedAsync(limit.Token).ConfigureAwait(false);
 			return await BaseStatusAsync(root, profile, limit.Token).ConfigureAwait(false);

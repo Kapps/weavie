@@ -91,6 +91,13 @@ public sealed class TerminalModeTracker {
 		}
 	}
 
+	// Whether the stream fed so far ends between control sequences.
+	internal bool AtSequenceBoundary {
+		get {
+			lock (_gate) return _state == State.Ground;
+		}
+	}
+
 	// Finish a control sequence cut by the scrollback cap. A complete boundary can start replay directly.
 	internal int ConsumeSequenceTail(ReadOnlySpan<byte> data) {
 		lock (_gate) {

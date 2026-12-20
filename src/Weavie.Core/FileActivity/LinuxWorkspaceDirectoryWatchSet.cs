@@ -62,7 +62,7 @@ internal sealed partial class LinuxWorkspaceDirectoryWatchSet : IWorkspaceDirect
 
 	public void EnsureWatching(string directory) {
 		lock (_gate) {
-			if (_disposed || _pathWatches.ContainsKey(directory)) {
+			if (_disposed) {
 				return;
 			}
 
@@ -97,13 +97,15 @@ internal sealed partial class LinuxWorkspaceDirectoryWatchSet : IWorkspaceDirect
 		int watch = inotify_add_watch(_inotifyFd, path, WatchMask);
 		if (watch < 0) {
 			int error = Marshal.GetLastPInvokeError();
-			if (error == NoSuchFileOrDirectory) {
+			if (error is NoSuchFileOrDirectory or NotADirectory) {
 				return false;
 			}
 
 			throw NativeFailure($"inotify_add_watch('{path}')", error);
 		}
 
+		// The name may now refer to a different inode while the old watch is still registered.
+		if (_pathWatches.TryGetValue(path, out int priorWatch) && priorWatch != watch) Remove(path);
 		if (_watchPaths.TryGetValue(watch, out string? priorPath)) {
 			_pathWatches.Remove(priorPath);
 		}

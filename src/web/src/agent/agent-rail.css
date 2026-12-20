@@ -202,6 +202,7 @@ button.agent-rail-head:hover {
 }
 
 /* The frame's top edge is its head's, under the space every row keeps above itself. */
+.agent-virtual-row:not(.agent-row-rail-frame) + .agent-row-rail-frame::after,
 .agent-row-rail-frame-head::after {
   top: 5px;
   border-top: 1px solid var(--rail-tone);

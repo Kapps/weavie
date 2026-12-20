@@ -20,6 +20,7 @@ import type {
   PullRequestInfo,
 } from "./messaging/protocol-types";
 import { SelectionSequencer } from "./messaging/selection-sequencer";
+import { WebSocketAttempt } from "./messaging/websocket-attempt";
 import {
   decodeWebSocketMessage,
   encodeWebSocketMessage,
@@ -758,6 +759,8 @@ export interface SessionRoles {
   models: AgentControlOption[];
   /** The id of the model a start on no role opens on; null when the agent never said. */
   opening: string | null;
+  /** Summary of an independent model default, when one is saved. */
+  setup: string | null;
   /** Why the provider's models couldn't be listed. */
   error: string | null;
 }
@@ -938,27 +941,34 @@ function reportDesktopWorker(backendId: string, observation: DesktopWorkerObserv
   }
 }
 
-const ESTABLISH_MS = 30_000;
-const HEARTBEAT_MS = 10_000;
-const HEARTBEAT_GRACE_MS = 1_000;
-
-// One try at a connection, from resolving its endpoint until it is lost.
-interface Attempt {
-  readonly abort: AbortController;
-  socket: WebSocket | null;
-  established: boolean;
-  reportedLoadedSessions: boolean | null;
-  /** Heartbeat checks the outstanding ping has failed: 0 when none is outstanding. */
-  missed: number;
-  buffered: number;
+function observeWorkerCatalog(
+  connection: HostConnection,
+  hello: HostHello,
+  signal: AbortSignal,
+): void {
+  if (connection.isLocal || signal.aborted) return;
+  let reportedLoadedSessions: boolean | null = null;
+  const stop = connection.onCatalog((catalog) => {
+    const hasLoadedSessions = catalog.some((entry) => entry.loaded && entry.address !== null);
+    if (reportedLoadedSessions === hasLoadedSessions) return;
+    reportedLoadedSessions = hasLoadedSessions;
+    reportDesktopWorker(connection.id, {
+      state: "catalog",
+      catalog: {
+        incarnation: hello.hostIncarnation,
+        buildNumber: hello.buildNumber,
+        hasLoadedSessions,
+      },
+    });
+  });
+  signal.addEventListener("abort", stop, { once: true });
 }
 
 class WebSocketTransport implements BridgeTransport {
-  private current: Attempt | null = null;
+  private current: WebSocketAttempt | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   private reconnectDelayMs = 500;
-  // The current attempt's deadline: to answer hello, then to answer each ping.
-  private watchdog: ReturnType<typeof setTimeout> | undefined;
+  private hiddenIdleSince = Date.now();
   private opened = false;
   private attempt = 0;
   private attemptStartedMs = 0;
@@ -973,36 +983,16 @@ class WebSocketTransport implements BridgeTransport {
   }
 
   start(): void {
-    // A page that slept or sat hidden has throttled timers, so it asks again the moment it is back.
-    document.addEventListener("visibilitychange", this.recheck);
+    document.addEventListener("visibilitychange", this.visibilityChanged);
     window.addEventListener("online", this.recheck);
     this.connect();
-  }
-
-  reportWorkerCatalog(connection: HostConnection): void {
-    const attempt = this.current;
-    const hello = connection.currentHello;
-    if (attempt?.established !== true || hello === null || connection.isLocal) return;
-    const hasLoadedSessions = connection.currentCatalog.some(
-      (entry) => entry.loaded && entry.address !== null,
-    );
-    if (attempt.reportedLoadedSessions === hasLoadedSessions) return;
-    attempt.reportedLoadedSessions = hasLoadedSessions;
-    reportDesktopWorker(connection.id, {
-      state: "catalog",
-      catalog: {
-        incarnation: hello.hostIncarnation,
-        buildNumber: hello.buildNumber,
-        hasLoadedSessions,
-      },
-    });
   }
 
   send(json: string): void {
     const attempt = this.current;
     const socket = attempt?.socket ?? null;
     if (socket?.readyState !== WebSocket.OPEN) {
-      if (attempt !== null && socket !== null && socket.readyState !== WebSocket.CONNECTING) {
+      if (attempt?.closed) {
         // Deferred so the caller's own failure lands before its other requests are rejected.
         queueMicrotask(() => this.lose(attempt, "found closed"));
       }
@@ -1012,12 +1002,12 @@ class WebSocketTransport implements BridgeTransport {
   }
 
   dispose(): void {
-    document.removeEventListener("visibilitychange", this.recheck);
+    document.removeEventListener("visibilitychange", this.visibilityChanged);
     window.removeEventListener("online", this.recheck);
     clearTimeout(this.reconnectTimer);
-    if (this.current !== null) {
-      this.end(this.current);
-    }
+    const attempt = this.current;
+    this.current = null;
+    attempt?.end();
     reportDesktopWorker(this.backendId, { state: "removed" });
     clearNotification(connectionNotificationKey(this.backendId));
     clearBackendPhase(this.backendId);
@@ -1035,19 +1025,14 @@ class WebSocketTransport implements BridgeTransport {
   private connect(): void {
     this.attempt += 1;
     this.attemptStartedMs = performance.now();
-    const attempt: Attempt = {
-      abort: new AbortController(),
-      socket: null,
-      established: false,
-      reportedLoadedSessions: null,
-      missed: 0,
-      buffered: 0,
-    };
+    const attempt = new WebSocketAttempt(this.resetHiddenIdle, (lost, reason) =>
+      this.lose(lost, reason),
+    );
     this.current = attempt;
-    this.watch(ESTABLISH_MS, () => this.lose(attempt, "didn't connect in time"));
     void Promise.all([this.resolveEndpoint(attempt.abort.signal), initWebSocketCodec()])
       .then(([endpoint]) => {
         if (this.current === attempt) {
+          attempt.progress();
           setResourceBase(this.backendId, endpoint.resourceBase);
           this.open(attempt, endpoint.bridgeUrl);
         }
@@ -1060,7 +1045,7 @@ class WebSocketTransport implements BridgeTransport {
       });
   }
 
-  private open(attempt: Attempt, url: string): void {
+  private open(attempt: WebSocketAttempt, url: string): void {
     const socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
     attempt.socket = socket;
@@ -1068,6 +1053,7 @@ class WebSocketTransport implements BridgeTransport {
       if (this.current !== attempt) {
         return;
       }
+      attempt.progress();
       this.trace("opened");
       this.reconnectDelayMs = 500;
       this.opened = true;
@@ -1075,14 +1061,13 @@ class WebSocketTransport implements BridgeTransport {
       reportDesktopWorker(this.backendId, { state: "opening" });
       void connection
         ?.connect()
-        .then(() => {
+        .then((hello) => {
           if (this.current === attempt) {
             this.trace("hello answered");
             setBackendPhase(this.backendId, "online");
             clearNotification(connectionNotificationKey(this.backendId));
-            attempt.established = true;
-            this.reportWorkerCatalog(connection);
-            this.beat(attempt);
+            attempt.helloAnswered();
+            observeWorkerCatalog(connection, hello, attempt.abort.signal);
           }
         })
         .catch((error: unknown) => this.lose(attempt, `hello failed: ${errorText(error)}`));
@@ -1095,7 +1080,7 @@ class WebSocketTransport implements BridgeTransport {
           }
           const raw = decodeWebSocketMessage(new Uint8Array(event.data));
           if (raw === WEBSOCKET_PING) {
-            attempt.missed = 0;
+            attempt.pong();
             return;
           }
           const complete = this.messages.ingest(raw);
@@ -1116,63 +1101,39 @@ class WebSocketTransport implements BridgeTransport {
     socket.onerror = (): void => socket.close();
   }
 
-  // Pings the host, then checks the ping was answered. A socket that is no longer open, or left a ping
-  // unanswered through two checks without uploading anything, is dead whatever events it did or didn't fire.
-  private beat(attempt: Attempt): void {
-    const socket = attempt.socket;
-    if (this.current !== attempt || socket === null) {
-      return;
-    }
-    // A ping queued behind a large upload can't have been answered yet.
-    const uploading = socket.bufferedAmount > 0 && socket.bufferedAmount < attempt.buffered;
-    attempt.buffered = socket.bufferedAmount;
-    if (socket.readyState !== WebSocket.OPEN) {
-      this.lose(attempt, "found closed");
-    } else if (attempt.missed === 0) {
-      attempt.missed = 1;
-      socket.send(encodeWebSocketMessage(WEBSOCKET_PING));
-      attempt.buffered = socket.bufferedAmount;
-      this.watch(HEARTBEAT_MS, () => this.beat(attempt));
-    } else if (uploading) {
-      this.watch(HEARTBEAT_MS, () => this.beat(attempt));
-    } else if (attempt.missed === 1) {
-      // A check that ran late, after a sleep or a stalled page, can beat an answer that is already queued.
-      attempt.missed = 2;
-      this.watch(HEARTBEAT_GRACE_MS, () => this.beat(attempt));
-    } else {
-      this.lose(attempt, "stopped answering");
-    }
-  }
+  // A hidden page stays idle across retries until the backend makes progress.
+  private readonly resetHiddenIdle = (): void => {
+    this.hiddenIdleSince = Date.now();
+  };
 
-  private readonly recheck = (): void => {
-    const attempt = this.current;
-    if (attempt === null) {
-      clearTimeout(this.reconnectTimer);
-      this.connect();
-    } else if (attempt.established && attempt.missed === 0) {
-      this.beat(attempt);
+  private readonly visibilityChanged = (): void => {
+    if (document.hidden) {
+      this.resetHiddenIdle();
+    } else if (this.current === null) {
+      this.recheck();
+    } else {
+      this.current.visible(this.hiddenIdleSince);
     }
   };
 
-  private watch(delayMs: number, expired: () => void): void {
-    clearTimeout(this.watchdog);
-    this.watchdog = setTimeout(expired, delayMs);
-  }
-
-  private end(attempt: Attempt): void {
-    this.current = null;
-    clearTimeout(this.watchdog);
-    attempt.abort.abort();
-    attempt.socket?.close();
-  }
+  private readonly recheck = (): void => {
+    if (this.current === null) {
+      clearTimeout(this.reconnectTimer);
+      this.connect();
+    } else {
+      this.current.recheck();
+    }
+  };
 
   // The one way a connection ends: it never waits for the browser's close event, which may not come.
-  private lose(attempt: Attempt, event: string): void {
+  private lose(attempt: WebSocketAttempt, event: string): void {
     if (this.current !== attempt) {
       return;
     }
     this.trace(event);
-    this.end(attempt);
+    const retryNow = attempt.recovering;
+    this.current = null;
+    attempt.end();
     this.messages.reset();
     reportDesktopWorker(this.backendId, { state: "dropped" });
     hostConnection(this.backendId)?.transportDropped();
@@ -1184,6 +1145,10 @@ class WebSocketTransport implements BridgeTransport {
         : `Can't reach ${this.label}. Retrying…`,
       connectionNotificationKey(this.backendId),
     );
+    if (retryNow) {
+      this.connect();
+      return;
+    }
     const delay = this.reconnectDelayMs;
     this.reconnectDelayMs = Math.min(this.reconnectDelayMs * 2, 10_000);
     this.reconnectTimer = setTimeout(() => this.connect(), delay);
@@ -1225,8 +1190,7 @@ export function connectBackend(
     return;
   }
   const transport = new WebSocketTransport(id, name, resolveEndpoint);
-  const { connection } = addBackend({ id, name, isLocal: false }, transport);
-  connection.onCatalog(() => transport.reportWorkerCatalog(connection));
+  addBackend({ id, name, isLocal: false }, transport);
   transport.start();
 }
 

@@ -8,6 +8,7 @@ import type { AgentPaneUpdate, ClientSession } from "../bridge";
 import { AgentPaneAccumulator } from "./AgentPaneAccumulator";
 import { estimateEntrySize } from "./AgentPaneEstimate";
 import { type AgentPaneModel, createAgentPaneModel } from "./AgentPaneModel";
+import { createTestAgentPaneModel } from "./AgentPaneTestModel";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import type { ProgressDisplay } from "./AgentUpdatePresentation";
 import { chartHeight } from "./agent-block-layout";
@@ -321,6 +322,36 @@ describe("findings", () => {
   const members = (entry: AgentTranscriptEntry) =>
     entry.findingRows!.map((member) => (member.findingUpdate ?? member.block)!.id);
 
+  it("keeps unattributed evidence out of revision history, citation targets and unread counts", () => {
+    const savedFinding = { key: "saved", title: "Possibly discarded" };
+    withModel([pin("old"), { ...again("old", "2"), savedFinding }], (model) => {
+      const readers = model.readers;
+      expect(readers.entries().map((entry) => entry.kind)).toEqual(["pin", "saved", "correction"]);
+      expect(readers.events().map((entry) => entry.kind)).toEqual(["pin", "correction"]);
+      expect(readers.unread().has(savedFinding.key)).toBe(false);
+      const correction = readers.events().at(-1)!;
+      expect(readers.latest().get(correction.blockKey)).toBe(correction);
+      expect(readers.title(correction)).toBe("old");
+      expect(readers.byKey().get(savedFinding.key)).toMatchObject({
+        title: savedFinding.title,
+        change: null,
+        time: null,
+      });
+    });
+  });
+
+  it("reports missing older evidence once history is complete", () => {
+    createRoot((dispose) => {
+      const model = createTestAgentPaneModel({} as ClientSession);
+      model.replace([pin("old")]);
+      const event = model.readers.events()[0]!;
+      expect(model.readers.savedBody(event)).toBeUndefined();
+      model.setHistoryComplete(true);
+      expect(model.readers.savedBody(event)).toBeNull();
+      dispose();
+    });
+  });
+
   it("shows a turn's findings as one card at the place of its first", () => {
     const tool = row({ type: "item-started", itemId: "tool:run", itemType: "tool" });
     withModel([prompt("1"), pin("cause"), tool, pin("scope"), pin("fix")], (model) => {
@@ -366,6 +397,42 @@ describe("findings", () => {
           false,
         ]);
         expect(members(second!)).toEqual(["e"]);
+      },
+    );
+  });
+
+  it("splits findings when a question is answered and keeps corrections local to each exchange", () => {
+    const request = (id: string, itemType: string) =>
+      row({ type: "input-requested", itemId: id, requestId: id, itemType, status: "pending" });
+    const resolve = (id: string, status: string) =>
+      row({ type: "input-resolved", itemId: id, status });
+    withModel(
+      [
+        prompt("1"),
+        pin("first"),
+        request("form", "elicitation"),
+        request("link", "url"),
+        resolve("link", "accepted"),
+        request("discarded", "elicitation"),
+        resolve("discarded", "cancelled"),
+        pin("pending"),
+        resolve("form", "accepted"),
+        pin("next"),
+        again("first", "1"),
+        again("next", "1"),
+      ],
+      (model) => {
+        const grouped = cards(model);
+        expect(grouped.map(members)).toEqual([
+          ["first", "pending"],
+          ["next", "first"],
+        ]);
+        expect(grouped[1]!.findingRows![1]!.findingUpdate?.id).toBe("first");
+        expect(grouped[1]!.findingRepins).toEqual(["next"]);
+        expect(model.findingNavigation.takeReveal()).toEqual({
+          id: grouped[1]!.id,
+          automatic: true,
+        });
       },
     );
   });

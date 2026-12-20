@@ -406,6 +406,44 @@ test("a session that went live in the background opens at its loaded reply's end
   await expect(jumpToLatest(page)).toHaveCount(0);
 });
 
+test("clicking or tabbing into the conversation lets the keyboard scroll it", async ({
+  page,
+  openPanes,
+}) => {
+  const { body } = await openPane(openPanes, "keyboard-entry");
+  const composer = page.locator("[data-agent-composer] textarea");
+  await composer.click();
+  await page.getByText("Answer 29", { exact: true }).click();
+  await expect(body).toBeFocused();
+  const start = await scrollTop(body);
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(() => scrollTop(body)).toBeLessThan(start);
+  await body.evaluate(untilStill);
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => scrollTop(body)).toBe(start);
+
+  await page.locator(".agent-surface .pane-fullscreen").focus();
+  await page.keyboard.press("Tab");
+  await expect(body).toBeFocused();
+  await page.keyboard.press("PageUp");
+  await expect.poll(() => fromBottom(body)).toBeGreaterThan(200);
+  await body.evaluate(untilStill);
+  // Some platforms keep the scroller focused on mousedown even when the click activates a control.
+  const disclosure = body.locator("summary").last();
+  await disclosure.evaluate((element) =>
+    element.addEventListener("mousedown", (event) => event.preventDefault(), { once: true }),
+  );
+  await disclosure.click();
+  await expect(composer).toBeFocused();
+
+  const reading = await scrollTop(body);
+  await composer.fill("Read\nRead");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.type(" it.");
+  await expect(composer).toHaveValue("Read it.\nRead");
+  expect(await scrollTop(body)).toBe(reading);
+});
+
 test("following the latest output stays at the bottom and keyboard keys scroll the pane", async ({
   page,
   openPanes,

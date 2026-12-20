@@ -11,6 +11,7 @@ import type { ReviewFileView } from "./review-store";
 export function ReviewChapterBar(props: {
   chapter: () => ChapterGroup<ReviewFileView> | undefined;
   count: () => number;
+  follows: (id: number) => boolean;
 }): JSX.Element {
   return (
     <Show when={props.chapter()} keyed>
@@ -36,7 +37,7 @@ export function ReviewChapterBar(props: {
             </span>
           </Show>
           <span class="review-chapter-bar-title">{chapter.title}</span>
-          <ChapterKeep chapter={chapter} />
+          <ChapterKeep chapter={chapter} follows={props.follows(chapter.id)} />
         </div>
       )}
     </Show>

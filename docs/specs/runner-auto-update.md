@@ -196,6 +196,8 @@ across the swap.
    inherit the bad version's crashes and insta-trip the breaker on the known-good version.
    The drain callback signals the Generic Host's `ApplicationStopping`; Headless's lifetime wait
    must drive `StopAsync` through `ApplicationStopped` so the worker process can actually exit.
+   The worker closes its listener before it disposes its sessions, so the health monitor treats refused
+   connections from a generation that accepted a drain as its exit, not a hang, and lets that disposal finish.
 5. **Confirm**: the runner requires `/control/status` to report the exact staged build and spawn contract,
    then requires `/control/health` to remain healthy on that same process generation through the supervisor's
    probation window with no active message operation. Only then is the build confirmed-good in `state.json`.

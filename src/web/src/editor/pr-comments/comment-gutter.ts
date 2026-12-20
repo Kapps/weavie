@@ -50,7 +50,12 @@ export function createCommentGutter(
     editor.onMouseLeave(() => show(undefined)),
     editor.onMouseDown((event) => {
       const line = shown();
-      if (line === undefined || event.target.element?.classList.contains(CLASS) !== true) return;
+      if (
+        !event.event.leftButton ||
+        line === undefined ||
+        event.target.element?.classList.contains(CLASS) !== true
+      )
+        return;
       event.event.preventDefault();
       comment(line);
     }),

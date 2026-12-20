@@ -9,6 +9,7 @@ export function findingHasBody(row: AgentTranscriptEntry, block: AgentBlock): bo
   const finding = block.finding;
   return !!(
     row.findingUpdate ||
+    block.evidenceUnavailable ||
     finding?.say ||
     finding?.points?.length ||
     finding?.path ||
@@ -75,12 +76,12 @@ export function createFindingNavigation(
     const shown = card();
     return shown === undefined ? undefined : shown.findingRows![shownIndex(session, shown)];
   });
-  const firstAfterPrompt = createMemo(() => {
+  const latestAfterPrompt = createMemo(() => {
     const { entries } = transcript();
     const prompt = latestFindingPrompt(entries);
-    return entries.find((entry, index) => index > prompt && entry.findingRows)?.id ?? null;
+    return entries.findLast((entry, index) => index > prompt && entry.findingRows)?.id ?? null;
   });
-  let first: string | null = null;
+  let latest: string | null = null;
   const [reveal, setReveal] = createSignal<{ id: string; automatic: boolean } | null>(null);
   // Focus Finding owes focus to a card that may mount only once revealed; the card takes it when it can.
   const [focusOwed, setFocusOwed] = createSignal<string | null>(null);
@@ -93,10 +94,12 @@ export function createFindingNavigation(
     });
   };
 
-  const revealCard = (shown: AgentTranscriptEntry) => {
-    if (shown.visit !== undefined) openStagePath(shown.visit);
-    setReveal({ id: shown.id, automatic: false });
-  };
+  const focusCard = (shown: AgentTranscriptEntry) =>
+    batch(() => {
+      if (shown.visit !== undefined) openStagePath(shown.visit);
+      setReveal({ id: shown.id, automatic: false });
+      setFocusOwed(shown.id);
+    });
 
   return {
     cards,
@@ -112,7 +115,7 @@ export function createFindingNavigation(
         shown,
         shown.findingRows!.findIndex((row) => row.id === id),
       );
-      revealCard(shown);
+      focusCard(shown);
       return true;
     },
     takeReveal() {
@@ -121,11 +124,11 @@ export function createFindingNavigation(
       return request;
     },
     sync(live: boolean) {
-      const next = firstAfterPrompt();
-      if (next === first && (selected() === null || cardOf(selected()))) return;
-      first = next;
-      setSelected(first);
-      setReveal(live && first !== null ? { id: first, automatic: true } : null);
+      const next = latestAfterPrompt();
+      if (next === latest && (selected() === null || cardOf(selected()))) return;
+      latest = next;
+      setSelected(next);
+      setReveal(live && next !== null ? { id: next, automatic: true } : null);
     },
     /** Whether card `id` shows its first row, or its last, in `direction`. */
     edge(id: string, direction: 1 | -1): boolean {
@@ -145,10 +148,7 @@ export function createFindingNavigation(
     focus(): boolean {
       const shown = card();
       if (shown === undefined) return false;
-      batch(() => {
-        revealCard(shown);
-        setFocusOwed(shown.id);
-      });
+      focusCard(shown);
       return true;
     },
     /** Whether card `id` is owed focus; taking it clears the debt. */

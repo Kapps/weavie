@@ -145,9 +145,9 @@ export function turnLayout(
   const work = source.filter((_, index) => !shown.has(index));
   const last = source.findLastIndex((_, index) => !shown.has(index));
   const next = source.findIndex(
-    (entry, index) => index > last && (isReply(entry) || pending.has(entry.id)),
+    (entry, index) => index > last && (pending.has(entry.id) || (last >= 0 && isReply(entry))),
   );
-  const at = last === -1 ? source.length : next >= 0 ? next : live ? source.length : last + 1;
+  const at = next >= 0 ? next : live || last === -1 ? source.length : last + 1;
   return { shown, work, at };
 }
 
@@ -158,19 +158,21 @@ function shownEntries(
 ): Map<number, AgentTranscriptEntry> {
   const shown = new Map<number, AgentTranscriptEntry>();
   const last = source.findLastIndex(isWork);
-  // The first thought and the first reply after a steer may be its answer.
+  // A steer can get a progress note before its answer. Both arrive as ordinary agent messages.
   let thought = false;
-  let reply = false;
+  let steered = false;
   source.forEach((entry, index) => {
-    if (entry.steer === true) thought = reply = true;
+    if (entry.steer === true) thought = steered = true;
     if (pending.has(entry.id) || !isWork(entry)) shown.set(index, entry);
     else if (entry.kind === "thought" && thought) {
       const { thoughtCollapsed: _, ...open } = entry;
       shown.set(index, open);
-    } else if (isReply(entry) && (entry.final === true || reply || index === last))
+    } else if (
+      isReply(entry) &&
+      (entry.final === true || entry.afterAnswer !== undefined || steered || index === last)
+    )
       shown.set(index, entry);
     if (entry.kind === "thought" || isReply(entry)) thought = false;
-    if (isReply(entry)) reply = false;
   });
   return shown;
 }

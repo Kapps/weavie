@@ -21,6 +21,7 @@ public sealed class ScrollbackLog : IDisposable {
 	private FileStream? _stream;
 	private long _boundary;
 	private TerminalModeTracker? _trimmedModes;
+	private readonly ScrollbackSizes _sizes = new();
 	private bool _disposed;
 
 	/// <summary>
@@ -62,6 +63,7 @@ public sealed class ScrollbackLog : IDisposable {
 			try {
 				// A control split across the entire retained window completes in the checkpoint.
 				int continuation = _trimmedModes?.ConsumeSequenceTail(data) ?? 0;
+				_sizes.Append(_stream.Length, data, continuation);
 				_stream.Write(data[continuation..]);
 				_stream.Flush();
 				TrimLocked();
@@ -71,13 +73,24 @@ public sealed class ScrollbackLog : IDisposable {
 		}
 	}
 
-	/// <summary>Marks "a new process starts here" — everything written so far becomes faded history on replay.</summary>
-	public void MarkBoundary() {
+	/// <summary>
+	/// Marks "a new process starts here, painting at <paramref name="columns"/>×<paramref name="rows"/>" — everything
+	/// written so far becomes faded history on replay.
+	/// </summary>
+	public void MarkBoundary(int columns, int rows) {
 		lock (_gate) {
 			if (_stream is not null) {
 				_boundary = _stream.Length;
 				_trimmedModes = null;
+				_sizes.Start(_boundary, columns, rows);
 			}
+		}
+	}
+
+	/// <summary>Records that the PTY now paints at <paramref name="columns"/>×<paramref name="rows"/>.</summary>
+	public void RecordSize(int columns, int rows) {
+		lock (_gate) {
+			if (!_disposed && _stream is not null) _sizes.Resize(_stream.Length, columns, rows);
 		}
 	}
 
@@ -91,6 +104,7 @@ public sealed class ScrollbackLog : IDisposable {
 				_stream.Flush();
 				_boundary = 0;
 				_trimmedModes = null;
+				_sizes.Clear();
 			} catch (IOException) {
 				// Scrollback remains best-effort; terminal execution is authoritative.
 			}
@@ -98,11 +112,11 @@ public sealed class ScrollbackLog : IDisposable {
 	}
 
 	/// <summary>
-	/// The replay blob for an attaching client: the faded region (sanitized, dim-grey-wrapped, with a separator)
-	/// followed by the retained live stream. If trimming removed live bytes, latched modes seed the replay.
-	/// Returns null when the log is unavailable.
+	/// The replay for an attaching client: the faded region (sanitized, dim-grey-wrapped, with a separator) followed
+	/// by the retained live stream, split where the PTY's size changed. If trimming removed live bytes, latched modes
+	/// seed the replay. Returns null when the log is unavailable.
 	/// </summary>
-	public byte[]? BuildReplay() {
+	public IReadOnlyList<ScrollbackSegment>? BuildReplay() {
 		lock (_gate) {
 			if (_stream is null) {
 				return null;
@@ -132,17 +146,16 @@ public sealed class ScrollbackLog : IDisposable {
 			byte[] faded = SanitizeForFaded(all.AsSpan(0, boundary));
 			ReadOnlySpan<byte> live = all.AsSpan(boundary);
 
-			using var blob = new MemoryStream(faded.Length + live.Length + 64);
+			using var lead = new MemoryStream(faded.Length + 64);
 			if (faded.Length > 0) {
-				blob.Write(FadedPrefix);
-				blob.Write(faded);
-				blob.Write(FadedSuffix);
-				blob.Write(Separator);
+				lead.Write(FadedPrefix);
+				lead.Write(faded);
+				lead.Write(FadedSuffix);
+				lead.Write(Separator);
 			}
 
-			if (_trimmedModes is not null) blob.Write(_trimmedModes.BuildRestore());
-			blob.Write(live);
-			return blob.ToArray();
+			if (_trimmedModes is not null) lead.Write(_trimmedModes.BuildRestore());
+			return _sizes.Split(lead.ToArray(), live, boundary);
 		}
 	}
 
@@ -239,6 +252,7 @@ public sealed class ScrollbackLog : IDisposable {
 		_stream.Flush();
 		_stream.Seek(0, SeekOrigin.End);
 		_boundary = Math.Max(0, _boundary - keepFrom);
+		_sizes.Trim(keepFrom);
 	}
 
 	/// <summary>Closes the log file. The on-disk content is left in place so a later resume can replay it faded.</summary>

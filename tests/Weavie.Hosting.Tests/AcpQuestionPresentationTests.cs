@@ -12,7 +12,7 @@ public sealed class AcpQuestionPresentationTests {
 		await fixture.StartAsync();
 		fixture.Submit("input-question");
 		var request = await fixture.WaitForMessageAsync(message => message.Type == "input-requested");
-		Assert.Equal("Codex keeps working while you answer. An answer sent after it finishes is not delivered.", request.Summary);
+		Assert.Equal("Codex keeps working while you answer. Your answer continues the conversation.", request.Summary);
 		var question = Assert.Single(request.Questions!);
 		Assert.Equal("Given that distinction, what should “Current” show? Actual message replies will stay visible in either case.", question.Header);
 		Assert.Empty(question.Question);
@@ -29,6 +29,7 @@ public sealed class AcpQuestionPresentationTests {
 		var resolved = await fixture.WaitForMessageAsync(message => message.Type == "input-resolved");
 		Assert.Equal([answer], resolved.Answers!["question_0"]);
 		var reply = await fixture.WaitForMessageAsync(message => message.Text?.StartsWith("question response: ", StringComparison.Ordinal) == true);
+		Assert.Contains(resolved, fixture.Messages.TakeWhile(message => message != reply));
 		using var response = System.Text.Json.JsonDocument.Parse(reply.Text!["question response: ".Length..]);
 		Assert.Equal("accept", response.RootElement.GetProperty("action").GetString());
 		Assert.Equal(answer, response.RootElement.GetProperty("content").GetProperty("question_0").GetString());

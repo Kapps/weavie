@@ -86,7 +86,7 @@ function Peek(props: {
     props.anchor.setAttribute("aria-expanded", "true");
     setContext("agentFindingPeekOpen", true);
     const unregister = registerCommand(CommandIds.resizeFindingPeek, (_args, { session }) => {
-      if (session !== props.model.session) return false;
+      if (session !== props.model.session || panel.dataset.edge === "none") return false;
       handle.focus();
     });
     // The omnibar, where its commands are picked, is not outside it.
@@ -100,7 +100,7 @@ function Peek(props: {
         readers.closePeek();
     };
     const dismiss = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || insideOmnibar(e.target as Node)) return;
       e.stopPropagation();
       e.preventDefault();
       close();

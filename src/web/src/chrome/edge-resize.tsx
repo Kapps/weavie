@@ -17,7 +17,7 @@ export function createEdgeResize(options: {
   const at = (event: PointerEvent): number =>
     options.axis === "y" ? event.clientY : event.clientX;
   const resizeBy = (delta: number): number =>
-    options.limit()(options.measure() + (options.reversed() ? -delta : delta));
+    Math.round(options.limit()(options.measure() + (options.reversed() ? -delta : delta)));
   const drag = createResizeDrag({
     saved: options.measure,
     save: options.save,

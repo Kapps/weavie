@@ -82,10 +82,10 @@ the agent a place to put each thing it learns when it learns it, in a form that 
   closes, an open comment stays available to copy.
 - **Quick peek.** An exact finding ID in inline code or emphasis in a primary reply or walkthrough opens a
   reader beside the reply that cites it, lined up with the citation; when there is too little room beside the reply
-  it sits beside the citation, and failing that above or below it. It opens 48em of the reading font wide; dragging
-  its free edge, or Resize Quick Peek and the arrow keys, sets a width this device keeps for every later peek, within
-  the room available. The transcript keeps its place. Escape or Close returns focus to the citation. Its evidence
-  takes keyboard focus on open and after Read correction. Escape closes an open table filter before it closes Quick peek.
+  it sits beside the citation, and failing that above or below it. It opens 48em of the reading font wide; beside a
+  block, dragging its free edge, or Resize Quick Peek and the arrow keys, sets a width this device keeps for every
+  later peek, within the room available. Above or below it has no drag edge. The transcript keeps its place. Escape or
+  Close returns focus to the citation. Its evidence takes keyboard focus on open and after Read correction. Escape closes an open table filter before it closes Quick peek.
   Authored links, code blocks and longer literal examples retain their Markdown meaning. Points start collapsed.
   In Quick peek and Activity, collapsed points use the same preview setting as the conversation card.
 - **Finding activity.** The Findings button opens a session-owned editor tab with a searchable, newest-first

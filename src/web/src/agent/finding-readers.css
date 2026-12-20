@@ -42,6 +42,10 @@
   right: auto;
   left: 0;
 }
+/* Above or below the citation the width follows the window, so there is no drag edge. */
+.finding-peek[data-edge="none"] > .edge-resize-handle {
+  display: none;
+}
 .finding-reader-bar {
   display: flex;
   align-items: baseline;
@@ -71,7 +75,7 @@
   overscroll-behavior: contain;
 }
 /* The body leaves the drag edge's strip free, so its scrollbar never sits under the handle. */
-.finding-peek > .finding-reader-body {
+.finding-peek[data-edge="right"] > .finding-reader-body {
   margin-inline-end: 8px;
   padding-inline-end: 4px;
 }

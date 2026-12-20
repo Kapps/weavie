@@ -17,7 +17,7 @@ function beside(rect: DOMRectReadOnly, wanted: number, sides: Side[]) {
   return null;
 }
 
-/** Widths a drag of the panel's free edge may reach: from the minimum to the window's edge on that side. */
+/** Widths a drag of the free edge beside a block may reach: from the minimum to the window's edge on that side. */
 export function peekWidthLimit(panel: HTMLElement): (width: number) => number {
   const rect = panel.getBoundingClientRect();
   const room =
@@ -46,20 +46,17 @@ export function anchorFindingPeek(
     if (!rect || !size) return;
     const wanted = width();
     const block = anchor() === citation ? bounds.get(reply) : undefined;
+    // Beside the reply only its roomier side can hold the minimum.
     const spot =
       (block &&
-        beside(
-          block,
-          wanted,
-          block.left > innerWidth - block.right ? ["left", "right"] : ["right", "left"],
-        )) ??
+        beside(block, wanted, [block.left > innerWidth - block.right ? "left" : "right"])) ??
       beside(rect, wanted, ["right", "left"]);
     const above = rect.top - GAP - MARGIN;
     const below = innerHeight - MARGIN - GAP - rect.bottom;
     const available = spot ? innerHeight - 2 * MARGIN : Math.max(above, below);
     const height = Math.min(size.blockSize, available);
     const across = Math.min(wanted, innerWidth - 2 * MARGIN);
-    panel.dataset.edge = spot?.side ?? "right";
+    panel.dataset.edge = spot?.side ?? "none";
     panel.style.width = `${spot?.width ?? across}px`;
     panel.style.maxHeight = `min(550px, ${Math.max(0, available)}px)`;
     panel.style.left = `${spot?.left ?? Math.max(MARGIN, Math.min(rect.left, innerWidth - MARGIN - across))}px`;

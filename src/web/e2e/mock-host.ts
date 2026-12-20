@@ -211,6 +211,7 @@ export class MockHost {
   private readonly pausedFileRequests: MessageEnvelope[] = [];
   private readonly deviceSettings = { ...MOCK_DEVICE_SETTINGS };
   private socket: WebSocket | null = null;
+  private textFrames = false;
   private established = Promise.withResolvers<void>();
   private sessions: MockSession[];
   private pendingHello: MessageEnvelope | null = null;
@@ -565,10 +566,16 @@ export class MockHost {
 
   private onConnection(socket: WebSocket): void {
     this.socket = socket;
+    this.textFrames = false;
     const established = Promise.withResolvers<void>();
     this.established = established;
     socket.binaryType = "arraybuffer";
-    socket.on("message", (data) => {
+    socket.on("message", (data, binary) => {
+      if (!binary) {
+        this.textFrames = true;
+        this.onMessage(data.toString());
+        return;
+      }
       const raw = decodeWebSocketMessage(new Uint8Array(data as ArrayBuffer));
       if (raw === WEBSOCKET_PING) {
         established.resolve();
@@ -799,7 +806,7 @@ export class MockHost {
     if (this.socket === null || this.socket.readyState !== this.socket.OPEN) {
       throw new Error("mock host has no connected page");
     }
-    this.socket.send(encodeWebSocketMessage(data));
+    this.socket.send(this.textFrames ? data : encodeWebSocketMessage(data));
   }
 
   private addressKey(address: SessionAddress): string {

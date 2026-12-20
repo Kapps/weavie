@@ -104,7 +104,8 @@ internal sealed class DesktopInstallHandoff : IAsyncDisposable {
 		}
 	}
 
-	internal static async Task<DesktopAuthorizedInstall> ReceiveAsync(string name, string helperExecutable, CancellationToken ct) {
+	internal static async Task<DesktopAuthorizedInstall> ReceiveAsync(string name, string helperExecutable,
+		DesktopInstallReceipts receipts, CancellationToken ct) {
 		if (!IsPipeName(name)) {
 			throw new InvalidDataException("The desktop updater requires a private handoff pipe.");
 		}
@@ -134,6 +135,7 @@ internal sealed class DesktopInstallHandoff : IAsyncDisposable {
 		await DesktopHandoffPeer.WaitForExitAsync(parent, linuxStart, ct).ConfigureAwait(false);
 		DesktopInstallLock? lease = null;
 		try {
+			receipts.Record(prepared);
 			lease = DesktopInstallLock.EnterReplacement(prepared);
 			await prepared.RevalidateAsync(ct).ConfigureAwait(false);
 			return new DesktopAuthorizedInstall(prepared, lease, consent.RelaunchDirectory);

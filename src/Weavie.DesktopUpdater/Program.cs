@@ -13,7 +13,7 @@ try {
 	DesktopInstallOutcome outcome;
 	DesktopPreparedReplacement prepared;
 	string? relaunchDirectory;
-	using (var install = await DesktopInstallHandoff.ReceiveAsync(pipe, executable, CancellationToken.None)) {
+	using (var install = await DesktopInstallHandoff.ReceiveAsync(pipe, executable, DesktopInstallReceipts.ForUser(), CancellationToken.None)) {
 		outcome = new DesktopReplacementInstaller().Apply(install);
 		prepared = install.Prepared;
 		relaunchDirectory = install.RelaunchDirectory;

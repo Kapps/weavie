@@ -31,7 +31,8 @@ try {
 	}
 	if (args is [var pipe] && pipe != "hold") {
 		bool relaunch;
-		using (var authorized = await DesktopInstallHandoff.ReceiveAsync(pipe, executable, CancellationToken.None)) {
+		var receipts = new DesktopInstallReceipts(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(executable))!, "test receipts"));
+		using (var authorized = await DesktopInstallHandoff.ReceiveAsync(pipe, executable, receipts, CancellationToken.None)) {
 			relaunch = authorized.RelaunchDirectory is not null;
 		}
 		Console.WriteLine($"authorized {relaunch}");

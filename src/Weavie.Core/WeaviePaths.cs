@@ -129,6 +129,9 @@ public static class WeaviePaths {
 	/// <summary>Private cache for desktop update archives.</summary>
 	public static string DesktopUpdateArchivesDir { get; } = Path.Combine(Internals, "desktop-updates", "archives");
 
+	/// <summary>Private receipts binding update outcomes to the installation that authorized them.</summary>
+	public static string DesktopUpdateInstallsDir { get; } = Path.Combine(Internals, "desktop-updates", "installs");
+
 	/// <summary>Where host diagnostics and crash reports are written: <c>~/.weavie/logs</c>.</summary>
 	public static string Logs { get; } = Path.Combine(Root, "logs");
 

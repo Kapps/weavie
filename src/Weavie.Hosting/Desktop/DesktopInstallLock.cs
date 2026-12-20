@@ -45,6 +45,8 @@ internal sealed partial class DesktopInstallLock : IDisposable {
 		}
 	}
 
+	internal static IDisposable EnterBackup(string root, DesktopInstallLayout layout) => Enter(root, layout, exclusive: true);
+
 	public void Dispose() {
 		_replacement?.Dispose();
 		_installed.Dispose();

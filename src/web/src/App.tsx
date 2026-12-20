@@ -65,7 +65,11 @@ import { confirm, confirmationRequest, settleConfirmation } from "./chrome/confi
 import { DeleteSessionDialog, type DeleteSessionState } from "./chrome/DeleteSessionDialog";
 import { DiffAgainstPrompt } from "./chrome/DiffAgainstPrompt";
 import { DeferredFocus } from "./chrome/deferred-focus";
-import { registerDesktopUpdateCommands } from "./chrome/desktop-update-store";
+import {
+  desktopUpdateStatus,
+  registerDesktopUpdateCommands,
+  surfaceDesktopInstallOutcome,
+} from "./chrome/desktop-update-store";
 import { EditorFooter } from "./chrome/EditorFooter";
 import {
   choicePickerOf,
@@ -740,6 +744,14 @@ export default function App(): JSX.Element {
     confirm,
     promptScratchName,
     promptRevision,
+  });
+  onMount(() => {
+    const home = hostConnection(LOCAL_BACKEND_ID);
+    if (desktopUpdateStatus() !== null && home !== undefined) {
+      const hello = Promise.withResolvers<void>();
+      onCleanup(home.onHello(() => hello.resolve()));
+      surfaceDesktopInstallOutcome(Promise.all([hello.promise, editor.hostReady]));
+    }
   });
   const editorCommands = createEditorCommands(editor, setContextMenu);
   // Entering or leaving fullscreen changes which location the session is at.

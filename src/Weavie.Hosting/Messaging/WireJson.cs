@@ -227,6 +227,8 @@ internal sealed record EmptyPayload {
 [JsonSerializable(typeof(HostCore.DeviceCommandRequest))]
 [JsonSerializable(typeof(DeviceCommandState))]
 [JsonSerializable(typeof(DesktopUpdateSnapshot))]
+[JsonSerializable(typeof(DesktopInstallNotice))]
+[JsonSerializable(typeof(DesktopInstallNoticeReceipt))]
 [JsonSerializable(typeof(DesktopUpdateDownloadRequest))]
 [JsonSerializable(typeof(DesktopUpdateOnQuitRequest))]
 [JsonSerializable(typeof(DesktopInstallOffer))]

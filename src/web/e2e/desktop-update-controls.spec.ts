@@ -9,6 +9,58 @@ import { MockHost, mockSession } from "./mock-host";
 
 const releasePage = "https://github.com/Kapps/weavie/releases";
 
+for (const welcome of [true, false]) {
+  fixture(
+    `reports the installed build on a usable ${welcome ? "Welcome" : "workspace"} page`,
+    async ({ page, desktop }) => {
+      const startup = desktop.host.waitForHost("request", "desktopUpdates", "usableStartup");
+      await desktop.start(readyDesktopUpdate, welcome);
+      await startup;
+      if (welcome) {
+        await expect(page.getByRole("button", { name: /Open Folder/ })).toBeVisible();
+      } else {
+        await expect(page.locator('.editor[data-ready="true"]')).toBeAttached();
+      }
+      const reply = await desktop.host.requestHost("desktopUpdates", "installOutcome", {
+        id: "5357982d-0ed0-4721-9c75-1da566099e93",
+        installedBuild: 106,
+        error: null,
+      });
+      expect(reply.payload).toEqual({ shown: true });
+      await expect(page.getByText("Weavie desktop updated to build 106")).toHaveCount(1);
+    },
+  );
+}
+
+fixture(
+  "keeps startup unacknowledged when the workspace editor fails",
+  async ({ page, desktop }) => {
+    await page.route("**/assets/editor-host-*.js", (route) => route.abort());
+    await desktop.start(readyDesktopUpdate);
+    await expect(page.getByText("The editor failed to load. Reload to try again.")).toBeVisible();
+    await expect(page.locator("#splash")).toHaveCount(0);
+    expect(desktop.host.received.some((message) => message.name === "usableStartup")).toBe(false);
+  },
+);
+
+fixture("offers the official download after a failed install", async ({ page, desktop }) => {
+  await desktop.start(readyDesktopUpdate, true);
+  const failure = "Weavie restored the previous build after installation failed.";
+  const reply = await desktop.host.requestHost("desktopUpdates", "installOutcome", {
+    id: "5357982d-0ed0-4721-9c75-1da566099e93",
+    installedBuild: null,
+    error: failure,
+  });
+  expect(reply.payload).toEqual({ shown: true });
+  await expect(page.getByText(failure)).toBeVisible();
+  desktop.host.onHost("request", "desktopUpdates", "openRelease", (request) =>
+    desktop.host.respond(request, {}),
+  );
+  const manual = desktop.host.waitForHost("request", "desktopUpdates", "openRelease");
+  await page.getByRole("button", { name: "Manual Download" }).click();
+  await manual;
+});
+
 fixture(
   "Off checks, downloads and requests an exact install without changing mode",
   async ({ page, desktop }) => {
@@ -292,11 +344,12 @@ fixture(
 fixture(
   "Welcome with a native title bar offers desktop actions without a workspace",
   async ({ desktop }) => {
+    const startup = desktop.host.waitForHost("request", "desktopUpdates", "usableStartup");
     await desktop.start(readyDesktopUpdate, true);
     await expect(
       desktop.page.locator(".welcome-desktop-update .desktop-update-trigger"),
     ).toBeVisible();
-    await desktop.host.waitUntilEstablished();
+    await startup;
     expect((await desktop.host.requestHost("desktopUpdates", "reviewWindow", {})).payload).toEqual(
       {},
     );

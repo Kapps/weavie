@@ -3,7 +3,11 @@ import { render } from "solid-js/web";
 import { log } from "../bridge";
 import "../fonts";
 import { DesktopUpdateControl } from "../chrome/DesktopUpdateControl";
-import { desktopUpdateStatus, registerDesktopUpdateCommands } from "../chrome/desktop-update-store";
+import {
+  desktopUpdateStatus,
+  registerDesktopUpdateCommands,
+  surfaceDesktopInstallOutcome,
+} from "../chrome/desktop-update-store";
 import { closeFloatingPanel } from "../chrome/floating-panels";
 import { windowChrome } from "../chrome/window-state";
 import { registerWindowZoomCommands } from "../chrome/window-zoom";
@@ -81,3 +85,4 @@ render(
   root,
 );
 dismissSplash();
+surfaceDesktopInstallOutcome(Promise.resolve());

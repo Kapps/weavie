@@ -88,6 +88,9 @@ class DesktopFixture {
     host.onHost("request", "desktopUpdates", "status", (request) =>
       host.respond(request, this.status),
     );
+    host.onHost("request", "desktopUpdates", "usableStartup", (request) =>
+      host.respond(request, {}),
+    );
   }
 
   static async create(page: Page): Promise<DesktopFixture> {
@@ -110,7 +113,7 @@ class DesktopFixture {
   async start(status: DesktopUpdateStatus, welcome = false): Promise<void> {
     this.status = status;
     await this.page.addInitScript(
-      ({ status, welcome, version }) => {
+      ({ status, welcome, version, bridgeUrl }) => {
         window.__WEAVIE_DESKTOP_UPDATES__ = status;
         const chrome: WeavieWindowChrome = {
           menus: true,
@@ -122,6 +125,12 @@ class DesktopFixture {
         };
         if (welcome) {
           window.__WEAVIE_WELCOME__ = { chrome, recents: [], setupCompleted: true };
+          const socket = new WebSocket(bridgeUrl);
+          socket.addEventListener("message", (message) => window.__weavieReceive?.(message.data));
+          window.__weaviePostMessage = (message) => {
+            if (socket.readyState === WebSocket.OPEN) socket.send(message);
+            else socket.addEventListener("open", () => socket.send(message), { once: true });
+          };
         } else {
           window.__WEAVIE_SHELL__ = {
             platform: "linux",
@@ -132,7 +141,7 @@ class DesktopFixture {
           };
         }
       },
-      { status, welcome, version: DESKTOP_BUILD },
+      { status, welcome, version: DESKTOP_BUILD, bridgeUrl: this.host.bridgeUrl },
     );
     await this.page.goto(this.host.pageUrl(welcome ? "/welcome.html" : "/"), {
       waitUntil: "domcontentloaded",

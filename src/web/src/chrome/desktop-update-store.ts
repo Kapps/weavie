@@ -62,6 +62,24 @@ registerHostFeature((connection) => {
   let received = false;
   const stop = new AbortController();
   const stopReview = feature.handle("reviewWindow", () => ({}));
+  const stopOutcome = feature.handle(
+    "installOutcome",
+    (notice: { id: string; installedBuild: number | null; error: string | null }) => {
+      if (document.visibilityState !== "visible") return { shown: false };
+      if (notice.installedBuild !== null) {
+        notify("info", `Weavie desktop updated to build ${notice.installedBuild}`, notice.id);
+      } else if (notice.error !== null) {
+        notify("error", notice.error, notice.id, {
+          label: "Manual Download",
+          run: () =>
+            void feature.request("openRelease", {}).catch((error: unknown) => {
+              notify("error", String(error), "desktop-update-release");
+            }),
+        });
+      }
+      return { shown: true };
+    },
+  );
   const stopRejected = feature.on<{ message: string; reviewAgain: boolean; showRecovery: boolean }>(
     "restartRejected",
     (rejection) => {
@@ -91,12 +109,41 @@ registerHostFeature((connection) => {
   return () => {
     stop.abort();
     stopReview();
+    stopOutcome();
     stopRejected();
     off();
     setStatus(null);
     setDesktopUpdateReview(null);
   };
 });
+
+export function surfaceDesktopInstallOutcome(ready: Promise<unknown>): void {
+  if (initial === undefined) return;
+  void ready.then(
+    () => {
+      const report = (): void => {
+        if (document.visibilityState !== "visible") return;
+        requestAnimationFrame(() => {
+          if (document.visibilityState !== "visible") return;
+          void homeFeature("desktopUpdates")
+            .request("usableStartup", {})
+            .catch((error: unknown) => {
+              notify(
+                "error",
+                `Could not finish desktop update recovery. ${String(error)}`,
+                "desktop-update-cleanup",
+              );
+            });
+        });
+      };
+      document.addEventListener("visibilitychange", report);
+      report();
+    },
+    () => {
+      // The workspace already reports its own startup failure.
+    },
+  );
+}
 
 export function checkDesktopUpdate(): Promise<DesktopUpdateStatus> {
   return homeFeature("desktopUpdates").request<DesktopUpdateStatus>("check", {});

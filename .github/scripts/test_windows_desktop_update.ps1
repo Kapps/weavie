@@ -140,6 +140,8 @@ function Invoke-Scenario($name, [bool] $restart, [string] $lockTree, [string] $r
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
+    $dataRoot = (New-Item -ItemType Directory -Path "$case\user data").FullName
+    $start.EnvironmentVariables['WEAVIE_ROOT'] = $dataRoot
     $action = if ($restart) { 'restart' } else { 'quit' }
     $start.Arguments = 'windows-update "' + $archive + '" ' + $action + ' "' + $case + '"'
     $old = [Diagnostics.Process]::Start($start)
@@ -192,7 +194,7 @@ function Invoke-Scenario($name, [bool] $restart, [string] $lockTree, [string] $r
         if (!$restart) {
             if (Test-Path -LiteralPath $launchEvidence) { throw 'An ordinary quit reopened the desktop' }
             if ($realArchive) {
-                $env:WEAVIE_ROOT = (New-Item -ItemType Directory -Path "$case\user data").FullName
+                $env:WEAVIE_ROOT = $dataRoot
                 Set-Content -LiteralPath "$env:WEAVIE_ROOT\settings.toml" -Encoding ASCII -Value @'
 [updates]
 mode = "Off"

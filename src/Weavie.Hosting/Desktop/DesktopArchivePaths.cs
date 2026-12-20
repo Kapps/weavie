@@ -19,6 +19,7 @@ internal static class DesktopArchivePaths {
 
 internal sealed class DesktopReplacementArchive(string staging, DesktopInstallLayout layout, Func<long> availableBytes) {
 	private const string MacMetadata = "__MACOSX";
+	private readonly string _stagingRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(staging)) + Path.DirectorySeparatorChar;
 	private readonly Dictionary<string, Node> _entries = new(StringComparer.OrdinalIgnoreCase);
 	private readonly byte[] _buffer = new byte[65536];
 
@@ -56,10 +57,18 @@ internal sealed class DesktopReplacementArchive(string staging, DesktopInstallLa
 		foreach (var node in _entries.Values.Reverse()) {
 			if (!OperatingSystem.IsWindows() && node.Mode is { } mode && !node.Name.StartsWith(MacMetadata + "/", StringComparison.Ordinal)
 				&& node.Name != MacMetadata) {
-				File.SetUnixFileMode(Path.Combine(staging, node.Name), mode);
+				File.SetUnixFileMode(Destination(node.Name), mode);
 			}
 		}
-		return Path.Combine(staging, layout.ArchiveRoot);
+		return Destination(layout.ArchiveRoot);
+	}
+
+	private string Destination(string name) {
+		string path = Path.GetFullPath(Path.Combine(_stagingRoot, name));
+		if (!path.StartsWith(_stagingRoot, StringComparison.Ordinal)) {
+			throw new InvalidDataException($"Desktop archive path '{name}' escapes the staging directory.");
+		}
+		return path;
 	}
 
 	private async Task WriteAsync(string name, bool directory, int permissions, long length, Stream? contents, CancellationToken ct) {
@@ -90,7 +99,7 @@ internal sealed class DesktopReplacementArchive(string staging, DesktopInstallLa
 			return;
 		}
 
-		using var output = new FileStream(Path.Combine(staging, name), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+		using var output = new FileStream(Destination(name), FileMode.CreateNew, FileAccess.Write, FileShare.None);
 		if (contents is not null) {
 			int count;
 			while ((count = await contents.ReadAsync(_buffer, ct).ConfigureAwait(false)) > 0) {
@@ -116,7 +125,7 @@ internal sealed class DesktopReplacementArchive(string staging, DesktopInstallLa
 				return;
 			}
 		} else if (directory) {
-			Directory.CreateDirectory(Path.Combine(staging, name));
+			Directory.CreateDirectory(Destination(name));
 		}
 		_entries[key] = new Node(name, directory, explicitEntry, mode);
 	}
@@ -134,9 +143,9 @@ internal sealed class DesktopReplacementArchive(string staging, DesktopInstallLa
 				|| (target != layout.ArchiveRoot && !target.StartsWith(layout.ArchiveRoot + "/", StringComparison.Ordinal))) {
 				throw new InvalidDataException($"Mac archive metadata has no bundle entry for '{target}'.");
 			}
-			DesktopMacBundle.RestoreMetadata(Path.Combine(staging, item.Name), Path.Combine(staging, target));
+			DesktopMacBundle.RestoreMetadata(Destination(item.Name), Destination(target));
 		}
-		string metadata = Path.Combine(staging, MacMetadata);
+		string metadata = Destination(MacMetadata);
 		if (Directory.Exists(metadata)) {
 			Directory.Delete(metadata, recursive: true);
 		}

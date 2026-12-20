@@ -24,6 +24,7 @@ import { reviewItems } from "../review-items/review-items";
 import { SESSION_FILE_SCHEME, sessionUriHostPath } from "../session-uri";
 import { type CardScrollOwner, createZoneCards, type ZoneCard } from "../zone-cards";
 import { createAnchorMap, type ThreadPlacement, threadFixItem } from "./anchor-map";
+import { createCommentGutter } from "./comment-gutter";
 import { prefillComposer } from "./PrCommentComposer";
 import { PrDraftCard, PrThreadCard, replyDraftKey } from "./PrThreadCard";
 import {
@@ -35,12 +36,9 @@ import {
 } from "./pr-comments-store";
 import "./pr-comments.css";
 
-type CommentBlock = { level: "warn" | "info"; message: string };
-
 export interface PrCommentController {
   /** Whether this file is part of the branch's pull request, so a new comment can be left on it. */
   commentable(): boolean;
-  newCommentBlocked(line: number): CommentBlock | null;
   /** Opens a comment box on a line, holding `initial`: the reply of the thread anchored there, else a new comment. */
   comment(line: number, initial: string): boolean;
   /** The thread anchored on a buffer line, as a Fix item. */
@@ -52,13 +50,8 @@ type Card =
   | { kind: "thread"; placement: ThreadPlacement }
   | { kind: "draft"; line: number; key: string };
 
-const outsidePr: CommentBlock = {
-  level: "info",
-  message: "This file is outside the pull request.",
-};
 const inert: PrCommentController = {
   commentable: () => false,
-  newCommentBlocked: () => outsidePr,
   comment: () => false,
   fixItemAt: () => null,
   dispose: () => {},
@@ -254,21 +247,12 @@ export function createPrComments(
     const fixItem = (placement: ThreadPlacement): FixItem | null =>
       threadFixItem(placement, path, (line) => model.getLineContent(line));
 
-    const newCommentBlocked = (line: number): CommentBlock | null => {
-      const current = set();
-      if (current === null || !commentable()) return outsidePr;
+    const currentMap = () => {
       const mapped = anchors();
-      if (
-        mapped === null ||
-        mapped.version !== model.getVersionId() ||
-        mapped.headSha !== current.headSha
-      )
-        return { level: "info", message: "PR comment lines are still loading." };
-      return mapped.map.headLine(line) === null
-        ? {
-            level: "warn",
-            message: `Line ${line} isn't in PR #${current.number}'s pushed code — push it to comment on it.`,
-          }
+      return mapped !== null &&
+        mapped.version === model.getVersionId() &&
+        mapped.headSha === set()?.headSha
+        ? mapped.map
         : null;
     };
 
@@ -285,9 +269,15 @@ export function createPrComments(
         reply(id, true);
         return true;
       }
-      const blocked = newCommentBlocked(line);
-      if (blocked !== null) {
-        notify(blocked.level, blocked.message, "pr-comments");
+      const map = currentMap();
+      if (map === null) {
+        notify("info", "PR comment lines are still loading.", "pr-comments");
+      } else if (map.headLine(line) === null) {
+        notify(
+          "warn",
+          `Line ${line} isn't in PR #${current.number}'s pushed code — push it to comment on it.`,
+          "pr-comments",
+        );
       } else {
         const key = `new:${current.number}:${path}:${line}`;
         prefillComposer(key, initial);
@@ -317,9 +307,14 @@ export function createPrComments(
     });
     // Cards sit beside Monaco, so this is a click in the code: the next step starts from the cursor.
     const onMouseDown = editor.onMouseDown(() => reviewItems.clearThread(session));
+    const disposeGutter = createCommentGutter(
+      editor,
+      (line) => commentable() && currentMap()?.headLine(line) != null,
+      (line) => comment(line, ""),
+    );
+
     return {
       commentable,
-      newCommentBlocked,
       comment,
       fixItemAt: (line) =>
         cards()
@@ -328,6 +323,7 @@ export function createPrComments(
           .find((item) => item !== null) ?? null,
       dispose: () => {
         onMouseDown.dispose();
+        disposeGutter();
         disposeCards();
         draftMark.clear();
         dispose();

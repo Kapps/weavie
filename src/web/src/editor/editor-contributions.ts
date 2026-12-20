@@ -10,7 +10,6 @@ import { clearEditorStatus, setEditorStatus } from "./editor-status-store";
 import { createGitBlame } from "./git-blame";
 import { createInlineReplies } from "./inline-replies/inline-reply-controller";
 import type { TextLocation } from "./nav-history";
-import { createCommentGutter } from "./pr-comments/comment-gutter";
 import { createPrComments } from "./pr-comments/pr-comment-controller";
 import { createReviewHints } from "./review-hints/review-hint-controller";
 import { sharedReviseMarks } from "./revise-marks";
@@ -26,6 +25,7 @@ export function connectTextEditor(options: {
   editor: monaco.editor.IStandaloneCodeEditor;
   model: monaco.editor.ITextModel;
   scrollOwner: CardScrollOwner;
+  inDiff(): boolean;
   capture(): TextLocation | undefined;
   restore(location: TextLocation): void;
 }): { connection: TextEditorConnection; dispose(): void } {
@@ -39,12 +39,11 @@ export function connectTextEditor(options: {
     symbols: createSymbolSource(session, model, lifetime.signal),
     blame: createGitBlame(editor),
     spelling: createSpellCheck(editor),
-    selectionActions: connectSelectionActions(options),
+    selectionActions: connectSelectionActions(options, prComments.commentable),
     prComments,
     reviewHints: createReviewHints(session, editor, model, prComments, settled.version),
   };
   const unregister = editorContexts.register(connection);
-  const disposeGutter = createCommentGutter(connection);
   const offInlineReplies = createInlineReplies(
     session,
     editor,
@@ -85,7 +84,7 @@ export function connectTextEditor(options: {
       event.preventDefault();
       event.stopPropagation();
       editor.focus();
-      editorContexts.openMenu(connection, { x: event.posx, y: event.posy });
+      editorContexts.openMenu(connection, event.posx, event.posy);
     }),
     editor.onDidFocusEditorText(() => {
       editorContexts.activate(connection);
@@ -102,7 +101,6 @@ export function connectTextEditor(options: {
       lifetime.abort();
       unregister();
       offRevise();
-      disposeGutter();
       connection.selectionActions.dispose();
       offInlineReplies();
       offSelection();

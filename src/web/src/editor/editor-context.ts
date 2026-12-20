@@ -25,15 +25,10 @@ export interface TextEditorConnection {
   restore(location: TextLocation): void;
 }
 
-export interface EditorMenuPoint {
-  x: number;
-  y: number;
-  gutterLine?: number;
-}
-
 export type TextEditorMenuHandler = (
   connection: TextEditorConnection,
-  point: EditorMenuPoint,
+  x: number,
+  y: number,
 ) => void;
 
 /** Registrations belong to exact sessions and model bindings, never to the shared widget's next model. */
@@ -70,8 +65,8 @@ export function createEditorContexts() {
     live,
     displayed,
     activate,
-    openMenu(connection: TextEditorConnection, point: EditorMenuPoint): void {
-      if (displayed(connection)) owner(connection.session).openMenu(connection, point);
+    openMenu(connection: TextEditorConnection, x: number, y: number): void {
+      if (displayed(connection)) owner(connection.session).openMenu(connection, x, y);
     },
     own(
       session: ClientSession,

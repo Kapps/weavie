@@ -6,6 +6,7 @@ import {
 import { createSelectionActions } from "../agent/selection-actions";
 import { sessionInfo } from "../chrome/session-store";
 import { currentEditorOptions } from "../editor-options";
+import { notify } from "../notify/notify";
 import { editorContexts, type TextEditorConnection } from "./editor-context";
 import { addInlineReply } from "./inline-replies/inline-replies-store";
 import { monaco } from "./monaco-setup";
@@ -20,8 +21,8 @@ export function editorSelectionSender(
   range: monaco.IRange,
   source: "code" | "item",
 ) {
-  const version = connection.model.getVersionId();
   const { editor, model, session } = connection;
+  const version = model.getVersionId();
   // A whole item can sit on a blank line, which has no code to quote.
   const quoted = selectionQuote(model, range) ?? (source === "item" ? { range, quote: "" } : null);
   return (excerpt: AgentSelection, comment: string): boolean => {
@@ -51,38 +52,80 @@ export function editorSelectionSender(
   };
 }
 
+// View zones (including removed code), widgets and the gutter can report a neighbouring line.
+function codePosition({ target }: monaco.editor.IEditorMouseEvent): monaco.IPosition | null {
+  const { CONTENT_TEXT, CONTENT_EMPTY } = monaco.editor.MouseTargetType;
+  return target.type === CONTENT_TEXT ||
+    (target.type === CONTENT_EMPTY && !target.detail.isAfterLines)
+    ? target.position
+    : null;
+}
+
 /** Positions actions only on completed gestures; typing and scroll frames never measure layout. */
-export function connectSelectionActions(connection: EditorSource) {
+export function connectSelectionActions(
+  connection: EditorSource & { inDiff(): boolean },
+  prFile: () => boolean,
+) {
   const { editor, model, session } = connection;
-  const available = () => sessionInfo(session)?.agentSurface === "structured";
+  const active = () =>
+    editorContexts.get(session)?.editor === editor &&
+    sessionInfo(session)?.agentSurface === "structured";
+  const highlight = editor.createDecorationsCollection();
   const actions = createSelectionActions(
     conversationSelections(session, undefined),
     () => null,
-    () => {},
-  );
-  const unwatch = watchSelectionGestures(editor, actions, (selection, point) => {
-    if (available() && editorContexts.get(session)?.editor === editor)
-      actions.show(
-        selectionExcerpt(model, selection),
-        point,
-        editorSelectionSender(connection, selection, "code"),
-      );
-  });
-  return {
-    available,
-    ask(line: number): boolean {
-      const point = editorSelectionPoint(editor, { lineNumber: line, column: 1 });
-      if (!available() || point === null) return false;
-      const range = new monaco.Range(line, 1, line, model.getLineMaxColumn(line));
-      const excerpt = selectionExcerpt(model, range);
-      editor.focus();
-      return actions.comment(
-        { kind: "question", name: `Ask agent about line ${line}` },
-        () => excerpt,
-        point,
-        editorSelectionSender(connection, range, "code"),
-      );
+    (open) => {
+      if (!open) highlight.clear();
     },
+  );
+  const lineActions = (at: monaco.IPosition, pointerX: number | null): boolean => {
+    const line = at.lineNumber;
+    if (!active() || !prFile()) return false;
+    if (pointerX === null) editor.focus();
+    if (!model.getLineContent(line).trim()) {
+      if (pointerX !== null) return false;
+      notify("info", "Move to a nonblank line to ask the agent.", "ask-about-line");
+      return true;
+    }
+    const point = editorSelectionPoint(editor, at);
+    if (!point) return false;
+    const range = new monaco.Range(line, 1, line, model.getLineMaxColumn(line));
+    const opened = actions.line(
+      line,
+      pointerX === null ? "question" : "toolbar",
+      selectionExcerpt(model, range),
+      { ...point, x: pointerX ?? point.x },
+      editorSelectionSender(connection, range, "code"),
+    );
+    if (opened)
+      highlight.set([{ range, options: { isWholeLine: true, className: "weavie-agent-line" } }]);
+    return opened;
+  };
+  const click = (down: monaco.editor.IEditorMouseEvent, up: monaco.editor.IEditorMouseEvent) => {
+    const at = codePosition(up);
+    return (
+      at !== null &&
+      codePosition(down)?.lineNumber === at.lineNumber &&
+      Math.hypot(down.event.posx - up.event.posx, down.event.posy - up.event.posy) <= 5 &&
+      editor.getSelections()?.length === 1 &&
+      connection.inDiff() &&
+      lineActions(at, up.event.posx)
+    );
+  };
+  const unwatch = watchSelectionGestures(
+    editor,
+    { clear: actions.clear, moved: actions.moved, click },
+    (selection, point) => {
+      if (active())
+        actions.show(
+          selectionExcerpt(model, selection),
+          point,
+          editorSelectionSender(connection, selection, "code"),
+        );
+    },
+  );
+  return {
+    ask: (lineNumber: number) => lineActions({ lineNumber, column: 1 }, null),
     dispose() {
       unwatch();
       actions.dispose();

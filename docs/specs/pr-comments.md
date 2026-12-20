@@ -56,11 +56,15 @@ visible code width instead of the longest line.
 | `weavie.pullRequest.cancelComment` — closes the box; its draft is kept for reopening | `Escape` | `prCommentFocused` |
 | `weavie.pullRequest.toggleComments` — hide/show inline threads and their stepping (flips `editor.reviewComments`) | — | — |
 
-Hovering a live line of a changed PR file shows a “+” in the glyph margin. With a structured agent,
-it offers **Ask agent** and **Comment on PR**. Ask agent includes the live line and its file location
-in the question, including for local edits. Comment on PR is available on lines mapped to the pushed
-head. In a terminal session the “+” opens the PR comment box directly on those lines. Review hints stay out
-of the glyph margin so the gutter action remains visible.
+In a PR diff with a structured agent, a plain click on nonblank code shows the selection toolbar
+at the pointer. The caret stays in the editor and typing edits the file. **Ask agent** and **Attach to
+prompt** use the live line and file location, including local edits. Selecting text limits both actions
+to the selection. Cursor movement, blank lines and deleted rows do not open line actions. Clicking
+a line number in Review Changes opens the file at that line.
+
+Hovering a line that can take a comment shows a "+" in the glyph margin that runs the same action as
+`weavie.pullRequest.comment` for that line (`editor/pr-comments/comment-gutter.ts`). Review hints keep out of the
+glyph margin, so the "+" shows on every such line without widening the gutter.
 
 Threads are stepped through with review hints by Next/Previous Comment or Hint (`$mod+alt+]` / `$mod+alt+[`), across
 files; see [review-points-of-interest](review-points-of-interest/design.md). A thread resolved on the forge (read,

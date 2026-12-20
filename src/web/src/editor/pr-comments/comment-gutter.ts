@@ -1,7 +1,9 @@
+// The "+" shown in the glyph margin of the hovered line when that line can take a PR comment; clicking it opens
+// the line's comment box, as the Comment on Line command does.
+
 import { keyHint } from "../../commands/key-hint";
 import { findCommand } from "../../commands/registry";
 import { CommandIds } from "../../commands/types";
-import { editorContexts, type TextEditorConnection } from "../editor-context";
 import { monaco } from "../monaco-setup";
 
 const CLASS = "weavie-pr-comment-add";
@@ -11,11 +13,15 @@ const ZONES = new Set([
   monaco.editor.MouseTargetType.GUTTER_VIEW_ZONE,
 ]);
 
-export function createCommentGutter(connection: TextEditorConnection): () => void {
-  const { editor, prComments, selectionActions } = connection;
+export function createCommentGutter(
+  editor: monaco.editor.IStandaloneCodeEditor,
+  commentable: (line: number) => boolean,
+  comment: (line: number) => void,
+): () => void {
   const mark = editor.createDecorationsCollection();
   const shown = (): number | undefined => mark.getRange(0)?.startLineNumber;
   const show = (line: number | undefined): void => {
+    // The "+" is offered once the command it runs is in the catalog, and is titled by it.
     const title = findCommand(CommandIds.prComment)?.title;
     const target = title === undefined ? undefined : line;
     if (target === shown()) return;
@@ -27,11 +33,7 @@ export function createCommentGutter(connection: TextEditorConnection): () => voi
               range: new monaco.Range(target, 1, target, 1),
               options: {
                 glyphMarginClassName: CLASS,
-                glyphMarginHoverMessage: {
-                  value: selectionActions.available()
-                    ? "Ask agent or comment on PR"
-                    : `${title}${keyHint(CommandIds.prComment)}`,
-                },
+                glyphMarginHoverMessage: { value: `${title}${keyHint(CommandIds.prComment)}` },
                 stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
               },
             },
@@ -42,12 +44,7 @@ export function createCommentGutter(connection: TextEditorConnection): () => voi
     editor.onMouseMove((event) => {
       const line = event.target.position?.lineNumber;
       show(
-        line !== undefined &&
-          !ZONES.has(event.target.type) &&
-          prComments.commentable() &&
-          (selectionActions.available() || prComments.newCommentBlocked(line) === null)
-          ? line
-          : undefined,
+        line !== undefined && !ZONES.has(event.target.type) && commentable(line) ? line : undefined,
       );
     }),
     editor.onMouseLeave(() => show(undefined)),
@@ -60,17 +57,7 @@ export function createCommentGutter(connection: TextEditorConnection): () => voi
       )
         return;
       event.event.preventDefault();
-      if (selectionActions.available()) {
-        editor.focus();
-        editor.setPosition({ lineNumber: line, column: 1 });
-        editorContexts.openMenu(connection, {
-          x: event.event.posx,
-          y: event.event.posy,
-          gutterLine: line,
-        });
-      } else {
-        prComments.comment(line, "");
-      }
+      comment(line);
     }),
   ];
   return () => {

@@ -277,6 +277,7 @@ export function createReviewEditor(options: {
   }
   const binding = connectTextEditor({
     scrollOwner: "review",
+    inDiff: () => true,
     session: options.session,
     tab: options.tab,
     editor,

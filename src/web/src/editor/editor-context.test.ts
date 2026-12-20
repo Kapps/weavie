@@ -39,11 +39,11 @@ describe("owned editor connections", () => {
     const clicked = binding(owner, "review");
     contexts.register(current.connection);
     contexts.register(clicked.connection);
-    contexts.openMenu(clicked.connection, { x: 40, y: 60 });
-    expect(showMenu).toHaveBeenCalledWith(clicked.connection, { x: 40, y: 60 });
+    contexts.openMenu(clicked.connection, 40, 60);
+    expect(showMenu).toHaveBeenCalledWith(clicked.connection, 40, 60);
     expect(contexts.get(owner)).toBe(current.connection);
     clicked.lifetime.abort();
-    contexts.openMenu(clicked.connection, { x: 40, y: 60 });
+    contexts.openMenu(clicked.connection, 40, 60);
     expect(showMenu).toHaveBeenCalledTimes(1);
   });
 

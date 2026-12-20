@@ -1,6 +1,11 @@
 import type { SelectionActions, SelectionPoint } from "../agent/selection-actions";
 import type { monaco } from "./monaco-setup";
 
+export const plainEditorPress = (event: monaco.editor.IEditorMouseEvent): boolean => {
+  const { leftButton, shiftKey, ctrlKey, metaKey, altKey } = event.event;
+  return leftButton && !shiftKey && !ctrlKey && !metaKey && !altKey;
+};
+
 export function editorSelectionPoint(
   editor: monaco.editor.ICodeEditor,
   at: monaco.IPosition,
@@ -19,7 +24,9 @@ export function editorSelectionPoint(
  */
 export function watchSelectionGestures(
   editor: monaco.editor.ICodeEditor,
-  actions: Pick<SelectionActions, "clear" | "moved">,
+  actions: Pick<SelectionActions, "clear" | "moved"> & {
+    click?: (down: monaco.editor.IEditorMouseEvent, up: monaco.editor.IEditorMouseEvent) => boolean;
+  },
   show: (selection: monaco.Selection, point: SelectionPoint) => void,
 ): () => void {
   let changed = false;
@@ -45,6 +52,7 @@ export function watchSelectionGestures(
     showing = true;
     show(selection, point);
   };
+  let pressed: monaco.editor.IEditorMouseEvent | null = null;
   const disposables = [
     editor.onDidChangeCursorSelection(() => {
       changed = true;
@@ -59,10 +67,26 @@ export function watchSelectionGestures(
     editor.onDidLayoutChange(() => {
       if (showing) actions.moved();
     }),
-    editor.onMouseUp(completed),
+    editor.onMouseUp((event) => {
+      const down = pressed;
+      pressed = null;
+      completed();
+      const selection = editor.getSelection();
+      if (down && selection?.isEmpty() && actions.click?.(down, event)) {
+        shownTop = top(selection.positionLineNumber);
+        showing = true;
+      }
+    }),
     editor.onKeyUp(completed),
     editor.onDidChangeModelContent(clear),
   ];
+  if (actions.click) {
+    disposables.push(
+      editor.onMouseDown((event) => {
+        pressed = plainEditorPress(event) ? event : null;
+      }),
+    );
+  }
   return () => {
     for (const disposable of disposables) disposable.dispose();
   };

@@ -721,7 +721,7 @@ export default function App(): JSX.Element {
   // The Monaco editor + all diff/review orchestration; App feeds it host messages and commands.
   const editor = createEditorController({
     captureFocus: (session) => deferredFocus.capture(session),
-    onEditorContextMenu: (...args) => editorCommands.openMenu(...args),
+    onEditorContextMenu: (connection, x, y) => editorCommands.openMenu(connection, x, y),
     onSaveError: (message) => addToast("error", message),
     onOpenError: (message) => addToast("warn", message),
     onCurrentFileChanged: setCurrentFile,

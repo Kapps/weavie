@@ -116,7 +116,7 @@ function hintComment(
       }
       const beside = popover.getBoundingClientRect();
       actions.comment(
-        { name: COMMENT_HINT, kind: "comment" },
+        COMMENT_HINT,
         () => about({ ...current(), line: liveLine() }),
         { x: beside.right, y: beside.top, source: button, beside },
         sendSelection,

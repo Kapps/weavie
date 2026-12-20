@@ -731,9 +731,11 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
   // Brings up the editor, holding the splash until a deterministic outcome — editor ready or a real failure
   // (chunk load, crash, or an init that never settles within EDITOR_INIT_MS) — so the reveal shows a settled UI.
   const start = (container: HTMLElement): void => {
+    const hasDiffForUri = (uri: string) => inlineDiff?.hasDiffForUri(uri) ?? false;
     const editorReady = import("./editor-host").then(({ createEditorHost }) =>
       createEditorHost(
         container,
+        hasDiffForUri,
         deps.onSaveError,
         deps.onOpenError,
         ({ path, selection, source }) =>
@@ -829,9 +831,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
         ];
         syncContent();
         // Suspended over a model with a live inline diff so a collapsed comment never hides a changed line.
-        commentProse = prose.createCommentProse(created.editor, {
-          isBlocked: (uri) => inlineDiff?.hasDiffForUri(uri) ?? false,
-        });
+        commentProse = prose.createCommentProse(created.editor, { isBlocked: hasDiffForUri });
         reviseMarks = marks.sharedReviseMarks;
         resolveEditorHost(created);
         container.setAttribute("data-ready", "true");

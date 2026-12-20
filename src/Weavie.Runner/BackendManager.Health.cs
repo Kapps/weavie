@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using Weavie.Core.Diagnostics;
 using Weavie.Core.Processes;
@@ -104,8 +105,10 @@ public sealed partial class BackendManager {
 			return new WorkerHealth(
 				WorkerHealthState.Unhealthy,
 				$"health endpoint did not answer within {HealthRequestDeadline.TotalSeconds:F0} seconds");
-		} catch (HttpRequestException ex) {
+		} catch (HttpRequestException ex) when (ex.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused }) {
 			return new WorkerHealth(WorkerHealthState.Unreachable, ex.Message);
+		} catch (HttpRequestException ex) {
+			return new WorkerHealth(WorkerHealthState.Unhealthy, ex.Message);
 		}
 	}
 

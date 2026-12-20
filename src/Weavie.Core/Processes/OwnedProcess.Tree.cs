@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Weavie.Core.Terminal;
@@ -13,11 +14,13 @@ public sealed partial class OwnedProcess {
 		var children = OperatingSystem.IsMacOS() ? MacChildren : LinuxChildren();
 		var tree = new List<int> { Id };
 		for (int i = 0; i < tree.Count; i++) tree.AddRange(children(tree[i]));
+		// The runtime reaps a managed child on its own, after which its id can name another process.
+		if (_managed is { HasExited: true }) tree.Remove(Id);
+		int failure = 0;
 		foreach (int pid in tree) {
-			if (NativeMethods.kill(pid, NativeMethods.SIGKILL) != 0 && Marshal.GetLastPInvokeError() is int error and not Esrch) {
-				Console.WriteLine($"[process] could not kill {pid} in the tree of {Id}: errno {error}");
-			}
+			if (NativeMethods.kill(pid, NativeMethods.SIGKILL) != 0 && Marshal.GetLastPInvokeError() is int error and not Esrch) failure = error;
 		}
+		if (failure != 0) throw new Win32Exception(failure, $"Could not kill every process in the tree of {Id}.");
 	}
 
 	private static Func<int, IEnumerable<int>> LinuxChildren() {

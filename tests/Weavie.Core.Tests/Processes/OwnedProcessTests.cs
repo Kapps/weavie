@@ -167,7 +167,7 @@ public sealed class OwnedProcessTests {
 			RedirectStandardError = true,
 		};
 		info.ArgumentList.Add("-c");
-		info.ArgumentList.Add("python3 -c 'import os, time; os.setpgid(0, 0); time.sleep(300)' </dev/null >/dev/null 2>&1 & echo $!; wait");
+		info.ArgumentList.Add("python3 -c 'import os, time; os.setpgid(0, 0); print(os.getpid(), flush=True); time.sleep(300)' </dev/null 2>&1 & wait");
 		using var child = OwnedProcess.Start(info);
 		int descendant = int.Parse(await child.StandardOutput.ReadLineAsync() ?? "");
 

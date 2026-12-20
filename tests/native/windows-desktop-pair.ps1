@@ -5,6 +5,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem, UIAutomationClient, UIAutomationTypes
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class DesktopPairInput {
+    [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32")] public static extern void mouse_event(uint flags, int x, int y, int data, UIntPtr extra);
+}
+'@
 $BaselineZip = (Resolve-Path -LiteralPath $BaselineZip).Path
 $TargetZip = (Resolve-Path -LiteralPath $TargetZip).Path
 $work = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) "Weavie pair $([guid]::NewGuid())")).FullName
@@ -26,25 +35,46 @@ function Find-Window($executable) {
         Select-Object -First 1
 }
 
-function Find-Control($app, $name) {
+function Find-Control($app, $name, [bool] $buttonOnly) {
     $app.Refresh()
     if ($app.HasExited -or !$app.MainWindowHandle) { return }
     $window = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
     $match = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::NameProperty, $name)
+    if ($buttonOnly) {
+        $button = [System.Windows.Automation.PropertyCondition]::new(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::Button)
+        $match = [System.Windows.Automation.AndCondition]::new(
+            [System.Windows.Automation.Condition[]]@($match, $button))
+    }
     $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $match)
 }
 
 function Wait-Control($app, $name) {
-    Wait-For "'$name' in PID $($app.Id)" { Find-Control $app $name }
+    Wait-For "'$name' in PID $($app.Id)" { Find-Control $app $name $false }
 }
 
 function Invoke-Control($app, $name) {
     $button = Wait-For "enabled '$name' in PID $($app.Id)" {
-        $element = Find-Control $app $name
-        if ($element -and $element.Current.IsEnabled) { $element }
+        $element = Find-Control $app $name $true
+        if ($element -and $element.Current.IsEnabled -and !$element.Current.IsOffscreen) { $element }
     }
-    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    if ([DesktopPairInput]::GetForegroundWindow() -ne $app.MainWindowHandle) {
+        $shell = New-Object -ComObject WScript.Shell
+        $null = $shell.AppActivate($app.Id)
+    }
+    if ([DesktopPairInput]::GetForegroundWindow() -ne $app.MainWindowHandle) {
+        throw "Weavie PID $($app.Id) is not the foreground window"
+    }
+    $rectangle = $button.Current.BoundingRectangle
+    if ($rectangle.IsEmpty -or -not [DesktopPairInput]::SetCursorPos(
+        ($rectangle.Left + $rectangle.Right) / 2, ($rectangle.Top + $rectangle.Bottom) / 2)) {
+        throw "Cannot point at '$name' in PID $($app.Id)"
+    }
+    Write-Host "Click '$name' in PID $($app.Id)"
+    [DesktopPairInput]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    [DesktopPairInput]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
 }
 
 function Owner-Sid($app) {

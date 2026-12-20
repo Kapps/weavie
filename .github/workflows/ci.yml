@@ -240,6 +240,12 @@ jobs:
         run: ./tests/native/build-windows-desktop-pair.ps1 -OutputDirectory "$PWD/temp/windows-desktop-pair"
 
       - uses: actions/upload-artifact@v4
+        if: failure() && inputs.windows_desktop_pair
+        with:
+          name: windows-update-fixtures
+          path: temp/windows-desktop-pair/*/*.zip
+
+      - uses: actions/upload-artifact@v4
         if: always() && !inputs.windows_desktop_pair
         with:
           name: desktop-bridge-${{ matrix.platform.name }}

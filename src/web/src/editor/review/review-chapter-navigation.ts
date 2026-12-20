@@ -1,4 +1,5 @@
 import { type Accessor, createMemo } from "solid-js";
+import { chapterSettled } from "./ReviewChapterHeading";
 import type { ChapterGroup } from "./review-chapters";
 import type { ReviewFileView } from "./review-store";
 
@@ -8,8 +9,11 @@ export interface ChapterNavigation {
   /** Brings a chapter's heading to the top; false when the review has no such chapter. */
   reveal(id: number): boolean;
   revealNumber(number: number): boolean;
-  step(delta: 1 | -1): boolean;
-  /** Keeps chapter `id`, or the one being read, then moves to the next. */
+  /** Whether another chapter follows chapter `id`. */
+  follows(id: number): boolean;
+  /** Moves from chapter `id`, or the one being read, to the next or previous chapter's heading. */
+  step(delta: 1 | -1, id: number | undefined): boolean;
+  /** Keeps chapter `id`, or the one being read, then moves to the next; a settled chapter just moves. */
   keep(id: number | undefined): boolean;
 }
 
@@ -39,24 +43,32 @@ export function createChapterNavigation(deps: {
     deps.revealTop(index);
     return true;
   };
+  const indexOf = (id: number | undefined): number =>
+    id === undefined
+      ? deps.chapters().indexOf(current()!)
+      : deps.chapters().findIndex((candidate) => candidate.id === id);
+  const beside = (id: number | undefined, delta: 1 | -1) => {
+    const at = indexOf(id);
+    return at < 0 ? undefined : deps.chapters()[at + delta];
+  };
   return {
     current,
     reveal,
     revealNumber: (number) =>
       reveal(deps.chapters().find((candidate) => candidate.number === number)?.id ?? -1),
-    step: (delta) => {
-      const at = deps.chapters().indexOf(current()!);
-      const to = deps.chapters()[at + delta];
-      return at >= 0 && to !== undefined && reveal(to.id);
+    follows: (id) => beside(id, 1) !== undefined,
+    step: (delta, id) => {
+      const to = beside(id, delta);
+      return to !== undefined && reveal(to.id);
     },
     keep: (id) => {
-      const chapter =
-        id === undefined ? current() : deps.chapters().find((candidate) => candidate.id === id);
+      const chapter = deps.chapters()[indexOf(id)];
       if (chapter === undefined) return false;
-      const next = deps.chapters()[deps.chapters().indexOf(chapter) + 1];
+      const next = beside(chapter.id, 1);
       const kept = deps.keep(chapter.id);
-      if (kept && next !== undefined) reveal(next.id);
-      return kept;
+      const onward = next !== undefined && (kept || chapterSettled(chapter));
+      if (onward) reveal(next.id);
+      return kept || onward;
     },
   };
 }

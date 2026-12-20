@@ -12,7 +12,7 @@ import {
   Show,
   Suspense,
 } from "solid-js";
-import { AgentPane } from "./agent/AgentPane";
+import { AgentPane, focusAgentComposer } from "./agent/AgentPane";
 import { toggleAgentToolOutput } from "./agent/AgentToolOutput";
 import { agentBackground, runningLocalBackground } from "./agent/agent-background-store";
 import { cardFocusContext, namedCard, type OwnedCard, setCardCollapsed } from "./agent/agent-cards";
@@ -815,7 +815,7 @@ export default function App(): JSX.Element {
       activeAgentSurface() === "structured" &&
       !authenticationTerminalActive()
     ) {
-      document.querySelector<HTMLTextAreaElement>(".agent-surface textarea")?.focus();
+      focusAgentComposer(document.querySelector(".agent-surface"));
       return;
     }
     // Resolve the focusable xterm by the selected session id, so focus lands correctly regardless of

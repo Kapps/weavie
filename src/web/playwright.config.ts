@@ -58,6 +58,7 @@ export default defineConfig({
         "agent-finding-scroll.spec.ts",
         "agent-markdown-links.spec.ts",
         "agent-roles.spec.ts",
+        "agent-scroll-hidden.spec.ts",
         "agent-pane-render-budget.spec.ts",
         "agent-scroll-smoothness.spec.ts",
         "agent-scroll-streaming.spec.ts",

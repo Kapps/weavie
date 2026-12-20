@@ -22,7 +22,8 @@ The repository owner opens **Actions → release → Run workflow** on `main`:
 
 For stable `0.2.1`, patch selects `0.2.2`, minor selects `0.3.0`, and major selects `1.0.0`.
 Before the first stable release, the same arithmetic applies to the baseline: minor selects `0.2.0`.
-Starting the workflow authorizes publication once all packages and macOS signing succeed.
+Starting the workflow authorizes publication once all packages are complete, the final Mac ZIP
+passes signing and notarization checks, and the desktop manifest and its proof are verified.
 Release checks remain advisory.
 
 ```bash
@@ -94,22 +95,6 @@ the published layout and includes `desktop-files.json`. Its `files` and `directo
 owned paths relative to the folder using `/`. The file list includes the inventory itself.
 Linux tarballs preserve executable modes.
 
-### Recovering a desktop installation
-
-If Weavie shows that an update is blocked by permissions, use **Manual Download** to open
-the [official releases page](https://github.com/Kapps/weavie/releases). Move the entire
-installation to a writable folder or ask an administrator to replace it there using the
-system file manager. On macOS, move the whole `Weavie.app` in Finder before opening it.
-
-To recover from an interrupted install, close any Weavie instances using it. Move any failed copy
-aside. Move the retained backup named in the update error back to the original installation
-path, or unpack a fresh official download there. Keep each package together in its own folder.
-The installation files are separate from your settings and workspaces.
-
-If Weavie cannot open, look for `install-outcome.json` in the hidden `.weavie-update-*` folder
-beside the installation. Match its install name and previous build before moving a backup.
-The retained copy can be inside that folder or in a sibling `.weavie-backup-*` folder or app bundle.
-
 ### Desktop manifest and verification
 
 The trusted release job generates `desktop-manifest.json` after downloading the final archives.
@@ -160,8 +145,9 @@ the same public version. GitHub concurrency retains the active run and one pendi
 another queued request can replace that pending run. The latest channel has its own concurrency group.
 
 Failed release checks can still create a versioned release and move stable. Failure during preparation,
-packaging, signing, notarization or ZIP verification blocks publication on every platform and leaves
-the previous release available. Cancelling the workflow before publication also blocks it.
+packaging, signing, notarization, ZIP verification, manifest generation or provenance verification
+blocks publication on every platform and leaves the previous release available. Cancelling the
+workflow before publication also blocks it.
 A failed stable upload cleans its draft and
 unpublished version tag, leaving stable intact. A release that was published before stable promotion
 failed remains permanent: that public version is consumed. **Re-run failed jobs** to finish its
@@ -172,6 +158,70 @@ Stable since planning blocks promotion unless that same version is already the p
 Re-running all jobs is rejected because it would recalculate the version under an existing build
 number. Start a new workflow when you intend to rebuild. API/cleanup failures remain visible as
 failed workflow steps; they never authorize moving a channel to an incomplete release.
+
+## Desktop updates
+
+For the first updater-enabled release, download and open a fresh copy following the
+[desktop download instructions](../../README.md#client). Keep the old copy until the new one opens.
+In a workspace, click the build number in the title bar to open **Desktop updates**. The control is
+also available on Welcome. To check from the command palette, run **Check for Desktop Updates**.
+
+### Choosing a channel and install mode
+
+Ask your agent to set the device setting `updates.channel` to `Stable` or `Latest`. The change
+applies to this desktop immediately. Clear the setting to follow the channel of the installed package.
+
+| Channel | Where updates come from |
+| --- | --- |
+| Stable | Weavie picks the newest eligible archived release. If you have loaded remote sessions, including idle ones, the newest worker build among them caps the selection. Set `updates.ignoreServerVersions` to `true` to lift that cap. |
+| Latest | Weavie follows the rolling `main-latest` prerelease and ignores remote worker builds. |
+
+Switching from Latest to Stable can leave you waiting for a newer eligible Stable build. The
+installed build stays in place until the selected channel offers a higher build.
+
+Choose the device setting `updates.mode` to control downloads and installation on either channel.
+Ask and Always check on launch and hourly, then download eligible updates in the background.
+
+| Mode | What to do |
+| --- | --- |
+| Ask (default) | Choose **Restart to Update**, **Install on Next Quit** to apply the newest eligible update ready at the next normal quit, or **Always install on quit** to change the setting. Closing the panel postpones the decision. |
+| Always | Weavie installs a ready update when you quit normally. Use **Restart to Update** to apply it sooner. |
+| Off | Open **Desktop updates** and choose **Check for Updates**. When an update is available, choose **Download**, then **Install and Restart**. The setting stays Off. |
+
+Installing on a normal quit leaves the app closed. Restarting from the update panel reopens Weavie.
+
+### Updating from a protected location
+
+If Weavie reports a permission problem, the update panel names the location. After permissions are
+resolved, use **Retry Install**. You can also quit Weavie and move the whole `Weavie` folder or
+`Weavie.app` to a writable location. On macOS, use Finder to move the app out of a mounted or
+temporary location before opening it. Open the relocated copy and point any shortcuts at it.
+
+If the copy must stay in a protected location, ask an administrator to replace the whole folder or
+app using an official archive, then reopen it under your usual account. **Manual Download** opens
+the [official releases page](https://github.com/Kapps/weavie/releases).
+
+### Recovering a desktop installation
+
+Weavie keeps the previous copy until the new build opens a usable workspace or Welcome. If the
+new build cannot start, close every Weavie instance using that installation before moving files.
+
+1. If the update error names the backup, use that path. Otherwise, show hidden files and look for
+   `install-outcome.json` in a `.weavie-update-<id>` folder beside the installation. Match
+   `installName` to the original folder or app name and `plan.stagingId` to `<id>` with the hyphens removed.
+
+   | `backup` in the record | Backup location |
+   | --- | --- |
+   | `StagedTree` | `Weavie` or `Weavie.app` directly inside `.weavie-update-<id>` |
+   | `Sibling` | `.weavie-backup-<id>` beside the original install, with `.app` appended on macOS |
+   | `None` | The record identifies no backup. |
+
+2. Check the backup's `desktop-release.json` against `plan.running` in the record, including the old
+   build number. On macOS the stamp is under `Contents/Resources` in the backup app. If you cannot
+   identify the previous copy, use a fresh [official download](https://github.com/Kapps/weavie/releases).
+3. Move any failed copy aside. Move the complete backup back to the original install path,
+   or unpack the fresh download there. Ask an administrator for help if that path is protected.
+   Open Weavie from its original shortcut. Leave your settings, workspaces, and neighboring files in place.
 
 ## Runner channels
 

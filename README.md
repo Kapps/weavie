@@ -46,10 +46,23 @@ I'm sure more will come up. If you hit a bug, a slow spot, or a missing feature,
 
 ### Client
 
-1. Download the [latest stable release](https://github.com/Kapps/weavie/releases/latest) for your OS.
-2. On Linux, install GTK 3 and WebKitGTK 4.1 (2.42 or newer).
-3. On Windows or Linux, extract the archive and keep the `Weavie` folder together. Run `Weavie.exe` on Windows or `Weavie` on Linux from that folder. On macOS, open `Weavie.app`.
-4. Open your repo. If tests or new worktrees don't work right away, ask your agent to configure them for your repo.
+Download the archive for your desktop from the [latest Stable release](https://github.com/Kapps/weavie/releases/latest).
+
+| Desktop | Download | Open |
+| --- | --- | --- |
+| Windows x64 | `weavie-win-x64.zip` | `Weavie.exe` inside the extracted `Weavie` folder |
+| Linux x64 | `weavie-linux-x64.tar.gz` | `Weavie` inside the extracted `Weavie` folder. Install GTK 4 and WebKitGTK 6.0 first. |
+| macOS on Apple silicon | `weavie-osx-arm64.zip` | The extracted `Weavie.app` |
+
+Keep the entire extracted folder or app together in a location your account can write to. To move
+from an older build to the first release with desktop updates, quit the old app and extract the new
+package into a separate location. Point any shortcuts at the new copy. Your settings and workspaces
+are stored separately from the app. A release with desktop updates lists `desktop-manifest.json`
+and `desktop-manifest.sigstore.json` with its downloads.
+
+Open your repo. If tests or new worktrees don't work right away, ask your agent to configure them
+for your repo. To change channels, turn off automatic downloads, or recover an install, see
+[Desktop updates](docs/specs/releases.md#desktop-updates).
 
 Then:
 

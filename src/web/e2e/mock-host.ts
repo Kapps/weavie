@@ -438,6 +438,10 @@ export class MockHost {
     this.send(this.response(request, payload));
   }
 
+  respondError(request: MessageEnvelope, error: string): void {
+    this.send({ ...this.response(request, null), error });
+  }
+
   private response(request: MessageEnvelope, payload: unknown): MessageEnvelope {
     return {
       scope: request.scope,

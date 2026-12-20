@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { allowAutomaticInference } from "../harness/actions";
+import { expectCenteredInPaneHead } from "../harness/alignment";
 import { expect, test, touchSession } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import {
@@ -549,6 +550,10 @@ test("a findings card steps, opens rows and plays by taps", async ({ page }) => 
   const card = page.locator(".agent-surface .agent-finding");
   const title = card.locator(".agent-finding-title");
   await expect(title).toHaveText("Finding one");
+
+  const head = page.locator(".agent-surface .pane-head");
+  await expectCenteredInPaneHead(head.getByRole("button", { name: /Findings/ }));
+  await expectCenteredInPaneHead(head.locator(".agent-status-line-compact"));
 
   await card.getByRole("button", { name: "Next Finding", exact: true }).tap();
   await expect(title).toHaveText("Finding two");

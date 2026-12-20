@@ -14,7 +14,7 @@ const revision = (ms: number, change?: string) =>
     id: "ready",
     title: `Ready in ${ms} ms`,
     detail: change ?? Array.from({ length: 32 }, (_, i) => `Trace sample ${i + 1}.`).join("\n\n"),
-    points: [{ head: "Timer stop", text: `The trace ended after ${ms} ms.` }],
+    points: [{ head: "Timer stop", text: `The trace ended after **${ms} ms**.` }],
     table: { columns: [{ name: "Trace", type: "text" }], rows: [[`capture-${ms}`]] },
     ...(change ? { change } : {}),
   });
@@ -38,7 +38,7 @@ test("Quick peek and Finding activity keep their reading place through correctio
   const peek = page.getByRole("dialog", { name: "Quick peek" });
   const peekPoint = peek.getByRole("button", { name: /Timer stop/ });
   await expect(peekPoint).toHaveAttribute("aria-expanded", "false");
-  await expect(peekPoint.getByText("The trace ended after 12 ms.")).toBeVisible();
+  await expect(peek.locator(".agent-finding-point-preview strong")).toHaveText("12 ms");
   await expect(peek.getByRole("region", { name: "Finding evidence" })).toBeFocused();
   await page.keyboard.press("PageDown");
   await expect
@@ -61,7 +61,7 @@ test("Quick peek and Finding activity keep their reading place through correctio
   const activityPoint = activity.getByRole("button", { name: /Timer stop/ });
   await expect(activityPoint).toHaveAttribute("aria-expanded", "true");
   await activityPoint.click();
-  await expect(activityPoint.getByText("The trace ended after 12 ms.")).toBeVisible();
+  await expect(activity.locator(".agent-finding-point-preview strong")).toHaveText("12 ms");
   await cite.click();
   await expect(peekPoint).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Escape");
@@ -428,7 +428,8 @@ test("a narrow Quick peek keeps both ends of the conversation readable and ignor
   const peek = page.getByRole("dialog", { name: "Quick peek" });
   await citation.click();
   await expect(peek).toBeVisible();
-  await expect(peek.getByRole("button", { name: /Timer stop/ })).toHaveText("Timer stop");
+  await expect(peek.getByRole("button", { name: "Timer stop" })).toBeVisible();
+  await expect(peek.locator(".agent-finding-point-preview")).toHaveCount(0);
   for (const edge of ["start", "end"] as const) {
     await citation.evaluate((el, block) => el.scrollIntoView({ block }), edge);
     const gap = () =>

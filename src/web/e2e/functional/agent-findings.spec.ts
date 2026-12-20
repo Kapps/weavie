@@ -56,10 +56,10 @@ test("a turn's findings are one card that shows one at a time, and a later corre
     surface.locator(".agent-entry:not(.agent-tone-user)").getByText("pinFinding"),
   ).toHaveCount(0);
 
-  // Points are rows: a head over a preview, opening in place; agent text is only ever text.
+  // A point opens in place and raw HTML stays literal in both states.
   await expect(rows).toHaveCount(2);
   await expect(rows.first().locator(".agent-finding-point-name")).toHaveText("Where it starts");
-  await expect(rows.first().locator(".agent-finding-point-preview")).toHaveText(marked);
+  await expect(card.locator(".agent-finding-point-preview").first()).toHaveText(marked);
   await expect(rows.first().locator(".agent-finding-mark-fix")).toHaveText("fix");
   await rows.first().click();
   await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
@@ -160,7 +160,7 @@ test.describe("with folded progress", () => {
   });
 });
 
-test("finding controls share the label row and stay in place when the title wraps", async ({
+test("the pane header fits its controls and the bordered finding keeps its controls above the title", async ({
   page,
 }) => {
   const surface = await createAcpSession(page, "finding-navigation-layout");
@@ -198,6 +198,16 @@ test("finding controls share the label row and stay in place when the title wrap
 
   await expect(surface.getByRole("button", { name: "Run", exact: true })).toBeVisible();
   await expect(title).toHaveText(short.title);
+  const accent = await card.evaluate((element) => getComputedStyle(element).borderLeftColor);
+  await expect(card).toHaveCSS("border-top", `1px solid ${accent}`);
+  const paneHead = surface.locator(".pane-head");
+  await expect(paneHead.getByRole("button", { name: /Findings/ })).toBeVisible();
+  const headBox = (await paneHead.boundingBox())!;
+  for (const control of await paneHead.locator("button:visible, .pane-shortcut:visible").all()) {
+    const bounds = (await control.boundingBox())!;
+    expect(bounds.y).toBeGreaterThan(headBox.y);
+    expect(bounds.y + bounds.height).toBeLessThan(headBox.y + headBox.height - 1);
+  }
   await expect(toolbar).toHaveCount(7); // Label row, two dots, and four action icons
   const before = await positions();
   const [label, ...controls] = before;
@@ -798,18 +808,34 @@ test("Play shows a card one word at a time over its head while nothing in the pa
   await expect(resultBand).toHaveCount(0);
 });
 
-test("Play reads a finding's detail after its title, without its code", async ({ page }) => {
+test("Play reads formatted point text and the finding’s detail in order", async ({ page }) => {
   const surface = await createAcpSession(page, "play-detail");
   const card = surface.locator(".agent-finding");
-  const finding = { id: "detail", title: "Short title.", detail: "- Evidence `coded` follows." };
+  const finding = {
+    id: "detail",
+    title: "Short title.",
+    points: [
+      { head: "Reference", text: "See **details** in [the guide](https://example.com/guide)." },
+    ],
+    detail: "- Evidence `coded` follows.",
+  };
   await submitAcpDraft(surface, `block:claude:pinFinding:${JSON.stringify(finding)}`);
   await expect(card.locator(".agent-markdown li")).toBeVisible();
-  const hearing = heardWords(page, ".agent-finding .agent-play-band", 3000);
+  const hearing = heardWords(page, ".agent-finding .agent-play-band", 4500);
   await card.getByRole("button", { name: "Play Finding", exact: true }).click();
   const heard = await hearing;
-  expect(heard.indexOf("Short")).toBeGreaterThanOrEqual(0);
-  expect(heard.indexOf("Evidence")).toBeGreaterThan(heard.indexOf("Short"));
-  expect(heard).not.toContain("coded");
+  expect(heard).toEqual([
+    "Short",
+    "title.",
+    "Reference.",
+    "See",
+    "details",
+    "in",
+    "the",
+    "guide.",
+    "Evidence",
+    "follows.",
+  ]);
 });
 
 test("playing a finding without plain sentences offers the plain-language setting, and Turn on sets it", async ({
@@ -833,6 +859,92 @@ test("playing a finding without plain sentences offers the plain-language settin
   await expect(
     page.locator(".toast", { hasText: "Agents give findings in plain language" }),
   ).toBeVisible();
+});
+
+test("finding point links open from the preview and expanded text without toggling the row", async ({
+  page,
+  context,
+}) => {
+  const url = "https://example.com/guide";
+  await context.route(url, (route) => route.fulfill({ body: "Guide", contentType: "text/plain" }));
+  const surface = await createAcpSession(page, "finding-point-links");
+  const points = [
+    {
+      head: "Reference",
+      text: `See **details** in [the guide](${url}).`,
+      points: [{ head: "Nested", text: "Read the `appendix`." }],
+    },
+  ];
+  await submitAcpDraft(
+    surface,
+    `block:claude:pinFinding:${JSON.stringify({ id: "reference", title: "Guide", points })}`,
+  );
+  const point = surface.locator(".agent-finding-point");
+  const toggle = point.getByRole("button", { name: "Reference" });
+  const link = point.getByRole("link", { name: "the guide" });
+  const preview = point.locator(".agent-finding-point-preview");
+  await expect(preview.locator("strong")).toHaveText("details");
+  await expect(preview).toHaveText("See details in the guide.");
+
+  const follow = async (activate: () => Promise<void>) => {
+    const [guide] = await Promise.all([context.waitForEvent("page"), activate()]);
+    await expect(guide).toHaveURL(url);
+    await guide.close();
+  };
+  await toggle.focus();
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  await follow(() => link.click());
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+  // The toggle covers the ordinary preview text and leaves the link its own target.
+  const words = (await preview.locator("strong").boundingBox())!;
+  await page.mouse.click(words.x + words.width / 2, words.y + words.height / 2);
+  await expect(point.locator(".agent-finding-point-text strong")).toHaveText("details");
+  await expect(point.locator(".agent-finding-subpoint code")).toHaveText("appendix");
+  await follow(() => link.press("Enter"));
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+});
+
+test("a clipped point keeps its first line and only visible links take keyboard focus", async ({
+  page,
+}) => {
+  const surface = await createAcpSession(page, "clipped-point");
+  const points = [
+    {
+      head: "References",
+      text: `[First](https://example.com/a) ${"words ".repeat(180)} [Last](https://example.com/b)`,
+    },
+    { head: "Next point", text: "No links." },
+  ];
+  await submitAcpDraft(
+    surface,
+    `block:claude:pinFinding:${JSON.stringify({ id: "clipped", title: "Links", points })}`,
+  );
+  const row = surface.locator(".agent-finding-point-row").first();
+  const toggle = row.getByRole("button");
+  const preview = row.locator(".agent-finding-point-preview");
+  const first = preview.getByRole("link", { name: "First" });
+  await expect(preview).toHaveCSS("-webkit-line-clamp", "1");
+  await page.mouse.move(0, 0);
+  const background = () => row.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const idle = await background();
+  await toggle.click();
+  await page.mouse.move(0, 0);
+  await expect(toggle).toBeFocused();
+  await expect.poll(background).toBe(idle);
+  await toggle.press("Enter");
+  await expect(first).toHaveJSProperty("tabIndex", 0);
+  await page.keyboard.press("Tab");
+  await expect(first).toBeFocused();
+  await expect.poll(background).not.toBe(idle);
+  await page.keyboard.press("Tab");
+  await expect(surface.getByRole("button", { name: "Next point" })).toBeFocused();
+  await expect(preview).toHaveJSProperty("scrollTop", 0);
+  await toggle.press("Enter");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(surface.getByRole("link", { name: "Last" })).toBeFocused();
 });
 
 test("in a narrow pane a collapsed point's head and preview each keep one line", async ({

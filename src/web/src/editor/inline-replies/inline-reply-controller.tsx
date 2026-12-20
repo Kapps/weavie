@@ -4,7 +4,7 @@
 import type * as monaco from "monaco-editor";
 import { type Accessor, createEffect, createMemo, createRoot, onCleanup } from "solid-js";
 import type { ClientSession } from "../../bridge";
-import { createZoneCards, type ZoneCard } from "../zone-cards";
+import { type CardScrollOwner, createZoneCards, type ZoneCard } from "../zone-cards";
 import { InlineReplyCard } from "./InlineReplyCard";
 import {
   type InlineReply,
@@ -20,6 +20,7 @@ export function createInlineReplies(
   editor: monaco.editor.ICodeEditor,
   model: monaco.editor.ITextModel,
   version: Accessor<number>,
+  scrollOwner: CardScrollOwner,
 ): () => void {
   return createRoot((dispose) => {
     const replies = createMemo(() =>
@@ -45,7 +46,7 @@ export function createInlineReplies(
           (card) => (
             <InlineReplyCard reply={card().reply} moved={card().place.moved} session={session} />
           ),
-          { inset: 0, showInHiddenAreas: false, scrollOwner: "editor" },
+          { inset: 0, showInHiddenAreas: false, scrollOwner },
         ),
       );
     });

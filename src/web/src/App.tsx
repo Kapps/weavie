@@ -1925,7 +1925,7 @@ export default function App(): JSX.Element {
       ...reviewCommandBindings(editor).map(([id, capture]) => registerCapturedCommand(id, capture)),
       editorCommands.register(),
       registerPrCommentCommands(),
-      registerReviewHintCommands(),
+      registerReviewHintCommands(() => focusPane(AGENT_PANE_KIND)),
       registerReviewItemCommands(editor.revealFile),
       ...tabCommandBindings(editor).map(([id, capture]) => registerCapturedCommand(id, capture)),
       registerCommand(CommandIds.newFile, (_args, { session }) => {
@@ -2262,6 +2262,7 @@ export default function App(): JSX.Element {
           classList={{
             offline: activeBackendOffline(),
             fullscreen: desktopFullscreen(),
+            "window-centered": desktopFullscreen() && fullscreenColumn.centerOnWindow(),
           }}
           style={fullscreenColumn.style()}
           on:touchstart={mobileBackSwipe.touchstart}

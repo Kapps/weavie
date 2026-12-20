@@ -3,6 +3,7 @@ import type { ControlMenuOption } from "../chrome/ControlMenu";
 
 const ROLE = "role:";
 const MODEL = "model:";
+const SETUP = "setup";
 
 // What a start runs: the one picked, else the default role, else the model a fresh conversation opens on.
 const effective = (listed: SessionRoles, picked: AgentStart): AgentStart =>
@@ -15,6 +16,7 @@ const effective = (listed: SessionRoles, picked: AgentStart): AgentStart =>
 
 /** How a start reads, as the session's status line will: a role's model and name, or a model alone. */
 export function sessionStartLabel(listed: SessionRoles, picked: AgentStart): string {
+  if (picked === null && listed.setup !== null) return listed.setup;
   const start = effective(listed, picked);
   if (start === null) return "Agent's default";
   if ("model" in start) {
@@ -26,6 +28,18 @@ export function sessionStartLabel(listed: SessionRoles, picked: AgentStart): str
 
 /** The provider's roles, the default starred and one that can't be taken greyed with its reason, then its models. */
 export const sessionStartOptions = (listed: SessionRoles): ControlMenuOption[] => [
+  ...(listed.setup === null
+    ? []
+    : [
+        {
+          id: SETUP,
+          label: "Default",
+          detail: listed.setup,
+          starred: true,
+          group: null,
+          description: null,
+        },
+      ]),
   ...listed.roles.map((role) => ({
     id: ROLE + role.name,
     label: role.name,
@@ -45,10 +59,15 @@ export const sessionStartOptions = (listed: SessionRoles): ControlMenuOption[] =
 
 /** The start a menu row picks. */
 export const sessionStartOf = (id: string): AgentStart =>
-  id.startsWith(MODEL) ? { model: id.slice(MODEL.length) } : { role: id.slice(ROLE.length) };
+  id === SETUP
+    ? null
+    : id.startsWith(MODEL)
+      ? { model: id.slice(MODEL.length) }
+      : { role: id.slice(ROLE.length) };
 
 /** The menu row of what a start runs; none when the agent never said. */
 export function sessionStartId(listed: SessionRoles, picked: AgentStart): string {
+  if (picked === null && listed.setup !== null) return SETUP;
   const start = effective(listed, picked);
   return start === null ? "" : "model" in start ? MODEL + start.model : ROLE + start.role;
 }

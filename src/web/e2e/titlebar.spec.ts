@@ -123,6 +123,54 @@ for (const [name, chrome] of Object.entries(CHROME)) {
   });
 }
 
+test("zoom narrows the reading column around the window center without moving search", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 2000, height: 900 });
+  const host = await openApp(page, CHROME.mac);
+  try {
+    const search = page.locator(".tb-omnibar");
+    const column = page.locator(".layout-root");
+    const panel = page.locator(".session-panel");
+    const center = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return box.left + box.width / 2;
+    };
+    await page.locator(".session-rail").hover();
+    await page.getByRole("button", { name: /Pin session panel/ }).click();
+    await expect(panel).toBeVisible();
+    await page.locator(".pane-fullscreen").first().click();
+    await expect(page.locator(".pane-area")).toHaveClass(/fullscreen/);
+    const saved = await column.evaluate((el) => el.getBoundingClientRect().width);
+    const panelWidth = await panel.evaluate((el) => el.getBoundingClientRect().width);
+
+    // Page zoom reduces the CSS viewport. Search stays at its normal position throughout.
+    for (const width of [2000, 1600, 1000, 761, 2000]) {
+      await page.setViewportSize({ width, height: 900 });
+      const available = width - 2 * panelWidth;
+      await expect.poll(() => search.evaluate(center)).toBeCloseTo(width / 2, 0);
+      await expect.poll(() => column.evaluate(center)).toBeCloseTo(width / 2, 0);
+      expect(await column.evaluate((el) => el.getBoundingClientRect().width)).toBeCloseTo(
+        Math.min(saved, available),
+        0,
+      );
+    }
+
+    // A panel wider than half the window must leave a usable column beside it.
+    await page.setViewportSize({ width: 800, height: 900 });
+    await page.locator(".session-panel-resize").hover();
+    await page.mouse.down();
+    await page.mouse.move(520, 450);
+    await page.mouse.up();
+    await expect(panel).toHaveCSS("width", "520px");
+    await expect(column).toHaveCSS("width", "160px");
+    expect(await column.evaluate((el) => el.getBoundingClientRect().left)).toBe(520);
+    expect(await search.evaluate(center)).toBe(400);
+  } finally {
+    await host.close();
+  }
+});
+
 test("without a shell config there is no title bar", async ({ page }) => {
   const host = await openApp(page, null);
   try {

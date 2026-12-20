@@ -36,7 +36,6 @@
   min-width: 0;
   padding: 1px 9px 1px 6px;
   overflow: hidden;
-  border-radius: 10px;
   background: color-mix(in srgb, var(--sev) 20%, transparent);
   color: color-mix(in srgb, var(--sev) 40%, var(--fg));
   font: var(--font-chrome-body);
@@ -53,7 +52,6 @@
 .weavie-hint-pill code,
 .weavie-hint-title code {
   padding: 0 4px;
-  border-radius: 2px;
   background: color-mix(in srgb, var(--fg) 8%, transparent);
   font: var(--font-chrome-mono);
 }
@@ -78,7 +76,6 @@
   background: var(--bar);
   border: 1px solid color-mix(in srgb, var(--sev) 50%, transparent);
   border-left: 3px solid var(--sev);
-  border-radius: 6px;
   box-shadow: 0 6px 18px color-mix(in srgb, #000 22%, transparent);
   color: var(--fg);
   font: var(--font-chrome-body-wrap);
@@ -96,7 +93,6 @@
 
 .weavie-hint-meta b {
   padding: 1px 8px;
-  border-radius: 999px;
   background: color-mix(in srgb, var(--sev) 20%, transparent);
   color: var(--sev);
 }
@@ -117,8 +113,7 @@
   font-weight: var(--font-weight-emphasis);
 }
 
-/* The position control's tools are the primitive's size, these buttons' height, so the row shares one centre; its
-   arrows take the small icon size of the popover's other icons. */
+/* The stepper, text actions and icon buttons share the icon button height. */
 .weavie-hint-actions {
   --icon-size: var(--icon-size-sm);
   display: flex;
@@ -127,21 +122,26 @@
   margin-left: auto;
 }
 
-.weavie-hint-actions > button {
-  display: inline-flex;
-  align-items: center;
+.weavie-hint-actions > .ui-button {
+  --control-h: var(--icon-button-size);
   gap: 4px;
-  padding: 2px 6px;
-  border: none;
-  border-radius: 4px;
-  background: none;
-  color: var(--dim);
-  cursor: pointer;
+  padding-inline: 6px;
+  border-color: transparent;
+  color: inherit;
 }
 
-.weavie-hint-actions > button:hover {
+.weavie-hint-actions > button:hover:not(:disabled, [aria-expanded="true"]) {
   color: var(--fg);
   background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+
+.weavie-hint-actions .review-tool {
+  border-radius: 0;
+}
+
+.weavie-hint-actions > .ui-icon-button[aria-expanded="true"] {
+  color: var(--button-fg);
+  background: var(--button-bg);
 }
 
 .weavie-hint-title,
@@ -160,6 +160,7 @@
 }
 
 .weavie-hint-text code {
+  border-radius: 0;
   font-family: var(--font-content-family);
   font-size: var(--font-content-secondary-size);
 }

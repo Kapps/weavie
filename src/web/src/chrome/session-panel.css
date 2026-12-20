@@ -70,8 +70,7 @@
   color: var(--dim);
   font: var(--font-chrome-badge);
 }
-/* The name takes the line and its age keeps the end. */
-.session-panel-name {
+.session-panel-line {
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -83,9 +82,16 @@
   flex: none;
   white-space: nowrap;
 }
+.session-panel-note {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+}
+.session-panel-activity:not(:last-child) {
+  margin-right: 8px;
+}
 .session-panel-repo {
-  flex: 0 1 auto;
-  max-width: 40%;
+  grid-column: 2;
 }
 .session-panel-repo,
 .session-panel-title,

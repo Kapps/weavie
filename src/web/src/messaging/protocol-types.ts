@@ -333,6 +333,8 @@ export interface AgentCallFrame {
  * which its follow-ups repeat.
  */
 export interface AgentAnchor {
+  /** A whole item's original attachment, reused when several items can share the same place. */
+  selectionId?: string | null;
   path?: string | null;
   /** Absent for the primary conversation. */
   conversationId?: string | null;
@@ -524,8 +526,10 @@ export interface AgentRoles {
   changed: string[];
   /** The axis id that enters and leaves plan mode, or null. */
   plan: string | null;
-  /** The axis id of the fast-mode switch, or null. */
+  /** Provider axis ids for the corresponding commands, or null if unavailable. */
   fast: string | null;
+  approval: string | null;
+  sandbox: string | null;
   /** The axis ids of the on/off controls. */
   switches: string[];
   /** The axis ids of the switches that are on. */
@@ -533,8 +537,15 @@ export interface AgentRoles {
   available: AgentRoleEntry[];
   /** Why a role can't be picked right now, or null. */
   locked: string | null;
-  /** Why Make Default can't take this session, or null. */
-  noDefault: string | null;
+  defaults: {
+    revision: number;
+    provider: string;
+    setup: string | null;
+    onSetup: boolean;
+    link: string | null;
+    summary: string | null;
+    permissions: { axis: string; label: string; from: string; to: string; value: string }[];
+  } | null;
 }
 
 export interface AgentControlState {

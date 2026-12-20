@@ -1,4 +1,4 @@
-import { MessageSquare, Play } from "lucide-solid";
+import { Play } from "lucide-solid";
 import {
   batch,
   createEffect,
@@ -20,11 +20,13 @@ import type { SwipeSide } from "../mobile/sideways-drag";
 import { AgentCard } from "./AgentCard";
 import { AgentFindingBody, findingSelections } from "./AgentFindingBody";
 import { AgentFindingSteps } from "./AgentFindingSteps";
+import { renderAgentInlineMarkdown } from "./AgentMarkdown";
 import type { AgentTranscriptEntry } from "./AgentPaneTranscriptTypes";
 import { agentDisplay } from "./agent-display";
 import { installTextSelection, selectionLabel } from "./agent-reply-selection";
 import { AgentRowContext } from "./agent-row-context";
 import { agentBlock } from "./block-store";
+import { CommentButton } from "./CommentButton";
 import type { AgentSelection } from "./composer-state";
 import { findingHasBody, showFindingRow, shownIndex } from "./finding-navigation";
 import { installFindingSwipe } from "./finding-swipe";
@@ -42,7 +44,11 @@ const PLAY = "Play Finding";
  */
 export function findingSpeech(block: AgentBlock, detail: Element | null): string {
   const points = (list: readonly AgentFindingPoint[] | null | undefined): string[] =>
-    (list ?? []).flatMap((point) => [`${point.head}.`, point.text, ...points(point.points)]);
+    (list ?? []).flatMap((point) => [
+      `${point.head}.`,
+      renderAgentInlineMarkdown(point.text).textContent,
+      ...points(point.points),
+    ]);
   const finding = block.finding;
   const body = finding?.say
     ? [finding.say]
@@ -238,19 +244,15 @@ export function AgentFindingsCard(props: {
               <Play aria-hidden="true" />
             </span>
           </button>
-          <button
-            type="button"
-            class="ui-icon-button"
-            disabled={target.unavailable() !== null}
-            title={target.unavailable() ?? COMMENT + liveKeyHint(CommandIds.commentAgentFinding)}
-            aria-label={COMMENT}
-            ref={commentButton}
+          <CommentButton
+            name={COMMENT}
+            command={CommandIds.commentAgentFinding}
+            unavailable={target.unavailable()}
+            ref={(button) => {
+              commentButton = button;
+            }}
             onClick={comment}
-          >
-            <span class="ui-icon">
-              <MessageSquare aria-hidden="true" />
-            </span>
-          </button>
+          />
         </>
       }
       onOwn={own}

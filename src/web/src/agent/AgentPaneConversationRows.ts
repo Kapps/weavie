@@ -1,4 +1,5 @@
 import type { AgentPaneUpdate } from "../bridge";
+import { journalEntryId } from "./AgentPaneEntry";
 
 export interface ConversationRows {
   readonly key: string;
@@ -19,6 +20,10 @@ export function conversationKey(message: AgentPaneUpdate): string {
 export class AgentPaneConversationRows {
   readonly conversations = new Map<string, ConversationRows>();
   readonly placements = new Set<ConversationRows>();
+  /** A stream and all revisions of an item share its first position. Answers have their own. */
+  readonly positions = new Map<string, number>();
+  readonly resolutions = new Map<string, number>();
+  readonly runEnds = new Map<string, number>();
   private readonly findingIndexes = new Set<number>();
   private findingRows: readonly AgentPaneUpdate[] | undefined;
 
@@ -46,6 +51,13 @@ export class AgentPaneConversationRows {
 
   register(index: number): void {
     const message = this.messages[index]!;
+    const key = journalEntryId(message);
+    if (key !== null) {
+      if (!this.positions.has(key)) this.positions.set(key, index);
+      if (message.type === "input-resolved" && !this.resolutions.has(key))
+        this.resolutions.set(key, index);
+    }
+    if (message.type === "workflow-run-end" && message.run) this.runEnds.set(message.run.id, index);
     this.indexFinding(index, message);
     const scope = this.get(conversationKey(message));
     scope.indexes.push(index);

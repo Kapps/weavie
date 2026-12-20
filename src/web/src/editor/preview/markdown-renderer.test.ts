@@ -1,7 +1,12 @@
 import MarkdownIt from "markdown-it";
 import { describe, expect, it } from "vitest";
 import { isWebContentLink, parseFileReference } from "../../content-links";
-import { createMarkdownEngine, isSafeAgentLink, taskLists } from "./markdown-renderer";
+import {
+  createMarkdownEngine,
+  isSafeAgentLink,
+  type MarkdownProfile,
+  taskLists,
+} from "./markdown-renderer";
 
 describe("agent Markdown link policy", () => {
   it("allows web and workspace targets", () => {
@@ -65,7 +70,7 @@ describe("task lists", () => {
 });
 
 describe("image modes", () => {
-  const render = (images: "direct" | "hosted", content: string): string =>
+  const render = (images: MarkdownProfile["images"], content: string): string =>
     createMarkdownEngine({
       html: "none",
       images,
@@ -84,6 +89,10 @@ describe("image modes", () => {
 
   it("drops a hosted image whose target the link policy refuses", () => {
     expect(render("hosted", "![x](javascript:alert(1))")).not.toContain("agent-image");
+  });
+
+  it("renders the escaped description in alt-text mode", () => {
+    expect(render("alt", "![**A** & B](shot.png)")).toBe("<p>A &amp; B</p>\n");
   });
 
   it("renders a direct image as an img", () => {

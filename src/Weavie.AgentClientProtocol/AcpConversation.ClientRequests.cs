@@ -23,12 +23,24 @@ internal sealed partial class AcpConversation {
 					new AcpProtocolException($"ACP client request id '{request.Id}' is already active."));
 				return;
 			}
-			if (request.Method == "session/request_permission") {
-				HandlePermissionRequest(state);
+			// Publish interactive requests before the reader can advance past their turn.
+			if (request.Method is "session/request_permission" or "elicitation/create") {
+				HandleInteractionRequest(state);
 				return;
 			}
 		}
 		Run(() => HandleClientRequestAsync(state));
+	}
+
+	private void HandleInteractionRequest(AcpClientRequestState state) {
+		try {
+			var request = state.Request;
+			ValidateRequestSession(request);
+			var response = request.Method == "elicitation/create" ? RequestInput(request) : RequestPermission(request, state);
+			CompleteClientResponse(state, response);
+		} catch (Exception ex) {
+			HandleClientRequestFailure(state, ex);
+		}
 	}
 
 	private async Task HandleClientRequestAsync(AcpClientRequestState state) {
@@ -39,7 +51,7 @@ internal sealed partial class AcpConversation {
 			if (request.Method is not (
 				"fs/read_text_file" or "fs/write_text_file"
 				or "terminal/create" or "terminal/output" or "terminal/wait_for_exit"
-				or "terminal/kill" or "terminal/release" or "elicitation/create")) {
+				or "terminal/kill" or "terminal/release")) {
 				FailClientRequest(state, -32601, $"Unsupported ACP client method '{request.Method}'.", null);
 				return;
 			}
@@ -51,7 +63,6 @@ internal sealed partial class AcpConversation {
 				"terminal/wait_for_exit" => await WaitForTerminalAsync(request, state.Token).ConfigureAwait(false),
 				"terminal/kill" => KillTerminal(request),
 				"terminal/release" => await ReleaseTerminalAsync(request, state.Token).ConfigureAwait(false),
-				"elicitation/create" => RequestInput(request, state),
 				_ => throw new UnreachableException(),
 			};
 			CompleteClientResponse(state, response);

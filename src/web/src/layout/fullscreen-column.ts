@@ -10,6 +10,7 @@ const FILL_SNAP = 16;
 
 /** Live fullscreen alignment and resizing, with geometry measured only at pointer down. */
 export function createFullscreenColumn(): {
+  centerOnWindow: () => boolean;
   style: () => string;
   start: (event: PointerEvent) => void;
 } {
@@ -22,24 +23,27 @@ export function createFullscreenColumn(): {
       const handle = start.currentTarget as HTMLElement;
       const area = handle.parentElement!.getBoundingClientRect();
       const column = handle.parentElement!.querySelector(".layout-root")!.getBoundingClientRect();
-      const midpoint = center() === "window" ? window.innerWidth / 2 : area.left + area.width / 2;
+      const saved = fullscreenWidth();
       const left = handle.classList.contains("left");
+      const midpoint = center() === "window" ? window.innerWidth / 2 : area.left + area.width / 2;
+      const limit = 2 * (midpoint - area.left);
+      // Fill can have a different center. Follow the edge being dragged back in.
+      const startWidth = 2 * (left ? midpoint - column.left : column.right - midpoint);
       return (move) => {
-        const delta = move.clientX - start.clientX;
-        const right = column.right + delta;
-        // A clamped left edge cannot follow the pointer; shrink from the rendered width without a jump.
-        const next = left
-          ? column.width - 2 * delta
-          : Math.min(2 * (right - midpoint), right - area.left);
-        return next >= area.width - 2 * FILL_SNAP ? FILL_WIDTH : Math.max(MIN_WIDTH, next);
+        const delta = left ? start.clientX - move.clientX : move.clientX - start.clientX;
+        if (delta === 0) return saved;
+        const gap = left ? move.clientX - area.left : area.right - move.clientX;
+        if (delta > 0 && gap <= FILL_SNAP) return FILL_WIDTH;
+        const next = startWidth + 2 * delta;
+        if (limit <= MIN_WIDTH) return saved === FILL_WIDTH ? MIN_WIDTH : saved;
+        if (next >= limit && column.width >= limit) return saved;
+        return Math.max(MIN_WIDTH, Math.min(next, limit));
       };
     },
   });
   return {
-    // The pane area's right edge is the window's right edge; its local window midpoint is 100% - 50vw.
-    style: () =>
-      `--fullscreen-width:${drag.size() === FILL_WIDTH ? "100%" : `${drag.size()}px`};` +
-      `--fullscreen-center:${center() === "window" ? "calc(100% - 50vw)" : "50%"}`,
+    centerOnWindow: () => center() === "window" && drag.size() !== FILL_WIDTH,
+    style: () => `--fullscreen-width:${drag.size() === FILL_WIDTH ? "100%" : `${drag.size()}px`}`,
     start: drag.start,
   };
 }

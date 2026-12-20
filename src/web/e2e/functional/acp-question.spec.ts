@@ -3,11 +3,11 @@ import { join } from "node:path";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
+import { sessionWorktrees } from "../harness/git-workspace";
 
 const question =
   "Given that distinction, what should “Current” show? Actual message replies will stay visible in either case.";
-const notice =
-  "Codex keeps working while you answer. An answer sent after it finishes is not delivered.";
+const notice = "Codex keeps working while you answer. Your answer continues the conversation.";
 const second = "All thinking since my latest message, as in mockup C";
 
 test("title-only ACP choices show their question and retain the answer through history reload", async ({
@@ -52,14 +52,14 @@ test("title-only ACP choices show their question and retain the answer through h
   await page.setViewportSize({ width: 1400, height: 850 });
   await card.locator(".agent-choice-row", { hasText: second }).click();
   await expect(surface.locator(".agent-markdown").last()).toContainText(second);
-  await card.getByText("show prompt and options", { exact: true }).click();
+  await card.locator(".agent-request-details > summary").click();
   await expect(card.locator(".agent-question-title")).toHaveText(question);
   await expect(card.locator(".agent-input-choice.chosen")).toContainText(second);
   await expect(card.getByText(notice, { exact: true })).toHaveCount(1);
 
   await page.reload();
-  await expect(card.getByText("show prompt and options", { exact: true })).toBeVisible();
-  await card.getByText("show prompt and options", { exact: true }).click();
+  await expect(card.locator(".agent-request-details > summary")).toBeVisible();
+  await card.locator(".agent-request-details > summary").click();
   await expect(card.locator(".agent-question-title")).toHaveText(question);
   await expect(card.locator(".agent-input-choice.chosen")).toContainText(second);
   await expect(card.getByText(notice, { exact: true })).toHaveCount(1);
@@ -150,6 +150,31 @@ test("a long question renders as markdown between its title and options at card 
   expect(optionBox.x + optionBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
 
   await card.locator(".agent-choice-row", { hasText: "Edit first" }).click();
-  await card.getByText("show prompt and options", { exact: true }).click();
+  await card.locator(".agent-request-details > summary").click();
   await expect(prompt.locator("h2")).toHaveCount(2);
+});
+
+test.describe("with activity folded", () => {
+  test.use({ progressDisplay: "folded" });
+  test("a reply to a choice stays visible through later work and reload", async ({
+    page,
+    weavie,
+  }) => {
+    const surface = await createAcpSession(page, "parallel-question");
+    const workspace = sessionWorktrees(weavie.workspace)[0]!;
+    await writeFile(join(workspace, "hold-parallel-tools"), "");
+    await submitAcpDraft(surface, "input-with-parallel-tool");
+    await surface.locator(".agent-entry-question").getByText("Two", { exact: true }).click();
+    await expect(surface.locator(".agent-answer-summary")).toHaveText("Two");
+    const reply = surface.getByText("input: two", { exact: true });
+    await expect(reply).toBeVisible();
+    await writeFile(join(workspace, "release-parallel-tools"), "");
+    await expect(surface).toContainText("Parallel command completed");
+    const work = surface.locator(".agent-updates-toggle");
+    await expect(work).toHaveAttribute("aria-expanded", "false");
+    await expect(reply).toBeVisible();
+    await page.reload();
+    await expect(work).toHaveAttribute("aria-expanded", "false");
+    await expect(reply).toBeVisible();
+  });
 });

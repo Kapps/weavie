@@ -154,6 +154,7 @@ export function TranscriptEntry(props: {
   }
   const requestTitleId = createUniqueId();
   const pending = (): boolean => isPendingRequest(props.entry);
+  const answered = () => !pending() && isStructuredInput(props.entry.actionMessage);
   return (
     <article
       class={`agent-entry agent-entry-${props.entry.kind} agent-tone-${props.entry.tone}`}
@@ -162,6 +163,7 @@ export function TranscriptEntry(props: {
         "agent-entry-edit": props.entry.actionMessage?.type === "edit-location",
         "agent-entry-result": props.sectionLabel !== null,
         "agent-entry-waiting": pending(),
+        "agent-entry-answer": answered(),
         "agent-entry-question": isStructuredInput(props.entry.actionMessage),
         "ui-card": pending(),
       }}
@@ -171,12 +173,18 @@ export function TranscriptEntry(props: {
           {entryLabel(props.entry)}
         </h3>
       </Show>
-      <Show when={!pending() && (props.sectionLabel !== null || showEntryHeader(props.entry))}>
+      <Show
+        when={
+          !pending() && !answered() && (props.sectionLabel !== null || showEntryHeader(props.entry))
+        }
+      >
         <div class="agent-entry-head" title={entryTitle(props.entry)}>
           <span class="agent-entry-label">
             {props.entry.kind === "plan" && props.sectionLabel !== null
               ? `${props.sectionLabel} · Plan`
-              : (props.sectionLabel ?? entryLabel(props.entry))}
+              : props.entry.fromStage
+                ? entryLabel(props.entry)
+                : (props.sectionLabel ?? entryLabel(props.entry))}
           </span>
           <Show when={props.entry.status !== null}>
             <small class="agent-entry-status">{props.entry.status}</small>
@@ -305,7 +313,7 @@ function RewindAction(props: { latest: boolean; turnId: string }): JSX.Element {
 }
 
 function showEntryHeader(entry: AgentTranscriptEntry): boolean {
-  return entry.kind !== "message" || entry.tone !== "assistant";
+  return entry.fromStage !== undefined || entry.kind !== "message" || entry.tone !== "assistant";
 }
 
 function EntryActions(props: {
@@ -348,6 +356,7 @@ function EntryActions(props: {
           </Match>
           <Match when={isStructuredInput(message())}>
             <ResolvedInputSummary
+              entry={props.entry}
               session={props.session}
               expanded={props.detailsExpanded}
               message={message()}
@@ -411,6 +420,8 @@ function AgentMedia(props: {
 }
 
 function entryLabel(entry: AgentTranscriptEntry): string {
+  if (entry.fromStage)
+    return entry.kind === "message" ? entry.fromStage : `${entry.label} from ${entry.fromStage}`;
   if (entry.kind === "message" && entry.tone === "user") {
     return entry.label === "You" || entry.label === "Image" ? "Prompt" : entry.label;
   }

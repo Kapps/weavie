@@ -236,11 +236,11 @@ export function AgentTranscriptViewport(props: {
   };
 
   return (
-    <div class="agent-body-wrap">
+    <section class="agent-body-wrap" aria-label="Agent conversation">
       <div
         class="agent-body agent-transcript-scroller"
         ref={body}
-        tabindex="-1"
+        tabindex="0"
         onPointerDown={revealTouchNavigation}
         onPointerLeave={() => setScrollEdgeHovered(false)}
         onPointerMove={updateScrollEdgeHover}
@@ -341,6 +341,6 @@ export function AgentTranscriptViewport(props: {
           />
         </Show>
       </div>
-    </div>
+    </section>
   );
 }

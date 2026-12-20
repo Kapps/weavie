@@ -3,6 +3,7 @@ import { createEffect, createRoot, createSignal } from "solid-js";
 import type { ClientSession } from "../../bridge";
 import { createSessionFeatureValue } from "../../messaging/session-feature-value";
 import { createSessionOwnedResource } from "../../messaging/session-owned-state";
+import type { TextEditorConnection } from "../editor-context";
 import { reviewOptions } from "../review-items/review-options";
 
 export type HintSeverity = "bug" | "warn" | "nit";
@@ -40,6 +41,7 @@ export interface OpenHint {
   id: number;
   owner: monaco.editor.ICodeEditor | null;
   pinned: boolean;
+  comment?: { connection: TextEditorConnection; showAgent: () => void };
 }
 
 // One popover per session, closed with its hint: dismissed, cleared, or hidden.

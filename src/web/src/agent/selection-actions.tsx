@@ -20,6 +20,21 @@ export interface SelectionPoint {
   x: number;
   y: number;
   source: Node;
+  /** A popover to leave visible beside the comment, or above or below it in a narrow window. */
+  beside?: DOMRect;
+}
+
+function commentPosition({ x, y, beside }: SelectionPoint): string {
+  let above = y > window.innerHeight / 2;
+  let edge = above ? y - 24 : y + 4;
+  if (beside) {
+    above = beside.top > window.innerHeight - beside.bottom;
+    const fits = beside.right + 8 + 360 <= window.innerWidth - 8;
+    x = fits ? beside.right + 8 : beside.left;
+    edge = fits ? (above ? beside.bottom : beside.top) : above ? beside.top - 8 : beside.bottom + 8;
+  }
+  const inset = Math.max(8, above ? window.innerHeight - edge : edge);
+  return `left:clamp(8px, ${x}px, calc(100vw - 368px));${above ? "bottom" : "top"}:${inset}px;max-height:calc(100vh - ${inset + 8}px)`;
 }
 
 let releaseCurrent: (() => void) | null = null;
@@ -54,7 +69,7 @@ export function createSelectionActions(
    * whole, which opens with no toolbar before it. Returns whether it opened.
    */
   const open = (
-    selection: AgentSelection,
+    selection: () => AgentSelection,
     point: SelectionPoint,
     deliver: SelectionSend,
     whole: WholeItemDraft | null,
@@ -76,8 +91,6 @@ export function createSelectionActions(
       if (node instanceof Element)
         scrollOffsets.set(node, { left: node.scrollLeft, top: node.scrollTop });
     }
-    const above = point.y > window.innerHeight / 2;
-    const inset = Math.max(8, above ? window.innerHeight - point.y + 24 : point.y + 4);
     const fieldLabel = whole?.kind === "question" ? "Question for the agent" : "Comment";
     const previousFocus = document.activeElement;
     const root = document.createElement("div");
@@ -88,14 +101,14 @@ export function createSelectionActions(
     const note = (): string => comment().trim();
     const attach = (): boolean => {
       if (unavailable() !== null) return true;
-      attachSelection(note() === "" ? selection : commentedSelection(selection, note()));
+      attachSelection(note() === "" ? selection() : commentedSelection(selection(), note()));
       clear();
       return true;
     };
     const sendBlocked = (): string | null => unavailable() ?? blocked();
     const send = (): boolean => {
       if (sendBlocked() !== null) return true;
-      deliver(selection, note());
+      deliver(selection(), note());
       clear();
       return true;
     };
@@ -163,7 +176,7 @@ export function createSelectionActions(
             data-comment-box
             role="dialog"
             aria-label={whole?.name ?? "Comment on Selection"}
-            style={`left:clamp(8px, ${point.x}px, calc(100vw - 368px));${above ? "bottom" : "top"}:${inset}px;max-height:calc(100vh - ${inset + 8}px)`}
+            style={commentPosition(point)}
           >
             <Show when={whole?.kind === "question" && whole.name}>
               {(name) => <div class="ui-section-label">{name()}</div>}
@@ -220,7 +233,10 @@ export function createSelectionActions(
       ),
       root,
     );
+    const trigger =
+      whole !== null && point.source instanceof HTMLButtonElement ? point.source : null;
     const onPress = (event: Event): void => {
+      if (trigger?.contains(event.target as Node)) return;
       if (root.contains(event.target as Node) || insideOmnibar(event.target as Node)) return;
       clear();
     };
@@ -242,6 +258,7 @@ export function createSelectionActions(
       if (releaseCurrent === release) releaseCurrent = null;
       release = null;
       draft = null;
+      trigger?.setAttribute("aria-expanded", "false");
       held(false);
       commentOpen = () => false;
       for (const off of offCommands) off();
@@ -256,6 +273,7 @@ export function createSelectionActions(
         previousFocus.focus({ preventScroll: true });
     };
     releaseCurrent = release;
+    trigger?.setAttribute("aria-expanded", "true");
     document.addEventListener("pointerdown", onPress, true);
     document.addEventListener("scroll", onScroll, true);
     document.addEventListener("keydown", onKey);
@@ -268,11 +286,11 @@ export function createSelectionActions(
   return {
     /** The toolbar for a completed selection. */
     show: (selection: AgentSelection, point: SelectionPoint, deliver: SelectionSend) =>
-      open(selection, point, deliver, null),
-    /** Open a draft directly for something picked whole. */
+      open(() => selection, point, deliver, null),
+    /** A whole item can move while the draft is open. Resolve its context on Send or Add to context. */
     comment: (
       whole: WholeItemDraft,
-      selection: AgentSelection,
+      selection: () => AgentSelection,
       point: SelectionPoint,
       deliver: SelectionSend,
     ) => open(selection, point, deliver, whole),

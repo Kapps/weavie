@@ -88,9 +88,19 @@ const controls = {
       changed: [] as string[],
       plan: "mode",
       fast: "fast",
+      approval: null,
+      sandbox: null,
       available: [] as { name: string; summary: string; unavailable: string | null }[],
       locked: null as string | null,
-      noDefault: null as string | null,
+      defaults: {
+        revision: 0,
+        provider: "Test",
+        summary: "GPT-5.5 · Medium",
+        setup: null,
+        onSetup: false,
+        link: null,
+        permissions: [],
+      },
       switches: ["fast"],
       on: [] as string[],
     },
@@ -428,8 +438,9 @@ test.describe("ACP composer", () => {
         "ReasoningMedium",
         "FastOff",
         "ModeDefault",
-        "Save as…",
-        "Make default",
+        "Save as role…",
+        "Make defaultGPT-5.5 · Medium",
+        "Set default permissions…",
       ]);
       await page.keyboard.press("Escape");
       await page.screenshot({ path: join(shotsDir, "01-status-line.png") });
@@ -759,8 +770,12 @@ test.describe("ACP composer", () => {
     await page.keyboard.press("Escape");
     await textarea.fill("");
 
+    await page.locator(".agent-empty-tagline").click();
+    await expect(textarea).toBeFocused();
     publishPane(userMessage("selectable"));
     const transcript = page.locator(".agent-entry-text", { hasText: "selectable" });
+    await transcript.click();
+    await expect(textarea).toBeFocused();
     const box = await transcript.boundingBox();
     if (box === null) {
       throw new Error("selectable transcript text has no layout box");
@@ -910,7 +925,7 @@ test.describe("ACP composer", () => {
     const pendingScrollHeight = await body.evaluate((element) => element.scrollHeight);
     publishPane(paneMessage({ type: "input-resolved", itemId: "input-draft", status: "resolved" }));
     await expect(body.locator(".agent-input-request")).toHaveCount(0);
-    await expect(request.locator(".agent-entry-status")).toHaveText("resolved");
+    await expect(request.locator("summary")).toHaveText("6 questions · resolved");
     const resolvedHeight = await request.evaluate(
       (element) => element.getBoundingClientRect().height,
     );
@@ -1193,8 +1208,7 @@ test.describe("ACP composer", () => {
     publishCatalog();
     const title =
       "Given that distinction, what should ‘Current’ show? Actual message replies will stay visible in either case.";
-    const notice =
-      "Codex keeps working while you answer. An answer sent after it finishes is not delivered.";
+    const notice = "Codex keeps working while you answer. Your answer continues the conversation.";
     for (const description of ["", notice]) {
       const id = description === "" ? "title-only" : "repeated-context";
       publishPane(
@@ -1244,7 +1258,7 @@ test.describe("ACP composer", () => {
         }),
       );
       const answered = page.locator(".agent-entry-question").last();
-      await answered.getByText("show prompt and options").click();
+      await answered.locator(".agent-request-details > summary").click();
       await expect(answered.locator(".agent-question-title")).toHaveText(title);
       await expect(answered.getByText(notice, { exact: true })).toHaveCount(1);
       await expect(answered.locator(".agent-input-choice.chosen")).toContainText("Keep both");
@@ -1296,9 +1310,10 @@ test.describe("ACP composer", () => {
     );
 
     const resolved = page.locator(".agent-entry-request");
-    await expect(resolved.locator(".agent-entry-status")).toHaveText("accepted");
+    await expect(resolved.locator(".agent-entry-status")).toHaveCount(0);
+    await expect(resolved.locator("summary")).toHaveText("Scope → Everything");
     await expect(resolved.getByText("Ship the whole feature.")).toHaveCount(0);
-    await resolved.getByText("show prompt and options").click();
+    await resolved.locator(".agent-request-details > summary").click();
     await expect(
       resolved.getByText("How much of this should I build?", { exact: true }),
     ).toBeVisible();
@@ -1996,8 +2011,8 @@ test.describe("ACP composer", () => {
     await model.click();
     await expect(picker).toBeVisible();
 
-    // Clicking anywhere outside closes it — without applying an option.
-    await page.locator(".agent-body").click();
+    // The menu can cover the centre of the transcript. Click outside it near the top.
+    await page.locator(".agent-body").click({ position: { x: 12, y: 12 } });
     await expect(picker).toBeHidden();
     expect(lastAgentPayload("setControl")).toBeUndefined();
 

@@ -3,6 +3,7 @@ import { createEffect, createMemo, createRoot, createSignal, type Signal } from 
 import { ownedTarget } from "../../agent/agent-command-owner";
 import type { SubmissionState } from "../../agent/composer-state";
 import {
+  type AgentSelection,
   clearReplyComposer,
   followUpComposer,
   type ReplyComposer,
@@ -29,6 +30,8 @@ interface ReplyData {
   /** Its first prompt's submission id, which every prompt of the card names as its anchor's card. */
   readonly id: string;
   readonly anchor: FileAnchor;
+  /** The original item while the submission is queued and has no transcript entry yet. */
+  readonly selection?: AgentSelection | null;
   readonly question: string;
   /** The submissions asked from this card after the first, oldest first. */
   readonly followUps: readonly string[];
@@ -57,8 +60,11 @@ const anchorRange = (anchor: AgentAnchor): monaco.Range =>
 function locateAnchor(model: monaco.editor.ITextModel, anchor: AgentAnchor): monaco.IRange | null {
   const range = anchorRange(anchor);
   const count = model.getLineCount();
-  const holds = (line: number): boolean =>
-    line >= 1 && line <= count && model.getLineContent(line).includes(anchor.quote);
+  const holds = (line: number): boolean => {
+    if (line < 1 || line > count) return false;
+    const text = model.getLineContent(line);
+    return anchor.quote === "" ? text.trim() === "" : text.includes(anchor.quote);
+  };
   // From where the range was, inside the file as it is now.
   const origin = Math.min(range.endLineNumber, count);
   for (let away = 0; away < count; away++) {
@@ -357,6 +363,7 @@ export function addInlineReply(
   code: monaco.IRange | null,
   anchor: FileAnchor,
   question: string,
+  selection: AgentSelection | null,
 ): void {
   const state = owned.get(session);
   if (state === undefined) return;
@@ -366,6 +373,7 @@ export function addInlineReply(
     id: anchor.card,
     anchor,
     question,
+    selection,
     followUps: [],
     error: null,
     collapsed: false,
@@ -390,12 +398,13 @@ export function dismissInlineRepliesOn(session: ClientSession, uri: monaco.Uri):
   owned.get(session)?.dismiss((reply) => reply.anchor.path === path);
 }
 
-// The code `reply` is about where it is shown, or null while it isn't shown, once it has been deleted, or when the
-// card only stands where its code was.
-function codeOf(session: ClientSession, reply: InlineReply) {
+// A hint can sit on a blank line. An empty code selection means the selected text is gone.
+function anchoredRange(session: ClientSession, reply: InlineReply) {
   const held = owned.get(session)?.marks.get(reply.id);
-  const range = held === undefined || held.moved ? null : held.model.getDecorationRange(held.mark);
-  return range === null || range.isEmpty() ? null : { model: held!.model, range };
+  if (held === undefined || held.moved) return null;
+  const range = held.model.getDecorationRange(held.mark);
+  if (range === null || (reply.anchor.selectionId == null && range.isEmpty())) return null;
+  return { model: held.model, range };
 }
 
 /** The composer of `reply`'s follow-up box, whose prompts join the card. */
@@ -405,7 +414,18 @@ export const inlineFollowUp = (session: ClientSession, reply: InlineReply): Repl
     composerKey(reply.id),
     reply.anchor,
     () => {
-      const code = codeOf(session, reply);
+      const { selectionId } = reply.anchor;
+      if (selectionId != null) {
+        if (reply.selection != null) return reply.selection;
+        const item = agentPaneModel(session)
+          ?.transcript()
+          .entries.find(
+            ({ actionMessage }) =>
+              actionMessage?.type === "user-selection" && actionMessage.itemId === selectionId,
+          )?.actionMessage;
+        return item?.summary && item.text ? { label: item.summary, text: item.text } : null;
+      }
+      const code = anchoredRange(session, reply);
       return code === null ? null : selectionExcerpt(code.model, code.range);
     },
     (followUp) => owned.get(session)?.addFollowUp(reply.id, followUp),
@@ -435,7 +455,7 @@ function target(session: ClientSession, args: unknown): InlineReply | undefined 
       .some((range) => range.startLineNumber <= line && line <= range.endLineNumber);
   return replies
     .flatMap((reply) => {
-      const code = codeOf(session, reply);
+      const code = anchoredRange(session, reply);
       const line = code?.model === connection.model ? code.range.endLineNumber : undefined;
       return line !== undefined && inView(line) ? [{ reply, away: Math.abs(line - cursor) }] : [];
     })

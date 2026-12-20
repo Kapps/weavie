@@ -28,6 +28,9 @@ public sealed class HostCoreAgentRoleTests {
 	private static async Task SaveRoleAsync(TestHost host, string role, string model) => Assert.True((await host.InvokeCommandAsync(
 		"one", CoreCommands.WorkflowSetRole, new { role, provider = Provider, agent = new { provider = Provider, model } }, CancellationToken.None)).Ok);
 
+	private static HostSession.AgentControlReview Review(TestHost host, HostSession session, string? link) =>
+		new(host.WorkflowRoles.Snapshot(Provider).Revision, link, session.Agent.Controls!.ControlState.Axes.ToDictionary(axis => axis.Id, axis => axis.Value));
+
 	private static string Model(HostSession session) => session.Agent.Controls!.ControlState.Axes.Single(a => a.Id == "model").Value;
 
 	private static JsonElement Roles(TestHost host, HostSession session) =>
@@ -90,10 +93,10 @@ public sealed class HostCoreAgentRoleTests {
 		var two = await NewSessionAsync(host, "two", null);
 
 		await one.SetAgentControlAsync("model", "GPT Next");
-		await one.SaveRoleAsync("mine", false);
-		await Assert.ThrowsAsync<AgentControlException>(() => one.SaveRoleAsync("mine", false));
-		await one.SaveRoleAsync("mine", true);
-		await one.MakeDefaultAsync();
+		await one.SaveRoleAsync(new("mine", false, Review(host, one, null)));
+		await Assert.ThrowsAsync<AgentControlException>(() => one.SaveRoleAsync(new("mine", false, Review(host, one, "mine"))));
+		await one.SaveRoleAsync(new("mine", true, Review(host, one, "mine")));
+		await one.MakeDefaultAsync(Review(host, one, "mine"));
 		var three = await NewSessionAsync(host, "three", null);
 
 		Assert.Equal("mine", host.AgentDefaults.DefaultRole(Provider));
@@ -103,27 +106,70 @@ public sealed class HostCoreAgentRoleTests {
 	}
 
 	[Fact]
-	public async Task MakeDefaultMovesTheStarAndRefusesASessionThatIsNoRoleOrDiffersFromIt() {
+	public async Task EditedDefaultsLeaveTheRoleAndSessionAloneAndPermissionChangesAreSeparate() {
 		var (host, one) = await StartAsync();
 		await using var _ = host;
-		await SaveRoleAsync(host, "cheap", "GPT Next");
-
-		var roleless = await Assert.ThrowsAsync<AgentControlException>(one.MakeDefaultAsync);
+		await SaveRoleAsync(host, "cheap", "GPT Test");
 		await one.ApplyRoleAsync("cheap");
-		await one.MakeDefaultAsync();
-		await one.SetAgentControlAsync("model", "GPT Test");
-		var edited = await Assert.ThrowsAsync<AgentControlException>(one.MakeDefaultAsync);
-		var two = await NewSessionAsync(host, "two", null);
-
-		Assert.Contains("on no role", roleless.Message, StringComparison.Ordinal);
-		Assert.Contains("differs from cheap", edited.Message, StringComparison.Ordinal);
+		await one.MakeDefaultAsync(Review(host, one, "cheap"));
+		var beforePick = Review(host, one, "cheap");
+		await one.SetAgentControlAsync("model", "GPT Next");
+		await one.SetAgentControlAsync("sandbox", "Read only");
+		await Assert.ThrowsAsync<AgentControlException>(() => one.MakeDefaultAsync(beforePick));
 		Assert.Equal("cheap", host.AgentDefaults.DefaultRole(Provider));
-		Assert.Equal(("GPT Next", "cheap"), (Model(two), two.AgentControls.Saved!.Role));
-		await Eventually(() => Roles(host, one).GetProperty("noDefault").GetString()?.Contains("differs from cheap", StringComparison.Ordinal) == true);
+		await one.MakeDefaultAsync(Review(host, one, null));
+
+		var two = await NewSessionAsync(host, "two", null);
+		Assert.Equal(("GPT Next", null), (Model(two), two.AgentControls.Saved!.Role));
+		Assert.Equal("Workspace write", two.AgentControls.Saved.Values["sandbox"]);
+		Assert.Equal("cheap", one.AgentControls.Saved!.Role);
+		Assert.Null(host.AgentDefaults.DefaultRole(Provider));
+		Assert.Equal("GPT Test", host.WorkflowRoles.Find(Provider, "cheap")!.Model);
+		var listing = await host.HostRequestAsync<JsonElement>("sessionCreation", "roles", new { providerId = Provider });
+		Assert.Equal("GPT Next", listing.GetProperty("setup").GetString());
+		await one.SetDefaultPermissionsAsync(Review(host, one, null));
+		var three = await NewSessionAsync(host, "three", null);
+		Assert.Equal(("GPT Next", "Read only"), (Model(three), three.AgentControls.Saved!.Values["sandbox"]));
+		Assert.Equal("Workspace write", two.AgentControls.Saved.Values["sandbox"]);
+		await one.ResetToRoleAsync();
+		Assert.Equal("Read only", one.Agent.Controls!.ControlState.Axes.Single(axis => axis.Id == "sandbox").Value);
+		Assert.Equal("GPT Test", Model(one));
+		await one.ApplySetupAsync();
+		Assert.Equal(("GPT Next", null), (Model(one), one.AgentControls.Saved.Role));
 	}
 
 	[Fact]
-	public async Task ARoleReturnsWhatItDoesntSetToWhatTheAgentOpenedOnWhenNothingIsSaved() {
+	public async Task AReplacedRoleRequiresReviewAndAnIndependentDefaultDoesNotFollowLaterReplacements() {
+		var (host, one) = await StartAsync();
+		await using var _ = host;
+		await one.MakeDefaultAsync(Review(host, one, null));
+		await SaveRoleAsync(host, "cheap", "GPT Next");
+		await one.ApplyRoleAsync("cheap");
+		var stale = Review(host, one, "cheap");
+		await SaveRoleAsync(host, "cheap", "GPT Test");
+		await Assert.ThrowsAsync<AgentControlException>(() => one.MakeDefaultAsync(stale));
+		Assert.Equal("GPT Test", host.AgentDefaults.Resolve(Provider).Model);
+		await Eventually(() => Roles(host, one).GetProperty("defaults").GetProperty("link").ValueKind == JsonValueKind.Null);
+		await one.MakeDefaultAsync(Review(host, one, null));
+		await SaveRoleAsync(host, "cheap", "GPT Gone");
+		Assert.Equal("GPT Next", host.AgentDefaults.Resolve(Provider).Model);
+		Assert.Null(host.AgentDefaults.DefaultRole(Provider));
+	}
+
+	[Fact]
+	public async Task AnUnavailableDefaultOptionExplainsTheFailedPresetAndRestoresTheSession() {
+		var (host, session) = await StartAsync();
+		await using var _ = host;
+		var setup = new AgentModelSetup("GPT Next", new Dictionary<string, string> { ["gone"] = "high" }, "GPT Next · High");
+		var snapshot = host.WorkflowRoles.Snapshot(Provider);
+		host.WorkflowRoles.SetStart(Provider, snapshot.Revision, null, snapshot.Start with { Setup = setup });
+		var error = await Assert.ThrowsAsync<AgentControlException>(session.ApplySetupAsync);
+		Assert.Contains("saved preset sets option \"gone\"", error.Message, StringComparison.Ordinal);
+		Assert.Equal("GPT Test", Model(session));
+	}
+
+	[Fact]
+	public async Task ApplyingAndResettingARoleLeaveTheSessionsAccessAlone() {
 		var (host, session) = await StartAsync();
 		await using var _ = host;
 		await SaveRoleAsync(host, "cheap", "GPT Next");
@@ -131,9 +177,15 @@ public sealed class HostCoreAgentRoleTests {
 
 		await session.ApplyRoleAsync("cheap");
 
-		var axes = session.Agent.Controls!.ControlState.Axes;
-		Assert.Equal(("GPT Next", "Workspace write"), (Model(session), axes.Single(a => a.Id == "sandbox").Value));
+		Assert.Equal(("GPT Next", "Read only"), (Model(session), Sandbox()));
+		Assert.Equal("Workspace write", session.AgentControls.Saved!.Stock["sandbox"]);
+		await session.SetAgentControlAsync("model", "GPT Test");
+		await session.ResetToRoleAsync();
+		Assert.Equal(("GPT Next", "Read only"), (Model(session), Sandbox()));
+		Assert.Equal("Read only", session.AgentControls.Saved.Values["sandbox"]);
 		await Eventually(() => !Roles(host, session).GetProperty("edited").GetBoolean());
+
+		string Sandbox() => session.Agent.Controls!.ControlState.Axes.Single(axis => axis.Id == "sandbox").Value;
 	}
 
 	[Fact]

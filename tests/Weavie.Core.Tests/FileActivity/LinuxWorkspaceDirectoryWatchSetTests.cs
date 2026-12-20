@@ -65,7 +65,7 @@ public sealed class LinuxWorkspaceDirectoryWatchSetTests : IDisposable {
 	}
 
 	[Fact]
-	public void VanishedDirectoryDoesNotFailWatchRegistration() {
+	public void MissingDirectoryOrOneReplacedByAFileDoesNotFailWatchRegistration() {
 		if (!OperatingSystem.IsLinux()) {
 			return;
 		}
@@ -79,8 +79,38 @@ public sealed class LinuxWorkspaceDirectoryWatchSetTests : IDisposable {
 
 		watches.Reconcile([_root.Path, _root.Combine("gone")]);
 		watches.EnsureWatching(_root.Combine("also-gone"));
+		watches.EnsureWatching(_root.WriteFile("now-a-file", "replacement"));
 
 		Assert.Equal(1, watches.Count);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ReplacingAMovedOutDirectoryTransfersObservationToTheNewInode(bool renameIntoPlace) {
+		if (!OperatingSystem.IsLinux()) return;
+
+		using var outside = new TempDirectory();
+		string output = _root.CreateDirectory("output");
+		string staging = _root.CreateDirectory("staging");
+		var created = new ConcurrentQueue<string>();
+		using var watches = new LinuxWorkspaceDirectoryWatchSet(
+			e => created.Enqueue(e.FullPath), _ => { }, _ => { }, (_, _) => { }, _ => { });
+		watches.Reconcile([_root.Path, output, staging]);
+
+		Directory.Move(output, outside.Combine("old"));
+		if (renameIntoPlace) {
+			Directory.Move(staging, output);
+		} else {
+			Directory.CreateDirectory(output);
+			watches.EnsureWatching(output);
+		}
+
+		// Both writes enter the same inotify queue. Receiving the second settles the first.
+		outside.WriteFile("old/stale.txt", "old inode");
+		string current = _root.WriteFile("output/current.txt", "new inode");
+		await Wait.UntilAsync(() => created.Contains(current));
+		Assert.DoesNotContain(Path.Combine(output, "stale.txt"), created);
 	}
 
 	[Fact]

@@ -32,7 +32,7 @@ export function rowSelectionActions(
     show: (selection: AgentSelection, point: SelectionPoint) =>
       actions.show(selection, point, target.sendSelection),
     comment: (name: string, selection: AgentSelection, point: SelectionPoint) =>
-      actions.comment({ name, kind: "comment" }, selection, point, target.sendSelection),
+      actions.comment({ name, kind: "comment" }, () => selection, point, target.sendSelection),
     clear: actions.clear,
     dispose: actions.dispose,
   };

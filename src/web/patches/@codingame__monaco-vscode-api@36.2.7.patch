@@ -647,3 +647,49 @@ index 8d5a30d649a56807286d119eefe1a141b0020c37..f94bae2e372da675cb16f397be2f87b8
              const message = ( localize(
                  9078,
                  "{0}: tokenization, wrapping, folding, codelens, word highlighting and sticky scroll have been turned off for this large file in order to reduce memory usage and avoid freezing or crashing.",
+diff --git a/vscode/src/vs/editor/browser/coreCommands.d.ts b/vscode/src/vs/editor/browser/coreCommands.d.ts
+--- a/vscode/src/vs/editor/browser/coreCommands.d.ts
++++ b/vscode/src/vs/editor/browser/coreCommands.d.ts
+@@ -165,6 +165,8 @@
+     const CursorBottomSelect: CoreEditorCommand<BaseCommandOptions>;
+     type EditorScrollCommandOptions = EditorScroll_.RawArguments & BaseCommandOptions;
+     class EditorScrollImpl extends CoreEditorCommand<EditorScrollCommandOptions> {
++        /** Delegates scroll-only relative motion before the editor clamps it to its own file. */
++        delegateRelativeScroll(editor: import("monaco-editor").editor.ICodeEditor, scrollBy: (delta: number) => void): import("monaco-editor").IDisposable;
+         constructor();
+         determineScrollMethod(args: EditorScroll_.ParsedArguments): ((viewModel: IViewModel, source: string | null | undefined, args: EditorScroll_.ParsedArguments) => void) | null;
+         runCoreEditorCommand(viewModel: IViewModel, args: Partial<EditorScrollCommandOptions>): void;
+diff --git a/vscode/src/vs/editor/browser/coreCommands.js b/vscode/src/vs/editor/browser/coreCommands.js
+--- a/vscode/src/vs/editor/browser/coreCommands.js
++++ b/vscode/src/vs/editor/browser/coreCommands.js
+@@ -1148,12 +1148,18 @@
+         }
+     })));
+     class EditorScrollImpl extends CoreEditorCommand {
++        _scrollParents = new WeakMap();
+         constructor() {
+             super({
+                 id: "editorScroll",
+                 precondition: undefined,
+                 metadata: EditorScroll_.metadata
+             });
++        }
++        delegateRelativeScroll(editor, scrollBy) {
++            const view = editor._getViewModel();
++            this._scrollParents.set(view, scrollBy);
++            return { dispose: () => this._scrollParents.delete(view) };
+         }
+         determineScrollMethod(args) {
+             const horizontalUnits = [EditorScroll_.Unit.Column];
+@@ -1187,6 +1193,11 @@
+         }
+         _runVerticalEditorScroll(viewModel, source, args) {
+             const desiredScrollTop = this._computeDesiredScrollTop(viewModel, args);
++            const parent = this._scrollParents.get(viewModel);
++            if (parent && !args.revealCursor && args.unit !== EditorScroll_.Unit.Editor) {
++                parent(desiredScrollTop - viewModel.viewLayout.getCurrentScrollTop());
++                return;
++            }
+             if (args.revealCursor) {
+                 const desiredVisibleViewRange = viewModel.getCompletelyVisibleViewRangeAtScrollTop(desiredScrollTop);
+                 const paddedRange = viewModel.getViewRangeWithCursorPadding(desiredVisibleViewRange);

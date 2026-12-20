@@ -44,9 +44,30 @@ public static class AgentControlRules {
 
 	private static bool IsOff(string id) => id is "off" or "false";
 
-	/// <summary>Whether a role or a workflow stage may set <paramref name="axis"/>: all but the permission and plan controls.</summary>
+	/// <summary>The approval policy control, including providers without a semantic category.</summary>
+	public static bool Approval(AgentControlAxis axis) {
+		ArgumentNullException.ThrowIfNull(axis);
+		return axis.Category == "approval" || axis.Id is "approval" or "approvalPolicy";
+	}
+
+	/// <summary>The sandbox control, including providers without a semantic category.</summary>
+	public static bool Sandbox(AgentControlAxis axis) {
+		ArgumentNullException.ThrowIfNull(axis);
+		return axis.Category == "sandbox" || axis.Id == "sandbox";
+	}
+
+	/// <summary>Only known model settings can be saved, applied or reset without reviewing access.</summary>
 	public static bool RoleSettable(AgentControlAxis axis) {
 		ArgumentNullException.ThrowIfNull(axis);
-		return axis.Category != ModeCategory && !IsPlanControl(axis);
+		if (axis.Id is ModeCategory or CollaborationCategory || axis.Category is ModeCategory or CollaborationCategory
+			|| Approval(axis) || Sandbox(axis)) return false;
+		return axis.Category is ModelCategory or "model_config" or "thought_level" or SpeedCategory
+			|| axis.Id is "effort" or "reasoning" || IsFast(axis);
+	}
+
+	/// <summary>Access and unclassified options require confirmation. Collaboration mode stays session-local.</summary>
+	public static bool RequiresReview(AgentControlAxis axis) {
+		ArgumentNullException.ThrowIfNull(axis);
+		return axis.Id != CollaborationCategory && axis.Category != CollaborationCategory && !RoleSettable(axis);
 	}
 }

@@ -160,7 +160,7 @@ it("keeps every reply the agent stopped on, with the line where the last work wa
     dispose();
   }));
 
-it("shows the first thought and the first reply after a steer, the thought in full", () =>
+it("keeps the first thought, acknowledgement and later answer visible after a steer", () =>
   createRoot((dispose) => {
     const { send, entries, rows } = fixture();
     send(
@@ -171,16 +171,17 @@ it("shows the first thought and the first reply after a steer, the thought in fu
       thought("answer", "I am"),
       thought("next", "Carrying on"),
       tool("build", "completed"),
-      reply("ack", "Building as before"),
+      reply("ack", "Checking who is building"),
       tool("check", "completed"),
-      reply("later", "Checking"),
+      reply("later", "The release worker is building"),
       tool("lint", "completed"),
     );
     expect(rows()).toEqual([
       "Who is building?",
       "I am",
-      "Building as before",
-      "Working · 4 steps · 2 thoughts · 1 update",
+      "Checking who is building",
+      "The release worker is building",
+      "Working · 4 steps · 2 thoughts",
     ]);
     expect(entries().find((entry) => entry.text === "I am")!.thoughtCollapsed).toBeUndefined();
     dispose();
@@ -256,6 +257,36 @@ it("counts a settled approval in the line and leaves an answered question in the
     );
     expect(rows()).toEqual(["request", "Working · 1 request", "Built"]);
     expect(entries().find((entry) => entry.kind === "request")!.label).toBe("Question");
+    dispose();
+  }));
+
+it.each([
+  ["elicitation", "accepted", true],
+  ["elicitation", "cancelled", false],
+  ["elicitation", "decline", false],
+  ["url", "accepted", false],
+] as const)("only keeps replies following an accepted form (%s, %s)", (itemType, status, visible) =>
+  createRoot((dispose) => {
+    const { send, rows } = fixture();
+    const request = { ...base, itemType, itemId: "q", requestId: "q" };
+    send(
+      ...prompt,
+      { ...request, type: "input-requested", status: "pending" },
+      reply("before", "Before"),
+      { ...request, type: "input-resolved", status },
+      reply("after", "After"),
+      tool("run", "completed"),
+      final("done", "Finished"),
+      { ...base, type: "turn-completed" },
+    );
+    expect(rows()).not.toContain("Before");
+    expect(rows().includes("After")).toBe(visible);
+    send(
+      { ...base, type: "user-message", turnId: "next", text: "New work" },
+      { ...reply("other", "Next update"), turnId: "next" },
+      { ...tool("other-tool", "completed"), turnId: "next" },
+    );
+    expect(rows()).not.toContain("Next update");
     dispose();
   }));
 

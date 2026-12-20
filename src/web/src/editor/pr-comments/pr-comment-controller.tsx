@@ -22,7 +22,7 @@ import { samePath } from "../fs-path";
 import { monaco } from "../monaco-setup";
 import { reviewItems } from "../review-items/review-items";
 import { SESSION_FILE_SCHEME, sessionUriHostPath } from "../session-uri";
-import { createZoneCards, type ZoneCard } from "../zone-cards";
+import { type CardScrollOwner, createZoneCards, type ZoneCard } from "../zone-cards";
 import { createAnchorMap, type ThreadPlacement, threadFixItem } from "./anchor-map";
 import { prefillComposer } from "./PrCommentComposer";
 import { PrDraftCard, PrThreadCard, replyDraftKey } from "./PrThreadCard";
@@ -69,6 +69,7 @@ export function createPrComments(
   editor: monaco.editor.IStandaloneCodeEditor,
   model: monaco.editor.ITextModel,
   version: Accessor<number>,
+  scrollOwner: CardScrollOwner,
 ): PrCommentController {
   if (model.uri.scheme !== SESSION_FILE_SCHEME) return inert;
   const path = sessionUriHostPath(model.uri);
@@ -247,7 +248,7 @@ export function createPrComments(
           </Show>
         );
       },
-      { inset: 12, showInHiddenAreas: false, scrollOwner: "editor" },
+      { inset: 12, showInHiddenAreas: false, scrollOwner },
     );
 
     const fixItem = (placement: ThreadPlacement): FixItem | null =>

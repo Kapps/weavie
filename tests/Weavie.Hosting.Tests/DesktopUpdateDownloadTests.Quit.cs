@@ -84,6 +84,20 @@ public sealed partial class DesktopUpdateDownloadTests {
 		Assert.Equal(DesktopInstallOnQuit.None, app.Updater.Status.InstallOnQuit);
 	}
 
+	[Fact]
+	public async Task AcceptedWorkerFactsApplyToQuitBeforeTheirMessageHandlerRuns() {
+		using var app = new Fixture("Always");
+		using var window = app.Updater.Workers.OpenWindow();
+		await StartAndMakeReadyAsync(app);
+		window.Admit(new("remote:atlas", "opening", null));
+		window.Admit(new("remote:atlas", "catalog", new("worker-104", "1.2.3.104", true)));
+		Assert.NotNull(app.Updater.Status.ReadyToInstall);
+
+		Assert.True(app.Updater.ApplicationQuit.Begin());
+		window.Dispose();
+		Assert.Null(await app.Updater.ApplicationQuit.CompleteAfterAsync(Task.CompletedTask));
+	}
+
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
@@ -130,14 +144,15 @@ public sealed partial class DesktopUpdateDownloadTests {
 	[Fact]
 	public async Task NativeRestartRechecksWorkAndDestinationBeforeInvokingQuit() {
 		using var app = new Fixture("Always");
-		using var temp = new TempDirectory("desktop-quit-recheck");
-		string install = temp.CreateDirectory("Weavie");
-		string executable = Path.Combine(install, "Weavie");
-		var offer = await StartAndMakeReadyAsync(app);
+		using var install = new DesktopReplacementTests.InstallFixture(zip: false, channel: "stable");
+		app.Updater.Start();
+		(await app.Source.NextAsync()).Reply.SetResult(install.Archive());
+		await Wait.UntilAsync(() => app.Updater.Status.ReadyToInstall is not null);
+		var offer = app.Updater.Status.ReadyToInstall!;
 		var ui = new ManualUiDispatcher(paused: true);
 		var quit = app.Updater.ApplicationQuit;
 		int quits = 0;
-		quit.AttachRestart(ui, () => quits++, executable);
+		quit.AttachRestart(ui, () => quits++, install.Executable);
 		DesktopRestartRisk[] risks = [];
 		using var window = app.Updater.RestartRisks.Register(new("Window", ui, () => risks),
 			_ => Task.FromResult(new DesktopRestartWindowProbe(_ => Task.FromResult(risks))));
@@ -153,25 +168,36 @@ public sealed partial class DesktopUpdateDownloadTests {
 		Assert.Equal(0, quits);
 		pageCurrent = true;
 
+		string extra = Path.Combine(install.Root, "personal-notes.txt");
+		File.WriteAllText(extra, "keep");
 		app.Updater.RequestRestart(request);
+		Assert.True(ui.RunNext());
+		await ui.WaitForPostAsync();
 		ui.RunPending();
-		Assert.False(Assert.Single(rejected).ReviewAgain);
+		Assert.Contains("owned-file inventory", Assert.Single(rejected).Message, StringComparison.Ordinal);
+		Assert.Equal("keep", File.ReadAllText(extra));
 		Assert.Equal(0, quits);
+		File.Delete(extra);
 
-		File.WriteAllText(executable, "fixture");
 		app.Updater.RequestRestart(request);
+		Assert.True(ui.RunNext());
+		await ui.WaitForPostAsync();
 		risks = [new(new SessionAddress("slot", "incarnation"), "shell", 0, new("Window", "Session", "Terminal 1 is open"))];
 		ui.RunPending();
 		Assert.True(rejected.Last().ReviewAgain);
 		Assert.Equal(0, quits);
-		Assert.Null(await quit.CompleteAfterAsync(Task.CompletedTask));
+		string parent = Path.GetDirectoryName(install.Root)!;
+		await Wait.UntilAsync(() => Directory.GetDirectories(parent, ".weavie-update-*").Length == 0);
 
 		app.Updater.RequestRestart(request with { Work = app.Updater.RestartRisks.CaptureLocal() });
 		Assert.Equal(0, quits);
+		Assert.True(ui.RunNext());
+		await ui.WaitForPostAsync();
 		ui.RunPending();
 		Assert.Equal(1, quits);
+		Assert.Single(Directory.GetDirectories(parent, ".weavie-update-*"));
 		Assert.True(Assert.IsType<DesktopInstallDecision>(await quit.CompleteAfterAsync(Task.CompletedTask)).Relaunch);
-		Assert.Equal(new[] { install }, Directory.GetDirectories(temp.Path));
+		install.AssertIntact();
 	}
 
 	private static Task<DesktopInstallDecision?> FinishQuitAsync(DesktopUpdateCoordinator updater) {

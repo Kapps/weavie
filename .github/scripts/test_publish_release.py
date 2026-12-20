@@ -293,7 +293,9 @@ class PublicationTests(unittest.TestCase):
                     self.assertEqual(1, len(commands))
                     self.assertEqual(["bash", ".github/scripts/publish-main-latest.sh", plan["commit"],
                                       "main-latest-99", "https://api.github.test", "acme/weavie",
-                                      "0.2.1.1507", "false", *[str(directory / name) for name in NAMES]], commands[0])
+                                      "0.2.1.1507", "false",
+                                      json.dumps({path.name: info for path, info in api.asset_info.items()}),
+                                      *[str(directory / name) for name in NAMES]], commands[0])
 
     def test_failed_attestation_or_missing_proof_stops_both_channels_before_publication(self):
         directory, _, digest = self.stage_assets()
@@ -342,7 +344,7 @@ class PublicationTests(unittest.TestCase):
         api = FakeGitHub()
         immutable_tag(api, "v0.2.1", PLAN)
         api.release = {"tag_name": "v0.2.1", "id": 123, "draft": False, "prerelease": False, "assets": []}
-        with self.assertRaisesRegex(ValueError, "complete stable release"):
+        with self.assertRaisesRegex(ValueError, "complete Stable release"):
             publish_stable(api, PLAN, ASSETS, api.command)
         self.assertEqual(PREVIOUS, api.refs["stable"]["object"]["sha"])
         self.assertFalse(api.release["draft"])

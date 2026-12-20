@@ -12,10 +12,17 @@ internal sealed record DesktopWorkerCatalog(string Incarnation, string BuildNumb
 internal sealed class DesktopWorkerObservations {
 	private readonly Lock _gate = new();
 	private readonly Dictionary<string, Backend> _backends = new(StringComparer.OrdinalIgnoreCase);
+	private readonly Queue<(Window Window, DesktopWorkerReport Report, int Build)> _admitted = [];
 	private DesktopWorkerSnapshot _current = new([], false);
+	private bool _changed;
 
 	internal DesktopWorkerSnapshot Current {
-		get { lock (_gate) { return _current; } }
+		get {
+			lock (_gate) {
+				ApplyAdmitted();
+				return _current;
+			}
+		}
 	}
 
 	internal event Action? Changed;
@@ -24,11 +31,31 @@ internal sealed class DesktopWorkerObservations {
 
 	internal void ForgetBackend(string id) => Change(() => _backends.Remove(id));
 
-	private void Report(Window window, DesktopWorkerReport report) => Change(() => {
+	internal static int Validate(DesktopWorkerReport report) {
+		ArgumentException.ThrowIfNullOrWhiteSpace(report.BackendId);
+		if (report.State is "opening" or "dropped" or "removed") {
+			return 0;
+		}
+		if (report.State == "catalog" && report.Catalog is { } catalog && !string.IsNullOrWhiteSpace(catalog.Incarnation)
+			&& Version.TryParse(catalog.BuildNumber, out var version) && version.Revision >= 0) {
+			return version.Revision;
+		}
+		throw new InvalidDataException("Invalid desktop worker observation or build number.");
+	}
+
+	private void Admit(Window window, DesktopWorkerReport report) {
+		int build = Validate(report);
+		lock (_gate) {
+			if (!window.Closed) {
+				_admitted.Enqueue((window, report, build));
+			}
+		}
+	}
+
+	private void ApplyReport(Window window, DesktopWorkerReport report, int build) {
 		if (window.Closed) {
 			return;
 		}
-		ArgumentException.ThrowIfNullOrWhiteSpace(report.BackendId);
 		if (report.State == "opening") {
 			if (!_backends.TryGetValue(report.BackendId, out var opening)) {
 				_backends.Add(report.BackendId, opening = new Backend());
@@ -43,7 +70,7 @@ internal sealed class DesktopWorkerObservations {
 		}
 		switch (report.State) {
 			case "catalog" when report.Catalog is { } catalog:
-				ApplyCatalog(backend, window, observed, catalog);
+				ApplyCatalog(backend, window, observed, new(catalog.Incarnation, new DesktopWorkerBuild(build, catalog.HasLoadedSessions)));
 				break;
 			case "dropped":
 				backend.Windows[window] = observed with { State = ConnectionState.Dropped };
@@ -54,13 +81,9 @@ internal sealed class DesktopWorkerObservations {
 			default:
 				throw new InvalidDataException("Invalid desktop worker observation.");
 		}
-	});
+	}
 
-	private static void ApplyCatalog(Backend backend, Window window, WindowObservation observed, DesktopWorkerCatalog message) {
-		ArgumentException.ThrowIfNullOrWhiteSpace(message.Incarnation);
-		if (!Version.TryParse(message.BuildNumber, out var version) || version.Revision < 0) {
-			throw new InvalidDataException("The remote worker build must have four numeric parts.");
-		}
+	private static void ApplyCatalog(Backend backend, Window window, WindowObservation observed, Catalog message) {
 		if (observed.State == ConnectionState.Opening && observed.Attempt >= backend.LatestHello) {
 			backend.Incarnation = message.Incarnation;
 			backend.LatestHello = observed.Attempt;
@@ -68,7 +91,7 @@ internal sealed class DesktopWorkerObservations {
 		if (observed.State != ConnectionState.Dropped) {
 			backend.Windows[window] = observed with {
 				State = ConnectionState.Live,
-				Catalog = new Catalog(message.Incarnation, new DesktopWorkerBuild(version.Revision, message.HasLoadedSessions)),
+				Catalog = message,
 			};
 		}
 	}
@@ -89,14 +112,30 @@ internal sealed class DesktopWorkerObservations {
 
 	private void Change(Action mutate) {
 		lock (_gate) {
+			ApplyAdmitted();
 			mutate();
-			var next = BuildSnapshot();
-			if (next.AwaitingCatalogs == _current.AwaitingCatalogs && next.Workers.SequenceEqual(_current.Workers)) {
+			UpdateSnapshot();
+			if (!_changed) {
 				return;
 			}
-			_current = next;
+			_changed = false;
 		}
 		Changed?.Invoke();
+	}
+
+	private void ApplyAdmitted() {
+		while (_admitted.TryDequeue(out var fact)) {
+			ApplyReport(fact.Window, fact.Report, fact.Build);
+			UpdateSnapshot();
+		}
+	}
+
+	private void UpdateSnapshot() {
+		var next = BuildSnapshot();
+		if (next.AwaitingCatalogs != _current.AwaitingCatalogs || !next.Workers.SequenceEqual(_current.Workers)) {
+			_current = next;
+			_changed = true;
+		}
 	}
 
 	private DesktopWorkerSnapshot BuildSnapshot() {
@@ -125,7 +164,12 @@ internal sealed class DesktopWorkerObservations {
 
 	internal sealed class Window(DesktopWorkerObservations owner) : IDisposable {
 		internal bool Closed { get; set; }
-		internal void Report(DesktopWorkerReport report) => owner.Report(this, report);
+		internal void Report(DesktopWorkerReport report) {
+			Admit(report);
+			Flush();
+		}
+		internal void Admit(DesktopWorkerReport report) => owner.Admit(this, report);
+		internal void Flush() => owner.Change(static () => { });
 		internal void ForgetBackend(string id) => owner.ForgetBackend(id);
 		public void Dispose() => owner.Close(this);
 	}

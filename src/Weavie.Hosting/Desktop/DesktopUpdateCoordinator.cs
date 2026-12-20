@@ -1,3 +1,4 @@
+using System.Net;
 using Weavie.Core.Configuration;
 
 namespace Weavie.Hosting.Desktop;
@@ -117,7 +118,7 @@ internal sealed partial class DesktopUpdateCoordinator : IDisposable {
 		}
 		if (channelChanged || turnedOff) {
 			CancelDownload();
-			_verifiedDownloads.Clear();
+			ReleaseVerifiedDownloads();
 			PresentReadyDownload(null);
 			_downloadFailure = null;
 		}
@@ -177,6 +178,7 @@ internal sealed partial class DesktopUpdateCoordinator : IDisposable {
 		using var stop = check.Stop;
 		DesktopReleaseCatalog? catalog = null;
 		string? error = null;
+		bool transportFailure = false;
 		try {
 			await previous.ConfigureAwait(false);
 			Reconsider();
@@ -186,21 +188,33 @@ internal sealed partial class DesktopUpdateCoordinator : IDisposable {
 			// The superseded request has already been retired.
 		} catch (Exception failure) {
 			error = $"Could not check for desktop updates. {failure.Message}";
+			transportFailure = IsTransportFailure(failure);
 		}
 
 		Change(() => {
 			if (ReferenceEquals(_check, check)) {
 				_check = null;
-				_lastResult = new DiscoveryResult(catalog, error, check.Requested, check.RecoverLatest);
+				if (transportFailure && check.Channel == DesktopUpdateChannel.Stable && _lastResult?.Catalog is { } verified) {
+					_lastResult = new DiscoveryResult(verified, error, _lastResult.Requested, check.RecoverLatest);
+				} else {
+					_lastResult = new DiscoveryResult(catalog, error, check.Requested, check.RecoverLatest);
+				}
 				if (catalog is not null) {
 					RetainVerifiedDownloads(catalog);
 					_downloadFailure = null;
+				} else if (_lastResult.Catalog is null) {
+					ReleaseVerifiedDownloads();
 				}
-				check.Completion.TrySetResult(BuildStatus());
+				check.Completion.TrySetResult(DescribeDownload(BuildStatus()));
 			}
 		});
 		await check.Cancellation.ConfigureAwait(false);
 	}
+
+	private static bool IsTransportFailure(Exception failure) => failure is OperationCanceledException
+		or HttpRequestException { StatusCode: HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError }
+		or HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or HttpRequestError.ResponseEnded }
+		or HttpIOException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.ResponseEnded };
 
 	private void CancelCheck() {
 		if (_check is { } check) {
@@ -224,6 +238,8 @@ internal sealed partial class DesktopUpdateCoordinator : IDisposable {
 	}
 
 	private DesktopUpdateStatus BuildStatus() => _lastResult switch {
+		{ Catalog: { } catalog, Error: { } error } =>
+			DesktopUpdateStatus.Select(Installed, _policy, Workers.Current, catalog, _check is not null) with { Phase = DesktopUpdatePhase.Failed, Detail = error },
 		{ Catalog: { } catalog } => DesktopUpdateStatus.Select(Installed, _policy, Workers.Current, catalog, _check is not null),
 		{ Error: { } error } => new DesktopUpdateStatus(_policy.Channel, DesktopUpdatePhase.Failed, default, _check is not null, error),
 		_ => new DesktopUpdateStatus(_policy.Channel, DesktopUpdatePhase.Idle, default, _check is not null, null),
@@ -241,6 +257,7 @@ internal sealed partial class DesktopUpdateCoordinator : IDisposable {
 			_timer?.Dispose();
 			CancelCheck();
 			CancelDownload();
+			ReleaseVerifiedDownloads();
 		}
 		_releases.Dispose();
 	}

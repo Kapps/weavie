@@ -150,7 +150,7 @@ desktopFixture(
     });
     const home = desktop.host;
     const observations: unknown[] = [];
-    home.onHost("event", "desktopUpdates", "observeWorker", (message) => {
+    home.onHost("event", "desktopWorkers", "observe", (message) => {
       observations.push(message.payload);
     });
     try {

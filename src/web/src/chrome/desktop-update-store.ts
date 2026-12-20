@@ -67,7 +67,9 @@ registerHostFeature((connection) => {
     (notice: { id: string; installedBuild: number | null; error: string | null }) => {
       if (document.visibilityState !== "visible") return { shown: false };
       if (notice.installedBuild !== null) {
-        notify("info", `Weavie desktop updated to build ${notice.installedBuild}`, notice.id);
+        const installed = `Weavie desktop updated to build ${notice.installedBuild}`;
+        if (notice.error === null) notify("info", installed, notice.id);
+        else notify("warn", `${installed}. ${notice.error}`, notice.id);
       } else if (notice.error !== null) {
         notify("error", notice.error, notice.id, {
           label: "Manual Download",

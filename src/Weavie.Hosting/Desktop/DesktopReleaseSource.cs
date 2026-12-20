@@ -10,7 +10,6 @@ internal sealed class DesktopReleaseSource : IDesktopReleaseSource {
 	private readonly HttpClient _http = new();
 	private readonly string _trustDirectory;
 	private readonly DesktopArchiveStore _archives;
-	private DesktopProvenanceVerifier? _verifier;
 
 	internal DesktopReleaseSource(string trustDirectory, string archiveDirectory) {
 		_trustDirectory = trustDirectory;
@@ -21,15 +20,11 @@ internal sealed class DesktopReleaseSource : IDesktopReleaseSource {
 		cancellationToken.ThrowIfCancellationRequested();
 		using var trust = new DesktopReleaseTrust(_trustDirectory);
 		var verifier = await trust.RefreshAsync(cancellationToken).ConfigureAwait(false);
-		var catalog = await new DesktopReleaseFeed(_http, verifier).ReadAsync(channel, platform, cancellationToken).ConfigureAwait(false);
-		Volatile.Write(ref _verifier, verifier);
-		return catalog;
+		return await new DesktopReleaseFeed(_http, verifier).ReadAsync(channel, platform, cancellationToken).ConfigureAwait(false);
 	}
 
-	public Task<DesktopDownloadedArchive> DownloadAsync(DesktopReleaseCatalog catalog, int build, CancellationToken cancellationToken) {
-		var verifier = Volatile.Read(ref _verifier) ?? throw new InvalidOperationException("Check for desktop updates before downloading.");
-		return new DesktopReleaseFeed(_http, verifier).DownloadAsync(catalog, build, _archives, cancellationToken);
-	}
+	public Task<DesktopDownloadedArchive> DownloadAsync(DesktopReleaseCatalog catalog, int build, CancellationToken cancellationToken) =>
+		new DesktopReleaseFeed(_http, catalog.Head.Evidence.Verifier).DownloadAsync(catalog, build, _archives, cancellationToken);
 
 	public void Dispose() => _http.Dispose();
 }

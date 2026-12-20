@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
+using System.Text.Json;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Processes;
 using Weavie.Hosting.Desktop;
@@ -61,7 +62,12 @@ try {
 	var target = running with { Build = 106, Commit = new string('b', 40) };
 	byte[] bytes = await File.ReadAllBytesAsync(archive);
 	var releaseArchive = new DesktopReleaseArchive(10, Path.GetFileName(archive), bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes)));
-	var release = new DesktopReleaseCandidate(1, target, releaseArchive, new(ReadOnlyMemory<byte>.Empty, ReadOnlyMemory<byte>.Empty));
+	var manifest = new DesktopReleaseManifest(target.Channel, target.Version, target.Build, target.Commit,
+		[new(target.Platform, releaseArchive.Name, releaseArchive.Size, releaseArchive.Sha256)]) {
+		History = JsonSerializer.SerializeToElement([], DesktopReleaseJson.Default.DesktopHistoryEntryArray),
+	};
+	byte[] manifestBytes = JsonSerializer.SerializeToUtf8Bytes(manifest, DesktopReleaseJson.Default.DesktopReleaseManifest);
+	var release = new DesktopReleaseCandidate(1, target, releaseArchive, new(manifestBytes, SHA256.HashData(manifestBytes), VerifyFixtureProofAsync));
 	var download = new DesktopDownloadedArchive(release, archive);
 	var job = nativeResults is null ? null : WindowsJob.Create();
 	using var ordinaryChild = job is null ? null : StartOrdinaryChild(job, nativeResults!);
@@ -92,13 +98,21 @@ try {
 	Console.WriteLine("ready");
 	await Console.In.ReadLineAsync();
 	await handoff.CommitAsync(new DesktopInstallDecision(
-		action == "wrong-archive" ? download with { Path = archive + ".other" } : download, action == "restart"), CancellationToken.None);
+		action == "wrong-archive" ? new DesktopDownloadedArchive(download.Release, archive + ".other") : download, action == "restart"), CancellationToken.None);
 	Console.WriteLine("committed");
 	await Console.In.ReadLineAsync();
 	return 0;
 } catch (Exception ex) {
 	Console.WriteLine("refused " + ex.Message);
 	return 1;
+}
+
+static async Task VerifyFixtureProofAsync(ReadOnlyMemory<byte> bytes, Stream proof, CancellationToken ct) {
+	using var supplied = new MemoryStream();
+	await proof.CopyToAsync(supplied, ct);
+	if (!SHA256.HashData(bytes.Span).AsSpan().SequenceEqual(supplied.ToArray())) {
+		throw new InvalidDataException("Incorrect probe proof.");
+	}
 }
 
 static Process StartOrdinaryChild(WindowsJob job, string results) {

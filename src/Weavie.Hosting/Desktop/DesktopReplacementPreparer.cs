@@ -20,6 +20,7 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 		var layout = new DesktopInstallLayout(running.Platform);
 		var (installed, destination) = ResolveDestination(executable, layout);
 
+		await downloaded.Release.Evidence.RevalidateAsync(downloaded.Release, ct).ConfigureAwait(false);
 		var before = await layout.InspectAsync(installed, running, ct).ConfigureAwait(false);
 		string? team = layout.IsMac ? await DesktopMacBundle.VerifySignerAsync(installed, ct).ConfigureAwait(false) : null;
 		string cacheDirectory = Path.GetDirectoryName(downloaded.Path)!;

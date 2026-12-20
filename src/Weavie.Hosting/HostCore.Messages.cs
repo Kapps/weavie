@@ -19,14 +19,7 @@ public sealed partial class HostCore {
 
 		WireDeviceMessages();
 		if (_desktopWorkers is { } workers) {
-			_messages.Host.Feature("desktopUpdates").HandleOwned("observeWorker", MessageActivity.ActionFailed("Recording a remote worker catalog"),
-				WireJson.Default.DesktopWorkerReport, (report, page, _) => {
-					if (page.Home is not { Device: null } || page.Transport != WebPeer.Native) {
-						throw new InvalidOperationException("Only the local desktop window can report its remote worker observations.");
-					}
-					workers.Report(report);
-					return Task.CompletedTask;
-				});
+			WireDesktopWorkerMessages(workers);
 		}
 		var connection = _messages.Host.Feature("connection");
 		connection.HandleOwnedAfterResponse(

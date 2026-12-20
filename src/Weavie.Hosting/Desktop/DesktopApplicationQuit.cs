@@ -3,43 +3,11 @@ using System.Diagnostics;
 namespace Weavie.Hosting.Desktop;
 
 /// <summary>Owns the update decision from the start of a native quit through a clean shutdown.</summary>
-internal sealed class DesktopApplicationQuit(DesktopUpdateCoordinator updates) {
+internal sealed partial class DesktopApplicationQuit(DesktopUpdateCoordinator updates) {
 	private readonly Lock _gate = new();
 	private Attempt? _attempt;
 	private bool _failed;
 	private bool _finished;
-
-	internal void AttachRestart(IUiDispatcher ui, Action quit) => AttachRestart(ui, quit, Environment.ProcessPath
-		?? throw new IOException("The running desktop executable could not be located."));
-
-	internal void AttachRestart(IUiDispatcher ui, Action quit, string executable) {
-		updates.RestartRequested += request => ui.Post(() => {
-			if (!request.IsCurrent()) {
-				return;
-			}
-			bool began = false;
-			try {
-				DesktopReplacementPreparer.CheckDestination(executable, updates.Installed);
-				updates.SetInstallRecovery(request.Offer, recovery: null);
-				if (!request.Work.Matches(updates.RestartRisks.CaptureLocal())) {
-					request.Reject(new("Work changed. Review the current work before restarting.", ReviewAgain: true));
-					return;
-				}
-				began = Begin(request.Offer);
-				if (began) {
-					quit();
-				}
-			} catch (DesktopInstallBlockedException ex) when (!began) {
-				bool showRecovery = updates.SetInstallRecovery(request.Offer, ex.Recovery);
-				request.Reject(new(ex.Message, ReviewAgain: false) { ShowRecovery = showRecovery });
-			} catch (Exception ex) {
-				if (began) {
-					Cancel();
-				}
-				request.Reject(new(ex.Message, ReviewAgain: false));
-			}
-		});
-	}
 
 	internal bool Begin() => Begin(restart: null);
 
@@ -48,15 +16,21 @@ internal sealed class DesktopApplicationQuit(DesktopUpdateCoordinator updates) {
 			if (_finished || _attempt is not null) {
 				return false;
 			}
-			_attempt = new(updates.CaptureQuitUpdate(restart));
+			var (decision, lease) = updates.HoldQuitUpdate(restart);
+			_attempt = new(decision) { ArchiveLease = lease };
+			CancelPreparation();
 			return true;
 		}
 	}
 
 	internal void Cancel() {
+		Attempt? old;
 		lock (_gate) {
+			old = _attempt;
 			_attempt = null;
+			CancelPreparation();
 		}
+		old?.Dispose();
 	}
 
 	internal void RecordFailure() {
@@ -66,16 +40,25 @@ internal sealed class DesktopApplicationQuit(DesktopUpdateCoordinator updates) {
 	}
 
 	internal async Task<DesktopInstallDecision?> CompleteAfterAsync(Task shutdown) {
+		using var attempt = await CompleteAttemptAsync(shutdown).ConfigureAwait(false);
+		return attempt?.Decision;
+	}
+
+	private async Task<Attempt?> CompleteAttemptAsync(Task shutdown) {
 		Attempt? attempt;
+		Task retired;
 		lock (_gate) {
 			attempt = _attempt;
+			retired = _retiredPreparation;
 		}
 		try {
-			await shutdown.ConfigureAwait(false);
+			await Task.WhenAll(shutdown, retired).ConfigureAwait(false);
 		} catch {
 			RecordFailure();
+			Cancel();
 			throw;
 		}
+		bool failed;
 		lock (_gate) {
 			if (attempt is null || !ReferenceEquals(_attempt, attempt) || _finished) {
 				return null;
@@ -83,20 +66,35 @@ internal sealed class DesktopApplicationQuit(DesktopUpdateCoordinator updates) {
 			_finished = true;
 			_attempt = null;
 			updates.ConsumeQuitConsent();
-			return _failed ? null : attempt.Decision;
+			failed = _failed;
 		}
+		if (failed) {
+			attempt.Dispose();
+			return null;
+		}
+		return attempt;
 	}
 
 	internal async Task InstallAfterCleanExitAsync(string executable, Task shutdown, Func<ProcessStartInfo, Process> launch,
 		CancellationToken ct) {
-		if (await CompleteAfterAsync(shutdown).ConfigureAwait(false) is not { } decision) {
+		using var attempt = await CompleteAttemptAsync(shutdown).ConfigureAwait(false);
+		if (attempt?.Decision is not { } decision) {
 			return;
 		}
-		using var prepared = await new DesktopReplacementPreparer().PrepareAsync(executable, updates.Installed, decision.Archive, ct)
-			.ConfigureAwait(false);
+		using var preparedOnQuit = attempt.Prepared is null ? await new DesktopReplacementPreparer().PrepareAsync(executable, updates.Installed, decision.Archive, ct)
+			.ConfigureAwait(false) : null;
+		var prepared = attempt.Prepared ?? preparedOnQuit!;
 		await using var handoff = await DesktopInstallHandoff.StartAsync(prepared, launch, ct).ConfigureAwait(false);
 		await handoff.CommitAsync(decision, ct).ConfigureAwait(false);
 	}
 
-	private sealed record Attempt(DesktopInstallDecision? Decision);
+	private sealed class Attempt(DesktopInstallDecision? decision) : IDisposable {
+		internal DesktopInstallDecision? Decision { get; } = decision;
+		internal DesktopPreparedReplacement? Prepared { get; init; }
+		internal IDisposable? ArchiveLease { get; init; }
+		public void Dispose() {
+			ArchiveLease?.Dispose();
+			Prepared?.Dispose();
+		}
+	}
 }

@@ -18,13 +18,20 @@ internal sealed class DesktopInstallStartup(DesktopInstallReceipts receipts) {
 			if (claim is null) {
 				continue;
 			}
-			var plan = JsonSerializer.Deserialize(claim, DesktopInstallHandoffJson.Default.DesktopReplacementPlan);
-			if (plan is null || plan.StagingId.ToString("N") != Path.GetFileNameWithoutExtension(path)
-				|| (plan.Running != running && plan.Target != running)) {
+			string reported = Path.ChangeExtension(path, ".reported");
+			var receiptId = Guid.ParseExact(Path.GetFileNameWithoutExtension(path), "N");
+			if (ReadPlan(claim, receiptId) is not { } plan) {
+				var warning = new DesktopInstallNotice(receiptId, null,
+					"A desktop update receipt could not be read. Check the installation folder for a retained copy if you need to recover it.");
+				if (await show(warning, ct).ConfigureAwait(false)) {
+					RetireReceipt(claim, path, reported);
+				}
+				continue;
+			}
+			if (plan.Running != running && plan.Target != running) {
 				continue;
 			}
 			using var prepared = new DesktopPreparedReplacement(layout, installed, plan, source: null);
-			string reported = Path.ChangeExtension(path, ".reported");
 			if (!File.Exists(Path.Combine(prepared.StagingRoot, DesktopInstallJournal.FileName))) {
 				if (File.Exists(reported) && !Directory.Exists(prepared.StagingRoot)) {
 					RetireReceipt(claim, path, reported);
@@ -42,7 +49,7 @@ internal sealed class DesktopInstallStartup(DesktopInstallReceipts receipts) {
 			}
 			if (!File.Exists(reported)) {
 				var notice = new DesktopInstallNotice(plan.StagingId, succeeded ? running.Build : null,
-					succeeded ? null : RecoveryMessage(prepared, outcome));
+					succeeded ? outcome.Detail : RecoveryMessage(prepared, outcome));
 				if (!await show(notice, ct).ConfigureAwait(false)) {
 					return;
 				}
@@ -51,8 +58,19 @@ internal sealed class DesktopInstallStartup(DesktopInstallReceipts receipts) {
 			}
 			if (succeeded) {
 				await DesktopInstallCleanup.RemoveAsync(prepared, outcome.Backup, ct).ConfigureAwait(false);
+			} else if (plan.Running == running && outcome.State is DesktopInstallState.Deferred or DesktopInstallState.Failed or DesktopInstallState.Restored) {
+				await DesktopInstallCleanup.RemoveUnusedAsync(prepared, ct).ConfigureAwait(false);
 			}
 			RetireReceipt(claim, path, reported);
+		}
+	}
+
+	private static DesktopReplacementPlan? ReadPlan(Stream claim, Guid receiptId) {
+		try {
+			var plan = JsonSerializer.Deserialize(claim, DesktopInstallHandoffJson.Default.DesktopReplacementPlan);
+			return plan?.StagingId == receiptId ? plan : null;
+		} catch (JsonException) {
+			return null;
 		}
 	}
 

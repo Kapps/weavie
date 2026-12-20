@@ -9,7 +9,16 @@ export function DesktopUpdatePanel(props: {
 }): JSX.Element {
   const state = props.status;
   const ready = () => state().readyToInstall;
+  const serverLimited = () => {
+    const { workerCeiling, newestBuild, installedBuild } = state();
+    return (
+      workerCeiling !== null &&
+      newestBuild !== null &&
+      newestBuild > Math.max(workerCeiling, installedBuild)
+    );
+  };
   const canDownload = () =>
+    state().phase === "Available" &&
     state().eligibleBuild !== null &&
     state().downloadingBuild === null &&
     ready()?.build !== state().eligibleBuild &&
@@ -46,10 +55,10 @@ export function DesktopUpdatePanel(props: {
           {(error) => <span class="desktop-update-error">{error()}</span>}
         </Show>
       </div>
-      <Show when={state().phase === "Waiting" && state().workerCeiling !== null}>
+      <Show when={serverLimited()}>
         <p class="desktop-update-note">
-          To ignore the server build limit, change <code>updates.ignoreServerVersions</code> in
-          device settings.
+          Stable updates are limited to server build {state().workerCeiling}. To ignore the limit,
+          change <code>updates.ignoreServerVersions</code> in device settings.
         </p>
       </Show>
       <Show when={ready()}>
@@ -93,7 +102,7 @@ export function DesktopUpdatePanel(props: {
         <Show when={canDownload()}>
           <UpdateButton
             id={CommandIds.downloadDesktopUpdate}
-            label={state().downloadError === null ? "Download" : "Retry Download"}
+            label={`${state().downloadError === null ? "Download" : "Retry Download"}${ready() ? ` build ${state().eligibleBuild}` : ""}`}
             primary={!ready()}
             run={props.run}
           />

@@ -197,7 +197,7 @@ public sealed class DesktopUpdateCoordinatorTests {
 
 	private static void PublishWorkerReport(FakeHostBridge bridge, WebPeer peer, string state, DesktopWorkerCatalog? catalog) {
 		var report = new DesktopWorkerReport("remote:atlas", state, catalog);
-		bridge.Receive(peer, MessageEnvelope.Event(MessageScope.Host, null, "desktopUpdates", "observeWorker",
+		bridge.Receive(peer, MessageEnvelope.Event(MessageScope.Host, null, "desktopWorkers", "observe",
 			JsonSerializer.SerializeToElement(report, WireJson.Default.DesktopWorkerReport)).ToJson());
 	}
 

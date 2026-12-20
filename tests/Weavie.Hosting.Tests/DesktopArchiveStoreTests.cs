@@ -10,7 +10,7 @@ public sealed class DesktopArchiveStoreTests {
 	private static readonly DesktopReleaseCandidate Release = new(17,
 		new DesktopPackageIdentity("stable", "1.2.3", 106, "linux-x64", new string('a', 40)),
 		new DesktopReleaseArchive(161, "weavie-linux-x64.tar.gz", ArchiveBytes.Length, Convert.ToHexStringLower(SHA256.HashData(ArchiveBytes))),
-		new DesktopReleaseEvidence(new byte[] { 1 }, new byte[] { 2 }));
+		new DesktopReleaseEvidence(new byte[] { 1 }, new byte[] { 2 }, (_, _, _) => Task.CompletedTask));
 
 	[Fact]
 	public async Task RevalidatesAcrossLaunchesAndRepairsASameLengthCorruptionFromThePinnedAsset() {
@@ -18,7 +18,7 @@ public sealed class DesktopArchiveStoreTests {
 		string directory = temp.Combine("archives");
 		using var handler = new ArchiveResponse(() => new ByteArrayContent(ArchiveBytes));
 		using var http = new HttpClient(handler);
-		var downloaded = await new DesktopArchiveStore(directory, http).GetAsync(Release, CancellationToken.None);
+		using var downloaded = await new DesktopArchiveStore(directory, http).GetAsync(Release, CancellationToken.None);
 		Assert.Equal(ArchiveBytes, File.ReadAllBytes(downloaded.Path));
 		Assert.Same(Release, downloaded.Release);
 		Assert.Equal(1, handler.Requests);
@@ -28,15 +28,48 @@ public sealed class DesktopArchiveStoreTests {
 		}
 
 		var nextLaunch = new DesktopArchiveStore(directory, http);
-		Assert.Equal(downloaded, await nextLaunch.GetAsync(Release, CancellationToken.None));
+		using (var reused = await nextLaunch.GetAsync(Release, CancellationToken.None)) {
+			Assert.Equal(downloaded.Path, reused.Path);
+		}
 		Assert.Equal(1, handler.Requests);
 
+		downloaded.Dispose();
 		File.WriteAllBytes(downloaded.Path, [1, 4, 9, 16, 0]);
-		var repaired = await nextLaunch.GetAsync(Release, CancellationToken.None);
+		using var repaired = await nextLaunch.GetAsync(Release, CancellationToken.None);
 		Assert.Equal(2, handler.Requests);
 		Assert.Equal(downloaded.Path, repaired.Path);
 		Assert.Equal(ArchiveBytes, File.ReadAllBytes(repaired.Path));
 		Assert.Equal(repaired.Path, Assert.Single(Directory.GetFiles(directory)));
+	}
+
+	[Fact]
+	public async Task PruningPreservesCrossStoreLeasesAndRemovesOnlyUnleasedCacheFiles() {
+		using var temp = new TempDirectory("desktop-cache-prune");
+		string directory = temp.CreateDirectory("archives");
+		string stalePart = Path.Combine(directory, $"{Guid.NewGuid():N}.part");
+		string staleArchive = Path.Combine(directory, $"{new string('f', 64)}.archive");
+		string foreign = Path.Combine(directory, "important.archive");
+		string activePart = Path.Combine(directory, $"{Guid.NewGuid():N}.part");
+		using var transfer = new FileStream(activePart, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+		File.WriteAllText(stalePart, "incomplete");
+		File.WriteAllText(staleArchive, "obsolete");
+		File.WriteAllText(foreign, "preserve");
+		using var client = new HttpClient(new ArchiveResponse(() => new ByteArrayContent(ArchiveBytes)));
+		using var accepted = await new DesktopArchiveStore(directory, client).GetAsync(Release, CancellationToken.None);
+		using var frozen = accepted.Retain();
+		accepted.Dispose();
+		var other = new DesktopArchiveCache(directory);
+		other.Prune();
+
+		Assert.True(File.Exists(accepted.Path));
+		Assert.True(File.Exists(activePart));
+		Assert.False(File.Exists(stalePart));
+		Assert.False(File.Exists(staleArchive));
+		Assert.Equal("preserve", File.ReadAllText(foreign));
+		frozen.Dispose();
+		transfer.Dispose();
+		other.Prune();
+		Assert.Equal(foreign, Assert.Single(Directory.GetFiles(directory)));
 	}
 
 	[Theory]

@@ -31,21 +31,10 @@ internal sealed class DesktopInstallJournal(DesktopPreparedReplacement prepared)
 		string staging = prepared.StagingRoot;
 		DesktopInstallLayout.RequireOrdinary(new DirectoryInfo(staging));
 		string path = Path.Combine(staging, FileName);
-		string temporary = Path.Combine(staging, $".outcome-{Guid.NewGuid():N}.tmp");
 		var outcome = new DesktopInstallOutcome(Path.GetFileName(prepared.InstalledRoot), prepared.Plan, state, backup, detail);
 		DesktopDirectoryChanges.FlushDirectory(InstallParent);
 		DesktopDirectoryChanges.FlushDirectory(staging);
-		var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-		try {
-			using (file) {
-				JsonSerializer.Serialize(file, outcome, DesktopInstallOutcomeJson.Default.DesktopInstallOutcome);
-				file.Flush(flushToDisk: true);
-			}
-			DesktopDirectoryChanges.PublishRecord(temporary, path, overwrite: !first);
-		} finally {
-			File.Delete(temporary);
-		}
-		DesktopDirectoryChanges.FlushDirectory(staging);
+		DesktopDirectoryChanges.PublishRecord(path, outcome, DesktopInstallOutcomeJson.Default.DesktopInstallOutcome, overwrite: !first);
 		return outcome;
 	}
 

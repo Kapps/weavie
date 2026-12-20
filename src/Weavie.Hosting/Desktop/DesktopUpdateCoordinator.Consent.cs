@@ -82,6 +82,13 @@ internal sealed partial class DesktopUpdateCoordinator {
 	/// <summary>Shows which archive could be installed on an ordinary quit without consuming consent.</summary>
 	internal DesktopDownloadedArchive? PreviewQuitUpdate() => CaptureQuitUpdate(restart: null)?.Archive;
 
+	internal (DesktopInstallDecision? Decision, IDisposable? Lease) HoldQuitUpdate(DesktopInstallOffer? restart) {
+		lock (_gate) {
+			var decision = CaptureQuitUpdate(restart);
+			return (decision, decision?.Archive.Retain());
+		}
+	}
+
 	/// <summary>Captures the eligible archive and the relaunch intent while all worker observations still exist.</summary>
 	internal DesktopInstallDecision? CaptureQuitUpdate(DesktopInstallOffer? restart) {
 		lock (_gate) {

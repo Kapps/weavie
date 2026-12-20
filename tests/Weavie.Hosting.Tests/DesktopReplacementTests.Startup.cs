@@ -5,9 +5,10 @@ namespace Weavie.Hosting.Tests;
 
 public sealed partial class DesktopReplacementTests {
 	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
-	public async Task UsableStartupReportsOnceAndRemovesOnlyItsOwnBackup(bool twoMoves) {
+	[InlineData(false, null)]
+	[InlineData(true, null)]
+	[InlineData(false, "Weavie could not reopen automatically.")]
+	public async Task UsableStartupReportsOnceAndRemovesOnlyItsOwnBackup(bool twoMoves, string? relaunchFailure) {
 		using var fixture = new InstallFixture(zip: OperatingSystem.IsWindows());
 		using var install = await AuthorizeAsync(fixture);
 		var prepared = install.Prepared;
@@ -17,6 +18,9 @@ public sealed partial class DesktopReplacementTests {
 		var installer = twoMoves ? new DesktopReplacementInstaller(new TwoMoveChanges((_, _, _) => { })) : new DesktopReplacementInstaller();
 		var outcome = installer.Apply(install);
 		install.Dispose();
+		if (relaunchFailure is not null) {
+			new DesktopInstallJournal(prepared).Record(outcome.State, outcome.Backup, relaunchFailure, first: false);
+		}
 		string backup = new DesktopInstallJournal(prepared).BackupPath(outcome.Backup);
 		string unrelated = Path.Combine(Path.GetDirectoryName(fixture.Root)!, $".weavie-backup-{Guid.NewGuid():N}");
 		Directory.CreateDirectory(unrelated);
@@ -36,7 +40,7 @@ public sealed partial class DesktopReplacementTests {
 
 		var notice = Assert.Single(notices);
 		Assert.Equal(106, notice.InstalledBuild);
-		Assert.Null(notice.Error);
+		Assert.Equal(relaunchFailure, notice.Error);
 		Assert.False(Directory.Exists(backup));
 		Assert.False(Directory.Exists(prepared.StagingRoot));
 		Assert.True(Directory.Exists(unrelated));
@@ -106,7 +110,7 @@ public sealed partial class DesktopReplacementTests {
 	}
 
 	[Fact]
-	public async Task AFailedSwapReportsTheRestorationOnceAndRetainsItsJournal() {
+	public async Task AFailedSwapReportsTheRestorationOnceAndRetiresTheUnusedTree() {
 		using var fixture = new InstallFixture(zip: OperatingSystem.IsWindows());
 		using var install = await AuthorizeAsync(fixture);
 		var prepared = install.Prepared;
@@ -128,9 +132,54 @@ public sealed partial class DesktopReplacementTests {
 		var notice = Assert.Single(notices);
 		Assert.Null(notice.InstalledBuild);
 		Assert.Contains("restored the previous build", notice.Error, StringComparison.Ordinal);
-		AssertRecorded(prepared, outcome);
+		Assert.Equal(DesktopInstallState.Restored, outcome.State);
+		Assert.False(Directory.Exists(prepared.StagingRoot));
 		Assert.Equal("build 104", File.ReadAllText(fixture.Executable));
 		Assert.Equal("keep", File.ReadAllText(fixture.Neighbor));
+	}
+
+	[Fact]
+	public async Task ATruncatedReceiptDoesNotBlockRecoveryOfAnotherInstallAttempt() {
+		using var fixture = new InstallFixture(zip: OperatingSystem.IsWindows());
+		using var install = await AuthorizeAsync(fixture);
+		var prepared = install.Prepared;
+		var receipts = new DesktopInstallReceipts(fixture.Root + " receipts");
+		receipts.Record(prepared);
+		string valid = Assert.Single(receipts.ForInstallation(prepared.InstalledRoot));
+		string broken = Path.Combine(Path.GetDirectoryName(valid)!, $"{Guid.NewGuid():N}.json");
+		File.WriteAllText(broken, "{");
+		new DesktopReplacementInstaller().Apply(install);
+		install.Dispose();
+
+		var notices = new List<DesktopInstallNotice>();
+		await new DesktopInstallStartup(receipts).AcknowledgeAsync(fixture.Executable, prepared.Plan.Target, (notice, _) => {
+			notices.Add(notice);
+			return Task.FromResult(true);
+		}, CancellationToken.None);
+		Assert.Contains(notices, notice => notice.InstalledBuild == 106);
+		Assert.Contains(notices, notice => notice.Error?.Contains("receipt could not be read", StringComparison.Ordinal) == true);
+		Assert.Empty(receipts.ForInstallation(prepared.InstalledRoot));
+		Assert.False(Directory.Exists(prepared.StagingRoot));
+	}
+
+	[Fact]
+	public async Task ADeferredUpdateRetiresOnlyItsVerifiedStagingAndKeepsTheInstalledBuild() {
+		using var fixture = new InstallFixture(zip: OperatingSystem.IsWindows());
+		using var prepared = await fixture.PrepareAsync(fixture.Archive());
+		await prepared.StageHelperAsync(CancellationToken.None);
+		var journal = new DesktopInstallJournal(prepared);
+		journal.Record(DesktopInstallState.Deferred, DesktopBackupLocation.None, "Another instance is open.", first: true);
+		prepared.RelinquishStaging();
+		var receipts = new DesktopInstallReceipts(fixture.Root + " receipts");
+		receipts.Record(prepared);
+		var notices = new List<DesktopInstallNotice>();
+		await new DesktopInstallStartup(receipts).AcknowledgeAsync(fixture.Executable, fixture.Installed, (notice, _) => {
+			notices.Add(notice);
+			return Task.FromResult(true);
+		}, CancellationToken.None);
+		Assert.Contains("Another instance is open", Assert.Single(notices).Error, StringComparison.Ordinal);
+		Assert.Empty(receipts.ForInstallation(prepared.InstalledRoot));
+		fixture.AssertIntact();
 	}
 
 	[Fact]

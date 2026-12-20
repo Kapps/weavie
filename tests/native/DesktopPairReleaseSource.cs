@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Weavie.Core;
 
 namespace Weavie.Hosting.Desktop;
@@ -20,8 +22,13 @@ internal sealed class DesktopPairReleaseSource : IDesktopReleaseSource {
 		var identity = new DesktopPackageIdentity("stable", offer[1], int.Parse(offer[2], CultureInfo.InvariantCulture),
 			System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier, offer[3]);
 		var archive = new DesktopReleaseArchive(Asset, offer[0], long.Parse(offer[4], CultureInfo.InvariantCulture), offer[5]);
+		var manifest = new DesktopReleaseManifest(identity.Channel, identity.Version, identity.Build, identity.Commit,
+			[new(identity.Platform, archive.Name, archive.Size, archive.Sha256)]) {
+			History = JsonSerializer.SerializeToElement([], DesktopReleaseJson.Default.DesktopHistoryEntryArray),
+		};
+		byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(manifest, DesktopReleaseJson.Default.DesktopReleaseManifest);
 		var candidate = new DesktopReleaseCandidate(Asset, identity, archive,
-			new(File.ReadAllBytes(Path.Combine(feed, "offer.txt")), ReadOnlyMemory<byte>.Empty));
+			new(bytes, SHA256.HashData(bytes), VerifyFixtureProofAsync));
 		_catalog = new(DesktopUpdateChannel.Stable, candidate, []);
 		_http = new(new ArchiveResponse(Path.Combine(feed, offer[0])));
 		_archives = new(WeaviePaths.DesktopUpdateArchivesDir, _http);
@@ -43,6 +50,14 @@ internal sealed class DesktopPairReleaseSource : IDesktopReleaseSource {
 	}
 
 	public void Dispose() => _http.Dispose();
+
+	private static async Task VerifyFixtureProofAsync(ReadOnlyMemory<byte> bytes, Stream proof, CancellationToken ct) {
+		using var supplied = new MemoryStream();
+		await proof.CopyToAsync(supplied, ct);
+		if (!SHA256.HashData(bytes.Span).AsSpan().SequenceEqual(supplied.ToArray())) {
+			throw new InvalidDataException("Incorrect desktop pair fixture proof.");
+		}
+	}
 
 	private sealed class ArchiveResponse(string path) : HttpMessageHandler {
 		protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {

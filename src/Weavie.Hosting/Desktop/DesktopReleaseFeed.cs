@@ -12,13 +12,6 @@ internal sealed record DesktopReleaseArchive(long AssetId, string Name, long Siz
 	internal HttpRequestMessage CreateRequest() => DesktopReleaseFeed.CreateAssetRequest(AssetId);
 }
 
-/// <summary>The exact manifest and proof retained for later verification.</summary>
-internal sealed class DesktopReleaseEvidence(ReadOnlyMemory<byte> manifest, ReadOnlyMemory<byte> proof) {
-	internal ReadOnlyMemory<byte> Manifest { get; } = manifest;
-	internal ReadOnlyMemory<byte> Proof { get; } = proof;
-	internal string ManifestSha256 { get; } = Convert.ToHexStringLower(SHA256.HashData(manifest.Span));
-}
-
 internal sealed class DesktopLatestMovedException() : IOException("Latest moved while downloading the desktop archive.");
 
 /// <summary>A verified offer pinned to a single GitHub release and desktop archive.</summary>
@@ -99,8 +92,13 @@ internal sealed class DesktopReleaseFeed(HttpClient http, Func<ReadOnlyMemory<by
 			await RequireCurrentLatestAsync(catalog, cancellationToken).ConfigureAwait(false);
 			throw;
 		}
-		await RequireCurrentLatestAsync(catalog, cancellationToken).ConfigureAwait(false);
-		return archive;
+		try {
+			await RequireCurrentLatestAsync(catalog, cancellationToken).ConfigureAwait(false);
+			return archive;
+		} catch {
+			archive.Dispose();
+			throw;
+		}
 	}
 
 	private async Task RequireCurrentLatestAsync(DesktopReleaseCatalog catalog, CancellationToken cancellationToken) {
@@ -179,18 +177,16 @@ internal sealed class DesktopReleaseFeed(HttpClient http, Func<ReadOnlyMemory<by
 		}
 		byte[] manifestBytes = await ReadAssetAsync(manifestAsset, cancellationToken);
 		byte[] proof = await ReadAssetAsync(proofAsset, cancellationToken);
-		using var proofStream = new MemoryStream(proof, writable: false);
-		await verify(manifestBytes, proofStream, cancellationToken);
-		var manifest = DesktopReleaseManifest.Read(manifestBytes, channel);
+		var evidence = new DesktopReleaseEvidence(manifestBytes, proof, verify);
+		var manifest = await evidence.ReadVerifiedAsync(channel, cancellationToken).ConfigureAwait(false);
 		var archive = manifest.ForPlatform(platform);
 		var asset = FindAsset(release, archive.Asset);
 		if (asset.Size != archive.Size || asset.Digest != $"sha256:{archive.Sha256}") {
 			throw new InvalidDataException($"Release asset {asset.Name} does not match the verified desktop manifest.");
 		}
 
-		return new DesktopReleaseCatalog(channel, new DesktopReleaseCandidate(release.Id,
-			new DesktopPackageIdentity(manifest.Channel, manifest.Version, manifest.Build, platform, manifest.Commit),
-			new DesktopReleaseArchive(asset.Id, asset.Name, archive.Size, archive.Sha256), new DesktopReleaseEvidence(manifestBytes, proof)),
+		return new DesktopReleaseCatalog(channel, new DesktopReleaseCandidate(release.Id, manifest.IdentityFor(platform),
+			new DesktopReleaseArchive(asset.Id, asset.Name, archive.Size, archive.Sha256), evidence),
 			manifest.ReadHistory());
 	}
 

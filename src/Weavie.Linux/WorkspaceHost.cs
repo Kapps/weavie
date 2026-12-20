@@ -155,15 +155,11 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 
 	private void ShowWindow() => Gtk.gtk_window_present(_window);
 
-	/// <summary>Observes the completed shutdown after GTK exits its main loop.</summary>
-	internal void Shutdown() {
+	internal Task CompleteCleanExitAsync(string executable) {
 		var stopped = _shutdown ?? throw new InvalidOperationException("The GTK loop ended without closing the application.");
-		stopped.GetAwaiter().GetResult();
+		return _services?.DesktopUpdates?.ApplicationQuit.InstallAfterCleanExitAsync(executable, stopped,
+			DesktopInstallHandoff.Launch, CancellationToken.None) ?? stopped;
 	}
-
-	internal Task CompleteCleanExitAsync(string executable) =>
-		_services?.DesktopUpdates?.ApplicationQuit.InstallAfterCleanExitAsync(executable, Task.CompletedTask,
-			DesktopInstallHandoff.Launch, CancellationToken.None) ?? Task.CompletedTask;
 
 	private void OnWindowDestroy(IntPtr widget, IntPtr userData) {
 		_services?.DesktopUpdates?.ApplicationQuit.Begin();

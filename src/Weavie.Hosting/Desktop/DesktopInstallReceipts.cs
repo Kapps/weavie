@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using Weavie.Core;
 using Weavie.Core.FileSystem;
 
@@ -15,10 +14,7 @@ internal sealed class DesktopInstallReceipts(string root) {
 		SecureFile.CreateDirectory(directory);
 		DesktopInstallLayout.RequireOrdinary(new DirectoryInfo(directory));
 		string path = Path.Combine(directory, $"{prepared.Plan.StagingId:N}.json");
-		using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-		JsonSerializer.Serialize(stream, prepared.Plan, DesktopInstallHandoffJson.Default.DesktopReplacementPlan);
-		stream.Flush(flushToDisk: true);
-		DesktopDirectoryChanges.FlushDirectory(directory);
+		DesktopDirectoryChanges.PublishRecord(path, prepared.Plan, DesktopInstallHandoffJson.Default.DesktopReplacementPlan, overwrite: false);
 	}
 
 	internal IEnumerable<string> ForInstallation(string installed) {

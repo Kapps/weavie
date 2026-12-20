@@ -18,16 +18,19 @@ internal sealed partial class DesktopInstallLock : IDisposable {
 	internal static DesktopInstallLock EnterApplication(string executable, DesktopInstallLayout layout) =>
 		new(Enter(layout.FindInstalledRoot(executable), layout, exclusive: false), null);
 
-	internal static DesktopInstallLock EnterApplication(string executable, DesktopPackageIdentity expected) {
-		var layout = new DesktopInstallLayout(expected.Platform);
+	internal static (DesktopPackageIdentity? Package, DesktopInstallLock? Lease) OpenApplication(string executable) =>
+		OpenApplication(executable, Version.Parse(HostCore.BuildNumber), RuntimeInformation.RuntimeIdentifier);
+
+	internal static (DesktopPackageIdentity? Package, DesktopInstallLock? Lease) OpenApplication(string executable, Version version, string platform) {
+		if (version.Revision == 0) {
+			return (null, null);
+		}
+		var layout = new DesktopInstallLayout(platform);
 		string root = layout.FindInstalledRoot(executable);
 		var stampLease = Enter(root, layout, exclusive: false);
 		try {
 			using var stamp = SecureFile.OpenRegularRead(root, layout.StampPath);
-			if (DesktopPackageIdentity.Read(stamp, Version.Parse($"{expected.Version}.{expected.Build}"), layout.Platform) != expected) {
-				throw new InvalidDataException("The desktop installation changed while Weavie was starting.");
-			}
-			return new(stampLease, null);
+			return (DesktopPackageIdentity.Read(stamp, version, layout.Platform), new(stampLease, null));
 		} catch {
 			stampLease.Dispose();
 			throw;

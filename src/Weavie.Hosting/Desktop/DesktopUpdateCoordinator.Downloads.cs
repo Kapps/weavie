@@ -19,7 +19,7 @@ internal sealed partial class DesktopUpdateCoordinator {
 			ObjectDisposedException.ThrowIf(_disposed, this);
 			ApplyPreferences();
 			var selection = BuildStatus();
-			if (selection.Channel != channel || selection.Selection.Build != build || _lastResult is not { Catalog: { } catalog } discovered) {
+			if (selection.Channel != channel || selection.Selection.Build != build || _lastResult is not { Catalog: { } catalog, Error: null } discovered) {
 				throw new InvalidOperationException("The desktop update offer changed. Check the current offer before downloading.");
 			}
 			var target = DownloadTarget.For(catalog, build);
@@ -50,7 +50,7 @@ internal sealed partial class DesktopUpdateCoordinator {
 		if (_downloadFailure is { } failed && failed.Target != target) {
 			_downloadFailure = null;
 		}
-		if (_started && _policy.Mode != DesktopUpdateMode.Off && !HasVerifiedDownload(target) && _downloadFailure is null) {
+		if (_started && _policy.Mode != DesktopUpdateMode.Off && discovered.Error is null && !HasVerifiedDownload(target) && _downloadFailure is null) {
 			BeginDownload(catalog, target, discovered.RecoverLatest);
 		}
 	}
@@ -82,28 +82,41 @@ internal sealed partial class DesktopUpdateCoordinator {
 			error = failure;
 		}
 
-		Change(() => {
-			// Worker observations can change before their notification reaches this coordinator.
-			var current = BuildStatus();
-			if (ReferenceEquals(_download, download)) {
-				if (_lastResult?.Catalog is not { } catalog || current.Selection.Build is not int build
-					|| DownloadTarget.For(catalog, build) != download.Target) {
-					CancelDownload();
-					return;
+		try {
+			Change(() => {
+				// Worker observations can change before their notification reaches this coordinator.
+				var current = BuildStatus();
+				if (ReferenceEquals(_download, download)) {
+					if (_lastResult?.Catalog is not { } catalog || current.Selection.Build is not int build
+						|| DownloadTarget.For(catalog, build) != download.Target) {
+						CancelDownload();
+						return;
+					}
+					_download = null;
+					if (error is DesktopLatestMovedException) {
+						_lastResult = new DiscoveryResult(null, $"{error.Message} Check for updates again.", _lastResult.Requested, false);
+						ReleaseVerifiedDownloads();
+						download.Completion.TrySetResult(DescribeDownload(BuildStatus()));
+						if (download.RecoverLatest && _policy.Mode != DesktopUpdateMode.Off) {
+							BeginCheck(requested: false, recoverLatest: false);
+						}
+						return;
+					}
+					if (archive is not null) {
+						if (_verifiedDownloads.Remove(download.Target.Build, out var old)) {
+							old.Archive.Dispose();
+						}
+						_verifiedDownloads[download.Target.Build] = new CompletedDownload(download.Target, archive);
+						archive = null;
+					} else if (error is not null) {
+						_downloadFailure = new DownloadFailure(download.Target, $"Could not download the desktop update. {error.Message}");
+					}
+					download.Completion.TrySetResult(DescribeDownload(BuildStatus()));
 				}
-				_download = null;
-				if (archive is not null) {
-					_verifiedDownloads[download.Target.Build] = new CompletedDownload(download.Target, archive);
-				} else if (error is not null) {
-					_downloadFailure = new DownloadFailure(download.Target, $"Could not download the desktop update. {error.Message}");
-				}
-				download.Completion.TrySetResult(DescribeDownload(BuildStatus()));
-				if (error is DesktopLatestMovedException && download.RecoverLatest && _policy.Mode != DesktopUpdateMode.Off) {
-					_lastResult = null;
-					BeginCheck(requested: false, recoverLatest: false);
-				}
-			}
-		});
+			});
+		} finally {
+			archive?.Dispose();
+		}
 		await download.Cancellation.ConfigureAwait(false);
 	}
 
@@ -127,8 +140,16 @@ internal sealed partial class DesktopUpdateCoordinator {
 		foreach (var (build, download) in _verifiedDownloads) {
 			if (!download.Target.IsIn(catalog)) {
 				_verifiedDownloads.Remove(build);
+				download.Archive.Dispose();
 			}
 		}
+	}
+
+	private void ReleaseVerifiedDownloads() {
+		foreach (var download in _verifiedDownloads.Values) {
+			download.Archive.Dispose();
+		}
+		_verifiedDownloads.Clear();
 	}
 
 	private DesktopUpdateStatus DescribeDownload(DesktopUpdateStatus selection) => selection with {

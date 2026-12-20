@@ -20,10 +20,10 @@ if (launch.Paths.Count > 0
 
 LinuxGraphicsCompatibility.Apply();
 string executable = Environment.ProcessPath ?? throw new IOException("The Linux desktop executable could not be located.");
-var package = HostServices.ReadDesktopPackage(AppContext.BaseDirectory);
+DesktopPackageIdentity? package;
 DesktopInstallLock? lease;
 try {
-	lease = package is null ? null : DesktopInstallLock.EnterApplication(executable, package);
+	(package, lease) = DesktopInstallLock.OpenApplication(executable);
 } catch (DesktopInstallationBusyException ex) {
 	Gtk.gtk_init();
 	ShowAlert("Weavie Desktop Update", ex.Message);
@@ -52,7 +52,6 @@ using var lifetime = new PosixApplicationLifetime(
 host.SetLaunchPaths(launch.Paths);
 host.Start(package);
 GtkMain.Run();
-host.Shutdown();
 try {
 	host.CompleteCleanExitAsync(executable).GetAwaiter().GetResult();
 } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or Win32Exception) {
@@ -62,7 +61,7 @@ try {
 return 0;
 
 static void ShowAlert(string title, string message) {
-	IntPtr dialog = Gtk.gtk_alert_dialog_new(IntPtr.Zero);
+	IntPtr dialog = Gtk.NewAlertDialog();
 	Gtk.gtk_alert_dialog_set_message(dialog, title);
 	Gtk.gtk_alert_dialog_set_detail(dialog, message);
 	Gtk.gtk_alert_dialog_set_modal(dialog, true);

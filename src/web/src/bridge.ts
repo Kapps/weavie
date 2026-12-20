@@ -933,7 +933,7 @@ function reportDesktopWorker(backendId: string, observation: DesktopWorkerObserv
   const home = hostConnection(LOCAL_BACKEND_ID);
   if (backendId !== LOCAL_BACKEND_ID && home?.currentHello?.home?.desktopUpdates === true) {
     runSafely(backendId, () =>
-      home.host.feature("desktopUpdates").publish("observeWorker", { backendId, ...observation }),
+      home.host.feature("desktopWorkers").publish("observe", { backendId, ...observation }),
     );
   }
 }

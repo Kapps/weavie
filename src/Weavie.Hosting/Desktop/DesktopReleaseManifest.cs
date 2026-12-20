@@ -12,12 +12,13 @@ internal sealed record DesktopHistoryEntry(string Tag, int Build, string Sha256)
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record DesktopReleaseManifest(string Channel, string Version, int Build, string Commit, DesktopManifestArchive?[] Platforms) {
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public JsonElement History { get; init; }
 
 	internal const string FileName = "desktop-manifest.json";
 	internal const string ProofName = "desktop-manifest.sigstore.json";
 
-	internal static DesktopReleaseManifest Read(byte[] bytes, DesktopUpdateChannel channel) {
+	internal static DesktopReleaseManifest Read(ReadOnlySpan<byte> bytes, DesktopUpdateChannel channel) {
 		var manifest = JsonSerializer.Deserialize(bytes, DesktopReleaseJson.Default.DesktopReleaseManifest);
 		if (manifest is null || manifest.Channel != (channel == DesktopUpdateChannel.Stable ? "stable" : "latest")
 			|| manifest.Build <= 0 || !TryParseVersion(manifest.Version, out _) || !IsHash(manifest.Commit, 40)) {
@@ -25,6 +26,8 @@ internal sealed record DesktopReleaseManifest(string Channel, string Version, in
 		}
 		return manifest;
 	}
+
+	internal DesktopPackageIdentity IdentityFor(string platform) => new(Channel, Version, Build, platform, Commit);
 
 	internal DesktopManifestArchive ForPlatform(string platform) {
 		HashSet<string> platforms = new(StringComparer.Ordinal);

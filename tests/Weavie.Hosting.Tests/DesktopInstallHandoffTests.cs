@@ -173,7 +173,8 @@ public sealed class DesktopInstallHandoffTests {
 		internal string Executable => Path.Combine(Root, _entry);
 		internal string Staging => Directory.GetDirectories(Path.GetDirectoryName(Root)!, ".weavie-update-*").Single();
 
-		internal Probe Start(string action = "quit") => new(Executable, [_archive, action]);
+		internal Probe Start() => Start("quit");
+		internal Probe Start(string action) => new(Executable, [_archive, action]);
 		internal Probe Hold() => new(Executable, ["hold"]);
 
 		internal void AssertUntouched() {

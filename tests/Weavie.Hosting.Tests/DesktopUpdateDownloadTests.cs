@@ -112,10 +112,47 @@ public sealed partial class DesktopUpdateDownloadTests {
 		Assert.Equal(2, app.Source.Checks);
 		Assert.Null(app.Updater.Downloaded);
 		next.Reply.SetException(new DesktopLatestMovedException());
-		await Wait.UntilAsync(() => app.Updater.Status.DownloadError is not null);
-		Assert.Contains("Latest moved", app.Updater.Status.DownloadError, StringComparison.Ordinal);
+		await Wait.UntilAsync(() => app.Updater.Status.Phase == DesktopUpdatePhase.Failed);
+		Assert.Contains("Latest moved", app.Updater.Status.Detail, StringComparison.Ordinal);
+		Assert.Null(app.Updater.Status.Selection.Build);
 		Assert.Equal(DesktopUpdateStatus.ReleasePage, app.Updater.Status.ManualReleaseUrl);
 		Assert.Equal(2, app.Source.Checks);
+	}
+
+	[Fact]
+	public async Task OffInvalidatesAMovedLatestUntilASeparateCheckAndDownload() {
+		using var app = new Fixture("Off");
+		app.Set(DesktopUpdateSettings.Channel, "Latest");
+		await app.Updater.CheckAsync(CancellationToken.None);
+		var pending = app.Updater.DownloadAsync(DesktopUpdateChannel.Latest, 106, CancellationToken.None);
+		(await app.Source.NextAsync()).Reply.SetException(new DesktopLatestMovedException());
+		Assert.Equal(DesktopUpdatePhase.Failed, (await pending).Phase);
+		Assert.Null(app.Updater.Status.Selection.Build);
+		Assert.Equal(1, app.Source.Checks);
+		Assert.Throws<InvalidOperationException>(() => { _ = app.Updater.DownloadAsync(DesktopUpdateChannel.Latest, 106, CancellationToken.None); });
+
+		app.Source.Offer(108);
+		await app.Updater.CheckAsync(CancellationToken.None);
+		Assert.Equal(108, app.Updater.Status.Selection.Build);
+		Assert.Equal(1, app.Source.Transfers);
+		var requested = app.Updater.DownloadAsync(DesktopUpdateChannel.Latest, 108, CancellationToken.None);
+		(await app.Source.NextAsync()).Complete();
+		Assert.Equal(108, (await requested).DownloadedBuild);
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task AFailedStableRefreshPreservesConsentOnlyAcrossTransportFailure(bool transportFailure) {
+		using var app = new Fixture("Ask");
+		var offer = await StartAndMakeReadyAsync(app);
+		app.Updater.InstallOnNextQuit(offer.Channel);
+		app.Source.FailWith = transportFailure ? new TaskCanceledException("Timed out") : new InvalidDataException("Untrusted manifest");
+		app.Clock.Advance(TimeSpan.FromHours(1));
+		await Wait.UntilAsync(() => app.Updater.Status.Phase == DesktopUpdatePhase.Failed);
+		Assert.Equal(transportFailure ? offer : null, app.Updater.Status.ReadyToInstall);
+		var decision = await FinishQuitAsync(app.Updater);
+		Assert.Equal(transportFailure ? offer.Build : null, decision?.Archive.Release.Identity.Build);
 	}
 
 	private static void ObserveWorker(DesktopWorkerObservations.Window window, int build) {
@@ -127,7 +164,7 @@ public sealed partial class DesktopUpdateDownloadTests {
 	private static DesktopReleaseCandidate Candidate(DesktopUpdateChannel channel, int build) {
 		var identity = Installed with { Channel = channel == DesktopUpdateChannel.Stable ? "stable" : "latest", Build = build, Version = $"1.2.{build}" };
 		return new DesktopReleaseCandidate(build, identity, new DesktopReleaseArchive(build, "weavie-linux-x64.tar.gz", 1, new string('a', 64)),
-			new DesktopReleaseEvidence(BitConverter.GetBytes(build), ReadOnlyMemory<byte>.Empty));
+			new DesktopReleaseEvidence(BitConverter.GetBytes(build), ReadOnlyMemory<byte>.Empty, (_, _, _) => Task.CompletedTask));
 	}
 
 	private sealed class Fixture : IDisposable {
@@ -139,10 +176,11 @@ public sealed partial class DesktopUpdateDownloadTests {
 			DesktopUpdateSettings.Register(registry, Installed);
 			_settings = CoreSettings.CreateStore(registry, _temp.Combine("settings.toml"), enableWatcher: false);
 			Set(DesktopUpdateSettings.Mode, mode);
-			Updater = new DesktopUpdateCoordinator(Installed, _settings, new ManualTimeProvider(), Source);
+			Updater = new DesktopUpdateCoordinator(Installed, _settings, Clock, Source);
 		}
 
 		internal DesktopUpdateCoordinator Updater { get; }
+		internal ManualTimeProvider Clock { get; } = new();
 		internal ReleaseSource Source { get; } = new();
 		internal HostServices CreateHostServices() => TestHost.IsolatedServices((_settings, Updater));
 		internal void Set(string key, string value) => _settings.Set(key, JsonSerializer.SerializeToElement(value));
@@ -163,6 +201,7 @@ public sealed partial class DesktopUpdateDownloadTests {
 		private int _transfers;
 		internal int Checks => Volatile.Read(ref _checks);
 		internal int Transfers => Volatile.Read(ref _transfers);
+		internal Exception? FailWith { get; set; }
 
 		internal void Offer(int build) => Volatile.Write(ref _head, build);
 		internal Task<Transfer> NextAsync() => _downloads.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
@@ -170,6 +209,9 @@ public sealed partial class DesktopUpdateDownloadTests {
 		public Task<DesktopReleaseCatalog> ReadAsync(DesktopUpdateChannel channel, string platform, CancellationToken cancellationToken) {
 			cancellationToken.ThrowIfCancellationRequested();
 			Interlocked.Increment(ref _checks);
+			if (FailWith is { } failure) {
+				return Task.FromException<DesktopReleaseCatalog>(failure);
+			}
 			int head = Volatile.Read(ref _head);
 			var history = channel == DesktopUpdateChannel.Latest ? [] : Enumerable.Range(106, head - 106)
 				.Select(build => new DesktopHistoryEntry($"v1.2.{build}", build, Candidate(channel, build).Evidence.ManifestSha256));

@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using Weavie.Hosting;
 using Weavie.Hosting.Desktop;
 using Weavie.Win.Hosting;
 using Weavie.Win.Terminal;
@@ -20,10 +19,10 @@ internal static class Program {
 
 		ApplicationConfiguration.Initialize();
 		string executable = Environment.ProcessPath ?? throw new IOException("The Windows desktop executable could not be located.");
-		var package = HostServices.ReadDesktopPackage(AppContext.BaseDirectory);
+		DesktopPackageIdentity? package;
 		DesktopInstallLock? lease;
 		try {
-			lease = package is null ? null : DesktopInstallLock.EnterApplication(executable, new DesktopInstallLayout(package.Platform));
+			(package, lease) = DesktopInstallLock.OpenApplication(executable);
 		} catch (DesktopInstallationBusyException ex) {
 			ShowUpdateError(ex.Message);
 			return 1;

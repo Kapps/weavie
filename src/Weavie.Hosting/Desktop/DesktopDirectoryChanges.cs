@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.Win32.SafeHandles;
 
 namespace Weavie.Hosting.Desktop;
@@ -42,12 +44,24 @@ internal sealed partial class DesktopDirectoryChanges : IDesktopDirectoryChanges
 		}
 	}
 
-	internal static void PublishRecord(string source, string destination, bool overwrite) {
-		if (OperatingSystem.IsWindows()) {
-			MoveWindows(source, destination, overwrite);
-		} else {
-			File.Move(source, destination, overwrite);
+	internal static void PublishRecord<T>(string destination, T record, JsonTypeInfo<T> type, bool overwrite) {
+		string directory = Path.GetDirectoryName(destination)!;
+		string temporary = Path.Combine(directory, $".record-{Guid.NewGuid():N}.tmp");
+		using var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+		try {
+			using (file) {
+				JsonSerializer.Serialize(file, record, type);
+				file.Flush(flushToDisk: true);
+			}
+			if (OperatingSystem.IsWindows()) {
+				MoveWindows(temporary, destination, overwrite);
+			} else {
+				File.Move(temporary, destination, overwrite);
+			}
+		} finally {
+			File.Delete(temporary);
 		}
+		FlushDirectory(directory);
 	}
 
 	internal static void FlushDirectory(string path) {

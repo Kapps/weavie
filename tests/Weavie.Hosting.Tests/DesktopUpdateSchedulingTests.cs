@@ -284,7 +284,7 @@ public sealed class DesktopUpdateSchedulingTests {
 		internal void Publish(int build, DesktopHistoryEntry[] history) {
 			var identity = Installed with { Channel = Channel == DesktopUpdateChannel.Stable ? "stable" : "latest", Build = build, Version = "1.2.5" };
 			var candidate = new DesktopReleaseCandidate(1, identity, new DesktopReleaseArchive(2, "weavie-linux-x64.tar.gz", 1, new string('a', 64)),
-				new DesktopReleaseEvidence(ReadOnlyMemory<byte>.Empty, ReadOnlyMemory<byte>.Empty));
+				new DesktopReleaseEvidence(ReadOnlyMemory<byte>.Empty, ReadOnlyMemory<byte>.Empty, (_, _, _) => Task.CompletedTask));
 			Reply.SetResult(new DesktopReleaseCatalog(Channel, candidate, [.. history]));
 		}
 	}

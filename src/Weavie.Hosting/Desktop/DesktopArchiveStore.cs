@@ -3,12 +3,10 @@ using Weavie.Core.FileSystem;
 
 namespace Weavie.Hosting.Desktop;
 
-/// <summary>A verified archive in private storage and the evidence needed to verify it again.</summary>
-internal sealed record DesktopDownloadedArchive(DesktopReleaseCandidate Release, string Path);
-
 /// <summary>Streams a pinned asset into an owner-only cache and publishes it only after verification.</summary>
 internal sealed class DesktopArchiveStore(string directory, HttpClient http) {
 	private const UnixFileMode OwnerFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+	private readonly DesktopArchiveCache _cache = new(directory);
 
 	internal async Task<DesktopDownloadedArchive> GetAsync(DesktopReleaseCandidate release, CancellationToken cancellationToken) {
 		cancellationToken.ThrowIfCancellationRequested();
@@ -16,14 +14,11 @@ internal sealed class DesktopArchiveStore(string directory, HttpClient http) {
 		if (!DesktopReleaseManifest.IsHash(archive.Sha256, 64) || archive.Size <= 0) {
 			throw new InvalidDataException("The verified desktop archive has an invalid size or digest.");
 		}
-		RejectLink(new DirectoryInfo(directory));
+		DesktopArchiveCache.RejectLink(new DirectoryInfo(directory));
 		SecureFile.CreateDirectory(directory);
 		string destination = Path.Combine(directory, $"{archive.Sha256}.archive");
-		var cached = new FileInfo(destination);
-		RejectLink(cached);
-		if (await MatchesAsync(cached, archive, cancellationToken).ConfigureAwait(false)) {
-			cancellationToken.ThrowIfCancellationRequested();
-			return new DesktopDownloadedArchive(release, destination);
+		if (await OpenVerifiedAsync(destination, release, cancellationToken).ConfigureAwait(false) is { } cached) {
+			return cached;
 		}
 
 		string partial = Path.Combine(directory, $"{Guid.NewGuid():N}.part");
@@ -43,27 +38,37 @@ internal sealed class DesktopArchiveStore(string directory, HttpClient http) {
 			options.UnixCreateMode = OwnerFile;
 		}
 		await using var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-		var output = new FileStream(partial, options);
+		await using var output = _cache.OpenPartial(partial, options);
 		try {
-			await using (output.ConfigureAwait(false)) {
-				await CopyVerifiedAsync(body, output, archive, cancellationToken).ConfigureAwait(false);
-			}
+			await CopyVerifiedAsync(body, output, archive, cancellationToken).ConfigureAwait(false);
 			cancellationToken.ThrowIfCancellationRequested();
-			RejectLink(new FileInfo(destination));
-			File.Move(partial, destination, overwrite: true);
-			return new DesktopDownloadedArchive(release, destination);
+			return await RetainVerifiedAsync(_cache.Publish(output, destination), release, cancellationToken).ConfigureAwait(false)
+				?? throw InvalidArchive(archive);
 		} finally {
-			File.Delete(partial);
+			await output.DisposeAsync().ConfigureAwait(false);
+			_cache.DiscardPartial(partial);
 		}
 	}
 
-	private static async Task<bool> MatchesAsync(FileInfo cached, DesktopReleaseArchive archive, CancellationToken cancellationToken) {
-		if (!cached.Exists || cached.Length != archive.Size) {
-			return false;
+	private Task<DesktopDownloadedArchive?> OpenVerifiedAsync(string path, DesktopReleaseCandidate release, CancellationToken ct) =>
+		_cache.Open(path) is { } stream ? RetainVerifiedAsync(stream, release, ct) : Task.FromResult<DesktopDownloadedArchive?>(null);
+
+	private async Task<DesktopDownloadedArchive?> RetainVerifiedAsync(FileStream stream, DesktopReleaseCandidate release, CancellationToken ct) {
+		bool retained = false;
+		try {
+			var archive = release.Archive;
+			if (stream.Length != archive.Size || Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false)) != archive.Sha256) {
+				return null;
+			}
+			ct.ThrowIfCancellationRequested();
+			_cache.Prune();
+			retained = true;
+			return new DesktopDownloadedArchive(release, stream);
+		} finally {
+			if (!retained) {
+				await stream.DisposeAsync().ConfigureAwait(false);
+			}
 		}
-		await using var stream = new FileStream(cached.FullName, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
-			bufferSize: 65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
-		return stream.Length == archive.Size && Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false)) == archive.Sha256;
 	}
 
 	private static async Task CopyVerifiedAsync(Stream body, Stream output, DesktopReleaseArchive archive, CancellationToken cancellationToken) {
@@ -83,12 +88,6 @@ internal sealed class DesktopArchiveStore(string directory, HttpClient http) {
 			throw InvalidArchive(archive);
 		}
 		await output.FlushAsync(cancellationToken).ConfigureAwait(false);
-	}
-
-	private static void RejectLink(FileSystemInfo entry) {
-		if (entry.LinkTarget is not null || entry.Exists && entry.Attributes.HasFlag(FileAttributes.ReparsePoint)) {
-			throw new IOException($"Desktop archive cache path '{entry.FullName}' is a filesystem link.");
-		}
 	}
 
 	private static InvalidDataException InvalidArchive(DesktopReleaseArchive archive) =>

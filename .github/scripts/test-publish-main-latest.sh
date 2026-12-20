@@ -31,7 +31,7 @@ assert_order() {
   local expected
   local line
   for expected in "$@"; do
-    line=$(grep -nFx "$expected" "$operations" | head -1 | cut -d: -f1)
+    line=$(awk -v previous="$previous" -v expected="$expected" 'NR > previous && $0 == expected {print NR; exit}' "$operations")
     if [ -z "$line" ] || [ "$line" -le "$previous" ]; then
       echo "operation out of order: $expected" >&2
       cat "$operations" >&2
@@ -62,6 +62,8 @@ run_case() {
     release-assets/desktop-manifest.json
     release-assets/desktop-manifest.sigstore.json
   )
+  local asset_metadata
+  asset_metadata=$(python3 -c 'import json, sys; from pathlib import Path; print(json.dumps({Path(p).name: {"size": 32, "sha256": "a" * 64} for p in sys.argv[1:]}))' "${artifacts[@]}")
   case_dir=$(mktemp -d)
   local operations="$case_dir/operations"
   local output="$case_dir/output"
@@ -219,6 +221,24 @@ run_case() {
       fi
 
       case "$1" in
+        repos/acme/weavie/releases/99)
+          printf '%s\n' VERIFY_STAGING >>"$operations"
+          python3 - "$asset_metadata" "$scenario" <<'PY'
+import json
+import sys
+expected = json.loads(sys.argv[1])
+scenario = sys.argv[2]
+assets = [{"name": name, "size": info["size"], "digest": f"sha256:{info['sha256']}", "state": "uploaded"}
+          for name, info in expected.items()]
+if scenario == "missing-proof":
+    assets.pop()
+elif scenario == "changed-archive":
+    assets[2]["digest"] = "sha256:" + "b" * 64
+elif scenario == "partial-upload":
+    assets[0]["state"] = "starter"
+print(json.dumps({"tag_name": "main-latest-123", "draft": True, "prerelease": True, "assets": assets}))
+PY
+          ;;
         repos/acme/weavie/git/ref/heads/main) printf '%s\n' "$main_sha" ;;
         repos/acme/weavie/compare/builtsha...builtsha) printf '%s\n' identical ;;
         repos/acme/weavie/compare/builtsha...newsha) printf '%s\n' ahead ;;
@@ -237,6 +257,7 @@ run_case() {
       acme/weavie \
       77 \
       "$automatic" \
+      "$asset_metadata" \
       "${artifacts[@]}"
   ) >"$output" 2>&1
   local actual_status=$?
@@ -251,11 +272,11 @@ run_case() {
 
   case "$scenario" in
     fresh)
-      assert_order "$operations" CREATE_STAGING CREATE_MAIN_TAG PUBLISH_RELEASE
+      assert_order "$operations" CREATE_STAGING VERIFY_STAGING CREATE_MAIN_TAG PUBLISH_RELEASE
       ;;
     replace|manual-older)
       assert_order "$operations" \
-        CREATE_STAGING DELETE_MAIN_RELEASE UPDATE_MAIN_TAG PUBLISH_RELEASE
+        CREATE_STAGING VERIFY_STAGING DELETE_MAIN_RELEASE UPDATE_MAIN_TAG PUBLISH_RELEASE
       ;;
     publish-failure)
       assert_order "$operations" \
@@ -272,7 +293,7 @@ run_case() {
       assert_no_operation "$operations" PUBLISH_RELEASE
       ;;
     retry-abandoned-draft)
-      assert_order "$operations" DELETE_STAGING CREATE_STAGING CREATE_MAIN_TAG PUBLISH_RELEASE
+      assert_order "$operations" DELETE_STAGING CREATE_STAGING VERIFY_STAGING CREATE_MAIN_TAG PUBLISH_RELEASE
       ;;
     stale-orphan)
       assert_operation "$operations" CREATE_STAGING
@@ -281,6 +302,12 @@ run_case() {
       assert_no_operation "$operations" UPDATE_MAIN_TAG
       assert_no_operation "$operations" PUBLISH_RELEASE
       grep -Fq 'points to newer newsha but has no published release' "$output"
+      ;;
+    missing-proof|changed-archive|partial-upload)
+      assert_order "$operations" CREATE_STAGING VERIFY_STAGING DELETE_STAGING
+      assert_no_operation "$operations" DELETE_MAIN_RELEASE
+      assert_no_operation "$operations" UPDATE_MAIN_TAG
+      assert_no_operation "$operations" PUBLISH_RELEASE
       ;;
   esac
 
@@ -296,3 +323,6 @@ run_case already-published 1 builtsha 1 0 builtsha 0 0 true
 run_case retry-abandoned-draft 0 none 0 1 builtsha 0 0 true
 run_case stale-orphan 1 newsha 0 0 newsha 0 1 true
 run_case manual-older 1 newsha 1 0 newsha 0 0 false
+run_case missing-proof 1 oldsha 1 0 builtsha 0 1 true
+run_case changed-archive 1 oldsha 1 1 builtsha 0 1 true
+run_case partial-upload 1 oldsha 1 0 builtsha 0 1 false

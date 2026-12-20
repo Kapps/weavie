@@ -62,6 +62,22 @@ fixture("offers the official download after a failed install", async ({ page, de
 });
 
 fixture(
+  "one notice names the installed build and the failed automatic restart",
+  async ({ page, desktop }) => {
+    await desktop.start(readyDesktopUpdate, true);
+    const detail = "Weavie could not reopen automatically.";
+    const reply = await desktop.host.requestHost("desktopUpdates", "installOutcome", {
+      id: "5357982d-0ed0-4721-9c75-1da566099e93",
+      installedBuild: 106,
+      error: detail,
+    });
+    expect(reply.payload).toEqual({ shown: true });
+    await expect(page.getByText(`Weavie desktop updated to build 106. ${detail}`)).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Manual Download" })).toHaveCount(0);
+  },
+);
+
+fixture(
   "Off checks, downloads and requests an exact install without changing mode",
   async ({ page, desktop }) => {
     const host = desktop.host;
@@ -213,6 +229,7 @@ fixture(
       phase: "Available",
       detail: null,
       eligibleBuild: 108,
+      newestBuild: 110,
       workerCeiling: 108,
       downloadingBuild: 108,
       readyToInstall: readyDesktopUpdate.readyToInstall,
@@ -220,12 +237,20 @@ fixture(
     });
     await expect(desktop.panel).toContainText("Downloading build 108");
     await expect(desktop.panel).toContainText("Build 104 → 106");
+    await expect(desktop.panel).toContainText("Stable updates are limited to server build 108");
     desktop.change({
       downloadingBuild: null,
       downloadError: "Could not download build 108.",
       manualReleaseUrl: releasePage,
     });
-    await expect(desktop.panel.getByRole("button", { name: "Retry Download" })).toBeVisible();
+    host.onHost("request", "desktopUpdates", "download", (request) =>
+      host.respond(request, desktop.change({ downloadingBuild: 108, downloadError: null })),
+    );
+    const retry = host.waitForHost("request", "desktopUpdates", "download");
+    await desktop.panel
+      .getByRole("button", { name: "Retry Download build 108", exact: true })
+      .click();
+    expect((await retry).payload).toEqual({ channel: "Stable", build: 108 });
 
     const reviewRequest = host.waitForHost("request", "desktopUpdates", "reviewRestart");
     await desktop.panel.getByRole("button", { name: "Install and Restart" }).click();

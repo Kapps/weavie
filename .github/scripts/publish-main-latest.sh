@@ -2,8 +2,8 @@
 set -euo pipefail
 
 publish_main_latest() {
-  if [ "$#" -lt 7 ]; then
-    echo "usage: publish-main-latest.sh BUILT STAGING API_URL REPOSITORY RUN_NUMBER AUTOMATIC ASSET..." >&2
+  if [ "$#" -lt 8 ]; then
+    echo "usage: publish-main-latest.sh BUILT STAGING API_URL REPOSITORY RUN_NUMBER AUTOMATIC ASSET_METADATA ASSET..." >&2
     return 2
   fi
 
@@ -13,7 +13,8 @@ publish_main_latest() {
   local repository=$4
   local run_number=$5
   local automatic=$6
-  shift 6
+  local asset_metadata=$7
+  shift 7
   local assets=("$@")
   [[ "$automatic" == true || "$automatic" == false ]] || return 2
   local response
@@ -118,6 +119,16 @@ publish_main_latest() {
     --title "main latest (build $run_number)" \
     --notes "Rolling prerelease of green main: build $run_number from commit $built. The weavie-runner-<rid>.tar.gz archives are the runner+worker bundles consumed by weavie-runner --auto-update latest (see docs/specs/runner-auto-update.md). The release also includes the desktop manifest and its proof." \
     "${assets[@]}"
+
+  local staged_id
+  staged_id=$(gh api --paginate "repos/$repository/releases?per_page=100" \
+    --jq ".[] | select(.draft and .tag_name == \"$staging\") | .id")
+  if [[ ! "$staged_id" =~ ^[0-9]+$ ]]; then
+    echo "::error::Expected one staged Latest draft for $staging"
+    return 1
+  fi
+  gh api "repos/$repository/releases/$staged_id" \
+    | python3 "$(dirname "${BASH_SOURCE[0]}")/publish_release.py" verify-latest-draft "$staging" "$asset_metadata"
 
   local main
   local main_relation

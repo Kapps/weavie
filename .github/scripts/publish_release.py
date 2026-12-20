@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import tarfile
 import tempfile
 from pathlib import Path
@@ -39,18 +40,23 @@ def find_release(api, tag):
     return next((release for release in api.pages("releases") if release["tag_name"] == tag), None)
 
 
-def require_uploaded_assets(release, tag, assets):
-    expected = {path.name: info for path, info in assets.items()}
+def asset_metadata(assets):
+    return {path.name: info for path, info in assets.items()}
+
+
+def require_uploaded_assets(release, tag, expected, *, prerelease):
+    channel = "Latest" if prerelease else "Stable"
     actual = release["assets"] if release is not None else []
-    if (release is None or release["prerelease"] or len(actual) != len(expected)
+    if (release is None or release["tag_name"] != tag or release["prerelease"] != prerelease
+            or (prerelease and not release["draft"]) or len(actual) != len(expected)
             or {asset["name"] for asset in actual} != set(expected)):
-        raise ValueError(f"{tag} does not contain the complete stable release")
+        raise ValueError(f"{tag} does not contain the complete {channel} release")
     for asset in actual:
         name = asset["name"]
         info = expected[name]
         if (asset.get("state") != "uploaded" or asset.get("size") != info["size"]
                 or asset.get("digest") != f"sha256:{info['sha256']}"):
-            raise ValueError(f"Stable asset {tag}/{name} does not match the staged bytes")
+            raise ValueError(f"{channel} asset {tag}/{name} does not match the staged bytes")
 
 
 def publish_stable(api, plan, assets, run_command):
@@ -65,10 +71,10 @@ def publish_stable(api, plan, assets, run_command):
             run_command(["gh", "release", "create", tag, "--draft", "--verify-tag", "--generate-notes",
                          "--notes", f"Build {plan['version']}.{plan['build']} from commit {plan['commit']}.",
                          "--title", f"Weavie {plan['version']} (build {plan['build']})", *map(str, assets)])
-            require_uploaded_assets(find_release(api, tag), tag, assets)
+            require_uploaded_assets(find_release(api, tag), tag, asset_metadata(assets), prerelease=False)
             run_command(["gh", "release", "edit", tag, "--draft=false", "--latest=false"])
         else:
-            require_uploaded_assets(existing, tag, assets)
+            require_uploaded_assets(existing, tag, asset_metadata(assets), prerelease=False)
     except Exception:
         # An unpublished attempt must not reserve a public version; a published version is immutable.
         current = find_release(api, tag)
@@ -167,7 +173,7 @@ def main():
         subprocess.run(["bash", ".github/scripts/publish-main-latest.sh", plan["commit"],
                         f"main-latest-{os.environ['GITHUB_RUN_ID']}", os.environ["GITHUB_API_URL"],
                         os.environ["GITHUB_REPOSITORY"], f"{plan['version']}.{plan['build']}",
-                        str(plan["automatic"]).lower(), *map(str, assets)], check=True)
+                        str(plan["automatic"]).lower(), json.dumps(asset_metadata(assets)), *map(str, assets)], check=True)
         link = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/tag/main-latest"
     else:
         raise ValueError("Unknown release channel")
@@ -176,4 +182,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 4 and sys.argv[1] == "verify-latest-draft":
+        require_uploaded_assets(json.load(sys.stdin), sys.argv[2], json.loads(sys.argv[3]), prerelease=True)
+    else:
+        main()

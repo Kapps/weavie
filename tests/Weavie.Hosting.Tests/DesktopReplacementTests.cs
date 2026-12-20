@@ -54,7 +54,7 @@ public sealed partial class DesktopReplacementTests {
 	[InlineData(true, "Weavie/wwwroot/index.html.")]
 	public async Task RejectsUnsafeOrCollidingNames(bool zip, string name) {
 		using var fixture = new InstallFixture(zip);
-		await Assert.ThrowsAsync<InvalidDataException>(() => fixture.PrepareAsync(fixture.Archive(extraName: name)));
+		await Assert.ThrowsAsync<InvalidDataException>(() => fixture.PrepareAsync(fixture.Archive(new() { ExtraName = name })));
 		fixture.AssertIntact();
 	}
 
@@ -63,7 +63,7 @@ public sealed partial class DesktopReplacementTests {
 	[InlineData(true)]
 	public async Task RejectsArchiveLinksAndNeverFollowsTheirTargets(bool zip) {
 		using var fixture = new InstallFixture(zip);
-		await Assert.ThrowsAsync<InvalidDataException>(() => fixture.PrepareAsync(fixture.Archive(extraName: "Weavie/link", link: true)));
+		await Assert.ThrowsAsync<InvalidDataException>(() => fixture.PrepareAsync(fixture.Archive(new() { ExtraName = "Weavie/link", Link = true })));
 		fixture.AssertIntact();
 	}
 
@@ -72,9 +72,9 @@ public sealed partial class DesktopReplacementTests {
 	[InlineData(true)]
 	public async Task RejectsAnIncompleteTreeOrWrongStamp(bool zip) {
 		using var fixture = new InstallFixture(zip);
-		await Assert.ThrowsAsync<InvalidDataException>(() => fixture.PrepareAsync(fixture.Archive(omit: "wwwroot/assets/app.css")));
-		await Assert.ThrowsAsync<InvalidDataException>(() => fixture.PrepareAsync(fixture.Archive(omit: "empty")));
-		await Assert.ThrowsAsync<InvalidDataException>(() => fixture.PrepareAsync(fixture.Archive(wrongStamp: true)));
+		await Assert.ThrowsAsync<InvalidDataException>(() => fixture.PrepareAsync(fixture.Archive(new() { Omit = "wwwroot/assets/app.css" })));
+		await Assert.ThrowsAsync<InvalidDataException>(() => fixture.PrepareAsync(fixture.Archive(new() { Omit = "empty" })));
+		await Assert.ThrowsAsync<InvalidDataException>(() => fixture.PrepareAsync(fixture.Archive(new() { WrongStamp = true })));
 		fixture.AssertIntact();
 	}
 
@@ -118,7 +118,7 @@ public sealed partial class DesktopReplacementTests {
 			return;
 		}
 		using var fixture = new InstallFixture(zip: false);
-		var missing = await Assert.ThrowsAsync<InvalidDataException>(() => fixture.PrepareAsync(fixture.Archive(omit: fixture.Helper)));
+		var missing = await Assert.ThrowsAsync<InvalidDataException>(() => fixture.PrepareAsync(fixture.Archive(new() { Omit = fixture.Helper })));
 		Assert.Contains(fixture.Helper, missing.Message, StringComparison.Ordinal);
 
 		File.SetUnixFileMode(Path.Combine(fixture.Root, fixture.Helper), UnixFileMode.UserRead);
@@ -130,10 +130,12 @@ public sealed partial class DesktopReplacementTests {
 	[Fact]
 	public async Task ApplicationLeaseRejectsAChangedIdentityAndReleasesItsLock() {
 		using var fixture = new InstallFixture(zip: OperatingSystem.IsWindows());
-		var changed = fixture.Installed with { Commit = new string('c', 40) };
-		Assert.Throws<InvalidDataException>(() => DesktopInstallLock.EnterApplication(fixture.Executable, changed));
+		string platform = fixture.Installed.Platform;
+		Assert.Throws<InvalidDataException>(() => DesktopInstallLock.OpenApplication(fixture.Executable, new Version(1, 2, 3, 105), platform));
 		using var prepared = await fixture.PrepareAsync(fixture.Archive());
-		using (DesktopInstallLock.EnterApplication(fixture.Executable, fixture.Installed)) {
+		var (package, lease) = DesktopInstallLock.OpenApplication(fixture.Executable, new Version(1, 2, 3, 104), platform);
+		using (lease) {
+			Assert.Equal(fixture.Installed, package);
 			Assert.Throws<DesktopInstallationBusyException>(() => DesktopInstallLock.EnterReplacement(prepared));
 		}
 		using var install = DesktopInstallLock.EnterReplacement(prepared);
@@ -205,7 +207,35 @@ public sealed partial class DesktopReplacementTests {
 		fixture.AssertIntact();
 	}
 
-	private sealed class InstallFixture : IDisposable {
+	[Theory]
+	[InlineData("missing-proof")]
+	[InlineData("wrong-proof")]
+	[InlineData("wrong-identity")]
+	[InlineData("wrong-archive")]
+	public async Task PreparationRequiresTheRetainedEvidenceForTheExactArchive(string failure) {
+		using var fixture = new InstallFixture(zip: OperatingSystem.IsWindows());
+		using var downloaded = fixture.Archive();
+		var release = downloaded.Release;
+		var evidence = release.Evidence;
+		var unsafeRelease = failure switch {
+			"missing-proof" => release with { Evidence = new(evidence.Manifest, ReadOnlyMemory<byte>.Empty, evidence.Verifier) },
+			"wrong-proof" => release with { Evidence = new(evidence.Manifest, new byte[] { 1 }, evidence.Verifier) },
+			"wrong-identity" => release with { Identity = release.Identity with { Build = 108 } },
+			_ => release with { Archive = release.Archive with { Sha256 = new string('b', 64) } },
+		};
+		using var changed = new DesktopDownloadedArchive(unsafeRelease, downloaded.Path);
+		await Assert.ThrowsAsync<InvalidDataException>(() => fixture.PrepareAsync(changed));
+		fixture.AssertIntact();
+	}
+
+	internal sealed class ArchiveOptions {
+		internal string? ExtraName { get; init; }
+		internal bool Link { get; init; }
+		internal string? Omit { get; init; }
+		internal bool WrongStamp { get; init; }
+	}
+
+	internal sealed class InstallFixture : IDisposable {
 		private readonly TempDirectory _temp = new("desktop-replacement");
 		private readonly DesktopPackageIdentity _release;
 		private readonly bool _zip;
@@ -215,12 +245,14 @@ public sealed partial class DesktopReplacementTests {
 		private const UnixFileMode AssetMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
 		private static readonly string[] Folders = ["wwwroot", "wwwroot/assets", "empty"];
 
-		internal InstallFixture(bool zip) {
+		internal InstallFixture(bool zip) : this(zip, "latest") { }
+
+		internal InstallFixture(bool zip, string channel) {
 			_zip = zip;
 			Entry = zip ? "Weavie.exe" : "Weavie";
 			Installed = new DesktopPackageIdentity("stable", "1.2.3", 104, zip ? "win-x64" : "linux-x64", new string('a', 40));
 			Helper = new DesktopInstallLayout(Installed.Platform).HelperPath;
-			_release = Installed with { Channel = "latest", Build = 106, Commit = new string('b', 40) };
+			_release = Installed with { Channel = channel, Build = 106, Commit = new string('b', 40) };
 			Root = _temp.CreateDirectory("Renamed install");
 			foreach (string directory in Folders) {
 				Directory.CreateDirectory(Path.Combine(Root, directory));
@@ -249,12 +281,14 @@ public sealed partial class DesktopReplacementTests {
 		internal Task<DesktopPreparedReplacement> PrepareAsync(DesktopDownloadedArchive archive, DesktopReplacementPreparer preparer) =>
 			preparer.PrepareAsync(Executable, Installed, archive, CancellationToken.None);
 
-		internal DesktopDownloadedArchive Archive(string? extraName = null, bool link = false, string? omit = null, bool wrongStamp = false) {
+		internal DesktopDownloadedArchive Archive() => Archive(new ArchiveOptions());
+
+		internal DesktopDownloadedArchive Archive(ArchiveOptions options) {
 			string path = _temp.Combine($"{Guid.NewGuid():N}.archive");
-			var files = Files(wrongStamp ? _release with { Commit = new string('c', 40) } : _release);
+			var files = Files(options.WrongStamp ? _release with { Commit = new string('c', 40) } : _release);
 			var entries = Folders.Select(directory => (Name: directory + "/", Contents: (string?)null))
 				.Concat(files.Select(file => (Name: file.Key, Contents: (string?)file.Value)))
-				.Where(entry => entry.Name.TrimEnd('/') != omit)
+				.Where(entry => entry.Name.TrimEnd('/') != options.Omit)
 				.Select(entry => (Name: "Weavie/" + entry.Name, entry.Contents));
 			using (var stream = File.Create(path)) {
 				if (_zip) {
@@ -262,8 +296,8 @@ public sealed partial class DesktopReplacementTests {
 					foreach (var (name, contents) in entries) {
 						WriteZip(zip, name, contents, link: false);
 					}
-					if (extraName is not null) {
-						WriteZip(zip, extraName, "../../unrelated", link);
+					if (options.ExtraName is not null) {
+						WriteZip(zip, options.ExtraName, "../../unrelated", options.Link);
 					}
 				} else {
 					using var gzip = new GZipStream(stream, CompressionLevel.Fastest);
@@ -271,19 +305,21 @@ public sealed partial class DesktopReplacementTests {
 					foreach (var (name, contents) in entries) {
 						WriteTar(tar, name, contents, link: false);
 					}
-					if (extraName is not null) {
-						WriteTar(tar, extraName, "../../unrelated", link);
+					if (options.ExtraName is not null) {
+						WriteTar(tar, options.ExtraName, "../../unrelated", options.Link);
 					}
 				}
 			}
 			byte[] bytes = File.ReadAllBytes(path);
 			var archive = new DesktopReleaseArchive(10, _zip ? "weavie-win-x64.zip" : "weavie-linux-x64.tar.gz",
 				bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes)));
-			var evidence = new DesktopReleaseEvidence(ReadOnlyMemory<byte>.Empty, ReadOnlyMemory<byte>.Empty);
+			var evidence = DesktopFixtureEvidence.Create(_release, archive);
 			return new DesktopDownloadedArchive(new DesktopReleaseCandidate(1, _release, archive, evidence), path);
 		}
 
-		internal void AssertIntact(string expectedExecutable = "build 104") {
+		internal void AssertIntact() => AssertIntact("build 104");
+
+		internal void AssertIntact(string expectedExecutable) {
 			Assert.Equal(expectedExecutable, File.ReadAllText(Executable));
 			Assert.Equal("keep", File.ReadAllText(Neighbor));
 			Assert.Equal("keep", File.ReadAllText(_temp.Combine("Weavie.backup", "untouched")));

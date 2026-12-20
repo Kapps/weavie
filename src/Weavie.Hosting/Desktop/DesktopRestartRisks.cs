@@ -9,7 +9,9 @@ internal sealed record DesktopRestartRisk(SessionAddress Session, string WorkId,
 internal sealed record DesktopRestartReview(Guid Id, DesktopRestartRiskRow[] Risks);
 internal sealed record DesktopRestartRequest(Guid ReviewId);
 internal sealed record DesktopRestartConfirmation(DesktopRestartReview? Review);
-internal sealed record DesktopRestartRejection(string Message, bool ReviewAgain);
+internal sealed record DesktopRestartRejection(string Message, bool ReviewAgain) {
+	public bool ShowRecovery { get; init; }
+}
 internal sealed record DesktopConfirmedRestart(DesktopInstallOffer Offer, DesktopRestartSnapshot Work, Func<bool> IsCurrent,
 	Action<DesktopRestartRejection> Reject);
 

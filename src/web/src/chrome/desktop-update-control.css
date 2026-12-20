@@ -63,6 +63,10 @@
   overflow-wrap: anywhere;
 }
 
+.desktop-update-destination {
+  overflow-wrap: anywhere;
+}
+
 .desktop-update-actions,
 .desktop-update-tools {
   display: flex;

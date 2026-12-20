@@ -79,6 +79,41 @@ function Assert-Launch($evidence, $build, $executable, $workingDirectory, $sessi
     }
 }
 
+function Test-ProtectedDestination {
+    $case = (New-Item -ItemType Directory -Path (Join-Path $root.FullName 'Protected location')).FullName
+    $install = Join-Path $case 'Portable Weavie'
+    $exe = Join-Path $install 'Weavie.exe'
+    New-Fixture $install 104 (Join-Path $case 'launch.txt')
+    $expectedHash = (Get-FileHash -LiteralPath $exe).Hash
+    if ((& $exe windows-preflight) -ne 'writable' -or $LASTEXITCODE -ne 0) {
+        throw 'Preflight refused a writable installation'
+    }
+
+    $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    $parentOriginal = Get-Acl -LiteralPath $case
+    $installOriginal = Get-Acl -LiteralPath $install
+    $parentAcl = Get-Acl -LiteralPath $case
+    $installAcl = Get-Acl -LiteralPath $install
+    $parentAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($user, 'DeleteSubdirectoriesAndFiles', 'Deny'))
+    $installAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($user, 'Delete', 'Deny'))
+    try {
+        Set-Acl -LiteralPath $case -AclObject $parentAcl
+        Set-Acl -LiteralPath $install -AclObject $installAcl
+        New-Item -ItemType Directory -Path (Join-Path $case 'Sibling writes work') | Out-Null
+        if ((& $exe windows-preflight) -ne "blocked $install" -or $LASTEXITCODE -ne 0) {
+            throw 'Preflight did not refuse the protected installation'
+        }
+        if ((Get-FileHash -LiteralPath $exe).Hash -ne $expectedHash -or
+            (Get-ChildItem -LiteralPath $case -Directory -Filter '.weavie-update-*')) {
+            throw 'A rejected preflight changed the installation or left staging'
+        }
+    } finally {
+        Set-Acl -LiteralPath $install -AclObject $installOriginal
+        Set-Acl -LiteralPath $case -AclObject $parentOriginal
+    }
+    Write-Host 'PASS protected installation is refused before staging'
+}
+
 function Invoke-Scenario($name, [bool] $restart, [string] $lockTree, [string] $realArchive = '') {
     $case = (New-Item -ItemType Directory -Path (Join-Path $root.FullName $name)).FullName
     $installed = Join-Path $case 'Portable Weavie'
@@ -200,6 +235,7 @@ completed = true
     }
 }
 
+Test-ProtectedDestination
 Invoke-Scenario 'Quit and launch from the original shortcut' $false ''
 Invoke-Scenario 'Restart after installation' $true ''
 Invoke-Scenario 'Locked installed file leaves the shortcut working' $false 'installed'

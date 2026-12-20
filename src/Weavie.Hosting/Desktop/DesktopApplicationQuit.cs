@@ -20,6 +20,7 @@ internal sealed class DesktopApplicationQuit(DesktopUpdateCoordinator updates) {
 			bool began = false;
 			try {
 				DesktopReplacementPreparer.CheckDestination(executable, updates.Installed);
+				updates.SetInstallRecovery(request.Offer, recovery: null);
 				if (!request.Work.Matches(updates.RestartRisks.CaptureLocal())) {
 					request.Reject(new("Work changed. Review the current work before restarting.", ReviewAgain: true));
 					return;
@@ -28,6 +29,9 @@ internal sealed class DesktopApplicationQuit(DesktopUpdateCoordinator updates) {
 				if (began) {
 					quit();
 				}
+			} catch (DesktopInstallBlockedException ex) when (!began) {
+				bool showRecovery = updates.SetInstallRecovery(request.Offer, ex.Recovery);
+				request.Reject(new(ex.Message, ReviewAgain: false) { ShowRecovery = showRecovery });
 			} catch (Exception ex) {
 				if (began) {
 					Cancel();

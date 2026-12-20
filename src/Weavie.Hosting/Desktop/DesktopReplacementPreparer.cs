@@ -29,7 +29,7 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 
 		var stagingId = Guid.NewGuid();
 		string staging = DesktopReplacementPlan.StagingPath(installed, stagingId);
-		CreatePrivateStaging(staging, layout);
+		CreatePrivateStaging(staging, installed, layout);
 		try {
 			var extraction = new DesktopReplacementArchive(staging, layout, () => availableBytes(destination));
 			string replacement = await extraction.ExtractAsync(archive, ct).ConfigureAwait(false);
@@ -51,7 +51,7 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 		var layout = new DesktopInstallLayout(running.Platform);
 		var (installed, _) = ResolveDestination(executable, layout);
 		string probe = DesktopReplacementPlan.StagingPath(installed, Guid.NewGuid());
-		CreatePrivateStaging(probe, layout);
+		CreatePrivateStaging(probe, installed, layout);
 		Directory.Delete(probe);
 	}
 
@@ -59,10 +59,14 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 		string installed = layout.FindInstalledRoot(executable);
 		var drive = FindDrive(Path.GetDirectoryName(installed)!);
 		if (!string.Equals(FindDrive(installed).Name, drive.Name, PathIdentity.Comparison)) {
-			if (layout.IsMac) {
-				throw new IOException(MacMoveInstructions);
+			throw Blocked(installed, layout, cause: null);
+		}
+		if (OperatingSystem.IsWindows()) {
+			try {
+				DesktopWindowsInstallLease.RequireRenameAccess(installed);
+			} catch (UnauthorizedAccessException ex) {
+				throw Blocked(installed, layout, ex);
 			}
-			throw new IOException("The desktop installation is a mount point. Move it to a writable folder to update.");
 		}
 		return (installed, drive);
 	}
@@ -71,10 +75,23 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 		DriveInfo.GetDrives().Where(drive => PathBoundary.Contains(drive.Name, path, PathIdentity.Comparison))
 			.MaxBy(drive => drive.Name.Length) ?? throw new IOException($"Cannot identify the destination filesystem for '{path}'.");
 
-	private const string MacMoveInstructions =
-		"Use Finder to move Weavie.app to a writable folder, such as Applications, then open it there to update.";
+	private static DesktopInstallBlockedException Blocked(string installed, DesktopInstallLayout layout, Exception? cause) =>
+		new(DesktopInstallRecovery.ForProtectedLocation(installed, layout), cause);
 
-	private static void CreatePrivateStaging(string path, DesktopInstallLayout layout) {
+	private static void CreatePrivateStaging(string path, string installed, DesktopInstallLayout layout) {
+		try {
+			CreatePrivateStaging(path);
+		} catch (Exception ex) when (ex is UnauthorizedAccessException || IsReadOnlyVolume(ex)) {
+			throw Blocked(installed, layout, ex);
+		}
+	}
+
+	private static bool IsReadOnlyVolume(Exception failure) {
+		const int windowsWriteProtected = unchecked((int)0x80070013), unixReadOnlyFileSystem = 30;
+		return failure is IOException && failure.HResult == (OperatingSystem.IsWindows() ? windowsWriteProtected : unixReadOnlyFileSystem);
+	}
+
+	private static void CreatePrivateStaging(string path) {
 		if (OperatingSystem.IsWindows()) {
 			using var identity = WindowsIdentity.GetCurrent();
 			var user = identity.User ?? throw new IOException("Cannot identify the owner of the desktop update staging area.");
@@ -86,11 +103,7 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 			new DirectoryInfo(path).Create(security);
 		} else {
 			const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-			try {
-				Directory.CreateDirectory(path, ownerOnly);
-			} catch (Exception ex) when (layout.IsMac && (ex is IOException or UnauthorizedAccessException)) {
-				throw new IOException($"Weavie could not prepare the update. {MacMoveInstructions} {ex.Message}", ex);
-			}
+			Directory.CreateDirectory(path, ownerOnly);
 		}
 		DesktopInstallLayout.RequireOrdinary(new DirectoryInfo(path));
 	}

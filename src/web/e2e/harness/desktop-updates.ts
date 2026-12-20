@@ -21,6 +21,7 @@ export const readyDesktopUpdate: DesktopUpdateStatus = {
   downloadingBuild: null,
   readyToInstall: { id: "a183f50a-1d28-4f03-9758-86d60d705d3b", channel: "Stable", build: 106 },
   downloadError: null,
+  installRecovery: null,
   manualReleaseUrl: null,
   installOnQuit: "None",
   ignoreServerVersions: false,

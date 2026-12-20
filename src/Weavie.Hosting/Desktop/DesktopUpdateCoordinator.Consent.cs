@@ -16,6 +16,7 @@ internal sealed partial class DesktopUpdateCoordinator {
 	private bool _installOnNextQuit;
 	private CompletedDownload? _presentedDownload;
 	private DesktopInstallOffer? _presentedOffer;
+	private DesktopInstallRecovery? _installRecovery;
 
 	internal event Action<DesktopConfirmedRestart>? RestartRequested;
 
@@ -35,6 +36,26 @@ internal sealed partial class DesktopUpdateCoordinator {
 		RestartRequested?.Invoke(restart);
 	}
 
+	internal bool SetInstallRecovery(DesktopInstallOffer offer, DesktopInstallRecovery? recovery) {
+		bool changed;
+		lock (_gate) {
+			if (_disposed) {
+				return false;
+			}
+			ApplyPreferences();
+			var selection = BuildStatus();
+			if (ReadyDownload(selection) is not { } ready || !ReferenceEquals(ready, _presentedDownload) || offer != _presentedOffer) {
+				return false;
+			}
+			_installRecovery = recovery;
+			changed = PublishStatus(DescribeDownload(selection));
+		}
+		if (changed) {
+			StatusChanged?.Invoke();
+		}
+		return true;
+	}
+
 	/// <summary>Arms one ordinary quit after the user chooses Install on Next Quit for a ready update.</summary>
 	internal void InstallOnNextQuit(DesktopUpdateChannel channel) {
 		bool changed;
@@ -46,6 +67,9 @@ internal sealed partial class DesktopUpdateCoordinator {
 			}
 			if (channel != _policy.Channel || ReadyDownload(BuildStatus()) is null) {
 				throw new InvalidOperationException("The desktop update is no longer ready. Check the current offer before scheduling installation.");
+			}
+			if (_installRecovery is not null) {
+				throw new InvalidOperationException(DesktopInstallRecovery.BlockedMessage);
 			}
 			_installOnNextQuit = true;
 			changed = UpdateStatus();
@@ -86,13 +110,15 @@ internal sealed partial class DesktopUpdateCoordinator {
 		}
 	}
 
-	private DesktopInstallOnQuit InstallOnQuit => _policy.Mode == DesktopUpdateMode.Always ? DesktopInstallOnQuit.Always
+	private DesktopInstallOnQuit InstallOnQuit => _installRecovery is not null ? DesktopInstallOnQuit.None
+		: _policy.Mode == DesktopUpdateMode.Always ? DesktopInstallOnQuit.Always
 		: _installOnNextQuit ? DesktopInstallOnQuit.Once : DesktopInstallOnQuit.None;
 
 	private DesktopInstallOffer? PresentReadyDownload(CompletedDownload? download) {
 		if (!ReferenceEquals(_presentedDownload, download)) {
 			_presentedDownload = download;
 			_presentedOffer = download is null ? null : new DesktopInstallOffer(Guid.NewGuid(), download.Target.Channel, download.Target.Build);
+			_installRecovery = null;
 		}
 		return _presentedOffer;
 	}

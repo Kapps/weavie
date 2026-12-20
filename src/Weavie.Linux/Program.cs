@@ -56,7 +56,7 @@ host.Shutdown();
 try {
 	host.CompleteCleanExitAsync(executable).GetAwaiter().GetResult();
 } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or Win32Exception) {
-	ShowAlert("Weavie Desktop Update", ex.Message);
+	ShowAlert("Weavie Desktop Update", DesktopInstallRecovery.ForQuitFailure(ex));
 	return 1;
 }
 return 0;

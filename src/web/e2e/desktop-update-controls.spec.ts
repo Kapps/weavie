@@ -192,6 +192,58 @@ fixture(
 );
 
 fixture(
+  "reopens desktop updates with manual recovery after a protected installation refuses restart",
+  async ({ page, desktop }) => {
+    const host = desktop.host;
+    const reviewId = "19d550db-ff25-48f1-9a4e-3c477d56a897";
+    const destination = "/opt/Weavie 104";
+    let restarts = 0;
+    host.onHost("request", "desktopUpdates", "reviewRestart", (request) =>
+      host.respond(request, { id: reviewId, risks: [] }),
+    );
+    host.onHost("request", "desktopUpdates", "requestRestart", (request) => {
+      restarts++;
+      host.respond(request, { review: null });
+      desktop.change({
+        installRecovery: {
+          destination,
+          instructions: "Move the entire Weavie folder to a writable location.",
+        },
+        manualReleaseUrl: releasePage,
+      });
+      host.publishHost("desktopUpdates", "restartRejected", {
+        message: "Update blocked by installation permissions",
+        reviewAgain: false,
+        showRecovery: true,
+      });
+    });
+    host.onHost("request", "desktopUpdates", "openRelease", (request) => host.respond(request, {}));
+
+    await desktop.start(readyDesktopUpdate);
+    await desktop.open();
+    await desktop.panel.getByRole("button", { name: "Restart to Update" }).click();
+    const review = page.getByRole("dialog", { name: "Restart to Update" });
+    await review.getByRole("button", { name: "Restart to Update" }).click();
+    await expect(desktop.panel.getByText(destination, { exact: true })).toBeVisible();
+    await expect(desktop.panel.getByRole("status")).toContainText(
+      "Update blocked by installation permissions",
+    );
+    await expect(desktop.panel.getByRole("button", { name: "Install on Next Quit" })).toBeHidden();
+    await expect(
+      desktop.panel.getByRole("button", { name: "Always install on quit" }),
+    ).toBeHidden();
+    const download = desktop.panel.getByRole("link", { name: "Manual Download" });
+    await expect(download).toHaveAttribute("href", releasePage);
+    const open = host.waitForHost("request", "desktopUpdates", "openRelease");
+    await download.click();
+    expect((await open).payload).toEqual({});
+    await desktop.panel.getByRole("button", { name: "Retry Install" }).click();
+    await review.getByRole("button", { name: "Cancel" }).click();
+    expect(restarts).toBe(1);
+  },
+);
+
+fixture(
   "keeps a compact desktop control and a named runner control with both updates ready",
   async ({ page, desktop }) => {
     const atlas = await MockHost.start({

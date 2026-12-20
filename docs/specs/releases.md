@@ -94,6 +94,24 @@ the published layout and includes `desktop-files.json`. Its `files` and `directo
 owned paths relative to the folder using `/`. The file list includes the inventory itself.
 Linux tarballs preserve executable modes.
 
+### Recovering a desktop installation
+
+If Weavie shows that an update is blocked by permissions, use **Manual Download** to open
+the [official releases page](https://github.com/Kapps/weavie/releases). Move the entire
+installation to a writable folder or ask an administrator to replace it there using the
+system file manager. On macOS, move the whole `Weavie.app` in Finder before opening it.
+
+To recover from an interrupted install, close any Weavie instances using it. Move any failed copy
+aside. Move the retained backup named in the update error back to the original installation
+path, or unpack a fresh official download there. Keep each package together in its own folder.
+The installation files are separate from your settings and workspaces.
+
+If Weavie cannot open, look for `install-outcome.json` in the hidden `.weavie-update-*` folder
+beside the installation. Match its install name and previous build before moving a backup.
+The retained copy can be inside that folder or in a sibling `.weavie-backup-*` folder or app bundle.
+
+### Desktop manifest and verification
+
 The trusted release job generates `desktop-manifest.json` after downloading the final archives.
 It checks each archive's embedded stamp against the release plan and uses the signing job's
 digest to identify the final Mac ZIP. The manifest records `channel`, `version`, `build` and

@@ -36,7 +36,7 @@ internal static class Program {
 		try {
 			app.CompleteCleanExitAsync(executable).GetAwaiter().GetResult();
 		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or Win32Exception) {
-			ShowUpdateError(ex.Message);
+			ShowUpdateError(DesktopInstallRecovery.ForQuitFailure(ex));
 			return 1;
 		}
 		return 0;

@@ -135,6 +135,7 @@ internal sealed partial class DesktopUpdateCoordinator {
 		DownloadingBuild = _download?.Target.Build,
 		ReadyToInstall = PresentReadyDownload(ReadyDownload(selection)),
 		DownloadError = _downloadFailure?.Reason,
+		InstallRecovery = _installRecovery,
 		InstallOnQuit = InstallOnQuit,
 	};
 

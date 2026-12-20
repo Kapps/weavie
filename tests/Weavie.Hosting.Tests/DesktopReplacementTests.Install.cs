@@ -60,6 +60,8 @@ public sealed partial class DesktopReplacementTests {
 			if (failRecovery) {
 				Assert.Contains("Injected failure at move 3.", outcome.Detail, StringComparison.Ordinal);
 				Assert.Contains(backup, outcome.Detail, StringComparison.Ordinal);
+				Assert.Contains(prepared.InstalledRoot, outcome.Detail, StringComparison.Ordinal);
+				Assert.Contains(DesktopUpdateStatus.ReleasePage, outcome.Detail, StringComparison.Ordinal);
 				Assert.False(Directory.Exists(prepared.InstalledRoot));
 				await AssertTreeAsync(prepared, backup, prepared.Plan.Running, prepared.Plan.InstalledFingerprint);
 			} else {

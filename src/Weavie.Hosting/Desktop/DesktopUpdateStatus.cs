@@ -18,7 +18,9 @@ internal sealed record DesktopUpdateStatus(DesktopUpdateChannel Channel, Desktop
 	internal int? DownloadedBuild => ReadyToInstall?.Build;
 	internal DesktopInstallOnQuit InstallOnQuit { get; init; }
 	internal string? DownloadError { get; init; }
-	internal string? ManualReleaseUrl => Phase == DesktopUpdatePhase.Failed || DownloadError is not null ? ReleasePage : null;
+	internal DesktopInstallRecovery? InstallRecovery { get; init; }
+	internal string? ManualReleaseUrl => Phase == DesktopUpdatePhase.Failed || DownloadError is not null || InstallRecovery is not null
+		? ReleasePage : null;
 
 	internal static DesktopUpdateStatus Select(DesktopPackageIdentity installed, DesktopUpdatePreferences preferences, DesktopWorkerSnapshot workers,
 		DesktopReleaseCatalog catalog, bool isChecking) {

@@ -51,6 +51,7 @@ internal sealed partial class DesktopUpdateCoordinator : IDisposable {
 				DownloadingBuild = _status.DownloadingBuild,
 				ReadyToInstall = _status.ReadyToInstall,
 				DownloadError = _status.DownloadError,
+				InstallRecovery = _status.InstallRecovery,
 				ManualReleaseUrl = _status.ManualReleaseUrl,
 				InstallOnQuit = _status.InstallOnQuit.ToString(),
 				IgnoreServerVersions = _policy.IgnoreServerVersions,

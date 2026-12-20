@@ -36,7 +36,7 @@ internal sealed class DesktopReplacementInstaller(IDesktopDirectoryChanges chang
 				changes.Move(backup, installed);
 			} catch (Exception recovery) when (recovery is IOException or UnauthorizedAccessException) {
 				string detail = $"Could not install the update. {failure.Message} Could not restore the previous build. {recovery.Message}"
-					+ $" Check for the previous build at '{backup}'.";
+					+ $" {DesktopInstallRecovery.RestoreBackup(installed, backup)}";
 				return journal.Record(DesktopInstallState.RecoveryRequired, DesktopBackupLocation.Sibling, detail, first: false);
 			}
 			return journal.Record(DesktopInstallState.Restored, DesktopBackupLocation.Sibling,

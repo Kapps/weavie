@@ -10,6 +10,7 @@ internal sealed record DesktopUpdateSnapshot(int InstalledBuild, string Installe
 	public int? DownloadingBuild { get; init; }
 	public DesktopInstallOffer? ReadyToInstall { get; init; }
 	public string? DownloadError { get; init; }
+	public DesktopInstallRecovery? InstallRecovery { get; init; }
 	public string? ManualReleaseUrl { get; init; }
 	public string InstallOnQuit { get; init; } = nameof(DesktopInstallOnQuit.None);
 	public bool IgnoreServerVersions { get; init; }

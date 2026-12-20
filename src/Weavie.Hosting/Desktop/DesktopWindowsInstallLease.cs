@@ -58,9 +58,8 @@ internal static partial class DesktopWindowsInstallLease {
 	}
 
 	private static unsafe string PhysicalDirectory(string path) {
-		const uint readAttributes = 0x80, openExisting = 3, backupSemantics = 0x02000000, ntVolumeName = 2;
-		using var directory = OpenDirectory(DesktopDirectoryChanges.ExtendedWindowsPath(path), readAttributes,
-			FileShare.ReadWrite | FileShare.Delete, 0, openExisting, backupSemantics, 0);
+		const uint readAttributes = 0x80, ntVolumeName = 2;
+		using var directory = OpenDirectory(path, readAttributes);
 		if (directory.IsInvalid) {
 			throw Error(path);
 		}
@@ -76,6 +75,28 @@ internal static partial class DesktopWindowsInstallLease {
 			}
 		}
 		throw Error(path);
+	}
+
+	internal static void RequireRenameAccess(string path) {
+		const uint delete = 0x10000;
+		const int accessDenied = 5, writeProtected = 19, sharingViolation = 32;
+		using var directory = OpenDirectory(path, delete);
+		if (directory.IsInvalid) {
+			int error = Marshal.GetLastPInvokeError();
+			if (error is accessDenied or writeProtected) {
+				throw new UnauthorizedAccessException($"Cannot replace the desktop installation at '{path}'.", new Win32Exception(error));
+			}
+			// A live app can hold the tree open. The helper attempts the move after it exits.
+			if (error != sharingViolation) {
+				throw Error(path);
+			}
+		}
+	}
+
+	private static SafeFileHandle OpenDirectory(string path, uint access) {
+		const uint openExisting = 3, backupSemantics = 0x02000000;
+		return OpenDirectory(DesktopDirectoryChanges.ExtendedWindowsPath(path), access,
+			FileShare.ReadWrite | FileShare.Delete, 0, openExisting, backupSemantics, 0);
 	}
 
 	private static byte[] LeaseSecurity() {

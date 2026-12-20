@@ -151,7 +151,7 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 				updates.ApplicationQuit.InstallAfterCleanExitAsync(executable, Task.CompletedTask, DesktopInstallHandoff.Launch,
 					CancellationToken.None).GetAwaiter().GetResult();
 			} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or Win32Exception) {
-				MacUiFailure.ShowUpdateError(ex.Message);
+				MacUiFailure.ShowUpdateError(DesktopInstallRecovery.ForQuitFailure(ex));
 			}
 		}
 	}

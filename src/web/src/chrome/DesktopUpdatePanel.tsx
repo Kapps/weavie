@@ -24,9 +24,21 @@ export function DesktopUpdatePanel(props: {
           <Show when={ready()}>{(offer) => ` → ${offer().build}`}</Show>
           <span class="desktop-update-channel">{state().channel}</span>
         </span>
-        <span classList={{ "desktop-update-error": state().phase === "Failed" }}>
+        <span
+          classList={{
+            "desktop-update-error": state().phase === "Failed" || state().installRecovery !== null,
+          }}
+        >
           {statusText(state())}
         </span>
+        <Show when={state().installRecovery}>
+          {(recovery) => (
+            <>
+              <code class="desktop-update-destination">{recovery().destination}</code>
+              <p class="desktop-update-note">{recovery().instructions}</p>
+            </>
+          )}
+        </Show>
         <Show when={ready() && state().downloadingBuild !== null}>
           <span>Downloading build {state().downloadingBuild}…</span>
         </Show>
@@ -44,11 +56,23 @@ export function DesktopUpdatePanel(props: {
         <div class="desktop-update-actions ui-button-group">
           <UpdateButton
             id={CommandIds.restartDesktopForUpdate}
-            label={state().mode === "Off" ? "Install and Restart" : "Restart to Update"}
+            label={
+              state().installRecovery !== null
+                ? "Retry Install"
+                : state().mode === "Off"
+                  ? "Install and Restart"
+                  : "Restart to Update"
+            }
             primary
             run={props.run}
           />
-          <Show when={state().mode === "Ask" && state().installOnQuit !== "Once"}>
+          <Show
+            when={
+              state().mode === "Ask" &&
+              state().installOnQuit !== "Once" &&
+              state().installRecovery === null
+            }
+          >
             <UpdateButton
               id={CommandIds.desktopUpdateOnNextQuit}
               label="Install on Next Quit"
@@ -56,7 +80,7 @@ export function DesktopUpdatePanel(props: {
             />
           </Show>
         </div>
-        <Show when={state().mode === "Ask"}>
+        <Show when={state().mode === "Ask" && state().installRecovery === null}>
           <UpdateButton
             id={CommandIds.alwaysInstallDesktopUpdates}
             label="Always install on quit"
@@ -102,6 +126,7 @@ export function DesktopUpdatePanel(props: {
 }
 
 function statusText(state: DesktopUpdateStatus): string {
+  if (state.installRecovery !== null) return "Update blocked by installation permissions";
   if (state.phase === "Failed") return state.detail ?? "Could not check for desktop updates.";
   if (state.phase === "Waiting") return state.detail ?? "Waiting for an eligible desktop update.";
   if (state.readyToInstall !== null) {

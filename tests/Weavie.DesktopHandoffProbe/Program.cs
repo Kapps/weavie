@@ -13,6 +13,17 @@ try {
 	}
 	string executable = Environment.ProcessPath ?? throw new IOException("Missing probe executable.");
 	var layout = new DesktopInstallLayout(RuntimeInformation.RuntimeIdentifier);
+	if (OperatingSystem.IsWindows() && args is ["windows-preflight"]) {
+		string root = layout.FindInstalledRoot(executable);
+		var package = DesktopPackageIdentity.Load(root, "1.2.3.104", layout.Platform)!;
+		try {
+			DesktopReplacementPreparer.CheckDestination(executable, package);
+			Console.WriteLine("writable");
+		} catch (DesktopInstallBlockedException ex) {
+			Console.WriteLine($"blocked {ex.Recovery.Destination}");
+		}
+		return 0;
+	}
 	string? nativeResults = null;
 	if (OperatingSystem.IsWindows() && args is ["windows-update", var windowsArchive, var windowsAction, var results]) {
 		nativeResults = results;

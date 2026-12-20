@@ -26,6 +26,7 @@ export interface DesktopUpdateStatus {
   downloadingBuild: number | null;
   readyToInstall: DesktopInstallOffer | null;
   downloadError: string | null;
+  installRecovery: { destination: string; instructions: string } | null;
   manualReleaseUrl: string | null;
   installOnQuit: "None" | "Once" | "Always";
   ignoreServerVersions: boolean;
@@ -52,6 +53,8 @@ const [status, setStatus] = createSignal<DesktopUpdateStatus | null>(initial ?? 
 export const desktopUpdateStatus = status;
 export const [desktopUpdateReview, setDesktopUpdateReview] =
   createSignal<DesktopUpdateReview | null>(null);
+const [recoveryRequest, setRecoveryRequest] = createSignal(0);
+export const desktopUpdateRecoveryRequest = recoveryRequest;
 
 registerHostFeature((connection) => {
   if (!connection.isLocal || initial === undefined) return;
@@ -59,9 +62,13 @@ registerHostFeature((connection) => {
   let received = false;
   const stop = new AbortController();
   const stopReview = feature.handle("reviewWindow", () => ({}));
-  const stopRejected = feature.on<{ message: string; reviewAgain: boolean }>(
+  const stopRejected = feature.on<{ message: string; reviewAgain: boolean; showRecovery: boolean }>(
     "restartRejected",
     (rejection) => {
+      if (rejection.showRecovery) {
+        setRecoveryRequest((current) => current + 1);
+        return;
+      }
       notify(rejection.reviewAgain ? "warn" : "error", rejection.message, "desktop-update-restart");
       const offer = status()?.readyToInstall;
       if (rejection.reviewAgain && offer != null && desktopUpdateReview() === null) {
@@ -182,6 +189,9 @@ function checkResult(result: DesktopUpdateStatus): CommandResult {
       data: result,
     };
   }
+  if (result.installRecovery !== null) {
+    return { ok: true, message: "Update blocked by installation permissions.", data: result };
+  }
   const message =
     result.readyToInstall !== null
       ? `Desktop build ${result.readyToInstall.build} is ready to install.`
@@ -204,6 +214,8 @@ function reviewCommand(id: string, action: DesktopUpdateReview["action"]): () =>
         );
       if (action !== "restart" && desktopUpdateStatus()?.mode !== "Ask")
         throw new Error("Installation choices on quit are available in Ask mode.");
+      if (action !== "restart" && desktopUpdateStatus()?.installRecovery != null)
+        throw new Error("Update blocked by installation permissions.");
       setDesktopUpdateReview({ action, offer });
       return { ok: true };
     };

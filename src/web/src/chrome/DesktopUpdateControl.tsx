@@ -4,6 +4,7 @@ import {
   createSignal,
   createUniqueId,
   type JSX,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -16,6 +17,7 @@ import { DesktopUpdatePanel } from "./DesktopUpdatePanel";
 import { DesktopUpdateReviewDialog } from "./DesktopUpdateReviewDialog";
 import {
   type DesktopUpdateStatus,
+  desktopUpdateRecoveryRequest,
   desktopUpdateReview,
   desktopUpdateStatus,
   setDesktopUpdateReview,
@@ -54,6 +56,16 @@ function DesktopUpdateButton(props: {
   createEffect(() => {
     if (desktopUpdateReview() !== null) close(false);
   });
+  createEffect(
+    on(
+      desktopUpdateRecoveryRequest,
+      () => {
+        setDesktopUpdateReview(null);
+        setOpen(true);
+      },
+      { defer: true },
+    ),
+  );
 
   return (
     <>
@@ -83,7 +95,7 @@ function DesktopUpdateButton(props: {
             review={review}
             onClose={() => {
               setDesktopUpdateReview(null);
-              trigger.focus();
+              if (!open()) trigger.focus();
             }}
           />
         )}

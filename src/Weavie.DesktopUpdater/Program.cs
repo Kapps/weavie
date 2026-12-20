@@ -39,8 +39,10 @@ try {
 				}) ?? throw new IOException("Could not reopen Weavie.");
 			}
 		} catch (Exception ex) when (ex is IOException or Win32Exception) {
-			new DesktopInstallJournal(prepared).Record(outcome.State, outcome.Backup,
-				$"The update was installed, but Weavie could not reopen. {ex.Message}", first: false);
+			var journal = new DesktopInstallJournal(prepared);
+			journal.Record(outcome.State, outcome.Backup,
+				$"The update was installed. Weavie could not reopen. {ex.Message} "
+				+ DesktopInstallRecovery.RestoreBackup(prepared.InstalledRoot, journal.BackupPath(outcome.Backup)), first: false);
 			throw;
 		}
 	}

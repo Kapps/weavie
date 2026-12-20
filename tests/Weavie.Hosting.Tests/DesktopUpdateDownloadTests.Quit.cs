@@ -104,6 +104,30 @@ public sealed partial class DesktopUpdateDownloadTests {
 	}
 
 	[Fact]
+	public async Task ProtectedInstallationKeepsItsOfferAndDisablesInstallationOnQuitUntilRetry() {
+		using var app = new Fixture("Always");
+		var offer = await StartAndMakeReadyAsync(app);
+		using var temp = new TempDirectory("desktop-install-recovery");
+		string installed = temp.CreateDirectory("Weavie");
+		var layout = new DesktopInstallLayout(Installed.Platform);
+		var recovery = DesktopInstallRecovery.ForProtectedLocation(installed, layout);
+
+		Assert.False(app.Updater.SetInstallRecovery(offer with { Id = Guid.NewGuid() }, recovery));
+		Assert.Null(app.Updater.Snapshot().InstallRecovery);
+		Assert.True(app.Updater.SetInstallRecovery(offer, recovery));
+		var blocked = app.Updater.Snapshot();
+		Assert.Equal(offer, blocked.ReadyToInstall);
+		Assert.Equal(installed, blocked.InstallRecovery?.Destination);
+		Assert.Equal(DesktopUpdateStatus.ReleasePage, blocked.ManualReleaseUrl);
+		Assert.Equal(nameof(DesktopInstallOnQuit.None), blocked.InstallOnQuit);
+		Assert.Null(app.Updater.PreviewQuitUpdate());
+
+		Assert.True(app.Updater.SetInstallRecovery(offer, recovery: null));
+		Assert.Null(app.Updater.Snapshot().InstallRecovery);
+		Assert.Equal(offer.Build, app.Updater.PreviewQuitUpdate()?.Release.Identity.Build);
+	}
+
+	[Fact]
 	public async Task NativeRestartRechecksWorkAndDestinationBeforeInvokingQuit() {
 		using var app = new Fixture("Always");
 		using var temp = new TempDirectory("desktop-quit-recheck");

@@ -9,9 +9,8 @@ import {
 } from "../../files/path-tree";
 import { nextIndex } from "../../list-navigation";
 import { DiffStats } from "./DiffStats";
-import { chapterReviewed } from "./ReviewChapterHeading";
 import { ReviewedMark } from "./ReviewedMark";
-import type { ChapterGroup } from "./review-chapters";
+import { type ChapterGroup, chapterReviewed, chapterSettled } from "./review-chapters";
 import type { ReviewFileView, ReviewOverview } from "./review-store";
 import { createFoldableTree, isReviewed } from "./review-tree";
 
@@ -120,7 +119,7 @@ export function ReviewFileTree(props: {
           const reviewed = () =>
             chapter() === undefined
               ? file() !== undefined && isReviewed(file()!)
-              : chapterReviewed(chapter()!) === chapter()!.files.length;
+              : chapterSettled(chapter()!);
           const directory = () => node().kind === "directory";
           const open = () => expanded().has(node().key);
           return (

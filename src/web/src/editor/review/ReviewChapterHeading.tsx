@@ -4,34 +4,33 @@ import { keyHint } from "../../commands/key-hint";
 import { runCommandWithFeedback } from "../../commands/registry";
 import { CommandIds } from "../../commands/types";
 import { ConceptWalkthroughButton } from "./ConceptWalkthroughButton";
-import type { ChapterGroup } from "./review-chapters";
+import { type ChapterGroup, chapterReviewed, chapterSettled } from "./review-chapters";
 import type { ReviewFileView } from "./review-store";
 
-/** How many of a chapter's files have nothing left to review. */
-export const chapterReviewed = (chapter: ChapterGroup<ReviewFileView>): number =>
-  chapter.files.filter((file) => file.loaded() && !file.pending()).length;
-
-/** A chapter's reviewed count and its Keep Chapter. */
-export function ChapterKeep(props: { chapter: ChapterGroup<ReviewFileView> }): JSX.Element {
-  const reviewed = () => chapterReviewed(props.chapter);
+/** A chapter's reviewed count and its Keep Chapter, which is Next Chapter once it is settled and one follows. */
+export function ChapterKeep(props: {
+  chapter: ChapterGroup<ReviewFileView>;
+  follows: boolean;
+}): JSX.Element {
+  const onward = () => props.follows && chapterSettled(props.chapter);
+  const command = () => (onward() ? CommandIds.reviewNextChapter : CommandIds.reviewKeepChapter);
+  const label = () => (onward() ? "Next Chapter" : "Keep Chapter");
   return (
     <>
       <span class="review-chapter-count">
-        {reviewed()}/{props.chapter.files.length}
+        {chapterReviewed(props.chapter)}/{props.chapter.files.length}
       </span>
       <button
         type="button"
         class="ui-button"
         disabled={
-          reviewed() === props.chapter.files.length ||
-          props.chapter.files.some((file) => !file.loaded())
+          !onward() &&
+          (chapterSettled(props.chapter) || props.chapter.files.some((file) => !file.loaded()))
         }
-        title={`Keep Chapter${keyHint(CommandIds.reviewKeepChapter)}`}
-        onClick={() =>
-          void runCommandWithFeedback(CommandIds.reviewKeepChapter, { chapter: props.chapter.id })
-        }
+        title={`${label()}${keyHint(command())}`}
+        onClick={() => void runCommandWithFeedback(command(), { chapter: props.chapter.id })}
       >
-        Keep Chapter
+        {label()}
       </button>
     </>
   );
@@ -40,6 +39,7 @@ export function ChapterKeep(props: { chapter: ChapterGroup<ReviewFileView> }): J
 /** What to know before a chapter's diffs: its title, pre-read, and the concepts it builds on. */
 export function ReviewChapterHeading(props: {
   chapter: ChapterGroup<ReviewFileView>;
+  follows: boolean;
   session: ClientSession;
   onChapter: (number: number) => void;
 }): JSX.Element {
@@ -50,7 +50,7 @@ export function ReviewChapterHeading(props: {
           <span class="review-chapter-number">{props.chapter.number}</span>
         </Show>
         <h2>{props.chapter.title}</h2>
-        <ChapterKeep chapter={props.chapter} />
+        <ChapterKeep chapter={props.chapter} follows={props.follows} />
       </div>
       <Show when={props.chapter.brief !== ""}>
         <p class="review-chapter-brief">{props.chapter.brief}</p>

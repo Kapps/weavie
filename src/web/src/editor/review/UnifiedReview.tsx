@@ -562,6 +562,7 @@ export function UnifiedReview(props: {
         // mid-scroll, which cancels the scroll.
         chapter={chapterNav.current}
         count={() => chapters().filter((chapter) => chapter.number > 0).length}
+        follows={chapterNav.follows}
       />
 
       <main class="unified-review-diffs" ref={scroller} tabIndex={-1}>
@@ -660,6 +661,7 @@ export function UnifiedReview(props: {
                                 <ReviewChapterHeading
                                   session={props.session}
                                   chapter={chapter}
+                                  follows={chapterNav.follows(chapter.id)}
                                   onChapter={(number) => void chapterNav.revealNumber(number)}
                                 />
                               )}

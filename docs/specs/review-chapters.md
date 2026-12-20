@@ -36,7 +36,9 @@ The file order chapters replace is in [review-state.md](review-state.md). The re
   and opens the published walkthrough from the same action column.
 - **Files the plan has not placed** show after the last chapter under New Files, in path order, until they are
   placed.
-- **Keep Chapter** keeps every file in the chapter, collapses them, and scrolls to the next chapter's heading.
+- **Keep Chapter** keeps every file in the chapter, collapses them, and scrolls to the next chapter's heading. A chapter
+  with nothing left to review shows **Next Chapter** in its place while another follows, and Keep Chapter run on it just
+  moves on.
 - **The file map** is drawn in reading order, with a gap between chapters.
 - **While the plan is being made** the review stays on Files and fully usable. Beside the switch: a spinner on the
   chosen position, "Making chapters" with the time so far, and Stop. A line runs along the bar's lower edge.

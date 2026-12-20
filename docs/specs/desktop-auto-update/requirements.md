@@ -282,14 +282,20 @@ Keep this table current during development. Add newly observed startup and shutd
 target, reproduction, evidence and status as they arise. Fix updater regressions here. Keep
 ordinary restoration fixes in a separate session.
 
+The Linux comparison used extracted Native AOT builds 104 and 106 with the same profile setup in
+each run. Two workspaces were open in separate processes. The first was closed before quitting
+the second so the updater could take the installation lock. **Exit Weavie** and the original
+desktop entry reopened build 104. **Install and Restart** at the same path reopened build 106.
+The original entry and both entries in recents were preserved.
+
 | Risk | Evidence and reproduction | Status |
 | --- | --- | --- |
-| Fewer workspaces reopen | [Initial workspace selection](../../../src/Weavie.Hosting/InitialWorkspace.cs#L17) chooses one recent path. Quit with two workspaces and compare normal and update launches. | Known limitation |
-| Unsent replies, attachments or remote-session drafts disappear | [Draft storage](../../../src/web/src/messaging/session-drafts.ts#L6) covers page reload. Compare restart with reload using unsent text and an attachment. | Verify by host |
-| Dirty files or scratch buffers disappear | [Editor close guard](../../../src/web/src/editor/editor-controller.ts#L122) covers tab closure. Compare app quit and restart with unsaved files, scratch tabs and a failed save. | Verify by host |
-| A terminal looks idle while a job is running | [Windows terminal](../../../src/Weavie.Core/Terminal/WindowsConPtyTerminal.cs#L36) cannot detect foreground work. Run a long command in a second window and inspect the warning. | Warn for every open terminal |
-| Pending work or shutdown messages are lost | [Local activity](../../../src/Weavie.Hosting/HostCore.Drain.cs#L148) and [Mac disposal](../../../src/Weavie.Mac/AppDelegate.cs#L103) span distinct lifetimes. Compare normal and update quit while waiting for input, background work and a closing window. | Verify by host |
-| Linux can send queued messages after the web view closes | Quit a workspace with a local terminal, either normally or for an update. WebKit reported a `WEBKIT_IS_WEB_VIEW(webView)` assertion while [queued outbound messages](../../../src/Weavie.Linux/Hosting/HostBridge.cs#L73) drained. The tested updates still installed and launched correctly. | Verify affected messages in the shutdown follow-up |
+| Fewer workspaces reopen | Both Linux launches reopened only the second workspace. [Initial workspace selection](../../../src/Weavie.Hosting/InitialWorkspace.cs#L13) reads one path. | Reproduced on Linux. Compare quitting with two windows in one app process on Windows and macOS. |
+| Unsent replies, attachments or remote-session drafts disappear | The [inline reply test](../../../src/web/e2e/functional/inline-replies.spec.ts#L372) preserved an unsent reply across browser reload. [Draft storage](../../../src/web/src/messaging/session-drafts.ts#L11) uses page memory and `sessionStorage`. | Full-process restart still needs a comparison with unsent text and an attachment in a remote session. |
+| Dirty files or scratch buffers disappear | Both Linux launches reopened `Untitled-1` with its typed text. Focused [scratch](../../../src/web/e2e/functional/editing.spec.ts#L59) and [stuck-save](../../../src/web/e2e/functional/session-reload.spec.ts#L38) tests passed for tab closure and session or page reload. | Scratch restored in the Linux comparison. Verify a dirty named file with a failed save on both quit paths. |
+| Local terminal jobs stop on quit and can look idle on Windows | A foreground `sleep` stopped on both Linux quits. The updater identified the terminal and its job. Cancelling left the job and window running. Both launches restored scrollback. [Windows ConPTY](../../../src/Weavie.Core/Terminal/WindowsConPtyTerminal.cs#L35) provides no foreground job signal. | Warn for every open terminal. Verify the warning with a long command in a second Windows window. |
+| Pending work or shutdown messages are lost | The [restart review tests](../../../tests/Weavie.Hosting.Tests/DesktopUpdateDownloadTests.Restart.cs#L14) cover a busy second window, a waiting task, input requests, changing risks and a missing window response. The [Mac quit path](../../../src/Weavie.Mac/AppDelegate.cs#L110) waits for closing cores. | Review coverage passed. The fate of a pending prompt or background result across a clean app quit needs native verification. |
+| Linux can send queued messages after the web view closes | Both Linux quits logged `WEBKIT_IS_WEB_VIEW(webView)` while [queued outbound messages](../../../src/Weavie.Linux/Hosting/HostBridge.cs#L73) drained. Both exited cleanly and reopened successfully. | Reproduced with and without an update. Identify which messages, if any, need to be delivered before the view is destroyed. |
 
 At the end of development create a separate Weavie session in this repository to work through
 the record with the user. Give it the evidence and the spec revision, ask it to start by

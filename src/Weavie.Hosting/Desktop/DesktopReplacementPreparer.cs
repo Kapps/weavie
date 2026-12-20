@@ -29,7 +29,7 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 
 		var stagingId = Guid.NewGuid();
 		string staging = DesktopReplacementPlan.StagingPath(installed, stagingId);
-		CreatePrivateStaging(staging);
+		CreatePrivateStaging(staging, layout);
 		try {
 			var extraction = new DesktopReplacementArchive(staging, layout, () => availableBytes(destination));
 			string replacement = await extraction.ExtractAsync(archive, ct).ConfigureAwait(false);
@@ -48,9 +48,10 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 	}
 
 	internal static void CheckDestination(string executable, DesktopPackageIdentity running) {
-		var (installed, _) = ResolveDestination(executable, new DesktopInstallLayout(running.Platform));
+		var layout = new DesktopInstallLayout(running.Platform);
+		var (installed, _) = ResolveDestination(executable, layout);
 		string probe = DesktopReplacementPlan.StagingPath(installed, Guid.NewGuid());
-		CreatePrivateStaging(probe);
+		CreatePrivateStaging(probe, layout);
 		Directory.Delete(probe);
 	}
 
@@ -58,6 +59,9 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 		string installed = layout.FindInstalledRoot(executable);
 		var drive = FindDrive(Path.GetDirectoryName(installed)!);
 		if (!string.Equals(FindDrive(installed).Name, drive.Name, PathIdentity.Comparison)) {
+			if (layout.IsMac) {
+				throw new IOException(MacMoveInstructions);
+			}
 			throw new IOException("The desktop installation is a mount point. Move it to a writable folder to update.");
 		}
 		return (installed, drive);
@@ -67,7 +71,10 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 		DriveInfo.GetDrives().Where(drive => PathBoundary.Contains(drive.Name, path, PathIdentity.Comparison))
 			.MaxBy(drive => drive.Name.Length) ?? throw new IOException($"Cannot identify the destination filesystem for '{path}'.");
 
-	private static void CreatePrivateStaging(string path) {
+	private const string MacMoveInstructions =
+		"Use Finder to move Weavie.app to a writable folder, such as Applications, then open it there to update.";
+
+	private static void CreatePrivateStaging(string path, DesktopInstallLayout layout) {
 		if (OperatingSystem.IsWindows()) {
 			using var identity = WindowsIdentity.GetCurrent();
 			var user = identity.User ?? throw new IOException("Cannot identify the owner of the desktop update staging area.");
@@ -79,7 +86,11 @@ internal sealed class DesktopReplacementPreparer(Func<DriveInfo, long> available
 			new DirectoryInfo(path).Create(security);
 		} else {
 			const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-			Directory.CreateDirectory(path, ownerOnly);
+			try {
+				Directory.CreateDirectory(path, ownerOnly);
+			} catch (Exception ex) when (layout.IsMac && (ex is IOException or UnauthorizedAccessException)) {
+				throw new IOException($"Weavie could not prepare the update. {MacMoveInstructions} {ex.Message}", ex);
+			}
 		}
 		DesktopInstallLayout.RequireOrdinary(new DirectoryInfo(path));
 	}
@@ -114,7 +125,7 @@ internal sealed class DesktopPreparedReplacement(DesktopInstallLayout layout, st
 		ObjectDisposedException.ThrowIf(_disposed, this);
 		DesktopInstallLayout.RequireOrdinary(new DirectoryInfo(StagingRoot));
 		if (layout.IsMac) {
-			await CopyVerifiedAsync("Contents/MacOS/libweavie_pty.dylib", ct).ConfigureAwait(false);
+			await CopyVerifiedAsync(DesktopInstallLayout.MacPtyLibrary, ct).ConfigureAwait(false);
 		}
 		return await CopyVerifiedAsync(layout.HelperPath, ct).ConfigureAwait(false);
 	}
@@ -141,6 +152,9 @@ internal sealed class DesktopPreparedReplacement(DesktopInstallLayout layout, st
 		DesktopInstallLayout.RequireOrdinary(new DirectoryInfo(StagingRoot));
 		await RequireFingerprintAsync(ReplacementRoot, plan.Target, plan.ReplacementFingerprint, ct).ConfigureAwait(false);
 		if (plan.MacTeam is { } macTeam) {
+			if (await DesktopMacBundle.VerifySignerAsync(InstalledRoot, ct).ConfigureAwait(false) != macTeam) {
+				throw new InvalidDataException("The installed Mac desktop app was signed by a different Developer ID team.");
+			}
 			await VerifyMacAsync(ReplacementRoot, macTeam, ct).ConfigureAwait(false);
 		}
 		await RequireFingerprintAsync(InstalledRoot, plan.Running, plan.InstalledFingerprint, ct).ConfigureAwait(false);

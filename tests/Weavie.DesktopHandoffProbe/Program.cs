@@ -7,6 +7,10 @@ using Weavie.Core.Processes;
 using Weavie.Hosting.Desktop;
 
 try {
+	if (OperatingSystem.IsMacOS() && args is ["mac-bundle", var signedArchive]) {
+		await MacBundleProbe.VerifyAsync(signedArchive);
+		return 0;
+	}
 	string executable = Environment.ProcessPath ?? throw new IOException("Missing probe executable.");
 	var layout = new DesktopInstallLayout(RuntimeInformation.RuntimeIdentifier);
 	string? nativeResults = null;

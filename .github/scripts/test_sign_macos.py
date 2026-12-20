@@ -22,6 +22,8 @@ class SigningTests(unittest.TestCase):
         self.commands = []
         self.team = settings["APPLE_TEAM_ID"]
         self.status = "Accepted"
+        self.bundle_id = sign_macos.BUNDLE_IDENTIFIER
+        self.include_updater_in_final = True
 
     def run_tool(self, *args):
         self.commands.append(args)
@@ -33,17 +35,22 @@ class SigningTests(unittest.TestCase):
                 plistlib.dumps(
                     {
                         "CFBundleExecutable": "Weavie",
-                        "CFBundleIdentifier": "dev.example.app",
+                        "CFBundleIdentifier": self.bundle_id,
                     }
                 )
             )
             for name in ("MacOS/Weavie", "MacOS/script-bin/tool", "MonoBundle/new.dylib"):
                 (app / name).touch()
+            if args[-1].name != "extracted" or self.include_updater_in_final:
+                updater = app / "MacOS/weavie-desktop-updater"
+                updater.touch()
+                updater.chmod(0o755)
         elif args[:2] == ("security", "find-identity"):
             return f'  1) {"A" * 40} "Developer ID Application: Example ({self.team})"'
         elif args[0] == "file":
             return {
                 "tool": "Mach-O 64-bit executable arm64",
+                "weavie-desktop-updater": "Mach-O 64-bit executable arm64",
                 "new.dylib": "Mach-O shared library",
                 "Info.plist": "XML document",
             }[args[-1].name]
@@ -65,7 +72,7 @@ class SigningTests(unittest.TestCase):
         signatures = [args for args in self.commands if args[:2] == ("codesign", "--force")]
         self.assertEqual("Weavie.app", signatures[-1][-1].name)
         self.assertCountEqual(
-            [("tool", True), ("new.dylib", False), ("Weavie.app", True)],
+            [("tool", True), ("new.dylib", False), ("weavie-desktop-updater", True), ("Weavie.app", True)],
             [(args[-1].name, "runtime" in args) for args in signatures],
         )
         for args in signatures:
@@ -84,6 +91,19 @@ class SigningTests(unittest.TestCase):
         self.assertEqual(extraction[-1] / "Weavie.app", final[-1])
         checked = [args[-1] for args in self.commands if args[:2] == ("codesign", "--verify")]
         self.assertIn(final[-1] / "Contents/MonoBundle/new.dylib", checked)
+        self.assertIn(final[-1] / sign_macos.UPDATER, checked)
+
+    def test_rejects_a_foreign_bundle_before_signing(self):
+        self.bundle_id = "dev.example.app"
+        with self.assertRaisesRegex(ValueError, "Unexpected Mac bundle identity"):
+            self.exercise()
+        self.assertFalse(any(args[0] == "codesign" for args in self.commands))
+
+    def test_rejects_a_final_archive_missing_its_updater(self):
+        self.include_updater_in_final = False
+        with self.assertRaisesRegex(ValueError, "missing its executable Mach-O updater"):
+            self.exercise()
+        self.assertFalse(any(args[:3] == ("xcrun", "stapler", "validate") for args in self.commands))
 
     def test_wrong_team_prevents_signing_and_cleans_up_keychain(self):
         self.team = "OTHER12345"

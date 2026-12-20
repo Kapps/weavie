@@ -245,6 +245,16 @@ jobs:
         if: matrix.platform.name == 'macos'
         run: dotnet run --project tests/Weavie.Mac.Tests/Weavie.Mac.Tests.csproj -c Debug --no-restore
 
+      - name: Test macOS desktop update termination and signed archive checks
+        if: matrix.platform.name == 'macos'
+        run: |
+          dotnet run --project tests/Weavie.Mac.Tests -c Debug --no-restore -- --desktop-update-quit-probe
+          mkdir -p temp/mac-update
+          archive="$PWD/temp/mac-update/weavie-osx-arm64.zip"
+          curl --fail --silent --show-error --location -o "$archive" https://github.com/Kapps/weavie/releases/download/v0.5.1/weavie-osx-arm64.zip
+          printf 'ef7df2d3b8df260e03925d4a6ce3042254a112b2cb1f3b3be57cbeeb74a19496  %s\n' "$archive" | shasum -a 256 -c
+          dotnet run --project tests/Weavie.DesktopHandoffProbe -- mac-bundle "$archive"
+
       - name: Test macOS GUI process-tree termination
         if: matrix.platform.name == 'macos'
         run: python3 tests/native/macos-process-tree.py tests/Weavie.Mac.Tests/bin/Debug/net10.0-macos/osx-arm64/Weavie.Mac.Tests.app --control

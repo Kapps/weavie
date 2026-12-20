@@ -7,6 +7,7 @@ using Weavie.Core.FileSystem;
 namespace Weavie.Hosting.Desktop;
 
 internal sealed class DesktopInstallLayout {
+	internal const string MacPtyLibrary = "Contents/MacOS/libweavie_pty.dylib";
 	private readonly string _entryPoint;
 	private readonly string _resources;
 
@@ -69,6 +70,8 @@ internal sealed class DesktopInstallLayout {
 		RequireFile(stamp);
 		RequireFile(Path.Combine(_resources, "wwwroot/index.html").Replace(Path.DirectorySeparatorChar, '/'));
 		if (IsMac) {
+			RequireExecutable(HelperPath);
+			RequireFile(MacPtyLibrary);
 			RequireFile("Contents/Info.plist");
 			RequireFile("Contents/_CodeSignature/CodeResources");
 		} else {

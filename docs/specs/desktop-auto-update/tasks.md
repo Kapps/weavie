@@ -66,6 +66,7 @@ The platform tests run on their native hosts. Record which results need CI or a 
 - [x] 23. Connect Linux shutdown and replacement (§§6–7). Run the extracted tarball, update it, and launch through its desktop entry. Check executable bits, helper paths and a read-only location.
   - Passed 168 desktop-focused Hosting tests, 56 Linux host tests and 69 release-script tests. Extracted Native AOT Linux builds 104 and 106 exercised both quit paths with an isolated feed. The original desktop entry opened build 106, helper modes and neighbors were preserved, and a read-only parent left build 104 usable.
 - [ ] 24. Connect Mac termination and bundle replacement (§§4, 6–7). Test deferred disposal, foreign team or bundle, tampered signature, mounted or translocated copy and validation of the final signed archive on macOS.
+  - Implemented the Mac handoff and signed bundle packaging. Passed 168 desktop-focused Hosting tests, 71 release-script tests and the Linux Native AOT helper regression. The Mac host and probe compiled against the macOS SDK references. AppKit and signed archive checks remain pending on macOS.
 - [ ] 25. Offer explicit elevation on supported targets and manual recovery everywhere (§7). Test refusal, unavailable elevation, input substitution, protected destination checks and relaunch as the original user.
 - [ ] 26. Acknowledge the new build at usable startup and report outcomes (§§2, 7). Test Welcome and workspace launches, early failure with backup retained, one success notice, cleanup ownership and no reopen after ordinary quit.
 

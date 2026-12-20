@@ -6,8 +6,8 @@
                     Condition="'$(TargetPlatformIdentifier)' == 'macos'" />
   </ItemGroup>
 
-  <Target Name="StagePortableDesktopUpdater" BeforeTargets="ComputeFilesToPublish"
-          Condition="('$(RuntimeIdentifier)' == 'win-x64' Or '$(RuntimeIdentifier)' == 'linux-x64') And '$(Configuration)' != 'Debug'">
+  <Target Name="PublishDesktopUpdater"
+          Condition="('$(RuntimeIdentifier)' == 'win-x64' Or '$(RuntimeIdentifier)' == 'linux-x64' Or '$(RuntimeIdentifier)' == 'osx-arm64') And '$(Configuration)' != 'Debug'">
     <PropertyGroup>
       <_DesktopUpdaterProject>$(MSBuildThisFileDirectory)Weavie.DesktopUpdater/Weavie.DesktopUpdater.csproj</_DesktopUpdaterProject>
       <_DesktopUpdaterName>weavie-desktop-updater</_DesktopUpdaterName>
@@ -15,11 +15,21 @@
       <_DesktopUpdaterExe>$(MSBuildThisFileDirectory)Weavie.DesktopUpdater/bin/$(Configuration)/net10.0/$(RuntimeIdentifier)/publish/$(_DesktopUpdaterName)</_DesktopUpdaterExe>
     </PropertyGroup>
     <Exec Command="dotnet publish &quot;$(_DesktopUpdaterProject)&quot; -c $(Configuration) -r $(RuntimeIdentifier) --nologo -v q" />
+  </Target>
+
+  <Target Name="StagePortableDesktopUpdater" BeforeTargets="ComputeFilesToPublish" DependsOnTargets="PublishDesktopUpdater"
+          Condition="('$(RuntimeIdentifier)' == 'win-x64' Or '$(RuntimeIdentifier)' == 'linux-x64') And '$(Configuration)' != 'Debug'">
     <ItemGroup>
       <ResolvedFileToPublish Include="$(_DesktopUpdaterExe)">
         <RelativePath>$(_DesktopUpdaterName)</RelativePath>
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       </ResolvedFileToPublish>
     </ItemGroup>
+  </Target>
+
+  <Target Name="StageMacDesktopUpdater" AfterTargets="Build" DependsOnTargets="PublishDesktopUpdater"
+          Condition="'$(TargetPlatformIdentifier)' == 'macos' And '$(RuntimeIdentifier)' == 'osx-arm64' And '$(Configuration)' != 'Debug'">
+    <Copy SourceFiles="$(_DesktopUpdaterExe)" DestinationFolder="$(OutDir)$(AssemblyName).app/Contents/MacOS"
+          SkipUnchangedFiles="true" />
   </Target>
 </Project>

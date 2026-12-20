@@ -1,6 +1,5 @@
 import { type Accessor, createMemo } from "solid-js";
-import { chapterSettled } from "./ReviewChapterHeading";
-import type { ChapterGroup } from "./review-chapters";
+import { type ChapterGroup, chapterSettled } from "./review-chapters";
 import type { ReviewFileView } from "./review-store";
 
 export interface ChapterNavigation {

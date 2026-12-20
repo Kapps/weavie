@@ -4,16 +4,8 @@ import { keyHint } from "../../commands/key-hint";
 import { runCommandWithFeedback } from "../../commands/registry";
 import { CommandIds } from "../../commands/types";
 import { ConceptWalkthroughButton } from "./ConceptWalkthroughButton";
-import type { ChapterGroup } from "./review-chapters";
+import { type ChapterGroup, chapterReviewed, chapterSettled } from "./review-chapters";
 import type { ReviewFileView } from "./review-store";
-
-/** How many of a chapter's files have nothing left to review. */
-export const chapterReviewed = (chapter: ChapterGroup<ReviewFileView>): number =>
-  chapter.files.filter((file) => file.loaded() && !file.pending()).length;
-
-/** Whether every file of a chapter is loaded with nothing left to review. */
-export const chapterSettled = (chapter: ChapterGroup<ReviewFileView>): boolean =>
-  chapterReviewed(chapter) === chapter.files.length;
 
 /** A chapter's reviewed count and its Keep Chapter, which is Next Chapter once it is settled and one follows. */
 export function ChapterKeep(props: {

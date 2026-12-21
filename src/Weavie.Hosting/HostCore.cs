@@ -378,7 +378,16 @@ public sealed partial class HostCore : IAsyncDisposable {
 	public void AttachPageZoom(Web.IWebSurface surface) => _windowFeature.AttachPageZoom(surface, _settings, _ui);
 
 	/// <summary>Pushes the native window's current state for title-bar chrome and attention delivery.</summary>
-	public void PushWindowState(bool maximized, bool focused) => _windowFeature.PushState(maximized, focused);
+	public void PushWindowState(bool maximized, bool focused) {
+		lock (_startGate) {
+			// A shell callback (Activated/Deactivate, resize) can arrive after DisposeAsync has closed the message bus.
+			if (_disposeTask is not null) {
+				return;
+			}
+
+			_windowFeature.PushState(maximized, focused);
+		}
+	}
 
 	/// <summary>
 	/// Wires the live reactions to store changes: a changed shell reopens the terminal; the device setting,

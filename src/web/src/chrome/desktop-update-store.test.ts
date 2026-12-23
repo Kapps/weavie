@@ -96,10 +96,10 @@ it("asks again when the update or the work it would end changed since the user c
     .mockResolvedValueOnce({ restarting: true, target: newer, risks: [] });
 
   const restarted = commands.get("weavie.desktop.restartToUpdate")?.();
-  await vi.waitFor(() => expect(updateRestartRequest()?.title).toBe("Restart into 0.1.2 (107)?"));
+  await vi.waitFor(() => expect(updateRestartRequest()?.title).toBe("Restart into 0.1.2.107?"));
   expect(updateRestartRequest()?.ending()).toEqual(["weavie · main: terminal open"]);
   updateRestartRequest()?.settle(true);
-  await vi.waitFor(() => expect(updateRestartRequest()?.title).toBe("Restart into 0.1.3 (108)?"));
+  await vi.waitFor(() => expect(updateRestartRequest()?.title).toBe("Restart into 0.1.3.108?"));
   updateRestartRequest()?.settle(true);
 
   expect(await restarted).toBe(true);

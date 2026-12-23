@@ -31,7 +31,7 @@ internal sealed class DesktopUpdateHarness : HttpMessageHandler {
 		Install = NewInstall();
 		Updater = new DesktopUpdater(
 			Settings, Install, new DesktopReleaseFeed(new HttpClient(this), Api, "weavie-test.", (_, _, _) => Task.CompletedTask),
-			new UpdateBuild("0.1.0", 104), Time);
+			new UpdateBuild("0.1.0", 104), Time, () => Successors++);
 	}
 
 	public string Root { get; }
@@ -45,6 +45,9 @@ internal sealed class DesktopUpdateHarness : HttpMessageHandler {
 	public ManualTimeProvider Time { get; } = new();
 
 	public int Requests { get; private set; }
+
+	/// <summary>How often the updater was about to start another copy.</summary>
+	public int Successors { get; private set; }
 
 	/// <summary>Another process's view of the same copy.</summary>
 	public DesktopInstall NewInstall() => new(Path.Combine(Root, "Weavie"));

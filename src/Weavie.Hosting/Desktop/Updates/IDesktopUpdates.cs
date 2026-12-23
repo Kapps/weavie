@@ -5,10 +5,9 @@ namespace Weavie.Hosting.Desktop.Updates;
 /// <summary>This process's part in updating the desktop app on this device.</summary>
 public interface IDesktopUpdates {
 	/// <summary>
-	/// Replaces the app if the user asked for it. Call once everything else is shut down, as the process's last act;
-	/// <paramref name="allowSuccessor"/> lets the restarted copy outlive this process.
+	/// Replaces the app if the user asked for it. Call once everything else is shut down, as the process's last act.
 	/// </summary>
-	void InstallOnExit(Action allowSuccessor);
+	void InstallOnExit();
 
 	/// <summary>Serves a page's update control for as long as its window is open.</summary>
 	/// <param name="host">The page's message bus.</param>
@@ -23,7 +22,7 @@ public sealed class NoDesktopUpdates : IDesktopUpdates {
 	public static NoDesktopUpdates Instance { get; } = new();
 
 	/// <inheritdoc/>
-	public void InstallOnExit(Action allowSuccessor) { }
+	public void InstallOnExit() { }
 
 	IDisposable IDesktopUpdates.Attach(HostMessageBus host, Func<IReadOnlyList<RestartRisk>> risks, Action quit) =>
 		host.Feature("desktopUpdate").Handle(

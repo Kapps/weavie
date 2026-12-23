@@ -8,7 +8,7 @@ namespace Weavie.Hosting.Desktop.Updates;
 /// Updates the desktop app on this device: one per process, shared by its windows. Checks and downloads on its own
 /// as <c>updates.mode</c> allows, and replaces the app as the process exits. See docs/specs/desktop-updates.md.
 /// </summary>
-public sealed class DesktopUpdater : IDesktopUpdates {
+public sealed partial class DesktopUpdater : IDesktopUpdates {
 	private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(1);
 
 	private readonly SettingsStore _settings;
@@ -17,21 +17,23 @@ public sealed class DesktopUpdater : IDesktopUpdates {
 	private readonly TimeProvider _time;
 	private readonly Lock _gate = new();
 	private readonly Dictionary<string, int> _servers = new(StringComparer.Ordinal);
-	private readonly List<Func<IReadOnlyList<RestartRisk>>> _windows = [];
+	private readonly List<(Func<IReadOnlyList<RestartRisk>> Risks, Action Quit)> _windows = [];
+	private readonly Action _allowSuccessor;
 	private readonly CancellationTokenSource _lifetime = new();
 	private CancellationTokenSource _work = new();
 	private bool _download;
 	private DesktopUpdateState _state;
 	private DesktopRelease? _ready;
-	private DesktopRelease? _restarting;
 	private bool _started;
 	private bool _ignoreServers;
 
-	internal DesktopUpdater(SettingsStore settings, DesktopInstall install, DesktopReleaseFeed feed, UpdateBuild installed, TimeProvider time) {
+	internal DesktopUpdater(
+		SettingsStore settings, DesktopInstall install, DesktopReleaseFeed feed, UpdateBuild installed, TimeProvider time, Action allowSuccessor) {
 		_settings = settings;
 		_install = install;
 		_feed = feed;
 		_time = time;
+		_allowSuccessor = allowSuccessor;
 		_ignoreServers = settings.RequireBool(UpdateSettings.IgnoreServerVersions);
 		_state = new DesktopUpdateState {
 			Installed = installed,
@@ -52,8 +54,12 @@ public sealed class DesktopUpdater : IDesktopUpdates {
 		}
 	}
 
-	/// <summary>The updater of the desktop app this process runs. A local build has no release to follow.</summary>
-	public static IDesktopUpdates ForThisApp(SettingsStore settings) {
+	/// <summary>
+	/// The updater of the desktop app this process runs. A local build has no release to follow.
+	/// <paramref name="allowSuccessor"/> lets a process this one starts outlive it.
+	/// </summary>
+	public static IDesktopUpdates ForThisApp(SettingsStore settings, Action allowSuccessor) {
+		ArgumentNullException.ThrowIfNull(allowSuccessor);
 		var version = Version.Parse(HostCore.BuildNumber);
 		var installed = new UpdateBuild(version.ToString(3), version.Revision);
 		string archivePrefix = $"weavie-{RuntimeInformation.RuntimeIdentifier}.";
@@ -63,22 +69,32 @@ public sealed class DesktopUpdater : IDesktopUpdates {
 			return NoDesktopUpdates.Instance;
 		}
 
+		var install = new DesktopInstall(Environment.ProcessPath!);
+		if (install.Superseded) {
+			// This process may have loaded files that have been replaced since.
+			install.Dispose();
+			allowSuccessor();
+			install.Relaunch(Environment.GetCommandLineArgs()[1..]);
+			Environment.Exit(0);
+		}
+
 		var http = new HttpClient();
 		http.DefaultRequestHeaders.UserAgent.ParseAdd("weavie-desktop");
 		var feed = fixture is null
 			? new DesktopReleaseFeed(http, "https://api.github.com/repos/Kapps/weavie", archivePrefix, ReleaseAttestation.VerifySignatureAsync)
 			: new DesktopReleaseFeed(http, fixture, archivePrefix, (_, _, _) => Task.CompletedTask);
-		return new DesktopUpdater(settings, new DesktopInstall(Environment.ProcessPath!), feed, installed, TimeProvider.System);
+		return new DesktopUpdater(settings, install, feed, installed, TimeProvider.System, allowSuccessor);
 	}
 
 	IDisposable IDesktopUpdates.Attach(HostMessageBus host, Func<IReadOnlyList<RestartRisk>> risks, Action quit) {
+		var window = (risks, quit);
 		lock (_gate) {
-			_windows.Add(risks);
+			_windows.Add(window);
 		}
 
-		return new DesktopUpdateFeature(this, host, quit, () => {
+		return new DesktopUpdateFeature(this, host, () => {
 			lock (_gate) {
-				_windows.Remove(risks);
+				_windows.Remove(window);
 			}
 		});
 	}
@@ -96,29 +112,27 @@ public sealed class DesktopUpdater : IDesktopUpdates {
 			_started = true;
 		}
 
-		var outcome = _install.Settle();
-		_settings.SettingChanged += OnSettingChanged;
-		_ = PollAsync();
-		return new DesktopUpdateOpened(State, outcome);
+		try {
+			return new DesktopUpdateOpened(State, _install.Settle());
+		} finally {
+			_settings.SettingChanged += OnSettingChanged;
+			_ = PollAsync();
+		}
 	}
 
 	/// <summary>Looks for an update now, and downloads it when <paramref name="download"/>; returns once the search is done.</summary>
 	internal async Task CheckAsync(bool download) {
-		CancellationToken ct;
+		var ct = Begin(UpdateWork.Checking);
 		string channel;
 		int ceiling;
 		lock (_gate) {
-			_work.Cancel();
-			_work = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
 			_download = download;
-			ct = _work.Token;
 			(channel, ceiling) = (_state.Channel, Ceiling);
 		}
 
-		Set(ct, state => state with { Work = UpdateWork.Checking, Failure = null });
 		await RunAsync("Couldn't check for updates", ct, async () => {
 			var (newest, held) = await _feed.FindAsync(channel, State.Installed.Build, ceiling, ct).ConfigureAwait(false);
-			bool fetch = newest is not null && download && _install.Blocked is null;
+			bool fetch = newest is not null && newest != _ready && download && _install.Blocked is null;
 			Set(ct, state => {
 				if (newest is null) {
 					_ready = null;
@@ -136,83 +150,6 @@ public sealed class DesktopUpdater : IDesktopUpdates {
 				_ = RunAsync("Couldn't download the update", ct, () => DownloadAsync(newest!, ct));
 			}
 		}).ConfigureAwait(false);
-	}
-
-	/// <summary>Chooses whether the next quit installs the downloaded update; it asks for one install, then expires.</summary>
-	internal void InstallOnQuit(bool on) {
-		lock (_gate) {
-			if (on && _ready is null) {
-				throw new InvalidOperationException("No update is ready to install.");
-			}
-
-			_install.OnQuit = on;
-			_state = _state with { OnQuit = on };
-		}
-
-		Changed?.Invoke();
-	}
-
-	/// <summary>
-	/// Restarts into the downloaded update through <paramref name="quit"/>, unless the target or what the restart would
-	/// end is no longer what the user accepted: then nothing happens and the current list comes back.
-	/// </summary>
-	internal async Task<RestartReview> RestartAsync(RestartRequest request, Action quit) {
-		var (release, review) = Review(request);
-		if (!review.Restarting) {
-			return review;
-		}
-
-		if (!_install.TryClaim()) {
-			throw new InvalidOperationException("Weavie is also open in another window started from this copy. Close it, then restart.");
-		}
-
-		try {
-			await Task.Run(() => _install.Unpack(release)).ConfigureAwait(false);
-			(var target, review) = Review(request);
-			if (review.Restarting && target == release) {
-				_restarting = release;
-				quit();
-				return review;
-			}
-		} catch {
-			_install.Share();
-			throw;
-		}
-
-		_install.Share();
-		return review with { Restarting = false };
-	}
-
-	/// <inheritdoc/>
-	public void InstallOnExit(Action allowSuccessor) {
-		ArgumentNullException.ThrowIfNull(allowSuccessor);
-		_lifetime.Cancel();
-		var release = _restarting ?? (State.Mode == UpdateSettings.Always || _install.OnQuit ? _ready : null);
-		// While another process runs from this copy, the install waits for that one to quit.
-		if (release is null || (_restarting is null && !_install.TryClaim())) {
-			return;
-		}
-
-		UpdateOutcome outcome;
-		try {
-			if (_restarting is null) {
-				_install.Unpack(release);
-			}
-
-			_install.Replace();
-			outcome = new UpdateOutcome(true, $"Weavie updated to {release.Name}.");
-		} catch (Exception ex) {
-			outcome = new UpdateOutcome(false, $"Weavie couldn't install {release.Name}: {ex.Message}");
-		}
-
-		Console.WriteLine($"[updates] {outcome.Message}");
-		_install.OnQuit = false;
-		_install.Record(outcome);
-		_install.Dispose();
-		if (_restarting is not null) {
-			allowSuccessor();
-			_install.Relaunch();
-		}
 	}
 
 	/// <summary>Records the build of a server with loaded sessions, which a stable update won't go past.</summary>
@@ -287,8 +224,8 @@ public sealed class DesktopUpdater : IDesktopUpdates {
 		using var timer = new PeriodicTimer(CheckInterval, _time);
 		try {
 			do {
-				// A download still running is the last check's; starting over would only delay it.
-				if (State is { Work: not UpdateWork.Downloading, Mode: not UpdateSettings.Off }) {
+				// Work still running is worth more than a new check, which would end it.
+				if (State is { Work: UpdateWork.Idle, Mode: not UpdateSettings.Off }) {
 					await CheckAsync(download: true).ConfigureAwait(false);
 				}
 			} while (await timer.WaitForNextTickAsync(_lifetime.Token).ConfigureAwait(false));
@@ -303,7 +240,7 @@ public sealed class DesktopUpdater : IDesktopUpdates {
 		}
 
 		Set(ct, state => {
-			_install.KeepOnly(release);
+			_install.DeleteArchives(except: release);
 			_ready = release;
 			return state with { Work = UpdateWork.Idle, Ready = release.Name };
 		});
@@ -320,17 +257,17 @@ public sealed class DesktopUpdater : IDesktopUpdates {
 		}
 	}
 
-	private (DesktopRelease Release, RestartReview Review) Review(RestartRequest request) {
-		DesktopRelease release;
-		Func<IReadOnlyList<RestartRisk>>[] windows;
+	// Starts work that ends whatever ran before it. A changed setting or server, and the quit, end it the same way.
+	private CancellationToken Begin(UpdateWork work) {
+		CancellationToken ct;
 		lock (_gate) {
-			release = _ready ?? throw new InvalidOperationException("No update is ready to install.");
-			windows = [.. _windows];
+			_work.Cancel();
+			_work = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+			ct = _work.Token;
 		}
 
-		RestartRisk[] risks = [.. windows.SelectMany(window => window())];
-		bool accepted = request.Build == release.Build && !risks.Except(request.Accepted).Any();
-		return (release, new RestartReview(accepted, release.Name, risks));
+		Set(ct, state => state with { Work = work, Failure = null });
+		return ct;
 	}
 
 	// Applies a change of the work `ct` belongs to; once that work is superseded, it no longer has a say.

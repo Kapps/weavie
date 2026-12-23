@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using Sigstore;
@@ -64,26 +63,23 @@ internal sealed class DesktopReleaseFeed(
 				read = await source.ReadAsync(buffer, stall.Token).ConfigureAwait(false);
 				await file.WriteAsync(buffer.AsMemory(0, read), stall.Token).ConfigureAwait(false);
 			} while (read > 0);
-		} catch (OperationCanceledException) when (!ct.IsCancellationRequested) {
-			throw new IOException("The download stopped responding.");
-		}
-
-		await using (var file = File.OpenRead(partial)) {
+			file.Position = 0;
 			if (!release.Matches(file)) {
 				throw new InvalidDataException("The download doesn't match the signed release.");
 			}
-		}
 
-		File.Move(partial, path, overwrite: true);
+			await file.DisposeAsync().ConfigureAwait(false);
+			File.Move(partial, path, overwrite: true);
+		} catch (OperationCanceledException) when (!ct.IsCancellationRequested) {
+			throw new IOException("The download stopped responding.");
+		} finally {
+			File.Delete(partial);
+		}
 	}
 
 	private async Task<IReadOnlyList<GitHubRelease>> ListAsync(string channel, CancellationToken ct) {
 		if (channel == UpdateSettings.Latest) {
-			using var response = await http.GetAsync($"{repositoryApi}/releases/tags/main-latest", ct).ConfigureAwait(false);
-			// Publishing replaces the rolling release, so it can be missing for a moment.
-			return response.StatusCode == HttpStatusCode.NotFound
-				? []
-				: [(await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync(ReleaseJson.Default.GitHubRelease, ct).ConfigureAwait(false))!];
+			return [(await http.GetFromJsonAsync($"{repositoryApi}/releases/tags/main-latest", ReleaseJson.Default.GitHubRelease, ct).ConfigureAwait(false))!];
 		}
 
 		List<GitHubRelease> releases = [];

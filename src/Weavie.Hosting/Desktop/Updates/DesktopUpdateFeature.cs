@@ -10,25 +10,26 @@ internal sealed class DesktopUpdateFeature : IDisposable {
 	private readonly MessageFeatureChannel _feature;
 	private readonly Action _closed;
 	private readonly IDisposable[] _handlers;
+	private readonly Lock _publishing = new();
 
-	public DesktopUpdateFeature(DesktopUpdater updater, HostMessageBus host, Action quit, Action closed) {
+	public DesktopUpdateFeature(DesktopUpdater updater, HostMessageBus host, Action closed) {
 		_updater = updater;
 		_feature = host.Feature("desktopUpdate");
 		_closed = closed;
 		_handlers = [
 			_feature.Handle("open", MessageActivity.ActionFailed("Reading the update state"), WireJson.Default.EmptyPayload, WireJson.Default.DesktopUpdateOpened,
 				(_, _) => Task.FromResult(updater.Open())),
-			_feature.HandleConcurrentWithCallerProgress("check", MessageActivity.NoDeadline("Checking for updates"), WireJson.Default.UpdateCheck, WireJson.Default.DesktopUpdateState,
+			_feature.HandleConcurrentWithCallerProgress("check", MessageActivity.NoDeadline("Checking for updates"), WireJson.Default.UpdateCheck, WireJson.Default.Boolean,
 				async (request, _) => {
 					await updater.CheckAsync(request.Download).ConfigureAwait(false);
-					return updater.State;
+					return true;
 				}),
 			_feature.Handle("installOnQuit", MessageActivity.ActionFailed("Scheduling the update"), WireJson.Default.InstallOnQuitChoice, (choice, _) => {
 				updater.InstallOnQuit(choice.On);
 				return Task.CompletedTask;
 			}),
 			_feature.HandleConcurrentWithCallerProgress("restart", MessageActivity.NoDeadline("Restarting to update"), WireJson.Default.RestartRequest, WireJson.Default.RestartReview,
-				(request, _) => updater.RestartAsync(request, quit)),
+				(request, _) => updater.RestartAsync(request)),
 			_feature.Handle("server", MessageActivity.ActionFailed("Reading a server's version"), WireJson.Default.ServerBuild, (server, _) => {
 				updater.SetServer(server);
 				return Task.CompletedTask;
@@ -42,7 +43,12 @@ internal sealed class DesktopUpdateFeature : IDisposable {
 		updater.Changed += Publish;
 	}
 
-	private void Publish() => _feature.Publish("state", WireJson.Default.DesktopUpdateState, _updater.State);
+	// Changes come from several threads, and the page keeps the last state it receives.
+	private void Publish() {
+		lock (_publishing) {
+			_feature.Publish("state", WireJson.Default.DesktopUpdateState, _updater.State);
+		}
+	}
 
 	public void Dispose() {
 		_updater.Changed -= Publish;

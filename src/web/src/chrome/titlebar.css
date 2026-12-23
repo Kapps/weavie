@@ -101,6 +101,7 @@
 
 .desktop-update-quiet .ui-icon {
   display: none;
+  color: inherit;
 }
 
 @media (max-width: 900px) {
@@ -116,7 +117,7 @@
 .desktop-update-card {
   --card-pad: 14px;
   position: fixed;
-  z-index: 45;
+  z-index: 85; /* above toasts (80), which would cover its actions */
   display: flex;
   flex-direction: column;
   gap: 8px;

@@ -56,7 +56,7 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 		ShowWindow();
 
 		// App-global Core stores + the recents that drive reopen-last and the welcome screen's list.
-		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), DesktopUpdater.ForThisApp);
+		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), settings => DesktopUpdater.ForThisApp(settings, allowSuccessor: static () => { }));
 		_recents = new RecentWorkspaces(new LocalFileSystem(), path: null);
 		_notifications = new LinuxNotificationService(Log);
 
@@ -164,7 +164,7 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 		CloseWorkspace();
 		_notifications?.Dispose();
 		_services?.Dispose();
-		_services?.DesktopUpdates.InstallOnExit(static () => { });
+		_services?.DesktopUpdates.InstallOnExit();
 	}
 
 	private void OnWindowDestroy(IntPtr widget, IntPtr userData) {

@@ -41,13 +41,12 @@ export async function guardUpdateRestart(
   const first = await result;
   const refused = (first.data as Partial<UpdateRefusal> | undefined)?.holds;
   if (first.ok || !Array.isArray(refused)) return first;
-  const interrupt = await askRestart({
-    title: "Restart and end this work?",
-    ending: () =>
-      (updateStateOf(backendId).holds ?? refused)
-        .filter((hold) => hold.reason !== "recent-input")
-        .map(holdText),
-  });
+  const ending = () =>
+    (updateStateOf(backendId).holds ?? refused)
+      .filter((hold) => hold.reason !== "recent-input")
+      .map(holdText);
+  const interrupt =
+    ending().length === 0 || (await askRestart({ title: "Restart and end this work?", ending }));
   return interrupt
     ? run({ ...(args as object | undefined), interrupt: true })
     : { ok: false, cancelled: true };

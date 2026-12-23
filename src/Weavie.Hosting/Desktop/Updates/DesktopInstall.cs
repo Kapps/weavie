@@ -23,6 +23,8 @@ internal sealed class DesktopInstall : IDisposable {
 	private readonly string _previous;
 	private readonly string _outcome;
 	private readonly string _onQuit;
+	// How .NET reports a file another process has locked, on Windows, Linux and macOS.
+	private static readonly int[] LockedErrors = [unchecked((int)0x80070020), 11, 35];
 	// Shared by every process running from this copy, and exclusive to the one replacing it.
 	private FileStream? _hold;
 
@@ -40,7 +42,11 @@ internal sealed class DesktopInstall : IDisposable {
 		try {
 			var folder = Directory.CreateDirectory(_work);
 			folder.Attributes |= FileAttributes.Hidden;
-			Share();
+			while (!TryShare()) {
+				Superseded = true;
+				Thread.Sleep(50);
+			}
+
 			Blocked = OperatingSystem.IsMacOS() || File.Exists(Path.Combine(_root, ShippedList))
 				? null
 				: $"This copy has no {ShippedList}, so Weavie can't tell its own files apart.";
@@ -51,6 +57,9 @@ internal sealed class DesktopInstall : IDisposable {
 
 	/// <summary>Why this copy can't be replaced, or null when it can.</summary>
 	public string? Blocked { get; }
+
+	/// <summary>Whether another process was replacing this copy as this one started, which waited for it to finish.</summary>
+	public bool Superseded { get; }
 
 	/// <summary>Whether the user asked for the next quit to install; every process of this copy sees it.</summary>
 	public bool OnQuit {
@@ -79,10 +88,10 @@ internal sealed class DesktopInstall : IDisposable {
 		return release.Matches(archive);
 	}
 
-	/// <summary>Deletes every downloaded archive but <paramref name="release"/>'s.</summary>
-	public void KeepOnly(DesktopRelease release) {
+	/// <summary>Deletes every downloaded archive but that of <paramref name="except"/>.</summary>
+	public void DeleteArchives(DesktopRelease? except) {
 		foreach (string archive in Directory.EnumerateFiles(_work, ArchivePrefix + "*")) {
-			if (!archive.StartsWith(ArchivePath(release), StringComparison.Ordinal)) {
+			if (except is null || !archive.StartsWith(ArchivePath(except), StringComparison.Ordinal)) {
 				File.Delete(archive);
 			}
 		}
@@ -104,6 +113,15 @@ internal sealed class DesktopInstall : IDisposable {
 	public void Share() {
 		_hold?.Dispose();
 		_hold = File.Open(LockPath, FileMode.OpenOrCreate, FileAccess.Read, FileShare.Read);
+	}
+
+	private bool TryShare() {
+		try {
+			Share();
+			return true;
+		} catch (IOException ex) when (LockedErrors.Contains(ex.HResult)) {
+			return false;
+		}
 	}
 
 	/// <summary>Checks the downloaded archive against its signed digest again and unpacks it beside this copy.</summary>
@@ -173,10 +191,14 @@ internal sealed class DesktopInstall : IDisposable {
 			return null;
 		}
 
-		var outcome = JsonSerializer.Deserialize(File.ReadAllText(_outcome), WireJson.Default.UpdateOutcome);
+		string recorded = File.ReadAllText(_outcome);
 		File.Delete(_outcome);
+		var outcome = JsonSerializer.Deserialize(recorded, WireJson.Default.UpdateOutcome)!;
 		try {
 			Clear(_previous);
+			if (outcome.Installed) {
+				DeleteArchives(except: null);
+			}
 		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
 			// The next update clears it again before using the folder.
 			Console.Error.WriteLine($"[updates] couldn't delete the replaced copy: {ex.Message}");
@@ -186,7 +208,7 @@ internal sealed class DesktopInstall : IDisposable {
 	}
 
 	/// <summary>Starts the copy now in place, in this process's environment.</summary>
-	public void Relaunch() => Process.Start(_executable).Dispose();
+	public void Relaunch(IEnumerable<string> arguments) => Process.Start(_executable, arguments).Dispose();
 
 	/// <summary>Stops counting as a process that runs from this copy.</summary>
 	public void Dispose() => _hold?.Dispose();

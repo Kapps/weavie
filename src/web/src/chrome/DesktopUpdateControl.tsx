@@ -52,9 +52,7 @@ export function DesktopUpdateControl(): JSX.Element {
             <span class="ui-icon" aria-hidden="true">
               <CircleArrowUp />
             </span>
-            <span class="desktop-update-text">
-              {status() ?? `${state().installed.version}.${state().installed.build}`}
-            </span>
+            <span class="desktop-update-text">{status() ?? buildName(state().installed)}</span>
           </button>
           <Show when={desktopUpdateOpen()}>
             <Portal>
@@ -87,6 +85,7 @@ function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
     const { work, ready, available } = state();
     if (work === "checking") return "Checking…";
     if (work === "downloading") return `Downloading ${buildName(available!)}…`;
+    if (work === "preparing") return `Unpacking ${buildName(ready!)}…`;
     if (ready !== null) return `${buildName(ready)} is ready`;
     if (available !== null) return `${buildName(available)} is available`;
     return state().checked && state().held === null && state().failure === null ? "Up to date" : "";
@@ -97,7 +96,10 @@ function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
       class="ui-button"
       classList={{ "ui-button-primary": command === CommandIds.restartDesktopUpdate }}
       title={`${label}${liveKeyHint(command)}`}
-      disabled={state().work !== "idle" && command !== CommandIds.restartDesktopUpdate}
+      disabled={
+        state().work === "preparing" ||
+        (state().work !== "idle" && command !== CommandIds.restartDesktopUpdate)
+      }
       onClick={() => void runCommandWithFeedback(command, args)}
     >
       {label}

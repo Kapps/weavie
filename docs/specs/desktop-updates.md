@@ -27,9 +27,11 @@ A build is never older than the running one. Stable takes the highest promoted `
 **Server hold.** Stable doesn't go past the newest build among the servers that have loaded sessions, so a client isn't
 newer than every server it talks to. The page reports each server's own build. A server that drops its connection
 still counts until its sessions are parked, it is removed, or Weavie quits. Closing a window doesn't lift the hold.
+A server counts from its first answer, so one that can't be reached since Weavie started holds nothing back.
 
 **Restart to Update** first lists what it would end in every window: running or waiting agents, open questions and open
-terminals. It restarts only into the build, and over the work, that the user accepted. Work on servers continues.
+terminals. It unpacks the update before it ends anything, and restarts only into the build, and over the work, that the
+user accepted. Work on servers continues.
 
 ## Trust
 
@@ -59,12 +61,13 @@ app bundle. The install runs inside the app as its last act, after every window 
 2. The shipped names move to `.weavie-update/old`, and the new ones move into their place. If a move fails, everything
    moves back.
 3. After Restart to Update, the new copy starts once.
-4. The new copy deletes `old` when its first page is up, and reports the result.
+4. The new copy deletes `old` and the installed archive when its first page is up, and reports the result.
 
 Other files in the folder stay. Files the user added *inside* a shipped folder move to `old` with it and are deleted. A
 new file that would replace one Weavie didn't ship stops the install.
 
-Several Weavie processes can run from one copy on Linux. The last one to quit installs.
+Several Weavie processes can run from one copy on Linux. The last one to quit installs. A process started while the copy
+is being replaced waits, then starts itself again from the new files.
 
 A copy can't update itself when its folder is read-only or has no `weavie-files.txt`. The card then says why and opens
 the download page. Weavie never asks for administrator rights.

@@ -9,8 +9,6 @@ namespace Weavie.Hosting.Tests;
 
 /// <summary>Finding, holding, downloading and installing desktop updates over a real unpacked copy.</summary>
 public sealed class DesktopUpdateTests {
-	private static readonly Action Nothing = static () => { };
-
 	[Theory]
 	[InlineData(new int[0], 110, null)]
 	[InlineData(new[] { 106, 108 }, 108, 110)]
@@ -87,7 +85,7 @@ public sealed class DesktopUpdateTests {
 
 		await harness.Updater.CheckAsync(download: true);
 		Assert.Equal(106, (await harness.SettleAsync()).Ready?.Build);
-		harness.Updater.InstallOnExit(Nothing);
+		harness.Updater.InstallOnExit();
 		Assert.Equal("build 104", harness.Read("Weavie"));
 	}
 
@@ -98,7 +96,8 @@ public sealed class DesktopUpdateTests {
 		var state = await harness.OpenAsync();
 		Assert.Null(state.Ready);
 		Assert.Contains("doesn't match the signed release", state.Failure);
-		harness.Updater.InstallOnExit(Nothing);
+		Assert.Empty(Directory.EnumerateFiles(Path.Combine(harness.Root, ".weavie-update"), "weavie-*"));
+		harness.Updater.InstallOnExit();
 		Assert.Equal("build 104", harness.Read("Weavie"));
 	}
 
@@ -107,8 +106,9 @@ public sealed class DesktopUpdateTests {
 		using var harness = new DesktopUpdateHarness("mode = \"always\"");
 		harness.Publish(106, extra: "added.so");
 		await harness.OpenAsync();
-		harness.Updater.InstallOnExit(() => Assert.Fail("Only an explicit restart starts Weavie again."));
+		harness.Updater.InstallOnExit();
 
+		Assert.Equal(0, harness.Successors);
 		Assert.Equal(("build 106", "page 106"), (harness.Read("Weavie"), harness.Read("wwwroot/index.html")));
 		Assert.Equal("new in 106", harness.Read("added.so"));
 		Assert.False(File.Exists(Path.Combine(harness.Root, "dropped.so")));
@@ -119,9 +119,9 @@ public sealed class DesktopUpdateTests {
 
 		Assert.Equal("build 104", harness.Read(".weavie-update/old/Weavie"));
 		var next = harness.NewInstall();
-		Assert.Equal(new UpdateOutcome(true, "Weavie updated to 0.1.106 (106)."), next.Settle());
+		Assert.Equal(new UpdateOutcome(true, "Weavie updated to 0.1.106.106."), next.Settle());
 		Assert.Null(next.Settle());
-		Assert.False(Directory.Exists(Path.Combine(harness.Root, ".weavie-update", "old")));
+		Assert.Equal(["lock"], Directory.EnumerateFileSystemEntries(Path.Combine(harness.Root, ".weavie-update")).Select(Path.GetFileName).Except(["new"]));
 	}
 
 	[UnpackedCopyFact]
@@ -140,7 +140,7 @@ public sealed class DesktopUpdateTests {
 		harness.Publish(107);
 		await harness.Updater.CheckAsync(download: true);
 		Assert.True((await harness.SettleAsync()).OnQuit);
-		harness.Updater.InstallOnExit(Nothing);
+		harness.Updater.InstallOnExit();
 		Assert.Equal("build 107", harness.Read("Weavie"));
 		Assert.False(harness.NewInstall().OnQuit);
 	}
@@ -153,8 +153,8 @@ public sealed class DesktopUpdateTests {
 		harness.Updater.InstallOnQuit(true);
 		var other = harness.NewInstall();
 
-		await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Updater.RestartAsync(new RestartRequest(106, []), Nothing));
-		harness.Updater.InstallOnExit(Nothing);
+		await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Updater.RestartAsync(new RestartRequest(106, [])));
+		harness.Updater.InstallOnExit();
 		Assert.Equal("build 104", harness.Read("Weavie"));
 		Assert.True(other.OnQuit);
 	}
@@ -166,22 +166,83 @@ public sealed class DesktopUpdateTests {
 		await harness.OpenAsync();
 		List<RestartRisk> work = [new("weavie", "main", "working")];
 		await using var router = new HostMessageRouter(new FakeHostBridge(), new InlineUiDispatcher(), _ => { });
-		using var window = ((IDesktopUpdates)harness.Updater).Attach(router.Host, () => [.. work], Nothing);
 		int quits = 0;
+		using var window = ((IDesktopUpdates)harness.Updater).Attach(router.Host, () => [.. work], () => quits++);
 
-		var review = await harness.Updater.RestartAsync(new RestartRequest(106, []), () => quits++);
+		var review = await harness.Updater.RestartAsync(new RestartRequest(106, []));
 		Assert.Equal((false, 106), (review.Restarting, review.Target.Build));
 		Assert.Equal(work, review.Risks);
 
 		RestartRisk[] accepted = [.. work];
 		work.Add(new RestartRisk("weavie", "main", "terminal"));
-		Assert.False((await harness.Updater.RestartAsync(new RestartRequest(106, accepted), () => quits++)).Restarting);
-		Assert.False((await harness.Updater.RestartAsync(new RestartRequest(105, work), () => quits++)).Restarting);
+		Assert.False((await harness.Updater.RestartAsync(new RestartRequest(106, accepted))).Restarting);
+		Assert.False((await harness.Updater.RestartAsync(new RestartRequest(105, work))).Restarting);
 		Assert.Equal(0, quits);
 
-		Assert.True((await harness.Updater.RestartAsync(new RestartRequest(106, work), () => quits++)).Restarting);
+		Assert.True((await harness.Updater.RestartAsync(new RestartRequest(106, work))).Restarting);
 		Assert.Equal(1, quits);
 		Assert.Equal("build 104", harness.Read("Weavie"));
+	}
+
+	[UnpackedCopyFact]
+	public async Task QuittingWhileARestartPreparesWaitsForItAndInstallsTheWholeUpdate() {
+		using var harness = new DesktopUpdateHarness("mode = \"always\"");
+		harness.Publish(106);
+		await harness.OpenAsync();
+		await using var router = new HostMessageRouter(new FakeHostBridge(), new InlineUiDispatcher(), _ => { });
+		using var unpacked = new ManualResetEventSlim();
+		using var proceed = new ManualResetEventSlim();
+		int reviews = 0;
+		using var window = ((IDesktopUpdates)harness.Updater).Attach(router.Host, () => {
+			// The restart reviews once before it unpacks and once after.
+			if (++reviews == 2) {
+				unpacked.Set();
+				proceed.Wait();
+			}
+
+			return [];
+		}, () => Assert.Fail("The quit already under way ends the restart."));
+
+		var restart = harness.Updater.RestartAsync(new RestartRequest(106, []));
+		unpacked.Wait();
+		Assert.Equal(UpdateWork.Preparing, harness.Updater.State.Work);
+		await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Updater.RestartAsync(new RestartRequest(106, [])));
+		var exit = RunUntilItWaits(harness.Updater.InstallOnExit);
+		Assert.Equal("build 104", harness.Read("Weavie"));
+		proceed.Set();
+		exit.Join();
+
+		Assert.False((await restart).Restarting);
+		Assert.Equal(("build 106", "page 106"), (harness.Read("Weavie"), harness.Read("wwwroot/index.html")));
+		Assert.Contains("weavie-files.txt", harness.Read("weavie-files.txt"));
+	}
+
+	[Fact]
+	public void ACopyStartedWhileItIsBeingReplacedWaitsAndKnowsItIsSuperseded() {
+		using var harness = new DesktopUpdateHarness();
+		using var beside = harness.NewInstall();
+		Assert.False(beside.Superseded);
+		beside.Dispose();
+
+		Assert.True(harness.Install.TryClaim());
+		DesktopInstall? late = null;
+		var start = RunUntilItWaits(() => late = harness.NewInstall());
+		Assert.Null(late);
+		harness.Install.Dispose();
+		start.Join();
+		Assert.True(late!.Superseded);
+		Assert.Null(late.Blocked);
+		late.Dispose();
+	}
+
+	[Fact]
+	public async Task AnUnreadableOutcomeIsReportedOnceAndStopsNothing() {
+		using var harness = new DesktopUpdateHarness();
+		harness.Publish(106);
+		File.WriteAllText(Path.Combine(harness.Root, ".weavie-update", "outcome.json"), "");
+		Assert.Throws<JsonException>(harness.Updater.Open);
+		Assert.Equal(106, (await harness.SettleAsync()).Ready?.Build);
+		Assert.Null(harness.NewInstall().Settle());
 	}
 
 	[UnpackedCopyFact]
@@ -191,12 +252,12 @@ public sealed class DesktopUpdateTests {
 		File.WriteAllText(Path.Combine(harness.Root, "weavie-files.txt"), "Weavie\nwwwroot\n.weavie-update\n");
 		harness.Publish(106);
 		await harness.OpenAsync();
-		harness.Updater.InstallOnExit(Nothing);
+		harness.Updater.InstallOnExit();
 
 		Assert.Equal(("build 104", "page 104"), (harness.Read("Weavie"), harness.Read("wwwroot/index.html")));
 		var outcome = harness.NewInstall().Settle();
 		Assert.False(outcome!.Installed);
-		Assert.StartsWith("Weavie couldn't install 0.1.106 (106): ", outcome.Message);
+		Assert.StartsWith("Weavie couldn't install 0.1.106.106: ", outcome.Message);
 	}
 
 	[UnpackedCopyFact]
@@ -204,7 +265,7 @@ public sealed class DesktopUpdateTests {
 		using var harness = new DesktopUpdateHarness("mode = \"always\"");
 		harness.Publish(106, extra: "mine.txt");
 		await harness.OpenAsync();
-		harness.Updater.InstallOnExit(Nothing);
+		harness.Updater.InstallOnExit();
 		Assert.Equal(("build 104", "the user's"), (harness.Read("Weavie"), harness.Read("mine.txt")));
 		Assert.Contains("mine.txt is in the way", harness.NewInstall().Settle()!.Message);
 	}
@@ -225,6 +286,13 @@ public sealed class DesktopUpdateTests {
 		string payload = JsonDocument.Parse(json).RootElement.GetProperty("dsseEnvelope").GetProperty("payload").GetString()!;
 		string forged = Convert.ToBase64String(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Convert.FromBase64String(payload)).Replace("\"build\":106", "\"build\":107")));
 		await Assert.ThrowsAsync<InvalidDataException>(() => Read(json.Replace(payload, forged), signer));
+	}
+
+	private static Thread RunUntilItWaits(Action action) {
+		var thread = new Thread(() => action());
+		thread.Start();
+		SpinWait.SpinUntil(() => thread.ThreadState.HasFlag(ThreadState.WaitSleepJoin));
+		return thread;
 	}
 
 	private static (int? Ready, int? Held) Builds(DesktopUpdateState state) => (state.Ready?.Build, state.Held?.Build);

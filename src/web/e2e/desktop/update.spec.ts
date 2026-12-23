@@ -124,7 +124,7 @@ test("Restart to Update replaces the app and starts the new build", async ({
             }));
             return;
           }
-          const outcome = await until(() => /Weavie (updated to|couldn't install) 0\\.1\\.1 .*/.exec(document.body.textContent)
+          const outcome = await until(() => /Weavie (updated to|couldn't install) 0\\.1\\.1\\.1.*/.exec(document.body.textContent)
             ?? (status.textContent === 'Update ready' ? ['ready'] : null));
           if (outcome[0] !== 'ready') return report(outcome[1] === 'updated to' ? 'updated' : 'failed: ' + outcome[0]);
           status.focus();

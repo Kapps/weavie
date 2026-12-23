@@ -57,7 +57,7 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 	/// none resolves), the menu, and the app-level global hotkeys, then activates the app.
 	/// </summary>
 	public override void DidFinishLaunching(NSNotification notification) {
-		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), DesktopUpdater.ForThisApp);
+		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), settings => DesktopUpdater.ForThisApp(settings, allowSuccessor: static () => { }));
 		// Surfaces in File ▸ Open Recent + the omnibar shell config, and drives reopen-last + the welcome screen.
 		_recents = new RecentWorkspaces(new LocalFileSystem(), path: null);
 
@@ -134,7 +134,7 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 		_hotkeys?.Dispose(); // also disposes the global hotkey registrar
 		_notifications?.Dispose();
 		_services?.Dispose();
-		_services?.DesktopUpdates.InstallOnExit(static () => { });
+		_services?.DesktopUpdates.InstallOnExit();
 	}
 
 	/// <summary>Records the key window and selects its native command-menu snapshot.</summary>

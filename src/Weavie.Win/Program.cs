@@ -23,7 +23,7 @@ internal static class Program {
 			Application.Run(app);
 		}
 
-		updates.InstallOnExit(ChildProcessJob.ReleaseSuccessor);
+		updates.InstallOnExit();
 		return 0;
 	}
 }

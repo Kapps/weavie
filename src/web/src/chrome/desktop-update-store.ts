@@ -18,7 +18,7 @@ export interface DesktopUpdate {
   channel: "stable" | "latest";
   /** Why this copy can't update itself, or null when it can. */
   blocked: string | null;
-  work: "idle" | "checking" | "downloading";
+  work: "idle" | "checking" | "downloading" | "preparing";
   /** Whether a check has answered since Weavie started. */
   checked: boolean;
   available: UpdateBuild | null;
@@ -47,10 +47,11 @@ export const desktopUpdate = update;
 export const desktopUpdateOpen = open;
 export const setDesktopUpdateOpen = setOpen;
 
-export const buildName = (build: UpdateBuild): string => `${build.version} (${build.build})`;
+export const buildName = (build: UpdateBuild): string => `${build.version}.${build.build}`;
 
 /** The title bar's words for an update that wants attention, or null when there is nothing to say. */
 export function desktopUpdateStatus(state: DesktopUpdate): string | null {
+  if (state.work === "preparing") return "Preparing restart";
   if (state.ready !== null) {
     return state.onQuit || state.mode === "always" ? "Updates on quit" : "Update ready";
   }
@@ -131,7 +132,7 @@ export function startDesktopUpdates(): Array<() => void> {
   const check = async (download: boolean): Promise<void> => {
     required();
     setOpen(true);
-    show(await feature().request("check", { download }));
+    await feature().request("check", { download });
   };
   return [
     registerCommand(CommandIds.checkDesktopUpdate, () => check(required().mode !== "off")),

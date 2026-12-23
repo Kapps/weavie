@@ -8,12 +8,13 @@ internal enum UpdateWork {
 	[JsonStringEnumMemberName("idle")] Idle,
 	[JsonStringEnumMemberName("checking")] Checking,
 	[JsonStringEnumMemberName("downloading")] Downloading,
+	[JsonStringEnumMemberName("preparing")] Preparing,
 }
 
 /// <summary>One published build: its public version and internal build number.</summary>
 internal sealed record UpdateBuild(string Version, int Build) {
 	/// <inheritdoc/>
-	public override string ToString() => $"{Version} ({Build})";
+	public override string ToString() => $"{Version}.{Build}";
 }
 
 /// <summary>What a page shows about this device's updates.</summary>
@@ -30,7 +31,7 @@ internal sealed record DesktopUpdateState {
 	/// <summary>Why this copy can't update itself, or null when it can.</summary>
 	public required string? Blocked { get; init; }
 
-	/// <summary>The check or download in progress.</summary>
+	/// <summary>The check, download or preparation to restart in progress.</summary>
 	public UpdateWork Work { get; init; }
 
 	/// <summary>Whether a check has answered since Weavie started.</summary>

@@ -79,70 +79,55 @@
   opacity: 0.6;
 }
 
-/* This device's app update: the build number until there is something to say, an icon where space is short. */
-.desktop-update {
-  flex: none;
-  margin-inline-end: 6px;
-  white-space: nowrap;
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
+/* This device's app update: a window button that stays dim until there is something to act on. */
+.desktop-update .ui-icon {
+  color: var(--dim);
 }
 
-.desktop-update .ui-icon {
+.desktop-update[data-attention="update"] .ui-icon {
   color: var(--accent);
 }
 
-.desktop-update-quiet {
-  border-color: transparent;
-  background: none;
-  color: var(--dim);
-  font-variant-numeric: tabular-nums;
-}
-
-.desktop-update-quiet .ui-icon {
-  display: none;
-  color: inherit;
-}
-
-@media (max-width: 900px) {
-  .desktop-update .ui-icon {
-    display: inline-flex;
-  }
-
-  .desktop-update-text {
-    display: none;
-  }
+.desktop-update[data-attention="failed"] .ui-icon {
+  color: var(--bad);
 }
 
 .desktop-update-card {
-  --card-pad: 14px;
+  --card-pad: 16px;
   position: fixed;
   z-index: 85; /* above toasts (80), which would cover its actions */
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: min(360px, 100vw - 16px);
+  width: min(340px, 100vw - 16px);
   margin-top: var(--card-tag-rise);
   box-sizing: border-box;
-  box-shadow: var(--shadow-modal);
+  border-color: var(--hairline);
+  box-shadow: 0 6px 18px color-mix(in srgb, #000 22%, transparent);
   color: var(--fg);
   font: var(--font-chrome-body-wrap);
   outline: none;
 }
 
-.desktop-update-note {
+.desktop-update-builds {
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-update-from {
   color: var(--dim);
 }
 
+.desktop-update-card .confirm-check {
+  margin-top: 0;
+  accent-color: var(--accent);
+}
+
 .desktop-update-problem {
-  color: var(--danger);
   overflow-wrap: anywhere;
 }
 
-.desktop-update-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.desktop-update-problem.failed {
+  color: var(--bad);
 }
 
 /* Menus */

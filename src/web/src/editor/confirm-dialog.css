@@ -80,7 +80,7 @@
 
 .confirm-check {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
   margin-top: 12px;
   cursor: pointer;

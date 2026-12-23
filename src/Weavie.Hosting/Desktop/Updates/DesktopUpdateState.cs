@@ -46,6 +46,9 @@ internal sealed record DesktopUpdateState {
 	/// <summary>The newest build, while it is too new for the connected servers.</summary>
 	public UpdateBuild? Held { get; init; }
 
+	/// <summary>The names of the connected servers with loaded sessions.</summary>
+	public IReadOnlyList<string> Servers { get; init; } = [];
+
 	/// <summary>Why the last check or download failed.</summary>
 	public string? Failure { get; init; }
 
@@ -72,4 +75,4 @@ internal sealed record RestartRequest(int Build, IReadOnlyList<RestartRisk> Acce
 internal sealed record RestartReview(bool Restarting, UpdateBuild Target, IReadOnlyList<RestartRisk> Risks);
 
 /// <summary>The build of a connected server with loaded sessions; null once it has none.</summary>
-internal sealed record ServerBuild(string Server, int? Build);
+internal sealed record ServerBuild(string Server, string Name, int? Build);

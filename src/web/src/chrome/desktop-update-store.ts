@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { homeFeature, isBrowserHostedShell, registerHostFeature } from "../bridge";
+import { backendName, homeFeature, isBrowserHostedShell, registerHostFeature } from "../bridge";
 import { setContext } from "../commands/context";
 import { registerCommand } from "../commands/registry";
 import { CommandIds, desktopUpdateCommands } from "../commands/types";
@@ -23,7 +23,10 @@ export interface DesktopUpdate {
   checked: boolean;
   available: UpdateBuild | null;
   ready: UpdateBuild | null;
+  /** The newest build, while every one of `servers` runs an older one. */
   held: UpdateBuild | null;
+  /** The names of the servers with loaded sessions. */
+  servers: string[];
   failure: string | null;
   onQuit: boolean;
 }
@@ -49,16 +52,26 @@ export const setDesktopUpdateOpen = setOpen;
 
 export const buildName = (build: UpdateBuild): string => `${build.version}.${build.build}`;
 
-/** The title bar's words for an update that wants attention, or null when there is nothing to say. */
-export function desktopUpdateStatus(state: DesktopUpdate): string | null {
+/** What this device's updater is doing, as the icon's tooltip and the card's title. */
+export function desktopUpdateTitle(state: DesktopUpdate): string {
+  if (state.work === "checking") return "Checking for updates";
+  if (state.work === "downloading") return "Downloading update";
   if (state.work === "preparing") return "Preparing restart";
   if (state.ready !== null) {
-    return state.onQuit || state.mode === "always" ? "Updates on quit" : "Update ready";
+    return state.onQuit || state.mode === "always" ? "Installs on quit" : "Update ready";
   }
-  if (state.work === "downloading") return "Downloading update";
-  if (state.available !== null)
-    return state.failure === null ? "Update available" : "Update failed";
-  return state.held === null ? null : "Update waiting";
+  if (state.failure !== null) return state.available === null ? "Check failed" : "Update failed";
+  if (state.available !== null) return "Update available";
+  if (state.held !== null) return "Update waiting";
+  if (state.checked) return "Up to date";
+  return state.mode === "off" ? "Automatic updates off" : "Not checked yet";
+}
+
+/** Whether the icon stands out: for a new build the user can act on, or one that couldn't be fetched. */
+export function desktopUpdateAttention(state: DesktopUpdate): "update" | "failed" | undefined {
+  if (state.ready !== null) return "update";
+  if (state.available === null || state.work !== "idle") return undefined;
+  return state.failure === null ? "update" : "failed";
 }
 
 const show = (state: DesktopUpdate | null): void => {
@@ -73,7 +86,11 @@ registerHostFeature((connection) => {
     return connection.host.feature("desktopUpdate").on<DesktopUpdate>("state", show);
   }
   const report = (build: number | null): void =>
-    homeFeature("desktopUpdate").publish("server", { server: connection.id, build });
+    homeFeature("desktopUpdate").publish("server", {
+      server: connection.id,
+      name: backendName(connection.id),
+      build,
+    });
   const off = connection.onCatalog((sessions) => {
     // A dropped connection has no hello; the desktop keeps what this server last ran.
     const build = Number(connection.currentHello?.buildNumber.split(".")[3] ?? Number.NaN);

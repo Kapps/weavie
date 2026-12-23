@@ -33,6 +33,12 @@ Rules for `src/web`, on top of the root [AGENTS.md](../../AGENTS.md).
   limitation, a keyboard hint. No description by default — rename the options instead (data-supplied
   descriptions are exempt). No heading that restates its container. A tooltip is the command name plus its
   shortcut. No "you can", no "please", no trailing period on labels.
+- **A visible change is judged as rendered**, by its author before the PR and again in review. Screenshot every
+  state it can show, in a light and a dark theme, and look at each one enlarged. An element is level with what it
+  sits beside: centres or baselines within 0.5px, measured (`iconsOffText` in `e2e/harness/alignment.ts`), never by
+  eye. A card's actions stay in one row and no two say nearly the same thing. A control among icons is an icon.
+- **Every sentence makes sense to someone who has never read the code.** It names what they know and says what
+  happens: "devbox has to update first", not "0.1.3.110 waits for your servers to update".
 - **Per-frame and per-keystroke code runs `corepack pnpm run e2e:perf` before pushing.** A change under `src/web/src/editor`,
   or to anything running per scroll frame or keystroke, must pass the render budgets
   (`e2e/functional/editor-render-budget.spec.ts`): forced-layout reads, content-widget churn and stylesheet

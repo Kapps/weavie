@@ -23,7 +23,7 @@ public sealed class DesktopUpdateTests {
 
 		harness.Publish(111, promoted: false);
 		for (int index = 0; index < servers.Length; index++) {
-			harness.Updater.SetServer(new ServerBuild($"server-{index}", servers[index]));
+			harness.Updater.SetServer(new ServerBuild($"server-{index}", $"server-{index}", servers[index]));
 		}
 
 		var state = await harness.OpenAsync();
@@ -52,12 +52,14 @@ public sealed class DesktopUpdateTests {
 		harness.Publish(108);
 		Assert.Equal(108, (await harness.OpenAsync()).Ready?.Build);
 
-		harness.Updater.SetServer(new ServerBuild("devbox", 106));
+		harness.Updater.SetServer(new ServerBuild("remote:1", "devbox", 106));
 		Assert.NotEqual(108, harness.Updater.State.Ready?.Build);
 		Assert.Equal((106, 108), Builds(await harness.SettleAsync()));
+		Assert.Equal(["devbox"], harness.Updater.State.Servers);
 
-		harness.Updater.SetServer(new ServerBuild("devbox", null));
+		harness.Updater.SetServer(new ServerBuild("remote:1", "devbox", null));
 		Assert.Equal((108, null), Builds(await harness.SettleAsync()));
+		Assert.Empty(harness.Updater.State.Servers);
 	}
 
 	[Theory]
@@ -66,7 +68,7 @@ public sealed class DesktopUpdateTests {
 	public async Task ServersHoldNothingWhenIgnoredOrOnLatest(string setting, string channel) {
 		using var harness = new DesktopUpdateHarness(setting);
 		harness.Publish(108, channel);
-		harness.Updater.SetServer(new ServerBuild("devbox", 105));
+		harness.Updater.SetServer(new ServerBuild("remote:1", "devbox", 105));
 		Assert.Equal((108, null), Builds(await harness.OpenAsync()));
 	}
 
@@ -75,7 +77,7 @@ public sealed class DesktopUpdateTests {
 		using var harness = new DesktopUpdateHarness("mode = \"off\"");
 		harness.Publish(106);
 		await harness.OpenAsync();
-		harness.Updater.SetServer(new ServerBuild("devbox", 107));
+		harness.Updater.SetServer(new ServerBuild("remote:1", "devbox", 107));
 		harness.Set("updates.ignoreServerVersions", true);
 		await harness.SettleAsync();
 		Assert.Equal(0, harness.Requests);

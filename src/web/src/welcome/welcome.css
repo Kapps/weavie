@@ -14,8 +14,9 @@
 
 .welcome-window > .desktop-update {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 0;
+  right: 0;
+  height: var(--control-height-cell);
 }
 
 .welcome-bar-fill {

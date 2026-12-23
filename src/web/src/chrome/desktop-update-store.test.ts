@@ -11,6 +11,7 @@ const bridge = vi.hoisted(() => ({
 }));
 vi.mock("../bridge", () => ({
   LOCAL_BACKEND_ID: "local",
+  backendName: (id: string) => id.replace("remote:", ""),
   isBrowserHostedShell: () => false,
   homeFeature: () => bridge,
   registerHostFeature: (installer: (connection: HostConnection) => undefined | (() => void)) =>
@@ -36,6 +37,7 @@ const idle: DesktopUpdate = {
   available: null,
   ready: null,
   held: null,
+  servers: [],
   failure: null,
   onQuit: false,
 };
@@ -43,18 +45,25 @@ const next = { version: "0.1.2", build: 107 };
 
 beforeEach(() => vi.resetAllMocks());
 
-it("says in the title bar only what wants attention", () => {
-  const status = (change: Partial<DesktopUpdate>) =>
-    store.desktopUpdateStatus({ ...idle, ...change });
-  expect(status({})).toBeNull();
-  expect(status({ work: "checking" })).toBeNull();
-  expect(status({ available: next })).toBe("Update available");
-  expect(status({ available: next, work: "downloading" })).toBe("Downloading update");
-  expect(status({ available: next, failure: "offline" })).toBe("Update failed");
-  expect(status({ available: next, ready: next })).toBe("Update ready");
-  expect(status({ ready: next, onQuit: true })).toBe("Updates on quit");
-  expect(status({ ready: next, mode: "always" })).toBe("Updates on quit");
-  expect(status({ held: next })).toBe("Update waiting");
+it.each<[Partial<DesktopUpdate>, string, "update" | "failed" | undefined]>([
+  [{}, "Up to date", undefined],
+  [{ checked: false }, "Not checked yet", undefined],
+  [{ checked: false, mode: "off" }, "Automatic updates off", undefined],
+  [{ work: "checking" }, "Checking for updates", undefined],
+  [{ available: next }, "Update available", "update"],
+  [{ available: next, work: "downloading" }, "Downloading update", undefined],
+  [{ available: next, failure: "offline" }, "Update failed", "failed"],
+  [{ failure: "offline" }, "Check failed", undefined],
+  [{ available: next, ready: next }, "Update ready", "update"],
+  [{ available: next, ready: next, failure: "offline" }, "Update ready", "update"],
+  [{ ready: next, onQuit: true }, "Installs on quit", "update"],
+  [{ ready: next, mode: "always" }, "Installs on quit", "update"],
+  [{ ready: next, work: "preparing" }, "Preparing restart", "update"],
+  [{ held: next }, "Update waiting", undefined],
+])("names the state %o and stands out only when there is something to act on", (change, title, attention) => {
+  const state = { ...idle, ...change };
+  expect(store.desktopUpdateTitle(state)).toBe(title);
+  expect(store.desktopUpdateAttention(state)).toBe(attention);
 });
 
 it("reports a server's build while it has loaded sessions, keeping it over a dropped connection", () => {
@@ -76,6 +85,11 @@ it("reports a server's build while it has loaded sessions, keeping it over a dro
   connection.currentHello = null;
   catalog([]);
   expect(reported()).toEqual([106]);
+  expect(bridge.publish).toHaveBeenCalledWith("server", {
+    server: "remote:devbox",
+    name: "devbox",
+    build: 106,
+  });
 
   connection.currentHello = { buildNumber: "0.1.3.108" };
   catalog([{ loaded: true }]);

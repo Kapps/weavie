@@ -125,7 +125,7 @@ test("Restart to Update replaces the app and starts the new build", async ({
             return;
           }
           const outcome = await until(() => /Weavie (updated to|couldn't install) 0\\.1\\.1\\.1.*/.exec(document.body.textContent)
-            ?? (status.textContent === 'Update ready' ? ['ready'] : null));
+            ?? (status.title.endsWith('Update ready') ? ['ready'] : null));
           if (outcome[0] !== 'ready') return report(outcome[1] === 'updated to' ? 'updated' : 'failed: ' + outcome[0]);
           status.focus();
           status.click();
@@ -134,7 +134,12 @@ test("Restart to Update replaces the app and starts the new build", async ({
           await until(() => document.activeElement === status && !document.querySelector('.desktop-update-card'));
           await until(() => document.querySelector('.editor[data-ready="true"]') && !document.querySelector('#splash'));
           status.click();
-          (await button('.desktop-update-card', 'Restart to Update')).click();
+          const restart = await button('.desktop-update-card', 'Restart to Update');
+          const middle = element => { const box = element.getBoundingClientRect(); return (box.top + box.bottom) / 2; };
+          const level = scope => new Set([...document.querySelectorAll(scope)].map(middle)).size === 1;
+          if (!level('.titlebar .tb-ctl .ui-icon > *')) throw new Error('the title bar icons are not level');
+          if (!level('.desktop-update-card .confirm-actions button')) throw new Error('the card actions are not in one row');
+          restart.click();
           // The workspace's own terminal is open, so the restart names it and waits.
           await until(() => document.querySelector('.confirm-dialog')?.textContent.includes('terminal open'));
           const confirm = await button('.confirm-dialog', 'Restart Now');

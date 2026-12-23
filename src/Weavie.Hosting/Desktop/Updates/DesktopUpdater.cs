@@ -16,7 +16,7 @@ public sealed partial class DesktopUpdater : IDesktopUpdates {
 	private readonly DesktopReleaseFeed _feed;
 	private readonly TimeProvider _time;
 	private readonly Lock _gate = new();
-	private readonly Dictionary<string, int> _servers = new(StringComparer.Ordinal);
+	private readonly Dictionary<string, ServerBuild> _servers = new(StringComparer.Ordinal);
 	private readonly List<(Func<IReadOnlyList<RestartRisk>> Risks, Action Quit)> _windows = [];
 	private readonly Action _allowSuccessor;
 	private readonly CancellationTokenSource _lifetime = new();
@@ -154,24 +154,28 @@ public sealed partial class DesktopUpdater : IDesktopUpdates {
 
 	/// <summary>Records the build of a server with loaded sessions, which a stable update won't go past.</summary>
 	internal void SetServer(ServerBuild server) {
+		bool reconsider;
 		lock (_gate) {
 			int before = Ceiling;
-			if (server.Build is { } build) {
-				_servers[server.Server] = build;
-			} else {
+			if (server.Build is null) {
 				_servers.Remove(server.Server);
+			} else {
+				_servers[server.Server] = server;
 			}
 
-			if (Ceiling == before) {
-				return;
-			}
+			_state = _state with { Servers = [.. _servers.Values.Select(known => known.Name)] };
+			reconsider = Ceiling != before;
 		}
 
-		Reconsider();
+		if (reconsider) {
+			Reconsider();
+		} else {
+			Changed?.Invoke();
+		}
 	}
 
 	private int Ceiling =>
-		_servers.Count == 0 || _ignoreServers || _state.Channel == UpdateSettings.Latest ? int.MaxValue : _servers.Values.Max();
+		_servers.Count == 0 || _ignoreServers || _state.Channel == UpdateSettings.Latest ? int.MaxValue : _servers.Values.Max(server => server.Build!.Value);
 
 	// A build past the new ceiling is withdrawn at once. Looking for a better one takes a request, which Off makes only
 	// to finish what the user asked for.

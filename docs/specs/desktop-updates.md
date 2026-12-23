@@ -17,17 +17,20 @@ The code is `src/Weavie.Hosting/Desktop/Updates`, shared by the three apps. `Des
 | `updates.channel` | `stable`, `latest` | Starts as the channel the package was built for; never changes by itself |
 | `updates.ignoreServerVersions` | `false` | Lifts the server hold below |
 
-The title bar and the Welcome window show the state. Its card and the `weavie.desktop.*` commands offer the check, the
-download, **Restart to Update** and **Install on Next Quit**. That last choice covers one install, follows a newer
-build that is ready by then, and ends when any of these settings changes.
+One icon beside the window buttons, also in the Welcome window, stands for the updater: dim until there is a build to
+act on, red when one couldn't be fetched. Its tooltip gives the version and the state. Its card and the
+`weavie.desktop.*` commands offer the check, the download, **Restart to Update** and **Install on Quit**. That last
+choice covers one install, follows a newer build that is ready by then, and ends when any of these settings changes.
+The card's **Update automatically** switches between `ask` and `always`.
 
 A build is never older than the running one. Stable takes the highest promoted `vX.Y.Z` release; Latest takes
 `main-latest`.
 
-**Server hold.** Stable doesn't go past the newest build among the servers that have loaded sessions, so a client isn't
-newer than every server it talks to. The page reports each server's own build. A server that drops its connection
-still counts until its sessions are parked, it is removed, or Weavie quits. Closing a window doesn't lift the hold.
-A server counts from its first answer, so one that can't be reached since Weavie started holds nothing back.
+**Server hold.** Stable doesn't go past the newest build among the servers that have loaded sessions, so a client
+isn't newer than every server it talks to. The page reports each server's name and build, and the card names the
+servers that have to update first. A server that drops its connection still counts until its sessions are parked, it
+is removed, or Weavie quits. Closing a window doesn't lift the hold. A server counts from its first answer, so one
+that can't be reached since Weavie started holds nothing back.
 
 **Restart to Update** first lists what it would end in every window: running or waiting agents, open questions and open
 terminals. It unpacks the update before it ends anything, and restarts only into the build, and over the work, that the

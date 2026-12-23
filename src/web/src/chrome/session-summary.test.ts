@@ -6,6 +6,7 @@ import {
   runStatus,
   sessionAge,
   sessionDetail,
+  sessionFullName,
   sessionGroup,
   sessionLine,
   sessionName,
@@ -23,6 +24,8 @@ const session = (patch: Partial<RailSession>): RailSession => ({
   id: "s",
   label: "feature/review-front-door",
   title: "review front door",
+  branch: "feature/review-front-door",
+  branchTitle: "review front door",
   active: false,
   loaded: true,
   providerId: "claude",
@@ -173,6 +176,13 @@ describe("sessionSubtitle", () => {
     expect(sessionName(session({ repoLabel: "infra", isLocal: false, locationName: "box" }))).toBe(
       "infra / feature/review-front-door @ box",
     );
+  });
+
+  it("shows a given name's branch beside it in the full name only", () => {
+    const named = session({ label: "Front door", title: "Front door", repoLabel: "infra" });
+    expect(sessionName(named)).toBe("infra / Front door");
+    expect(sessionFullName(named)).toBe("infra / Front door · feature/review-front-door");
+    expect(sessionFullName(session({}))).toBe("feature/review-front-door");
   });
 
   it("marks a worktree Weavie didn't create", () => {

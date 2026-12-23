@@ -22,6 +22,8 @@ export interface MockSession {
   id: string;
   label: string;
   title: string;
+  branch: string;
+  branchTitle: string;
   address: SessionAddress | null;
   loaded: boolean;
   providerId: string;
@@ -93,10 +95,13 @@ export const NEW_SESSION_COMMAND = mockCommand({
 });
 
 export function mockSession(id: string, label: string, providerId: string): MockLiveSession {
+  const title = label.split("/").at(-1)?.replaceAll("-", " ") ?? label;
   return {
     id,
     label,
-    title: label.split("/").at(-1)?.replaceAll("-", " ") ?? label,
+    title,
+    branch: label,
+    branchTitle: title,
     address: { slot: id, incarnation: `${id}-incarnation` },
     loaded: true,
     providerId,

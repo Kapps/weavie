@@ -19,6 +19,8 @@ const entry = (id: string, session: SessionAddress): SessionCatalogEntry => ({
   agentInputProtocol: 1,
   status: "idle",
   title: id,
+  branch: id,
+  branchTitle: id,
   lastActiveAt: null,
   unseen: false,
   external: false,

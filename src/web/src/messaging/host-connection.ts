@@ -9,6 +9,8 @@ export interface SessionCatalogEntry {
   id: string;
   label: string;
   title: string;
+  branch: string;
+  branchTitle: string;
   address: SessionAddress | null;
   loaded: boolean;
   providerId: string;

@@ -98,6 +98,12 @@ public static class SessionCommands {
 	/// <summary>Opens the interactive delete confirmation in the UI (arg <c>id</c>; defaults to the selected session).</summary>
 	public const string DeleteSessionPrompt = "weavie.session.deletePrompt";
 
+	/// <summary>Gives a session (<c>id</c>, or the invoking one) the display name <c>name</c>.</summary>
+	public const string RenameSession = "weavie.session.rename";
+
+	/// <summary>Opens the rename prompt for a session (<c>id</c>, or the selected one); web-handled, runs <see cref="RenameSession"/>.</summary>
+	public const string RenameSessionPrompt = "weavie.session.renamePrompt";
+
 	/// <summary>Disconnects + forgets a registered remote agent by <c>agent</c> (its name); web-handled, no Core handler.</summary>
 	public const string DisconnectRemote = "weavie.session.disconnectRemote";
 
@@ -373,6 +379,33 @@ public static class SessionCommands {
 		});
 
 		registry.Register(new CommandDefinition {
+			Id = RenameSession,
+			Scope = CommandScope.Host,
+			Title = "Rename Session",
+			RunsIn = CommandLocation.Core,
+			OnTimeout = OperationSeverity.ActionFailed,
+			Category = "Session",
+			Description = "Give the invoking session, or the session named by 'id', the display name 'name'. Its git "
+				+ "branch keeps its own name. An empty 'name' goes back to the branch's. The interactive UI is "
+				+ "'Rename Session…' (weavie.session.renamePrompt).",
+			Aliases = ["rename session", "name session"],
+			// The human-facing entry is the prompt (RenameSessionPrompt), which collects the name.
+			ShowInPalette = false,
+			ArgsSchemaJson = """{"id":{"type":"string","description":"Session id to rename; omit for the invoking session"},"name":{"type":"string","description":"The new name; empty to go by the branch again"}}""",
+		});
+
+		registry.Register(new CommandDefinition {
+			Id = RenameSessionPrompt,
+			Title = "Rename Session…",
+			RunsIn = CommandLocation.Web,
+			Category = "Session",
+			Description = "Ask for a session's ('id', or the selected session) display name. The interactive counterpart "
+				+ "of weavie.session.rename.",
+			Aliases = ["rename session", "name session", "change session title"],
+			ArgsSchemaJson = """{"id":{"type":"string","description":"Session to rename; omit for the selected session"}}""",
+		});
+
+		registry.Register(new CommandDefinition {
 			Id = UnloadSession,
 			SharedExecutionLane = LifecycleExecutionLane,
 			LanePerSession = true,
@@ -552,6 +585,7 @@ public static class SessionCommands {
 			dispatcher.RegisterHandler(LoadSession, (argsJson, ct) => host.LoadSessionAsync(GetString(argsJson, "id"), GetBool(argsJson, "clearCorruptReview"), ct)),
 			dispatcher.RegisterHandler(OpenHomeSession, (_, ct) => host.OpenHomeSessionAsync(ct)),
 			dispatcher.RegisterHandler(ForgetRepo, (argsJson, ct) => host.ForgetRepoAsync(GetString(argsJson, "repo"), ct)),
+			dispatcher.RegisterHandler(RenameSession, (argsJson, ct) => host.RenameSessionAsync(GetString(argsJson, "id"), GetString(argsJson, "name"), ct)),
 			dispatcher.RegisterContextualHandler(
 				UnloadSession,
 				(argsJson, context, ct) => host.UnloadSessionAsync(

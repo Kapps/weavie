@@ -289,6 +289,9 @@ public sealed partial class HostCore {
 
 		public Task<CommandResult> ForgetRepoAsync(string? repo, CancellationToken ct) => _core.ForgetRepoAsync(repo, ct);
 
+		public Task<CommandResult> RenameSessionAsync(string? sessionId, string? name, CancellationToken ct) =>
+			_core.RenameSessionAsync(TargetOrSource(sessionId), name, ct);
+
 		public Task<CommandResult> UnloadSessionAsync(
 			string? sessionId,
 			bool stopBackgroundWork,

@@ -51,6 +51,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 	private readonly SettingsStore _settings;
 
 	private readonly SessionEndpoint _endpoint;
+	private readonly Func<string> _label;
 	private readonly MessageFeatureChannel _editorMessages;
 	private readonly MessageFeatureChannel _notificationMessages;
 	private readonly Lock _disposeGate = new();
@@ -120,6 +121,7 @@ public sealed partial class HostSession : IAsyncDisposable {
 		_notificationMessages = Bus.Feature("notifications");
 
 		Peers = owner.Peers;
+		_label = owner.Label;
 		// Per-session command dispatcher over the app-global catalog: runCommand (MCP) and this bus's
 		// commands.invoke requests both route here. Core wires the WebInvoker + Core handlers once the session exists.
 		Commands = new CommandDispatcher(services.CommandRegistry);
@@ -602,8 +604,8 @@ public sealed partial class HostSession : IAsyncDisposable {
 	/// </summary>
 	public string SlotId => Address.Slot;
 
-	/// <summary>The latest catalog label for this session, used by owner-scoped notifications.</summary>
-	internal string DisplayLabel { get; set; } = string.Empty;
+	/// <summary>What the session is called now, used by owner-scoped notifications.</summary>
+	internal string DisplayLabel => _label();
 
 	/// <summary>
 	/// The session's LSP discovery payload: its worktree root, restart revision and server catalog. Addressing

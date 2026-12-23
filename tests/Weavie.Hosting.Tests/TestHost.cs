@@ -383,11 +383,11 @@ internal sealed class TestHost : IAsyncDisposable {
 		Bridge.LastEvent("sessions", "catalog") is { } catalog ? [.. catalog.EnumerateArray()] : [];
 
 	/// <summary>The branch label of every session on the latest published catalog.</summary>
-	public IReadOnlyList<string?> SessionLabels => [.. SessionCatalog.Select(entry => entry.GetProperty("label").GetString())];
+	public IReadOnlyList<string?> SessionLabels => [.. SessionCatalog.Select(entry => entry.GetProperty("branch").GetString())];
 
 	/// <summary>The latest published catalog entry of the session with this branch label.</summary>
 	public JsonElement CatalogEntry(string label) =>
-		SessionCatalog.Single(entry => entry.GetProperty("label").GetString() == label);
+		SessionCatalog.Single(entry => entry.GetProperty("branch").GetString() == label);
 
 	/// <summary>Returns one exact live session slot, named by its id or its branch label.</summary>
 	public HostSession Session(string slot) =>

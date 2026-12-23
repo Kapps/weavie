@@ -112,6 +112,12 @@ public interface ISessionHost {
 	Task<CommandResult> ForgetRepoAsync(string? repo, CancellationToken ct = default);
 
 	/// <summary>
+	/// Names the invoking session, or the given <paramref name="sessionId"/>, leaving its branch alone. A blank
+	/// <paramref name="name"/> goes back to the branch's name.
+	/// </summary>
+	Task<CommandResult> RenameSessionAsync(string? sessionId, string? name, CancellationToken ct = default);
+
+	/// <summary>
 	/// Unloads the invoking session, or the given <paramref name="sessionId"/>, into a dormant chip while keeping its
 	/// worktree. Running background work refuses it, listing that work, unless <paramref name="stopBackgroundWork"/>;
 	/// live armed scripts refuse it, listing them, unless <paramref name="pauseScripts"/>.

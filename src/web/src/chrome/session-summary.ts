@@ -136,11 +136,22 @@ function sessionStateText(session: RailSession): string {
     : sessionStatusLabel(session).toLowerCase();
 }
 
-/** A session's full name: its branch, led by its repo when the workspace spans several, then where it runs. */
+/** What a session is called, led by its repo when the workspace spans several, then where it runs. */
 export function sessionName(session: RailSession): string {
-  const branch =
-    session.repoLabel === "" ? session.label : `${session.repoLabel} / ${session.label}`;
-  return session.isLocal ? branch : `${branch} @ ${session.locationName}`;
+  return placed(session, session.label);
+}
+
+/** `sessionName` with the branch beside a name the session was given. */
+export function sessionFullName(session: RailSession): string {
+  return placed(
+    session,
+    session.label === session.branch ? session.label : `${session.label} · ${session.branch}`,
+  );
+}
+
+function placed(session: RailSession, name: string): string {
+  const led = session.repoLabel === "" ? name : `${session.repoLabel} / ${name}`;
+  return session.isLocal ? led : `${led} @ ${session.locationName}`;
 }
 
 /** The session's state, with workflow context and the full attention reason when present. */

@@ -3,17 +3,14 @@ import { dispatchCommand, registerCommand } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { agentProviders } from "./agent-default";
 import { ModalShell, PromptButton } from "./ModalShell";
-import { type RailSession, sessions } from "./session-store";
+import { commandTarget, type RailSession } from "./session-store";
 
 /** Owns the captured session target throughout provider selection and confirmation. */
 export function RecreateSessionPrompt(): JSX.Element {
   const [target, setTarget] = createSignal<RailSession | null>(null);
   onCleanup(
     registerCommand(CommandIds.recreateSessionPrompt, (args, context) => {
-      const fields = args as { id?: string; backendId?: string } | undefined;
-      const id = fields?.id ?? context.session?.address.slot;
-      const backendId = fields?.backendId ?? context.session?.connection.id;
-      const session = sessions().find((entry) => entry.id === id && entry.backendId === backendId);
+      const session = commandTarget(args, context);
       if (session === undefined) return false;
       setTarget(session);
     }),

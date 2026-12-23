@@ -229,6 +229,7 @@ public sealed partial class SessionStore : JsonDocumentStore {
 		return new SessionDescriptor {
 			Id = new SessionId(entry.Id),
 			Label = entry.Label,
+			Name = entry.Name,
 			LastActiveAt = entry.LastActiveAt,
 			Unseen = entry.Unseen,
 			WorktreePath = entry.WorktreePath,
@@ -256,6 +257,7 @@ public sealed partial class SessionStore : JsonDocumentStore {
 	private static SessionEntry ToEntry(SessionDescriptor session) => new() {
 		Id = session.Id.Value,
 		Label = session.Label,
+		Name = session.Name,
 		LastActiveAt = session.LastActiveAt,
 		Unseen = session.Unseen,
 		WorktreePath = session.WorktreePath,
@@ -294,6 +296,9 @@ public sealed partial class SessionStore : JsonDocumentStore {
 
 		[JsonPropertyName("label")]
 		public string? Label { get; set; }
+
+		[JsonPropertyName("name")]
+		public string? Name { get; set; }
 
 		[JsonPropertyName("lastActiveAt")]
 		public DateTimeOffset? LastActiveAt { get; set; }

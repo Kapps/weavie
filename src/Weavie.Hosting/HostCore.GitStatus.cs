@@ -21,6 +21,12 @@ public sealed partial class HostCore {
 				monitor.RequestRefresh();
 				commits.RequestRefresh();
 				reviewHead.RefreshNow();
+				if (headMoved) session.PullRequestSync.RefreshNow();
+			},
+			// A fetch moved a remote branch, which may be what the review compares with; HEAD is where it was.
+			() => {
+				commits.RequestRefresh();
+				reviewHead.RequestRefresh();
 			},
 			// Another process's read releases the index lock with no change, so only a review waiting on it looks again.
 			() => {

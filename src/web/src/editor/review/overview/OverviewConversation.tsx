@@ -1,4 +1,3 @@
-import { MessageSquarePlus } from "lucide-solid";
 import { createSignal, For, type JSX, Show } from "solid-js";
 import { AgentMarkdown } from "../../../agent/AgentMarkdown";
 import type { ClientSession } from "../../../bridge";
@@ -71,11 +70,13 @@ export function OverviewConversation(props: {
       <Show
         when={composing()}
         fallback={
-          <button type="button" class="session-overview-compose" onClick={() => setComposing(true)}>
-            <span class="ui-icon">
-              <MessageSquarePlus />
-            </span>
-            Comment on this pull request…
+          <button
+            type="button"
+            class="session-overview-comment-field ui-field"
+            title="Comment on the pull request"
+            onClick={() => setComposing(true)}
+          >
+            Comment…
           </button>
         }
       >

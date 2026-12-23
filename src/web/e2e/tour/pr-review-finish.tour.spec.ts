@@ -78,7 +78,6 @@ test("Finish a review: pending drafts in place, then submit with a verdict", asy
   await dismissToasts(page);
   await runCommand(page, "Review Changes");
   const button = page.locator(".finish-review-button");
-  await expect(button).toContainText("Finish review");
   await expect(button.locator(".finish-review-count")).toHaveText("2");
   await hold(page, 1200);
   await button.hover();

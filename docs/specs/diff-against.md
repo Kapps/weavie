@@ -36,7 +36,7 @@ host message: `diff-against { ref }`.
   ([review-state.md](review-state.md)). There is no confirm: closing approves nothing, so nothing is lost
   that reopening wouldn't show again.
 - **Keep / Revert act, exactly as a turn** — **Keep** advances the kept text over the hunk (no disk write;
-  it slides to the faded band with an inline `↶ undo`); **Revert** writes the kept content back over the
+  it slides to the faded band, marked **Kept** with an inline undo); **Revert** writes the kept content back over the
   hunk **on disk** (an uncommitted backout you then commit). Reverting the last hunk of a file added since
   the ref **deletes** it. A current-side deletion stays in the unified review as a read-only Monaco snapshot
   from the tracked current text, so a rename's delete side and a true deletion never depend on a warm
@@ -76,7 +76,7 @@ flowchart LR
 ```
 
 - The `review.changes` push carries a `label` ("PR #12" / "vs main"), read from the active review, shown in the
-  navigator subtitle + parked bar, so the surface always names what it's diffing against. It's threaded at the
+  review header, so the surface always names what it's diffing against. It's threaded at the
   one push site (`PushReviewToWeb`), so a plain turn just carries an empty label.
 - **Comments are a PR-only overlay.** A PR pushes `review-comments { number, path, comments }` per file, so
   the inline diff anchors threads and shows a **Comment** button beside Keep/Revert. A local ref pushes none

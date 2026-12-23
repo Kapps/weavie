@@ -58,7 +58,7 @@ inverts what the two actions mean:
 - **Keep = advance the review baseline + fade the hunk.** No disk write — the change is already there — but
   not a no-op: it advances **Core's** review baseline over the kept change so the hunk leaves the *bright
   pending* band. It does **not** vanish: it stays visible as a **faded "accepted" band** — proof it was
-  kept, still recoverable — with an inline **↶ undo** beside it, across turns and restarts. See [The faded "accepted" band](#the-faded-accepted-band-keep-fades-a-hunk-it-doesnt-hide-it).
+  kept, still recoverable — with an inline **undo** beside it, across turns and restarts. See [The faded "accepted" band](#the-faded-accepted-band-keep-fades-a-hunk-it-doesnt-hide-it).
 - **Do nothing = keep, but unreviewed.** Whatever you don't touch stays on disk *and stays in the
   review set* (see [Accumulate](#accumulate-the-baseline-is-last-reviewed-not-turn-start)).
 
@@ -106,7 +106,7 @@ around a **scope picker**:
 | Undo revert (`$mod+Shift+Backspace`) | undo the most recent revert — restore its change on disk |
 
 The vertical axis walks hunks; the horizontal axis walks files. A **stacked label** names where you are
-— the filename over a `file i/N · change j/M` subtitle, with change-position dots — and a `Scope: <X> ▾`
+— the filename over a `file i/N · change j/M` subtitle, with change-position dots — and a scope
 picker (This change / This file / All files, each annotated with its reach) chooses what the singular
 **Keep** / **Revert** buttons act on. The picker is **sticky** across files (reset only on a turn-reset).
 
@@ -254,7 +254,7 @@ The accepted anchor retains the original review content:
 Both bands survive new prompts, unload, and restart. New edits over kept
 regions become pending; earlier decisions never silently approve later proposals.
 
-**Inline ↶ undo (un-keep).** Each faded hunk carries an inline **↶ undo** beside it (and `Ctrl+Shift+Enter`
+**Inline undo (un-keep).** Each faded hunk carries an inline **undo** beside it (and `Ctrl+Shift+Enter`
 un-keeps the most-recent keep via the [history](#undoredo)). It posts `unkeep-hunk { path, acceptedStart,
 acceptedEndExclusive, reviewStart, reviewEndExclusive, acceptedGuardText, guardText }` — the inverse of
 `keep-hunk`, operating on the `accepted anchor → review baseline` span (both Core-internal, no disk). Core
@@ -364,7 +364,7 @@ Built in `ChangeMessages.cs` so both hosts emit identical payloads.
 |---|---|---|
 | `review.text` | rendering needs a baseline revision the page hasn't cached | `{ path, revision }` → `{ text }`, or `{ text: null }` once superseded (a newer `review.changes` follows) |
 | `keep-hunk` | user keeps a hunk | `{ path, baselineRevision, baselineStart, baselineEndExclusive, currentStart, currentEndExclusive, guardText }` → host advances `_reviewBaseline` over it (no disk write; the hunk goes faded; reuses `SessionChangeTracker.KeepHunk`) |
-| `unkeep-hunk` | user un-keeps a faded hunk (inline ↶ undo) | `{ path, acceptedStart, acceptedEndExclusive, reviewStart, reviewEndExclusive, acceptedGuardText, guardText }` → host splices the accepted anchor's lines back into `_reviewBaseline` (no disk write; the hunk goes bright; `SessionChangeTracker.UnkeepHunk`). Both sides are guarded: a moved review baseline OR a moved anchor (a turn boundary committed it mid-flight) aborts. |
+| `unkeep-hunk` | user un-keeps a faded hunk (inline undo) | `{ path, acceptedStart, acceptedEndExclusive, reviewStart, reviewEndExclusive, acceptedGuardText, guardText }` → host splices the accepted anchor's lines back into `_reviewBaseline` (no disk write; the hunk goes bright; `SessionChangeTracker.UnkeepHunk`). Both sides are guarded: a moved review baseline OR a moved anchor (a turn boundary committed it mid-flight) aborts. |
 | `reject-hunk` | user reverts a hunk | `{ path, baselineRevision, baselineStart, baselineEndExclusive, currentStart, currentEndExclusive, guardText }` — `baselineRevision` names the review baseline the ranges were diffed against; keep and revert refuse once it has moved on, since a baseline range means nothing in another baseline |
 | `keep-file` | user keeps a whole file | `{ path }` → host advances its baseline to current (reuses `SessionChangeTracker.KeepFile`) |
 | `revert-file` | user reverts a whole file | `{ path }` → host restores it to baseline (reuses `SessionChangeTracker.RevertFile`) |

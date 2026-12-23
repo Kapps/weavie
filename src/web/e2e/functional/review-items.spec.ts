@@ -393,7 +393,7 @@ test("the header's text shares one baseline, Review's count sits beside its icon
   expect(count.x).toBeGreaterThanOrEqual(icon.x + icon.width);
   expect(count.y).toBeGreaterThan(bar.y + 2);
 
-  const keepFile = page.locator(".unified-review-file-action.keep").first();
+  const keepFile = page.locator(".unified-review-file-actions .keep").first();
   const rest = await keepFile.evaluate((element) => getComputedStyle(element).backgroundColor);
   await keepFile.hover();
   await expect

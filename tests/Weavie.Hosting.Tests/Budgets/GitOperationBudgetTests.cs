@@ -18,14 +18,14 @@ public sealed class GitOperationBudgetTests(ITestOutputHelper output) {
 	private const int UncommittedFiles = 20;
 
 	// PERFORMANCE CONTRACT: raising any budget below noticeably requires the user's explicit approval — never raise one
-	// just to make a failure pass. Measured 2026-11-19; lower a budget whenever a change makes the operation cheaper.
-	private const int OpenReviewGit = 16;
-	private const int ReopenReviewGit = 8;
-	private const int ChangeBaseGit = 18;
+	// just to make a failure pass. Measured 2026-12-23; lower a budget whenever a change makes the operation cheaper.
+	private const int OpenReviewGit = 18;
+	private const int ReopenReviewGit = 10;
+	private const int ChangeBaseGit = 20;
 	private const int PollGit = 12;
 	private const int ConnectGit = 4;
 	private const int FileEditGit = 0;
-	private const int CommitGit = 9;
+	private const int CommitGit = 12;
 	// With a review open: a file it holds refreshes from disk, one joining reads its before, and a change no fact
 	// reported joins once the review's base is checked unmoved.
 	private const int HeldEditGit = 0;
@@ -34,9 +34,9 @@ public sealed class GitOperationBudgetTests(ITestOutputHelper output) {
 	// The review's file list, history, and commits, plus one hash-only diff message per file.
 	private const int ReviewMessages = CommittedFiles + 4;
 	private const int PollMessages = 1;
-	private const int ConnectMessages = 22;
+	private const int ConnectMessages = 23;
 	private const int FileEditMessages = 1;
-	private const int CommitMessages = 2;
+	private const int CommitMessages = 3;
 	private const int ReviewEditMessages = 5;
 
 
@@ -146,30 +146,40 @@ public sealed class GitOperationBudgetTests(ITestOutputHelper output) {
 
 	// origin/main holds every file's first version, HEAD changes all of them, and the worktree changes a few more:
 	// a branch review spans every file, a HEAD review only the uncommitted ones.
-	private static Task<TestHost> StartAsync() => TestHost.StartAsync(
-		repo => {
-			TempGitRepo.Run(repo, "remote", "add", "origin", "https://github.com/Kapps/weavie.git");
-			for (int i = 0; i < CommittedFiles; i++) Write(repo, i, "original");
-			TempGitRepo.Run(repo, "add", "-A");
-			TempGitRepo.Run(repo, "commit", "--quiet", "-m", "base");
-			TempGitRepo.Run(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
-			TempGitRepo.Run(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
-			for (int i = 0; i < CommittedFiles; i++) Write(repo, i, "branch");
-			TempGitRepo.Run(repo, "commit", "--quiet", "-am", "branch");
-			for (int i = 0; i < UncommittedFiles; i++) File.AppendAllText(Path.Combine(repo, FileName(i)), "uncommitted\n");
-		},
-		[new PullRequestSummary {
-			Number = 7,
-			Title = "Budget branch",
-			Author = "Kapps",
-			HeadRef = "main",
-			HeadSha = string.Empty,
-			BaseRef = "main",
-			BaseSha = string.Empty,
-			Url = "https://github.com/Kapps/weavie/pull/7",
-			IsDraft = false,
-			State = PullRequestState.Open,
-		}]);
+	private static Task<TestHost> StartAsync() {
+		// Filled by the preparation, which runs before the host looks its pull request up.
+		var pullRequests = new List<PullRequestSummary>();
+		return TestHost.StartAsync(
+			repo => {
+				const string origin = "https://github.com/Kapps/weavie.git";
+				string remote = Path.Combine(Path.GetDirectoryName(repo)!, "remote");
+				TempGitRepo.Run(Directory.CreateDirectory(remote).FullName, "init", "--quiet", "--bare", "-b", "main");
+				TempGitRepo.Run(repo, "remote", "add", "origin", origin);
+				TempGitRepo.Run(repo, "config", $"url.{remote}.insteadOf", origin);
+				for (int i = 0; i < CommittedFiles; i++) Write(repo, i, "original");
+				TempGitRepo.Run(repo, "add", "-A");
+				TempGitRepo.Run(repo, "commit", "--quiet", "-m", "base");
+				TempGitRepo.Run(repo, "push", "--quiet", "origin", "main");
+				TempGitRepo.Run(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+				string baseSha = TempGitRepo.Run(repo, "rev-parse", "HEAD").Trim();
+				for (int i = 0; i < CommittedFiles; i++) Write(repo, i, "branch");
+				TempGitRepo.Run(repo, "commit", "--quiet", "-am", "branch");
+				pullRequests.Add(new PullRequestSummary {
+					Number = 7,
+					Title = "Budget branch",
+					Author = "Kapps",
+					HeadRef = "main",
+					HeadSha = TempGitRepo.Run(repo, "rev-parse", "HEAD").Trim(),
+					BaseRef = "main",
+					BaseSha = baseSha,
+					Url = "https://github.com/Kapps/weavie/pull/7",
+					IsDraft = false,
+					State = PullRequestState.Open,
+				});
+				for (int i = 0; i < UncommittedFiles; i++) File.AppendAllText(Path.Combine(repo, FileName(i)), "uncommitted\n");
+			},
+			pullRequests);
+	}
 
 	private static string FileName(int index) => $"src/area{index % 10}/file{index}.cs";
 

@@ -3025,6 +3025,7 @@ public static partial class CoreCommands {
 
 		RegisterReviewHints(registry);
 		RegisterReviewChapters(registry);
+		RegisterReviewSync(registry);
 		RegisterWorkflows(registry);
 		RegisterScripts(registry);
 		registry.Register(new CommandDefinition {

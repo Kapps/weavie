@@ -1,10 +1,11 @@
 import {
+  Check,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
   ListCollapse,
+  RotateCcw,
 } from "lucide-solid";
 import {
   type Accessor,
@@ -49,8 +50,6 @@ export function ReviewFileSection(props: {
   editorHeight: () => number;
   onEditorHeight: (height: number) => boolean;
   index: number;
-  fileCount: number;
-  onStep: (delta: 1 | -1) => void;
   onPickFile: (anchor: HTMLElement) => void;
   measure: (element: HTMLElement) => void;
   observe: (element: HTMLElement) => void;
@@ -209,44 +208,31 @@ export function ReviewFileSection(props: {
           </button>
         </Show>
         <DiffStats added={summary().added} removed={summary().removed} />
-        <span class="ui-stepper">
-          <button
-            type="button"
-            title={`Previous file${keyHint(CommandIds.reviewPrevFile)}`}
-            onClick={() => props.onStep(-1)}
-          >
-            <ChevronLeft />
-          </button>
-          {props.index + 1} / {props.fileCount}
-          <button
-            type="button"
-            title={`Next file${keyHint(CommandIds.reviewNextFile)}`}
-            onClick={() => props.onStep(1)}
-          >
-            <ChevronRight />
-          </button>
-        </span>
         <Show when={pending()} fallback={<ReviewStatus file={props.file} />}>
-          <span class="ui-button-group">
+          <span class="unified-review-file-actions">
             <button
               type="button"
-              class="unified-review-file-action keep ui-button"
-              title={`Keep file${keyHint(CommandIds.keepFile)}`}
+              class="ui-icon-button review-tool keep"
+              title={`Keep File${keyHint(CommandIds.keepFile)}`}
               onClick={() =>
                 void runCommandWithFeedback(CommandIds.keepFile, { path: summary().path })
               }
             >
-              Keep file
+              <span class="ui-icon">
+                <Check />
+              </span>
             </button>
             <button
               type="button"
-              class="unified-review-file-action revert ui-button"
-              title={`Revert file${keyHint(CommandIds.revertFile)}`}
+              class="ui-icon-button review-tool revert"
+              title={`Revert File${keyHint(CommandIds.revertFile)}`}
               onClick={() =>
                 void runCommandWithFeedback(CommandIds.revertFile, { path: summary().path })
               }
             >
-              Revert file
+              <span class="ui-icon">
+                <RotateCcw />
+              </span>
             </button>
           </span>
         </Show>

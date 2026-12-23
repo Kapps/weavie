@@ -2,12 +2,15 @@ using System.Text.Json;
 using Weavie.Core.Changes;
 using Weavie.Core.FileActivity;
 using Weavie.Core.FileSystem;
+using Weavie.Core.Review;
 using Xunit;
 
 namespace Weavie.Core.Tests;
 
 /// <summary>Feature payloads for the inline turn-review feed.</summary>
 public sealed class ChangeMessagesTests {
+	private static readonly ReviewContext Review = new(0, "vs main", "abc123", null, "/w", "main", "topic");
+
 	private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement;
 
 	[Fact]
@@ -20,9 +23,11 @@ public sealed class ChangeMessagesTests {
 		fileSystem.WriteAllText("/w/a.txt", "a\nb\n");
 		tracker.RecordChange("/w/a.txt");
 
-		var root = Parse(ChangeMessages.TurnChanges(tracker, "vs main", ["/w/a.txt", "/w/a.txt", "/w/untracked.txt"]));
+		var root = Parse(ChangeMessages.TurnChanges(tracker, Review, ["/w/a.txt", "/w/a.txt", "/w/untracked.txt"]));
 
 		Assert.Equal("vs main", root.GetProperty("label").GetString()); // names an armed PR/ref review; empty for a plain turn
+		Assert.Equal("main", root.GetProperty("base").GetProperty("target").GetString());
+		Assert.Equal("abc123", root.GetProperty("base").GetProperty("commit").GetString());
 		var file = Assert.Single(root.GetProperty("files").EnumerateArray());
 		Assert.Equal("/w/a.txt", file.GetProperty("path").GetString());
 		Assert.Equal(1, file.GetProperty("added").GetInt32());
@@ -38,7 +43,7 @@ public sealed class ChangeMessagesTests {
 		Assert.Equal(TextRevision.Of("a\n"), diff.GetProperty("acceptedBaselineRevision").GetString()); // faded band origin
 		Assert.Equal(TextRevision.Of("a\n"), diff.GetProperty("baselineRevision").GetString()); // bright band origin
 		Assert.Equal(TextRevision.Of("a\nb\n"), diff.GetProperty("revision").GetString());
-		Assert.Empty(Parse(ChangeMessages.TurnChanges(tracker, "vs main", [])).GetProperty("diffs").EnumerateArray());
+		Assert.Empty(Parse(ChangeMessages.TurnChanges(tracker, Review, [])).GetProperty("diffs").EnumerateArray());
 	}
 
 	[Fact]
@@ -49,7 +54,10 @@ public sealed class ChangeMessagesTests {
 		fileSystem.WriteAllText("/w/new.txt", new string('x', 1024 * 1024));
 		tracker.RecordChange("/w/new.txt");
 
-		string message = ChangeMessages.TurnChanges(tracker, string.Empty, ["/w/new.txt"]);
+		string message = ChangeMessages.TurnChanges(tracker, null, ["/w/new.txt"]);
+
+		Assert.Equal(string.Empty, Parse(message).GetProperty("label").GetString());
+		Assert.Equal(JsonValueKind.Null, Parse(message).GetProperty("base").ValueKind);
 
 		// An absent baseline has no revision, so it can never compare equal to an existing empty file.
 		var diff = Assert.Single(Parse(message).GetProperty("diffs").EnumerateArray());

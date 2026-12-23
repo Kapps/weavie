@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
+import { expectReviewLabel } from "../harness/review";
 
 // SCENE 1 (video tour): Diff Against HEAD now carries full Keep (accept) / Revert (reject) — it used to be
 // read-only. Modeled on functional/diff-against.spec.ts, with holds so the recording SHOWS each state. Not a
@@ -21,7 +22,7 @@ test("Diff Against HEAD: Keep + Revert present, Revert backs the edit out", asyn
   const toolbar = page.locator(".weavie-inline-toolbar");
   await expect(toolbar).toBeVisible({ timeout: 20_000 });
   await expect(page.locator(".weavie-inline-stack-name")).toHaveText("notes.txt");
-  await expect(page.locator(".weavie-inline-stack-sub")).toContainText("vs HEAD");
+  await expectReviewLabel(page, "vs HEAD");
   await expect(page.locator(".weavie-inline-added").first()).toBeVisible();
 
   // The point of the change: both action buttons are here (Comment absent — a local ref has no forge).

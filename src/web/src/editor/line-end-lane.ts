@@ -80,9 +80,12 @@ function fitPending(): void {
 function fitRow(editor: monaco.editor.ICodeEditor, line: number, row: Row, left: number): void {
   const lineHeight = editor.getOption(monaco.editor.EditorOption.lineHeight);
   const visibleRight = editor.getScrollLeft() + editor.getLayoutInfo().contentWidth - EDGE_GAP;
-  const key = `${left}:${visibleRight}:${lineHeight}`;
+  const font = editor.getOption(monaco.editor.EditorOption.fontInfo);
+  const key = `${left}:${visibleRight}:${lineHeight}:${font.fontFamily}:${font.fontSize}`;
   if (row.fitted === key && row.natural !== null) return;
   row.fitted = key;
+  // The code's own font, so an item that sets none shares its baseline.
+  editor.applyFontInfo(row.dom);
   row.dom.style.height = `${lineHeight}px`;
   if (pending.length === 0) queueMicrotask(fitPending);
   pending.push({ editor, line, row, left, room: visibleRight - left });

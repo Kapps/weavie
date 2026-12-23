@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { clickIntoEditor, pressLineEnd, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { prCard as card, openCommentedFile } from "../harness/pull-request";
-import { jumpToReviewFile, openPullRequest } from "../harness/review";
+import { expectReviewLabel, jumpToReviewFile, openPullRequest } from "../harness/review";
 
 // Inline PR review threads: cards in a layer beside Monaco (not view-zone DOM), sized to the visible code,
 // with keyboard reply / new comment / edit round-tripping through the stubbed comment store.
@@ -352,7 +352,7 @@ test.describe("PR line questions", () => {
     await expect(page.locator(".unified-review-tree-row", { hasText: "notes.txt" })).toBeVisible();
     await page.locator(".editor-tab", { hasText: "hello.ts" }).click();
     await expect(page.locator(".weavie-inline-stack-name")).toHaveText("Review changes");
-    await expect(page.locator(".weavie-inline-stack-sub")).toContainText("vs HEAD");
+    await expectReviewLabel(page, "vs HEAD");
     await expect(card(page, "Why change this greeting?")).toBeVisible();
     await expect(page.locator(".weavie-inline-added")).toHaveCount(0);
     await page.locator(".view-line", { hasText: 'greet("pull request")' }).click();

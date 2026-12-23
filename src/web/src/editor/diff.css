@@ -100,61 +100,31 @@
   opacity: 0.7;
 }
 
-/* The inline per-hunk tags hugging a hunk's first line (Monaco content widgets): "✓ accepted · ↶ undo" on a
-   faded hunk, "✓ keep · ✕ revert" on a bright pending one. The chrome face so they read as chrome, not code;
-   pointer-events on so the buttons are clickable over the editor. */
+/* The per-hunk tools after a hunk's first line: Keep and Revert on a pending one, "Kept" and its undo on a kept
+   one. As tall as the editor line, so a small editor font keeps them whole, and on the code's own baseline. */
 .weavie-inline-accepted-tag,
 .weavie-inline-pending-tag {
+  --icon-button-size: 100%;
   display: inline-flex;
   align-self: stretch;
-  align-items: center;
-  gap: 8px;
+  align-items: baseline;
+  gap: 2px;
   margin-left: 12px;
-  font: var(--font-chrome-body);
   white-space: nowrap;
-  pointer-events: auto;
+}
+
+.weavie-inline-accepted-tag {
+  font: var(--font-chrome-body);
+}
+
+.weavie-inline-accepted-tag .ui-icon-button,
+.weavie-inline-pending-tag .ui-icon-button {
+  width: calc(var(--icon-size) + 8px);
 }
 
 .weavie-inline-accepted-kept {
+  margin-right: 4px;
   color: var(--dim);
-  opacity: 0.85;
-}
-
-/* No taller than the editor line the row is clipped to, so a small editor font keeps their borders. */
-.weavie-inline-accepted-undo,
-.weavie-inline-pending-keep,
-.weavie-inline-pending-revert {
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  max-height: 100%;
-  padding: 1px 7px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: transparent;
-  color: var(--accent);
-  cursor: pointer;
-}
-
-.weavie-inline-accepted-undo:hover {
-  border-color: var(--accent);
-}
-
-/* Keep/revert take the diff's own green/red so the pair reads accept vs reject at a glance. */
-.weavie-inline-pending-keep {
-  color: var(--diff-added);
-}
-
-.weavie-inline-pending-keep:hover {
-  border-color: var(--diff-added);
-}
-
-.weavie-inline-pending-revert {
-  color: var(--diff-removed);
-}
-
-.weavie-inline-pending-revert:hover {
-  border-color: var(--diff-removed);
 }
 
 /* Floating action bar for the inline diff: a DOM child of the editor, pinned bottom-center so it clears
@@ -229,7 +199,7 @@
   background: var(--border);
 }
 
-/* Scope picker: a `Scope: <X> ▾` toggle over a Keep/Revert dropdown. */
+/* Scope picker: a toggle naming the scope over a Keep/Revert dropdown. */
 .weavie-inline-toolbar .weavie-inline-scope {
   position: relative;
   display: inline-flex;

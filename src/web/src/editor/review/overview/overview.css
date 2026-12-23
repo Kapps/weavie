@@ -14,7 +14,6 @@
   margin-bottom: 1.2em;
 }
 
-/* Spans the row whatever its text measures, so the finish-review panel under the byline gets its full width. */
 .session-overview-name {
   flex: 1;
   min-width: 0;
@@ -52,20 +51,7 @@
   text-decoration: underline;
 }
 
-/* The review-submit control is the overview's one call to action. */
-.session-overview-byline .finish-review-button {
-  border-color: var(--button-bg);
-  background: var(--button-bg);
-  color: var(--button-fg);
-  font-weight: var(--font-weight-emphasis);
-}
-
-.session-overview-byline .finish-review-button:hover {
-  background: var(--button-hover-bg);
-}
-
 .session-overview-byline {
-  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -73,12 +59,6 @@
   margin-top: 7px;
   color: var(--dim);
   font: var(--font-chrome-body);
-}
-
-/* The panel opens under the byline from its left edge, wherever the wrapping row leaves the button. */
-.session-overview-byline .finish-review-panel {
-  right: auto;
-  left: 0;
 }
 
 .session-overview-byline .weavie-pr-avatar {
@@ -133,18 +113,6 @@
   font-weight: var(--font-weight-regular);
 }
 
-.session-overview-link,
-.session-overview-compose {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  cursor: pointer;
-}
-
 .session-overview-columns {
   display: flex;
   flex-wrap: wrap;
@@ -165,12 +133,18 @@
   margin-bottom: 1.1em;
 }
 
+.session-overview-heading-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
 .session-overview-heading {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  width: 100%;
-  margin: 0 0 5px;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: none;
@@ -263,7 +237,7 @@ button.session-overview-row:not(:disabled):hover .session-overview-row-text {
 
 .session-overview-sha {
   flex: none;
-  color: var(--accent);
+  color: var(--dim);
 }
 
 .session-overview-check-failure .session-overview-icon,
@@ -318,8 +292,16 @@ button.session-overview-row:not(:disabled):hover .session-overview-row-text {
   font: var(--font-prose);
 }
 
-.session-overview-compose {
+.session-overview-comment-field {
+  width: 100%;
   margin-top: 0.8em;
+  color: var(--dim);
+  text-align: left;
+  cursor: text;
+}
+
+.session-overview-comment-field:hover {
+  border-color: var(--accent);
 }
 
 .session-overview-conversation .weavie-pr-composer {

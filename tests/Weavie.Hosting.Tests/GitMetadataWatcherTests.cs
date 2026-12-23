@@ -18,6 +18,7 @@ public sealed class GitMetadataWatcherTests {
 		await using var background = new SessionTaskScope(_ => { });
 		int invalidations = 0;
 		int headMoves = 0;
+		int remoteMoves = 0;
 		_ = new GitMetadataWatcher(
 			background,
 			worktree,
@@ -25,6 +26,7 @@ public sealed class GitMetadataWatcherTests {
 				if (headMoved) Interlocked.Increment(ref headMoves);
 				Interlocked.Increment(ref invalidations);
 			},
+			() => Interlocked.Increment(ref remoteMoves),
 			() => { },
 			error => throw error);
 
@@ -36,6 +38,13 @@ public sealed class GitMetadataWatcherTests {
 
 		TempGitRepo.Run(worktree, "switch", "--quiet", "--detach", "HEAD");
 		await Wait.UntilAsync(() => Volatile.Read(ref headMoves) > afterCommit);
+
+		// A fetch moves only remote branches: the review follows its base without HEAD having moved.
+		Assert.Equal(0, Volatile.Read(ref remoteMoves));
+		int afterSwitch = Volatile.Read(ref headMoves);
+		TempGitRepo.Run(repository, "update-ref", "refs/remotes/origin/main", "HEAD");
+		await Wait.UntilAsync(() => Volatile.Read(ref remoteMoves) > 0);
+		Assert.Equal(afterSwitch, Volatile.Read(ref headMoves));
 	}
 
 	private static void Commit(string repository, string message) =>

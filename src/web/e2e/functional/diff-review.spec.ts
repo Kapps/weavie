@@ -37,9 +37,9 @@ const fourHunks = (): string => {
 const SCOPE = ".weavie-inline-scope";
 const ADDED = ".weavie-inline-added"; // one decoration per consecutive BRIGHT (pending) styling run
 const ACCEPTED = ".weavie-inline-accepted"; // one decoration per consecutive FADED (kept) run
-const UNDO = ".weavie-inline-accepted-undo"; // the inline ↶ undo beside a faded hunk
-const KEEP = ".weavie-inline-pending-keep"; // the inline ✓ keep beside a bright pending hunk
-const REVERT = ".weavie-inline-pending-revert"; // the inline ✕ revert beside a bright pending hunk
+const UNDO = ".weavie-inline-accepted-undo"; // the inline Undo beside a faded hunk
+const KEEP = ".weavie-inline-pending-keep"; // the inline Keep beside a bright pending hunk
+const REVERT = ".weavie-inline-pending-revert"; // the inline Revert beside a bright pending hunk
 const HIST_UNDO = ".weavie-inline-hist"; // the toolbar's ↶ Undo (first) / ↷ Redo history buttons
 const TOOLBAR = ".weavie-inline-toolbar";
 const KEEP_BTN = ".weavie-inline-toolbar .weavie-inline-accept"; // the toolbar's scope-driven Keep
@@ -231,16 +231,16 @@ test.describe("applied review — a new turn preserves the faded accepted band",
   });
 });
 
-test.describe("applied review — inline ✓ keep / ✕ revert on pending hunks", () => {
+test.describe("applied review — inline Keep / Revert on pending hunks", () => {
   test.use({ fakeScript: { steps: [...appliedEdit("hello.ts", TWO_HUNKS)] } });
 
   test("pending hunk buttons keep one hunk and inline undo restores it", async ({ page }) => {
     await openFile(page, "hello.ts");
     await expect(page.locator(ADDED)).toHaveCount(2);
-    await expect(page.locator(KEEP)).toHaveCount(2); // one ✓ keep / ✕ revert pair per pending hunk
+    await expect(page.locator(KEEP)).toHaveCount(2); // one Keep / Revert pair per pending hunk
     await expect(page.locator(REVERT)).toHaveCount(2);
 
-    // Click the first hunk's ✓ keep: it fades (with its ↶ undo), the other stays pending with its buttons.
+    // Click the first hunk's Keep: it fades (with its Undo), the other stays pending with its buttons.
     await page.locator(KEEP).first().click();
     await expect(page.locator(ADDED)).toHaveCount(1);
     await expect(page.locator(ACCEPTED)).toHaveCount(1);
@@ -432,7 +432,7 @@ test.describe("applied review — typing never tears the diff down (regression)"
 test.describe("applied review — acting mid-edit", () => {
   test.use({ fakeScript: { steps: [...appliedEdit("long.ts", fourHunks())] } });
 
-  // A line opened above a hunk moves it before the recompute lands. Its ✓ keep moves with it, and a click in that
+  // A line opened above a hunk moves it before the recompute lands. Its Keep moves with it, and a click in that
   // window keeps that hunk once the change positions are fresh, not the lines it used to sit on.
   test("keeping a hunk an edit just moved keeps that hunk", async ({ page }) => {
     await openFile(page, "long.ts");
@@ -450,7 +450,7 @@ test.describe("applied review — acting mid-edit", () => {
       keep?.click();
       return keep !== null && !keep.disabled;
     });
-    expect(clicked, "the hunk's ✓ keep moved down with it, ready to click").toBe(true);
+    expect(clicked, "the hunk's Keep moved down with it, ready to click").toBe(true);
     await expect.poll(() => keptLine(page)).toBe("// line 40 EDITED");
   });
 

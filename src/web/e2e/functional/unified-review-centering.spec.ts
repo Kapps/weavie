@@ -63,7 +63,7 @@ for (const keepFile of ["toolbar", "file header"]) {
       await toolbar.locator(".weavie-inline-scope-item", { hasText: "This file" }).click();
       await toolbar.locator(".weavie-inline-accept").click();
     } else {
-      await first.locator(".unified-review-file-action.keep").click();
+      await first.locator(".unified-review-file-actions .keep").click();
     }
     await expect(first.locator(".unified-review-status")).toHaveText("Reviewed");
     await expect(toolbar.locator(".weavie-inline-stack-name")).toHaveText(files[1]);

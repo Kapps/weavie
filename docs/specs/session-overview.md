@@ -11,16 +11,17 @@ reaches the diffs; there is no separate "start" step.
 
 | Section | Shown when | Content |
 |---|---|---|
-| Title | always | PR title with its `#N` link, state, author, "merge head into base", or the branch name; [Finish review](pr-review-finish.md) in the byline |
+| Title | always | PR title with its `#N` link, state, author, "merge head into base", the commit under review, or the branch name |
 | Description, Conversation | the branch has a PR | PR body; PR-level comments and review events, with a composer |
 | Checks, Reviewers | the branch has a PR | failing checks first; each reviewer's latest state |
 | Commits | the branch has commits of its own | from where it left its PR's or its base branch, dimming those the review doesn't span |
-| Changes | always | the review's file tree and totals, headed by the comparison (`PR #12 · working tree`, `vs main · working tree`, or `agent edits`) |
+| Changes | always | the review's file tree and totals, headed by the comparison (`working tree vs origin/main` and the base commit, or `agent edits`), with Review Branch beside it |
 
 Commits always list the whole branch; when the review is narrower (Uncommitted, Last commit, agent edits) the commits
 it doesn't span are dimmed and the heading reads "1 of 7 in this review", so the list never claims more than the
 file list shows. Once the overview's title scrolls away, the sticky review header carries the session's identity
-(state, title, failing checks) and the Finish review control, with an **Overview** button back to the top.
+(state, title, failing checks), with an **Overview** button back to the top. [Finish review](pr-review-finish.md) stays
+at its right edge throughout.
 
 **Show Session Overview** (`weavie.review.overview`, unbound) opens it for any session, changes or not, and is how
 Finish review reaches its control. Finishing a review still closes the tab and returns to the file underneath.

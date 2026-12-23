@@ -15,6 +15,7 @@ internal sealed class GitMetadataWatcher {
 		SessionTaskScope background,
 		string worktree,
 		Action<bool> invalidate,
+		Action remotesMoved,
 		Action released,
 		Action<Exception> onFailure) {
 		ArgumentNullException.ThrowIfNull(background);
@@ -23,7 +24,7 @@ internal sealed class GitMetadataWatcher {
 		ArgumentNullException.ThrowIfNull(onFailure);
 
 		_onFailure = onFailure;
-		_watchers = CreateWatchers(worktree, invalidate, released);
+		_watchers = CreateWatchers(worktree, invalidate, remotesMoved, released);
 		_ = background.Run(RunAsync);
 	}
 
@@ -42,7 +43,8 @@ internal sealed class GitMetadataWatcher {
 	}
 
 	// invalidate(true) when HEAD or the branch it names may have moved; false for an index-only change.
-	private IReadOnlyList<FileSystemWatcher> CreateWatchers(string worktree, Action<bool> invalidate, Action released) {
+	private IReadOnlyList<FileSystemWatcher> CreateWatchers(
+		string worktree, Action<bool> invalidate, Action remotesMoved, Action released) {
 		string dotGit = Path.Combine(worktree, ".git");
 		if (!Directory.Exists(dotGit) && !File.Exists(dotGit)) {
 			return [];
@@ -76,9 +78,12 @@ internal sealed class GitMetadataWatcher {
 
 		string refs = Path.Combine(commonDirectory, "refs");
 		if (Directory.Exists(refs)) {
+			string remotes = Path.Combine(refs, "remotes");
 			watchers.Add(Create(refs, "*", includeSubdirectories: true, path => {
 				if (Volatile.Read(ref _currentRef) is { } current && PathIdentity.Equals(path, current)) {
 					invalidate(true);
+				} else if (PathBoundary.Contains(remotes, path) && !path.EndsWith(".lock", StringComparison.Ordinal)) {
+					remotesMoved();
 				}
 			}));
 		}

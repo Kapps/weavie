@@ -36,7 +36,12 @@ export interface ReviewScroll {
 // Monaco's editor width keeps the thumb grabbable beside the Windows 6px edge resize strip.
 const SCROLLBAR_SIZE = 14;
 
-export function createReviewScroll(element: HTMLElement, content: HTMLElement): ReviewScroll {
+/** Scrolls `content` inside `element`, holding what is on screen in place when the bars `above` it come and go. */
+export function createReviewScroll(
+  element: HTMLElement,
+  content: HTMLElement,
+  above: HTMLElement,
+): ReviewScroll {
   const state = new Scrollable({
     forceIntegerValues: false,
     smoothScrollDuration: currentEditorOptions().smoothScrolling ? SMOOTH_SCROLL_MS : 0,
@@ -129,8 +134,22 @@ export function createReviewScroll(element: HTMLElement, content: HTMLElement): 
     );
   };
   const subscription = scrollable.onScroll(render);
-  const observer = new ResizeObserver(layout);
+  let heightAbove = above.clientHeight;
+  const resized = (): void => {
+    const delta = above.checkVisibility() ? above.clientHeight - heightAbove : 0;
+    heightAbove += delta;
+    // At the very top the bars just push the review down.
+    const hold = (): void => {
+      if (getScrollTop() > 0) update(() => state.shiftScrollTop(delta, contentHeight));
+    };
+    // The shorter viewport reaches further, so neither step can clamp the other's position.
+    if (delta < 0) hold();
+    layout();
+    if (delta > 0) hold();
+  };
+  const observer = new ResizeObserver(resized);
   observer.observe(node);
+  observer.observe(above);
   const keydown = (event: KeyboardEvent): void => {
     if (event.target !== scrollbar && event.target !== element) return;
     const dimensions = scrollable.getScrollDimensions();

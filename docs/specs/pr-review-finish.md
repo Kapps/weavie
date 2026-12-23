@@ -49,8 +49,8 @@ GraphQL, private to `GitHubReviewProvider`. Verified against a live PR:
   a collapsed thread counts its pending replies.
 - **Composer:** **Start review** / **Add to review** (`$mod+Enter`) and, only while nothing is pending, **Comment now**
   (`weavie.pullRequest.postCommentNow`, unbound).
-- **Finish review control** (`FinishReview.tsx`): self-contained, takes only the session, so the session overview
-  (feature 7) can host it. The review header hosts it for now. It shows the pending count and opens a panel: summary,
+- **Finish review control** (`FinishReview.tsx`): self-contained, takes only the session, at the right edge of the review
+  header. It shows the pending count and opens a panel: summary,
   verdict (hidden on the viewer's own PR), the pending drafts (click to jump), Discard review… (confirms), Submit
   (`$mod+Enter`, Escape closes).
 - **Commands:** `weavie.pullRequest.finishReview` "Finish Review…" (`prReviewable`) and

@@ -4,8 +4,8 @@
   z-index: 12;
   display: grid;
   /* Each part names its row, so a part that is absent leaves an empty row and never shifts the diffs out of theirs. */
-  grid-template-areas: "header" "map" "chapter" "diffs" "controls";
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "header" "notices" "map" "chapter" "diffs" "controls";
+  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
   /* One pane-wide column, so no row's content can widen the others. */
   grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
@@ -74,6 +74,13 @@
   white-space: nowrap;
 }
 
+/* As tall as the tools beside it even when it holds none, so the diffs don't move as Overview comes and goes. */
+.unified-review-heading::before {
+  content: "\200b" / "";
+  margin-right: -8px;
+  padding-block: calc((var(--control-height) - var(--font-chrome-line)) / 2);
+}
+
 .unified-review-kicker,
 .unified-review-status {
   color: var(--dim);
@@ -118,12 +125,14 @@
   margin-right: 3px;
 }
 
-.unified-review-file-action.keep {
-  color: var(--diff-added);
+.unified-review-notices {
+  grid-area: notices;
 }
 
-.unified-review-file-action.revert {
-  color: var(--diff-removed);
+.unified-review-file-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
 }
 
 .unified-review-file-toggle:focus-visible,
@@ -350,7 +359,7 @@
 
 @media (max-width: 760px) {
   .unified-review-header {
-    align-items: flex-start;
+    align-items: stretch;
     flex-direction: column;
   }
 

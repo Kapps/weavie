@@ -61,6 +61,8 @@ public sealed partial class HostSession : IAsyncDisposable {
 	private CoalescedSnapshotMonitor<GitStatusSnapshot>? _gitStatus;
 	private CoalescedSnapshotMonitor<ReviewCommitsSnapshot>? _reviewCommits;
 	private CoalescedSnapshotMonitor<ReviewHeadSnapshot>? _reviewHead;
+	private CoalescedSnapshotMonitor<PullRequestSyncSnapshot>? _pullRequestSync;
+	private ReviewBaseSnapshot? _reviewBase;
 
 	/// <summary>Which watcher batches the open git review couldn't account for, and whether a listing covered them.</summary>
 	internal ReviewListing ReviewListing { get; } = new();
@@ -435,6 +437,19 @@ public sealed partial class HostSession : IAsyncDisposable {
 	internal PullRequestOverview PullRequestOverview =>
 		_pullRequestOverview ?? throw new InvalidOperationException("Pull request overview was not attached.");
 
+	internal CoalescedSnapshotMonitor<PullRequestSyncSnapshot> PullRequestSync =>
+		_pullRequestSync ?? throw new InvalidOperationException("Pull request sync was not attached.");
+
+	/// <summary>The last fetch of the branch a review here compares with, or null before the first.</summary>
+	internal ReviewBaseSnapshot? ReviewBase {
+		get => Volatile.Read(ref _reviewBase);
+		set => Volatile.Write(ref _reviewBase, value);
+	}
+
+	/// <summary>Records how <paramref name="fetching"/> ended, unless a later fetch took its place.</summary>
+	internal bool FinishReviewBase(ReviewBaseSnapshot fetching, ReviewBaseSnapshot finished) =>
+		ReferenceEquals(Interlocked.CompareExchange(ref _reviewBase, finished, fetching), fetching);
+
 	internal CoalescedSnapshotMonitor<GitStatusSnapshot> GitStatus =>
 		_gitStatus ?? throw new InvalidOperationException("Git status was not attached.");
 
@@ -462,6 +477,13 @@ public sealed partial class HostSession : IAsyncDisposable {
 		ArgumentNullException.ThrowIfNull(monitor);
 		if (Interlocked.CompareExchange(ref _gitStatus, monitor, null) is not null) {
 			throw new InvalidOperationException("Git status is already attached.");
+		}
+	}
+
+	internal void AttachPullRequestSync(CoalescedSnapshotMonitor<PullRequestSyncSnapshot> monitor) {
+		ArgumentNullException.ThrowIfNull(monitor);
+		if (Interlocked.CompareExchange(ref _pullRequestSync, monitor, null) is not null) {
+			throw new InvalidOperationException("Pull request sync is already attached.");
 		}
 	}
 

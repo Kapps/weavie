@@ -106,6 +106,9 @@ internal sealed record SessionPaths {
 
 /// <summary>What a session asks of the host that owns it.</summary>
 internal sealed record SessionOwner {
+	/// <summary>What the session is called now, which a rename changes.</summary>
+	public required Func<string> Label { get; init; }
+
 	/// <summary>Observed session activity predating the opening of its usage account.</summary>
 	public required bool PreviouslyActive { get; init; }
 

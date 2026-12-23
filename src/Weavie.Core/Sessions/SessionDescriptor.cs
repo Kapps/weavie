@@ -11,8 +11,11 @@ public sealed record SessionDescriptor {
 	/// <summary>This session's stable identity.</summary>
 	public required SessionId Id { get; init; }
 
-	/// <summary>The rail label — typically the session's branch name.</summary>
+	/// <summary>The session's branch name, or its folder's when no branch is checked out there.</summary>
 	public required string Label { get; init; }
+
+	/// <summary>The name the session was given, or <c>null</c> when it goes by its branch.</summary>
+	public string? Name { get; set; }
 
 	/// <summary>When the agent last started or finished work in this session, or <c>null</c> if it never has.</summary>
 	public required DateTimeOffset? LastActiveAt { get; init; }

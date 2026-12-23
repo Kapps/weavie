@@ -189,7 +189,7 @@ public sealed partial class HostCore {
 
 	/// <summary>The slot labelled <paramref name="label"/>, loaded or not.</summary>
 	internal SessionSlot? SlotForTest(string label) =>
-		_sessions?.Slots.FirstOrDefault(slot => string.Equals(slot.Label, label, StringComparison.Ordinal));
+		_sessions?.Slots.FirstOrDefault(slot => string.Equals(slot.BranchLabel, label, StringComparison.Ordinal));
 
 	/// <summary>Test seam for the ordinary session attached to the user-owned workspace checkout.</summary>
 	internal HostSession? WorkspaceSessionForTest =>
@@ -248,7 +248,7 @@ public sealed partial class HostCore {
 		var sessions = _sessions
 			?? throw new InvalidOperationException("The session catalog is not initialized.");
 		var slot = new SessionSlot {
-			Label = label,
+			BranchLabel = label,
 			Device = NewDevice(device),
 			Repo = repo,
 			WorktreePath = repo.Root,
@@ -330,7 +330,7 @@ public sealed partial class HostCore {
 				}
 
 				_sessions.Add(new SessionSlot {
-					Label = label,
+					BranchLabel = label,
 					Device = NewDevice(null),
 					Repo = Home,
 					WorktreePath = status.Path,
@@ -453,7 +453,9 @@ public sealed partial class HostCore {
 				return new SessionCatalogEntry(
 					slot.Id,
 					slot.Label,
-					SessionName.Title(slot.Label),
+					slot.Title,
+					slot.BranchLabel,
+					SessionName.Title(slot.BranchLabel),
 					slot.Session?.Address,
 					slot.Loaded,
 					slot.AgentProviderId,
@@ -470,7 +472,7 @@ public sealed partial class HostCore {
 			})];
 	}
 
-	/// <summary>A session as a message names it: its branch, led by its repo when the workspace's sessions span several.</summary>
+	/// <summary>A session as a message names it: its label, led by its repo when the workspace's sessions span several.</summary>
 	private string NameOf(SessionSlot slot) {
 		return (_sessions?.Slots ?? []).Any(other => other.Repo != slot.Repo)
 			? $"{RepoLabel(slot.Repo.Root, RepoRoots())} / {slot.Label}"
@@ -497,6 +499,8 @@ public sealed partial class HostCore {
 		string Id,
 		string Label,
 		string Title,
+		string Branch,
+		string BranchTitle,
 		SessionAddress? Address,
 		bool Loaded,
 		string ProviderId,
@@ -574,7 +578,7 @@ public sealed partial class HostCore {
 
 	/// <summary>Builds + wires a new <see cref="HostSession"/>: the live backend for <paramref name="slot"/>.</summary>
 	private HostSession CreateSession(SessionSlot slot) {
-		var (repo, cwd, label, agentProviderId, shellTerminals) = (slot.Repo, slot.WorktreePath, slot.Label, slot.AgentProviderId, slot.ShellTerminals);
+		var (repo, cwd, agentProviderId, shellTerminals) = (slot.Repo, slot.WorktreePath, slot.AgentProviderId, slot.ShellTerminals);
 		string slotId = slot.Id;
 		LogStartup($"session {slotId}: constructing");
 		var provider = _agentProviders.RequireAvailable(agentProviderId);
@@ -591,6 +595,7 @@ public sealed partial class HostCore {
 				SessionPaths.For(Id, repo, cwd),
 				_sessionServices,
 				new SessionOwner {
+					Label = () => slot.Label,
 					PreviouslyActive = slot.LastActiveAt is not null,
 					Peers = new BoundSessionPeers(this, address, side: null),
 					Device = device,
@@ -606,7 +611,6 @@ public sealed partial class HostCore {
 				session.Shells.SeedSize(shellSize.Cols, shellSize.Rows);
 			}
 
-			session.DisplayLabel = label;
 			TrackDevice(session, slot.Device);
 			session.Commands.ClientInvoker = device.CommandAsync;
 			WireSession(session);
@@ -855,6 +859,22 @@ public sealed partial class HostCore {
 		});
 		return result.Task;
 	}
+
+	// Only what the session is called changes, so this waits for none of its lifecycle work.
+	private Task<CommandResult> RenameSessionAsync(string? sessionId, string? name, CancellationToken ct) =>
+		_ui.InvokeAsync(() => {
+			if (sessionId is null || _sessions?.Find(sessionId) is not { } slot) {
+				return Task.FromResult(CommandResult.Failure(NoSuchSession(sessionId)));
+			}
+			if (name is null) {
+				return Task.FromResult(CommandResult.Failure("Rename needs a 'name'; an empty one goes back to the branch's."));
+			}
+
+			slot.Name = SessionName.Given(name, slot.BranchLabel);
+			PersistSessionState();
+			PushSessionList();
+			return Task.FromResult(CommandResult.Success($"The session is called '{slot.Title}'."));
+		}, ct);
 
 	private async Task<CommandResult> UnloadSessionAsync(
 		HostSession? source,
@@ -1362,7 +1382,7 @@ public sealed partial class HostCore {
 			try {
 				IReadOnlyList<string> shellTerminals = [ShellTerminalId.New()];
 				var created = new SessionSlot {
-					Label = branch,
+					BranchLabel = branch,
 					Device = NewDevice(start.Device),
 					Repo = start.Repo,
 					WorktreePath = record.Path,

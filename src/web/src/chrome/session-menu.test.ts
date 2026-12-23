@@ -17,6 +17,8 @@ function railSession(over: Partial<RailSession>): RailSession {
     agentInputProtocol: 0,
     status: "idle",
     title: "x",
+    branch: "feature/x",
+    branchTitle: "x",
     activity: null,
     run: null,
     runProgress: null,
@@ -36,14 +38,29 @@ function railSession(over: Partial<RailSession>): RailSession {
   };
 }
 
+const commandIds = (over: Partial<RailSession>): string[] =>
+  sessionMenuEntries(railSession(over)).flatMap((entry) =>
+    "commandId" in entry ? [entry.commandId] : [],
+  );
+
 describe("sessionMenuEntries", () => {
+  it("offers Rename… for a loaded and a dormant session, aimed at that session", () => {
+    for (const loaded of [true, false]) {
+      expect(
+        sessionMenuEntries(railSession({ id: "abc", backendId: "remote:bob", loaded })),
+      ).toContainEqual({
+        commandId: CommandIds.renameSessionPrompt,
+        args: { id: "abc", backendId: "remote:bob" },
+        label: "Rename…",
+      });
+    }
+  });
+
   it("offers Unload for a loaded session and Load for a dormant one", () => {
-    expect(sessionMenuEntries(railSession({ loaded: true }))[0]).toMatchObject({
-      commandId: CommandIds.unloadSession,
-    });
-    expect(sessionMenuEntries(railSession({ loaded: false }))[0]).toMatchObject({
-      commandId: CommandIds.loadSession,
-    });
+    expect(commandIds({ loaded: true })).toContain(CommandIds.unloadSession);
+    expect(commandIds({ loaded: true })).not.toContain(CommandIds.loadSession);
+    expect(commandIds({ loaded: false })).toContain(CommandIds.loadSession);
+    expect(commandIds({ loaded: false })).not.toContain(CommandIds.unloadSession);
   });
 
   it("always offers a danger Delete… carrying the session id + backend", () => {

@@ -197,6 +197,18 @@ public sealed class SessionCommandsTests {
 		Assert.True(host.OpenHomeCalled);
 	}
 
+	[Theory]
+	[InlineData("{\"id\":\"abcd\",\"name\":\"Front door\"}", "abcd", "Front door")]
+	[InlineData("{\"name\":\"\"}", null, "")]
+	[InlineData("{\"id\":\"abcd\"}", "abcd", null)]
+	public async Task Rename_ParsesId_AndTellsABlankNameFromNone(string args, string? id, string? name) {
+		var (dispatcher, host) = NewWired();
+
+		await dispatcher.InvokeAsync(SessionCommands.RenameSession, args, CancellationToken.None);
+
+		Assert.Equal((id, name), host.LastRename);
+	}
+
 	[Fact]
 	public async Task Delete_ParsesId_AndForce() {
 		var (dispatcher, host) = NewWired();
@@ -264,6 +276,8 @@ public sealed class SessionCommandsTests {
 
 		public bool OpenHomeCalled { get; private set; }
 
+		public (string? Id, string? Name)? LastRename { get; private set; }
+
 		public string? LastUnloadedId { get; private set; }
 
 		public bool UnloadCalled { get; private set; }
@@ -313,6 +327,11 @@ public sealed class SessionCommandsTests {
 
 		public Task<CommandResult> ForgetRepoAsync(string? repo, CancellationToken ct = default) =>
 			Task.FromResult(CommandResult.Success("forgot"));
+
+		public Task<CommandResult> RenameSessionAsync(string? sessionId, string? name, CancellationToken ct = default) {
+			LastRename = (sessionId, name);
+			return Task.FromResult(CommandResult.Success("renamed"));
+		}
 
 		public Task<CommandResult> UnloadSessionAsync(
 			string? sessionId,

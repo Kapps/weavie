@@ -26,7 +26,7 @@ import type { RailSession } from "./session-store";
 import {
   panelOrder,
   SESSION_GROUPS,
-  sessionName,
+  sessionFullName,
   sessionRowKey,
   sessionsIn,
   switchShortcut,
@@ -248,7 +248,7 @@ export function SessionPanel(props: {
                               offline: session().offline,
                             }}
                             data-session-slot={session().id}
-                            title={`${sessionName(session())}${shortcut() === "" ? "" : ` (${shortcut()})`}`}
+                            title={`${sessionFullName(session())}${shortcut() === "" ? "" : ` (${shortcut()})`}`}
                             onClick={() => choose(session())}
                             onContextMenu={(event) => menu.open(event, session())}
                           >

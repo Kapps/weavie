@@ -12,7 +12,8 @@ present. Selection is not host state and never determines message routing.
 
 ```text
 id             digest of worktreePath
-label          branch/folder label
+branchLabel    branch/folder label
+name           display name the session was given, or null
 repo           the repo the checkout belongs to
 worktreePath   workspace root for this slot
 managedCheckout whether the checkout lives in Weavie's managed worktrees directory
@@ -26,7 +27,13 @@ the incarnation does not. Every session envelope carries both, so work delayed f
 enter a newly loaded instance of the same slot.
 
 The id never depends on the branch, so two repos with the same branch name are two slots. A session is found
-by `(repo, branch)` through its label.
+by `(repo, branch)` through its branch label.
+
+A session goes by its branch until it is given a name, by `weavie.session.renamePrompt` (the session menu and the
+palette) or by an agent through `weavie.session.rename`. The name is display only: the branch, the worktree and the
+id stay as they are, and a blank name goes back to the branch's. It is persisted in `sessions.json` and goes with the
+session when that is deleted. The catalog carries the resolved `label` (messages) and `title` (session list) beside
+`branch` and `branchTitle`, so nothing downstream decides which one applies.
 
 The catalog describes both loaded and dormant slots. Only loaded entries carry an address and create a
 `ClientSession`. Sessions of one workspace may belong to different repos; see

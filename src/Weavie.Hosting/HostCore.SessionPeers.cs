@@ -34,7 +34,7 @@ public sealed partial class HostCore {
 
 	private async Task<SessionPeerTranscript> ReadSessionPeerAsync(string sessionId, int count, CancellationToken ct) {
 		var (slot, side) = RequirePeer(sessionId);
-		string title = SessionName.Title(slot.Label);
+		string title = slot.Title;
 		IReadOnlyList<AgentTranscriptEntry> entries;
 		if (side is not null) {
 			(title, entries) = await _ui.InvokeAsync(() => {
@@ -78,7 +78,7 @@ public sealed partial class HostCore {
 					$"Session '{slot.Id}' runs {target.Agent.Provider.Name} in a terminal, which can't take messages from other sessions.");
 			}
 			if (_drainInputFrozen) throw new SessionPeerException("Agent input is paused while Weavie restarts.");
-			string title = SessionName.Title(sender.Label);
+			string title = sender.Title;
 			var from = sourceSide is null ? new AgentTurnOrigin.Session(sender.Id, title)
 				: new(SideId(sender.Id, sourceSide), SideTitle(title, RequireSide(RequireLoaded(sender), sourceSide)));
 			var submission = AgentTurnSubmission.Prompt(message) with { Origin = from };

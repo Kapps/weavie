@@ -1178,7 +1178,7 @@ public static partial class CoreCommands {
 		RegisterDesktopUpdate(RestartDesktopUpdate, "Restart Desktop to Update",
 			"Restart the Weavie desktop app on the user's own device into its downloaded update. The user confirms on screen "
 			+ "when that would end work on the device; remote sessions keep running.", null, ["update weavie", "update desktop"]);
-		RegisterDesktopUpdate(InstallDesktopUpdateOnQuit, "Install Desktop Update on Next Quit",
+		RegisterDesktopUpdate(InstallDesktopUpdateOnQuit, "Install Desktop Update on Quit",
 			"Install the Weavie desktop app's downloaded update once, when the user next quits; omit 'on' to toggle.",
 			"{\"on\":{\"type\":\"boolean\",\"description\":\"Whether the next quit installs it\"}}", ["update on quit", "update later"]);
 

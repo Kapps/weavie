@@ -157,9 +157,12 @@ public sealed partial class DesktopUpdater : IDesktopUpdates {
 		bool reconsider;
 		lock (_gate) {
 			int before = Ceiling;
-			if (server.Build is null) {
-				_servers.Remove(server.Server);
-			} else {
+			bool changed = server.Build is null ? _servers.Remove(server.Server) : _servers.GetValueOrDefault(server.Server) != server;
+			if (!changed) {
+				return;
+			}
+
+			if (server.Build is not null) {
 				_servers[server.Server] = server;
 			}
 

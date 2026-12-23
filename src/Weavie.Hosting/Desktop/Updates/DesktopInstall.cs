@@ -49,9 +49,9 @@ internal sealed class DesktopInstall : IDisposable {
 
 			Blocked = OperatingSystem.IsMacOS() || File.Exists(Path.Combine(_root, ShippedList))
 				? null
-				: $"This copy has no {ShippedList}, so Weavie can't tell its own files apart.";
+				: "This copy of Weavie can't update itself. Download a new one.";
 		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-			Blocked = $"Weavie can't change the files in {_root}. Move it to a folder you can write to.";
+			Blocked = $"Weavie can't update itself in {_root}. Move it to a folder you can write to.";
 		}
 	}
 

@@ -13,6 +13,7 @@ import {
   desktopUpdateAttention,
   desktopUpdateOpen,
   desktopUpdateTitle,
+  desktopUpdateWaitsFor,
   setDesktopUpdateOpen,
 } from "./desktop-update-store";
 import { registerFloatingPanel } from "./floating-panels";
@@ -26,7 +27,9 @@ export function DesktopUpdateControl(): JSX.Element {
   createEffect(() => {
     if (!desktopUpdateOpen()) return;
     const rect = button.getBoundingClientRect();
-    setAnchor({ right: Math.max(8, window.innerWidth - rect.right), top: rect.bottom + 6 });
+    // A narrow window hides the title bar, and the card opened by command takes its corner.
+    const right = rect.width === 0 ? 0 : window.innerWidth - rect.right;
+    setAnchor({ right: Math.max(8, right), top: rect.bottom + 6 });
     const opener = document.activeElement;
     onCleanup(registerFloatingPanel("desktop-update", close, "popover").dispose);
     dismissOnOutsideInteraction(".desktop-update-card, .desktop-update", close);
@@ -91,7 +94,7 @@ export function DesktopUpdateControl(): JSX.Element {
 function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
   const state = () => props.state;
   const target = () => state().ready ?? state().available ?? state().held;
-  const waitingFor = () => (target() === state().held ? state().servers.join(" or ") : "");
+  const waitsFor = () => desktopUpdateWaitsFor(state()).join(" or ");
   const failed = () => state().failure !== null;
   const command = (id: string, label: string, primary: boolean, args?: unknown): JSX.Element => (
     <PromptButton
@@ -99,7 +102,7 @@ function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
       shortcut={liveKeyLabel(id)}
       title={label}
       primary={primary}
-      disabled={state().work === "checking" && id !== CommandIds.restartDesktopUpdate}
+      disabled={state().work === "checking" && state().ready === null}
       onClick={() => void runCommandWithFeedback(id, args)}
     />
   );
@@ -129,8 +132,8 @@ function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
           )}
         </Show>
       </output>
-      <Show when={waitingFor()}>
-        <div>{waitingFor()} has to update first</div>
+      <Show when={waitsFor()}>
+        <div>{waitsFor()} has to update first</div>
       </Show>
       <Show when={state().failure ?? state().blocked}>
         {(reason) => (
@@ -139,7 +142,11 @@ function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
           </div>
         )}
       </Show>
-      <Show when={state().work === "idle" || state().work === "checking"}>
+      <Show
+        when={
+          state().work !== "preparing" && (state().ready !== null || state().work !== "downloading")
+        }
+      >
         <Show when={state().ready !== null && state().mode !== "off"}>
           <label class="confirm-check">
             <span class="ui-icon">
@@ -164,7 +171,6 @@ function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
             <Match when={state().ready !== null}>
               <Switch>
                 <Match when={state().onQuit}>{installOnQuit("Cancel Install", false)}</Match>
-                <Match when={failed()}>{downloadPage(false)}</Match>
                 <Match when={state().mode !== "always"}>
                   {installOnQuit("Install on Quit", true)}
                 </Match>

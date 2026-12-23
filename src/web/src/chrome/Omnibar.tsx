@@ -643,7 +643,7 @@ export function Omnibar(props: {
       onFocusOut={onFocusOut}
     >
       <div class="tb-omnibar-box" classList={{ open: open() }}>
-        <span class="tb-omnibar-icon" aria-hidden="true">
+        <span class="ui-icon" aria-hidden="true">
           <Search />
         </span>
         <input

@@ -56,6 +56,7 @@ it.each<[Partial<DesktopUpdate>, string, "update" | "failed" | undefined]>([
   [{ failure: "offline" }, "Check failed", undefined],
   [{ available: next, ready: next }, "Update ready", "update"],
   [{ available: next, ready: next, failure: "offline" }, "Update ready", "update"],
+  [{ available: next, ready: next, work: "downloading" }, "Update ready", "update"],
   [{ ready: next, onQuit: true }, "Installs on quit", "update"],
   [{ ready: next, mode: "always" }, "Installs on quit", "update"],
   [{ ready: next, work: "preparing" }, "Preparing restart", "update"],
@@ -64,6 +65,15 @@ it.each<[Partial<DesktopUpdate>, string, "update" | "failed" | undefined]>([
   const state = { ...idle, ...change };
   expect(store.desktopUpdateTitle(state)).toBe(title);
   expect(store.desktopUpdateAttention(state)).toBe(attention);
+});
+
+it("names the servers only for a build that waits for them", () => {
+  const waitsFor = (change: Partial<DesktopUpdate>) =>
+    store.desktopUpdateWaitsFor({ ...idle, servers: ["devbox"], ...change });
+  expect(waitsFor({ held: next })).toEqual(["devbox"]);
+  expect(waitsFor({})).toEqual([]);
+  expect(waitsFor({ held: next, available: next })).toEqual([]);
+  expect(waitsFor({ held: next, ready: next })).toEqual([]);
 });
 
 it("reports a server's build while it has loaded sessions, keeping it over a dropped connection", () => {
@@ -111,11 +121,11 @@ it("asks again when the update or the work it would end changed since the user c
 
   store.setDesktopUpdateOpen(true);
   const restarted = commands.get("weavie.desktop.restartToUpdate")?.();
-  await vi.waitFor(() => expect(updateRestartRequest()?.title).toBe("Restart into 0.1.2.107?"));
+  await vi.waitFor(() => expect(updateRestartRequest()?.title).toBe("Update to 0.1.2.107?"));
   expect(store.desktopUpdateOpen()).toBe(false);
   expect(updateRestartRequest()?.ending()).toEqual(["weavie · main: terminal open"]);
   updateRestartRequest()?.settle(true);
-  await vi.waitFor(() => expect(updateRestartRequest()?.title).toBe("Restart into 0.1.3.108?"));
+  await vi.waitFor(() => expect(updateRestartRequest()?.title).toBe("Update to 0.1.3.108?"));
   updateRestartRequest()?.settle(true);
 
   expect(await restarted).toBe(true);

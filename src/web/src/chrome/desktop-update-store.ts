@@ -54,18 +54,22 @@ export const buildName = (build: UpdateBuild): string => `${build.version}.${bui
 
 /** What this device's updater is doing, as the icon's tooltip and the card's title. */
 export function desktopUpdateTitle(state: DesktopUpdate): string {
-  if (state.work === "checking") return "Checking for updates";
-  if (state.work === "downloading") return "Downloading update";
   if (state.work === "preparing") return "Preparing restart";
   if (state.ready !== null) {
     return state.onQuit || state.mode === "always" ? "Installs on quit" : "Update ready";
   }
+  if (state.work === "checking") return "Checking for updates";
+  if (state.work === "downloading") return "Downloading update";
   if (state.failure !== null) return state.available === null ? "Check failed" : "Update failed";
   if (state.available !== null) return "Update available";
   if (state.held !== null) return "Update waiting";
   if (state.checked) return "Up to date";
   return state.mode === "off" ? "Automatic updates off" : "Not checked yet";
 }
+
+/** The servers, one of which has to update before this device can; empty when nothing waits for them. */
+export const desktopUpdateWaitsFor = (state: DesktopUpdate): string[] =>
+  state.held !== null && state.ready === null && state.available === null ? state.servers : [];
 
 /** Whether the icon stands out: for a new build the user can act on, or one that couldn't be fetched. */
 export function desktopUpdateAttention(state: DesktopUpdate): "update" | "failed" | undefined {
@@ -123,7 +127,7 @@ async function restart(): Promise<boolean> {
     );
     if (
       !(await askRestart({
-        title: `Restart into ${buildName(review.target)}?`,
+        title: `Update to ${buildName(review.target)}?`,
         ending: () => ending,
       }))
     )

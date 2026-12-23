@@ -32,11 +32,6 @@
   border-color: var(--accent);
 }
 
-.tb-omnibar-icon {
-  display: flex;
-  align-items: center;
-}
-
 .tb-omnibar-input {
   --control-h: 100%;
   width: auto;

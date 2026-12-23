@@ -79,6 +79,8 @@
      empty alternative text keeps it out of the accessible name, which a button takes from its `title`. */
   .ui-icon::before,
   .ui-icon-button::before,
+  .ui-badge::before,
+  .ui-kbd::before,
   .ui-stepper button::before {
     content: "\200b" / "";
   }
@@ -99,7 +101,7 @@
   /* The icon's centre sits half a capital above the baseline, on whole pixels: the middle of the text beside it.
      It stands on that baseline by its bottom edge, and the margin keeps a tall icon from pushing the baseline down. */
   .ui-icon > *,
-  .ui-icon-button > :not(.ui-icon),
+  .ui-icon-button > :not(.ui-icon, .ui-badge),
   .ui-stepper button > svg {
     contain: layout;
     margin-top: -1lh;
@@ -280,18 +282,42 @@
     backdrop-filter: blur(5px);
   }
 
+  /* Small text in a box beside other text: a state, a count, a key hint. The box is one line tall on that text's
+     baseline, held by a zero-width character in the body font, and its own text is centred inside. */
+  .ui-badge,
+  .ui-kbd {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    height: var(--font-chrome-line);
+    padding: 0 6px;
+    font: var(--font-chrome-badge);
+    white-space: nowrap;
+  }
+
+  .ui-badge::before,
+  .ui-kbd::before {
+    font: var(--font-chrome-body);
+  }
+
   .ui-kbd {
     padding: 0 4px;
     border: 1px solid var(--border);
     border-radius: min(3px, var(--control-radius));
     color: var(--dim);
-    font: var(--font-chrome-badge);
-    white-space: nowrap;
   }
 
+  /* Text with no box sits on the row's baseline as any other text does. */
   .ui-kbd-plain {
+    display: inline;
     padding: 0;
     border: 0;
+  }
+
+  .ui-kbd-plain::before {
+    content: none;
   }
 
   /* A filled keycap for the hint inside a button, tinted from the button's own text colour. */

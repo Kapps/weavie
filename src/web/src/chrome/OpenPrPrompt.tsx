@@ -119,7 +119,7 @@ export function OpenPrPrompt(props: {
                   <>
                     <span class="pr-suggestion-title">{pr().title}</span>
                     <Show when={pr().draft}>
-                      <span class="pr-suggestion-draft">draft</span>
+                      <span class="ui-badge pr-suggestion-draft">draft</span>
                     </Show>
                     <span class="pr-suggestion-meta">@{pr().author}</span>
                   </>
@@ -145,7 +145,7 @@ export function OpenPrPrompt(props: {
                   <span class="pr-suggestion-number">#{pr.number}</span>
                   <span class="pr-suggestion-title">{pr.title}</span>
                   <Show when={pr.draft}>
-                    <span class="pr-suggestion-draft">draft</span>
+                    <span class="ui-badge pr-suggestion-draft">draft</span>
                   </Show>
                   <span class="pr-suggestion-meta">
                     @{pr.author}

@@ -99,20 +99,22 @@ export function PrThreadCard(props: {
             <span class="ui-icon ui-icon-sm">
               <ChevronRight />
             </span>
-            <span class="weavie-pr-avatars">
+            <span class="ui-icon weavie-pr-avatars">
               <For each={participants()}>{(user) => <Avatar user={user} />}</For>
             </span>
             <span class="weavie-pr-summary-text">
               <b>{thread().comments[0]?.author}</b> {thread().comments[0]?.body.split("\n")[0]}
             </span>
             <Show when={note()}>
-              {(labels) => <span class="weavie-pr-badge">{labels()[0]}</span>}
+              {(labels) => <span class="ui-badge weavie-pr-badge">{labels()[0]}</span>}
             </Show>
             <Show when={thread().resolved}>
-              <span class="weavie-pr-badge weavie-pr-badge-resolved">Resolved</span>
+              <span class="ui-badge weavie-pr-badge weavie-pr-badge-resolved">Resolved</span>
             </Show>
             <Show when={pending() > 0}>
-              <span class="weavie-pr-badge weavie-pr-badge-pending">{pending()} pending</span>
+              <span class="ui-badge weavie-pr-badge weavie-pr-badge-pending">
+                {pending()} pending
+              </span>
             </Show>
             <span class="weavie-pr-summary-count">
               <span class="ui-icon ui-icon-sm">
@@ -165,7 +167,7 @@ export function PrThreadCard(props: {
         <Show when={note()}>
           {(labels) => (
             <div class="weavie-pr-context">
-              <span class="weavie-pr-badge" title={labels()[1]}>
+              <span class="ui-badge weavie-pr-badge" title={labels()[1]}>
                 {labels()[0]}
               </span>
               <Show when={props.placement.quote}>

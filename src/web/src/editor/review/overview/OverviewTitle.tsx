@@ -11,7 +11,9 @@ import type { PrDetail } from "./overview-data";
 export function PrStatePill(props: { session: ClientSession; detail: PrDetail }): JSX.Element {
   const state = () => pullRequestStatus(props.session)?.pullRequest?.state ?? "open";
   const label = () => (props.detail.isDraft && state() === "open" ? "draft" : (state() as string));
-  return <span class={`session-overview-pill session-overview-pill-${label()}`}>{label()}</span>;
+  return (
+    <span class={`ui-badge session-overview-pill session-overview-pill-${label()}`}>{label()}</span>
+  );
 }
 
 /** The session's name: its PR (title, state, author, branches, the commit under review) or its branch. */
@@ -35,7 +37,9 @@ export function OverviewTitle(props: {
               {branch()}
             </h1>
             <div class="session-overview-byline">
-              <span class="session-overview-pill session-overview-pill-none">No pull request</span>
+              <span class="ui-badge session-overview-pill session-overview-pill-none">
+                No pull request
+              </span>
             </div>
           </div>
         }
@@ -55,7 +59,9 @@ export function OverviewTitle(props: {
             </h1>
             <div class="session-overview-byline">
               <PrStatePill session={props.session} detail={detail()} />
-              <Avatar user={detail().author} />
+              <span class="ui-icon">
+                <Avatar user={detail().author} />
+              </span>
               <span class="session-overview-author">{detail().author.login}</span>
               <span>
                 wants to merge <code class="session-overview-ref">{detail().headRef}</code> into{" "}

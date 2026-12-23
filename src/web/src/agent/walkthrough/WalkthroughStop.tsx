@@ -25,7 +25,9 @@ function EffectTag(props: { effect: Stop["effect"] }): JSX.Element {
   return (
     <Show when={props.effect}>
       {(effect) => (
-        <span class={`walkthrough-tag ui-row-end is-${effect()}`}>{EFFECTS[effect()]}</span>
+        <span class={`ui-badge walkthrough-tag ui-row-end is-${effect()}`}>
+          {EFFECTS[effect()]}
+        </span>
       )}
     </Show>
   );

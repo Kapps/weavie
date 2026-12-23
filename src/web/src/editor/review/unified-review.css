@@ -180,15 +180,15 @@
   background: var(--bg);
 }
 
-/* A control row centred above the 1px border: 3 + (line + 8) + 4 + 1, which sectionHeaderHeight
-   (UnifiedReview.tsx) counts with the section's 2px border-block. */
+/* A control row centred above the 1px border: 4 + (line + 8) + 4 + 1, as the review's own header, which
+   sectionHeaderHeight (UnifiedReview.tsx) counts with the section's 2px border-block. */
 .unified-review-file-header {
   font: var(--font-chrome-body);
   position: relative;
   top: 0;
   z-index: 2;
-  height: calc(var(--font-chrome-line) + 16px);
-  padding: 3px 8px 4px;
+  height: calc(var(--control-height) + 9px);
+  padding: 4px 8px;
   padding-inline-end: calc(var(--review-scrollbar-size) + 8px);
   border-bottom: 1px solid var(--border);
   background: var(--bar);
@@ -553,17 +553,7 @@
   flex: none;
 }
 
-/* The state pill is a box one line tall, like `.ui-icon`: its baseline comes from the row's font, so it sits on the
-   text's line, and its own smaller text is centred inside rather than setting the baseline (which sat it low). */
-.unified-review-identity > .session-overview-pill {
-  display: inline-flex;
-  align-items: center;
-  height: var(--font-chrome-line);
-  padding-block: 0;
-}
-
-/* A zero-width character in the row's font gives a box beside the title the line's baseline. */
-.unified-review-identity > .session-overview-pill::before,
+/* A zero-width character in the row's font gives the switch beside the title the line's baseline. */
 .review-order-switch::before {
   content: "\200b";
   font: var(--font-chrome-body);

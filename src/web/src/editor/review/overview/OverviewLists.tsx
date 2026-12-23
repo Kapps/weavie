@@ -65,7 +65,9 @@ export function OverviewReviewers(props: { detail: PrDetail }): JSX.Element {
       >
         {(reviewer) => (
           <li class="session-overview-row ui-row ui-row-compact">
-            <Avatar user={reviewer.user} />
+            <span class="ui-icon">
+              <Avatar user={reviewer.user} />
+            </span>
             <span class="session-overview-row-text">{reviewer.user.login}</span>
             <span class={`session-overview-row-end session-overview-verdict-${reviewer.state}`}>
               {REVIEWER_LABEL[reviewer.state]}
@@ -91,7 +93,9 @@ export function OverviewCommits(props: {
             classList={{ "session-overview-outside": props.reviewing && !commit.inReview }}
             title={`${commit.summary}\n${commit.author}${!props.reviewing || commit.inReview ? "" : "\nNot in this review"}`}
           >
-            <Avatar user={{ login: commit.author, avatarUrl: "" }} />
+            <span class="ui-icon">
+              <Avatar user={{ login: commit.author, avatarUrl: "" }} />
+            </span>
             <span class="session-overview-row-text">{commit.summary}</span>
             <code class="session-overview-sha">{commit.sha.slice(0, 7)}</code>
             <span class="session-overview-when">

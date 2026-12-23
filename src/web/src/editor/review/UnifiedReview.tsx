@@ -45,8 +45,8 @@ import { createReviewSurface, type UnifiedReviewSurface } from "./review-surface
 import { createParkedNavigation, createParkedToolbar, mountReviewToolbar } from "./review-toolbar";
 import { UnifiedReviewHeader } from "./UnifiedReviewHeader";
 
-// The file header (a line + 16px) plus the section's 2px border-block (unified-review.css).
-const sectionHeaderHeight = (): number => interfaceLine() + 18;
+// The file header (a line + 17px) plus the section's 2px border-block (unified-review.css).
+const sectionHeaderHeight = (): number => interfaceLine() + 19;
 const FILE_GAP = 20;
 
 export function UnifiedReview(props: {

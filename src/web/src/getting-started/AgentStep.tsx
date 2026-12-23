@@ -23,7 +23,7 @@ const ACP_SURFACE = "Uses Weavie's own interface instead of a terminal";
 
 function AcpTag(): JSX.Element {
   return (
-    <span class="gs-tag" title={ACP_TOOLTIP}>
+    <span class="ui-badge gs-tag" title={ACP_TOOLTIP}>
       ACP
     </span>
   );

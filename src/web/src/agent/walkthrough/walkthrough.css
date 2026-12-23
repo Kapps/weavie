@@ -77,9 +77,7 @@
 
 .walkthrough-tag {
   margin-right: 8px;
-  padding: 0 6px;
   border: 1px solid currentColor;
-  font: var(--font-chrome-badge);
 }
 
 .walkthrough-tag.is-changed,

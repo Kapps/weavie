@@ -5,7 +5,8 @@
 
    • Sora — Weavie's chrome typeface (tabs, title bar, menus, panels): a wide geometric sans with open,
      sturdy letterforms at 11–12px. Single variable woff2, Latin (100–800). SIL OFL 1.1:
-     public/fonts/Sora-OFL.txt.
+     public/fonts/Sora-OFL.txt. Its ascent and descent are set to 995 and 265 (970 and 290 upstream), a
+     capital's height apart, so the capitals sit in the middle of the line: see docs/concepts/design-system.md.
    • JetBrains Mono — the terminal's default monospace. Single variable woff2 (100–900). SIL OFL 1.1:
      public/fonts/JetBrainsMono-OFL.txt.
    • Go Mono (Bigelow & Holmes, for the Go project) — the editor's default monospace. Not a variable

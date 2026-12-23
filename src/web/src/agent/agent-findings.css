@@ -139,12 +139,8 @@
 }
 
 .agent-call-flag {
-  flex: none;
-  padding: 0 6px;
   background: color-mix(in srgb, var(--warn) 22%, transparent);
   color: var(--warn);
-  font: var(--font-chrome-badge);
-  white-space: nowrap;
 }
 
 .agent-call-name > .ui-row-note {
@@ -404,13 +400,6 @@
 
 .agent-finding-subpoint + .agent-finding-subpoint {
   margin-top: 8px;
-}
-
-.agent-finding-mark {
-  flex: none;
-  padding: 0 6px;
-  font: var(--font-chrome-badge);
-  white-space: nowrap;
 }
 
 .agent-finding-mark-unverified {

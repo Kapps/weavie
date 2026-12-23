@@ -139,11 +139,14 @@ function buildGhostLines(
 // The "New file" header band: a green chrome-face pill above a wholly-new file's first line, so an all-added
 // file is labelled once instead of washed green on every line.
 function buildNewFileBadge(): HTMLElement {
+  // Monaco sets its zone's own `display`, so the band that centres the tag is a child.
   const node = document.createElement("div");
-  node.className = "weavie-inline-newfile";
+  const band = document.createElement("div");
+  band.className = "weavie-inline-newfile";
   const tag = document.createElement("span");
   tag.className = "weavie-inline-newfile-tag";
   tag.textContent = "New file";
-  node.appendChild(tag);
+  band.append(tag);
+  node.append(band);
   return node;
 }

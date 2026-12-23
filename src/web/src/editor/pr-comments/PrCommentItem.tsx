@@ -113,7 +113,7 @@ export function CommentItem(props: {
             }
           >
             <span
-              class="weavie-pr-badge weavie-pr-badge-pending"
+              class="ui-badge weavie-pr-badge weavie-pr-badge-pending"
               title="Only you can see this until you submit your review."
             >
               Pending

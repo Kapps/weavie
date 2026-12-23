@@ -10,6 +10,25 @@ export async function expectCenteredInPaneHead(control: Locator): Promise<void> 
   expect(Math.abs(above - below)).toBeLessThanOrEqual(1);
 }
 
+/** Every icon, button and badge in `row` whose centre is more than half a pixel from the centre of `row` itself. */
+export function offCentre(row: Locator): Promise<string[]> {
+  return row.evaluate((root) => {
+    const style = getComputedStyle(root);
+    const inside = root.getBoundingClientRect();
+    const top = inside.top + Number.parseFloat(style.borderTopWidth);
+    const bottom = inside.bottom - Number.parseFloat(style.borderBottomWidth);
+    return [...root.querySelectorAll("svg, button, .ui-badge, .ui-kbd, .ui-icon > *")].flatMap(
+      (element) => {
+        const box = element.getBoundingClientRect();
+        const offset = (box.top + box.bottom - top - bottom) / 2;
+        return box.height === 0 || Math.abs(offset) <= 0.5
+          ? []
+          : [`${offset.toFixed(2)}px ${element.localName}.${element.getAttribute("class")}`];
+      },
+    );
+  });
+}
+
 /**
  * Every icon in `row` that pokes out of its button, or whose centre is more than half a pixel from the centre of
  * the capitals in the text beside it, as `"<offset>px <icon path> beside <text>"`.

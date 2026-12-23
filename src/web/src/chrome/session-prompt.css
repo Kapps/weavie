@@ -51,9 +51,6 @@
 }
 
 .session-prompt-suggestion .pr-suggestion-draft {
-  flex: none;
-  padding: 0 4px;
-  font: var(--font-chrome-badge);
   background: color-mix(in srgb, var(--fg) 14%, transparent);
   opacity: 0.85;
 }

@@ -81,7 +81,7 @@ export function FinishReview(props: { session: ClientSession }): JSX.Element {
                 <ClipboardCheck />
               </span>
               <Show when={count() > 0}>
-                <span class="finish-review-count">{count()}</span>
+                <span class="ui-badge finish-review-count">{count()}</span>
               </Show>
             </button>
             <Show when={open()}>
@@ -192,16 +192,18 @@ function ReviewPanel(props: {
                 class={`finish-review-verdict finish-review-${option.verdict}`}
                 classList={{ "finish-review-selected": verdict() === option.verdict }}
               >
-                <input
-                  type="radio"
-                  name={`verdict-${number}`}
-                  checked={verdict() === option.verdict}
-                  onChange={() => {
-                    verdicts.set(key, option.verdict);
-                    setVerdict(option.verdict);
-                  }}
-                />
-                <span>
+                <span class="ui-icon">
+                  <input
+                    type="radio"
+                    name={`verdict-${number}`}
+                    checked={verdict() === option.verdict}
+                    onChange={() => {
+                      verdicts.set(key, option.verdict);
+                      setVerdict(option.verdict);
+                    }}
+                  />
+                </span>
+                <span class="finish-review-choice">
                   <b>{option.label}</b>
                   <span class="finish-review-detail">{option.detail}</span>
                 </span>

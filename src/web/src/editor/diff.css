@@ -33,6 +33,7 @@
 .weavie-inline-newfile {
   display: flex;
   align-items: center;
+  height: var(--control-height);
   padding-left: 12px;
   font: var(--font-chrome-body);
 }

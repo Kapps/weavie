@@ -14,7 +14,7 @@
 }
 
 .control-menu-head {
-  padding: 3px 8px 4px;
+  padding: 4px 8px;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
   margin-bottom: 3px;
 }

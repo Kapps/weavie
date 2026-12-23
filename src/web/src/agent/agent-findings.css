@@ -27,6 +27,8 @@
   align-items: center;
   --row-line: var(--font-chrome-line);
   --row-pad-x: 12px;
+  /* The type of the finding's name, so the icons beside it centre on it. */
+  font: var(--font-chrome-mono);
 }
 
 .agent-finding > .agent-card-head > .agent-card-toggle {
@@ -37,6 +39,7 @@
 
 .agent-finding-title {
   padding: 0 var(--row-pad-x) 8px;
+  font: var(--font-prose);
   overflow-wrap: anywhere;
 }
 

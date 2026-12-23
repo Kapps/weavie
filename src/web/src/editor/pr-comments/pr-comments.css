@@ -73,7 +73,8 @@
   gap: 8px;
   min-width: 0;
   height: var(--control-height);
-  padding: 10px 84px 0 14px;
+  margin-top: 10px;
+  padding: 0 84px 0 14px;
 }
 
 .weavie-pr-badge {

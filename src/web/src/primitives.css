@@ -80,7 +80,9 @@
   .ui-icon::before,
   .ui-icon-button::before,
   .ui-badge::before,
+  .ui-badge::after,
   .ui-kbd::before,
+  .ui-kbd::after,
   .ui-stepper button::before {
     content: "\200b" / "";
   }
@@ -283,7 +285,8 @@
   }
 
   /* Small text in a box beside other text: a state, a count, a key hint. The box is one line tall on that text's
-     baseline, held by a zero-width character in the body font, and its own text is centred inside. */
+     baseline, held by a zero-width character in the body font at each end (a row can align first or last baselines),
+     and its own text is centred inside. */
   .ui-badge,
   .ui-kbd {
     display: inline-flex;
@@ -298,7 +301,9 @@
   }
 
   .ui-badge::before,
-  .ui-kbd::before {
+  .ui-badge::after,
+  .ui-kbd::before,
+  .ui-kbd::after {
     font: var(--font-chrome-body);
   }
 
@@ -316,7 +321,8 @@
     border: 0;
   }
 
-  .ui-kbd-plain::before {
+  .ui-kbd-plain::before,
+  .ui-kbd-plain::after {
     content: none;
   }
 

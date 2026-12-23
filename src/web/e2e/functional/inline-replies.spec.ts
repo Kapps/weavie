@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { createAcpSession, setFakeAcpMode, submitAcpDraft } from "../harness/acp-session";
 import { clickIntoEditor, openFile, pressDocumentStart, runCommand } from "../harness/actions";
+import { iconsOffText } from "../harness/alignment";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { expectFullCodeWidth, expectOversizedReplyHandle } from "../harness/inline-reply-layout";
@@ -441,6 +442,7 @@ test.describe("with permissions asked", () => {
 
     const card = page.locator("[data-inline-reply]");
     await expect(card.locator(".agent-working")).toContainText("Waiting on your approval");
+    expect(await iconsOffText(card.locator(".agent-card-head"))).toEqual([]);
     // A collapsed card still shows what it is waiting on.
     await card.locator(".agent-card-toggle").click();
     await card.getByRole("button", { name: "Allow", exact: true }).click();

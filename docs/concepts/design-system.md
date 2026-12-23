@@ -89,8 +89,10 @@ row hover and selection colours stay in feature CSS. Add the primitive class bes
   (500) for the name and `.ui-row-note` (12px, dim, regular)
   for the line under it and for a value at the name's end.
 - **`.ui-icon`** — inline box one line tall (`1lh`) that carries the text baseline and centres its icon on the
-  capitals; `-sm` takes `--icon-size-sm`. Every lucide icon and the Weavie mark are `--icon-size` square, so a
-  container that needs another size sets the variable (`--icon-size: var(--icon-size-sm)`), never the icon.
+  capitals; `-sm` takes `--icon-size-sm`. An avatar is as tall as the line, so it fills the box instead. An icon
+  is centred for its own type, so a row sets its text's font role on itself, not only on the text. Every lucide
+  icon and the Weavie mark are `--icon-size` square, so a container that needs another size sets the variable
+  (`--icon-size: var(--icon-size-sm)`), never the icon.
 - **`.ui-button`** — 26px text button. Variants: `-lg` (32px), `-xl` (40px, lead role; landing surfaces),
   `-primary`, `-danger`. **`.ui-button-group`** joins related buttons into
   one frame. **`.ui-icon-button`** — 22px square, no border, its icon

@@ -389,7 +389,6 @@ fieldset.gs-choices {
 
 .gs-keycaps kbd {
   min-width: 16px;
-  text-align: center;
   color: var(--fg);
   background: var(--gs-surface);
   border-color: var(--gs-line);

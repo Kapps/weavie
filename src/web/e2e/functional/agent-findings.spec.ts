@@ -5,6 +5,7 @@ import type { Locator } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { expectRevealed, runCommand } from "../harness/actions";
 import { heardWords } from "../harness/agent-pane";
+import { iconsOffText } from "../harness/alignment";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 import { frames } from "../harness/render-budget";
@@ -460,6 +461,7 @@ test("citations open Quick peek beside the reply and only View in conversation r
   const card = surface.locator(".agent-finding");
   await submitAcpDraft(surface, pin("The review opens with no merge check.", "One caller."));
   await expect(card.locator(".agent-finding-title")).toBeVisible();
+  expect(await iconsOffText(card.locator(".agent-card-head"))).toEqual([]);
 
   await submitAcpDraft(
     surface,

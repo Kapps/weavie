@@ -257,6 +257,7 @@
 .agent-card-head {
   display: flex;
   align-items: baseline;
+  font: var(--font-chrome-body);
 }
 
 /* The head is the toggle: a row that takes the space its edge leaves, and at least a share of the head. */
@@ -407,6 +408,7 @@ div.agent-card-toggle {
   display: flex;
   gap: 6px;
   padding: 6px 10px 10px;
+  font: var(--font-chrome-body);
 }
 
 /* Play is the row's last cell, on the card's edge: as tall as Reply, its icon centred under the head's icons. */
@@ -1009,7 +1011,12 @@ a:has(> .agent-path-dir) {
   gap: 4px;
   max-width: 260px;
   padding: 0 22px 0 6px;
-  align-items: baseline;
+  align-items: center;
+}
+
+.agent-attachment-selection > .agent-attachment-remove {
+  inset-block: 0;
+  margin-block: auto;
 }
 
 .agent-attachment-selection span {
@@ -1031,8 +1038,8 @@ a:has(> .agent-path-dir) {
   inset: 1px 1px auto auto;
   display: grid;
   place-items: center;
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
   padding: 0;
   border: 1px solid var(--border);
   cursor: pointer;
@@ -1070,7 +1077,7 @@ a:has(> .agent-path-dir) {
 .agent-working {
   grid-column: 1 / -1;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 7px;
   padding: 1px 0 2px;
   color: var(--busy);
@@ -1205,7 +1212,7 @@ a:has(> .agent-path-dir) {
   display: flex;
   align-items: baseline;
   gap: 4px;
-  padding: 3px 8px 4px;
+  padding: 4px 8px;
   background: var(--bar);
   font: var(--font-chrome-body);
 }
@@ -1542,8 +1549,8 @@ a:has(> .agent-path-dir) {
 .agent-code-copy {
   position: absolute;
   z-index: 1;
-  top: 5px;
-  right: 5px;
+  top: 8px;
+  right: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

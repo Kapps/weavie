@@ -217,6 +217,7 @@
 }
 
 .walkthrough-strip .ui-stepper {
+  font: var(--font-chrome-body);
   margin-right: 8px;
 }
 

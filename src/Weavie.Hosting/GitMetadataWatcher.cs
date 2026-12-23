@@ -79,8 +79,12 @@ internal sealed class GitMetadataWatcher {
 		string refs = Path.Combine(commonDirectory, "refs");
 		if (Directory.Exists(refs)) {
 			string remotes = Path.Combine(refs, "remotes");
-			watchers.Add(Create(refs, "*", includeSubdirectories: true, path => {
-				if (Volatile.Read(ref _currentRef) is { } current && PathIdentity.Equals(path, current)) {
+			watchers.Add(Create(refs, "*", includeSubdirectories: true, change => {
+				// A ref written as its folder is made is never reported itself, so the new folder stands for it.
+				string path = change.FullPath;
+				if (Volatile.Read(ref _currentRef) is { } current
+					&& (PathIdentity.Equals(path, current)
+						|| (change.ChangeType == WatcherChangeTypes.Created && PathBoundary.Contains(path, current)))) {
 					invalidate(true);
 				} else if (PathBoundary.Contains(remotes, path) && !path.EndsWith(".lock", StringComparison.Ordinal)) {
 					remotesMoved();
@@ -95,15 +99,15 @@ internal sealed class GitMetadataWatcher {
 		string directory,
 		string filter,
 		bool includeSubdirectories,
-		Action<string> invalidate) {
+		Action<FileSystemEventArgs> invalidate) {
 		var watcher = new FileSystemWatcher(directory, filter) {
 			IncludeSubdirectories = includeSubdirectories,
-			NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
+			NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
 		};
-		watcher.Changed += (_, e) => invalidate(e.FullPath);
-		watcher.Created += (_, e) => invalidate(e.FullPath);
-		watcher.Deleted += (_, e) => invalidate(e.FullPath);
-		watcher.Renamed += (_, e) => invalidate(e.FullPath);
+		watcher.Changed += (_, e) => invalidate(e);
+		watcher.Created += (_, e) => invalidate(e);
+		watcher.Deleted += (_, e) => invalidate(e);
+		watcher.Renamed += (_, e) => invalidate(e);
 		watcher.Error += (_, e) => _failures.Writer.TryWrite(e.GetException());
 		watcher.EnableRaisingEvents = true;
 		return watcher;

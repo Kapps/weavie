@@ -47,6 +47,34 @@ public sealed class GitMetadataWatcherTests {
 		Assert.Equal(afterSwitch, Volatile.Read(ref headMoves));
 	}
 
+	[Theory]
+	[InlineData("refs/heads/topic/current", true)]
+	[InlineData("refs/remotes/origin/main", false)]
+	public async Task ARefWrittenIntoANewFolderIsSeen(string name, bool movesHead) {
+		using var root = new TempDirectory("weavie-git-watch");
+		TempGitRepo.Init(root.Path);
+		TempGitRepo.Run(root.Path, "symbolic-ref", "HEAD", "refs/heads/topic/current");
+
+		await using var background = new SessionTaskScope(_ => { });
+		int moves = 0;
+		void Moved(bool moved) {
+			if (moved) Interlocked.Increment(ref moves);
+		}
+
+		_ = new GitMetadataWatcher(
+			background, root.Path, moved => Moved(moved && movesHead), () => Moved(!movesHead), () => { }, error => throw error);
+
+		// Packing refs removes their emptied folders, so the next write makes a folder and its ref together.
+		string file = Path.Combine(root.Path, ".git", name);
+		for (int round = 0; round < 20; round++) {
+			int before = Volatile.Read(ref moves);
+			Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+			File.WriteAllText(file, "");
+			await Wait.UntilAsync(() => Volatile.Read(ref moves) > before);
+			Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
+		}
+	}
+
 	private static void Commit(string repository, string message) =>
 		TempGitRepo.Run(repository, "commit", "--quiet", "-m", message);
 }

@@ -58,7 +58,9 @@ test("a pull that would overwrite an uncommitted edit names the file and keeps i
   await expect(bar(page)).toHaveText("1 new commit");
   await pull(page).click();
   await expect(
-    page.locator(".toast", { hasText: `files with uncommitted edits: ${changed}` }),
+    page.locator(".toast", {
+      hasText: `Couldn't pull PR #101: it changes files with uncommitted edits: ${changed}`,
+    }),
   ).toBeVisible();
   expect(await readFile(file, "utf8")).toBe("my edit\n");
   expect(git(tree, "rev-parse", "HEAD")).toBe(behind);
@@ -98,7 +100,7 @@ test("a check that fails says why until it works again, and closes until a new f
 
   renameSync(origin, gone);
   await runCommand(page, "Fetch Review Base");
-  await expect(failed).toContainText("does not appear to be a git repository");
+  await expect(failed).toHaveText(/does not appear to be a git repository$/);
   expect(await iconsOffText(bar(page))).toEqual([]);
   await expect.poll(top).toBe(reading);
 

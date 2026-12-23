@@ -30,7 +30,7 @@ function Notice(props: {
       </button>
       <span class="review-notice-text">{props.text}</span>
       <span class="review-notice-detail" title={props.detail}>
-        {props.detail}
+        {props.detail.split("\n", 1)[0]}
       </span>
       <button
         type="button"

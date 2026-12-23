@@ -5,6 +5,7 @@ import type {
   WorkflowStartOption,
   WorkflowSuggestion,
 } from "../bridge";
+import { errorMessage } from "../error-message";
 
 export const WORKFLOW_SAMPLE_MS = 2000;
 
@@ -55,10 +56,6 @@ const sameOrigin = (left: WorkflowTarget | null, right: WorkflowTarget | null): 
     left.backendId === right.backendId &&
     left.origin.sourceId === right.origin.sourceId &&
     left.origin.repo === right.origin.repo);
-
-/** The text of a failed request. */
-export const errorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 /**
  * Owns the workflow a new session starts with: the configured default, until one suggestion for the composed

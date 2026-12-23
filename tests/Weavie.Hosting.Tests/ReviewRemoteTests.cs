@@ -211,6 +211,8 @@ public sealed class ReviewRemoteTests {
 				: null,
 			opened.GetProperty("message").GetString());
 		Assert.True(opened.GetProperty("ok").GetBoolean(), opened.ToString());
+		var session = host.Session(opened.GetProperty("data").GetProperty("id").GetString()!);
+		await Wait.UntilAsync(() => session.PullRequestStatus.Latest is { Branch: PullBranch, PullRequest: null, Error: null });
 	}
 
 	[Fact]

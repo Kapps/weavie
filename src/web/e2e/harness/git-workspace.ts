@@ -259,7 +259,7 @@ export async function createPrWorkspace(parent: string): Promise<{
         baseSha,
         url: "https://github.com/acme/demo/pull/102",
         draft: false,
-        fork: true,
+        fork: false,
         headSha: headSha2,
         overview: { body: "", createdAt: "", reviewers: [], conversation: [], checks: [] },
       },

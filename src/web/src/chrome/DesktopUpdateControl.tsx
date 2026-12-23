@@ -152,6 +152,7 @@ function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
             <button
               type="button"
               class="ui-button"
+              disabled={state().work === "preparing"}
               onClick={() =>
                 void homeFeature("settings")
                   .request("set", { key: "updates.mode", value: "always" })

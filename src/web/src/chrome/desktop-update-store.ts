@@ -93,6 +93,8 @@ function required(): DesktopUpdate {
 async function restart(): Promise<boolean> {
   let build = (required().ready ?? fail("No desktop update is ready to install.")).build;
   let accepted: RestartRisk[] = [];
+  // The confirmation takes over from the card, which would stay clickable above it.
+  setOpen(false);
   for (;;) {
     const review: RestartReview = await homeFeature("desktopUpdate").request("restart", {
       build,

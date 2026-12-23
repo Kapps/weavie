@@ -127,6 +127,7 @@ jobs:
     env:
       PublicVersion: ${{ needs.prepare.outputs.version }}
       BuildNumber: ${{ needs.prepare.outputs.build }}
+      ReleaseChannel: ${{ needs.prepare.outputs.channel }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
@@ -186,6 +187,15 @@ jobs:
             exit 1
           fi
           ditto -c -k --sequesterRsrc --keepParent "$app" "${{ matrix.platform.asset }}"
+
+      # The updater replaces the names listed here and leaves every other file beside them alone.
+      - name: List shipped files
+        if: matrix.platform.name != 'macos'
+        shell: bash
+        run: |
+          cd artifacts/${{ matrix.platform.name }}
+          files=$(ls -A)
+          printf '%s\nweavie-files.txt\n' "$files" > weavie-files.txt
 
       # tar (not zip) so the self-contained executable's +x bit survives download+extract on Linux.
       - name: Package Linux archive
@@ -253,6 +263,8 @@ jobs:
     permissions:
       contents: write
       actions: read
+      id-token: write
+      attestations: write
     steps:
       # Privileged publication executes the workflow revision, never the selected build's scripts.
       - uses: actions/checkout@v4
@@ -268,9 +280,22 @@ jobs:
         with:
           name: release-plan
           path: release-assets
+      - name: Check the macOS ZIP is the notarized one
+        env:
+          MACOS_ASSET: ${{ fromJSON(needs.prepare.outputs.macos).asset }}
+          MACOS_SHA256: ${{ needs.sign-macos.outputs.sha256 }}
+        run: echo "$MACOS_SHA256  release-assets/$MACOS_ASSET" | sha256sum --check --strict
+      # Installed desktops trust an archive only through this statement: its name and digest, signed with the plan.
+      - name: Attest archives against the release plan
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release-assets/weavie-*
+          predicate-type: https://github.com/Kapps/weavie/release-plan/v1
+          predicate-path: release-assets/release-plan.json
+      - run: cp "${{ steps.attest.outputs.bundle-path }}" release-assets/weavie-attestation.json
       - name: Publish complete release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          MACOS_SHA256: ${{ needs.sign-macos.outputs.sha256 }}
         run: python3 .github/scripts/publish_release.py

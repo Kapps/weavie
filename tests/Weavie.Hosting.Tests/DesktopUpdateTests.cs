@@ -1,0 +1,240 @@
+using System.Text;
+using System.Text.Json;
+using Sigstore;
+using Weavie.Hosting.Desktop.Updates;
+using Weavie.Hosting.Messaging;
+using Xunit;
+
+namespace Weavie.Hosting.Tests;
+
+/// <summary>Finding, holding, downloading and installing desktop updates over a real unpacked copy.</summary>
+public sealed class DesktopUpdateTests {
+	private static readonly Action Nothing = static () => { };
+
+	[Theory]
+	[InlineData(new int[0], 110, null)]
+	[InlineData(new[] { 106, 108 }, 108, 110)]
+	[InlineData(new[] { 107 }, 107, 110)]
+	[InlineData(new[] { 109 }, 108, 110)]
+	[InlineData(new[] { 104 }, null, 110)]
+	public async Task StableTakesTheNewestBuildThatNoServerIsBehind(int[] servers, int? ready, int? held) {
+		using var harness = new DesktopUpdateHarness();
+		foreach (int build in new[] { 103, 106, 107, 108, 110 }) {
+			harness.Publish(build);
+		}
+
+		harness.Publish(111, promoted: false);
+		for (int index = 0; index < servers.Length; index++) {
+			harness.Updater.SetServer(new ServerBuild($"server-{index}", servers[index]));
+		}
+
+		var state = await harness.OpenAsync();
+		Assert.Equal(ready, state.Ready?.Build);
+		Assert.Equal(held, state.Held?.Build);
+		Assert.True(state.Checked);
+		Assert.Null(state.Failure);
+	}
+
+	[Fact]
+	public async Task ChecksAgainEveryHour() {
+		using var harness = new DesktopUpdateHarness();
+		harness.Publish(106);
+		Assert.Equal(106, (await harness.OpenAsync()).Ready?.Build);
+		harness.Publish(107);
+		harness.Time.Advance(TimeSpan.FromHours(1));
+		while (harness.Updater.State.Ready?.Build != 107) {
+			await Task.Delay(5);
+		}
+	}
+
+	[Fact]
+	public async Task AServerThatChangesReconsidersTheDownloadedBuildAtOnce() {
+		using var harness = new DesktopUpdateHarness();
+		harness.Publish(106);
+		harness.Publish(108);
+		Assert.Equal(108, (await harness.OpenAsync()).Ready?.Build);
+
+		harness.Updater.SetServer(new ServerBuild("devbox", 106));
+		Assert.NotEqual(108, harness.Updater.State.Ready?.Build);
+		Assert.Equal((106, 108), Builds(await harness.SettleAsync()));
+
+		harness.Updater.SetServer(new ServerBuild("devbox", null));
+		Assert.Equal((108, null), Builds(await harness.SettleAsync()));
+	}
+
+	[Theory]
+	[InlineData("ignoreServerVersions = true", "stable")]
+	[InlineData("channel = \"latest\"", "latest")]
+	public async Task ServersHoldNothingWhenIgnoredOrOnLatest(string setting, string channel) {
+		using var harness = new DesktopUpdateHarness(setting);
+		harness.Publish(108, channel);
+		harness.Updater.SetServer(new ServerBuild("devbox", 105));
+		Assert.Equal((108, null), Builds(await harness.OpenAsync()));
+	}
+
+	[Fact]
+	public async Task OffMakesNoRequestUntilAskedAndDownloadsOnlyWhenTold() {
+		using var harness = new DesktopUpdateHarness("mode = \"off\"");
+		harness.Publish(106);
+		await harness.OpenAsync();
+		harness.Updater.SetServer(new ServerBuild("devbox", 107));
+		harness.Set("updates.ignoreServerVersions", true);
+		await harness.SettleAsync();
+		Assert.Equal(0, harness.Requests);
+
+		await harness.Updater.CheckAsync(download: false);
+		Assert.Equal((106, null), (harness.Updater.State.Available?.Build, harness.Updater.State.Ready));
+
+		await harness.Updater.CheckAsync(download: true);
+		Assert.Equal(106, (await harness.SettleAsync()).Ready?.Build);
+		harness.Updater.InstallOnExit(Nothing);
+		Assert.Equal("build 104", harness.Read("Weavie"));
+	}
+
+	[Fact]
+	public async Task ADownloadThatIsNotTheSignedOneIsRefused() {
+		using var harness = new DesktopUpdateHarness("mode = \"always\"");
+		harness.Publish(106, tampered: true);
+		var state = await harness.OpenAsync();
+		Assert.Null(state.Ready);
+		Assert.Contains("doesn't match the signed release", state.Failure);
+		harness.Updater.InstallOnExit(Nothing);
+		Assert.Equal("build 104", harness.Read("Weavie"));
+	}
+
+	[UnpackedCopyFact]
+	public async Task AlwaysReplacesOnlyShippedFilesAndReportsItOnce() {
+		using var harness = new DesktopUpdateHarness("mode = \"always\"");
+		harness.Publish(106, extra: "added.so");
+		await harness.OpenAsync();
+		harness.Updater.InstallOnExit(() => Assert.Fail("Only an explicit restart starts Weavie again."));
+
+		Assert.Equal(("build 106", "page 106"), (harness.Read("Weavie"), harness.Read("wwwroot/index.html")));
+		Assert.Equal("new in 106", harness.Read("added.so"));
+		Assert.False(File.Exists(Path.Combine(harness.Root, "dropped.so")));
+		Assert.Equal("the user's", harness.Read("mine.txt"));
+		if (!OperatingSystem.IsWindows()) {
+			Assert.True(File.GetUnixFileMode(Path.Combine(harness.Root, "Weavie")).HasFlag(UnixFileMode.UserExecute));
+		}
+
+		Assert.Equal("build 104", harness.Read(".weavie-update/old/Weavie"));
+		var next = harness.NewInstall();
+		Assert.Equal(new UpdateOutcome(true, "Weavie updated to 0.1.106 (106)."), next.Settle());
+		Assert.Null(next.Settle());
+		Assert.False(Directory.Exists(Path.Combine(harness.Root, ".weavie-update", "old")));
+	}
+
+	[UnpackedCopyFact]
+	public async Task AskInstallsOnQuitOnlyWhenToldAndForgetsWhenTheSettingsChange() {
+		using var harness = new DesktopUpdateHarness();
+		harness.Publish(106);
+		await harness.OpenAsync();
+		harness.Updater.InstallOnQuit(true);
+		harness.Set("updates.mode", "off");
+		Assert.False(harness.Updater.State.OnQuit);
+		harness.Set("updates.mode", "ask");
+		await harness.SettleAsync();
+
+		// The choice follows a newer build that is ready by the time Weavie quits.
+		harness.Updater.InstallOnQuit(true);
+		harness.Publish(107);
+		await harness.Updater.CheckAsync(download: true);
+		Assert.True((await harness.SettleAsync()).OnQuit);
+		harness.Updater.InstallOnExit(Nothing);
+		Assert.Equal("build 107", harness.Read("Weavie"));
+		Assert.False(harness.NewInstall().OnQuit);
+	}
+
+	[Fact]
+	public async Task AnotherProcessFromTheSameCopyInstallsWhenItQuitsLast() {
+		using var harness = new DesktopUpdateHarness();
+		harness.Publish(106);
+		await harness.OpenAsync();
+		harness.Updater.InstallOnQuit(true);
+		var other = harness.NewInstall();
+
+		await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Updater.RestartAsync(new RestartRequest(106, []), Nothing));
+		harness.Updater.InstallOnExit(Nothing);
+		Assert.Equal("build 104", harness.Read("Weavie"));
+		Assert.True(other.OnQuit);
+	}
+
+	[UnpackedCopyFact]
+	public async Task RestartWaitsForTheUserToAcceptTheTargetAndEverythingItEnds() {
+		using var harness = new DesktopUpdateHarness();
+		harness.Publish(106);
+		await harness.OpenAsync();
+		List<RestartRisk> work = [new("weavie", "main", "working")];
+		await using var router = new HostMessageRouter(new FakeHostBridge(), new InlineUiDispatcher(), _ => { });
+		using var window = ((IDesktopUpdates)harness.Updater).Attach(router.Host, () => [.. work], Nothing);
+		int quits = 0;
+
+		var review = await harness.Updater.RestartAsync(new RestartRequest(106, []), () => quits++);
+		Assert.Equal((false, 106), (review.Restarting, review.Target.Build));
+		Assert.Equal(work, review.Risks);
+
+		RestartRisk[] accepted = [.. work];
+		work.Add(new RestartRisk("weavie", "main", "terminal"));
+		Assert.False((await harness.Updater.RestartAsync(new RestartRequest(106, accepted), () => quits++)).Restarting);
+		Assert.False((await harness.Updater.RestartAsync(new RestartRequest(105, work), () => quits++)).Restarting);
+		Assert.Equal(0, quits);
+
+		Assert.True((await harness.Updater.RestartAsync(new RestartRequest(106, work), () => quits++)).Restarting);
+		Assert.Equal(1, quits);
+		Assert.Equal("build 104", harness.Read("Weavie"));
+	}
+
+	[UnpackedCopyFact]
+	public async Task AFailedReplacementPutsEveryFileBackAndSaysSo() {
+		using var harness = new DesktopUpdateHarness("mode = \"always\"");
+		// The update's own folder can't move into itself, so the swap fails after the entries before it moved.
+		File.WriteAllText(Path.Combine(harness.Root, "weavie-files.txt"), "Weavie\nwwwroot\n.weavie-update\n");
+		harness.Publish(106);
+		await harness.OpenAsync();
+		harness.Updater.InstallOnExit(Nothing);
+
+		Assert.Equal(("build 104", "page 104"), (harness.Read("Weavie"), harness.Read("wwwroot/index.html")));
+		var outcome = harness.NewInstall().Settle();
+		Assert.False(outcome!.Installed);
+		Assert.StartsWith("Weavie couldn't install 0.1.106 (106): ", outcome.Message);
+	}
+
+	[UnpackedCopyFact]
+	public async Task AFileInTheWayStopsTheInstallBeforeAnythingMoves() {
+		using var harness = new DesktopUpdateHarness("mode = \"always\"");
+		harness.Publish(106, extra: "mine.txt");
+		await harness.OpenAsync();
+		harness.Updater.InstallOnExit(Nothing);
+		Assert.Equal(("build 104", "the user's"), (harness.Read("Weavie"), harness.Read("mine.txt")));
+		Assert.Contains("mine.txt is in the way", harness.NewInstall().Settle()!.Message);
+	}
+
+	[Fact]
+	public async Task OnlyTheReleaseWorkflowsOwnSignatureIsAccepted() {
+		string json = await File.ReadAllTextAsync(DesktopUpdateHarness.Fixture("attestation.json"));
+		var trust = new InMemoryTrustRootProvider(TrustedRoot.Deserialize(await File.ReadAllTextAsync(DesktopUpdateHarness.Fixture("trusted-root.json"))));
+		const string signer = "https://github.com/Kapps/weavie/.github/workflows/probe.yml@refs/heads/tmp/desktop-update-probe";
+		Task<(ReleasePlan Plan, string Sha256)> Read(string bundle, string workflow) => ReleaseAttestation.ReadAsync(
+			bundle, "weavie-win-x64.", (signed, sha256, ct) => ReleaseAttestation.VerifySignatureAsync(signed, sha256, trust, workflow, ct), CancellationToken.None);
+
+		var (plan, sha256) = await Read(json, signer);
+		Assert.Equal(new ReleasePlan(106, "0.1.0", "stable"), plan);
+		Assert.Equal("8961abc7d0e0b1cff06732193a68d3b70391a4d3fca988bc970e54980888a633", sha256);
+
+		await Assert.ThrowsAsync<InvalidDataException>(() => Read(json, signer.Replace("probe.yml", "release.yml")));
+		string payload = JsonDocument.Parse(json).RootElement.GetProperty("dsseEnvelope").GetProperty("payload").GetString()!;
+		string forged = Convert.ToBase64String(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Convert.FromBase64String(payload)).Replace("\"build\":106", "\"build\":107")));
+		await Assert.ThrowsAsync<InvalidDataException>(() => Read(json.Replace(payload, forged), signer));
+	}
+
+	private static (int? Ready, int? Held) Builds(DesktopUpdateState state) => (state.Ready?.Build, state.Held?.Build);
+}
+
+/// <summary>A test that installs. macOS swaps a signed bundle instead, which <c>e2e/desktop/update.spec.ts</c> covers.</summary>
+internal sealed class UnpackedCopyFactAttribute : FactAttribute {
+	public UnpackedCopyFactAttribute() {
+		if (OperatingSystem.IsMacOS()) {
+			Skip = "macOS installs a signed bundle.";
+		}
+	}
+}

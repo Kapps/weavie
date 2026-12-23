@@ -15,6 +15,7 @@ using Weavie.Core.Tips;
 using Weavie.Hosting;
 using Weavie.Hosting.Agents;
 using Weavie.Hosting.Desktop;
+using Weavie.Hosting.Desktop.Updates;
 using Weavie.Hosting.Inference.Claude;
 using Weavie.Hosting.Web;
 
@@ -48,6 +49,12 @@ internal sealed record EmptyPayload {
 [JsonSerializable(typeof(LogsDocument))]
 [JsonSerializable(typeof(LogsData))]
 [JsonSerializable(typeof(DrainPending))]
+[JsonSerializable(typeof(DesktopUpdateOpened))]
+[JsonSerializable(typeof(UpdateCheck))]
+[JsonSerializable(typeof(InstallOnQuitChoice))]
+[JsonSerializable(typeof(RestartRequest))]
+[JsonSerializable(typeof(RestartReview))]
+[JsonSerializable(typeof(ServerBuild))]
 [JsonSerializable(typeof(SearchResultWire))]
 [JsonSerializable(typeof(SessionAddressData))]
 [JsonSerializable(typeof(SessionActivation))]

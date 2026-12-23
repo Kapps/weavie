@@ -33,6 +33,8 @@
     <!-- Public release version and build identity are independent; only release.yml allocates shipped builds. -->
     <PublicVersion Condition="'$(PublicVersion)' == ''">0.1.0</PublicVersion>
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
+    <!-- The channel this package was published to; a desktop follows it until updates.channel says otherwise. -->
+    <ReleaseChannel Condition="'$(ReleaseChannel)' == ''">stable</ReleaseChannel>
     <VersionPrefix>$(PublicVersion)</VersionPrefix>
     <InformationalVersion>$(PublicVersion).$(BuildNumber)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>

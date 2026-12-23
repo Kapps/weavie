@@ -7,6 +7,7 @@ using Weavie.Core.Sessions;
 using Weavie.Core.Shell;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting;
+using Weavie.Hosting.Desktop.Updates;
 using Weavie.Hosting.Web;
 using Weavie.Linux.Hosting;
 using Weavie.Linux.Native;
@@ -55,7 +56,7 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 		ShowWindow();
 
 		// App-global Core stores + the recents that drive reopen-last and the welcome screen's list.
-		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir));
+		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), DesktopUpdater.ForThisApp);
 		_recents = new RecentWorkspaces(new LocalFileSystem(), path: null);
 		_notifications = new LinuxNotificationService(Log);
 
@@ -152,7 +153,10 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 
 	private void ShowWindow() => Gtk.gtk_window_present(_window);
 
-	/// <summary>Persists geometry, tears down the core, and disposes the app stores; called after the main loop exits.</summary>
+	/// <summary>
+	/// Persists geometry, tears down the core, disposes the app stores and installs a wanted update; called after the
+	/// main loop exits.
+	/// </summary>
 	internal void Shutdown() {
 		_bridge.Security.Revoke();
 		StopInstanceServer();
@@ -160,6 +164,7 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 		CloseWorkspace();
 		_notifications?.Dispose();
 		_services?.Dispose();
+		_services?.DesktopUpdates.InstallOnExit(static () => { });
 	}
 
 	private void OnWindowDestroy(IntPtr widget, IntPtr userData) {

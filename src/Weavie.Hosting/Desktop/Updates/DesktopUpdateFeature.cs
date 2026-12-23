@@ -1,0 +1,54 @@
+using System.Diagnostics;
+using Weavie.Core.Configuration;
+using Weavie.Hosting.Messaging;
+
+namespace Weavie.Hosting.Desktop.Updates;
+
+/// <summary>One window's <c>desktopUpdate</c> messages: the page's requests to the updater, and its state back.</summary>
+internal sealed class DesktopUpdateFeature : IDisposable {
+	private readonly DesktopUpdater _updater;
+	private readonly MessageFeatureChannel _feature;
+	private readonly Action _closed;
+	private readonly IDisposable[] _handlers;
+
+	public DesktopUpdateFeature(DesktopUpdater updater, HostMessageBus host, Action quit, Action closed) {
+		_updater = updater;
+		_feature = host.Feature("desktopUpdate");
+		_closed = closed;
+		_handlers = [
+			_feature.Handle("open", MessageActivity.ActionFailed("Reading the update state"), WireJson.Default.EmptyPayload, WireJson.Default.DesktopUpdateOpened,
+				(_, _) => Task.FromResult(updater.Open())),
+			_feature.HandleConcurrentWithCallerProgress("check", MessageActivity.NoDeadline("Checking for updates"), WireJson.Default.UpdateCheck, WireJson.Default.DesktopUpdateState,
+				async (request, _) => {
+					await updater.CheckAsync(request.Download).ConfigureAwait(false);
+					return updater.State;
+				}),
+			_feature.Handle("installOnQuit", MessageActivity.ActionFailed("Scheduling the update"), WireJson.Default.InstallOnQuitChoice, (choice, _) => {
+				updater.InstallOnQuit(choice.On);
+				return Task.CompletedTask;
+			}),
+			_feature.HandleConcurrentWithCallerProgress("restart", MessageActivity.NoDeadline("Restarting to update"), WireJson.Default.RestartRequest, WireJson.Default.RestartReview,
+				(request, _) => updater.RestartAsync(request, quit)),
+			_feature.Handle("server", MessageActivity.ActionFailed("Reading a server's version"), WireJson.Default.ServerBuild, (server, _) => {
+				updater.SetServer(server);
+				return Task.CompletedTask;
+			}),
+			_feature.Handle("releasePage", MessageActivity.ActionFailed("Opening the download page"), WireJson.Default.EmptyPayload, (_, _) => {
+				string page = updater.State.Channel == UpdateSettings.Latest ? "tag/main-latest" : "latest";
+				Process.Start(new ProcessStartInfo($"https://github.com/Kapps/weavie/releases/{page}") { UseShellExecute = true })?.Dispose();
+				return Task.CompletedTask;
+			}),
+		];
+		updater.Changed += Publish;
+	}
+
+	private void Publish() => _feature.Publish("state", WireJson.Default.DesktopUpdateState, _updater.State);
+
+	public void Dispose() {
+		_updater.Changed -= Publish;
+		_closed();
+		foreach (var handler in _handlers) {
+			handler.Dispose();
+		}
+	}
+}

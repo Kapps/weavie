@@ -1,0 +1,227 @@
+using System.Diagnostics;
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Text.Json;
+using Weavie.Hosting.Messaging;
+
+namespace Weavie.Hosting.Desktop.Updates;
+
+/// <summary>
+/// The unpacked copy of Weavie this process runs from. An update moves the files Weavie shipped into a hidden folder
+/// beside them and the new ones into their place; every other file stays where it is.
+/// </summary>
+internal sealed class DesktopInstall : IDisposable {
+	// Written when an archive is packaged: the top-level names it ships.
+	private const string ShippedList = "weavie-files.txt";
+	private const string ArchivePrefix = "weavie-";
+
+	private readonly string _executable;
+	private readonly string _bundle;
+	private readonly string _root;
+	private readonly string _work;
+	private readonly string _fresh;
+	private readonly string _previous;
+	private readonly string _outcome;
+	private readonly string _onQuit;
+	// Shared by every process running from this copy, and exclusive to the one replacing it.
+	private FileStream? _hold;
+
+	/// <param name="executable">The program to replace and start again, whether or not this process runs it.</param>
+	public DesktopInstall(string executable) {
+		_executable = executable;
+		// What ships on macOS is the bundle around Weavie.app/Contents/MacOS/Weavie.
+		_bundle = Path.GetFullPath(Path.Combine(executable, "..", "..", ".."));
+		_root = Path.GetDirectoryName(OperatingSystem.IsMacOS() ? _bundle : executable)!;
+		_work = Path.Combine(_root, ".weavie-update");
+		_fresh = Path.Combine(_work, "new");
+		_previous = Path.Combine(_work, "old");
+		_outcome = Path.Combine(_work, "outcome.json");
+		_onQuit = Path.Combine(_work, "on-quit");
+		try {
+			var folder = Directory.CreateDirectory(_work);
+			folder.Attributes |= FileAttributes.Hidden;
+			Share();
+			Blocked = OperatingSystem.IsMacOS() || File.Exists(Path.Combine(_root, ShippedList))
+				? null
+				: $"This copy has no {ShippedList}, so Weavie can't tell its own files apart.";
+		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+			Blocked = $"Weavie can't change the files in {_root}. Move it to a folder you can write to.";
+		}
+	}
+
+	/// <summary>Why this copy can't be replaced, or null when it can.</summary>
+	public string? Blocked { get; }
+
+	/// <summary>Whether the user asked for the next quit to install; every process of this copy sees it.</summary>
+	public bool OnQuit {
+		get => File.Exists(_onQuit);
+		set {
+			if (value) {
+				File.WriteAllText(_onQuit, "");
+			} else if (Blocked is null) {
+				File.Delete(_onQuit);
+			}
+		}
+	}
+
+	private string LockPath => Path.Combine(_work, "lock");
+
+	/// <summary>Where <paramref name="release"/>'s archive is kept until it is installed.</summary>
+	public string ArchivePath(DesktopRelease release) => Path.Combine(_work, ArchivePrefix + release.Sha256);
+
+	/// <summary>Whether <paramref name="release"/>'s archive is already downloaded.</summary>
+	public bool HasArchive(DesktopRelease release) {
+		if (!File.Exists(ArchivePath(release))) {
+			return false;
+		}
+
+		using var archive = File.OpenRead(ArchivePath(release));
+		return release.Matches(archive);
+	}
+
+	/// <summary>Deletes every downloaded archive but <paramref name="release"/>'s.</summary>
+	public void KeepOnly(DesktopRelease release) {
+		foreach (string archive in Directory.EnumerateFiles(_work, ArchivePrefix + "*")) {
+			if (!archive.StartsWith(ArchivePath(release), StringComparison.Ordinal)) {
+				File.Delete(archive);
+			}
+		}
+	}
+
+	/// <summary>Takes this copy for replacement; false while another Weavie process runs from it.</summary>
+	public bool TryClaim() {
+		_hold?.Dispose();
+		try {
+			_hold = File.Open(LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+			return true;
+		} catch (IOException) {
+			Share();
+			return false;
+		}
+	}
+
+	/// <summary>Gives up a claim without replacing anything.</summary>
+	public void Share() {
+		_hold?.Dispose();
+		_hold = File.Open(LockPath, FileMode.OpenOrCreate, FileAccess.Read, FileShare.Read);
+	}
+
+	/// <summary>Checks the downloaded archive against its signed digest again and unpacks it beside this copy.</summary>
+	public void Unpack(DesktopRelease release) {
+		Clear(_fresh);
+		Clear(_previous);
+		string path = ArchivePath(release);
+		using var archive = File.OpenRead(path);
+		if (!release.Matches(archive)) {
+			throw new InvalidDataException("The downloaded file changed after it was verified.");
+		}
+
+		archive.Position = 0;
+		Directory.CreateDirectory(_fresh);
+		try {
+			if (OperatingSystem.IsWindows()) {
+				ZipFile.ExtractToDirectory(archive, _fresh);
+			} else if (OperatingSystem.IsLinux()) {
+				using var tar = new GZipStream(archive, CompressionMode.Decompress);
+				TarFile.ExtractToDirectory(tar, _fresh, overwriteFiles: false);
+			} else {
+				UnpackBundle(path);
+			}
+		} catch {
+			// A full disk is the likely cause, and reporting it needs a little room.
+			Clear(_fresh);
+			throw;
+		}
+	}
+
+	/// <summary>Swaps the unpacked files in. A failure puts every file back before it is thrown.</summary>
+	public void Replace() {
+		string[] shipped = OperatingSystem.IsMacOS() ? [Path.GetFileName(_bundle)] : File.ReadAllLines(Path.Combine(_root, ShippedList));
+		string[] incoming = [.. Directory.EnumerateFileSystemEntries(_fresh).Select(entry => Path.GetFileName(entry))];
+		if (incoming.Except(shipped).FirstOrDefault(name => Path.Exists(Path.Combine(_root, name))) is { } foreign) {
+			throw new IOException($"{Path.Combine(_root, foreign)} is in the way and isn't part of Weavie.");
+		}
+
+		Directory.CreateDirectory(_previous);
+		var moved = new Stack<(string From, string To)>();
+		try {
+			foreach (var (from, to) in shipped.Where(name => Path.Exists(Path.Combine(_root, name)))
+				.Select(name => (Path.Combine(_root, name), Path.Combine(_previous, name)))
+				.Concat(incoming.Select(name => (Path.Combine(_fresh, name), Path.Combine(_root, name))))) {
+				Directory.Move(from, to);
+				moved.Push((from, to));
+			}
+		} catch {
+			foreach (var (from, to) in moved) {
+				Directory.Move(to, from);
+			}
+
+			throw;
+		}
+	}
+
+	/// <summary>Leaves the result for the copy that starts next, which reports it once.</summary>
+	public void Record(UpdateOutcome outcome) =>
+		File.WriteAllText(_outcome, JsonSerializer.Serialize(outcome, WireJson.Default.UpdateOutcome));
+
+	/// <summary>
+	/// Called once this copy has shown a page, which proves it works: deletes the copy it replaced and returns the
+	/// result the last install left, if any.
+	/// </summary>
+	public UpdateOutcome? Settle() {
+		if (Blocked is not null || !File.Exists(_outcome)) {
+			return null;
+		}
+
+		var outcome = JsonSerializer.Deserialize(File.ReadAllText(_outcome), WireJson.Default.UpdateOutcome);
+		File.Delete(_outcome);
+		try {
+			Clear(_previous);
+		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+			// The next update clears it again before using the folder.
+			Console.Error.WriteLine($"[updates] couldn't delete the replaced copy: {ex.Message}");
+		}
+
+		return outcome;
+	}
+
+	/// <summary>Starts the copy now in place, in this process's environment.</summary>
+	public void Relaunch() => Process.Start(_executable).Dispose();
+
+	/// <summary>Stops counting as a process that runs from this copy.</summary>
+	public void Dispose() => _hold?.Dispose();
+
+	// ditto restores the bundle's signature and stapled ticket, which .NET's zip support drops.
+	private void UnpackBundle(string archive) {
+		Run("/usr/bin/ditto", ["-x", "-k", archive, _fresh]);
+		string bundle = Path.Combine(_fresh, Path.GetFileName(_bundle));
+		string shipped = Directory.EnumerateDirectories(_fresh, "*.app").Single();
+		if (shipped != bundle) {
+			Directory.Move(shipped, bundle);
+		}
+
+		// The running copy's own requirement names its bundle id and signing team.
+		string requirement = Run("/usr/bin/codesign", ["--display", "--requirements", "-", _bundle])
+			.Split("designated => ", 2)[1].Trim();
+		Run("/usr/bin/codesign", ["--verify", "--deep", "--strict", $"-R={requirement}", bundle]);
+	}
+
+	private static string Run(string command, IEnumerable<string> arguments) {
+		using var process = Process.Start(new ProcessStartInfo(command, arguments) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+		var error = process.StandardError.ReadToEndAsync();
+		string output = process.StandardOutput.ReadToEnd();
+		process.WaitForExit();
+		return process.ExitCode == 0
+			? output
+			: throw new IOException($"{Path.GetFileName(command)} failed: {error.GetAwaiter().GetResult().Trim()}");
+	}
+
+	private static void Clear(string folder) {
+		if (Directory.Exists(folder)) {
+			Directory.Delete(folder, recursive: true);
+		}
+	}
+}
+
+/// <summary>How the last install ended, reported once by the copy that starts next.</summary>
+internal sealed record UpdateOutcome(bool Installed, string Message);

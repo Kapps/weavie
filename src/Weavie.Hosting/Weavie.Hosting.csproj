@@ -19,6 +19,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Sigstore" />
+  </ItemGroup>
+
+  <ItemGroup>
     <AssemblyMetadata Include="SpawnContract" Value="$(SpawnContractVersion)" />
   </ItemGroup>
 

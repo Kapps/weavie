@@ -20,6 +20,7 @@ using Weavie.Core.Theming;
 using Weavie.Core.Workflows;
 using Weavie.Hosting.Agents;
 using Weavie.Hosting.Agents.Claude;
+using Weavie.Hosting.Desktop.Updates;
 using Weavie.Hosting.Inference;
 using Weavie.Scripts;
 
@@ -136,12 +137,17 @@ public sealed record HostServices : IDisposable {
 	/// <summary>Runs a session's armed scripts, from the session's Weavie folder.</summary>
 	public required Func<string, IScriptProcess> ScriptProcess { get; init; }
 
+	/// <summary>Updates the desktop app this process runs, shared by its windows.</summary>
+	public required IDesktopUpdates DesktopUpdates { get; init; }
+
 	/// <summary>
 	/// Builds the standard app-global store set — settings + keybindings watched live, console logging wired —
-	/// that every host shares across its windows and its welcome screen, holding secrets in <paramref name="credentials"/>.
+	/// that every host shares across its windows and its welcome screen, holding secrets in <paramref name="credentials"/>
+	/// and updating itself through <paramref name="desktopUpdates"/>.
 	/// </summary>
-	public static HostServices CreateDefault(ICredentialStore credentials) {
+	public static HostServices CreateDefault(ICredentialStore credentials, Func<SettingsStore, IDesktopUpdates> desktopUpdates) {
 		ArgumentNullException.ThrowIfNull(credentials);
+		ArgumentNullException.ThrowIfNull(desktopUpdates);
 		// Install the console tee first so every store's construction log below lands in the in-app log viewer too.
 		var logBuffer = LogBuffer.InstallConsoleCapture(WeaviePaths.HostLogFile);
 		var settings = CoreSettings.CreateStore(filePath: null, enableWatcher: true);
@@ -203,6 +209,7 @@ public sealed record HostServices : IDisposable {
 			PreviousCrashFile = WeaviePaths.PreviousCrashFile,
 			ExitJournalFile = WeaviePaths.ExitJournalFile,
 			ScriptProcess = folder => new ShellScriptProcess(folder, AppContext.BaseDirectory),
+			DesktopUpdates = desktopUpdates(settings),
 		};
 	}
 

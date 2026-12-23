@@ -10,13 +10,26 @@ interface UpdateRefusal {
   manual: boolean;
 }
 
+/** What each reason a session gives for not restarting reads as. */
+export const holdReasonText = {
+  working: "Claude is working",
+  "needs-input": "Claude awaits input",
+  "shell-job": "shell job running",
+  "waiting-on-task": "waiting on a scheduled task",
+  "recent-input": "recent keyboard input",
+  terminal: "terminal open",
+} as const;
+export type HoldReason = keyof typeof holdReasonText;
+export const holdText = (hold: UpdateHold): string =>
+  `${hold.session}: ${holdReasonText[hold.reason]}`;
+
+/** A restart to confirm, with the work it would end; `ending` follows that work live. */
 const [restartRequest, askRestart] = createConfirmRequest<
-  { ending: Accessor<UpdateHold[]> },
+  { title: string; ending: Accessor<string[]> },
   boolean
 >(false);
 
-/** The pending "Restart and end this work?" question, if any; `ending` follows the work live. */
-export const updateRestartRequest = restartRequest;
+export { askRestart, restartRequest as updateRestartRequest };
 
 /** Turns the host's refusal to restart over running work into the confirm; consent re-runs with `interrupt`. */
 export async function guardUpdateRestart(
@@ -29,8 +42,11 @@ export async function guardUpdateRestart(
   const refused = (first.data as Partial<UpdateRefusal> | undefined)?.holds;
   if (first.ok || !Array.isArray(refused)) return first;
   const interrupt = await askRestart({
+    title: "Restart and end this work?",
     ending: () =>
-      (updateStateOf(backendId).holds ?? refused).filter((hold) => hold.reason !== "recent-input"),
+      (updateStateOf(backendId).holds ?? refused)
+        .filter((hold) => hold.reason !== "recent-input")
+        .map(holdText),
   });
   return interrupt
     ? run({ ...(args as object | undefined), interrupt: true })
@@ -39,7 +55,7 @@ export async function guardUpdateRestart(
 
 export type UpdateHold = {
   session: string;
-  reason: "working" | "needs-input" | "shell-job" | "waiting-on-task" | "recent-input";
+  reason: Exclude<HoldReason, "terminal">;
 };
 
 export interface UpdateState {

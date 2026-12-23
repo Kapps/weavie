@@ -44,6 +44,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 	private readonly MessageIngress _messageIngress;
 	private readonly GlobalHostFeatures _global;
 	private readonly DeferredUiQueue _menuActions;
+	private readonly IDisposable _desktopUpdates;
 	private MessagePeer? _applicationMenuOwner;
 	private readonly string _hostIncarnation = Guid.NewGuid().ToString("n");
 	private readonly IUiDispatcher _ui;
@@ -186,6 +187,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 			_messages.Diagnostics);
 		_global = new GlobalHostFeatures(_messages.Host, services, Log);
 		_menuActions = new DeferredUiQueue(_ui);
+		_desktopUpdates = services.DesktopUpdates.Attach(_messages.Host, RestartRisks, () => _menuActions.Enqueue(_platform.MenuActions.Quit));
 		_commandRegistry = services.CommandRegistry;
 		_clientCommands = new CommandDispatcher(_commandRegistry);
 		_clientCommands.RegisterHandler(CoreCommands.ToggleWindow, (_, _) => {
@@ -541,6 +543,7 @@ public sealed partial class HostCore : IAsyncDisposable {
 		await AttemptAsync(() => _messageIngress.DisposeAsync().AsTask()).ConfigureAwait(false);
 		await AttemptAsync(() => _messages.Host.QuiesceAsync()).ConfigureAwait(false);
 		await AttemptAsync(DisposeSystemNotificationsAsync).ConfigureAwait(false);
+		Attempt(_desktopUpdates.Dispose);
 		Attempt(_menuActions.Close);
 		Attempt(DetachReactions);
 		Attempt(_global.Dispose);

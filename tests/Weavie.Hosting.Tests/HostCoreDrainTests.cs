@@ -34,6 +34,17 @@ public sealed class HostCoreDrainTests {
 	}
 
 	[Fact]
+	public async Task ADesktopRestartNamesEveryOpenTerminalButNotRecentTyping() {
+		await using var host = await TestHost.StartAsync();
+		Assert.Empty(host.Core.RestartRisks());
+		host.SessionEvent(host.WorkspaceSession, "agent", "typing", new { });
+		host.SelectedSession.Shells.Primary!.Controller.EnsureStarted();
+
+		var risk = Assert.Single(host.Core.RestartRisks());
+		Assert.Equal((host.Core.WorkspaceLabel, "terminal"), (risk.Window, risk.Reason));
+	}
+
+	[Fact]
 	public async Task RecentTerminalInput_RenewsGraceAndCommitsAtTheBoundary() {
 		await using var host = await TestHost.StartAsync();
 		host.SelectedSession.Shells.Primary!.Controller.EnsureStarted();

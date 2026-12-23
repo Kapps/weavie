@@ -68,7 +68,9 @@ GitHub-hosted Mac uses the `macos-signing` environment restricted to `main`. Onl
 receives the Apple credentials. It signs the nested code and app with Developer ID, submits the
 archive to Apple and staples the notarization ticket to the app. It extracts the final ZIP and
 checks the signatures, ticket and distribution policy before uploading the release artifact.
-The publisher compares the ZIP's SHA-256 with the signing job's output before creating any tags.
+The publishing job compares the ZIP's SHA-256 with the signing job's output, then signs every archive's name and digest
+together with `release-plan.json` as `weavie-attestation.json`. [Desktop updates](desktop-updates.md) install only what
+that statement names.
 
 Stable runs the same checks plus Windows/macOS native checks and E2E. Every source checkout, including
 E2E bundle, shards, and report, begins with the trusted workflow revision and full Git history.
@@ -86,10 +88,10 @@ automatically. PR-modifiable workflow checks cannot enforce that repository-leve
 After checks finish and all packages pass, stable publication:
 
 1. Creates annotated `vX.Y.Z` with the exact source and build provenance.
-2. Uploads all native archives, runner bundle, and `release-plan.json` to a draft GitHub Release.
-3. Publishes that complete, permanent release with generated release notes.
+2. Uploads all native archives, runner bundle, `release-plan.json` and `weavie-attestation.json` to a draft GitHub Release.
+3. Publishes that complete, permanent release with generated release notes, as a prerelease.
 4. Advances `stable` to the **same annotated tag object** as `vX.Y.Z`.
-5. Marks the versioned release as GitHub's latest stable release for easy discovery.
+5. Marks the versioned release as GitHub's latest stable release, no longer a prerelease. Desktops see it from then on.
 
 There is no separate mutable `stable` Release with duplicated assets. The `stable` Git ref is a
 single atomic pointer to the permanent versioned release. Downloads are the exact packaged

@@ -19,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <AssemblyMetadata Include="ReleaseChannel" Value="$(ReleaseChannel)" />
     <InternalsVisibleTo Include="Weavie.Core.Tests" />
     <EmbeddedResource Include="Spelling/Resources/*" />
     <Content Include="../../third-party/spelling/*" Link="third-party/spelling/%(Filename)%(Extension)"

@@ -449,6 +449,7 @@ public static class CoreSettings {
 		ScriptSettings.Register(registry);
 		MessageSettings.Register(registry);
 		DeveloperSettings.Register(registry);
+		UpdateSettings.Register(registry);
 
 	}
 

@@ -5,17 +5,7 @@ import { keyHint } from "../commands/key-hint";
 import { runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { dismissOnOutsideInteraction } from "./popover-dismiss";
-import { type UpdateHold, updateStateOf } from "./update-store";
-
-const holdReasonText: Record<UpdateHold["reason"], string> = {
-  working: "Claude is working",
-  "needs-input": "Claude awaits input",
-  "shell-job": "shell job running",
-  "waiting-on-task": "waiting on a scheduled task",
-  "recent-input": "recent keyboard input",
-};
-export const holdText = (hold: UpdateHold): string =>
-  `${hold.session}: ${holdReasonText[hold.reason]}`;
+import { holdText, updateStateOf } from "./update-store";
 
 /**
  * The pending-update indicator, at home in the status footer beside the branch: a compact

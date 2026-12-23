@@ -121,7 +121,8 @@ export const test = base.extend<
       try {
         await Promise.allSettled(launch ? [launch] : []);
         if (proc) {
-          await killProcessTree(proc);
+          // An update test's app has quit by itself.
+          if (proc.exitCode !== 0) await killProcessTree(proc);
           if (process.platform !== "win32")
             expect(proc.exitCode, `Desktop exited via ${proc.signalCode ?? "exit code"}`).toBe(0);
         }

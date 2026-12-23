@@ -1,0 +1,111 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import type { HostConnection } from "../bridge";
+import type { DesktopUpdate } from "./desktop-update-store";
+
+vi.mock("solid-js", () => import(["solid-js", "dist/solid.js"].join("/")));
+
+const bridge = vi.hoisted(() => ({
+  installers: [] as Array<(connection: HostConnection) => undefined | (() => void)>,
+  publish: vi.fn(),
+  request: vi.fn(),
+}));
+vi.mock("../bridge", () => ({
+  LOCAL_BACKEND_ID: "local",
+  isBrowserHostedShell: () => false,
+  homeFeature: () => bridge,
+  registerHostFeature: (installer: (connection: HostConnection) => undefined | (() => void)) =>
+    void bridge.installers.push(installer),
+}));
+const commands = vi.hoisted(() => new Map<string, (args?: unknown) => unknown>());
+vi.mock("../commands/registry", () => ({
+  registerCommand: (id: string, run: (args?: unknown) => unknown) => void commands.set(id, run),
+}));
+vi.mock("../commands/context", () => ({ setContext: vi.fn() }));
+vi.mock("../notify/notify", () => ({ notify: vi.fn() }));
+
+const store = await import("./desktop-update-store");
+const { updateRestartRequest } = await import("./update-store");
+
+const idle: DesktopUpdate = {
+  installed: { version: "0.1.1", build: 104 },
+  mode: "ask",
+  channel: "stable",
+  blocked: null,
+  work: "idle",
+  checked: true,
+  available: null,
+  ready: null,
+  held: null,
+  failure: null,
+  onQuit: false,
+};
+const next = { version: "0.1.2", build: 107 };
+
+beforeEach(() => vi.resetAllMocks());
+
+it("says in the title bar only what wants attention", () => {
+  const status = (change: Partial<DesktopUpdate>) =>
+    store.desktopUpdateStatus({ ...idle, ...change });
+  expect(status({})).toBeNull();
+  expect(status({ work: "checking" })).toBeNull();
+  expect(status({ available: next })).toBe("Update available");
+  expect(status({ available: next, work: "downloading" })).toBe("Downloading update");
+  expect(status({ available: next, failure: "offline" })).toBe("Update failed");
+  expect(status({ available: next, ready: next })).toBe("Update ready");
+  expect(status({ ready: next, onQuit: true })).toBe("Updates on quit");
+  expect(status({ ready: next, mode: "always" })).toBe("Updates on quit");
+  expect(status({ held: next })).toBe("Update waiting");
+});
+
+it("reports a server's build while it has loaded sessions, keeping it over a dropped connection", () => {
+  let catalog: (sessions: Array<{ loaded: boolean }>) => void = () => {};
+  const connection = {
+    id: "remote:devbox",
+    isLocal: false,
+    currentHello: { buildNumber: "0.1.3.106" } as { buildNumber: string } | null,
+    onCatalog: (listener: typeof catalog) => {
+      catalog = listener;
+      return () => {};
+    },
+  };
+  // The store under test registers after the runner's update-store, which it imports.
+  const removed = bridge.installers.at(-1)?.(connection as never);
+  const reported = () => bridge.publish.mock.calls.map(([, server]) => server.build);
+
+  catalog([{ loaded: false }, { loaded: true }]);
+  connection.currentHello = null;
+  catalog([]);
+  expect(reported()).toEqual([106]);
+
+  connection.currentHello = { buildNumber: "0.1.3.108" };
+  catalog([{ loaded: true }]);
+  catalog([{ loaded: false }]);
+  removed?.();
+  expect(reported()).toEqual([106, 108, null, null]);
+});
+
+it("asks again when the update or the work it would end changed since the user confirmed", async () => {
+  bridge.request.mockResolvedValueOnce({ state: { ...idle, ready: next }, outcome: null });
+  store.startDesktopUpdates();
+  await vi.waitFor(() => expect(store.desktopUpdate()).not.toBeNull());
+  const risk = { window: "weavie", session: "main", reason: "terminal" };
+  const newer = { version: "0.1.3", build: 108 };
+  bridge.request
+    .mockResolvedValueOnce({ restarting: false, target: next, risks: [risk] })
+    .mockResolvedValueOnce({ restarting: false, target: newer, risks: [] })
+    .mockResolvedValueOnce({ restarting: true, target: newer, risks: [] });
+
+  const restarted = commands.get("weavie.desktop.restartToUpdate")?.();
+  await vi.waitFor(() => expect(updateRestartRequest()?.title).toBe("Restart into 0.1.2 (107)?"));
+  expect(updateRestartRequest()?.ending()).toEqual(["weavie · main: terminal open"]);
+  updateRestartRequest()?.settle(true);
+  await vi.waitFor(() => expect(updateRestartRequest()?.title).toBe("Restart into 0.1.3 (108)?"));
+  updateRestartRequest()?.settle(true);
+
+  expect(await restarted).toBe(true);
+  expect(bridge.request.mock.calls.slice(1)).toEqual([
+    ["restart", { build: 107, accepted: [] }],
+    ["restart", { build: 107, accepted: [risk] }],
+    ["restart", { build: 108, accepted: [] }],
+  ]);
+});

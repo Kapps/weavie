@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Weavie.Core.Commands;
 using Weavie.Core.Sessions;
+using Weavie.Hosting.Desktop.Updates;
 using Weavie.Hosting.Messaging;
 
 namespace Weavie.Hosting;
@@ -142,6 +143,17 @@ public sealed partial class HostCore {
 		}
 
 		CommitDrainRestart(exit);
+	}
+
+	/// <summary>What restarting this device's Weavie would end in this window: the drain's holds, and any open terminal.</summary>
+	internal IReadOnlyList<RestartRisk> RestartRisks() {
+		lock (_drainGate) {
+			var holds = DrainHolds(_time.GetTimestamp()).Where(hold => hold.Reason is not (RecentInput or "shell-job"));
+			var terminals = LoadedSessions()
+				.Where(session => session.Shells.Items.Any(shell => shell.Controller.IsRunning))
+				.Select(session => (Session: SlotLabelFor(session), Reason: session.Shells.HasForegroundJob ? "shell-job" : "terminal"));
+			return [.. holds.Concat(terminals).Select(risk => new RestartRisk(WorkspaceLabel, risk.Session, risk.Reason))];
+		}
 	}
 
 	/// <summary>Every session condition currently holding the automatic update.</summary>

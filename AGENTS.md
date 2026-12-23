@@ -45,6 +45,8 @@ One sentence per concept. Read the linked doc before working in that area.
   tool call and gates the ones that would prompt, without skipping permissions. [docs/concepts/hook-bridge.md](docs/concepts/hook-bridge.md)
 - **Host core** — every platform host is a thin shell over one shared `HostCore`; **add host-facing features
   to the core, not per OS**. [docs/specs/host-core-unification.md](docs/specs/host-core-unification.md)
+- **Desktop updates** — each desktop app verifies, downloads and swaps in its own newer build as it quits; the runner
+  has a separate updater. [docs/specs/desktop-updates.md](docs/specs/desktop-updates.md)
 - **Session-owned message bus** — every loaded session owns an exact endpoint on both sides of the bridge;
   selection chooses what to render and never routes or gates a mutation.
   [docs/concepts/session-message-bus.md](docs/concepts/session-message-bus.md)

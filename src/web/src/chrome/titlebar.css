@@ -79,6 +79,71 @@
   opacity: 0.6;
 }
 
+/* This device's app update: the build number until there is something to say, an icon where space is short. */
+.desktop-update {
+  flex: none;
+  margin-inline-end: 6px;
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.desktop-update .ui-icon {
+  color: var(--accent);
+}
+
+.desktop-update-quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-update-quiet .ui-icon {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .desktop-update .ui-icon {
+    display: inline-flex;
+  }
+
+  .desktop-update-text {
+    display: none;
+  }
+}
+
+.desktop-update-card {
+  --card-pad: 14px;
+  position: fixed;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, 100vw - 16px);
+  margin-top: var(--card-tag-rise);
+  box-sizing: border-box;
+  box-shadow: var(--shadow-modal);
+  color: var(--fg);
+  font: var(--font-chrome-body-wrap);
+  outline: none;
+}
+
+.desktop-update-note {
+  color: var(--dim);
+}
+
+.desktop-update-problem {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.desktop-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 /* Menus */
 .tb-menu {
   display: flex;

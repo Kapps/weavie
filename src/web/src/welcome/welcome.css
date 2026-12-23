@@ -12,6 +12,12 @@
   display: flex;
 }
 
+.welcome-window > .desktop-update {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
 .welcome-bar-fill {
   flex: 1 1 auto;
   align-self: stretch;

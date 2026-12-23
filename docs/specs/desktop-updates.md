@@ -1,0 +1,82 @@
+# Desktop updates
+
+The Windows, Linux and macOS apps update themselves from Weavie's GitHub releases: they look for a newer build,
+download it quietly, and swap it in as the app quits. The runner and its workers have
+[their own updater](runner-auto-update.md). Local builds, `Weavie.Headless` and browser pages never update.
+
+The code is `src/Weavie.Hosting/Desktop/Updates`, shared by the three apps. `DesktopUpdater` decides,
+`DesktopReleaseFeed` finds and downloads, `ReleaseAttestation` verifies, `DesktopInstall` swaps files.
+
+## What the user controls
+
+| Setting (this device) | Values | Meaning |
+| --- | --- | --- |
+| `updates.mode` | `ask` (default) | Checks at launch and hourly and downloads; installs when told |
+| | `always` | The same, and installs at every clean quit |
+| | `off` | No request unless the user asks for a check |
+| `updates.channel` | `stable`, `latest` | Starts as the channel the package was built for; never changes by itself |
+| `updates.ignoreServerVersions` | `false` | Lifts the server hold below |
+
+The title bar and the Welcome window show the state. Its card and the `weavie.desktop.*` commands offer the check, the
+download, **Restart to Update** and **Install on Next Quit**. That last choice covers one install, follows a newer
+build that is ready by then, and ends when any of these settings changes.
+
+A build is never older than the running one. Stable takes the highest promoted `vX.Y.Z` release; Latest takes
+`main-latest`.
+
+**Server hold.** Stable doesn't go past the newest build among the servers that have loaded sessions, so a client isn't
+newer than every server it talks to. The page reports each server's own build. A server that drops its connection
+still counts until its sessions are parked, it is removed, or Weavie quits. Closing a window doesn't lift the hold.
+
+**Restart to Update** first lists what it would end in every window: running or waiting agents, open questions and open
+terminals. It restarts only into the build, and over the work, that the user accepted. Work on servers continues.
+
+## Trust
+
+```mermaid
+flowchart LR
+    plan[release-plan.json] --> attest
+    archives[Packaged archives,<br/>notarized macOS ZIP] --> attest[release.yml signs their names<br/>and SHA-256 with the plan]
+    attest --> bundle[weavie-attestation.json]
+    bundle --> check{Signed by release.yml on main<br/>in this repository?}
+    check -->|plan, digest| download[Download matches the digest] --> install[Checked again at install]
+```
+
+- GitHub signs with a short-lived Sigstore certificate that names the workflow. There is no Weavie key to keep.
+- A valid signature alone doesn't say which file it covers, so the app reads the archive's name and digest from the
+  signed statement and compares the bytes itself, after the download and again offline at install.
+- The plan's channel and version must match the release that carries it.
+- On macOS the new bundle must also satisfy the running app's own signing requirement (bundle ID and team).
+- A stable release is a GitHub prerelease until it is promoted, and the app ignores those.
+- A change to `release.yml` on `main` can sign anything. Whoever can merge there is trusted.
+
+## Installing
+
+An archive for Windows or Linux lists its own top-level names in `weavie-files.txt`. On macOS the one shipped item is the
+app bundle. The install runs inside the app as its last act, after every window and session has closed:
+
+1. The archive unpacks into `.weavie-update/new`.
+2. The shipped names move to `.weavie-update/old`, and the new ones move into their place. If a move fails, everything
+   moves back.
+3. After Restart to Update, the new copy starts once.
+4. The new copy deletes `old` when its first page is up, and reports the result.
+
+Other files in the folder stay. Files the user added *inside* a shipped folder move to `old` with it and are deleted. A
+new file that would replace one Weavie didn't ship stops the install.
+
+Several Weavie processes can run from one copy on Linux. The last one to quit installs.
+
+A copy can't update itself when its folder is read-only or has no `weavie-files.txt`. The card then says why and opens
+the download page. Weavie never asks for administrator rights.
+
+## If the new copy doesn't start
+
+Weavie doesn't roll back by itself. The previous copy stays in `.weavie-update/old`, next to the app, until a new one has
+worked. Move its contents back over the app, or unpack a fresh download there. The same applies after a power loss
+during the swap.
+
+## Tests
+
+`DesktopUpdateTests` covers the decisions, the swap, and a recorded real GitHub attestation. `e2e/desktop/update.spec.ts`
+restarts the published app into a newer build on each OS. Its feed comes from `WEAVIE_FAKE_UPDATES`, which only a build
+numbered zero reads.

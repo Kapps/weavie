@@ -313,6 +313,10 @@ export const CommandIds = {
   connectRemoteAgent: "weavie.session.connectRemote",
   disconnectRemoteAgent: "weavie.session.disconnectRemote",
   restartForUpdate: "weavie.update.restartNow",
+  checkDesktopUpdate: "weavie.desktop.checkForUpdate",
+  downloadDesktopUpdate: "weavie.desktop.downloadUpdate",
+  restartDesktopUpdate: "weavie.desktop.restartToUpdate",
+  installDesktopUpdateOnQuit: "weavie.desktop.installUpdateOnQuit",
   sourceOpenInBrowser: "weavie.source.openInBrowser",
   sourceEditBlock: "weavie.source.editBlock",
   sourceCommitEdit: "weavie.source.commitEdit",
@@ -323,6 +327,13 @@ export const windowZoomCommands: ReadonlySet<string> = new Set([
   CommandIds.zoomIn,
   CommandIds.zoomOut,
   CommandIds.resetZoom,
+]);
+
+export const desktopUpdateCommands: ReadonlySet<string> = new Set([
+  CommandIds.checkDesktopUpdate,
+  CommandIds.downloadDesktopUpdate,
+  CommandIds.restartDesktopUpdate,
+  CommandIds.installDesktopUpdateOnQuit,
 ]);
 
 declare global {

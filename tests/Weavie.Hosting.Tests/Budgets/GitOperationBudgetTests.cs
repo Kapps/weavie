@@ -174,6 +174,7 @@ public sealed class GitOperationBudgetTests(ITestOutputHelper output) {
 					BaseSha = baseSha,
 					Url = "https://github.com/Kapps/weavie/pull/7",
 					IsDraft = false,
+					IsFork = false,
 					State = PullRequestState.Open,
 				});
 				for (int i = 0; i < UncommittedFiles; i++) File.AppendAllText(Path.Combine(repo, FileName(i)), "uncommitted\n");

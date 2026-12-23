@@ -43,15 +43,25 @@ public sealed partial class GitService {
 			: null;
 	}
 
-	/// <summary>
-	/// How the local <paramref name="branch"/> stands against its pull request's <paramref name="head"/>, which must be
-	/// fetched. What Weavie last recorded as on the pull request is neither new there nor the branch's own, so a branch
-	/// rewritten here isn't behind and one the author force-pushed can still be pulled.
-	/// </summary>
-	public async Task<PullRequestStanding> CompareWithPullRequestAsync(string directory, string branch, string head, CancellationToken ct = default) {
+	/// <summary>What <paramref name="directory"/> has checked out, read in one step so the branch and commit belong together.</summary>
+	public async Task<GitCheckout> ReadCheckoutAsync(string directory, CancellationToken ct = default) {
 		ArgumentException.ThrowIfNullOrEmpty(directory);
+		var result = await ReadCheckedAsync(directory, ["rev-parse", "HEAD", "--abbrev-ref", "HEAD"], ct).ConfigureAwait(false);
+		string[] lines = result.StdOut.Trim().Split('\n', StringSplitOptions.TrimEntries);
+		return new GitCheckout(lines[1] == "HEAD" ? null : lines[1], lines[0]);
+	}
+
+	/// <summary>
+	/// How <paramref name="branch"/>, at its commit <paramref name="tip"/>, stands against its pull request's
+	/// <paramref name="head"/>, which must be fetched. What Weavie last recorded as on the pull request is neither new
+	/// there nor the branch's own, so a branch rewritten here isn't behind and one the author force-pushed can still be
+	/// pulled.
+	/// </summary>
+	public async Task<PullRequestStanding> CompareWithPullRequestAsync(string directory, string branch, string tip, string head, CancellationToken ct = default) {
+		ArgumentException.ThrowIfNullOrEmpty(directory);
+		RequireBranchAndCommit(branch, tip);
 		RequireBranchAndCommit(branch, head);
-		var (ahead, behind) = await CountSidesAsync(directory, [$"{HeadsPrefix}{branch}...{head}"], ct).ConfigureAwait(false);
+		var (ahead, behind) = await CountSidesAsync(directory, [$"{tip}...{head}"], ct).ConfigureAwait(false);
 		if (ahead == 0 || await ReadBranchConfigAsync(directory, branch, PullRequestHeadKey, ct).ConfigureAwait(false) is not { } recorded) {
 			return new PullRequestStanding(behind, ahead, false);
 		}
@@ -64,7 +74,7 @@ public sealed partial class GitService {
 			return new PullRequestStanding(behind, ahead, false);
 		}
 
-		var (own, added) = await CountSidesAsync(directory, [$"{HeadsPrefix}{branch}...{head}", $"^{recorded}"], ct).ConfigureAwait(false);
+		var (own, added) = await CountSidesAsync(directory, [$"{tip}...{head}", $"^{recorded}"], ct).ConfigureAwait(false);
 		return new PullRequestStanding(added, own, !await IsAncestorAsync(directory, recorded, head, ct).ConfigureAwait(false));
 	}
 
@@ -129,6 +139,11 @@ public sealed partial class GitService {
 
 /// <summary>A branch of a remote, as its remote-tracking ref names it.</summary>
 public sealed record RemoteBranch(string Remote, string Branch);
+
+/// <summary>What a worktree has checked out.</summary>
+/// <param name="Branch">The branch, or null when <c>HEAD</c> is detached.</param>
+/// <param name="Commit">The commit <c>HEAD</c> resolves to.</param>
+public sealed record GitCheckout(string? Branch, string Commit);
 
 /// <summary>How a local branch stands against its pull request's head.</summary>
 /// <param name="Behind">The pull request's commits the branch lacks.</param>

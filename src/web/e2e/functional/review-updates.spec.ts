@@ -99,28 +99,28 @@ test("a check that fails says why until it works again, and closes until a new f
   const reading = await top();
 
   renameSync(origin, gone);
-  await runCommand(page, "Fetch Review Base");
+  await runCommand(page, "Check for Review Updates");
   await expect(failed).toHaveText(/does not appear to be a git repository$/);
   expect(await iconsOffText(bar(page))).toEqual([]);
   await expect.poll(top).toBe(reading);
 
   await failed.getByTitle("Dismiss").click();
   await expect(bar(page)).toHaveCount(0);
-  await runCommand(page, "Fetch Review Base");
+  await runCommand(page, "Check for Review Updates");
   await expect
-    .poll(() => weavie.log().match(/command weavie\.review\.fetchBase failed/g)?.length)
+    .poll(() => weavie.log().match(/command weavie\.review\.checkUpdates failed/g)?.length)
     .toBe(2);
   await expect(bar(page)).toHaveCount(0);
 
   renameSync(gone, origin);
-  await runCommand(page, "Fetch Review Base");
+  await runCommand(page, "Check for Review Updates");
   await expect(page.locator(".toast", { hasText: "Fetched origin/main." })).toBeVisible();
   renameSync(origin, gone);
-  await runCommand(page, "Fetch Review Base");
+  await runCommand(page, "Check for Review Updates");
   await expect(failed).toBeVisible();
 
   renameSync(gone, origin);
-  await failed.getByTitle("Retry").click();
+  await failed.getByTitle("Check for Review Updates").click();
   await expect(bar(page)).toHaveCount(0);
   await expect.poll(top).toBe(reading);
 });

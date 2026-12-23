@@ -94,6 +94,13 @@ public sealed class GitSyncIntegrationTests : IDisposable {
 		Assert.False((await CompareAsync(_base)).OutOfDate);
 	}
 
+	[Fact]
+	public async Task ACheckout_IsItsBranchAndCommit_AndHasNoBranchWhenDetached() {
+		Assert.Equal(new GitCheckout(Branch, _base), await _git.ReadCheckoutAsync(_repo.Path));
+		_repo.Git("switch", "--quiet", "--detach");
+		Assert.Equal(new GitCheckout(null, _base), await _git.ReadCheckoutAsync(_repo.Path));
+	}
+
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
@@ -155,7 +162,7 @@ public sealed class GitSyncIntegrationTests : IDisposable {
 		Assert.Equal(12, _repo.Git("config", "--get-regexp", "weavie-pr-head").Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
 	}
 
-	private Task<PullRequestStanding> CompareAsync(string head) => _git.CompareWithPullRequestAsync(_repo.Path, Branch, head);
+	private Task<PullRequestStanding> CompareAsync(string head) => _git.CompareWithPullRequestAsync(_repo.Path, Branch, _repo.Head(), head);
 
 	// What the pull request becomes when its author does this elsewhere: the local branch stays where it was.
 	private string Advance(Action author) {

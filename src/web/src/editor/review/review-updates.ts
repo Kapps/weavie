@@ -153,17 +153,13 @@ export const dismissNotice = (
   kind: keyof ReviewNotices,
 ): void => void remotes.get(session)?.write((remote) => closeNotice(remote, target, kind));
 
-/** Asks again for whatever the failure bar says couldn't be checked. */
-export function retryChecks(session: ClientSession, target: string | null): void {
-  const state = remotes.get(session);
-  if (state === undefined) return;
-  const errors = failing(state.read(), target);
-  if (errors.sync !== null) {
-    state.write((remote) => ({ ...remote, rechecking: true }));
-    session.feature("pullRequests").publish("refresh", {});
-  }
-  // The bar shows how it goes.
-  if (errors.base !== null) void dispatchCommandInSession(session, CommandIds.reviewFetchBase);
+/** Asks again for what the failure bar says couldn't be checked; the bar shows how it goes. */
+export function retryChecks(session: ClientSession): void {
+  remotes.get(session)?.write((remote) => ({
+    ...remote,
+    rechecking: remote.sync !== null && remote.sync.error !== null,
+  }));
+  void dispatchCommandInSession(session, CommandIds.reviewCheckUpdates);
 }
 
 /** Brings the session's branch to the pull request head on screen, saving its open edits first so none is missed. */

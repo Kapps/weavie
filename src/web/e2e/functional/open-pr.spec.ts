@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
 import type { Page } from "@playwright/test";
 import {
@@ -126,6 +127,27 @@ test("typing #N opens a PR directly by number", async ({ page }) => {
 
   await expect(page.locator(".session-chip")).toHaveCount(2, { timeout: 20_000 });
   await expect(page.locator(".weavie-inline-toolbar")).toBeVisible({ timeout: 20_000 });
+});
+
+test("a fork's PR opens a local branch of the same name where it is, and says so", async ({
+  page,
+  weavie,
+}) => {
+  const git = (...args: string[]): string =>
+    execFileSync("git", args, { cwd: weavie.workspace, encoding: "utf8" }).trim();
+  git("branch", "pr-branch-2", "main");
+
+  await runCommand(page, "Open Pull Request…");
+  await page.locator(".session-prompt-input").fill("#102");
+  await expect(page.locator(".pr-suggestion-number", { hasText: "#102" })).toBeVisible();
+  await page.keyboard.press("Enter");
+
+  await expect(page.locator(".toast-warn")).toContainText(
+    "Opened your branch 'pr-branch-2', which isn't at PR #102's latest commit.",
+  );
+  await expect(page.locator(".session-chip")).toHaveCount(2);
+  await expect(page.locator(".unified-review .session-overview")).toBeVisible();
+  expect(git("rev-parse", "pr-branch-2")).toBe(git("rev-parse", "main"));
 });
 
 test("a PR's review comments render on its changed file", async ({ page }) => {

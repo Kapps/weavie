@@ -210,7 +210,7 @@ export const CommandIds = {
   reviewStopChapters: "weavie.review.stopChapters",
   reviewWalkThroughConcept: "weavie.review.walkThroughConcept",
   reviewClose: "weavie.review.close",
-  reviewFetchBase: "weavie.review.fetchBase",
+  reviewCheckUpdates: "weavie.review.checkUpdates",
   reviewToggleFile: "weavie.review.toggleFile",
   reviewToggleContext: "weavie.review.toggleContext",
   reviewToggleTests: "weavie.review.toggleTests",

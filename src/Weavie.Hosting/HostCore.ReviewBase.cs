@@ -10,25 +10,31 @@ namespace Weavie.Hosting;
 // HostCore.ReviewHead.cs). See docs/specs/review-state.md.
 public sealed partial class HostCore {
 	private static void AttachReviewBase(HostSession session) {
-		session.Commands.RegisterHandler(CoreCommands.ReviewFetchBase, (_, ct) => FetchOpenReviewBaseAsync(session, ct));
+		session.Commands.RegisterHandler(CoreCommands.ReviewCheckUpdates, (_, ct) => CheckReviewUpdatesAsync(session, ct));
 		if (ActiveReview(session) is { } restored) StartReviewBaseFetch(session, restored.Target);
 	}
 
 	private static void StartReviewBaseFetch(HostSession session, string target) =>
 		_ = session.Background.Run(ct => FetchReviewBaseAsync(session, target, ct));
 
-	private static async Task<CommandResult> FetchOpenReviewBaseAsync(HostSession session, CancellationToken ct) {
-		if (ActiveReview(session) is not { } review) {
-			return CommandResult.Failure("There's no branch or pull request review open.");
+	// The pull request's half answers through its own events: asking the forge must never hold up the session.
+	private static async Task<CommandResult> CheckReviewUpdatesAsync(HostSession session, CancellationToken ct) {
+		session.PullRequestStatus.RequestRefresh();
+		if (ActiveReview(session) is { } review
+			&& await FetchReviewBaseAsync(session, review.Target, session.Background.Stopping).WaitAsync(ct).ConfigureAwait(false) is { } fetched) {
+			return fetched;
 		}
 
-		return await FetchReviewBaseAsync(session, review.Target, session.Background.Stopping).WaitAsync(ct).ConfigureAwait(false);
+		return session.PullRequestStatus.Latest is { PullRequest: null, Error: null }
+			? CommandResult.Failure("There's no pull request or remote branch to check.")
+			: CommandResult.Success("Checking the pull request.");
 	}
 
-	private static async Task<CommandResult> FetchReviewBaseAsync(HostSession session, string target, CancellationToken ct) =>
+	/// <summary>Fetches the remote branch <paramref name="target"/> names; null when it names anything else.</summary>
+	private static async Task<CommandResult?> FetchReviewBaseAsync(HostSession session, string target, CancellationToken ct) =>
 		await new GitService().RemoteTrackingBranchAsync(session.WorkspaceRoot, target, ct).ConfigureAwait(false) is { } branch
 			? await FetchReviewBaseAsync(session, target, branch, ct).ConfigureAwait(false)
-			: CommandResult.Failure($"'{target}' isn't a remote branch, so there's nothing to fetch.");
+			: null;
 
 	/// <summary>Fetches <paramref name="branch"/>, which a review names <paramref name="target"/>, publishing how it goes to the page.</summary>
 	private static async Task<CommandResult> FetchReviewBaseAsync(

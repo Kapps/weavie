@@ -134,14 +134,19 @@ author's force-push from commits made here.
 | Behind | "2 new commits" | `git merge --ff-only` |
 | Force-pushed, no local commits | "Force-pushed" | `git reset --keep` |
 | Behind or force-pushed, with local commits | "2 new commits · 1 local commit" | disabled: push or rebase them first |
-| The check failed | "Couldn't check for updates", git's or GitHub's reason, Retry | as last known |
+| The check failed | "Couldn't check for updates", git's or GitHub's reason, Check for Review Updates | as last known after GitHub's failure, unavailable after git's |
 
 Both git commands refuse to overwrite an uncommitted edit; the error names the files in the way and nothing moves.
 Open editor edits are saved first, so they count as uncommitted edits too. Closing the bar hides it until the pull
 request's head changes.
 
+Only the branch the pull request belongs to is ever compared or moved: once the session checks out another one, the bar
+goes and a pull is refused.
+
 Opening a pull request whose branch already exists here follows the same table: the branch moves to the pull request's
-head when no worktree holds it and nothing would be lost, and otherwise opens where it is, under the bar.
+head when no worktree holds it and nothing would be lost, and otherwise opens where it is, under the bar. A pull request
+from a fork only shares the branch's name, so an existing branch is never moved for one; opening it says when that branch
+isn't at the pull request's head.
 
 ### Two seams: git for the diff, a forge-agnostic provider for PRs + comments
 

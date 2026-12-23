@@ -83,13 +83,14 @@ happens only when a review starts, its base moves, or a saved review loads after
 ### Fetching the base
 
 A review whose target is a remote branch (`origin/main`) is only as current as the last fetch of it. Weavie fetches
-that branch when the review is opened, asked for again or restored, and on **Fetch Review Base**
-(`weavie.review.fetchBase`, unbound); it never polls. The review opens at once from what is here: the fetch only moves
-the remote-tracking ref, which is a Git metadata change like any other, so the review is listed again if its base moved.
+that branch when the review is opened, asked for again or restored, and on **Check for Review Updates**
+(`weavie.review.checkUpdates`, unbound), which looks at the pull request again too; it never polls. The review opens
+at once from what is here: the fetch only moves the remote-tracking ref, which is a Git metadata change like any
+other, so the review is listed again if its base moved.
 
 ```mermaid
 flowchart LR
-  A[review opened, asked for again, restored · Fetch Review Base] --> F[RemoteBranchFetches<br/>one fetch per remote branch, 20 s]
+  A[review opened, asked for again, restored · Check for Review Updates] --> F[RemoteBranchFetches<br/>one fetch per remote branch, 20 s]
   F -->|writes refs/remotes/…| W[GitMetadataWatcher]
   W --> R[ReviewHead: re-resolve the base, list again if it moved]
   F -->|review/base: fetching · fetched · failed| B[bar over the review]

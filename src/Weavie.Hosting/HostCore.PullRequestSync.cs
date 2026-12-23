@@ -40,18 +40,24 @@ public sealed partial class HostCore {
 		var git = new GitService();
 		string worktree = session.WorkspaceRoot;
 		try {
+			var checkout = await git.ReadCheckoutAsync(worktree, ct).ConfigureAwait(false);
+			if (checkout.Branch != branch) {
+				// Another branch may have its own pull request; a detached HEAD is on its way back, as in a rebase.
+				if (checkout.Branch is not null) session.PullRequestStatus.RequestRefresh();
+				return PullRequestSyncSnapshot.None;
+			}
+
 			// A head already compared with is here, so a move of HEAD asks nothing of the remote.
 			if (session.PullRequestSync.Latest?.Head != target.HeadSha) {
 				await FetchPullRequestHeadAsync(git, worktree, target.Remote, target.HeadSha, ct).ConfigureAwait(false);
 			}
 
-			string revision = await git.GetHeadCommitAsync(worktree, ct).ConfigureAwait(false);
-			var standing = await git.CompareWithPullRequestAsync(worktree, branch, target.HeadSha, ct).ConfigureAwait(false);
+			var standing = await git.CompareWithPullRequestAsync(worktree, branch, checkout.Commit, target.HeadSha, ct).ConfigureAwait(false);
 			if (standing is { Own: 0, ForcePushed: false }) {
-				await git.RecordPullRequestHeadAsync(worktree, branch, revision, ct).ConfigureAwait(false);
+				await git.RecordPullRequestHeadAsync(worktree, branch, checkout.Commit, ct).ConfigureAwait(false);
 			}
 
-			return new(revision, target.HeadSha, standing, status.Error, status.Error is null ? 0 : failures + 1);
+			return new(checkout.Commit, target.HeadSha, standing, status.Error, status.Error is null ? 0 : failures + 1);
 		} catch (GitException ex) {
 			return PullRequestSyncSnapshot.None with { Error = ex.Message, Failures = failures + 1 };
 		}
@@ -72,7 +78,12 @@ public sealed partial class HostCore {
 		var git = new GitService();
 		try {
 			await FetchPullRequestHeadAsync(git, session.WorkspaceRoot, target.Remote, head, ct).ConfigureAwait(false);
-			var standing = await git.CompareWithPullRequestAsync(session.WorkspaceRoot, branch, head, ct).ConfigureAwait(false);
+			var checkout = await git.ReadCheckoutAsync(session.WorkspaceRoot, ct).ConfigureAwait(false);
+			if (checkout.Branch != branch) {
+				return CommandResult.Failure($"Couldn't pull PR #{target.Number}: this session is no longer on '{branch}'.");
+			}
+
+			var standing = await git.CompareWithPullRequestAsync(session.WorkspaceRoot, branch, checkout.Commit, head, ct).ConfigureAwait(false);
 			if (!standing.CanPull) {
 				return CommandResult.Failure(standing.OutOfDate
 					? $"Couldn't pull PR #{target.Number}: {standing.Own} of this branch's commits aren't on it. Push or rebase them first."
@@ -87,28 +98,40 @@ public sealed partial class HostCore {
 	}
 
 	/// <summary>
-	/// Readies <paramref name="branch"/> for a worktree at the pull request's <paramref name="head"/>: created there, or
-	/// moved there when no worktree holds it and that loses nothing. Its overview says so when it stays behind.
+	/// Readies the pull request's branch for a worktree: created at its head, or moved there when no worktree holds it
+	/// and that loses nothing; a bar over its review says when it stays behind. A branch already here only shares its name
+	/// with a fork's, so that one is never moved, and the answer says when it isn't what the pull request has.
 	/// </summary>
-	private static async Task PreparePullRequestBranchAsync(string root, string branch, string head, CancellationToken ct) {
+	private static async Task<string?> PreparePullRequestBranchAsync(string root, PullRequestSummary pullRequest, CancellationToken ct) {
 		var git = new GitService();
-		bool exists = await git.BranchExistsAsync(root, branch, ct).ConfigureAwait(false);
-		if (exists && await WorktreeOnBranchAsync(root, branch, ct).ConfigureAwait(false) is not null) {
-			return;
+		string branch = pullRequest.HeadRef;
+		string head = pullRequest.HeadSha;
+		string? tip = await git.ResolveCommitAsync(root, $"refs/heads/{branch}", ct).ConfigureAwait(false);
+		if (tip is not null && pullRequest.IsFork) {
+			return tip == head
+				? null
+				: $"Opened your branch '{branch}', which isn't at PR #{pullRequest.Number}'s latest commit. "
+					+ "Weavie doesn't move a branch for a pull request from a fork.";
+		}
+
+		if (tip is not null && await WorktreeOnBranchAsync(root, branch, ct).ConfigureAwait(false) is not null) {
+			return null;
 		}
 
 		try {
 			await FetchPullRequestHeadAsync(git, root, "origin", head, ct).ConfigureAwait(false);
-		} catch (GitException) when (exists) {
+		} catch (GitException) when (tip is not null) {
 			// It opens where it is; its review then reports that the pull request couldn't be checked.
-			return;
+			return null;
 		}
 
-		if (!exists) {
+		if (tip is null) {
 			await git.CreateBranchAsync(root, branch, head, ct).ConfigureAwait(false);
-		} else if ((await git.CompareWithPullRequestAsync(root, branch, head, ct).ConfigureAwait(false)).CanPull) {
+		} else if ((await git.CompareWithPullRequestAsync(root, branch, tip, head, ct).ConfigureAwait(false)).CanPull) {
 			await git.MoveBranchAsync(root, branch, head, ct).ConfigureAwait(false);
 		}
+
+		return null;
 	}
 }
 

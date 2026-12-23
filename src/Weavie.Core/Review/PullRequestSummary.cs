@@ -20,6 +20,9 @@ public sealed record PullRequestSummary {
 	/// <summary>The forge's current head commit of the PR; empty for issue-shaped search results.</summary>
 	public required string HeadSha { get; init; }
 
+	/// <summary>Whether <see cref="HeadRef"/> is a branch of another repo than the PR's own; false for issue-shaped search results.</summary>
+	public required bool IsFork { get; init; }
+
 	/// <summary>The base branch the PR targets (e.g. <c>main</c>) — the other side of the diff.</summary>
 	public required string BaseRef { get; init; }
 

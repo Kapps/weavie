@@ -81,8 +81,9 @@ public sealed partial class HostCore {
 		}
 
 		bool opensNewSession;
+		string? leftBehind;
 		try {
-			await PreparePullRequestBranchAsync(root, headRef, pullRequest.HeadSha, ct).ConfigureAwait(false);
+			leftBehind = await PreparePullRequestBranchAsync(root, pullRequest, ct).ConfigureAwait(false);
 			opensNewSession = await SlotOnBranchAsync(root, headRef, ct).ConfigureAwait(false) is null;
 		} catch (GitException ex) {
 			return CommandResult.Failure(
@@ -124,7 +125,7 @@ public sealed partial class HostCore {
 		// A session already on the branch may have last looked at an older head.
 		target.PullRequestStatus.RequestRefresh();
 		return reviewError is null
-			? created
+			? CommandResult.Success(leftBehind, created.DataJson)
 			: CommandResult.Failure(reviewError, created.DataJson);
 	}
 

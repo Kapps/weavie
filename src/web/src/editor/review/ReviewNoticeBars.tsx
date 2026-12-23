@@ -86,11 +86,11 @@ export function ReviewNoticeBars(props: {
         {(notice) => (
           <Notice
             action={{
-              title: "Retry",
+              title: `Check for Review Updates${keyHint(CommandIds.reviewCheckUpdates)}`,
               icon: <RotateCw />,
               disabled: false,
               busy: notice().checking,
-              run: () => retryChecks(props.session, props.target),
+              run: () => retryChecks(props.session),
             }}
             text="Couldn't check for updates"
             detail={notice().reason}

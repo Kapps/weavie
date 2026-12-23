@@ -30,7 +30,7 @@ public sealed class ReviewRemoteTests {
 	}
 
 	[Fact]
-	public async Task AFetchThatFails_KeepsTheReviewAndSaysWhy_AndFetchReviewBaseRetries() {
+	public async Task AFetchThatFails_KeepsTheReviewAndSaysWhy_AndCheckingAgainRetries() {
 		await using var host = await TestHost.StartAsync(repo => {
 			StaleBase(repo);
 			Directory.Move(Remote(repo), Remote(repo) + ".gone");
@@ -43,7 +43,7 @@ public sealed class ReviewRemoteTests {
 		Assert.Equal(["merged.txt", "topic.txt"], Rows(host));
 
 		Directory.Move(Remote(host.RepoRoot) + ".gone", Remote(host.RepoRoot));
-		var retried = await host.InvokeClientCommandAsync(CoreCommands.ReviewFetchBase, new { });
+		var retried = await host.InvokeClientCommandAsync(CoreCommands.ReviewCheckUpdates, new { });
 
 		Assert.True(retried.Ok, retried.Error);
 		await Wait.UntilAsync(() => Rows(host).SequenceEqual(["topic.txt"]));
@@ -54,9 +54,10 @@ public sealed class ReviewRemoteTests {
 		await using var host = await TestHost.StartAsync(StaleBase);
 
 		await DiffAgainstAsync(host, "main");
-		var refused = await host.InvokeClientCommandAsync(CoreCommands.ReviewFetchBase, new { });
+		await Wait.UntilAsync(() => host.SelectedSession.PullRequestStatus.Latest is not null);
+		var refused = await host.InvokeClientCommandAsync(CoreCommands.ReviewCheckUpdates, new { });
 
-		Assert.Equal("'main' isn't a remote branch, so there's nothing to fetch.", refused.Error);
+		Assert.Equal("There's no pull request or remote branch to check.", refused.Error);
 		Assert.Empty(host.Bridge.PostedEvents(host.SelectedSession.Address, "review", "base"));
 	}
 
@@ -95,6 +96,40 @@ public sealed class ReviewRemoteTests {
 
 		await SyncAsync(host, sync => Revision(sync) == head && Stands(sync, behind: 0, own: 0, forcePushed: false));
 		await Wait.UntilAsync(() => Rows(host).SequenceEqual(["feature.txt", "more.txt"]));
+	}
+
+	[Fact]
+	public async Task CheckingForUpdates_FindsNewCommits_WithNoReviewOpen() {
+		var pullRequests = new List<PullRequestSummary>();
+		await using var host = await StartOnPullRequestAsync(pullRequests);
+		await SyncAsync(host, sync => Revision(sync) == Head(host));
+		AuthorPushes(host, pullRequests, author => Commit(author, "more.txt", "more"));
+
+		var asked = await host.InvokeClientCommandAsync(CoreCommands.ReviewCheckUpdates, new { });
+
+		Assert.True(asked.Ok, asked.Error);
+		await SyncAsync(host, sync => Stands(sync, behind: 1, own: 0, forcePushed: false));
+	}
+
+	[Fact]
+	public async Task AnotherBranchCheckedOut_IsNeitherPulledOverNorTakenForThePullRequests() {
+		var pullRequests = new List<PullRequestSummary>();
+		await using var host = await StartOnPullRequestAsync(pullRequests);
+		string pulled = Head(host);
+		await SyncAsync(host, sync => Revision(sync) == pulled);
+		string head = AuthorPushes(host, pullRequests, author => TempGitRepo.Run(author, "commit", "--quiet", "--amend", "-m", "rewritten"));
+		host.SessionEvent(host.SelectedSession, "pullRequests", "refresh", new { });
+		await SyncAsync(host, sync => Stands(sync, behind: 1, own: 0, forcePushed: true));
+
+		TempGitRepo.Run(host.RepoRoot, "switch", "--quiet", "-c", "try");
+		string mine = Commit(host.RepoRoot, "mine.txt", "mine");
+		var refused = await host.SessionRequestAsync<JsonElement>(host.SelectedSession, "pullRequests", "pull", new { head });
+
+		Assert.False(refused.GetProperty("ok").GetBoolean(), refused.ToString());
+		Assert.Equal(mine, Head(host));
+		await SyncAsync(host, sync => sync.GetProperty("standing").ValueKind == JsonValueKind.Null);
+		await Wait.UntilAsync(() => host.SelectedSession.PullRequestStatus.Latest is { Branch: "try", PullRequest: null });
+		Assert.Equal(pulled, TempGitRepo.Run(host.RepoRoot, "config", $"branch.{PullBranch}.weavie-pr-head").Trim());
 	}
 
 	[Fact]
@@ -153,6 +188,29 @@ public sealed class ReviewRemoteTests {
 		await OpenAsync(host);
 
 		Assert.Equal(own, TempGitRepo.Run(host.RepoRoot, "rev-parse", PullBranch).Trim());
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task OpeningAForksPullRequest_LeavesALocalBranchOfThatName_AndSaysWhenItDiffers(bool differs) {
+		var pullRequests = new List<PullRequestSummary>();
+		await using var host = await StartOnPullRequestAsync(pullRequests);
+		string before = Head(host);
+		TempGitRepo.Run(host.RepoRoot, "switch", "--quiet", "main");
+		if (differs) AuthorPushes(host, pullRequests, author => Commit(author, "more.txt", "more"));
+		pullRequests[0] = pullRequests[0] with { IsFork = true };
+
+		var opened = await host.SessionRequestAsync<JsonElement>(
+			host.SelectedSession, "pullRequests", "open", new { number = 42, owner = "Kapps", repo = "weavie" });
+
+		Assert.Equal(before, TempGitRepo.Run(host.RepoRoot, "rev-parse", PullBranch).Trim());
+		Assert.Equal(
+			differs
+				? "Opened your branch 'feature', which isn't at PR #42's latest commit. Weavie doesn't move a branch for a pull request from a fork."
+				: null,
+			opened.GetProperty("message").GetString());
+		Assert.True(opened.GetProperty("ok").GetBoolean(), opened.ToString());
 	}
 
 	[Fact]
@@ -216,6 +274,7 @@ public sealed class ReviewRemoteTests {
 				Url = "u",
 				HeadSha = head,
 				IsDraft = false,
+				IsFork = false,
 				State = PullRequestState.Open,
 			});
 		},

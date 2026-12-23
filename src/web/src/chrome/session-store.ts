@@ -15,6 +15,7 @@ import {
   type SessionRunProgress,
   type SessionStatusName,
 } from "../bridge";
+import type { CommandContext } from "../commands/registry";
 import { whileOnScreen } from "../messaging/on-screen";
 import { clearSlotDrafts } from "../messaging/session-drafts";
 import { agentBackendId, agentHue, remoteAgents } from "./remote-agents";
@@ -122,6 +123,8 @@ registerHostFeature((connection) =>
             id: entry.id,
             label: entry.label,
             title: entry.title,
+            branch: entry.branch,
+            branchTitle: entry.branchTitle,
             loaded: entry.loaded,
             providerId: entry.providerId,
             agentSurface: entry.agentSurface,
@@ -334,6 +337,14 @@ export const remoteAgentRows = createMemo<RemoteAgentRow[]>(() => {
     }));
   return [...online, ...offline];
 });
+
+/** The session a command names in its arguments, or the one it ran in; undefined when that is no longer here. */
+export function commandTarget(args: unknown, context: CommandContext): RailSession | undefined {
+  const fields = args as { id?: string; backendId?: string } | undefined;
+  const id = fields?.id ?? context.session?.address.slot;
+  const backendId = fields?.backendId ?? context.session?.connection.id;
+  return sessions().find((entry) => entry.id === id && entry.backendId === backendId);
+}
 
 /** The catalog state owned by this exact live session. */
 export function sessionInfo(owner: ClientSession | null): RailSession | undefined {

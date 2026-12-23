@@ -1292,6 +1292,7 @@ test("a compact session row manages its session from a hold and its actions butt
   await expect(page.locator(".confirm-dialog")).toHaveCount(0);
   await expect(inbox).toBeVisible();
   await expect(menu.locator(".context-menu-item > span:first-child")).toHaveText([
+    "Rename…",
     "Unload session",
     "Recreate with…",
     "Delete…",
@@ -1314,6 +1315,7 @@ test("a compact session row manages its session from a hold and its actions butt
   });
   await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await expect(menu.locator(".context-menu-item > span:first-child")).toHaveText([
+    "Rename…",
     "Load session",
     "Recreate with…",
     "Delete…",

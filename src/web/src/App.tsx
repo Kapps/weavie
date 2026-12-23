@@ -91,6 +91,7 @@ import { currentPullRequestStatus } from "./chrome/pull-request-store";
 import { RecreateSessionPrompt } from "./chrome/RecreateSessionDialog";
 import { RegisterAgentModal } from "./chrome/RegisterAgentModal";
 import { RemoteAgentsPanel } from "./chrome/RemoteAgentsPanel";
+import { RenameSessionPrompt } from "./chrome/RenameSessionPrompt";
 import { ResizeFrame } from "./chrome/ResizeFrame";
 import { lastLocation, panelPinned, setLastLocation } from "./chrome/rail-state";
 import { addAgent, agentBackendId, agentFromArgs, removeAgent } from "./chrome/remote-agents";
@@ -106,6 +107,7 @@ import {
 // status survive HMR.
 import {
   beginSessionSelection,
+  commandTarget,
   findSession,
   type RailSession,
   railSessions,
@@ -1203,10 +1205,7 @@ export default function App(): JSX.Element {
     });
   };
   const promptReloadSession = async (args: unknown, context: CommandContext): Promise<void> => {
-    const fields = args as { id?: string; backendId?: string } | undefined;
-    const id = fields?.id ?? context.session?.address.slot;
-    const backendId = fields?.backendId ?? context.session?.connection.id;
-    const target = sessions().find((entry) => entry.id === id && entry.backendId === backendId);
+    const target = commandTarget(args, context);
     if (target === undefined) {
       addToast("warn", "That session is no longer here.");
       return;
@@ -1219,7 +1218,10 @@ export default function App(): JSX.Element {
     if (!confirmed) {
       return;
     }
-    const result = await dispatchCommand(CommandIds.reloadSession, { id, backendId });
+    const result = await dispatchCommand(CommandIds.reloadSession, {
+      id: target.id,
+      backendId: target.backendId,
+    });
     if (!result.ok && result.cancelled !== true) {
       addToast("error", result.error ?? "Couldn't reload the session.");
     }
@@ -2476,6 +2478,7 @@ export default function App(): JSX.Element {
       </Show>
       <FixPrompt />
       <RecreateSessionPrompt />
+      <RenameSessionPrompt />
       <BackgroundStopPrompt />
       <UpdateRestartPrompt />
       <Show when={deleteReq()}>

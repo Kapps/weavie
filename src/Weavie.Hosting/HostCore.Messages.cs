@@ -237,6 +237,7 @@ public sealed partial class HostCore {
 			SessionCommands.LoadSession => await LoadSessionAsync(id, SessionCommands.Flag(args, "clearCorruptReview"), ct).ConfigureAwait(false),
 			SessionCommands.OpenHomeSession => await OpenHomeSessionAsync(ct).ConfigureAwait(false),
 			SessionCommands.ForgetRepo => await ForgetRepoAsync(ReadString(args, "repo"), ct).ConfigureAwait(false),
+			SessionCommands.RenameSession => await RenameSessionAsync(id, ReadString(args, "name"), ct).ConfigureAwait(false),
 			SessionCommands.UnloadSession => await UnloadSessionAsync(
 				null,
 				id,

@@ -4,7 +4,7 @@ import type { ContextMenuEntry, ContextMenuState } from "./ContextMenu";
 import type { RailSession } from "./session-store";
 import { sessionName } from "./session-summary";
 
-/** The whole open menu for a session, headed by its full name. */
+/** The whole open menu for a session, headed by its name. */
 export function sessionMenuAt(
   session: RailSession,
   x: number,
@@ -28,6 +28,7 @@ export function sessionMenuEntries(session: RailSession): ContextMenuEntry[] {
     ...(session.reloadRequired === null
       ? []
       : [{ commandId: CommandIds.reloadSessionPrompt, args, label: "Reload session" }]),
+    { commandId: CommandIds.renameSessionPrompt, args, label: "Rename…" },
     session.loaded
       ? { commandId: CommandIds.unloadSession, args, label: "Unload session" }
       : { commandId: CommandIds.loadSession, args, label: "Load session" },

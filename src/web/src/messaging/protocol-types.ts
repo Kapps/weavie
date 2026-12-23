@@ -23,9 +23,13 @@ export type SessionStatusName =
 
 export interface SessionChip {
   id: string;
+  /** What messages call it: the name it was given, else its branch. */
   label: string;
-  /** The readable branch leaf: `feature/review-front-door` → `review front door`. */
+  /** What the session list calls it: the name it was given, else `branchTitle`. */
   title: string;
+  branch: string;
+  /** The readable branch leaf: `feature/review-front-door` → `review front door`. */
+  branchTitle: string;
   loaded: boolean;
   providerId: string;
   agentSurface: "terminal" | "structured" | "unavailable";

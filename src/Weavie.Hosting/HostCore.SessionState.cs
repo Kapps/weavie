@@ -31,7 +31,8 @@ public sealed partial class HostCore {
 
 		_sessionStore.Save([.. _sessions.Slots.Select(slot => new SessionDescriptor {
 			Id = new SessionId(slot.Id),
-			Label = slot.Label,
+			Label = slot.BranchLabel,
+			Name = slot.Name,
 			LastActiveAt = slot.LastActiveAt,
 			Unseen = slot.Unseen,
 			WorktreePath = slot.WorktreePath,
@@ -79,6 +80,7 @@ public sealed partial class HostCore {
 			if (slot is { }) {
 				slot.WorkflowDocumentsDirectory = item.WorkflowDocumentsDirectory;
 				slot.Device.Restore(item.Device);
+				slot.Name = item.Name;
 				slot.LastActiveAt = item.LastActiveAt;
 				slot.Unseen = item.Unseen;
 			}
@@ -166,7 +168,7 @@ public sealed partial class HostCore {
 	}
 
 	private SessionSlot DormantSlot(SessionDescriptor item, Repo repo, string label, LostRepository? lost) => new() {
-		Label = label,
+		BranchLabel = label,
 		Device = NewDevice(null),
 		Repo = repo,
 		WorktreePath = item.WorktreePath,

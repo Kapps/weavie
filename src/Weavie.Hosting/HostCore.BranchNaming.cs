@@ -129,6 +129,6 @@ public sealed partial class HostCore {
 
 	/// <summary>The labels of the sessions in the repo at <paramref name="repoRoot"/>.</summary>
 	private HashSet<string> SessionLabels(string repoRoot) => new(
-		_sessions?.Slots.Where(slot => PathIdentity.Equals(slot.Repo.Root, repoRoot)).Select(slot => slot.Label) ?? [],
+		_sessions?.Slots.Where(slot => PathIdentity.Equals(slot.Repo.Root, repoRoot)).Select(slot => slot.BranchLabel) ?? [],
 		StringComparer.Ordinal);
 }

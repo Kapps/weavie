@@ -1,18 +1,19 @@
 # Session switcher
 
 The left rail (56px) shows every session on every connected backend — this machine's first, then each remote's —
-as its status dot over the first two words of its readable name. Loaded sessions come first; parked (unloaded)
-ones fold behind one toggle, collapsed by default and shared with the panel's Parked section (`parkedCollapsed` in
-`rail-state.json`). Hiding a session means unloading it; there is no separate working set. The session panel
-carries the full names and what each agent is doing; the cloud button only adds and disconnects remote agents.
+as its status dot over the first two words of its title: the name it was given, else its branch's readable name.
+Loaded sessions come first; parked (unloaded) ones fold behind one toggle, collapsed by default and shared with the
+panel's Parked section (`parkedCollapsed` in `rail-state.json`). Hiding a session means unloading it; there is no
+separate working set. The session panel carries the full names and what each agent is doing; the cloud button only
+adds and disconnects remote agents.
 
 ## Surfaces
 
 - **Rail** (`SessionRail.tsx`): dot + short name per session (working pulses blue, needs-input amber, idle neutral,
   finished green, parked hollow and dimmed; remote clouds use the same status colours). The current session has an
   accent bar. Clicking a session switches to it.
-- **Session panel** (`SessionPanel.tsx`): each session's stable rail number, readable branch name (its leaf; the
-  full branch is in the tooltip), and one line of activity. Unpinned, it is the rail expanded in place: resting the
+- **Session panel** (`SessionPanel.tsx`): each session's stable rail number, title (the full branch is in the
+  tooltip), and one line of activity. Unpinned, it is the rail expanded in place: resting the
   pointer on the rail or `weavie.session.panel` (`$mod+e`, everywhere including terminals) widens it over the panes,
   each chip gaining its details without moving, so it stays in rail order. `weavie.session.panelPin` (or the pin
   button) docks it in the rail's place, pushing the panes and grouping sessions as Needs you / Working /

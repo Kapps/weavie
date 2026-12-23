@@ -59,6 +59,7 @@ internal static class TestSessions {
 				ScriptProcess = _ => ExitingScriptProcess.Instance,
 			},
 			new SessionOwner {
+				Label = () => "test",
 				PreviouslyActive = false,
 				Peers = NoSessionPeers.Instance,
 				Device = TestDevice.Home(settings),

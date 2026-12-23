@@ -16,8 +16,17 @@ public sealed class SessionSlot {
 	/// <summary>The id of the slot rooted at <paramref name="worktreePath"/>: one checkout is one session.</summary>
 	public static string IdFor(string worktreePath) => WorkspaceId.ForPath(worktreePath).Value;
 
-	/// <summary>Branch (or folder leaf) name; the switcher shows it as <see cref="SessionName"/>.</summary>
-	public required string Label { get; init; }
+	/// <summary>Branch (or folder leaf) name.</summary>
+	public required string BranchLabel { get; init; }
+
+	/// <summary>The name the session was given, or <c>null</c> when it goes by its branch.</summary>
+	public string? Name { get; set; }
+
+	/// <summary>What messages call the session: its given name, else its branch.</summary>
+	public string Label => Name ?? BranchLabel;
+
+	/// <summary>What the switcher calls the session: its given name, else its branch's readable name.</summary>
+	public string Title => Name ?? SessionName.Title(BranchLabel);
 
 	/// <summary>When the agent last started or finished work here, or <c>null</c> if it never has.</summary>
 	public DateTimeOffset? LastActiveAt { get; set; }

@@ -5,15 +5,29 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Weavie.Core.FileSystem;
 
-// Read only after the kernel identifies the opened file as a regular file beneath the worktree.
+// Workspace reads with link handling enforced on the opened file.
 internal static partial class WorkspaceRegularFile {
 	private static readonly UTF8Encoding PathEncoding = new(false, throwOnInvalidBytes: true);
+
+	// Git lists a symlink as a change to the link itself. Never count bytes from its target.
+	public static int CountTextLines(string path) {
+		const uint genericRead = 0x80000000;
+		const uint openReparsePoint = 0x00200000;
+		using var handle = OperatingSystem.IsWindows()
+			? CreateFileW(path, genericRead, FileShare.ReadWrite | FileShare.Delete, 0, FileMode.Open, openReparsePoint, 0)
+			: OpenUnix(path, followLinks: false);
+		if (handle.IsInvalid || OperatingSystem.IsWindows() && IsWindowsLink(handle, path)) return 0;
+
+		using var stream = new FileStream(handle, FileAccess.Read, bufferSize: 1);
+		return TextFileReader.CountLines(stream);
+	}
 
 	public static ReadOnlyMemory<byte>? ReadTextBytes(string root, string path) {
 		string absolute = Path.GetFullPath(path, root);
 		using var handle = OperatingSystem.IsWindows()
 			? File.OpenHandle(absolute, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)
-			: OpenUnix(absolute);
+			: OpenUnix(absolute, followLinks: true);
+		if (handle.IsInvalid) throw LastError(path);
 		RequireRegularFileInside(root, path, handle);
 
 		using var stream = new FileStream(handle, FileAccess.Read);
@@ -24,7 +38,7 @@ internal static partial class WorkspaceRegularFile {
 		const uint backupSemantics = 0x02000000;
 		using var directory = OperatingSystem.IsWindows()
 			? CreateFileW(root, 0, FileShare.ReadWrite | FileShare.Delete, 0, FileMode.Open, backupSemantics, 0)
-			: OpenUnix(root);
+			: OpenUnix(root, followLinks: true);
 		if (directory.IsInvalid) throw LastError(root);
 		string boundary = HandlePath(directory, root, directory: true);
 		string resolved = HandlePath(handle, path, directory: false);
@@ -34,12 +48,24 @@ internal static partial class WorkspaceRegularFile {
 		}
 	}
 
-	private static SafeFileHandle OpenUnix(string path) {
+	private static SafeFileHandle OpenUnix(string path, bool followLinks) {
 		// O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC on Darwin and Linux respectively.
 		int flags = OperatingSystem.IsMacOS() ? 0x4 | 0x20000 | 0x1000000 : 0x800 | 0x100 | 0x80000;
-		int fd = open(path, flags);
-		if (fd < 0) throw LastError(path);
-		return new SafeFileHandle(fd, ownsHandle: true);
+		if (!followLinks) {
+			// O_NOFOLLOW differs between Darwin, Linux ARM and Linux x64.
+			flags |= OperatingSystem.IsMacOS() ? 0x100
+				: RuntimeInformation.ProcessArchitecture is Architecture.Arm64 or Architecture.Arm ? 0x8000 : 0x20000;
+		}
+		return new SafeFileHandle(open(path, flags), ownsHandle: true);
+	}
+
+	// Only name surrogates redirect a path. A cloud-backed text file can also have a reparse tag.
+	private static unsafe bool IsWindowsLink(SafeFileHandle handle, string path) {
+		const int fileAttributeTagInfo = 9;
+		const uint nameSurrogate = 0x20000000;
+		if (GetFileInformationByHandleEx(handle, fileAttributeTagInfo, out var info, sizeof(AttributeTagInfo)) == 0)
+			throw LastError(path);
+		return (info.Attributes & (uint)FileAttributes.ReparsePoint) != 0 && (info.ReparseTag & nameSurrogate) != 0;
 	}
 
 	private static string HandlePath(SafeFileHandle handle, string path, bool directory) {
@@ -93,6 +119,12 @@ internal static partial class WorkspaceRegularFile {
 		[FieldOffset(28)] public ushort Mode;
 	}
 
+	[StructLayout(LayoutKind.Sequential)]
+	private struct AttributeTagInfo {
+		public uint Attributes;
+		public uint ReparseTag;
+	}
+
 	[LibraryImport("libc", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
 	private static partial int open(string path, int flags);
 
@@ -110,6 +142,9 @@ internal static partial class WorkspaceRegularFile {
 
 	[LibraryImport("kernel32.dll")]
 	private static partial uint GetFileType(SafeFileHandle handle);
+
+	[LibraryImport("kernel32.dll", SetLastError = true)]
+	private static partial int GetFileInformationByHandleEx(SafeFileHandle handle, int infoClass, out AttributeTagInfo info, int size);
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
 	private static unsafe partial uint GetFinalPathNameByHandleW(SafeFileHandle handle, char* data, uint size, uint flags);

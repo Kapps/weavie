@@ -464,7 +464,7 @@ public sealed partial class GitService : IGitService {
 	// The added-line count for an untracked file (display-only, mirroring numstat); 0 when it vanished mid-read.
 	private static int CountLines(string absolutePath) {
 		try {
-			return File.ReadLines(absolutePath).Count();
+			return WorkspaceRegularFile.CountTextLines(absolutePath);
 		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
 			return 0;
 		}

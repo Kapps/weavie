@@ -7,9 +7,22 @@ internal static class TextFileReader {
 
 	public static bool TryRead(Stream stream, out string contents) {
 		var result = new StringBuilder();
-		bool valid = TryDecode(stream, result);
+		bool valid = TryDecode(stream, chunk => result.Append(chunk));
 		contents = valid ? result.ToString() : string.Empty;
 		return valid;
+	}
+
+	// Match ReadLine for CR, LF and CRLF, including a CRLF split across reads.
+	public static int CountLines(Stream stream) {
+		int lines = 0;
+		char last = '\n';
+		bool valid = TryDecode(stream, chunk => {
+			lines += chunk.Count('\n') + chunk.Count('\r') - chunk.Count("\r\n");
+			if (last == '\r' && chunk[0] == '\n') lines--;
+			last = chunk[^1];
+		});
+		if (!valid) return 0;
+		return last is '\r' or '\n' ? lines : lines + 1;
 	}
 
 	public static ReadOnlyMemory<byte>? ReadTextBytes(Stream source) {
@@ -20,14 +33,15 @@ internal static class TextFileReader {
 		return bytes.GetBuffer().AsMemory(0, (int)bytes.Length);
 	}
 
-	private static bool TryDecode(Stream stream, StringBuilder? result) {
+	private static bool TryDecode(Stream stream, Action<ReadOnlySpan<char>>? consume) {
 		using var reader = new StreamReader(stream, StrictUtf8, detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
-		char[] buffer = new char[4096];
+		Span<char> buffer = stackalloc char[4096];
 		try {
 			int read;
-			while ((read = reader.Read(buffer, 0, buffer.Length)) > 0) {
-				if (Array.IndexOf(buffer, '\0', 0, read) >= 0) return false;
-				result?.Append(buffer, 0, read);
+			while ((read = reader.Read(buffer)) > 0) {
+				var chunk = buffer[..read];
+				if (chunk.Contains('\0')) return false;
+				consume?.Invoke(chunk);
 			}
 		} catch (DecoderFallbackException) {
 			return false;

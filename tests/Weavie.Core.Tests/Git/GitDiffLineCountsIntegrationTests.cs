@@ -34,5 +34,22 @@ public sealed class GitDiffLineCountsIntegrationTests : IDisposable {
 		Assert.False(await git.HasUncommittedChangesAsync(_repo.Path));
 	}
 
+	[Fact]
+	public async Task HeadDiffCounts_ExcludeUntrackedBinaryDataEvenAfterText() {
+		_repo.Write("new.txt", "one\ntwo");
+		_repo.Write("nul.bin", new string('x', 8192) + "\n\0\n\n");
+		File.WriteAllBytes(Path.Combine(_repo.Path, "invalid.bin"), [0xff, 10, 10]);
+
+		Assert.Equal(new GitDiffLineCounts(2, 0), await new GitService().GetHeadDiffLineCountsAsync(_repo.Path));
+	}
+
+	[Fact]
+	public async Task HeadDiffCounts_DoNotFollowUntrackedLinksToIgnoredFiles() {
+		string target = _repo.Write("ignored.txt", "ignored\noutput\n");
+		File.CreateSymbolicLink(Path.Combine(_repo.Path, "link.txt"), target);
+
+		Assert.Equal(new GitDiffLineCounts(0, 0), await new GitService().GetHeadDiffLineCountsAsync(_repo.Path));
+	}
+
 	public void Dispose() => _repo.Dispose();
 }

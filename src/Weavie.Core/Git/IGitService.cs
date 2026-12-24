@@ -134,7 +134,8 @@ public interface IGitService {
 
 	/// <summary>
 	/// Working-tree line totals against HEAD: Git numstat for staged/unstaged tracked changes plus all-added
-	/// untracked files from Git's ignore-aware file list. Throws when HEAD cannot be diffed.
+	/// untracked text files from Git's ignore-aware file list. Links and binary files contribute no untracked
+	/// lines. Throws when HEAD cannot be diffed.
 	/// </summary>
 	Task<GitDiffLineCounts> GetHeadDiffLineCountsAsync(string worktreeDirectory, CancellationToken ct = default);
 

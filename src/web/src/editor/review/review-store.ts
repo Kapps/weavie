@@ -42,6 +42,13 @@ export interface ReviewFileDiff {
   revision: string | null;
 }
 
+/** How the view showing a file's diff moves on to the review's other files. */
+export interface ReviewWalk {
+  reveal(file: ReviewFile, line: number): void;
+  /** The file's last pending change was just kept or reverted, before the host has said so. */
+  finished(): void;
+}
+
 /** What a git review compares with: the ref, and the commit its files are listed from. */
 export interface ReviewBase {
   target: string;

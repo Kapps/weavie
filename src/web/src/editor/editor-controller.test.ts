@@ -523,7 +523,7 @@ it.each([
       baselineRevision: "base",
       revision: "current",
     },
-    () => {},
+    { reveal: () => {}, finished: () => {} },
     fail,
   );
 

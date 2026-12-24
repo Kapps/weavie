@@ -35,11 +35,11 @@ import { createMountWindow } from "./review-mount-window";
 import { createReviewScroll, type ReviewScroll } from "./review-scroll";
 import type {
   LineSpan,
-  ReviewFile,
   ReviewFileDiff,
   ReviewFileView,
   ReviewOverview,
   ReviewTest,
+  ReviewWalk,
 } from "./review-store";
 import { createReviewSurface, type UnifiedReviewSurface } from "./review-surface";
 import { createParkedNavigation, createParkedToolbar, mountReviewToolbar } from "./review-toolbar";
@@ -72,7 +72,7 @@ export function UnifiedReview(props: {
     inline: InlineDiff,
     uri: string,
     diff: ReviewFileDiff,
-    reveal: (file: ReviewFile, line: number) => void,
+    walk: ReviewWalk,
     fail: (error: unknown) => void,
   ) => void;
   /** Resolve a changed file's working copy for its section editor; released when this surface unmounts. */
@@ -307,6 +307,8 @@ export function UnifiedReview(props: {
     focus: () => scroller?.focus(),
     changed,
     files,
+    show: (path) => props.onShowChapter(props.session, { path }),
+    nextChapter: (file) => chapterNav.after(file),
     currentIndex: visibleFile,
     selectedIndex: selectedFile,
     select: (index) => {
@@ -356,17 +358,16 @@ export function UnifiedReview(props: {
       pickFile(undefined);
       return true;
     }
-    props.onShowChapter(props.session, { path });
-    const index = files().findIndex(
-      (file) => samePath(file.summary().path, path) || displayPath(file.summary().path) === path,
-    );
-    if (index < 0) throw new Error(`${displayPath(path)} is not in this review.`);
-    revealFile(index);
+    const file = props
+      .overview()
+      .files.map((view) => view.summary())
+      .find((summary) => samePath(summary.path, path) || displayPath(summary.path) === path);
+    if (file === undefined) throw new Error(`${displayPath(path)} is not in this review.`);
+    surface.revealFile(file.path, file.line);
     return true;
   };
   const revealLine = (path: string, line: number): boolean => {
-    props.onShowChapter(props.session, { path });
-    if (!files().some((file) => samePath(file.summary().path, path))) return false;
+    if (!props.overview().files.some((file) => samePath(file.summary().path, path))) return false;
     surface.reveal(path, line);
     return true;
   };
@@ -634,7 +635,10 @@ export function UnifiedReview(props: {
                               inline,
                               uri,
                               diff,
-                              (file, line) => surface.reveal(file.path, line),
+                              {
+                                reveal: (file, line) => surface.reveal(file.path, line),
+                                finished: () => surface.moveOn(diff.path),
+                              },
                               fail,
                             )
                           }

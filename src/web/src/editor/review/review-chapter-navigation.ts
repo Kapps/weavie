@@ -1,5 +1,5 @@
 import { type Accessor, createMemo } from "solid-js";
-import { type ChapterGroup, chapterSettled } from "./review-chapters";
+import { type ChapterGroup, chapterSettled, reviewed } from "./review-chapters";
 import type { ReviewFileView } from "./review-store";
 
 export interface ChapterNavigation {
@@ -14,6 +14,8 @@ export interface ChapterNavigation {
   step(delta: 1 | -1, id: number | undefined): boolean;
   /** Keeps chapter `id`, or the one being read, then moves to the next; a settled chapter just moves. */
   keep(id: number | undefined): boolean;
+  /** The next chapter's first file, once `file` was the last its own had left and the review has more to do. */
+  after(file: ReviewFileView): ReviewFileView | undefined;
 }
 
 /** Moving between a review's chapters, over the files on screen. */
@@ -27,11 +29,11 @@ export function createChapterNavigation(deps: {
   keep(id: number): boolean;
   revealTop(index: number): void;
 }): ChapterNavigation {
+  const holding = (file: ReviewFileView) =>
+    deps.chapters().find((chapter) => chapter.files.includes(file));
   const current = createMemo(() => {
     const file = deps.files()[deps.visibleFile() ?? 0];
-    return file === undefined
-      ? undefined
-      : deps.chapters().find((chapter) => chapter.files.includes(file));
+    return file === undefined ? undefined : holding(file);
   });
   const reveal = (id: number): boolean => {
     const chapter = deps.chapters().find((candidate) => candidate.id === id);
@@ -68,6 +70,14 @@ export function createChapterNavigation(deps: {
       const onward = next !== undefined && (kept || chapterSettled(chapter));
       if (onward) reveal(next.id);
       return kept || onward;
+    },
+    after: (file) => {
+      const left = (chapter: ChapterGroup<ReviewFileView>): boolean =>
+        chapter.files.some((other) => other !== file && !reviewed(other));
+      const chapter = holding(file);
+      return chapter === undefined || left(chapter) || !deps.chapters().some(left)
+        ? undefined
+        : beside(chapter.id, 1)?.files[0];
     },
   };
 }

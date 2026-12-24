@@ -141,6 +141,10 @@ export function ReviewFileSection(props: {
     });
   });
 
+  const read = (): void => {
+    if (!props.active()) props.onFocus(summary().line);
+  };
+
   return (
     <article
       class="unified-review-file"
@@ -150,9 +154,9 @@ export function ReviewFileSection(props: {
         article = element;
         props.observe(element);
       }}
-      onFocusIn={() => {
-        if (!props.active()) props.onFocus(summary().line);
-      }}
+      onFocusIn={read}
+      // A keyboard reader focuses the button; a click in Safari doesn't.
+      on:click={read}
     >
       {props.lead()}
       <header class="unified-review-file-header" ref={header}>

@@ -260,8 +260,8 @@ export interface EditorController {
     setOrder(session: ClientSession, order: ReviewOrder): boolean;
     /** Keeps every pending file of chapter `id`; false when it has none. */
     keepChapter(session: ClientSession, id: number): boolean;
-    /** Puts a chapter on screen in One Chapter order: the one with this id, or the one holding this path. */
-    showChapter(session: ClientSession, target: { id: number } | { path: string }): void;
+    /** Puts the chapter holding `path` on screen in One Chapter order. */
+    showChapter(session: ClientSession, path: string): void;
     /** The reader scrolled; a plan still being made waits for them. */
     noteScroll(session: ClientSession): void;
     revertFile(session: ClientSession, path: string | undefined): boolean;

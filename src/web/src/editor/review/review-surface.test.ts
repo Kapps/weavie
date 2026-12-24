@@ -60,6 +60,7 @@ function fixture() {
     expand,
     scrollToIndex: vi.fn(),
     focus: vi.fn(),
+    captureFocus: () => (focus) => focus(),
   });
   return { surface, state, select, expand, show };
 }

@@ -23,11 +23,10 @@ export function createChapterNavigation(deps: {
   chapters: Accessor<ChapterGroup<ReviewFileView>[]>;
   files: Accessor<ReviewFileView[]>;
   visibleFile: Accessor<number | undefined>;
-  /** Puts a chapter on screen in One Chapter order. */
-  show(id: number): void;
   /** Keeps a chapter's pending files; false when it has none. */
   keep(id: number): boolean;
-  revealTop(index: number): void;
+  /** Brings the heading above a chapter's first file to the top. */
+  open(first: ReviewFileView): void;
 }): ChapterNavigation {
   const holding = (file: ReviewFileView) =>
     deps.chapters().find((chapter) => chapter.files.includes(file));
@@ -38,10 +37,7 @@ export function createChapterNavigation(deps: {
   const reveal = (id: number): boolean => {
     const chapter = deps.chapters().find((candidate) => candidate.id === id);
     if (chapter === undefined) return false;
-    deps.show(id);
-    const index = deps.files().indexOf(chapter.files[0]!);
-    if (index < 0) return false;
-    deps.revealTop(index);
+    deps.open(chapter.files[0]!);
     return true;
   };
   const indexOf = (id: number | undefined): number =>

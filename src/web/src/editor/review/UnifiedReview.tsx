@@ -13,7 +13,7 @@ import {
 } from "solid-js";
 import type { ClientSession } from "../../bridge";
 import { isSelected } from "../../bridge";
-import { setContext } from "../../commands/context";
+import { evaluateWhen, setContext } from "../../commands/context";
 import { interfaceLine } from "../../fonts";
 import type { FileModelScope } from "../editor-host";
 import { normalizePath, repoRelativePath, samePath } from "../fs-path";
@@ -61,8 +61,8 @@ export function UnifiedReview(props: {
   onSetTests: (session: ClientSession, path: string, tests: readonly ReviewTest[]) => void;
   /** The reader scrolled. */
   onScrolled: (session: ClientSession) => void;
-  /** Puts a chapter on screen in One Chapter order. */
-  onShowChapter: (session: ClientSession, target: { id: number } | { path: string }) => void;
+  /** Puts the chapter holding a file on screen in One Chapter order. */
+  onShowChapter: (session: ClientSession, path: string) => void;
   /** Keeps a chapter's pending files; false when it has none. */
   onKeepChapter: (session: ClientSession, id: number) => boolean;
   bindSurface: (surface: UnifiedReviewSurface) => () => void;
@@ -78,6 +78,7 @@ export function UnifiedReview(props: {
   /** Resolve a changed file's working copy for its section editor; released when this surface unmounts. */
   createCopyScope: () => FileModelScope;
 }): JSX.Element {
+  let root!: HTMLElement;
   let scroller: HTMLElement | undefined;
   let virtualList: HTMLDivElement | undefined;
   let toolbarHost: HTMLElement | undefined;
@@ -269,19 +270,18 @@ export function UnifiedReview(props: {
   });
   createEffect(() => sizeVirtualList(virtualizer.getTotalSize()));
 
-  let collapseSnapshot = new Map<string, boolean>();
+  // Kept for files off screen too: one folded or opened while another chapter shows returns at a new size.
+  const collapseSnapshot = new Map<string, boolean>();
   createEffect(() => {
-    const next = new Map<string, boolean>();
     files().forEach((file, index) => {
       const key = `${sessionKey()}\0${normalizePath(file.summary().path)}`;
       const collapsed = file.collapsed();
-      next.set(key, collapsed);
       const previous = collapseSnapshot.get(key);
+      collapseSnapshot.set(key, collapsed);
       if (previous !== undefined && previous !== collapsed) {
         virtualizer.resizeItem(index, estimatedFileSize(file));
       }
     });
-    collapseSnapshot = next;
   });
 
   const setFileCollapsed = (file: ReviewFileView, collapsed: boolean): void => {
@@ -305,9 +305,17 @@ export function UnifiedReview(props: {
     getScrollTop: () => scroll()!.getScrollTop(),
     setScrollTop: (top) => scrollTo(top),
     focus: () => scroller?.focus(),
+    captureFocus: () => {
+      const from = document.activeElement;
+      return (focus) => {
+        const at = document.activeElement;
+        const kept = at === from || at === document.body || root.contains(at);
+        if (kept && !evaluateWhen("omnibarOpen")) focus();
+      };
+    },
     changed,
     files,
-    show: (path) => props.onShowChapter(props.session, { path }),
+    show: (path) => props.onShowChapter(props.session, path),
     nextChapter: (file) => chapterNav.after(file),
     currentIndex: visibleFile,
     selectedIndex: selectedFile,
@@ -343,15 +351,8 @@ export function UnifiedReview(props: {
     chapters,
     files,
     visibleFile,
-    show: (id) => props.onShowChapter(props.session, { id }),
     keep: (id) => props.onKeepChapter(props.session, id),
-    // To the row's top, where the heading is, not to the file's first change.
-    revealTop: (index) => {
-      surface.takeControl();
-      setAnchorPath(files()[index]!.summary().path);
-      setVisibleFile(index);
-      scrollToFileStart(index);
-    },
+    open: surface.revealChapter,
   });
   const goToFile = (path: string | undefined): boolean => {
     if (path === undefined) {
@@ -524,7 +525,13 @@ export function UnifiedReview(props: {
   };
 
   return (
-    <section class="unified-review" data-kind="editor" data-review-mode="unified" data-editor-theme>
+    <section
+      class="unified-review"
+      data-kind="editor"
+      data-review-mode="unified"
+      data-editor-theme
+      ref={root}
+    >
       <UnifiedReviewHeader
         overview={props.overview}
         session={props.session}

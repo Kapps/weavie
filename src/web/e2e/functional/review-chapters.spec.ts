@@ -1,12 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { appendFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Page, Route } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
-import { runCommand } from "../harness/actions";
+import { openCommandPalette, runCommand } from "../harness/actions";
 import { iconsOffText } from "../harness/alignment";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
+import { frames } from "../harness/render-budget";
 
 // A git review's reading order (docs/specs/review-chapters.md): the switch in the review's top bar makes a chapter
 // plan on demand, the review reorders into it, and Keep Chapter moves on. The fake agent answers the plan's query
@@ -76,8 +77,18 @@ async function openReview(page: Page, workspace: string): Promise<void> {
   await expect(page.locator(".review-order-switch")).toBeVisible({ timeout: 30_000 });
 }
 
-/** Files whose changes are taller than the window, reviewed in one of the chapter orders. */
-async function openLongReview(page: Page, workspace: string, order: string): Promise<void> {
+const section = (page: Page, name: string): Locator =>
+  page.locator(".unified-review-file", {
+    has: page.locator(".unified-review-file-leaf", { hasText: name }),
+  });
+
+/** Files whose changes are taller than the window, reviewed in `plan`'s chapters in one of the chapter orders. */
+async function openLongReview(
+  page: Page,
+  workspace: string,
+  order: string,
+  plan: typeof PLAN,
+): Promise<void> {
   await appendFile(join(workspace, ".git", "info", "exclude"), "inference-*\n");
   const body = (name: string, value: number): string =>
     Array.from({ length: 60 }, (_, line) => `export const ${name[0]}${line} = ${value};`).join(
@@ -87,7 +98,7 @@ async function openLongReview(page: Page, workspace: string, order: string): Pro
   git(workspace, "add", "-A");
   git(workspace, "commit", "-q", "-m", "three long files");
   await Promise.all(FILES.map((name) => writeFile(join(workspace, name), body(name, 2))));
-  await writeFile(join(workspace, "inference-answer.json"), JSON.stringify(PLAN));
+  await writeFile(join(workspace, "inference-answer.json"), JSON.stringify(plan));
   await runCommand(page, "Diff Against HEAD");
   await runCommand(page, "Show Session Overview");
   const button = page.locator(".review-order-switch").getByRole("button", { name: order });
@@ -398,23 +409,17 @@ for (const order of ["Show Chapters", "Show One Chapter"]) {
     test.setTimeout(90_000);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(String(error)));
-    await openLongReview(page, weavie.workspace, order);
+    await openLongReview(page, weavie.workspace, order, PLAN);
     const toolbar = page.locator(".unified-review-controls");
     const reading = page.locator(".review-chapter-bar-title");
     const heading = page.locator(".review-chapter-heading h2", { hasText: "What builds on it" });
-    const file = (name: string) =>
-      page.locator(".unified-review-file", {
-        has: page.locator(".unified-review-file-leaf", { hasText: name }),
-      });
+    const gamma = section(page, "gamma.ts");
     await page.locator(".unified-review-tree-row.chapter").first().click();
-    await file("gamma.ts").locator(".view-line").first().click();
+    await gamma.locator(".view-line").first().click();
 
     for (const finish of [
       () => toolbar.locator(".weavie-inline-accept").click(),
-      () =>
-        file("gamma.ts")
-          .getByTitle(/^Keep File/)
-          .click(),
+      () => gamma.getByTitle(/^Keep File/).click(),
     ]) {
       await finish();
       await expect(reading).toHaveText("What builds on it");
@@ -422,15 +427,20 @@ for (const order of ["Show Chapters", "Show One Chapter"]) {
       await expect(page.locator(".unified-review-tree-row.chapter").first()).toContainText("1/1");
       await runCommand(page, "Undo Keep (Review)");
       await expect(reading).toHaveText("The base everything uses");
-      await expect(file("gamma.ts").locator(".view-line").first()).toBeInViewport();
+      await expect(gamma.locator(".view-line").first()).toBeInViewport();
     }
 
     // The file steps cross chapters both ways.
     const name = toolbar.locator(".weavie-inline-stack-name");
     await toolbar.getByTitle(/^Next file/).click();
     await expect(name).toHaveText("beta.ts");
+    // A palette opened before the step has landed keeps the keyboard.
     await toolbar.getByTitle(/^Previous file/).click();
+    await openCommandPalette(page);
     await expect(name).toHaveText("gamma.ts");
+    await expect(gamma.locator(".view-line").first()).toBeInViewport();
+    await frames(page, 5);
+    await expect(page.locator(".tb-omnibar-input")).toBeFocused();
 
     // Reverting finishes a chapter too.
     await runCommand(page, "Revert Change");
@@ -443,6 +453,37 @@ for (const order of ["Show Chapters", "Show One Chapter"]) {
   });
 }
 
+test("keeping a file that isn't the one being read finishes its chapter, though the click takes no focus", async ({
+  page,
+  weavie,
+}) => {
+  test.setTimeout(60_000);
+  const [first, second] = PLAN.chapters;
+  await openLongReview(page, weavie.workspace, "Show One Chapter", {
+    chapters: [
+      { ...first!, files: [2, 1] },
+      { ...second!, files: [3] },
+    ],
+  });
+  // A click in Safari doesn't focus the button, and neither does a dispatched one.
+  const keepFile = (name: string) =>
+    section(page, name)
+      .getByTitle(/^Keep File/)
+      .dispatchEvent("click");
+  const reading = page.locator(".unified-review-controls .weavie-inline-stack-name");
+  await section(page, "beta.ts").locator(".view-line").first().click();
+  await keepFile("beta.ts");
+  await expect(reading).toHaveText("alpha.ts");
+  await page
+    .locator(".unified-review-controls")
+    .getByTitle(/^Previous file/)
+    .click();
+  await expect(reading).toHaveText("beta.ts");
+  await keepFile("alpha.ts");
+  await expect(page.locator(".review-chapter-bar-title")).toHaveText(second!.title);
+  await expect.poll(() => fileNames(page)).toEqual(["gamma.ts"]);
+});
+
 test("a long review scrolls in chapter order, pins the chapter being read, and raises no page error", async ({
   page,
   weavie,
@@ -450,7 +491,7 @@ test("a long review scrolls in chapter order, pins the chapter being read, and r
   test.setTimeout(90_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  await openLongReview(page, weavie.workspace, "Show Chapters");
+  await openLongReview(page, weavie.workspace, "Show Chapters", PLAN);
   const order = page.locator(".review-order-switch");
   await expect.poll(() => fileNames(page)).toContain("gamma.ts");
 

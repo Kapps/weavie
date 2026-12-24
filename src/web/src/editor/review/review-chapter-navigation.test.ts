@@ -29,9 +29,8 @@ const navigate = (kept: boolean, chapters: ChapterGroup<ReviewFileView>[]) => {
       chapters: () => chapters,
       files: () => chapters.flatMap((group) => group.files),
       visibleFile: () => 2,
-      show: (id) => shown.push(id),
       keep: () => kept,
-      revealTop: () => {},
+      open: (first) => shown.push(chapters.find((group) => group.files[0] === first)!.id),
     }),
   );
   return { nav, shown };

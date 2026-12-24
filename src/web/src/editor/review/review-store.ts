@@ -211,8 +211,8 @@ export interface ReviewStore {
   showReadyChapters(session: ClientSession): void;
   /** The reader scrolled; a plan still being made will wait for them. */
   noteScroll(session: ClientSession): void;
-  /** Puts the chapter holding `path`, or chapter `id`, on screen in One Chapter order. */
-  showChapter(session: ClientSession, target: { id: number } | { path: string }): void;
+  /** Puts the chapter holding `path` on screen in One Chapter order. */
+  showChapter(session: ClientSession, path: string): void;
   /** The diff last pushed for `path`, or null when the file shows no review. */
   diffFor(session: ClientSession, path: string): ReviewFileDiff | null;
   setHistory(session: ClientSession, history: ReviewHistory): SessionReviewBoard;
@@ -471,15 +471,11 @@ export function createReviewStore(
     const chapters = board(session).chapterBoard;
     if (chapters.state.run === "making") chapters.scrolled = true;
   };
-  const showChapter = (session: ClientSession, target: { id: number } | { path: string }): void => {
+  const showChapter = (session: ClientSession, path: string): void => {
     const state = board(session);
     if (shownOrder(state.chapterBoard) !== "chapter") return;
-    const id =
-      "id" in target
-        ? target.id
-        : state.chapters.find((group) =>
-            group.files.includes(state.files[position(session, target.path)]!),
-          )?.id;
+    const file = state.files[position(session, path)];
+    const id = state.chapters.find((group) => group.files.includes(file!))?.id;
     if (id !== undefined && id !== state.chapterBoard.shown) {
       rearrange(session, (chapters) => {
         chapters.shown = id;

@@ -22,6 +22,8 @@ export interface UnifiedReviewSurface extends Omit<TabPresenter, "signal"> {
   reveal(path: string, line: number): void;
   /** Opens a file at its top, with the cursor on its first change. */
   revealFile(path: string, line: number): void;
+  /** Brings the heading above a chapter's first file to the top. */
+  revealChapter(first: ReviewFileView): void;
   /** Moves on from a finished file: to the next chapter once its own is finished, else to the next pending file. */
   moveOn(path: string): void;
 }
@@ -54,6 +56,8 @@ export function createReviewSurface(surface: {
   expand(file: ReviewFileView): void;
   scrollToIndex(index: number): void;
   focus(): void;
+  /** Notes where focus is as a reveal starts; when it lands, `focus` runs unless the user has gone elsewhere. */
+  captureFocus(): (focus: () => void) => void;
 }): UnifiedReviewSurface & { sections: ReviewSectionRegistry } {
   const sections = new Map<string, ReviewEditor>();
   const lifetime = new AbortController();
@@ -110,7 +114,9 @@ export function createReviewSurface(surface: {
     const index = indexOf(location.path);
     if (index < 0) return Promise.reject(new Error("This file is no longer in the review."));
     const key = normalizePath(location.path);
-    if (failures.has(key)) return Promise.reject(failures.get(key));
+    // A chapter's heading shows whether or not its first file opens.
+    if (failures.has(key) && alignment !== "chapter-start")
+      return Promise.reject(failures.get(key));
     const validity = AbortSignal.any([signal, surface.signal, lifetime.signal]);
     return new Promise((resolve, reject) => {
       const complete = (settle: () => void): void => {
@@ -154,24 +160,32 @@ export function createReviewSurface(surface: {
     else section.focus();
   };
   const reveal = (location: TextLocation, alignment: ReviewAlignment): void => {
+    const land = surface.captureFocus();
     surface.show(location.path);
     const file = surface.files()[indexOf(location.path)];
     if (file !== undefined && alignment !== "chapter-start") surface.expand(file);
     void restore(location, lifetime.signal, alignment)
-      .then(focus)
+      .then(() => land(focus))
       .catch((error: unknown) => {
         if (!isAbortError(error)) notify("warn", String(error));
       });
   };
+  const revealChapter = (first: ReviewFileView): void => {
+    const { path, line } = first.summary();
+    reveal({ path, line }, "chapter-start");
+  };
   const moveOn = (file: ReviewFileView): void => {
+    const chapter = surface.nextChapter(file);
+    if (chapter !== undefined) {
+      revealChapter(chapter);
+      return;
+    }
     const files = surface.files();
     const at = files.indexOf(file);
-    const chapter = surface.nextChapter(file);
-    const next =
-      chapter ?? [...files.slice(at + 1), ...files.slice(0, at)].find((other) => !reviewed(other));
+    const next = [...files.slice(at + 1), ...files.slice(0, at)].find((other) => !reviewed(other));
     if (next === undefined) return;
     const { path, line } = next.summary();
-    reveal({ path, line }, chapter === undefined ? "file-start" : "chapter-start");
+    reveal({ path, line }, "file-start");
   };
   const advanceReviewedFile = (): void => {
     const file = currentFile();
@@ -223,6 +237,7 @@ export function createReviewSurface(surface: {
     actions: () => activeSection()?.inline.captureActions(),
     reveal: (path, line) => reveal({ path, line }, "line"),
     revealFile: (path, line) => reveal({ path, line }, "file-start"),
+    revealChapter,
     moveOn: (path) => {
       const file = surface.files()[indexOf(path)];
       if (file !== undefined) moveOn(file);

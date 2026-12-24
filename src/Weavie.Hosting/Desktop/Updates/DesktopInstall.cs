@@ -41,19 +41,16 @@ internal sealed class DesktopInstall : IDisposable {
 		_outcome = Path.Combine(_work, "outcome.json");
 		_onQuit = Path.Combine(_work, "on-quit");
 		try {
-			var folder = Directory.CreateDirectory(_work);
 			if (OperatingSystem.IsWindows()) {
-				folder.Attributes |= FileAttributes.Hidden;
+				Directory.CreateDirectory(_work).Attributes |= FileAttributes.Hidden;
 			} else {
-				// Keeps other users out of the lock and the unpacked files, and throws when one of them owns the folder.
-				folder.UnixFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+				// Setting a mode throws for everyone but the owner. Only the user who installed this copy updates it, in a
+				// folder no other user can open.
+				File.SetUnixFileMode(executable, File.GetUnixFileMode(executable));
+				Directory.CreateDirectory(_work).UnixFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 			}
 
-			while (!Share()) {
-				Superseded = true;
-				Thread.Sleep(50);
-			}
-
+			Superseded = Share();
 			Blocked = OperatingSystem.IsMacOS()
 				|| (File.Exists(Path.Combine(_root, ShippedList)) && Shipped().Contains(Path.GetFileName(executable), StringComparer.OrdinalIgnoreCase))
 				? null
@@ -108,26 +105,30 @@ internal sealed class DesktopInstall : IDisposable {
 		}
 	}
 
-	/// <summary>Takes this copy for replacement; false while another Weavie process runs from it.</summary>
+	/// <summary>
+	/// Takes this copy for replacement; false while another Weavie process runs from it. Either way this process no longer
+	/// counts as running, so of several that quit together the last one gets it. One that goes on has to <see cref="Share"/>.
+	/// </summary>
 	public bool TryClaim() {
 		_hold?.Dispose();
 		try {
 			_hold = File.Open(LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 			return true;
 		} catch (IOException) {
-			Share();
 			return false;
 		}
 	}
 
-	/// <summary>Counts as a process running from this copy, giving up a claim; false while another one replaces it.</summary>
+	/// <summary>Counts as a process running from this copy, giving up a claim; true when it had to wait for another one to replace it.</summary>
 	public bool Share() {
 		_hold?.Dispose();
-		try {
-			_hold = File.Open(LockPath, FileMode.OpenOrCreate, FileAccess.Read, FileShare.Read);
-			return true;
-		} catch (IOException ex) when (LockedErrors.Contains(ex.HResult)) {
-			return false;
+		for (bool waited = false; ; waited = true) {
+			try {
+				_hold = File.Open(LockPath, FileMode.OpenOrCreate, FileAccess.Read, FileShare.Read);
+				return waited;
+			} catch (IOException ex) when (LockedErrors.Contains(ex.HResult)) {
+				Thread.Sleep(50);
+			}
 		}
 	}
 

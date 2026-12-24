@@ -239,6 +239,7 @@ public sealed class DesktopUpdateTests {
 		harness.Updater.InstallOnExit();
 		Assert.Equal("build 104", harness.Read("Weavie"));
 		Assert.True(other.OnQuit);
+		Assert.True(other.TryClaim());
 	}
 
 	[UnpackedCopyFact]
@@ -319,9 +320,17 @@ public sealed class DesktopUpdateTests {
 	[UnpackedCopyFact]
 	public void OnlyTheShippedAppUpdatesItselfAndKeepsItsFolderPrivate() {
 		using var harness = new DesktopUpdateHarness();
-		using var renamed = new DesktopInstall(Path.Combine(harness.Root, "Renamed"));
-		Assert.Contains("can't update itself", renamed.Blocked);
+		string other = Path.Combine(harness.Root, "Other");
+		File.Copy(Path.Combine(harness.Root, "Weavie"), other);
+		using (var renamed = new DesktopInstall(other)) {
+			Assert.Equal("This copy of Weavie can't update itself. Download a new one.", renamed.Blocked);
+		}
+
 		if (!OperatingSystem.IsWindows()) {
+			File.Delete(other);
+			File.CreateSymbolicLink(other, "/bin/sh");
+			using var ownedByRoot = new DesktopInstall(other);
+			Assert.Contains("Move it to a folder", ownedByRoot.Blocked);
 			Assert.Equal(
 				UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
 				File.GetUnixFileMode(Path.Combine(harness.Root, ".weavie-update")));

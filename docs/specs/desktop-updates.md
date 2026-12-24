@@ -61,8 +61,9 @@ flowchart LR
   someone who can edit Weavie's releases can offer a signed build before it is promoted, but not an altered or older one.
 - A connected server, or an agent on it, can hold Stable back, change this device's update settings and ask for a
   restart. It can't make the app install anything the workflow didn't sign.
-- On Linux and macOS only the user who runs Weavie can open the update folder. On Windows it is as private as the folder
-  Weavie is in.
+- On Linux and macOS only the user who owns the app's files can update it, in a folder no other user can open. Other
+  users of the same copy get the download page, and don't hold back an install. On Windows the folder is as private as
+  the one Weavie is in.
 - The check rests on the `Sigstore` package for .NET, a young library with one maintainer.
 - A change to `release.yml` on `main` can sign anything. Whoever can merge there is trusted.
 

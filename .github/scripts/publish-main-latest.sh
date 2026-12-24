@@ -113,10 +113,17 @@ publish_main_latest() {
   fi
   trap 'finish $?' EXIT
 
+  # The notes link to the tag they are generated for, which publishing renames.
+  local changes
+  changes=$(gh api --method POST "repos/$repository/releases/generate-notes" \
+    --raw-field tag_name="$staging" --raw-field target_commitish="$built" --jq .body)
+
   gh release create "$staging" --draft --prerelease \
     --target "$built" \
     --title "main latest (build $run_number)" \
-    --notes "Rolling prerelease of green main: build $run_number from commit $built. The weavie-runner-<rid>.tar.gz archives are the runner+worker bundles consumed by weavie-runner --auto-update latest (see docs/specs/runner-auto-update.md); the others are the desktop apps." \
+    --notes "Rolling prerelease of green main: build $run_number from commit $built. The weavie-runner-<rid>.tar.gz archives are the runner+worker bundles consumed by weavie-runner --auto-update latest (see docs/specs/runner-auto-update.md); the others are the desktop apps.
+
+${changes//$staging/main-latest}" \
     "${assets[@]}"
 
   local main

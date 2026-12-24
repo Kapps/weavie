@@ -128,6 +128,10 @@ run_case() {
 
     gh() {
       if [ "$1 $2" = "release create" ]; then
+        if [[ "$*" != *"/compare/v1.0.0...main-latest "* ]]; then
+          echo "the notes don't link to main-latest's changes: $*" >&2
+          return 2
+        fi
         staging_release_exists=1
         printf '%s\n' CREATE_STAGING >>"$operations"
         return 0
@@ -167,6 +171,9 @@ run_case() {
         local method=$2
         local endpoint=$3
         case "$method $endpoint" in
+          "POST repos/acme/weavie/releases/generate-notes")
+            printf '%s\n' "https://github.test/acme/weavie/compare/v1.0.0...main-latest-123"
+            ;;
           "DELETE repos/acme/weavie/releases/42")
             main_release_exists=0
             printf '%s\n' DELETE_MAIN_RELEASE >>"$operations"

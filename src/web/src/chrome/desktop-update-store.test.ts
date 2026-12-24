@@ -57,8 +57,8 @@ it.each<[Partial<DesktopUpdate>, string, "update" | "failed" | undefined]>([
   [{ available: next, ready: next }, "Update ready", "update"],
   [{ available: next, ready: next, failure: "offline" }, "Update ready", "update"],
   [{ available: next, ready: next, work: "downloading" }, "Update ready", "update"],
-  [{ ready: next, onQuit: true }, "Installs on quit", "update"],
-  [{ ready: next, mode: "always" }, "Installs on quit", "update"],
+  [{ ready: next, onQuit: true }, "Installs on next restart", "update"],
+  [{ ready: next, mode: "always" }, "Installs on next restart", "update"],
   [{ ready: next, work: "preparing" }, "Preparing restart", "update"],
   [{ held: next }, "Update waiting", undefined],
 ])("names the state %o and stands out only when there is something to act on", (change, title, attention) => {

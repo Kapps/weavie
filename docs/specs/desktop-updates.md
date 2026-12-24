@@ -19,9 +19,11 @@ The code is `src/Weavie.Hosting/Desktop/Updates`, shared by the three apps. `Des
 
 One icon beside the window buttons, also in the Welcome window, stands for the updater: dim until there is a build to
 act on, red when one couldn't be fetched. Its tooltip gives the version and the state. Its card and the
-`weavie.desktop.*` commands offer the check, the download, **Restart to Update** and **Install on Quit**. That last
-choice covers one install, follows a newer build that is ready by then, and ends when any of these settings changes.
-The card's **Update automatically** switches between `ask` and `always`.
+`weavie.desktop.*` commands offer the check, the download, **Restart to Update** and **Install on Next Restart**. That
+last choice covers one install, follows a newer build that is ready by then, and ends when any of these settings
+changes. The card's **Update automatically when you restart Weavie** switches between `ask` and `always`.
+Both install as Weavie quits, so the next start is the new build. **See what's new** opens the channel's release page,
+whose notes list the merged pull requests: since the previous stable release for Stable, since the last one for Latest.
 
 A build is never older than the running one. Stable takes the highest promoted `vX.Y.Z` release; Latest takes
 `main-latest`.

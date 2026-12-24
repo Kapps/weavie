@@ -56,7 +56,7 @@ export const buildName = (build: UpdateBuild): string => `${build.version}.${bui
 export function desktopUpdateTitle(state: DesktopUpdate): string {
   if (state.work === "preparing") return "Preparing restart";
   if (state.ready !== null) {
-    return state.onQuit || state.mode === "always" ? "Installs on quit" : "Update ready";
+    return state.onQuit || state.mode === "always" ? "Installs on next restart" : "Update ready";
   }
   if (state.work === "checking") return "Checking for updates";
   if (state.work === "downloading") return "Downloading update";

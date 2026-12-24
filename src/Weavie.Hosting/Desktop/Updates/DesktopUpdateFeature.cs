@@ -34,7 +34,7 @@ internal sealed class DesktopUpdateFeature : IDisposable {
 				updater.SetServer(server);
 				return Task.CompletedTask;
 			}),
-			_feature.Handle("releasePage", MessageActivity.ActionFailed("Opening the download page"), WireJson.Default.EmptyPayload, (_, _) => {
+			_feature.Handle("releasePage", MessageActivity.ActionFailed("Opening the release page"), WireJson.Default.EmptyPayload, (_, _) => {
 				string page = updater.State.Channel == UpdateSettings.Latest ? "tag/main-latest" : "latest";
 				Process.Start(new ProcessStartInfo($"https://github.com/Kapps/weavie/releases/{page}") { UseShellExecute = true })?.Dispose();
 				return Task.CompletedTask;

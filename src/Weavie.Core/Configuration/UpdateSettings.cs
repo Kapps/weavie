@@ -39,7 +39,7 @@ public static class UpdateSettings {
 			Kind = SettingKind.String,
 			Owner = SettingOwner.Device,
 			Description = "How the Weavie desktop app on this device updates. 'ask' downloads updates quietly and installs "
-				+ "one when told to; 'always' also installs whenever Weavie quits; 'off' makes no update request until asked. "
+				+ "one when told to; 'always' also installs them automatically when you restart Weavie; 'off' makes no update request until asked. "
 				+ "Runners update separately.",
 			Aliases = ["auto update", "automatic updates", "desktop updates", "update mode"],
 			AllowedValues = [Ask, Always, Off],

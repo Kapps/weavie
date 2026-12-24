@@ -106,13 +106,14 @@ function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
       onClick={() => void runCommandWithFeedback(id, args)}
     />
   );
+  const openReleasePage = (): void => homeFeature("desktopUpdate").publish("releasePage", {});
   const downloadPage = (primary: boolean): JSX.Element => (
     <PromptButton
       label="Download Page"
       shortcut=""
       title="Open Download Page"
       primary={primary}
-      onClick={() => homeFeature("desktopUpdate").publish("releasePage", {})}
+      onClick={openReleasePage}
     />
   );
   const installOnQuit = (label: string, on: boolean): JSX.Element =>
@@ -122,16 +123,21 @@ function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
       <h2 id="desktop-update-title" class="ui-section-label ui-card-tag">
         {desktopUpdateTitle(state())}
       </h2>
-      <output class="desktop-update-builds">
-        <Show when={target()} fallback={`Weavie ${buildName(state().installed)}`}>
-          {(build) => (
-            <>
-              <span class="desktop-update-from">{buildName(state().installed)} →</span>{" "}
-              {buildName(build())}
-            </>
-          )}
-        </Show>
-      </output>
+      <div class="desktop-update-builds">
+        <output>
+          <Show when={target()} fallback={`Weavie ${buildName(state().installed)}`}>
+            {(build) => (
+              <>
+                <span class="desktop-update-from">{buildName(state().installed)} →</span>{" "}
+                {buildName(build())}
+              </>
+            )}
+          </Show>
+        </output>
+        <button type="button" class="ui-link-button" onClick={openReleasePage}>
+          See what’s new
+        </button>
+      </div>
       <Show when={waitsFor()}>
         <div>{waitsFor()} has to update first</div>
       </Show>
@@ -163,7 +169,7 @@ function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
                 }
               />
             </span>
-            Update automatically
+            Update automatically when you restart Weavie
           </label>
         </Show>
         <footer class="confirm-actions">
@@ -172,7 +178,7 @@ function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
               <Switch>
                 <Match when={state().onQuit}>{installOnQuit("Cancel Install", false)}</Match>
                 <Match when={state().mode !== "always"}>
-                  {installOnQuit("Install on Quit", true)}
+                  {installOnQuit("Install on Next Restart", true)}
                 </Match>
               </Switch>
               {command(CommandIds.restartDesktopUpdate, "Restart to Update", true)}

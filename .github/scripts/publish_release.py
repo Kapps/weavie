@@ -1,6 +1,5 @@
 """Publish complete immutable releases, then atomically advance the stable tag."""
 
-import hashlib
 import json
 import os
 import subprocess
@@ -45,13 +44,14 @@ def publish_stable(api, plan, assets, run_command):
             if existing is not None:
                 api.request("DELETE", f"releases/{existing['id']}", None)
             # gh prepends --notes to the generated notes.
-            run_command(["gh", "release", "create", tag, "--draft", "--verify-tag", "--generate-notes",
+            run_command(["gh", "release", "create", tag, "--draft", "--prerelease", "--verify-tag", "--generate-notes",
                          "--notes", f"Build {plan['version']}.{plan['build']} from commit {plan['commit']}.",
                          "--title", f"Weavie {plan['version']} (build {plan['build']})", *map(str, assets)])
-            run_command(["gh", "release", "edit", tag, "--draft=false", "--latest=false"])
+            # Installed desktops ignore prereleases, so the release reaches them only once it is promoted.
+            run_command(["gh", "release", "edit", tag, "--draft=false"])
         else:
             expected = {path.name for path in assets}
-            if existing["prerelease"] or {asset["name"] for asset in existing["assets"]} != expected:
+            if {asset["name"] for asset in existing["assets"]} != expected:
                 raise ValueError(f"Published {tag} does not contain the complete stable release")
     except Exception:
         # An unpublished attempt must not reserve a public version; a published version is immutable.
@@ -73,7 +73,7 @@ def publish_stable(api, plan, assets, run_command):
             raise ValueError(f"Release {tag} was superseded by stable {current_tag['tag']}; refusing to rewind")
     # Readers pin the annotated version object before looking up its immutable release assets.
     api.set_ref("stable", tag_sha)
-    run_command(["gh", "release", "edit", tag, "--latest"])
+    run_command(["gh", "release", "edit", tag, "--prerelease=false", "--latest"])
 
 
 def runner_assets():
@@ -81,16 +81,13 @@ def runner_assets():
     return [f"weavie-runner-{runner['rid']}.tar.gz" for runner in runners]
 
 
-def release_assets(directory, macos_sha256):
-    platforms, macos = release_platforms()
-    names = [*runner_assets(), *[p["asset"] for p in platforms], "release-plan.json"]
+def release_assets(directory):
+    platforms, _ = release_platforms()
+    names = [*runner_assets(), *[p["asset"] for p in platforms], "release-plan.json", "weavie-attestation.json"]
     assets = [Path(directory) / name for name in names]
     for asset in assets:
         if not asset.is_file():
             raise ValueError(f"Missing release asset: {asset}")
-    with (Path(directory) / macos["asset"]).open("rb") as archive:
-        if hashlib.file_digest(archive, "sha256").hexdigest() != macos_sha256:
-            raise ValueError("macOS release ZIP does not match the verified signing job output")
     return assets
 
 
@@ -117,7 +114,7 @@ def main():
     plan = json.loads(Path("release-assets/release-plan.json").read_text())
     if plan["channel"] not in ("stable", "latest"):
         raise ValueError("Only stable and latest plans can publish releases")
-    assets = release_assets("release-assets", os.environ["MACOS_SHA256"])
+    assets = release_assets("release-assets")
     api = GitHub()
     if plan["channel"] == "latest":
         ensure_latest_advances(api, plan, lambda command: subprocess.run(command, check=True))

@@ -14,6 +14,9 @@ public sealed partial class WindowsJob : IDisposable {
 	// JOBOBJECT_BASIC_LIMIT_INFORMATION.LimitFlags: kill every process in the job when its last handle closes.
 	private const uint JobObjectLimitKillOnJobClose = 0x2000;
 
+	// Same flags: processes started by the job's members stay out of it.
+	private const uint JobObjectLimitSilentBreakawayOk = 0x1000;
+
 	private nint _handle;
 
 	private WindowsJob(nint handle) {
@@ -24,20 +27,30 @@ public sealed partial class WindowsJob : IDisposable {
 	public static WindowsJob Create() {
 		nint job = CreateJobObjectW(0, null);
 		if (job == 0) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not create a job object.");
-		var info = new ExtendedLimitInformation { BasicLimitInformation = new BasicLimitInformation { LimitFlags = JobObjectLimitKillOnJobClose } };
+		try {
+			SetLimits(job, JobObjectLimitKillOnJobClose);
+		} catch {
+			CloseHandle(job);
+			throw;
+		}
+		return new WindowsJob(job);
+	}
+
+	/// <summary>Keeps processes started from now on out of the job, so they outlive it. Current members still die with it.</summary>
+	public void ReleaseNewProcesses() => SetLimits(_handle, JobObjectLimitKillOnJobClose | JobObjectLimitSilentBreakawayOk);
+
+	private static void SetLimits(nint job, uint flags) {
+		var info = new ExtendedLimitInformation { BasicLimitInformation = new BasicLimitInformation { LimitFlags = flags } };
 		int size = Marshal.SizeOf<ExtendedLimitInformation>();
 		nint buffer = Marshal.AllocHGlobal(size);
 		try {
 			Marshal.StructureToPtr(info, buffer, fDeleteOld: false);
 			if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, buffer, (uint)size)) {
-				int error = Marshal.GetLastWin32Error();
-				CloseHandle(job);
-				throw new Win32Exception(error, "Could not make a job object kill its processes on close.");
+				throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not set a job object's limits.");
 			}
 		} finally {
 			Marshal.FreeHGlobal(buffer);
 		}
-		return new WindowsJob(job);
 	}
 
 	/// <summary>Assigns the process <paramref name="processHandle"/> to the job; throws <see cref="Win32Exception"/> when Windows refuses.</summary>

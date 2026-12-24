@@ -133,6 +133,21 @@ public static partial class CoreCommands {
 	/// <summary>Applies a pending update now instead of waiting for the drain gate; ending running work needs consent.</summary>
 	public const string RestartForUpdate = "weavie.update.restartNow";
 
+	/// <summary>Looks for an update of the desktop app on the user's device.</summary>
+	public const string CheckDesktopUpdate = "weavie.desktop.checkForUpdate";
+
+	/// <summary>Downloads the update found for the desktop app on the user's device.</summary>
+	public const string DownloadDesktopUpdate = "weavie.desktop.downloadUpdate";
+
+	/// <summary>Restarts the desktop app on the user's device into its downloaded update.</summary>
+	public const string RestartDesktopUpdate = "weavie.desktop.restartToUpdate";
+
+	/// <summary>Chooses whether the desktop app on the user's device installs its update at the next quit.</summary>
+	public const string InstallDesktopUpdateOnQuit = "weavie.desktop.installUpdateOnQuit";
+
+	/// <summary>Opens the release page of the desktop app on the user's device in their browser.</summary>
+	public const string OpenDesktopReleasePage = "weavie.desktop.openReleasePage";
+
 	/// <summary>Copies the focused terminal's selection to the OS clipboard; bound to <c>Ctrl+Shift+C</c> / <c>⌘C</c>.</summary>
 	public const string TerminalCopy = "weavie.terminal.copy";
 
@@ -1148,7 +1163,7 @@ public static partial class CoreCommands {
 		// button is the primary affordance; the handler fails cleanly otherwise).
 		registry.Register(new CommandDefinition {
 			Id = RestartForUpdate,
-			Title = "Restart Now for Update",
+			Title = "Restart Server Now for Update",
 			RunsIn = CommandLocation.Core,
 			OnTimeout = OperationSeverity.ActionFailed,
 			Category = "Update",
@@ -1157,6 +1172,34 @@ public static partial class CoreCommands {
 			ArgsSchemaJson = "{\"interrupt\":{\"type\":\"boolean\",\"description\":\"Restart even though it ends running turns, scheduled wake-ups, background tasks and shell jobs\"}}",
 			Aliases = ["restart for update", "apply update", "update now", "restart now"],
 		});
+
+		RegisterDesktopUpdate(CheckDesktopUpdate, "Check for Desktop Update",
+			"Look for an update of the Weavie desktop app on the user's own device, and download it unless updates.mode is off.",
+			null, ["check for updates", "weavie version"]);
+		RegisterDesktopUpdate(DownloadDesktopUpdate, "Download Desktop Update",
+			"Download the update found for the Weavie desktop app on the user's own device.", null, ["download update"]);
+		RegisterDesktopUpdate(RestartDesktopUpdate, "Restart Desktop to Update",
+			"Restart the Weavie desktop app on the user's own device into its downloaded update. The user confirms on screen "
+			+ "when that would end work on the device; remote sessions keep running.", null, ["update weavie", "update desktop"]);
+		RegisterDesktopUpdate(InstallDesktopUpdateOnQuit, "Install Desktop Update on Next Restart",
+			"Install the Weavie desktop app's downloaded update once, the next time the user quits or restarts it; omit 'on' to toggle.",
+			"{\"on\":{\"type\":\"boolean\",\"description\":\"Whether the next restart installs it\"}}", ["update on quit", "update on restart", "update later"]);
+		RegisterDesktopUpdate(OpenDesktopReleasePage, "See What's New in Weavie Desktop",
+			"Open the release page of the Weavie desktop app in the user's browser: the changes in, and downloads of, the "
+			+ "update on offer, or the newest release when there is none.", null, ["release notes", "changelog", "download page"]);
+
+		void RegisterDesktopUpdate(string id, string title, string description, string? args, string[] aliases) =>
+			registry.Register(new CommandDefinition {
+				Id = id,
+				Title = title,
+				Description = description,
+				RunsIn = CommandLocation.Web,
+				Owner = CommandOwner.Client,
+				Category = "Update",
+				When = "desktopUpdates",
+				ArgsSchemaJson = args,
+				Aliases = aliases,
+			});
 
 		registry.Register(new CommandDefinition {
 			Id = RunTests,

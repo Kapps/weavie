@@ -126,16 +126,18 @@ export function DeleteSessionDialog(props: {
         </Show>
         <Show when={gated()}>
           <label class="confirm-check">
-            <input
-              type="checkbox"
-              checked={acknowledged()}
-              onChange={(event) => setAcknowledged(event.currentTarget.checked)}
-              ref={(el) => {
-                if (gated()) {
-                  queueMicrotask(() => el.focus());
-                }
-              }}
-            />
+            <span class="ui-icon">
+              <input
+                type="checkbox"
+                checked={acknowledged()}
+                onChange={(event) => setAcknowledged(event.currentTarget.checked)}
+                ref={(el) => {
+                  if (gated()) {
+                    queueMicrotask(() => el.focus());
+                  }
+                }}
+              />
+            </span>
             <span>
               {props.branchless
                 ? "I understand the commits made in this checkout will be lost"

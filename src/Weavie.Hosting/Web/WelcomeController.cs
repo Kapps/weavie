@@ -112,6 +112,7 @@ public sealed class WelcomeController {
 		private readonly HostMessageRouter _router;
 		private readonly MessageIngress _ingress;
 		private readonly DeferredUiQueue _menuActions;
+		private readonly IDisposable _desktopUpdates;
 
 		public Attachment(WelcomeController owner) {
 			_owner = owner;
@@ -119,6 +120,8 @@ public sealed class WelcomeController {
 			_ingress = new MessageIngress(owner._ui, _router.RouteAsync, _router.Disconnect, _router.Diagnostics);
 			Global = new GlobalHostFeatures(_router.Host, owner._services, Log);
 			_menuActions = new DeferredUiQueue(owner._ui);
+			// The welcome screen is only up while no workspace is, so closing its window quits the app.
+			_desktopUpdates = owner._services.DesktopUpdates.Attach(_router.Host, () => [], () => _menuActions.Enqueue(owner._window.Close));
 			Window = new WindowFeature(_router.Host, owner._window);
 			Window.AttachPageZoom(owner._surface, owner._services.Settings, owner._ui);
 			_router.Host.Feature("window").Handle("menu", MessageActivity.ActionFailed("Running a menu action"), WireJson.Default.JsonElement, (message, _) => {
@@ -138,6 +141,7 @@ public sealed class WelcomeController {
 		public void Close() {
 			_owner._bridge.MessageReceived -= _ingress.Enqueue;
 			_owner._bridge.PeerDisconnected -= _ingress.EnqueueDisconnect;
+			_desktopUpdates.Dispose();
 			_menuActions.Close();
 			Window.Dispose();
 			Global.Dispose();

@@ -3,6 +3,7 @@ using Weavie.Core.Credentials;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting;
+using Weavie.Hosting.Desktop.Updates;
 
 namespace Weavie.Win.Hosting;
 
@@ -26,7 +27,7 @@ internal sealed class AppController : ApplicationContext {
 
 	public AppController() {
 		// App-global Core stores shared by every window (and the welcome window); installs the console tee first.
-		Services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir));
+		Services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), settings => DesktopUpdater.ForThisApp(settings, ChildProcessJob.ReleaseSuccessor));
 		Notifications = new WindowsNotificationService();
 
 		// Recent workspaces (~/.weavie/recents.json) drive reopen-last-on-launch and the Open Recent menu;

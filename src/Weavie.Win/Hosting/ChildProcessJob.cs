@@ -33,4 +33,7 @@ internal static class ChildProcessJob {
 			Console.Error.WriteLine($"[weavie] orphan guard: {ex.Message} (win32 {ex.NativeErrorCode}); child processes may survive a hard kill of the host");
 		}
 	}
+
+	/// <summary>Lets the updated Weavie this host starts as its last act outlive it.</summary>
+	public static void ReleaseSuccessor() => _job?.ReleaseNewProcesses();
 }

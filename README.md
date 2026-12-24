@@ -46,7 +46,8 @@ I'm sure more will come up. If you hit a bug, a slow spot, or a missing feature,
 
 ### Client
 
-1. Download the [latest stable release](https://github.com/Kapps/weavie/releases/latest) for your OS.
+1. Download the [latest stable release](https://github.com/Kapps/weavie/releases/latest) for your OS. The title bar
+   says when a newer version is ready.
 2. On Linux, install GTK 3 and WebKitGTK 4.1 (2.42 or newer).
 3. Run it and open your repo. If tests or new worktrees don't work right away, ask your agent to configure them for your repo.
 

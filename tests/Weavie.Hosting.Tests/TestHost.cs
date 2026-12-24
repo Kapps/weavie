@@ -732,6 +732,7 @@ internal sealed class TestHost : IAsyncDisposable {
 			PreviousCrashFile = Path.Combine(tempRoot, "logs", "previous-crash.log"),
 			ExitJournalFile = Path.Combine(tempRoot, "logs", "last-exit.log"),
 			ScriptProcess = _ => ExitingScriptProcess.Instance,
+			DesktopUpdates = Desktop.Updates.NoDesktopUpdates.Instance,
 		};
 	}
 

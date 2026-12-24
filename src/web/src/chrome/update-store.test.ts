@@ -257,7 +257,9 @@ describe("update-store", () => {
     const refused = Promise.resolve({ ok: false, data: { holds, manual: true } });
 
     const kept = store.guardUpdateRestart(viewed, refused, undefined, run);
-    await vi.waitFor(() => expect(store.updateRestartRequest()?.ending()).toEqual(holds));
+    await vi.waitFor(() =>
+      expect(store.updateRestartRequest()?.ending()).toEqual(["loop: waiting on a scheduled task"]),
+    );
     store.updateRestartRequest()?.settle(false);
     expect(await kept).toEqual({ ok: false, cancelled: true });
     expect(run).not.toHaveBeenCalled();
@@ -269,5 +271,23 @@ describe("update-store", () => {
     store.updateRestartRequest()?.settle(true);
     expect(await restarted).toEqual({ ok: true });
     expect(run).toHaveBeenCalledWith({ interrupt: true });
+  });
+
+  it("asks over work the refusal names even when the last pushed holds were empty", async () => {
+    deliverPending(local, []);
+    const run = vi.fn(async () => ({ ok: true }));
+    const holds = [{ session: "main", reason: "working" }];
+    const kept = store.guardUpdateRestart(
+      viewed,
+      Promise.resolve({ ok: false, data: { holds, manual: true } }),
+      undefined,
+      run,
+    );
+    await vi.waitFor(() =>
+      expect(store.updateRestartRequest()?.ending()).toEqual(["main: Claude is working"]),
+    );
+    store.updateRestartRequest()?.settle(false);
+    await kept;
+    expect(run).not.toHaveBeenCalled();
   });
 });

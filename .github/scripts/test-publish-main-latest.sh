@@ -128,6 +128,10 @@ run_case() {
 
     gh() {
       if [ "$1 $2" = "release create" ]; then
+        if [[ "$*" != *$'/compare/v1.0.0...main-latest\n'* ]]; then
+          echo "the notes don't link to main-latest's changes: $*" >&2
+          return 2
+        fi
         staging_release_exists=1
         printf '%s\n' CREATE_STAGING >>"$operations"
         return 0
@@ -167,6 +171,13 @@ run_case() {
         local method=$2
         local endpoint=$3
         case "$method $endpoint" in
+          "POST repos/acme/weavie/releases/generate-notes")
+            if [ "$5 $7 $9" != "tag_name=main-latest-123 target_commitish=builtsha previous_tag_name=v1.0.0" ]; then
+              echo "unexpected notes request: $*" >&2
+              return 2
+            fi
+            printf '%s\n' "https://github.test/acme/weavie/compare/v1.0.0...main-latest-123"
+            ;;
           "DELETE repos/acme/weavie/releases/42")
             main_release_exists=0
             printf '%s\n' DELETE_MAIN_RELEASE >>"$operations"
@@ -205,6 +216,7 @@ run_case() {
       fi
 
       case "$1" in
+        repos/acme/weavie/releases/latest) printf '%s\n' v1.0.0 ;;
         repos/acme/weavie/git/ref/heads/main) printf '%s\n' "$main_sha" ;;
         repos/acme/weavie/compare/builtsha...builtsha) printf '%s\n' identical ;;
         repos/acme/weavie/compare/builtsha...newsha) printf '%s\n' ahead ;;

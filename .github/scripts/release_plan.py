@@ -71,7 +71,7 @@ def make_plan(api, event, event_name, channel, bump, source, build, baseline):
     if api.get(f"compare/{commit}...{main}")["status"] not in ("ahead", "identical"):
         raise ValueError("Release source must belong to main's history")
     versions = [release["tag_name"] for release in api.pages("releases")
-                if not release["draft"] and not release["prerelease"]
+                if not release["draft"]
                 and VERSION.fullmatch(release["tag_name"])]
     current = max(versions, key=version_tuple)[1:] if versions else baseline
     version = next_version(current, bump) if channel == "stable" else current

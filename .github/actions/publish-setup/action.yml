@@ -9,7 +9,7 @@ runs:
   using: composite
   steps:
     - name: Set up .NET
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
       with:
         # Latest 10.0 SDK; global.json then selects the newest stable 10.0 SDK on the runner.
         dotnet-version: '10.0.x'
@@ -22,7 +22,7 @@ runs:
         package_json_file: src/web/package.json
 
     - name: Set up Node
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
       with:
         # pnpm 11.x requires Node >= 22.13 (it loads the built-in node:sqlite module), so use the
         # repository-pinned release shared with the remote worktree launcher.
@@ -31,7 +31,7 @@ runs:
         # detail, so there is no restore-only form of it to use here.
 
     - name: Restore NuGet packages
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: ~/.nuget/packages
         key: nuget-${{ runner.os }}-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj') }}

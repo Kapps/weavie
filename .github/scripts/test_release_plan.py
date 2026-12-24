@@ -47,13 +47,16 @@ class ReleasePlanTests(unittest.TestCase):
         api.releases = [
             {"tag_name": tag, "draft": draft, "prerelease": pre}
             for tag, draft, pre in (("v0.9.0", False, False), ("v0.10.0", False, False),
-                                    ("v1.0.0", True, False), ("v2.0.0", False, True),
-                                    ("main-latest", False, True))
+                                    ("v1.0.0", True, False), ("main-latest", False, True))
         ]
         plan = make_plan(api, {}, "workflow_dispatch", "stable", "patch", "", 1507, "0.1.0")
         self.assertEqual("0.10.1", plan["version"])
         self.assertEqual(MAIN, plan["commit"])
         self.assertEqual(1507, plan["build"])
+        # Published but never promoted: the version is taken all the same.
+        api.releases.append({"tag_name": "v0.11.0", "draft": False, "prerelease": True})
+        plan = make_plan(api, {}, "workflow_dispatch", "stable", "patch", "", 1508, "0.1.0")
+        self.assertEqual("0.11.1", plan["version"])
 
     def test_first_release_uses_the_declared_baseline(self):
         plan = make_plan(FakeGitHub(), {}, "workflow_dispatch", "stable", "minor", "", 1507, "0.1.0")

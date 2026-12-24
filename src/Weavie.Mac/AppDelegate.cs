@@ -4,6 +4,7 @@ using Weavie.Core.Credentials;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting;
+using Weavie.Hosting.Desktop.Updates;
 using Weavie.Mac.Hosting;
 
 namespace Weavie.Mac;
@@ -56,7 +57,7 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 	/// none resolves), the menu, and the app-level global hotkeys, then activates the app.
 	/// </summary>
 	public override void DidFinishLaunching(NSNotification notification) {
-		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir));
+		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), settings => DesktopUpdater.ForThisApp(settings, allowSuccessor: static () => { }));
 		// Surfaces in File ▸ Open Recent + the omnibar shell config, and drives reopen-last + the welcome screen.
 		_recents = new RecentWorkspaces(new LocalFileSystem(), path: null);
 
@@ -125,7 +126,7 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 		sender.ReplyToApplicationShouldTerminate(true);
 	}
 
-	/// <summary>Disposes the app-level hotkeys and shared stores on exit, after every window's core.</summary>
+	/// <summary>Disposes the app-level hotkeys and shared stores after every window's core, then installs a wanted update.</summary>
 	public override void WillTerminate(NSNotification notification) {
 		// AppKit ends the app without the runtime seeing an exit, so the ending is stamped here — otherwise a
 		// quit is indistinguishable from being killed, which is the whole question when a window just vanishes.
@@ -133,6 +134,7 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 		_hotkeys?.Dispose(); // also disposes the global hotkey registrar
 		_notifications?.Dispose();
 		_services?.Dispose();
+		_services?.DesktopUpdates.InstallOnExit();
 	}
 
 	/// <summary>Records the key window and selects its native command-menu snapshot.</summary>

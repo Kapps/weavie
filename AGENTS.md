@@ -45,6 +45,8 @@ One sentence per concept. Read the linked doc before working in that area.
   tool call and gates the ones that would prompt, without skipping permissions. [docs/concepts/hook-bridge.md](docs/concepts/hook-bridge.md)
 - **Host core** — every platform host is a thin shell over one shared `HostCore`; **add host-facing features
   to the core, not per OS**. [docs/specs/host-core-unification.md](docs/specs/host-core-unification.md)
+- **Desktop updates** — each desktop app verifies, downloads and swaps in its own newer build as it quits; the runner
+  has a separate updater. [docs/specs/desktop-updates.md](docs/specs/desktop-updates.md)
 - **Session-owned message bus** — every loaded session owns an exact endpoint on both sides of the bridge;
   selection chooses what to render and never routes or gates a mutation.
   [docs/concepts/session-message-bus.md](docs/concepts/session-message-bus.md)
@@ -151,7 +153,8 @@ delegates so it works for both PTY children and `System.Diagnostics.Process`. Tr
 
 Project agents live in `.claude/agents/` — prefer them over reinventing their job inline:
 
-- **`weavie-reviewer`** — reviews a change set for correctness and for the standards below. **A change
+- **`weavie-reviewer`** — reviews a change set for correctness, for UX design and alignment, and for the standards
+  below; hand it screenshots of every state of a visible change. **A change
   that alters logic or behaviour, or is more than a few lines of simple edits, is reviewed once before
   the work is done**, whatever kind of file it touches: by a running workflow's review stage, or by this
   agent when no workflow is running — never both. A small mechanical edit with no change in logic or

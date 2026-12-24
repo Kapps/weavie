@@ -79,6 +79,69 @@
   opacity: 0.6;
 }
 
+/* This device's app update: a window button that stays dim until there is something to act on. */
+.desktop-update .ui-icon {
+  color: var(--dim);
+}
+
+.desktop-update[data-attention="update"] .ui-icon {
+  color: var(--accent);
+}
+
+.desktop-update[data-attention="failed"] .ui-icon {
+  color: var(--bad);
+}
+
+.desktop-update-card {
+  --card-pad: 16px;
+  position: fixed;
+  z-index: 85; /* above toasts (80), which would cover its actions */
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min-content; /* its widest line; a bound shortcut widens the actions */
+  min-width: min(340px, 100vw - 16px);
+  max-width: calc(100vw - 16px);
+  margin-top: var(--card-tag-rise);
+  box-sizing: border-box;
+  border-color: var(--hairline);
+  box-shadow: 0 6px 18px color-mix(in srgb, #000 22%, transparent);
+  color: var(--fg);
+  font: var(--font-chrome-body-wrap);
+  outline: none;
+}
+
+.desktop-update-builds {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.desktop-update-builds .ui-link-button {
+  text-decoration: underline;
+}
+
+.desktop-update-from {
+  color: var(--dim);
+}
+
+.desktop-update-card .confirm-check {
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+.desktop-update-problem {
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.desktop-update-problem.failed {
+  color: var(--bad);
+}
+
 /* Menus */
 .tb-menu {
   display: flex;

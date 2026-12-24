@@ -1,3 +1,4 @@
+using Weavie.Hosting.Desktop.Updates;
 using Weavie.Win.Hosting;
 using Weavie.Win.Terminal;
 
@@ -16,8 +17,13 @@ internal static class Program {
 		ChildProcessJob.Install();
 
 		ApplicationConfiguration.Initialize();
-		using var app = new AppController();
-		Application.Run(app);
+		IDesktopUpdates updates;
+		using (var app = new AppController()) {
+			updates = app.Services.DesktopUpdates;
+			Application.Run(app);
+		}
+
+		updates.InstallOnExit();
 		return 0;
 	}
 }

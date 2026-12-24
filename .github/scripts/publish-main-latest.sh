@@ -113,10 +113,21 @@ publish_main_latest() {
   fi
   trap 'finish $?' EXIT
 
+  # Without the stable tag GitHub guesses it, and lists the whole history once the guess fails.
+  local stable
+  local changes
+  stable=$(gh api "repos/$repository/releases/latest" --jq .tag_name)
+  changes=$(gh api --method POST "repos/$repository/releases/generate-notes" --raw-field tag_name="$staging" \
+    --raw-field target_commitish="$built" --raw-field previous_tag_name="$stable" --jq .body)
+
   gh release create "$staging" --draft --prerelease \
     --target "$built" \
     --title "main latest (build $run_number)" \
-    --notes "Rolling prerelease of green main: build $run_number from commit $built. The weavie-runner-<rid>.tar.gz archives are the runner+worker bundles consumed by weavie-runner --auto-update latest (see docs/specs/runner-auto-update.md); the others are the desktop apps." \
+    --notes "Rolling prerelease of green main: build $run_number from commit $built.
+
+${changes//$staging/main-latest}
+
+The \`weavie-runner-<rid>.tar.gz\` archives are the runner+worker bundles consumed by \`weavie-runner --auto-update latest\` (see docs/specs/runner-auto-update.md); the others are the desktop apps." \
     "${assets[@]}"
 
   local main

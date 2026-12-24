@@ -2,6 +2,9 @@ import { Show } from "solid-js";
 import { render } from "solid-js/web";
 import { log } from "../bridge";
 import "../fonts";
+import { DesktopUpdateControl } from "../chrome/DesktopUpdateControl";
+import { isDesktopUpdateCommand, startDesktopUpdates } from "../chrome/desktop-update-store";
+import { UpdateRestartPrompt } from "../chrome/UpdateRestartPrompt";
 import { windowChrome } from "../chrome/window-state";
 import { registerWindowZoomCommands } from "../chrome/window-zoom";
 import { setContext } from "../commands/context";
@@ -38,17 +41,21 @@ const messages = createToasts();
 setNotifySink(messages.addToast, messages.dismissKeyed);
 setContext("nativeShell", true);
 registerWindowZoomCommands();
-installPageKeybindings(isWindowZoomCommand);
+installPageKeybindings((id) => isWindowZoomCommand(id) || isDesktopUpdateCommand(id));
 applyChromeTheme();
 render(
   () => (
     <>
       <div class="welcome-window">
-        <Show when={windowChrome()?.caption === "press" && windowChrome()}>
+        <Show
+          when={windowChrome()?.caption === "press" && windowChrome()}
+          fallback={<DesktopUpdateControl />}
+        >
           {(chrome) => <WelcomeBar chrome={chrome()} />}
         </Show>
         <Welcome />
       </div>
+      <UpdateRestartPrompt />
       <ThemePicker />
       <Toasts
         toasts={messages.toasts()}
@@ -61,4 +68,5 @@ render(
   ),
   root,
 );
+startDesktopUpdates();
 dismissSplash();

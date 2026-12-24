@@ -55,10 +55,9 @@ public sealed partial class DesktopUpdater : IDesktopUpdates {
 
 	/// <summary>
 	/// The updater of the desktop app this process runs. A local build has no release to follow.
-	/// <paramref name="transport"/> has to speak TLS 1.3, the only version Sigstore's server accepts.
 	/// <paramref name="allowSuccessor"/> lets a process this one starts outlive it.
 	/// </summary>
-	public static IDesktopUpdates ForThisApp(SettingsStore settings, HttpMessageHandler transport, Action allowSuccessor) {
+	public static IDesktopUpdates ForThisApp(SettingsStore settings, Action allowSuccessor) {
 		ArgumentNullException.ThrowIfNull(allowSuccessor);
 		var version = Version.Parse(HostCore.BuildNumber);
 		var installed = new UpdateBuild(version.ToString(3), version.Revision);
@@ -79,7 +78,7 @@ public sealed partial class DesktopUpdater : IDesktopUpdates {
 		}
 
 		// Bounds what is read into memory. The archive goes to disk, with a limit of its own.
-		var http = new HttpClient(transport) { MaxResponseContentBufferSize = 64 << 20 };
+		var http = new HttpClient { MaxResponseContentBufferSize = 64 << 20 };
 		http.DefaultRequestHeaders.UserAgent.ParseAdd("weavie-desktop");
 		var feed = fixture is null
 			? new DesktopReleaseFeed(http, "https://api.github.com/repos/Kapps/weavie", archivePrefix, (bundle, sha256, ct) => ReleaseAttestation.VerifySignatureAsync(http, bundle, sha256, ct))

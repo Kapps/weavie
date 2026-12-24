@@ -14,6 +14,9 @@ internal static class ReleaseAttestation {
 	private const string Workflow = "https://github.com/Kapps/weavie/.github/workflows/release.yml@refs/heads/main";
 	private const string RepositoryId = "1269767106";
 
+	// ProductionUrl accepts only TLS 1.3, which .NET lacks on macOS and Windows 10. This is the bucket behind it.
+	private static readonly Uri Keys = new("https://sigstore-tuf-root.storage.googleapis.com/");
+
 	/// <summary>The signed plan and the digest it gives the one archive whose name starts with <paramref name="archivePrefix"/>.</summary>
 	internal static async Task<(ReleasePlan Plan, string Sha256)> ReadAsync(
 		string json, string archivePrefix, Func<SigstoreBundle, string, CancellationToken, Task> verify, CancellationToken ct) {
@@ -34,10 +37,9 @@ internal static class ReleaseAttestation {
 	/// fetched through <paramref name="http"/>.
 	/// </summary>
 	internal static async Task VerifySignatureAsync(HttpClient http, SigstoreBundle bundle, string sha256, CancellationToken ct) {
-		var repository = TufTrustRootProvider.ProductionUrl;
-		using var tuf = new TufTrustRootProvider(repository, new TufTrustRootProviderOptions {
+		using var tuf = new TufTrustRootProvider(TufTrustRootProvider.ProductionUrl, new TufTrustRootProviderOptions {
 			Cache = new Tuf.FileSystemTufCache(WeaviePaths.Internal("sigstore")),
-			Repository = new Tuf.HttpTufRepository(http, repository, new Uri(repository, "targets/")),
+			Repository = new Tuf.HttpTufRepository(http, Keys, new Uri(Keys, "targets/")),
 		});
 		// Fetched here because the verifier reports a root it couldn't fetch as an invalid signature.
 		var trust = new InMemoryTrustRootProvider(await tuf.GetTrustRootAsync(ct).ConfigureAwait(false));

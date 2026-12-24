@@ -54,16 +54,24 @@ public sealed partial class DesktopUpdater {
 				lock (_gate) {
 					bool accepted = review.Restarting && target == release && !ct.IsCancellationRequested;
 					// Any window can quit the app; the one that asked may have closed since.
-					quit = accepted ? _windows.FirstOrDefault().Quit : null;
+					quit = accepted ? _windows.FirstOrDefault()?.Quit : null;
 				}
 
 				if (quit is null) {
 					return review with { Restarting = false };
 				}
 
-				_restarting = release;
 				quit();
+				_restarting = release;
 				return review;
+			} catch (Exception ex) {
+				// A download that was damaged or removed since it was checked has to be fetched again.
+				bool intact = _install.HasArchive(release);
+				Set(ct, state => {
+					_ready = intact ? _ready : null;
+					return state with { Ready = _ready?.Name, Failure = ex.Message };
+				});
+				throw;
 			} finally {
 				if (_restarting is null) {
 					_install.Share();
@@ -77,9 +85,15 @@ public sealed partial class DesktopUpdater {
 	public void InstallOnExit() {
 		_lifetime.Cancel();
 		lock (_installing) {
-			var release = _restarting ?? (State.Mode == UpdateSettings.Always || _install.OnQuit ? _ready : null);
-			// While another process runs from this copy, the install waits for that one to quit.
-			if (release is null || (_restarting is null && !_install.TryClaim())) {
+			bool chosen = _install.OnQuit;
+			var release = _restarting ?? (State.Mode == UpdateSettings.Always || chosen ? _ready : null);
+			// While another process runs from this copy, the install and the choice wait for that one to quit.
+			if ((release is null && !chosen) || (_restarting is null && !_install.TryClaim())) {
+				return;
+			}
+
+			if (release is null) {
+				_install.OnQuit = false;
 				return;
 			}
 

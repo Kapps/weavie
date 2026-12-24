@@ -20,7 +20,7 @@ The code is `src/Weavie.Hosting/Desktop/Updates`, shared by the three apps. `Des
 One icon beside the window buttons, also in the Welcome window, stands for the updater: dim until there is a build to
 act on, red when one couldn't be fetched. Its tooltip gives the version and the state. Its card and the
 `weavie.desktop.*` commands offer the check, the download, **Restart to Update** and **Install on Next Restart**. That
-last choice covers one install, follows a newer build that is ready by then, and ends when any of these settings
+last choice covers the next quit, follows a newer build that is ready by then, and ends when any of these settings
 changes. The card's **Always update when you restart Weavie** switches between `ask` and `always`. The files are
 swapped as Weavie quits, so closing it and opening it again is a restart.
 
@@ -33,8 +33,9 @@ A build is never older than the running one. Stable takes the highest promoted `
 **Server hold.** Stable doesn't go past the newest build among the servers that have loaded sessions, so a client
 isn't newer than every server it talks to. The page reports each server's name and build, and the card names the
 servers that have to update first. A server that drops its connection still counts until its sessions are parked, it
-is removed, or Weavie quits. Closing a window doesn't lift the hold. A server counts from its first answer, so one
-that can't be reached since Weavie started holds nothing back.
+is removed, or Weavie quits. A closed window's servers stop counting at the next check, so quitting, which closes them
+all, never makes a newer build eligible. A server counts from its first answer, so one that can't be reached since
+Weavie started holds nothing back. Neither does one built from source, whose build is 0.
 
 **Restart to Update** first lists what it would end in every window: running or waiting agents, open questions and open
 terminals. It unpacks the update before it ends anything, and restarts only into the build, and over the work, that the
@@ -64,14 +65,16 @@ flowchart LR
 An archive for Windows or Linux lists its own top-level names in `weavie-files.txt`. On macOS the one shipped item is the
 app bundle. The install runs inside the app as its last act, after every window and session has closed:
 
-1. The archive unpacks into `.weavie-update/new`.
+1. The archive unpacks into `.weavie-update/new`, beside the app. On macOS that folder is `.Weavie.app-update`, after the
+   bundle's name.
 2. The shipped names move to `.weavie-update/old`, and the new ones move into their place. If a move fails, everything
    moves back.
 3. After Restart to Update, the new copy starts once.
 4. The new copy deletes `old` and the installed archive when its first page is up, and reports the result.
 
-Other files in the folder stay. Files the user added *inside* a shipped folder move to `old` with it and are deleted. A
-new file that would replace one Weavie didn't ship stops the install.
+Other files in the folder stay. Files the user added *inside* a shipped folder move to `old` with it and are deleted:
+unpacking a release by hand over an older one leaves such files too, so they can't stop an update. A file or folder in
+the way of a new one that Weavie didn't ship does stop it, and Restart to Update names it before anything closes.
 
 Several Weavie processes can run from one copy on Linux. The last one to quit installs. A process started while the copy
 is being replaced waits, then starts itself again from the new files.

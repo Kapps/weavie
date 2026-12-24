@@ -25,7 +25,7 @@ export const holdText = (hold: UpdateHold): string =>
 
 /** A restart to confirm, with the work it would end; `ending` follows that work live. */
 const [restartRequest, askRestart] = createConfirmRequest<
-  { title: string; ending: Accessor<string[]> },
+  { title: string; warning: string; ending: Accessor<string[]> },
   boolean
 >(false);
 
@@ -41,12 +41,22 @@ export async function guardUpdateRestart(
   const first = await result;
   const refused = (first.data as Partial<UpdateRefusal> | undefined)?.holds;
   if (first.ok || !Array.isArray(refused)) return first;
-  const ending = () =>
-    (updateStateOf(backendId).holds ?? refused)
+  // The refusal is newer than the holds pushed before it, and older than any pushed after.
+  const pushed = updateStateOf(backendId).holds;
+  const ending = () => {
+    const latest = updateStateOf(backendId).holds;
+    return (latest === null || latest === pushed ? refused : latest)
       .filter((hold) => hold.reason !== "recent-input")
       .map(holdText);
+  };
   const interrupt =
-    ending().length === 0 || (await askRestart({ title: "Restart and end this work?", ending }));
+    ending().length === 0 ||
+    (await askRestart({
+      title: "Restart and end this work?",
+      warning:
+        "Restarting ends running turns, scheduled wake-ups and terminals. They won't resume.",
+      ending,
+    }));
   return interrupt
     ? run({ ...(args as object | undefined), interrupt: true })
     : { ok: false, cancelled: true };

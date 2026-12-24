@@ -22,8 +22,9 @@ public sealed class DesktopUpdateTests {
 		}
 
 		harness.Publish(111, promoted: false);
+		var window = harness.OpenWindow(() => []);
 		for (int index = 0; index < servers.Length; index++) {
-			harness.Updater.SetServer(new ServerBuild($"server-{index}", $"server-{index}", servers[index]));
+			harness.Updater.SetServer(window, new ServerBuild($"server-{index}", $"server-{index}", servers[index]));
 		}
 
 		var state = await harness.OpenAsync();
@@ -48,18 +49,19 @@ public sealed class DesktopUpdateTests {
 	[Fact]
 	public async Task AServerThatChangesReconsidersTheDownloadedBuildAtOnce() {
 		using var harness = new DesktopUpdateHarness();
+		var window = harness.OpenWindow(() => []);
 		harness.Publish(106);
 		harness.Publish(108);
 		Assert.Equal(108, (await harness.OpenAsync()).Ready?.Build);
 
-		harness.Updater.SetServer(new ServerBuild("remote:1", "devbox", 106));
+		harness.Updater.SetServer(window, new ServerBuild("remote:1", "devbox", 106));
 		Assert.NotEqual(108, harness.Updater.State.Ready?.Build);
 		var held = await harness.SettleAsync();
 		Assert.Equal((106, 108), Builds(held));
 		Assert.EndsWith($"/releases/tag/v{held.Ready!.Version}", DesktopUpdateFeature.ReleasePage(held));
 		Assert.Equal(["devbox"], harness.Updater.State.Servers);
 
-		harness.Updater.SetServer(new ServerBuild("remote:1", "devbox", null));
+		harness.Updater.SetServer(window, new ServerBuild("remote:1", "devbox", null));
 		Assert.Equal((108, null), Builds(await harness.SettleAsync()));
 		Assert.Empty(harness.Updater.State.Servers);
 	}
@@ -70,7 +72,7 @@ public sealed class DesktopUpdateTests {
 	public async Task ServersHoldNothingWhenIgnoredOrOnLatest(string setting, string channel) {
 		using var harness = new DesktopUpdateHarness(setting);
 		harness.Publish(108, channel);
-		harness.Updater.SetServer(new ServerBuild("remote:1", "devbox", 105));
+		harness.Updater.SetServer(harness.OpenWindow(() => []), new ServerBuild("remote:1", "devbox", 105));
 		Assert.Equal((108, null), Builds(await harness.OpenAsync()));
 	}
 
@@ -79,7 +81,7 @@ public sealed class DesktopUpdateTests {
 		using var harness = new DesktopUpdateHarness("mode = \"off\"");
 		harness.Publish(106);
 		await harness.OpenAsync();
-		harness.Updater.SetServer(new ServerBuild("remote:1", "devbox", 107));
+		harness.Updater.SetServer(harness.OpenWindow(() => []), new ServerBuild("remote:1", "devbox", 107));
 		harness.Set("updates.ignoreServerVersions", true);
 		await harness.SettleAsync();
 		Assert.Equal(0, harness.Requests);
@@ -91,6 +93,57 @@ public sealed class DesktopUpdateTests {
 		Assert.Equal(106, (await harness.SettleAsync()).Ready?.Build);
 		harness.Updater.InstallOnExit();
 		Assert.Equal("build 104", harness.Read("Weavie"));
+	}
+
+	[Fact]
+	public async Task AClosedWindowsServersStopCountingAtTheNextCheck() {
+		using var harness = new DesktopUpdateHarness();
+		harness.Publish(106);
+		var window = harness.OpenWindow(() => []);
+		harness.Updater.SetServer(window, new ServerBuild("remote:1", "devbox", 104));
+		Assert.Equal((null, 106), Builds(await harness.OpenAsync()));
+
+		// Quitting closes every window too, so closing one starts nothing.
+		int requests = harness.Requests;
+		harness.Updater.Remove(window);
+		Assert.Equal((null, 106), Builds(await harness.SettleAsync()));
+		Assert.Equal(requests, harness.Requests);
+		await harness.Updater.CheckAsync(download: true);
+		Assert.Equal((106, null), Builds(await harness.SettleAsync()));
+	}
+
+	[UnpackedCopyFact]
+	public async Task OffOffersANewerBuildThanTheDownloadedOneAndMakesNoRequestOfItsOwn() {
+		using var harness = new DesktopUpdateHarness("mode = \"off\"");
+		harness.Publish(106);
+		await harness.OpenAsync();
+		await harness.Updater.CheckAsync(download: true);
+		await harness.SettleAsync();
+
+		int requests = harness.Requests;
+		int reviews = 0;
+		DesktopWindow? window = null;
+		window = harness.OpenWindow(() => {
+			if (++reviews == 2) {
+				harness.Updater.SetServer(window!, new ServerBuild("remote:1", "devbox", 110));
+			}
+
+			return [];
+		});
+		await harness.Updater.RestartAsync(new RestartRequest(106, []));
+		await harness.SettleAsync();
+		Assert.Equal(requests, harness.Requests);
+
+		harness.Publish(108);
+		await harness.Updater.CheckAsync(download: false);
+		Assert.Equal((108, null), (harness.Updater.State.Available?.Build, harness.Updater.State.Ready));
+	}
+
+	[Fact]
+	public async Task AnUnsignedLatestReleaseIsAFailureAndNotUpToDate() {
+		using var harness = new DesktopUpdateHarness("channel = \"latest\"");
+		harness.Publish(106, "latest", signed: false);
+		Assert.Contains("isn't signed", (await harness.OpenAsync()).Failure);
 	}
 
 	[Fact]
@@ -110,6 +163,8 @@ public sealed class DesktopUpdateTests {
 		using var harness = new DesktopUpdateHarness("mode = \"always\"");
 		harness.Publish(106, extra: "added.so");
 		await harness.OpenAsync();
+		// Unpacking a release by hand over an older one leaves files like this, which must not stop an update.
+		File.WriteAllText(Path.Combine(harness.Root, "wwwroot", "index-old.js"), "from an older build");
 		harness.Updater.InstallOnExit();
 
 		Assert.Equal(0, harness.Successors);
@@ -150,6 +205,18 @@ public sealed class DesktopUpdateTests {
 	}
 
 	[Fact]
+	public async Task InstallingOnQuitIsAskedAgainWhenNothingWasReadyForThatQuit() {
+		using var harness = new DesktopUpdateHarness();
+		harness.Publish(106);
+		await harness.OpenAsync();
+		harness.Updater.InstallOnQuit(true);
+		harness.Updater.SetServer(harness.OpenWindow(() => []), new ServerBuild("remote:1", "devbox", 104));
+		await harness.SettleAsync();
+		harness.Updater.InstallOnExit();
+		Assert.False(harness.Install.OnQuit);
+	}
+
+	[Fact]
 	public async Task AnotherProcessFromTheSameCopyInstallsWhenItQuitsLast() {
 		using var harness = new DesktopUpdateHarness();
 		harness.Publish(106);
@@ -169,9 +236,7 @@ public sealed class DesktopUpdateTests {
 		harness.Publish(106);
 		await harness.OpenAsync();
 		List<RestartRisk> work = [new("weavie", "main", "working")];
-		await using var router = new HostMessageRouter(new FakeHostBridge(), new InlineUiDispatcher(), _ => { });
-		int quits = 0;
-		using var window = ((IDesktopUpdates)harness.Updater).Attach(router.Host, () => [.. work], () => quits++);
+		harness.OpenWindow(() => [.. work]);
 
 		var review = await harness.Updater.RestartAsync(new RestartRequest(106, []));
 		Assert.Equal((false, 106), (review.Restarting, review.Target.Build));
@@ -181,10 +246,10 @@ public sealed class DesktopUpdateTests {
 		work.Add(new RestartRisk("weavie", "main", "terminal"));
 		Assert.False((await harness.Updater.RestartAsync(new RestartRequest(106, accepted))).Restarting);
 		Assert.False((await harness.Updater.RestartAsync(new RestartRequest(105, work))).Restarting);
-		Assert.Equal(0, quits);
+		Assert.Equal(0, harness.Quits);
 
 		Assert.True((await harness.Updater.RestartAsync(new RestartRequest(106, work))).Restarting);
-		Assert.Equal(1, quits);
+		Assert.Equal(1, harness.Quits);
 		Assert.Equal("build 104", harness.Read("Weavie"));
 	}
 
@@ -193,11 +258,10 @@ public sealed class DesktopUpdateTests {
 		using var harness = new DesktopUpdateHarness("mode = \"always\"");
 		harness.Publish(106);
 		await harness.OpenAsync();
-		await using var router = new HostMessageRouter(new FakeHostBridge(), new InlineUiDispatcher(), _ => { });
 		using var unpacked = new ManualResetEventSlim();
 		using var proceed = new ManualResetEventSlim();
 		int reviews = 0;
-		using var window = ((IDesktopUpdates)harness.Updater).Attach(router.Host, () => {
+		harness.OpenWindow(() => {
 			// The restart reviews once before it unpacks and once after.
 			if (++reviews == 2) {
 				unpacked.Set();
@@ -205,7 +269,7 @@ public sealed class DesktopUpdateTests {
 			}
 
 			return [];
-		}, () => Assert.Fail("The quit already under way ends the restart."));
+		});
 
 		var restart = harness.Updater.RestartAsync(new RestartRequest(106, []));
 		unpacked.Wait();
@@ -217,6 +281,7 @@ public sealed class DesktopUpdateTests {
 		exit.Join();
 
 		Assert.False((await restart).Restarting);
+		Assert.Equal(0, harness.Quits);
 		Assert.Equal(("build 106", "page 106"), (harness.Read("Weavie"), harness.Read("wwwroot/index.html")));
 		Assert.Contains("weavie-files.txt", harness.Read("weavie-files.txt"));
 	}
@@ -252,26 +317,58 @@ public sealed class DesktopUpdateTests {
 	[UnpackedCopyFact]
 	public async Task AFailedReplacementPutsEveryFileBackAndSaysSo() {
 		using var harness = new DesktopUpdateHarness("mode = \"always\"");
-		// The update's own folder can't move into itself, so the swap fails after the entries before it moved.
-		File.WriteAllText(Path.Combine(harness.Root, "weavie-files.txt"), "Weavie\nwwwroot\n.weavie-update\n");
 		harness.Publish(106);
 		await harness.OpenAsync();
-		harness.Updater.InstallOnExit();
+		// The folder can't move, so the swap fails after the entry before it moved.
+		string folder = Path.Combine(harness.Root, "wwwroot");
+		if (OperatingSystem.IsWindows()) {
+			using var open = File.OpenRead(Path.Combine(folder, "index.html"));
+			harness.Updater.InstallOnExit();
+		} else {
+			var mode = File.GetUnixFileMode(folder);
+			File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+			harness.Updater.InstallOnExit();
+			File.SetUnixFileMode(folder, mode);
+		}
 
 		Assert.Equal(("build 104", "page 104"), (harness.Read("Weavie"), harness.Read("wwwroot/index.html")));
+		string stuck = Path.Combine(harness.Root, ".weavie-update", "old", "stuck");
+		File.WriteAllText(stuck, "a file that couldn't be put back");
 		var outcome = harness.NewInstall().Settle();
 		Assert.False(outcome!.Installed);
+		Assert.True(File.Exists(stuck));
 		Assert.StartsWith("Weavie couldn't install 0.1.106.106: ", outcome.Message);
 	}
 
 	[UnpackedCopyFact]
-	public async Task AFileInTheWayStopsTheInstallBeforeAnythingMoves() {
+	public async Task AFileInTheWayStopsTheInstallWhileEverythingStillRuns() {
 		using var harness = new DesktopUpdateHarness("mode = \"always\"");
 		harness.Publish(106, extra: "mine.txt");
 		await harness.OpenAsync();
+		harness.OpenWindow(() => []);
+		var refusal = await Assert.ThrowsAsync<IOException>(() => harness.Updater.RestartAsync(new RestartRequest(106, [])));
+		Assert.Contains("mine.txt isn't part of Weavie", refusal.Message);
+		Assert.Equal(0, harness.Quits);
+		Assert.Equal((106, refusal.Message), (harness.Updater.State.Ready?.Build, harness.Updater.State.Failure));
+
 		harness.Updater.InstallOnExit();
 		Assert.Equal(("build 104", "the user's"), (harness.Read("Weavie"), harness.Read("mine.txt")));
-		Assert.Contains("mine.txt is in the way", harness.NewInstall().Settle()!.Message);
+		Assert.Contains("mine.txt isn't part of Weavie", harness.NewInstall().Settle()!.Message);
+	}
+
+	[UnpackedCopyFact]
+	public async Task ADamagedDownloadIsFetchedAgain() {
+		using var harness = new DesktopUpdateHarness();
+		harness.Publish(106);
+		await harness.OpenAsync();
+		harness.OpenWindow(() => []);
+		File.WriteAllText(Directory.EnumerateFiles(Path.Combine(harness.Root, ".weavie-update"), "weavie-*").Single(), "damaged");
+		await Assert.ThrowsAsync<InvalidDataException>(() => harness.Updater.RestartAsync(new RestartRequest(106, [])));
+		Assert.Equal((106, null), (harness.Updater.State.Available?.Build, harness.Updater.State.Ready));
+
+		await harness.Updater.CheckAsync(download: true);
+		await harness.SettleAsync();
+		Assert.True((await harness.Updater.RestartAsync(new RestartRequest(106, []))).Restarting);
 	}
 
 	[Fact]

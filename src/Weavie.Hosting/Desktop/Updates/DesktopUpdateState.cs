@@ -76,3 +76,9 @@ internal sealed record RestartReview(bool Restarting, UpdateBuild Target, IReadO
 
 /// <summary>The build of a connected server with loaded sessions; null once it has none.</summary>
 internal sealed record ServerBuild(string Server, string Name, int? Build);
+
+/// <summary>An open window: the work quitting would end in it, how it quits the app, and the servers it has loaded sessions on.</summary>
+internal sealed record DesktopWindow(Func<IReadOnlyList<RestartRisk>> Risks, Action Quit) {
+	/// <summary>By the page's id for the server.</summary>
+	public Dictionary<string, ServerBuild> Servers { get; } = new(StringComparer.Ordinal);
+}

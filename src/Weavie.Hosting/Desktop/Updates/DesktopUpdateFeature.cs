@@ -9,14 +9,14 @@ namespace Weavie.Hosting.Desktop.Updates;
 internal sealed class DesktopUpdateFeature : IDisposable {
 	private readonly DesktopUpdater _updater;
 	private readonly MessageFeatureChannel _feature;
-	private readonly Action _closed;
+	private readonly DesktopWindow _window;
 	private readonly IDisposable[] _handlers;
 	private readonly Lock _publishing = new();
 
-	public DesktopUpdateFeature(DesktopUpdater updater, HostMessageBus host, Action closed) {
+	public DesktopUpdateFeature(DesktopUpdater updater, DesktopWindow window, HostMessageBus host) {
 		_updater = updater;
 		_feature = host.Feature("desktopUpdate");
-		_closed = closed;
+		_window = window;
 		_handlers = [
 			_feature.Handle("open", MessageActivity.ActionFailed("Reading the update state"), WireJson.Default.EmptyPayload, WireJson.Default.DesktopUpdateOpened,
 				(_, _) => Task.FromResult(updater.Open())),
@@ -32,7 +32,7 @@ internal sealed class DesktopUpdateFeature : IDisposable {
 			_feature.HandleConcurrentWithCallerProgress("restart", MessageActivity.NoDeadline("Restarting to update"), WireJson.Default.RestartRequest, WireJson.Default.RestartReview,
 				(request, _) => updater.RestartAsync(request)),
 			_feature.Handle("server", MessageActivity.ActionFailed("Reading a server's version"), WireJson.Default.ServerBuild, (server, _) => {
-				updater.SetServer(server);
+				updater.SetServer(window, server);
 				return Task.CompletedTask;
 			}),
 			_feature.Handle("releasePage", MessageActivity.ActionFailed("Opening the release page"), WireJson.Default.EmptyPayload, WireJson.Default.Boolean, (_, _) => {
@@ -65,7 +65,7 @@ internal sealed class DesktopUpdateFeature : IDisposable {
 
 	public void Dispose() {
 		_updater.Changed -= Publish;
-		_closed();
+		_updater.Remove(_window);
 		foreach (var handler in _handlers) {
 			handler.Dispose();
 		}

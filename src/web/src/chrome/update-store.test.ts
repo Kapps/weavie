@@ -272,4 +272,22 @@ describe("update-store", () => {
     expect(await restarted).toEqual({ ok: true });
     expect(run).toHaveBeenCalledWith({ interrupt: true });
   });
+
+  it("asks over work the refusal names even when the last pushed holds were empty", async () => {
+    deliverPending(local, []);
+    const run = vi.fn(async () => ({ ok: true }));
+    const holds = [{ session: "main", reason: "working" }];
+    const kept = store.guardUpdateRestart(
+      viewed,
+      Promise.resolve({ ok: false, data: { holds, manual: true } }),
+      undefined,
+      run,
+    );
+    await vi.waitFor(() =>
+      expect(store.updateRestartRequest()?.ending()).toEqual(["main: Claude is working"]),
+    );
+    store.updateRestartRequest()?.settle(false);
+    await kept;
+    expect(run).not.toHaveBeenCalled();
+  });
 });

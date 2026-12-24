@@ -42,6 +42,9 @@ internal sealed class DesktopUpdateHarness : HttpMessageHandler {
 
 	public DesktopUpdater Updater { get; }
 
+	/// <summary>How often the updater asked an open window to quit.</summary>
+	public int Quits { get; private set; }
+
 	public ManualTimeProvider Time { get; } = new();
 
 	public int Requests { get; private set; }
@@ -54,10 +57,17 @@ internal sealed class DesktopUpdateHarness : HttpMessageHandler {
 
 	public string Read(string name) => File.ReadAllText(Path.Combine(Root, name));
 
+	/// <summary>Opens a window where quitting would end what <paramref name="risks"/> returns.</summary>
+	public DesktopWindow OpenWindow(Func<IReadOnlyList<RestartRisk>> risks) {
+		var window = new DesktopWindow(risks, () => Quits++);
+		Updater.Add(window);
+		return window;
+	}
+
 	public void Set(string key, object value) => Settings.Set(key, JsonSerializer.SerializeToElement(value));
 
 	/// <summary>Publishes a build whose archive ships <c>Weavie</c>, <c>wwwroot</c> and <paramref name="extra"/> entries.</summary>
-	public void Publish(int build, string channel = "stable", bool promoted = true, bool tampered = false, params string[] extra) {
+	public void Publish(int build, string channel = "stable", bool promoted = true, bool tampered = false, bool signed = true, params string[] extra) {
 		string version = $"0.1.{build}";
 		string tag = channel == "stable" ? $"v{version}" : "main-latest";
 		byte[] archive = Pack(build, extra);
@@ -81,7 +91,7 @@ internal sealed class DesktopUpdateHarness : HttpMessageHandler {
 			new { id = build * 10, name = "weavie-test.archive", browser_download_url = $"https://files.test/{build}/archive" },
 			new { id = (build * 10) + 1, name = "weavie-attestation.json", browser_download_url = $"https://files.test/{build}/attestation" },
 		};
-		_releases.Insert(0, new { tag_name = tag, draft = false, prerelease = !promoted || channel == "latest", assets });
+		_releases.Insert(0, new { tag_name = tag, draft = false, prerelease = !promoted || channel == "latest", assets = assets[..(signed ? 2 : 1)] });
 	}
 
 	/// <summary>The path of a recorded real attestation, or of the public Sigstore root it verifies against.</summary>

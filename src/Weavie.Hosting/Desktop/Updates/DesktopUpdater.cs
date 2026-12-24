@@ -16,8 +16,7 @@ public sealed partial class DesktopUpdater : IDesktopUpdates {
 	private readonly DesktopReleaseFeed _feed;
 	private readonly TimeProvider _time;
 	private readonly Lock _gate = new();
-	private readonly Dictionary<string, ServerBuild> _servers = new(StringComparer.Ordinal);
-	private readonly List<(Func<IReadOnlyList<RestartRisk>> Risks, Action Quit)> _windows = [];
+	private readonly List<DesktopWindow> _windows = [];
 	private readonly Action _allowSuccessor;
 	private readonly CancellationTokenSource _lifetime = new();
 	private CancellationTokenSource _work = new();
@@ -87,16 +86,25 @@ public sealed partial class DesktopUpdater : IDesktopUpdates {
 	}
 
 	IDisposable IDesktopUpdates.Attach(HostMessageBus host, Func<IReadOnlyList<RestartRisk>> risks, Action quit) {
-		var window = (risks, quit);
+		var window = new DesktopWindow(risks, quit);
+		Add(window);
+		return new DesktopUpdateFeature(this, window, host);
+	}
+
+	internal void Add(DesktopWindow window) {
 		lock (_gate) {
 			_windows.Add(window);
 		}
+	}
 
-		return new DesktopUpdateFeature(this, host, () => {
-			lock (_gate) {
-				_windows.Remove(window);
-			}
-		});
+	/// <summary>
+	/// Forgets a closed window and its servers. Only the next check shows and acts on that, because quitting closes every
+	/// window and must not make a newer build eligible.
+	/// </summary>
+	internal void Remove(DesktopWindow window) {
+		lock (_gate) {
+			_windows.Remove(window);
+		}
 	}
 
 	/// <summary>
@@ -134,7 +142,8 @@ public sealed partial class DesktopUpdater : IDesktopUpdates {
 			var (newest, held) = await _feed.FindAsync(channel, State.Installed.Build, ceiling, ct).ConfigureAwait(false);
 			bool fetch = newest is not null && newest != _ready && download && _install.Blocked is null;
 			Set(ct, state => {
-				if (newest is null) {
+				// A build found without downloading it takes the place of the older one that is ready.
+				if (newest is null || (!download && newest != _ready)) {
 					_ready = null;
 				}
 
@@ -144,6 +153,7 @@ public sealed partial class DesktopUpdater : IDesktopUpdates {
 					Available = newest?.Name,
 					Ready = _ready?.Name,
 					Held = held?.Name,
+					Servers = ServerNames,
 				};
 			});
 			if (fetch) {
@@ -152,21 +162,21 @@ public sealed partial class DesktopUpdater : IDesktopUpdates {
 		}).ConfigureAwait(false);
 	}
 
-	/// <summary>Records the build of a server with loaded sessions, which a stable update won't go past.</summary>
-	internal void SetServer(ServerBuild server) {
+	/// <summary>Records the build of a server <paramref name="window"/> has loaded sessions on, which a stable update won't go past.</summary>
+	internal void SetServer(DesktopWindow window, ServerBuild server) {
 		bool reconsider;
 		lock (_gate) {
 			int before = Ceiling;
-			bool changed = server.Build is null ? _servers.Remove(server.Server) : _servers.GetValueOrDefault(server.Server) != server;
+			bool changed = server.Build is null ? window.Servers.Remove(server.Server) : window.Servers.GetValueOrDefault(server.Server) != server;
 			if (!changed) {
 				return;
 			}
 
 			if (server.Build is not null) {
-				_servers[server.Server] = server;
+				window.Servers[server.Server] = server;
 			}
 
-			_state = _state with { Servers = [.. _servers.Values.Select(known => known.Name)] };
+			_state = _state with { Servers = ServerNames };
 			reconsider = Ceiling != before;
 		}
 
@@ -177,15 +187,19 @@ public sealed partial class DesktopUpdater : IDesktopUpdates {
 		}
 	}
 
+	private IEnumerable<ServerBuild> Servers => _windows.SelectMany(window => window.Servers.Values);
+
+	private string[] ServerNames => [.. Servers.Select(server => server.Name).Distinct()];
+
 	private int Ceiling =>
-		_servers.Count == 0 || _ignoreServers || _state.Channel == UpdateSettings.Latest ? int.MaxValue : _servers.Values.Max(server => server.Build!.Value);
+		_ignoreServers || _state.Channel == UpdateSettings.Latest ? int.MaxValue : Servers.Max(server => server.Build) ?? int.MaxValue;
 
 	// A build past the new ceiling is withdrawn at once. Looking for a better one takes a request, which Off makes only
 	// to finish what the user asked for.
 	private void Reconsider() {
 		bool check;
 		lock (_gate) {
-			check = _state.Mode != UpdateSettings.Off || _state.Work != UpdateWork.Idle;
+			check = _state.Mode != UpdateSettings.Off || _state.Work is UpdateWork.Checking or UpdateWork.Downloading;
 			_work.Cancel();
 			if (_ready?.Build > Ceiling) {
 				_ready = null;

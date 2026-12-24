@@ -98,7 +98,8 @@ internal sealed class DesktopReleaseFeed(
 
 	private async Task<DesktopRelease?> ReadAsync(GitHubRelease listed, string channel, CancellationToken ct) {
 		if (listed.Assets.FirstOrDefault(asset => asset.Name == AttestationName) is not { } attestation) {
-			return null;
+			// The stable releases from before Weavie could update itself have none. The rolling one always does.
+			return channel == UpdateSettings.Stable ? null : throw new InvalidDataException($"Release {listed.TagName} isn't signed.");
 		}
 
 		if (_attested.TryGetValue(attestation.Id, out var known)) {

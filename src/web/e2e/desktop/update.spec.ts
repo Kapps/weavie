@@ -153,7 +153,9 @@ test("Restart to Update replaces the app and starts the new build", async ({
     expect(reports).toEqual(["restarting", "updated"]);
     expect(existsSync(join(root, "new-build.txt"))).toBe(true);
     expect(await readFile(join(root, "mine.txt"), "utf8")).toBe("the user's");
-    await expect.poll(() => existsSync(join(root, ".weavie-update", "old"))).toBe(false);
+    const work = join(root, mac ? `.${basename(bundle)}-update` : ".weavie-update");
+    expect(existsSync(work)).toBe(true);
+    await expect.poll(() => existsSync(join(work, "old"))).toBe(false);
   } finally {
     delete process.env.WEAVIE_FAKE_UPDATES;
     await stopEveryCopy(bundle);

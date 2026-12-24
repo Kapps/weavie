@@ -34,7 +34,8 @@ internal sealed class DesktopInstall : IDisposable {
 		// What ships on macOS is the bundle around Weavie.app/Contents/MacOS/Weavie.
 		_bundle = Path.GetFullPath(Path.Combine(executable, "..", "..", ".."));
 		_root = Path.GetDirectoryName(OperatingSystem.IsMacOS() ? _bundle : executable)!;
-		_work = Path.Combine(_root, ".weavie-update");
+		// Two app bundles can share a folder on macOS, and each keeps its own downloads and backup.
+		_work = Path.Combine(_root, OperatingSystem.IsMacOS() ? $".{Path.GetFileName(_bundle)}-update" : ".weavie-update");
 		_fresh = Path.Combine(_work, "new");
 		_previous = Path.Combine(_work, "old");
 		_outcome = Path.Combine(_work, "outcome.json");
@@ -51,7 +52,10 @@ internal sealed class DesktopInstall : IDisposable {
 				? null
 				: "This copy of Weavie can't update itself. Download a new one.";
 		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-			Blocked = $"Weavie can't update itself in {_root}. Move it to a folder you can write to.";
+			// macOS runs an app that was never moved out of its download folder from a hidden read-only copy.
+			Blocked = _root.Contains("/AppTranslocation/", StringComparison.Ordinal)
+				? "Weavie can't update itself until you move it to the Applications folder."
+				: $"Weavie can't update itself in {_root}. Move it to a folder you can write to.";
 		}
 	}
 
@@ -124,10 +128,12 @@ internal sealed class DesktopInstall : IDisposable {
 		}
 	}
 
-	/// <summary>Checks the downloaded archive against its signed digest again and unpacks it beside this copy.</summary>
+	/// <summary>
+	/// Checks the downloaded archive against its signed digest again and unpacks it beside this copy, unless something
+	/// Weavie didn't ship is in its way.
+	/// </summary>
 	public void Unpack(DesktopRelease release) {
 		Clear(_fresh);
-		Clear(_previous);
 		string path = ArchivePath(release);
 		using var archive = File.OpenRead(path);
 		if (!release.Matches(archive)) {
@@ -145,6 +151,10 @@ internal sealed class DesktopInstall : IDisposable {
 			} else {
 				UnpackBundle(path);
 			}
+
+			if (Names(_fresh).Except(Shipped()).FirstOrDefault(name => Path.Exists(Path.Combine(_root, name))) is { } foreign) {
+				throw new IOException($"{Path.Combine(_root, foreign)} isn't part of Weavie. Move it to another folder first.");
+			}
 		} catch {
 			// A full disk is the likely cause, and reporting it needs a little room.
 			Clear(_fresh);
@@ -154,12 +164,9 @@ internal sealed class DesktopInstall : IDisposable {
 
 	/// <summary>Swaps the unpacked files in. A failure puts every file back before it is thrown.</summary>
 	public void Replace() {
-		string[] shipped = OperatingSystem.IsMacOS() ? [Path.GetFileName(_bundle)] : File.ReadAllLines(Path.Combine(_root, ShippedList));
-		string[] incoming = [.. Directory.EnumerateFileSystemEntries(_fresh).Select(entry => Path.GetFileName(entry))];
-		if (incoming.Except(shipped).FirstOrDefault(name => Path.Exists(Path.Combine(_root, name))) is { } foreign) {
-			throw new IOException($"{Path.Combine(_root, foreign)} is in the way and isn't part of Weavie.");
-		}
-
+		string[] shipped = Shipped();
+		string[] incoming = Names(_fresh);
+		Clear(_previous);
 		Directory.CreateDirectory(_previous);
 		var moved = new Stack<(string From, string To)>();
 		try {
@@ -169,14 +176,27 @@ internal sealed class DesktopInstall : IDisposable {
 				Directory.Move(from, to);
 				moved.Push((from, to));
 			}
-		} catch {
+		} catch (Exception failure) {
 			foreach (var (from, to) in moved) {
-				Directory.Move(to, from);
+				try {
+					Directory.Move(to, from);
+				} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+					Console.Error.WriteLine($"[updates] couldn't put {from} back: {ex.Message}");
+				}
+			}
+
+			string[] stuck = Names(_previous);
+			if (stuck.Length > 0) {
+				throw new IOException($"{failure.Message} Move these back from {_previous} by hand: {string.Join(", ", stuck)}.", failure);
 			}
 
 			throw;
 		}
 	}
+
+	private string[] Shipped() => OperatingSystem.IsMacOS() ? [Path.GetFileName(_bundle)] : File.ReadAllLines(Path.Combine(_root, ShippedList));
+
+	private static string[] Names(string folder) => [.. Directory.EnumerateFileSystemEntries(folder).Select(entry => Path.GetFileName(entry))];
 
 	/// <summary>Leaves the result for the copy that starts next, which reports it once.</summary>
 	public void Record(UpdateOutcome outcome) =>
@@ -195,8 +215,9 @@ internal sealed class DesktopInstall : IDisposable {
 		File.Delete(_outcome);
 		var outcome = JsonSerializer.Deserialize(recorded, WireJson.Default.UpdateOutcome)!;
 		try {
-			Clear(_previous);
+			// After a failure it may hold files that couldn't be put back.
 			if (outcome.Installed) {
+				Clear(_previous);
 				DeleteArchives(except: null);
 			}
 		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {

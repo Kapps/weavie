@@ -45,10 +45,7 @@ export function UpdateRestartPrompt(): JSX.Element {
           >
             <div class="confirm-body">
               <Show when={request.ending().length > 0}>
-                <div>
-                  Restarting ends running turns, scheduled wake-ups and terminals. They won't
-                  resume.
-                </div>
+                <div>{request.warning}</div>
                 <ul class="confirm-file-list">
                   <For each={request.ending()}>{(work) => <li>{work}</li>}</For>
                 </ul>

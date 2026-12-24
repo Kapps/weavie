@@ -42,13 +42,20 @@ internal sealed class DesktopInstall : IDisposable {
 		_onQuit = Path.Combine(_work, "on-quit");
 		try {
 			var folder = Directory.CreateDirectory(_work);
-			folder.Attributes |= FileAttributes.Hidden;
-			while (!TryShare()) {
+			if (OperatingSystem.IsWindows()) {
+				folder.Attributes |= FileAttributes.Hidden;
+			} else {
+				// Keeps other users out of the lock and the unpacked files, and throws when one of them owns the folder.
+				folder.UnixFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+			}
+
+			while (!Share()) {
 				Superseded = true;
 				Thread.Sleep(50);
 			}
 
-			Blocked = OperatingSystem.IsMacOS() || File.Exists(Path.Combine(_root, ShippedList))
+			Blocked = OperatingSystem.IsMacOS()
+				|| (File.Exists(Path.Combine(_root, ShippedList)) && Shipped().Contains(Path.GetFileName(executable), StringComparer.OrdinalIgnoreCase))
 				? null
 				: "This copy of Weavie can't update itself. Download a new one.";
 		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
@@ -113,15 +120,11 @@ internal sealed class DesktopInstall : IDisposable {
 		}
 	}
 
-	/// <summary>Gives up a claim without replacing anything.</summary>
-	public void Share() {
+	/// <summary>Counts as a process running from this copy, giving up a claim; false while another one replaces it.</summary>
+	public bool Share() {
 		_hold?.Dispose();
-		_hold = File.Open(LockPath, FileMode.OpenOrCreate, FileAccess.Read, FileShare.Read);
-	}
-
-	private bool TryShare() {
 		try {
-			Share();
+			_hold = File.Open(LockPath, FileMode.OpenOrCreate, FileAccess.Read, FileShare.Read);
 			return true;
 		} catch (IOException ex) when (LockedErrors.Contains(ex.HResult)) {
 			return false;

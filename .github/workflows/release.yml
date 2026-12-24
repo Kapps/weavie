@@ -50,7 +50,7 @@ jobs:
       runner_matrix: ${{ steps.plan.outputs.runner_matrix }}
       macos: ${{ steps.plan.outputs.macos }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           ref: ${{ github.workflow_sha }}
@@ -62,7 +62,7 @@ jobs:
           RELEASE_BUMP: ${{ inputs.bump }}
           RELEASE_SOURCE: ${{ inputs.source }}
         run: python3 .github/scripts/release_plan.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-plan
           path: release-plan.json
@@ -88,14 +88,14 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.runner_matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           ref: ${{ github.workflow_sha }}
           fetch-depth: 0
       - &trusted-infrastructure
         name: Check out trusted build infrastructure
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           ref: ${{ github.workflow_sha }}
@@ -114,7 +114,7 @@ jobs:
         run: |
           ln -s "versions/$BuildNumber" layout/current
           tar -C layout -czf weavie-runner-${{ matrix.platform.rid }}.tar.gz versions current
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: weavie-runner-${{ matrix.platform.rid }}
           path: weavie-runner-${{ matrix.platform.rid }}.tar.gz
@@ -132,7 +132,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           ref: ${{ github.workflow_sha }}
@@ -208,7 +208,7 @@ jobs:
         run: Compress-Archive -Path artifacts/${{ matrix.platform.name }}/* -DestinationPath "${{ matrix.platform.asset }}"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.platform.name == 'macos' && 'signing-input' || format('weavie-{0}', matrix.platform.name) }}
           path: ${{ matrix.platform.asset }}
@@ -267,16 +267,16 @@ jobs:
       attestations: write
     steps:
       # Privileged publication executes the workflow revision, never the selected build's scripts.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           ref: ${{ github.workflow_sha }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: weavie-*
           path: release-assets
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-plan
           path: release-assets

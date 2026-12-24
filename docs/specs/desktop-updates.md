@@ -57,7 +57,13 @@ flowchart LR
   signed statement and compares the bytes itself, after the download and again offline at install.
 - The plan's channel and version must match the release that carries it.
 - On macOS the new bundle must also satisfy the running app's own signing requirement (bundle ID and team).
-- A stable release is a GitHub prerelease until it is promoted, and the app ignores those.
+- A stable release is a GitHub prerelease until it is promoted, and the app ignores those. That mark isn't signed, so
+  someone who can edit Weavie's releases can offer a signed build before it is promoted, but not an altered or older one.
+- A connected server, or an agent on it, can hold Stable back, change this device's update settings and ask for a
+  restart. It can't make the app install anything the workflow didn't sign.
+- On Linux and macOS only the user who runs Weavie can open the update folder. On Windows it is as private as the folder
+  Weavie is in.
+- The check rests on the `Sigstore` package for .NET, a young library with one maintainer.
 - A change to `release.yml` on `main` can sign anything. Whoever can merge there is trusted.
 
 ## Installing

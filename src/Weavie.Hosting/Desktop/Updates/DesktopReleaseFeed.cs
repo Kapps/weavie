@@ -19,10 +19,11 @@ internal sealed class DesktopReleaseFeed(
 	HttpClient http, string repositoryApi, string archivePrefix, Func<SigstoreBundle, string, CancellationToken, Task> verify) {
 	private const string AttestationName = "weavie-attestation.json";
 	private const int PageSize = 100;
+	private const long MaxArchiveBytes = 1L << 30;
 	private static readonly TimeSpan StallLimit = TimeSpan.FromMinutes(1);
 
 	// By attestation asset: a republished release gets new assets.
-	private readonly Dictionary<long, DesktopRelease> _attested = [];
+	private readonly Dictionary<long, (ReleasePlan Plan, string Sha256)> _attested = [];
 
 	/// <summary>
 	/// The channel's newest build above <paramref name="installed"/> and up to <paramref name="ceiling"/>, and the
@@ -62,6 +63,9 @@ internal sealed class DesktopReleaseFeed(
 				stall.CancelAfter(StallLimit);
 				read = await source.ReadAsync(buffer, stall.Token).ConfigureAwait(false);
 				await file.WriteAsync(buffer.AsMemory(0, read), stall.Token).ConfigureAwait(false);
+				if (file.Length > MaxArchiveBytes) {
+					throw new InvalidDataException("The download is larger than any Weavie release.");
+				}
 			} while (read > 0);
 			file.Position = 0;
 			if (!release.Matches(file)) {
@@ -102,18 +106,18 @@ internal sealed class DesktopReleaseFeed(
 			return channel == UpdateSettings.Stable ? null : throw new InvalidDataException($"Release {listed.TagName} isn't signed.");
 		}
 
-		if (_attested.TryGetValue(attestation.Id, out var known)) {
-			return known;
+		if (!_attested.TryGetValue(attestation.Id, out var signed)) {
+			string json = await http.GetStringAsync(attestation.BrowserDownloadUrl, ct).ConfigureAwait(false);
+			signed = _attested[attestation.Id] = await ReleaseAttestation.ReadAsync(json, archivePrefix, verify, ct).ConfigureAwait(false);
 		}
 
-		string json = await http.GetStringAsync(attestation.BrowserDownloadUrl, ct).ConfigureAwait(false);
-		var (plan, sha256) = await ReleaseAttestation.ReadAsync(json, archivePrefix, verify, ct).ConfigureAwait(false);
+		var (plan, sha256) = signed;
 		if (plan.Channel != channel || (channel == UpdateSettings.Stable && listed.TagName != $"v{plan.Version}")) {
 			throw new InvalidDataException($"Release {listed.TagName} carries the signed plan of {plan.Channel} {plan.Version}.");
 		}
 
 		var archive = listed.Assets.Single(asset => asset.Name.StartsWith(archivePrefix, StringComparison.Ordinal));
-		return _attested[attestation.Id] = new DesktopRelease(plan.Version, plan.Build, sha256, archive.BrowserDownloadUrl);
+		return new DesktopRelease(plan.Version, plan.Build, sha256, archive.BrowserDownloadUrl);
 	}
 
 	private static Version? StableVersion(string tag) =>

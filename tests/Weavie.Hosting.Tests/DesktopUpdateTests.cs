@@ -147,6 +147,17 @@ public sealed class DesktopUpdateTests {
 	}
 
 	[Fact]
+	public async Task AStatementReadForOneChannelIsRefusedOnTheOther() {
+		using var harness = new DesktopUpdateHarness("channel = \"latest\"");
+		harness.Publish(106, "latest");
+		Assert.Equal(106, (await harness.OpenAsync()).Ready?.Build);
+		// The harness gives this release the same attestation asset, which is read only once.
+		harness.Publish(106);
+		harness.Set("updates.channel", "stable");
+		Assert.Contains("the signed plan of latest", (await harness.SettleAsync()).Failure);
+	}
+
+	[Fact]
 	public async Task ADownloadThatIsNotTheSignedOneIsRefused() {
 		using var harness = new DesktopUpdateHarness("mode = \"always\"");
 		harness.Publish(106, tampered: true);
@@ -294,6 +305,7 @@ public sealed class DesktopUpdateTests {
 		beside.Dispose();
 
 		Assert.True(harness.Install.TryClaim());
+		Assert.False(beside.TryClaim());
 		DesktopInstall? late = null;
 		var start = RunUntilItWaits(() => late = harness.NewInstall());
 		Assert.Null(late);
@@ -302,6 +314,18 @@ public sealed class DesktopUpdateTests {
 		Assert.True(late!.Superseded);
 		Assert.Null(late.Blocked);
 		late.Dispose();
+	}
+
+	[UnpackedCopyFact]
+	public void OnlyTheShippedAppUpdatesItselfAndKeepsItsFolderPrivate() {
+		using var harness = new DesktopUpdateHarness();
+		using var renamed = new DesktopInstall(Path.Combine(harness.Root, "Renamed"));
+		Assert.Contains("can't update itself", renamed.Blocked);
+		if (!OperatingSystem.IsWindows()) {
+			Assert.Equal(
+				UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
+				File.GetUnixFileMode(Path.Combine(harness.Root, ".weavie-update")));
+		}
 	}
 
 	[Fact]
@@ -384,6 +408,9 @@ public sealed class DesktopUpdateTests {
 		Assert.Equal("8961abc7d0e0b1cff06732193a68d3b70391a4d3fca988bc970e54980888a633", sha256);
 
 		await Assert.ThrowsAsync<InvalidDataException>(() => Read(json, signer.Replace("probe.yml", "release.yml")));
+		// The library would check the message's signature here and never the statement's.
+		string twice = json.Replace("\"dsseEnvelope\":", "\"messageSignature\":{},\"dsseEnvelope\":");
+		await Assert.ThrowsAsync<InvalidDataException>(() => ReleaseAttestation.ReadAsync(twice, "weavie-win-x64.", (_, _, _) => Task.CompletedTask, CancellationToken.None));
 		string payload = JsonDocument.Parse(json).RootElement.GetProperty("dsseEnvelope").GetProperty("payload").GetString()!;
 		string forged = Convert.ToBase64String(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Convert.FromBase64String(payload)).Replace("\"build\":106", "\"build\":107")));
 		await Assert.ThrowsAsync<InvalidDataException>(() => Read(json.Replace(payload, forged), signer));

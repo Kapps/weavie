@@ -77,7 +77,8 @@ public sealed partial class DesktopUpdater : IDesktopUpdates {
 			Environment.Exit(0);
 		}
 
-		var http = new HttpClient();
+		// Bounds what is read into memory. The archive goes to disk, with a limit of its own.
+		var http = new HttpClient { MaxResponseContentBufferSize = 64 << 20 };
 		http.DefaultRequestHeaders.UserAgent.ParseAdd("weavie-desktop");
 		var feed = fixture is null
 			? new DesktopReleaseFeed(http, "https://api.github.com/repos/Kapps/weavie", archivePrefix, ReleaseAttestation.VerifySignatureAsync)

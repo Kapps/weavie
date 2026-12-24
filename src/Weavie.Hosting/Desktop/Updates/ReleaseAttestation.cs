@@ -19,7 +19,8 @@ internal static class ReleaseAttestation {
 		string json, string archivePrefix, Func<SigstoreBundle, string, CancellationToken, Task> verify, CancellationToken ct) {
 		var bundle = SigstoreBundle.Deserialize(json);
 		var statement = JsonSerializer.Deserialize((bundle.DsseEnvelope?.Payload ?? default).Span, ReleaseJson.Default.ReleaseStatement);
-		if (statement?.PredicateType != PredicateType) {
+		// Of a bundle that also signs a plain message, the library checks only that, not the statement read here.
+		if (bundle.MessageSignature is not null || statement?.PredicateType != PredicateType) {
 			throw new InvalidDataException("The release's signed statement isn't a Weavie release plan.");
 		}
 

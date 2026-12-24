@@ -85,8 +85,8 @@ internal sealed partial class WorkspaceWindow : Form, IShellWindow, IShellMenuAc
 		Load += OnLoad;
 		ResizeEnd += (_, _) => SaveWindowState();
 		SizeChanged += OnWindowSizeChanged;
-		Activated += (_, _) => SetFocused(true);
-		Deactivate += (_, _) => SetFocused(false);
+		Activated += OnWindowActivated;
+		Deactivate += OnWindowDeactivated;
 		FormClosing += OnFormClosing;
 	}
 
@@ -164,6 +164,10 @@ internal sealed partial class WorkspaceWindow : Form, IShellWindow, IShellMenuAc
 			PushWindowState();
 		}
 	}
+
+	private void OnWindowActivated(object? sender, EventArgs e) => SetFocused(true);
+
+	private void OnWindowDeactivated(object? sender, EventArgs e) => SetFocused(false);
 
 	/// <summary>Updates focus state (for the title bar's blur dim) and re-pushes the window state.</summary>
 	private void SetFocused(bool focused) {

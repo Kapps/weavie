@@ -31,7 +31,11 @@ internal sealed partial class WorkspaceWindow {
 			failure = ex;
 		}
 
+		// Destroying the window still raises these, and a disposed core can't take the state they push.
 		_core.Ready -= OnPageReady;
+		Activated -= OnWindowActivated;
+		Deactivate -= OnWindowDeactivated;
+		SizeChanged -= OnWindowSizeChanged;
 		try {
 			await _core.DisposeAsync();
 		} catch (Exception ex) {

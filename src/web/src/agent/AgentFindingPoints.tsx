@@ -101,7 +101,9 @@ function PointHead(props: { point: AgentFindingPoint }): JSX.Element {
   return (
     <span class="agent-finding-point-head">
       <Show when={props.point.mark}>
-        {(mark) => <span class={`agent-finding-mark agent-finding-mark-${mark()}`}>{mark()}</span>}
+        {(mark) => (
+          <span class={`ui-badge agent-finding-mark agent-finding-mark-${mark()}`}>{mark()}</span>
+        )}
       </Show>
       <span class="agent-finding-point-name">{props.point.head}</span>
     </span>

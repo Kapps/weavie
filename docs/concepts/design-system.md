@@ -39,6 +39,11 @@ Hero and lead exist only for landing surfaces. The family is `--font-chrome-fami
 - **Line heights.** Every single-line role uses one line, 18px, so both sizes share one line box. Wrapping body
   text uses 20px, which is also what everything inherits. The line is the text size times 1.33, rounded up to an
   even pixel so an icon two pixels less centres in it (`fonts.ts`, the one place it is computed).
+- **Capitals sit in the middle of the line.** A font places its baseline by its ascent and descent, so its capitals
+  are centred only when those two are a capital's height apart. Sora's are 970 and 290 upstream, which rounded every
+  label at 13px, and every icon beside one, a pixel high in its box. The bundled file sets them to 995 and 265 in
+  both `hhea` and `OS/2` (the line height is unchanged); keep that when updating it. WebKit has no
+  `ascent-override`, so it cannot be a CSS rule.
 - **Everything follows the size.** Rows, controls and icons are the line or the text size plus fixed padding
   (`--control-height*`, `--icon-size*`, `--icon-button-size`, `--card-tag-rise`), so a surface built from the
   tokens scales with the setting and one that writes a literal height does not.
@@ -84,8 +89,10 @@ row hover and selection colours stay in feature CSS. Add the primitive class bes
   (500) for the name and `.ui-row-note` (12px, dim, regular)
   for the line under it and for a value at the name's end.
 - **`.ui-icon`** — inline box one line tall (`1lh`) that carries the text baseline and centres its icon on the
-  capitals; `-sm` takes `--icon-size-sm`. Every lucide icon and the Weavie mark are `--icon-size` square, so a
-  container that needs another size sets the variable (`--icon-size: var(--icon-size-sm)`), never the icon.
+  capitals; `-sm` takes `--icon-size-sm`. An avatar is as tall as the line, so it fills the box instead. An icon
+  is centred for its own type, so a row sets its text's font role on itself, not only on the text. Every lucide
+  icon and the Weavie mark are `--icon-size` square, so a container that needs another size sets the variable
+  (`--icon-size: var(--icon-size-sm)`), never the icon.
 - **`.ui-button`** — 26px text button. Variants: `-lg` (32px), `-xl` (40px, lead role; landing surfaces),
   `-primary`, `-danger`. **`.ui-button-group`** joins related buttons into
   one frame. **`.ui-icon-button`** — 22px square, no border, its icon
@@ -97,6 +104,8 @@ row hover and selection colours stay in feature CSS. Add the primitive class bes
   draft is clipped inside the padding and a press on the padding still focuses the text; `-resize` puts the drag
   corner on the box. A textarea that scrolls is never padded or bordered itself.
 - **`.ui-section-label`** — the section heading style.
+- **`.ui-badge`** — small text in a box beside other text: a state pill, a count, a tag. The box is one line tall on
+  the line's baseline and centres its text; feature CSS adds the colour and the corner. `.ui-kbd` is the same box.
 - **`.ui-kbd`** — key hint chip, badge role, on whatever element holds the hint (`<span>`, `<kbd>`,
   `<small>`); `-plain` drops the chip border, `-cap` is a filled keycap tinted from the text colour of the
   button it sits in. Inside a button it is `aria-hidden` so the accessible name stays the label.
@@ -169,10 +178,12 @@ flowchart TB
   same construction gives `-content` rows a height that grows with the editor font instead of clipping.
 - **Icons and controls beside text** sit in `.ui-icon` or are a `.ui-icon-button`. Both hold a zero-width
   line of text, so they share the row's baseline whether the row aligns on the baseline or the centre, and
-  both place the icon's centre half a capital (`0.5cap`) above that baseline, rounded to a whole pixel. A line
-  box's centre is not the centre of its capitals (0.74px lower for Sora at 13px), so an icon centred in the
-  line or the row sits low. A bare `svg` beside text is that bug; `iconsOffText` (`e2e/harness/alignment.ts`)
-  measures a row for it.
+  both place the icon's centre half a capital (`0.5cap`) above that baseline, rounded to a whole pixel. That holds
+  for an `interface.font.family` whose capitals are off the middle of the line, where an icon centred in the line
+  or the row would not. A bare `svg` beside text is that bug. `iconsOffText` (`e2e/harness/alignment.ts`) measures
+  a row's icons against its text, and `offCentre` against the row itself.
+- **Boxes of small text** (a pill, a count, a key hint) are `.ui-badge` or `.ui-kbd`. On their own baseline they
+  would hang a pixel below the text beside them.
 - **Touch sizes** set the primitives' variables (`--row-pad`, `--control-h`, `--icon-button-size`,
   `--pane-head-h`) on the compact-mode selectors; a `min-height` on a fixed-height row would leave the text
   top-aligned.

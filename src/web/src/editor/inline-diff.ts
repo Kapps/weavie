@@ -2,6 +2,7 @@
 // highlights, an action toolbar). The modified side is always the live model content, so the diff tracks edits
 // live. Owns only its decorations/zones/widget — never disposes the host-owned live model.
 
+import { Check, RotateCcw, Undo2 } from "lucide-solid";
 import { type ClientSession, log } from "../bridge";
 import { setContext } from "../commands/context";
 import { IS_MAC } from "../commands/keybindings";
@@ -27,13 +28,18 @@ import {
 } from "./review/diff-markers";
 import { createDiffPaint, DIFF_RECOMPUTE_DEBOUNCE_MS } from "./review/diff-zones";
 import {
-  buttonGroup,
+  aroundFileSteps,
+  changeSteps,
   createParkedNavigation,
   createParkedToolbar,
-  KEEP_BUTTON,
+  createReviewToolbar,
+  createToolbar,
+  decisionButtons,
+  type FileSteps,
+  iconButton,
   makeButton,
   mountReviewToolbar,
-  REVERT_BUTTON,
+  scopeButton,
   withShortcut,
 } from "./review/review-toolbar";
 import { sessionFileUri } from "./session-uri";
@@ -108,8 +114,6 @@ export interface InlineDiffOptions {
   fileLabel?: string;
   fileIndex?: number;
   fileCount?: number;
-  /** Applied review: names the review in the toolbar subtitle — "PR #12" or "vs main" ("diff against"). */
-  reviewLabel?: string;
 }
 
 /** Diff navigation and actions exposed to commands, keybindings, the palette, and Claude. */
@@ -203,8 +207,6 @@ export interface InlineDiff {
 /** The parked-navigator summary: how many files are pending review, and how to step into the first change. */
 export interface ParkedReview {
   fileCount: number;
-  /** Names the review in the parked subtitle ("PR #12", "vs main"); absent for the post-turn set. */
-  label?: string;
   stepIn: () => void;
   nextFile: () => void;
   prevFile: () => void;
@@ -380,20 +382,17 @@ export function createInlineDiff(
       ]),
     );
 
-  // The faded hunk's widget: a "✓ accepted" tag + an inline ↶ undo that un-keeps just that hunk (posts
-  // onUnkeepHunk).
+  // The faded hunk's widget: a "Kept" tag + an inline undo that un-keeps just that hunk (posts onUnkeepHunk).
   const buildUndoWidget = (initial: AcceptedDiffHunk): KeyedLineEndItem<AcceptedDiffHunk> => {
     let hunk = initial;
     const dom = document.createElement("div");
     dom.className = "weavie-inline-accepted-tag";
     const kept = document.createElement("span");
     kept.className = "weavie-inline-accepted-kept";
-    kept.textContent = "✓ accepted";
-    const undo = makeButton(
-      "weavie-inline-accepted-undo",
-      "↶ undo",
-      withShortcut("Undo keep", CommandIds.undoKeep),
-      () => {
+    kept.textContent = "Kept";
+    const undo = iconButton("weavie-inline-accepted-undo ui-icon-button review-tool", Undo2, {
+      title: withShortcut("Undo keep", CommandIds.undoKeep),
+      run: () => {
         // Pin the position to this hunk (it's on screen — the user just clicked it) so the restored bright
         // hunk is what the counter names and Keep/Revert act on after the re-render.
         editor.setPosition({ lineNumber: hunk.anchorLine, column: 1 });
@@ -406,13 +405,13 @@ export function createInlineDiff(
           guardText: hunk.guardText,
         });
       },
-    );
+    });
     dom.append(kept, undo);
     return { dom, update: (next) => (hunk = next), dispose: () => {} };
   };
 
-  // The pending-band counterpart: ✓ keep / ✕ revert beside a bright hunk's first line — the mouse path to the
-  // same per-hunk actions the keyboard chords and toolbar drive.
+  // The pending-band counterpart: Keep and Revert beside a bright hunk's first line — the mouse path to the same
+  // per-hunk actions the keyboard chords and toolbar drive.
   const buildPendingWidget = (
     _hunk: DiffHunk,
     line: () => number | null,
@@ -424,23 +423,19 @@ export function createInlineDiff(
     const dom = document.createElement("div");
     dom.className = "weavie-inline-pending-tag";
     dom.append(
-      makeButton(
-        "weavie-inline-pending-keep",
-        "✓ keep",
-        withShortcut("Keep this change", CommandIds.acceptChange),
-        act(keepHunkNow),
-      ),
-      makeButton(
-        "weavie-inline-pending-revert",
-        "✕ revert",
-        withShortcut("Revert this change", CommandIds.rejectChange),
-        act(revertHunkNow),
-      ),
+      iconButton("weavie-inline-pending-keep ui-icon-button review-tool keep", Check, {
+        title: withShortcut("Keep this change", CommandIds.acceptChange),
+        run: act(keepHunkNow),
+      }),
+      iconButton("weavie-inline-pending-revert ui-icon-button review-tool revert", RotateCcw, {
+        title: withShortcut("Revert this change", CommandIds.rejectChange),
+        run: act(revertHunkNow),
+      }),
     );
     return { dom, update: () => {}, dispose: () => {} };
   };
 
-  // The per-hunk line-end controls: ✓ keep / ✕ revert beside each bright pending hunk, ↶ undo beside each faded one.
+  // The per-hunk line-end controls: Keep and Revert beside each bright pending hunk, Undo beside each faded one.
   const pendingControls = keyedLineEndItems(editor, 0, buildPendingWidget);
   const acceptedControls = keyedLineEndItems(editor, 0, buildUndoWidget);
 
@@ -721,12 +716,11 @@ export function createInlineDiff(
     const total = currentHunks.length;
     const hunk = hunkAt(reviewLine());
     const idx = hunk === undefined ? -1 : currentHunks.indexOf(hunk);
-    const labelPart = options.reviewLabel === undefined ? "" : `${options.reviewLabel} · `;
     const filePart =
       options.fileCount !== undefined && options.fileCount > 1 && options.fileIndex !== undefined
         ? `file ${options.fileIndex}/${options.fileCount} · `
         : "";
-    const text = `${labelPart}${filePart}change ${idx < 0 ? 0 : idx + 1}/${total}`;
+    const text = `${filePart}change ${idx < 0 ? 0 : idx + 1}/${total}`;
     if (counterNode.textContent === text) return;
     counterNode.textContent = text;
     if (dotsNode === undefined) {
@@ -742,22 +736,36 @@ export function createInlineDiff(
     }
   };
 
-  const navButtons = (): HTMLElement[] => [
-    makeButton(
-      "weavie-inline-nav ui-button",
-      "↑",
-      withShortcut("Previous change", CommandIds.prevChange),
-      prevChange,
-    ),
-    makeButton(
-      "weavie-inline-nav ui-button",
-      "↓",
-      withShortcut("Next change", CommandIds.nextChange),
-      nextChange,
-    ),
-  ];
+  const stepButtons = (): HTMLElement =>
+    changeSteps(
+      { title: withShortcut("Previous change", CommandIds.prevChange), run: prevChange },
+      { title: withShortcut("Next change", CommandIds.nextChange), run: nextChange },
+    );
 
-  // The scope dropdown: a `Scope: <X> ▾` toggle over a Keep / Revert menu whose items set the sticky scope,
+  const fileSteps = (options: InlineDiffOptions): FileSteps | null =>
+    options.fileCount !== undefined &&
+    options.fileCount > 1 &&
+    options.onPrevFile !== undefined &&
+    options.onNextFile !== undefined
+      ? { prev: prevFile, next: nextFile }
+      : null;
+
+  // What Accept and Reject do to the change set `target` names, in a review or to a proposal.
+  const decisions = (options: InlineDiffOptions, target: string): HTMLElement => {
+    const keep = { title: withShortcut(`Keep ${target}`, CommandIds.acceptChange), run: accept };
+    const undo = (verb: string) => ({
+      title: withShortcut(`${verb} ${target}`, CommandIds.rejectChange),
+      run: reject,
+    });
+    return options.mode === "applied"
+      ? decisionButtons(keep, { kind: "revert", action: undo("Revert") })
+      : decisionButtons(
+          options.onAccept === undefined ? null : keep,
+          options.onReject === undefined ? null : { kind: "reject", action: undo("Reject") },
+        );
+  };
+
+  // The scope dropdown: a toggle naming the scope over a Keep / Revert menu whose items set the sticky scope,
   // with per-item counts naming each scope's reach.
   const buildScopePicker = (options: InlineDiffOptions): HTMLElement => {
     const scope = presentation.scope.current;
@@ -768,15 +776,13 @@ export function createInlineDiff(
     menu.className = "weavie-inline-scope-menu";
     menu.style.display = scopeMenuOpen ? "flex" : "none";
     scopeMenuNode = menu;
-    const toggle = makeButton(
-      "weavie-inline-scope-btn ui-button",
-      `Scope: ${scopeName(scope)} ▾`,
-      "Choose what Keep / Revert act on",
-      () => {
+    const toggle = scopeButton(scopeName(scope), {
+      title: "Choose what Keep / Revert act on",
+      run: () => {
         scopeMenuOpen = !scopeMenuOpen;
         menu.style.display = scopeMenuOpen ? "flex" : "none";
       },
-    );
+    });
     const head = document.createElement("div");
     head.className = "weavie-inline-scope-head ui-section-label";
     head.textContent = "Keep / Revert…";
@@ -811,144 +817,35 @@ export function createInlineDiff(
     return wrap;
   };
 
-  // The applied-review toolbar: a 2D navigator (files ← →, hunks ↑ ↓) around a stacked filename + counter,
-  // then a scope picker feeding Keep / Revert buttons whose label/handler/shortcut follow the sticky scope.
-  const buildAppliedBar = (
-    bar: HTMLElement,
-    options: InlineDiffOptions,
-    items: HTMLElement[],
-  ): void => {
-    const multiFile =
-      options.fileCount !== undefined &&
-      options.fileCount > 1 &&
-      options.onPrevFile !== undefined &&
-      options.onNextFile !== undefined;
-    if (multiFile) {
-      bar.appendChild(
-        makeButton(
-          "weavie-inline-file ui-button",
-          "←",
-          withShortcut("Previous file", CommandIds.reviewPrevFile),
-          prevFile,
-        ),
-      );
-    }
-    const stack = document.createElement("div");
-    stack.className = "weavie-inline-stack";
-    const name = document.createElement("span");
-    name.className = "weavie-inline-stack-name";
-    name.textContent = options.fileLabel ?? "";
-    counterNode = document.createElement("span");
-    counterNode.className = "weavie-inline-stack-sub";
-    stack.append(name, counterNode);
-    bar.appendChild(stack);
-    if (multiFile) {
-      bar.appendChild(
-        makeButton(
-          "weavie-inline-file ui-button",
-          "→",
-          withShortcut("Next file", CommandIds.reviewNextFile),
-          nextFile,
-        ),
-      );
-    }
-    dotsNode = document.createElement("span");
-    dotsNode.className = "weavie-inline-dots";
-    bar.appendChild(dotsNode);
-    bar.append(buttonGroup(...navButtons()), ...items);
-    const divider = document.createElement("span");
-    divider.className = "weavie-inline-divider";
-    bar.appendChild(divider);
-    bar.appendChild(buildScopePicker(options));
-
-    // Keep / Revert always carry the plain chords (Ctrl+Enter / Ctrl+Backspace); accept/reject route to the
-    // sticky scope, so the buttons and the keys stay in lockstep. Only the tooltip names the current scope.
-    const scope = presentation.scope.current;
-    const allTarget = (options.fileCount ?? 1) > 1 ? "all files" : "all changes";
-    const keepTip =
-      scope === "change"
-        ? "Keep this change"
-        : scope === "file"
-          ? "Keep this file"
-          : `Keep ${allTarget}`;
-    const revertTip =
-      scope === "change"
-        ? "Revert this change"
-        : scope === "file"
-          ? "Revert this file"
-          : `Revert ${allTarget}`;
-    const keep = makeButton(
-      KEEP_BUTTON,
-      "Keep",
-      withShortcut(keepTip, CommandIds.acceptChange),
-      accept,
-    );
-    const revert = makeButton(
-      REVERT_BUTTON,
-      "Revert",
-      withShortcut(revertTip, CommandIds.rejectChange),
-      reject,
-    );
-    bar.append(buttonGroup(keep, revert));
-    // Undo / Redo of review actions (session-global). The generic Undo reverses the most recent of either kind;
-    // its tooltip names the two type-split chords. Both dim when there's nothing to do (syncHistoryButtons).
-    const histDivider = document.createElement("span");
-    histDivider.className = "weavie-inline-divider";
-    bar.appendChild(histDivider);
-    undoButton = makeButton(
-      "weavie-inline-hist ui-button",
-      "↶",
-      `Undo last review action — ${withShortcut("keep", CommandIds.undoKeep)}, ${withShortcut("revert", CommandIds.undoRevert)}`,
-      undoLast,
-    );
-    redoButton = makeButton(
-      "weavie-inline-hist ui-button",
-      "↷",
-      withShortcut("Redo review action", CommandIds.redoReview),
-      redoReview,
-    );
-    bar.append(buttonGroup(undoButton, redoButton));
-    syncHistoryButtons();
-    renderCounter();
-  };
-
-  // The floating action bar. Applied mode is the 2D scope navigator (buildAppliedBar), which also carries
-  // Comment/Reply for a PR file; review mode is the hunk arrows + Keep/Reject for the proposal; view mode is
-  // arrows alone.
+  // The floating action bar. Applied mode is the review's 2D navigator, whose scope picker feeds Keep / Revert;
+  // review mode is the change steps + Keep / Reject for the proposal; view mode is the change steps alone.
   const buildToolbar = (options: InlineDiffOptions, items: HTMLElement[]): HTMLElement => {
     resetToolbarParts();
-    const bar = document.createElement("div");
-    bar.className = "weavie-inline-toolbar";
-    if (options.mode === "applied") {
-      buildAppliedBar(bar, options, items);
+    if (options.mode !== "applied") {
+      const bar = createToolbar();
+      bar.append(stepButtons());
+      if (options.mode === "review") bar.append(decisions(options, "this change"));
       return bar;
     }
-    bar.append(buttonGroup(...navButtons()));
-    if (options.mode === "review") {
-      const decisions: HTMLElement[] = [];
-      if (options.onAccept !== undefined) {
-        decisions.push(
-          makeButton(
-            KEEP_BUTTON,
-            "Keep",
-            withShortcut("Keep this change", CommandIds.acceptChange),
-            accept,
-          ),
-        );
-      }
-      if (options.onReject !== undefined) {
-        decisions.push(
-          makeButton(
-            REVERT_BUTTON,
-            "Reject",
-            withShortcut("Reject this change", CommandIds.rejectChange),
-            reject,
-          ),
-        );
-      }
-      bar.append(buttonGroup(...decisions));
-    }
-    return bar;
+    const scope = presentation.scope.current;
+    const all = (options.fileCount ?? 1) > 1 ? "all files" : "all changes";
+    const toolbar = createReviewToolbar({
+      name: options.fileLabel ?? "",
+      files: fileSteps(options),
+      steps: stepButtons(),
+      items,
+      scope: buildScopePicker(options),
+      decisions: decisions(options, scope === "all" ? all : `this ${scope}`),
+      undo: undoLast,
+      redo: redoReview,
+    });
+    counterNode = toolbar.note;
+    dotsNode = toolbar.dots;
+    undoButton = toolbar.undo;
+    redoButton = toolbar.redo;
+    syncHistoryButtons();
+    renderCounter();
+    return toolbar.bar;
   };
 
   const renderUnavailable = (
@@ -965,73 +862,14 @@ export function createInlineDiff(
     const fileKept = fileIsKept(options, editor.getModel());
     const editorDom = presentation.toolbarHost();
     if (editorDom !== null) {
-      const bar = document.createElement("div");
-      bar.className = "weavie-inline-toolbar";
-      const multiFile =
-        options.fileCount !== undefined &&
-        options.fileCount > 1 &&
-        options.onPrevFile !== undefined &&
-        options.onNextFile !== undefined;
-      if (multiFile) {
-        bar.appendChild(
-          makeButton(
-            "weavie-inline-file ui-button",
-            "←",
-            withShortcut("Previous file", CommandIds.reviewPrevFile),
-            prevFile,
-          ),
-        );
-      }
+      const bar = createToolbar();
       const warning = document.createElement("span");
       warning.className = "weavie-inline-stack-sub";
       warning.textContent = fileKept ? `File kept · ${message.toLowerCase()}` : message;
-      bar.appendChild(warning);
-      if (multiFile) {
-        bar.appendChild(
-          makeButton(
-            "weavie-inline-file ui-button",
-            "→",
-            withShortcut("Next file", CommandIds.reviewNextFile),
-            nextFile,
-          ),
-        );
-      }
-      if (options.mode === "applied" && !fileKept) {
-        // No hunk geometry to act on, so only the whole-file actions are offered.
-        bar.append(
-          buttonGroup(
-            makeButton(
-              KEEP_BUTTON,
-              "Keep file",
-              withShortcut("Keep this file", CommandIds.acceptChange),
-              () => runAction(options.onKeepFile),
-            ),
-            makeButton(
-              REVERT_BUTTON,
-              "Revert file",
-              withShortcut("Revert this file", CommandIds.rejectChange),
-              () => runAction(options.onRevertFile),
-            ),
-          ),
-        );
-      } else if (options.mode === "review") {
-        bar.append(
-          buttonGroup(
-            makeButton(
-              KEEP_BUTTON,
-              "Keep",
-              withShortcut("Keep this change", CommandIds.acceptChange),
-              () => runAction(options.onAccept),
-            ),
-            makeButton(
-              REVERT_BUTTON,
-              "Reject",
-              withShortcut("Reject this change", CommandIds.rejectChange),
-              () => runAction(options.onReject),
-            ),
-          ),
-        );
-      }
+      bar.append(...aroundFileSteps(fileSteps(options), warning));
+      // No hunk geometry to act on, so a review offers only the whole file.
+      if (options.mode === "review" || (options.mode === "applied" && !fileKept))
+        bar.append(decisions(options, options.mode === "review" ? "this change" : "this file"));
       replaceToolbar(bar);
     } else {
       replaceToolbar(undefined);

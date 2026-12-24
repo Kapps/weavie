@@ -40,9 +40,13 @@ public sealed partial class HostCore {
 		// The web asks while the user can see the PR; its comments and checks aren't tied to the agent's activity.
 		// Only the request crosses the bus: a load waits on the network, which must never count against the session.
 		pullRequests.Handle("refresh", MessageActivity.Droppable("Refreshing the pull request"), WireJson.Default.EmptyPayload, (_, _) => {
+			session.PullRequestStatus.RequestRefresh();
 			session.PullRequestStatus.RequestReload();
 			return Task.CompletedTask;
 		});
+		pullRequests.Handle(
+			"pull", MessageActivity.ActionFailed("Pulling a pull request"), WireJson.Default.PullRequestPullRequest, WireJson.Default.CommandWireResult,
+			async (message, ct) => CommandWireResult.From(await PullPullRequestAsync(session, message.Head, ct).ConfigureAwait(false)));
 		pullRequests.Handle(
 			"issueComment", MessageActivity.ActionFailed("Commenting on the pull request"), WireJson.Default.PullRequestIssueCommentRequest, WireJson.Default.CommandWireResult,
 			async (message, ct) => CommandWireResult.From(
@@ -88,6 +92,9 @@ public sealed partial class HostCore {
 	internal sealed record PullRequestSubmitRequest(int Number, string HeadSha, ReviewVerdict Verdict, string Body);
 
 	internal sealed record PullRequestNumberRequest(int Number);
+
+	/// <summary>Pull the pull request head the user was shown.</summary>
+	internal sealed record PullRequestPullRequest(string Head);
 
 	internal sealed record PullRequestIssueCommentRequest(int Number, string Body);
 

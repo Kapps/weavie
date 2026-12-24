@@ -10,11 +10,10 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1.5em;
-  margin-bottom: 1.2em;
+  gap: 20px;
+  margin-bottom: 16px;
 }
 
-/* Spans the row whatever its text measures, so the finish-review panel under the byline gets its full width. */
 .session-overview-name {
   flex: 1;
   min-width: 0;
@@ -52,20 +51,7 @@
   text-decoration: underline;
 }
 
-/* The review-submit control is the overview's one call to action. */
-.session-overview-byline .finish-review-button {
-  border-color: var(--button-bg);
-  background: var(--button-bg);
-  color: var(--button-fg);
-  font-weight: var(--font-weight-emphasis);
-}
-
-.session-overview-byline .finish-review-button:hover {
-  background: var(--button-hover-bg);
-}
-
 .session-overview-byline {
-  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -73,18 +59,6 @@
   margin-top: 7px;
   color: var(--dim);
   font: var(--font-chrome-body);
-}
-
-/* The panel opens under the byline from its left edge, wherever the wrapping row leaves the button. */
-.session-overview-byline .finish-review-panel {
-  right: auto;
-  left: 0;
-}
-
-.session-overview-byline .weavie-pr-avatar {
-  align-self: center;
-  width: var(--font-chrome-line);
-  height: var(--font-chrome-line);
 }
 
 .session-overview-author {
@@ -105,9 +79,7 @@
 }
 
 .session-overview-pill {
-  padding: 1px 6px;
   border-radius: 999px;
-  font: var(--font-chrome-badge);
   text-transform: capitalize;
 }
 
@@ -133,22 +105,10 @@
   font-weight: var(--font-weight-regular);
 }
 
-.session-overview-link,
-.session-overview-compose {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  cursor: pointer;
-}
-
 .session-overview-columns {
   display: flex;
   flex-wrap: wrap;
-  gap: 1.1em 4em;
+  gap: 14px 52px;
 }
 
 .session-overview-main {
@@ -162,15 +122,21 @@
 }
 
 .session-overview-section {
-  margin-bottom: 1.1em;
+  margin-bottom: 14px;
+}
+
+.session-overview-heading-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 5px;
 }
 
 .session-overview-heading {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  width: 100%;
-  margin: 0 0 5px;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: none;
@@ -236,12 +202,6 @@ button.session-overview-row:not(:disabled) {
   cursor: pointer;
 }
 
-.session-overview-row .weavie-pr-avatar {
-  align-self: center;
-  width: var(--font-chrome-line);
-  height: var(--font-chrome-line);
-}
-
 .session-overview-row-text {
   flex: 1;
   min-width: 0;
@@ -263,7 +223,7 @@ button.session-overview-row:not(:disabled):hover .session-overview-row-text {
 
 .session-overview-sha {
   flex: none;
-  color: var(--accent);
+  color: var(--dim);
 }
 
 .session-overview-check-failure .session-overview-icon,
@@ -286,8 +246,8 @@ button.session-overview-row:not(:disabled):hover .session-overview-row-text {
 
 .session-overview-comment {
   display: flex;
-  gap: 0.7em;
-  padding: 0.75em 0;
+  gap: 10px;
+  padding: 10px 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -300,8 +260,11 @@ button.session-overview-row:not(:disabled):hover .session-overview-row-text {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.45em;
+  align-content: center;
+  gap: 0 6px;
+  min-height: var(--control-height);
   color: var(--dim);
+  font: var(--font-chrome-body);
 }
 
 .session-overview-comment-head strong {
@@ -318,12 +281,20 @@ button.session-overview-row:not(:disabled):hover .session-overview-row-text {
   font: var(--font-prose);
 }
 
-.session-overview-compose {
-  margin-top: 0.8em;
+.session-overview-comment-field {
+  width: 100%;
+  margin-top: 10px;
+  color: var(--dim);
+  text-align: left;
+  cursor: text;
+}
+
+.session-overview-comment-field:hover {
+  border-color: var(--accent);
 }
 
 .session-overview-conversation .weavie-pr-composer {
-  margin-top: 0.8em;
+  margin-top: 10px;
 }
 
 .session-overview-error {

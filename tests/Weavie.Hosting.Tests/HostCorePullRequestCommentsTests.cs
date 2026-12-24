@@ -102,6 +102,7 @@ public sealed class HostCorePullRequestCommentsTests {
 					Url = "u",
 					HeadSha = TempGitRepo.Run(repo, "rev-parse", "HEAD").Trim(),
 					IsDraft = false,
+					IsFork = false,
 					State = PullRequestState.Open,
 				});
 			},

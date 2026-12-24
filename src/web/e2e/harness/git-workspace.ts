@@ -87,6 +87,7 @@ export interface PrSeed {
   baseSha: string;
   url: string;
   draft: boolean;
+  fork: boolean;
   headSha: string;
   /** The PR's overview: description, reviewers, PR-level conversation, and checks (wire state names). */
   overview: {
@@ -213,6 +214,7 @@ export async function createPrWorkspace(parent: string): Promise<{
         baseSha,
         url: "https://github.com/acme/demo/pull/101",
         draft: false,
+        fork: false,
         headSha,
         overview: {
           body:
@@ -257,6 +259,7 @@ export async function createPrWorkspace(parent: string): Promise<{
         baseSha,
         url: "https://github.com/acme/demo/pull/102",
         draft: false,
+        fork: false,
         headSha: headSha2,
         overview: { body: "", createdAt: "", reviewers: [], conversation: [], checks: [] },
       },

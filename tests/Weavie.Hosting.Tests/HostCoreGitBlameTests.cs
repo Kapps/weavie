@@ -184,6 +184,7 @@ public sealed class HostCoreGitBlameTests {
 					BaseSha = string.Empty,
 					Url = PullRequestUrl,
 					IsDraft = false,
+					IsFork = false,
 					State = PullRequestState.Merged,
 				},
 			],

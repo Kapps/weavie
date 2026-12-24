@@ -11,6 +11,7 @@ public sealed partial class GitService {
 	private const string ReflogFormat = "--format=%gd%x1f%gs";
 	private const string ChosenBaseKey = "weavie-review-base";
 	private const string ParentKey = "weavie-parent";
+	private static readonly SemaphoreSlim ConfigWrites = new(1, 1);
 
 	/// <summary>
 	/// The ref HEAD's branch is reviewed against: the base the user chose for it, else
@@ -54,7 +55,7 @@ public sealed partial class GitService {
 				throw new GitException($"git config --unset {key} failed (exit {unset.ExitCode}): {unset.StdErr.Trim()}");
 			}
 		} else {
-			await RunCheckedAsync(directory, ["config", "--local", key, reference], ct).ConfigureAwait(false);
+			await WriteBranchConfigAsync(directory, current, ChosenBaseKey, reference, ct).ConfigureAwait(false);
 		}
 
 		return reference != before;
@@ -78,7 +79,7 @@ public sealed partial class GitService {
 		ArgumentException.ThrowIfNullOrEmpty(directory);
 		ArgumentException.ThrowIfNullOrEmpty(branch);
 		ArgumentException.ThrowIfNullOrEmpty(parent);
-		await RunCheckedAsync(directory, ["config", "--local", BranchConfigKey(branch, ParentKey), parent], ct).ConfigureAwait(false);
+		await WriteBranchConfigAsync(directory, branch, ParentKey, parent, ct).ConfigureAwait(false);
 	}
 
 	private async Task<string> ResolveDetectedBaseAsync(
@@ -143,9 +144,12 @@ public sealed partial class GitService {
 			return false;
 		}
 
-		var full = await ReadAsync(directory, ["rev-parse", "--verify", "--quiet", "--symbolic-full-name", reference], ct).ConfigureAwait(false);
-		return TryParseRef(full.StdOut.Trim(), out _, out string branch) && branch != current;
+		return TryParseRef(await FullRefNameAsync(directory, reference, ct).ConfigureAwait(false), out _, out string branch) && branch != current;
 	}
+
+	// The full name of the ref reference abbreviates (refs/remotes/origin/main), or empty for a commit or an unknown ref.
+	private async Task<string> FullRefNameAsync(string directory, string reference, CancellationToken ct) =>
+		(await ReadAsync(directory, ["rev-parse", "--verify", "--quiet", "--symbolic-full-name", reference], ct).ConfigureAwait(false)).StdOut.Trim();
 
 	private async Task<string?> ReadBranchConfigAsync(string directory, string branch, string key, CancellationToken ct) {
 		var result = await ReadAsync(directory, ["config", "--get", BranchConfigKey(branch, key)], ct).ConfigureAwait(false);
@@ -155,6 +159,16 @@ public sealed partial class GitService {
 			1 => null,
 			_ => throw new GitException($"git config --get {BranchConfigKey(branch, key)} failed (exit {result.ExitCode}): {result.StdErr.Trim()}"),
 		};
+	}
+
+	// Git fails a config write that finds the file locked, and a repo's sessions write their branches' settings at once.
+	private static async Task WriteBranchConfigAsync(string directory, string branch, string key, string value, CancellationToken ct) {
+		await ConfigWrites.WaitAsync(ct).ConfigureAwait(false);
+		try {
+			await RunCheckedAsync(directory, ["config", "--local", BranchConfigKey(branch, key), value], ct).ConfigureAwait(false);
+		} finally {
+			ConfigWrites.Release();
+		}
 	}
 
 	// git config keeps a branch's settings in its own section, which `git branch -d`/`-m` delete and move with it.

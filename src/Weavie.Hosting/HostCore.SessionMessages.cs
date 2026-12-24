@@ -183,6 +183,7 @@ public sealed partial class HostCore {
 		PostSessionRun(target, SessionRunLine(session));
 		PushReviewStateToWeb(session, target);
 		PushReviewCommits(session, target);
+		PushReviewBase(session, target);
 		session.DiffPresenter.Replay(target.Feature("editor"));
 		PushWorkspaceToWeb(session, target);
 		PushGitStatus(session, target);

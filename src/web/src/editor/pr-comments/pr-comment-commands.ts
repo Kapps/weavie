@@ -4,6 +4,7 @@ import { registerCommand } from "../../commands/registry";
 import { CommandIds } from "../../commands/types";
 import { onScreenContext } from "../../messaging/on-screen";
 import { editorContexts } from "../editor-context";
+import { reviewRemote } from "../review/review-updates";
 import { requestFinishReview } from "./FinishReview";
 import { actOnFocusedComposer } from "./PrCommentComposer";
 import { installPrCommentRefresh } from "./pr-comment-refresh";
@@ -26,6 +27,10 @@ export function registerPrCommentCommands(): () => void {
     registerCommand(CommandIds.prDiscardReview, (_args, { session }) => finish("discard", session)),
     onScreenContext("prReviewable", (session) => prCommentsFor(session)?.set != null),
     onScreenContext("prReviewPending", (session) => prCommentsFor(session)?.set?.pending != null),
+    onScreenContext(
+      "prPullable",
+      (session) => reviewRemote(session)?.sync?.standing?.canPull === true,
+    ),
     editorContexts.onChange((connection) =>
       setContext("prCommentable", connection.prComments.commentable()),
     ),

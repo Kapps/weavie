@@ -38,7 +38,9 @@ export function AgentWorkflowEntry(props: {
       <div class="agent-entry-head">
         <span class="agent-entry-label">Workflow</span>
         <Show when={state() === "running" || state() === "paused"}>
-          <span class="agent-working-spinner" aria-hidden="true" />
+          <span class="ui-icon">
+            <span class="agent-working-spinner" aria-hidden="true" />
+          </span>
         </Show>
         <small class="agent-entry-status">{status()}</small>
         <Show when={item()?.canStop}>

@@ -21,6 +21,7 @@ import {
 } from "../bridge";
 import { trackSessionCommand } from "../chrome/session-store";
 import { guardUpdateRestart } from "../chrome/update-store";
+import { errorMessage } from "../error-message";
 import { requireSessionAddress, type SessionAddress } from "../messaging/message-envelope";
 import { notify, sessionRestoreKey } from "../notify/notify";
 import { invokeHostSessionCommand } from "./session-recovery";
@@ -454,7 +455,7 @@ function runKeybindingFromCatalog(backendId: string, id: string, args: unknown):
   const lane = executionLaneKey(command, backendId, session);
   if (executionLanes.has(lane)) {
     void runInExecutionLane(lane, async () => invoke()).catch((error: unknown) =>
-      notify("warn", String(error)),
+      notify("warn", errorMessage(error)),
     );
     return true;
   }
@@ -465,12 +466,14 @@ function runKeybindingFromCatalog(backendId: string, id: string, args: unknown):
   } catch (error) {
     // A thrown handler is a failure, not a decline — surface it (matching the palette) rather than swallow it
     // to the console, so a keyboard-run command isn't a silent no-op. It still consumed the key.
-    notify("warn", String(error));
+    notify("warn", errorMessage(error));
     return true;
   }
   // The sync return can't await a rejecting async handler; surface its rejection the same way.
   if (outcome instanceof Promise) {
-    void trackExecutionLane(lane, outcome).catch((error: unknown) => notify("warn", String(error)));
+    void trackExecutionLane(lane, outcome).catch((error: unknown) =>
+      notify("warn", errorMessage(error)),
+    );
     return true;
   }
   // Only an explicit `false` declines; undefined consumes the key.
@@ -529,7 +532,7 @@ function executeWebCommand(
       return { ok: (await handler(args, { session })) !== false };
     } catch (error) {
       log("error", `command '${command.id}' failed: ${String(error)}`);
-      return { ok: false, error: String(error) };
+      return { ok: false, error: errorMessage(error) };
     }
   });
 }

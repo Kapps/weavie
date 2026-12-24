@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { clickIntoEditor, openFile } from "../harness/actions";
+import { offCentre } from "../harness/alignment";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
@@ -37,6 +38,7 @@ test("reply selections require an action and retain independent comments and exc
   }
   await page.getByRole("button", { name: "Attach Selection to Prompt", exact: true }).click();
   await expect(chips).toHaveCount(1);
+  expect(await offCentre(chips)).toEqual([]);
 
   await highlight(page, second);
   await page.getByRole("button", { name: "Comment on Selection", exact: true }).click();

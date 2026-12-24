@@ -9,6 +9,8 @@ const env = vi.hoisted(() => ({
   tab: undefined as TabOwner | undefined,
 }));
 vi.mock("../../bridge", () => ({ isSelected: (session: unknown) => session === env.selected }));
+const pull = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("./review-updates", () => ({ pullPullRequest: pull }));
 vi.mock("../session-store", () => ({
   activeTabFor: (session: ClientSession) => (session === env.selected ? env.tab : undefined),
 }));
@@ -50,7 +52,8 @@ const presentation = {
   actions: () => inline,
   capture: () => ({ state: null, text: { path: "/left/one.ts", line: 9 } }),
 };
-const editor = { review, openReview } as unknown as EditorController;
+const flushSession = vi.fn(async () => {});
+const editor = { review, openReview, flushSession } as unknown as EditorController;
 const bindings = new Map(reviewCommandBindings(editor));
 const capture = (id: string, args: unknown, session: ClientSession) =>
   bindings.get(id)!({ session }, args);
@@ -73,6 +76,7 @@ describe("review command bindings", () => {
     await run(CommandIds.undoKeep, undefined, right);
     await run(CommandIds.undoRevert, undefined, right);
     await run(CommandIds.redoReview, undefined, right);
+    await run(CommandIds.pullPullRequest, undefined, right);
 
     expect(review.revert).toHaveBeenCalledWith(right);
     expect(review.keepFile).toHaveBeenCalledWith(right, "/right/one.ts");
@@ -82,6 +86,7 @@ describe("review command bindings", () => {
     expect(review.undoKeep).toHaveBeenCalledWith(right);
     expect(review.undoRevert).toHaveBeenCalledWith(right);
     expect(review.redo).toHaveBeenCalledWith(right);
+    expect(pull).toHaveBeenCalledWith(right, flushSession);
   });
 
   it("declines presentation actions from an unfocused session", async () => {

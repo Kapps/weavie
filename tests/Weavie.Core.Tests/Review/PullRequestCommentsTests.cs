@@ -342,6 +342,7 @@ public sealed class PullRequestCommentsTests : IDisposable {
 		BaseSha = string.Empty,
 		Url = string.Empty,
 		IsDraft = false,
+		IsFork = false,
 		State = PullRequestState.Open,
 	};
 

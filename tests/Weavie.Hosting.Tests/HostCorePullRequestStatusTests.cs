@@ -21,6 +21,7 @@ public sealed class HostCorePullRequestStatusTests {
 			BaseSha = string.Empty,
 			Url = "javascript:alert('untrusted forge response')",
 			IsDraft = false,
+			IsFork = false,
 			State = state,
 		};
 		await using var host = await TestHost.StartAsync(
@@ -110,6 +111,7 @@ public sealed class HostCorePullRequestStatusTests {
 				BaseSha = string.Empty,
 				Url = "ignored",
 				IsDraft = false,
+				IsFork = false,
 				State = PullRequestState.Open,
 			};
 		}

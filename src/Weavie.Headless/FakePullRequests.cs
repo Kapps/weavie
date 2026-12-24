@@ -110,6 +110,7 @@ internal static class FakePullRequests {
 					Author = Str(pr, "author"),
 					HeadRef = Str(pr, "headRef"),
 					HeadSha = Str(pr, "headSha"),
+					IsFork = pr.TryGetProperty("fork", out var fork) && fork.ValueKind == JsonValueKind.True,
 					BaseRef = Str(pr, "baseRef"),
 					BaseSha = Str(pr, "baseSha"),
 					Url = Str(pr, "url"),

@@ -99,7 +99,7 @@ test("file navigation wraps and file-scope Keep uses the unified selection", asy
   await expect(
     overview
       .locator(".unified-review-file", { hasText: "notes.txt" })
-      .locator(".unified-review-file-action.keep"),
+      .locator(".unified-review-file-actions .keep"),
   ).toBeVisible();
 });
 

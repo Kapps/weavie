@@ -42,9 +42,17 @@ export interface ReviewFileDiff {
   revision: string | null;
 }
 
+/** What a git review compares with: the ref, and the commit its files are listed from. */
+export interface ReviewBase {
+  target: string;
+  commit: string;
+}
+
 /** One change to a review: its file list, and the diffs of the files the change touched. */
 export interface ReviewChange {
   label: string;
+  /** Null for an agent's own edits. */
+  base: ReviewBase | null;
   files: ReviewFile[];
   diffs: ReviewFileDiff[];
 }
@@ -101,6 +109,7 @@ export interface ReviewFileView {
 export interface ReviewOverview {
   history: ReviewHistory;
   label: string;
+  base: ReviewBase | null;
   /** The session overview's sections collapsed in this session (used when collapse is remembered per session). */
   collapsedSections: readonly string[];
   /** Every file of the review, in its order. */
@@ -156,6 +165,7 @@ export interface SessionReviewBoard {
   shown: ReviewFileView[];
   chapters: ChapterGroup<ReviewFileView>[];
   label: string;
+  base: ReviewBase | null;
   collapsedSections: readonly string[];
   added: number;
   removed: number;
@@ -209,6 +219,7 @@ export interface ReviewStore {
 const emptyOverview = (): ReviewOverview => ({
   history: EMPTY_REVIEW_HISTORY,
   label: "",
+  base: null,
   collapsedSections: [],
   files: [],
   shown: [],
@@ -248,6 +259,7 @@ export function createReviewStore(
       shown: [],
       chapters: [],
       label: "",
+      base: null,
       collapsedSections: [],
       added: 0,
       removed: 0,
@@ -263,6 +275,7 @@ export function createReviewStore(
     return {
       history: state.history,
       label: state.label,
+      base: state.base,
       collapsedSections: state.collapsedSections,
       files: state.files,
       shown: state.shown,
@@ -405,7 +418,7 @@ export function createReviewStore(
 
   const apply = (
     session: ClientSession,
-    { label, files, diffs }: ReviewChange,
+    { label, base, files, diffs }: ReviewChange,
   ): SessionReviewBoard => {
     const state = board(session);
     // One notification for the whole change, not one per file a reader of every file would rerun on.
@@ -420,6 +433,7 @@ export function createReviewStore(
       state.listed = files;
       arrange(state);
       state.label = label;
+      state.base = base;
       state.added = files.reduce((total, file) => total + file.added, 0);
       state.removed = files.reduce((total, file) => total + file.removed, 0);
       if (diffs.length > 0 || files.length === 0) save(session, state);
@@ -550,6 +564,7 @@ export function createReviewStore(
     state.shown = [];
     state.chapters = [];
     state.label = "";
+    state.base = null;
     state.added = 0;
     state.removed = 0;
     state.history = EMPTY_REVIEW_HISTORY;

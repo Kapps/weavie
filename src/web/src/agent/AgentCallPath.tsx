@@ -61,7 +61,7 @@ export function AgentCallPath(props: {
                   <span class="agent-call-name">
                     <span class="agent-call-token">{frame.token}</span>
                     <Show when={frame.flag}>
-                      {(flag) => <span class="agent-call-flag">{flag()}</span>}
+                      {(flag) => <span class="ui-badge agent-call-flag">{flag()}</span>}
                     </Show>
                     <span class="ui-row-end ui-row-note">
                       {leaf(frame.path)}:{frame.line}

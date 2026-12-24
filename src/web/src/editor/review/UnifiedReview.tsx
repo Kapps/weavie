@@ -26,6 +26,7 @@ import { ReviewChapterHeading } from "./ReviewChapterHeading";
 import { ReviewFileMap } from "./ReviewFileMap";
 import { ReviewFileSection } from "./ReviewFileSection";
 import { ReviewFileSwitcher } from "./ReviewFileSwitcher";
+import { ReviewNoticeBars } from "./ReviewNoticeBars";
 import { createChapterNavigation } from "./review-chapter-navigation";
 import { estimatedEditorHeight } from "./review-context";
 import { keepFold } from "./review-fold";
@@ -44,8 +45,8 @@ import { createReviewSurface, type UnifiedReviewSurface } from "./review-surface
 import { createParkedNavigation, createParkedToolbar, mountReviewToolbar } from "./review-toolbar";
 import { UnifiedReviewHeader } from "./UnifiedReviewHeader";
 
-// The file header (a line + 16px) plus the section's 2px border-block (unified-review.css).
-const sectionHeaderHeight = (): number => interfaceLine() + 18;
+// The file header (a line + 17px) plus the section's 2px border-block (unified-review.css).
+const sectionHeaderHeight = (): number => interfaceLine() + 19;
 const FILE_GAP = 20;
 
 export function UnifiedReview(props: {
@@ -136,6 +137,7 @@ export function UnifiedReview(props: {
   // The session overview sits above the diffs; the list starts below it, so row indices stay file indices.
   let overviewElement: HTMLElement | undefined;
   let titleElement: HTMLElement | undefined;
+  let noticesElement: HTMLDivElement | undefined;
   const [overviewHeight, setOverviewHeight] = createSignal(0);
   // Once the overview's title scrolls away, the review header takes over naming the session.
   const [titleBottom, setTitleBottom] = createSignal(0);
@@ -373,7 +375,6 @@ export function UnifiedReview(props: {
     const count = files().length;
     return {
       fileCount: count,
-      label: props.overview().label,
       stepIn: () => revealFile(index ?? 0),
       nextFile: () => revealFile(index === undefined ? 0 : (index + 1) % count),
       prevFile: () => revealFile(((index ?? 0) - 1 + count) % count),
@@ -460,7 +461,7 @@ export function UnifiedReview(props: {
   };
   onMount(() => {
     const element = scroller!;
-    const owner = createReviewScroll(element, virtualList!);
+    const owner = createReviewScroll(element, virtualList!, noticesElement!);
     // Measured inside the laid-out scroller, before any saved position is restored against the list below it.
     setOverviewHeight(overviewElement!.getBoundingClientRect().height);
     measureTitle();
@@ -551,6 +552,9 @@ export function UnifiedReview(props: {
           />
         )}
       </Show>
+      <div class="unified-review-notices" ref={noticesElement}>
+        <ReviewNoticeBars session={props.session} target={props.overview().base?.target ?? null} />
+      </div>
       <ReviewFileMap
         overview={props.overview}
         current={visibleFile}
@@ -582,7 +586,6 @@ export function UnifiedReview(props: {
             onChoose={(path) => void goToFile(path)}
             onChapter={(id) => void chapterNav.reveal(id)}
             setForSession={props.onSectionCollapsed}
-            submit={() => !pastTitle()}
             ref={(element) => {
               overviewElement = element;
             }}
@@ -619,10 +622,6 @@ export function UnifiedReview(props: {
                           displayPath={displayPath}
                           file={view}
                           index={item().index}
-                          fileCount={files().length}
-                          onStep={(delta) =>
-                            revealFile((item().index + delta + files().length) % files().length)
-                          }
                           onPickFile={(anchor) =>
                             pickerAnchor() === undefined ? pickFile(anchor) : setPickerAnchor()
                           }

@@ -92,7 +92,7 @@ test("the order switch makes chapters on demand, shows them, and Keep Chapter mo
   expect(
     Math.abs(centre(control) - centre(await box(".unified-review-heading strong"))),
   ).toBeLessThanOrEqual(0.5);
-  expect(control.height).toBe((await box(".unified-review-header-actions .ui-icon-button")).height);
+  expect(control.height).toBe((await box(".unified-review-heading")).height);
   expect(await iconsOffText(order)).toEqual([]);
   await expect(order.getByRole("button", { name: "Show Files by Path" })).toHaveAttribute(
     "aria-pressed",

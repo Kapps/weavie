@@ -998,22 +998,17 @@ export default function App(): JSX.Element {
     const commit = beginClientSelection();
     void session
       .feature("pullRequests")
-      .request<
-        {
-          ok: boolean;
-          error?: string;
-          data?: unknown;
-        },
-        typeof target
-      >("open", target)
+      .request<CommandResult, typeof target>("open", target)
       .then(async (result) => {
         if (!result.ok) {
           throw new Error(result.error ?? "The pull request could not be opened.");
         }
         const opened = await applySessionActivation(backendId, result, commit);
         if (opened !== null) editor.showReviewOverview(opened);
+        // What opened isn't quite what was asked for.
+        if (result.message != null) addToast("warn", result.message, toastKey);
+        else dismissKeyed(toastKey);
       })
-      .then(() => dismissKeyed(toastKey))
       .catch((error: unknown) =>
         addToast("warn", error instanceof Error ? error.message : String(error), toastKey),
       );

@@ -31,6 +31,13 @@ export async function jumpToReviewFile(page: Page, name: string): Promise<void> 
   await page.keyboard.press("Enter");
 }
 
+/** Waits for the open review to be the one `label` names, as "vs HEAD" or "PR #101". */
+export async function expectReviewLabel(page: Page, label: string): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => window.__WEAVIE_REVIEW__?.label), { timeout: 20_000 })
+    .toBe(label);
+}
+
 /** The open review hint popover. */
 export const hintPopover = (page: Page): Locator => page.locator(".weavie-hint-hover");
 

@@ -535,7 +535,7 @@ describe("runForKeybinding", () => {
       throw new Error("kboom");
     });
     expect(reg.runForKeybinding("web.kthrow", undefined)).toBe(true);
-    expect(env.notified).toEqual([{ level: "warn", message: "Error: kboom" }]);
+    expect(env.notified).toEqual([{ level: "warn", message: "kboom" }]);
   });
 
   it("surfaces a rejecting async web handler as a toast", async () => {
@@ -544,7 +544,7 @@ describe("runForKeybinding", () => {
     expect(reg.runForKeybinding("web.kreject", undefined)).toBe(true);
     await Promise.resolve();
     await Promise.resolve();
-    expect(env.notified).toEqual([{ level: "warn", message: "Error: kreject" }]);
+    expect(env.notified).toEqual([{ level: "warn", message: "kreject" }]);
   });
 });
 

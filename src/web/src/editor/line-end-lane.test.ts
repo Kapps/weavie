@@ -47,6 +47,7 @@ it("measures an overflowing row's line end after the render, not inside it", asy
   const editor = {
     getModel: () => ({ getLineCount: () => 10, getLineMaxColumn: () => 40 }),
     getOption: () => 20,
+    applyFontInfo: () => {},
     getScrollLeft: () => 0,
     getLayoutInfo: () => ({ contentWidth: 300 }),
     getOffsetForColumn: () => {

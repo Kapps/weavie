@@ -46,6 +46,7 @@ public sealed partial class HostCore {
 		// Both monitors exist before either runs: each refreshes from the other (branch commits read the PR's base).
 		AttachPullRequestStatus(session);
 		AttachGitStatus(session);
+		AttachReviewBase(session);
 		session.PullRequestStatus.UpdateStatus(session.Status.Status);
 		if (session.Agent.Controls is { } controls) {
 			string provider = session.Agent.Provider.Id;

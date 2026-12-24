@@ -18,6 +18,7 @@ public sealed class GitMetadataWatcherTests {
 		await using var background = new SessionTaskScope(_ => { });
 		int invalidations = 0;
 		int headMoves = 0;
+		int remoteMoves = 0;
 		_ = new GitMetadataWatcher(
 			background,
 			worktree,
@@ -25,6 +26,7 @@ public sealed class GitMetadataWatcherTests {
 				if (headMoved) Interlocked.Increment(ref headMoves);
 				Interlocked.Increment(ref invalidations);
 			},
+			() => Interlocked.Increment(ref remoteMoves),
 			() => { },
 			error => throw error);
 
@@ -36,6 +38,41 @@ public sealed class GitMetadataWatcherTests {
 
 		TempGitRepo.Run(worktree, "switch", "--quiet", "--detach", "HEAD");
 		await Wait.UntilAsync(() => Volatile.Read(ref headMoves) > afterCommit);
+
+		// A fetch moves only remote branches: the review follows its base without HEAD having moved.
+		Assert.Equal(0, Volatile.Read(ref remoteMoves));
+		int afterSwitch = Volatile.Read(ref headMoves);
+		TempGitRepo.Run(repository, "update-ref", "refs/remotes/origin/main", "HEAD");
+		await Wait.UntilAsync(() => Volatile.Read(ref remoteMoves) > 0);
+		Assert.Equal(afterSwitch, Volatile.Read(ref headMoves));
+	}
+
+	[Theory]
+	[InlineData("refs/heads/topic/current", true)]
+	[InlineData("refs/remotes/origin/main", false)]
+	public async Task ARefWrittenIntoANewFolderIsSeen(string name, bool movesHead) {
+		using var root = new TempDirectory("weavie-git-watch");
+		TempGitRepo.Init(root.Path);
+		TempGitRepo.Run(root.Path, "symbolic-ref", "HEAD", "refs/heads/topic/current");
+
+		await using var background = new SessionTaskScope(_ => { });
+		int moves = 0;
+		void Moved(bool moved) {
+			if (moved) Interlocked.Increment(ref moves);
+		}
+
+		_ = new GitMetadataWatcher(
+			background, root.Path, moved => Moved(moved && movesHead), () => Moved(!movesHead), () => { }, error => throw error);
+
+		// Packing refs removes their emptied folders, so the next write makes a folder and its ref together.
+		string file = Path.Combine(root.Path, ".git", name);
+		for (int round = 0; round < 20; round++) {
+			int before = Volatile.Read(ref moves);
+			Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+			File.WriteAllText(file, "");
+			await Wait.UntilAsync(() => Volatile.Read(ref moves) > before);
+			Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
+		}
 	}
 
 	private static void Commit(string repository, string message) =>

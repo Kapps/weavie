@@ -23,6 +23,9 @@ public sealed class Repo {
 	/// <summary>The repo's worktrees, or <c>null</c> when <see cref="Root"/> is not a git repository.</summary>
 	public required WorktreeManager? Worktrees { get; init; }
 
+	/// <summary>The repo's fetches of the remote branches its sessions' reviews compare with.</summary>
+	internal RemoteBranchFetches RemoteFetches { get; } = new();
+
 	/// <summary>Runs the repo's worktree setup and teardown commands.</summary>
 	public required IWorktreeProvisioner Provisioner { get; init; }
 

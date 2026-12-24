@@ -1,8 +1,7 @@
-import { ArrowUp, CheckCheck, CircleX, RotateCcw, Undo2 } from "lucide-solid";
+import { ArrowUp, CircleX } from "lucide-solid";
 import { type JSX, Show } from "solid-js";
 import type { ClientSession } from "../../bridge";
 import { keyHint } from "../../commands/key-hint";
-import { runCommandWithFeedback } from "../../commands/registry";
 import { CommandIds } from "../../commands/types";
 import { FinishReview } from "../pr-comments/FinishReview";
 import { prCommentsFor } from "../pr-comments/pr-comments-store";
@@ -14,10 +13,7 @@ import { prOverviewFor } from "./overview/overview-data";
 import { ReviewOrderSwitch } from "./ReviewOrderSwitch";
 import type { ReviewOverview } from "./review-store";
 
-/**
- * Review-wide actions, as one row of icon tools, and the heading. Once the overview title scrolls away the heading
- * carries the session's identity and the row adds the review-submit control.
- */
+/** What is under review, naming the session once the overview title scrolls away, and the forge's tools for it. */
 export function UnifiedReviewHeader(props: {
   overview: () => ReviewOverview;
   session: ClientSession;
@@ -26,26 +22,8 @@ export function UnifiedReviewHeader(props: {
 }): JSX.Element {
   const detail = () => prOverviewFor(props.session)?.detail ?? null;
   const failing = () => detail()?.checks.filter((check) => check.state === "failure").length ?? 0;
-  const items = () =>
-    prCommentsFor(props.session)?.set != null || (reviewHintsFor(props.session)?.length ?? 0) > 0;
-  const tool = (spec: {
-    label: string;
-    command: string;
-    tone: "" | "keep" | "revert";
-    disabled: () => boolean;
-    icon: JSX.Element;
-  }) => (
-    <button
-      type="button"
-      class={`ui-icon-button review-tool ${spec.tone}`}
-      disabled={spec.disabled()}
-      title={`${spec.label}${keyHint(spec.command)}`}
-      aria-label={spec.label}
-      onClick={() => void runCommandWithFeedback(spec.command)}
-    >
-      <span class="ui-icon">{spec.icon}</span>
-    </button>
-  );
+  const reviewable = () => prCommentsFor(props.session)?.set != null;
+  const items = () => reviewable() || (reviewHintsFor(props.session)?.length ?? 0) > 0;
   return (
     <header class="unified-review-header">
       <div class="unified-review-heading">
@@ -101,33 +79,10 @@ export function UnifiedReviewHeader(props: {
       <div class="unified-review-header-actions">
         <Show when={items()}>
           <ReviewItemStepper session={props.session} />
-          <span class="unified-review-header-rule" />
         </Show>
-        {tool({
-          label: "Undo Revert (Review)",
-          command: CommandIds.undoRevert,
-          tone: "",
-          disabled: () =>
-            !props.overview().files.some((file) => (file.diff()?.rejected.length ?? 0) > 0),
-          icon: <Undo2 />,
-        })}
-        {tool({
-          label: "Undo All Changes",
-          command: CommandIds.undoChange,
-          tone: "revert",
-          disabled: () => !props.overview().fullyLoaded() || !props.overview().hasPending(),
-          icon: <RotateCcw />,
-        })}
-        {tool({
-          label: "Keep All Changes (Review)",
-          command: CommandIds.keepAll,
-          tone: "keep",
-          disabled: () => !props.overview().fullyLoaded(),
-          icon: <CheckCheck />,
-        })}
-        <Show when={props.showIdentity() && prCommentsFor(props.session)?.set != null}>
+        <Show when={reviewable()}>
           <span class="unified-review-header-rule" />
-          <FinishReview session={props.session} iconOnly={true} />
+          <FinishReview session={props.session} />
         </Show>
       </div>
     </header>

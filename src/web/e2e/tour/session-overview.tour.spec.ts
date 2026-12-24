@@ -82,7 +82,8 @@ for (const theme of ["dark", "light"] as const) {
     await expect(title).toContainText("Add a feature and tweak the greeting");
     const byline = overview(page).locator(".session-overview-byline");
     await expect(byline).toContainText("wants to merge");
-    await expect(byline.locator(".finish-review-button")).toBeVisible();
+    const header = page.locator(".unified-review-header");
+    await expect(header.locator(".finish-review-button")).toBeVisible();
     await expect(overview(page).locator(".session-overview-pill-open")).toBeVisible();
     await expect(section(page, "description")).toContainText(
       "Tweaks the greeting and adds a feature flag.",
@@ -107,7 +108,7 @@ for (const theme of ["dark", "light"] as const) {
     const opened = await hoverWithTitle(page, byline.locator("time"), 2500);
     console.log("opened tooltip:", opened);
     expect(opened).toMatch(/\d{4}/);
-    await byline.locator(".finish-review-button").hover();
+    await header.locator(".finish-review-button").hover();
     await hold(page, 1200);
 
     // Walk the sections; the review scrolls a focused heading into view.
@@ -118,7 +119,7 @@ for (const theme of ["dark", "light"] as const) {
 
     // (2) A PR-level comment from the Conversation section.
     const conversation = section(page, "conversation");
-    await conversation.getByRole("button", { name: /Comment on this pull request/ }).focus();
+    await conversation.getByRole("button", { name: "Comment…" }).focus();
     await hold(page, 800);
     await page.keyboard.press("Enter");
     const input = conversation.locator(".weavie-pr-composer-input");
@@ -146,7 +147,6 @@ for (const theme of ["dark", "light"] as const) {
       .focus();
     await hold(page, 1000);
     await page.keyboard.press("Enter");
-    const header = page.locator(".unified-review-header");
     await expect(header.locator(".unified-review-identity")).toContainText(
       "Add a feature and tweak the greeting",
     );
@@ -154,8 +154,6 @@ for (const theme of ["dark", "light"] as const) {
       "title",
       "1 check failing",
     );
-    await expect(header.locator(".finish-review-button")).toBeVisible();
-    await expect(page.locator(".finish-review-button")).toHaveCount(1);
     await hold(page, 2500);
     await page.screenshot({ path: `${shots}/session-overview-${theme}-diffs.png` });
     const back = header.getByRole("button", { name: "Overview" });
@@ -163,7 +161,6 @@ for (const theme of ["dark", "light"] as const) {
     await hold(page, 1000);
     await back.click();
     await expect(header.locator(".unified-review-identity")).toHaveCount(0);
-    await expect(byline.locator(".finish-review-button")).toBeVisible();
     await hold(page, 2000);
 
     // (4) The original session has no PR: its overview names the branch.

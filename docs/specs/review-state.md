@@ -75,10 +75,30 @@ happens only when a review starts, its base moves, or a saved review loads after
 | Trigger | Action |
 |---|---|
 | Watcher change the review doesn't show | queue the files; join them once the base is checked unmoved |
-| Git metadata change (HEAD, index, refs) | re-resolve; re-list when the base moved |
+| Git metadata change (HEAD, index, local and remote-tracking refs) | re-resolve; re-list when the base moved |
 | Rebase, `git am`, bisect or conflicted merge stopped mid-way | wait until it finishes |
 | Index lock held | wait; its release (even with no index change) looks again |
 | Branch checkout, or the target no longer exists | close |
+
+### Fetching the base
+
+A review whose target is a remote branch (`origin/main`) is only as current as the last fetch of it. Weavie fetches
+that branch when the review is opened, asked for again or restored, and on **Check for Review Updates**
+(`weavie.review.checkUpdates`, unbound), which looks at the pull request again too; it never polls. The review opens
+at once from what is here: the fetch only moves the remote-tracking ref, which is a Git metadata change like any
+other, so the review is listed again if its base moved.
+
+```mermaid
+flowchart LR
+  A[review opened, asked for again, restored · Check for Review Updates] --> F[RemoteBranchFetches<br/>one fetch per remote branch, 20 s]
+  F -->|writes refs/remotes/…| W[GitMetadataWatcher]
+  W --> R[ReviewHead: re-resolve the base, list again if it moved]
+  F -->|review/base: fetching · fetched · failed| B[bar over the review]
+```
+
+A fetch that fails leaves the review as it was, and the bar says **Couldn't check for updates** with git's reason and a
+Retry. Closing the bar hides it until a check has worked again and a later one fails. The overview's Changes heading
+names the base commit the review compares with.
 
 A path that is ignored, outside the worktree, or binary at the review base is remembered until the next
 listing, so its saves don't ask git again. The listing excludes files that are binary at either endpoint.

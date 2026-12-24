@@ -114,11 +114,11 @@ test.describe("last file acceptance", () => {
     const readme = page.locator(".unified-review-file", {
       has: page.locator(".unified-review-file-name", { hasText: "README.md" }),
     });
-    await expect(readme.locator(".unified-review-file-action.keep")).toBeVisible();
-    await notes.locator(".unified-review-file-action.keep").click();
+    await expect(readme.locator(".unified-review-file-actions .keep")).toBeVisible();
+    await notes.locator(".unified-review-file-actions .keep").click();
     await expect(notes.locator(".unified-review-status")).toHaveText("Reviewed");
     await expect(page.locator(".weavie-inline-hist").first()).toBeEnabled();
-    await readme.locator(".unified-review-file-action.keep").click();
+    await readme.locator(".unified-review-file-actions .keep").click();
     await expectClosed(page);
   });
 });

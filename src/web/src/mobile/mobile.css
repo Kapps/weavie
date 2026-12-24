@@ -167,7 +167,7 @@
   }
 
   .app.compact .agent-status-line-compact .agent-status-segment {
-    padding: calc(var(--pane-head-pad) - 2px) 8px calc(var(--pane-head-pad) - 3px);
+    padding: calc(var(--pane-head-pad) - 2px) 8px;
   }
 
   .app.compact .agent-status-line-compact .agent-control-picker {

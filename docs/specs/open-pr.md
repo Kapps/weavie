@@ -23,6 +23,9 @@ or leave a new comment without leaving Weavie.
 > - **Branch status.** Every loaded session owns a coalesced PR monitor that keeps the status-line chip (which reviews the PR in Weavie) current
 >   through long agent turns and retains open/merged/closed state.
 >
+> - **Staying up to date.** A review says when its pull request has commits the checkout lacks, and **Pull New Commits**
+>   brings them in ([below](#keeping-up-with-the-pull-request)).
+>
 > A Playwright spec (`open-pr.spec.ts`, against a stubbed provider + a local base/head workspace) drives the
 > whole journey: pick PR → checkout → diff navigator → walk files → see a comment (`pr-comments.spec.ts` covers
 > reply, new comment, and edit).
@@ -115,6 +118,35 @@ Open PRs win if a branch has multiple historical PRs, otherwise the newest merge
 A transient lookup error preserves the same branch's last good chip and appears in its tooltip. Webhooks would
 remove polling but require an always-on callback and GitHub App installation that remote and local sessions do
 not currently have, so they remain a future transport optimization behind the same monitor.
+
+### Keeping up with the pull request
+
+Each status refresh carries the pull request's head commit. When it or `HEAD` moves, `HostCore.PullRequestSync.cs`
+fetches that commit once and counts both sides (`GitService.CompareWithPullRequestAsync`). A bar over the review
+reports it; nothing is ever pulled by itself.
+
+`branch.<b>.weavie-pr-head` records the last commit the branch and the pull request shared, which is what tells an
+author's force-push from commits made here.
+
+| Branch against the pull request | Bar | Pull New Commits (`weavie.pr.pull`, unbound) |
+|---|---|---|
+| Same commit, or only local commits | none | unavailable |
+| Behind | "2 new commits" | `git merge --ff-only` |
+| Force-pushed, no local commits | "Force-pushed" | `git reset --keep` |
+| Behind or force-pushed, with local commits | "2 new commits · 1 local commit" | disabled: push or rebase them first |
+| The check failed | "Couldn't check for updates", git's or GitHub's reason, Check for Review Updates | as last known after GitHub's failure, unavailable after git's |
+
+Both git commands refuse to overwrite an uncommitted edit; the error names the files in the way and nothing moves.
+Open editor edits are saved first, so they count as uncommitted edits too. Closing the bar hides it until the pull
+request's head changes.
+
+Only the branch the pull request belongs to is ever compared or moved: once the session checks out another one, the bar
+goes and a pull is refused.
+
+Opening a pull request whose branch already exists here follows the same table: the branch moves to the pull request's
+head when no worktree holds it and nothing would be lost, and otherwise opens where it is, under the bar. A pull request
+from a fork only shares the branch's name, so an existing branch is never moved for one; opening it says when that branch
+isn't at the pull request's head.
 
 ### Two seams: git for the diff, a forge-agnostic provider for PRs + comments
 

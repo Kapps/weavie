@@ -30,10 +30,11 @@
   color: var(--dim);
 }
 
-/* Thread actions: Fix, Fix with… and collapse, shown while the card is hovered or holds focus. */
+/* Thread actions: Fix, Fix with… and collapse, shown while the card is hovered or holds focus; centred on the card's
+   first row. */
 .weavie-pr-thread-actions {
   position: absolute;
-  top: 8px;
+  top: calc(10px + (var(--control-height) - var(--icon-button-size)) / 2);
   right: 8px;
   display: flex;
   align-items: baseline;
@@ -71,16 +72,15 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 10px 84px 0 14px;
+  height: var(--control-height);
+  margin-top: 10px;
+  padding: 0 84px 0 14px;
 }
 
 .weavie-pr-badge {
-  flex: none;
-  padding: 1px 7px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--warn) 16%, transparent);
   color: var(--warn);
-  font: var(--font-chrome-badge);
 }
 
 .weavie-pr-quote {
@@ -104,7 +104,7 @@
 .weavie-pr-avatar {
   flex: none;
   display: grid;
-  place-items: center;
+  place-content: center;
   width: var(--control-height);
   height: var(--control-height);
   border-radius: 50%;
@@ -118,14 +118,13 @@
   min-width: 0;
 }
 
-/* As tall as the avatar: a line plus 4px padding, so author, time and badge share one baseline. */
+/* As tall as the avatar beside it, its lines, badge and tools centred. */
 .weavie-pr-comment-meta {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   min-width: 0;
   height: var(--control-height);
-  padding-block: 4px;
 }
 
 .weavie-pr-author {
@@ -256,14 +255,16 @@
   background: color-mix(in srgb, var(--fg) 5%, transparent);
 }
 
-.weavie-pr-avatars {
-  display: flex;
-  align-self: center;
-}
-
-.weavie-pr-avatars .weavie-pr-avatar {
+/* Beside text, an avatar fills the line's icon box. */
+.ui-icon > .weavie-pr-avatar {
+  align-self: flex-start;
   width: var(--font-chrome-line);
   height: var(--font-chrome-line);
+  margin-top: 0;
+  translate: none;
+}
+
+.weavie-pr-avatars > .weavie-pr-avatar {
   margin-right: -5px;
   border: 2px solid var(--bar);
 }
@@ -283,11 +284,8 @@
 
 .weavie-pr-summary-count {
   display: flex;
-  align-self: center;
-  align-items: center;
+  align-items: baseline;
   gap: 3px;
-  font: var(--font-chrome-badge);
-  font-weight: var(--font-weight-regular);
 }
 
 .weavie-pr-composer {

@@ -295,8 +295,8 @@ export function UnifiedReview(props: {
   };
   const scrollToFileStart = (index: number): void => {
     // The file anchor handles later size changes. A second target in the virtualizer would outlive user input.
-    const target = virtualizer.getOffsetForIndex(index, "start");
-    if (target !== undefined) scroll()!.setScrollTop(target[0]);
+    const file = virtualizer.measurementsCache[index];
+    if (file !== undefined) scroll()!.land(file.start);
   };
   const surface = createReviewSurface({
     active: () => isSelected(props.session) && activeTabFor(props.session) === props.tab,
@@ -305,6 +305,7 @@ export function UnifiedReview(props: {
     getScrollTop: () => scroll()!.getScrollTop(),
     setScrollTop: (top) => scrollTo(top),
     focus: () => scroller?.focus(),
+    // Not the app's DeferredFocus: the palette hands focus back after starting a step, which would end that step's.
     captureFocus: () => {
       const from = document.activeElement;
       return (focus) => {
@@ -316,7 +317,7 @@ export function UnifiedReview(props: {
     changed,
     files,
     show: (path) => props.onShowChapter(props.session, path),
-    nextChapter: (file) => chapterNav.after(file),
+    finishChapter: (file) => chapterNav.finish(file),
     currentIndex: visibleFile,
     selectedIndex: selectedFile,
     select: (index) => {
@@ -353,6 +354,7 @@ export function UnifiedReview(props: {
     visibleFile,
     keep: (id) => props.onKeepChapter(props.session, id),
     open: surface.revealChapter,
+    openFile: (file) => surface.revealFile(file.summary().path, file.summary().line),
   });
   const goToFile = (path: string | undefined): boolean => {
     if (path === undefined) {
@@ -459,6 +461,7 @@ export function UnifiedReview(props: {
   });
   const followViewport = (): void => {
     setAnchorPath(undefined);
+    scroll()!.stay();
     surface.takeControl();
   };
   onMount(() => {

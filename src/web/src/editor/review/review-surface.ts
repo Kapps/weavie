@@ -46,8 +46,8 @@ export function createReviewSurface(surface: {
   files(): ReviewFileView[];
   /** Puts the chapter holding a file on screen in One Chapter order. */
   show(path: string): void;
-  /** The file that opens the next chapter, when `file` was the last its own chapter had left. */
-  nextChapter(file: ReviewFileView): ReviewFileView | undefined;
+  /** Moves on from the chapter `file` was the last to finish; false when it finished none. */
+  finishChapter(file: ReviewFileView): boolean;
   /** The active file's index: the selected file, else the first on screen, else undefined. */
   currentIndex(): number | undefined;
   /** The selected file's index, else undefined. */
@@ -175,11 +175,7 @@ export function createReviewSurface(surface: {
     reveal({ path, line }, "chapter-start");
   };
   const moveOn = (file: ReviewFileView): void => {
-    const chapter = surface.nextChapter(file);
-    if (chapter !== undefined) {
-      revealChapter(chapter);
-      return;
-    }
+    if (surface.finishChapter(file)) return;
     const files = surface.files();
     const at = files.indexOf(file);
     const next = [...files.slice(at + 1), ...files.slice(0, at)].find((other) => !reviewed(other));

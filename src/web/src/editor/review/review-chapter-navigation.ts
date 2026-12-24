@@ -12,10 +12,10 @@ export interface ChapterNavigation {
   follows(id: number): boolean;
   /** Moves from chapter `id`, or the one being read, to the next or previous chapter's heading. */
   step(delta: 1 | -1, id: number | undefined): boolean;
-  /** Keeps chapter `id`, or the one being read, then moves to the next; a settled chapter just moves. */
+  /** Keeps chapter `id`, or the one being read, then moves on from it; a settled chapter just moves on. */
   keep(id: number | undefined): boolean;
-  /** The next chapter's first file, once `file` was the last its own had left and the review has more to do. */
-  after(file: ReviewFileView): ReviewFileView | undefined;
+  /** Moves on from the chapter `file` was the last to finish; false while it, or nothing in the review, has more. */
+  finish(file: ReviewFileView): boolean;
 }
 
 /** Moving between a review's chapters, over the files on screen. */
@@ -27,6 +27,7 @@ export function createChapterNavigation(deps: {
   keep(id: number): boolean;
   /** Brings the heading above a chapter's first file to the top. */
   open(first: ReviewFileView): void;
+  openFile(file: ReviewFileView): void;
 }): ChapterNavigation {
   const holding = (file: ReviewFileView) =>
     deps.chapters().find((chapter) => chapter.files.includes(file));
@@ -48,6 +49,17 @@ export function createChapterNavigation(deps: {
     const at = indexOf(id);
     return at < 0 ? undefined : deps.chapters()[at + delta];
   };
+  /** On from a finished chapter: to the next one's heading, or from the last back to the first file still left. */
+  const leave = (chapter: ChapterGroup<ReviewFileView>): boolean => {
+    const next = beside(chapter.id, 1);
+    if (next !== undefined) return reveal(next.id);
+    const left = deps
+      .chapters()
+      .flatMap((other) => (other.id === chapter.id ? [] : other.files))
+      .find((file) => !reviewed(file));
+    if (left !== undefined) deps.openFile(left);
+    return left !== undefined;
+  };
   return {
     current,
     reveal,
@@ -61,19 +73,17 @@ export function createChapterNavigation(deps: {
     keep: (id) => {
       const chapter = deps.chapters()[indexOf(id)];
       if (chapter === undefined) return false;
-      const next = beside(chapter.id, 1);
       const kept = deps.keep(chapter.id);
-      const onward = next !== undefined && (kept || chapterSettled(chapter));
-      if (onward) reveal(next.id);
-      return kept || onward;
+      const moved = (kept || chapterSettled(chapter)) && leave(chapter);
+      return kept || moved;
     },
-    after: (file) => {
+    finish: (file) => {
       const left = (chapter: ChapterGroup<ReviewFileView>): boolean =>
         chapter.files.some((other) => other !== file && !reviewed(other));
       const chapter = holding(file);
-      return chapter === undefined || left(chapter) || !deps.chapters().some(left)
-        ? undefined
-        : beside(chapter.id, 1)?.files[0];
+      return (
+        chapter !== undefined && !left(chapter) && deps.chapters().some(left) && leave(chapter)
+      );
     },
   };
 }

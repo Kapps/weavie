@@ -38,7 +38,8 @@ The file order chapters replace is in [review-state.md](review-state.md). The re
   placed.
 - **Keep Chapter** keeps every file in the chapter, collapses them, and scrolls to the next chapter's heading. A chapter
   with nothing left to review shows **Next Chapter** in its place while another follows, and Keep Chapter run on it just
-  moves on.
+  moves on. The last chapter has none to move on to, so finishing it goes back to the first file still pending in an
+  earlier one, in either chapter order.
 - **Finishing a chapter's last pending file moves on as Keep Chapter does**, whether by Keep File, by keeping its last
   change or by reverting it: to the next chapter's heading, in either chapter order. Once nothing in the review is
   pending, as after Keep All, it stays where it is.

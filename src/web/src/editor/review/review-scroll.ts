@@ -25,6 +25,10 @@ export interface ReviewScroll {
   /** The viewport's height from the owner's own scroll dimensions, so callers never measure the DOM. */
   getViewportHeight(): number;
   setScrollTop(top: number): void;
+  /** Scrolls to `top`. A list still too short for it goes the rest of the way as it grows, until anything else moves. */
+  land(top: number): void;
+  /** Ends a landing where it is. */
+  stay(): void;
   /** Content above the viewport resized the list to `contentHeight`: moves the position and any glide by `delta`. */
   shift(delta: number, contentHeight: number): void;
   setContentHeight(height: number): void;
@@ -94,9 +98,15 @@ export function createReviewScroll(
     }
   };
   let contentHeight = 0;
+  let landing: number | undefined;
   const getScrollTop = (): number => scrollable.getScrollPosition().scrollTop;
   const setScrollTop = (scrollTop: number): void => {
+    landing = undefined;
     update(() => scrollable.setScrollPosition({ scrollTop }));
+  };
+  const land = (top: number): void => {
+    setScrollTop(top);
+    if (getScrollTop() < top) landing = top;
   };
   const scrollBy = (delta: number): void =>
     scrollable.setScrollPosition({ scrollTop: getScrollTop() + delta });
@@ -122,6 +132,7 @@ export function createReviewScroll(
       String(Math.max(0, dimensions.scrollHeight - dimensions.height)),
     );
     const userInitiated = !updating;
+    if (userInitiated) landing = undefined;
     for (const listener of listeners) listener(userInitiated);
   };
   const layout = (): void => {
@@ -208,17 +219,23 @@ export function createReviewScroll(
     getScrollTop,
     getViewportHeight: () => scrollable.getScrollDimensions().height,
     setScrollTop,
+    land,
+    stay: () => {
+      landing = undefined;
+    },
     // One step, so the resize can't clamp the position before the shift measures from it.
     shift: (delta, height) => {
       contentHeight = height;
       extent.style.height = `${height}px`;
       update(() => state.shiftScrollTop(delta, height));
+      if (landing !== undefined) land(landing + delta);
     },
     setContentHeight: (height) => {
       if (contentHeight === height) return;
       contentHeight = height;
       extent.style.height = `${height}px`;
       layout();
+      if (landing !== undefined) land(landing);
     },
     onScroll: (listener) => {
       listeners.add(listener);

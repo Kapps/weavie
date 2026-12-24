@@ -12,7 +12,7 @@ function fixture() {
     pending: [true, true, true],
     collapsed: false,
     overview: false,
-    nextChapter: undefined as number | undefined,
+    finishesChapter: false,
   };
   const files: ReviewFileView[] = state.pending.map((_, index) => ({
     summary: () => ({
@@ -53,7 +53,7 @@ function fixture() {
     setScrollTop: vi.fn(),
     files: () => files,
     show,
-    nextChapter: () => files[state.nextChapter ?? -1],
+    finishChapter: () => state.finishesChapter,
     currentIndex: () => state.index,
     selectedIndex: () => (state.overview ? undefined : state.index),
     select,
@@ -62,7 +62,7 @@ function fixture() {
     focus: vi.fn(),
     captureFocus: () => (focus) => focus(),
   });
-  return { surface, state, select, expand, show };
+  return { surface, state, files, select, expand, show };
 }
 
 describe("unified review completion navigation", () => {
@@ -78,12 +78,19 @@ describe("unified review completion navigation", () => {
     surface.dispose();
   });
 
-  it("opens the next chapter, folded as it was, when a completion finishes the chapter", () => {
-    const { surface, state, select, expand, show } = fixture();
+  it("leaves the move to the chapters when a completion finishes one", () => {
+    const { surface, state, select } = fixture();
     surface.refresh();
-    state.nextChapter = 2;
+    state.finishesChapter = true;
     state.pending[0] = false;
     surface.refresh();
+    expect(select).not.toHaveBeenCalled();
+    surface.dispose();
+  });
+
+  it("shows a chapter's first file folded as it was", () => {
+    const { surface, files, select, expand, show } = fixture();
+    surface.revealChapter(files[2]!);
     expect(show).toHaveBeenCalledExactlyOnceWith("/work/2.ts");
     expect(select).toHaveBeenCalledExactlyOnceWith(2, "/work/2.ts", 10);
     expect(expand).not.toHaveBeenCalled();

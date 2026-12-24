@@ -81,7 +81,7 @@ public sealed partial class DesktopUpdater : IDesktopUpdates {
 		var http = new HttpClient { MaxResponseContentBufferSize = 64 << 20 };
 		http.DefaultRequestHeaders.UserAgent.ParseAdd("weavie-desktop");
 		var feed = fixture is null
-			? new DesktopReleaseFeed(http, "https://api.github.com/repos/Kapps/weavie", archivePrefix, ReleaseAttestation.VerifySignatureAsync)
+			? new DesktopReleaseFeed(http, "https://api.github.com/repos/Kapps/weavie", archivePrefix, (bundle, sha256, ct) => ReleaseAttestation.VerifySignatureAsync(http, bundle, sha256, ct))
 			: new DesktopReleaseFeed(http, fixture, archivePrefix, (_, _, _) => Task.CompletedTask);
 		return new DesktopUpdater(settings, install, feed, installed, TimeProvider.System, allowSuccessor);
 	}
@@ -275,7 +275,9 @@ public sealed partial class DesktopUpdater : IDesktopUpdates {
 			// A newer check, a changed setting or the quit took over.
 		} catch (Exception ex) {
 			Console.Error.WriteLine($"[updates] {failure}: {ex}");
-			Set(ct, state => state with { Work = UpdateWork.Idle, Failure = $"{failure}: {ex.Message}" });
+			// .NET's message for a failed TLS handshake says only to see the inner exception.
+			var cause = ex is HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } ? ex.GetBaseException() : ex;
+			Set(ct, state => state with { Work = UpdateWork.Idle, Failure = $"{failure}: {cause.Message}" });
 		}
 	}
 

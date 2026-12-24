@@ -49,6 +49,9 @@ internal sealed class DesktopUpdateHarness : HttpMessageHandler {
 
 	public int Requests { get; private set; }
 
+	/// <summary>What every request fails with, if anything.</summary>
+	public Exception? Fault { get; set; }
+
 	/// <summary>How often the updater was about to start another copy.</summary>
 	public int Successors { get; private set; }
 
@@ -120,6 +123,10 @@ internal sealed class DesktopUpdateHarness : HttpMessageHandler {
 
 	protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
 		Requests++;
+		if (Fault is not null) {
+			throw Fault;
+		}
+
 		byte[]? body = request.RequestUri!.AbsolutePath switch {
 			"/repo/releases" => JsonSerializer.SerializeToUtf8Bytes(_releases),
 			"/repo/releases/tags/main-latest" => _releases.Count == 0 ? null : JsonSerializer.SerializeToUtf8Bytes(_releases[0]),

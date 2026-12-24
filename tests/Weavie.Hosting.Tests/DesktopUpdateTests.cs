@@ -1,3 +1,4 @@
+using System.Security.Authentication;
 using System.Text;
 using System.Text.Json;
 using Sigstore;
@@ -144,6 +145,19 @@ public sealed class DesktopUpdateTests {
 		using var harness = new DesktopUpdateHarness("channel = \"latest\"");
 		harness.Publish(106, "latest", signed: false);
 		Assert.Contains("isn't signed", (await harness.OpenAsync()).Failure);
+	}
+
+	[Fact]
+	public async Task AFailedTlsConnectionSaysWhyAndDoesNotBlameTheSignature() {
+		using var harness = new DesktopUpdateHarness {
+			Fault = new HttpRequestException(HttpRequestError.SecureConnectionError, "See inner exception.", new AuthenticationException("No common protocol.")),
+		};
+		Assert.Equal("Couldn't check for updates: No common protocol.", (await harness.OpenAsync()).Failure);
+
+		using var http = new HttpClient(harness, disposeHandler: false);
+		var bundle = SigstoreBundle.Deserialize(await File.ReadAllTextAsync(DesktopUpdateHarness.Fixture("attestation.json")));
+		Assert.Same(harness.Fault, await Assert.ThrowsAsync<HttpRequestException>(
+			() => ReleaseAttestation.VerifySignatureAsync(http, bundle, new string('0', 64), CancellationToken.None)));
 	}
 
 	[Fact]

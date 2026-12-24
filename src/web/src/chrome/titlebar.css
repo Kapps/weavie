@@ -135,6 +135,7 @@
 
 .desktop-update-problem {
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .desktop-update-problem.failed {

@@ -287,12 +287,17 @@ public sealed partial class GitHubReviewProvider : IPullRequestProvider, IReview
 		Author = pr.TryGetProperty("user", out var user) ? String(user, "login") : string.Empty,
 		HeadRef = pr.TryGetProperty("head", out var head) ? String(head, "ref") : string.Empty,
 		HeadSha = pr.TryGetProperty("head", out var headSha) ? String(headSha, "sha") : string.Empty,
+		IsFork = pr.TryGetProperty("head", out var from) && pr.TryGetProperty("base", out var into) && RepoName(from) != RepoName(into),
 		BaseRef = pr.TryGetProperty("base", out var bse) ? String(bse, "ref") : string.Empty,
 		BaseSha = pr.TryGetProperty("base", out var baseSha) ? String(baseSha, "sha") : string.Empty,
 		Url = String(pr, "html_url"),
 		IsDraft = pr.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True,
 		State = PullRequestStateFor(pr),
 	};
+
+	// A pull request outlives its fork: GitHub then reports the repo as null.
+	private static string? RepoName(JsonElement side) =>
+		side.TryGetProperty("repo", out var repo) && repo.ValueKind == JsonValueKind.Object ? String(repo, "full_name") : null;
 
 	private static string String(JsonElement element, string name) =>
 		element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;

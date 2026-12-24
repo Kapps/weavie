@@ -47,7 +47,9 @@ public sealed partial class HostCore {
 				resuming = session.Changes.Review is { } open && open.SameSource(review);
 				return review;
 			}, ct).ConfigureAwait(false);
-			return replaced ? new(resuming ? ReviewOutcome.Resumed : ReviewOutcome.Opened, review!.Label) : ReviewOpened.No;
+			if (!replaced) return ReviewOpened.No;
+			StartReviewBaseFetch(session, review!.Target);
+			return new(resuming ? ReviewOutcome.Resumed : ReviewOutcome.Opened, review.Label);
 		} catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException) {
 			Notify(session, "warn", $"Couldn't diff against '{reference}': {ex.Message}");
 			return ReviewOpened.No;

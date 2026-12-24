@@ -1,5 +1,5 @@
-import { ChevronDown, ClipboardCheck } from "lucide-solid";
-import { createEffect, createSignal, For, type JSX, onCleanup, Show, type Signal } from "solid-js";
+import { ClipboardCheck } from "lucide-solid";
+import { createEffect, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
 import type { ClientSession } from "../../bridge";
 import { keyHint } from "../../commands/key-hint";
 import { runCommandWithFeedback } from "../../commands/registry";
@@ -36,39 +36,18 @@ const [request, setRequest] = createSignal<{ session: ClientSession; kind: Reque
 const summaries = new Map<string, string>();
 const verdicts = new Map<string, PrVerdict>();
 
-// The session whose panel (or discard confirm) is open. Module state, so it survives its control moving between the
-// overview and the review header as the user scrolls.
-const openFor = createSignal<ClientSession | null>(null);
-const confirmingFor = createSignal<ClientSession | null>(null);
-
-// Whether `session` holds `owner`, and a setter that only releases it from that session.
-function heldBy(
-  session: ClientSession,
-  [owner, setOwner]: Signal<ClientSession | null>,
-): [() => boolean, (held: boolean) => void] {
-  const held = (): boolean => owner() === session;
-  return [
-    held,
-    (next) => {
-      if (next) setOwner(session);
-      else if (held()) setOwner(null);
-    },
-  ];
-}
-
 /** Shows the review that hosts `session`'s Finish review control, then opens its panel (or its discard confirm). */
 export async function requestFinishReview(session: ClientSession, kind: Request): Promise<void> {
   if ((await runCommandWithFeedback(CommandIds.reviewOverview)).ok) setRequest({ session, kind });
 }
 
 /**
- * The session's review-submit control: a header button carrying the pending count, opening a panel to write a
- * summary, pick a verdict, and submit or discard the pending review. Self-contained, so any surface can host it;
- * `iconOnly` makes the button one of a row of icon tools.
+ * The session's review-submit control: a header tool carrying the pending count, opening a panel to write a
+ * summary, pick a verdict, and submit or discard the pending review.
  */
-export function FinishReview(props: { session: ClientSession; iconOnly: boolean }): JSX.Element {
-  const [open, setOpen] = heldBy(props.session, openFor);
-  const [confirming, setConfirming] = heldBy(props.session, confirmingFor);
+export function FinishReview(props: { session: ClientSession }): JSX.Element {
+  const [open, setOpen] = createSignal(false);
+  const [confirming, setConfirming] = createSignal(false);
   const set = () => prCommentsFor(props.session)?.set ?? null;
   createEffect(() => {
     const asked = request();
@@ -91,25 +70,18 @@ export function FinishReview(props: { session: ClientSession; iconOnly: boolean 
           <div class="finish-review" ref={root}>
             <button
               type="button"
-              class={`finish-review-button ${props.iconOnly ? "ui-icon-button review-tool finish-review-tool" : "ui-button"}`}
+              class="finish-review-button ui-icon-button review-tool"
               classList={{ "finish-review-has": count() > 0, "finish-review-open": open() }}
               aria-expanded={open()}
-              aria-label={props.iconOnly ? "Finish Review…" : undefined}
+              aria-label="Finish Review…"
               title={`Finish Review…${keyHint(CommandIds.prFinishReview)}`}
               onClick={() => setOpen(!open())}
             >
-              <Show when={props.iconOnly} fallback={count() > 0 ? "Finish review" : "Review"}>
-                <span class="ui-icon">
-                  <ClipboardCheck />
-                </span>
-              </Show>
+              <span class="ui-icon">
+                <ClipboardCheck />
+              </span>
               <Show when={count() > 0}>
-                <span class="finish-review-count">{count()}</span>
-              </Show>
-              <Show when={!props.iconOnly}>
-                <span class="ui-icon">
-                  <ChevronDown />
-                </span>
+                <span class="ui-badge finish-review-count">{count()}</span>
               </Show>
             </button>
             <Show when={open()}>
@@ -220,16 +192,18 @@ function ReviewPanel(props: {
                 class={`finish-review-verdict finish-review-${option.verdict}`}
                 classList={{ "finish-review-selected": verdict() === option.verdict }}
               >
-                <input
-                  type="radio"
-                  name={`verdict-${number}`}
-                  checked={verdict() === option.verdict}
-                  onChange={() => {
-                    verdicts.set(key, option.verdict);
-                    setVerdict(option.verdict);
-                  }}
-                />
-                <span>
+                <span class="ui-icon">
+                  <input
+                    type="radio"
+                    name={`verdict-${number}`}
+                    checked={verdict() === option.verdict}
+                    onChange={() => {
+                      verdicts.set(key, option.verdict);
+                      setVerdict(option.verdict);
+                    }}
+                  />
+                </span>
+                <span class="finish-review-choice">
                   <b>{option.label}</b>
                   <span class="finish-review-detail">{option.detail}</span>
                 </span>

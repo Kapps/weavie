@@ -70,8 +70,8 @@ test("keep, revert, keep file and close complete on a 300k-line file", async ({ 
     .poll(async () => (await readFile(disk, "utf8")).split("\n")[150_002])
     .toBe(baseline[150_002]);
 
-  await section.locator(".unified-review-file-action.keep").click();
-  await expect(section.locator(".unified-review-file-action.keep")).toHaveCount(0);
+  await section.locator(".unified-review-file-actions .keep").click();
+  await expect(section.locator(".unified-review-file-actions .keep")).toHaveCount(0);
   await page.locator(".editor-review-close").click();
   await expect(page.locator(".unified-review")).toHaveCount(0);
   const lines = (await readFile(disk, "utf8")).split("\n");

@@ -152,7 +152,7 @@ public sealed partial class HostCore {
 	private void PushReviewToWeb(HostSession session, MessageTarget target, IEnumerable<string> diffPaths) =>
 		target.Feature("review").PublishJson(
 			"changes",
-			ChangeMessages.TurnChanges(session.Changes, ActiveReview(session)?.Label ?? string.Empty, diffPaths));
+			ChangeMessages.TurnChanges(session.Changes, ActiveReview(session), diffPaths));
 
 	/// <summary>
 	/// Replays one session's full review set after its client requests a sync: the undo/redo history, then the

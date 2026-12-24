@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Weavie.Core.FileSystem;
+using Weavie.Core.Review;
 
 namespace Weavie.Core.Changes;
 
@@ -16,11 +17,10 @@ public static class ChangeMessages {
 	/// the file itself. An absent file has a null revision.
 	/// </summary>
 	/// <param name="tracker">The session change tracker whose turn changes are listed.</param>
-	/// <param name="label">The review label ("PR #12", "vs main"), or an empty string for a plain post-turn review.</param>
+	/// <param name="review">The git review the changes belong to, or null for a plain post-turn review.</param>
 	/// <param name="diffPaths">The paths whose diffs changed; one with no turn sends none.</param>
-	public static string TurnChanges(SessionChangeTracker tracker, string label, IEnumerable<string> diffPaths) {
+	public static string TurnChanges(SessionChangeTracker tracker, ReviewContext? review, IEnumerable<string> diffPaths) {
 		ArgumentNullException.ThrowIfNull(tracker);
-		ArgumentNullException.ThrowIfNull(label);
 		ArgumentNullException.ThrowIfNull(diffPaths);
 		var files = tracker.TurnChangeSummaries().Select(summary => new TurnChangeWire(
 			summary.Change.Path,
@@ -37,7 +37,8 @@ public static class ChangeMessages {
 			TextRevision.Of(change.BaselineText, change.BaselineExists),
 			TextRevision.Of(change.CurrentText, change.CurrentExists),
 			change.Rejected));
-		return JsonSerializer.Serialize(new TurnChangesWire(label, [.. files], [.. diffs]), PageJson.Default.TurnChangesWire);
+		return JsonSerializer.Serialize(new TurnChangesWire(
+			review?.Label ?? string.Empty, review is null ? null : new ReviewBaseWire(review.Target, review.MergeBase), [.. files], [.. diffs]), PageJson.Default.TurnChangesWire);
 	}
 
 	/// <summary>A turn boundary: the page clears all inline turn markers (the prior turn is implicitly accepted).</summary>
@@ -55,7 +56,10 @@ public static class ChangeMessages {
 	}
 }
 
-internal sealed record TurnChangesWire(string Label, IReadOnlyList<TurnChangeWire> Files, IReadOnlyList<TurnDiffWire> Diffs);
+internal sealed record TurnChangesWire(string Label, ReviewBaseWire? Base, IReadOnlyList<TurnChangeWire> Files, IReadOnlyList<TurnDiffWire> Diffs);
+
+/// <summary>What a git review compares with: the <c>Commit</c> its files are listed from, and the ref it came from.</summary>
+internal sealed record ReviewBaseWire(string Target, string Commit);
 
 internal sealed record TurnChangeWire(string Path, string Name, int Added, int Removed, int Line, int PendingLines, bool CurrentExists);
 

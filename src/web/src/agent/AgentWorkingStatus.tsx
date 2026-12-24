@@ -12,7 +12,9 @@ export function AgentWorkingStatus(props: { working: AgentWorking | null }): JSX
     <Show when={props.working}>
       {(working) => (
         <div class="agent-working" classList={{ waiting: working().pending !== null }}>
-          <span class="agent-working-spinner" aria-hidden="true" />
+          <span class="ui-icon">
+            <span class="agent-working-spinner" aria-hidden="true" />
+          </span>
           <span class="agent-working-label" role="status">
             {workingLabel(working().pending)}
           </span>

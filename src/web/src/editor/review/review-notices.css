@@ -1,0 +1,35 @@
+/* A bar over the review (ReviewNoticeBars.tsx) on the header's own grid: its tool sits in the header's first tool
+   column and its close under the header's last, with the text on the shared baseline. */
+.review-notice {
+  --icon-button-size: var(--control-height);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
+  background: color-mix(in srgb, var(--warn) 16%, var(--bar));
+  color: var(--fg);
+  font: var(--font-chrome-body);
+}
+
+.review-notice .review-tool {
+  flex: none;
+  color: inherit;
+}
+
+.review-notice .review-tool:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+}
+
+.review-notice-text {
+  flex: none;
+  font-weight: var(--font-weight-emphasis);
+}
+
+.review-notice-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

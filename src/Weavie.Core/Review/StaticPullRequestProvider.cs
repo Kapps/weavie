@@ -39,7 +39,8 @@ public sealed partial class StaticPullRequestProvider : IPullRequestProvider, IR
 	/// <inheritdoc/>
 	public Task<PullRequestSummary?> FindForBranchAsync(RepoRef repo, string headOwner, string branch, CancellationToken ct = default) {
 		ArgumentNullException.ThrowIfNull(repo);
-		var matches = _pullRequests.Where(p => p.HeadRef.Equals(branch, StringComparison.Ordinal));
+		// A forge looks up the owner's own branches, so a fork's pull request is never the answer.
+		var matches = _pullRequests.Where(p => !p.IsFork && p.HeadRef.Equals(branch, StringComparison.Ordinal));
 		return Task.FromResult(
 			matches.FirstOrDefault(p => p.State == PullRequestState.Open) ?? matches.FirstOrDefault());
 	}

@@ -9,6 +9,7 @@ public sealed partial class HostCore {
 	private static readonly PullRequestPollIntervals PullRequestPolling = new(TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(5));
 
 	private void AttachPullRequestStatus(HostSession session) {
+		session.AttachPullRequestSync(CreatePullRequestSync(session));
 		var comments = new PullRequestComments(
 			session.WorkspaceRoot,
 			_reviewComments,
@@ -19,10 +20,14 @@ public sealed partial class HostCore {
 		var monitor = new PullRequestStatusMonitor(
 			session.Background,
 			ct => ResolvePullRequestStatusAsync(session, ct),
-			(status, ct) => {
+			async (status, ct) => {
 				session.Bus.BroadcastTarget.Feature("git").Publish("pullRequest", WireJson.Default.PullRequestStatusSnapshot, status);
 				session.ReviewCommits.RequestRefresh();
-				return Task.WhenAll(comments.TrackAsync(status.Target, ct), overview.TrackAsync(status.Target, ct));
+				// The comments fetch the pull request's head, so the check of the checkout against it runs after them.
+				await Task.WhenAll(comments.TrackAsync(status.Target, ct), overview.TrackAsync(status.Target, ct)).ConfigureAwait(false);
+				if (session.PullRequestSync.Latest is not { Error: null } sync || status.Error is not null || sync.Head != status.Target?.HeadSha) {
+					session.PullRequestSync.RefreshNow();
+				}
 			},
 			ct => Task.WhenAll(comments.RefreshAsync(ct), overview.RefreshAsync(ct)),
 			Task.Delay,
@@ -40,6 +45,7 @@ public sealed partial class HostCore {
 
 		PublishPullRequestComments(session, session.PullRequestComments.Latest, target);
 		PublishPullRequestOverview(session.PullRequestOverview.Latest, target);
+		PushPullRequestSync(session, target);
 
 		session.PullRequestStatus.RequestRefresh();
 	}

@@ -5,6 +5,7 @@ import type { Route } from "@playwright/test";
 import { openCommandPalette, runCommand } from "../harness/actions";
 import { expect, test } from "../harness/fixtures";
 import { walkToChangedFile } from "../harness/navigator";
+import { expectReviewLabel } from "../harness/review";
 import { decodeTestWebSocketMessage } from "../harness/websocket-codec";
 
 // The "diff against" journey: review the working tree against a ref through the same accept/reject inline-diff
@@ -59,11 +60,11 @@ test("Diff Against HEAD reviews uncommitted changes with Keep/Revert", async ({ 
 
   await runCommand(page, "Diff Against HEAD");
 
-  // The navigator surfaces on the changed file, labeled with what it's diffing against.
+  // The navigator surfaces on the changed file.
   const toolbar = page.locator(".weavie-inline-toolbar");
   await expect(toolbar).toBeVisible({ timeout: 30_000 });
   await expect(page.locator(".weavie-inline-stack-name")).toHaveText("notes.txt");
-  await expect(page.locator(".weavie-inline-stack-sub")).toContainText("vs HEAD");
+  await expectReviewLabel(page, "vs HEAD");
   await expect(page.locator(".weavie-inline-added").first()).toBeVisible();
 
   // Not read-only any more: Keep / Revert act on the diff (the whole point of the unification). Comment stays
@@ -106,7 +107,7 @@ test("Diff Against… prompts for a ref and walks a multi-file diff", async ({ p
 
   // The navigator arms on the first changed file and ← / → walks to the other.
   await expect(page.locator(".weavie-inline-toolbar")).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator(".weavie-inline-stack-sub")).toContainText("vs HEAD^");
+  await expectReviewLabel(page, "vs HEAD^");
   await walkToChangedFile(page, "hello.ts");
   await expect(page.locator(".weavie-inline-added").first()).toBeVisible();
 });
@@ -165,7 +166,7 @@ for (const branch of ["main", "release"]) {
       await input.fill("   ");
       await page.getByRole("button", { name: /^Diff/ }).click();
     }
-    await expect(page.locator(".weavie-inline-stack-sub")).toContainText(`vs origin/${branch}`);
+    await expectReviewLabel(page, `vs origin/${branch}`);
     await expect(page.locator(".weavie-inline-pending-keep")).toBeVisible();
   });
 }

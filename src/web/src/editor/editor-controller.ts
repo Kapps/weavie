@@ -952,7 +952,6 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
   const updateParkedReview = (session: ClientSession | null): void => {
     const state = session === null ? null : reviews.board(session);
     const files = state?.files.map((file) => file.summary()) ?? [];
-    const label = state?.label ?? "";
     // Publish the live review-walk set for e2e / diagnostics (read-only) — a failed PR-switch test attaches
     // exactly which files the navigator holds, so a leaked cross-PR mix is visible without walking it. `rev`
     // is a monotonic counter bumped on every change so a test can detect quiescence exactly (poll-sampling
@@ -960,7 +959,7 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
     reviewRev += 1;
     window.__WEAVIE_REVIEW__ = {
       files: files.map((file) => file.path),
-      label,
+      label: state?.label ?? "",
       rev: reviewRev,
     };
     const stepIn = (): void => {
@@ -973,7 +972,6 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       files.length > 0
         ? {
             fileCount: files.length,
-            ...(label !== "" ? { label } : {}),
             stepIn,
             nextFile: stepIn,
             prevFile: stepIn,
@@ -1250,7 +1248,6 @@ export function createEditorController(deps: EditorControllerDeps): EditorContro
       onNextPendingFile: () => advanceToNextPendingFile(session, message.path, reveal),
       onUndo: () => revertAllFor(session),
       fileLabel: message.name,
-      ...(state.label !== "" ? { reviewLabel: state.label } : {}),
       ...fileNavigation,
     };
   };

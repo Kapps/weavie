@@ -27,6 +27,8 @@
   align-items: center;
   --row-line: var(--font-chrome-line);
   --row-pad-x: 12px;
+  /* The type of the finding's name, so the icons beside it centre on it. */
+  font: var(--font-chrome-mono);
 }
 
 .agent-finding > .agent-card-head > .agent-card-toggle {
@@ -37,6 +39,7 @@
 
 .agent-finding-title {
   padding: 0 var(--row-pad-x) 8px;
+  font: var(--font-prose);
   overflow-wrap: anywhere;
 }
 
@@ -139,12 +142,8 @@
 }
 
 .agent-call-flag {
-  flex: none;
-  padding: 0 6px;
   background: color-mix(in srgb, var(--warn) 22%, transparent);
   color: var(--warn);
-  font: var(--font-chrome-badge);
-  white-space: nowrap;
 }
 
 .agent-call-name > .ui-row-note {
@@ -404,13 +403,6 @@
 
 .agent-finding-subpoint + .agent-finding-subpoint {
   margin-top: 8px;
-}
-
-.agent-finding-mark {
-  flex: none;
-  padding: 0 6px;
-  font: var(--font-chrome-badge);
-  white-space: nowrap;
 }
 
 .agent-finding-mark-unverified {

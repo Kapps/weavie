@@ -353,7 +353,7 @@ public sealed partial class GitService : IGitService {
 		}
 
 		if (await ResolveCommitAsync(repositoryDirectory, sha, ct).ConfigureAwait(false) is null) {
-			await RunCheckedAsync(repositoryDirectory, ["fetch", "--no-write-fetch-head", remote, sha], ct).ConfigureAwait(false);
+			await FetchAsync(repositoryDirectory, [remote, sha], ct).ConfigureAwait(false);
 		}
 	}
 
@@ -365,8 +365,7 @@ public sealed partial class GitService : IGitService {
 			throw new GitException($"'{branch}' isn't a branch name.");
 		}
 
-		await RunCheckedAsync(repositoryDirectory,
-			["fetch", "--no-write-fetch-head", "--", remote, $"+refs/heads/{branch}:refs/remotes/{remote}/{branch}"], ct).ConfigureAwait(false);
+		await FetchAsync(repositoryDirectory, ["--no-tags", "--", remote, $"+refs/heads/{branch}:refs/remotes/{remote}/{branch}"], ct).ConfigureAwait(false);
 	}
 
 	/// <inheritdoc/>

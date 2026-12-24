@@ -1677,11 +1677,11 @@ test("compact session inbox creates, resumes, and switches existing surfaces", a
 
   const compactChrome = await agentSurface.evaluate((surface) => {
     const composer = surface.querySelector("[data-agent-composer]")?.getBoundingClientRect();
-    const header = surface.querySelector(".pane-head")?.getBoundingClientRect();
+    const header = surface.querySelector(".pane-head");
     return {
       composerHeight: composer?.height ?? Number.POSITIVE_INFINITY,
       hasFooterStatus: surface.querySelector(":scope > .agent-status-line") !== null,
-      headerHeight: header?.height ?? Number.POSITIVE_INFINITY,
+      headerHeight: header?.clientHeight ?? Number.POSITIVE_INFINITY,
       statusInHeader: surface.querySelector(".pane-head .agent-status-line") !== null,
     };
   });

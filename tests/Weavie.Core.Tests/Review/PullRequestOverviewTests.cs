@@ -62,7 +62,7 @@ public sealed class PullRequestOverviewTests {
 	private static StaticPullRequestProvider Provider() => new(
 		[new PullRequestSummary {
 			Number = 7, Title = "Front door", Author = "astra", HeadRef = "feature", HeadSha = "a", BaseRef = "main",
-			BaseSha = "base", Url = "https://github.com/Kapps/weavie/pull/7", IsDraft = false, State = PullRequestState.Open,
+			BaseSha = "base", Url = "https://github.com/Kapps/weavie/pull/7", IsDraft = false, IsFork = false, State = PullRequestState.Open,
 		}],
 		[],
 		Viewer);

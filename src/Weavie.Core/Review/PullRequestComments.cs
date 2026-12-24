@@ -9,9 +9,6 @@ namespace Weavie.Core.Review;
 /// validates and writes comments, drafts, and reviews against the exact head the user saw, and publishes each snapshot.
 /// </summary>
 public sealed class PullRequestComments : PullRequestOwner<PullRequestCommentsSnapshot> {
-	// Bounded because it runs holding the gate, and a write queued behind it must still beat the message deadline.
-	private static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(20);
-
 	private readonly GitService _git = new();
 	private readonly string _worktree;
 	private readonly IReviewCommentStore _store;
@@ -177,16 +174,12 @@ public sealed class PullRequestComments : PullRequestOwner<PullRequestCommentsSn
 		return _diff = new PullRequestDiff(target.Number, target.HeadSha, target.BaseSha, mergeBase, [.. changes.Select(c => c.Path)]);
 	}
 
-	private async Task FetchCommitsAsync(PullRequestTarget target, CancellationToken ct) {
-		using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct);
-		bounded.CancelAfter(FetchTimeout);
-		try {
-			await _git.FetchCommitAsync(_worktree, target.Remote, target.HeadSha, bounded.Token).ConfigureAwait(false);
-			await _git.FetchCommitAsync(_worktree, target.Remote, target.BaseSha, bounded.Token).ConfigureAwait(false);
-		} catch (OperationCanceledException ex) when (!ct.IsCancellationRequested) {
-			throw new TimeoutException($"fetching its commits from {target.Remote} took over {FetchTimeout.TotalSeconds:0} seconds.", ex);
-		}
-	}
+	// Bounded because it runs holding the gate, and a write queued behind it must still beat the message deadline.
+	private Task FetchCommitsAsync(PullRequestTarget target, CancellationToken ct) =>
+		GitService.WithinFetchTimeoutAsync(target.Remote, async bounded => {
+			await _git.FetchCommitAsync(_worktree, target.Remote, target.HeadSha, bounded).ConfigureAwait(false);
+			await _git.FetchCommitAsync(_worktree, target.Remote, target.BaseSha, bounded).ConfigureAwait(false);
+		}, ct);
 
 	private static string Stale(int number) => $"PR #{number} has new commits — comments reloaded; try again.";
 

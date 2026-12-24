@@ -172,6 +172,7 @@ public sealed partial class HostCoreMultiRepoTests {
 		BaseSha = string.Empty,
 		Url = "ignored",
 		IsDraft = false,
+		IsFork = false,
 		State = PullRequestState.Open,
 	};
 

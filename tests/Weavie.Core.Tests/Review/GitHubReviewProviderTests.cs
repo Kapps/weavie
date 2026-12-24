@@ -149,7 +149,19 @@ public sealed class GitHubReviewProviderTests {
 		Assert.Equal("ann", pr.Author);
 		Assert.Equal(string.Empty, pr.HeadRef);
 		Assert.Equal(string.Empty, pr.BaseRef);
+		Assert.False(pr.IsFork);
 		Assert.True(pr.IsDraft);
+	}
+
+	[Theory]
+	[InlineData("""{ "full_name": "Kapps/weavie" }""", false)]
+	[InlineData("""{ "full_name": "ann/weavie" }""", true)]
+	[InlineData("null", true)] // the fork was deleted
+	public void ParsePullRequest_TellsAForksBranchFromTheReposOwn(string headRepo, bool isFork) {
+		using var doc = System.Text.Json.JsonDocument.Parse(
+			$$"""{ "number": 12, "head": { "ref": "release", "repo": {{headRepo}} }, "base": { "ref": "main", "repo": { "full_name": "Kapps/weavie" } } }""");
+
+		Assert.Equal(isFork, GitHubReviewProvider.ParsePullRequest(doc.RootElement).IsFork);
 	}
 
 	[Theory]

@@ -2,6 +2,7 @@ import type { Locator } from "@playwright/test";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { runCommand } from "../harness/actions";
 import { heardWords } from "../harness/agent-pane";
+import { iconsOffText } from "../harness/alignment";
 import { expect, test } from "../harness/fixtures";
 
 test("a BTW at rest plays its latest reply from beside Reply, in its card, by command and in its tab", async ({
@@ -43,6 +44,7 @@ test("a BTW at rest plays its latest reply from beside Reply, in its card, by co
   );
   expect(Math.abs(icon.y - label.y)).toBeLessThanOrEqual(0.5);
   expect(Math.abs(icon.x - open.x)).toBeLessThanOrEqual(0.5);
+  expect(await iconsOffText(aside.locator(".agent-card-head"))).toEqual([]);
 
   const hearing = heardWords(page, ".agent-aside .agent-play-band", 3000);
   const band = row.locator(".agent-play-band");

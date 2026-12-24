@@ -194,6 +194,7 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
+  box-sizing: content-box;
   height: var(--pane-head-h);
   padding: 0 9px;
   background: var(--bar);
@@ -206,7 +207,7 @@
 .app:not(.compact) .agent-surface > .pane-head {
   --pane-head-pad: 0px;
   height: auto;
-  padding-block: var(--row-pad-y-compact) calc(var(--row-pad-y-compact) - 1px);
+  padding-block: var(--row-pad-y-compact);
 }
 
 .pane-label {

@@ -1934,7 +1934,7 @@ test.describe("ACP composer", () => {
           .toBeGreaterThan(horizontalPosition);
         // Compact controls are touch targets spanning the pane head, on the label's baseline.
         const head = page.locator(".agent-surface .pane-head");
-        expect((await head.boundingBox())?.height).toBe(44);
+        expect(await head.evaluate((element) => element.clientHeight)).toBe(44);
         expect((await first.boundingBox())?.height).toBeGreaterThanOrEqual(39);
         const textBottom = (selector: string): Promise<number> =>
           head

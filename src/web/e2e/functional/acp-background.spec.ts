@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createAcpSession, submitAcpDraft } from "../harness/acp-session";
 import { runCommand } from "../harness/actions";
+import { iconsOffText } from "../harness/alignment";
 import { expect, test } from "../harness/fixtures";
 import { sessionWorktrees } from "../harness/git-workspace";
 
@@ -93,6 +94,7 @@ test("a long task name is cut short, keeping Stop inside the roster", async ({ p
     .locator("[data-agent-background-work] [data-background-item]")
     .getByRole("button", { name: /^Stop / });
   await expect(stop).toBeVisible();
+  expect(await iconsOffText(stop.locator(".."))).toEqual([]);
   const inside = await stop.evaluate((button) => {
     const roster = button.closest("[data-agent-background-work]")!;
     return (

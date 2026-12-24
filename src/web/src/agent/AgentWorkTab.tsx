@@ -37,7 +37,9 @@ export function WorkEntry(
       <div class="agent-entry-head">
         <span class="agent-entry-label">{own.label}</span>
         <Show when={own.running}>
-          <span class="agent-working-spinner" aria-hidden="true" />
+          <span class="ui-icon">
+            <span class="agent-working-spinner" aria-hidden="true" />
+          </span>
         </Show>
         <small class="agent-entry-status">{own.status}</small>
       </div>

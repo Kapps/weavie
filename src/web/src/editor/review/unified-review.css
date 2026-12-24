@@ -4,8 +4,8 @@
   z-index: 12;
   display: grid;
   /* Each part names its row, so a part that is absent leaves an empty row and never shifts the diffs out of theirs. */
-  grid-template-areas: "header" "map" "chapter" "diffs" "controls";
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "header" "notices" "map" "chapter" "diffs" "controls";
+  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
   /* One pane-wide column, so no row's content can widen the others. */
   grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
@@ -74,6 +74,13 @@
   white-space: nowrap;
 }
 
+/* As tall as the tools beside it even when it holds none, so the diffs don't move as Overview comes and goes. */
+.unified-review-heading::before {
+  content: "\200b" / "";
+  margin-right: -8px;
+  padding-block: calc((var(--control-height) - var(--font-chrome-line)) / 2);
+}
+
 .unified-review-kicker,
 .unified-review-status {
   color: var(--dim);
@@ -118,12 +125,14 @@
   margin-right: 3px;
 }
 
-.unified-review-file-action.keep {
-  color: var(--diff-added);
+.unified-review-notices {
+  grid-area: notices;
 }
 
-.unified-review-file-action.revert {
-  color: var(--diff-removed);
+.unified-review-file-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
 }
 
 .unified-review-file-toggle:focus-visible,
@@ -171,15 +180,15 @@
   background: var(--bg);
 }
 
-/* A control row centred above the 1px border: 3 + (line + 8) + 4 + 1, which sectionHeaderHeight
-   (UnifiedReview.tsx) counts with the section's 2px border-block. */
+/* A control row centred above the 1px border: 4 + (line + 8) + 4 + 1, as the review's own header, which
+   sectionHeaderHeight (UnifiedReview.tsx) counts with the section's 2px border-block. */
 .unified-review-file-header {
   font: var(--font-chrome-body);
   position: relative;
   top: 0;
   z-index: 2;
-  height: calc(var(--font-chrome-line) + 16px);
-  padding: 3px 8px 4px;
+  height: calc(var(--control-height) + 9px);
+  padding: 4px 8px;
   padding-inline-end: calc(var(--review-scrollbar-size) + 8px);
   border-bottom: 1px solid var(--border);
   background: var(--bar);
@@ -350,7 +359,7 @@
 
 @media (max-width: 760px) {
   .unified-review-header {
-    align-items: flex-start;
+    align-items: stretch;
     flex-direction: column;
   }
 
@@ -544,17 +553,7 @@
   flex: none;
 }
 
-/* The state pill is a box one line tall, like `.ui-icon`: its baseline comes from the row's font, so it sits on the
-   text's line, and its own smaller text is centred inside rather than setting the baseline (which sat it low). */
-.unified-review-identity > .session-overview-pill {
-  display: inline-flex;
-  align-items: center;
-  height: var(--font-chrome-line);
-  padding-block: 0;
-}
-
-/* A zero-width character in the row's font gives a box beside the title the line's baseline. */
-.unified-review-identity > .session-overview-pill::before,
+/* A zero-width character in the row's font gives the switch beside the title the line's baseline. */
 .review-order-switch::before {
   content: "\200b";
   font: var(--font-chrome-body);

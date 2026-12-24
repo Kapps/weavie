@@ -38,7 +38,7 @@ test("the status bar PR review follows a regenerated directory and subsequent ed
   await writeFile(join(tree, "notes.txt"), "real edit\n");
   await surface.locator(".agent-status-pr", { hasText: "#101" }).click();
   const meta = section(page, "changes").locator(".session-overview-meta");
-  await expect(meta).toContainText("vs origin/main · working tree");
+  await expect(meta).toContainText("working tree vs origin/main");
   await expect(section(page, "changes")).toContainText("notes.txt");
   const totals = meta.locator(".unified-review-file-stats");
   const initial = (await totals.textContent())!;
@@ -137,17 +137,15 @@ test("a PR session's overview shows its discussion, checks, and commits, and pos
   await page.setViewportSize({ width: 1280, height: 800 });
   await expectColumns(page, true);
   await expect(section(page, "commits")).toContainText("pr changes");
-  await expect(section(page, "changes")).toContainText("PR #101 · working tree");
+  await expect(section(page, "changes")).toContainText("working tree vs origin/main");
   await expect(section(page, "changes").locator(".unified-review-tree")).toContainText("hello.ts");
-  // The review-submit control sits in the overview, not twice.
-  await expect(page.locator(".finish-review-button")).toHaveCount(1);
-  await expect(overview(page).locator(".finish-review-button")).toBeVisible();
+  // The review header holds the submit control wherever the reader is.
+  const header = page.locator(".unified-review-header");
+  await expect(header.locator(".finish-review-button")).toBeInViewport({ ratio: 1 });
 
   // A PR-level comment posts immediately and lands in the conversation. Keyboard-driven: the review scrolls the
   // focused control into view, which a pointer click below the fold can't reach.
-  await section(page, "conversation")
-    .getByRole("button", { name: /Comment on this pull request/ })
-    .focus();
+  await section(page, "conversation").getByRole("button", { name: "Comment…" }).focus();
   await page.keyboard.press("Enter");
   const input = section(page, "conversation").locator(".weavie-pr-composer-input");
   await expect(input).toBeFocused();
@@ -158,13 +156,12 @@ test("a PR session's overview shows its discussion, checks, and commits, and pos
   ).toContainText("Thanks, looking now.", { timeout: 10_000 });
   await expect(section(page, "conversation").locator(".weavie-pr-composer")).toHaveCount(0);
 
-  // Scrolled into the diffs, the header names the PR and hosts the submit control; Overview returns to the top.
+  // Scrolled into the diffs, the header names the PR; Overview returns to the top.
   const helloRow = section(page, "changes").locator(".unified-review-tree-row", {
     hasText: "hello.ts",
   });
   await helloRow.focus();
   await page.keyboard.press("Enter");
-  const header = page.locator(".unified-review-header");
   await expect(header.locator(".unified-review-identity")).toContainText(
     "Add a feature and tweak the greeting",
   );
@@ -180,10 +177,8 @@ test("a PR session's overview shows its discussion, checks, and commits, and pos
   await expect(header.locator(".unified-review-failing")).toBeInViewport({ ratio: 1 });
   // The heading gives way so the header's actions stay on screen at the default window width.
   await expect(header.locator(".finish-review-button")).toBeInViewport({ ratio: 1 });
-  await expect(page.locator(".finish-review-button")).toHaveCount(1);
   await header.getByRole("button", { name: "Overview" }).click();
   await expect(header.locator(".unified-review-identity")).toHaveCount(0);
-  await expect(overview(page).locator(".finish-review-button")).toBeVisible();
 });
 
 test("collapsed sections are remembered across sessions and reloads", async ({ page }) => {

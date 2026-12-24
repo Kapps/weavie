@@ -81,13 +81,9 @@ public sealed partial class HostCore {
 		}
 
 		bool opensNewSession;
+		string? leftBehind;
 		try {
-			var git = new GitService();
-			if (!await git.BranchExistsAsync(root, headRef, ct).ConfigureAwait(false)) {
-				await git.FetchCommitAsync(root, "origin", pullRequest.HeadSha, ct).ConfigureAwait(false);
-				await git.CreateBranchAsync(root, headRef, pullRequest.HeadSha, ct).ConfigureAwait(false);
-			}
-
+			leftBehind = await PreparePullRequestBranchAsync(root, pullRequest, ct).ConfigureAwait(false);
 			opensNewSession = await SlotOnBranchAsync(root, headRef, ct).ConfigureAwait(false) is null;
 		} catch (GitException ex) {
 			return CommandResult.Failure(
@@ -126,8 +122,10 @@ public sealed partial class HostCore {
 			pullRequest.BaseRef,
 			ct).ConfigureAwait(false);
 		Step("review armed");
+		// A session already on the branch may have last looked at an older head.
+		target.PullRequestStatus.RequestRefresh();
 		return reviewError is null
-			? created
+			? CommandResult.Success(leftBehind, created.DataJson)
 			: CommandResult.Failure(reviewError, created.DataJson);
 	}
 
@@ -140,26 +138,20 @@ public sealed partial class HostCore {
 		string worktree = session.WorkspaceRoot;
 		var git = new GitService();
 		var repo = await ResolveOriginRepoAsync(session, ct).ConfigureAwait(false);
+		string target = $"origin/{baseRef}";
 		string? failure = null;
 		try {
+			// The local copy of the base branch may not exist yet, so unlike a local diff this waits for its fetch.
+			var fetched = await FetchReviewBaseAsync(session, target, new RemoteBranch("origin", baseRef), ct).ConfigureAwait(false);
 			// The page activates this PR's session as this request's answer, landing on its overview.
 			await StartReviewAsync(session, async token => {
-				string reason = "its head shares no history with it";
-				string? mergeBase = null;
-				try {
-					// The review follows the base branch from here on, so it opens against that same ref.
-					await git.FetchBranchAsync(worktree, "origin", baseRef, token).ConfigureAwait(false);
-					mergeBase = await git.MergeBaseAsync(worktree, $"origin/{baseRef}", headRef, token).ConfigureAwait(false);
-				} catch (GitException ex) {
-					reason = ex.Message;
+				if (await git.MergeBaseAsync(worktree, target, headRef, token).ConfigureAwait(false) is { } mergeBase) {
+					return new ReviewContext(number, $"PR #{number}", mergeBase, repo, worktree, target, headRef);
 				}
 
-				if (mergeBase is null) {
-					failure = $"Opened PR #{number}, but couldn't compute its diff against its base: {reason}";
-					return null;
-				}
-
-				return new ReviewContext(number, $"PR #{number}", mergeBase, repo, worktree, $"origin/{baseRef}", headRef);
+				failure = $"Opened PR #{number}, but couldn't compute its diff against its base: "
+					+ (fetched.Error ?? "its head shares no history with it");
+				return null;
 			}, ct).ConfigureAwait(false);
 			return failure;
 		} catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException) {

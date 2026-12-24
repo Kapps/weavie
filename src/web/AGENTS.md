@@ -15,7 +15,8 @@ Rules for `src/web`, on top of the root [AGENTS.md](../../AGENTS.md).
   [docs/concepts/design-system.md](../../docs/concepts/design-system.md).
 - **Build chrome from the primitives.** Lists and menus use `.ui-row` (a row that names a thing and reports on
   it: `.ui-row-name` over `.ui-row-note`), buttons `.ui-button`, inputs `.ui-field`, textareas `.ui-draft`,
-  section headings `.ui-section-label` (the only uppercase style), key hints `.ui-kbd`, icons `.ui-icon`;
+  section headings `.ui-section-label` (the only uppercase style), pills, counts and tags `.ui-badge`, key hints
+  `.ui-kbd`, icons `.ui-icon`;
   editor-font-sized surfaces take the `-content` variant. Dialogs are `ModalShell` (its `title` and `actions`) with
   `PromptButton`s; a titled panel is a `.ui-card` with a `.ui-card-tag`, and any other modal surface sits on
   `.ui-scrim` with `--shadow-modal`. Related buttons join in a `.ui-button-group`, with at most one `-primary`

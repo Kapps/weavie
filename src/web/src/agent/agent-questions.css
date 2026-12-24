@@ -87,7 +87,6 @@
 }
 
 .agent-choice-key {
-  flex: none;
   background: var(--bg);
 }
 
@@ -213,11 +212,14 @@ label.agent-input-choice:hover {
   color: color-mix(in srgb, var(--fg) 75%, var(--dim));
 }
 
+.agent-disclosure-row:has(> .agent-answer-label) {
+  font: var(--font-prose);
+}
+
 .agent-answer-label {
   min-width: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  font: var(--font-prose);
 }
 
 .agent-answer-label > span {

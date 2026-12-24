@@ -42,13 +42,14 @@ function diff(file: ReviewFile, baseline = "before", current = "after"): ReviewF
 }
 
 const setFiles = (store: ReviewStore, client: ClientSession, files: ReviewFile[], label: string) =>
-  store.apply(client, { label, files, diffs: [] });
+  store.apply(client, { label, base: null, files, diffs: [] });
 
 /** One file's diff changing under the list as it stands, as a save or a keep pushes it. */
 const setDiff = (store: ReviewStore, client: ClientSession, pushed: ReviewFileDiff) => {
   const board = store.board(client);
   return store.apply(client, {
     label: board.label,
+    base: null,
     files: board.files.map((file) => file.summary()),
     diffs: [pushed],
   });
@@ -225,7 +226,7 @@ describe("review store", () => {
         baselineRevision: "kept",
         revision: "kept",
       };
-      store.apply(client, { label: "turn", files: [firstFile], diffs: [kept] });
+      store.apply(client, { label: "turn", base: null, files: [firstFile], diffs: [kept] });
 
       expect(store.board(client).files[0]?.collapsed()).toBe(true);
 
@@ -270,6 +271,7 @@ describe("review store", () => {
       const pushed = diff(firstFile);
       store.apply(client, {
         label: "PR #42",
+        base: null,
         files: [firstFile, secondFile],
         diffs: [pushed, diff(secondFile)],
       });
@@ -289,7 +291,12 @@ describe("review store", () => {
     createRoot((dispose) => {
       const store = createReviewStore(() => {});
       const client = session();
-      store.apply(client, { label: "turn", files: [firstFile], diffs: [diff(secondFile)] });
+      store.apply(client, {
+        label: "turn",
+        base: null,
+        files: [firstFile],
+        diffs: [diff(secondFile)],
+      });
 
       expect(store.diffFor(client, secondFile.path)).toBeNull();
       dispose();

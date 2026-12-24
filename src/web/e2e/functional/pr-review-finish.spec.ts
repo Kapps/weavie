@@ -98,7 +98,8 @@ test("discarding the pending review asks first and deletes every draft", async (
   await dialog.getByRole("button", { name: "Discard" }).click();
 
   await expect(card(page, "A draft to throw away.")).toHaveCount(0, { timeout: 10_000 });
-  await expect(page.locator(".finish-review-button")).toHaveText("Review");
+  await expect(page.locator(".finish-review-button")).toBeVisible();
+  await expect(page.locator(".finish-review-count")).toHaveCount(0);
 });
 
 // A pane narrower than the 420px panel shrinks it; the pane clips whatever would hang past its edge (issue #1264).
@@ -125,8 +126,8 @@ test("the finish panel fits inside a review pane narrower than itself", async ({
   };
   await expectPanelInsidePane();
 
-  // Scrolled into the diffs, the review header hosts the control.
+  // Scrolled into the diffs, the header names the PR beside the control.
   await jumpToReviewFile(page, "hello.ts");
-  await expect(page.locator(".unified-review-header .finish-review-button")).toBeVisible();
+  await expect(page.locator(".unified-review-identity")).toBeVisible();
   await expectPanelInsidePane();
 });

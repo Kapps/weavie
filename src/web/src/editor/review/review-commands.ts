@@ -5,6 +5,7 @@ import type { EditorController } from "../editor-controller";
 import type { InlineDiffActions } from "../inline-diff";
 import { activeTabFor } from "../session-store";
 import { commandPath } from "../tab-command-bindings";
+import { pullPullRequest } from "./review-updates";
 
 export type ReviewCommandBinding = readonly [id: string, capture: CommandCapture];
 
@@ -90,6 +91,10 @@ export function reviewCommandBindings(editor: EditorController): ReviewCommandBi
     [CommandIds.revertFile, forSession((session, path) => editor.review.revertFile(session, path))],
     [CommandIds.reviewClose, forSession((session) => editor.review.close(session))],
     [CommandIds.keepAll, forSession((session) => editor.review.keepAll(session))],
+    [
+      CommandIds.pullPullRequest,
+      forSession((session) => pullPullRequest(session, editor.flushSession)),
+    ],
     [
       CommandIds.reviewToggleFile,
       atUnifiedFile((session, path) => editor.review.toggleFileCollapsed(session, path)),

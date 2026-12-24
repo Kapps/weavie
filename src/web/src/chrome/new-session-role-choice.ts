@@ -1,6 +1,7 @@
 import type { RoleControls, RolePick, RoleProvider, RoleSuggestion, WorkflowRole } from "../bridge";
+import { errorMessage } from "../error-message";
 import type { AgentControlAxis } from "../messaging/protocol-types";
-import { errorMessage, type WorkflowTarget } from "./new-session-workflow-choice";
+import type { WorkflowTarget } from "./new-session-workflow-choice";
 
 /** The roles the shown workflow asks for, and the providers an agent filling one can be on: the session's first. */
 export interface RolePair {

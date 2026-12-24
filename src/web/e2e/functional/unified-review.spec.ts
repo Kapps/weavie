@@ -113,11 +113,11 @@ test.describe("Review Changes tab", () => {
     await page.locator(".editor-empty-review").click();
     const overview = page.locator(".unified-review");
     const notes = sectionFor(page, "notes.txt");
-    await expect(notes.locator(".unified-review-file-action.keep")).toBeVisible({
+    await expect(notes.locator(".unified-review-file-actions .keep")).toBeVisible({
       timeout: 15_000,
     });
 
-    await notes.locator(".unified-review-file-action.keep").click();
+    await notes.locator(".unified-review-file-actions .keep").click();
 
     await expect(notes.locator(".unified-review-status")).toHaveText("Reviewed", {
       timeout: 15_000,
@@ -127,7 +127,7 @@ test.describe("Review Changes tab", () => {
       "false",
     );
     await expect(notes.locator(".monaco-editor")).toHaveCount(0);
-    await expect(notes.locator(".unified-review-file-action.keep")).toHaveCount(0);
+    await expect(notes.locator(".unified-review-file-actions .keep")).toHaveCount(0);
 
     await scrollReview(page, "start");
     await reviewFileSegment(overview, "notes.txt").click();
@@ -214,9 +214,10 @@ test.describe("Review Changes tab — file switcher", () => {
       "title",
       /Go to file \(.+\)/,
     );
-    await expect(
-      overview.locator(".unified-review-file-header .ui-stepper button").first(),
-    ).toHaveAttribute("title", /Previous file \(.+\)/);
+    await expect(overview.locator(".weavie-inline-file").first()).toHaveAttribute(
+      "title",
+      /Previous file \(.+\)/,
+    );
     await overview.locator(".unified-review-diffs").focus();
     await page.keyboard.press(process.platform === "darwin" ? "Meta+Alt+P" : "Control+Alt+P");
     const picker = page.locator(".unified-review-switcher");
@@ -314,7 +315,7 @@ test.describe("Review Changes tab — file tree", () => {
     await expect(rows.nth(1)).toHaveAttribute("aria-selected", "true");
 
     const hello = sectionFor(page, join("src", "long.txt"));
-    await hello.locator(".unified-review-file-action.keep").click();
+    await hello.locator(".unified-review-file-actions .keep").click();
     await expect(rows.filter({ hasText: /^long\.txt/ }).getByRole("img")).toHaveAccessibleName(
       "Reviewed",
     );

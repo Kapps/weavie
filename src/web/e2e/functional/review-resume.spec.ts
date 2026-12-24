@@ -198,7 +198,7 @@ test.describe("durable pull-request review", () => {
     // The session overview sits above the diffs; jump to the file as a reviewer would.
     await jumpToReviewFile(page, "hello.ts");
     const hello = section(page, "hello.ts");
-    await hello.locator(".unified-review-file-action.keep").click();
+    await hello.locator(".unified-review-file-actions .keep").click();
     await expect(hello.locator(".unified-review-status")).toHaveText("Reviewed");
 
     await openPr(page);

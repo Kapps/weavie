@@ -1,50 +1,26 @@
-import { GitCompare } from "lucide-solid";
 import { type JSX, Show } from "solid-js";
 import type { ClientSession } from "../../../bridge";
 import { pullRequestStatus } from "../../../chrome/pull-request-store";
-import { keyHint } from "../../../commands/key-hint";
-import { runCommandWithFeedback } from "../../../commands/registry";
-import { CommandIds } from "../../../commands/types";
 import { openUrlExternal } from "../../../terminal/terminal-links";
-import { FinishReview } from "../../pr-comments/FinishReview";
 import { Avatar } from "../../pr-comments/PrCommentItem";
 import { RelativeTime } from "../../RelativeTime";
+import { reviewRemote } from "../review-updates";
 import type { PrDetail } from "./overview-data";
-
-function ReviewBranchLink(props: { shown: boolean }): JSX.Element {
-  return (
-    <Show when={props.shown}>
-      <button
-        type="button"
-        class="session-overview-link"
-        title={`Review everything this branch changes${keyHint(CommandIds.diffAgainstBranchBase)}`}
-        onClick={() => void runCommandWithFeedback(CommandIds.diffAgainstBranchBase)}
-      >
-        <span class="ui-icon">
-          <GitCompare />
-        </span>
-        Review branch
-      </button>
-    </Show>
-  );
-}
 
 /** The PR's state as a pill, e.g. "Open" or "Draft". */
 export function PrStatePill(props: { session: ClientSession; detail: PrDetail }): JSX.Element {
   const state = () => pullRequestStatus(props.session)?.pullRequest?.state ?? "open";
   const label = () => (props.detail.isDraft && state() === "open" ? "draft" : (state() as string));
-  return <span class={`session-overview-pill session-overview-pill-${label()}`}>{label()}</span>;
+  return (
+    <span class={`ui-badge session-overview-pill session-overview-pill-${label()}`}>{label()}</span>
+  );
 }
 
-/** The session's name: its PR (title, state, author, branches) or its branch, with the review-submit control. */
+/** The session's name: its PR (title, state, author, branches, the commit under review) or its branch. */
 export function OverviewTitle(props: {
   session: ClientSession;
   detail: PrDetail | null;
-  /** Whether the review-submit control is here; the review header hosts it once the overview scrolls away. */
-  submit: boolean;
-  /** Whether the review already compares the whole branch, so offering to is moot. */
-  branchReview: boolean;
-  /** Receives the title line, whose height never depends on where the submit control sits. */
+  /** Receives the title line. */
   ref: (element: HTMLElement) => void;
 }): JSX.Element {
   const branch = (): string => {
@@ -61,8 +37,9 @@ export function OverviewTitle(props: {
               {branch()}
             </h1>
             <div class="session-overview-byline">
-              <span class="session-overview-pill session-overview-pill-none">No pull request</span>
-              <ReviewBranchLink shown={!props.branchReview} />
+              <span class="ui-badge session-overview-pill session-overview-pill-none">
+                No pull request
+              </span>
             </div>
           </div>
         }
@@ -82,7 +59,9 @@ export function OverviewTitle(props: {
             </h1>
             <div class="session-overview-byline">
               <PrStatePill session={props.session} detail={detail()} />
-              <Avatar user={detail().author} />
+              <span class="ui-icon">
+                <Avatar user={detail().author} />
+              </span>
               <span class="session-overview-author">{detail().author.login}</span>
               <span>
                 wants to merge <code class="session-overview-ref">{detail().headRef}</code> into{" "}
@@ -93,9 +72,15 @@ export function OverviewTitle(props: {
                   · opened <RelativeTime seconds={Date.parse(detail().createdAt) / 1000} />
                 </span>
               </Show>
-              <ReviewBranchLink shown={!props.branchReview} />
-              <Show when={props.submit}>
-                <FinishReview session={props.session} iconOnly={false} />
+              <Show when={reviewRemote(props.session)?.sync?.revision}>
+                {(revision) => (
+                  <span>
+                    ·{" "}
+                    <code class="session-overview-sha" title={`Reviewing ${revision()}`}>
+                      {revision().slice(0, 7)}
+                    </code>
+                  </span>
+                )}
               </Show>
             </div>
           </div>

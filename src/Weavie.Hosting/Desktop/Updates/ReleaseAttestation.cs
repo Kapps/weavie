@@ -29,11 +29,18 @@ internal static class ReleaseAttestation {
 		return (statement.Predicate, sha256);
 	}
 
-	/// <summary>Throws unless the release workflow on main signed <paramref name="bundle"/>, by Sigstore's public trust root.</summary>
-	internal static async Task VerifySignatureAsync(SigstoreBundle bundle, string sha256, CancellationToken ct) {
-		using var trust = new TufTrustRootProvider(TufTrustRootProvider.ProductionUrl, new TufTrustRootProviderOptions {
+	/// <summary>
+	/// Throws unless the release workflow on main signed <paramref name="bundle"/>, by Sigstore's public trust root,
+	/// fetched through <paramref name="http"/>.
+	/// </summary>
+	internal static async Task VerifySignatureAsync(HttpClient http, SigstoreBundle bundle, string sha256, CancellationToken ct) {
+		var repository = TufTrustRootProvider.ProductionUrl;
+		using var tuf = new TufTrustRootProvider(repository, new TufTrustRootProviderOptions {
 			Cache = new Tuf.FileSystemTufCache(WeaviePaths.Internal("sigstore")),
+			Repository = new Tuf.HttpTufRepository(http, repository, new Uri(repository, "targets/")),
 		});
+		// Fetched here because the verifier reports a root it couldn't fetch as an invalid signature.
+		var trust = new InMemoryTrustRootProvider(await tuf.GetTrustRootAsync(ct).ConfigureAwait(false));
 		await VerifySignatureAsync(bundle, sha256, trust, Workflow, ct).ConfigureAwait(false);
 	}
 

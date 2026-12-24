@@ -57,7 +57,9 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 	/// none resolves), the menu, and the app-level global hotkeys, then activates the app.
 	/// </summary>
 	public override void DidFinishLaunching(NSNotification notification) {
-		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), settings => DesktopUpdater.ForThisApp(settings, allowSuccessor: static () => { }));
+		// .NET's own handler stops at TLS 1.2 on macOS.
+		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), settings => DesktopUpdater.ForThisApp(
+			settings, new NSUrlSessionHandler { DisableCaching = true }, allowSuccessor: static () => { }));
 		// Surfaces in File ▸ Open Recent + the omnibar shell config, and drives reopen-last + the welcome screen.
 		_recents = new RecentWorkspaces(new LocalFileSystem(), path: null);
 

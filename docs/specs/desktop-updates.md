@@ -64,7 +64,9 @@ flowchart LR
 - On Linux and macOS only the user who owns the app's files can update it, in a folder no other user can open. Other
   users of the same copy get the download page, and don't hold back an install. On Windows the folder is as private as
   the one Weavie is in.
-- The check rests on the `Sigstore` package for .NET, a young library with one maintainer.
+- The check rests on the `Sigstore` package for .NET, a young library with one maintainer. It fetches Sigstore's public
+  keys from `tuf-repo-cdn.sigstore.dev`, which accepts only TLS 1.3. .NET's own HTTP handler has no TLS 1.3 on macOS, so
+  the Mac app passes the updater Apple's. Windows 10 has none at all, so the check fails there.
 - A change to `release.yml` on `main` can sign anything. Whoever can merge there is trusted.
 
 ## Installing

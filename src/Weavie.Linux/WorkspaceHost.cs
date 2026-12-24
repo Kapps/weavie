@@ -56,7 +56,7 @@ internal sealed partial class WorkspaceHost : IWebSurface, ILinuxWindow {
 		ShowWindow();
 
 		// App-global Core stores + the recents that drive reopen-last and the welcome screen's list.
-		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), settings => DesktopUpdater.ForThisApp(settings, allowSuccessor: static () => { }));
+		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), settings => DesktopUpdater.ForThisApp(settings, new SocketsHttpHandler(), allowSuccessor: static () => { }));
 		_recents = new RecentWorkspaces(new LocalFileSystem(), path: null);
 		_notifications = new LinuxNotificationService(Log);
 

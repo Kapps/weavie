@@ -67,7 +67,8 @@ flowchart LR
 - The check rests on the `Sigstore` package for .NET, a young library with one maintainer.
 - Sigstore's public keys come from the storage bucket behind `tuf-repo-cdn.sigstore.dev`. That address accepts only
   TLS 1.3, which .NET doesn't have on macOS or Windows 10. The keys carry their own signatures, checked against a root
-  built into the package, so where they come from can't change them.
+  built into the package, so where they come from can't change them. Sigstore documents only that address, so if it
+  closed the bucket, every check would fail until a newer build was installed by hand.
 - A change to `release.yml` on `main` can sign anything. Whoever can merge there is trusted.
 
 ## Installing

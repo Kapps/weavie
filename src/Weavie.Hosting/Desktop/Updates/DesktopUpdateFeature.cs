@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using Weavie.Core.Configuration;
 using Weavie.Hosting.Messaging;
@@ -34,13 +35,25 @@ internal sealed class DesktopUpdateFeature : IDisposable {
 				updater.SetServer(server);
 				return Task.CompletedTask;
 			}),
-			_feature.Handle("releasePage", MessageActivity.ActionFailed("Opening the release page"), WireJson.Default.EmptyPayload, (_, _) => {
-				string page = updater.State.Channel == UpdateSettings.Latest ? "tag/main-latest" : "latest";
-				Process.Start(new ProcessStartInfo($"https://github.com/Kapps/weavie/releases/{page}") { UseShellExecute = true })?.Dispose();
-				return Task.CompletedTask;
+			_feature.Handle("releasePage", MessageActivity.ActionFailed("Opening the release page"), WireJson.Default.EmptyPayload, WireJson.Default.Boolean, (_, _) => {
+				string url = ReleasePage(updater.State);
+				try {
+					Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+				} catch (Win32Exception ex) {
+					throw new InvalidOperationException($"Couldn't open {url} in a browser.", ex);
+				}
+				return Task.FromResult(true);
 			}),
 		];
 		updater.Changed += Publish;
+	}
+
+	/// <summary>The notes and downloads of the build on offer, or of the channel's newest when there is none.</summary>
+	internal static string ReleasePage(DesktopUpdateState state) {
+		string page = state.Channel == UpdateSettings.Latest ? "tag/main-latest"
+			: (state.Ready ?? state.Available ?? state.Held) is { } build ? $"tag/v{build.Version}"
+			: "latest";
+		return $"https://github.com/Kapps/weavie/releases/{page}";
 	}
 
 	// Changes come from several threads, and the page keeps the last state it receives.

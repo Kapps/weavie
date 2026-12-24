@@ -2,7 +2,7 @@ import { CircleArrowUp } from "lucide-solid";
 import { createEffect, createSignal, type JSX, Match, onCleanup, Show, Switch } from "solid-js";
 import { Portal } from "solid-js/web";
 import { homeFeature } from "../bridge";
-import { liveKeyLabel } from "../commands/keys-live";
+import { liveKeyHint, liveKeyLabel } from "../commands/keys-live";
 import { runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
 import { notify } from "../notify/notify";
@@ -106,16 +106,9 @@ function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
       onClick={() => void runCommandWithFeedback(id, args)}
     />
   );
-  const openReleasePage = (): void => homeFeature("desktopUpdate").publish("releasePage", {});
-  const downloadPage = (primary: boolean): JSX.Element => (
-    <PromptButton
-      label="Download Page"
-      shortcut=""
-      title="Open Download Page"
-      primary={primary}
-      onClick={openReleasePage}
-    />
-  );
+  const mustDownload = () => state().available !== null && state().blocked !== null;
+  const downloadPage = (primary: boolean): JSX.Element =>
+    command(CommandIds.openDesktopReleasePage, "Download Page", primary);
   const installOnQuit = (label: string, on: boolean): JSX.Element =>
     command(CommandIds.installDesktopUpdateOnQuit, label, false, { on });
   return (
@@ -134,9 +127,17 @@ function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
             )}
           </Show>
         </output>
-        <button type="button" class="ui-link-button" onClick={openReleasePage}>
-          See what’s new
-        </button>
+        {/* Download Page opens the same page. */}
+        <Show when={state().ready !== null || !(failed() || mustDownload())}>
+          <button
+            type="button"
+            class="ui-link-button"
+            title={`See what’s new${liveKeyHint(CommandIds.openDesktopReleasePage)}`}
+            onClick={() => void runCommandWithFeedback(CommandIds.openDesktopReleasePage)}
+          >
+            See what’s new
+          </button>
+        </Show>
       </div>
       <Show when={waitsFor()}>
         <div>{waitsFor()} has to update first</div>
@@ -169,7 +170,7 @@ function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
                 }
               />
             </span>
-            Update automatically when you restart Weavie
+            Always update when you restart Weavie
           </label>
         </Show>
         <footer class="confirm-actions">
@@ -183,9 +184,7 @@ function UpdateCard(props: { state: DesktopUpdate }): JSX.Element {
               </Switch>
               {command(CommandIds.restartDesktopUpdate, "Restart to Update", true)}
             </Match>
-            <Match when={state().available !== null && state().blocked !== null}>
-              {downloadPage(true)}
-            </Match>
+            <Match when={mustDownload()}>{downloadPage(true)}</Match>
             <Match when={failed()}>
               {downloadPage(false)}
               {command(

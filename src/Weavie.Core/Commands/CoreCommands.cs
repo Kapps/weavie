@@ -145,6 +145,9 @@ public static partial class CoreCommands {
 	/// <summary>Chooses whether the desktop app on the user's device installs its update at the next quit.</summary>
 	public const string InstallDesktopUpdateOnQuit = "weavie.desktop.installUpdateOnQuit";
 
+	/// <summary>Opens the release page of the desktop app on the user's device in their browser.</summary>
+	public const string OpenDesktopReleasePage = "weavie.desktop.openReleasePage";
+
 	/// <summary>Copies the focused terminal's selection to the OS clipboard; bound to <c>Ctrl+Shift+C</c> / <c>⌘C</c>.</summary>
 	public const string TerminalCopy = "weavie.terminal.copy";
 
@@ -1181,6 +1184,9 @@ public static partial class CoreCommands {
 		RegisterDesktopUpdate(InstallDesktopUpdateOnQuit, "Install Desktop Update on Next Restart",
 			"Install the Weavie desktop app's downloaded update once, the next time the user quits or restarts it; omit 'on' to toggle.",
 			"{\"on\":{\"type\":\"boolean\",\"description\":\"Whether the next restart installs it\"}}", ["update on quit", "update on restart", "update later"]);
+		RegisterDesktopUpdate(OpenDesktopReleasePage, "See What's New in Weavie Desktop",
+			"Open the release page of the Weavie desktop app in the user's browser: the changes in, and downloads of, the "
+			+ "update on offer, or the newest release when there is none.", null, ["release notes", "changelog", "download page"]);
 
 		void RegisterDesktopUpdate(string id, string title, string description, string? args, string[] aliases) =>
 			registry.Register(new CommandDefinition {

@@ -54,7 +54,9 @@ public sealed class DesktopUpdateTests {
 
 		harness.Updater.SetServer(new ServerBuild("remote:1", "devbox", 106));
 		Assert.NotEqual(108, harness.Updater.State.Ready?.Build);
-		Assert.Equal((106, 108), Builds(await harness.SettleAsync()));
+		var held = await harness.SettleAsync();
+		Assert.Equal((106, 108), Builds(held));
+		Assert.EndsWith($"/releases/tag/v{held.Ready!.Version}", DesktopUpdateFeature.ReleasePage(held));
 		Assert.Equal(["devbox"], harness.Updater.State.Servers);
 
 		harness.Updater.SetServer(new ServerBuild("remote:1", "devbox", null));

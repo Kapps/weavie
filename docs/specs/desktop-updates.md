@@ -21,9 +21,11 @@ One icon beside the window buttons, also in the Welcome window, stands for the u
 act on, red when one couldn't be fetched. Its tooltip gives the version and the state. Its card and the
 `weavie.desktop.*` commands offer the check, the download, **Restart to Update** and **Install on Next Restart**. That
 last choice covers one install, follows a newer build that is ready by then, and ends when any of these settings
-changes. The card's **Update automatically when you restart Weavie** switches between `ask` and `always`.
-Both install as Weavie quits, so the next start is the new build. **See what's new** opens the channel's release page,
-whose notes list the merged pull requests: since the previous stable release for Stable, since the last one for Latest.
+changes. The card's **Always update when you restart Weavie** switches between `ask` and `always`. The files are
+swapped as Weavie quits, so closing it and opening it again is a restart.
+
+**See what's new** opens the release page of the build on offer. Its notes list the pull requests merged since the
+previous stable release, for Stable and Latest alike.
 
 A build is never older than the running one. Stable takes the highest promoted `vX.Y.Z` release; Latest takes
 `main-latest`.

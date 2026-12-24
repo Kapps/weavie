@@ -165,6 +165,10 @@ export function startDesktopUpdates(): Array<() => void> {
       const on = (args as { on?: boolean } | undefined)?.on ?? !required().onQuit;
       await feature().request("installOnQuit", { on });
     }),
+    registerCommand(CommandIds.openDesktopReleasePage, async () => {
+      required();
+      await feature().request("releasePage", {});
+    }),
   ];
 }
 

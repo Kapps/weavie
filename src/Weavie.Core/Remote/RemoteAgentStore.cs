@@ -35,7 +35,7 @@ public sealed partial class RemoteAgentStore : JsonDocumentStore {
 
 	/// <summary>The registered agents, in registration order. Snapshot copy; safe to enumerate.</summary>
 	public IReadOnlyList<RemoteAgent> Agents {
-		get { lock (Gate) { return [.. _items]; } }
+		get { using (Shared()) { return [.. _items]; } }
 	}
 
 	/// <summary>Registers <paramref name="agent"/>, replacing any existing agent of the same name. No-op for a blank name.</summary>
@@ -44,7 +44,7 @@ public sealed partial class RemoteAgentStore : JsonDocumentStore {
 			return;
 		}
 
-		lock (Gate) {
+		using (SharedChange()) {
 			_items.RemoveAll(a => NameEquals(a.Name, agent.Name));
 			_items.Add(agent);
 			PersistRestricted();
@@ -56,7 +56,7 @@ public sealed partial class RemoteAgentStore : JsonDocumentStore {
 	/// <summary>Drops the agent named <paramref name="name"/> (case-insensitive). No-op if absent.</summary>
 	public void Remove(string name) {
 		bool removed;
-		lock (Gate) {
+		using (SharedChange()) {
 			removed = _items.RemoveAll(a => NameEquals(a.Name, name)) > 0;
 			if (removed) {
 				PersistRestricted();

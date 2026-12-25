@@ -66,6 +66,12 @@ public interface IFileSystem {
 	void WriteAllTextAtomic(string path, string contents);
 
 	/// <summary>
+	/// Keeps other Weavie processes from writing <paramref name="path"/> until the result is disposed. Throws
+	/// <see cref="IOException"/> when one has held it far longer than any save takes.
+	/// </summary>
+	IDisposable HoldForWrite(string path);
+
+	/// <summary>
 	/// Deletes the file at <paramref name="path"/>. A missing file is a no-op; a real delete error (ACLs, in
 	/// use) propagates so the caller can surface it.
 	/// </summary>

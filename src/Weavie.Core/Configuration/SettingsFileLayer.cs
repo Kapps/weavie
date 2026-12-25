@@ -66,7 +66,8 @@ internal sealed class SettingsFileLayer : IDisposable {
 	/// <summary>Sets <paramref name="definition"/>'s key = <paramref name="coerced"/> atomically, preserving existing
 	/// comments or appending a new key self-documented with the definition's description.</summary>
 	public void SetValue(SettingDefinition definition, object? coerced) {
-		var document = TomlDocuments.Parse(_file.Value.Syntax.ToString(), FilePath);
+		using var hold = FileSystem.HoldForWrite(FilePath);
+		var document = Load(FilePath).Syntax;
 		var existing = FindEntries(document, definition.Key);
 		if (existing.Count > 0) {
 			// Update every form the key appears in — root dotted and nested under a hand-written [table] header —
@@ -114,7 +115,8 @@ internal sealed class SettingsFileLayer : IDisposable {
 	// Removes every user entry for `key` — the root-level dotted form and entries nested under a
 	// hand-edited [table] header. An emptied table header is left in place: pruning it risks dropping comments.
 	public bool RemoveKey(string key) {
-		var document = TomlDocuments.Parse(_file.Value.Syntax.ToString(), FilePath);
+		using var hold = FileSystem.HoldForWrite(FilePath);
+		var document = Load(FilePath).Syntax;
 		var matches = FindEntries(document, key);
 		foreach (var (owner, node) in matches) {
 			owner.RemoveChild(node);
@@ -166,7 +168,13 @@ internal sealed class SettingsFileLayer : IDisposable {
 	public void Dispose() => _file.Dispose();
 
 	private static SettingsDocument Load(string path) {
-		string text = File.Exists(path) ? File.ReadAllText(path) : string.Empty;
+		string text;
+		try {
+			text = File.ReadAllText(path);
+		} catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
+			text = string.Empty;
+		}
+
 		var parsed = TomlDocuments.Parse(text, path);
 		if (parsed.HasErrors) {
 			throw new InvalidDataException(string.Join(Environment.NewLine, parsed.Diagnostics));

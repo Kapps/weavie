@@ -23,9 +23,21 @@ public sealed partial class GitService {
 		}
 	}
 
-	// A person reads why a fetch failed, so it says what git said and not how git was run.
-	private static async Task FetchAsync(string directory, string[] args, CancellationToken ct) {
-		var result = await RunAsync(directory, ["fetch", "--no-write-fetch-head", .. args], ct).ConfigureAwait(false);
+	private static Task FetchAsync(string directory, string[] args, CancellationToken ct) =>
+		RunForPersonAsync(directory, ["fetch", "--no-write-fetch-head", .. args], ct);
+
+	/// <summary>Clones <paramref name="origin"/> into a new folder of <paramref name="parent"/> named after the repo, and returns it.</summary>
+	public static async Task<string> CloneAsync(string origin, string parent, CancellationToken ct) {
+		ArgumentException.ThrowIfNullOrEmpty(origin);
+		ArgumentException.ThrowIfNullOrEmpty(parent);
+		string name = RepoOrigin.FolderName(origin);
+		await RunForPersonAsync(parent, ["clone", "--quiet", "--", origin, name], ct).ConfigureAwait(false);
+		return Path.Combine(parent, name);
+	}
+
+	// A person reads why it failed, so it says what git said and not how git was run.
+	private static async Task RunForPersonAsync(string directory, IReadOnlyList<string> args, CancellationToken ct) {
+		var result = await RunAsync(directory, args, ct).ConfigureAwait(false);
 		if (result.ExitCode != 0) {
 			string reason = result.StdErr.Trim();
 			throw new GitException(reason.StartsWith("fatal: ", StringComparison.Ordinal) ? reason["fatal: ".Length..] : reason);

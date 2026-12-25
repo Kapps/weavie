@@ -26,7 +26,7 @@ public sealed partial class ThemeOverridesStore : JsonDocumentStore {
 	/// <summary>The override ops for <paramref name="themeId"/>, in order (empty if none). Snapshot copy.</summary>
 	public IReadOnlyList<ThemeOverrideOp> Get(string themeId) {
 		ArgumentException.ThrowIfNullOrEmpty(themeId);
-		lock (Gate) {
+		using (Shared()) {
 			return _overrides.TryGetValue(themeId, out var ops) ? [.. ops] : [];
 		}
 	}
@@ -35,7 +35,7 @@ public sealed partial class ThemeOverridesStore : JsonDocumentStore {
 	public void Append(string themeId, ThemeOverrideOp op) {
 		ArgumentException.ThrowIfNullOrEmpty(themeId);
 		ArgumentNullException.ThrowIfNull(op);
-		lock (Gate) {
+		using (SharedChange()) {
 			if (!_overrides.TryGetValue(themeId, out var ops)) {
 				ops = [];
 				_overrides[themeId] = ops;
@@ -52,7 +52,7 @@ public sealed partial class ThemeOverridesStore : JsonDocumentStore {
 	public bool RemoveSets(string themeId, string key) {
 		ArgumentException.ThrowIfNullOrEmpty(themeId);
 		ArgumentException.ThrowIfNullOrEmpty(key);
-		lock (Gate) {
+		using (SharedChange()) {
 			if (!_overrides.TryGetValue(themeId, out var ops) || ops.RemoveAll(op => op is ThemeOverrideSet set && set.Key == key) == 0) {
 				return false;
 			}
@@ -72,7 +72,7 @@ public sealed partial class ThemeOverridesStore : JsonDocumentStore {
 	public bool UndoLast(string themeId) {
 		ArgumentException.ThrowIfNullOrEmpty(themeId);
 		bool removed;
-		lock (Gate) {
+		using (SharedChange()) {
 			if (_overrides.TryGetValue(themeId, out var ops) && ops.Count > 0) {
 				ops.RemoveAt(ops.Count - 1);
 				if (ops.Count == 0) {
@@ -97,7 +97,7 @@ public sealed partial class ThemeOverridesStore : JsonDocumentStore {
 	public bool Clear(string themeId) {
 		ArgumentException.ThrowIfNullOrEmpty(themeId);
 		bool removed;
-		lock (Gate) {
+		using (SharedChange()) {
 			removed = _overrides.Remove(themeId);
 			if (removed) {
 				PersistLocked();

@@ -37,13 +37,13 @@ public sealed partial class SearchStateStore : JsonDocumentStore {
 
 	/// <summary>The persisted match options + globs + recent terms. Snapshot copy; safe to enumerate.</summary>
 	public SearchState Current {
-		get { lock (Gate) { return _doc.ToState(); } }
+		get { using (Shared()) { return _doc.ToState(); } }
 	}
 
 	/// <summary>Replaces the match options and include/exclude globs (never the recent terms). No-op when unchanged.</summary>
 	public void SetOptions(GrepOptions options) {
 		ArgumentNullException.ThrowIfNull(options);
-		lock (Gate) {
+		using (SharedChange()) {
 			if (_doc.ToState().Options == options) {
 				return;
 			}
@@ -58,7 +58,7 @@ public sealed partial class SearchStateStore : JsonDocumentStore {
 	/// <summary>Records <paramref name="term"/> as the most recent search (MRU, deduped, bounded). No-op when it doesn't change the list.</summary>
 	public void AddRecentTerm(string term) {
 		ArgumentNullException.ThrowIfNull(term);
-		lock (Gate) {
+		using (SharedChange()) {
 			var next = SearchHistory.Add(_doc.RecentTerms, term);
 			if (next.SequenceEqual(_doc.RecentTerms, StringComparer.Ordinal)) {
 				return;

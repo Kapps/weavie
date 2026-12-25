@@ -673,6 +673,7 @@ internal sealed class AcpAgentSessionFixture : IAsyncDisposable {
 		public void AppendAllText(string path, string contents) => inner.AppendAllText(path, contents);
 		public void WriteAllTextAtomic(string path, string contents) =>
 			throw new IOException("Synthetic ACP session persistence failure.");
+		public IDisposable HoldForWrite(string path) => inner.HoldForWrite(path);
 		public void DeleteFile(string path) => inner.DeleteFile(path);
 	}
 }

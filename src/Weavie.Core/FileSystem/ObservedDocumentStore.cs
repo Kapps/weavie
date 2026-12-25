@@ -11,7 +11,7 @@ public abstract class ObservedDocumentStore : JsonDocumentStore {
 
 	/// <summary>Persists and announces a new <paramref name="value"/>; no write and no event when it is unchanged.</summary>
 	protected void Update<T>(ref T field, T value) {
-		lock (Gate) {
+		using (SharedChange()) {
 			if (EqualityComparer<T>.Default.Equals(field, value)) {
 				return;
 			}

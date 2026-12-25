@@ -40,7 +40,7 @@ public sealed partial class RailStateStore : ObservedDocumentStore {
 
 	/// <summary>Whether unloaded ("parked") sessions are folded away in the rail and session panel.</summary>
 	public bool ParkedCollapsed {
-		get { lock (Gate) { return _parkedCollapsed; } }
+		get { using (Shared()) { return _parkedCollapsed; } }
 	}
 
 	/// <summary>Folds or unfolds parked sessions. No-op (no write, no event) when unchanged.</summary>
@@ -48,7 +48,7 @@ public sealed partial class RailStateStore : ObservedDocumentStore {
 
 	/// <summary>Whether the session panel is docked open beside the rail.</summary>
 	public bool PanelPinned {
-		get { lock (Gate) { return _panelPinned; } }
+		get { using (Shared()) { return _panelPinned; } }
 	}
 
 	/// <summary>Docks or undocks the session panel. No-op (no write, no event) when unchanged.</summary>
@@ -56,7 +56,7 @@ public sealed partial class RailStateStore : ObservedDocumentStore {
 
 	/// <summary>The pinned session panel's width in CSS pixels.</summary>
 	public int PanelWidth {
-		get { lock (Gate) { return _panelWidth; } }
+		get { using (Shared()) { return _panelWidth; } }
 	}
 
 	/// <summary>Records the pinned panel's resized width. No-op (no write, no event) when unchanged.</summary>
@@ -64,7 +64,7 @@ public sealed partial class RailStateStore : ObservedDocumentStore {
 
 	/// <summary>The fullscreen pane's centered column width in CSS pixels, or <see cref="FillFullscreenWidth"/>.</summary>
 	public int FullscreenWidth {
-		get { lock (Gate) { return _fullscreenWidth; } }
+		get { using (Shared()) { return _fullscreenWidth; } }
 	}
 
 	/// <summary>Records the fullscreen column's dragged width. No-op (no write, no event) when unchanged.</summary>
@@ -72,7 +72,7 @@ public sealed partial class RailStateStore : ObservedDocumentStore {
 
 	/// <summary>Quick Peek's dragged width in CSS pixels, or <see cref="DefaultPeekWidth"/>.</summary>
 	public int PeekWidth {
-		get { lock (Gate) { return _peekWidth; } }
+		get { using (Shared()) { return _peekWidth; } }
 	}
 
 	/// <summary>Records Quick Peek's dragged width. No-op (no write, no event) when unchanged.</summary>

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Weavie.Core.Commands;
 using Weavie.Core.Shell;
+using Weavie.Core.Workspaces;
 using Xunit;
 
 namespace Weavie.Hosting.Tests;
@@ -213,7 +214,7 @@ public sealed class HostCoreTerminalActionsTests {
 		public void CloseWindow() => Record("close-window");
 		public void Quit() => Record("quit");
 		public void ShowOpenFolderPicker() => Record("open-folder");
-		public void OpenWorkspace(string path) => Record("open-workspace");
+		public void OpenWorkspace(Workspace workspace) => Record("open-workspace");
 
 		private void Record(string call) {
 			Threads.Enqueue(Environment.CurrentManagedThreadId);

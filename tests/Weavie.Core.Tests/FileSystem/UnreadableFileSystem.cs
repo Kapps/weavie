@@ -14,5 +14,6 @@ internal sealed class UnreadableFileSystem(Exception error) : IFileSystem {
 	public void WriteAllBytes(string path, byte[] contents) => throw new NotSupportedException();
 	public void AppendAllText(string path, string contents) => throw new NotSupportedException();
 	public void WriteAllTextAtomic(string path, string contents) => throw new NotSupportedException();
+	public IDisposable HoldForWrite(string path) => throw new NotSupportedException();
 	public void DeleteFile(string path) => throw new NotSupportedException();
 }

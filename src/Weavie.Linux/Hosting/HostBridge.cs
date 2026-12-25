@@ -9,19 +9,10 @@ namespace Weavie.Linux.Hosting;
 /// <see cref="MessageReceived"/>; outbound via <see cref="Broadcast"/>. Raw-JSON bodies, matching the macOS host.
 /// </summary>
 internal sealed class HostBridge : IWebTransportHub {
-	// Kept alive: native holds a bare function pointer to this.
-	private readonly ScriptMessageCallback _onScriptMessage;
-	private readonly PolicyDecisionCallback _onPolicy;
 	private IntPtr _webView;
 
 	/// <summary>The shared document and message authentication boundary.</summary>
 	public NativeBridgeSecurity Security { get; } = new();
-
-	/// <summary>Call <see cref="RegisterOn"/> with the view's user-content manager to wire inbound messages.</summary>
-	internal HostBridge() {
-		_onScriptMessage = OnScriptMessage;
-		_onPolicy = OnPolicy;
-	}
 
 	/// <summary>Raised with the raw JSON body of each inbound message (on the GTK main thread).</summary>
 	public event Action<WebPeer, string>? MessageReceived;
@@ -32,27 +23,20 @@ internal sealed class HostBridge : IWebTransportHub {
 		remove { }
 	}
 
-	/// <summary>
-	/// Registers the <c>weavie</c> script-message handler on <paramref name="userContentManager"/> and connects
-	/// the delivery signal. Must be called before the page loads.
-	/// </summary>
-	internal void RegisterOn(IntPtr userContentManager) {
-		WebKit.webkit_user_content_manager_register_script_message_handler(userContentManager, "weavie", IntPtr.Zero);
-		_ = GLib.g_signal_connect_data(
-			userContentManager,
-			"script-message-received::weavie",
-			Marshal.GetFunctionPointerForDelegate(_onScriptMessage),
-			IntPtr.Zero,
-			IntPtr.Zero,
-			0);
-	}
-
-	/// <summary>Binds the bridge to the web view it pushes outbound messages into.</summary>
+	/// <summary>Carries messages to and from the page of <paramref name="webView"/>. Call before the page loads.</summary>
 	internal void Attach(IntPtr webView) {
 		_webView = webView;
-		GLib.g_signal_connect_data(webView, "decide-policy", Marshal.GetFunctionPointerForDelegate(_onPolicy),
-			IntPtr.Zero, IntPtr.Zero, 0);
+		IntPtr contentManager = WebKit.webkit_web_view_get_user_content_manager(webView);
+		WebKit.webkit_user_content_manager_register_script_message_handler(contentManager, "weavie", IntPtr.Zero);
+		ScriptMessageCallback onScriptMessage = OnScriptMessage;
+		_ = GLib.Connect(
+			contentManager, "script-message-received::weavie", onScriptMessage, Marshal.GetFunctionPointerForDelegate(onScriptMessage));
+		PolicyDecisionCallback onPolicy = OnPolicy;
+		_ = GLib.Connect(webView, "decide-policy", onPolicy, Marshal.GetFunctionPointerForDelegate(onPolicy));
 	}
+
+	/// <summary>Drops messages from here on: the web view is about to be destroyed. GTK main thread.</summary>
+	internal void Detach() => _webView = IntPtr.Zero;
 
 	private int OnPolicy(IntPtr view, IntPtr decision, int type, IntPtr data) {
 		bool deny = type == 1;
@@ -71,14 +55,13 @@ internal sealed class HostBridge : IWebTransportHub {
 
 	/// <summary>Pushes a raw JSON message string into the page via <c>window.__weavieReceive</c> (on the main thread).</summary>
 	public void Broadcast(WebTransportMessage message) {
-		IntPtr webView = _webView;
-		if (webView == IntPtr.Zero) {
-			return;
-		}
-
 		string script = WebBridgeScript.Receive(message.Json);
-		GtkMain.Invoke(() => WebKit.webkit_web_view_evaluate_javascript(
-			webView, script, -1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero));
+		GtkMain.Invoke(() => {
+			if (_webView != IntPtr.Zero) {
+				WebKit.webkit_web_view_evaluate_javascript(
+					_webView, script, -1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+			}
+		});
 	}
 
 	/// <inheritdoc/>

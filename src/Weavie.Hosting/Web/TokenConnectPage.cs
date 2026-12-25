@@ -9,6 +9,9 @@ public static class TokenConnectPage {
 	/// <summary>The product icon, served unauthenticated at this path by every origin that renders this page.</summary>
 	public const string IconPath = "/weavie.png";
 
+	/// <summary>The web app manifest, served unauthenticated beside the icon.</summary>
+	public const string ManifestPath = "/manifest.webmanifest";
+
 	/// <summary>Writes a no-store token form that a phone's Home Screen installs under the app's icon, and as the app given its manifest.</summary>
 	public static async Task WriteAsync(
 		HttpContext context,

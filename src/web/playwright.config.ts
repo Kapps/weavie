@@ -75,6 +75,7 @@ export default defineConfig({
         "session-switch-performance.spec.ts",
         "process-tree.spec.ts",
         "titlebar.spec.ts",
+        "workspaces.spec.ts",
       ],
       use: { ...devices["Desktop Chrome"] },
     },

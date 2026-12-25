@@ -33,9 +33,8 @@ async function selectedSessionAddress(
     throw new Error("the selected session chip has no slot");
   }
 
-  const endpoint = new URL(hostUrl);
+  const endpoint = new URL("weavie-bridge", hostUrl);
   endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
-  endpoint.pathname = "/weavie-bridge";
   endpoint.search = new URLSearchParams({ token }).toString();
   await initWebSocketCodec();
   const socket = new WebSocket(endpoint);
@@ -176,7 +175,7 @@ test("video file opens as an autoplaying <video> with the pane's controls @cross
   await expect(page.locator(".editor-media-notice")).toHaveCount(0);
   await expect(page.locator('.editor-surface[data-kind="editor"]')).toHaveClass(/\bactive\b/);
   const src = (await video.getAttribute("src")) as string;
-  expect(new URL(src).pathname).toBe("/weavie-media/clip.webm");
+  expect(new URL(src).pathname).toMatch(/\/weavie-media\/clip\.webm$/);
   const range = await page.request.get(src, { headers: { Range: "bytes=2-5" } });
   expect(range.status()).toBe(206);
   expect(await range.body()).toEqual(Buffer.from([0xdf, 0xa3, 0x9f, 0x42]));
@@ -315,7 +314,7 @@ test("worktree media switches owner and path without a transient 404", async ({ 
 
   const failedRequests: string[] = [];
   page.on("response", (response) => {
-    if (new URL(response.url()).pathname.startsWith("/weavie-media/") && response.status() >= 400) {
+    if (new URL(response.url()).pathname.includes("/weavie-media/") && response.status() >= 400) {
       failedRequests.push(`${response.status()} ${response.url()}`);
     }
   });

@@ -19,6 +19,15 @@ interface WeavieWindowChrome {
   inset: { start: number; end: number };
 }
 
+/** A workspace to go back to: `machine` is null when its folder is on this computer. */
+interface RecentWorkspace {
+  /** Names it to the host. */
+  key: string;
+  label: string;
+  folder: string;
+  machine: string | null;
+}
+
 /** Host-injected shell config (window.__WEAVIE_SHELL__), set before navigation; absent in plain-browser dev. */
 interface WeavieShellConfig {
   /** Short platform id, e.g. "win" or "mac". */
@@ -27,20 +36,24 @@ interface WeavieShellConfig {
   chrome: WeavieWindowChrome;
   /** The window's workspace label (folder leaf name). */
   workspaceLabel: string;
-  /** Recent workspace paths (absolute); the web derives leaf names for the File ▸ Open Recent submenu. */
-  recents: string[];
+  /** The File ▸ Open Recent submenu, most recent first. */
+  recents: RecentWorkspace[];
   /** Build identity (public version plus internal build number, e.g. "0.2.1.1507"); shown read-only as the title-bar badge. */
   buildNumber: string;
 }
 
 /** Host-injected config for the standalone welcome window (window.__WEAVIE_WELCOME__), set before navigation. */
 interface WeavieWelcomeConfig {
-  /** Recent workspace paths (absolute); the welcome screen derives leaf names for display. */
-  recents: string[];
+  /** The workspaces opened before, most recent first. */
+  recents: RecentWorkspace[];
   /** Whether Getting Started was finished or dismissed; the welcome screen shows it until then. */
   setupCompleted: boolean;
   /** What the welcome screen draws for its window; a strip only when the host hands it the caption. */
   chrome: WeavieWindowChrome;
+  /** The remote machines whose folders can be opened. */
+  remoteAgents: { name: string }[];
+  /** Whether Open Folder lists this machine's folders in the page, which a browser does in place of a native dialog. */
+  listsFolders: boolean;
 }
 
 interface Window {
@@ -55,8 +68,8 @@ interface Window {
    * to derive it same-origin. Absent in the native shells (authenticated script channel) and plain-browser dev.
    */
   __WEAVIE_BRIDGE_WS__?: string;
-  /** Authenticated HTTP endpoint used directly by image/video elements for streamed workspace media. */
-  __WEAVIE_RESOURCE_BASE__?: string;
+  /** The address of the workspace server behind this page (see messaging/worker-url.ts). */
+  __WEAVIE_ADDRESS__?: string;
   /** Shell config injected by every host before navigation; drives the title bar. */
   __WEAVIE_SHELL__?: WeavieShellConfig;
   /** Recents injected by the host for the standalone welcome window (welcome.html). */

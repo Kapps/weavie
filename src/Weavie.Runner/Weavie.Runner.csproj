@@ -1,10 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <!-- The long-lived remote-session manager. It runs no UI of its own: it exposes a small auth'd
-         control plane (Kestrel) that, per "new session", creates a git worktree and spawns a
-         Weavie.Headless worker rooted at it, then hands the client that worker's {url, token}. The
-         worker serves the actual UI + bridge. See docs/specs/remote-sessions.md. -->
+    <!-- The long-lived door to a remote machine: it supervises one Weavie.Headless worker per open workspace,
+         lists and clones folders to open, and passes each page's traffic to its workspace's worker, which
+         serves the actual UI + bridge. See docs/specs/remote-sessions.md. -->
     <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <PublishAot>true</PublishAot>
@@ -15,6 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Weavie.Core\Weavie.Core.csproj" />
     <ProjectReference Include="..\Weavie.Hosting\Weavie.Hosting.csproj" />
+    <PackageReference Include="Yarp.ReverseProxy" />
   </ItemGroup>
 
   <!-- The runner's own spawn-contract generation, read back at runtime for the manifest check. -->
@@ -22,7 +22,7 @@
     <AssemblyMetadata Include="SpawnContract" Value="$(SpawnContractVersion)" />
   </ItemGroup>
 
-  <!-- White-box unit tests reach this runner's internal types (ControlApi, WorkerAccessToken, …). -->
+  <!-- White-box unit tests reach this runner's internal types (BrowserEntry, WorkerAccessToken, …). -->
   <ItemGroup>
     <InternalsVisibleTo Include="Weavie.Runner.Tests" />
   </ItemGroup>

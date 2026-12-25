@@ -1,7 +1,5 @@
 import type { SessionRunState, SessionStatusName } from "../bridge";
-import { formatKey } from "../commands/keybindings";
-import { liveIndexedKeyLabel } from "../commands/keys-live";
-import { findCommand } from "../commands/registry";
+import { liveIndexedKeyLabel, liveKeyHint } from "../commands/keys-live";
 import { CommandIds } from "../commands/types";
 import { briefAge, compactAge } from "../compact-age";
 import type { SessionWork } from "./pull-request-store";
@@ -254,6 +252,5 @@ export const CLOUD_PATH =
 
 /** The new-session button's tooltip, advertising its shortcut from the command catalog. */
 export function newSessionTitle(): string {
-  const keys = findCommand(CommandIds.showSessions)?.keys ?? [];
-  return keys.length > 0 ? `New session (${keys.map(formatKey).join(" / ")})` : "New session";
+  return `New session${liveKeyHint(CommandIds.showSessions)}`;
 }

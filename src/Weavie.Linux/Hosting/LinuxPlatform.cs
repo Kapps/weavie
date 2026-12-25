@@ -8,27 +8,18 @@ using Weavie.Linux.Native;
 
 namespace Weavie.Linux.Hosting;
 
-/// <summary>The one GTK window a Linux host runs in: its title bar, its File-menu actions, and its visibility.</summary>
-internal interface ILinuxWindow : IShellWindow, IShellMenuActions {
-	/// <summary>Hides the window when it is active, else shows it — the <c>weavie.window.toggle</c> action.</summary>
-	void ToggleVisibility();
-
-	/// <summary>Shows and raises the window, handing the compositor <paramref name="activationToken"/> when one came with the request.</summary>
-	void Activate(string? activationToken);
-}
-
 /// <summary>
 /// The GTK + WebKitGTK platform shell: bridge, GLib-main-loop UI marshal, POSIX PTYs, and the window whose
 /// web-rendered title bar replaces the GTK header. Unsupported optional capabilities remain <c>null</c>.
 /// </summary>
 internal sealed class LinuxPlatform : IHostPlatform {
 	private readonly RecentWorkspaces _recents;
-	private readonly ILinuxWindow _window;
+	private readonly WorkspaceWindow _window;
 
 	public LinuxPlatform(
 		HostBridge bridge,
 		RecentWorkspaces recents,
-		ILinuxWindow window,
+		WorkspaceWindow window,
 		Weavie.Core.Sessions.ISystemNotificationChannel notifications) {
 		ArgumentNullException.ThrowIfNull(bridge);
 		ArgumentNullException.ThrowIfNull(recents);
@@ -38,13 +29,12 @@ internal sealed class LinuxPlatform : IHostPlatform {
 		_recents = recents;
 		_window = window;
 		Notifications = notifications;
-		Dispatcher = new DelegateUiDispatcher(GtkMain.Invoke);
 		PtyLauncher = new PosixPtyLauncher();
 	}
 
 	public IWebTransportHub Bridge { get; }
 
-	public IUiDispatcher Dispatcher { get; }
+	public IUiDispatcher Dispatcher => LinuxApp.Ui;
 
 	public IPtyLauncher PtyLauncher { get; }
 
@@ -52,7 +42,7 @@ internal sealed class LinuxPlatform : IHostPlatform {
 
 	public HostTransport Transport => HostTransport.Local;
 
-	public IReadOnlyList<string> Recents => _recents.Items;
+	public IReadOnlyList<Workspace> Recents => _recents.Items;
 
 	public event Action? RecentsChanged {
 		add => _recents.Changed += value;

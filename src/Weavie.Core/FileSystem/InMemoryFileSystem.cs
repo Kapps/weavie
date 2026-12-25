@@ -155,6 +155,9 @@ public sealed class InMemoryFileSystem : IFileSystem {
 	}
 
 	/// <inheritdoc/>
+	public IDisposable HoldForWrite(string path) => new MemoryStream(0);
+
+	/// <inheritdoc/>
 	public void DeleteFile(string path) {
 		string normalized = Normalize(path);
 		_files.TryRemove(normalized, out _);

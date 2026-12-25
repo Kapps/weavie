@@ -1,20 +1,12 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
-import { Agent } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitForOutputLines } from "./process-output.mjs";
 import { removeTempDir } from "./temp-root";
 import { headlessProgram, programExists, runnerProgram } from "./test-programs";
-import {
-  getOverAgent,
-  killProcessTree,
-  type LaunchOptions,
-  prepareFake,
-  type WeavieHost,
-  waitForHttp,
-} from "./weavie-host";
+import { killProcessTree, type LaunchOptions, prepareFake, type WeavieHost } from "./weavie-host";
 
 export function runnerBuilt(): boolean {
   return programExists(runnerProgram);
@@ -40,8 +32,6 @@ export async function launchRunner(options: LaunchOptions): Promise<WeavieHost> 
     runnerProgram.command,
     [
       ...runnerProgram.args,
-      "--workspace",
-      fake.workspace,
       "--headless",
       headlessProgram.target,
       "--port",
@@ -59,14 +49,10 @@ export async function launchRunner(options: LaunchOptions): Promise<WeavieHost> 
   proc.stdout?.on("data", collect);
   proc.stderr?.on("data", collect);
 
-  let controlUrl: string;
+  let url: string;
   try {
     // Port 0 makes the listener allocation race-free; the ready line reports the chosen port.
-    [controlUrl] = await waitForOutputLines(
-      proc,
-      [/\[weavie-runner\] control plane:\s+(http:\/\/\S+)/],
-      12_000,
-    );
+    [url] = await waitForOutputLines(proc, [/\[weavie-runner\] address:\s+(http:\/\/\S+)/], 12_000);
   } catch (error) {
     await killProcessTree(proc);
     await cleanup();
@@ -74,8 +60,9 @@ export async function launchRunner(options: LaunchOptions): Promise<WeavieHost> 
   }
 
   return {
-    url: controlUrl,
+    url,
     token: runnerToken,
+    signInToken: runnerToken,
     workspace: fake.workspace,
     home: fake.home,
     log: () => log,
@@ -88,63 +75,37 @@ export async function launchRunner(options: LaunchOptions): Promise<WeavieHost> 
   };
 }
 
-// Asks the runner control plane for its worker's clean page URL and separate connect token. The browser
-// connects straight to the worker — the runner is out of the data path.
-async function resolveWorker(
-  control: string,
-  token: string,
-  getLog: () => string,
-  deadline: number,
+/** Opens `folder` on the runner, as a window's folder list does, and returns its page address and bridge token. */
+export async function openOnRunner(
+  runner: WeavieHost,
+  folder: string,
 ): Promise<{ url: string; token: string }> {
-  // One keep-alive socket for the whole poll (see getOverAgent): the control plane is already up, so each
-  // 200ms probe would otherwise be a fresh TIME_WAIT connection.
-  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
-  try {
-    for (;;) {
-      try {
-        const res = await getOverAgent(`${control}/backend`, agent, {
-          Authorization: `Bearer ${token}`,
-        });
-        if (res.status >= 200 && res.status < 300) {
-          const body = JSON.parse(res.body) as { url?: string; token?: string; status?: string };
-          if (body.url && body.token && body.status === "running") {
-            return { url: body.url, token: body.token };
-          }
-        }
-      } catch {
-        // control plane not up yet
-      }
-      if (Date.now() > deadline) {
-        throw new Error(`runner never returned a worker backend:\n${getLog()}`);
-      }
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-  } finally {
-    agent.destroy();
+  const response = await fetch(new URL("/workspaces/open", runner.url), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${runner.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ folder }),
+    // Sized to fit inside Playwright's 30s test timeout: a stalled worker must fail here.
+    signal: AbortSignal.timeout(14_000),
+  }).catch((error) => {
+    throw new Error(`the runner did not open ${folder} (${error}):\n${runner.log()}`);
+  });
+  if (!response.ok) {
+    throw new Error(`the runner could not open ${folder} (${response.status}):\n${runner.log()}`);
   }
+  const { path, token } = (await response.json()) as { path: string; token: string };
+  return { url: new URL(path, runner.url).href, token };
 }
 
-// Boots Weavie.Runner (the remote control plane), which spawns a Weavie.Headless worker over the same
-// scaffold (HOME, fake claude, workspace inherited via env). The browser connects to the worker through the
-// runner-issued URL+token — exercising the remote transport. The worker runs locally, so a @cross test's
-// on-disk assertions still see the same workspace dir.
+/**
+ * Boots Weavie.Runner and opens the scaffold's folder on it, so the browser reaches a worker through the runner. The
+ * worker runs locally, so a \@cross test's on-disk assertions still see the same workspace folder.
+ */
 export async function launchRemote(options: LaunchOptions): Promise<WeavieHost> {
   const runner = await launchRunner(options);
-  // One budget for the rest of the boot, sized to fit inside Playwright's 30s test timeout: a stalled
-  // worker must fail HERE, with the runner log in the error, not as an opaque fixture timeout without it.
-  const bootDeadline = Date.now() + 14_000;
-  let worker: { url: string; token: string };
   try {
-    worker = await resolveWorker(runner.url, runner.token, runner.log, bootDeadline);
-    await waitForHttp(worker.url, runner.log, bootDeadline - Date.now());
+    return { ...runner, ...(await openOnRunner(runner, runner.workspace)) };
   } catch (error) {
     await runner.stop();
     throw error;
   }
-
-  return {
-    ...runner,
-    url: worker.url,
-    token: worker.token,
-  };
 }

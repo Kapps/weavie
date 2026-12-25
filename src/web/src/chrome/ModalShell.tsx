@@ -8,7 +8,7 @@ import {
   Show,
 } from "solid-js";
 import { Portal } from "solid-js/web";
-import { requestModal } from "./modal-state";
+import { type ModalClaim, requestModal, stackModal } from "./modal-state";
 import "../editor/confirm-dialog.css";
 
 export function modalSubmitKeys(
@@ -36,28 +36,31 @@ export function ModalShell(
     actions?: JSX.Element;
     onDismiss: () => void;
     class?: string;
+    /** Opened by a control of another modal, which stays on screen under it. */
+    stacked?: boolean;
     onKeyDown?: (event: KeyboardEvent) => void;
   },
 ): JSX.Element {
-  const onKeyDown = props.onKeyDown;
   const titleId = createUniqueId();
   const descriptionId = createUniqueId();
   const description = children(() => props.description);
   const [active, setActive] = createSignal(false);
-  let cancelModal = (): void => {};
+  let claim: ModalClaim | undefined;
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (claim?.onTop() === true) {
+      props.onKeyDown?.(event);
+    }
+  };
   onMount(() => {
-    cancelModal = requestModal(() => {
+    claim = (props.stacked === true ? stackModal : requestModal)(() => {
       setActive(true);
-      if (onKeyDown !== undefined) {
-        window.addEventListener("keydown", onKeyDown, { capture: true });
-      }
+      // Added only now, so the key that closed the modal before this one doesn't reach it.
+      window.addEventListener("keydown", onKeyDown, { capture: true });
     });
   });
   onCleanup(() => {
-    if (onKeyDown !== undefined) {
-      window.removeEventListener("keydown", onKeyDown, { capture: true });
-    }
-    cancelModal();
+    window.removeEventListener("keydown", onKeyDown, { capture: true });
+    claim?.release();
   });
 
   return (

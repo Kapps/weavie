@@ -37,13 +37,9 @@ test("workspace startup waits for complete fields across every stdout split", as
 
 test("runner startup cannot accept a partial port or stderr protocol text", async () => {
   const proc = processOutput();
-  const startup = waitForOutputLines(
-    proc,
-    [/\[weavie-runner\] control plane:\s+(http:\/\/\S+)/],
-    1000,
-  );
-  proc.stdout.write("[weavie-runner] control plane: http://127.0.0.1:4");
-  proc.stderr.write("[weavie-runner] control plane: http://127.0.0.1:9\n");
+  const startup = waitForOutputLines(proc, [/\[weavie-runner\] address:\s+(http:\/\/\S+)/], 1000);
+  proc.stdout.write("[weavie-runner] address: http://127.0.0.1:4");
+  proc.stderr.write("[weavie-runner] address: http://127.0.0.1:9\n");
   proc.stdout.write("3210\n");
   expect(await startup).toEqual(["http://127.0.0.1:43210"]);
 });

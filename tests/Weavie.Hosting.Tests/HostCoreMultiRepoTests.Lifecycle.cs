@@ -1,7 +1,9 @@
 using System.Text.Json;
+using Weavie.Core;
 using Weavie.Core.Commands;
 using Weavie.Core.Review;
 using Weavie.Core.Sessions;
+using Weavie.Core.Workspaces;
 using Xunit;
 
 namespace Weavie.Hosting.Tests;
@@ -23,6 +25,34 @@ public sealed partial class HostCoreMultiRepoTests {
 			InfraEntry(host, "deploy").GetProperty("id").GetString()!, force: false, classify: false)).Ok);
 		await Wait.UntilAsync(() => !host.SessionLabels.Contains("deploy"));
 		Assert.Equal([host.RepoRoot], await HelloReposAsync(host));
+	}
+
+	[Fact]
+	public async Task ASessionStartedFromAnotherWorkspaceStaysOutOfItsReposOwnWindow() {
+		await using var host = await StartWithInfraAsync(infra => TempGitRepo.Run(infra, "worktree", "add", "-b", "rollout", "../infra-rollout"));
+		string infra = InfraOf(host.RepoRoot);
+		Assert.True((await CreateInInfraAsync(host, "deploy")).Ok);
+
+		await host.OpenAsync(new Workspace.Local(infra));
+		Assert.Contains("rollout", host.SessionLabels);
+		Assert.DoesNotContain("deploy", host.SessionLabels);
+
+		// Its branch still opens here when asked for, as after the other workspace is gone.
+		Assert.True((await host.CreateSessionAsync(new NewSessionRequest { Branch = "deploy", Existing = true })).Ok);
+		Assert.Contains("deploy", host.SessionLabels);
+	}
+
+	[Fact]
+	public async Task AWindowOpensWhenAnotherWorkspacesSessionsCantBeRead() {
+		await using var host = await StartWithInfraAsync(_ => { });
+		string infra = InfraOf(host.RepoRoot);
+		Assert.True((await CreateInInfraAsync(host, "deploy")).Ok);
+		await host.OpenAsync(new Workspace.Local(infra));
+
+		string sessions = WeaviePaths.WorkspaceSessionsFile(WorkspaceId.ForPath(host.RepoRoot));
+		using var unreadable = new FileStream(sessions, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+		await host.OpenAsync(new Workspace.Local(infra));
+		Assert.Contains("deploy", host.SessionLabels);
 	}
 
 	[Fact]

@@ -12,9 +12,8 @@ internal static class RunnerStatusPage {
 			"Runner token accepted.",
 			"Connecting…",
 			"This browser will remember the token for future visits.",
-			StatusCodes.Status200OK,
 			refresh: true,
-			openUrl: null);
+			links: []);
 
 	public static Task WriteWaitingAsync(
 		HttpContext context,
@@ -27,20 +26,23 @@ internal static class RunnerStatusPage {
 			workspace,
 			$"Backend: {status}",
 			UpdateLine(update),
-			StatusCodes.Status200OK,
 			refresh: true,
-			openUrl: null);
+			links: []);
 
-	public static Task WriteConfigurationErrorAsync(HttpContext context, string detail) =>
+	/// <summary>A workspace that doesn't start, offering the machine's <paramref name="others"/>.</summary>
+	public static Task WriteFailedAsync(
+		HttpContext context,
+		string workspace,
+		IReadOnlyList<(string Label, string Url)> others,
+		UpdateStatus update) =>
 		WriteAsync(
 			context,
-			"Runner configuration error",
-			detail,
-			"The workspace URL cannot receive this browser's cookie.",
-			"Use the runner's canonical hostname or correct its TLS front configuration.",
-			StatusCodes.Status500InternalServerError,
+			"Weavie needs attention",
+			workspace,
+			"This workspace didn't start; see the runner's log.",
+			UpdateLine(update),
 			refresh: false,
-			openUrl: null);
+			links: others);
 
 	public static Task WriteAttentionAsync(
 		HttpContext context,
@@ -53,9 +55,8 @@ internal static class RunnerStatusPage {
 			workspace,
 			"Backend: running",
 			UpdateLine(update),
-			StatusCodes.Status200OK,
 			refresh: false,
-			openUrl);
+			links: [("Open Weavie", openUrl)]);
 
 	private static async Task WriteAsync(
 		HttpContext context,
@@ -63,10 +64,8 @@ internal static class RunnerStatusPage {
 		string detail,
 		string status,
 		string metadata,
-		int statusCode,
 		bool refresh,
-		string? openUrl) {
-		context.Response.StatusCode = statusCode;
+		IReadOnlyList<(string Label, string Url)> links) {
 		context.Response.ContentType = "text/html; charset=utf-8";
 		context.Response.Headers.CacheControl = "no-store";
 		context.Response.Headers["Referrer-Policy"] = "no-referrer";
@@ -75,9 +74,8 @@ internal static class RunnerStatusPage {
 		string refreshMeta = refresh
 			? "<meta http-equiv=\"refresh\" content=\"1;url=/\">"
 			: string.Empty;
-		string open = openUrl is null
-			? string.Empty
-			: $"<a href=\"{HtmlEncoder.Default.Encode(openUrl)}\">Open Weavie</a>";
+		string open = string.Concat(links.Select(link =>
+			$"<a href=\"{HtmlEncoder.Default.Encode(link.Url)}\">{HtmlEncoder.Default.Encode(link.Label)}</a>"));
 		await context.Response.WriteAsync(
 			$$"""
 			<!doctype html>

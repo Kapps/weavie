@@ -140,6 +140,7 @@ test.describe("session-addressed WebSocket transport", () => {
       ],
       batchSize: 100,
     });
+    host.setMachine("devbox", remote);
     await page.routeWebSocket(host.bridgeUrl, (socket) => {
       const server = socket.connectToServer();
       server.onMessage((data) => {
@@ -150,7 +151,6 @@ test.describe("session-addressed WebSocket transport", () => {
           message.name === "hello"
         ) {
           const hello = message.payload as HostHello;
-          hello.home!.remoteAgents = [{ name: "devbox", url: remote.url, token: "runner-token" }];
           hello.home!.rail.selected = { backendId: "remote:devbox", slot: remoteSession.id };
           socket.send(encodeTestWebSocketMessage(JSON.stringify(message)));
         } else socket.send(data);
@@ -486,9 +486,7 @@ test.describe("session-addressed WebSocket transport", () => {
       await page.setViewportSize({ width: 1200, height: 800 });
       await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
       await host.waitUntilConnected();
-      host.publishHost("remoteAgents", "changed", {
-        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
-      });
+      host.setMachine("devbox", remote);
       await remote.waitUntilConnected();
 
       await page.locator(".session-rail-add").click();
@@ -507,10 +505,11 @@ test.describe("session-addressed WebSocket transport", () => {
     host.onHost("request", "git", "branches", (request) =>
       host.respond(request, mockBranches(["main"])),
     );
-    host.onHost("event", "remoteAgents", "add", (message) =>
-      host.publishHost("remoteAgents", "changed", { agents: [message.payload] }),
-    );
     const remote = await MockHost.start({ distDir });
+    host.onHost("request", "remoteAgents", "add", (message) => {
+      host.setMachine((message.payload as { name: string }).name, remote);
+      host.respond(message, {});
+    });
     try {
       await page.setViewportSize({ width: 1200, height: 800 });
       await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
@@ -555,12 +554,21 @@ test.describe("session-addressed WebSocket transport", () => {
           session: local.address,
         });
 
+      const unreachable = "Can't reach devbox: Connection refused";
+      const refuse = host.onHost("request", "remoteAgents", "add", (message) =>
+        host.respondError(message, unreachable),
+      );
       expect((await run("http://127.0.0.1:1")).payload).toMatchObject({
         ok: false,
-        error: expect.stringContaining("runner unreachable"),
+        error: expect.stringContaining(unreachable),
       });
 
-      const saved = host.waitForHost("event", "remoteAgents", "add", host.checkpoint());
+      refuse();
+      host.onHost("request", "remoteAgents", "add", (message) => {
+        host.setMachine("devbox", remote);
+        host.respond(message, {});
+      });
+      const saved = host.waitForHost("request", "remoteAgents", "add", host.checkpoint());
       expect((await run(remote.url)).payload).toEqual({ ok: true });
       expect((await saved).payload).toEqual({
         name: "devbox",
@@ -585,9 +593,7 @@ test.describe("session-addressed WebSocket transport", () => {
     try {
       await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
       await host.waitUntilConnected();
-      host.publishHost("remoteAgents", "changed", {
-        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
-      });
+      host.setMachine("devbox", remote);
       await remote.waitUntilConnected();
       await page.locator(".session-chip.remote").click();
 
@@ -887,9 +893,7 @@ test.describe("session-addressed WebSocket transport", () => {
     try {
       await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
       await host.waitUntilConnected();
-      host.publishHost("remoteAgents", "changed", {
-        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
-      });
+      host.setMachine("devbox", remote);
       await remote.waitUntilConnected();
       remote.publishAgentPane(remoteSession.address, {
         providerId: "acp",
@@ -950,9 +954,7 @@ test.describe("session-addressed WebSocket transport", () => {
         findingCollapseOtherPoints: true,
         playbackWordsPerMinute: 600,
       });
-      host.publishHost("remoteAgents", "changed", {
-        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
-      });
+      host.setMachine("devbox", remote);
       await remote.waitUntilConnected();
       await page.locator(".session-chip.remote").click();
       const thought = page.locator(".agent-entry-thought");
@@ -961,7 +963,7 @@ test.describe("session-addressed WebSocket transport", () => {
       );
       await expect(thought.locator("summary")).toHaveCount(0);
 
-      host.publishHost("remoteAgents", "changed", { agents: [] });
+      host.removeMachine("devbox");
       await expect(page.locator(".session-chip.remote")).toHaveCount(0);
       await page.locator(".session-chip").click();
       await expect(page.locator(".session-chip.active")).toHaveAttribute(
@@ -1011,9 +1013,7 @@ test.describe("session-addressed WebSocket transport", () => {
       await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
       await host.waitUntilConnected();
       host.publishHost("commands", "catalog", localCatalog);
-      host.publishHost("remoteAgents", "changed", {
-        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
-      });
+      host.setMachine("devbox", remote);
       await remote.waitUntilConnected();
       await page.locator(".session-chip.remote").click();
       await expect(page.locator(".session-chip.active")).toHaveAttribute("title", /^acp @/);
@@ -1138,9 +1138,7 @@ test.describe("session-addressed WebSocket transport", () => {
         selectionForeground: "#eef2f8",
       });
 
-      host.publishHost("remoteAgents", "changed", {
-        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
-      });
+      host.setMachine("devbox", remote);
       await remote.waitUntilConnected();
       await page.locator(".session-chip.remote").click();
       await expect(page.locator(".session-chip.remote.active")).toHaveAttribute("title", /^acp @/);
@@ -1244,9 +1242,7 @@ test.describe("session-addressed WebSocket transport", () => {
       await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
       await host.waitUntilConnected();
       remote.pauseHello();
-      host.publishHost("remoteAgents", "changed", {
-        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
-      });
+      host.setMachine("devbox", remote);
       await remote.waitUntilConnected();
 
       const checkpoint = remote.checkpoint();
@@ -1263,9 +1259,7 @@ test.describe("session-addressed WebSocket transport", () => {
     try {
       await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
       await host.waitUntilConnected();
-      host.publishHost("remoteAgents", "changed", {
-        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
-      });
+      host.setMachine("devbox", remote);
       await remote.waitUntilConnected();
 
       const checkpoint = remote.checkpoint();
@@ -1309,9 +1303,7 @@ test.describe("session-addressed WebSocket transport", () => {
     try {
       await page.goto(host.pageUrl(), { waitUntil: "domcontentloaded" });
       await host.waitUntilConnected();
-      host.publishHost("remoteAgents", "changed", {
-        agents: [{ name: "devbox", url: remote.url, token: "runner-token" }],
-      });
+      host.setMachine("devbox", remote);
       // A close before the page reads the hello answer drops it, leaving only the 30 s deadline.
       await remote.waitForPing();
 

@@ -47,17 +47,19 @@ import {
   beginClientSelection,
   type ClientSession,
   clientSession,
-  connectedBackends,
   hostConnection,
   isBrowserHostedShell,
   isSelected,
   LOCAL_BACKEND_ID,
   type RolePick,
   registerViewFeature,
+  remoteBackendId,
   requireOnScreen,
   selectedSession,
+  sessionBackends,
   type TermSession,
   waitForClientSession,
+  workspaceBackendId,
 } from "./bridge";
 import { AcpRegistryModal } from "./chrome/AcpRegistryModal";
 import { ChoicePicker } from "./chrome/ChoicePicker";
@@ -77,6 +79,13 @@ import {
   pickChoice,
 } from "./chrome/host-asks";
 import { createInitialFileSearch } from "./chrome/initial-file-search";
+import {
+  askMachine,
+  MachineDialogs,
+  openFolderHere,
+  openRemoteFolder,
+  pickFolderHere,
+} from "./chrome/machine-dialogs";
 import { installMiddleClickAutoscroll } from "./chrome/middle-click-autoscroll";
 import { installNativeApplicationMenu } from "./chrome/native-application-menu";
 import { OpenPrPrompt } from "./chrome/OpenPrPrompt";
@@ -90,12 +99,12 @@ import { PaneFooter } from "./chrome/PaneFooter";
 import type { PopoverAnchor } from "./chrome/popover-position";
 import { currentPullRequestStatus } from "./chrome/pull-request-store";
 import { RecreateSessionPrompt } from "./chrome/RecreateSessionDialog";
-import { RegisterAgentModal } from "./chrome/RegisterAgentModal";
 import { RemoteAgentsPanel } from "./chrome/RemoteAgentsPanel";
 import { RenameSessionPrompt } from "./chrome/RenameSessionPrompt";
 import { ResizeFrame } from "./chrome/ResizeFrame";
 import { lastLocation, panelPinned, setLastLocation } from "./chrome/rail-state";
-import { addAgent, agentBackendId, agentFromArgs, removeAgent } from "./chrome/remote-agents";
+import { switchesWorkspaces } from "./chrome/recent-workspaces";
+import { addAgent, agentFromArgs, openWorkspaceOn, removeAgent } from "./chrome/remote-agents";
 import { SessionPanel } from "./chrome/SessionPanel";
 import { SessionReloadBar } from "./chrome/SessionReloadBar";
 import {
@@ -250,6 +259,7 @@ const SearchPanel = lazy(() =>
 const SHELL = window.__WEAVIE_SHELL__;
 const NATIVE_SHELL = ["win", "mac", "linux"].includes(SHELL?.platform ?? "");
 setContext("nativeShell", NATIVE_SHELL);
+setContext("opensFolders", NATIVE_SHELL);
 
 const AGENT_PANE_KIND = "terminal:claude";
 // Maps a terminal-backed pane kind ("terminal:claude" / "terminal:shell") to its pane id.
@@ -306,12 +316,12 @@ export default function App(): JSX.Element {
   const drillMobileSurface = mobileHistory.drill;
   const [mobileTransition, setMobileTransition] = createSignal<MobileTransition | null>(null);
   const localHost = () => hostConnection(LOCAL_BACKEND_ID)?.host;
-  const publishMenuAction = (action: string, path?: string): boolean => {
+  const publishMenuAction = (action: string, key?: string): boolean => {
     const host = localHost();
     if (host === undefined) {
       return false;
     }
-    host.feature("window").publish("menu", path === undefined ? { action } : { action, path });
+    host.feature("window").publish("menu", key === undefined ? { action } : { action, key });
     return true;
   };
   // The selected host owns the tree; LayoutView owns only an in-flight resize preview.
@@ -601,8 +611,6 @@ export default function App(): JSX.Element {
       ? null
       : backendBuildMismatch(activeBackendId()),
   );
-  // The Add Remote Agent form, and whether cancelling it returns to the Sessions dialog it was opened from.
-  const [registerAgent, setRegisterAgent] = createSignal<{ fromSessions: boolean } | null>(null);
   const [acpRegistryOpen, setAcpRegistryOpen] = createSignal(false);
   const [acpRegistryBackendId, setAcpRegistryBackendId] = createSignal(LOCAL_BACKEND_ID);
   // The cloud panel's anchor (computed from the cloud button's rect) when open, else null.
@@ -634,15 +642,12 @@ export default function App(): JSX.Element {
     setAcpRegistryBackendId(backendId);
     setAcpRegistryOpen(true);
   };
-  const openRegisterAgent = (): void => {
-    setRegisterAgent({ fromSessions: sessionsModalActive() });
-    closeSessions();
+  // Adds a remote agent and offers it for the next session, once this workspace has a folder there.
+  const connectRemoteAgent = async (): Promise<void> => {
     setRemotePanelAnchor(null);
-  };
-  const closeRegisterAgent = (): void => {
-    const form = registerAgent();
-    setRegisterAgent(null);
-    if (form?.fromSessions) {
+    const name = await askMachine();
+    if (name !== null && (await openWorkspaceOn(name))) {
+      setLastLocation(remoteBackendId(name));
       openSessions();
     }
   };
@@ -1113,11 +1118,13 @@ export default function App(): JSX.Element {
   // The active backend's human name for the reconnecting banner.
   const connectionLabel = (): string => backendLabel(activeBackendId());
 
-  // The location to preselect in the New Session prompt: the last-used backend if still connected, else
-  // local (a remembered agent that failed to reconnect falls back rather than picking a dead id).
+  // The location to preselect in the New Session prompt: the last-used backend while this workspace is still open
+  // there, else the one with the window's folder.
   const defaultLocation = createMemo((): string => {
     const last = lastLocation();
-    return connectedBackends().some((b) => b.id === last) ? last : "local";
+    return sessionBackends().some(({ id }) => id === last) && backendPhase(last) !== "unopened"
+      ? last
+      : workspaceBackendId();
   });
   const inboxActive = createMemo(() =>
     compact() ? mobileSurface() === "inbox" : sessionsModalOpen(),
@@ -1165,7 +1172,7 @@ export default function App(): JSX.Element {
     // A dormant row has no owner, so no session never names one.
     const active = session === null ? undefined : sessions().find((s) => s.owner === session);
     const id = a?.id ?? active?.id;
-    const backendId = a?.backendId ?? active?.backendId ?? "local";
+    const backendId = a?.backendId ?? active?.backendId ?? workspaceBackendId();
     if (id === undefined) {
       return;
     }
@@ -1379,7 +1386,7 @@ export default function App(): JSX.Element {
           <Show when={selectedAgentPane()} keyed>
             {(model) => (
               <AgentPane
-                backendId={selectedCatalogSession()?.backendId ?? LOCAL_BACKEND_ID}
+                backendId={selectedCatalogSession()?.backendId ?? workspaceBackendId()}
                 compact={compact()}
                 inputProtocol={activeAgentInputProtocol()}
                 model={model}
@@ -1942,17 +1949,22 @@ export default function App(): JSX.Element {
       // Workspace/window menu commands always target the page-serving host, even while a remote session is active.
       ...registerWindowZoomCommands(),
       ...startDesktopUpdates(),
-      registerCommand(CommandIds.openFolder, () =>
-        NATIVE_SHELL ? publishMenuAction("open-folder") : false,
-      ),
+      registerCommand(CommandIds.openFolder, () => {
+        if (NATIVE_SHELL) return publishMenuAction("open-folder");
+        if (!switchesWorkspaces()) return false;
+        void pickFolderHere();
+        return true;
+      }),
+      registerCommand(CommandIds.openRemoteFolder, () => {
+        if (!NATIVE_SHELL) return false;
+        void openRemoteFolder();
+        return true;
+      }),
       registerCommand(CommandIds.openRecentWorkspace, (args) => {
-        if (!NATIVE_SHELL) {
-          return false;
-        }
-        const path = (args as { path?: unknown } | undefined)?.path;
-        return typeof path === "string" && path.length > 0
-          ? publishMenuAction("open-recent", path)
-          : false;
+        const key = (args as { key?: unknown } | undefined)?.key;
+        if (typeof key !== "string" || key.length === 0) return false;
+        if (NATIVE_SHELL) return publishMenuAction("open-recent", key);
+        return switchesWorkspaces() ? openFolderHere(key) : false;
       }),
       registerCommand(CommandIds.closeWindow, () =>
         NATIVE_SHELL ? publishMenuAction("close-window") : false,
@@ -2038,7 +2050,7 @@ export default function App(): JSX.Element {
         const backendId =
           typeof a.backendId === "string" && a.backendId.length > 0
             ? a.backendId
-            : LOCAL_BACKEND_ID;
+            : workspaceBackendId();
         const target = findSession(backendId, a.id);
         if (
           target === undefined ||
@@ -2072,7 +2084,7 @@ export default function App(): JSX.Element {
       registerCommand(CommandIds.connectRemoteAgent, async (args) => {
         const agent = agentFromArgs(args);
         if (agent === null) {
-          openRegisterAgent();
+          void connectRemoteAgent();
         } else {
           await addAgent(agent);
         }
@@ -2383,17 +2395,7 @@ export default function App(): JSX.Element {
           />
         )}
       </Show>
-      <Show when={registerAgent()}>
-        <RegisterAgentModal
-          onClose={closeRegisterAgent}
-          onAdded={(name) => {
-            setRegisterAgent(null);
-            // Preselect the just-added agent as the next prompt's location (it connected before onAdded fired).
-            setLastLocation(agentBackendId(name));
-            openSessions();
-          }}
-        />
-      </Show>
+      <MachineDialogs add={addAgent} />
       <Show when={acpRegistryOpen()}>
         <AcpRegistryModal
           initialBackendId={acpRegistryBackendId()}
@@ -2406,7 +2408,7 @@ export default function App(): JSX.Element {
             agents={remoteAgentRows()}
             anchor={anchor()}
             onDisconnect={(name) => removeAgent(name)}
-            onAddRemote={openRegisterAgent}
+            onAddRemote={() => void connectRemoteAgent()}
             onClose={() => setRemotePanelAnchor(null)}
           />
         )}

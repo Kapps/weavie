@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Weavie.Core.Configuration;
 using Weavie.Core.Shell;
+using Weavie.Core.Workspaces;
 using Weavie.Hosting.Messaging;
 using Weavie.Hosting.Web;
 using Xunit;
@@ -17,8 +18,8 @@ public sealed class WelcomeControllerTests : IDisposable {
 	private readonly HostServices _services;
 	private readonly FakeHostBridge _bridge = new();
 	private readonly FakeWebSurface _surface = new();
-	private readonly List<string> _recents = ["/a/one", "/b/two"];
-	private readonly List<string> _opened = [];
+	private readonly List<Workspace> _recents = [new Workspace.Remote("devbox", "/b/two", null)];
+	private readonly List<Workspace> _opened = [];
 	private readonly WelcomeWindow _window = new();
 	private readonly WelcomeController _controller;
 	private int _folderOpens;
@@ -36,7 +37,7 @@ public sealed class WelcomeControllerTests : IDisposable {
 		await _controller.ShowAsync();
 
 		Assert.StartsWith(
-			"""window.__WEAVIE_WELCOME__ = {"recents":["/a/one","/b/two"],"setupCompleted":true,"chrome":{"menus":false,"caption":"press","resizeHandles":false,"barHeight":null,"controls":{"start":[],"end":["close"]},"inset":{"start":0,"end":0}}};""",
+			"""window.__WEAVIE_WELCOME__ = {"recents":[{"key":"weavie-remote://devbox/%2Fb%2Ftwo/","label":"two","folder":"/b/two","machine":"devbox"}],"setupCompleted":true,"chrome":{"menus":false,"caption":"press","resizeHandles":false,"barHeight":null,"controls":{"start":[],"end":["close"]},"inset":{"start":0,"end":0}},"remoteAgents":[],"listsFolders":false};""",
 			_surface.LastScript,
 			StringComparison.Ordinal);
 		foreach (string global in new[] { "__WEAVIE_AGENT__", "__WEAVIE_THEME__", "__WEAVIE_COMMANDS__", "__WEAVIE_KEYBINDINGS__" }) {
@@ -51,12 +52,12 @@ public sealed class WelcomeControllerTests : IDisposable {
 		await _controller.ShowAsync();
 
 		_bridge.Receive("not json");
-		_bridge.Receive(HostEvent("window", "menu", """{"action":"open-recent"}""")); // no path
+		_bridge.Receive(HostEvent("window", "menu", """{"action":"open-recent"}""")); // no key
 		_bridge.Receive(HostEvent("window", "menu", """{"action":"open-folder"}"""));
-		_bridge.Receive(HostEvent("window", "menu", """{"action":"open-recent","path":"/proj/x"}"""));
+		_bridge.Receive(HostEvent("window", "menu", """{"action":"open-recent","key":"weavie-remote://devbox/%2Fb%2Ftwo/"}"""));
 
 		await Wait.UntilAsync(() => _opened.Count == 1);
-		Assert.Equal(["/proj/x"], _opened);
+		Assert.Equal(_recents, _opened);
 		Assert.Equal(1, _folderOpens);
 	}
 
@@ -87,13 +88,13 @@ public sealed class WelcomeControllerTests : IDisposable {
 	[Fact]
 	public async Task Refresh_ReinjectsLiveRecentsAndSetupState() {
 		await _controller.ShowAsync();
-		_recents.Clear(); // the host pruned the missing folder
+		_recents.Clear(); // the host pruned one that can't be opened
 		_services.Settings.Set(CoreSettings.GettingStartedCompleted, JsonSerializer.SerializeToElement(false));
 
 		await _controller.RefreshAsync();
 
 		Assert.StartsWith(
-			"""window.__WEAVIE_WELCOME__ = {"recents":[],"setupCompleted":false,"chrome":{"menus":false,"caption":"press","resizeHandles":false,"barHeight":null,"controls":{"start":[],"end":["close"]},"inset":{"start":0,"end":0}}};""",
+			"""window.__WEAVIE_WELCOME__ = {"recents":[],"setupCompleted":false,"chrome":{"menus":false,"caption":"press","resizeHandles":false,"barHeight":null,"controls":{"start":[],"end":["close"]},"inset":{"start":0,"end":0}},"remoteAgents":[],"listsFolders":false};""",
 			_surface.LastScript,
 			StringComparison.Ordinal);
 	}

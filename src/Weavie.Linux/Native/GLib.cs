@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Weavie.Linux.Native;
@@ -14,6 +15,22 @@ internal static partial class GLib {
 	[LibraryImport(GObject, StringMarshalling = StringMarshalling.Utf8)]
 	internal static partial ulong g_signal_connect_data(
 		IntPtr instance, string detailedSignal, IntPtr handler, IntPtr data, IntPtr destroyData, int connectFlags);
+
+	[LibraryImport(GObject)]
+	internal static partial void g_signal_handler_disconnect(IntPtr instance, ulong handlerId);
+
+	/// <summary>
+	/// Connects <paramref name="handler"/> and keeps it alive for as long as the connection: until it is disconnected or
+	/// <paramref name="instance"/> is gone. <paramref name="function"/> is the handler's own function pointer, taken where
+	/// its delegate type is known so that Native AOT compiles the marshalling for it.
+	/// </summary>
+	internal static unsafe ulong Connect(IntPtr instance, string signal, Delegate handler, IntPtr function) =>
+		g_signal_connect_data(
+			instance, signal, function, GCHandle.ToIntPtr(GCHandle.Alloc(handler)),
+			(IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)&ReleaseHandler, 0);
+
+	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+	private static void ReleaseHandler(IntPtr data, IntPtr closure) => GCHandle.FromIntPtr(data).Free();
 
 	[LibraryImport(GObject)]
 	internal static partial void g_object_unref(IntPtr obj);
@@ -123,6 +140,12 @@ internal static partial class GLib {
 
 	[LibraryImport(Gio)]
 	internal static partial IntPtr g_memory_input_stream_new_from_data(IntPtr data, nint len, IntPtr destroy);
+
+	[LibraryImport(Gio)]
+	internal static partial IntPtr g_cancellable_new();
+
+	[LibraryImport(Gio)]
+	internal static partial void g_cancellable_cancel(IntPtr cancellable);
 
 	/// <summary>A GFile's local path as a newly-allocated string (free with <see cref="g_free"/>), or NULL.</summary>
 	[LibraryImport(Gio)]

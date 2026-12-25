@@ -120,7 +120,7 @@ test("Restart to Update replaces the app and starts the new build", async ({
           if (location.pathname === '/welcome.html') {
             window.__weaviePostMessage(JSON.stringify({
               scope: 'host', session: null, kind: 'event', requestId: null, feature: 'window', name: 'menu', error: null,
-              payload: { action: 'open-recent', path: ${JSON.stringify(workspace)} }
+              payload: { action: 'open-recent', key: ${JSON.stringify(workspace)} }
             }));
             return;
           }

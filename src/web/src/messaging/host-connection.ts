@@ -32,9 +32,15 @@ export interface DeviceIdentity {
   name: string;
 }
 
-/** A host's snapshot for the pages it serves: its remote agents, chrome state and device setting groups by name. */
+/** A host's snapshot for the pages it serves: its workspace, remote agents, chrome state and device setting groups by name. */
 export interface HomeHello {
-  remoteAgents: { name: string; url: string; token: string }[];
+  workspace: {
+    /** The remote machine with the folder this window is opened on; null when it is on this computer. */
+    machine: string | null;
+    /** Whether this page can open the machine's other workspaces, through its runner. */
+    switches: boolean;
+  };
+  remoteAgents: { name: string }[];
   rail: {
     lastLocation: string;
     selected: { backendId: string; slot: string } | null;

@@ -4,17 +4,16 @@ using Weavie.Core.Processes;
 namespace Weavie.Runner;
 
 // The confirm/swap half of BackendManager: brings the worker onto the staged version and confirms it,
-// preserving the WorkspaceBackend (same port + token — reconnecting tabs and the TLS-front mapping
-// depend on both), rolling back via the supervisor's crash-loop breaker. A runtime update drains + swaps
+// preserving the WorkspaceBackend (same port + token, which reconnecting tabs depend on), rolling back via the supervisor's crash-loop breaker. A runtime update drains + swaps
 // a running old worker; boot recovery reaches this path only when the staged bundle has the live runner's
-// exact contract. All lifecycle mutations run behind the same _gate Ensure() uses, so a concurrent /backend
-// hit can't re-provision mid-swap. See docs/specs/runner-auto-update.md.
+// exact contract. All lifecycle mutations run behind the same _gate Ensure() uses, so opening the workspace
+// can't re-provision mid-swap. See docs/specs/runner-auto-update.md.
 public sealed partial class BackendManager {
-	// Held from the worker restart through confirmation, and by staging: a build staged while the worker drains is
-	// the one the restart spawns, and none is staged under a confirmation. Released only after the apply ends.
-	private readonly SemaphoreSlim _swap = new(1, 1);
 	// The in-flight update's latest (phase, detail); null when none runs.
 	private (string Phase, string? Detail)? _applyProgress;
+
+	/// <summary>The newest build this worker passed health probation on, or null before its first.</summary>
+	public int? PassedBuild { get; private set; }
 
 	/// <summary>The in-flight update's latest progress report, or <c>null</c> when no update runs.</summary>
 	public (string Phase, string? Detail)? ApplyProgress {
@@ -32,27 +31,21 @@ public sealed partial class BackendManager {
 	/// Applies a newly-staged version to the RUNNING worker: asks it to drain (it exits 0 at the first quiet
 	/// moment — unbounded by design; only the user's restart-now accelerates it), respawns the same backend
 	/// from the staged version, confirms its exact identity and health probation, and rolls back to the
-	/// confirmed-good version when the new one trips the breaker. Progress and the terminal outcome go to
-	/// <paramref name="report"/> as (phase, detail). No-op while an update is in flight: a build staged during its
-	/// drain is the one its restart spawns.
+	/// confirmed-good version when the new one trips the breaker. No-op while an update is in flight: a build staged
+	/// during its drain is the one its restart spawns.
 	/// </summary>
-	public Task ApplyStagedUpdateAsync(VersionStore store, Action<string, string?> report, CancellationToken ct) {
-		ArgumentNullException.ThrowIfNull(store);
-		ArgumentNullException.ThrowIfNull(report);
-		return RunExclusiveAsync(report, ct, async (backend, progress, enterSwap) => {
+	public Task ApplyStagedUpdateAsync(WorkerUpdate update, CancellationToken ct) {
+		ArgumentNullException.ThrowIfNull(update);
+		return RunExclusiveAsync(update, ct, async (backend, progress, enterSwap) => {
+			// A workspace that was already broken says nothing about the new build, so it can't roll the others back.
+			bool working = backend.Supervisor!.State != SupervisorState.Failed;
 			progress("updating", DrainWaitDetail);
 			await DrainUntilStoppedAsync(backend, progress, ct).ConfigureAwait(false);
 
 			await enterSwap().ConfigureAwait(false);
 			progress("updating", "restarting the worker");
-			lock (_gate) {
-				// Stop() (not just a respawn) so the swap starts with a clean crash history — a rollback
-				// restarted straight from Failed would inherit the bad build's crashes and insta-trip the breaker.
-				backend.Supervisor!.Stop();
-				backend.Supervisor.Start();
-			}
-
-			await ConfirmOrRollbackAsync(backend, store, progress, ct).ConfigureAwait(false);
+			Restart(backend);
+			await ConfirmOrRollbackAsync(backend, update.Store, working, progress, ct).ConfigureAwait(false);
 		});
 	}
 
@@ -61,39 +54,19 @@ public sealed partial class BackendManager {
 	/// Ensure() already spawned straight from the staged version. It does not drain or restart because there is
 	/// no old build to swap away from. Reports and rolls back exactly like <see cref="ApplyStagedUpdateAsync"/>.
 	/// </summary>
-	public Task ConfirmStagedWorkerAsync(VersionStore store, Action<string, string?> report, CancellationToken ct) {
-		ArgumentNullException.ThrowIfNull(store);
-		ArgumentNullException.ThrowIfNull(report);
-		return RunExclusiveAsync(report, ct, async (backend, progress, enterSwap) => {
+	public Task ConfirmStagedWorkerAsync(WorkerUpdate update, CancellationToken ct) {
+		ArgumentNullException.ThrowIfNull(update);
+		return RunExclusiveAsync(update, ct, async (backend, progress, enterSwap) => {
 			await enterSwap().ConfigureAwait(false);
-			await ConfirmOrRollbackAsync(backend, store, progress, ct).ConfigureAwait(false);
+			await ConfirmOrRollbackAsync(backend, update.Store, canRollBack: true, progress, ct).ConfigureAwait(false);
 		});
-	}
-
-	/// <summary>
-	/// Stages a verified bundle into <paramref name="store"/> outside any worker restart or confirmation, so a
-	/// confirmation always checks the build its restart spawned.
-	/// </summary>
-	public async Task StageAsync(
-		VersionStore store,
-		BundleManifest manifest,
-		string extractedVersionDir,
-		string digest,
-		CancellationToken ct) {
-		ArgumentNullException.ThrowIfNull(store);
-		await _swap.WaitAsync(ct).ConfigureAwait(false);
-		try {
-			store.Stage(manifest, extractedVersionDir, digest);
-		} finally {
-			_swap.Release();
-		}
 	}
 
 	// Serializes update actions: one runs at a time (a concurrent Ensure() hands the backend back as-is while it
 	// runs) and a second request is a no-op. A null backend means none was ever provisioned — the next Ensure()
 	// spawns straight from the staged version, so there is nothing to confirm.
 	private async Task RunExclusiveAsync(
-		Action<string, string?> report,
+		WorkerUpdate update,
 		CancellationToken ct,
 		Func<WorkspaceBackend, Action<string, string?>, Func<Task>, Task> body) {
 		WorkspaceBackend? backend;
@@ -109,11 +82,12 @@ public sealed partial class BackendManager {
 		bool swapHeld = false;
 		try {
 			if (backend is null) {
-				report("idle", null);
+				update.Report("idle", null);
 				return;
 			}
 
 			await body(backend, Progress, EnterSwapAsync).ConfigureAwait(false);
+			update.Settled();
 		} finally {
 			lock (_gate) {
 				_applyProgress = null;
@@ -121,7 +95,7 @@ public sealed partial class BackendManager {
 
 			// After the apply ends, so a build staged the moment the swap frees starts its own apply.
 			if (swapHeld) {
-				_swap.Release();
+				update.Store.LeaveSwap();
 			}
 		}
 
@@ -130,11 +104,11 @@ public sealed partial class BackendManager {
 				_applyProgress = (phase, detail);
 			}
 
-			report(phase, detail);
+			update.Report(phase, detail);
 		}
 
 		async Task EnterSwapAsync() {
-			await _swap.WaitAsync(ct).ConfigureAwait(false);
+			await update.Store.EnterSwapAsync(ct).ConfigureAwait(false);
 			swapHeld = true;
 		}
 	}
@@ -202,19 +176,31 @@ public sealed partial class BackendManager {
 	}
 
 	/// <summary>
-	/// Confirms the exact staged identity only after mandatory health probation on one generation. A failed
+	/// Passes the exact staged identity only after mandatory health probation on one generation. A failed
 	/// generation is supervised through the breaker, then rolls back live when the confirmed bundle has the
 	/// same contract. A protocol mismatch is terminal until the matching bundle is installed/restarted, and a
 	/// rollback candidate that also fails is left stopped.
 	/// </summary>
-	private async Task ConfirmOrRollbackAsync(WorkspaceBackend backend, VersionStore store, Action<string, string?> report, CancellationToken ct) {
+	private async Task ConfirmOrRollbackAsync(
+		WorkspaceBackend backend, VersionStore store, bool canRollBack, Action<string, string?> report, CancellationToken ct) {
 		int? rolledBackFrom = null;
 		var supervisor = backend.Supervisor!;
 		while (true) {
 			ct.ThrowIfCancellationRequested();
 			if (supervisor.State is SupervisorState.Failed or SupervisorState.Idle) {
+				// Another workspace rolled the build back first, so this one only has to follow.
+				if (backend.Executable != store.ActiveWorkerPath()) {
+					Restart(backend);
+					continue;
+				}
+
 				if (rolledBackFrom is not null) {
 					report("failed", "rollback build also failed to start — worker left stopped; see the runner console");
+					return;
+				}
+
+				if (!canRollBack) {
+					report("failed", "the workspace wasn't running before the update and still doesn't start; see the runner console");
 					return;
 				}
 
@@ -227,11 +213,7 @@ public sealed partial class BackendManager {
 
 				report("rolled-back", $"build {badBuild} failed health probation — rolled back to build {restored}");
 				rolledBackFrom = badBuild;
-				lock (_gate) {
-					supervisor.Stop();
-					supervisor.Start();
-				}
-
+				Restart(backend);
 				continue;
 			}
 
@@ -283,7 +265,7 @@ public sealed partial class BackendManager {
 				continue;
 			}
 
-			store.MarkConfirmedGood(expectedBuild);
+			PassedBuild = expectedBuild;
 
 			// After a rollback the sticky rolled-back outcome stays; a clean update settles to idle.
 			if (rolledBackFrom is null) {
@@ -291,6 +273,15 @@ public sealed partial class BackendManager {
 			}
 
 			return;
+		}
+	}
+
+	// Stop() (not just a respawn) so the build starts with a clean crash history — a rollback restarted straight
+	// from Failed would inherit the bad build's crashes and insta-trip the breaker.
+	private void Restart(WorkspaceBackend backend) {
+		lock (_gate) {
+			backend.Supervisor!.Stop();
+			backend.Supervisor.Start();
 		}
 	}
 
@@ -344,11 +335,15 @@ public sealed partial class BackendManager {
 			: $"worker reported build {status.Build}, but staged build {expectedBuild} was expected");
 
 	// The worker's loopback control endpoint; its auth is the worker token as a query parameter.
-	private Uri ControlUrl(WorkspaceBackend backend, string action) {
-		string host = _workerHost.Contains(':', StringComparison.Ordinal) ? $"[{_workerHost}]" : _workerHost;
-		return new Uri($"http://{host}:{backend.Port}/control/{action}?token={backend.Token}");
-	}
+	private static Uri ControlUrl(WorkspaceBackend backend, string action) =>
+		new($"http://{HeadlessLauncher.WorkerHost}:{backend.Port}/control/{action}?token={backend.Token}");
 }
+
+/// <summary>One workspace's move onto the build staged in <paramref name="Store"/>.</summary>
+/// <param name="Store">Where the build is staged, and which lets one worker at a time restart into it.</param>
+/// <param name="Report">Told the progress and the terminal outcome, as (phase, detail).</param>
+/// <param name="Settled">Called once this workspace's outcome is known, before another may restart.</param>
+public sealed record WorkerUpdate(VersionStore Store, Action<string, string?> Report, Action Settled);
 
 internal sealed record WorkerControlStatus(int Build, int SpawnContract);
 

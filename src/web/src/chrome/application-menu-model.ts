@@ -4,10 +4,8 @@ import { CommandIds, type CommandInfo } from "../commands/types";
 import type { ApplicationMenuEntry } from "./application-menu";
 import type { ContextMenuEntry, ContextMenuItem } from "./ContextMenu";
 
-function leaf(path: string): string {
-  const parts = path.split(/[\\/]/).filter((part) => part.length > 0);
-  return parts.length > 0 ? (parts[parts.length - 1] as string) : path;
-}
+// Commands only some hosts have, left out elsewhere instead of shown disabled.
+const HOST_ONLY = ["nativeShell", "opensFolders"];
 
 function commandInfo(id: string): CommandInfo {
   const command = findCommand(id);
@@ -56,7 +54,7 @@ function normalize(entries: Array<ContextMenuEntry | null>): ContextMenuEntry[] 
 /** Resolves one curated menu against the active catalog, context, platform, and recent workspaces. */
 export function buildApplicationMenuEntries(
   definitions: ApplicationMenuEntry[],
-  recents: readonly string[],
+  recents: readonly RecentWorkspace[],
   platform: string,
   context: ContextOverrides,
 ): ContextMenuEntry[] {
@@ -74,8 +72,14 @@ export function buildApplicationMenuEntries(
           kind: "submenu",
           label: command.title,
           disabled: recents.length === 0,
-          entries: recents.map((path) =>
-            commandItem(CommandIds.openRecentWorkspace, context, { path }, leaf(path), path),
+          entries: recents.map(({ key, label, folder, machine }) =>
+            commandItem(
+              CommandIds.openRecentWorkspace,
+              context,
+              { key },
+              machine === null ? label : `${label} (${machine})`,
+              folder,
+            ),
           ),
         };
       }
@@ -92,7 +96,7 @@ export function buildApplicationMenuEntries(
         return null;
       }
       const command = commandInfo(definition.commandId);
-      if (command.when === "nativeShell" && !evaluateWhen(command.when, context)) {
+      if (HOST_ONLY.includes(command.when ?? "") && !evaluateWhen(command.when, context)) {
         return null;
       }
       return commandItem(definition.commandId, context);

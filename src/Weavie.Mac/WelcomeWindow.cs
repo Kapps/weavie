@@ -45,7 +45,7 @@ internal sealed class WelcomeWindow : IWebSurface {
 		_bridge.Attach(_webView);
 		_controller = new WelcomeController(
 			new WelcomeHost(_bridge, this, _app.Dispatcher, new FixedShellWindow(WindowChrome.NativeFrame)), _app.Services, "app://app/welcome.html", () => _app.Recents.Items,
-			_app.OpenFolderInteractive, _app.OpenOrFocus);
+			_app.OpenFolderInteractive, workspace => _app.OpenOrFocus(workspace));
 
 		Window = new NSWindow(
 			frame,

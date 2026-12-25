@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 
 namespace Weavie.Core.FileSystem;
@@ -5,6 +6,7 @@ namespace Weavie.Core.FileSystem;
 /// <summary>The real, on-disk filesystem implementation. UTF-8, no BOM.</summary>
 public sealed class LocalFileSystem : IFileSystem {
 	private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+	private static readonly TimeSpan HoldWait = TimeSpan.FromSeconds(10);
 
 	/// <inheritdoc/>
 	public bool FileExists(string path) => File.Exists(path);
@@ -108,6 +110,23 @@ public sealed class LocalFileSystem : IFileSystem {
 			File.Replace(tmp, path, null);
 		} else {
 			File.Move(tmp, path);
+		}
+	}
+
+	/// <inheritdoc/>
+	public IDisposable HoldForWrite(string path) {
+		string hold = path + ".lock";
+		Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(hold))!);
+		long started = Stopwatch.GetTimestamp();
+		while (true) {
+			try {
+				return new FileStream(hold, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+			} catch (IOException held) when (held.GetType() == typeof(IOException)) {
+				if (Stopwatch.GetElapsedTime(started) > HoldWait) {
+					throw new IOException($"Another Weavie process has been saving '{path}' for over {HoldWait.TotalSeconds:0} seconds.", held);
+				}
+				Thread.Sleep(2);
+			}
 		}
 	}
 

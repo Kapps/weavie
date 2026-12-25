@@ -22,6 +22,7 @@ using Weavie.Hosting.Agents;
 using Weavie.Hosting.Agents.Claude;
 using Weavie.Hosting.Desktop.Updates;
 using Weavie.Hosting.Inference;
+using Weavie.Hosting.Machines;
 using Weavie.Scripts;
 
 namespace Weavie.Hosting;
@@ -78,14 +79,14 @@ public sealed record HostServices : IDisposable {
 	public required IInferenceService Inference { get; init; }
 
 	/// <summary>
-	/// The registered remote agents (<c>~/.weavie/remote-agents.json</c>) — app-global so every window shares
-	/// one registry and re-pushes it to its page on change.
+	/// The machines whose folders can be opened (<c>~/.weavie/remote-agents.json</c>) — app-global so every window
+	/// shares one registry and re-pushes it to its page on change.
 	/// </summary>
-	public required RemoteAgentStore RemoteAgents { get; init; }
+	public required RemoteMachines Machines { get; init; }
 
 	/// <summary>
-	/// The session rail's UI state (<c>~/.weavie/rail-state.json</c>) — last-used backend, selected session, and
-	/// session-panel layout; app-global so every window shares it and re-pushes it to its page on change.
+	/// The session panel's layout (<c>~/.weavie/rail-state.json</c>) — app-global so every window shares it and
+	/// re-pushes it to its page on change.
 	/// </summary>
 	public required RailStateStore RailState { get; init; }
 
@@ -143,9 +144,10 @@ public sealed record HostServices : IDisposable {
 	/// <summary>
 	/// Builds the standard app-global store set — settings + keybindings watched live, console logging wired —
 	/// that every host shares across its windows and its welcome screen, holding secrets in <paramref name="credentials"/>
-	/// and updating itself through <paramref name="desktopUpdates"/>.
+	/// and updating itself through <paramref name="desktopUpdates"/>. A process started by a runner reaches its own
+	/// machine's folders through <paramref name="runner"/>.
 	/// </summary>
-	public static HostServices CreateDefault(ICredentialStore credentials, Func<SettingsStore, IDesktopUpdates> desktopUpdates) {
+	public static HostServices CreateDefault(ICredentialStore credentials, Func<SettingsStore, IDesktopUpdates> desktopUpdates, RemoteAgent? runner) {
 		ArgumentNullException.ThrowIfNull(credentials);
 		ArgumentNullException.ThrowIfNull(desktopUpdates);
 		// Install the console tee first so every store's construction log below lands in the in-app log viewer too.
@@ -194,7 +196,7 @@ public sealed record HostServices : IDisposable {
 			AcpAgents = acpAgents,
 			AcpSessions = acpSessions,
 			Inference = inference,
-			RemoteAgents = remoteAgents,
+			Machines = new RemoteMachines(remoteAgents, runner),
 			RailState = railState,
 			SearchState = searchState,
 			ReviewOverviewState = reviewOverviewState,

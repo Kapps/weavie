@@ -42,7 +42,7 @@ public sealed partial class ClaudeSessionStore : JsonDocumentStore {
 	public string Resolve(string workingDirectory) {
 		ArgumentException.ThrowIfNullOrEmpty(workingDirectory);
 		string key = PathIdentity.Normalize(workingDirectory);
-		lock (Gate) {
+		using (SharedChange()) {
 			var entry = Find(key);
 			if (entry is null) {
 				entry = new Entry { Key = key, Id = Guid.NewGuid().ToString() };
@@ -57,7 +57,7 @@ public sealed partial class ClaudeSessionStore : JsonDocumentStore {
 	/// <summary>The id tracked for <paramref name="workingDirectory"/>, without minting one.</summary>
 	public string? Tracked(string workingDirectory) {
 		ArgumentException.ThrowIfNullOrEmpty(workingDirectory);
-		lock (Gate) return Find(PathIdentity.Normalize(workingDirectory))?.Id;
+		using (Shared()) return Find(PathIdentity.Normalize(workingDirectory))?.Id;
 	}
 
 	/// <summary>
@@ -68,7 +68,7 @@ public sealed partial class ClaudeSessionStore : JsonDocumentStore {
 	public void Forget(string workingDirectory) {
 		ArgumentException.ThrowIfNullOrEmpty(workingDirectory);
 		string key = PathIdentity.Normalize(workingDirectory);
-		lock (Gate) {
+		using (SharedChange()) {
 			if (RemoveLocked(key)) {
 				PersistLocked();
 			}
@@ -83,7 +83,7 @@ public sealed partial class ClaudeSessionStore : JsonDocumentStore {
 	public void Clear(string workingDirectory) {
 		ArgumentException.ThrowIfNullOrEmpty(workingDirectory);
 		string key = PathIdentity.Normalize(workingDirectory);
-		lock (Gate) {
+		using (SharedChange()) {
 			if (RemoveLocked(key)) {
 				PersistLocked();
 			}
@@ -100,7 +100,7 @@ public sealed partial class ClaudeSessionStore : JsonDocumentStore {
 		ArgumentException.ThrowIfNullOrEmpty(workingDirectory);
 		ArgumentException.ThrowIfNullOrEmpty(sessionId);
 		string key = PathIdentity.Normalize(workingDirectory);
-		lock (Gate) {
+		using (SharedChange()) {
 			var entry = Find(key);
 			if (entry is null) {
 				_items.Add(new Entry { Key = key, Id = sessionId });

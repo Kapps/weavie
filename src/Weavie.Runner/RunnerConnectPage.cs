@@ -11,6 +11,6 @@ internal static class RunnerConnectPage {
 			"Enter the runner token. This browser will remember it securely for future visits.",
 			"Runner token",
 			"/",
-			string.Empty,
+			TokenConnectPage.ManifestPath,
 			invalidToken);
 }

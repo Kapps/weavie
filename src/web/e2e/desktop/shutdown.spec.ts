@@ -45,7 +45,7 @@ for (const stage of ["welcome", "workspace"]) {
           (workspace) => `
           if (self === top) {
             if (location.pathname === '/welcome.html' && ${JSON.stringify(stage)} === 'workspace') {
-              ${windowEvent("menu", `{action: 'open-recent', path: ${JSON.stringify(workspace)}}`)}
+              ${windowEvent("menu", `{action: 'open-recent', key: ${JSON.stringify(workspace)}}`)}
             } else fetch(${JSON.stringify(origin)} + location.pathname);
           }
         `,
@@ -86,7 +86,7 @@ test("closing one of two windows hands focus back to the other", async ({ deskto
         return `
         if (self === top) addEventListener('load', async () => {
           if (location.pathname === '/welcome.html') {
-            ${windowEvent("menu", `{action: 'open-recent', path: ${JSON.stringify(workspace)}}`)}
+            ${windowEvent("menu", `{action: 'open-recent', key: ${JSON.stringify(workspace)}}`)}
             return;
           }
           const ask = async path => (await fetch(${JSON.stringify(origin)} + path)).text();
@@ -99,7 +99,7 @@ test("closing one of two windows hands focus back to the other", async ({ deskto
             ${windowEvent("control", "{action: 'close'}")}
             return;
           }
-          ${windowEvent("menu", "{action: 'open-recent', path: folder}")}
+          ${windowEvent("menu", "{action: 'open-recent', key: folder}")}
           await until('.titlebar.blurred');
           await ask('/behind');
           await until('.titlebar:not(.blurred)');

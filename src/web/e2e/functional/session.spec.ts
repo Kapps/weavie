@@ -132,9 +132,10 @@ test("reload restores the client-selected stable session slot @cross", async ({ 
   const slot = await waitForSessionSwitch(page, initialSlot);
   await expect
     .poll(async () => {
-      const json = await readFile(join(weavie.home, ".weavie", "rail-state.json"), "utf8").catch(
-        () => null,
-      );
+      const json = await readFile(
+        join(weavie.home, ".weavie", "workspaces", initialSlot, "rail-state.json"),
+        "utf8",
+      ).catch(() => null);
       if (json === null) {
         return null;
       }

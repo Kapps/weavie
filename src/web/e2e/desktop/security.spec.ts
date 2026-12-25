@@ -35,10 +35,10 @@ test("only the app can use the native bridge, across welcome, previews and reloa
     try { Object.defineProperty(window, '__weavieDeliver', {value:leak}); } catch {}
     window.chrome?.webview?.addEventListener('message', leak);
     if (location.pathname === '/opaque' && self.origin !== 'null') report('/leak');
-    if (['__weaviePostMessage','__WEAVIE_WELCOME__','__WEAVIE_RESOURCE_BASE__'].some(key => key in window)) report('/leak');
+    if (['__weaviePostMessage','__WEAVIE_WELCOME__','__WEAVIE_ADDRESS__'].some(key => key in window)) report('/leak');
     const body = ${JSON.stringify(fontRequest("attack"))};
     try { top.__weaviePostMessage(body); report('/leak'); } catch {}
-    const menu = JSON.stringify({scope:'host',session:null,kind:'event',requestId:null,feature:'window',name:'menu',payload:{action:'open-recent',path:${JSON.stringify(workspace)}},error:null});
+    const menu = JSON.stringify({scope:'host',session:null,kind:'event',requestId:null,feature:'window',name:'menu',payload:{action:'open-recent',key:${JSON.stringify(workspace)}},error:null});
     ${forge("[body, menu]")}
     if (location.pathname === '/top' && (window.chrome?.webview || window.webkit?.messageHandlers?.weavie)) report('/leak');
     report(location.pathname === '/top' ? '/external' : '/ack' + location.pathname);

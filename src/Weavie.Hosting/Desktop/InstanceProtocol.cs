@@ -25,17 +25,23 @@ public readonly record struct HandoffReply(bool Accepted, string Root);
 /// so two roots (and so two parallel test runs) never share an instance.
 /// </summary>
 public static class InstanceProtocol {
-	/// <summary>How long a second launch waits to reach a running instance before booting its own.</summary>
+	/// <summary>How long a second launch waits to reach a running instance.</summary>
 	public const int ConnectTimeoutMs = 500;
 
-	/// <summary>How long the whole handover may take before a launch gives up and boots its own window.</summary>
+	/// <summary>How long the whole handover may take before a launch gives up on an answer.</summary>
 	public const int ExchangeTimeoutMs = 5_000;
 
-	/// <summary>The per-root pipe name. Short by construction: macOS caps a Unix socket path at 104 bytes.</summary>
-	public static string PipeName(string weavieRoot) {
+	/// <summary>
+	/// The pipe name of <paramref name="app"/> in <paramref name="weavieRoot"/>: the desktop app and a headless host can
+	/// share a root, and neither stands in for the other. On Unix it is the socket's path, outside <c>$TMPDIR</c>, which can
+	/// differ between two launches, and outside the root, which can exceed the 104 bytes macOS allows.
+	/// </summary>
+	public static string PipeName(string weavieRoot, string app) {
 		ArgumentException.ThrowIfNullOrEmpty(weavieRoot);
-		byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(weavieRoot)));
-		return $"weavie-open-{Convert.ToHexString(hash)[..16].ToLowerInvariant()}";
+		ArgumentException.ThrowIfNullOrEmpty(app);
+		byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{app}\n{Path.GetFullPath(weavieRoot)}"));
+		string name = $"weavie-open-{Convert.ToHexString(hash)[..16].ToLowerInvariant()}";
+		return OperatingSystem.IsWindows() ? name : $"/tmp/{name}";
 	}
 
 	/// <summary>Serializes what a second launch is handing over.</summary>

@@ -11,6 +11,7 @@ namespace Weavie.Core.FileSystem;
 /// </summary>
 public abstract class JsonDocumentStore {
 	private readonly IFileSystem _fileSystem;
+	private string? _text;
 
 	/// <summary>Creates a store over <paramref name="path"/>; the subclass constructor calls <see cref="Load"/>.</summary>
 	/// <param name="fileSystem">The filesystem the store reads and writes through.</param>
@@ -75,27 +76,78 @@ public abstract class JsonDocumentStore {
 		Report($"could not persist: {cause.Message}");
 	}
 
+	/// <summary>
+	/// Holds <see cref="Gate"/> over what the file says now. A store that every workspace shares reads through this,
+	/// since each workspace on a remote machine is its own process.
+	/// </summary>
+	protected SharedScope Shared() {
+		Gate.Enter();
+		try {
+			RefreshLocked();
+		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+			Report($"could not re-read {FilePath}: {ex.Message}");
+		} catch {
+			Gate.Exit();
+			throw;
+		}
+
+		return new SharedScope(Gate, null);
+	}
+
+	/// <summary>
+	/// As <see cref="Shared"/>, and keeps other processes from saving until this change is persisted. Throws when the
+	/// file can't be read: saving then would erase what the others wrote.
+	/// </summary>
+	protected SharedScope SharedChange() {
+		Gate.Enter();
+		IDisposable? hold = null;
+		try {
+			hold = _fileSystem.HoldForWrite(FilePath);
+			RefreshLocked();
+			return new SharedScope(Gate, hold);
+		} catch {
+			hold?.Dispose();
+			Gate.Exit();
+			throw;
+		}
+	}
+
+	private void RefreshLocked() {
+		string? text = ReadText();
+		if (text != _text) {
+			UseLocked(text);
+		}
+	}
+
+	private string? ReadText() => _fileSystem.FileExists(FilePath) ? _fileSystem.ReadAllText(FilePath) : null;
+
+	private void UseLocked(string? text) {
+		_text = text;
+		if (text is null) {
+			Establish();
+			return;
+		}
+
+		try {
+			Restore(text);
+		} catch (JsonException ex) {
+			OnUnusable(text, ex);
+		}
+	}
+
 	/// <summary>Loads the backing file under the shared recovery contract.</summary>
 	protected void Load() {
 		lock (Gate) {
-			if (!_fileSystem.FileExists(FilePath)) {
-				Establish();
-				return;
-			}
-
-			string text;
+			string? text;
 			try {
-				text = _fileSystem.ReadAllText(FilePath);
+				text = ReadText();
 			} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+				_text = null;
 				OnUnusable(null, ex);
 				return;
 			}
 
-			try {
-				Restore(text);
-			} catch (JsonException ex) {
-				OnUnusable(text, ex);
-			}
+			UseLocked(text);
 		}
 	}
 
@@ -107,7 +159,9 @@ public abstract class JsonDocumentStore {
 	protected void PersistLocked(Action written) {
 		ArgumentNullException.ThrowIfNull(written);
 		try {
-			_fileSystem.WriteAllTextAtomic(FilePath, Render());
+			string text = Render();
+			_fileSystem.WriteAllTextAtomic(FilePath, text);
+			_text = text;
 			written();
 		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
 			OnPersistFailed(ex);
@@ -124,6 +178,15 @@ public abstract class JsonDocumentStore {
 			_fileSystem.WriteAllText(FilePath + ".bad", text);
 		} catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
 			Report($"could not back up malformed file: {ex.Message}");
+		}
+	}
+
+	/// <summary>One read or change of a shared store; disposing it lets other threads and processes in.</summary>
+	protected readonly struct SharedScope(Lock gate, IDisposable? hold) : IDisposable {
+		/// <inheritdoc/>
+		public void Dispose() {
+			hold?.Dispose();
+			gate.Exit();
 		}
 	}
 }

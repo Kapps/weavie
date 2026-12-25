@@ -6,6 +6,7 @@ using Weavie.Core.Sessions;
 using Weavie.Core.Shell;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Web;
 using Weavie.Mac.Hosting;
 using WebKit;
@@ -18,7 +19,7 @@ namespace Weavie.Mac;
 /// folder) so a second folder opens a real window the user switches between with normal macOS window switching, not a
 /// relaunch. App-global stores (settings, keybindings, recents, hotkeys, dialogs) are shared in from the controller.
 /// </summary>
-internal sealed partial class WorkspaceWindow : IWebSurface, IShellMenuActions {
+internal sealed partial class WorkspaceWindow : IWorkspaceWindow, IWebSurface, IShellMenuActions {
 	private readonly AppDelegate _app;
 	private readonly HostBridge _bridge = new();
 	private readonly MacAppMenuChannel _applicationMenu;
@@ -34,9 +35,9 @@ internal sealed partial class WorkspaceWindow : IWebSurface, IShellMenuActions {
 	private Task? _disposal;
 
 	/// <summary>Opens a window onto <paramref name="workspace"/>, restoring its saved geometry, and starts the web app.</summary>
-	public WorkspaceWindow(AppDelegate app, string workspace) {
+	public WorkspaceWindow(AppDelegate app, Workspace workspace) {
 		ArgumentNullException.ThrowIfNull(app);
-		ArgumentException.ThrowIfNullOrEmpty(workspace);
+		ArgumentNullException.ThrowIfNull(workspace);
 		_app = app;
 		_notifications = app.Notifications.CreateChannel();
 		_applicationMenu = app.CreateApplicationMenu();
@@ -87,7 +88,7 @@ internal sealed partial class WorkspaceWindow : IWebSurface, IShellMenuActions {
 			NSWindowStyle.Titled | NSWindowStyle.Closable | NSWindowStyle.Resizable | NSWindowStyle.Miniaturizable,
 			NSBackingStore.Buffered,
 			false) {
-			Title = $"{WorkspaceNaming.Label(workspace)} — weavie",
+			Title = $"{workspace.Label} — weavie",
 			ContentView = _webView,
 		};
 		ApplyChrome();
@@ -116,13 +117,16 @@ internal sealed partial class WorkspaceWindow : IWebSurface, IShellMenuActions {
 		_ = LoadWebAppAsync();
 	}
 
-	/// <summary>This window's workspace identity (path-derived), so the controller can focus an already-open folder.</summary>
-	public WorkspaceId Id => _core.Id;
+	/// <summary>What this window was opened on.</summary>
+	public Workspace Workspace => _core.Workspace;
+
+	/// <summary>Whether opening <paramref name="workspace"/> should come to this window.</summary>
+	public bool Shows(Workspace workspace) => _core.Shows(workspace);
 
 	/// <summary>The native window, so the controller can focus/raise it.</summary>
 	public NSWindow Window { get; }
 
-	/// <summary>Shows a transient notification in this window's page (e.g. a folder-not-found error).</summary>
+	/// <summary>Shows a transient notification in this window's page (e.g. a recent folder that is gone).</summary>
 	public void Notify(string level, string message) => _core.Notify(level, message);
 
 	/// <summary>Persists this window's geometry; no-op while miniaturized (a minimized frame isn't worth restoring).</summary>

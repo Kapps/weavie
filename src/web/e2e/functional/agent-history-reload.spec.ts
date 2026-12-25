@@ -32,7 +32,7 @@ test("bundled native bridge restores history from the host resource bootstrap", 
       __weavieTestEncode: (message: string) => Promise<number[]>;
       __weavieTestDecode: (bytes: number[]) => Promise<string>;
     };
-    const endpoint = new URL("/weavie-bridge", window.location.href);
+    const endpoint = new URL("weavie-bridge", window.location.href);
     endpoint.protocol = "ws:";
     const socket = new WebSocket(endpoint);
     socket.binaryType = "arraybuffer";
@@ -55,7 +55,7 @@ test("bundled native bridge restores history from the host resource bootstrap", 
   });
   const history = page.waitForResponse((response) => {
     const url = new URL(response.url());
-    return url.pathname === "/weavie-agent-history" && url.searchParams.get("slot") === slot;
+    return url.pathname.endsWith("/weavie-agent-history") && url.searchParams.get("slot") === slot;
   });
   await page.reload({ waitUntil: "domcontentloaded" });
   const response = await history;

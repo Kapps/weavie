@@ -5,7 +5,7 @@ namespace Weavie.Linux;
 
 // WebKitGTK consumes Ctrl+Tab focus traversal before DOM keydown. Re-inject both directions into the web
 // resolver that owns every effective/user-overridden binding and context guard.
-internal sealed partial class WorkspaceHost {
+internal abstract partial class WebWindow {
 	private const uint IntentModifiers = Gdk.ShiftMask | Gdk.ControlMask | Gdk.AltMask
 		| Gdk.SuperMask | Gdk.HyperMask | Gdk.MetaMask;
 
@@ -18,11 +18,10 @@ internal sealed partial class WorkspaceHost {
 
 	// Capture phase: the window sees the key before the web view hands it to WebKit's focus traversal.
 	private void AttachKeyController() {
-		_onKeyPress = OnKeyPress;
+		KeyPressedCallback onKeyPress = OnKeyPress;
 		IntPtr controller = Gtk.gtk_event_controller_key_new();
 		Gtk.gtk_event_controller_set_propagation_phase(controller, Gtk.PhaseCapture);
-		_ = GLib.g_signal_connect_data(
-			controller, "key-pressed", Marshal.GetFunctionPointerForDelegate(_onKeyPress), IntPtr.Zero, IntPtr.Zero, 0);
+		_ = GLib.Connect(controller, "key-pressed", onKeyPress, Marshal.GetFunctionPointerForDelegate(onKeyPress));
 		Gtk.gtk_widget_add_controller(_window, controller);
 	}
 

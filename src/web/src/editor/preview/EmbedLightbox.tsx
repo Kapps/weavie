@@ -62,7 +62,7 @@ export function EmbedLightbox(props: {
     let restoreFocus: HTMLElement | null = null;
     let restoreZoomIndex: number | null = null;
     let activated = false;
-    const releaseModal = requestModal(() => {
+    const claim = requestModal(() => {
       activated = true;
       restoreFocus =
         document.activeElement instanceof HTMLElement && document.activeElement !== document.body
@@ -82,7 +82,7 @@ export function EmbedLightbox(props: {
         document.activeElement === document.body ||
         dialog?.contains(document.activeElement) === true;
       setActive(false);
-      releaseModal();
+      claim.release();
       const target = restoreFocus?.isConnected
         ? restoreFocus
         : restoreZoomIndex === null

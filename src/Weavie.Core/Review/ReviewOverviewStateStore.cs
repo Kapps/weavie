@@ -22,13 +22,13 @@ public sealed partial class ReviewOverviewStateStore : JsonDocumentStore {
 
 	/// <summary>The collapsed section ids. Snapshot copy; safe to enumerate.</summary>
 	public IReadOnlyList<string> Collapsed {
-		get { lock (Gate) { return [.. _collapsed]; } }
+		get { using (Shared()) { return [.. _collapsed]; } }
 	}
 
 	/// <summary>Collapses or expands <paramref name="section"/>. No-op (no write, no event) when unchanged.</summary>
 	public void SetCollapsed(string section, bool collapsed) {
 		ArgumentException.ThrowIfNullOrWhiteSpace(section);
-		lock (Gate) {
+		using (SharedChange()) {
 			if (_collapsed.Contains(section, StringComparer.Ordinal) == collapsed) {
 				return;
 			}

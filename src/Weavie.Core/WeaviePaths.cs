@@ -45,6 +45,9 @@ public static class WeaviePaths {
 	/// <summary>The persisted most-recently-opened workspace list: <c>~/.weavie/recents.json</c>.</summary>
 	public static string RecentsFile { get; } = Path.Combine(Root, "recents.json");
 
+	/// <summary>The folders this machine's runner has opened, kept apart from the desktop app's recents: <c>~/.weavie/runner-workspaces.json</c>.</summary>
+	public static string RunnerWorkspacesFile { get; } = Path.Combine(Root, "runner-workspaces.json");
+
 	/// <summary>
 	/// The Claude session id per working directory: <c>~/.weavie/claude-sessions.json</c>, so a reopened session
 	/// resumes its prior conversation. App-global. See <see cref="Sessions.ClaudeSessionStore"/>.
@@ -82,7 +85,7 @@ public static class WeaviePaths {
 	public static string RemoteAgentsFile { get; } = Path.Combine(Root, "remote-agents.json");
 
 	/// <summary>
-	/// The session rail's app-global UI state (last backend, selection, panel layout):
+	/// The session rail's app-global UI state (panel layout):
 	/// <c>~/.weavie/rail-state.json</c>. Runtime UI state, never settings.toml. See <see cref="Sessions.RailStateStore"/>.
 	/// </summary>
 	public static string RailStateFile { get; } = Path.Combine(Root, "rail-state.json");
@@ -127,10 +130,16 @@ public static class WeaviePaths {
 	public static string Logs { get; } = Path.Combine(Root, "logs");
 
 	/// <summary>The live append target for unhandled-crash reports: <c>~/.weavie/logs/last-crash.log</c>.</summary>
-	public static string LastCrashFile { get; } = Path.Combine(Logs, "last-crash.log");
+	public static string LastCrashFile { get; } = LastCrashFileIn(Logs);
 
 	/// <summary>The prior run's crash report, rotated here once it's surfaced: <c>~/.weavie/logs/previous-crash.log</c>.</summary>
-	public static string PreviousCrashFile { get; } = Path.Combine(Logs, "previous-crash.log");
+	public static string PreviousCrashFile { get; } = PreviousCrashFileIn(Logs);
+
+	/// <summary><see cref="LastCrashFile"/>, for a process that keeps its own in <paramref name="folder"/>.</summary>
+	public static string LastCrashFileIn(string folder) => Path.Combine(folder, "last-crash.log");
+
+	/// <summary><see cref="PreviousCrashFile"/>, for a process that keeps its own in <paramref name="folder"/>.</summary>
+	public static string PreviousCrashFileIn(string folder) => Path.Combine(folder, "previous-crash.log");
 
 	/// <summary>A unique console log for this host process, preserved across subsequent launches.</summary>
 	public static string HostLogFile { get; } = Path.Combine(Logs,
@@ -150,6 +159,12 @@ public static class WeaviePaths {
 
 	/// <summary>A workspace's pane layout + window geometry: <c>~/.weavie/workspaces/&lt;id&gt;/layout.json</c>.</summary>
 	public static string WorkspaceLayoutFile(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "layout.json");
+
+	/// <summary>
+	/// Where a workspace was left (its selected session and last-used machine):
+	/// <c>~/.weavie/workspaces/&lt;id&gt;/rail-state.json</c>. See <see cref="Sessions.WorkspaceRailStore"/>.
+	/// </summary>
+	public static string WorkspaceRailStateFile(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "rail-state.json");
 
 	/// <summary>A workspace's learned command choices.</summary>
 	public static string WorkspaceCommandUsageFile(WorkspaceId id) => Path.Combine(WorkspaceDir(id), "command-usage.json");

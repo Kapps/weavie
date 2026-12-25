@@ -59,6 +59,7 @@ export const APPLICATION_MENUS: ApplicationMenuDefinition[] = [
       command(CommandIds.openRecentFiles),
       separator(),
       command(CommandIds.openFolder),
+      command(CommandIds.openRemoteFolder),
       { kind: "recentWorkspaces" },
       command(CommandIds.openUrl),
       separator(),

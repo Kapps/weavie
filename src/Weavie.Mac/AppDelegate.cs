@@ -4,6 +4,7 @@ using Weavie.Core.Credentials;
 using Weavie.Core.FileSystem;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Desktop.Updates;
 using Weavie.Mac.Hosting;
 
@@ -21,6 +22,7 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 	private readonly PosixPtyLauncher _ptyLauncher = new();
 	private HostServices? _services;
 	private RecentWorkspaces? _recents;
+	private WorkspaceOpener<WorkspaceWindow>? _opener;
 	private MacDialogs? _dialogs;
 	private MacNotificationService? _notifications;
 	private ApplicationHotkeys? _hotkeys;
@@ -57,9 +59,10 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 	/// none resolves), the menu, and the app-level global hotkeys, then activates the app.
 	/// </summary>
 	public override void DidFinishLaunching(NSNotification notification) {
-		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), settings => DesktopUpdater.ForThisApp(settings, allowSuccessor: static () => { }));
+		_services = HostServices.CreateDefault(new FileCredentialStore(WeaviePaths.CredentialsDir), settings => DesktopUpdater.ForThisApp(settings, allowSuccessor: static () => { }), runner: null);
 		// Surfaces in File ▸ Open Recent + the omnibar shell config, and drives reopen-last + the welcome screen.
 		_recents = new RecentWorkspaces(new LocalFileSystem(), path: null);
+		_opener = new WorkspaceOpener<WorkspaceWindow>(this, _services.Machines, _recents);
 
 		Dispatcher = new GuardedUiDispatcher(new DelegateUiDispatcher(action => {
 			if (NSThread.IsMain) {
@@ -74,8 +77,8 @@ public sealed partial class AppDelegate : NSApplicationDelegate {
 
 		// Reopen the last workspace (else the explicit `workspace` setting); with neither, show the welcome screen
 		// rather than silently opening the home directory.
-		string? initial = InitialWorkspace.Resolve(_services.Settings, _recents);
-		var firstWindow = initial is not null ? Open(initial) : null;
+		var initial = InitialWorkspace.Resolve(_services.Settings, _recents, _services.Machines);
+		var firstWindow = initial is not null ? OpenOrFocus(initial) : null;
 		if (firstWindow is null) {
 			ShowWelcome();
 		}

@@ -33,17 +33,16 @@ graph TB
     end
 
     subgraph remote["Remote machine (optional, over Tailscale)"]
-        RUN["Weavie.Runner<br/>token-gated control plane"]
-        subgraph worker["Weavie.Headless worker process"]
+        RUN["Weavie.Runner<br/>one token-gated address"]
+        subgraph worker["Weavie.Headless worker process<br/>(one per workspace)"]
             HC2["HostCore<br/>(remote workspace)"]
             S2["Session(s): PTY + files + LSP"]
         end
     end
 
     WV <-->|"native script-message channel<br/>(in-process, no socket)"| HC1
-    WV <-->|"/weavie-bridge WebSocket<br/>(token-gated)"| HC2
-    WV -->|"GET /backend (token)"| RUN
-    RUN -->|"supervises, returns worker url+token"| worker
+    WV <-->|"/weavie-bridge WebSocket<br/>(token-gated)"| RUN
+    RUN <-->|"supervises, forwards"| HC2
     HC1 --- S1
     HC2 --- S2
 ```
@@ -57,10 +56,11 @@ graph TB
 - **A session** is one worktree's worth of state inside a host: a `claude` PTY, a shell PTY, the editor file
   provider, the LSP servers, the change tracker. Multiple sessions share one host process; see
   [multi-session-and-worktrees](../specs/multi-session-and-worktrees.md).
-- **A runner** (`src/Weavie.Runner`) is the remote entry point: its root remembers browser authentication and
-  opens the app, while its Bearer-gated control API tells native clients how to reach the supervised Headless
-  *worker* (the actual remote host). See
-  [remote-sessions](../specs/remote-sessions.md) and [headless-host](../specs/headless-host.md).
+- **A runner** (`src/Weavie.Runner`) is a remote machine's one address. It supervises a Headless *worker* (the actual
+  remote host) per open workspace and forwards each window's traffic to the right one. In a browser it signs in once and
+  reopens the last workspace; to a native client's host it answers which workspaces and folders the machine has. See
+  [workspaces](../specs/workspaces.md), [remote-sessions](../specs/remote-sessions.md) and
+  [headless-host](../specs/headless-host.md).
 
 ## The bridge: one channel, one envelope
 
@@ -256,47 +256,45 @@ session is which host the bridge talks to.
 
 ## How remote runners work
 
-A remote machine runs **two** processes: the **runner** (control plane) and the **worker** (the real host).
+A remote machine runs a **runner** and, for each open workspace, a **worker** (the real host).
 
 ```mermaid
 graph TB
-    subgraph web["web (local token-gated loopback workspace origin)"]
-        RA["remote-agents.ts"]
-        BK["connectBackend → WebSocketTransport"]
+    subgraph local["user's machine"]
+        RA["page<br/>remote-agents.ts · connectBackend"]
+        HF["window's HostCore<br/>MachineFeature · RunnerClient"]
     end
     subgraph remote["remote machine"]
-        RUN["Weavie.Runner :8800<br/>token-gated control plane<br/>(ControlApi)"]
-        BM["BackendManager<br/>(ProcessSupervisor)"]
-        WK["Weavie.Headless worker :NNNN<br/>own token · HostCore · sessions"]
+        RUN["Weavie.Runner :8800<br/>MachineRoutes · WorkerForwarder"]
+        RW["RunnerWorkspaces<br/>(a ProcessSupervisor each)"]
+        W1["worker of workspace 1<br/>HostCore · sessions"]
+        W2["worker of workspace 2<br/>HostCore · sessions"]
     end
 
-    RA -->|"GET /backend (Bearer runnerToken)"| RUN
-    RUN -->|"Ensure()"| BM
-    BM -->|"supervises"| WK
-    RUN -->|"{ url: http://host:NNNN/index.html,<br/>token: workerToken }"| RA
-    BK -->|"bridge WebSocket + HTTP media ranges<br/>same worker origin/token"| WK
+    RA -->|"where is this workspace on devbox?"| HF
+    HF -->|"GET /workspaces/find (Bearer runnerToken)"| RUN
+    RUN --- RW
+    RW -->|"supervises"| W1 & W2
+    RA <-->|"/w/1/: bridge WebSocket + HTTP media"| RUN
+    RUN <-->|"forwards"| W1
 ```
 
-1. The user registers a `RemoteAgent { url, token }` — the runner's base URL plus its token. The host
-   persists these in `~/.weavie/remote-agents.json`; the web owns the live connections
-   (`src/web/src/chrome/remote-agents.ts`).
-2. The web calls `GET /backend` on the runner with an explicit Bearer runner token (`ControlApi.cs`). The runner
-   ensures a worker is up — `BackendManager.Ensure()` allocates a port, derives a stable role-separated worker
-   token from the runner credential and workspace identity, and starts a supervised `Weavie.Headless` worker
-   (`BackendManager.cs`, `WorkspaceBackend.cs`). One worker hosts every worktree session via its shared `HostCore`
-   — no process per session.
-3. The runner returns the worker's clean page URL and transport token as separate fields, built against the
-   request's own host so it is reachable by the same path the client used.
-4. The web converts that endpoint pair to a backend descriptor (bridge WebSocket plus HTTP media base, both
-   carrying the token) and calls `connectBackend`, opening a `WebSocketTransport` to `…/weavie-bridge`. From there it is just another
-   backend: terminals, files, status — all the flows above — over that socket. The transport re-runs this
-   `GET /backend` handshake on **every** reconnect, so when the runner is restarted the socket follows any new
-   worker port instead of retrying the now-dead URL forever. The worker token remains stable while the configured
-   runner token and workspace identity remain the same.
+1. The user adds a machine once: a name, the runner's URL and its token. The host persists these in
+   `~/.weavie/remote-agents.json` for every workspace; the page knows only the names.
+2. The page asks its own host where this window's workspace is on the machine. The host asks the runner for the
+   workspace whose repo has the same git `origin`. The first time there is none, and New Session asks for its folder.
+3. The runner starts that workspace's supervised `Weavie.Headless` worker if it isn't running, on a loopback port, with a
+   stable token derived from the runner's. One worker hosts every session of its workspace through its shared
+   `HostCore`, with no process per session.
+4. The page opens a `WebSocketTransport` to the workspace's path under the runner's address. From there it is just another
+   backend: terminals, files, status, all the flows above, over that socket. The transport asks its host again on
+   **every** reconnect, which also starts the worker when the runner was restarted.
+
+See [workspaces](../specs/workspaces.md).
 
 Transport security: the runner terminates TLS in front of its loopback endpoints (`--tls tailscale` runs
 `tailscale serve` with the node's trusted cert; `--tls proxy` for a bring-your-own terminator), so the app
-reaches a remote backend as `wss://`; an exposed bind without TLS fails closed. The control plane is token-gated
+reaches a remote backend as `wss://`; an exposed bind without TLS fails closed. The runner is token-gated
 default-deny. See [remote-sessions](../specs/remote-sessions.md) and [tls-on-the-runner](../specs/tls-on-the-runner.md).
 
 ## LSP and the bridge's transport constraint

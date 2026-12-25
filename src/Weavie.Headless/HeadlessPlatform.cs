@@ -1,5 +1,6 @@
 using Weavie.Core.Mcp;
 using Weavie.Core.Shell;
+using Weavie.Core.Workspaces;
 using Weavie.Hosting;
 
 namespace Weavie.Headless;
@@ -28,7 +29,7 @@ internal sealed class HeadlessPlatform : IHostPlatform {
 
 	public string ChromePlatform => "web";
 
-	public IReadOnlyList<string> Recents => [];
+	public IReadOnlyList<Workspace> Recents => [];
 
 	public event Action? RecentsChanged {
 		add { }

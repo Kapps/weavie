@@ -1,6 +1,6 @@
 import { X } from "lucide-solid";
 import { createEffect, createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
-import { connectedBackends, LOCAL_BACKEND_ID } from "../bridge";
+import { backendPhase, sessionBackends, workspaceBackendId } from "../bridge";
 import { setContext } from "../commands/context";
 import { liveKeyLabel } from "../commands/keys-live";
 import { registerCommand } from "../commands/registry";
@@ -15,9 +15,10 @@ export function AcpRegistryModal(props: {
 }): JSX.Element {
   const [error, setError] = createSignal<string | null>(null);
   const [backendId, setBackendId] = createSignal(props.initialBackendId);
+  const hosts = () => sessionBackends().filter(({ id }) => backendPhase(id) !== "unopened");
   createEffect(() => {
-    if (!connectedBackends().some((backend) => backend.id === backendId())) {
-      setBackendId(LOCAL_BACKEND_ID);
+    if (!hosts().some((backend) => backend.id === backendId())) {
+      setBackendId(workspaceBackendId());
     }
   });
 
@@ -55,7 +56,7 @@ export function AcpRegistryModal(props: {
       class="acp-registry-dialog"
     >
       <div class="acp-registry-heading">
-        <Show when={connectedBackends().length > 1}>
+        <Show when={hosts().length > 1}>
           <select
             class="ui-field"
             aria-label="Host"
@@ -66,10 +67,8 @@ export function AcpRegistryModal(props: {
               setBackendId(event.currentTarget.value);
             }}
           >
-            <For each={connectedBackends()}>
-              {(backend) => (
-                <option value={backend.id}>{backend.isLocal ? "Local" : backend.name}</option>
-              )}
+            <For each={hosts()}>
+              {(backend) => <option value={backend.id}>{backend.name}</option>}
             </For>
           </select>
         </Show>

@@ -3,6 +3,7 @@ using Weavie.Core.Sessions;
 using Weavie.Core.Shell;
 using Weavie.Core.Workspaces;
 using Weavie.Hosting;
+using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Web;
 using Weavie.Win.Hosting;
 using LayoutGeometry = Weavie.Core.Layout.WindowState;
@@ -17,11 +18,10 @@ namespace Weavie.Win;
 /// <see cref="IHostPlatform"/>, and implements <see cref="IShellWindow"/> so the web title bar drives it. Everything
 /// else lives in the shared core. Created/tracked by <see cref="AppController"/>, which owns the shared stores.
 /// </summary>
-internal sealed partial class WorkspaceWindow : Form, IShellWindow, IShellMenuActions, IHostPlatform {
+internal sealed partial class WorkspaceWindow : Form, IWorkspaceWindow, IShellWindow, IShellMenuActions, IHostPlatform {
 	// Maps the WKWebView script-message API the shared frontend speaks onto WebView2's postMessage, so the web app
 	// runs unmodified across platforms.
 	private readonly AppController _app;
-	private readonly string _workspaceRoot;
 	private readonly HostBridge _bridge = new();
 	private readonly WindowsPtyLauncher _ptyLauncher = new();
 	private readonly WebView2 _webView;
@@ -46,14 +46,12 @@ internal sealed partial class WorkspaceWindow : Form, IShellWindow, IShellMenuAc
 	// Painted on every host surface before the page loads, so the WebView2 cold-start shows dark, not white.
 	private static readonly Color StartupBackground = Color.FromArgb(0x00, 0x00, 0x00);
 
-	public WorkspaceWindow(AppController app, string workspaceRoot) {
+	public WorkspaceWindow(AppController app, Workspace workspace) {
 		ArgumentNullException.ThrowIfNull(app);
-		ArgumentException.ThrowIfNullOrEmpty(workspaceRoot);
+		ArgumentNullException.ThrowIfNull(workspace);
 		_app = app;
-		_workspaceRoot = workspaceRoot;
-		Id = WorkspaceId.ForPath(workspaceRoot);
 
-		Text = $"{WorkspaceNaming.Label(workspaceRoot)} — weavie";
+		Text = $"{workspace.Label} — weavie";
 		Icon = AppIcon.Shared;
 		BackColor = StartupBackground;
 
@@ -64,7 +62,7 @@ internal sealed partial class WorkspaceWindow : Form, IShellWindow, IShellMenuAc
 		_notifications = _app.Notifications.CreateChannel();
 
 		// The shared core over this workspace, driven by the app-global Core stores (shared across windows).
-		_core = new HostCore(this, _app.Services, workspaceRoot,
+		_core = new HostCore(this, _app.Services, workspace,
 		WorkspaceHttpServerOptions.Native(Path.Combine(AppContext.BaseDirectory, "wwwroot")),
 		UnavailableWorkspaceWebSocketBridge.Instance);
 		// On the page's `ready`, push the native window state (maximize glyph + blur dim) the core can't know.
@@ -90,8 +88,14 @@ internal sealed partial class WorkspaceWindow : Form, IShellWindow, IShellMenuAc
 		FormClosing += OnFormClosing;
 	}
 
-	/// <summary>This workspace's stable identity (path-derived), used by the app to dedupe/focus windows.</summary>
-	public WorkspaceId Id { get; }
+	/// <summary>What this window was opened on.</summary>
+	public Workspace Workspace => _core.Workspace;
+
+	/// <summary>Whether opening <paramref name="workspace"/> should come to this window.</summary>
+	public bool Shows(Workspace workspace) => _core.Shows(workspace);
+
+	/// <summary>Shows a transient notification in this window's page.</summary>
+	public void Notify(string level, string message) => _core.Notify(level, message);
 
 	/// <summary>
 	/// True when closed via File ▸ Close Window (<see cref="CloseToWelcome"/>) rather than the title-bar X. Lets the
@@ -214,7 +218,7 @@ internal sealed partial class WorkspaceWindow : Form, IShellWindow, IShellMenuAc
 
 	void IShellMenuActions.ShowOpenFolderPicker() => _app.OpenFolderInteractive(this);
 
-	void IShellMenuActions.OpenWorkspace(string path) => _app.OpenOrFocus(path);
+	void IShellMenuActions.OpenWorkspace(Workspace workspace) => _app.OpenOrFocus(workspace);
 
 	private void SaveWindowState() {
 		if (WindowState == FormWindowState.Minimized) {

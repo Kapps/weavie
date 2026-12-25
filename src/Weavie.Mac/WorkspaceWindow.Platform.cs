@@ -1,5 +1,6 @@
 using Weavie.Core.Mcp;
 using Weavie.Core.Shell;
+using Weavie.Core.Workspaces;
 using Weavie.Hosting;
 
 namespace Weavie.Mac;
@@ -19,7 +20,7 @@ internal sealed partial class WorkspaceWindow : IHostPlatform {
 
 	HostTransport IHostPlatform.Transport => HostTransport.Local;
 
-	IReadOnlyList<string> IHostPlatform.Recents => _app.Recents.Items;
+	IReadOnlyList<Workspace> IHostPlatform.Recents => _app.Recents.Items;
 
 	event Action? IHostPlatform.RecentsChanged {
 		add => _app.Recents.Changed += value;
@@ -48,7 +49,7 @@ internal sealed partial class WorkspaceWindow : IHostPlatform {
 
 	void IShellMenuActions.ShowOpenFolderPicker() => _app.OpenFolderInteractive();
 
-	void IShellMenuActions.OpenWorkspace(string path) => _app.OpenOrFocus(path);
+	void IShellMenuActions.OpenWorkspace(Workspace workspace) => _app.OpenOrFocus(workspace);
 
 	IHostDialogs? IHostPlatform.Dialogs => _app.Dialogs;
 

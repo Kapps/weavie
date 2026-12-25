@@ -162,7 +162,7 @@ async function fetchImage(session: ClientSession, source: string): Promise<Blob>
 function imageUrl(session: ClientSession, source: string): string {
   const path = workspacePath(session, source);
   if (path === null) {
-    const url = sessionResourceUrl(session, "/weavie-agent-image");
+    const url = sessionResourceUrl(session, "weavie-agent-image");
     url.searchParams.set("url", source);
     return url.toString();
   }

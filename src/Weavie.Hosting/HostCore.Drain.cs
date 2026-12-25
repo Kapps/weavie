@@ -152,7 +152,7 @@ public sealed partial class HostCore {
 			var terminals = LoadedSessions()
 				.Where(session => session.Shells.Items.Any(shell => shell.Controller.IsRunning))
 				.Select(session => (Session: SlotLabelFor(session), Reason: session.Shells.HasForegroundJob ? "shell-job" : "terminal"));
-			return [.. holds.Concat(terminals).Select(risk => new RestartRisk(WorkspaceLabel, risk.Session, risk.Reason))];
+			return [.. holds.Concat(terminals).Select(risk => new RestartRisk(Workspace.Label, risk.Session, risk.Reason))];
 		}
 	}
 

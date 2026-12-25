@@ -25,6 +25,9 @@ public sealed record BundleManifest {
 /// </summary>
 public sealed partial class VersionStore {
 	private readonly object _gate = new();
+	// Held from a worker's restart through its confirmation, and by staging: a build staged while a worker drains is the
+	// one its restart spawns, none is staged under a confirmation, and one worker at a time tries a new build.
+	private readonly SemaphoreSlim _swap = new(1, 1);
 	private readonly string _root;
 	private readonly Action<string> _log;
 	private StateFile _state;
@@ -163,11 +166,23 @@ public sealed partial class VersionStore {
 		}
 	}
 
-	/// <summary>
-	/// Marks <paramref name="build"/> as confirmed serving, then prunes version dirs nothing can still be
-	/// running from (keeps the confirmed build, the staged build, and the runner's own version). Each prune
-	/// is logged with the freed path.
-	/// </summary>
+	/// <summary>Waits until no worker is restarting into the staged build or being confirmed on it; pair with <see cref="LeaveSwap"/>.</summary>
+	public Task EnterSwapAsync(CancellationToken ct) => _swap.WaitAsync(ct);
+
+	/// <summary>Lets the next staging or worker restart go ahead.</summary>
+	public void LeaveSwap() => _swap.Release();
+
+	/// <summary><see cref="Stage"/>, outside any worker's restart or confirmation.</summary>
+	public async Task StageAsync(BundleManifest manifest, string extractedVersionDir, string digest, CancellationToken ct) {
+		await EnterSwapAsync(ct).ConfigureAwait(false);
+		try {
+			Stage(manifest, extractedVersionDir, digest);
+		} finally {
+			LeaveSwap();
+		}
+	}
+
+	/// <summary>Marks <paramref name="build"/> as confirmed serving.</summary>
 	public void MarkConfirmedGood(int build) {
 		lock (_gate) {
 			if (_state.Staged != build) {
@@ -176,7 +191,6 @@ public sealed partial class VersionStore {
 
 			_state = _state with { ConfirmedGood = build };
 			_state.Save();
-			PruneLocked();
 		}
 	}
 
@@ -274,8 +288,18 @@ public sealed partial class VersionStore {
 		return manifest;
 	}
 
-	private void PruneLocked() {
-		var keep = new HashSet<string>(StringComparer.Ordinal);
+	/// <summary>
+	/// Removes the versions nothing runs from: not the confirmed or staged build, the runner's own, nor one that any of
+	/// <paramref name="executables"/> is in. Each is logged with the freed path.
+	/// </summary>
+	public void Prune(IEnumerable<string> executables) {
+		ArgumentNullException.ThrowIfNull(executables);
+		lock (_gate) {
+			PruneLocked([.. executables.Select(Path.GetFullPath)]);
+		}
+	}
+
+	private void PruneLocked(HashSet<string> keep) {
 		if (_state.Staged is { } staged) {
 			keep.Add(VersionDir(staged));
 		}

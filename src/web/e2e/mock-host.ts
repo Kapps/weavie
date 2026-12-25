@@ -5,6 +5,7 @@ import { type WebSocket, WebSocketServer } from "ws";
 import { CommandIds, type CommandInfo } from "../src/commands/types";
 import { basename } from "../src/editor/fs-path";
 import { DEFAULT_EDITOR_OPTIONS } from "../src/editor-options-defaults";
+import type { HomeHello } from "../src/messaging/host-connection";
 import type { AgentDefaults, EditorOptionsSpec } from "../src/messaging/protocol-types";
 import {
   decodeWebSocketMessage,
@@ -215,6 +216,7 @@ export class MockHost {
   private readonly pausedAgentHistory = new Set<() => void>();
   private readonly pausedFileRequests: MessageEnvelope[] = [];
   private readonly deviceSettings = { ...MOCK_DEVICE_SETTINGS };
+  private readonly machines = new Map<string, MockHost | null>();
   private socket: WebSocket | null = null;
   private firstPing = Promise.withResolvers<void>();
   private sessions: MockSession[];
@@ -237,9 +239,7 @@ export class MockHost {
     this.buildNumber = buildNumber;
     this.files = new Map(Object.entries(files));
     this.sessions = sessions;
-    this.http = createServer(
-      (req, res) => void this.serveStatic(req.url ?? "/", req.method ?? "GET", res),
-    );
+    this.http = createServer((req, res) => void this.serveStatic(req.url ?? "/", res));
     this.wss = new WebSocketServer({ server: this.http, path: "/weavie-bridge" });
     this.wss.on("connection", (socket) => this.onConnection(socket));
   }
@@ -296,6 +296,30 @@ export class MockHost {
   /** Sets a device setting group the next hello carries. */
   setDeviceSetting(name: string, value: unknown): void {
     this.deviceSettings[name] = value;
+  }
+
+  /** What the next hello says the page's window is opened on. */
+  workspace: HomeHello["workspace"] = { machine: null, switches: false };
+
+  /** Adds a remote machine, whose workspace for this page is `workspace`, or null while none was picked there. */
+  setMachine(name: string, workspace: MockHost | null): void {
+    this.machines.set(name, workspace);
+    this.publishMachines();
+  }
+
+  removeMachine(name: string): void {
+    this.machines.delete(name);
+    this.publishMachines();
+  }
+
+  private remoteAgents(): { name: string }[] {
+    return [...this.machines.keys()].map((name) => ({ name }));
+  }
+
+  private publishMachines(): void {
+    if (this.socket !== null && this.socket.readyState === this.socket.OPEN) {
+      this.publishHost("remoteAgents", "changed", { agents: this.remoteAgents() });
+    }
   }
 
   setMedia(sessionIncarnation: string, path: string, bytes: Buffer): void {
@@ -647,6 +671,15 @@ export class MockHost {
       });
       return;
     }
+    if (!handled && message.feature === "machines" && message.name === "connect") {
+      const { machine } = message.payload as { machine: string };
+      const workspace = this.machines.get(machine) ?? null;
+      this.respond(message, {
+        address: workspace === null ? null : `${workspace.url}/?token=mock`,
+        recognisable: true,
+      });
+      return;
+    }
     if (
       message.kind === "request" &&
       message.scope === "session" &&
@@ -901,7 +934,8 @@ export class MockHost {
       sessions: this.sessions,
       layout: DEFAULT_LAYOUT,
       home: {
-        remoteAgents: [],
+        workspace: this.workspace,
+        remoteAgents: this.remoteAgents(),
         rail: {
           lastLocation: "local",
           selected: null,
@@ -936,27 +970,12 @@ export class MockHost {
 
   private async serveStatic(
     rawUrl: string,
-    method: string,
     res: import("node:http").ServerResponse,
   ): Promise<void> {
     const request = new URL(rawUrl, this.url);
     const pathname = request.pathname;
     if (pathname === "/weavie-agent-history") {
       await this.streamAgentHistory(request, res);
-      return;
-    }
-    if (pathname === "/backend") {
-      const headers = {
-        "access-control-allow-origin": "*",
-        "access-control-allow-headers": "Authorization",
-      };
-      if (method === "OPTIONS") {
-        res.writeHead(204, headers).end();
-      } else {
-        res
-          .writeHead(200, { ...headers, "content-type": "application/json" })
-          .end(JSON.stringify({ url: `${this.url}/index.html`, token: "mock" }));
-      }
       return;
     }
     if (pathname.startsWith("/weavie-media/")) {
@@ -972,7 +991,8 @@ export class MockHost {
       return;
     }
 
-    const relative = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+    // A runner serves each workspace's page under `/w/<id>/`.
+    const relative = pathname.replace(/^\/(w\/[^/]+\/)?/, "") || "index.html";
     const resolved = normalize(join(this.distDir, relative));
     if (!resolved.startsWith(normalize(this.distDir))) {
       res.writeHead(403).end("forbidden");

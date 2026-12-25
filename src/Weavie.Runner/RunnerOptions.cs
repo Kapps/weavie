@@ -22,38 +22,23 @@ public enum TlsMode {
 /// Resolved configuration for the runner daemon (CLI args, then environment, then defaults).
 /// </summary>
 public sealed partial record RunnerOptions {
-	/// <summary>The repository root whose worktrees back sessions (the box's checkout).</summary>
-	public required string WorkspaceRoot { get; init; }
-
 	/// <summary>Path to the Weavie.Headless executable or <c>.dll</c> the workers run.</summary>
 	public required string HeadlessPath { get; init; }
 
-	/// <summary>Interface the control plane binds. Secured modes front loopback, so this stays loopback there.</summary>
+	/// <summary>Interface the runner binds. Secured modes front loopback, so this stays loopback there.</summary>
 	public string Bind { get; init; } = "127.0.0.1";
 
-	/// <summary>The control-plane port (the loopback port a TLS front maps in secured modes).</summary>
+	/// <summary>The runner's port (the loopback port a TLS front maps in secured modes).</summary>
 	public int Port { get; init; } = 8800;
 
-	/// <summary>The interface the spawned worker headless processes bind (loopback; secured modes front it).</summary>
-	public string WorkerBind { get; init; } = "127.0.0.1";
-
-	/// <summary>How the endpoints are exposed over TLS.</summary>
+	/// <summary>How the runner is exposed over TLS.</summary>
 	public TlsMode Tls { get; init; } = TlsMode.None;
 
 	/// <summary>The public hostname a TLS terminator serves (required for <see cref="TlsMode.Proxy"/>).</summary>
 	public string? PublicHost { get; init; }
 
-	/// <summary>
-	/// The worker's loopback port. <c>null</c> allocates a free port per worker (local use); secured modes pin a
-	/// fixed port so the TLS-front mapping survives worker restarts.
-	/// </summary>
-	public int? WorkerPort { get; init; }
-
-	/// <summary>The public https port the worker is fronted on (embedded in the advertised <c>wss://</c> URL).</summary>
-	public int WorkerHttpsPort { get; init; } = 8443;
-
-	/// <summary>The public https port the control plane is fronted on.</summary>
-	public int ControlHttpsPort { get; init; } = 443;
+	/// <summary>The public https port the runner is fronted on.</summary>
+	public int HttpsPort { get; init; } = 443;
 
 	/// <summary>The bearer token a client must present to drive the control plane.</summary>
 	public required string RunnerToken { get; init; }
@@ -76,9 +61,6 @@ public sealed partial record RunnerOptions {
 	/// runner fails loudly at startup instead of exposing an unencrypted endpoint or crash-looping a dead path.
 	/// </summary>
 	public static (RunnerOptions? Options, string? Error) Resolve(string[] args) {
-		string? workspace = Arg(args, "--workspace") ?? Environment.GetEnvironmentVariable("WEAVIE_RUNNER_WORKSPACE");
-		string root = string.IsNullOrEmpty(workspace) ? Environment.CurrentDirectory : Path.GetFullPath(workspace);
-
 		var (headlessPath, headlessError) = ResolveHeadlessPath(
 			Arg(args, "--headless") ?? Environment.GetEnvironmentVariable("WEAVIE_HEADLESS_PATH"),
 			AppContext.BaseDirectory);
@@ -92,45 +74,29 @@ public sealed partial record RunnerOptions {
 		}
 
 		string bind = Arg(args, "--bind") ?? Environment.GetEnvironmentVariable("WEAVIE_RUNNER_BIND") ?? "127.0.0.1";
-		string workerBind = Arg(args, "--worker-bind") ?? Environment.GetEnvironmentVariable("WEAVIE_RUNNER_WORKER_BIND") ?? bind;
 		int port = ParseInt(Arg(args, "--port") ?? Environment.GetEnvironmentVariable("WEAVIE_RUNNER_PORT"), 8800);
 		string? publicHost = Arg(args, "--public-host") ?? Environment.GetEnvironmentVariable("WEAVIE_RUNNER_PUBLIC_HOST");
 		publicHost = string.IsNullOrEmpty(publicHost) ? null : publicHost;
 
 		// A typo'd port must fail loudly, not silently fall back to the default the operator never sees.
-		var (workerHttpsValue, workerHttpsError) = ParsePort(args, "--worker-https-port");
-		var (controlHttpsValue, controlHttpsError) = ParsePort(args, "--control-https-port");
-		var (workerPortValue, workerPortError) = ParsePort(args, "--worker-port");
-		if ((workerHttpsError ?? controlHttpsError ?? workerPortError) is { } portError) {
-			return (null, portError);
+		var (httpsPort, httpsPortError) = ParsePort(args, "--https-port");
+		if (httpsPortError is not null) {
+			return (null, httpsPortError);
 		}
 
-		int workerHttps = workerHttpsValue ?? 8443;
-		int controlHttps = controlHttpsValue ?? 443;
-		int? workerPort = workerPortValue;
-
-		// Fail closed: an exposed endpoint must terminate TLS. Secured modes front loopback themselves, so a
-		// stable worker port is pinned (the front mapping must survive worker restarts).
-		if (tls == TlsMode.None) {
-			if (!IsLoopback(bind)) {
-				return (null, $"--bind '{bind}' exposes the runner without TLS. Use --tls tailscale (turnkey) or --tls proxy, or bind loopback. Refusing.");
-			}
-
-			if (!IsLoopback(workerBind)) {
-				return (null, $"--worker-bind '{workerBind}' exposes the worker without TLS. Use --tls tailscale or --tls proxy, or bind loopback. Refusing.");
-			}
-		} else {
-			workerPort ??= 8701;
+		// Fail closed: an exposed endpoint must terminate TLS.
+		if (tls == TlsMode.None && !IsLoopback(bind)) {
+			return (null, $"--bind '{bind}' exposes the runner without TLS. Use --tls tailscale (turnkey) or --tls proxy, or bind loopback. Refusing.");
 		}
 
 		if (tls == TlsMode.Proxy && publicHost is null) {
-			return (null, "--tls proxy requires --public-host <host> (the hostname your TLS terminator serves) so /backend advertises the right wss:// URL.");
+			return (null, "--tls proxy requires --public-host <host> (the hostname your TLS terminator serves).");
 		}
 
-		// The TLS fronts map public ports against the control port before Kestrel binds, so an OS-assigned
+		// The TLS fronts map the public port against the runner's before Kestrel binds, so an OS-assigned
 		// port can't reach them.
 		if (port == 0 && tls != TlsMode.None) {
-			return (null, "--port 0 (OS-assigned) needs a TLS-less runner — the TLS fronts map a fixed control port.");
+			return (null, "--port 0 (OS-assigned) needs a TLS-less runner — the TLS fronts map a fixed port.");
 		}
 
 		string? token = Arg(args, "--token") ?? Environment.GetEnvironmentVariable("WEAVIE_RUNNER_TOKEN");
@@ -148,16 +114,12 @@ public sealed partial record RunnerOptions {
 		gitHubToken = string.IsNullOrEmpty(gitHubToken) ? null : gitHubToken;
 
 		return (new RunnerOptions {
-			WorkspaceRoot = root,
 			HeadlessPath = headlessPath,
 			Bind = bind,
-			WorkerBind = workerBind,
 			Port = port,
 			Tls = tls,
 			PublicHost = publicHost,
-			WorkerPort = workerPort,
-			WorkerHttpsPort = workerHttps,
-			ControlHttpsPort = controlHttps,
+			HttpsPort = httpsPort ?? 443,
 			RunnerToken = runnerToken,
 			UpdateChannel = updateChannel,
 			ManualRestart = manualRestart,
@@ -168,9 +130,8 @@ public sealed partial record RunnerOptions {
 	// Every flag Resolve reads. An arg outside this set is a typo we warn about (not reject) — the runner
 	// still starts, but the operator sees that e.g. --autoupdate never enabled --auto-update.
 	private static readonly HashSet<string> KnownFlags = new(StringComparer.Ordinal) {
-		"--workspace", "--headless", "--tls", "--bind", "--worker-bind", "--port", "--public-host",
-		"--worker-https-port", "--control-https-port", "--worker-port", "--token", "--auto-update", "--manual-restart",
-		"--github-token",
+		"--headless", "--tls", "--bind", "--port", "--public-host", "--https-port", "--token", "--auto-update",
+		"--manual-restart", "--github-token",
 	};
 
 	/// <summary>The <c>--</c>-prefixed args <see cref="Resolve"/> doesn't recognize, in argv order (for a startup warning).</summary>

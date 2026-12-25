@@ -1,6 +1,6 @@
 # Remote sessions
 
-**Status:** implemented for registered single-workspace runners.
+**Status:** implemented.
 
 A remote backend is the same `HostCore` graph as a native workspace, hosted by `Weavie.Headless` and reached
 through an authenticated WebSocket. The page may keep several local and remote `HostConnection` objects open
@@ -68,30 +68,33 @@ remote chip is the same operation. Selection:
 2. detaches the old view if it was on another host;
 3. attaches the new exact session view.
 
+The selected session and the machine last used for a new session belong to the workspace
+(`~/.weavie/workspaces/<id>/rail-state.json`), so a folder never opens on another folder's session or machine.
+
 Background sessions still receive terminal output, agent events, editor state, LSP, status, and attention.
 An agent completion on an unfocused remote session therefore updates its transcript and may play the local
 notification sound.
 
 ## Runner and worker
 
-The runner is a control plane for one configured workspace. `GET /backend` ensures its supervised
-multi-session `Weavie.Headless` worker is running and returns the current page URL. The web derives the worker
-bridge and media URLs from that response.
+One runner serves one machine: an address, a token, and one supervised multi-session `Weavie.Headless` worker per open
+workspace. [workspaces.md](workspaces.md) covers how a window finds its workspace there. The runner forwards each
+workspace's requests, its bridge WebSocket included, to that workspace's worker under `/w/<id>/`, unchanged; the worker
+checks them. Stopping the runner ends the forwarded connections.
 
-The runner root is also the canonical browser entry. The user submits the runner token once; the runner stores
-it in a host-only persistent cookie, waits for the worker, establishes the worker's token-derived cookie, and
-redirects to its clean page URL. Cookies cross ports on the same hostname, so neither credential enters a URL,
-script, DOM, or referrer. `/backend` deliberately ignores that browser cookie and remains Bearer-only for the
-permissive-CORS native remote-agent path.
+The runner's root is the canonical browser entry. The user submits the runner token once; the runner stores it in a
+host-only persistent cookie, waits for the worker, establishes the workers' token-derived cookie, and redirects to the
+workspace's own path. Neither credential enters a URL, script, DOM, or referrer. The machine API (`/workspaces`,
+`/folders`) ignores that cookie and is Bearer-only. It also takes the workers' token, with which a worker's page lists
+and opens the folders of its own machine.
 
-The worker credential is a 128-bit, versioned HMAC derivation of the configured runner token and normalized
-workspace root. It is distinct from the runner credential but stable across runner restarts, so retained browser
-storage and an installed PWA keep working. Persistent deployments must configure the same generated 128-bit
-runner token on every start; the convenience token generated when none is configured intentionally rotates both
-credentials. Secured modes also pin the worker port, preserving the PWA's origin across restarts.
+The workers' credential is a 128-bit, versioned HMAC derivation of the configured runner token. It is distinct from the
+runner credential, shared by the machine's workers, and stable across runner restarts, so retained browser storage and an
+installed PWA keep working. Persistent deployments must configure the same generated 128-bit runner token on every start;
+the convenience token generated when none is configured intentionally rotates both credentials.
 
-Worktree sessions are created inside the worker through the same shared `HostCore` flow used locally. The
-runner does not create one process per session and does not relay the message stream.
+Worktree sessions are created inside the worker through the same shared `HostCore` flow used locally. The runner does not
+create one process per session.
 
 An agent is added with **Add Remote Agent…** (`weavie.session.connectRemote`): the last entry of the New
 Session location list, the File menu, the palette, and the cloud panel that appears once one is registered. The
@@ -99,9 +102,9 @@ same command adds one directly when an agent passes `name`, `url` and `token`; i
 saves nothing unless the runner answers. A token passed that way is recorded in the agent's conversation; the
 form keeps it out. `weavie.session.disconnectRemote` forgets one by name.
 
-Registered agents are persisted by the local host as `{name, url, token}`. The page resolves `GET /backend`
-on every connection attempt, so a restarted runner may advertise a new worker port without leaving a stale
-endpoint cached in the client. Changing the runner token or workspace identity rotates the worker token too.
+Registered agents are persisted by the local host as `{name, url, token}`, once for every workspace, and stay there: the
+page knows only their names. On every connection attempt it asks its host where the workspace is on that machine, and is
+given its worker's address with the workers' token. Asking also starts the worker after a restart. Changing the runner token rotates the workers' token too.
 
 ## Authentication and TLS
 
@@ -182,7 +185,7 @@ an OS-assigned loopback port, and exposes it through a foreground Tailscale Serv
 and immediately removes the token from browser history.
 
 The public HTTPS port defaults to `10000`, the tailnet's preview port; `--https-port <port>` selects another port
-the tailnet permits, except for `443` and `8443`, which are always reserved for the runner. The loopback port remains
+the tailnet permits, except for `443`, which is always reserved for the runner. The loopback port remains
 random. The launcher refuses an occupied Tailscale port, holds an exclusive per-port lock, and never runs
 `tailscale serve off` or `reset`. Its foreground Serve route belongs to its exact CLI process and disappears with
 it, leaving the runner's routes untouched.

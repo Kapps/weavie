@@ -347,8 +347,8 @@ it focuses Weavie when another app is in front, and — when Weavie is already f
 previously focused window so Weavie drops behind it (Windows: walk the Z-order to the window beneath ours and
 `SetForegroundWindow` it — no minimize; macOS: `NSApplication.Hide`; Linux: hide/present the GTK window).
 The app-level dispatcher's handler
-toggles the most-recently-active window; each session's dispatcher also handles it so MCP/palette toggle the
-window that asked.
+toggles the most-recently-active window; on Linux a hidden window comes first, because nothing else brings it back.
+Each session's dispatcher also handles it so MCP/palette toggle the window that asked.
 
 ## `when` contexts
 

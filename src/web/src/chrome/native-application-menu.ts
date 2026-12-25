@@ -82,7 +82,7 @@ export function buildNativeApplicationMenu(
   revision: number,
   platform: string,
   context: ContextOverrides,
-  recents: readonly string[],
+  recents: readonly RecentWorkspace[],
 ): NativeMenuBuild {
   const invocations = new Map<string, NativeMenuInvocation>();
   return {

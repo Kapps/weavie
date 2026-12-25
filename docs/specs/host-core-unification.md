@@ -39,6 +39,24 @@ flowchart TB
 Process-wide shortcuts sit above this workspace seam. Each desktop composition root creates one
 `ApplicationHotkeys`, which drives a per-OS `IGlobalHotkeyRegistrar` and targets the frontmost app window.
 
+A desktop app shows a window per open workspace, each over its own `HostCore`, with one `HostServices` for them all.
+Opening a folder focuses the window that has it, or adds one. A launch while the app runs reaches the same process on
+macOS, which sees to that itself, and on Linux, where `SingleInstance` does before any window exists. On Windows it
+starts another process.
+
+```mermaid
+flowchart TB
+    L["Weavie starts, with or without paths"] --> K{"instance lock free?"}
+    K -->|yes| A["this process is the app"]
+    K -->|no| O["offer the paths and the click's activation token to the app"]
+    O -->|accepted| X["the app shows them; this process exits"]
+    O -->|"declined: it is quitting"| K
+    O -->|"no answer twice, or still quitting after 30 s"| E["say so, and exit"]
+```
+
+The app holds the lock until every window has shut down and saved, so two processes never write one workspace's state.
+An app that can't open the socket later launches use keeps the lock and says so in its window.
+
 Native transports expose one `WebPeer.Native`. The headless WebSocket transport assigns an opaque peer to
 each connection, broadcasts events to all peers, and unicasts responses through `Send`.
 

@@ -5,6 +5,7 @@ using Weavie.Core.Commands;
 using Weavie.Core.Configuration;
 using Weavie.Core.Editor;
 using Weavie.Core.Git;
+using Weavie.Core.Remote;
 using Weavie.Core.Review;
 using Weavie.Core.Sessions;
 using Weavie.Core.Shell;
@@ -12,11 +13,13 @@ using Weavie.Core.Sources;
 using Weavie.Core.Spelling;
 using Weavie.Core.Theming;
 using Weavie.Core.Tips;
+using Weavie.Core.Workspaces;
 using Weavie.Hosting;
 using Weavie.Hosting.Agents;
 using Weavie.Hosting.Desktop;
 using Weavie.Hosting.Desktop.Updates;
 using Weavie.Hosting.Inference.Claude;
+using Weavie.Hosting.Machines;
 using Weavie.Hosting.Web;
 
 namespace Weavie.Hosting.Messaging;
@@ -133,7 +136,16 @@ internal sealed record EmptyPayload {
 [JsonSerializable(typeof(HostCore.KeepFilesMessage))]
 [JsonSerializable(typeof(HostCore.WalkThroughConceptArgs))]
 [JsonSerializable(typeof(ReviewChaptersState))]
-[JsonSerializable(typeof(RemoteAgentsChanged))]
+[JsonSerializable(typeof(MachineFeature.RemoteAgentsChanged))]
+[JsonSerializable(typeof(RemoteAgent))]
+[JsonSerializable(typeof(MachineFeature.MachineName))]
+[JsonSerializable(typeof(MachineFeature.MachineFolder))]
+[JsonSerializable(typeof(MachineFeature.MachineClone))]
+[JsonSerializable(typeof(MachineFeature.FoldersRequest))]
+[JsonSerializable(typeof(MachineFeature.MachineConnection))]
+[JsonSerializable(typeof(MachineWorkspace))]
+[JsonSerializable(typeof(IReadOnlyList<MachineWorkspace>))]
+[JsonSerializable(typeof(WorkspaceFolderListing))]
 [JsonSerializable(typeof(HostCore.RailSnapshot))]
 [JsonSerializable(typeof(HostCore.SearchSnapshot))]
 [JsonSerializable(typeof(HostCore.ReviewOverviewSnapshot))]
@@ -278,8 +290,7 @@ internal sealed record EmptyPayload {
 [JsonSerializable(typeof(HostCore.RailSelectionMessage))]
 [JsonSerializable(typeof(HostCore.RailPanelPinned))]
 [JsonSerializable(typeof(HostCore.RailWidth))]
-[JsonSerializable(typeof(HostCore.RemoteAgentMessage))]
-[JsonSerializable(typeof(HostCore.RemoteAgentName))]
+[JsonSerializable(typeof(MachineFeature.RemoteAgentName))]
 [JsonSerializable(typeof(HostSession.ResetDirectoryWatchesMessage))]
 [JsonSerializable(typeof(HostSession.RevealFileMessage))]
 [JsonSerializable(typeof(HostCore.ReviewHistoryLocation))]

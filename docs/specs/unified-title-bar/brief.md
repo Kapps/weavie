@@ -66,10 +66,9 @@ controls. The OS title bar above it is gone, as it already is on Windows.
   and Linux web views have no such feature. There the page sends one "bar pressed" message, and the host
   pairs it with the native press it saw and hands the gesture to the OS. This is the one new message.
 - **Linux** uses client-side decorations: the window declares that the app draws its own title bar. It is the
-  standard on Wayland and X11 and every GTK app relies on it. Linux has one window that serves both the
-  welcome screen and the workspace, and a visible window cannot reliably change who draws its title bar, so
-  both get Weavie's. The host asks GTK for the button layout and the title-bar click settings; the desktop
-  publishes them to GTK, so the host never identifies the desktop.
+  standard on Wayland and X11 and every GTK app relies on it. The welcome screen and the
+  workspaces are the same kind of window, so both get Weavie's. The host asks GTK for the button layout and the
+  title-bar click settings; the desktop publishes them to GTK, so the host never identifies the desktop.
 - **macOS** extends the web content under a transparent, untitled title bar and keeps the system's own
   buttons, so hover, the tiling menu and fullscreen need no code of ours. The host measures the space the
   buttons take and reports it; the page hardcodes no AppKit geometry.

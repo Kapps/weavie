@@ -1,10 +1,9 @@
 namespace Weavie.Runner;
 
 /// <summary>
-/// A front that performs no TLS work itself: it only chooses bind addresses and builds the URLs the control
-/// plane advertises. Covers <see cref="TlsMode.None"/> (loopback <c>http</c>, for local/headless use) and
-/// <see cref="TlsMode.Proxy"/> (<c>https</c> URLs pointing at an operator-run TLS terminator that fronts the
-/// loopback ports). See <see cref="ITlsFront"/>.
+/// A front that performs no TLS work itself: it only chooses the bind address and names the runner's URL. Covers
+/// <see cref="TlsMode.None"/> (loopback <c>http</c>, for local/headless use) and <see cref="TlsMode.Proxy"/> (an
+/// <c>https</c> URL pointing at an operator-run TLS terminator). See <see cref="ITlsFront"/>.
 /// </summary>
 internal sealed class StaticFront : ITlsFront {
 	private readonly RunnerOptions _options;
@@ -18,23 +17,12 @@ internal sealed class StaticFront : ITlsFront {
 	private bool Secure => _options.Tls == TlsMode.Proxy;
 
 	/// <inheritdoc/>
-	public string ControlBindAddress => Secure ? "127.0.0.1" : _options.Bind;
-
-	/// <inheritdoc/>
-	public string WorkerBindAddress => Secure ? "127.0.0.1" : _options.WorkerBind;
+	public string BindAddress => Secure ? "127.0.0.1" : _options.Bind;
 
 	/// <inheritdoc/>
 	public string RegisterUrl(int controlPort) => Secure
-		? $"https://{TlsUrls.HostPort(_options.PublicHost!, _options.ControlHttpsPort)}"
+		? $"https://{TlsUrls.HostPort(_options.PublicHost!, _options.HttpsPort)}"
 		: $"http://{_options.Bind}:{controlPort}";
-
-	/// <inheritdoc/>
-	public string WorkerPageUrl(string requestHost, WorkspaceBackend backend) {
-		ArgumentNullException.ThrowIfNull(backend);
-		return Secure
-			? $"https://{TlsUrls.HostPort(_options.PublicHost!, _options.WorkerHttpsPort)}/index.html"
-			: $"http://{requestHost}:{backend.Port}/index.html";
-	}
 
 	/// <inheritdoc/>
 	public ValueTask DisposeAsync() => ValueTask.CompletedTask;

@@ -55,7 +55,7 @@ registerSessionFeature((session) => {
   };
 
   const load = async (signal: AbortSignal): Promise<void> => {
-    const url = sessionResourceUrl(session, "/weavie-file-index");
+    const url = sessionResourceUrl(session, "weavie-file-index");
     if (sync.known !== null) url.searchParams.set("knownRevision", sync.known.toString());
     const listing = index.newListing();
     const response = await fetch(url, { signal });

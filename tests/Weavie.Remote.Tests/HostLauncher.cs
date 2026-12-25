@@ -71,11 +71,11 @@ public sealed class HostHandle : IAsyncDisposable {
 	public string Token { get; }
 
 	/// <summary>
-	/// Starts a host. <paramref name="ownTemp"/> gives it a temp dir of its own, for a host whose children Weavie
-	/// stops with SIGKILL (the runner's worker), so the sockets they strand go with the handle.
+	/// Starts a host. A runner keeps its state in <paramref name="runnerRoot"/> and gets a temp dir of its own, so the
+	/// sockets stranded by the workers it stops with SIGKILL go with the handle.
 	/// </summary>
 	public static async Task<HostHandle> StartAsync(
-		string dll, IReadOnlyList<string> args, int port, string readyMarker, TimeSpan timeout, bool ownTemp) {
+		string dll, IReadOnlyList<string> args, int port, string readyMarker, TimeSpan timeout, string? runnerRoot) {
 		var output = new StringBuilder();
 		var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -84,9 +84,9 @@ public sealed class HostHandle : IAsyncDisposable {
 			RedirectStandardError = true,
 			UseShellExecute = false,
 		};
-		psi.Environment["WEAVIE_ROOT"] = IsolatedWeavieRoot(args);
+		psi.Environment["WEAVIE_ROOT"] = runnerRoot ?? IsolatedWeavieRoot(args);
 		// Short: the worker's hook pipe lives under it, and a Unix socket path is capped near 104 bytes.
-		var temp = ownTemp ? new TempDirectory("h") : null;
+		var temp = runnerRoot is not null ? new TempDirectory("h") : null;
 		if (temp is not null) {
 			psi.Environment[OperatingSystem.IsWindows() ? "TMP" : "TMPDIR"] = temp.Path;
 		}

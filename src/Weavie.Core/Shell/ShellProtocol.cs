@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Weavie.Core.Workspaces;
 
 namespace Weavie.Core.Shell;
 
@@ -63,7 +64,7 @@ public enum MenuCommand {
 	/// <summary>Show the open-folder picker.</summary>
 	OpenFolder,
 
-	/// <summary>Open a recent workspace (carries a <c>path</c>).</summary>
+	/// <summary>Open a recent workspace (carries its <c>key</c>).</summary>
 	OpenRecent,
 
 	/// <summary>Close the current window.</summary>
@@ -84,13 +85,13 @@ public static class ShellProtocol {
 	/// <param name="platform">Short platform id, e.g. <c>win</c> or <c>mac</c>.</param>
 	/// <param name="chrome">What the page's title bar draws for this window.</param>
 	/// <param name="workspaceLabel">The window's workspace label (folder leaf name).</param>
-	/// <param name="recents">Recent workspace paths (absolute); the web derives leaf names for display.</param>
+	/// <param name="recents">The recent workspaces, most recent first.</param>
 	/// <param name="buildNumber">The app's build identity (SemVer with the build number as patch), shown read-only in the title bar.</param>
 	public static string BuildConfigScript(
 		string platform,
 		WindowChrome chrome,
 		string workspaceLabel,
-		IReadOnlyList<string> recents,
+		IReadOnlyList<Workspace> recents,
 		string buildNumber) {
 		ArgumentException.ThrowIfNullOrEmpty(platform);
 		ArgumentNullException.ThrowIfNull(chrome);
@@ -98,18 +99,18 @@ public static class ShellProtocol {
 		ArgumentNullException.ThrowIfNull(recents);
 		ArgumentException.ThrowIfNullOrEmpty(buildNumber);
 		string json = JsonSerializer.Serialize(
-			new ShellConfigWire(platform, chrome, workspaceLabel, recents, buildNumber),
+			new ShellConfigWire(platform, chrome, workspaceLabel, RecentWorkspaceWire.From(recents), buildNumber),
 			PageJson.Default.ShellConfigWire);
 		return $"window.__WEAVIE_SHELL__ = {json};";
 	}
 
 	/// <summary>
-	/// Parses a <c>window.menu</c> payload's <c>action</c> (and optional <c>path</c> for Open Recent). False for
-	/// an unknown/missing action.
+	/// Parses a <c>window.menu</c> payload's <c>action</c>, and the workspace Open Recent names by its <c>key</c>.
+	/// False for an unknown/missing action.
 	/// </summary>
-	public static bool TryParseMenuAction(JsonElement message, out MenuCommand command, out string? path) {
+	public static bool TryParseMenuAction(JsonElement message, out MenuCommand command, out Workspace? recent) {
 		command = default;
-		path = message.TryGetProperty("path", out var p) ? p.GetString() : null;
+		recent = message.TryGetProperty("key", out var k) && k.GetString() is { Length: > 0 } key ? Workspace.Parse(key) : null;
 		string? action = message.TryGetProperty("action", out var a) ? a.GetString() : null;
 		switch (action) {
 			case "open-folder":
@@ -134,5 +135,20 @@ internal sealed record ShellConfigWire(
 	string Platform,
 	WindowChrome Chrome,
 	string WorkspaceLabel,
-	IReadOnlyList<string> Recents,
+	IReadOnlyList<RecentWorkspaceWire> Recents,
 	string BuildNumber);
+
+/// <summary>A recent workspace as a page lists it.</summary>
+/// <param name="Key">What Open Recent sends back.</param>
+/// <param name="Label">Its name.</param>
+/// <param name="Folder">Its folder, on <paramref name="Machine"/> when that is given.</param>
+/// <param name="Machine">The machine it is on, or null for this computer.</param>
+public sealed record RecentWorkspaceWire(string Key, string Label, string Folder, string? Machine) {
+	private const int Shown = 20;
+
+	/// <summary>The newest of <paramref name="recents"/>, as many as a menu can show.</summary>
+	public static IReadOnlyList<RecentWorkspaceWire> From(IReadOnlyList<Workspace> recents) => [.. recents.Take(Shown).Select(workspace => workspace switch {
+		Workspace.Remote remote => new RecentWorkspaceWire(remote.Key, remote.Label, remote.Folder, remote.Machine),
+		_ => new RecentWorkspaceWire(workspace.Key, workspace.Label, workspace.Key, null),
+	})];
+}

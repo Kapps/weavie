@@ -1,13 +1,14 @@
 import { createSignal, type JSX } from "solid-js";
 import { log } from "../bridge";
+import { errorMessage } from "../error-message";
 import { ModalShell, modalSubmitKeys, PromptButton } from "./ModalShell";
-import { addAgent, type RemoteAgent } from "./remote-agents";
+import type { RunnerAddress } from "./machines";
 
-// Register a remote agent (name + runner control-plane URL/token). On save we persist and connect, so it
-// appears as a New Session location. Esc cancels; Enter saves.
+// Registers a remote agent by its name and its runner's address and token. Esc cancels; Enter saves.
 export function RegisterAgentModal(props: {
-  onClose: () => void;
-  onAdded: (name: string) => void;
+  add: (runner: RunnerAddress) => Promise<void>;
+  /** `name` is the agent that was added, or null when it was cancelled. */
+  onClose: (name: string | null) => void;
 }): JSX.Element {
   const [name, setName] = createSignal("");
   const [url, setUrl] = createSignal("");
@@ -30,13 +31,12 @@ export function RegisterAgentModal(props: {
     }
     setBusy(true);
     setError(null);
-    const agent: RemoteAgent = { name: name().trim(), url: url().trim(), token: token().trim() };
+    const agent = { name: name().trim(), url: url().trim(), token: token().trim() };
     try {
-      await addAgent(agent);
-      props.onAdded(agent.name);
-      props.onClose();
+      await props.add(agent);
+      props.onClose(agent.name);
     } catch (err) {
-      const message = String(err);
+      const message = errorMessage(err);
       setError(message);
       log("error", `register remote agent failed: ${message}`);
     } finally {
@@ -44,18 +44,14 @@ export function RegisterAgentModal(props: {
     }
   };
 
-  const onKeyDown = modalSubmitKeys(() => void save(), props.onClose);
+  const cancel = (): void => props.onClose(null);
+  const onKeyDown = modalSubmitKeys(() => void save(), cancel);
   return (
     <ModalShell
       title="Add remote agent"
       actions={
         <>
-          <PromptButton
-            label="Cancel"
-            shortcut="Esc"
-            title="Cancel (Esc)"
-            onClick={props.onClose}
-          />
+          <PromptButton label="Cancel" shortcut="Esc" title="Cancel (Esc)" onClick={cancel} />
           <PromptButton
             label={busy() ? "Connecting…" : "Add"}
             shortcut="Enter"
@@ -66,8 +62,9 @@ export function RegisterAgentModal(props: {
           />
         </>
       }
-      onDismiss={props.onClose}
+      onDismiss={cancel}
       onKeyDown={onKeyDown}
+      stacked
       class="session-prompt"
     >
       <div class="confirm-hint">The runner prints its URL and token at startup</div>
@@ -92,7 +89,7 @@ export function RegisterAgentModal(props: {
       />
       <input
         class="session-prompt-input ui-field ui-field-mono"
-        type="text"
+        type="password"
         placeholder="runner token"
         spellcheck={false}
         autocomplete="off"

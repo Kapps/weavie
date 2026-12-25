@@ -5,9 +5,10 @@ using Weavie.Core.Configuration;
 using Weavie.Core.Git;
 using Weavie.Core.Inference;
 using Weavie.Core.Layout;
-using Weavie.Core.Remote;
 using Weavie.Core.Search;
 using Weavie.Core.Sessions;
+using Weavie.Core.Workspaces;
+using Weavie.Hosting.Machines;
 using Weavie.Hosting.Messaging;
 
 namespace Weavie.Hosting;
@@ -76,22 +77,9 @@ public sealed partial class HostCore {
 			return Task.FromResult(true);
 		});
 
-		var remoteAgents = _messages.Host.Feature("remoteAgents");
-		remoteAgents.Handle("add", MessageActivity.ActionFailed("Adding a remote agent"), WireJson.Default.RemoteAgentMessage, (message, _) => {
-			if (!string.IsNullOrWhiteSpace(message.Name)) {
-				_remoteAgents.Add(new RemoteAgent(message.Name, message.Url, message.Token));
-			}
-
-			return Task.CompletedTask;
-		});
-		remoteAgents.Handle("remove", MessageActivity.ActionFailed("Removing a remote agent"), WireJson.Default.RemoteAgentName, (message, _) => {
-			_remoteAgents.Remove(message.Name);
-			return Task.CompletedTask;
-		});
-
 		var rail = _messages.Host.Feature("rail");
 		rail.Handle("setLastLocation", MessageActivity.ActionFailed("Saving the rail location"), WireJson.Default.RailLocation, (message, _) => {
-			_railState.SetLastLocation(message.Location);
+			_workspaceRail.SetLastLocation(message.Location);
 			return Task.CompletedTask;
 		});
 		rail.Handle("setParkedCollapsed", MessageActivity.ActionFailed("Folding parked sessions"), WireJson.Default.RailParkedCollapsed, (message, _) => {
@@ -115,7 +103,7 @@ public sealed partial class HostCore {
 			return Task.CompletedTask;
 		});
 		rail.Handle("setSelected", MessageActivity.ActionFailed("Saving the rail selection"), WireJson.Default.RailSelectionMessage, (message, _) => {
-			_railState.SetSelected(message.BackendId, message.Slot);
+			_workspaceRail.SetSelected(message.BackendId, message.Slot);
 			return Task.CompletedTask;
 		});
 
@@ -349,7 +337,8 @@ public sealed partial class HostCore {
 			layout.RootElement.Clone(),
 			home
 				? new HomeSnapshot(
-					RemoteAgentSnapshots(),
+					new WorkspaceSnapshot((Workspace as Workspace.Remote)?.Machine, _machines.HasOwn),
+					MachineFeature.Agents(_machines),
 					BuildRailSnapshot(),
 					BuildSearchSnapshot(),
 					BuildReviewOverviewSnapshot(),
@@ -401,10 +390,6 @@ public sealed partial class HostCore {
 
 	internal sealed record SuggestionDismissal(string Id, bool Forever);
 
-	internal sealed record RemoteAgentMessage(string Name, string Url, string Token);
-
-	internal sealed record RemoteAgentName(string Name);
-
 	internal sealed record RailLocation(string Location);
 
 	internal sealed record RailParkedCollapsed(bool Collapsed);
@@ -445,9 +430,10 @@ public sealed partial class HostCore {
 		JsonElement AgentDefaults,
 		CommandUsageSnapshot CommandUsage, CommandCatalogSnapshot CommandCatalog);
 
-	/// <summary>What only a page this host serves reads: its remote agents, chrome state and device settings.</summary>
+	/// <summary>What only a page this host serves reads: its workspace, remote agents, chrome state and device settings.</summary>
 	internal sealed record HomeSnapshot(
-		RemoteAgentSnapshot[] RemoteAgents,
+		WorkspaceSnapshot Workspace,
+		IReadOnlyList<MachineFeature.RemoteAgentName> RemoteAgents,
 		RailSnapshot Rail,
 		SearchSnapshot Search,
 		ReviewOverviewSnapshot ReviewOverview,
@@ -455,7 +441,11 @@ public sealed partial class HostCore {
 
 	internal sealed record CommandCatalogSnapshot(JsonElement Commands, JsonElement Keybindings);
 
-	internal sealed record RemoteAgentSnapshot(string Name, string Url, string Token);
+	/// <summary>
+	/// <c>Machine</c>: the machine a window with no folder on this computer is opened on, where all its sessions run.
+	/// <c>Switches</c>: whether this page can open the machine's other workspaces, through its runner.
+	/// </summary>
+	internal sealed record WorkspaceSnapshot(string? Machine, bool Switches);
 
 	internal sealed record RailSnapshot(
 		string LastLocation,
@@ -478,12 +468,9 @@ public sealed partial class HostCore {
 		string Include,
 		string Exclude);
 
-	private RemoteAgentSnapshot[] RemoteAgentSnapshots() =>
-		[.. _remoteAgents.Agents.Select(agent => new RemoteAgentSnapshot(agent.Name, agent.Url, agent.Token))];
-
 	private RailSnapshot BuildRailSnapshot() => new(
-		_railState.LastLocation,
-		_railState.Selected is { } selected ? new RailSelection(selected.BackendId, selected.Slot) : null,
+		_workspaceRail.LastLocation,
+		_workspaceRail.Selected is { } selected ? new RailSelection(selected.BackendId, selected.Slot) : null,
 		_railState.PanelPinned,
 		_railState.PanelWidth,
 		_railState.ParkedCollapsed,

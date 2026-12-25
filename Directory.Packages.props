@@ -21,6 +21,8 @@
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.10" />
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
     <PackageVersion Include="Tomlyn" Version="2.10.1" />
+    <!-- The runner passes each window's requests to its workspace's worker. -->
+    <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
     <PackageVersion Include="WeCantSpell.Hunspell" Version="7.0.1" />
     <PackageVersion Include="SharpCompress" Version="0.50.4" />
     <PackageVersion Include="ZstdSharp.Port" Version="0.8.8" />

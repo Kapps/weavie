@@ -105,7 +105,7 @@ function createHistory(session: ClientSession) {
   });
 
   async function loadHistory(abort: AbortController): Promise<void> {
-    const url = sessionResourceUrl(session, "/weavie-agent-history");
+    const url = sessionResourceUrl(session, "weavie-agent-history");
     if (historyGeneration !== null && historyRevision !== null) {
       url.searchParams.set("knownGeneration", historyGeneration.toString());
       url.searchParams.set("knownRevision", historyRevision.toString());

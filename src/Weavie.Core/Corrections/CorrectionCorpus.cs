@@ -38,7 +38,7 @@ public sealed class CorrectionCorpus : JsonDocumentStore {
 	/// <summary>How many corrections the ring currently holds.</summary>
 	public int Count {
 		get {
-			lock (Gate) {
+			using (Shared()) {
 				return _lines.Count;
 			}
 		}
@@ -53,7 +53,7 @@ public sealed class CorrectionCorpus : JsonDocumentStore {
 	public string Append(CorrectionRecord record) {
 		ArgumentNullException.ThrowIfNull(record);
 		string line = Serialize(Bound(record));
-		lock (Gate) {
+		using (SharedChange()) {
 			AddLocked(line);
 		}
 
@@ -75,7 +75,7 @@ public sealed class CorrectionCorpus : JsonDocumentStore {
 		ArgumentNullException.ThrowIfNull(previousLine);
 		string line = Serialize(Bound(record));
 		bool appended = false;
-		lock (Gate) {
+		using (SharedChange()) {
 			int index = _lines.LastIndexOf(previousLine);
 			if (index < 0) {
 				AddLocked(line);
@@ -103,7 +103,7 @@ public sealed class CorrectionCorpus : JsonDocumentStore {
 	/// <param name="line">The line to drop.</param>
 	public void Remove(string line) {
 		ArgumentNullException.ThrowIfNull(line);
-		lock (Gate) {
+		using (SharedChange()) {
 			int index = _lines.LastIndexOf(line);
 			if (index < 0) {
 				return;
@@ -119,7 +119,7 @@ public sealed class CorrectionCorpus : JsonDocumentStore {
 
 	/// <summary>The recorded corrections, oldest first.</summary>
 	public IReadOnlyList<CorrectionRecord> ReadAll() {
-		lock (Gate) {
+		using (Shared()) {
 			return Parse(_lines);
 		}
 	}
@@ -132,7 +132,7 @@ public sealed class CorrectionCorpus : JsonDocumentStore {
 	/// </summary>
 	public IReadOnlyList<CorrectionRecord> Take() {
 		IReadOnlyList<CorrectionRecord> records;
-		lock (Gate) {
+		using (SharedChange()) {
 			if (_lines.Count == 0) {
 				return [];
 			}

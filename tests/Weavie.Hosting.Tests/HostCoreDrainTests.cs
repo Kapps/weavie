@@ -41,7 +41,7 @@ public sealed class HostCoreDrainTests {
 		host.SelectedSession.Shells.Primary!.Controller.EnsureStarted();
 
 		var risk = Assert.Single(host.Core.RestartRisks());
-		Assert.Equal((host.Core.WorkspaceLabel, "terminal"), (risk.Window, risk.Reason));
+		Assert.Equal((host.Core.Workspace.Label, "terminal"), (risk.Window, risk.Reason));
 	}
 
 	[Fact]

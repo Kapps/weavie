@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { HostHello } from "./messaging/host-connection";
-import type { BackendEndpoint } from "./messaging/protocol-types";
 import {
   decodeWebSocketMessage,
   encodeWebSocketMessage,
@@ -14,11 +13,16 @@ vi.stubGlobal(
   Object.assign(new EventTarget(), { location: new URL("http://page.test/") }),
 );
 vi.stubGlobal("document", page);
-const { connectBackend, disconnectBackend, backendPhase, hostConnection } = await import(
-  "./bridge"
-);
+const {
+  connectBackend,
+  disconnectBackend,
+  backendPhase,
+  backendSettled,
+  hostConnection,
+  recheckBackend,
+} = await import("./bridge");
 const id = "remote:devbox";
-const endpoint = { bridgeUrl: "ws://devbox/bridge", resourceBase: "http://devbox/" };
+const address = "http://devbox/?token=t";
 const sockets: Socket[] = [];
 
 class Socket {
@@ -83,7 +87,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function start(resolve: (signal: AbortSignal) => Promise<BackendEndpoint>) {
+function start(resolve: (signal: AbortSignal) => Promise<string>) {
   connectBackend(id, "devbox", resolve);
   const hello = Promise.withResolvers<HostHello>();
   vi.spyOn(hostConnection(id)!, "connect").mockReturnValue(hello.promise);
@@ -91,7 +95,7 @@ function start(resolve: (signal: AbortSignal) => Promise<BackendEndpoint>) {
 }
 
 async function opening() {
-  const answer = start(async () => endpoint);
+  const answer = start(async () => address);
   await tick(0);
   return { socket: sockets[0]!, answer };
 }
@@ -160,25 +164,23 @@ it("gives a draining upload the ordinary heartbeat interval", async () => {
 });
 
 it("aborts a stalled lookup and ignores its late result", async () => {
-  const first = Promise.withResolvers<BackendEndpoint>();
-  const resolve = vi
-    .fn(async (_signal: AbortSignal) => endpoint)
-    .mockReturnValueOnce(first.promise);
+  const first = Promise.withResolvers<string>();
+  const resolve = vi.fn(async (_signal: AbortSignal) => address).mockReturnValueOnce(first.promise);
   connectBackend(id, "devbox", resolve);
   online();
   await tick(3_000);
   expect(resolve).toHaveBeenCalledTimes(2);
   expect(resolve.mock.calls[0]![0].aborted).toBe(true);
-  first.resolve(endpoint);
+  first.resolve(address);
   await tick(0);
   expect(sockets).toHaveLength(1);
 });
 
 it("cancels the short deadline when lookup, open or hello advances", async () => {
-  const lookup = Promise.withResolvers<BackendEndpoint>();
+  const lookup = Promise.withResolvers<string>();
   const answer = start(() => lookup.promise);
   online();
-  lookup.resolve(endpoint);
+  lookup.resolve(address);
   await tick(3_000);
   const socket = sockets[0]!;
   online();
@@ -262,7 +264,7 @@ it("keeps normal detection and backoff without a recovery signal", async () => {
   expect(sockets).toHaveLength(2);
 });
 
-const stalledLookup = () => vi.fn(() => new Promise<BackendEndpoint>(() => {}));
+const stalledLookup = () => vi.fn(() => new Promise<string>(() => {}));
 
 it("treats an unanswered retry during a long absence as continued silence", async () => {
   const lookup = stalledLookup();
@@ -278,12 +280,12 @@ it("treats an unanswered retry during a long absence as continued silence", asyn
 });
 
 it("remembers real progress on the previous attempt while hidden", async () => {
-  const first = Promise.withResolvers<BackendEndpoint>();
+  const first = Promise.withResolvers<string>();
   const lookup = stalledLookup().mockReturnValueOnce(first.promise);
   start(lookup);
   hide(true);
   await tick(10_000);
-  first.resolve(endpoint);
+  first.resolve(address);
   await tick(0);
   sockets[0]!.drop();
   await tick(500);
@@ -324,5 +326,21 @@ it("retires both deadlines when the user removes a backend during recovery", asy
   disconnectBackend(id);
   await tick(30_000);
   expect(vi.getTimerCount()).toBe(0);
+  expect(sockets).toHaveLength(1);
+});
+
+it("waits without retrying while a machine has no folder for the workspace, until one is picked", async () => {
+  let opened: string | null = null;
+  const lookup = vi.fn(async () => opened);
+  connectBackend(id, "devbox", lookup);
+  await backendSettled(id);
+  expect(backendPhase(id)).toBe("unopened");
+  await tick(30_000);
+  expect(lookup).toHaveBeenCalledOnce();
+
+  opened = address;
+  recheckBackend(id);
+  expect(backendPhase(id)).toBe("connecting");
+  await tick(0);
   expect(sockets).toHaveLength(1);
 });

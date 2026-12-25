@@ -11,10 +11,11 @@ import {
 } from "solid-js";
 import {
   type BranchChoices,
+  backendName,
   backendPhase,
   type ClientSession,
-  connectedBackends,
   requestBranches,
+  sessionBackends,
 } from "../bridge";
 import {
   agentProviders,
@@ -23,8 +24,11 @@ import {
 } from "../chrome/agent-default";
 import { BranchTypeahead } from "../chrome/BranchTypeahead";
 import { chosenRepo, OTHER_REPO, sentRepo } from "../chrome/new-session-repo";
+import { switchesWorkspaces } from "../chrome/recent-workspaces";
+import { openWorkspaceOn, workspaceRecognisable } from "../chrome/remote-agents";
 import { opensFolder, sessionOpenChoices } from "../chrome/session-open-choices";
 import type { RailSession } from "../chrome/session-store";
+import { WeavieIcon } from "../chrome/WeavieIcon";
 import { keyHint } from "../commands/key-hint";
 import { runCommandWithFeedback } from "../commands/registry";
 import { CommandIds } from "../commands/types";
@@ -36,6 +40,7 @@ import { NewSessionComposer, type NewSessionSeed } from "./NewSessionComposer";
 import { NewSessionControl } from "./NewSessionControl";
 import { SessionInboxList } from "./SessionInboxList";
 import type { SessionsOpening } from "./sessions-opening";
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 export type { NewSessionSeed } from "./NewSessionComposer";
 export type { NewSessionSeedAttachment } from "./new-session-attachments";
@@ -102,15 +107,22 @@ export function SessionInbox(props: {
     setRepoPick(null);
     setRepoPath("");
   };
-  // "Add remote agent…" is an action, not a location: the list keeps the location it had.
-  const pickBackend = (select: HTMLSelectElement): void => {
-    if (select.value === ADD_REMOTE) {
-      select.value = backendId();
-      void runCommandWithFeedback(CommandIds.connectRemoteAgent);
+  // Until this workspace can run where it was picked to, the list keeps the location it had: "Add remote agent…" is an
+  // action, and a machine new to the workspace asks for its folder first.
+  const pickBackend = async (select: HTMLSelectElement): Promise<void> => {
+    const picked = select.value;
+    select.value = backendId();
+    if (picked === ADD_REMOTE) {
+      await runCommandWithFeedback(CommandIds.connectRemoteAgent);
+    } else if (backendPhase(picked) !== "unopened") {
+      selectBackend(picked);
     } else {
-      selectBackend(select.value);
+      if (await openWorkspaceOn(backendName(picked))) selectBackend(picked);
+      select.focus();
     }
   };
+  const unavailable = (id: string): boolean =>
+    backendPhase(id) === "unopened" && !workspaceRecognisable();
   // Picking "Other…" moves to the path it asks for, in the form it was picked in.
   const pickRepo = (select: HTMLSelectElement): void => {
     setRepoPick(select.value);
@@ -183,8 +195,11 @@ export function SessionInbox(props: {
   );
 
   createEffect(() => {
-    const available = connectedBackends();
-    if (!available.some((backend) => backend.id === backendId())) {
+    const id = backendId();
+    if (
+      !sessionBackends().some((backend) => backend.id === id) ||
+      backendPhase(id) === "unopened"
+    ) {
       selectBackend(props.opening.backendId);
     }
   });
@@ -271,12 +286,18 @@ export function SessionInbox(props: {
           class="ui-field"
           aria-label={locationLabel}
           disabled={submitting() !== null}
-          value={backendId()}
-          onChange={(event) => pickBackend(event.currentTarget)}
+          onChange={(event) => void pickBackend(event.currentTarget)}
         >
-          <For each={connectedBackends()}>
+          <For each={sessionBackends()}>
             {(backend) => (
-              <option value={backend.id}>{backend.isLocal ? "Local" : backend.name}</option>
+              <option
+                value={backend.id}
+                selected={backend.id === backendId()}
+                disabled={unavailable(backend.id)}
+              >
+                {backend.name}
+                {unavailable(backend.id) ? " (Needs a git origin)" : ""}
+              </option>
             )}
           </For>
           <option value={ADD_REMOTE}>Add remote agent…</option>
@@ -358,15 +379,22 @@ export function SessionInbox(props: {
   return (
     <main class="session-inbox">
       <header class="session-inbox-header">
-        <img src="/weavie.png" width="32" height="32" alt="" />
-        <div>
-          <h1 id="session-inbox-title">Sessions</h1>
-          <span>
-            {props.compact
-              ? "Pick up where your agents left off"
-              : "Start an agent on a branch or folder"}
-          </span>
-        </div>
+        <WeavieIcon />
+        <Show
+          when={props.compact && switchesWorkspaces()}
+          fallback={
+            <div>
+              <h1 id="session-inbox-title">Sessions</h1>
+              <span>
+                {props.compact
+                  ? "Pick up where your agents left off"
+                  : "Start an agent on a branch or folder"}
+              </span>
+            </div>
+          }
+        >
+          <WorkspaceSwitcher titleId="session-inbox-title" />
+        </Show>
         <button
           type="button"
           class="session-inbox-manage-acp ui-button"

@@ -96,6 +96,7 @@
 
 .welcome-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
 }
@@ -195,6 +196,12 @@
 .welcome-row:focus-visible .welcome-row-go {
   opacity: 1;
   transform: none;
+}
+
+@media (max-width: 760px), ((max-height: 520px) and (pointer: coarse)) {
+  .welcome-inner {
+    width: calc(100% - 2rem);
+  }
 }
 
 .welcome .getting-started {

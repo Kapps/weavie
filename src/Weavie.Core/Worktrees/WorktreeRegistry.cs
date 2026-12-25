@@ -26,7 +26,7 @@ public sealed partial class WorktreeRegistry : JsonDocumentStore {
 	/// <summary>Snapshot of the recorded worktrees. Safe to enumerate.</summary>
 	public IReadOnlyList<WorktreeRecord> Items {
 		get {
-			lock (Gate) {
+			using (Shared()) {
 				return [.. _items];
 			}
 		}
@@ -35,7 +35,7 @@ public sealed partial class WorktreeRegistry : JsonDocumentStore {
 	/// <summary>Records <paramref name="record"/>, replacing any existing entry for the same path.</summary>
 	public void Add(WorktreeRecord record) {
 		ArgumentNullException.ThrowIfNull(record);
-		lock (Gate) {
+		using (SharedChange()) {
 			_items.RemoveAll(r => PathIdentity.Equals(r.Path, record.Path));
 			_items.Add(record);
 			PersistLocked();
@@ -51,7 +51,7 @@ public sealed partial class WorktreeRegistry : JsonDocumentStore {
 	public void SyncBranches(IReadOnlyList<(string Path, string? Branch)> checkouts) {
 		ArgumentNullException.ThrowIfNull(checkouts);
 		bool changed = false;
-		lock (Gate) {
+		using (SharedChange()) {
 			foreach (var (path, branch) in checkouts) {
 				int index = _items.FindIndex(r => PathIdentity.Equals(r.Path, path));
 				if (index >= 0 && _items[index].Branch != branch) {
@@ -74,7 +74,7 @@ public sealed partial class WorktreeRegistry : JsonDocumentStore {
 	public void Remove(string path) {
 		ArgumentException.ThrowIfNullOrEmpty(path);
 		bool removed;
-		lock (Gate) {
+		using (SharedChange()) {
 			removed = _items.RemoveAll(r => PathIdentity.Equals(r.Path, path)) > 0;
 			if (removed) {
 				PersistLocked();
@@ -89,7 +89,7 @@ public sealed partial class WorktreeRegistry : JsonDocumentStore {
 	/// <summary>The recorded entry for <paramref name="path"/>, or <c>null</c>.</summary>
 	public WorktreeRecord? FindByPath(string path) {
 		ArgumentException.ThrowIfNullOrEmpty(path);
-		lock (Gate) {
+		using (Shared()) {
 			return _items.FirstOrDefault(r => PathIdentity.Equals(r.Path, path));
 		}
 	}
@@ -97,7 +97,7 @@ public sealed partial class WorktreeRegistry : JsonDocumentStore {
 	/// <summary>The recorded entry on <paramref name="branch"/>, or <c>null</c>.</summary>
 	public WorktreeRecord? FindByBranch(string branch) {
 		ArgumentException.ThrowIfNullOrEmpty(branch);
-		lock (Gate) {
+		using (Shared()) {
 			return _items.FirstOrDefault(r => string.Equals(r.Branch, branch, StringComparison.Ordinal));
 		}
 	}

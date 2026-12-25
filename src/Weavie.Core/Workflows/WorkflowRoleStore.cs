@@ -29,16 +29,19 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 	private const int Version = 1;
 	private readonly Dictionary<string, long> _revisions = new(StringComparer.Ordinal);
 
-	private long Revision(string provider) => _revisions.GetValueOrDefault(provider);
+	private long _reads;
+
+	// Another process's save counts as a change to every provider: only the file as a whole is known to differ.
+	private long Revision(string provider) => _reads + _revisions.GetValueOrDefault(provider);
 
 	private void Save(string provider, State next) {
 		Commit(next);
-		_revisions[provider] = Revision(provider) + 1;
+		_revisions[provider] = _revisions.GetValueOrDefault(provider) + 1;
 	}
 
 	/// <summary>The provider's saved roles and start settings from one committed state.</summary>
 	public AgentRoleSnapshot Snapshot(string provider) {
-		lock (Gate) return new(Revision(provider), Current.Providers.GetValueOrDefault(provider) ?? [],
+		using (Shared()) return new(Revision(provider), Current.Providers.GetValueOrDefault(provider) ?? [],
 			Current.Defaults.GetValueOrDefault(provider), Current.Starts.GetValueOrDefault(provider) ?? AgentStartSettings.Empty);
 	}
 
@@ -60,7 +63,7 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 		try {
 			var document = JsonSerializer.Deserialize(fileSystem.ReadAllText(controlsPath), WorkflowRoleJson.Default.ControlDocument);
 			if (document is not { Version: 1 }) throw new JsonException("Unrecognised ACP control defaults.");
-			lock (Gate) {
+			using (SharedChange()) {
 				var next = Clone();
 				foreach (var (provider, values) in document.Providers) {
 					if (values is null) throw new JsonException($"Missing control defaults for {provider}.");
@@ -84,12 +87,12 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 
 	/// <summary>What fills <paramref name="role"/> in <paramref name="providerId"/> sessions, or <see langword="null"/>.</summary>
 	public WorkflowRoleAgent? Find(string providerId, string role) {
-		lock (Gate) return Current.Providers.TryGetValue(providerId, out var roles) && roles.TryGetValue(role, out var agent) ? agent : null;
+		using (Shared()) return Current.Providers.TryGetValue(providerId, out var roles) && roles.TryGetValue(role, out var agent) ? agent : null;
 	}
 
 	/// <summary>Every saved role, by provider then role.</summary>
 	public IReadOnlyList<WorkflowRoleAssignment> All() {
-		lock (Gate) {
+		using (Shared()) {
 			return [.. Current.Providers.OrderBy(p => p.Key, StringComparer.Ordinal)
 				.SelectMany(p => p.Value.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => new WorkflowRoleAssignment(r.Key, p.Key, r.Value)))];
 		}
@@ -119,7 +122,7 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 	private void Set(string providerId, IReadOnlyDictionary<string, WorkflowRoleAgent> agents, Action<State>? prepare) {
 		ArgumentNullException.ThrowIfNull(agents);
 		if (Problem(providerId, agents) is { } problem) throw new WorkflowException(problem);
-		lock (Gate) {
+		using (SharedChange()) {
 			var next = Clone();
 			prepare?.Invoke(next);
 			if (!next.Providers.TryGetValue(providerId, out var roles)) next.Providers.Add(providerId, roles = new(StringComparer.Ordinal));
@@ -132,7 +135,7 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 	/// <summary>Atomically replaces the model selection and its independent permission defaults.</summary>
 	public void SetStart(string providerId, long revision, string? role, AgentStartSettings settings) {
 		ArgumentNullException.ThrowIfNull(settings);
-		lock (Gate) {
+		using (SharedChange()) {
 			CheckRevision(providerId, revision);
 			var next = Clone();
 			if (role is null) next.Defaults.Remove(providerId);
@@ -158,7 +161,7 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 	/// </summary>
 	public bool Clear(string providerId, string role) {
 		if (!WorkflowSchema.IsRoleName(role)) throw new WorkflowException(NotARoleName(role));
-		lock (Gate) {
+		using (SharedChange()) {
 			var next = Clone();
 			if (!next.Providers.TryGetValue(providerId, out var roles) || !roles.Remove(role)) return false;
 			if (roles.Count == 0) next.Providers.Remove(providerId);
@@ -174,6 +177,7 @@ public sealed partial class WorkflowRoleStore : StrictJsonDocumentStore<Workflow
 
 	/// <inheritdoc/>
 	protected override State Read(string text) {
+		_reads++;
 		var document = JsonSerializer.Deserialize(text, WorkflowRoleJson.Default.Document) ?? throw new JsonException("The workflow role document is empty.");
 		if (document.Version != Version) throw new JsonException($"The workflow role document is version {document.Version}; this build reads version {Version}.");
 		var state = Empty();

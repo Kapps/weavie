@@ -4,11 +4,10 @@ using Weavie.Core.Remote;
 namespace Weavie.Runner;
 
 /// <summary>
-/// Terminates TLS via <c>tailscale serve</c>: tailscaled fronts the loopback control plane and worker with the
-/// node's publicly-trusted <c>*.ts.net</c> certificate, so a secure-origin browser opens <c>wss://</c> with no
-/// cert install. It discovers the node's MagicDNS name, maps the two https front ports at construction, and
-/// clears them on dispose. Because the worker port is fixed in secured modes, both mappings survive worker
-/// restarts. Fails loudly when tailscale is missing, logged out, or HTTPS isn't enabled for the tailnet.
+/// Terminates TLS via <c>tailscale serve</c>: tailscaled fronts the loopback runner with the node's
+/// publicly-trusted <c>*.ts.net</c> certificate, so a secure-origin browser opens <c>wss://</c> with no
+/// cert install. It discovers the node's MagicDNS name, maps the https port at construction, and
+/// clears it on dispose. Fails loudly when tailscale is missing, logged out, or HTTPS isn't enabled for the tailnet.
 /// See docs/specs/tls-on-the-runner.md.
 /// </summary>
 internal sealed class TailscaleServeFront : ITlsFront {
@@ -16,10 +15,9 @@ internal sealed class TailscaleServeFront : ITlsFront {
 	private readonly ITailscaleCli _cli;
 	private readonly Action<string>? _log;
 	private readonly string _magicDns;
-	private readonly int _workerPort;
 
 	/// <summary>
-	/// Discovers the node's MagicDNS name and maps the control + worker https ports through <c>tailscale serve</c>.
+	/// Discovers the node's MagicDNS name and maps the https port to the runner through <c>tailscale serve</c>.
 	/// Throws (so the runner exits) when tailscale can't be driven or the tailnet isn't HTTPS-capable.
 	/// </summary>
 	public TailscaleServeFront(RunnerOptions options, ITailscaleCli cli, Action<string>? log) {
@@ -28,38 +26,19 @@ internal sealed class TailscaleServeFront : ITlsFront {
 		_options = options;
 		_cli = cli;
 		_log = log;
-		_workerPort = options.WorkerPort
-			?? throw new InvalidOperationException("tailscale mode needs a fixed worker port (set by RunnerOptions).");
-
 		_magicDns = DiscoverMagicDns();
-		Serve(_options.ControlHttpsPort, _options.Port);
-		try {
-			Serve(_options.WorkerHttpsPort, _workerPort);
-		} catch {
-			ClearServe(_options.ControlHttpsPort);
-			throw;
-		}
+		Serve(_options.HttpsPort, _options.Port);
 	}
 
 	/// <inheritdoc/>
-	public string ControlBindAddress => "127.0.0.1";
+	public string BindAddress => "127.0.0.1";
 
 	/// <inheritdoc/>
-	public string WorkerBindAddress => "127.0.0.1";
-
-	/// <inheritdoc/>
-	public string RegisterUrl(int controlPort) => $"https://{TlsUrls.HostPort(_magicDns, _options.ControlHttpsPort)}";
-
-	/// <inheritdoc/>
-	public string WorkerPageUrl(string requestHost, WorkspaceBackend backend) {
-		ArgumentNullException.ThrowIfNull(backend);
-		return $"https://{TlsUrls.HostPort(_magicDns, _options.WorkerHttpsPort)}/index.html";
-	}
+	public string RegisterUrl(int controlPort) => $"https://{TlsUrls.HostPort(_magicDns, _options.HttpsPort)}";
 
 	/// <inheritdoc/>
 	public ValueTask DisposeAsync() {
-		ClearServe(_options.ControlHttpsPort);
-		ClearServe(_options.WorkerHttpsPort);
+		ClearServe(_options.HttpsPort);
 		return ValueTask.CompletedTask;
 	}
 

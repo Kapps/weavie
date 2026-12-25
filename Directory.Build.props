@@ -40,8 +40,10 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 
     <!-- Runner⟷worker spawn contract generation (argv + control endpoints). Bump when that contract
-         changes; only an exact match may be staged or spawned. See docs/specs/runner-auto-update.md. -->
-    <SpawnContractVersion>3</SpawnContractVersion>
+         changes, or when a file or table that several workspaces share under ~/.weavie changes format: they
+         update one by one, so an old worker still writes it. Only an exact match may be staged or spawned.
+         See docs/specs/runner-auto-update.md. -->
+    <SpawnContractVersion>4</SpawnContractVersion>
   </PropertyGroup>
 
   <!--

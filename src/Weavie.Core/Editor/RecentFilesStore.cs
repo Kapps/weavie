@@ -39,7 +39,7 @@ public sealed partial class RecentFilesStore : JsonDocumentStore {
 			return;
 		}
 
-		lock (Gate) {
+		using (SharedChange()) {
 			int count = _byPath.TryGetValue(path, out var existing) ? existing.Count + 1 : 1;
 			_byPath[path] = new RecentFile(path, count, nowTicks);
 			EvictLocked(nowTicks);
@@ -50,7 +50,7 @@ public sealed partial class RecentFilesStore : JsonDocumentStore {
 	/// <summary>The top <paramref name="count"/> paths by frecency at <paramref name="nowTicks"/>, most-relevant
 	/// first. The caller filters to files that still exist / are in the active index.</summary>
 	public IReadOnlyList<string> Top(int count, long nowTicks) {
-		lock (Gate) {
+		using (Shared()) {
 			return _byPath.Values
 				.OrderByDescending(file => Score(file, nowTicks))
 				.Take(count)

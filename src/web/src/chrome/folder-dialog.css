@@ -1,0 +1,36 @@
+/* A fixed height, so the dialog's buttons stay put while moving between folders. */
+.folder-list {
+  height: min(calc(9 * (var(--font-chrome-line) + 2 * var(--row-pad-y))), 45dvh);
+  overflow-y: auto;
+}
+
+.folder-list-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folder-list .ui-row:hover {
+  background: var(--list-hover-bg);
+}
+
+.folder-list .ui-row[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.folder-list .ui-row[aria-disabled="true"] {
+  background: none;
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* Keyed off the compact media query rather than `.app.compact`: the dialog is portaled outside the app element. */
+@media (max-width: 760px), ((max-height: 520px) and (pointer: coarse)) {
+  .folder-list {
+    height: min(calc(8 * var(--touch-target)), 45dvh);
+  }
+
+  .folder-list .ui-row {
+    --row-pad: calc((var(--touch-target) - var(--row-line)) / 2);
+  }
+}

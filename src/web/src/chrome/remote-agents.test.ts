@@ -1,60 +1,62 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls = vi.hoisted(() => ({
-  connect: [] as Array<
-    [string, string, () => Promise<{ bridgeUrl: string; resourceBase: string }>]
-  >,
-  disconnect: [] as string[],
-  posted: [] as Array<{ name: string; payload: Record<string, unknown> }>,
+  connected: [] as Array<{ id: string; name: string; isLocal: boolean }>,
+  resolvers: new Map<string, (signal: AbortSignal) => Promise<string | null>>(),
+  log: [] as string[],
+  answers: {} as Record<string, unknown>,
+  phase: "unopened",
+  recheckedPhase: "unopened",
 }));
 vi.mock("../bridge", () => ({
+  backendPhase: () => calls.phase,
+  backendSettled: async () => {},
   connectBackend: (
     id: string,
     name: string,
-    resolveUrl: () => Promise<{ bridgeUrl: string; resourceBase: string }>,
-  ) => calls.connect.push([id, name, resolveUrl]),
-  disconnectBackend: (id: string) => calls.disconnect.push(id),
-  connectedBackends: () => [],
-  hostConnection: () => ({
-    host: {
-      feature: () => ({
-        publish: (name: string, payload: Record<string, unknown>) =>
-          calls.posted.push({ name, payload }),
-      }),
+    resolve: (signal: AbortSignal) => Promise<string | null>,
+  ) => {
+    if (calls.connected.some((backend) => backend.id === id)) return;
+    calls.connected.push({ id, name, isLocal: false });
+    calls.resolvers.set(id, resolve);
+    calls.log.push(`connect ${id}`);
+  },
+  connectedBackends: () => calls.connected,
+  disconnectBackend: (id: string) => {
+    calls.connected.splice(0, 99, ...calls.connected.filter((backend) => backend.id !== id));
+    calls.log.push(`disconnect ${id}`);
+  },
+  homeFeature: () => ({
+    publish: (name: string, payload: object) =>
+      calls.log.push(`${name} ${JSON.stringify(payload)}`),
+    request: async (name: string, payload: object) => {
+      calls.log.push(`${name} ${JSON.stringify(payload)}`);
+      const answer = calls.answers[name];
+      if (answer instanceof Error) throw answer;
+      return answer;
     },
   }),
+  recheckBackend: (id: string) => {
+    calls.phase = calls.recheckedPhase;
+    calls.log.push(`recheck ${id}`);
+  },
   registerHomeFeature: () => () => {},
-  LOCAL_BACKEND_ID: "local",
+  remoteBackendId: (name: string) => `remote:${name}`,
 }));
+const asked = vi.hoisted(() => ({ folder: vi.fn(async () => true) }));
+vi.mock("./machine-dialogs", () => ({ askFolder: asked.folder }));
+vi.stubGlobal("window", { __WEAVIE_SHELL__: { workspaceLabel: "game" } });
 
 const agents = await import("./remote-agents");
+const bob = { name: "bob", url: "http://runner:8800", token: "t" };
+const resolve = () => calls.resolvers.get("remote:bob")!(new AbortController().signal);
 
 beforeEach(() => {
-  calls.connect.length = 0;
-  calls.disconnect.length = 0;
-  calls.posted.length = 0;
-});
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
-describe("agentBackendId", () => {
-  it("namespaces the agent name under remote:", () => {
-    expect(agents.agentBackendId("bob")).toBe("remote:bob");
-  });
-});
-
-describe("agentHue", () => {
-  it("is deterministic and within 0..359", () => {
-    const h = agents.agentHue("alice");
-    expect(h).toBe(agents.agentHue("alice"));
-    expect(h).toBeGreaterThanOrEqual(0);
-    expect(h).toBeLessThan(360);
-  });
-
-  it("distinguishes different names", () => {
-    expect(agents.agentHue("alice")).not.toBe(agents.agentHue("bob"));
-  });
+  calls.connected.length = 0;
+  calls.log.length = 0;
+  calls.answers = {};
+  calls.phase = calls.recheckedPhase = "unopened";
+  asked.folder.mockClear();
 });
 
 describe("agentFromArgs", () => {
@@ -77,102 +79,66 @@ describe("agentFromArgs", () => {
 });
 
 describe("addAgent", () => {
-  it("connects the worker bridge and persists the agent on success", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => ({
-        ok: true,
-        json: async () => ({ url: "https://host:9/index.html", token: "abc" }),
-      })),
-    );
-    await agents.addAgent({ name: "bob", url: "https://runner:8800/", token: "t" });
-    expect(calls.connect).toHaveLength(1);
-    expect(calls.connect[0]?.[0]).toBe("remote:bob");
-    // A same-named agent's connection is dropped first, so the new runner is the one connected.
-    expect(calls.disconnect).toEqual(["remote:bob"]);
-    // The transport gets a resolver, not a fixed URL, so a reconnect re-runs the runner handshake. It derives
-    // the bridge and media URLs from the clean worker page URL plus its separate token.
-    expect(await calls.connect[0]?.[2]()).toEqual({
-      bridgeUrl: "wss://host:9/weavie-bridge?token=abc",
-      resourceBase: "https://host:9/weavie-media?token=abc",
-    });
-    expect(calls.posted).toContainEqual({
-      name: "add",
-      payload: {
-        name: "bob",
-        url: "https://runner:8800/",
-        token: "t",
-      },
-    });
+  it("connects once the host has added it, asking where the workspace is on every attempt", async () => {
+    await agents.addAgent(bob);
+    expect(calls.log).toEqual([`add ${JSON.stringify(bob)}`, "connect remote:bob"]);
+
+    calls.answers.connect = { address: "http://runner:8800/w/1/?token=old", recognisable: true };
+    expect(await resolve()).toBe("http://runner:8800/w/1/?token=old");
+    calls.answers.connect = { address: "http://runner:8800/w/1/?token=new", recognisable: true };
+    expect(await resolve()).toBe("http://runner:8800/w/1/?token=new");
   });
 
-  it("hands the transport a resolver that follows a changed worker url and token", async () => {
-    // Each /backend fetch advertises the current endpoint, including any independently rotated credential.
-    const advertised = [
-      { url: "https://host:9/index.html", token: "old" },
-      { url: "https://host:10/index.html", token: "new" },
-    ];
-    let call = 0;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => ({
-        ok: true,
-        json: async () => advertised[Math.min(call++, advertised.length - 1)],
-      })),
+  it("drops a same-named agent's connection only once the new runner has answered", async () => {
+    await agents.addAgent(bob);
+    calls.log.length = 0;
+    calls.answers.add = new Error("bob doesn't accept this token.");
+    await expect(agents.addAgent(bob)).rejects.toThrow(/token/);
+    expect(calls.log).toEqual([`add ${JSON.stringify(bob)}`]);
+
+    calls.answers = {};
+    await agents.addAgent(bob);
+    expect(calls.log.slice(1)).toEqual([
+      `add ${JSON.stringify(bob)}`,
+      "disconnect remote:bob",
+      "connect remote:bob",
+    ]);
+  });
+});
+
+describe("openWorkspaceOn", () => {
+  it("asks for the workspace's folder and connects again once one is picked", async () => {
+    expect(await agents.openWorkspaceOn("bob")).toBe(true);
+    expect(asked.folder).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "game on bob", machine: "bob" }),
     );
-    await agents.addAgent({ name: "bob", url: "https://runner:8800", token: "t" });
-    const resolve = calls.connect[0]?.[2];
-    // addAgent's up-front validation consumed the first advertisement; the resolver the transport reconnects
-    // through re-fetches and picks up whatever the runner advertises now — the new port+token, not the stale one.
-    expect(await resolve?.()).toEqual({
-      bridgeUrl: "wss://host:10/weavie-bridge?token=new",
-      resourceBase: "https://host:10/weavie-media?token=new",
-    });
+    expect(calls.log).toEqual(["recheck remote:bob", "recheck remote:bob"]);
+
+    calls.log.length = 0;
+    asked.folder.mockResolvedValueOnce(false);
+    expect(await agents.openWorkspaceOn("bob")).toBe(false);
+    expect(calls.log).toEqual(["recheck remote:bob"]);
   });
 
-  it("rejects a runner URL with no http scheme before contacting anything", async () => {
-    const fetched = vi.fn();
-    vi.stubGlobal("fetch", fetched);
-    await expect(agents.addAgent({ name: "bob", url: "runner:8800", token: "t" })).rejects.toThrow(
-      /http/,
-    );
-    expect(fetched).not.toHaveBeenCalled();
-    expect(calls.posted).toEqual([]);
+  it("doesn't ask when the workspace was opened there since", async () => {
+    calls.recheckedPhase = "online";
+    expect(await agents.openWorkspaceOn("bob")).toBe(true);
+    expect(asked.folder).not.toHaveBeenCalled();
   });
 
-  it("rejects and never persists when the runner is unreachable", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        throw new Error("ECONNREFUSED");
-      }),
-    );
-    await expect(
-      agents.addAgent({ name: "bob", url: "https://runner:8800", token: "t" }),
-    ).rejects.toThrow(/unreachable/);
-    expect(calls.posted).toEqual([]);
-    expect(calls.connect).toEqual([]);
-  });
-
-  it("rejects and never persists when the runner returns a non-OK status", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => ({ ok: false, status: 403, json: async () => ({}) })),
-    );
-    await expect(
-      agents.addAgent({ name: "bob", url: "https://runner:8800", token: "t" }),
-    ).rejects.toThrow(/403/);
-    expect(calls.posted).toEqual([]);
+  it("doesn't ask for a workspace no machine can recognise", async () => {
+    await agents.addAgent(bob);
+    calls.answers.connect = { address: null, recognisable: false };
+    expect(await resolve()).toBeNull();
+    expect(agents.workspaceRecognisable()).toBe(false);
+    expect(await agents.openWorkspaceOn("bob")).toBe(false);
+    expect(asked.folder).not.toHaveBeenCalled();
   });
 });
 
 describe("removeAgent", () => {
   it("disconnects the backend and asks the host to forget it", () => {
     agents.removeAgent("bob");
-    expect(calls.disconnect).toContain("remote:bob");
-    expect(calls.posted).toContainEqual({
-      name: "remove",
-      payload: { name: "bob" },
-    });
+    expect(calls.log).toEqual(["disconnect remote:bob", 'remove {"name":"bob"}']);
   });
 });

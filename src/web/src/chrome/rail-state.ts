@@ -2,8 +2,8 @@ import { createSignal } from "solid-js";
 import { hostConnection, LOCAL_BACKEND_ID, registerHomeFeature } from "../bridge";
 import { homeHello } from "../messaging/host-connection";
 
-// App-global chrome UI state, persisted host-side in ~/.weavie/rail-state.json (not localStorage): the
-// backend a session was last created on, the session panel's layout, and the fullscreen column's and Quick Peek's widths.
+// Chrome UI state the host persists (not localStorage): the backend this workspace last created a session on, and,
+// shared by every workspace, the session panel's layout and the fullscreen column's and Quick Peek's widths.
 // Setters update the local signal optimistically and tell the host, which echoes the canonical state back.
 // Registered at module load, before main.tsx sends `ready`.
 
@@ -45,7 +45,7 @@ const publish = (name: string, payload: unknown): void => {
   hostConnection(LOCAL_BACKEND_ID)?.host.feature("rail").publish(name, payload);
 };
 
-/** The backend id the last session was created on (defaults to "local"). The caller validates it still exists. */
+/** The backend id this workspace's last session was created on (defaults to "local"). The caller validates it still exists. */
 export const lastLocation = lastLocationSig;
 
 /** Remember the backend a session was just created on (or an agent just added), for the next prompt. */

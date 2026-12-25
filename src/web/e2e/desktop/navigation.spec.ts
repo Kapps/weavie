@@ -36,7 +36,7 @@ for (const destination of ["foreign", "redirect"]) {
           const send = message => window.__weaviePostMessage(JSON.stringify({scope:'host',session:null,error:null,...message}));
           if (location.pathname === '/welcome.html') {
             send({kind:'event',requestId:null,feature:'window',name:'menu',
-              payload:{action:'open-recent',path:${JSON.stringify(workspace)}}}); return;
+              payload:{action:'open-recent',key:${JSON.stringify(workspace)}}}); return;
           }
           const control = new WebSocket(${JSON.stringify(origin.replace("http:", "ws:"))});
           const cancelled = new Promise(resolve => control.onmessage = resolve);

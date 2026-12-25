@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Weavie.Core.Shell;
+using Weavie.Core.Workspaces;
 using Xunit;
 
 namespace Weavie.Core.Tests;
@@ -21,12 +22,16 @@ public sealed class ShellProtocolTests {
 
 	[Fact]
 	public void BuildConfigScript_AssignsGlobalWithFields() {
-		var config = Config(ShellProtocol.BuildConfigScript("win", Frameless, "weavie", [@"C:\a", @"C:\b"], "0.1.247"));
+		var config = Config(ShellProtocol.BuildConfigScript("win", Frameless, "weavie", [new Workspace.Remote("devbox", @"C:\a", null)], "0.1.247"));
 
 		Assert.Equal("win", config.GetProperty("platform").GetString());
 		Assert.Equal("weavie", config.GetProperty("workspaceLabel").GetString());
 		Assert.Equal("0.1.247", config.GetProperty("buildNumber").GetString());
 		Assert.False(config.TryGetProperty("titleBar", out _));
+		var recent = Assert.Single(config.GetProperty("recents").EnumerateArray());
+		Assert.Equal("a", recent.GetProperty("label").GetString());
+		Assert.Equal(@"C:\a", recent.GetProperty("folder").GetString());
+		Assert.Equal("devbox", recent.GetProperty("machine").GetString());
 	}
 
 	[Fact]
@@ -62,12 +67,13 @@ public sealed class ShellProtocolTests {
 	}
 
 	[Fact]
-	public void TryParseMenuAction_OpenRecent_CarriesPath() {
-		var el = Parse("""{"action":"open-recent","path":"C:\\proj"}""");
+	public void TryParseMenuAction_OpenRecent_CarriesTheWorkspace() {
+		var workspace = new Workspace.Remote("devbox", @"C:\proj", null);
+		var el = Parse($$"""{"action":"open-recent","key":"{{workspace.Key}}"}""");
 
-		Assert.True(ShellProtocol.TryParseMenuAction(el, out var command, out string? path));
+		Assert.True(ShellProtocol.TryParseMenuAction(el, out var command, out var recent));
 		Assert.Equal(MenuCommand.OpenRecent, command);
-		Assert.Equal(@"C:\proj", path);
+		Assert.Equal(workspace, recent);
 	}
 
 	[Fact]
@@ -79,15 +85,15 @@ public sealed class ShellProtocolTests {
 public sealed class ShellMenuControllerTests {
 	private sealed class FakeMenu : IShellMenuActions {
 		public List<string> Calls { get; } = [];
-		public string? OpenedPath { get; private set; }
+		public Workspace? Opened { get; private set; }
 
 		public void CloseWindow() => Calls.Add("close-window");
 		public void Quit() => Calls.Add("quit");
 		public void ShowOpenFolderPicker() => Calls.Add("open-folder");
 
-		public void OpenWorkspace(string path) {
+		public void OpenWorkspace(Workspace workspace) {
 			Calls.Add("open-workspace");
-			OpenedPath = path;
+			Opened = workspace;
 		}
 	}
 
@@ -106,18 +112,20 @@ public sealed class ShellMenuControllerTests {
 	[Fact]
 	public void HandleMenuAction_OpenRecent_OpensThatWorkspace() {
 		var menu = new FakeMenu();
-		MakeMenu(menu).HandleMenuAction(Parse("""{"action":"open-recent","path":"C:\\proj"}"""));
+		var workspace = new Workspace.Local(Path.GetTempPath());
+		string key = JsonEncodedText.Encode(workspace.Key).ToString();
+		MakeMenu(menu).HandleMenuAction(Parse($$"""{"action":"open-recent","key":"{{key}}"}"""));
 
-		Assert.Equal("C:\\proj", menu.OpenedPath);
+		Assert.Equal(workspace, menu.Opened);
 	}
 
 	[Fact]
-	public void HandleMenuAction_OpenRecent_EmptyPath_DoesNotOpen() {
+	public void HandleMenuAction_OpenRecent_EmptyKey_DoesNotOpen() {
 		var menu = new FakeMenu();
-		MakeMenu(menu).HandleMenuAction(Parse("""{"action":"open-recent","path":""}"""));
+		MakeMenu(menu).HandleMenuAction(Parse("""{"action":"open-recent","key":""}"""));
 
 		Assert.Empty(menu.Calls);
-		Assert.Null(menu.OpenedPath);
+		Assert.Null(menu.Opened);
 	}
 
 	[Fact]

@@ -35,14 +35,28 @@ public sealed class PersistentTokenCookie {
 	/// <summary>Establishes this credential for the request's host.</summary>
 	public void Establish(HttpContext context) {
 		ArgumentNullException.ThrowIfNull(context);
-		context.Response.Cookies.Append(Name, _token, new CookieOptions {
+		context.Response.Cookies.Append(Name, _token, Options(context));
+	}
+
+	/// <summary>How a cookie the browser keeps for the request's host is set: for a year, and only for that host's own pages.</summary>
+	public static CookieOptions Options(HttpContext context) {
+		ArgumentNullException.ThrowIfNull(context);
+		return new CookieOptions {
 			HttpOnly = true,
 			IsEssential = true,
 			MaxAge = TimeSpan.FromDays(365),
 			Path = "/",
 			SameSite = SameSiteMode.Strict,
 			Secure = ExternalScheme(context) == "https",
-		});
+		};
+	}
+
+	/// <summary>Whether the request comes from a page this very address served, so a cookie sent along with it was meant.</summary>
+	public static bool OriginMatches(HttpContext context) {
+		ArgumentNullException.ThrowIfNull(context);
+		string origin = context.Request.Headers.Origin.ToString();
+		return origin.Length > 0
+			&& string.Equals(origin, $"{ExternalScheme(context)}://{context.Request.Host}", StringComparison.OrdinalIgnoreCase);
 	}
 
 	private static string ExternalScheme(HttpContext context) {

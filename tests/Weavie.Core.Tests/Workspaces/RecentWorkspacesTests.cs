@@ -5,7 +5,7 @@ using Xunit;
 namespace Weavie.Core.Tests;
 
 /// <summary>
-/// <see cref="RecentWorkspaces"/>: ordering, move-to-front dedupe, persistence, size cap, removal, the
+/// <see cref="RecentWorkspaces"/>: ordering, move-to-front dedupe, persistence, removal, the
 /// Changed event, and malformed-file backup + reset.
 /// </summary>
 public sealed class RecentWorkspacesTests {
@@ -13,7 +13,9 @@ public sealed class RecentWorkspacesTests {
 
 	private static RecentWorkspaces NewStore(InMemoryFileSystem fs) => new(fs, RecentsPath);
 
-	private static string Full(string path) => Path.GetFullPath(path);
+	private static readonly Workspace A = new Workspace.Local("/ws/a");
+	private static readonly Workspace B = new Workspace.Local("/ws/b");
+	private static readonly Workspace Api = new Workspace.Remote("devbox", "/srv/api", "git@github.com:example/api.git");
 
 	[Fact]
 	public void FreshStore_IsEmpty() {
@@ -25,56 +27,57 @@ public sealed class RecentWorkspacesTests {
 	[Fact]
 	public void Add_PutsMostRecentFirst() {
 		var store = NewStore(new InMemoryFileSystem());
-		store.Add("/ws/a");
-		store.Add("/ws/b");
+		store.Add(A);
+		store.Add(B);
 
-		Assert.Equal([Full("/ws/b"), Full("/ws/a")], store.Items);
-		Assert.Equal(Full("/ws/b"), store.LastOpened);
+		Assert.Equal([B, A], store.Items);
+		Assert.Equal(B, store.LastOpened);
 	}
 
 	[Fact]
 	public void Add_DedupesMovingToFront() {
 		var store = NewStore(new InMemoryFileSystem());
-		store.Add("/ws/a");
-		store.Add("/ws/b");
-		store.Add("/ws/a");
+		store.Add(A);
+		store.Add(B);
+		store.Add(A);
 
-		Assert.Equal([Full("/ws/a"), Full("/ws/b")], store.Items);
+		Assert.Equal([A, B], store.Items);
 	}
 
 	[Fact]
 	public void Add_PersistsAndReloads() {
 		var fs = new InMemoryFileSystem();
 		var store = NewStore(fs);
-		store.Add("/ws/a");
-		store.Add("/ws/b");
+		store.Add(A);
+		store.Add(B);
 
 		var reloaded = NewStore(fs);
-		Assert.Equal([Full("/ws/b"), Full("/ws/a")], reloaded.Items);
+		Assert.Equal([B, A], reloaded.Items);
 	}
 
 	[Fact]
-	public void Add_CapsAtTwenty() {
-		var store = NewStore(new InMemoryFileSystem());
-		for (int i = 0; i < 25; i++) {
-			store.Add($"/ws/p{i}");
-		}
+	public void Add_KeepsOneEntryForARepoOnAnotherMachine() {
+		var fs = new InMemoryFileSystem();
+		var store = NewStore(fs);
+		store.Add(Api);
+		store.Add(A);
+		var elsewhere = new Workspace.Remote("gpu", "/data/api", "https://github.com/example/api");
+		store.Add(elsewhere);
 
-		Assert.Equal(20, store.Items.Count);
-		Assert.Equal(Full("/ws/p24"), store.Items[0]);
-		Assert.DoesNotContain(Full("/ws/p0"), store.Items);
+		Assert.Equal([elsewhere, A], store.Items);
+		Assert.Equal([elsewhere, A], NewStore(fs).Items);
 	}
 
 	[Fact]
 	public void Remove_DropsEntryAndPersists() {
 		var fs = new InMemoryFileSystem();
 		var store = NewStore(fs);
-		store.Add("/ws/a");
-		store.Add("/ws/b");
-		store.Remove("/ws/a");
+		store.Add(A);
+		store.Add(B);
+		store.Remove(A);
 
-		Assert.Equal([Full("/ws/b")], store.Items);
-		Assert.Equal([Full("/ws/b")], NewStore(fs).Items);
+		Assert.Equal([B], store.Items);
+		Assert.Equal([B], NewStore(fs).Items);
 	}
 
 	[Fact]
@@ -83,7 +86,7 @@ public sealed class RecentWorkspacesTests {
 		bool raised = false;
 		store.Changed += () => raised = true;
 
-		store.Add("/ws/a");
+		store.Add(A);
 
 		Assert.True(raised);
 	}

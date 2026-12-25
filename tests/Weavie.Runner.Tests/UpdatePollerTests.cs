@@ -31,8 +31,12 @@ public sealed class UpdatePollerTests {
 			"/control/status" => UpdateFixture.Status(spawned[^1]),
 			_ => UpdateFixture.Healthy(),
 		}));
-		await using var manager = UpdateFixture.Manager(workerHttp);
-		UpdateFixture.AttachWorker(manager, store, spawned);
+		await using var workspaces = new RunnerWorkspaces(root.Combine("runner-workspaces.json"), folder => {
+			var manager = UpdateFixture.Manager(folder, workerHttp);
+			UpdateFixture.AttachWorker(manager, store, spawned);
+			return manager;
+		});
+		workspaces.Open(root.CreateDirectory("weavie"));
 		var published = Bundle(root, 101);
 		using var feedHttp = new HttpClient(new UpdateFixture.StubHttpHandler(request =>
 			request.RequestUri!.Host == "bundle.test"
@@ -44,7 +48,7 @@ public sealed class UpdatePollerTests {
 		using var poller = new UpdatePoller(
 			UpdateFixture.Options() with { UpdateChannel = UpdateChannel.Latest },
 			store,
-			manager,
+			workspaces,
 			_ => { },
 			feedHttp);
 
@@ -55,7 +59,7 @@ public sealed class UpdatePollerTests {
 		await poller.PollOnceAsync(stop.Token).WaitAsync(TimeSpan.FromSeconds(30));
 
 		Assert.Equal(102, store.StagedBuild);
-		Assert.Equal("waiting for the workspace to go quiet", poller.Snapshot().Detail);
+		Assert.Equal("weavie: waiting for the workspace to go quiet", poller.Snapshot().Detail);
 		published = Bundle(root, 103, RunnerIdentity.SpawnContract - 1);
 		await poller.PollOnceAsync(stop.Token).WaitAsync(TimeSpan.FromSeconds(30));
 		Assert.Equal("error", poller.Snapshot().Phase);

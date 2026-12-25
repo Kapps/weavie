@@ -334,9 +334,9 @@ with `WindowControls` on each side and the two caption handlers. `welcome/index.
 
 ### Linux host
 
-New partial `WorkspaceHost.Chrome.cs`; `WorkspaceHost` implements `IShellWindow`.
+New partial `WebWindow.Chrome.cs`; `WebWindow`, the base of the workspace and home windows, implements `IShellWindow`.
 
-Window, in `CreateNativeWindow` before the first `gtk_window_present`:
+Window, in `AttachChrome` before the first `gtk_window_present`:
 
 ```
 titlebar = gtk_box_new(horizontal, 0); gtk_widget_set_visible(titlebar, false)
@@ -359,7 +359,7 @@ Buttons: `Minimize` → `gtk_window_minimize`; `ToggleMaximize` → `gtk_window_
 close button today.
 
 Press handling. A `GtkEventControllerLegacy` in the capture phase on the window (the pattern of
-`AttachKeyController`, `src/Weavie.Linux/WorkspaceHost.Keyboard.cs:20-27`) feeds a pure state machine. A
+`AttachKeyController`, `src/Weavie.Linux/WebWindow.Keyboard.cs`) feeds a pure state machine. A
 legacy controller is used because WebKit claims the pointer sequence, which would cancel a gesture
 controller on the window.
 
@@ -399,12 +399,11 @@ Perform(action):                                 // the cases GtkWindowHandle im
   the move; no separate check is needed.
 - `surface` is `gtk_native_get_surface(_window)`. Settings are read through `g_object_get_property` with a
   `GValue`, not the variadic `g_object_get`.
-- `LinuxPlatform(bridge, recents, ILinuxWindow window, notifications)`: `ILinuxWindow` is
-  `IShellWindow + IShellMenuActions + ToggleVisibility() + Activate(token)`, implemented by `WorkspaceHost`,
-  replacing the two delegates and the separate menu-actions parameter.
+- `LinuxPlatform(bridge, recents, WorkspaceWindow window, notifications)`: the window is the `IShellWindow` and the
+  `IShellMenuActions`, and has `ToggleVisibility()` and `Activate(token)`, replacing the two delegates and the
+  separate menu-actions parameter.
 
-Welcome: the same window object is handed to `WelcomeController` in `ShowWelcome`
-(`src/Weavie.Linux/WorkspaceHost.Welcome.cs:14-27`).
+Welcome: `WelcomeWindow` hands itself to its `WelcomeController` (`src/Weavie.Linux/WelcomeWindow.cs`).
 
 ### macOS host
 
@@ -510,8 +509,8 @@ PressCaption(press):
 | `src/Weavie.Hosting/Messaging/WireJson.cs` | `WindowChrome`, request payloads, `WelcomeConfigWire` |
 | `src/Weavie.Hosting/Web/WelcomeController.cs` | `WelcomeHost`; `WindowFeature`; config carries `chrome` |
 | `src/Weavie.Headless/HeadlessPlatform.cs` | `FixedShellWindow(WindowChrome.Browser)` |
-| `src/Weavie.Linux/WorkspaceHost.cs`, `.Welcome.cs` | hidden title bar; pass the window to core and welcome |
-| `src/Weavie.Linux/WorkspaceHost.Chrome.cs` | new: `IShellWindow`, recorder, actions |
+| `src/Weavie.Linux/WorkspaceWindow.cs`, `WelcomeWindow.cs` | hidden title bar; pass the window to core and welcome |
+| `src/Weavie.Linux/WebWindow.Chrome.cs` | new: `IShellWindow`, recorder, actions |
 | `src/Weavie.Linux/Hosting/CaptionGesture.cs`, `DecorationLayout.cs` | new, pure |
 | `src/Weavie.Linux/Hosting/LinuxPlatform.cs` | window required; constructor regrouped |
 | `src/Weavie.Linux/Native/Gtk.cs`, `Gdk.cs`, `GLib.cs`, `Callbacks.cs` | bindings: titlebar, minimize, unmaximize, close, settings, legacy controller, event accessors, toplevel move / menu / lower, `GValue` |
@@ -564,7 +563,7 @@ PressCaption(press):
 - [x] 5. Hosting: `WindowFeature`, `HostCore`, `WelcomeHost`, `WelcomeController`, `WireJson`; `TestHost`.
 - [x] 6. Windows and headless onto the description; the Windows host compiles with Windows targeting.
 - [x] 7. Page: `windowChrome`, `caption-press`, `WindowControls`, `TitleBar`, `App.tsx`, CSS.
-- [x] 8. Linux host: bindings, `DecorationLayout`, `CaptionGesture`, `WorkspaceHost.Chrome`, welcome strip.
+- [x] 8. Linux host: bindings, `DecorationLayout`, `CaptionGesture`, `WebWindow.Chrome`, welcome strip.
 - [x] 9. macOS host: `WeavieWebView`, `WorkspaceWindow.Chrome`, fullscreen observers.
 - [x] 10. Tests: Core, Hosting, Linux, Mac test app, browser spec, real-app desktop spec (Linux drag passes
   under Xvfb); the two shell fixtures updated.
